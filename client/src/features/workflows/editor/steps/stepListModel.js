@@ -528,6 +528,16 @@ export function duplicateStep(workflow, id, options = {}) {
     const copy = JSON.parse(rename(JSON.stringify(original)));
     copy.id = renames.get(original.id);
     if (original.parent === id) copy.parent = renames.get(id);
+    if (copy.kind === 'branch') {
+      // A Branch routes each step from one Branch only: the copy routes the
+      // copies made with it, and no step that the original routes.
+      const armOf = arm =>
+        (arm || []).filter(target => renames.has(target)).map(target => renames.get(target));
+      copy.ifTrue = armOf(original.ifTrue);
+      const ifFalse = armOf(original.ifFalse);
+      if (ifFalse.length) copy.ifFalse = ifFalse;
+      else delete copy.ifFalse;
+    }
     return copy;
   });
   const last = originals.at(-1);

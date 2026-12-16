@@ -7947,7 +7947,8 @@
         "webhooks_one": "{{count}} webhook",
         "webhooks_other": "{{count}} webhooks",
         "chatTool": "Offered to chat apps as a tool",
-        "appTool": "Tool of app {{id}}",
+        "appTool": "Tool and @mention in app {{id}}",
+        "appListed": "Listed in app {{id}}, not active: chat integration is off",
         "appMention": "Can be mentioned in app {{id}}",
         "nothingPoints": "Only started by hand",
         "broken": "Cannot run: the file is not a valid workflow."
@@ -11800,6 +11801,7 @@
         "whenValue": "This result",
         "whenOperator": "Holds when it",
         "whenCompared": "Value to compare with",
+        "whenType": "Compare as",
         "ifTrue": "If it holds, run",
         "ifFalse": "Otherwise run",
         "action": "Action",
@@ -11830,6 +11832,7 @@
         "variables": "Each value gets a name. Write the name in double braces in the text, such as {{example}}.",
         "inputName": "Letters and digits. Steps use the input by this name.",
         "whenComplex": "This condition combines several comparisons and is edited as JSON.",
+        "nameTaken": "Another entry already has this name.",
         "armEmpty": "Add the steps this Branch chooses between below it first.",
         "delegation": "How much the Agent steps may hand to sub-agents."
       },
@@ -11869,6 +11872,13 @@
         "greater": "is greater than",
         "less": "is less than"
       },
+      "comparedTypes": {
+        "text": "Text",
+        "number": "Number",
+        "boolean": "Yes or no",
+        "yes": "Yes",
+        "no": "No"
+      },
       "contentValues": {
         "none": "Only the title and the link"
       },
@@ -11896,7 +11906,8 @@
       "connection": "“{{to}}” runs after “{{from}}”",
       "announce": {
         "connected": "“{{to}}” now runs after “{{from}}”",
-        "disconnected": "“{{to}}” no longer waits for “{{from}}”"
+        "disconnected": "“{{to}}” no longer waits for “{{from}}”",
+        "disconnectedMany": "Removed {{count}} connections"
       },
       "refusals": {
         "cannotConnect": "These steps cannot be connected",

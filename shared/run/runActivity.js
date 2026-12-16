@@ -30,8 +30,9 @@ const NODE_STATUS_TO_STEP_STATUS = Object.freeze({ failed: 'error' });
 /**
  * Chat step list from the run's `progress/node` entries:
  *   - status 'running'  → every other running step becomes 'completed'; the
- *     step replaces the one with the same node id (a step that reports its
- *     progress keeps one row), else it is appended
+ *     step is appended, and a step with the same node id is taken out (a step
+ *     that reports its progress keeps one row; one that starts again moves
+ *     to the end)
  *   - any other status  → replaces the step with the same node id, else the
  *     one with the same nodeName, else appended
  *
@@ -52,11 +53,15 @@ export function buildWorkflowSteps(run) {
     };
     const sameId = s => !!step.nodeId && s.nodeId === step.nodeId;
     if (step.status === 'running') {
-      const known = steps.some(s => sameId(s));
-      steps = steps.map(s =>
-        sameId(s) ? step : s.status === 'running' ? { ...s, status: 'completed' } : s
-      );
-      if (!known) steps = [...steps, step];
+      // A running step is the last row: a step that reports its progress
+      // keeps one row there, and a step that starts again (a legacy cycle)
+      // moves there from its earlier place.
+      steps = [
+        ...steps
+          .filter(s => !sameId(s))
+          .map(s => (s.status === 'running' ? { ...s, status: 'completed' } : s)),
+        step
+      ];
     } else {
       const same = steps.some(s => sameId(s)) ? sameId : s => s.nodeName === step.nodeName;
       const exists = steps.some(s => same(s));
