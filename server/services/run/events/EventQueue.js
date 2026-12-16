@@ -323,6 +323,46 @@ export class EventQueue {
   }
 
   /**
+   * The pending events of one owner across all their chats, oldest first: the
+   * events without a claim. For the per-user limit of follow-ups.
+   *
+   * @param {string} ownerId
+   * @param {Object} [options]
+   * @param {string} [options.type] - Only events of this type
+   * @returns {Promise<Object[]>} The events, verified
+   */
+  async pendingOfOwner(ownerId, { type } = {}) {
+    if (typeof ownerId !== 'string' || !ownerId) return [];
+    const listAll = async ns => {
+      const keys = new Map();
+      let cursor = null;
+      do {
+        const page = await this.documents.list(ns, {
+          ownerId,
+          limit: 1000,
+          includeData: ns === CHAT_EVENTS_NAMESPACE,
+          ...(cursor ? { cursor } : {})
+        });
+        for (const doc of page.items) keys.set(doc.key, doc);
+        cursor = page.nextCursor;
+      } while (cursor);
+      return keys;
+    };
+    const [events, claims] = await Promise.all([
+      listAll(CHAT_EVENTS_NAMESPACE),
+      listAll(CHAT_EVENT_CLAIMS_NAMESPACE)
+    ]);
+    const out = [];
+    for (const key of [...events.keys()].sort(compareCodeUnits)) {
+      if (claims.has(key)) continue;
+      const event = this._verifiedEvent(events.get(key));
+      if (!event || (type && event.type !== type)) continue;
+      out.push(event);
+    }
+    return out;
+  }
+
+  /**
    * A page of the events of a chat (`{ items, nextCursor }`), oldest first.
    * The cursor is the key of the last item returned.
    *

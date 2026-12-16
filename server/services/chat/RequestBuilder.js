@@ -440,7 +440,8 @@ class RequestBuilder {
     attachedProjectIds = [],
     testProjectId = null,
     resolvedApp = null,
-    offersDelegation = false
+    offersDelegation = false,
+    offersFollowUps = false
   }) {
     try {
       const { data: apps } = configCache.getApps();
@@ -783,7 +784,8 @@ class RequestBuilder {
         websearchEnabled,
         activeSkills,
         chatContext,
-        offersDelegation: offersDelegation === true
+        offersDelegation: offersDelegation === true,
+        offersFollowUps: offersFollowUps === true
       };
       const offeredTools = applyIntegrationScopes(
         llmMessages,

@@ -71,6 +71,9 @@ export const APPROVAL_ROUTES = Object.freeze(['person', 'owner', 'deny']);
 /** How deep a run may be nested. */
 export const MAX_RUN_DEPTH = 1;
 
+/** The highest generation a context takes; the wake limits stop a chain long before. */
+export const MAX_RUN_GENERATION = 100;
+
 /** Codes of a context that could not be built. */
 export const RUN_CONTEXT_ERROR_CODES = Object.freeze({
   /** The principal carries no resolved permissions. */
@@ -224,6 +227,8 @@ const idList = (value, field) => {
  * @param {string|null} [params.runId] - the run's own id; the run service sets it
  * @param {string|null} [params.parentRunId]
  * @param {number} [params.depth=0]
+ * @param {number} [params.generation=0] - how many events no person typed led to this run
+ *   (`events/wakeLimits.js`): 0 for a person's run, the waking event's for a woken one
  * @param {Iterable<string>|null} [params.toolGrant]
  * @param {Iterable<string>|null} [params.integrationGrant]
  * @param {'person'|'owner'|'deny'} [params.approvalRoute] - `deny` for an unattended run when
@@ -255,6 +260,7 @@ function buildContext(
     runId = null,
     parentRunId = null,
     depth = 0,
+    generation = 0,
     toolGrant = null,
     integrationGrant = null,
     approvalRoute,
@@ -281,6 +287,12 @@ function buildContext(
       `A run is nested at most ${MAX_RUN_DEPTH} deep`
     );
   }
+  if (!Number.isInteger(generation) || generation < 0 || generation > MAX_RUN_GENERATION) {
+    throw new RunContextError(
+      RUN_CONTEXT_ERROR_CODES.INVALID,
+      `A run's generation is a whole number up to ${MAX_RUN_GENERATION}`
+    );
+  }
   const scheduled = scheduleOf(schedule, origin);
   const unattended = origin !== 'person' || type !== 'user';
   const route = approvalRoute ?? (unattended ? 'deny' : 'person');
@@ -299,6 +311,7 @@ function buildContext(
     runId: runId ? String(runId) : null,
     parentRunId: parentRunId ? String(parentRunId) : null,
     depth,
+    generation,
     toolGrant: idList(toolGrant, 'toolGrant'),
     integrationGrant: idList(integrationGrant, 'integrationGrant'),
     approvalRoute: route,

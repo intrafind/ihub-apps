@@ -285,6 +285,28 @@ async function offeredTools(app, language, context, nodeTools) {
     }
   }
 
+  // Add the follow-up tools (#3197) to a person's chat turn of a saved chat
+  // while follow-ups are on and the user may do unattended work
+  // (`context.offersFollowUps`, set by `chatTurnStart.js` for a chat that is
+  // not temporary). Loaded lazily, like the delegate tool.
+  if (!nodeTools && context.user && context.offersFollowUps === true) {
+    try {
+      const [{ followUpToolsFor }, { areFollowUpsConfigured }] = await Promise.all([
+        import('../followups/followUpTools.js'),
+        import('../followups/followUpSettings.js')
+      ]);
+      const followUpTools = followUpToolsFor({
+        available: areFollowUpsConfigured(configCache.getFeatures(), configCache.getPlatform()),
+        user: context.user,
+        chatId: context.chatId,
+        language
+      });
+      appTools = appTools.concat(followUpTools.filter(t => !appTools.some(a => a.id === t.id)));
+    } catch (error) {
+      logger.error('Error adding the follow-up tools', { component: 'ToolLoader', error });
+    }
+  }
+
   // Add workflow tools (from dedicated app.workflows array)
   if (Array.isArray(app.workflows)) {
     for (const wfId of app.workflows) {

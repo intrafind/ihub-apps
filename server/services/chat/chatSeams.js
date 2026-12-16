@@ -825,6 +825,16 @@ export const PARKED_WRITE_REASON = Object.freeze({
 });
 
 /**
+ * Why a call that schedules a later run of the chat (a follow-up) in a run
+ * that read content from outside asks first (`run/seams/taintGate.js`).
+ */
+export const TAINTED_WAKE_REASON = Object.freeze({
+  code: 'tainted_wake',
+  labelKey: 'activity.reasons.taintedWake',
+  text: 'This chat read content from outside, and a follow-up runs later without you.'
+});
+
+/**
  * Options for the shared `approvalSeam` in a chat turn (#2945): the
  * resolved policy of each tool (stamped by `getToolsForApp`, else resolved
  * for this app), the chat's grants ("allow for this chat") and the one call a
@@ -886,9 +896,11 @@ export function chatApprovalOptions({
       // A call the taint gate parked (`run/seams/taintGate.js`): the card says
       // why, and offers no grant, which would never be consulted for it.
       const parked = policy?.parked === true;
+      const parkedReason =
+        policy?.reasonCode === TAINTED_WAKE_REASON.code ? TAINTED_WAKE_REASON : PARKED_WRITE_REASON;
       if (parked) {
         displayData.grants = [];
-        displayData.reason = { ...PARKED_WRITE_REASON };
+        displayData.reason = { ...parkedReason };
       }
       let interaction;
       try {
@@ -901,7 +913,7 @@ export function chatApprovalOptions({
           prompt: {
             title: `Run ${displayData.toolName}?`,
             message: parked
-              ? `${PARKED_WRITE_REASON.text} The assistant wants to run "${displayData.toolName}". ` +
+              ? `${parkedReason.text} The assistant wants to run "${displayData.toolName}". ` +
                 'Nothing is sent until you choose.'
               : `The assistant wants to run "${displayData.toolName}". ` +
                 'Nothing is sent until you choose.',

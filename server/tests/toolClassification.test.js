@@ -57,6 +57,7 @@ const DECLARABLE = ['read', 'write', 'destructive'];
  */
 const SHIPPED = {
   ask_user: ['read', 'asks the person a question; the question seam takes the call, nothing runs'],
+  cancel_followup: ['write', 'cancels a waiting follow-up of the chat (a claim on its event)'],
   chat_artifacts_list: ['read', 'lists the files earlier answers of this chat created'],
   chat_artifacts_read: ['read', 'returns the text of one of them'],
   chat_files_list: ['read', 'lists the files uploaded to this chat'],
@@ -97,6 +98,7 @@ const SHIPPED = {
   read_memory: ['read', 'returns the notes of an agent or a scheduled task'],
   read_url: ['read', 'fetches a page with GET and returns its text'],
   run_scheduled_task_now: ['write', 'starts a run of a scheduled task'],
+  schedule_followup: ['write', 'stores a follow-up that wakes the chat later'],
   schedule_task: ['write', 'creates a scheduled task'],
   update_scheduled_task: ['write', 'changes a scheduled task'],
   write_artifact: ['write', 'stores a file as an artifact of the run'],
@@ -195,8 +197,8 @@ function internalToolMarks() {
 describe('the shipped tool files declare their side effect', () => {
   const { tools, files } = shippedTools();
 
-  it('covers the 24 shipped files', () => {
-    assert.equal(files.length, 24, 'a tool file was added or removed: update the table');
+  it('covers the 26 shipped files', () => {
+    assert.equal(files.length, 26, 'a tool file was added or removed: update the table');
   });
 
   it('every tool, and every function of a tool, declares one', () => {

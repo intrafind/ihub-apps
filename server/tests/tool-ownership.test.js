@@ -36,6 +36,7 @@ import { toolIdFor } from '../services/integrations/protocols/common.js';
 import '../services/integrations/protocols/native/connectors/register.js';
 import { getConnector } from '../services/integrations/protocols/native/connectors/index.js';
 import { DELEGATE_TOOL_ID } from '../services/delegation/delegateToolIds.js';
+import { FOLLOWUP_TOOL_IDS } from '../services/followups/followUpToolIds.js';
 
 const here = path.dirname(fileURLToPath(import.meta.url));
 const DEFINITIONS_DIR = path.join(here, '..', 'defaults', 'integration-definitions');
@@ -92,6 +93,7 @@ function toolOwners() {
   owners.push({ owner: 'projects (knowledge tools)', ids: [...KNOWLEDGE_TOOL_IDS] });
   owners.push({ owner: 'chats (chat context tools)', ids: [...CHAT_CONTEXT_TOOL_IDS] });
   owners.push({ owner: 'sub-agents (delegate)', ids: [DELEGATE_TOOL_ID] });
+  owners.push({ owner: 'follow-ups', ids: [...FOLLOWUP_TOOL_IDS] });
   owners.push({ owner: 'skills', ids: [...SKILL_TOOL_IDS] });
   owners.push({ owner: 'system skills', ids: [...SYSTEM_SKILL_TOOL_IDS] });
   owners.push({ owner: 'workflows as tools', prefix: WORKFLOW_TOOL_ID_PREFIX });

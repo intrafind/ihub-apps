@@ -3416,6 +3416,7 @@
           "cloudStorage": "object",
           "defaultLanguage": "object",
           "embedAuth": "object",
+          "followUps": "object",
           "ldapAuth": "object",
           "llm": "object",
           "localAuth": "object",

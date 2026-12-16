@@ -35,12 +35,19 @@
  * @module services/run/seams/taintGate
  */
 import { oneShotGrant } from '../../loop/seams/approvalSeam.js';
+import { wakesChatLater } from '../../followups/followUpToolIds.js';
 
 /** The run origins whose tainted runs are gated. */
 export const GATED_ORIGINS = Object.freeze(['followup', 'child_report', 'handoff', 'webhook']);
 
 /** The reason code a parked call carries, on its card and in 'Needs you'. */
 export const PARKED_WRITE = 'parked_write';
+
+/**
+ * The reason code of a call that schedules a later run of the chat (a
+ * follow-up) in a tainted run: it asks first, attended or not.
+ */
+export const TAINTED_WAKE = 'tainted_wake';
 
 /** The code of a call refused because it was parked and nobody can be asked. */
 export const TOOL_PARKED = 'TOOL_PARKED';
@@ -95,12 +102,29 @@ export function forcedApproval(trust) {
  * @param {Object} params
  * @param {Readonly<Object>|null} params.run - the run context
  * @param {{sideEffect: string, dataFlow: string}} params.tool - the call's resolved trust
+ * @param {Object|null} [params.toolDef] - the tool's definition
  * @param {boolean} [params.enabled=true]
  * @returns {'park'|'run'}
  */
-export function parkingDecision({ run, tool, enabled = true }) {
-  if (!enabled || !isGatedRun(run)) return 'run';
+export function parkingDecision({ run, tool, toolDef = null, enabled = true }) {
+  if (!enabled) return 'run';
+  if (isTaintedWake(run, toolDef)) return 'park';
+  if (!isGatedRun(run)) return 'run';
   return forcedApproval(tool) ? 'park' : 'run';
+}
+
+/**
+ * Whether a call schedules a later run of the chat (a follow-up) from a run
+ * that read content from outside: content a page or a mail planted could
+ * otherwise make the chat wake itself. Such a call asks a person first, in
+ * any run, attended or not.
+ *
+ * @param {Readonly<Object>|null|undefined} run
+ * @param {Object|null|undefined} toolDef
+ * @returns {boolean}
+ */
+export function isTaintedWake(run, toolDef) {
+  return Boolean(run && run.taint === true && wakesChatLater(toolDef));
 }
 
 /**
@@ -215,12 +239,14 @@ export function parkedPayload(toolName) {
 }
 
 /** Payload of the awaiting tool message of a parked call. */
-export function parkedAwaitingPayload(interaction) {
+export function parkedAwaitingPayload(interaction, reason = PARKED_WRITE) {
   return {
     status: 'awaiting_approval',
-    reason: PARKED_WRITE,
+    reason,
     message:
-      'This run read content from outside and nobody was present. Nothing was sent; the run waits until a person approves or rejects this action.',
+      reason === TAINTED_WAKE
+        ? 'This chat read content from outside, so the user approves a follow-up first. Nothing was scheduled; the run waits until the user approves or rejects it.'
+        : 'This run read content from outside and nobody was present. Nothing was sent; the run waits until a person approves or rejects this action.',
     ...(interaction?.id ? { interactionId: String(interaction.id) } : {})
   };
 }
@@ -262,7 +288,9 @@ export function taintGate({
     name: 'taint-gate',
     /** A call the gate may hold runs alone, like a call the approval seam may hold. */
     mayTakeOver(ctx, info) {
-      if (!isGatedRun(runOf(ctx)) || !info?.toolDef) return false;
+      if (!info?.toolDef) return false;
+      if (isTaintedWake(runOf(ctx), info.toolDef)) return true;
+      if (!isGatedRun(runOf(ctx))) return false;
       // The trust is resolved asynchronously; any call that is not a trusted
       // read may be held, so it runs alone.
       return info.toolDef.interactive !== true;
@@ -270,9 +298,11 @@ export function taintGate({
     async preTool(ctx, info) {
       const run = runOf(ctx);
       const { toolDef } = info || {};
-      if (!toolDef || toolDef.interactive === true || !isGatedRun(run)) return null;
+      if (!toolDef || toolDef.interactive === true) return null;
+      const wake = isTaintedWake(run, toolDef);
+      if (!wake && !isGatedRun(run)) return null;
       const trust = await resolveTrust(toolDef);
-      if (!forcedApproval(trust)) return null;
+      if (!wake && !forcedApproval(trust)) return null;
       // The one call a person approved, with exactly those arguments.
       if (approvedOnce(info)) {
         allowParkedCall(run, info.call?.id);
@@ -294,10 +324,11 @@ export function taintGate({
         sideEffect: trust.sideEffect,
         dataFlow: trust.dataFlow,
         approvalSource: 'taint',
-        parked: true
+        parked: true,
+        reasonCode: wake ? TAINTED_WAKE : PARKED_WRITE
       };
       const interaction = await raise(info, ctx, policy);
-      const payload = parkedAwaitingPayload(interaction);
+      const payload = parkedAwaitingPayload(interaction, policy.reasonCode);
       await onRaised?.(interaction, info, ctx, payload);
       return {
         handled: true,
