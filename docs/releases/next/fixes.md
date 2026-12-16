@@ -1,5 +1,12 @@
 # Fixes — Unreleased
 
+## Workflows: a run that finishes quickly no longer shows as running
+
+**For:** users
+
+A workflow run that finished within a second of opening it could stay on **Running** until you
+reloaded the page. The run page now shows the final status as soon as the run has ended.
+
 ## Chat: A Finished Answer Is Stored Before the Chat Says It Is Done
 
 Right after an answer finished, the chat could briefly have no answer stored: opening the chat
