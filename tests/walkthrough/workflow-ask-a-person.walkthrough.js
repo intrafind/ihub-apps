@@ -155,7 +155,9 @@ defineWalkthrough({
     await expect(
       page.getByText(t('workflows.statusLabel.completed'), { exact: true }).first()
     ).toBeVisible({ timeout: 15_000 });
-    await expect(page.getByText(t('workflows.plan.status.completed'))).toHaveCount(3);
+    await expect(page.getByText(t('workflows.plan.status.completed'), { exact: true })).toHaveCount(
+      3
+    );
     await d.step(3, 'Answer, and the run finishes the list');
     await d.pause();
     await d.shot(
