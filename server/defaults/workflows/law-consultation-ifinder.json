@@ -12,8 +12,11 @@
   "enabled": true,
   "schemaVersion": 2,
   "chatIntegration": {
-    "enabled": true,
+    "enabled": false,
     "outputFormat": "markdown"
+  },
+  "config": {
+    "maxExecutionTime": 3600000
   },
   "steps": [
     {
@@ -31,8 +34,8 @@
             "de": "Fokus"
           },
           "description": {
-            "en": "What to look for: which law, which paragraphs, which topics. Example: 'Krankengeld, § 48 SGB V — Begrenzung der Bezugsdauer'. Empty: every demanded change.",
-            "de": "Worauf es ankommt: welches Gesetz, welche Paragraphen, welche Themen. Beispiel: 'Krankengeld, § 48 SGB V — Begrenzung der Bezugsdauer'. Leer: jede geforderte Änderung."
+            "en": "What to look for: which law, which paragraphs, which topics. Example: 'Krankengeld, § 48 SGB V — Begrenzung der Bezugsdauer'. It is also the first search, so it is required.",
+            "de": "Worauf es ankommt: welches Gesetz, welche Paragraphen, welche Themen. Beispiel: 'Krankengeld, § 48 SGB V — Begrenzung der Bezugsdauer'. Es ist auch die erste Suche und darum nötig."
           },
           "required": true
         },

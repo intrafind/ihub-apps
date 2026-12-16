@@ -1,6 +1,7 @@
 // SPDX-FileCopyrightText: IntraFind Software AG
 // SPDX-License-Identifier: LicenseRef-iHub-Apps
 
+import { useEffect, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { stepTitle } from '../../steps/stepLabels';
 import { listOf } from './stepListModel';
@@ -31,13 +32,58 @@ function localText(value, language) {
   return '';
 }
 
-/** A title written back in the shape it had: a string, or one text per language. */
-function withLocalText(old, text, language) {
+/**
+ * A title written back in the shape it had: a string, or one text per
+ * language. A language whose text was cleared is left out, as the schema
+ * refuses an empty text.
+ */
+export function withLocalText(old, text, language) {
   if (old && typeof old === 'object') {
-    const next = { ...old, [language in old ? language : 'en']: text };
+    const key = language in old ? language : 'en';
+    const next = { ...old };
+    if (text) next[key] = text;
+    else delete next[key];
     return Object.values(next).some(Boolean) ? next : undefined;
   }
   return text || undefined;
+}
+
+/** The first name `prefix1`, `prefix2`, … that no row has yet. */
+export function freeName(prefix, taken) {
+  const used = new Set(taken);
+  for (let n = 1; ; n += 1) {
+    if (!used.has(`${prefix}${n}`)) return `${prefix}${n}`;
+  }
+}
+
+/**
+ * The name of a row of a named list (inputs, values). It is typed into a
+ * draft: a name another row already has is shown as such and not written, so
+ * two rows never merge and none is lost while the person types.
+ */
+function NameField({ label, hint, name, others, onRename }) {
+  const { t } = useTranslation();
+  const [draft, setDraft] = useState(name);
+  useEffect(() => setDraft(name), [name]);
+  const taken = draft !== name && others.includes(draft);
+  return (
+    <TextField
+      label={label}
+      hint={
+        taken
+          ? t('workflows.stepEditor.hints.nameTaken', 'Another entry already has this name.')
+          : hint
+      }
+      invalid={taken || !draft}
+      value={draft}
+      onChange={text => {
+        const clean = text.replace(/[^A-Za-z0-9_-]/g, '');
+        setDraft(clean);
+        if (clean && !others.includes(clean)) onRename(clean);
+      }}
+      onBlur={() => setDraft(name)}
+    />
+  );
 }
 
 /** Sets a field; undefined, '' and an empty list remove it. */
@@ -49,17 +95,37 @@ function setField(step, field, value) {
   return next;
 }
 
+/** Whether a stored value is a reference: `{ ref }`, or a plain string where only references are stored. */
+function isRefValue(value, plain) {
+  return plain ? typeof value === 'string' : !!value && typeof value === 'object' && 'ref' in value;
+}
+
+/** A fixed value as text, and back in the type it had. */
+function fixedText(value) {
+  if (typeof value === 'string') return value;
+  return value === undefined ? '' : JSON.stringify(value);
+}
+function fixedFromText(text, old) {
+  if (typeof old === 'string' || old === undefined) return text;
+  try {
+    return JSON.parse(text);
+  } catch {
+    return text;
+  }
+}
+
 /**
- * Named values a prompt or a template sees, each the result of a step. Write
- * result stores a plain reference, the other kinds `{ ref }`.
+ * Named values a prompt or a template sees: the result of a step, or a fixed
+ * value. Write result stores a plain reference, the other kinds `{ ref }` or
+ * the fixed value itself. A row the person does not touch is written back
+ * exactly as it was.
  */
 function VariablesField({ step, onChange, field = 'variables', pick, plain = false }) {
   const { t } = useTranslation();
   const entries = Object.entries(step[field] || {});
-  const refOf = value => (typeof value === 'string' ? value : value?.ref) || '';
   const write = rows => {
     const next = {};
-    for (const [name, ref] of rows) next[name] = plain ? ref : { ref };
+    for (const [name, value] of rows) next[name] = value;
     onChange(setField(step, field, Object.keys(next).length ? next : undefined));
   };
   return (
@@ -70,28 +136,64 @@ function VariablesField({ step, onChange, field = 'variables', pick, plain = fal
         'Each value gets a name. Write the name in double braces in the text, such as {{example}}.',
         { example: '{{topic}}' }
       )}
-      items={entries.map(([name, value]) => [name, refOf(value)])}
+      items={entries}
       onChange={write}
-      newItem={() => [`value${entries.length + 1}`, '']}
+      newItem={() => [
+        freeName(
+          'value',
+          entries.map(([name]) => name)
+        ),
+        plain ? '' : { ref: '' }
+      ]}
       addLabel={t('workflows.stepEditor.addVariable', 'Add a value')}
-      renderRow={([name, ref], change, index) => (
-        <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
-          <TextField
-            label={t('workflows.stepEditor.fields.variableName', 'Name {{number}}', {
-              number: index + 1
-            })}
-            value={name}
-            onChange={text => change([text.replace(/[^A-Za-z0-9_-]/g, ''), ref])}
-          />
-          {pick(
-            t('workflows.stepEditor.fields.variableValue', 'Value {{number}}', {
-              number: index + 1
-            }),
-            ref,
-            next => change([name, next])
-          )}
-        </div>
-      )}
+      renderRow={([name, value], change, index) => {
+        const isRef = isRefValue(value, plain);
+        const refOf = plain ? value : value?.ref;
+        return (
+          <div
+            className={`grid grid-cols-1 gap-2 ${plain ? 'sm:grid-cols-2' : 'sm:grid-cols-[1fr_10rem_1fr]'}`}
+          >
+            <NameField
+              label={t('workflows.stepEditor.fields.variableName', 'Name {{number}}', {
+                number: index + 1
+              })}
+              name={name}
+              others={entries.map(([other]) => other).filter(other => other !== name)}
+              onRename={next => change([next, value])}
+            />
+            {!plain && (
+              <SelectField
+                label={t('workflows.stepEditor.fields.valueKind', 'Entry {{number}}', {
+                  number: index + 1
+                })}
+                value={isRef ? 'ref' : 'text'}
+                options={[
+                  ['text', t('workflows.stepEditor.valueKinds.text', 'Text')],
+                  ['ref', t('workflows.stepEditor.valueKinds.ref', 'Result of a step')]
+                ]}
+                onChange={kind => change([name, kind === 'ref' ? { ref: '' } : ''])}
+              />
+            )}
+            {isRef || plain ? (
+              pick(
+                t('workflows.stepEditor.fields.variableValue', 'Value {{number}}', {
+                  number: index + 1
+                }),
+                refOf || '',
+                next => change([name, plain ? next : { ref: next }])
+              )
+            ) : (
+              <TextField
+                label={t('workflows.stepEditor.fields.variableValue', 'Value {{number}}', {
+                  number: index + 1
+                })}
+                value={fixedText(value)}
+                onChange={text => change([name, fixedFromText(text, value)])}
+              />
+            )}
+          </div>
+        );
+      }}
     />
   );
 }
@@ -111,11 +213,17 @@ function StartInputsField({ step, onChange }) {
       label={t('workflows.stepEditor.fields.inputs', 'What the person starting it fills in')}
       items={entries}
       onChange={write}
-      newItem={() => [`input${entries.length + 1}`, { type: 'text' }]}
+      newItem={() => [
+        freeName(
+          'input',
+          entries.map(([name]) => name)
+        ),
+        { type: 'text' }
+      ]}
       addLabel={t('workflows.stepEditor.addInput', 'Add an input')}
       renderRow={([name, input], change, index) => (
         <div className="grid grid-cols-1 gap-2 rounded-control border border-line p-2 sm:grid-cols-2">
-          <TextField
+          <NameField
             label={t('workflows.stepEditor.fields.inputName', 'Name {{number}}', {
               number: index + 1
             })}
@@ -123,8 +231,9 @@ function StartInputsField({ step, onChange }) {
               'workflows.stepEditor.hints.inputName',
               'Letters and digits. Steps use the input by this name.'
             )}
-            value={name}
-            onChange={text => change([text.replace(/[^A-Za-z0-9_-]/g, ''), input])}
+            name={name}
+            others={entries.map(([other]) => other).filter(other => other !== name)}
+            onRename={next => change([next, input])}
           />
           <TextField
             label={t('workflows.stepEditor.fields.inputLabel', 'Label')}
@@ -246,12 +355,17 @@ function ConditionField({ value, onChange, pick }) {
     );
   }
   const ref = operands[0].ref;
-  const compared = operator === 'exists' ? '' : (operands[1] ?? '');
+  const compared = operator === 'exists' ? undefined : operands[1];
+  const numeric = op => op === 'greater' || op === 'less';
+  // The compared value keeps its type when only the result or the operator
+  // changes; a comparison by size needs a number.
   const build = (nextOperator, nextRef, nextValue) => {
     if (nextOperator === 'exists') return { exists: { ref: nextRef } };
-    let typed = nextValue;
-    if (nextOperator === 'greater' || nextOperator === 'less') typed = Number(nextValue) || 0;
-    else if (nextValue === 'true' || nextValue === 'false') typed = nextValue === 'true';
+    let typed = nextValue === undefined ? '' : nextValue;
+    if (numeric(nextOperator) && typeof typed !== 'number') {
+      const parsed = Number(typed);
+      typed = typed !== '' && Number.isFinite(parsed) ? parsed : 0;
+    }
     return { [nextOperator]: [{ ref: nextRef }, typed] };
   };
   return (
@@ -260,7 +374,7 @@ function ConditionField({ value, onChange, pick }) {
         {t('workflows.stepEditor.fields.when', 'Condition')}
       </legend>
       {pick(t('workflows.stepEditor.fields.whenValue', 'This result'), ref, next =>
-        onChange(build(operator, next, String(compared)))
+        onChange(build(operator, next, compared))
       )}
       <SelectField
         label={t('workflows.stepEditor.fields.whenOperator', 'Holds when it')}
@@ -269,16 +383,89 @@ function ConditionField({ value, onChange, pick }) {
           entry,
           t(`workflows.stepEditor.operators.${entry}`, entry)
         ])}
-        onChange={next => onChange(build(next || 'exists', ref, String(compared)))}
+        onChange={next => onChange(build(next || 'exists', ref, compared))}
       />
       {operator !== 'exists' && (
-        <TextField
-          label={t('workflows.stepEditor.fields.whenCompared', 'Value to compare with')}
-          value={String(compared)}
-          onChange={text => onChange(build(operator, ref, text))}
+        <ComparedValueField
+          value={compared}
+          numeric={numeric(operator)}
+          onChange={next => onChange({ [operator]: [{ ref }, next] })}
         />
       )}
     </fieldset>
+  );
+}
+
+/** The type a compared value is written in. */
+function typeOfCompared(value) {
+  if (typeof value === 'number') return 'number';
+  if (typeof value === 'boolean') return 'boolean';
+  return 'text';
+}
+
+/**
+ * The value a Branch compares with: a text, a number or yes/no. A number is
+ * typed into a draft and written once it reads as one, so `0.8` or `-1` can
+ * be typed.
+ */
+function ComparedValueField({ value, numeric, onChange }) {
+  const { t } = useTranslation();
+  const type = numeric ? 'number' : typeOfCompared(value);
+  const [draft, setDraft] = useState(value === undefined || value === null ? '' : String(value));
+  useEffect(() => {
+    setDraft(current =>
+      type === 'number' && Number(current) === value
+        ? current
+        : value === undefined || value === null
+          ? ''
+          : String(value)
+    );
+  }, [value, type]);
+  const label = t('workflows.stepEditor.fields.whenCompared', 'Value to compare with');
+  return (
+    <div className="grid grid-cols-1 gap-2 sm:grid-cols-[10rem_1fr]">
+      {numeric ? (
+        <div />
+      ) : (
+        <SelectField
+          label={t('workflows.stepEditor.fields.whenType', 'Compare as')}
+          value={type}
+          options={[
+            ['text', t('workflows.stepEditor.comparedTypes.text', 'Text')],
+            ['number', t('workflows.stepEditor.comparedTypes.number', 'Number')],
+            ['boolean', t('workflows.stepEditor.comparedTypes.boolean', 'Yes or no')]
+          ]}
+          onChange={next => {
+            if (next === 'boolean') onChange(true);
+            else if (next === 'number')
+              onChange(Number.isFinite(Number(draft)) ? Number(draft) : 0);
+            else onChange(draft);
+          }}
+        />
+      )}
+      {type === 'boolean' ? (
+        <SelectField
+          label={label}
+          value={value ? 'true' : 'false'}
+          options={[
+            ['true', t('workflows.stepEditor.comparedTypes.yes', 'Yes')],
+            ['false', t('workflows.stepEditor.comparedTypes.no', 'No')]
+          ]}
+          onChange={next => onChange(next === 'true')}
+        />
+      ) : (
+        <TextField
+          label={label}
+          value={draft}
+          invalid={type === 'number' && !Number.isFinite(Number(draft))}
+          onChange={text => {
+            setDraft(text);
+            if (type !== 'number') onChange(text);
+            else if (text.trim() !== '' && Number.isFinite(Number(text))) onChange(Number(text));
+          }}
+        />
+      )}
+    </div>
   );
 }
 
@@ -325,6 +512,31 @@ function ArmField({ label, step, field, workflow, onChange }) {
         ))}
       </div>
     </fieldset>
+  );
+}
+
+/** The tool ids, typed with commas; the text stays as typed, the list is written. */
+function ToolsField({ label, tools, onChange }) {
+  const listOfText = text =>
+    text
+      .split(',')
+      .map(entry => entry.trim())
+      .filter(Boolean);
+  const [draft, setDraft] = useState((tools || []).join(', '));
+  useEffect(() => {
+    setDraft(current =>
+      listOfText(current).join(',') === (tools || []).join(',') ? current : (tools || []).join(', ')
+    );
+  }, [tools]);
+  return (
+    <TextField
+      label={label}
+      value={draft}
+      onChange={text => {
+        setDraft(text);
+        onChange(listOfText(text));
+      }}
+    />
   );
 }
 
@@ -417,18 +629,10 @@ function StepForm({ step, workflow, choices, onChange }) {
             <Options>
               {text('system', 'Role of the model', { rows: 3 })}
               {model}
-              <TextField
+              <ToolsField
                 label={label('tools', 'Tools it may use, separated by commas')}
-                value={(step.tools || []).join(', ')}
-                onChange={v =>
-                  set(
-                    'tools',
-                    v
-                      .split(',')
-                      .map(entry => entry.trim())
-                      .filter(Boolean)
-                  )
-                }
+                tools={step.tools}
+                onChange={v => set('tools', v)}
               />
               <CheckboxField
                 label={label('freshContext', 'Run on its own, with a fresh context')}
@@ -458,7 +662,7 @@ function StepForm({ step, workflow, choices, onChange }) {
               {number('limit', 'At most this many documents', 1, 10000, 'limitDocuments')}
               <SelectField
                 label={label('content', 'What to read of each document')}
-                value={step.content || 'none'}
+                value={step.content || 'snippet'}
                 options={[
                   [
                     'none',
@@ -467,7 +671,7 @@ function StepForm({ step, workflow, choices, onChange }) {
                   ['snippet', t('workflows.steps.values.contentSnippet', 'A snippet')],
                   ['full', t('workflows.steps.values.contentFull', 'The whole text')]
                 ]}
-                onChange={v => set('content', v === 'none' ? undefined : v)}
+                onChange={v => set('content', v === 'snippet' ? undefined : v)}
               />
               {model}
             </Options>
@@ -539,7 +743,16 @@ function StepForm({ step, workflow, choices, onChange }) {
               items={(step.criteria || []).map(entry =>
                 typeof entry === 'string' ? entry : entry.text
               )}
-              onChange={v => set('criteria', v)}
+              onChange={v =>
+                set(
+                  'criteria',
+                  // A criterion with an id keeps it while its row stays in place.
+                  v.map((text, index) => {
+                    const before = (step.criteria || [])[index];
+                    return before && typeof before === 'object' ? { ...before, text } : text;
+                  })
+                )
+              }
               newItem={() => ''}
               addLabel={t('workflows.stepEditor.addCriterion', 'Add a criterion')}
               renderRow={(entry, change, index) => (
