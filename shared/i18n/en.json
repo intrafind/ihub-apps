@@ -12010,6 +12010,7 @@
       "reads": {
         "input": "what is entered for “{{name}}”",
         "entry": "the current entry",
+        "step": "“{{name}}”",
         "list": "Uses: {{list}}.",
         "none": "Uses the answers of the steps above, if any."
       }

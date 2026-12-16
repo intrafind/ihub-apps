@@ -24,6 +24,7 @@ import {
   SIMPLE_BODY_CHOICES,
   SIMPLE_CHOICES,
   addSimpleStep,
+  duplicateSimpleStep,
   isReportStep,
   simpleKindKey,
   unwireSimpleSteps,
@@ -394,7 +395,9 @@ function StepListEditor({ workflow, onChange: onWorkflowChange, problems = {}, s
                 type="button"
                 className={SMALL_BUTTON_CLASS}
                 onClick={() => {
-                  const result = duplicateStep(base, step.id);
+                  const result = simple
+                    ? duplicateSimpleStep(base, step.id)
+                    : duplicateStep(base, step.id);
                   apply(
                     result,
                     t('workflows.stepEditor.announce.duplicated', 'Copied “{{step}}”', {

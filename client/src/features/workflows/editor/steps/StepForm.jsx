@@ -633,7 +633,7 @@ function StepForm({ step, workflow, choices, onChange, simple = false, report = 
       const name =
         localText(source.title, language) ||
         (key ? t(`workflows.simpleSteps.kinds.${key}`) : stepTitle(t, source, language));
-      return `“${name}”`;
+      return t('workflows.simpleSteps.reads.step', '“{{name}}”', { name });
     });
     return (
       <p className="text-xs text-fg-muted" data-testid="simple-step-reads">

@@ -12009,6 +12009,7 @@
       "reads": {
         "input": "die Eingabe für „{{name}}“",
         "entry": "den aktuellen Eintrag",
+        "step": "„{{name}}“",
         "list": "Verwendet: {{list}}.",
         "none": "Verwendet die Antworten der Schritte darüber, falls vorhanden."
       }

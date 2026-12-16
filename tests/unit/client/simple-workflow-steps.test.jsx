@@ -11,6 +11,7 @@ import {
   addSimpleStep,
   isReportStep,
   SIMPLE_CHOICES,
+  duplicateSimpleStep,
   unwireSimpleSteps,
   wireSimpleSteps
 } from '../../../client/src/features/workflows/editor/steps/simpleSteps.js';
@@ -73,12 +74,10 @@ describe('simple workflow steps', () => {
     expect(byId(workflow, find)).toMatchObject({ content: 'full', limit: 20 });
     expect(byId(workflow, loop).items).toBe(`steps.${find}.output.documents`);
     expect(byId(workflow, loop).collect).toBe(`steps.${summary}.output.text`);
-    expect(byId(workflow, summary).variables).toEqual({
-      [find]: { ref: `steps.${find}.output.documents` },
-      entry: { ref: 'item' }
-    });
+    // Each run of the summary gets its one document, never the whole list.
+    expect(byId(workflow, summary).variables).toEqual({ entry: { ref: 'item' } });
+    // The report gets the collected summaries, not the documents again.
     expect(byId(workflow, report).variables).toEqual({
-      [find]: { ref: `steps.${find}.output.documents` },
       [loop]: { ref: `steps.${loop}.output.items` }
     });
     expect(workflow.results).toEqual({ report: `steps.${report}.output.text` });
@@ -103,7 +102,42 @@ describe('simple workflow steps', () => {
     ({ workflow, id: loop } = add(workflow, 'forEach'));
     const { workflow: next, id: note } = add(workflow, 'assistant', loop);
     expect(byId(next, loop).items).toBe('input.topics');
-    expect(Object.keys(byId(next, note).variables)).toEqual(['topics', 'tone', 'entry']);
+    // The entry first, the list the For each goes through not at all.
+    expect(Object.keys(byId(next, note).variables)).toEqual(['entry', 'tone']);
+  });
+
+  it('makes the copy of a report a report too', () => {
+    const { workflow, report } = contractWorkflow();
+    const { workflow: next, id: copy } = duplicateSimpleStep(workflow, report);
+    expect(isReportStep(next, byId(next, copy))).toBe(true);
+    expect(next.results).toEqual({
+      report: `steps.${report}.output.text`,
+      report_2: `steps.${copy}.output.text`
+    });
+  });
+
+  it('keeps the references of a step wired by hand', () => {
+    let workflow = starter();
+    workflow = updateStep(workflow, 'start', {
+      id: 'start',
+      kind: 'start',
+      inputs: { topics: { type: 'lines' }, other: { type: 'lines' } }
+    });
+    let loop;
+    ({ workflow, id: loop } = add(workflow, 'forEach'));
+    let note;
+    ({ workflow, id: note } = add(workflow, 'assistant', loop));
+    const handWired = {
+      ...workflow,
+      steps: workflow.steps.map(step => {
+        if (step.id === loop) return { ...step, items: 'input.topics' };
+        if (step.id === note) return { ...step, variables: { topic: { ref: 'item' } } };
+        return step;
+      })
+    };
+    const rewired = wireSimpleSteps(unwireSimpleSteps(handWired));
+    expect(byId(rewired, loop).items).toBe('input.topics');
+    expect(byId(rewired, note).variables).toEqual({ topic: { ref: 'item' } });
   });
 
   it('leaves a For each with nothing to go through empty, to be flagged', () => {
