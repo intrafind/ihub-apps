@@ -25,6 +25,10 @@ import {
   stepIdOfPointer
 } from '../../../client/src/features/workflows/editor/steps/stepListModel';
 import { STEP_KINDS, kindKeyOf } from '../../../client/src/features/workflows/steps/stepLabels';
+import {
+  freeName,
+  withLocalText
+} from '../../../client/src/features/workflows/editor/steps/StepForm';
 
 /**
  * The step list editor of a version 2 workflow: the list model (order, the
@@ -214,6 +218,35 @@ describe('the step list model', () => {
     ]);
   });
 
+  it('copies a Branch without the steps its original routes', () => {
+    const base = threeSteps();
+    const withBranch = {
+      ...base,
+      steps: [
+        ...base.steps.slice(0, 2),
+        {
+          id: 'route',
+          kind: 'branch',
+          when: { exists: { ref: 'steps.find.output.documents' } },
+          ifTrue: ['each'],
+          ifFalse: ['report']
+        },
+        ...base.steps.slice(2)
+      ]
+    };
+    const { workflow, id } = duplicateStep(withBranch, 'route');
+    const copy = workflow.steps.find(step => step.id === id);
+    expect(copy.ifTrue).toEqual([]);
+    expect(copy.ifFalse).toBeUndefined();
+  });
+
+  it('writes a cleared language out of a title, and finds a free default name', () => {
+    expect(withLocalText({ en: 'Read', de: 'Lesen' }, '', 'de')).toEqual({ en: 'Read' });
+    expect(withLocalText({ de: 'Lesen' }, '', 'de')).toBeUndefined();
+    expect(freeName('input', ['input2', 'input3'])).toBe('input1');
+    expect(freeName('input', ['input1', 'input2'])).toBe('input3');
+  });
+
   it('offers a step the inputs, the results above it and, in a body, the item', () => {
     const top = referencesFor(threeSteps(), 'report').map(entry => entry.ref);
     expect(top).toEqual(['input.topic', 'steps.find.output.documents', 'steps.each.output.items']);
@@ -335,6 +368,131 @@ describe('the step list editor', () => {
       'Step 4: Ask a person',
       'Step 5: Write result'
     ]);
+  });
+
+  it('keeps a fixed value of a row it does not change', () => {
+    let latest;
+    const initial = addStep(threeSteps(), 'action').workflow;
+    const action = initial.steps.find(step => step.kind === 'action');
+    const workflow = {
+      ...initial,
+      steps: initial.steps.map(step =>
+        step.id === action.id
+          ? { ...step, action: 'jira.create-issue', with: { project: 'HR', priority: 2 } }
+          : step
+      )
+    };
+    render(<Harness initial={workflow} onChange={next => (latest = next)} />);
+    fireEvent.click(screen.getByRole('button', { name: /^Step \d+: Action/ }));
+    fireEvent.change(screen.getByRole('textbox', { name: 'Value 1' }), {
+      target: { value: 'IT' }
+    });
+    expect(latest.steps.find(step => step.id === action.id).with).toEqual({
+      project: 'IT',
+      priority: 2
+    });
+  });
+
+  it('does not merge two inputs when one is renamed to the other', () => {
+    let latest;
+    const workflow = {
+      ...threeSteps(),
+      steps: threeSteps().steps.map(step =>
+        step.id === 'start'
+          ? {
+              ...step,
+              inputs: { doc: { type: 'text', label: 'Document' }, other: { type: 'text' } }
+            }
+          : step
+      )
+    };
+    render(<Harness initial={workflow} onChange={next => (latest = next)} />);
+    fireEvent.click(screen.getByRole('button', { name: 'Step 1: Start' }));
+    const second = screen.getByRole('textbox', { name: 'Name 2' });
+    fireEvent.change(second, { target: { value: 'doc' } });
+    expect(second).toHaveAttribute('aria-invalid', 'true');
+    expect(screen.getByText('Another entry already has this name.')).toBeInTheDocument();
+    expect(latest).toBeUndefined();
+    fireEvent.change(second, { target: { value: 'doc2' } });
+    expect(Object.keys(latest.steps[0].inputs)).toEqual(['doc', 'doc2']);
+    expect(latest.steps[0].inputs.doc.label).toBe('Document');
+  });
+
+  it('shows the snippet a new Find documents reads, and keeps a comma typed in the tools', () => {
+    let latest;
+    const initial = addStep(threeSteps(), 'agent-step').workflow;
+    render(<Harness initial={initial} onChange={next => (latest = next)} />);
+    fireEvent.click(screen.getByRole('button', { name: 'Step 2: Find documents' }));
+    expect(screen.getByRole('combobox', { name: 'What to read of each document' })).toHaveValue(
+      'snippet'
+    );
+    fireEvent.click(screen.getByRole('button', { name: /^Step \d+: Agent step/ }));
+    const tools = screen.getByRole('textbox', { name: /Tools it may use/ });
+    fireEvent.change(tools, { target: { value: 'lookup,' } });
+    expect(tools).toHaveValue('lookup,');
+    fireEvent.change(tools, { target: { value: 'lookup, search' } });
+    expect(latest.steps.find(step => step.kind === 'agent-step').tools).toEqual([
+      'lookup',
+      'search'
+    ]);
+  });
+
+  it('keeps a compared number a number when the result changes, and takes 0.8 typed', () => {
+    let latest;
+    const base = threeSteps();
+    const workflow = {
+      ...base,
+      steps: [
+        ...base.steps,
+        {
+          id: 'route',
+          kind: 'branch',
+          when: { equals: [{ ref: 'steps.find.output.documents' }, 3] },
+          ifTrue: []
+        }
+      ]
+    };
+    render(<Harness initial={workflow} onChange={next => (latest = next)} />);
+    fireEvent.click(screen.getByRole('button', { name: /^Step \d+: Branch/ }));
+    fireEvent.change(screen.getByRole('combobox', { name: /This result/ }), {
+      target: { value: 'input.topic' }
+    });
+    expect(latest.steps.find(step => step.id === 'route').when).toEqual({
+      equals: [{ ref: 'input.topic' }, 3]
+    });
+    fireEvent.change(screen.getByRole('combobox', { name: 'Holds when it' }), {
+      target: { value: 'greater' }
+    });
+    const value = screen.getByRole('textbox', { name: 'Value to compare with' });
+    fireEvent.change(value, { target: { value: '0.' } });
+    expect(value).toHaveValue('0.');
+    fireEvent.change(value, { target: { value: '0.8' } });
+    expect(latest.steps.find(step => step.id === 'route').when).toEqual({
+      greater: [{ ref: 'input.topic' }, 0.8]
+    });
+  });
+
+  it('returns the focus to Add step when Escape closes its list', () => {
+    render(<Harness initial={threeSteps()} />);
+    const toggle = screen.getAllByRole('button', { name: 'Add step' }).at(-1);
+    fireEvent.click(toggle);
+    const first = screen.getByRole('button', { name: /^Find documents/ });
+    fireEvent.keyDown(first, { key: 'Escape' });
+    expect(toggle).toHaveFocus();
+  });
+
+  it('moves the focus to Move up when a step was moved to the end of its list', () => {
+    const initial = addStep(threeSteps(), 'ask-person').workflow;
+    render(<Harness initial={initial} />);
+    const group = () => screen.getByRole('group', { name: 'Actions for “Ask a person”' });
+    // Ask a person sits above Write result once added? Move it down to the end.
+    const down = within(group()).getByRole('button', { name: 'Move down' });
+    if (down.disabled) {
+      fireEvent.click(within(group()).getByRole('button', { name: 'Move up' }));
+    }
+    fireEvent.click(within(group()).getByRole('button', { name: 'Move down' }));
+    expect(within(group()).getByRole('button', { name: 'Move down' })).toBeDisabled();
+    expect(within(group()).getByRole('button', { name: 'Move up' })).toHaveFocus();
   });
 
   it('shows the texts in German', async () => {
