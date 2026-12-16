@@ -135,10 +135,11 @@ defineWalkthrough({
     // 2 · The question for item 2 on the run's page.
     await d.click(dialog.getByRole('button', { name: t('workflows.startModal.start') }));
     await expect(page).toHaveURL(/\/workflows\/executions\/[^/]+$/);
-    const question = page.getByText('Keep "Danube" in the list?');
+    // The question card; the question may also be named elsewhere on the page.
+    const questionCard = page.getByTestId('checkpoint-card');
+    const question = questionCard.getByText('Keep "Danube" in the list?');
     await expect(question).toBeVisible({ timeout: 15_000 });
     // The card says the run needs you, and names the item that asks, in the run's language.
-    const questionCard = page.getByTestId('checkpoint-card');
     await expect(
       questionCard.getByRole('heading', { name: t('workflows.checkpoint.needed') })
     ).toBeVisible();
