@@ -5,6 +5,8 @@ import { useEffect, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { apiClient } from '../../../api/client';
 import Icon from '../../../shared/components/Icon';
+import ForEachRunRow from './ForEachRunRow';
+import { stepKindLabel } from '../steps/stepLabels';
 
 /** Icon and colours per step status; the status is always written out too (a11y). */
 const STEP_STATUS = {
@@ -16,6 +18,9 @@ const STEP_STATUS = {
   skipped: { icon: 'minus-circle', className: 'text-fg-muted' },
   unknown: { icon: 'exclamation-triangle', className: 'text-warning' }
 };
+
+/** How often the plan of a running run is read again, in milliseconds. */
+const PLAN_REFRESH_MS = 4000;
 
 const STATUS_FALLBACK = {
   pending: 'Not started',
@@ -42,6 +47,15 @@ function RunPlan({ runId, version }) {
   const [plan, setPlan] = useState(null);
   const [failed, setFailed] = useState(false);
   const language = (i18n.language || 'en').slice(0, 2);
+  // A For each counts its items without a new step: while the run runs, the
+  // plan is read again now and then so its progress row moves.
+  const [tick, setTick] = useState(0);
+  const running = plan?.status === 'running';
+  useEffect(() => {
+    if (!running) return undefined;
+    const timer = setInterval(() => setTick(value => value + 1), PLAN_REFRESH_MS);
+    return () => clearInterval(timer);
+  }, [running]);
 
   useEffect(() => {
     let active = true;
@@ -58,7 +72,7 @@ function RunPlan({ runId, version }) {
     return () => {
       active = false;
     };
-  }, [runId, version, language]);
+  }, [runId, version, language, tick]);
 
   if (failed && !plan) {
     return (
@@ -105,7 +119,14 @@ function RunPlan({ runId, version }) {
                   className={`w-4 h-4 shrink-0 ${look.className} ${look.animate ? 'animate-spin' : ''}`}
                   aria-hidden="true"
                 />
-                <span className="flex-1 min-w-0 truncate text-fg">{step.title}</span>
+                <span className="flex-1 min-w-0 truncate text-fg">
+                  {step.title}
+                  {step.kind && step.title !== stepKindLabel(t, step.kind) && (
+                    <span className="ml-2 text-xs text-fg-muted">
+                      {stepKindLabel(t, step.kind)}
+                    </span>
+                  )}
+                </span>
                 <span className={`text-xs ${look.className}`}>
                   {t(
                     `workflows.plan.status.${step.status}`,
@@ -113,11 +134,18 @@ function RunPlan({ runId, version }) {
                   )}
                 </span>
               </div>
+              {step.progress && <ForEachRunRow step={step} />}
               {children.length > 0 && (
-                <ul className="ml-12 mt-1 space-y-1">
+                <ul
+                  className="ml-12 mt-1 space-y-1"
+                  aria-label={t('workflows.outline.body', 'For every item')}
+                >
                   {children.map(child => (
                     <li key={child.id} className="text-xs text-fg-muted-strong">
                       {child.title}
+                      {child.kind && child.title !== stepKindLabel(t, child.kind) && (
+                        <span className="ml-2 text-fg-muted">{stepKindLabel(t, child.kind)}</span>
+                      )}
                     </li>
                   ))}
                 </ul>

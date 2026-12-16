@@ -115,7 +115,8 @@ describe('GET /api/runs/:runId/plan', () => {
           title: 'Start',
           status: 'completed',
           parent: null,
-          after: []
+          after: [],
+          chatVisible: false
         },
         {
           id: 'report',
@@ -123,7 +124,8 @@ describe('GET /api/runs/:runId/plan', () => {
           title: 'Report',
           status: 'running',
           parent: null,
-          after: []
+          after: [],
+          chatVisible: true
         },
         {
           id: 'tidy',
@@ -131,7 +133,8 @@ describe('GET /api/runs/:runId/plan', () => {
           title: 'Write result',
           status: 'pending',
           parent: null,
-          after: ['report']
+          after: ['report'],
+          chatVisible: true
         }
       ]
     });

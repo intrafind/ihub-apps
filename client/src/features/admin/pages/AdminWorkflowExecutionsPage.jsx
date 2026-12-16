@@ -25,7 +25,7 @@ import {
 import ConfirmDialog from '../../../shared/components/ConfirmDialog';
 import StatusBadge from '../../workflows/components/StatusBadge';
 import AdminLoadError from '../components/AdminLoadError';
-import { LegacyChip } from '../components/LegacyWorkflowsNotice';
+import LegacyChip from '../../workflows/components/LegacyChip';
 
 /**
  * Auto-refresh polling interval in milliseconds (5 seconds)

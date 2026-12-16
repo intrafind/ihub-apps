@@ -11147,7 +11147,11 @@
     "failed": "Fehlgeschlagen",
     "cancelled": "Abgebrochen",
     "viewExecution": "Ausführungsdetails anzeigen",
-    "waitingForInput": "Wartet auf Ihre Eingabe"
+    "waitingForInput": "Wartet auf Ihre Eingabe",
+    "stepCount_one": "{{count}} Schritt",
+    "stepCount_other": "{{count}} Schritte",
+    "statusVia": "{{status}} über",
+    "fallbackName": "Workflow"
   },
   "workflows": {
     "title": "Workflows",
@@ -11595,6 +11599,92 @@
       "rejected": "Abgelehnt",
       "failed": "Fehlgeschlagen",
       "cancelled": "Abgebrochen"
+    },
+    "outline": {
+      "label": "Schritte des Workflows",
+      "body": "Für jedes Element",
+      "show": "Schritte anzeigen"
+    },
+    "forEachRun": {
+      "done": "{{done}} von {{total}} erledigt",
+      "failed_one": "{{count}} fehlgeschlagen",
+      "failed_other": "{{count}} fehlgeschlagen",
+      "running_one": "{{count}} läuft",
+      "running_other": "{{count}} laufen",
+      "waiting_one": "{{count}} wartet",
+      "waiting_other": "{{count}} warten",
+      "skipped_one": "{{count}} durch das Limit ausgelassen",
+      "skipped_other": "{{count}} durch das Limit ausgelassen",
+      "label": "Elemente von {{title}}",
+      "showFailed_one": "Fehlgeschlagenes Element anzeigen",
+      "showFailed_other": "Fehlgeschlagene Elemente anzeigen ({{count}})",
+      "itemNamed": "Element {{number}}: {{label}}",
+      "item": "Element {{number}}",
+      "at": "bei „{{step}}“",
+      "more_one": "und {{count}} weiteres",
+      "more_other": "und {{count}} weitere"
+    },
+    "steps": {
+      "kinds": {
+        "start": "Start",
+        "agentStep": "Agentenschritt",
+        "findDocuments": "Dokumente finden",
+        "extract": "Daten extrahieren",
+        "forEach": "Für jedes Element",
+        "check": "Prüfen",
+        "askPerson": "Person fragen",
+        "branch": "Verzweigung",
+        "action": "Aktion",
+        "writeResult": "Ergebnis schreiben"
+      },
+      "options": {
+        "model": "Modell",
+        "inputs": "Fragt nach",
+        "tools": "Darf nutzen",
+        "outputSchema": "Liefert Daten",
+        "freshContext": "Läuft eigenständig",
+        "source": "Sucht in",
+        "queries": "Sucht nach",
+        "limit": "Höchstens",
+        "content": "Liest",
+        "refine": "Suchrunden",
+        "documents": "Liest",
+        "onItemError": "Wenn eines fehlschlägt",
+        "items": "Geht durch",
+        "parallel": "Gleichzeitig",
+        "retries": "Neue Versuche",
+        "collect": "Sammelt",
+        "repeat": "Runden je Element, höchstens",
+        "target": "Prüft",
+        "criteria": "Kriterien",
+        "rounds": "Überarbeitungen",
+        "answer": "Antwort",
+        "choices": "Auswahl",
+        "ifTrue": "Wenn ja",
+        "ifFalse": "Wenn nein",
+        "action": "Führt aus",
+        "onError": "Wenn es fehlschlägt",
+        "name": "Datei",
+        "format": "Format"
+      },
+      "values": {
+        "yes": "Ja",
+        "onItemErrorSkip": "Vermerken und weitermachen",
+        "onItemErrorFail": "Workflow anhalten",
+        "contentFull": "Den ganzen Text",
+        "contentSnippet": "Einen Ausschnitt",
+        "answerChoice": "Eine Auswahl",
+        "answerConfirm": "Ja oder nein",
+        "answerText": "Freier Text",
+        "onErrorEmpty": "Ohne Ergebnis weitermachen"
+      },
+      "ref": {
+        "input": "Eingabe „{{name}}“",
+        "stepField": "{{step}} → {{field}}",
+        "step": "Das Ergebnis von {{step}}",
+        "itemField": "Das Element → {{field}}",
+        "item": "Das Element"
+      }
     }
   },
   "documentTitle": {

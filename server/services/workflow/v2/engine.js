@@ -78,7 +78,7 @@ import {
   recoverLoopEntry,
   rerunLoopEntry
 } from './forEach.js';
-import { STEP_STATUS, stepTitleOf } from './plan.js';
+import { STEP_STATUS, itemLabelOf, stepTitleOf } from './plan.js';
 import { resolveReference } from './references.js';
 import { evaluateCondition } from './conditions.js';
 import { answerOf, raiseQuestion, waitingQuestionsOf } from './questions.js';
@@ -1613,6 +1613,7 @@ export class WorkflowEngineV2 {
       status,
       startedAt,
       total: listing.total,
+      ...(listing.cut > 0 ? { cut: listing.cut } : {}),
       items: entries
     });
     // Items save one after another: each save writes the whole entry as it
@@ -1821,7 +1822,9 @@ export class WorkflowEngineV2 {
             ...entries[key],
             status: ITEM_STATUS.FAILED,
             step: bodyStep.id,
-            error: stepErrorOf(outcome.error)
+            error: stepErrorOf(outcome.error),
+            // What the run view names the item by in its failed-items list.
+            label: itemLabelOf(loop.listing.items[index])
           };
           await loop.save();
           logger.info('An item of a For each failed', {

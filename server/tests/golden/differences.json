@@ -316,6 +316,22 @@
       "pr": "ifinder-browser-s1b",
       "signedBy": null,
       "signedOn": null
+    },
+    {
+      "id": "workflow-frame-steps-hidden-by-server",
+      "title": "The chat steps of a workflow's start and end say they are hidden",
+      "state": "proposed",
+      "decision": "Proposed: accept as a changed value. The progress/node events of a workflow's start node, its end node and the opening \"Starting\" step carried progress.chatVisible: true, and the chat hid them because of their node type. The server now decides what a chat shows and sends chatVisible: false for them; the chat hides a step by that field only, never by its type (the run view of the new workflow steps, which a chat shows the same way). In the goldens 21 values change (in the stream and, for the run delivered after a restart, in its HTTP response) from true to false; no event is added, removed or moved, and nothing the model is sent changes. What the user sees in the chat stays the same. No option to keep the old value: a chat that decides by node type would hide or show the steps of the new engine wrongly.",
+      "goldens": [
+        "legacy-workflow/delivered-after-restart.json",
+        "legacy-workflow/law-consultation-ifinder.json",
+        "legacy-workflow/law-consultation-upload.json",
+        "legacy-workflow/paused-and-resumed.json"
+      ],
+      "parts": ["envelopes", "httpResponse"],
+      "pr": "workflow-run-view",
+      "signedBy": null,
+      "signedOn": null
     }
   ]
 }

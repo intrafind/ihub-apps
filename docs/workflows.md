@@ -72,6 +72,22 @@ A run of a version 2 workflow keeps a copy of the workflow as it was when the ru
 - A failed run started again with **Restart** continues from the step that failed. Steps that finished keep their output.
 - If the copy is missing, the run cannot continue: it fails, and the plan returns `409 WORKFLOW_DEFINITION_MISSING`. Start the workflow again.
 
+### Following a run of the new steps
+
+Before you start a workflow on the new steps, **Show the steps** in the start dialog lists what it will do: each step in order, its kind, and the options that matter, such as what a **For each** goes through and what happens when one item fails. The steps of a **For each** sit under it. Nothing in the list can be changed.
+
+While the run runs, **Steps** on its execution page shows each step with its kind and status:
+
+- A **For each** shows one progress row however many items it has, for example **180 of 240 done · 3 failed · 4 running**. Items left out by its limit are counted too.
+- **Show the failed items** lists each failed item with its number, its name (a document's title or file name, when it has one), the step it failed at and why. The list shows up to 100 items and counts the rest.
+- The list updates every few seconds while the run runs.
+
+A run on the old node types keeps its own view and shows the **Legacy** label next to its status (see [Legacy workflows](#legacy-workflows)).
+
+In a chat, the list of workflow steps under an answer leaves out the **Start** step of a workflow, and the start and end of an old one. A **For each** shows as one line that counts up.
+
+`GET /api/runs/{runId}/plan` returns the same data: every step has `chatVisible`, and a **For each** that listed its items has `progress`, `failedItems` and `failedItemsMore`.
+
 ### The order of the steps
 
 A version 2 workflow has no edges. A step runs once every step it reads from has finished, and every step comes after **Start**. A step listed in `after` waits for those steps too, without reading them. Steps that do not depend on each other may run in either order.

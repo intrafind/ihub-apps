@@ -11,21 +11,6 @@ import { fetchAdminLegacyWorkflows, getAdminApiErrorMessage } from '../../../api
 /** The page of the workflow docs that explains the move. */
 const LEGACY_DOCS_PATH = '/admin/docs/workflows.md';
 
-/** The "Legacy" chip of a workflow on the old node types (the server sets `legacy`). */
-export function LegacyChip({ t }) {
-  return (
-    <span
-      className="inline-flex shrink-0 items-center rounded-full bg-warning-subtle px-2 py-0.5 text-xs font-medium text-warning"
-      title={t(
-        'admin.workflows.legacy.chipTitle',
-        'Uses the old node types and stops running when the old workflow engine is removed'
-      )}
-    >
-      {t('admin.workflows.legacy.chip', 'Legacy')}
-    </span>
-  );
-}
-
 /** "Shipped with iHub", "From the marketplace", "Built here". */
 function OriginLabel({ origin, t }) {
   if (origin === 'default') return t('admin.workflows.legacy.originDefault', 'Shipped with iHub');

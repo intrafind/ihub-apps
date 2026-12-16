@@ -29,29 +29,38 @@ const NODE_STATUS_TO_STEP_STATUS = Object.freeze({ failed: 'error' });
 
 /**
  * Chat step list from the run's `progress/node` entries:
- *   - status 'running'  → every other running step becomes 'completed', new step appended
- *   - any other status  → replaces the step with the same nodeName, else appended
+ *   - status 'running'  → every other running step becomes 'completed'; the
+ *     step replaces the one with the same node id (a step that reports its
+ *     progress keeps one row), else it is appended
+ *   - any other status  → replaces the step with the same node id, else the
+ *     one with the same nodeName, else appended
  *
  * @param {Object} run - RunState
- * @returns {Array<{nodeName, nodeType, status, workflowName, chatVisible}>}
+ * @returns {Array<{nodeId, nodeName, nodeType, status, workflowName, chatVisible}>}
  */
 export function buildWorkflowSteps(run) {
   let steps = [];
   for (const entry of run?.progress || []) {
     if (entry.kind !== 'progress/node') continue;
     const step = {
+      ...(entry.nodeId ? { nodeId: entry.nodeId } : {}),
       nodeName: entry.nodeName,
       nodeType: entry.nodeType,
       status: NODE_STATUS_TO_STEP_STATUS[entry.status] || entry.status,
       workflowName: entry.progress?.workflowName,
       chatVisible: entry.progress?.chatVisible
     };
+    const sameId = s => !!step.nodeId && s.nodeId === step.nodeId;
     if (step.status === 'running') {
-      steps = steps.map(s => (s.status === 'running' ? { ...s, status: 'completed' } : s));
-      steps = [...steps, step];
+      const known = steps.some(sameId);
+      steps = steps.map(s =>
+        sameId(s) ? step : s.status === 'running' ? { ...s, status: 'completed' } : s
+      );
+      if (!known) steps = [...steps, step];
     } else {
-      const exists = steps.some(s => s.nodeName === step.nodeName);
-      steps = exists ? steps.map(s => (s.nodeName === step.nodeName ? step : s)) : [...steps, step];
+      const same = steps.some(sameId) ? sameId : s => s.nodeName === step.nodeName;
+      const exists = steps.some(same);
+      steps = exists ? steps.map(s => (same(s) ? step : s)) : [...steps, step];
     }
   }
   return steps;

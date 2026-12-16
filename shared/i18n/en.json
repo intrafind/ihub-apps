@@ -11148,7 +11148,11 @@
     "failed": "Failed",
     "cancelled": "Cancelled",
     "viewExecution": "View execution details",
-    "waitingForInput": "Waiting for your input"
+    "waitingForInput": "Waiting for your input",
+    "stepCount_one": "{{count}} step",
+    "stepCount_other": "{{count}} steps",
+    "statusVia": "{{status}} via",
+    "fallbackName": "workflow"
   },
   "workflows": {
     "title": "Workflows",
@@ -11596,6 +11600,92 @@
       "rejected": "Rejected",
       "failed": "Failed",
       "cancelled": "Cancelled"
+    },
+    "outline": {
+      "label": "Steps of the workflow",
+      "body": "For every item",
+      "show": "Show the steps"
+    },
+    "forEachRun": {
+      "done": "{{done}} of {{total}} done",
+      "failed_one": "{{count}} failed",
+      "failed_other": "{{count}} failed",
+      "running_one": "{{count}} running",
+      "running_other": "{{count}} running",
+      "waiting_one": "{{count}} waiting",
+      "waiting_other": "{{count}} waiting",
+      "skipped_one": "{{count}} left out by the limit",
+      "skipped_other": "{{count}} left out by the limit",
+      "label": "Items of {{title}}",
+      "showFailed_one": "Show the failed item",
+      "showFailed_other": "Show the failed items ({{count}})",
+      "itemNamed": "Item {{number}}: {{label}}",
+      "item": "Item {{number}}",
+      "at": "at “{{step}}”",
+      "more_one": "and {{count}} more",
+      "more_other": "and {{count}} more"
+    },
+    "steps": {
+      "kinds": {
+        "start": "Start",
+        "agentStep": "Agent step",
+        "findDocuments": "Find documents",
+        "extract": "Extract data",
+        "forEach": "For each",
+        "check": "Check",
+        "askPerson": "Ask a person",
+        "branch": "Branch",
+        "action": "Action",
+        "writeResult": "Write result"
+      },
+      "options": {
+        "model": "Model",
+        "inputs": "Asks for",
+        "tools": "Can use",
+        "outputSchema": "Returns data",
+        "freshContext": "Runs on its own",
+        "source": "Searches in",
+        "queries": "Searches for",
+        "limit": "At most",
+        "content": "Reads",
+        "refine": "Search rounds",
+        "documents": "Reads",
+        "onItemError": "If one fails",
+        "items": "Goes through",
+        "parallel": "At the same time",
+        "retries": "Tries again",
+        "collect": "Collects",
+        "repeat": "Rounds per item, at most",
+        "target": "Checks",
+        "criteria": "Criteria",
+        "rounds": "Revisions",
+        "answer": "Answer",
+        "choices": "Choices",
+        "ifTrue": "If yes",
+        "ifFalse": "If no",
+        "action": "Does",
+        "onError": "If it fails",
+        "name": "File",
+        "format": "Format"
+      },
+      "values": {
+        "yes": "Yes",
+        "onItemErrorSkip": "Note it and go on",
+        "onItemErrorFail": "Stop the workflow",
+        "contentFull": "The whole text",
+        "contentSnippet": "A snippet",
+        "answerChoice": "A choice",
+        "answerConfirm": "Yes or no",
+        "answerText": "Free text",
+        "onErrorEmpty": "Go on without a result"
+      },
+      "ref": {
+        "input": "Input “{{name}}”",
+        "stepField": "{{step}} → {{field}}",
+        "step": "The result of {{step}}",
+        "itemField": "The item → {{field}}",
+        "item": "The item"
+      }
     }
   },
   "documentTitle": {
