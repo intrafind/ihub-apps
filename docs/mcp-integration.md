@@ -1945,9 +1945,11 @@ Troubleshooting:
   next consent screen.
 - A user sees "… needs to be approved" after adding the connector → the
   client registered while `oauth.dcr.approvalMode` is `approval`. Approve it
-  on **Admin → OAuth → Clients**, where it is listed as waiting. Adding its
-  redirect host to `oauth.dcr.autoApproveRedirectHosts` approves it only when
-  it registers again, so the user has to add the connector again.
+  on **Admin → OAuth → Clients**, where it is listed as waiting. For a public
+  client such as Claude, adding its redirect host to
+  `oauth.dcr.autoApproveRedirectHosts` also works, but only when it registers
+  again, so the user has to add the connector again. A waiting client with a
+  client secret must be approved on that page.
 - `400 invalid_client_metadata: Dynamic client registration limit reached`
   → `oauth.dcr.maxClients` (default 100) is full. Repeat registrations of
   software already on file still succeed; this only blocks a genuinely new
