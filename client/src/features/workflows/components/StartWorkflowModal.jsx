@@ -24,6 +24,7 @@ import {
   sameEntry
 } from './WorkflowFileSources';
 import {
+  isStepWorkflow,
   missingFieldsOf,
   offersModelChoice,
   startDataOf,
@@ -45,7 +46,7 @@ const filesOf = value => (Array.isArray(value) ? value : value ? [value] : []);
  * remounted after each upload, so it hands over only the new files and this
  * field keeps the list.
  */
-function FileField({ variable, value, onChange, disabled, label, workflowId }) {
+function FileField({ variable, value, onChange, disabled, label, workflowId, references }) {
   const { t } = useTranslation();
   const openDialogRef = useRef(null);
   const [uploadRound, setUploadRound] = useState(0);
@@ -113,6 +114,7 @@ function FileField({ variable, value, onChange, disabled, label, workflowId }) {
             onUpload={() => openDialogRef.current?.()}
             onAdd={add}
             uploadConfig={uploadConfig}
+            references={references}
           />
         ) : (
           <button
@@ -166,7 +168,17 @@ function FileField({ variable, value, onChange, disabled, label, workflowId }) {
 /**
  * Renders a form field based on variable type
  */
-function FormField({ variable, value, onChange, disabled, language, error, fieldRef, workflowId }) {
+function FormField({
+  variable,
+  value,
+  onChange,
+  disabled,
+  language,
+  error,
+  fieldRef,
+  workflowId,
+  references = true
+}) {
   const label = getLocalizedContent(variable.label, language) || variable.name;
   const description = getLocalizedContent(variable.description, language);
   const placeholder = getLocalizedContent(variable.placeholder, language) || '';
@@ -202,6 +214,7 @@ function FormField({ variable, value, onChange, disabled, language, error, field
           disabled={disabled}
           label={label}
           workflowId={workflowId}
+          references={references}
         />
       ) : variable.type === 'search' ? (
         <SearchField
@@ -551,6 +564,7 @@ function StartWorkflowModal({ workflow, isOpen, onClose, onStarted, startRequest
                 disabled={submitting}
                 language={currentLanguage}
                 workflowId={workflow.id}
+                references={isStepWorkflow(workflow)}
                 error={fieldErrors[variable.name]}
                 fieldRef={node => {
                   fieldElementsRef.current[variable.name] = node;

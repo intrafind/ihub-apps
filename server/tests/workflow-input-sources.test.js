@@ -11,6 +11,7 @@ import { describe, it } from 'node:test';
 import assert from 'node:assert/strict';
 import { INPUT_SOURCE_KINDS, resolveInputSources } from '../services/workflow/v2/inputSources.js';
 import { ServiceError } from '../utils/ServiceError.js';
+import { offerItemInfo, setItemInfoRecorder } from '../services/knowledge/ItemTextService.js';
 
 const WORKFLOW = {
   schemaVersion: 2,
@@ -136,5 +137,70 @@ describe('the file sources of a workflow input', () => {
         return true;
       }
     );
+  });
+
+  it("reads a project's link to another project's document as it is, never through a second link", async () => {
+    const calls = [];
+    const readers = {
+      ...fakeReaders(calls),
+      project: async projectId => ({
+        id: projectId,
+        items: [
+          { id: 'own', name: 'Own.md', status: 'ready' },
+          {
+            id: 'linked',
+            name: 'Linked.pdf',
+            status: 'ready',
+            kind: 'project-item',
+            ref: { projectId: 'elsewhere', itemId: 'x' }
+          }
+        ]
+      }),
+      itemText: async (project, item) => {
+        calls.push({ project: project?.id ?? null, kind: item.kind, ref: item.ref });
+        if (
+          item.kind === 'project-item' &&
+          item.ref.projectId === 'p1' &&
+          item.ref.itemId === 'linked'
+        ) {
+          throw new ServiceError('SOURCE_INVALID', 'A link to a link is not read');
+        }
+        return { text: `text of ${JSON.stringify(item.ref)}` };
+      }
+    };
+    const data = {
+      statements: [
+        { source: { kind: 'project', ref: { projectId: 'p1' } } },
+        { source: { kind: 'project-item', ref: { projectId: 'p1', itemId: 'linked' } } }
+      ]
+    };
+    const resolved = await resolveInputSources(WORKFLOW, data, ADA, { readers });
+    assert.deepEqual(
+      resolved.statements.map(file => file.name),
+      ['Own.md', 'Linked.pdf', 'Linked.pdf']
+    );
+    const linkedReads = calls.filter(call => call.ref?.projectId === 'elsewhere');
+    assert.equal(linkedReads.length, 2);
+    assert.ok(
+      linkedReads.every(call => call.project === 'p1'),
+      'read in its own project'
+    );
+  });
+
+  it('records nothing for a link read outside a project, and does not fail', () => {
+    const recorded = [];
+    setItemInfoRecorder((...args) => recorded.push(args));
+    try {
+      assert.doesNotThrow(() =>
+        offerItemInfo(
+          null,
+          { id: 'workflow-input', kind: 'ifinder-document', ref: { documentId: 'd' } },
+          { title: 'A title' }
+        )
+      );
+      assert.deepEqual(recorded, []);
+    } finally {
+      setItemInfoRecorder(null);
+    }
   });
 });

@@ -617,9 +617,12 @@ describe('a Find documents step in the search picked at the start', () => {
     fireEvent.change(where, { target: { value: 'input.scope' } });
     expect(latest.search).toEqual({ ref: 'input.scope' });
     expect(latest.queries).toBeUndefined();
+    expect(latest.limit).toBe(1000);
     expect(screen.queryByLabelText(/What should it look for\?/)).not.toBeInTheDocument();
     expect(
-      screen.getByText('It goes through every document of the search picked at the start.')
+      screen.getByText(
+        'It goes through every document of the search picked at the start, up to 1,000.'
+      )
     ).toBeInTheDocument();
     expect(
       screen.getByRole('option', { name: 'In the search “Which leases”' })
@@ -627,6 +630,31 @@ describe('a Find documents step in the search picked at the start', () => {
 
     fireEvent.change(where, { target: { value: 'words' } });
     expect(latest.search).toBeUndefined();
+    expect(latest.limit).toBe(20);
+  });
+
+  it('stores a picked search of the full view as a reference, not as search words', () => {
+    let latest;
+    function FullForm() {
+      const initial = withSearchInput();
+      const [step, setStep] = useState(initial.steps[1]);
+      return (
+        <StepForm
+          step={step}
+          workflow={{ ...initial, steps: [initial.steps[0], step] }}
+          choices={referencesFor(initial, 'find')}
+          onChange={next => {
+            setStep(next);
+            latest = next;
+          }}
+        />
+      );
+    }
+    render(<FullForm />);
+    const field = screen.getByLabelText('Within a picked search');
+    fireEvent.change(field, { target: { value: 'input.scope' } });
+    expect(latest.search).toEqual({ ref: 'input.scope' });
+    expect(screen.getByLabelText('Within a picked search')).toHaveValue('input.scope');
   });
 
   it('offers no choice when the workflow asks for no search', () => {

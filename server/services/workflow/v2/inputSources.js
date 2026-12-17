@@ -144,15 +144,37 @@ async function readEntry(entry, user, { signal, readers }) {
     const files = [];
     for (const item of project.items || []) {
       if (item.status !== 'ready' && item.status !== 'stale') continue;
-      // Read through a link to it: the same checks as a single document.
-      const link = linkItemOf(PROJECT_ITEM_KIND, { projectId: project.id, itemId: item.id });
-      const { text } = await readers.itemText(null, link, ctx);
-      files.push(fileOf(item.name || item.id, text, kind));
+      files.push(
+        fileOf(item.name || item.id, await projectItemText(project, item, ctx, readers), kind)
+      );
     }
     return files;
   }
+  if (kind === PROJECT_ITEM_KIND) {
+    // A document that is itself a link to another project's document is read
+    // as its project reads it: a link to a link is not read.
+    const project = await readers.project(ref.projectId, user);
+    const item = (project.items || []).find(candidate => candidate?.id === ref.itemId);
+    if (item?.kind === PROJECT_ITEM_KIND) {
+      const text = await projectItemText(project, item, ctx, readers);
+      return [fileOf(nameOf(entry, item.name || ref.itemId), text, kind)];
+    }
+  }
   const { text } = await readers.itemText(null, linkItemOf(kind, ref), ctx);
   return [fileOf(nameOf(entry, ref.documentId || ref.itemId), text, kind)];
+}
+
+/**
+ * The text of one item of a project the reader may use: a stored document
+ * through a link to it (the same checks as a single document), a link to
+ * another project's document as it is.
+ */
+async function projectItemText(project, item, ctx, readers) {
+  if (item.kind === PROJECT_ITEM_KIND) {
+    return (await readers.itemText(project, item, ctx)).text;
+  }
+  const link = linkItemOf(PROJECT_ITEM_KIND, { projectId: project.id, itemId: item.id });
+  return (await readers.itemText(null, link, ctx)).text;
 }
 
 /**

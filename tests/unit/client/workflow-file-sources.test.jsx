@@ -277,6 +277,71 @@ describe('where a workflow file input takes files from', () => {
     ]);
   });
 
+  it('keeps every upload, although uploads say where they come from', async () => {
+    render(
+      <StartWorkflowModal
+        workflow={FILES_WORKFLOW}
+        isOpen
+        onClose={() => {}}
+        onStarted={() => {}}
+      />
+    );
+    mockPicked = [{ fileName: 'a.pdf', fileSize: 10, source: 'local', content: 'A' }];
+    await openAddFiles();
+    fireEvent.click(screen.getByRole('menuitem', { name: 'Upload from this device' }));
+    mockPicked = [{ fileName: 'b.pdf', fileSize: 20, source: 'local', content: 'B' }];
+    await openAddFiles();
+    fireEvent.click(screen.getByRole('menuitem', { name: 'Upload from this device' }));
+    expect(screen.getByText('a.pdf')).toBeInTheDocument();
+    expect(screen.getByText('b.pdf')).toBeInTheDocument();
+  });
+
+  it('offers a workflow of the older kind files only, no project or iFinder references', async () => {
+    render(
+      <StartWorkflowModal
+        workflow={{
+          id: 'old',
+          name: { en: 'Old' },
+          nodes: [
+            {
+              id: 'start',
+              type: 'start',
+              config: {
+                inputVariables: [{ name: 'documents', type: 'file', label: { en: 'Statements' } }]
+              }
+            }
+          ]
+        }}
+        isOpen
+        onClose={() => {}}
+        onStarted={() => {}}
+      />
+    );
+    const menu = await openAddFiles();
+    expect(
+      [...menu.querySelectorAll('[role="menuitem"]')].map(item => item.textContent.trim())
+    ).toEqual(['Upload from this device', 'From Nextcloud']);
+  });
+
+  it('closes the storage picker on Escape, and keeps the start dialog open', async () => {
+    render(
+      <StartWorkflowModal
+        workflow={FILES_WORKFLOW}
+        isOpen
+        onClose={() => {}}
+        onStarted={() => {}}
+      />
+    );
+    await openAddFiles();
+    fireEvent.click(screen.getByRole('menuitem', { name: 'From Nextcloud' }));
+    await screen.findByRole('button', { name: 'pick from storage' });
+    fireEvent.keyDown(window, { key: 'Escape' });
+    await waitFor(() =>
+      expect(screen.queryByRole('button', { name: 'pick from storage' })).not.toBeInTheDocument()
+    );
+    expect(screen.getByRole('button', { name: 'Start Workflow' })).toBeInTheDocument();
+  });
+
   it('leaves iFinder out of the menu when it does not hand documents to the user', async () => {
     mockProbe.mockRejectedValue(new Error('not available'));
     render(

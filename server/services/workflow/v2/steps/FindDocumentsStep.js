@@ -299,7 +299,9 @@ export function createFindDocumentsStep({ sources = SOURCES, judge = modelJudge 
     }
     if (picked) {
       profile = picked.searchProfile || profile;
-      if (picked.filters.length > 0 || picked.sort) {
+      // A profile the starter sent is checked against what they may use, also
+      // without filters or a sort.
+      if (picked.filters.length > 0 || picked.sort || picked.searchProfile) {
         if (typeof source.searchScope !== 'function') {
           throw stepError(
             'STEP_SOURCE_NOT_AVAILABLE',
@@ -318,6 +320,7 @@ export function createFindDocumentsStep({ sources = SOURCES, judge = modelJudge 
         if (compiled?.sort?.length) sort = compiled.sort;
       }
     }
+    const pickedQuery = picked ? picked.query || ALL_DOCUMENTS_QUERY : null;
     const limit = step.limit ?? DEFAULT_LIMIT;
     const perQueryLimit =
       step.perQueryLimit === 'none' ? Infinity : (step.perQueryLimit ?? DEFAULT_PER_QUERY_LIMIT);
@@ -344,8 +347,10 @@ export function createFindDocumentsStep({ sources = SOURCES, judge = modelJudge 
         let hits = 0;
         let total = null;
         let added = 0;
+        // The picked search is the work scope: every document of it, up to `limit`.
+        const cap = query === pickedQuery ? Infinity : perQueryLimit;
         for (;;) {
-          const want = Math.min(PAGE_SIZE, perQueryLimit - hits);
+          const want = Math.min(PAGE_SIZE, cap - hits);
           if (want <= 0) break;
           const page = await source.search({
             query,
@@ -381,7 +386,7 @@ export function createFindDocumentsStep({ sources = SOURCES, judge = modelJudge 
     };
 
     const first = [
-      ...(picked ? [picked.query || ALL_DOCUMENTS_QUERY] : []),
+      ...(pickedQuery ? [pickedQuery] : []),
       ...queriesOf(resolveValue(step.queries, scope))
     ];
     if (first.length === 0) {
