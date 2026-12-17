@@ -1351,6 +1351,9 @@ export class WorkflowEngineV2 {
         step,
         startData: startDataOf(state),
         scope: scopeOf(record.definition, state, ctx.steps),
+        // The definition the run executes: an Agent step reads the earlier
+        // segments and the workflow's delegation level from it.
+        definition: record.definition,
         executionId,
         language,
         // Who the step acts for: a step that reads or changes another system

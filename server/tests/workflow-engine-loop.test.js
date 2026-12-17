@@ -255,7 +255,7 @@ describe('the new engine runs a version 2 workflow', () => {
         id: 'x',
         steps: [
           TWO_STEPS.steps[0],
-          { id: 'facts', kind: 'extract', content: 'input.topic', fields: {} }
+          { id: 'facts', kind: 'check', target: 'input.topic', criteria: ['Clear'] }
         ],
         results: {}
       };
@@ -268,7 +268,7 @@ describe('the new engine runs a version 2 workflow', () => {
       assert.deepEqual(failed.failedNodes, ['facts']);
       const failure = events.find(event => event.event === 'workflow.failed');
       assert.equal(failure.error.code, 'STEP_NOT_AVAILABLE');
-      assert.match(failure.error.message, /^Step "Extract data" failed: /);
+      assert.match(failure.error.message, /^Step "Check" failed: /);
       assert.equal(ledger.at(-1).end.status, 'error');
 
       const two = await engine.start(TWO_STEPS, {}, { user: USER });

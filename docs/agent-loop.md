@@ -447,12 +447,30 @@ work. The caller describes the run (the spec) and hands the host that watches it
 what it produces. The legacy workflow engine (`PromptNodeExecutor`, `ToolNodeExecutor`) is
 outside the run service and frozen until it is replaced (#3784).
 
-**Request.** Two kinds of spec:
+**Request.** Three kinds of spec:
 
 | Spec | Built by | What the service does |
 | --- | --- | --- |
 | `app` (`appRunSpec`) | the MCP and A2A app invoker | assembles the app's run (`assemble/fromApp.js`, `assembleFromApp`), opens and closes the ledger run (`kind: 'subagent'`) and runs the loop for a `HeadlessHost` |
 | `turn` (`turnRunSpec`, completed by the chat host with `turnLoopSpec`) | the chat route, the scheduler, the OpenAI-compatible API, through `assemble/fromApp.js` `assembleTurn` | runs the model part of a chat turn; the chat host opens the turn (ledger, stored question, `run/started`) and closes it (answer, terminal frames, title) |
+| `step` (`runSegment`) | the steps of the new workflow engine (`workflow/v2/steps/`) | assembles the step's work (`assemble/fromStep.js`) as the step app `workflow:step`, and runs it for a `StepHost`: as a segment of the execution's controlling run, as a sub-agent of it, or as a structured answer without tools |
+
+**Workflow segments.** `RunService.runSegment(controllerRunId, { stepId, mode, instructions, … })`
+is the only way a step of the new workflow engine reaches a model or a tool
+(`server/tests/run/architecture.test.js` fails on a direct import of the LLM client, an
+adapter, the tool runner or `runTool` under `server/services/workflow/v2/`). Every execution
+has one controlling run (`controllerRun.js`, run id = execution id). An Agent step is a
+segment of it (`mode: 'segment'`): the loop runs with that run id and the segment id
+`step:{stepId}`, so its events land in the controlling run's ledger, and the service starts
+and ends no run of its own. It reads the earlier segments, which the step rebuilds from the
+outputs of the earlier Agent steps. With `freshContext` the step is a sub-agent instead
+(`mode: 'fresh'`): a `subagent` run with the controlling run as parent, at depth 1, so it
+cannot delegate. Extract and the Find documents judge use `mode: 'structured'`: no tools, the
+answer in the shape of a schema. A step runs as the step app (`STEP_APP_ID`), built per step
+with the step's model, its integrations as bindings and the workflow's delegation level; the
+service skips the app permission check for it, because the person was checked when the
+workflow started. Values and documents reach the model in a data frame (origin `handoff`).
+The step's `limits` are the run budget; the node timeouts of `checkpointResume.js` do not apply.
 
 Each spec carries a frozen run context (`RunContext.js`):
 

@@ -8,13 +8,17 @@
  *
  * @module services/workflow/v2/steps/executors
  */
+import { runAgentStep } from './AgentStep.js';
+import { runExtractStep } from './ExtractStep.js';
 import { runFindDocumentsStep } from './FindDocumentsStep.js';
 import { runStartStep } from './StartStep.js';
 import { runWriteResultStep } from './WriteResultStep.js';
 
 const EXECUTORS = Object.freeze({
   start: runStartStep,
+  'agent-step': runAgentStep,
   'find-documents': runFindDocumentsStep,
+  extract: runExtractStep,
   'write-result': runWriteResultStep
 });
 

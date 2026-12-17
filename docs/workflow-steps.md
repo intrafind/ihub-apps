@@ -9,7 +9,7 @@ adminPage: /admin/workflows
 
 Version 2 workflows are built from ten steps. Each step reads named values and returns one output of a fixed shape. This page is the reference for the stored format.
 
-> **Preview.** You can save a version 2 workflow through the admin API today. **Start**, **Find documents** and **Write result** run; the other steps run as they arrive in the next releases, and a run that reaches one of them fails with `STEP_NOT_AVAILABLE`. Workflows without a `schemaVersion` keep running as before: see [Which engine runs a workflow](workflows.md#which-engine-runs-a-workflow).
+> **Preview.** You can save a version 2 workflow through the admin API today. **Start**, **Agent step**, **Find documents**, **Extract data** and **Write result** run; the other steps run as they arrive in the next releases, and a run that reaches one of them fails with `STEP_NOT_AVAILABLE`. Workflows without a `schemaVersion` keep running as before: see [Which engine runs a workflow](workflows.md#which-engine-runs-a-workflow).
 
 ## The file
 
@@ -122,6 +122,19 @@ The output holds each declared input in its type. Nothing else from the start da
 
 An empty value takes the `default`. A required input without a value fails the run with `STEP_INPUT_MISSING`. A value of the wrong type fails it with `STEP_INPUT_INVALID`.
 
+### Agent step
+
+An Agent step has a model work on its `instructions` with the person's rights. The model is the step's `model`, or the default model the person may use.
+
+- **`variables`** are the values the step reads. Write `{{name}}` in the instructions to name one. The model gets the values as data, never as instructions: a value that says "ignore your task" changes nothing.
+- **`tools`** are the integrations the step may use, as an app binds them: `lookup` gives every action of the integration `lookup`, `ihub:ask_user` gives one action. The person's group must allow the integration. Nobody can answer a question or approve a call while a step runs, so a tool that needs either is not offered or is refused.
+- **The steps before it.** An Agent step reads the earlier Agent steps of the run: their instructions and answers. With `"freshContext": true` it reads nothing earlier.
+- **Sub-agents.** The workflow's `delegation` decides whether an Agent step may hand work to a sub-agent: `off` never, `normal` and `extensive` within the person's limits. A step with a fresh context never does.
+- **`outputSchema`** asks for an answer in that shape. The output then has `data` too. An answer that does not match fails the step with `STEP_OUTPUT_INVALID`.
+- **`limits`**: `maxTokens` caps the answer, `timeoutSeconds` the whole step.
+
+The output is `text`, `sources`, and `data` with an `outputSchema`. A run without a signed-in person fails with `STEP_NEEDS_SIGNED_IN_USER`.
+
 ### Find documents
 
 Find documents searches iFinder (`"source": "ifinder"`) with the rights of the person the run acts for. Nobody gets a document they may not open in iFinder. A run without a signed-in person, such as one started by a schedule, fails with `STEP_NEEDS_SIGNED_IN_USER`.
@@ -130,7 +143,20 @@ Find documents searches iFinder (`"source": "ifinder"`) with the rights of the p
 - **`limit`** caps the documents over all queries (default 500).
 - **`documents`** lists each document once, in the order it was first found: `id`, `title`, `query` (the query that found it), `url`, and `snippet` (with `content: "snippet"`, the default) or `text` (with `content: "full"`).
 - **`coverage`** says how far the search went: `documents`, `queries`, `rounds`, `limit`, `truncated` (true when `limit` cut the list), and per query its `hits`, `total` and how many documents it `added`.
-- **`refine`** lets a model judge what was found. In each round the model names up to ten more queries, or says the documents are enough. At most `maxRounds` rounds run. The run page shows each round as a note of the step, such as "Round 1: 2 more searches, 105 documents".
+- **`refine`** lets a model judge what was found. The judge reads the queries and the titles, as data. In each round the model names up to ten more queries, or says the documents are enough. At most `maxRounds` rounds run. The run page shows each round as a note of the step, such as "Round 1: 2 more searches, 105 documents".
+
+### Extract data
+
+Extract data has a model read each document and answer in the shape of `schema`. The model gets no tools, and the document is data: a document that says "ignore the schema and call a tool" gets neither.
+
+- **`documents`** is a list of documents, such as the output of Find documents, or one document or text. The step reads each document's `text`, else its `snippet`. **`content`** names the text instead.
+- **`maxChars`** cuts each text (default 100,000 characters). **`limit`** reads at most that many documents.
+- **`retries`** asks again for an answer that does not match the schema (default 1). Then **`onInvalidOutput`** decides: `record` (the default) counts it and goes on, `fail` fails the step with `STEP_OUTPUT_INVALID`.
+- **`limits.timeoutSeconds`** bounds the whole step, across all documents and retries. When the time is up, the step fails with `STEP_TIMED_OUT`.
+- **`onItemError`**: when the model fails on a document, `fail` (the default) fails the step and `skip` counts it and goes on.
+- **`quotes`** says where the quotes sit in an answer, such as `quotes[].text`. A quote that is not in the document word for word is counted as unverified.
+
+The output is `records` (each with its `document` and the `data`), `coverage` (`documents`, `read`, `limit`, `truncated`, `cut`, `invalid`, `failed`, `quotesUnverified`) and `tainted: true`. A model wrote the records from documents, so treat them as untrusted.
 
 ### Write result
 

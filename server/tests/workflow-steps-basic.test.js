@@ -319,31 +319,31 @@ describe('Find documents', () => {
 });
 
 describe('the judge of a refine round', () => {
-  it('calls the model for the person, under the run, within their usage limit', async () => {
+  it('runs on the run service for the person, under the run', async () => {
     const calls = [];
-    const client = {
-      complete: async params => {
-        calls.push(params);
-        return { content: '{"queries": ["lakes"]}' };
+    const service = {
+      runSegment: async (runId, spec) => {
+        calls.push({ runId, spec });
+        return { status: 'ok', text: '{"queries": ["lakes"]}' };
       }
     };
     const queries = await modelJudge({
       prompt: 'Enough?',
+      round: 1,
       queries: ['rivers'],
       documents: [{ title: 'River 1' }],
       model: 'any-model',
       user: ADA,
       executionId: 'wf-1',
-      client
+      stepId: 'find',
+      language: 'en',
+      service
     });
     assert.deepEqual(queries, ['lakes']);
-    assert.equal(calls[0].options.user, ADA);
-    assert.deepEqual(calls[0].telemetry, {
-      kind: 'utility',
-      purpose: 'workflow-find-documents',
-      user: ADA,
-      parentRunId: 'wf-1'
-    });
+    // The run service applies the person's usage limit and files the call under the run
+    assert.equal(calls[0].runId, 'wf-1');
+    assert.equal(calls[0].spec.principal, ADA);
+    assert.equal(calls[0].spec.segment, 'step:find:judge:1');
   });
 });
 
