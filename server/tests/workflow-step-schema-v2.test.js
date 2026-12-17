@@ -213,6 +213,18 @@ describe('a version 2 workflow', () => {
     assert.equal(workflowFormatProblem(LAW_CONSULTATION), null);
   });
 
+  it('refuses select options that differ only in type, such as 3 and "3"', () => {
+    const select = options =>
+      stepSchemaV2.safeParse({
+        id: 'start',
+        kind: 'start',
+        inputs: { size: { type: 'select', options } }
+      }).success;
+    assert.equal(select([3, '3']), false);
+    assert.equal(select(['a', 'a']), false);
+    assert.equal(select([3, '4', 'five']), true);
+  });
+
   it('takes delegation off, normal or extensive and nothing else', () => {
     for (const level of ['off', 'normal', 'extensive']) {
       assert.deepEqual(problems({ ...LAW_CONSULTATION, delegation: level }), []);
