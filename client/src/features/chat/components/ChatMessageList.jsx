@@ -76,7 +76,9 @@ function MessageLog({
   // "Save as prompt" on the user's messages — see ChatMessage.
   onSaveAsPrompt = null,
   // "Save as skill" on answers that draft a skill — see ChatMessage.
-  onSaveAsSkill = null
+  onSaveAsSkill = null,
+  // "Use in app…" on answers — see ChatMessage.
+  onUseAnswerInApp = null
 }) {
   const { t } = useTranslation();
   const chatContainerRef = useRef(null);
@@ -276,6 +278,7 @@ function MessageLog({
                 scheduleWebsearchEnabled={scheduleWebsearchEnabled}
                 onSaveAsPrompt={onSaveAsPrompt}
                 onSaveAsSkill={onSaveAsSkill}
+                onUseAnswerInApp={onUseAnswerInApp}
               />
             </div>
           </div>

@@ -5,6 +5,7 @@ import { memo, useEffect, useId, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import Icon from '../../../shared/components/Icon';
 import { contentLineFromInfo } from '../../upload/utils/attachmentDescription';
+import { answerOriginLabel } from '../../upload/utils/answerOrigin';
 import { useStoredThumbnail } from '../messageAttachments/useStoredThumbnail';
 import { useArtifactViewer } from '../contexts/ArtifactViewerContext';
 import { PDF_LOOK, formatBytes } from '../utils/artifactFiles';
@@ -157,7 +158,7 @@ function TileContent({ thumbSrc, look, showThumb }) {
 }
 
 /** A grid tile: the picture, its name below; the details are for the screen reader only. */
-function GridBody({ view, thumbSrc, look, showThumb, name, size, line }) {
+function GridBody({ view, thumbSrc, look, showThumb, name, size, line, origin }) {
   return (
     <>
       <span
@@ -174,6 +175,7 @@ function GridBody({ view, thumbSrc, look, showThumb, name, size, line }) {
         {', '}
         {typeOf(view)}
         {size ? `, ${size}` : ''}
+        {origin ? `, ${origin}` : ''}
         {line ? `, ${line.text}` : ''}
       </span>
     </>
@@ -214,7 +216,20 @@ function RowLine({ line, lineId }) {
 }
 
 /** A row: tile, name, type and size, the state line, and a chevron when it opens. */
-function RowBody({ view, thumbSrc, look, showThumb, name, size, line, lineId, compact, openable }) {
+function RowBody({
+  view,
+  thumbSrc,
+  look,
+  showThumb,
+  name,
+  size,
+  line,
+  lineId,
+  origin,
+  originId,
+  compact,
+  openable
+}) {
   const noAccess = line?.tone === 'noAccess';
   return (
     <>
@@ -234,6 +249,18 @@ function RowBody({ view, thumbSrc, look, showThumb, name, size, line, lineId, co
           {name}
         </span>
         <RowMeta view={view} size={size} />
+        {origin && (
+          // Where the file comes from: an answer of another chat ("Use in app…")
+          <span
+            id={originId}
+            aria-hidden="true"
+            className={STYLES.facts}
+            data-testid="message-attachment-origin"
+          >
+            <Icon name="chat-bubble-left-right" className="mt-0.5 size-3 shrink-0" />
+            <span className="line-clamp-2">{origin}</span>
+          </span>
+        )}
         {line && <RowLine line={line} lineId={lineId} />}
       </span>
       {openable && !compact && (
@@ -256,8 +283,9 @@ function AttachmentCard({
   grid = false,
   firstRevealed = false
 }) {
-  const { t } = useTranslation();
+  const { t, i18n } = useTranslation();
   const lineId = useId();
+  const originId = useId();
   const cardRef = useRef(null);
   const openable = isOpenable(view, onOpenFile);
   const viewer = useArtifactViewer();
@@ -277,11 +305,16 @@ function AttachmentCard({
     showThumb: Boolean(view.kind === 'image' && thumbSrc),
     name: view.name || t('chatSharing.viewer.attachmentUnnamed', 'file'),
     size: sizeOf(view),
-    line
+    line,
+    origin: answerOriginLabel(view.answer || null, t, i18n?.language)
   };
 
   // A grid tile has no room for the line as an element of its own: its text carries it instead
-  const describedBy = [line && !grid ? lineId : null, openable ? hintId : null]
+  const describedBy = [
+    parts.origin && !grid ? originId : null,
+    line && !grid ? lineId : null,
+    openable ? hintId : null
+  ]
     .filter(Boolean)
     .join(' ');
   const shared = {
@@ -295,7 +328,7 @@ function AttachmentCard({
   const body = grid ? (
     <GridBody {...parts} />
   ) : (
-    <RowBody {...parts} lineId={lineId} compact={compact} openable={openable} />
+    <RowBody {...parts} lineId={lineId} originId={originId} compact={compact} openable={openable} />
   );
 
   if (!openable) return <div {...shared}>{body}</div>;

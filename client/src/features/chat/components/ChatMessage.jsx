@@ -89,6 +89,7 @@ import { submitShortcutLabel } from '../utils/submitShortcut';
 import { VoiceWaveIcon } from '../../voice/components/VoiceModeButton';
 import { appHasToolBindings } from '../../../shared/utils/boundIntegrationRefs';
 import { writeClipboardHtml, writeClipboardText } from '../../../shared/utils/clipboard';
+import { canUseAnswerInApp } from '../utils/useInApp';
 
 /** How an answer ends when it stopped before it was complete. */
 const INTERRUPTED_FINISH_REASONS = new Set(['length', 'connection_closed', 'error']);
@@ -155,7 +156,11 @@ function ChatMessage({
   // `(draft) => void`: offer "Save as skill" on an answer that drafts a skill
   // (a SKILL.md, as the skill-builder skill hands it over). The page passes it
   // when the user may keep skills of their own.
-  onSaveAsSkill = null
+  onSaveAsSkill = null,
+  // `(message) => void`: offer "Use in app…" on a finished answer, which opens
+  // a new chat of another app with the answer attached as a file. Pages with a
+  // router and a stored chat (or a share) pass it.
+  onUseAnswerInApp = null
 }) {
   const chatFiles = useChatFiles();
   const { t } = useTranslation();
@@ -1417,6 +1422,19 @@ function ChatMessage({
               title={t('chatMessage.openInCanvas', 'Open in Canvas')}
             >
               <Icon name="document-text" size="sm" />
+            </button>
+          )}
+
+          {/* Use in app: hands the answer to another app as a file */}
+          {!isUser && onUseAnswerInApp && canUseAnswerInApp(message) && (
+            <button
+              type="button"
+              onClick={() => onUseAnswerInApp(message)}
+              className="flex items-center gap-1 hover:text-blue-600 transition-colors duration-150"
+              title={t('chatMessage.useInApp', 'Use in app…')}
+              aria-label={t('chatMessage.useInApp', 'Use in app…')}
+            >
+              <Icon name="chat-bubble-left-right" size="sm" />
             </button>
           )}
 

@@ -10,8 +10,10 @@ import { openAppWithAttachment } from '../openAppWithAttachment';
 import { artifactDisplayName } from '../utils/artifactFiles';
 import {
   CHAT_ARTIFACT_SOURCE,
+  answerAttachment,
   artifactAttachment,
   artifactRef,
+  canUseAnswerInApp,
   canUseArtifactInApp
 } from '../utils/useInApp';
 import useImageTextRecognition from './useImageTextRecognition';
@@ -32,6 +34,9 @@ const CopyToProjectDialog = lazyWithRetry(
  *   text (`canUseArtifactInApp`); the app picker; the chosen app opens a new chat with a copy
  *   of the file attached (`openAppWithAttachment`). `onUseInCurrentApp` lets the
  *   page that *is* that app start the new chat itself.
+ * - **Use an answer in app**: the same picker and hand-over for an answer of the chat
+ *   (`onUseAnswerInApp`); the server copies it as a Markdown file that names where it
+ *   comes from (`answerAttachment`).
  * - **Copy to project**: the project dialog, which then says how many documents
  *   were added, what was skipped and why, and links to the project. Offered only
  *   where user projects are on, for pictures only while projects
@@ -45,6 +50,7 @@ const CopyToProjectDialog = lazyWithRetry(
  * @param {string} [options.currentAppId] - The app of the page.
  * @param {(attachment: Object) => void} [options.onUseInCurrentApp] - Picking `currentAppId`.
  * @returns {{onUseInApp: ((artifact: Object) => void)|null,
+ *   onUseAnswerInApp: ((message: Object) => void)|null,
  *   onCopyToProject: ((artifact: Object) => void)|null,
  *   menuItems: (artifact: Object, t: Function) => Array<Object>, elements: JSX.Element}}
  *   `menuItems` are ⋯ items (`PaneHeader`'s `MenuAction`) for a viewer outside a workspace
@@ -77,6 +83,18 @@ export default function useArtifactReuse({
             setAttachment(
               artifactAttachment({ chatId, shareId }, artifact, artifactDisplayName(artifact))
             )
+        : null,
+    [active, chatId, shareId]
+  );
+
+  const onUseAnswerInApp = useMemo(
+    () =>
+      active
+        ? message => {
+            if (!canUseAnswerInApp(message)) return;
+            const picked = answerAttachment({ chatId, shareId }, message);
+            if (picked) setAttachment(picked);
+          }
         : null,
     [active, chatId, shareId]
   );
@@ -168,5 +186,5 @@ export default function useArtifactReuse({
     </>
   );
 
-  return { onUseInApp, onCopyToProject, menuItems, elements };
+  return { onUseInApp, onUseAnswerInApp, onCopyToProject, menuItems, elements };
 }
