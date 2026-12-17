@@ -164,12 +164,12 @@ async function flush() {
   });
 }
 
-function renderAt(entry, path = '/tasks/new') {
+function renderAt(entry, path = '/scheduled/new') {
   render(
     <MemoryRouter initialEntries={[entry]}>
       <Routes>
         <Route path={path} element={<TaskEditorPage />} />
-        <Route path="/tasks/:taskId" element={<p>Task page</p>} />
+        <Route path="/scheduled/:taskId" element={<p>Task page</p>} />
       </Routes>
     </MemoryRouter>
   );
@@ -177,7 +177,7 @@ function renderAt(entry, path = '/tasks/new') {
 
 async function scheduleFromChat(chat) {
   renderAt({
-    pathname: '/tasks/new',
+    pathname: '/scheduled/new',
     state: {
       draft: {
         name: 'Contracts digest',
@@ -205,7 +205,7 @@ async function openSavedTask(task) {
     schedule: { type: 'manual' },
     ...task
   });
-  renderAt('/tasks/st-1/edit', '/tasks/:taskId/edit');
+  renderAt('/scheduled/st-1/edit', '/scheduled/:taskId/edit');
   await flush();
 }
 
@@ -384,7 +384,7 @@ describe('TaskEditorPage: the tools of a task', () => {
   describe('a new task from scratch', () => {
     it("starts from the user's defaults for the app, with the full list open", async () => {
       fetchScheduledTaskAppTools.mockResolvedValue(options());
-      renderAt('/tasks/new');
+      renderAt('/scheduled/new');
       await flush();
 
       expect(fetchScheduledTaskAppTools).toHaveBeenCalledWith('ifinder-search', {});
@@ -411,7 +411,7 @@ describe('TaskEditorPage: the tools of a task', () => {
 
     it("starts again from the new app's defaults when another app is picked", async () => {
       fetchScheduledTaskAppTools.mockResolvedValue(options());
-      renderAt('/tasks/new');
+      renderAt('/scheduled/new');
       await flush();
       fireEvent.click(screen.getByRole('switch', { name: 'iFinder' }));
       expect(screen.getByRole('switch', { name: 'iFinder' })).not.toBeChecked();
@@ -437,7 +437,7 @@ describe('TaskEditorPage: the tools of a task', () => {
     it('does not create the task while the tools load, nor after they failed; Retry loads them', async () => {
       let finish;
       fetchScheduledTaskAppTools.mockReturnValue(new Promise((_, reject) => (finish = reject)));
-      renderAt('/tasks/new');
+      renderAt('/scheduled/new');
       await flush();
 
       const createButton = screen.getByRole('button', { name: 'Create task' });

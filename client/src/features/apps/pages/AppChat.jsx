@@ -94,6 +94,10 @@ import { ensureTokenizer, estimateTokensSync } from '../../../shared/utils/token
 import { holdStartFocus } from '../../../shared/utils/focusPolicy';
 import ChatInput from '../../chat/components/ChatInput';
 import PendingWorkStrip from '../../chat/components/PendingWorkStrip';
+import FollowUpStrip from '../../chat/components/FollowUpStrip';
+import useChatFollowUps from '../../chat/hooks/useChatFollowUps';
+import BackgroundSubAgentStrip from '../../chat/components/BackgroundSubAgentStrip';
+import useChatBackgroundSubAgents from '../../chat/hooks/useChatBackgroundSubAgents';
 import { SubAgentWaitingChip } from '../../chat/components/InteractionStack';
 import DroppedMessageNotices from '../../chat/components/DroppedMessageNotices';
 import { notSentText } from '../../chat/hooks/useRunSteering';
@@ -420,6 +424,9 @@ function AppChat({
   const shareEnabled = featureFlags.isBothEnabled(app, 'shortLinks', true) && !signedOut;
   const { platformConfig } = usePlatformConfig();
   const chatSharingEnabled = platformConfig?.chats?.sharing?.enabled === true;
+  const artifactsEnabled = platformConfig?.artifacts?.enabled !== false;
+  // The chat whose MCP App view saved a file in this visit (see mcpAppHost).
+  const [viewFilesChatId, setViewFilesChatId] = useState(null);
   const artifactSharingEnabled =
     chatSharingEnabled && platformConfig?.chats?.sharing?.allowArtifacts !== false;
   // "Save as prompt" on a sent message: offered to a signed-in user when the
@@ -742,6 +749,10 @@ function AppChat({
   useEffect(() => {
     // Embedded: a handoff waiting in this tab is meant for the app's own page.
     if (embedded || handoffAppliedRef.current || !app || modelsLoading) return;
+    // Right after a navigation from another app's chat ("Use in app…") `app` is
+    // still that app for a render, and the page is mounted afresh once this app
+    // has loaded: a handoff taken now would be lost with it.
+    if (String(app.id).toLowerCase() !== String(appId).toLowerCase()) return;
     const handoff = consumePendingChatStart(appId);
     handoffAppliedRef.current = true;
     if (!handoff) return;
@@ -1109,9 +1120,15 @@ function AppChat({
       isProcessing: processing,
       // This page shows the approval card for a view's own call that needs
       // approval (#2945); hosts without it get the call refused.
-      toolApprovals: true
+      toolApprovals: true,
+      // A file a view hands over (`ui/download-file`) is kept on the answer,
+      // where the chat is stored and the server keeps files.
+      saveFiles: Boolean(chatPersistence) && artifactsEnabled,
+      // The header's Files controls follow the messages; a file a view saved
+      // is not in them until the chat is read again.
+      onFilesSaved: () => setViewFilesChatId(chatId)
     }),
-    [processing]
+    [processing, chatPersistence, artifactsEnabled, chatId]
   );
 
   // A kept chat can be shared as a read-only link once it has a message. A
@@ -1129,12 +1146,13 @@ function AppChat({
   // answers 404, read as "no files".
   const artifactsAvailable =
     Boolean(chatId) &&
-    messages.some(
-      message =>
-        message.artifacts?.length > 0 ||
-        message.generatedFiles?.length > 0 ||
-        message.images?.length > 0
-    );
+    (viewFilesChatId === chatId ||
+      messages.some(
+        message =>
+          message.artifacts?.length > 0 ||
+          message.generatedFiles?.length > 0 ||
+          message.images?.length > 0
+      ));
   // Files the user (or an add-in) uploaded to the chat: the questions name them
   // by id. Together with the generated files they make the Files drawer.
   const uploadedFilesAvailable =
@@ -1359,6 +1377,18 @@ function AppChat({
   // A message while iHub is working (#3191): the feature `steering`, and the
   // server's word that this person may send into the chat's running answer.
   const steeringEnabled = featureFlags.isEnabled('steering', false);
+  // Follow-ups (#3197): only in a stored chat that is kept, with the feature on.
+  const followUps = useChatFollowUps({
+    chatId,
+    enabled: featureFlags.isEnabled('followUps', false) && chatPersistence && !chatTemporary,
+    processing
+  });
+  // Sub-agents that work in the background (#3196): only in a stored chat that is kept.
+  const backgroundSubAgents = useChatBackgroundSubAgents({
+    chatId,
+    enabled: featureFlags.isEnabled('subAgents', false) && chatPersistence && !chatTemporary,
+    processing
+  });
   const adoptSteering = steering.adopt;
   const steeringRevision = steering.revision;
   const refreshSteering = steering.refresh;
@@ -3297,10 +3327,25 @@ function AppChat({
         />
       </>
     ) : null;
+  // The follow-ups that wait in this chat (#3197): a chip each, cancelled by the owner.
+  const followUpWork =
+    followUps.items.length > 0 ? (
+      <FollowUpStrip items={followUps.items} onCancel={followUps.cancel} />
+    ) : null;
+  // The sub-agents that work on after their answer: a chip each, stopped by the owner.
+  const backgroundWork =
+    backgroundSubAgents.items.length > 0 ? (
+      <BackgroundSubAgentStrip
+        items={backgroundSubAgents.items}
+        onStop={backgroundSubAgents.stop}
+      />
+    ) : null;
   const pendingWork =
-    subAgentChip || steeringWork ? (
+    subAgentChip || steeringWork || followUpWork || backgroundWork ? (
       <>
         {subAgentChip}
+        {backgroundWork}
+        {followUpWork}
         {steeringWork}
       </>
     ) : null;
@@ -3792,6 +3837,7 @@ function AppChat({
                               onOpenInCanvas={handleOpenInCanvas}
                               onSaveAsPrompt={handleSaveAsPrompt}
                               onSaveAsSkill={handleSaveAsSkill}
+                              onUseAnswerInApp={artifactReuse.onUseAnswerInApp}
                               canvasEnabled={app?.features?.canvas === true}
                               app={app}
                               models={models}
@@ -3850,6 +3896,7 @@ function AppChat({
                               onOpenInCanvas={handleOpenInCanvas}
                               onSaveAsPrompt={handleSaveAsPrompt}
                               onSaveAsSkill={handleSaveAsSkill}
+                              onUseAnswerInApp={artifactReuse.onUseAnswerInApp}
                               canvasEnabled={app?.features?.canvas === true}
                               app={app}
                               models={models}
@@ -3907,6 +3954,7 @@ function AppChat({
                           onOpenInCanvas={handleOpenInCanvas}
                           onSaveAsPrompt={handleSaveAsPrompt}
                           onSaveAsSkill={handleSaveAsSkill}
+                          onUseAnswerInApp={artifactReuse.onUseAnswerInApp}
                           canvasEnabled={app?.features?.canvas === true}
                           app={app}
                           models={models}
@@ -3945,6 +3993,7 @@ function AppChat({
                         onOpenInCanvas={handleOpenInCanvas}
                         onSaveAsPrompt={handleSaveAsPrompt}
                         onSaveAsSkill={handleSaveAsSkill}
+                        onUseAnswerInApp={artifactReuse.onUseAnswerInApp}
                         canvasEnabled={app?.features?.canvas === true}
                         app={app}
                         models={models}

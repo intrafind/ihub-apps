@@ -35,6 +35,7 @@ import {
 } from '../services/chat/ChatEvidenceRepository.js';
 import { recordChatEvidence } from '../services/chat/evidenceRecord.js';
 import configCache from '../configCache.js';
+import { chatIsTainted, startsTainted } from '../services/run/chatTaint.js';
 import { RUN_LOG_EVENTS } from '../../shared/runEvents.js';
 
 const OWNER = 'user-1';
@@ -320,6 +321,91 @@ describe('chatMaterializer: a complete turn', () => {
         ['first question', 'first answer', 'second, rephrased']
       );
     });
+  });
+});
+
+describe('chatMaterializer: a tainted run marks the chat (#3785)', () => {
+  it('a tainted run that writes its answer marks the chat; a later unattended run there starts tainted', async () => {
+    await withRepository(async ({ repository }) => {
+      await userTurn(repository);
+      await assistantTurn(repository);
+      const clean = await repository.getChat(CHAT_ID);
+      assert.equal(chatIsTainted(clean), false, 'a clean answer leaves the chat clean');
+
+      await userTurn(repository, { runId: 'chat-run-2' });
+      await materializeAssistantTurn({
+        repository,
+        chatId: CHAT_ID,
+        runId: 'chat-run-2',
+        summary: { status: 'success', content: 'The page says so.', tainted: true },
+        clientConnected: false
+      });
+      const marked = await repository.getChat(CHAT_ID);
+      assert.equal(chatIsTainted(marked), true);
+      assert.equal(startsTainted({ chat: marked, unattended: true }), true);
+      assert.equal(
+        startsTainted({ chat: marked, unattended: false }),
+        false,
+        'a run a person started is governed by its approval mode'
+      );
+
+      // A later tainted answer keeps the first time.
+      const first = marked.taintedAt;
+      await userTurn(repository, { runId: 'chat-run-3' });
+      await materializeAssistantTurn({
+        repository,
+        chatId: CHAT_ID,
+        runId: 'chat-run-3',
+        summary: { status: 'success', content: 'Again.', tainted: true },
+        clientConnected: false
+      });
+      assert.equal((await repository.getChat(CHAT_ID)).taintedAt, first);
+    });
+  });
+
+  it('a tainted answer marks the chat even when its run no longer holds it', async () => {
+    await withRepository(async ({ repository }) => {
+      await userTurn(repository);
+      const held = (await repository.getChat(CHAT_ID)).activeRunId;
+      await materializeAssistantTurn({
+        repository,
+        chatId: CHAT_ID,
+        runId: 'chat-run-unclaimed',
+        summary: { status: 'success', content: 'The page says so.', tainted: true },
+        clientConnected: false
+      });
+      const chat = await repository.getChat(CHAT_ID);
+      assert.equal(chatIsTainted(chat), true);
+      assert.equal(chat.activeRunId, held, 'the release stays with the run that holds the chat');
+      const { messages } = await repository.getMessages(CHAT_ID);
+      assert.ok(messages.some(message => message.content === 'The page says so.'));
+    });
+  });
+
+  it('a tainted run that paused marks the chat: the turn that continues starts untainted', async () => {
+    await withRepository(async ({ repository }) => {
+      await userTurn(repository);
+      await materializeAssistantTurn({
+        repository,
+        chatId: CHAT_ID,
+        runId: RUN_ID,
+        summary: { status: 'paused', content: '', tainted: true },
+        clientConnected: true
+      });
+      const chat = await repository.getChat(CHAT_ID);
+      assert.equal(chatIsTainted(chat), true);
+      // Nothing was written into the transcript.
+      const { messages } = await repository.getMessages(CHAT_ID);
+      assert.equal(messages.filter(message => message.role === 'assistant').length, 0);
+    });
+  });
+
+  it('a woken run whose event carries untrusted content starts tainted in any chat', () => {
+    assert.equal(startsTainted({ chat: null, envelope: { taint: true }, unattended: true }), true);
+    assert.equal(
+      startsTainted({ chat: null, envelope: { taint: false }, unattended: true }),
+      false
+    );
   });
 });
 

@@ -16,6 +16,7 @@ import { ServiceError } from '../../utils/ServiceError.js';
 import { assertValidId, isValidId } from '../../utils/pathSecurity.js';
 import { findByIdCaseInsensitive } from '../../utils/resourceLookup.js';
 import logger from '../../utils/logger.js';
+import { assertMayManageContent } from '../../utils/contentAdminScope.js';
 import { logAudit } from '../../services/AuditLogService.js';
 import { saveSnapshot } from '../../services/ChangeHistoryService.js';
 import { assertGroupsResolvable } from '../../utils/adminGuards.js';
@@ -564,6 +565,8 @@ export default function registerAdminItemAccessRoutes(app) {
         groups,
         implicitGroups: context.implicitGroups
       });
+      // A content admin checks only content their groups grant (#4339).
+      assertMayManageContent(req.user, type, item.id);
 
       let userRecord;
       if (hasGroup) {
