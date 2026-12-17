@@ -885,6 +885,9 @@ export default function registerDataRoutes(app) {
       // says whether the browser inlines the kit's libraries
       // (shared/artifactLibraries.js) into a preview and a download.
       artifacts: {
+        // Whether a chat keeps files at all: an MCP App view is offered
+        // `ui/download-file` only then.
+        enabled: artifactSettings(platform).enabled,
         scriptHosts: artifactSettings(platform).scriptHosts,
         libraryKit: { enabled: artifactSettings(platform).libraryKit.enabled }
       },

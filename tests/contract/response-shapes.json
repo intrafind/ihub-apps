@@ -5195,6 +5195,7 @@
         }
       },
       "artifacts": {
+        "enabled": "boolean",
         "libraryKit": {
           "enabled": "boolean"
         },

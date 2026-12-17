@@ -1,5 +1,21 @@
 # Features — Unreleased
 
+## Save Files from Interactive Views to the Chat
+
+**For:** users · **Available:** in apps with an MCP App view, such as **draw.io Diagrams**
+
+An interactive view in a chat can now save what it made as a file of the chat. In the draw.io
+view, **Export** offers the diagram as a `.drawio` file, a PNG or an SVG. Before anything is saved,
+you confirm under the view.
+
+- The file is stored with the answer, like the files an answer generates: it is listed under
+  **Files**, you can download it, and **Use in app…** opens it in another app.
+- It goes with the answer: deleting the answer or the chat deletes it. A link you shared
+  keeps the file until you delete the chat.
+- Only files go in, never links. Each file is kept with the integration and the tool that made it.
+
+**Learn more:** [MCP Apps → Saving files](../../mcp-integration.md#saving-files)
+
 ## Projects: search, filter and add many iFinder documents at once
 
 **For:** users · **Available:** on by default
