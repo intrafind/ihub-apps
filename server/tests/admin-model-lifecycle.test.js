@@ -319,3 +319,18 @@ describe('Default-Model-Assigned names a default the server picked on its own', 
     expect(res.headers[ASSIGNED]).toBe('large');
   });
 });
+
+describe('POST /api/admin/models refuses an ID with an uppercase letter', () => {
+  test('answers 400 VALIDATION_FAILED and stores nothing', async () => {
+    const res = await request(app).post('/api/admin/models').send(chat('GPT-Custom'));
+    expect(res.status).toBe(400);
+    expect(res.body.code).toBe('VALIDATION_FAILED');
+    const list = await request(app).get('/api/admin/models');
+    expect(JSON.stringify(list.body)).not.toContain('GPT-Custom');
+  });
+
+  test('still creates the same model with a lowercase ID', async () => {
+    const res = await request(app).post('/api/admin/models').send(chat('gpt-custom'));
+    expect(res.status).toBe(201);
+  });
+});

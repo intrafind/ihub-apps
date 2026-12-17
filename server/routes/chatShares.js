@@ -79,6 +79,7 @@ import { localUsersFile } from '../utils/contentsPath.js';
 import { isAdmin } from '../utils/authorization.js';
 import { sendCreated, segment } from '../utils/created.js';
 import { clientMessages } from '../services/loop/clientProjection.js';
+import { isDelegateChat } from '../services/chat/chatKinds.js';
 
 const COMPONENT = 'ChatShareRoutes';
 
@@ -410,7 +411,9 @@ async function handleCreateShare(req, res, { artifactId = null } = {}) {
     repository: deps.chats,
     intent: 'write'
   });
-  if (!auth.ok || !auth.chat) throw notFound('Chat');
+  // A sub-agent chat is part of its parent chat and is never listed
+  // (`isListableChat`): it is not shared on its own.
+  if (!auth.ok || !auth.chat || isDelegateChat(auth.chat)) throw notFound('Chat');
   // A temporary chat is the one its owner asked not to keep, and it is
   // gone within a day: a link onto it would publish what was meant to
   // stay private and then break. Keeping the chat first is the way.

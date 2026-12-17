@@ -412,3 +412,101 @@ describe('useIFinderSearch: the profile of the shown hits (security L4, review S
     expect(result.current.hitsProfileId).toBe('offers');
   });
 });
+
+describe('useIFinderSearch: group modes (the exclude toggle, plan S13)', () => {
+  const FILE_TYPE = 'application.keyword';
+
+  async function searched() {
+    const view = renderSearch();
+    act(() => view.result.current.submit());
+    await flush();
+    return view;
+  }
+
+  const lastFilters = () => api.searchIFinderDocuments.mock.calls.at(-1)[0].filters;
+
+  test('Given a group with nothing ticked, when setFilterExclude(true) runs, then nothing is searched, the mode is kept, and the next tick excludes', async () => {
+    const { result } = await searched();
+    const before = api.searchIFinderDocuments.mock.calls.length;
+    let answer;
+    act(() => {
+      answer = result.current.setFilterExclude(FILE_TYPE, true);
+    });
+    act(() => jest.advanceTimersByTime(300));
+    await flush();
+    expect(answer).toBe(true);
+    expect(api.searchIFinderDocuments.mock.calls).toHaveLength(before);
+    expect(result.current.excludeModes).toEqual({ [FILE_TYPE]: true });
+
+    act(() => result.current.toggleFilter(FILE_TYPE, 'PDF', 'PDF'));
+    act(() => jest.advanceTimersByTime(300));
+    await flush();
+    expect(lastFilters()).toEqual([{ facet: FILE_TYPE, values: ['PDF'], exclude: true }]);
+  });
+
+  test('Given an excluding group from the start filters (Edit search), when its last value is unticked, then the next tick still excludes', async () => {
+    const { result } = renderSearch({
+      initial: {
+        filters: [{ facet: FILE_TYPE, values: ['PDF'], labels: { PDF: 'PDF' }, exclude: true }]
+      }
+    });
+    expect(result.current.excludeModes).toEqual({});
+    act(() => result.current.toggleFilter(FILE_TYPE, 'PDF', 'PDF'));
+    expect(result.current.excludeModes).toEqual({ [FILE_TYPE]: true });
+    act(() => result.current.toggleFilter(FILE_TYPE, 'Word', 'Word'));
+    expect(result.current.filters).toEqual([
+      { facet: FILE_TYPE, values: ['Word'], labels: { Word: 'Word' }, exclude: true }
+    ]);
+  });
+
+  test('Given group modes, then Clear all, a profile switch and "Switch back" forget them; removeGroup forgets only its own', async () => {
+    const { result } = await searched();
+    act(() => {
+      result.current.setFilterExclude(FILE_TYPE, true);
+      result.current.setFilterExclude('creators.keyword', true);
+    });
+    act(() => result.current.removeGroup('creators.keyword'));
+    expect(result.current.excludeModes).toEqual({ [FILE_TYPE]: true });
+    act(() => result.current.clearFilters());
+    expect(result.current.excludeModes).toEqual({});
+
+    act(() => result.current.setFilterExclude(FILE_TYPE, true));
+    act(() => {
+      result.current.setProfile('offers');
+    });
+    await flush();
+    expect(result.current.excludeModes).toEqual({});
+
+    act(() => result.current.setFilterExclude(FILE_TYPE, true));
+    act(() => result.current.restoreProfile({ profileId: 'contracts', filters: [] }));
+    await flush();
+    expect(result.current.excludeModes).toEqual({});
+  });
+
+  test('Given an added group with a ticked value, when removeGroup runs, then its filter goes and the search runs; without a filter nothing runs', async () => {
+    const { result } = await searched();
+    act(() => result.current.toggleFilter('creators.keyword', 'Doe', 'Doe'));
+    act(() => jest.advanceTimersByTime(300));
+    await flush();
+    act(() => result.current.removeGroup('creators.keyword'));
+    act(() => jest.advanceTimersByTime(300));
+    await flush();
+    expect(lastFilters()).toEqual([]);
+    const before = api.searchIFinderDocuments.mock.calls.length;
+    act(() => result.current.removeGroup('creators.keyword'));
+    act(() => jest.advanceTimersByTime(300));
+    await flush();
+    expect(api.searchIFinderDocuments.mock.calls).toHaveLength(before);
+  });
+
+  test('Given a folder group set to exclude, when a folder is chosen, then it is left out', async () => {
+    const { result } = await searched();
+    act(() => result.current.setFilterExclude('navigationTree', true));
+    act(() => result.current.setTreeNode('navigationTree', ['SharePoint']));
+    act(() => jest.advanceTimersByTime(300));
+    await flush();
+    expect(lastFilters()).toEqual([
+      { facet: 'navigationTree', node: ['SharePoint'], exclude: true }
+    ]);
+  });
+});

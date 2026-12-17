@@ -211,15 +211,15 @@ Every key is below `platform.json → runs`. *Scope* says what a limit is counte
 | `takeoverMs` | `180000` | 30000–3600000 | installation | no | Milliseconds without a sign of life, seen by another process of the server on its own clock, after which that process continues the run ([Background Runs](background-runs.md#a-server-process-that-stops-responding)). Keep it at least ten times the longest pause a healthy process can have. It is never less than three `heartbeatMs`: a lower value is raised at runtime, with a warning in the server log |
 | `resumeMaxAgeMinutes` | `30` | 0–1440 | run | no | How long after its last sign of life an interrupted run may still continue after a restart; an older one ends (`RESUME_EXPIRED`), so a restored backup starts nothing. `0`: no run continues |
 | `principalMaxAgeDays` | `30` | 0–365 | user | no | Days without a request of an owner of an identity provider after which their scheduled tasks pause; `0` switches it off |
-| `maxGenerations` | `3` | 1–10 | chat | no | Not enforced yet: how many runs in a row a chat may start by itself |
-| `maxWakesPerChatPerHour` | `10` | 0–100 | chat | no | Not enforced yet: how often per hour a chat may continue by itself |
-| `subAgents.maxPerRun` | — | 0–50 | run | yes | Not enforced yet: sub-agents one run may start |
-| `subAgents.maxConcurrentPerUser` | — | 0–50 | user | yes | Not enforced yet: sub-agents of one user at once |
-| `subAgents.maxToolRounds` | — | 1–200 | run | yes | Not enforced yet: tool rounds of one sub-agent |
-| `subAgents.maxWallClockMinutes` | — | 1–120 | run | yes | Not enforced yet: minutes one sub-agent may take |
-| `subAgents.maxTokens` | — | 1–10000000 | run | yes | Not enforced yet: tokens one sub-agent may use |
-| `subAgents.maxOutputChars` | — | 100–1000000 | run | yes | Not enforced yet: characters of one sub-agent's report |
-| `subAgents.background` | `false` | — | installation | no | Not enforced yet: sub-agents may go on after the answer that started them |
+| `maxGenerations` | `3` | 1–10 | chat | no | How many runs in a row a chat may start by itself (follow-ups, reports of background sub-agents) |
+| `maxWakesPerChatPerHour` | `10` | 0–100 | chat | no | How often per hour a chat may continue by itself |
+| `subAgents.maxPerRun` | — | 0–50 | run | yes | Sub-agents one answer may start; the app's **Delegation** setting starts fewer (3 at **Normal**) |
+| `subAgents.maxConcurrentPerUser` | `5` | 0–50 | user | yes | Sub-agents of one user that work at once; over it a new one is refused and the answer goes on without it |
+| `subAgents.maxToolRounds` | `20` | 1–200 | run | yes | Tool rounds of one sub-agent |
+| `subAgents.maxWallClockMinutes` | `10` | 1–120 | run | yes | Minutes one sub-agent may take |
+| `subAgents.maxTokens` | `200000` | 1–10000000 | run | yes | Tokens one sub-agent may use; at **Normal** delegation half of it |
+| `subAgents.maxOutputChars` | `4000` | 100–1000000 | run | yes | Characters of the summary a sub-agent returns to the answer; its full report is kept |
+| `subAgents.background` | `false` | — | installation | no | Whether sub-agents may go on after the answer that started them ([Sub-agents in the background](sub-agents.md#sub-agents-in-the-background)) |
 
 `runs.chatJobs` and `runs.chatOnRunService` are not limits: `chatJobs` stores the turns of kept chats as runs, and `chatOnRunService` is the internal switch of the run service (see [Platform → Run Limits and Switches](platform.md#run-limits-and-switches)).
 

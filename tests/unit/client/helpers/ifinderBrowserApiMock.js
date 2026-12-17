@@ -16,6 +16,8 @@
  * table the Playwright helper (`tests/e2e/helpers/ifinderBrowserRoutes.js`)
  * reads too, so both answer the same request the same way. In short:
  * - `fetchIFinderProfiles` → `profiles.json`
+ * - `fetchIFinderAddableFields` → `fields.json` for any listed profile (plan S14),
+ *   `errors/integration-scope-not-allowed.json` otherwise
  * - `fetchIFinderProfileConfig` → `profile-config.json` for `contracts`,
  *   `profile-config-fallback.json` for `offers`, the `contracts` config renamed for
  *   any other listed profile, `errors/integration-scope-not-allowed.json` otherwise
@@ -72,6 +74,7 @@ import { pathSegment } from '../../../../client/src/api/utils/pathSegment';
 import {
   assertBatchItems,
   assertSearchRequest,
+  normalizeAddableFields,
   normalizeFacetValuesPage,
   normalizeProfileConfig,
   normalizeProfileListing,
@@ -105,6 +108,7 @@ const FIXTURES = {
 export const MOCKED_FUNCTIONS = Object.freeze([
   'fetchIFinderProfiles',
   'fetchIFinderProfileConfig',
+  'fetchIFinderAddableFields',
   'searchIFinderDocuments',
   'searchIFinderFacetValues',
   'addProjectItems',
@@ -136,6 +140,7 @@ export function loadFixture(name) {
 const NORMALIZERS = {
   fetchIFinderProfiles: normalizeProfileListing,
   fetchIFinderProfileConfig: normalizeProfileConfig,
+  fetchIFinderAddableFields: normalizeAddableFields,
   searchIFinderDocuments: normalizeSearchPage,
   searchIFinderFacetValues: (page, [request] = []) =>
     normalizeFacetValuesPage(page, { node: request?.node }),
@@ -198,6 +203,10 @@ const WIRE_ANSWERS = {
     pathSegment(profileId);
     return answers.profileConfig(profileId);
   },
+  fetchIFinderAddableFields: ({ profileId } = {}) => {
+    pathSegment(profileId);
+    return answers.fields(profileId);
+  },
   searchIFinderDocuments: ({ signal: _signal, ...body } = {}) => {
     assertSearchRequest(body);
     return answers.search({ ...body, q: body.q ?? '' });
@@ -243,7 +252,7 @@ function pendingUntilAborted(signal, raw) {
 }
 
 /**
- * The module mock: the six API functions as `jest.fn`s, plus `__control` to
+ * The module mock: the seven API functions as `jest.fn`s, plus `__control` to
  * steer their next answers and `__fixtures` to read what they answer with.
  *
  * `__control` (each `*Next` applies to the next call of that function only, in

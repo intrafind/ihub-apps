@@ -8,7 +8,12 @@
  */
 
 import configCache from '../../configCache.js';
-import { describeSkillCatalog, getUsableSkills, skillsEnabledIn } from '../skillAccess.js';
+import {
+  describeSkillCatalog,
+  getAssignedSkillIds,
+  getUsableSkills,
+  skillsEnabledIn
+} from '../skillAccess.js';
 import { isFeatureEnabled } from '../../featureRegistry.js';
 import { isInteractiveTool, isToolSelected } from '../../utils/toolSelection.js';
 import { installedIntegrationById } from '../integrations/installedRefs.js';
@@ -254,6 +259,77 @@ async function offeredTools(app, language, context, nodeTools) {
     }
   }
 
+  // Add the `delegate` tool of sub-agents (#3196) to an app's chat run while
+  // the feature is on and the app's delegation level offers sub-agents to this
+  // user. Only to a person's chat turn (`context.offersDelegation`, set by
+  // `chatTurnStart.js`): a workflow node, a scheduled task or an MCP or A2A
+  // run of the app has a chat id but no chat a sub-agent could report to.
+  // Loaded lazily, like the chat context tools.
+  if (
+    !nodeTools &&
+    context.user &&
+    context.offersDelegation === true &&
+    isFeatureEnabled('subAgents', configCache.getFeatures())
+  ) {
+    try {
+      const [{ delegateToolsFor }, { delegationAllowanceOfApp }, { resolve }] = await Promise.all([
+        import('../delegation/delegateTools.js'),
+        import('../delegation/delegationLevel.js'),
+        import('../run/limits.js')
+      ]);
+      const { offered } = delegationAllowanceOfApp(app, resolve('subAgent', context.user));
+      // Background sub-agents (`background: true`, and the tools that look after
+      // them) only in a saved chat on the run service (`context.offersFollowUps`),
+      // and only while the installation offers them.
+      let background = false;
+      if (offered && context.offersFollowUps === true) {
+        const { areBackgroundSubAgentsConfigured } = await import('../delegation/reportWake.js');
+        background = areBackgroundSubAgentsConfigured(
+          configCache.getFeatures(),
+          configCache.getPlatform()
+        );
+      }
+      const delegateTools = delegateToolsFor({
+        offered,
+        chatId: context.chatId,
+        language,
+        background
+      });
+      if (background) {
+        const { subAgentToolsFor } = await import('../delegation/subAgentTools.js');
+        delegateTools.push(
+          ...subAgentToolsFor({ available: true, chatId: context.chatId, language })
+        );
+      }
+      appTools = appTools.concat(delegateTools.filter(t => !appTools.some(a => a.id === t.id)));
+    } catch (error) {
+      logger.error('Error adding the delegate tool', { component: 'ToolLoader', error });
+    }
+  }
+
+  // Add the follow-up tools (#3197) to a person's chat turn of a saved chat
+  // while follow-ups are on and the user may do unattended work
+  // (`context.offersFollowUps`, set by `chatTurnStart.js` for a chat that is
+  // not temporary). Loaded lazily, like the delegate tool.
+  if (!nodeTools && context.user && context.offersFollowUps === true) {
+    try {
+      const [{ followUpToolsFor }, { areFollowUpsConfigured }] = await Promise.all([
+        import('../followups/followUpTools.js'),
+        import('../followups/followUpSettings.js')
+      ]);
+      const followUpTools = followUpToolsFor({
+        available: areFollowUpsConfigured(configCache.getFeatures(), configCache.getPlatform()),
+        user: context.user,
+        chatId: context.chatId,
+        language,
+        woken: context.offersNotify === true
+      });
+      appTools = appTools.concat(followUpTools.filter(t => !appTools.some(a => a.id === t.id)));
+    } catch (error) {
+      logger.error('Error adding the follow-up tools', { component: 'ToolLoader', error });
+    }
+  }
+
   // Add workflow tools (from dedicated app.workflows array)
   if (Array.isArray(app.workflows)) {
     for (const wfId of app.workflows) {
@@ -399,7 +475,10 @@ async function offeredTools(app, language, context, nodeTools) {
       }
     }
 
-    const appSkills = await getUsableSkills({ skillIds: app.skills, user: context.user });
+    const appSkills = await getUsableSkills({
+      skillIds: getAssignedSkillIds(app),
+      user: context.user
+    });
     // The document skills' tools follow the app's document template.
     const templates = usesDocumentTemplates(appSkills)
       ? await (

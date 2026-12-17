@@ -100,6 +100,25 @@ function replaceTemplateVar(text, key, value) {
  * @returns {string} e.g. "2026-09-03"
  */
 /**
+ * Replace the variables a platform context uses with their values. Empty
+ * values and objects are left as placeholders.
+ *
+ * @param {string} context - The admin-defined platform context.
+ * @param {Object} variables - The built-in and custom global variables.
+ * @returns {string} The context with its variables resolved.
+ */
+function resolveContextVariables(context, variables) {
+  let out = context;
+  if (!out) return out;
+  for (const [key, value] of Object.entries(variables)) {
+    if (value === null || value === undefined || value === '' || typeof value === 'object')
+      continue;
+    out = replaceTemplateVar(out, key, String(value));
+  }
+  return out;
+}
+
+/**
  * Pick a locale Intl accepts for date/time formatting. Falls back to
  * `fallback` when `language` is missing, not a BCP 47 tag (`*`), or unknown.
  */
@@ -336,20 +355,6 @@ class PromptService {
       location: user?.location || user?.settings?.location || ''
     };
 
-    // Process platform context to resolve nested variables
-    let platformContext = platformConfig.globalPromptVariables?.context || '';
-    if (platformContext) {
-      // Replace variables in platform_context with their resolved values
-      for (const [key, value] of Object.entries(globalPromptVars)) {
-        if (value !== null && value !== undefined && value !== '') {
-          platformContext = replaceTemplateVar(platformContext, key, String(value));
-        }
-      }
-    }
-
-    // Add processed platform_context to global vars
-    globalPromptVars.platform_context = platformContext;
-
     // Add custom variables from platform config
     const customVariables = platformConfig.globalPromptVariables?.variables || {};
     for (const [key, value] of Object.entries(customVariables)) {
@@ -358,6 +363,16 @@ class PromptService {
         globalPromptVars[key] = value;
       }
     }
+
+    // Resolve the context against the built-in and the custom variables: it is
+    // prepended to the system prompt after that prompt's own substitution, so
+    // a variable it uses is resolved here, not later.
+    const platformContext = resolveContextVariables(
+      platformConfig.globalPromptVariables?.context || '',
+      globalPromptVars
+    );
+
+    globalPromptVars.platform_context = platformContext;
 
     // Filter out empty values to avoid replacing with empty strings unintentionally
     const filteredVars = {};
@@ -532,11 +547,12 @@ class PromptService {
         typeof app.system === 'object' ? getLocalizedContent(app.system, lang) : app.system || '';
       if (typeof systemPrompt !== 'string') systemPrompt = String(systemPrompt || '');
 
-      // Does the app place the temporal context itself? Checked on the RAW
-      // template, before substitution replaces the placeholders away.
-      const placesTemporalContext = /\{\{(platform_context|date|year|day_of_week)\}\}/.test(
-        systemPrompt
-      );
+      // Does the app place the platform context itself? Checked on the RAW
+      // template, before substitution replaces the placeholder away. Only
+      // {{platform_context}} counts: an app that writes {{date}} or {{year}}
+      // still gets the whole admin-defined context, which says more than the
+      // date (the language rule, for one).
+      const placesPlatformContext = systemPrompt.includes('{{platform_context}}');
 
       // Combine user variables with global prompt variables for system prompt processing
       const allVariables = { ...globalPromptVariables, ...userVariables };
@@ -549,8 +565,8 @@ class PromptService {
         }
       }
 
-      // Temporal grounding. An app that does not position the context itself
-      // gets it prepended, so every chat app knows the current date instead of
+      // Temporal grounding. An app that does not place {{platform_context}}
+      // itself gets it prepended, so every chat app knows the current date instead of
       // falling back to training-era "today" - the same grounding workflow
       // nodes get from BaseNodeExecutor.buildTemporalContextBlock. Mirrors the
       // {{sources}} pattern below: honour an explicit placeholder, otherwise
@@ -560,7 +576,7 @@ class PromptService {
         typeof globalPromptVariables.platform_context === 'string'
           ? globalPromptVariables.platform_context.trim()
           : '';
-      if (!placesTemporalContext && temporalContext) {
+      if (!placesPlatformContext && temporalContext) {
         systemPrompt = systemPrompt.trim()
           ? `${temporalContext}\n\n${systemPrompt}`
           : temporalContext;

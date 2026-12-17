@@ -2,7 +2,7 @@
 // SPDX-License-Identifier: LicenseRef-iHub-Apps
 
 import { useCallback, useEffect, useId, useLayoutEffect, useRef, useState } from 'react';
-import { useTranslation } from 'react-i18next';
+import { useBrowserTranslation } from '../wording';
 import Icon from '../../../shared/components/Icon';
 import { useAnnounce } from '../../../shared/announce/AnnouncerProvider';
 import { ERROR_TEXT_CLASS, PRIMARY_TINT_CLASS } from './toneClasses';
@@ -151,9 +151,18 @@ function FolderLevel({ parentPath, depth, dimmed, context }) {
  * does not say (axe `label-content-name-mismatch`).
  */
 function FolderNode({ item, path, depth, position, setSize, dimmed, context }) {
-  const { t, i18n } = useTranslation();
+  const { t, i18n } = useBrowserTranslation();
   const announce = useAnnounce();
-  const { tree, tabStopKey, selectedNode, register, lostFocusKeyRef, onChoose, onToggle } = context;
+  const {
+    tree,
+    tabStopKey,
+    selectedNode,
+    excluded,
+    register,
+    lostFocusKeyRef,
+    onChoose,
+    onToggle
+  } = context;
   const groupId = useId();
   const noteId = useId();
   const rowRef = useRef(null);
@@ -162,6 +171,8 @@ function FolderNode({ item, path, depth, position, setSize, dimmed, context }) {
   const expandable = isExpandable(item, level);
   const expanded = expandable && tree.isExpanded(path);
   const selected = samePath(path, selectedNode);
+  // The chosen folder of an excluding group: struck through, and "not Hosting" to a screen reader.
+  const struck = selected && excluded;
   const loading = expanded && level.status === 'loading' && level.items.length === 0;
   const failed = expandable && !expanded && level.status === 'error';
   const grouped = expanded && level.items.length > 0;
@@ -196,7 +207,12 @@ function FolderNode({ item, path, depth, position, setSize, dimmed, context }) {
         role="treeitem"
         data-tree-key={key}
         tabIndex={key === tabStopKey ? 0 : -1}
-        aria-label={t('ifinderBrowser.facets.value', { label: item.label, count: item.count })}
+        aria-label={t('ifinderBrowser.facets.value', {
+          label: struck
+            ? t('ifinderBrowser.facets.excludedValue', { label: item.label })
+            : item.label,
+          count: item.count
+        })}
         aria-level={depth}
         aria-setsize={setSize}
         aria-posinset={position}
@@ -234,7 +250,11 @@ function FolderNode({ item, path, depth, position, setSize, dimmed, context }) {
           aria-hidden="true"
           className="shrink-0 text-fg-tertiary"
         />
-        <span className="min-w-0 flex-1 truncate" title={item.label}>
+        <span
+          data-excluded={struck || undefined}
+          className={`min-w-0 flex-1 truncate ${struck ? 'line-through' : ''}`}
+          title={item.label}
+        >
           {item.label}
         </span>{' '}
         <span aria-hidden="true" className="text-xs text-fg-tertiary tabular-nums">
@@ -301,6 +321,8 @@ function FolderNode({ item, path, depth, position, setSize, dimmed, context }) {
  * @param {string} [props.describedBy] - Id of the caption "Counts include subfolders".
  * @param {ReturnType<typeof import('../hooks/useIFinderFolderTree').useIFinderFolderTree>} props.tree
  * @param {string[]|null} props.selectedNode - The chosen folder's path.
+ * @param {boolean} [props.excluded=false] - The Folder group leaves the chosen folder out
+ *   (plan S13): its name is struck through and reads "not Hosting, 37 documents".
  * @param {(node: string[]) => void} props.onSelect - A folder was chosen (not called for the
  *   chosen one again).
  * @param {() => void} [props.onFocusLost] - The focused folder left the page and no folder is
@@ -312,6 +334,7 @@ export default function IFinderTree({
   describedBy,
   tree,
   selectedNode,
+  excluded = false,
   onSelect,
   onFocusLost
 }) {
@@ -451,6 +474,7 @@ export default function IFinderTree({
     tree,
     tabStopKey,
     selectedNode,
+    excluded,
     register,
     lostFocusKeyRef,
     onChoose,

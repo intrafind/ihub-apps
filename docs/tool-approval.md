@@ -221,6 +221,18 @@ runs with the full arguments.
 There is no persistent "always allow" per user, and the arguments cannot be edited before
 approving. Both may come later.
 
+### Approvals from a sub-agent
+
+A [sub-agent](sub-agents.md#questions-and-approvals-from-a-sub-agent) has read tools only. When it
+calls one whose approval mode is **Always**, its card shows in the chat it works for, while the answer
+runs. The card names the sub-agent's task and offers **Approve** and **Reject** only:
+
+- **Approve & allow for this chat** is not offered, and the chat's own grants do not apply to the
+  sub-agent: each of its calls is asked for.
+- The answer goes to `POST /api/runs/{runId}/interactions/{interactionId}/answer` with the
+  sub-agent's run id, not with the next message. Only that sub-agent goes on.
+- Nobody answering within 15 minutes counts as `APPROVAL_EXPIRED`; stopping the answer ends the card.
+
 ## Where nobody can approve
 
 | Surface                                                                  | Behaviour |
@@ -238,6 +250,24 @@ groups) and refuses otherwise, `fail` ends the run with an error.
 
 Calls nobody's model decided on are not gated: a workflow **tool node** (the author chose the
 call) and admin tools such as building agent memory from a tool.
+
+## Runs nobody started
+
+A run can be woken by something no person typed: a follow-up the assistant scheduled, a sub-agent's report, a handoff or a webhook call. Such a run can read content from outside iHub: a search, a web page, a document or a remote tool. Then it is **tainted**. Nobody is there to notice an instruction planted in that content. In such a run iHub forces an approval for the calls in the right column below, whatever the mode says. A run woken by a report, a handoff or a webhook call is tainted from the start. So is a run nobody watches in a chat that a tainted run wrote an answer into.
+
+| Mode | Read, internal | Read, external | Write, internal | External write or unknown effect; any destructive call |
+| --- | --- | --- | --- | --- |
+| `never` | runs | runs | runs | **forced approval** |
+| `writes` | runs | runs | asks, as configured | **forced approval** |
+| `always` | asks, as configured | asks, as configured | asks, as configured | **forced approval** |
+
+A forced approval ignores **Allow for this chat** and a task's **Always allow for this task**: those were given for a run somebody watched. The run waits for its owner. It is listed under **Needs you** with the reason "This run read content from outside and nobody was present". If nobody answers, the approval expires (`APPROVAL_EXPIRED`) as any other. Where nobody can be asked, the call is refused (`TOOL_PARKED`) and the run goes on without it. A legacy workflow offered as a tool counts as an external call of unknown effect. A read that only the remote tool's own hint claims counts as unknown effect too.
+
+When the owner approves, the call runs once with exactly the arguments shown. iHub checks the owner's rights again at that moment. If access to the tool or integration was removed while the call waited, the call is refused and nothing is sent.
+
+A follow-up (`schedule_followup`) asks first in every run that has read content from outside, also in a chat the person watches: the follow-up runs later without them. The card says "This chat read content from outside, and a follow-up runs later without you" and offers no **Allow for this chat**.
+
+Follow-ups and [background sub-agents](sub-agents.md#sub-agents-in-the-background) start such runs. A background sub-agent cannot be started from a run that read content from outside: the model is told to wait for its report instead. A scheduled task is not affected. See [Security → Prompt injection: what may wake or feed a run](security.md#prompt-injection-what-may-wake-or-feed-a-run).
 
 ## MCP App views
 

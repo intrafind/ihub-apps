@@ -7,7 +7,7 @@ import { z } from 'zod';
 import { contentAdminAuth } from '../../middleware/contentAdminAuth.js';
 import { adminAuth } from '../../middleware/adminAuth.js';
 import { buildServerPath } from '../../utils/basePath.js';
-import { responseEtag } from '../../utils/etag.js';
+import { etagForIds, responseEtag } from '../../utils/etag.js';
 import { logAudit } from '../../services/AuditLogService.js';
 import { saveSnapshot } from '../../services/ChangeHistoryService.js';
 import llmClient, { usageToOpenAI, isLLMError } from '../../services/loop/LLMClient.js';
@@ -26,8 +26,11 @@ import { serializeUserPrompt } from '../../services/prompts/userPromptView.js';
 import { loadUsers } from '../../utils/userManager.js';
 import { localUsersFile } from '../../utils/contentsPath.js';
 import { ServiceError } from '../../utils/ServiceError.js';
+import { PROMPT_ID_PATTERN } from '../../../shared/validationPatterns.js';
 import { sendCreated, segment } from '../../utils/created.js';
 import { updatePlatform } from '../../utils/platformConfigStore.js';
+import { assertMayManageContent, manageableContent } from '../../utils/contentAdminScope.js';
+import { grantNewContentToCreator } from '../../services/contentAdminGrant.js';
 
 /**
  * The file a prompt id lives in.
@@ -415,11 +418,20 @@ export default function registerAdminPromptsRoutes(app) {
       res.setHeader('Cache-Control', 'private, no-store');
       return res.json(result);
     }
-    const { data: prompts, etag: promptsEtag } = configCache.getPrompts(true);
-    const etag = responseEtag(promptsEtag);
-    if (!prompts) {
+    const { data: all, etag: promptsEtag } = configCache.getPrompts(true);
+    if (!all) {
       throw new ServiceError('INTERNAL_ERROR', 'Failed to load prompts configuration');
     }
+    // A content admin lists the prompts their groups grant (#4339).
+    const prompts = manageableContent(req.user, 'prompts', all);
+    const etag = responseEtag(
+      prompts.length < all.length
+        ? etagForIds(
+            promptsEtag,
+            prompts.map(p => p.id)
+          )
+        : promptsEtag
+    );
     if (etag) {
       res.setHeader('ETag', etag);
       const clientETag = req.headers['if-none-match'];
@@ -568,6 +580,7 @@ export default function registerAdminPromptsRoutes(app) {
 
     // Validate promptId for security
     assertValidId(promptId, 'prompt');
+    assertMayManageContent(req.user, 'prompts', promptId);
 
     const { data: prompts } = configCache.getPrompts(true);
     const prompt = prompts.find(p => p.id === promptId);
@@ -687,6 +700,7 @@ export default function registerAdminPromptsRoutes(app) {
 
     // Validate promptId for security
     assertValidId(promptId, 'prompt');
+    assertMayManageContent(req.user, 'prompts', promptId);
 
     if (!updatedPrompt.id || !updatedPrompt.name || !updatedPrompt.prompt) {
       throw new ServiceError('BAD_REQUEST', 'Missing required fields');
@@ -828,6 +842,13 @@ export default function registerAdminPromptsRoutes(app) {
 
     // Validate newPrompt.id for security
     assertValidId(newPrompt.id, 'prompt');
+    // Prompt IDs are lowercase only (promptConfigSchema).
+    if (!PROMPT_ID_PATTERN.test(newPrompt.id)) {
+      throw new ServiceError(
+        'VALIDATION_FAILED',
+        'ID must contain only lowercase letters, numbers, underscores, dots, and hyphens'
+      );
+    }
 
     const now = new Date().toISOString();
     newPrompt.createdBy = newPrompt.createdBy || adminName(req);
@@ -851,6 +872,8 @@ export default function registerAdminPromptsRoutes(app) {
       resourceId: newPrompt.id,
       summary: `Created prompt ${newPrompt.id}`
     });
+    // A content admin keeps the prompt they created within reach (#4339).
+    await grantNewContentToCreator(req, 'prompts', newPrompt.id);
     sendCreated(res, `/api/admin/prompts/${segment(newPrompt.id)}`, newPrompt);
   });
 
@@ -1049,7 +1072,13 @@ export default function registerAdminPromptsRoutes(app) {
       const ids = assertValidIds(promptIds, 'prompt');
 
       const { data: prompts } = configCache.getPrompts(true);
-      const resolvedIds = ids.includes('*') ? prompts.map(p => p.id) : ids;
+      // `*` means every prompt the caller manages (#4339); named prompts must all be theirs.
+      if (!ids.includes('*')) {
+        for (const id of ids) assertMayManageContent(req.user, 'prompts', id);
+      }
+      const resolvedIds = ids.includes('*')
+        ? manageableContent(req.user, 'prompts', prompts).map(p => p.id)
+        : ids;
 
       for (const id of resolvedIds) {
         const prompt = prompts.find(p => p.id === id);
@@ -1183,6 +1212,8 @@ export default function registerAdminPromptsRoutes(app) {
           userPrompt.ownerName || userPrompt.ownerId
         } to global prompt ${id}`
       });
+      // A content admin keeps the prompt they promoted within reach (#4339).
+      await grantNewContentToCreator(req, 'prompts', globalPrompt.id);
       sendCreated(res, `/api/admin/prompts/${segment(globalPrompt.id)}`, globalPrompt);
     }
   );
@@ -1269,6 +1300,7 @@ export default function registerAdminPromptsRoutes(app) {
 
       // Validate promptId for security
       assertValidId(promptId, 'prompt');
+      assertMayManageContent(req.user, 'prompts', promptId);
 
       const { data: currentPrompts } = configCache.getPrompts(true);
       const oldPrompt = currentPrompts.find(p => p.id === promptId);

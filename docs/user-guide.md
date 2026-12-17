@@ -20,6 +20,15 @@ message you are also asked once to confirm a short notice about using AI. The sa
 web app, Teams, the Outlook add-in, the browser extension and Nextcloud; you can read it again later, in the
 Outlook and extension panes under the menu entry **AI-use notice**.
 
+### Changing your password
+
+If you sign in with a local account and your administrator allows it, you can change your password
+yourself. Open the user menu and choose **Change password**. Enter your current password, then the
+new one twice. The new password needs at least 6 characters. You stay signed in on this device and
+are signed out on all other devices. If you enter a wrong current password too often, your account
+is locked for a while, as with a wrong password at sign-in. Accounts from single sign-on or LDAP
+change their password where the organization manages it.
+
 ## The start page
 
 After signing in you land on the start page.
@@ -157,8 +166,8 @@ can keep typing:
 - While the answer waits for your answer to a question or an approval, the input asks you to
   answer it first. Attaching files, the model selector and voice input wait until the answer is
   finished.
-- A message that waits is held by the server that writes the answer; if that server restarts, it
-  is lost.
+- A message that waits is kept when the server restarts: the answer goes on and reads it, and a
+  message you sent after this answer is sent when the answer ends.
 
 Without the feature, the input is closed while an answer is written and one button stops it.
 
@@ -321,6 +330,9 @@ scheduled tasks. It is a preview feature: you see it once your administrator swi
 - The number on the **Activity** entry in the sidebar counts only what needs you. A small sign
   shows that something runs.
 
+- **Scheduled** lists what has not started yet: the follow-ups that wait in your chats, and the
+  next run of each of your scheduled tasks in the next 24 hours. A row opens the chat or the task.
+
 The page updates itself every few seconds while it is open. You only ever see your own runs.
 
 ## Scheduled tasks
@@ -363,6 +375,19 @@ the run is skipped and the task paused, with the reason on the task page. Some t
 things (for example creating a ticket) may wait for your **Approve** before they run.
 
 Details: [Scheduled Tasks](scheduled-tasks.md).
+
+### Follow-ups in a chat
+
+A chat can come back to you once, later: ask "look again tomorrow at 9 whether the ticket was
+closed", and iHub answers in the same chat at 9, without you. It is a preview feature: you see it
+once your administrator switched it on, and only if you may use scheduled tasks.
+
+- A chip above the message field shows each follow-up that waits, for example
+  **Follow-up tomorrow 09:00**. Open it to see the exact time and the instruction iHub wrote for
+  itself. **×** cancels the follow-up.
+- Some follow-ups are cancelled when you write in the chat first. The chip says so.
+- The answer of a follow-up starts with a line such as **Follow-up you asked for at 12:30**.
+- The answer can send you a short notice, which you see once, with a link to the chat.
 
 ## Sharing
 

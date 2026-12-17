@@ -103,7 +103,7 @@ async function auditEntries(resource, runIds) {
 }
 
 describe('the seams of a run', () => {
-  it('put the approval seam first and the host seams last', () => {
+  it('put the taint gate and the approval seam first and the host seams last', () => {
     const marker = { name: 'host-marker' };
     const seams = buildSeams({
       interactions: 'none',
@@ -118,9 +118,10 @@ describe('the seams of a run', () => {
         toolRunner: env.chatService.toolRunner
       }
     });
-    assert.equal(seams[0].name, 'approval');
+    assert.equal(seams[0].name, 'taint-gate');
+    assert.equal(seams[1].name, 'approval');
     assert.equal(seams.at(-1), marker);
-    assert.deepEqual(INTERACTIONS, ['none', 'person', 'owner']);
+    assert.deepEqual(INTERACTIONS, ['none', 'person', 'owner', 'parent']);
   });
 
   it('put the projection seams of a chat host right after the approval seam', () => {
@@ -144,6 +145,7 @@ describe('the seams of a run', () => {
     assert.deepEqual(
       seams.map(seam => seam.name),
       [
+        'taint-gate',
         'approval',
         'projection-marker',
         'question',
@@ -171,7 +173,8 @@ describe('the seams of a run', () => {
       host: {},
       bindings: { ...bindings, approvalGate: gate }
     });
-    assert.equal(seams[0], gate);
+    assert.equal(seams[0].name, 'taint-gate');
+    assert.equal(seams[1], gate);
     assert.throws(
       () => buildSeams({ interactions: 'owner', host: {}, bindings }),
       /brings its approval seam/
@@ -179,7 +182,39 @@ describe('the seams of a run', () => {
     assert.throws(() => buildSeams({ interactions: 'later', host: {}, bindings }), /Unknown/);
   });
 
-  it('a headless run carries the approval seam first, then its own, then the host', async t => {
+  it('take both seams of a sub-agent whose parent chat answers, and refuse one without them', () => {
+    const approvalGate = { name: 'approval' };
+    const questionGate = { name: 'question' };
+    const bindings = {
+      chatId: 'c',
+      app: { id: 'specialist' },
+      principal: user,
+      run: callerContext(),
+      buildLogData: () => ({}),
+      logInteraction: async () => {},
+      toolRunner: env.chatService.toolRunner
+    };
+    const seams = buildSeams({
+      interactions: 'parent',
+      host: {},
+      bindings: { ...bindings, approvalGate, questionGate }
+    });
+    assert.equal(seams[0].name, 'taint-gate');
+    assert.equal(seams[1], approvalGate);
+    assert.equal(seams[2], questionGate);
+    assert.throws(
+      () =>
+        buildSeams({ interactions: 'parent', host: {}, bindings: { ...bindings, approvalGate } }),
+      /brings its question seam/
+    );
+    assert.throws(
+      () =>
+        buildSeams({ interactions: 'parent', host: {}, bindings: { ...bindings, questionGate } }),
+      /brings its approval seam/
+    );
+  });
+
+  it('a headless run carries the taint gate and the approval seam first, then its own, then the host', async t => {
     env.script(t, [turn.text('ok', { usage: USAGE })]);
     const host = new HeadlessHost();
     const seen = [];
@@ -191,6 +226,7 @@ describe('the seams of a run', () => {
     t.after(() => mock.restoreAll());
     await run({}, host);
     assert.deepEqual(seen, [
+      'taint-gate',
       'approval',
       'question',
       'passthrough',
@@ -278,6 +314,11 @@ describe('what the service refuses before the model is called', () => {
     env.script(t, []);
     assert.equal(
       (await run({}, { interactions: 'person', seams: () => [] })).error.code,
+      RUN_REFUSAL_CODES.HOST_INVALID
+    );
+    // Only a sub-agent's run asks in its parent's chat.
+    assert.equal(
+      (await run({}, { interactions: 'parent', seams: () => [] })).error.code,
       RUN_REFUSAL_CODES.HOST_INVALID
     );
     assert.equal((await run({ appId: '' })).error.code, RUN_REFUSAL_CODES.SPEC_INVALID);

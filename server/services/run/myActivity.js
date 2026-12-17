@@ -50,6 +50,7 @@ import { getRunExecutor } from './jobs/RunExecutor.js';
 import { SCHEDULED_TASK_KIND } from './jobs/recipes.js';
 import { NEEDS_ATTENTION, runStateOf } from './runState.js';
 import { attentionCardsOf } from './needsAttention.js';
+import { runningSubAgentsOf } from '../delegation/childOutcomes.js';
 
 const COMPONENT = 'MyActivity';
 
@@ -395,12 +396,37 @@ function text(value) {
 }
 
 /**
+ * The approval of a call the taint gate parked (`seams/taintGate.js`): the
+ * run read content from outside, nobody was present, and the call would send
+ * data out or destroy something.
+ */
+const PARKED_WRITE_NEED = Object.freeze({
+  reason: {
+    code: 'PARKED_WRITE',
+    labelKey: 'activity.reasons.parkedWrite',
+    text: 'This run read content from outside and nobody was present.'
+  },
+  expectedAction: {
+    labelKey: 'activity.expected.parkedWrite',
+    text: 'Open it to check the action before it sends anything, and approve or decline it.'
+  },
+  action: INTERACTION_REASONS.approval.action
+});
+
+/** Whether a pending interaction is the approval of a parked call. */
+const isParkedWrite = interaction =>
+  interaction?.kind === 'approval' &&
+  interaction?.prompt?.displayData?.reason?.code === 'parked_write';
+
+/**
  * The reason, the expected action and the open action of a run that waits for
  * the person's answer: from its first pending interaction.
  */
 function interactionNeed(interactions) {
   const first = interactions[0];
-  const worded = INTERACTION_REASONS[first?.kind] || INTERACTION_REASONS.question;
+  const worded = isParkedWrite(first)
+    ? PARKED_WRITE_NEED
+    : INTERACTION_REASONS[first?.kind] || INTERACTION_REASONS.question;
   return {
     reason: { ...worded.reason, params: { count: interactions.length } },
     expectedAction: { ...worded.expectedAction, params: {} },
@@ -615,7 +641,14 @@ async function collectRows(user, sources) {
         ...action,
         ...(action.via ? { via: { ...action.via } } : {})
       })),
-      childCount: children.get(runId) || 0
+      childCount: children.get(runId) || 0,
+      // The sub-agents of a chat answer that work now (`delegate`), listed under it.
+      subAgents: runningSubAgentsOf(runId).map(child => ({
+        runId: child.runId,
+        title: child.title,
+        state: 'running',
+        startedAt: child.startedAt
+      }))
     });
   }
   return rows;

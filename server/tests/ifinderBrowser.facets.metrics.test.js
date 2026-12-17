@@ -187,7 +187,9 @@ describe('label sets', () => {
   test('Given facet calls that answer, find nothing, are refused and fail, then each is counted under operation facet_values with its outcome (the folder facet under folder_children), and every label is an allowed one', async () => {
     await facetValues(FILE_TYPE, { q: CONTRACT_QUERY });
     await facetValues(FILE_TYPE, { q: 'kurzarbeit' });
-    await facetValues('languages.keyword', { q: CONTRACT_QUERY });
+    // A field iFinder does not know: no facet of the profile, and not offered by
+    // "+ Add filter" either (since S14 a field it offers is answered).
+    await facetValues('zz_unknown.keyword', { q: CONTRACT_QUERY });
     await facetValues(FILE_TYPE, { q: 'Vertrag (2024' });
     await facetValues(FILE_TYPE, { profileId: 'archive' });
     await facetValues('navigationTree', {});

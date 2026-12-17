@@ -15,11 +15,16 @@
  * go through here, because a cascade written twice is a cascade that grows a
  * third limb in one copy only.
  *
+ * A chat's sub-agent chats (`kind: 'delegate'`, see `chatKinds.js`) go with it,
+ * through the same cascade.
+ *
  * @module services/chat/chatDeletion
  */
 import logger from '../../utils/logger.js';
 import { getChatShareRepository } from './ChatShareRepository.js';
 import { getChatRunClaims } from './chatRunClaim.js';
+import { getEventQueue } from '../run/events/EventQueue.js';
+import { isDelegateChat } from './chatKinds.js';
 
 /**
  * Run one cascade step without letting it strand the rest.
@@ -67,6 +72,8 @@ async function attempt(step, what, where) {
  *   owner was told is gone. Injectable for tests.
  * @param {(chatId: string) => Promise<unknown>} [deps.deleteClaims] - The chat's run claims
  *   (`chatRunClaim.js`), after the chat document.
+ * @param {(chatId: string) => Promise<unknown>} [deps.deleteEvents] - The chat's events and
+ *   their claims (`run/events/EventQueue.js`), after the chat document.
  * @param {string} deps.component - Log component of the caller.
  * @param {(chat: Object|null) => boolean} [deps.onlyIf] - Passed to
  *   `deleteChat`: judged under the chat's lock, and when it refuses nothing is
@@ -81,6 +88,7 @@ export async function deleteChatWithCascade(
     removeWorkflowState,
     deleteShares = id => getChatShareRepository().deleteSharesForChat(id),
     deleteClaims = id => getChatRunClaims().deleteAll(id),
+    deleteEvents = id => (getEventQueue().available ? getEventQueue().deleteChat(id) : null),
     component,
     onlyIf
   }
@@ -88,7 +96,11 @@ export async function deleteChatWithCascade(
   // The chat document is the only place a chat's runs are recorded, so it has
   // to be read before it is removed — `deleteChat` returns them for exactly
   // this reason.
-  const { deleted, runIds } = await repository.deleteChat(chatId, onlyIf ? { onlyIf } : {});
+  const {
+    deleted,
+    runIds,
+    delegateChatIds = []
+  } = await repository.deleteChat(chatId, onlyIf ? { onlyIf } : {});
   // A guarded delete that found the chat changed removed nothing, so there is
   // nothing to cascade into either.
   if (!deleted && onlyIf) return { deleted, runIds };
@@ -104,6 +116,33 @@ export async function deleteChatWithCascade(
   // The chat's run claims, after the chat document: a post that claimed in
   // between reads the chat again and removes its claim (`chatTurnJob.js`).
   await attempt(() => deleteClaims(chatId), 'its run claims', { component, chatId, runId: null });
+  // Its background sub-agents stop: their reports have no chat to go to.
+  await attempt(
+    async () => (await import('../delegation/background.js')).stopBackgroundOfChat(chatId),
+    'its background sub-agents',
+    { component, chatId, runId: null }
+  );
+  // The events that waited for it (messages sent into an answer), each before its claim.
+  await attempt(() => deleteEvents(chatId), 'its events', { component, chatId, runId: null });
+  // The sub-agent chats the chat recorded, each through this cascade. Guarded
+  // under the sub-agent chat's lock: only a sub-agent chat of this parent goes.
+  const ofThisParent = chat => isDelegateChat(chat) && chat.parentChatId === chatId;
+  for (const delegateChatId of delegateChatIds) {
+    await attempt(
+      () =>
+        deleteChatWithCascade(repository, delegateChatId, {
+          deleteRun,
+          removeWorkflowState,
+          deleteShares,
+          deleteClaims,
+          deleteEvents,
+          component,
+          onlyIf: ofThisParent
+        }),
+      'one of its sub-agent chats',
+      { component, chatId, runId: null }
+    );
+  }
   return { deleted, runIds };
 }
 
@@ -148,6 +187,17 @@ export async function deleteChatsOfOwner(repository, ownerId, { stopChat, ...dep
   let removed = 0;
   for (let pass = 0; pass < MAX_OWNER_PASSES; pass += 1) {
     const removedThisPass = await removeListedChats(repository, ownerId, stopChat, deps);
+    removed += removedThisPass;
+    if (removedThisPass === 0) break;
+  }
+  // What no listing shows: temporary chats, and sub-agent chats that no parent
+  // took along (`listHiddenChats`).
+  const listHidden = typeof repository.listHiddenChats === 'function';
+  for (let pass = 0; listHidden && pass < MAX_OWNER_PASSES; pass += 1) {
+    let removedThisPass = 0;
+    for (const chat of await repository.listHiddenChats(ownerId)) {
+      if (await removeOwnedChat(repository, chat, stopChat, deps)) removedThisPass += 1;
+    }
     removed += removedThisPass;
     if (removedThisPass === 0) break;
   }

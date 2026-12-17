@@ -455,6 +455,17 @@ describe('creating a share', () => {
     assert.equal((await createShare(ADA, chatId, { mode: 'authenticated' })).statusCode, 201);
   });
 
+  it('does not share a sub-agent chat on its own', async () => {
+    const parentId = await seedChat(ADA);
+    chatCounter += 1;
+    const chatId = `chat-${chatCounter}`;
+    const repository = getChatRepository();
+    await repository.ensureDelegateChat({ parentChatId: parentId, chatId, ownerId: ADA.id });
+    await repository.appendMessage(chatId, { role: 'user', content: 'part of the task' });
+    const refused = await createShare(ADA, chatId, { mode: 'authenticated' });
+    assert.equal(refused.statusCode, 404);
+  });
+
   it('checks recipients against the user database', async () => {
     const chatId = await seedChat(ADA);
     const none = await createShare(ADA, chatId, { mode: 'users', recipients: [] });

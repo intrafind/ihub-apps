@@ -224,6 +224,14 @@ const e4Schema = items =>
     filtered: z.boolean()
   });
 
+/**
+ * E8 `GET …/profiles/{profileId}/fields` (plan S14): the fields "+ Add filter"
+ * offers, at most 300, each a terms or a date field.
+ */
+export const e8Schema = z.strictObject({
+  items: z.array(z.strictObject({ id: facetId, label, kind: z.enum(['terms', 'date']) })).max(300)
+});
+
 const projectItem = z.object({
   id: z.string().regex(/^itm_[A-Za-z0-9_-]+$/),
   kind: z.literal('ifinder-document'),
@@ -276,6 +284,8 @@ export const RESPONSE_SCHEMAS = {
   'search-page2': e3Schema,
   'search-empty': e3Schema,
   'facet-values': e4Schema(termsValueSchema),
+  'facet-values-document-type': e4Schema(termsValueSchema),
+  fields: e8Schema,
   'tree-root': e4Schema(treeValueSchema),
   'tree-child': e4Schema(treeValueSchema),
   'batch-partial': e5Schema

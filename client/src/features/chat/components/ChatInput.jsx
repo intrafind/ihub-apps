@@ -32,6 +32,7 @@ import ImageGenerationControls from './ImageGenerationControls';
 import ModelSelector from './ModelSelector';
 import useIntegrationPicker from '../../integrations/picker/useIntegrationPicker';
 import IntegrationChips from '../../integrations/picker/IntegrationChips';
+import AttachedSearchChips from './AttachedSearchChips';
 import { isRowOn, setRowOn } from '../../integrations/picker/pickerState';
 import { appToolRefs } from '../../../shared/utils/boundIntegrationRefs';
 import ModelHintBanner from './ModelHintBanner';
@@ -95,6 +96,8 @@ function ChatInput({
   onSubmit,
   isProcessing,
   onCancel,
+  // Sub-agents of the running answer that a stop stops too: named on the Stop button.
+  runningSubAgents = 0,
   onVoiceInput,
   onVoiceCommand,
   // Voice mode (a spoken conversation with the app): `onVoiceMode` starts it and
@@ -140,6 +143,10 @@ function ChatInput({
   // "+" menu, shown as a chip under the composer.
   integrationScopes = null,
   onIntegrationScopeChange = null,
+  // The searches attached to the chat (iFinder's "Attach this search"), which
+  // its integration searches inside: one chip each, with a remove button.
+  attachedSearches = null,
+  onRemoveAttachedSearch = null,
   // Ephemeral (incognito-style) chat. When on, the chat is a temporary one: it
   // is stored like any chat but never listed in the history, and it is deleted
   // `chats.temporaryRetentionHours` after its last activity. The toggle renders
@@ -207,6 +214,10 @@ function ChatInput({
   // own uploader. Optional: without them the composer waits for its own uploader only.
   isAttachmentProcessing = false,
   onAttachmentProcessingChange = undefined,
+  // "iFinder documents…" in the "+" menu: opens the iFinder browser that
+  // attaches to this chat (`useIFinderChatAttach`). Omitted where the chat
+  // does not offer it.
+  onAttachIFinder = undefined,
   // Optional cap for the auto-grow textarea, in lines. Defaults to 5 lines in
   // single-line mode and 12 in multiline mode. The Outlook taskpane passes 3
   // so the input doesn't dominate the small task pane when the user pastes a
@@ -876,6 +887,12 @@ function ChatInput({
     onChange({ target: { value: '' } });
   };
 
+  // "Stop answer", or "Stop answer and 2 sub-agents" while sub-agents of it work.
+  const stopLabel =
+    runningSubAgents > 0
+      ? t('chat.subAgent.stopWith', { count: runningSubAgents })
+      : t('chat.steer.stop', 'Stop answer');
+
   const handleCancel = e => {
     e.preventDefault(); // Prevent any form submission
     if (onCancel && typeof onCancel === 'function') {
@@ -1156,7 +1173,7 @@ function ChatInput({
           className={`flex flex-col border rounded-composer bg-white dark:bg-gray-800 shadow-xs focus-within:ring-2 mb-1 ${
             ephemeral
               ? 'border-violet-400 dark:border-violet-500 focus-within:ring-violet-500 focus-within:border-violet-500'
-              : 'border-line-control focus-within:ring-focus focus-within:border-focus'
+              : 'border-line-control focus-within:ring-focus-composer focus-within:border-focus-composer'
           }`}
         >
           {pendingWork}
@@ -1284,6 +1301,7 @@ function ChatInput({
                   onUpload: handleAttachFile,
                   cloudProviders: cloudStorageProviders,
                   onCloudProviderSelect: handleCloudProviderSelect,
+                  onIFinder: onAttachIFinder || null,
                   magicPromptEnabled,
                   onMagicPrompt,
                   magicPromptLoading,
@@ -1382,6 +1400,11 @@ function ChatInput({
               }
               scopeIntegrations={visibleScopes}
               onScopeChange={onIntegrationScopeChange}
+              disabled={isInputDisabled || isProcessing}
+            />
+            <AttachedSearchChips
+              searches={attachedSearches || []}
+              onRemove={onRemoveAttachedSearch}
               disabled={isInputDisabled || isProcessing}
             />
 
@@ -1550,14 +1573,12 @@ function ChatInput({
                   type="button"
                   ref={stopButtonRef}
                   onClick={handleCancel}
-                  aria-label={t('chat.steer.stop', 'Stop answer')}
-                  title={t('chat.steer.stop', 'Stop answer')}
+                  aria-label={stopLabel}
+                  title={stopLabel}
                   className="shrink-0 inline-flex items-center gap-1.5 p-2 sm:px-2.5 rounded-lg border border-red-600 text-red-700 hover:bg-red-50 focus:outline-hidden focus-visible:ring-2 focus-visible:ring-red-500 dark:border-red-500 dark:text-red-300 dark:hover:bg-red-950/40"
                 >
                   <Icon name="stop" size="md" solid />
-                  <span className="hidden sm:inline text-sm font-medium">
-                    {t('chat.steer.stop', 'Stop answer')}
-                  </span>
+                  <span className="hidden sm:inline text-sm font-medium">{stopLabel}</span>
                 </button>
                 <div className="relative flex shrink-0">
                   <button
@@ -1651,8 +1672,20 @@ function ChatInput({
                       ? 'bg-red-500 text-white hover:bg-red-600 dark:bg-red-600 dark:hover:bg-red-700'
                       : 'bg-indigo-500 text-white hover:bg-indigo-600 dark:bg-indigo-600 dark:hover:bg-indigo-700'
                 }`}
-                aria-label={isProcessing ? t('common.cancel', 'Cancel') : t('common.send', 'Send')}
-                title={isProcessing ? t('common.cancel', 'Cancel') : t('common.send', 'Send')}
+                aria-label={
+                  isProcessing
+                    ? runningSubAgents > 0
+                      ? stopLabel
+                      : t('common.cancel', 'Cancel')
+                    : t('common.send', 'Send')
+                }
+                title={
+                  isProcessing
+                    ? runningSubAgents > 0
+                      ? stopLabel
+                      : t('common.cancel', 'Cancel')
+                    : t('common.send', 'Send')
+                }
               >
                 {isProcessing ? (
                   <Icon name="close" size="md" />

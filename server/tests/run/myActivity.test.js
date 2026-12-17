@@ -11,6 +11,7 @@
 import { describe, it } from 'node:test';
 import assert from 'node:assert/strict';
 import { listMyActivity } from '../../services/run/myActivity.js';
+import { markRunning } from '../../services/delegation/childOutcomes.js';
 
 const ME = { id: 'alice', groups: ['users'] };
 const NOW = Date.parse('2026-12-03T10:00:00.000Z');
@@ -162,6 +163,33 @@ describe('listMyActivity', () => {
       ['r-1']
     );
     assert.equal(rows[0].childCount, 1);
+    assert.deepEqual(rows[0].subAgents, []);
+  });
+
+  it('lists the sub-agents of a chat answer that work now under it', async () => {
+    const unmark = markRunning('r-sub', {
+      runId: 'subagent-r-sub-1',
+      title: 'Find the travel policy',
+      startedAt: '2026-12-14T10:00:00.000Z'
+    });
+    try {
+      const deps = sourcesOf({
+        entries: [{ runId: 'r-sub' }],
+        jobs: { 'r-sub': job('r-sub', { recipe: { chatId: 'c-1' } }) },
+        chats: { 'c-1': chat('c-1') }
+      });
+      const [row] = (await listMyActivity(ME, deps)).rows;
+      assert.deepEqual(row.subAgents, [
+        {
+          runId: 'subagent-r-sub-1',
+          title: 'Find the travel policy',
+          state: 'running',
+          startedAt: '2026-12-14T10:00:00.000Z'
+        }
+      ]);
+    } finally {
+      unmark();
+    }
   });
 
   it('a scheduled run is one row with its task, and its chat answer is folded into it', async () => {
@@ -473,6 +501,44 @@ describe('listMyActivity', () => {
     });
     const { rows } = await listMyActivity(ME, deps);
     assert.deepEqual(rows, []);
+  });
+
+  it('an approval the taint gate parked says why, under Needs you', async () => {
+    const deps = sourcesOf({
+      summaries: [
+        {
+          runId: 'r-parked',
+          kind: 'chat',
+          ownerId: 'alice',
+          identityMode: 'default',
+          status: 'paused',
+          refs: { chatId: 'c-1', appId: 'chat' },
+          startedAt: at(-5)
+        }
+      ],
+      interactions: [
+        {
+          id: 'i-parked',
+          runId: 'r-parked',
+          kind: 'approval',
+          createdAt: at(-4),
+          prompt: { displayData: { reason: { code: 'parked_write' } } },
+          source: { chatId: 'c-1', principalId: 'alice', identityMode: 'default' }
+        }
+      ],
+      chats: { 'c-1': chat('c-1') },
+      states: { 'r-parked': { state: 'waiting' } }
+    });
+    const [row] = (await listMyActivity(ME, deps)).rows;
+    assert.equal(row.section, 'needs_you');
+    assert.equal(row.reason.code, 'PARKED_WRITE');
+    assert.equal(row.reason.labelKey, 'activity.reasons.parkedWrite');
+    assert.match(row.reason.text, /read content from outside/);
+    assert.equal(row.expectedAction.labelKey, 'activity.expected.parkedWrite');
+    assert.deepEqual(
+      row.actions.map(action => [action.id, action.labelKey]),
+      [['open', 'activity.actions.openApproval']]
+    );
   });
 
   it('an approval whose chat is not stored says so and offers Stop instead of a link', async () => {

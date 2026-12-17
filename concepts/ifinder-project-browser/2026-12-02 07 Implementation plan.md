@@ -6,6 +6,8 @@
 left it (section 2.1). O5 is built with the stricter default and should be confirmed before the S1a release ships.
 **Update 2026-12-10:** slice S12 "Add to a project from a chat's iFinder results" is planned after S7 (5.2).
 **Update 2026-12-13:** the product owner asked for S13 "Exclude a filter group" and S14 "Add a filter on any field" (5.2).
+Later the same day S13 was reworked: the exclusion is set by one toggle in the group header, also for the Folder group
+(2.4-16, S13).
 **Builds on:** the merged concept in this folder ([README](README.md), PR #4093).
 **Issue:** [#4098](https://github.com/intrafind/ihub-apps/issues/4098), a sub-issue of epic #1036 (section 10).
 
@@ -119,7 +121,7 @@ Each is reversible; the slice that carries it says so in its PR.
 14. **Passages of a long iFinder document come from iFinder, not from iHub's copy** (S10): a search for the question filtered to the document's id returns the passages iFinder's highlighter picks, at the size the search profile sets (`IfCommonSearchParameterAssembler.java:165-173` in `intrafind/ifinder`; the public API takes no teaser options, `SearchController.java:185`). ragtime does the same against OpenSearch with the same highlighter (`PassageRetrievalState.java:85-125`). How far into a document the highlighter looks is an iFinder installation setting (`searchservice.highlighter.max_analyzed_offset`); iHub adds no handling for it.
 14. **A new e2e job runs the iFinder browser specs on every PR** with `page.route` mocks (K13).
 15. **Recorded iFinder responses are anonymised on the customer's machine** with a keyed script; the key and the query corpus never leave the customer.
-16. **Exclusion is per filter group, not per value** (S13), as in the iFinder searchbar (`filter-actions.hbs:26-34`, `--field|…` in `SearchQuery.ts`): one group either keeps or leaves out the ticked values. Terms groups only in v1; Folder and date groups have no exclusion.
+16. **Exclusion is per filter group, not per value, and is set from the group header** (S13), as in the iFinder searchbar (`filter-actions.hbs:26-34`, `--field|…` in `SearchQuery.ts`): one group either keeps or leaves out what is ticked in it. It applies to terms groups (the profile's and added ones) and to the Folder group, whose filter `{ facet, node, exclude: true }` means "everything outside this folder and its subfolders". Date groups have no exclusion. The toggle works with or without ticks: without, it sets the mode for the next tick.
 17. **Added filters come from iFinder's field list, never from free text** (S14): E8 lists the fields the public `/fields` endpoint marks as filterable (an `aggregation` field for terms, type `date` for a date range), minus the profile's own facets and a fixed denylist; E3, E4 and a saved search accept such a field only when the current list has it. Labels: iFinder's `ifs.filter.<field>`, then iHub's `ifinder.facets.<field>`, then the field name without `.keyword`.
 
 ## 3. Gap analysis by role (summary)
@@ -286,6 +288,7 @@ raw strings:
 | several values | `(facet:"a" OR facet:"b")` | `++facet\|[a]\u001F[b]` (OR) |
 | `exclude` | `(-facet:"a" AND -facet:"b")` (the searchbar's form, `SelectedFilterNode.java:32-42`) | `--facet\|[a]\u001F[b]` (none of them) |
 | folder node | `(facet:"A\u001FB")` (levels joined by the server) | `sPath` = levels joined by U+001F |
+| folder node, `exclude` (S13) | `(-facet:"A\u001FB")`: everything outside the folder and its subfolders | not sent as a filter, like any folder filter (threat P4); `filtered: false` |
 | date range | `(facet:[2025-01-01 TO 2025-12-31])`, open side `*` (`DateTimes.java:65-104`; time zone open, Q-B9) | omitted (iFinder quotes every value, so a range cannot be expressed); `filtered: false` |
 
 *Amended after S3a:* the public-API column uses the searchbar's forms, not the shorthand `facet:("a" OR "b")`
@@ -853,24 +856,35 @@ The searchbar's "Add to iHub project" stays under "Later": it needs the iFinder 
   `docs/projects.md` "Adding documents" (from a chat answer, the default project, what happens to documents the user
   can no longer open); `docs/telemetry.md` (`origin=chat`); the E5 swagger block; README 3.7 points to S12.
 
-#### S13 Exclude a filter group (S, client)
+#### S13 Exclude a filter group (S, client; Folder: server too)
 
-Asked by the product owner on 2026-12-13. The server already accepts and compiles `exclude` (`ifinderBrowserSchema.js:270-276`, `filterCompiler.js:346-350` for the public API and `:486-506` for the internal one); the browser never sets it (`filters.js:22`) and the facet panel ignores an excluding filter (`IFinderFacetPanel.jsx:271-274`).
+Asked by the product owner on 2026-12-13. The first build put a two-option row "Include · Exclude" under the header of a
+group with ticks; it was reworked the same day into the header toggle described here, and the Folder group was added. The server already accepts and compiles `exclude` (`ifinderBrowserSchema.js:270-276`, `filterCompiler.js:346-350` for the public API and `:486-506` for the internal one); the browser never sets it (`filters.js:22`) and the facet panel ignores an excluding filter (`IFinderFacetPanel.jsx:271-274`).
 
-- **Client:** a terms group with at least one ticked value shows a two-option switch "Include · Exclude" in its header (`aria-pressed` buttons or a radio pair; one tab stop). Exclude turns the group's filter into `{ facet, values, exclude: true }`; the ticks stay, the results reload once. The chip reads "File type: not PDF, DOCX" (exists, `IFinderFilterChips.jsx:59-69`). Unticking the last value removes the filter and resets the switch to Include. The group's counts stay as they are (counts of the other values with the other filters). The same switch in the phone filter sheet. A saved search keeps `exclude`; its generated name says "without PDF"; editing it restores the switch.
-- **Not in v1:** Folder and date groups; excluding single values inside an including group.
+- **Client (header toggle):** every terms group and the Folder group have one icon toggle (funnel with a slash, `ExcludeToggle` in `IFinderFacetPanel.jsx`) at the right of their header row, next to the fold chevron. It is a `button` with `aria-pressed`, named "Exclude ticked values" ("Ausgewählte Werte ausschließen"; Folder: "Exclude chosen folder"), described by the group's label (several toggles share the name), with the tooltip "Exclude (is not)" (`title`; there is no tooltip component). Hit area 28 px (44 px on touch), never below 24 × 24.
+  - Pressed state, never by colour alone: danger tokens on the toggle, a badge "not" ("nicht") after the heading (screen readers hear "(excluded)"), the ticked values struck through with the tick kept and named "not PDF", the chosen folder struck through and named "not Verträge"; chips "File type: not PDF", "Folder: Not in: SharePoint › Verträge".
+  - Pressing it on a group with ticks turns the group's filter into `{ facet, values, exclude: true }` (or the folder's into `{ facet, node, exclude: true }`) and searches once; the guard of more than 50 merged values stays. On a group without ticks it only sets the mode for the next tick (a pending mode, kept per group in `useIFinderSearch`, `excludeModes`); nothing is searched, the change is announced.
+  - The group keeps its mode when its last value, folder or chip goes. Clear all, Reset, a profile switch and "Switch back" forget the modes; Edit search re-derives them from the saved filters. Removing an added group forgets its mode.
+  - Added groups (S14): the remove button ✕ sits in the same header row, after the toggle ("Remove filter Media type").
+  - The phone filter sheet has the same header row. Date groups get no toggle.
+  - The count line says "134 documents outside Verträge" for an excluded folder ("… in Verträge" when included).
+  - A saved search keeps `exclude`; its generated name says "without PDF" or "without SharePoint › Einkauf".
+- **Server (Folder):** the folder filter takes an optional `exclude: boolean` (`ifinderBrowserSchema.js`). The public API compiler writes `(-navigationTree:"SharePoint\u001FEinkauf")`: the same quoted, escaped phrase as an included folder, negated. The internal API (`sFilter`) leaves a folder filter out whether it excludes or not, as before (threat P4: a path can carry the bracket characters that split an `sFilter` value), so `--` is not used for folders.
+- **Not in v1:** date groups; excluding single values inside an including group.
 - **Acceptance:**
-  - Given File type with PDF ticked, when Exclude is chosen, then E3 is called once with `{ facet: "application.keyword", values: ["PDF"], exclude: true }` and the chip says "not PDF".
-  - Given an excluding group, when its last value is unticked, then no filter for it is sent and the switch shows Include.
-  - Given a saved search with an excluding filter, when Edit search opens it, then the group shows the values ticked and Exclude on; saving unchanged sends no PATCH.
-  - Given the internal-API profile path, then the compiled `sFilter` starts with `--` (existing golden extended).
-- **Tests:** facet panel unit (switch, keyboard, announcement), browser unit (wire filter), saved-search name, e2e step in `tests/e2e/ifinder-browser.spec.js`, axe with the switch shown, walkthrough screen.
-- **Telemetry:** none new; E3's existing span and metrics cover the search. **Security:** none new (the compiler already escapes values).
+  - Given File type with PDF ticked, when its header toggle is pressed, then E3 is called once with `{ facet: "application.keyword", values: ["PDF"], exclude: true }`, the chip says "not PDF", the heading shows "not" and PDF is struck through.
+  - Given no ticks in Source, when its toggle is pressed, then nothing is searched and the next ticked value is sent with `exclude: true`.
+  - Given an excluding group, when its last value is unticked, then no filter for it is sent and the toggle stays pressed for the next tick; Clear all releases it.
+  - Given a chosen folder, when the Folder toggle is pressed, then E3 gets `{ facet, node, exclude: true }`, the public API query carries `(-navigationTree:"…")` and the count line says "outside".
+  - Given a saved search with an excluding filter, when Edit search opens it, then the group shows the values ticked and the toggle pressed; saving unchanged sends no PATCH.
+  - Given the internal-API profile path, then the compiled `sFilter` of a terms group starts with `--` (existing golden extended) and an excluded folder is left out.
+- **Tests:** facet panel and browser unit (toggle, keyboard, pending mode, announcement, wire filter, struck values, folder), search hook and filter helpers (modes), saved-search name, compiler goldens for both APIs and the route, e2e in `tests/e2e/ifinder-browser.spec.js` (desktop keyboard, Folder, phone sheet), axe with the toggle pressed and a folder excluded, walkthrough screens 28 and 32.
+- **Telemetry:** none new; E3's existing span and metrics cover the search. **Security:** none new (the compiler escapes the folder path as before; the internal API never carries a folder).
 - **Done when:** release note entry in the iFinder browser section of `features.md`; `docs/projects.md` "Adding documents from iFinder".
 
 #### S14 Add a filter on any field (M, server + client)
 
-Asked by the product owner on 2026-12-13. Which filters a profile shows is set in iFinder's search profile (`profileConfig.js`, at most `MAX_FACETS` = 10), or the fallback list; iHub has no setting for it, and E3 rejects a filter on a field the profile does not name (`UNKNOWN_FACET`, `filterCompiler.js:125`). iFinder itself allows a filter and a terms facet on any aggregatable field (`return_facets`, `/facets/{facetId}/_search`, no allowlist) and lists the fields at `GET /retrieval/api/v1/schema-types/document/fields` (index-wide, no labels, cached 5 minutes in `profileConfig.js`).
+Asked by the product owner on 2026-12-13. Which filters a profile shows is set in iFinder's search profile (`profileConfig.js`, at most `MAX_FACETS` = 10), or the fallback list; iHub has no setting for it, and E3 rejects a filter on a field the profile does not name (`UNKNOWN_FACET`, `filterCompiler.js:125`). iFinder itself allows a filter and a terms facet on any aggregatable field (`return_facets`, `/facets/{facetId}/_search`, no allowlist) and lists the fields at `GET /retrieval/api/v1/schema-types/document/fields` (index-wide, no labels, cached 10 minutes in `profileConfig.js`, `FIELD_CATALOG_TTL_MS`).
 
 - **Server:**
   - **E8** `GET /api/integrations/ifinder/profiles/{profileId}/fields?lang=` → `{ items: [{ id, label, kind }] }`, `kind` `terms` (a field with an `aggregation` field; `id` is that aggregation field) or `date` (type date; range filter without counts, 2.4-13). Built from the cached field catalog; leaves out the profile's own facets, fields that fail `isCompilableField`, and a denylist constant (security and system fields: names starting with `_`, and the ACL/permission fields the catalog shows; the list is in code with a test). At most 300 entries, sorted by label. When the catalog cannot be read: `{ items: [] }` and the "+ Add filter" button hides.
@@ -880,13 +894,14 @@ Asked by the product owner on 2026-12-13. Which filters a profile shows is set i
   - "+ Add filter" below the last group of the filter panel and of the phone filter sheet. It opens a combobox popover with type-ahead over E8's list (labels, with the field id as secondary text), keyboard per the combobox pattern, Escape returns focus to the button.
   - Choosing a field adds an open group at the end of the panel, focused on its heading, with a remove button ("Remove filter File type"). Values load through E4 (terms) or show the date presets (date). Removing the group removes its filter.
   - Added groups live in the browser state for the dialog session. A saved search stores its filters as today; Edit search re-creates the groups for filters on added fields, from E8's list.
-  - S13's Exclude works on added terms groups too.
+  - S13's header toggle works on added terms groups too; their remove button follows it in the header row.
 - **Acceptance:**
   - Given a profile whose facets are Source and File type and a catalog with `creators.keyword` and `modificationDate`, when E8 is called, then both come back with labels and kinds, and no profile facet, no denylisted field and no field failing `isCompilableField` does.
   - Given "Author" added and "Doe, Jane" ticked, then E3 is called with that filter and succeeds; given a field id not in E8's list, then E3 answers 400 `UNKNOWN_FACET`.
   - Given a saved search with an added filter, when it is read for the project, then the compiled filter equals E3's (request golden); when Edit search opens it, then the added group is shown with its value ticked.
   - Given six added fields in one request, then 400.
   - Given the catalog read fails, then E8 returns an empty list, no button shows, and the profile's own filters work.
+  - Given the catalog read fails, when E3 or E4 names a field that is not a profile facet (a filter, or E4's path facet), then the answer is `503 SERVICE_UNAVAILABLE` with `Retry-After` (iFinder's outage, the browser's retryable "unavailable" notice), not `UNKNOWN_FACET` or `404`: whether the field is on the list cannot be told. Other issues of the body are answered first (400). With a readable catalog an id it does not offer stays `UNKNOWN_FACET` / `404`. (Review of PR #4270, 2026-12-14.)
 - **Tests:** E8 route (gates, denylist, cache reuse, failure), resolver, E3/E4/saved-search acceptance and rejection, compiler golden; client: combobox keyboard, add/remove group, saved-search restore; e2e step; axe with the popover open; walkthrough screens.
 - **Telemetry:** E8's catalog read already runs in the retrieval span `ihub.retrieval.operation=fields`. Add a counter for added filters used in E3 (`ihub.ifinder.browser.added_filters`, label `kind` = `terms`|`date`) through `server/telemetry/metrics.js`, so the owner sees whether the feature is used; never the field name as a label.
 - **Security:** field ids are checked against iFinder's own list, never taken as free text into the query (4.7); values are quoted and escaped by the compiler; a filter only narrows the result, iFinder's rights apply unchanged. The field list exposes field names, not values, to users who may already search the profile.

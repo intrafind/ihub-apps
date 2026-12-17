@@ -267,6 +267,25 @@ describe('review/savedSearch: the ref of a kept search and the start of an edit'
     ).toBe('without PDF');
   });
 
+  test('Given an excluded folder, then the offered name says "without" its path, and the ref keeps exclude (S13)', () => {
+    const folder = {
+      ...definition,
+      filters: [{ facet: 'navigationTree', node: ['SharePoint', 'Einkauf'], exclude: true }]
+    };
+    expect(defaultSearchNameOf(t, folder, { profileName: 'Intranet', valueOf })).toBe(
+      'without SharePoint › Einkauf in Intranet'
+    );
+    expect(savedSearchRefOf(folder, { maxResults: 20 }).filters).toEqual([
+      { facet: 'navigationTree', node: ['SharePoint', 'Einkauf'], exclude: true }
+    ]);
+    expect(
+      startOfSavedSearch({
+        query: '*',
+        filters: [{ facet: 'navigationTree', node: ['A'], exclude: true }]
+      }).filters
+    ).toEqual([{ facet: 'navigationTree', node: ['A'], exclude: true }]);
+  });
+
   test('Given a definition, then the count and sample request is E3 with limit 5, no facets, the same filters and the order the item reads in (E7)', () => {
     expect(sampleRequestOf(definition, { projectId: 'prj_1', lang: 'en' })).toEqual({
       profileId: 'contracts',
@@ -806,7 +825,7 @@ describe('"Edit search" opens the browser with the saved search (S7)', () => {
     expect(mockAnnounce).toHaveBeenCalledWith('Nothing changed.');
   });
 
-  test('Given a saved search with an excluding filter, when Edit search opens, then the group shows the values ticked and Exclude on, and saving it unchanged sends no PATCH (S13)', async () => {
+  test('Given a saved search with an excluding filter, when Edit search opens, then the group shows the values ticked and its exclude toggle pressed, and saving it unchanged sends no PATCH (S13)', async () => {
     const item = {
       ...ITEM,
       ref: {
@@ -819,11 +838,13 @@ describe('"Edit search" opens the browser with the saved search (S7)', () => {
     expect(api.searchIFinderDocuments.mock.calls[0][0].filters).toEqual([
       { facet: 'application.keyword', values: ['PDF'], exclude: true }
     ]);
-    expect(screen.getAllByRole('checkbox', { name: 'PDF, 64 documents' })[0]).toBeChecked();
-    const group = screen.getAllByRole('group', {
-      name: 'Dateityp: include or exclude the ticked values'
+    expect(screen.getAllByRole('checkbox', { name: 'not PDF, 64 documents' })[0]).toBeChecked();
+    const toggle = screen.getAllByRole('button', {
+      name: 'Exclude ticked values',
+      description: 'Dateityp'
     })[0];
-    expect(within(group).getByRole('radio', { name: 'Exclude' })).toBeChecked();
+    expect(toggle).toHaveAttribute('aria-pressed', 'true');
+    expect(screen.getAllByRole('button', { name: 'Dateityp (excluded)' })).not.toHaveLength(0);
     expect(
       screen.getByRole('button', { name: 'Remove filter Dateityp: not PDF' })
     ).toBeInTheDocument();

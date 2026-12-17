@@ -40,6 +40,7 @@ import { addUsage } from '../../loop/llmUsage.js';
 import { createContextTracker } from '../../loop/contextTracker.js';
 import { newRunId, isValidRunId } from '../../loop/RunLog.js';
 import { RunStreamEmitter, bindStreamRun, unbindStreamRun } from '../../loop/RunStream.js';
+import { createDeadline, registerRunClock } from '../../loop/runClock.js';
 import { RUN_LOG_EVENTS, SSE_V2_EVENTS } from '../../../../shared/runEvents.js';
 import { answerBasisOf, carriedBasis, settleKnowledgeScope } from '../../chat/answerBasis.js';
 import { limitReachedIn } from '../../chat/outputLimit.js';
@@ -101,6 +102,8 @@ import {
 } from '../../chat/chatTurnPolicies.js';
 import { RunService, chatOnRunService, turnLoopSpec } from '../RunService.js';
 import { createRunContext, isRunContext } from '../RunContext.js';
+import { createEnvelope } from '../events/envelope.js';
+import { messagesOf } from '../assemble/dataFrame.js';
 import {
   currentUsageAttribution,
   usageAttributionOfRun,
@@ -184,6 +187,19 @@ function interactionsOf({ approvalGate, headless }) {
 function onRunServiceOf(decided, spec) {
   if (spec) return true;
   return typeof decided === 'boolean' ? decided : chatOnRunService();
+}
+
+/**
+ * The call a woken turn's event is the result of (`_tellWake`): no tool of
+ * that name is offered, the model only reads its result.
+ */
+export const WAKE_TOOL_NAME = 'read_wake_event';
+
+/** The id of the call that brings an event into a woken turn: letters, digits and `_`. */
+function wakeCallIdOf(eventId) {
+  return `wake_${String(eventId)
+    .replace(/[^A-Za-z0-9]/g, '')
+    .slice(0, 40)}`;
 }
 
 /** Who answers an approval of a turn, by who can answer its interactions. */
@@ -496,6 +512,19 @@ function refusedRunResult(error) {
   return { status: 'error', finishReason: 'error', content: '', error: refusal };
 }
 
+/**
+ * The result of a turn the run service completed. A tainted run says so on
+ * its result: its answer marks the chat (`run/chatTaint.js`).
+ *
+ * @param {{result: Object, run: Readonly<Object>}} completed
+ * @returns {Object}
+ */
+export function completedTurnResult({ result, run }) {
+  return run?.taint === true && result && typeof result === 'object'
+    ? { ...result, tainted: true }
+    : result;
+}
+
 /** The host of a chat turn: one host serves one turn of one `ChatService`. */
 export class ChatHost {
   /**
@@ -652,6 +681,13 @@ export class ChatHost {
       const stopped = await this._planRunAgain(turn);
       if (stopped) return stopped;
     }
+    // Woken by an event (a follow-up that came due): the event enters the
+    // transcript as the result of a call, never as a message of the person.
+    // A run continued after a restart has it in its journal already.
+    if (turn.wake && !turn.resumeJournaled) {
+      const stopped = this._tellWake(turn);
+      if (stopped) return stopped;
+    }
     // A message written instead of choosing for an answer that stopped at a
     // call whose outcome is unknown: the model is told so before the message.
     if (
@@ -743,7 +779,11 @@ export class ChatHost {
     } finally {
       // Whatever the turn did not settle above is dropped: a run that no
       // longer held its chat was replaced by a newer message.
-      turn.leftover.finish(turn.persist ? 'superseded' : 'run_ended');
+      // A turn put back for the next server process keeps what waits for it:
+      // the run that continues reads it from the chat's stored events.
+      let leftoverEnd = turn.persist ? 'superseded' : 'run_ended';
+      if (turn.released) leftoverEnd = 'released';
+      await turn.leftover.finish(leftoverEnd);
       if (stream !== NO_STREAM) unbindStreamRun(turn.chatId, turn.runId);
       if (turn.trackRequest && activeRequests.get(turn.chatId) === turn.controller) {
         activeRequests.delete(turn.chatId);
@@ -758,6 +798,9 @@ export class ChatHost {
    * turn is stopped like a press of Stop, with the cause `time_limit` naming
    * the limit. The answer keeps what it wrote, the chat says why it stopped,
    * and the person can ask it to go on. Counted from the start of the turn.
+   * It stands still while a sub-agent of the turn waits for the person in
+   * this chat (`delegation/childInteractions.js`): it is registered as the
+   * turn's run clock (`loop/runClock.js`).
    *
    * @private
    * @returns {() => void} Clears the timer
@@ -766,7 +809,7 @@ export class ChatHost {
     if (!turn.ceilingMs) return () => {};
     const minutes = Math.round((turn.ceilingMs / 60_000) * 100) / 100;
     const remaining = Math.max(0, turn.ceilingMs - (Date.now() - turn.startedAt));
-    const timer = setTimeout(() => {
+    const deadline = createDeadline(remaining, () => {
       if (turn.controller.signal.aborted) return;
       const cause = abortCause('time_limit', {
         via: 'ChatHost.ceiling',
@@ -781,9 +824,12 @@ export class ChatHost {
         limitSource: turn.limits?.sources?.maxWallClockMinutes || null
       });
       turn.controller.abort(abortReason(cause));
-    }, remaining);
-    timer.unref?.();
-    return () => clearTimeout(timer);
+    });
+    const unregister = registerRunClock(turn.runId, deadline);
+    return () => {
+      unregister();
+      deadline.clear();
+    };
   }
 
   /**
@@ -825,6 +871,7 @@ export class ChatHost {
       abortSignal = null,
       restartResume = null,
       runAgain = null,
+      wake = null,
       afterAttention = null,
       releaseOnAbort = null
     } = params;
@@ -845,6 +892,7 @@ export class ChatHost {
       promptSources = [],
       knowledgeScope = null,
       integrationScopes = {},
+      integrationSearches = {},
       toolSelection = null
     } = prep;
     const persist = persistence?.repository ? persistence : null;
@@ -890,6 +938,7 @@ export class ChatHost {
       abortSignal,
       restartResume,
       runAgain,
+      wake: wake && typeof wake === 'object' ? wake : null,
       afterAttention,
       releaseOnAbort: typeof releaseOnAbort === 'function' ? releaseOnAbort : null,
       resumePlan: null,
@@ -908,6 +957,7 @@ export class ChatHost {
       promptSources,
       knowledgeScope,
       integrationScopes,
+      integrationSearches,
       toolSelection,
       loopTools: markInteractiveTools(tools),
       startedAt: Date.now(),
@@ -1343,6 +1393,7 @@ export class ChatHost {
       appConfig: turn.app,
       language: turn.language,
       integrationScopes: turn.integrationScopes,
+      integrationSearches: turn.integrationSearches,
       turnSkills: parts.turnSkills,
       // What the user switched on for the chat: a task the scheduling tools
       // propose from it starts with these tools and web search.
@@ -1426,7 +1477,7 @@ export class ChatHost {
       meta: { stream: turn.stream },
       channel: parts.channel,
       toolContext: info => this._toolContext(turn, parts, info),
-      completed: ({ result }) => result,
+      completed: completedTurnResult,
       failed: ({ error }) => refusedRunResult(error)
     };
     return new RunService({ chatService: svc }).run(spec, host);
@@ -1682,7 +1733,11 @@ export class ChatHost {
       status: outcome.status,
       finishReason: outcome.finishReason,
       ...(hold && outcome.status === 'completed' && typeof outcome.content === 'string'
-        ? { answer: answerRecordOf(outcome) }
+        ? {
+            answer: answerRecordOf(
+              result?.tainted === true ? { ...outcome, tainted: true } : outcome
+            )
+          }
         : {}),
       // A continued run's end counts what it used before the pause too.
       usage: turn.carriedUsage ? addUsage(turn.carriedUsage, outcome.usage) : outcome.usage,
@@ -1711,7 +1766,7 @@ export class ChatHost {
           repository: persist.repository,
           chatId,
           runId,
-          summary: outcome,
+          summary: result?.tainted === true ? { ...outcome, tainted: true } : outcome,
           clientConnected: clientConnectedOf(persist, chatId),
           message: persist.assistant,
           runLog: svc.runLog,
@@ -1736,7 +1791,7 @@ export class ChatHost {
       });
     }
     // A leftover the caller starts as the next turn (`chatTurnStart.js`).
-    const next = turn.leftover.finish(persist ? 'superseded' : 'run_ended');
+    const next = await turn.leftover.finish(persist ? 'superseded' : 'run_ended');
     if (next) outcome.leftover = next;
     return outcome;
   }
@@ -1749,6 +1804,7 @@ export class ChatHost {
    * @private
    */
   _released(turn) {
+    turn.released = true;
     discardRunActivity(turn.runId);
     logger.info('Chat turn put back for the next server process', {
       component: COMPONENT,
@@ -1869,6 +1925,75 @@ export class ChatHost {
       of: runId,
       toolId: plan.call.toolId
     });
+    return null;
+  }
+
+  /**
+   * The event that woke the chat enters the transcript (#3785): the model
+   * finds, after the chat so far, a call of {@link WAKE_TOOL_NAME} and its
+   * result, the event's text inside the run's data frame
+   * (`assemble/dataFrame.js`). The text is never a message of the person:
+   * the follow-up's prompt was written by a model, maybe in a tainted run.
+   *
+   * @private
+   * @returns {Object|null} the summary of a turn that ends here (the event
+   *   cannot enter), or null
+   */
+  _tellWake(turn) {
+    const { wake } = turn;
+    const context = isRunContext(turn.spec?.context) ? turn.spec.context : null;
+    if (!context || context.origin === 'person') {
+      return refusedTurn(turn.runId, {
+        code: 'WAKE_CONTEXT_MISSING',
+        message: 'A woken turn runs in the context of the event that woke it.'
+      });
+    }
+    const messages = [];
+    try {
+      // Reports that arrived together wake the chat once: each enters as a
+      // block of its own, oldest first.
+      for (const event of [wake, ...(Array.isArray(wake.more) ? wake.more : [])]) {
+        const envelope = createEnvelope({
+          type: event.type,
+          origin: event.origin,
+          chatId: turn.chatId,
+          by: event.by || null,
+          generation: event.generation,
+          taint: event.taint === true || wake.taint === true,
+          id: event.eventId,
+          createdAt: event.createdAt,
+          payload: { text: event.text, fields: event.fields || {} }
+        });
+        const callId = wakeCallIdOf(event.eventId);
+        messages.push(
+          {
+            role: 'assistant',
+            content: null,
+            tool_calls: [
+              {
+                id: callId,
+                type: 'function',
+                function: { name: WAKE_TOOL_NAME, arguments: '{}' }
+              }
+            ]
+          },
+          ...messagesOf(envelope, { run: context, toolCallId: callId, toolName: WAKE_TOOL_NAME })
+        );
+      }
+    } catch (error) {
+      logger.warn('The event that woke a chat could not enter its run', {
+        component: COMPONENT,
+        chatId: turn.chatId,
+        runId: turn.runId,
+        error: error.code || error.message
+      });
+      return refusedTurn(turn.runId, {
+        code: 'WAKE_INVALID',
+        message: 'The event that woke the chat cannot be read.'
+      });
+    }
+    if (!Array.isArray(turn.llmMessages)) turn.llmMessages = [];
+    turn.llmMessages.push(...messages);
     return null;
   }
 

@@ -111,7 +111,7 @@ A test plan is usually not needed.
 
 ### Screens and video
 
-**Every PR that changes what a user or admin sees shows it.** The rule is in `CLAUDE.md` ("Show the Change in the PR"), the how-to in `docs/walkthroughs.md`: the PR adds or updates a journey under `tests/walkthrough/`, and the workflow "Walkthrough" publishes its screens and video as the artifact `walkthrough-pr-<number>`. Fill the section from that run's job summary, which lists the screens with their titles and descriptions and the video's chapters:
+**Every PR that changes what a user or admin sees shows it.** The rule is in `CLAUDE.md` ("Show the Change in the PR"), the how-to in `docs/walkthroughs.md`: the PR adds or updates a journey under `tests/walkthrough/`, and the workflow "Walkthrough" publishes its screens and video as the artifact `walkthrough-pr-<number>`. The workflow also writes the run and the artifact's download link into one comment on the PR and updates it on every push, so don't post a comment of your own for it. Fill the section from that run's job summary (the same text as the comment), which lists the screens with their titles and descriptions and the video's chapters:
 
 - **Where.** A link to the workflow run and the artifact name, for example "[Walkthrough run](<run url>), artifact `walkthrough-pr-4211`".
 - **One line per screen**, desktop look: `01-sign-in.png` — what it shows, in a few words. The other looks (phone, dark, German) get one line each that names them, not a line per screen.

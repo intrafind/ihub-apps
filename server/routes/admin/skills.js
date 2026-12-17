@@ -11,7 +11,7 @@ import { z } from 'zod';
 import { ZipArchive } from 'archiver';
 import { adminAuth } from '../../middleware/adminAuth.js';
 import { buildServerPath } from '../../utils/basePath.js';
-import { responseEtag } from '../../utils/etag.js';
+import { etagForIds, responseEtag } from '../../utils/etag.js';
 import { assertValidId, resolveAndValidatePath } from '../../utils/pathSecurity.js';
 import { requireFeature } from '../../featureRegistry.js';
 import configCache from '../../configCache.js';
@@ -30,6 +30,8 @@ import {
 } from '../../services/skillLoader.js';
 import logger from '../../utils/logger.js';
 import { ServiceError } from '../../utils/ServiceError.js';
+import { assertMayManageContent, manageableContent } from '../../utils/contentAdminScope.js';
+import { grantNewContentToCreator } from '../../services/contentAdminGrant.js';
 import { contentAdminAuth } from '../../middleware/contentAdminAuth.js';
 import { logAudit } from '../../services/AuditLogService.js';
 import { loadUsers } from '../../utils/userManager.js';
@@ -59,8 +61,14 @@ const skillSettingsBodySchema = z
     configOverrides: z
       .object({ description: z.string().max(MAX_SKILL_DESCRIPTION_LENGTH).optional() })
       .strict()
+      .optional(),
+    // true assigns the skill to every app that turned skills on
+    availableInAllApps: z.boolean().optional()
   })
-  .strict();
+  .strict()
+  .refine(body => body.configOverrides || body.availableInAllApps !== undefined, {
+    message: 'Give configOverrides or availableInAllApps'
+  });
 
 const MAX_SKILL_ZIP_SIZE = 10 * 1024 * 1024; // 10 MB
 /** What a skill zip may unpack to: a small upload can expand to gigabytes. */
@@ -343,11 +351,20 @@ export default function registerAdminSkillsRoutes(app) {
    */
   app.get(
     buildServerPath('/api/admin/skills'),
-    adminAuth,
+    contentAdminAuth,
     requireFeature('skills'),
     async (req, res) => {
-      const { data: skills, etag: skillsEtag } = configCache.getSkills();
-      const etag = responseEtag(skillsEtag);
+      const { data: all = [], etag: skillsEtag } = configCache.getSkills();
+      // A content admin lists the skills their groups grant (#4339).
+      const skills = manageableContent(req.user, 'skills', all);
+      const etag = responseEtag(
+        skills.length < all.length
+          ? etagForIds(
+              skillsEtag,
+              skills.map(skill => skill.name)
+            )
+          : skillsEtag
+      );
 
       if (etag) {
         const clientEtag = req.headers['if-none-match'];
@@ -369,10 +386,11 @@ export default function registerAdminSkillsRoutes(app) {
    */
   app.get(
     buildServerPath('/api/admin/skills/:name'),
-    adminAuth,
+    contentAdminAuth,
     requireFeature('skills'),
     async (req, res) => {
       assertValidId(req.params.name, 'skill');
+      assertMayManageContent(req.user, 'skills', req.params.name);
 
       const { data: skills } = configCache.getSkills();
       const skill = skills.find(s => s.name === req.params.name);
@@ -411,8 +429,11 @@ export default function registerAdminSkillsRoutes(app) {
    *     summary: Change the settings of an installed skill
    *     description: |
    *       Sets the description shown for the skill (`configOverrides.description`;
-   *       an empty string removes the override). The skill's own files are not
-   *       touched. System skills cannot be changed. Answers the skill.
+   *       an empty string removes the override) and whether the skill is available
+   *       in all apps (`availableInAllApps`: assigned to every app that turned skills
+   *       on, for the users whose groups grant it). A field left out stays as it is.
+   *       The skill's own files are not touched. System skills cannot be changed.
+   *       Answers the skill.
    *     tags:
    *       - Admin - Skills
    *     parameters:
@@ -427,13 +448,14 @@ export default function registerAdminSkillsRoutes(app) {
    *         application/json:
    *           schema:
    *             type: object
-   *             required: [configOverrides]
    *             properties:
    *               configOverrides:
    *                 type: object
    *                 properties:
    *                   description:
    *                     type: string
+   *               availableInAllApps:
+   *                 type: boolean
    *     responses:
    *       200:
    *         description: The skill with its settings applied
@@ -446,14 +468,19 @@ export default function registerAdminSkillsRoutes(app) {
    */
   app.put(
     buildServerPath('/api/admin/skills/:name'),
-    adminAuth,
+    contentAdminAuth,
     requireFeature('skills'),
     async (req, res) => {
+      assertValidId(req.params.name, 'skill');
+      assertMayManageContent(req.user, 'skills', req.params.name);
       const skill = findChangeableSkill(req.params.name);
       const body = skillSettingsBodySchema.parse(req.body ?? {});
 
       await updateSkillOverride(skill.name, {
-        description: body.configOverrides.description ?? ''
+        ...(body.configOverrides ? { description: body.configOverrides.description ?? '' } : {}),
+        ...(body.availableInAllApps !== undefined
+          ? { availableInAllApps: body.availableInAllApps }
+          : {})
       });
       await configCache.refreshSkillsCache();
 
@@ -494,9 +521,11 @@ export default function registerAdminSkillsRoutes(app) {
    */
   app.post(
     buildServerPath('/api/admin/skills/:name/_toggle'),
-    adminAuth,
+    contentAdminAuth,
     requireFeature('skills'),
     async (req, res) => {
+      assertValidId(req.params.name, 'skill');
+      assertMayManageContent(req.user, 'skills', req.params.name);
       const skill = findChangeableSkill(req.params.name);
       const enabled = skill.enabled === false;
 
@@ -519,10 +548,11 @@ export default function registerAdminSkillsRoutes(app) {
    */
   app.delete(
     buildServerPath('/api/admin/skills/:name'),
-    adminAuth,
+    contentAdminAuth,
     requireFeature('skills'),
     async (req, res) => {
       assertValidId(req.params.name, 'skill');
+      assertMayManageContent(req.user, 'skills', req.params.name);
 
       // System skills ship with iHub; they are not an installation's to remove.
       if (isSystemSkill(req.params.name)) {
@@ -560,11 +590,12 @@ export default function registerAdminSkillsRoutes(app) {
    */
   app.get(
     buildServerPath('/api/admin/skills/:name/export'),
-    adminAuth,
+    contentAdminAuth,
     requireFeature('skills'),
     async (req, res) => {
       const skillName = req.params.name;
       assertValidId(skillName, 'skill');
+      assertMayManageContent(req.user, 'skills', skillName);
 
       const skillsRoot = isSystemSkill(skillName)
         ? getSystemSkillsDirectory()
@@ -604,7 +635,7 @@ export default function registerAdminSkillsRoutes(app) {
    */
   app.post(
     buildServerPath('/api/admin/skills/_import'),
-    adminAuth,
+    contentAdminAuth,
     requireFeature('skills'),
     receiveSkillUpload,
     async (req, res) => {
@@ -661,6 +692,9 @@ export default function registerAdminSkillsRoutes(app) {
 
         const targetPath = getSkillPath(skillName);
         const exists = existsSync(targetPath);
+
+        // Replacing a skill is changing it: only one the caller manages (#4339).
+        if (exists) assertMayManageContent(req.user, 'skills', skillName);
 
         if (exists && !overwrite) {
           throw new ServiceError(
@@ -725,6 +759,9 @@ export default function registerAdminSkillsRoutes(app) {
             : `Imported skill "${skillName}"`
         });
 
+        // A content admin keeps the skill they imported within reach (#4339).
+        if (!exists) await grantNewContentToCreator(req, 'skills', skillName);
+
         res.json({ skillName, metadata: validation.metadata });
       } finally {
         if (!keepTempDir) await fs.rm(tempDir, { recursive: true, force: true }).catch(() => {});
@@ -737,10 +774,11 @@ export default function registerAdminSkillsRoutes(app) {
    */
   app.get(
     buildServerPath('/api/admin/skills/:name/files/*filePath'),
-    adminAuth,
+    contentAdminAuth,
     requireFeature('skills'),
     async (req, res) => {
       assertValidId(req.params.name, 'skill');
+      assertMayManageContent(req.user, 'skills', req.params.name);
 
       // Express 5 named wildcards arrive as an array of path segments
       const filePath = Array.isArray(req.params.filePath)
@@ -925,6 +963,8 @@ export default function registerAdminSkillsRoutes(app) {
           at: new Date().toISOString(),
           by: { id: String(req.user?.id ?? ''), name: adminName(req) }
         };
+        // A content admin keeps the skill they promoted within reach (#4339).
+        await grantNewContentToCreator(req, 'skills', name);
         await repo.markPromoted(skillId, promotedTo);
         await logAudit({
           req,

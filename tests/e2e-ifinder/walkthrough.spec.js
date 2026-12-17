@@ -57,10 +57,19 @@ import {
  * another filter and a new name saved into the same item; 23–27 the folders
  * (steps 16–19, {@link browseFolders}): the Folder group open, two levels of
  * folders open, a subfolder chosen, a query inside it, and the tree in the
- * filter sheet at phone width; 28 a filter group switched to Exclude (step 20):
- * File type with "PDF" ticked leaves the PDFs out, the chip reads "not PDF".
- * The videos: steps 1–8, a short Undo clip, the kept search and the folders
- * as clips of their own, so the main video stays about a minute.
+ * filter sheet at phone width; 28 a filter group excluded from its header
+ * toggle (step 20): File type with "PDF" ticked leaves the PDFs out, the chip
+ * reads "not PDF"; 29–31 a filter on a field the profile does not list (step
+ * 21): "+ Add filter" open and narrowed to "Media type", the added group with a
+ * value ticked, and the group removed again; 32 the Folder group excluded
+ * (step 22): the results lie outside the chosen folder, the chip reads
+ * "Not in: …"; 33–38 the browser in a chat (steps 23–26,
+ * {@link attachInChat}): "+" → "iFinder documents…", two documents selected,
+ * their review, the composer holding them, a search reviewed under a name,
+ * and the composer holding the search as a chip; 39–40 the chat's review in
+ * German and its selection at phone width.
+ * The videos: steps 1–8, a short Undo clip, the kept search, the folders and
+ * the chat as clips of their own, so the main video stays about a minute.
  */
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..', '..');
@@ -531,6 +540,14 @@ const folderItem = (tree, folder) =>
   tree.getByRole('treeitem', {
     name: `${folder.name}, ${folder.count} document${folder.count === 1 ? '' : 's'}`
   });
+/** The heading of the filter group `facet`: "File type", or "File type (excluded)" when excluded. */
+const groupHeadingOf = (filters, facet) =>
+  filters.getByRole('heading', { level: 4, name: new RegExp(`^${facet}( \\(excluded\\))?$`) });
+/** The exclude toggle in the header row of the filter group `facet` (plan S13). */
+const groupToggleOf = (filters, facet) =>
+  groupHeadingOf(filters, facet)
+    .locator('xpath=..')
+    .getByRole('button', { name: /^Exclude (ticked values|chosen folder)$/ });
 /** The subfolder the journey chooses, with its count (`FOLDER` of the scenario). */
 const CHOSEN_FOLDER = { name: FOLDER.chosen.path.at(-1), count: FOLDER.chosen.count };
 /** The chosen folder's path as its chip and the screens show it: "SharePoint › Einkauf › Verträge". */
@@ -642,6 +659,151 @@ async function browseFolders(page, d, projectId) {
     slug: '26-search-in-folder',
     title: 'Searching inside a folder',
     description: `The query "${FOLDER.query}" inside "${CHOSEN_FOLDER.name}": ${FOLDER.queryHits} results by relevance, the chip "In: ${CHOSEN_PATH}" still on, and the folder counts follow the query.`
+  });
+}
+
+/** The chat app of the journey: the default iFinder Search app, which binds iFinder. */
+const CHAT_APP = '/apps/ifinder-search';
+/** What Ada attaches to the chat: two of the bid's documents. */
+const CHAT_CHOSEN = CHOSEN.slice(0, 2);
+/** The name Ada gives the attached search. */
+const CHAT_SEARCH_NAME = 'Framework contracts';
+
+/**
+ * "+" → "iFinder documents…" in the open chat; returns the dialog.
+ *
+ * @param {import('@playwright/test').Page} page
+ * @param {ScreensDirector|VideoDirector} d
+ * @param {{commands: string, menu: string, title: string, search: string}} [labels]
+ */
+async function openChatAttach(page, d, labels = CHAT_ENGLISH) {
+  const trigger = page
+    .getByRole('button', { name: labels.commands, exact: true })
+    .filter({ visible: true })
+    .first();
+  await d.click(trigger);
+  const row = page
+    .getByRole('dialog', { name: labels.commands })
+    .getByRole('option', { name: labels.menu });
+  await expect(row).toBeVisible();
+  return { row, dialog: page.getByRole('dialog', { name: labels.title }) };
+}
+
+/** The composer's visible count line, "2 file(s) attached" (the page keeps a hidden copy). */
+const attachedCount = (page, count) =>
+  page.getByText(`${count} file(s) attached`).filter({ visible: true });
+
+/**
+ * The journey of the chat, steps 23–26: "+" → "iFinder documents…" opens the
+ * browser over the chat; two documents are selected, reviewed and attached
+ * (the server reads them from iFinder with Ada's rights); then the search
+ * itself is attached under a name of Ada's, and every iFinder search of the
+ * chat runs only inside it.
+ *
+ * @param {import('@playwright/test').Page} page
+ * @param {ScreensDirector|VideoDirector} d
+ */
+async function attachInChat(page, d) {
+  // 23 · "+" in the chat.
+  await page.goto(CHAT_APP);
+  await d.step(23, 'In a chat, "+" offers "iFinder documents…"');
+  const { row } = await openChatAttach(page, d);
+  await d.point(row, 1500);
+  await d.pause();
+  await d.shot({
+    slug: '33-chat-attach-menu',
+    title: 'iFinder documents in the chat\'s "+" menu',
+    description:
+      'In the iFinder Search app, "+" lists "iFinder documents…" among the ways to add files to the message.'
+  });
+
+  // 24 · The browser over the chat: search and select.
+  await d.step(24, 'Search iFinder and select two documents');
+  await d.click(row);
+  const dialog = page.getByRole('dialog', { name: CHAT_ENGLISH.title });
+  const box = dialog.getByRole('searchbox', { name: ENGLISH.search });
+  await expect(box).toBeVisible();
+  await d.type(box, QUERY);
+  await d.click(dialog.getByRole('button', { name: 'Search', exact: true }));
+  await expect(resultRow(dialog, CHAT_CHOSEN[0].title)).toHaveCount(1);
+  for (const hit of CHAT_CHOSEN) {
+    const result = resultRow(dialog, hit.title);
+    await d.click(result);
+    await expect(result).toHaveAttribute('aria-selected', 'true');
+  }
+  const review = dialog.getByRole('button', { name: CHAT_ENGLISH.review(2) });
+  await expect(review).toBeVisible();
+  await d.point(review, 1500);
+  await d.pause();
+  await d.shot({
+    slug: '34-chat-selection',
+    title: 'The iFinder browser over a chat',
+    description:
+      'The dialog "Attach from iFinder" is the project browser with the chat\'s words: two documents are selected and the footer reads "Review and attach (2)"; there is no project meter.'
+  });
+
+  // 25 · Review and attach: the files arrive in the composer.
+  await d.step(25, 'Review and attach: the documents arrive as files in the message');
+  await d.click(review);
+  await expect(dialog.getByRole('heading', { name: ENGLISH.heading(2) })).toBeVisible();
+  const submit = dialog.getByRole('button', { name: 'Attach 2 documents', exact: true });
+  await d.point(submit, 1500);
+  await d.pause();
+  await d.shot({
+    slug: '35-chat-review',
+    title: 'Reviewing documents for a chat',
+    description:
+      'The review says each document is attached as a file read from iFinder with the user\'s rights and goes with the next message; it offers "Attach this search instead" and "Attach 2 documents".'
+  });
+  await d.click(submit);
+  await expect(dialog).toBeHidden();
+  await expect(attachedCount(page, 2)).toBeVisible();
+  await expect(page.getByTestId('attached-file-stored').filter({ visible: true })).toHaveCount(2);
+  await d.pause();
+  await d.shot({
+    slug: '36-chat-composer-documents',
+    title: 'Two iFinder documents in the message',
+    description:
+      'The composer holds the two documents as files, each "Saved to this chat": the server read them from iFinder with the user\'s rights.'
+  });
+
+  // 26 · The search itself: the chat searches inside it.
+  await d.step(26, 'Or attach the search itself: the chat then searches only inside it');
+  const again = await openChatAttach(page, d);
+  await d.click(again.row);
+  const searchBox = again.dialog.getByRole('searchbox', { name: ENGLISH.search });
+  await d.type(searchBox, QUERY);
+  await d.click(again.dialog.getByRole('button', { name: 'Search', exact: true }));
+  await expect(resultRow(again.dialog, CHAT_CHOSEN[0].title)).toHaveCount(1);
+  await d.click(again.dialog.getByRole('button', { name: 'Attach this search' }).first());
+  await expect(
+    again.dialog.getByRole('heading', { name: 'This search, for the chat to search in' })
+  ).toBeVisible();
+  await expect(again.dialog.getByTestId('ifinder-search-scope')).toBeVisible();
+  const name = again.dialog.getByRole('textbox', { name: 'Name in the chat' });
+  await name.fill('');
+  await d.type(name, CHAT_SEARCH_NAME);
+  const attach = again.dialog
+    .getByRole('button', { name: 'Attach this search', exact: true })
+    .last();
+  await d.point(attach, 1500);
+  await d.pause();
+  await d.shot({
+    slug: '37-chat-search-review',
+    title: 'Attaching a search to a chat',
+    description: `The search for "${QUERY}" reviewed for the chat: the hint that every iFinder search of the chat runs only inside it, the name "${CHAT_SEARCH_NAME}" and "Attach this search".`
+  });
+  await d.click(attach);
+  await expect(again.dialog).toBeHidden();
+  const chip = page.locator('[data-chip="search-ifinder"]').filter({ visible: true });
+  await expect(chip).toContainText(CHAT_SEARCH_NAME);
+  await expect(attachedCount(page, 2)).toBeVisible();
+  await d.point(chip, 1500);
+  await d.pause();
+  await d.shot({
+    slug: '38-chat-composer-search',
+    title: 'A search the chat searches in',
+    description: `The composer holds the two documents as files and the chip "Search in: ${CHAT_SEARCH_NAME}": every iFinder search of this chat runs only inside the query and filters of that search, until the user removes the chip.`
   });
 }
 
@@ -943,28 +1105,224 @@ test.describe('walkthrough of the iFinder project browser', () => {
       await filters.getByRole('checkbox', { name: /^PDF, / }).click();
       await expect(resultsHeading(dialog)).not.toContainText(`${TOTAL_HITS} results`);
       const pdfs = await resultCount(dialog);
-      // The ticked group's "Include · Exclude" switch: Exclude leaves the PDFs out.
-      const mode = filters.getByRole('group', {
-        name: 'File type: include or exclude the ticked values'
-      });
-      await expect(mode.getByRole('radio', { name: 'Include' })).toBeChecked();
-      await mode.getByText('Exclude', { exact: true }).click();
-      await expect(mode.getByRole('radio', { name: 'Exclude' })).toBeChecked();
+      // The exclude toggle in the group's header row leaves the PDFs out.
+      const toggle = groupToggleOf(filters, 'File type');
+      await expect(toggle).toHaveAttribute('aria-pressed', 'false');
+      await toggle.click();
+      await expect(toggle).toHaveAttribute('aria-pressed', 'true');
       await expect(resultsHeading(dialog)).toContainText(`${TOTAL_HITS - pdfs} results`);
       await expect(
         dialog.getByRole('button', { name: 'Remove filter File type: not PDF' })
       ).toBeVisible();
-      // iFinder no longer counts the PDFs; the tick stays, without a count.
-      await expect(filters.getByRole('checkbox', { name: 'PDF', exact: true })).toBeChecked();
+      // The heading carries "not"; iFinder no longer counts the PDFs, so the
+      // tick stays without a count, struck through.
+      await expect(groupHeadingOf(filters, 'File type')).toHaveAccessibleName(
+        'File type (excluded)'
+      );
+      const struck = filters.getByRole('checkbox', { name: 'not PDF', exact: true });
+      await expect(struck).toBeChecked();
       await d.pause();
       await d.shot({
         slug: '28-filter-group-excluded',
         title: 'A filter group that leaves its values out',
-        description: `File type, with "PDF" ticked, is switched from Include to Exclude: the ${pdfs} PDFs leave the results, ${TOTAL_HITS - pdfs} remain, the chip reads "File type: not PDF", and PDF stays ticked in its group.`
+        description: `With "PDF" ticked, the exclude toggle in the header of File type is pressed: the ${pdfs} PDFs leave the results, ${TOTAL_HITS - pdfs} remain, the heading shows "not", PDF stays ticked but struck through, and the chip reads "File type: not PDF".`
       });
     } finally {
       await deleteUserProject(page.request, '', projectId);
       await context.close();
+    }
+  });
+
+  test('screens: add a filter on a field the profile does not list (desktop)', async ({
+    browser
+  }) => {
+    const { context, page } = await openAs(browser, ADA);
+    const projectId = await seedBid(page.request);
+    try {
+      const d = new ScreensDirector(page);
+      await d.step(21);
+      await page.goto(`/projects/${projectId}`);
+      await page.getByRole('button', { name: ENGLISH.add, exact: true }).first().click();
+      const dialog = page.getByRole('dialog');
+      await dialog.getByRole('tab', { name: 'iFinder' }).click();
+      await searchFor(dialog);
+      const filters = dialog.getByRole('region', { name: 'Filters' });
+
+      // "+ Add filter" lists the fields iFinder knows that the profile does not
+      // show; "Media type" carries the administrator's label from iFinder.
+      const addFilter = filters.getByRole('button', { name: 'Add filter' });
+      await addFilter.click();
+      const field = filters.getByRole('combobox', { name: 'Find a field' });
+      await expect(field).toBeFocused();
+      await expect(filters.getByRole('option', { name: /^Media type/ })).toBeVisible();
+      await expect(filters.getByRole('option', { name: /^Language/ })).toBeVisible();
+      await field.fill('med');
+      await expect(filters.getByRole('option')).toHaveCount(1);
+      await d.pause();
+      await d.shot({
+        slug: '29-add-filter-popup',
+        title: '"+ Add filter" with its field list open',
+        description:
+          'Below the filter groups of the profile, "+ Add filter" opens a searchable list of the other fields iFinder knows (here "Language" and "Media type"). Typing "med" narrows it to "Media type"; Enter or a click adds it as a filter group.'
+      });
+
+      // Adding the field opens its group; ticking a value searches with it.
+      await page.keyboard.press('Enter');
+      const heading = filters.getByRole('button', { name: 'Media type', exact: true });
+      await expect(heading).toBeFocused();
+      await expect(heading).toHaveAttribute('aria-expanded', 'true');
+      await filters.getByRole('checkbox', { name: /^application\/pdf, / }).click();
+      await expect(resultsHeading(dialog)).not.toContainText(`${TOTAL_HITS} results`);
+      const pdfs = await resultCount(dialog);
+      await expect(
+        dialog.getByRole('button', { name: 'Remove filter Media type: application/pdf' })
+      ).toBeVisible();
+      await d.pause();
+      await d.shot({
+        slug: '30-added-group-value-ticked',
+        title: 'An added filter group with a value ticked',
+        description: `"Media type" is now a filter group of its own: its header row holds the exclude toggle of any group and, after it, a button that removes the group. Ticking "application/pdf" narrows the results to ${pdfs}; the chip reads "Media type: application/pdf".`
+      });
+
+      // The group's remove button takes the group and its filter away.
+      await filters.getByRole('button', { name: 'Remove filter Media type', exact: true }).click();
+      await expect(heading).toHaveCount(0);
+      await expect(resultsHeading(dialog)).toContainText(`${TOTAL_HITS} results`);
+      await expect(addFilter).toBeFocused();
+      await d.pause();
+      await d.shot({
+        slug: '31-added-group-removed',
+        title: 'The added filter group removed',
+        description: `"Remove filter Media type" takes the group and its ticked value away: all ${TOTAL_HITS} results are back, the chip is gone, and focus returns to "+ Add filter", which offers the field again.`
+      });
+    } finally {
+      await deleteUserProject(page.request, '', projectId);
+      await context.close();
+    }
+  });
+
+  test('screens: exclude the Folder group (desktop)', async ({ browser }) => {
+    const { context, page } = await openAs(browser, ADA);
+    const projectId = await seedBid(page.request);
+    try {
+      const d = new ScreensDirector(page);
+      await d.step(22);
+      await page.goto(`/projects/${projectId}`);
+      const dialog = await browseProfile(page, d);
+      const filters = dialog.getByRole('region', { name: 'Filters' });
+      await filters.getByRole('button', { name: 'Folder', exact: true }).click();
+      const tree = filters.getByRole('tree', { name: 'Folder' });
+      for (const level of FOLDER.opened) {
+        const item = folderItem(tree, { name: level.path.at(-1), count: level.count });
+        await item.locator('[data-tree-toggle]').click();
+        await expect(item).toHaveAttribute('aria-expanded', 'true');
+      }
+      await folderItem(tree, CHOSEN_FOLDER).click();
+      await expect(
+        dialog.getByRole('heading', {
+          name: `${CHOSEN_FOLDER.count} documents in ${CHOSEN_FOLDER.name}`,
+          exact: true
+        })
+      ).toBeVisible();
+
+      // The exclude toggle in the Folder group's header: everything outside the folder.
+      const toggle = groupToggleOf(filters, 'Folder');
+      await expect(toggle).toHaveAccessibleName('Exclude chosen folder');
+      await toggle.click();
+      await expect(toggle).toHaveAttribute('aria-pressed', 'true');
+      const outside = TOTAL_HITS - CHOSEN_FOLDER.count;
+      await expect(
+        dialog.getByRole('heading', {
+          name: `${outside} documents outside ${CHOSEN_FOLDER.name}`,
+          exact: true
+        })
+      ).toBeVisible();
+      await expect(dialog.getByText(`Not in: ${CHOSEN_PATH}`, { exact: true })).toBeVisible();
+      // The folder stays chosen, struck through; the tree's counts leave its own filter out.
+      const chosen = tree.getByRole('treeitem', {
+        name: `not ${CHOSEN_FOLDER.name}, ${CHOSEN_FOLDER.count} documents`
+      });
+      await expect(chosen).toHaveAttribute('aria-selected', 'true');
+      await d.pause();
+      await d.shot({
+        slug: '32-folder-group-excluded',
+        title: 'The Folder group excluded',
+        description: `"${CHOSEN_FOLDER.name}" is chosen and the exclude toggle in the header of Folder is pressed: the header reads "${outside} documents outside ${CHOSEN_FOLDER.name}", the folder stays chosen but struck through, and the chip reads "Not in: ${CHOSEN_PATH}".`
+      });
+    } finally {
+      await deleteUserProject(page.request, '', projectId);
+      await context.close();
+    }
+  });
+
+  test('screens: attach iFinder documents and a search to a chat (desktop)', async ({
+    browser
+  }) => {
+    const { context, page } = await openAs(browser, ADA);
+    try {
+      await attachInChat(page, new ScreensDirector(page));
+    } finally {
+      await context.close();
+    }
+  });
+
+  test('screens for testers: the chat in German and at phone width', async ({ browser }) => {
+    {
+      const look = { theme: 'light', language: 'de' };
+      const { context, page } = await openAs(browser, ADA, { language: 'de' });
+      try {
+        const d = new ScreensDirector(page, look);
+        await d.step(25);
+        const labels = chatGermanLabels();
+        await page.goto(CHAT_APP);
+        const { row, dialog } = await openChatAttach(page, d, labels);
+        await row.click();
+        const box = dialog.getByRole('searchbox', { name: labels.search });
+        await box.fill(QUERY);
+        await box.press('Enter');
+        await selectRows(dialog, CHAT_CHOSEN);
+        await dialog.getByRole('button', { name: labels.review(2) }).click();
+        await expect(dialog.getByRole('heading', { name: labels.heading(2) })).toBeVisible();
+        await expect(
+          dialog.getByRole('button', { name: labels.submit(2), exact: true })
+        ).toBeVisible();
+        await d.pause();
+        await d.shot({
+          slug: '39-chat-review-german',
+          title: 'Reviewing documents for a chat, in German',
+          description: `The chat's review in German: "${labels.heading(2)}", "${labels.submit(2)}" and the hint that each document goes with the next message.`
+        });
+      } finally {
+        await context.close();
+      }
+    }
+    {
+      const { context, page } = await openAs(browser, ADA, {
+        viewport: PHONE,
+        isMobile: true,
+        hasTouch: true
+      });
+      try {
+        const d = new ScreensDirector(page);
+        await d.step(24);
+        await page.goto(CHAT_APP);
+        const { row, dialog } = await openChatAttach(page, d);
+        await row.click();
+        const box = dialog.getByRole('searchbox', { name: ENGLISH.search });
+        await box.fill(QUERY);
+        await box.press('Enter');
+        await selectRows(dialog, CHAT_CHOSEN);
+        await expect(dialog.getByRole('button', { name: CHAT_ENGLISH.review(2) })).toBeVisible();
+        await d.pause();
+        await d.shot({
+          slug: '40-chat-phone-selection',
+          title: 'The iFinder browser over a chat at phone width',
+          description:
+            'At 390 px the dialog fills the screen; two documents are selected and the footer reads "Review and attach (2)".'
+        });
+      } finally {
+        await context.close();
+      }
     }
   });
 
@@ -1050,6 +1408,25 @@ test.describe('walkthrough of the iFinder project browser', () => {
     }
     await saveRecording(page.video(), 'ifinder-browser-folders', d, 'Browse iFinder by folder');
   });
+
+  // A short clip of its own, as the Undo clip.
+  test('video: attach from iFinder in a chat (steps 23–26)', async ({ browser }, testInfo) => {
+    const { context, page, projectId, startedAt } = await recordingAs(browser, testInfo);
+    const d = new VideoDirector(page, startedAt);
+    try {
+      await attachInChat(page, d);
+      await d.pause(2500);
+    } finally {
+      await deleteUserProject(page.request, '', projectId);
+      await context.close();
+    }
+    await saveRecording(
+      page.video(),
+      'ifinder-browser-chat',
+      d,
+      'Attach iFinder documents and a search to a chat'
+    );
+  });
 });
 
 /** The labels the tester screens click, in English. */
@@ -1069,6 +1446,34 @@ function germanLabels() {
     review: count => fill(GERMAN.ifinderBrowser.selection.review, count),
     heading: count =>
       fill(GERMAN.ifinderBrowser.review[count === 1 ? 'heading_one' : 'heading_other'], count)
+  };
+}
+
+/** The chat's labels the screens click, in English. */
+const CHAT_ENGLISH = {
+  commands: 'Commands',
+  menu: 'iFinder documents…',
+  title: 'Attach from iFinder',
+  search: ENGLISH.search,
+  review: count => `Review and attach (${count})`
+};
+
+/** The chat's labels in German, from `shared/i18n/de.json`. */
+function chatGermanLabels() {
+  const fill = (text, count) => text.replace('{{count}}', String(count));
+  const browser = GERMAN.ifinderBrowser;
+  return {
+    commands: GERMAN.commandMenu.label,
+    menu: browser.chatAttach.menu,
+    title: browser.chatAttach.title,
+    search: browser.query.label,
+    review: count => fill(browser.chat.selection.review, count),
+    heading: count => fill(browser.review[count === 1 ? 'heading_one' : 'heading_other'], count),
+    submit: count =>
+      fill(
+        browser.chat.review[count === 1 ? 'submitDocuments_one' : 'submitDocuments_other'],
+        count
+      )
   };
 }
 

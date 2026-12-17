@@ -178,7 +178,18 @@ describe('one key per variant of the count line (i18n 6)', () => {
     ['en', { q: '', total: 143, profileName: 'P' }, '143 documents in P'],
     ['en', { q: '', total: 143, profileName: null }, '143 documents'],
     ['de', { q: '', total: 143, profileName: 'P' }, '143 Dokumente in P'],
-    ['de', { q: 'x', total: 1, profileName: null }, '1 Treffer für „x“']
+    ['de', { q: 'x', total: 1, profileName: null }, '1 Treffer für „x“'],
+    ['de', { q: '', total: 37, profileName: 'P', folder: ['Hosting'] }, '37 Dokumente in Hosting'],
+    [
+      'de',
+      { q: '', total: 37, profileName: 'P', folder: ['Hosting'], folderExcluded: true },
+      '37 Dokumente außerhalb von Hosting'
+    ],
+    [
+      'en',
+      { q: '', total: 1, profileName: 'P', folder: ['Hosting'], folderExcluded: true },
+      '1 document outside Hosting'
+    ]
   ])('Given %s and %j, then the line reads %s', (lng, result, text) => {
     expect(countTextOf(tIn(lng), result)).toBe(text);
   });

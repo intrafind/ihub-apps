@@ -2,7 +2,7 @@
 // SPDX-License-Identifier: LicenseRef-iHub-Apps
 
 import { useEffect, useId, useLayoutEffect, useRef } from 'react';
-import { useTranslation } from 'react-i18next';
+import { useBrowserTranslation } from '../wording';
 import Icon from '../../../shared/components/Icon';
 import useOverlayStack from '../../../shared/hooks/useOverlayStack';
 import FileTypeTile from './FileTypeTile';
@@ -37,7 +37,7 @@ export default function IFinderSelectionPopover({
   onClear,
   onClose
 }) {
-  const { t } = useTranslation();
+  const { t } = useBrowserTranslation();
   const headingId = useId();
   const headingRef = useRef(null);
   const listRef = useRef(null);

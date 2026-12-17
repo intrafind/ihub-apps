@@ -146,6 +146,17 @@ export const ROUTE_INVENTORY = Object.freeze([
     ]
   },
   {
+    route: 'GET /api/upcoming-runs',
+    cases: [
+      {
+        check: 'the caller’s own upcoming runs (listUpcomingRuns)',
+        intent: 'read',
+        expect: statuses(200, 200, 200, 403, 403),
+        probe: {}
+      }
+    ]
+  },
+  {
     route: 'GET /api/runs/:runId',
     cases: [{ check: 'authorizeRun', intent: 'read', expect: RUN_READ, probe: {} }]
   },
@@ -303,6 +314,12 @@ export const ROUTE_INVENTORY = Object.freeze([
   {
     route: 'POST /api/admin/runs/_resume',
     cases: [{ check: 'adminAuth', intent: 'resume unattended runs', expect: ADMIN_ONLY, probe: {} }]
+  },
+  {
+    route: 'GET /api/admin/follow-ups',
+    cases: [
+      { check: 'adminAuth', intent: 'list the waiting follow-ups', expect: ADMIN_ONLY, probe: {} }
+    ]
   },
 
   // ── interactions ─────────────────────────────────────────────────────────
@@ -534,6 +551,29 @@ export const ROUTE_INVENTORY = Object.freeze([
     cases: [{ check: 'authorizeChat', intent: 'read', expect: CHAT_READ, declared: CHAT_SUITES }]
   },
   {
+    route: 'GET /api/chats/:chatId/delegates',
+    cases: [
+      {
+        check: 'authorizeChat',
+        intent: 'read',
+        expect: CHAT_READ,
+        declared: 'server/tests/delegation/chatDelegates.test.js'
+      }
+    ]
+  },
+  {
+    route: 'POST /api/chats/:chatId/delegates/:runId/_cancel',
+    cases: [
+      {
+        check: 'authorizeChat',
+        intent: 'write',
+        expect: statuses(204, 404, 404, 204, 404),
+        declared:
+          'the owner stops a background sub-agent of the chat; another user, an admin and an id holder are not found (server/tests/delegation/delegateBackground.test.js covers the stop)'
+      }
+    ]
+  },
+  {
     route: 'POST /api/chats/:chatId/artifacts/zip',
     cases: [{ check: 'authorizeChat', intent: 'read', expect: CHAT_READ, declared: CHAT_SUITES }]
   },
@@ -590,6 +630,30 @@ export const ROUTE_INVENTORY = Object.freeze([
         intent: 'read',
         expect: CHAT_READ,
         declared: 'server/tests/chat-files.test.js'
+      }
+    ]
+  },
+  {
+    route: 'GET /api/chats/:chatId/events',
+    cases: [
+      {
+        check: 'authorizeChat',
+        intent: 'read',
+        expect: CHAT_READ,
+        declared: 'server/tests/chatEventsRoutes.test.js'
+      }
+    ]
+  },
+  {
+    // The owner only: an admin's or a project member's read does not cancel.
+    // With a placeholder id every caller gets 404; the owner of a real event 204.
+    route: 'DELETE /api/chats/:chatId/events/:eventId',
+    cases: [
+      {
+        check: 'authorizeChat',
+        intent: 'write',
+        expect: statuses(204, 404, 404, 204, 404),
+        declared: 'server/tests/chatEventsRoutes.test.js'
       }
     ]
   },

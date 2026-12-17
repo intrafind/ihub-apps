@@ -181,9 +181,17 @@ group **Model** limits the models users may pick in that app. It does not depend
 
 ## Who can change access
 
+**Content admins manage only the content their groups grant.** A content admin sees, edits,
+publishes, unpublishes and deletes an app or prompt in the admin area only if one of their groups
+lists it, by the same rules as the app catalog: group membership, inherited groups and the `*`
+wildcard. Other apps and prompts do not appear in their lists, and opening one by its address
+returns an error. An app or prompt a content admin creates is added to their own content-admin
+groups, so they keep it. Administrators with full admin rights manage everything. Being able to
+use an app gives no admin rights on its own: the group still needs **Content Admin**.
+
 - **Administrators** can change everything: the lists and wildcards of every group, inheritance,
   mappings and the **Group access** cards.
-- **Content admins** (groups with **Content Admin (Apps, Prompts, Projects)**) can use the
+- **Content admins** (groups with **Content Admin (Apps, Prompts, Skills, Workflows, Projects)**) can use the
   **Group access** card of apps, prompts, skills and workflows. They see and change only the
   groups they belong to and the groups that inherit from those. **Authenticated** and
   **Anonymous** do not count, unless an administrator made the content admin a member of them.

@@ -134,7 +134,7 @@ The platform automatically provides the following variables that can be used in 
 
 1. **Platform Level:** The `context` string in `globalPromptVariables` is processed by replacing all variable placeholders with their actual values
 2. **Variable Resolution:** Built-in variables are automatically populated from user profile, session data, and system state
-3. **App Integration:** Apps can reference the processed context using `{{platform_context}}` in their system prompts
+3. **App Integration:** The processed context is put in front of every app's system prompt. An app that wants it elsewhere places `{{platform_context}}` in its system prompt; other placeholders such as `{{date}}` do not stop the context from being added
 4. **Automatic Injection:** All variables are available in any prompt template without explicit declaration
 
 #### Use Cases
@@ -697,6 +697,7 @@ Built-in username/password authentication.
   "localAuth": {
     "enabled": true,
     "showDemoAccounts": true,
+    "allowPasswordChange": false,
     "lockout": {
       "enabled": true,
       "maxAttempts": 5,
@@ -712,6 +713,13 @@ Built-in username/password authentication.
   and a shipped demo account (`admin` or `user`) still has the password it ships with, every admin
   page shows a warning that links to **Authentication** (to turn this off) and **Users** (to change
   the passwords).
+- **allowPasswordChange** (boolean) – Let local users change their own password. Default: `false`.
+  Set it under **Admin → Authentication → Local Authentication** (**Users can change their own
+  password**). While it is on, users who signed in with a local account find **Change password** in
+  the user menu (`/settings/password`). They must enter their current password; a wrong one counts
+  towards the **lockout** below. A change signs the user out on all other devices. The API is
+  `POST /api/auth/user/_change-password` with `currentPassword` and `newPassword`; it returns `204`.
+  Users of OIDC, LDAP, NTLM or proxy sign-in cannot use it.
 - **lockout** (object) – Lock an account after repeated failed sign-ins.
   - **enabled** (boolean) – Default: `true`
   - **maxAttempts** (number) – Failed sign-ins within `durationMinutes` that lock the account.
@@ -721,7 +729,7 @@ Built-in username/password authentication.
 
   While an account is locked, `POST /api/auth/local/login` answers `429` with a `Retry-After` header
   and does not check the password. A successful sign-in clears the count, and so does a new password
-  set under **Admin → Users**. Attempts still being checked count against the limit too, so sign-ins
+  set under **Admin → Users** or by the user (**allowPasswordChange**). Attempts still being checked count against the limit too, so sign-ins
   sent in parallel cannot exceed it. A name without an account is counted the same way, so a lock
   does not reveal whether an account exists. Counts are kept in memory and shared between the
   workers of one server, so they reset on restart; separate servers (for example several pods)

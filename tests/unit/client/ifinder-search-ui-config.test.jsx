@@ -1,7 +1,10 @@
 // SPDX-FileCopyrightText: IntraFind Software AG
 // SPDX-License-Identifier: LicenseRef-iHub-Apps
 
-import { parseSearchUiConfigOverrides } from '../../../shared/ifinderSearchUiConfig.js';
+import {
+  parseSearchUiConfigJson,
+  parseSearchUiConfigOverrides
+} from '../../../shared/ifinderSearchUiConfig.js';
 import { validateIFinderValues } from '../../../client/src/features/admin/components/integrations/editors/iFinderEditorModel';
 
 describe('parseSearchUiConfigOverrides', () => {
@@ -86,6 +89,52 @@ describe('validateIFinderValues: web UI settings', () => {
     expect(
       validateIFinderValues(
         { ...base, searchUiEnabled: false, searchUiConfigOverrides: ['bad'] },
+        { issuer: '' }
+      )
+    ).toBeNull();
+  });
+});
+
+describe('parseSearchUiConfigJson', () => {
+  test('takes one JSON object as the complete configuration', () => {
+    expect(parseSearchUiConfigJson('{"searchbar":{"tabbar":{"items":[]}}}')).toEqual({
+      config: { searchbar: { tabbar: { items: [] } } },
+      error: null
+    });
+  });
+
+  test('takes empty text as none', () => {
+    expect(parseSearchUiConfigJson('  ')).toEqual({ config: null, error: null });
+    expect(parseSearchUiConfigJson(undefined)).toEqual({ config: null, error: null });
+  });
+
+  test('names the problem with text that is not a JSON object', () => {
+    expect(parseSearchUiConfigJson('{ broken').error).toEqual(expect.any(String));
+    expect(parseSearchUiConfigJson('[]')).toEqual({ config: null, error: 'not a JSON object' });
+    expect(parseSearchUiConfigJson('null')).toEqual({ config: null, error: 'not a JSON object' });
+  });
+});
+
+describe('validateIFinderValues: complete web UI configuration', () => {
+  const base = { baseUrl: 'https://ifinder.example.com', searchUiEnabled: true };
+
+  test('rejects text that is not a JSON object', () => {
+    expect(
+      validateIFinderValues({ ...base, searchUiConfig: '{ "a": }' }, { issuer: '' })
+    ).toMatchObject({
+      key: 'searchUiConfig',
+      messageKey: 'admin.integrations.editors.ifinder.searchUiConfigInvalid'
+    });
+  });
+
+  test('accepts a JSON object or nothing, and ignores it while the search page is off', () => {
+    expect(
+      validateIFinderValues({ ...base, searchUiConfig: '{"a":1}' }, { issuer: '' })
+    ).toBeNull();
+    expect(validateIFinderValues({ ...base, searchUiConfig: '' }, { issuer: '' })).toBeNull();
+    expect(
+      validateIFinderValues(
+        { ...base, searchUiEnabled: false, searchUiConfig: 'nope' },
         { issuer: '' }
       )
     ).toBeNull();

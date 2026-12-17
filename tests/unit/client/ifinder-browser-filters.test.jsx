@@ -9,9 +9,13 @@
  * either keeps or leaves out its ticked values (plan S13).
  */
 const {
+  browserFiltersOf,
   datePresetRange,
-  isExcludingGroup,
+  groupExcludesOf,
+  hasGroupFilter,
   removeFilterLike,
+  setGroupExclude,
+  setTreeFilter,
   setTermGroupExclude,
   termGroupFilterOf,
   toggleGroupValue,
@@ -92,7 +96,7 @@ describe('a facet group that includes or excludes its ticked values (plan S13, d
       values: ['PDF'],
       exclude: true
     });
-    expect(isExcludingGroup(excluded, 'application.keyword')).toBe(true);
+    expect(groupExcludesOf(excluded, 'application.keyword')).toBe(true);
     expect(filters).toEqual([pdf, source]);
     expect(setTermGroupExclude(excluded, 'application.keyword', false)).toEqual(filters);
   });
@@ -111,7 +115,7 @@ describe('a facet group that includes or excludes its ticked values (plan S13, d
     filters = toggleGroupValue(filters, 'application.keyword', 'PDF');
     filters = toggleGroupValue(filters, 'application.keyword', 'Word');
     expect(filters).toEqual([]);
-    expect(isExcludingGroup(filters, 'application.keyword')).toBe(false);
+    expect(groupExcludesOf(filters, 'application.keyword')).toBe(false);
     expect(toggleGroupValue(filters, 'application.keyword', 'PDF', 'PDF')).toEqual([pdf]);
   });
 
@@ -125,7 +129,7 @@ describe('a facet group that includes or excludes its ticked values (plan S13, d
     const word = { facet: 'application.keyword', values: ['Word'], exclude: true };
     const filters = [word, source, pdf];
     expect(termGroupFilterOf(filters, 'application.keyword')).toBe(pdf);
-    expect(isExcludingGroup(filters, 'application.keyword')).toBe(false);
+    expect(groupExcludesOf(filters, 'application.keyword')).toBe(false);
     expect(setTermGroupExclude(filters, 'application.keyword', true)).toEqual([
       {
         facet: 'application.keyword',
@@ -134,6 +138,77 @@ describe('a facet group that includes or excludes its ticked values (plan S13, d
         exclude: true
       },
       source
+    ]);
+  });
+});
+
+describe('group modes: the exclude toggle of a group header (plan S13, decision 2.4-16)', () => {
+  const FILE_TYPE = 'application.keyword';
+  const FOLDER = 'navigationTree';
+
+  test("Given no filter on a group, then its mode is the toggle's; with a filter, the filter's", () => {
+    expect(groupExcludesOf([], FILE_TYPE)).toBe(false);
+    expect(groupExcludesOf([], FILE_TYPE, { [FILE_TYPE]: true })).toBe(true);
+    expect(
+      groupExcludesOf([{ facet: FILE_TYPE, values: ['PDF'] }], FILE_TYPE, { [FILE_TYPE]: true })
+    ).toBe(false);
+    expect(groupExcludesOf([{ facet: FOLDER, node: ['A'], exclude: true }], FOLDER, {})).toBe(true);
+    expect(groupExcludesOf([{ facet: FOLDER, node: ['A'] }], FOLDER, { [FOLDER]: true })).toBe(
+      false
+    );
+  });
+
+  test('Given a group set to exclude before a tick, then the first tick makes an excluding filter', () => {
+    expect(toggleGroupValue([], FILE_TYPE, 'PDF', 'PDF', { [FILE_TYPE]: true })).toEqual([
+      { facet: FILE_TYPE, values: ['PDF'], labels: { PDF: 'PDF' }, exclude: true }
+    ]);
+    expect(toggleGroupValue([], FILE_TYPE, 'PDF', 'PDF', { other: true })).toEqual([
+      { facet: FILE_TYPE, values: ['PDF'], labels: { PDF: 'PDF' } }
+    ]);
+  });
+
+  test('Given a folder filter, then setGroupExclude sets and clears exclude and keeps its place; without one it changes nothing', () => {
+    const date = { facet: 'modificationDate', range: { from: '2025-01-01' } };
+    const filters = [{ facet: FOLDER, node: ['A', 'B'] }, date];
+    const excluded = setGroupExclude(filters, FOLDER, true);
+    expect(excluded).toEqual([{ facet: FOLDER, node: ['A', 'B'], exclude: true }, date]);
+    expect(setGroupExclude(excluded, FOLDER, false)).toEqual(filters);
+    expect(setGroupExclude(excluded, FOLDER, true)).toBe(excluded);
+    expect(setGroupExclude([date], FOLDER, true)).toEqual([date]);
+  });
+
+  test('Given a terms group, then setGroupExclude merges as setTermGroupExclude does', () => {
+    const filters = [
+      { facet: FILE_TYPE, values: ['PDF'], labels: { PDF: 'PDF' } },
+      { facet: FILE_TYPE, values: ['Word'], labels: { Word: 'Word' }, exclude: true }
+    ];
+    expect(setGroupExclude(filters, FILE_TYPE, true)).toEqual(
+      setTermGroupExclude(filters, FILE_TYPE, true)
+    );
+  });
+
+  test('Given filters, then hasGroupFilter is true for ticked values or a folder, not for a range', () => {
+    expect(hasGroupFilter([{ facet: FILE_TYPE, values: ['PDF'] }], FILE_TYPE)).toBe(true);
+    expect(hasGroupFilter([{ facet: FOLDER, node: ['A'] }], FOLDER)).toBe(true);
+    expect(hasGroupFilter([{ facet: 'd', range: { from: '2025-01-01' } }], 'd')).toBe(false);
+    expect(hasGroupFilter([], FILE_TYPE)).toBe(false);
+  });
+
+  test('Given a folder chosen in an excluding group, then setTreeFilter carries exclude; a stored folder keeps only exclude: true', () => {
+    expect(setTreeFilter([], FOLDER, ['A'], { exclude: true })).toEqual([
+      { facet: FOLDER, node: ['A'], exclude: true }
+    ]);
+    expect(setTreeFilter([{ facet: FOLDER, node: ['A'], exclude: true }], FOLDER, null)).toEqual(
+      []
+    );
+    expect(
+      browserFiltersOf([
+        { facet: FOLDER, node: ['A'], exclude: true },
+        { facet: 'other', node: ['B'], exclude: 'yes' }
+      ])
+    ).toEqual([
+      { facet: FOLDER, node: ['A'], exclude: true },
+      { facet: 'other', node: ['B'] }
     ]);
   });
 });

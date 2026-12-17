@@ -1,0 +1,78 @@
+/* SPDX-FileCopyrightText: IntraFind Software AG */
+/* SPDX-License-Identifier: LicenseRef-iHub-Apps */
+
+/*
+ * iFinder's web UI inside iHub's content area.
+ *
+ * iFinder's stylesheet is written for a page of its own: its app bar is
+ * `position: fixed` at the left edge of the window and as tall as the window,
+ * and `body` gets a left padding to make room for it. In iHub that bar covered
+ * the iHub sidebar and the padding pushed the whole shell to the right.
+ *
+ * Layout containment makes the host the containing block of every fixed
+ * element inside it, so iFinder's app bar, its floating buttons and its side
+ * panels are placed in the host, next to iHub's sidebar, instead of in the
+ * window. Dialogs iFinder appends to `<body>` still cover the window, as
+ * dialogs do. The host does not scroll: the inner box does, so the fixed bars
+ * stay where they are while the page scrolls, as on iFinder's own page.
+ *
+ * Unlayered, and one class or element more specific than iFinder's rules, so
+ * these win whichever stylesheet loads last.
+ */
+.ifinder-search-host {
+  position: relative;
+  contain: layout;
+  overflow: hidden;
+}
+
+.ifinder-search-host > .ifinder-search-scroll {
+  height: 100%;
+  overflow: auto;
+}
+
+/* iFinder pads <body> for its app bar; the padding belongs to the host's box. */
+body:has(.ifinder-search-host ifs-app-bar) {
+  padding-left: 0;
+}
+
+@media (min-width: 480px) {
+  .ifinder-search-host > .ifinder-search-scroll:has(> ifs-app-bar) {
+    padding-left: var(--ifs-app-bar-width, 72px);
+  }
+
+  /* As tall as the host, not the window. */
+  .ifinder-search-host ifs-app-bar {
+    height: 100%;
+  }
+}
+
+/* As wide as the host on a phone, where the bar runs along the bottom. */
+.ifinder-search-host ifs-app-bar {
+  width: 100%;
+}
+
+@media (min-width: 480px) {
+  .ifinder-search-host ifs-app-bar {
+    width: var(--ifs-app-bar-width, 72px);
+  }
+}
+
+.ifinder-search-host ifs-app-main {
+  min-height: 100%;
+}
+
+/*
+ * iFinder hides its app bar on a document's detail view with a rule for its
+ * own page (`main:has(> [view='app-detail'])`); the inner box takes the place
+ * of that `main` here.
+ */
+.ifinder-search-host > .ifinder-search-scroll:has(> [view='app-detail']) {
+  --ifs-app-bar-width: 0px;
+  --ifs-space-mobile-app-bar: 0px;
+  --ifs-mobile-app-bar-height: 1px;
+  padding-left: 0;
+}
+
+.ifinder-search-host > .ifinder-search-scroll:has(> [view='app-detail']) > ifs-app-bar {
+  display: none;
+}

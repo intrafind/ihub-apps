@@ -124,6 +124,14 @@ const CASES = [
     'invalidRequest',
     enT('ifinderBrowser.states.invalidRequest')
   ],
+  // S14: more than five added fields. The panel adds no more, so only a client out of step
+  // with the server sees it: the generic notice.
+  [
+    'validation-too-many-added-fields',
+    'VALIDATION_FAILED',
+    'invalidRequest',
+    enT('ifinderBrowser.states.invalidRequest')
+  ],
   [
     'validation-invalid-sort',
     'VALIDATION_FAILED',

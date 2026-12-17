@@ -223,6 +223,32 @@ describe('the hook: Cancel restores the inputs of the shown list', () => {
     });
   });
 
+  test('Given a switch to `offers` and an Exclude mode set there, when the switch is cancelled, then no mode of an `offers` group stays in `contracts` (review of PR #4270)', async () => {
+    const { result } = await shownList();
+    api.__control.hangNext('searchIFinderDocuments');
+    act(() => {
+      result.current.setProfile('offers');
+    });
+    // An empty group of `offers` is set to exclude (the next tick would be left out).
+    act(() => result.current.setFilterExclude('cust.region.keyword', true));
+    expect(result.current.excludeModes).toEqual({ 'cust.region.keyword': true });
+
+    act(() => jest.advanceTimersByTime(5000));
+    act(() => result.current.cancel());
+
+    expect(result.current.profileId).toBe('contracts');
+    expect(result.current.excludeModes).toEqual({});
+  });
+
+  test('Given an Exclude mode set in the same profile, when a filter change is cancelled, then the mode stays', async () => {
+    const { result } = await shownList();
+    act(() => result.current.setFilterExclude('cust.region.keyword', true));
+    api.__control.hangNext('searchIFinderDocuments');
+    act(() => result.current.toggleFilter('application.keyword', 'PDF', 'PDF'));
+    cancelWhenSlow(result);
+    expect(result.current.excludeModes).toEqual({ 'cust.region.keyword': true });
+  });
+
   test('Given a sort change still waiting for its debounce, when Cancel is pressed, then the sort is back and nothing is sent', async () => {
     const { result } = await shownList();
     act(() => result.current.setSort('-modificationDate'));

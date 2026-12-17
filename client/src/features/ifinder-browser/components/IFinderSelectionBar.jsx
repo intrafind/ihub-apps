@@ -2,7 +2,7 @@
 // SPDX-License-Identifier: LicenseRef-iHub-Apps
 
 import { useId, useLayoutEffect, useRef, useState } from 'react';
-import { useTranslation } from 'react-i18next';
+import { useBrowserTranslation } from '../wording';
 import Icon from '../../../shared/components/Icon';
 import IFinderSelectionPopover from './IFinderSelectionPopover';
 import {
@@ -108,7 +108,7 @@ export default function IFinderSelectionBar({
   adding = false,
   onCancel
 }) {
-  const { t } = useTranslation();
+  const { t } = useBrowserTranslation();
   const [viewOpen, setViewOpen] = useState(false);
   const [moreOpen, setMoreOpen] = useState(false);
   const moreId = useId();

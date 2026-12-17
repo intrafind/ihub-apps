@@ -186,6 +186,7 @@ const AdminCredentialsPage = lazyWithRetry(
 );
 const IntegrationsPage = lazyWithRetry(() => import('./features/settings/pages/IntegrationsPage'));
 const UsagePage = lazyWithRetry(() => import('./features/settings/pages/UsagePage'));
+const PasswordPage = lazyWithRetry(() => import('./features/settings/pages/PasswordPage'));
 const OcrPage = lazyWithRetry(() => import('./features/tools/pages/OcrPage'));
 const JobListPage = lazyWithRetry(() => import('./features/tools/pages/JobListPage'));
 // Personal apps: both pages are loaded lazily, so the builder components they
@@ -955,6 +956,7 @@ function App({ router = 'browser' } = {}) {
             element={<LazyAdminRoute component={IntegrationsPage} />}
           />
           <Route path="settings/usage" element={<LazyAdminRoute component={UsagePage} />} />
+          <Route path="settings/password" element={<LazyAdminRoute component={PasswordPage} />} />
           {featureFlags.isEnabled('toolsService', true) && (
             <>
               <Route path="tools/ocr-ai" element={<LazyAdminRoute component={OcrPage} />} />

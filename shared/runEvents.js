@@ -78,8 +78,38 @@ export const ACTIVITY_ORIGINS = Object.freeze([
   'integration'
 ]);
 
-/** The rows a tool call can make in the chat (`tool/started.activityKind`). */
+/**
+ * The rows a tool call can declare it makes in the chat (`activity.kind` of a
+ * tool definition, `tool/started.activityKind`).
+ */
 export const ACTIVITY_KINDS = Object.freeze(['search', 'fetch', 'tool']);
+
+/**
+ * Every row `tool/started.activityKind` can name: the declared ones and
+ * `delegate`, a sub-agent at work, which only the shipped `delegate` tool makes
+ * (`server/services/delegation/delegateToolIds.js`), never a declaration.
+ */
+export const TOOL_ROW_KINDS = Object.freeze([...ACTIVITY_KINDS, 'delegate']);
+
+/** What `tool/started.child.state` says of a sub-agent when its call starts. */
+export const CHILD_RUN_STATES = Object.freeze(['running']);
+
+/**
+ * How a sub-agent ended, as `tool/completed.child.state` says it: the end
+ * states of its report (`server/services/delegation/report.js`), `refused`
+ * for a call that started no sub-agent (a limit, a rejected task), and
+ * `background` for one that goes on after the answer and reports to the chat later.
+ */
+export const CHILD_END_STATES = Object.freeze([
+  'completed',
+  'rounds',
+  'tokens',
+  'time',
+  'stopped',
+  'failed',
+  'refused',
+  'background'
+]);
 
 /** Who brought a skill into a turn (`skill.activation` `activatedBy`), strongest first. */
 export const SKILL_ACTIVATORS = Object.freeze(['user', 'app', 'model', 'chat']);

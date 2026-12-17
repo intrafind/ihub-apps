@@ -134,5 +134,155 @@ export const E2E_SCRIPTS = {
   // A held tool call at step 1, the same call again at step 2, then the answer: a
   // message sent while step 1 is held is read at step 2, between the two calls.
   // It goes on past that message (SCRIPTS_THROUGH_STEERS). tests/e2e-agents/steer.spec.js.
-  'steer-two-steps': [holdThenCall, callAgain, say('E2E script steer-two-steps: done')]
+  'steer-two-steps': [holdThenCall, callAgain, say('E2E script steer-two-steps: done')],
+  // The answer hands one task to a sub-agent, which asks the person a question in
+  // the chat and reports once it is answered. The task names the sub-agent's own
+  // script, so the stub answers the sub-agent's requests from it.
+  // tests/e2e-agents/delegate-ask.spec.js.
+  'delegate-ask': [
+    callTools({
+      name: 'delegate',
+      args: {
+        task: 'e2e-script:delegate-ask-child Find the open claims of the year the user names, and report them.'
+      }
+    }),
+    say('E2E script delegate-ask: done')
+  ],
+  // tests/e2e-agents/delegate.spec.js: two sub-agents in one step that both report.
+  'delegate-two': [
+    callTools(
+      {
+        name: 'delegate',
+        args: {
+          task: 'e2e-script:delegate-two-child Find the 2025 travel policy and report its hotel limits.'
+        }
+      },
+      {
+        name: 'delegate',
+        args: {
+          task: 'e2e-script:delegate-two-child Find the 2025 meal allowances and report them per country.'
+        }
+      }
+    ),
+    say('E2E script delegate-two: done')
+  ],
+  // tests/walkthrough/background-sub-agents.walkthrough.js: the answer lets a
+  // sub-agent go on in the background and ends; the sub-agent writes its report
+  // slowly (about 12 s), and the report wakes the chat. The turns past 1 answer
+  // the woken turn, however many assistant messages the chat holds by then.
+  'delegate-background': [
+    callTools({
+      name: 'delegate',
+      args: {
+        task: 'e2e-script:delegate-background-child Read every supplier contract of 2025 and report which ones end this year.',
+        background: true
+      }
+    }),
+    say('A sub-agent reads the supplier contracts in the background. Its report comes back here.'),
+    say(
+      'The sub-agent is done: three supplier contracts end this year. The report is in this chat.'
+    ),
+    say(
+      'The sub-agent is done: three supplier contracts end this year. The report is in this chat.'
+    ),
+    say(
+      'The sub-agent is done: three supplier contracts end this year. The report is in this chat.'
+    )
+  ],
+  'delegate-background-child': [
+    say(
+      [
+        '## Findings',
+        'Three supplier contracts end this year: Acme Office in March, Nordlicht Energy in June and',
+        'Stadtwerke IT in November.',
+        '## Evidence',
+        'The contracts folder, 2025.',
+        '## Open questions',
+        'None.',
+        '## Not done',
+        'Nothing.'
+      ].join('\n\n'),
+      { slowMs: 300 }
+    )
+  ],
+  'delegate-two-child': [
+    say(
+      [
+        '## Findings',
+        'The limit is 150 EUR a night.',
+        '## Evidence',
+        'The travel policy, section 4.',
+        '## Open questions',
+        '- Which countries count as high-cost?',
+        '## Not done',
+        'Nothing.'
+      ].join('\n\n')
+    )
+  ],
+  // tests/e2e-agents/delegate.spec.js: two sub-agents that hang at the model
+  // stub until the person stops the answer.
+  'delegate-two-hold': [
+    callTools(
+      {
+        name: 'delegate',
+        args: {
+          task: 'e2e-hang:delegate-two-hold Find the 2025 travel policy and report its hotel limits.'
+        }
+      },
+      {
+        name: 'delegate',
+        args: {
+          task: 'e2e-hang:delegate-two-hold Find the 2025 meal allowances and report them per country.'
+        }
+      }
+    ),
+    say('E2E script delegate-two-hold: done')
+  ],
+  // tests/e2e-agents/followup.spec.js: the answer schedules a follow-up a few
+  // seconds ahead (the spec's overlay allows it), and the chat is woken by it.
+  // The woken request has two assistant messages (the stored answer, and the
+  // call that brings the follow-up in), so turn 2 answers it.
+  'followup-soon': [
+    () =>
+      callTools({
+        name: 'schedule_followup',
+        args: {
+          at: new Date(Date.now() + 3_000).toISOString(),
+          prompt: 'e2e-followup-prompt: look again whether the ticket was closed.'
+        }
+      }),
+    say('E2E script followup-soon: scheduled'),
+    say('E2E script followup-soon: woken')
+  ],
+  // tests/walkthrough/follow-ups.walkthrough.js: the answer schedules a
+  // follow-up for tomorrow morning, which the journey shows and cancels.
+  'followup-later': [
+    callTools({
+      name: 'schedule_followup',
+      args: {
+        at: 'tomorrow 09:00',
+        prompt: 'Check whether ticket IT-4711 was closed and tell the user what changed.',
+        cancelOn: ['user_message']
+      }
+    }),
+    say('I will look at ticket IT-4711 again tomorrow at 9:00.')
+  ],
+  'delegate-ask-child': [
+    callTools({
+      name: 'ask_user',
+      args: { question: 'Which year should I look at?', input_type: 'text' }
+    }),
+    say(
+      [
+        '## Findings',
+        'Two claims are open.',
+        '## Evidence',
+        'The year the user named.',
+        '## Open questions',
+        'None.',
+        '## Not done',
+        'Nothing.'
+      ].join('\n\n')
+    )
+  ]
 };

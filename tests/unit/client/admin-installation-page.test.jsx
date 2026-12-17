@@ -441,6 +441,7 @@ describe('installation page: settings', () => {
       'searchUiColors',
       'searchUiUrl',
       'searchUiConfigUrl',
+      'searchUiConfig',
       'searchUiConfigOverrides'
     ]);
     mockApi.fetchInstalledIntegration.mockResolvedValue({
@@ -477,6 +478,15 @@ describe('installation page: settings', () => {
     fireEvent.change(overrides, {
       target: { value: 'defaultI18nPath=https://search-ui.example.com/i18n/' }
     });
+
+    // The complete config.json must be one JSON object.
+    const completeConfig = within(editor).getByLabelText('Complete iFinder web UI configuration');
+    fireEvent.change(completeConfig, { target: { value: '{ "searchbar": ' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Save Changes' }));
+    expect((await screen.findAllByText(/must be one JSON object/)).length).toBeGreaterThan(0);
+    expect(mockApi.updateInstalledIntegration).not.toHaveBeenCalled();
+    const configText = '{\n  "searchbar": { "tabbar": { "items": [] } }\n}';
+    fireEvent.change(completeConfig, { target: { value: configText } });
     fireEvent.click(screen.getByRole('button', { name: 'Save Changes' }));
     await waitFor(() => expect(mockApi.updateInstalledIntegration).toHaveBeenCalledTimes(1));
     const [, body] = mockApi.updateInstalledIntegration.mock.calls[0];
@@ -485,6 +495,8 @@ describe('installation page: settings', () => {
       searchUiColors: 'ihub',
       searchUiUrl: 'https://search-ui.example.com',
       searchUiConfigOverrides: ['defaultI18nPath=https://search-ui.example.com/i18n/'],
+      // Kept as typed, formatting and all.
+      searchUiConfig: configText,
       baseUrl: 'https://ifinder.example.com'
     });
   });

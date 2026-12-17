@@ -1,0 +1,14 @@
+{
+  "type": "urn:ihub:problem:VALIDATION_FAILED",
+  "title": "Some of the entered data is not valid.",
+  "status": 400,
+  "detail": "Some of the entered data is not valid.",
+  "code": "VALIDATION_FAILED",
+  "errors": [
+    {
+      "pointer": "/filters/5/facet",
+      "code": "TOO_MANY_ADDED_FIELDS",
+      "message": "The filters name more than 5 fields that are not filters of the search profile."
+    }
+  ]
+}

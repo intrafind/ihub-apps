@@ -141,13 +141,31 @@ defineWalkthrough({
     const colours = await buttonAndPrimaryColours(page);
     expect(colours.button).toBe(colours.primary);
     expect(colours.button).not.toBe(colours.standInBlue);
+    // iFinder's app bar is fixed to the window's left edge on iFinder's own
+    // page; here it sits next to the iHub sidebar and covers none of it.
+    const placement = await page.evaluate(() => {
+      const appBar = document.querySelector('ifs-app-bar').getBoundingClientRect();
+      const sidebar = [...document.querySelectorAll('aside[data-f6-region="sidebar"]')].find(
+        aside => aside.getBoundingClientRect().width > 0
+      );
+      if (!sidebar) return { appBarLeft: appBar.left, sidebarRight: 0, sidebarOnTop: true };
+      const box = sidebar.getBoundingClientRect();
+      const hit = document.elementFromPoint(box.left + box.width / 2, box.top + box.height / 2);
+      return {
+        appBarLeft: appBar.left,
+        sidebarRight: box.right,
+        sidebarOnTop: sidebar.contains(hit)
+      };
+    });
+    expect(placement.sidebarOnTop).toBe(true);
+    expect(placement.appBarLeft).toBeGreaterThanOrEqual(placement.sidebarRight);
     await d.step(2, 'iFinder opens beside the sidebar, already signed in');
     await d.point(user);
     await d.shot({
       slug: '02-search-page',
       title: 'The iFinder search page',
       description:
-        "iFinder's web UI fills the content area; the iHub sidebar stays. iFinder accepted iHub's token for user@example.com without a sign-in of its own. It shows iHub's colours, not its own."
+        "iFinder's web UI fills the content area; the iHub sidebar stays, and iFinder's app bar sits next to it instead of over it. iFinder accepted iHub's token for user@example.com without a sign-in of its own. It shows iHub's colours, not its own."
     });
 
     // 3 · A search runs in iFinder and is kept in the address.
@@ -165,9 +183,28 @@ defineWalkthrough({
         "The results come from iFinder in the user's name. The search is kept in the address (/search?app=app-search&searchTerm=…), so a reload opens it again."
     });
 
-    // 4 · Leaving and coming back keeps iFinder loaded.
+    // 4 · With the sidebar collapsed, its rail stays next to iFinder.
     if (!phone) {
-      await d.step(4, 'Go to the apps and back');
+      await d.step(4, 'Collapse the sidebar');
+      await d.click(page.getByRole('button', { name: t('sidebar.collapse') }));
+      const rail = page.locator('aside[data-f6-region="sidebar"]').filter({ visible: true });
+      await expect(rail).toHaveCount(1);
+      const railBox = await rail.boundingBox();
+      const appBarBox = await page.locator('ifs-app-bar').boundingBox();
+      expect(appBarBox.x).toBeGreaterThanOrEqual(railBox.x + railBox.width);
+      await d.pause();
+      await d.shot({
+        slug: '04-collapsed-sidebar',
+        title: 'The collapsed sidebar next to iFinder',
+        description:
+          "Collapsed, the iHub sidebar keeps its rail of buttons on the left. iFinder's app bar and results move with it."
+      });
+      await d.click(page.getByRole('button', { name: t('sidebar.expand') }));
+    }
+
+    // 5 · Leaving and coming back keeps iFinder loaded.
+    if (!phone) {
+      await d.step(5, 'Go to the apps and back');
       await d.click(page.getByRole('link', { name: t('sidebar.browseApps') }).first());
       await expect(page).toHaveURL(/\/apps$/);
       // iHub's colours belong to the search page only.

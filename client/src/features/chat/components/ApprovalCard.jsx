@@ -72,9 +72,17 @@ export function formatApprovalArgs(args) {
  *   (not for an MCP App view's own call, which has no chat-wide grant). The server can
  *   withhold it too: an approval whose `grants` is an empty list (the event's
  *   `displayData.grants: []`, sent for a personal app someone else owns) has no such button.
+ * @param {'assistant'|'subAgent'} [props.writtenBy='assistant'] - Who wrote the text shown
+ *   beside the call: the label of that box says so.
  * @returns {JSX.Element}
  */
-function ApprovalCard({ approval, onDecide = null, disabled = false, allowChatGrant = true }) {
+function ApprovalCard({
+  approval,
+  onDecide = null,
+  disabled = false,
+  allowChatGrant = true,
+  writtenBy = 'assistant'
+}) {
   const { t } = useTranslation();
   const titleId = useId();
   const argsId = useId();
@@ -196,10 +204,12 @@ function ApprovalCard({ approval, onDecide = null, disabled = false, allowChatGr
       {approval.justification && (
         <div className="mt-3" data-testid="tool-approval-justification">
           <p className="text-xs font-semibold text-gray-600 dark:text-gray-400">
-            {t(
-              'chat.toolApproval.justification',
-              'Written by the assistant (not a verified reason)'
-            )}
+            {writtenBy === 'subAgent'
+              ? t('chat.subAgent.writtenBy', 'Written by the sub-agent (not a verified reason)')
+              : t(
+                  'chat.toolApproval.justification',
+                  'Written by the assistant (not a verified reason)'
+                )}
           </p>
           <p className="mt-1 whitespace-pre-wrap break-words italic text-gray-700 dark:text-gray-300">
             {approval.justification}

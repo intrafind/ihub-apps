@@ -3,7 +3,7 @@
 
 import { lazy, Suspense, useEffect, useId, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
-import { useTranslation } from 'react-i18next';
+import { useBrowserTranslation } from '../wording';
 import Icon from '../../../shared/components/Icon';
 import { openExternalUrl } from '../../../utils/externalNavigation';
 import { getHttpUrl } from '../../../utils/httpUrl';
@@ -116,7 +116,7 @@ export default function IFinderPreviewPane({
   onClose
 }) {
   const portalContainer = usePortalContainer();
-  const { t, i18n } = useTranslation();
+  const { t, i18n } = useBrowserTranslation();
   const headingRef = useRef(null);
   const headingId = useId();
   const blockedReasonId = useId();

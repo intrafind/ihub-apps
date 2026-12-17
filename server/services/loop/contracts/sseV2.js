@@ -17,7 +17,8 @@ import {
   RUN_KINDS,
   ACTIVITY_ORIGINS,
   PENDING_MESSAGE_KINDS,
-  STEER_DROP_REASONS
+  STEER_DROP_REASONS,
+  TOOL_ROW_KINDS
 } from '../../../../shared/runEvents.js';
 import {
   usageSchema,
@@ -28,7 +29,9 @@ import {
   limitReachedInSchema,
   abortCauseSchema,
   placeSchema,
-  compactionKindsSchema
+  compactionKindsSchema,
+  childStartedSchema,
+  childEndedSchema
 } from './runLogEvents.js';
 import { MAX_PLACES } from '../../../../shared/run/places.js';
 import { interactionSchema, interactionAnswerSchema } from './interaction.js';
@@ -309,8 +312,11 @@ export const toolStartedData = z.object({
   title: z.string().optional(),
   /** The integration, MCP server or remote agent the call ran against ("Munich AD"). */
   integration: z.string().optional(),
-  /** The row the chat draws (server `utils/toolDisplay`): a search, a page/document read or a plain call. */
-  activityKind: z.enum(['search', 'fetch', 'tool']).optional(),
+  /**
+   * The row the chat draws (server `utils/toolDisplay`): a search, a
+   * page/document read, a sub-agent at work (`delegate`) or a plain call.
+   */
+  activityKind: z.enum(TOOL_ROW_KINDS).optional(),
   /**
    * Where the call looked, in the footer's vocabulary (server `utils/toolDisplay`:
    * `activityOriginOf`); absent when the server cannot place the call. Never
@@ -329,7 +335,12 @@ export const toolStartedData = z.object({
    */
   parallelGroup: z.number().int().nonnegative().optional(),
   callIndex: z.number().int().nonnegative().optional(),
-  mcpApp: mcpAppRefSchema.optional()
+  mcpApp: mcpAppRefSchema.optional(),
+  /**
+   * A `delegate` call: the sub-agent it starts, by the run id the call gives
+   * it (`delegation/childRunIds.js`), a short title of its task and its state.
+   */
+  child: childStartedSchema.optional()
 });
 
 export const toolProgressData = z.object({
@@ -361,6 +372,13 @@ export const toolCompletedData = z.object({
   places: z.array(placeSchema).max(MAX_PLACES).optional(),
   /** MCP App view drawn from this call's full result. */
   mcpApp: mcpAppViewSchema.optional(),
+  /**
+   * A `delegate` call: how its sub-agent ended (`delegation/childRun.js`).
+   * `report` is the stored report, an artifact of the chat; `openQuestions`
+   * the items under its "Open questions"; `refusal` the reason a call started
+   * no sub-agent, with the title the chat shows for it.
+   */
+  child: childEndedSchema.optional(),
   /**
    * The call's integration needs the caller to connect (or reconnect) first
    * (`INTEGRATION_AUTH_REQUIRED`, returned before the call ran): the chat

@@ -54,7 +54,8 @@ and no skill tools to the model, ignores `/name`, and does not carry skills over
 A skill is loaded only when the current app and user may use it. For a global skill that means:
 the app enables skills, the skill is installed, listed in the app's `skills` — or the app lists
 `"*"` (**All skills** in the app editor), which assigns every skill, including ones installed
-later — and granted to the user's groups. For a user skill: the app enables skills, the user owns the skill or it is shared
+later, or an admin made the skill **available in all apps** (see [Admin](#admin)) — and granted to
+the user's groups. For a user skill: the app enables skills, the user owns the skill or it is shared
 with them, and the app does not set `skillSettings.allowPersonal: false`. For a skill an MCP
 server ships (`<installation>:<name>`): the app enables skills and binds the installation, the
 installation is granted to the user, and an admin approved the skill on the installation's
@@ -254,6 +255,10 @@ does — for example a regulated app that must only use reviewed skills — set:
 **Admin → Skills** manages the global skills (import, export, delete, group access) and has a
 **User skills** tab.
 
+Administrators and content admins (groups with **Content Admin**) can use this page. Content
+admins see and change only the skills their groups grant; a skill they import or promote is added
+to their content-admin groups. Only administrators change the **User skills → Settings**.
+
 **Import Skill (.zip)** installs a skill from a zip of up to 10 MB that holds one folder: the skill
 folder, named like the skill, with its `SKILL.md` and files. The `__MACOSX` folder and `.DS_Store`
 files a macOS zip adds are ignored. If a skill of that name is installed, the page asks whether to
@@ -265,7 +270,15 @@ Open a global skill to **switch it off** or to change the **description** shown 
 is off is offered to no app, user, agent or MCP client; its files stay installed and you switch it
 on again at any time. A description you set replaces the one in the skill's `SKILL.md` wherever
 the skill is listed (the skill's files are not touched, so a marketplace update does not overwrite
-it); clear the field to go back to the original. Both are stored in `contents/config/skills.json`.
+it); clear the field to go back to the original.
+
+On the **Configuration** tab, **Available in all apps** adds the skill to every app that has skills
+switched on, also to apps that do not list it and to apps created later. Apps with skills switched
+off do not get it. The skill's group access still decides who can use it, and it is never started
+by itself: the model or the user starts it, as with any listed skill.
+
+All of these are stored in `contents/config/skills.json`
+(`{ "skills": { "<name>": { "enabled": false, "availableInAllApps": true, "configOverrides": { "description": "…" } } } }`).
 System skills ship with iHub, are always on and cannot be changed here.
 
 The **User skills** tab:

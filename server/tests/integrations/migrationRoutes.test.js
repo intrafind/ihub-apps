@@ -68,7 +68,14 @@ jest.unstable_mockModule('../../configCache.js', () => ({
 jest.unstable_mockModule('../../middleware/adminAuth.js', () => ({
   adminAuth: (req, res, next) => {
     if (req.headers['x-admin'] !== 'yes') return res.status(401).json({ error: 'no' });
-    req.user = { id: 'admin', username: 'admin' };
+    req.user = { id: 'admin', username: 'admin', isAdmin: true, isContentAdmin: true };
+    return next();
+  }
+}));
+jest.unstable_mockModule('../../middleware/contentAdminAuth.js', () => ({
+  contentAdminAuth: (req, res, next) => {
+    if (req.headers['x-admin'] !== 'yes') return res.status(401).json({ error: 'no' });
+    req.user = { id: 'admin', username: 'admin', isAdmin: true, isContentAdmin: true };
     return next();
   }
 }));

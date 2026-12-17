@@ -112,9 +112,11 @@ export function appendWebSearchDisabledNotice(llmMessages, app, websearchEnabled
  * @param {Array} llmMessages - Prepared messages (mutated in place)
  * @param {Array} tools - The turn's tools
  * @param {Object<string, string>} integrationScopes - `{ [integrationId]: scopeId }`
+ * @param {Object<string, Object>} [integrationSearches] - The search attached per
+ *   integration: its note replaces the scope's, since it names the scope too.
  * @returns {Array} the tools to send
  */
-export function applyIntegrationScopes(llmMessages, tools, integrationScopes) {
+export function applyIntegrationScopes(llmMessages, tools, integrationScopes, integrationSearches) {
   if (!integrationScopes || typeof integrationScopes !== 'object') return tools;
   const hidden = new Set();
   const notes = [];
@@ -122,8 +124,12 @@ export function applyIntegrationScopes(llmMessages, tools, integrationScopes) {
     const provider = getScopeProvider(integrationId);
     if (!provider || !scopeId) continue;
     for (const toolId of provider.hiddenToolsWhenScoped || []) hidden.add(toolId);
-    if (typeof provider.describeForModel === 'function')
+    const search = integrationSearches?.[integrationId];
+    if (search && typeof provider.describeSearchForModel === 'function') {
+      notes.push(provider.describeSearchForModel(search));
+    } else if (typeof provider.describeForModel === 'function') {
       notes.push(provider.describeForModel(scopeId));
+    }
   }
   const scopedTools = hidden.size ? tools.filter(tool => !hidden.has(tool.id)) : tools;
   // Only for a turn that can use the integration's tools at all.
@@ -414,6 +420,7 @@ class RequestBuilder {
     outputFormat,
     language,
     bypassAppPrompts = false,
+    systemPromptOverride = null,
     thinkingEnabled,
     thinkingLevel,
     thinkingThoughts,
@@ -430,9 +437,13 @@ class RequestBuilder {
     preparationId = null,
     projectId = null,
     integrationScopes = null,
+    integrationSearches = null,
     attachedProjectIds = [],
     testProjectId = null,
-    resolvedApp = null
+    resolvedApp = null,
+    offersDelegation = false,
+    offersFollowUps = false,
+    offersNotify = false
   }) {
     try {
       const { data: apps } = configCache.getApps();
@@ -655,6 +666,14 @@ class RequestBuilder {
       // system prompt carries them and the skill tools need to know them.
       // A skill that cannot be loaded never fails the turn: it runs without.
       let preparedSkills = { skills: [], text: '' };
+      // A sub-agent (`systemPromptOverride`) gets the app's prompt replaced
+      // by its own, and keeps what the platform adds around it: the date, the
+      // skills it may activate, the app's projects and the web search notes.
+      // No app answer format: a sub-agent answers with its report.
+      const overridesPrompt = typeof systemPromptOverride === 'string' && !bypassAppPrompts;
+      const promptApp = overridesPrompt
+        ? { ...app, system: systemPromptOverride, outputSchema: undefined }
+        : app;
       if (!bypassAppPrompts) {
         try {
           preparedSkills = await prepareActiveSkills({
@@ -707,11 +726,11 @@ class RequestBuilder {
 
       let llmMessages = await processMessageTemplates(
         promptMessages,
-        bypassAppPrompts ? null : app,
+        bypassAppPrompts ? null : promptApp,
         style,
         outputFormat,
         language,
-        app.outputSchema,
+        promptApp.outputSchema,
         user,
         chatId,
         modelName,
@@ -774,12 +793,16 @@ class RequestBuilder {
         model,
         websearchEnabled,
         activeSkills,
-        chatContext
+        chatContext,
+        offersDelegation: offersDelegation === true,
+        offersFollowUps: offersFollowUps === true,
+        offersNotify: offersFollowUps === true && offersNotify === true
       };
       const offeredTools = applyIntegrationScopes(
         llmMessages,
         await getToolsForApp(app, language, context),
-        integrationScopes
+        integrationScopes,
+        integrationSearches
       );
       // An app with more integration tools than fit its budget sends the
       // biggest integrations as a list and a search (`search_tools`, which
@@ -842,7 +865,7 @@ class RequestBuilder {
         if (isVoiceTurn({ voiceMode, platform, features: configCache.getFeatures() })) {
           // Not on top of a JSON answer: "answer conversationally" would fight
           // the schema the app asks for.
-          if (!app.outputSchema && outputFormat !== 'json') {
+          if (!promptApp.outputSchema && outputFormat !== 'json') {
             appendVoiceInstruction(llmMessages, resolveVoiceInstruction({ platform, language }));
           }
           effectiveThinkingLevel =
@@ -908,10 +931,11 @@ class RequestBuilder {
           apiKey: apiKeyResult.apiKey,
           maxTokens: finalTokens,
           responseFormat: outputFormat,
-          responseSchema: app.outputSchema,
+          responseSchema: promptApp.outputSchema,
           llmOptions,
           userFileData,
           integrationScopes: integrationScopes || {},
+          integrationSearches: integrationSearches || {},
           // What the user switched on for this chat, as sent: the scheduling
           // tools copy it to a task proposed here (null: the app's defaults).
           toolSelection: {

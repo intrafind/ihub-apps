@@ -55,3 +55,24 @@ export const CONTROL_HEIGHT_CLASS = Object.freeze({
   toolbar: 'h-8',
   footer: 'h-9'
 });
+
+/**
+ * An icon button in a filter group's header row (plan S13, S14): the exclude
+ * toggle and an added group's remove button. 28 px square (WCAG 2.2 2.5.8
+ * asks at least 24 px), 44 px on a touch screen. The caller adds
+ * {@link HEADER_ICON_BUTTON_IDLE_CLASS} or {@link HEADER_ICON_BUTTON_PRESSED_CLASS}.
+ */
+export const HEADER_ICON_BUTTON_CLASS =
+  'inline-flex h-7 w-7 shrink-0 items-center justify-center rounded focus-visible:ring-2 focus-visible:ring-focus focus-visible:outline-none pointer-coarse:h-11 pointer-coarse:w-11';
+
+/** A header icon button at rest: muted, the group's hover fill. */
+export const HEADER_ICON_BUTTON_IDLE_CLASS =
+  'text-fg-muted hover:bg-surface-muted hover:text-fg dark:hover:bg-surface-muted/50';
+
+/**
+ * A pressed exclude toggle: the danger tint and its text colour (the semantic
+ * tokens, so a customer look reaches it). Not the only sign: the group's
+ * heading shows "not", and its ticked values are struck through.
+ */
+export const HEADER_ICON_BUTTON_PRESSED_CLASS =
+  'bg-danger-subtle text-danger hover:text-danger-strong';

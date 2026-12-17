@@ -459,6 +459,13 @@ Users:
 Runs that wait to start or to continue (the run executor: scheduled runs, and chat turns while
 `platform.runs.chatJobs` is on, the default):
 
+- `ihub.chat_events` - counter of the events that wait for a chat (a message sent into a running
+  answer), by `ihub.chat_event.type` (`steer`, `followup`, `delegate.report`, `trigger`,
+  `handoff`, `notice`) and `ihub.chat_event.outcome`: `created` (stored), `apply` (read at a step), `fire`
+  (sent as the next turn), `cancel` (removed by its owner or by chat retention), `drop` (expired,
+  stopped or not taken), `lost` (a decision that came after another one) and `integrity` (a
+  stored record that does not verify; it is never applied). A steady `integrity` count means
+  records were edited outside iHub or the installation key was replaced.
 - `ihub.run_job.events` - counter by `ihub.run_job.event` (`admitted`, `refused` over the queue
   quota, `claimed`, `done`, `failed`, `cancelled`, `waiting`, `interrupted` = settled after the
   process that held the run ended, without continuing it, `recovered` = a claim that stopped
@@ -515,14 +522,18 @@ Security:
   proxy authentication (`token_validated`; `token_invalid` for a JWT no provider accepts,
   `login_failure` for a user the platform refuses), and the tokens the iFinder search page
   gets (`auth.provider` `ifinder`, `token_issued` / `token_issue_failed`, and `token_denied` when the user's groups do not
-  grant iFinder). `auth.provider`
+  grant iFinder), and a local user changing their own password (`password_change`, and
+  `password_change_failure` for a wrong current password or a locked account). `auth.provider`
   and `auth.event` are closed sets; anything else is `other`
 - `ihub.security.events` - counter by `security.event`: `login_failure`, `admin_config_change`,
   `content_capture_change`, `permission_change`, `user_change`, `api_key_change`,
   `oauth_client_change`, `oauth_grant`, `oauth_revoke`, `tool_approval_denied`, `access_refused`
   (an app or tool call the run service, the tool runner or the MCP/A2A gateway refused),
   `bulk_export`, `share_created`, `job_integrity` (a stored run record that does not verify),
-  `integration_not_granted`, `cross_origin_refused`, `jira_attachment_address_refused`. Derived
+  `integration_not_granted`, `cross_origin_refused`, `jira_attachment_address_refused`,
+  `tool_parked` (a call of a tainted run nobody watches that the taint gate held: either waiting
+  for a person's approval, or refused because nobody could be asked; both audited as a failed
+  `execute` with the code `TOOL_PARKED`, the entry's `asked` saying which). Derived
   from the audit log entries (and the tool approval answer, and the refusal of a call);
   `integration_not_granted` counts a request of a user whose groups do not grant iFinder (the
   iFinder browser routes, adding or changing an iFinder project item, writing to a smart
@@ -577,15 +588,18 @@ iHub product counters & gauges:
   (`/api/integrations/ifinder/profiles…`, `/api/integrations/ifinder/documents/_search`,
   `/api/integrations/ifinder/facets/{facetId}/_search`), by
   `ihub.ifinder.operation` (`profiles` for a profile list, `profile_config` for one profile's facets
-  and sort orders, `search` for a search of the browser, `facet_values` for the values of one facet
+  and sort orders, `fields` for the fields **+ Add filter** offers for one profile
+  (`/api/integrations/ifinder/profiles/{profileId}/fields`), `search` for a search of the browser, `facet_values` for the values of one facet
   of the browser, `folder_children` for the children of one folder of a folder facet; a request to
   the facet route counts as `facet_values` until the facet is known to be a folder facet, so the
   refusals of the gate, the limiter, the profile check and an unknown facet stay `facet_values`) and
-  `ihub.ifinder.outcome`: `ok`, `empty` (0 hits), `fallback` (the user's profiles could not be
-  read, the configured default is offered; or a profile's own facets could not be used, the
-  fallback facets are answered), `invalid_query` (iFinder cannot parse the
+  `ihub.ifinder.outcome`: `ok`, `empty` (0 hits; for `fields`, no field to add), `fallback` (the
+  user's profiles could not be read, the configured default is offered; or a profile's own facets
+  could not be used, the fallback facets are answered; or iFinder's field list could not be read,
+  so **+ Add filter** offers nothing), `invalid_query` (iFinder cannot parse the
   query), `invalid_request` (a body, filter or page cursor that is not valid, a project the
-  browser search may not use, or a facet the profile does not list), `forbidden`, `not_granted`, `not_configured` (no iFinder installed;
+  browser search may not use, a facet the profile does not list and **+ Add filter** does not
+  offer, or filters on more than five added fields), `forbidden`, `not_granted`, `not_configured` (no iFinder installed;
   answered 404), `scope_denied`, `rate_limited` (the browser's limit of 120 requests a minute per
   user), `timeout`, `upstream_error` (also a folder facet whose children this iFinder cannot list:
   its internal API answered 404 or "Invalid action", or the profile has no facet configuration of
@@ -613,6 +627,14 @@ iHub product counters & gauges:
   for that beyond the request's own outcome. No label, span
   attribute or log line carries the query, a prefix, a filter or facet value, a facet (field),
   profile, document or project id, a title, or how many ids a restore named
+- `ihub.ifinder.browser.added_filters` - counter of the filters on fields added with
+  **+ Add filter** in the iFinder browser's searches (plan S14), one per such filter, by
+  `ihub.ifinder.field_kind`: `terms` (values of a field) or `date` (a date range); anything else is
+  `other`. Counted once per search, when its first page is answered: a further page, a restore
+  and a refused search count nothing. A filter on one of the profile's own facets is not counted.
+  Never the field, its values, the profile or the user. It tells whether people use the feature;
+  the field list itself is read in the `retrieval ifinder` span with `ihub.retrieval.operation`
+  `fields` (cached for 10 minutes per iFinder address, shared with the profile configuration)
 - `ihub.ifinder.profile_config.fallbacks` - counter of the profile configurations of the iFinder
   browser (`GET /api/integrations/ifinder/profiles/{profileId}`) answered with the fallback facets
   instead of the profile's own, by `ihub.ifinder.fallback_reason`: `forbidden` (iFinder refused
@@ -641,7 +663,7 @@ iHub product counters & gauges:
 - `ihub.ratelimit.hits` - throttler / rate-limit hits, labelled by `ratelimit.scope`
   (`http`, `llm`) and `ratelimit.route`
 - `ihub.auth.events` - login / logout / token-validated / token-invalid /
-  token-expired / token-issued counters labelled by `auth.provider`
+  token-expired / token-issued / password-change counters labelled by `auth.provider`
 - `ihub.upload.requests` + `ihub.upload.size` - file upload counter and size
   histogram, labelled by `upload.kind` and `upload.outcome`
 - `ihub.config.reload` + `ihub.config.reload.duration` - configuration cache

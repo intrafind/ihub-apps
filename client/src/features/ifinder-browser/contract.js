@@ -33,6 +33,12 @@ export { isAbort };
 /** Kinds of a facet (E2 `facets[].kind`, E3 `facets[].kind`). */
 export const FACET_KINDS = Object.freeze(['terms', 'tree', 'date']);
 
+/** The kinds of a field "+ Add filter" offers (E8 `items[].kind`, plan S14). */
+export const ADDABLE_FIELD_KINDS = Object.freeze(['terms', 'date']);
+
+/** Most fields E8 lists (`MAX_ADDABLE_FIELDS` on the server). */
+export const MAX_ADDABLE_FIELDS = 300;
+
 /** Sort ids the server accepts (E3 `sort`, E2 `sortOptions[].id`). */
 export const SORT_IDS = Object.freeze(['relevance', '-modificationDate', 'modificationDate']);
 
@@ -84,6 +90,9 @@ export const FALLBACK_REASONS = Object.freeze([
  * with text, `filters` that are not empty, a `sort` or a `cursor` is refused
  * with one item at each such member (`/q`, `/filters`, `/sort`, `/cursor`).
  * The client never sends one: a restore body is `{ q: '', documentIds, … }`.
+ * `TOO_MANY_ADDED_FIELDS` came with "+ Add filter" (S14): filters on more than
+ * five fields beyond the profile's facets (pointer `/filters/i/facet`); the
+ * panel adds no more than five (`ADDED_FILTERS_MAX` in `config.js`).
  */
 export const VALIDATION_ITEM_CODES = Object.freeze({
   FACET_KIND_MISMATCH: 'FACET_KIND_MISMATCH',
@@ -91,6 +100,7 @@ export const VALIDATION_ITEM_CODES = Object.freeze({
   INVALID_SORT: 'INVALID_SORT',
   NOT_WITH_DOCUMENT_IDS: 'NOT_WITH_DOCUMENT_IDS',
   QUERY_SYNTAX: 'QUERY_SYNTAX',
+  TOO_MANY_ADDED_FIELDS: 'TOO_MANY_ADDED_FIELDS',
   UNKNOWN_FACET: 'UNKNOWN_FACET',
   UNSUPPORTED_CHARACTERS: 'UNSUPPORTED_CHARACTERS'
 });
@@ -274,6 +284,19 @@ export function assertBatchItems(items) {
  * @property {'forbidden'|'unavailable'|'unreadable'|'legacy_facets'} [fallbackReason] - With `source: 'fallback'` only.
  * @property {IFinderFacetConfig[]} facets - At most 10.
  * @property {Array<{id: IFinderSort, label: string}>} sortOptions
+ */
+
+/**
+ * A field "+ Add filter" offers (plan S14), as E8
+ * `GET /api/integrations/ifinder/profiles/{profileId}/fields` lists it: a
+ * field of iFinder's index the profile does not show as a facet. `id` is what
+ * a filter names as its `facet`; `label` is the field's translated name, else
+ * its name.
+ *
+ * @typedef {Object} IFinderAddableField
+ * @property {string} id
+ * @property {string} label
+ * @property {'terms'|'date'} kind
  */
 
 /**
@@ -685,6 +708,39 @@ export function normalizeProfileConfig(config) {
       .filter(option => isPlainObject(option) && SORT_IDS.includes(option.id))
       .map(option => ({ id: option.id, label: stringOrNull(option.label) ?? option.id }))
   };
+}
+
+/**
+ * The E8 field list as the hooks hold it: entries without an id or with a kind
+ * other than {@link ADDABLE_FIELD_KINDS} are dropped, a missing label reads as
+ * the id, an id seen before is dropped, at most {@link MAX_ADDABLE_FIELDS} stay.
+ * The server's order (by label) is kept.
+ *
+ * @param {unknown} data - E8's answer.
+ * @returns {{items: IFinderAddableField[]}}
+ *
+ * @example
+ * normalizeAddableFields({ items: [{ id: 'creators.keyword', label: 'Author', kind: 'terms' }] });
+ * // { items: [{ id: 'creators.keyword', label: 'Author', kind: 'terms' }] }
+ */
+export function normalizeAddableFields(data) {
+  const seen = new Set();
+  const items = listOf(isPlainObject(data) ? data.items : null)
+    .filter(
+      entry =>
+        isPlainObject(entry) &&
+        isNonEmptyString(entry.id) &&
+        ADDABLE_FIELD_KINDS.includes(entry.kind) &&
+        !seen.has(entry.id) &&
+        seen.add(entry.id)
+    )
+    .slice(0, MAX_ADDABLE_FIELDS)
+    .map(entry => ({
+      id: entry.id,
+      label: stringOrNull(entry.label) ?? entry.id,
+      kind: entry.kind
+    }));
+  return { items };
 }
 
 /**

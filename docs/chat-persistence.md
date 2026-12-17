@@ -425,6 +425,13 @@ are exactly the conversations with no history:
   "Search apps". The client decides that from the `chats.persistence`
   capability in `GET /api/configs/platform`, so an installation with the flag
   on but no working store does not show errors either.
+- **Sub-agent chats.** With the **Sub-agents** preview feature, a sub-agent
+  works in a hidden chat of its own, created for the chat it works for
+  (`kind: "delegate"`, `parentChatId`). It is never listed, shared or counted
+  against `maxChatsPerUser`, and **Admin → Chat History** counts it on its own.
+  Deleting the chat it worked for deletes it too, by the same cascade, and
+  deleting a user deletes it with their other chats. The age rule of the
+  retention sweep applies to it like to any chat.
 
 ## What it costs: runs no longer die with the tab
 

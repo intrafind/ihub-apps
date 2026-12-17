@@ -1,0 +1,52 @@
+{
+  "id": "delegate",
+  "name": {
+    "en": "Hand to a sub-agent",
+    "de": "An einen Sub-Agenten übergeben"
+  },
+  "description": {
+    "en": "Hand one self-contained part of the task to a sub-agent and wait for its report. The sub-agent starts with no knowledge of this conversation: write the task so that it can be done from the task alone, and give in context what it needs to know. It can only read (search, read pages and documents) with the tools you have, and it cannot ask questions. Use it for research that takes many steps or reads a lot, so that only the result comes back here; give several independent parts to several sub-agents in the same step. Do not use it for a quick lookup you can do yourself. The report has the sections Findings, Evidence, Open questions and Not done.",
+    "de": "Einen in sich abgeschlossenen Teil der Aufgabe an einen Sub-Agenten übergeben und auf seinen Bericht warten. Der Sub-Agent kennt diese Unterhaltung nicht: Die Aufgabe so beschreiben, dass sie allein daraus erledigt werden kann, und in context angeben, was er wissen muss. Er kann nur lesen (suchen, Seiten und Dokumente lesen), mit den Tools, die Sie haben, und keine Fragen stellen. Für Recherchen mit vielen Schritten oder viel Lesestoff verwenden, damit nur das Ergebnis hierher zurückkommt; mehrere unabhängige Teile im selben Schritt an mehrere Sub-Agenten geben. Nicht für eine schnelle Abfrage verwenden, die Sie selbst erledigen können. Der Bericht hat die Abschnitte Findings, Evidence, Open questions und Not done."
+  },
+  "sideEffect": "read",
+  "untrustedInput": true,
+  "enabled": true,
+  "parameters": {
+    "type": "object",
+    "properties": {
+      "task": {
+        "type": "string",
+        "description": {
+          "en": "What the sub-agent should find out and report, in full sentences (at least 40 characters). Each sub-agent of an answer gets a different task.",
+          "de": "Was der Sub-Agent herausfinden und berichten soll, in ganzen Sätzen (mindestens 40 Zeichen). Jeder Sub-Agent einer Antwort erhält eine andere Aufgabe."
+        }
+      },
+      "context": {
+        "type": "string",
+        "description": {
+          "en": "What the sub-agent needs to know from this conversation: names, dates, what was already found, what to leave out.",
+          "de": "Was der Sub-Agent aus dieser Unterhaltung wissen muss: Namen, Daten, was schon gefunden wurde, was er auslassen soll."
+        }
+      },
+      "files": {
+        "type": "array",
+        "items": {
+          "type": "string"
+        },
+        "maxItems": 5,
+        "description": {
+          "en": "Ids of files of this chat (file_…, from chat_files_list) whose text the sub-agent gets with the task",
+          "de": "IDs von Dateien dieses Chats (file_…, aus chat_files_list), deren Text der Sub-Agent mit der Aufgabe erhält"
+        }
+      },
+      "background": {
+        "type": "boolean",
+        "description": {
+          "en": "true: the sub-agent continues in the background after your answer, and its report comes back to this chat later, when you continue. Only for long research the user does not need to wait for. Leave it out to wait for the report now.",
+          "de": "true: Der Sub-Agent arbeitet nach Ihrer Antwort im Hintergrund weiter, und sein Bericht kommt später in diesen Chat zurück, wenn Sie weitermachen. Nur für lange Recherchen, auf die der Nutzer nicht warten muss. Weglassen, um jetzt auf den Bericht zu warten."
+        }
+      }
+    },
+    "required": ["task"]
+  }
+}

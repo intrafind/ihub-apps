@@ -100,7 +100,8 @@ describe('the erasure table', () => {
       mcpConnections: "this worker's MCP connection pool",
       shortLinks: 'the short link store',
       usageLimitCounters: 'contents/data/quota-usage.json',
-      workflowExecutions: 'cancels the executions whose state workflowState removes'
+      workflowExecutions: 'cancels the executions whose state workflowState removes',
+      pendingEvents: 'cancels the chat events whose documents the chats step removes'
     };
     expect(stepNames.filter(name => !named.has(name) && !noNamespace[name])).toEqual([]);
   });
@@ -618,6 +619,30 @@ describe('the scan after a user deletion', () => {
         [`chat-${owner}-unstored`, `chat-run2-${owner}`]
       ]) {
         expect(await claims.claim({ chatId, runId, ownerId: owner })).toMatchObject({ ok: true });
+      }
+    });
+    // A message the owner sent into an answer of a stored chat, and one of a
+    // chat whose document is gone; the first is read (its claim), the second waits.
+    defineSeed(['chat-events', 'chat-event-claims'], async owner => {
+      const [{ EventQueue }, { default: tokenStorageService }] = await Promise.all([
+        import('../services/run/events/EventQueue.js'),
+        import('../services/TokenStorageService.js')
+      ]);
+      await tokenStorageService.initializeEncryptionKey();
+      const queue = new EventQueue({ documents });
+      for (const chatId of [`chat-${owner}`, `chat-${owner}-gone`]) {
+        const event = await queue.create({
+          chatId,
+          ownerId: owner,
+          type: 'steer',
+          origin: 'person',
+          by: owner,
+          runId: `chat-run-${owner}`,
+          payload: { text: `steer of ${owner}`, mode: 'steer' }
+        });
+        if (chatId === `chat-${owner}`) {
+          await queue.claim(event, { outcome: 'apply', runId: `chat-run-${owner}`, by: owner });
+        }
       }
     });
     // An admin's decision names the admin, and is kept on purpose (`keeps`).

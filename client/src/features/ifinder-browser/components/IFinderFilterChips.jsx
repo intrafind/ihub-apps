@@ -2,7 +2,7 @@
 // SPDX-License-Identifier: LicenseRef-iHub-Apps
 
 import { useRef } from 'react';
-import { useTranslation } from 'react-i18next';
+import { useBrowserTranslation } from '../wording';
 import Icon from '../../../shared/components/Icon';
 import { LINK_BUTTON_CLASS } from './buttonClasses';
 import { PRIMARY_TINT_CLASS } from './toneClasses';
@@ -55,8 +55,24 @@ export function rangeLabelOf(t, { from, to } = {}) {
 }
 
 /**
+ * The text of a folder chip's path: "In: A › B", or, for an excluded folder,
+ * "Not in: A › B".
+ *
+ * @param {(key: string, options?: Object) => string} t
+ * @param {{exclude?: boolean}} chip
+ * @param {string} path - The path as shown (whole or cut in the middle).
+ * @returns {string}
+ */
+function folderTextOf(t, chip, path) {
+  return chip.exclude
+    ? t('ifinderBrowser.chips.notInFolder', { path })
+    : t('ifinderBrowser.chips.inFolder', { path });
+}
+
+/**
  * The value text of a chip: the preset's label, a range, a folder path
- * ("In: A › B"), a value, or an excluded value ("not PDF").
+ * ("In: A › B", excluded "Not in: A › B"), a value, or an excluded value
+ * ("not PDF").
  *
  * @param {(key: string, options?: Object) => string} t
  * @param {{label: string, preset?: string, range?: Object, node?: string[], exclude?: boolean}} chip
@@ -65,7 +81,7 @@ export function rangeLabelOf(t, { from, to } = {}) {
 export function chipValueOf(t, chip) {
   if (chip.preset) return datePresetLabel(t, chip.preset);
   if (chip.range) return rangeLabelOf(t, chip.range);
-  if (chip.node) return t('ifinderBrowser.chips.inFolder', { path: chip.label });
+  if (chip.node) return folderTextOf(t, chip, chip.label);
   if (chip.exclude) return t('ifinderBrowser.chips.excluded', { value: chip.label });
   return chip.label;
 }
@@ -94,13 +110,13 @@ export function chipLabelOf(t, chip, facetLabelOf) {
  * tooltip. Every other chip shows its full text.
  *
  * @param {(key: string, options?: Object) => string} t
- * @param {{label: string, node?: string[]}} chip
+ * @param {{label: string, node?: string[], exclude?: boolean}} chip
  * @param {string} label - The chip's full text.
  * @returns {string}
  */
 export function chipShortTextOf(t, chip, label) {
   if (!chip.node) return label;
-  return t('ifinderBrowser.chips.inFolder', { path: middleTruncatedPath(chip.node) });
+  return folderTextOf(t, chip, middleTruncatedPath(chip.node));
 }
 
 /**
@@ -131,7 +147,7 @@ export default function IFinderFilterChips({
   onSwitchBack,
   onFocusQuery
 }) {
-  const { t } = useTranslation();
+  const { t } = useBrowserTranslation();
   const listRef = useRef(null);
   const clearRef = useRef(null);
 

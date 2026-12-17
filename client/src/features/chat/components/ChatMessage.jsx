@@ -21,6 +21,7 @@ import CustomResponseRenderer from '../../../shared/components/CustomResponseRen
 import ClarificationCard from './ClarificationCard';
 import ApprovalCard from './ApprovalCard';
 import McpElicitationCard from './McpElicitationCard';
+import InteractionStack from './InteractionStack';
 import GeneratedImage from './GeneratedImage';
 import AnswerSources, { CitedSources, ReadSources, hasAnswerResults } from './AnswerSources';
 import { findTrailingSourceList, resolveCitations } from '../../../../../shared/sources/index.js';
@@ -79,6 +80,7 @@ import ScheduledTaskProposalCards from '../../tasks/components/ScheduledTaskProp
 import ScheduleThisAction from '../../tasks/components/ScheduleThisAction';
 import GeneratedFiles from './GeneratedFiles';
 import NeedsAttentionCard from './NeedsAttentionCard';
+import WakeLine from './WakeLine';
 import { findSkillDraft } from '../../skills/utils/skillDraft';
 import { matchesModelFilter, modelSupportsTools } from '../../../../../shared/modelCapabilities.js';
 import FeedbackThumbs, { TOOLBAR_BUTTON_CLASS } from './FeedbackThumbs';
@@ -1169,6 +1171,10 @@ function ChatMessage({
             runId={message.mcpElicitation.runId}
           />
         )}
+        {/* Questions and approvals of the answer's sub-agents, each on its own card */}
+        {!isUser && message.subAgentInteractions?.length > 0 && (
+          <InteractionStack cards={message.subAgentInteractions} />
+        )}
         {/* Show just the question for answered clarifications (at top of bubble) */}
         {!isUser && message.clarification && message.clarificationAnswered && (
           <div className="flex items-start gap-2">
@@ -1225,6 +1231,8 @@ function ChatMessage({
             like the thoughts, so it stays put while the answer streams. */}
         {/* With the activity: the messages the person sent while the answer was
             written, each a row at the step where it was read, live and reopened. */}
+        {/* An answer a follow-up started says so above it. */}
+        {!isUser && message.wake && <WakeLine wake={message.wake} />}
         {!isUser && (toolActivity || message.appliedMessages?.length > 0) && (
           <ToolActivity
             activity={toolActivity}

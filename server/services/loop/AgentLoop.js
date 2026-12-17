@@ -22,6 +22,7 @@
  *
  * @module services/loop/AgentLoop
  */
+import { createDeadline, registerRunClock } from './runClock.js';
 import { combinePlans as combineTextPlans } from '../provenance/watermark/watermarkPlan.js';
 import crypto from 'node:crypto';
 import defaultLlmClient, { isErrorLedgered } from './LLMClient.js';
@@ -44,7 +45,8 @@ import {
   sourcesFromGrounding
 } from '../../../shared/sources/index.js';
 import { planToolBatches } from './segmentPlanner.js';
-import { takeSteers, steerMessage, openSteering, STEER_MARKER } from './steering.js';
+import { takeSteersDurably, steerMessage, openSteering, STEER_MARKER } from './steering.js';
+import { markSteerDone } from './steerQueue.js';
 import { neutraliseSteerMarker } from '../../../shared/steerMarker.js';
 import {
   isNativeWebSearchRejection,
@@ -107,6 +109,7 @@ import { HOLDER_UNKNOWN, checkHold } from '../run/jobs/fencing.js';
 import { recordToolCall } from '../../telemetry/metrics.js';
 import { toolCallOutcomeOf } from '../chat/answerOriginMetrics.js';
 import { endToolSpan, startToolSpan } from '../../telemetry/traces.js';
+import { endedChildOf, startedChildOf } from '../delegation/childRows.js';
 
 const COMPONENT = 'AgentLoop';
 const PREVIEW_CHARS = 1024;
@@ -356,9 +359,12 @@ export class AgentLoop {
     const deadline = wallClockMs ? new AbortController() : null;
     // Not unref'd on purpose: while a tool or model call is in flight this
     // timer is what guarantees the invocation ends; it is cleared in `finally`.
+    // It stands still while a sub-agent of the run waits for a person
+    // (`runClock.suspendRunClocks`).
     const deadlineTimer = deadline
-      ? setTimeout(() => deadline.abort(wallClockError()), wallClockMs)
+      ? createDeadline(wallClockMs, () => deadline.abort(wallClockError()))
       : null;
+    const unregisterClock = deadlineTimer ? registerRunClock(runId, deadlineTimer) : () => {};
     const signal = combineSignals(request.signal, deadline?.signal);
     const runBudget = request.state?.budget || { input: 0, output: 0, total: 0 };
     if (request.state) request.state.budget = runBudget;
@@ -675,7 +681,11 @@ export class AgentLoop {
         // Here every tool call of the previous step has its result, so a
         // message never lands between a call and its result, nor inside a
         // batch of calls that ran side by side.
-        for (const steer of takeSteers(runId)) {
+        const steers = await takeSteersDurably(runId, {
+          chatId: ctx.refs?.chatId || null,
+          readIds: () => this._readSteerIds(runId)
+        });
+        for (const steer of steers) {
           const message = steerMessage(steer);
           ctx.messages.push(message);
           this._ledger(ledgerId, RUN_LOG_EVENTS.MESSAGE_USER, {
@@ -695,6 +705,8 @@ export class AgentLoop {
             by: steer.by,
             at: steer.at
           });
+          // On the ledger now: a later holder of the run does not read it again.
+          if (steer.claim) await markSteerDone(steer.claim);
         }
 
         // `streamEnd` closes this model call whichever way it ends, so it
@@ -1367,7 +1379,8 @@ export class AgentLoop {
       }
       return buildResult('error', { error: err, finishReason: 'error' });
     } finally {
-      if (deadlineTimer) clearTimeout(deadlineTimer);
+      if (deadlineTimer) deadlineTimer.clear();
+      unregisterClock();
     }
   }
 
@@ -1594,6 +1607,9 @@ export class AgentLoop {
     }
 
     const callId = call.id || `${call.index}`;
+    // A `delegate` call: its sub-agent, kept so a chat rebuilt from the log
+    // shows the row the live stream did (`delegation/childRows.js`).
+    const startedChild = startedChildOf(ctx.runId, info);
     this._ledger(ledgerId, RUN_LOG_EVENTS.TOOL_CALL, {
       step: iteration,
       callId,
@@ -1604,7 +1620,8 @@ export class AgentLoop {
       argsRepaired,
       execution: toolExecution,
       parallelGroup: groupIndex,
-      ...(sideBySide ? { callIndex: position } : {})
+      ...(sideBySide ? { callIndex: position } : {}),
+      ...(startedChild ? { child: startedChild } : {})
     });
     // The flush rule (docs/run-ledger.md): a call that may change something is
     // on disk before it runs, and so is the call an approval allowed (the
@@ -1633,7 +1650,10 @@ export class AgentLoop {
             name,
             resultPreview: { error: true, reason: 'not_run' },
             error: { code: 'NOT_RUN', message: 'The tool was not run', rateLimited: false },
-            durationMs: 0
+            durationMs: 0,
+            // A sub-agent that never started ends here too, or a rebuilt
+            // chat keeps its row running.
+            ...(startedChild ? { child: endedChildOf(ctx.runId, info) } : {})
           });
         }
         throw error;
@@ -1817,6 +1837,7 @@ export class AgentLoop {
       call,
       iteration
     });
+    const endedChild = startedChild ? endedChildOf(ctx.runId, info) : null;
     this._ledger(ledgerId, RUN_LOG_EVENTS.TOOL_RESULT, {
       step: iteration,
       callId,
@@ -1833,6 +1854,7 @@ export class AgentLoop {
       hasImage: !!outcome.message.imageData,
       knowledgeSource: outcome.knowledgeSource,
       ...(outcome.activityOrigin ? { activityOrigin: outcome.activityOrigin } : {}),
+      ...(endedChild ? { child: endedChild } : {}),
       ...(Number.isInteger(outcome.resultCount) ? { resultCount: outcome.resultCount } : {}),
       ...(outcome.readOutcome ? { readOutcome: outcome.readOutcome } : {}),
       ...(outcome.places?.length ? { places: outcome.places } : {})
@@ -2550,6 +2572,26 @@ export class AgentLoop {
         }
       }
     }
+  }
+
+  /**
+   * The ids of the messages a person sent that this run's ledger shows as read
+   * (`message/user` with `steerId`): asked when a stored message is claimed by
+   * the run without being marked consumed (`steering.takeSteersDurably`).
+   *
+   * @param {string|null} runId
+   * @returns {Promise<Set<string>>}
+   */
+  async _readSteerIds(runId) {
+    const ids = new Set();
+    if (!runId || !isValidRunId(runId)) return ids;
+    if (typeof this.runLog.flush === 'function') await this.runLog.flush();
+    for (const event of await this.runLog.readEvents(runId)) {
+      if (event.type === RUN_LOG_EVENTS.MESSAGE_USER && typeof event.data?.steerId === 'string') {
+        ids.add(event.data.steerId);
+      }
+    }
+    return ids;
   }
 
   _ledger(runId, type, data) {

@@ -7,8 +7,9 @@ import { createIFinderSearchToken, fetchIFinderSearchUi } from '../../api';
 import { useViewerKey } from '../../shared/contexts/authContextValue';
 import { useScreenTitle } from '../admin/components/app-create/useScreenTitle';
 import { useAnnounce } from '../../shared/announce/AnnouncerProvider';
-import { createTokenProvider, startSearchbar } from './searchbarLoader';
+import { createTokenProvider, setSearchbarStylesActive, startSearchbar } from './searchbarLoader';
 import { applySearchPageColors } from './searchPageColors';
+import './ifinderSearchHost.css';
 
 /**
  * One token provider for the page load: the bundle keeps the callback it was
@@ -28,7 +29,7 @@ export default function IFinderSearchPage() {
   const { t } = useTranslation();
   const viewerKey = useViewerKey();
   const announce = useAnnounce();
-  const hostRef = useRef(null);
+  const scrollRef = useRef(null);
   const [status, setStatus] = useState('loading');
   const [attempt, setAttempt] = useState(0);
 
@@ -59,20 +60,26 @@ export default function IFinderSearchPage() {
     };
   }, [viewerKey, attempt, announce, t]);
 
-  // iHub's colours belong to this page only.
-  useEffect(() => () => applySearchPageColors(null), []);
+  // iHub's colours belong to this page only, and so do iFinder's stylesheets.
+  useEffect(() => {
+    setSearchbarStylesActive(true);
+    return () => {
+      setSearchbarStylesActive(false);
+      applySearchPageColors(null);
+    };
+  }, []);
 
   useEffect(() => {
-    const host = hostRef.current;
-    if (status !== 'ready' || !host) return undefined;
+    const scroller = scrollRef.current;
+    if (status !== 'ready' || !scroller) return undefined;
     // The same two elements iFinder's own page holds.
     const appBar = document.createElement('ifs-app-bar');
     appBar.className = 'ifs-layout__app-bar';
     const appMain = document.createElement('ifs-app-main');
     appMain.setAttribute('view', '');
-    host.append(appBar, appMain);
+    scroller.append(appBar, appMain);
     return () => {
-      host.replaceChildren();
+      scroller.replaceChildren();
     };
   }, [status]);
 
@@ -116,12 +123,15 @@ export default function IFinderSearchPage() {
           </div>
         </div>
       )}
-      {/* iFinder's elements go here; its own styles lay them out. */}
+      {/* iFinder's elements go here; its own styles lay them out. The host
+          holds iFinder's fixed bars and panels inside iHub's content area, so
+          the sidebar stays (ifinderSearchHost.css); the inner box scrolls. */}
       <div
-        ref={hostRef}
-        className={`ifinder-search-host flex-1 min-h-0 flex flex-col overflow-auto ${status === 'ready' ? '' : 'hidden'}`}
+        className={`ifinder-search-host flex-1 min-h-0 ${status === 'ready' ? '' : 'hidden'}`}
         data-testid="ifinder-search-host"
-      />
+      >
+        <div ref={scrollRef} className="ifinder-search-scroll" />
+      </div>
     </div>
   );
 }

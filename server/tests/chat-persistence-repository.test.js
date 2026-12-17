@@ -301,6 +301,22 @@ describe('ChatRepository: messages', () => {
     });
   });
 
+  it('keeps the wake marker of an answer a follow-up woke', async () => {
+    await withRepository(async ({ repository }) => {
+      await seedChat(repository);
+      const wake = {
+        eventId: 'evt-1',
+        origin: 'followup',
+        type: 'followup',
+        scheduledAt: '2026-12-14T10:00:00.000Z',
+        dueAt: '2026-12-14T11:00:00.000Z'
+      };
+      await append(repository, 'assistant', 'Checked again.', { wake });
+      const [stored] = (await repository.getMessages(CHAT_ID)).messages;
+      assert.deepEqual(stored.wake, wake);
+    });
+  });
+
   it('refuses to append to a chat that was never created', async () => {
     await withRepository(async ({ repository, lines }) => {
       const result = await repository.appendMessage('chat-missing', {
@@ -715,7 +731,12 @@ describe('ChatRepository: delete', () => {
       await seedChat(repository);
       await repository.deleteChat(CHAT_ID);
 
-      assert.deepEqual(await repository.deleteChat(CHAT_ID), { deleted: false, runIds: [] });
+      assert.deepEqual(await repository.deleteChat(CHAT_ID), {
+        deleted: false,
+        runIds: [],
+        delegateChatIds: [],
+        ownerId: null
+      });
     });
   });
 });

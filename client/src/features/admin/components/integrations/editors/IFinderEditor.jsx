@@ -7,7 +7,7 @@ import Icon from '../../../../../shared/components/Icon';
 import { getServerUrl } from '../../../../../utils/runtimeBasePath';
 import { fetchAdminPlatformConfig } from '../../../../../api/adminApi';
 import { CredentialRefSelect } from '../../OpenApiToolEditor';
-import ConfigFieldInput from '../ConfigFieldInput';
+import ConfigFieldInput, { pickText } from '../ConfigFieldInput';
 import {
   CHECKBOX_CLASS,
   HELP_CLASS,
@@ -69,8 +69,12 @@ const SEARCH_PAGE_DETAIL_KEYS = Object.freeze([
   'searchUiColors',
   'searchUiUrl',
   'searchUiConfigUrl',
+  'searchUiConfig',
   'searchUiConfigOverrides'
 ]);
+
+/** The install field holding the complete config.json, edited as JSON text. */
+const SEARCH_PAGE_CONFIG_KEY = 'searchUiConfig';
 
 /** The URL iHub would publish as its issuer, as `server/routes/wellKnown.js` derives it. */
 function detectedIssuer() {
@@ -102,6 +106,41 @@ function detectedIssuer() {
  * @param {(saved: Object) => void} props.onSaved
  * @param {() => void} props.onCancel
  */
+/**
+ * The complete config.json of the search page (`searchUiConfig`): JSON text
+ * in a code box, checked on Save (`validateIFinderValues`). The text is kept
+ * as typed, so the admin's formatting survives.
+ */
+function SearchUiConfigField({ field, value, onChange, language, error }) {
+  const id = 'ifinder-search-ui-config';
+  const helpId = `${id}-help`;
+  const description = pickText(field.description, language);
+  return (
+    <div>
+      <label htmlFor={id} className={LABEL_CLASS}>
+        {pickText(field.title, language, field.key)}
+      </label>
+      <textarea
+        id={id}
+        className={MONO_INPUT_CLASS}
+        rows={10}
+        spellCheck={false}
+        value={value}
+        onChange={event => onChange(event.target.value)}
+        placeholder={'{\n  "searchbar": { … }\n}'}
+        aria-describedby={description ? helpId : undefined}
+        aria-invalid={error ? 'true' : undefined}
+      />
+      {description && (
+        <p id={helpId} className={HELP_CLASS}>
+          {description}
+        </p>
+      )}
+      <FieldError message={error} />
+    </div>
+  );
+}
+
 function IFinderEditor({ instance, definition, onSaved, onCancel }) {
   const { t } = useTranslation();
   const editor = useInstallationEditor({ instance, definition, onSaved });
@@ -154,16 +193,26 @@ function IFinderEditor({ instance, definition, onSaved, onCancel }) {
   const searchPageDetailFields = SEARCH_PAGE_DETAIL_KEYS.map(key => fieldByKey[key]).filter(
     Boolean
   );
-  const renderInstallField = field => (
-    <ConfigFieldInput
-      key={field.key}
-      field={field}
-      value={values[field.key] ?? ''}
-      onChange={value => setValue(field.key, value)}
-      language={lang}
-      error={errors[field.key]}
-    />
-  );
+  const renderInstallField = field =>
+    field.key === SEARCH_PAGE_CONFIG_KEY ? (
+      <SearchUiConfigField
+        key={field.key}
+        field={field}
+        value={values[field.key] ?? ''}
+        onChange={value => setValue(field.key, value)}
+        language={lang}
+        error={errors[field.key]}
+      />
+    ) : (
+      <ConfigFieldInput
+        key={field.key}
+        field={field}
+        value={values[field.key] ?? ''}
+        onChange={value => setValue(field.key, value)}
+        language={lang}
+        error={errors[field.key]}
+      />
+    );
   const privateKeyField = fieldByKey.privateKeyRef;
 
   const setValue = (key, value) => setValues(prev => ({ ...prev, [key]: value }));

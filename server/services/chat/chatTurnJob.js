@@ -231,6 +231,14 @@ export function turnRequestOfStored({ recipe, question, chat, user, client, app 
       .filter(id => typeof storedScopes[id] === 'string')
       .map(id => [id, storedScopes[id]])
   );
+  // The search the chat's integrations search inside, as stored with the chat.
+  const storedSearches = chat?.settings?.integrationSearches;
+  const integrationSearches =
+    storedSearches && typeof storedSearches === 'object'
+      ? Object.fromEntries(
+          integrationIds.filter(id => storedSearches[id]).map(id => [id, storedSearches[id]])
+        )
+      : null;
   return {
     chatId: recipe.chatId,
     appId: recipe.appId,
@@ -255,6 +263,7 @@ export function turnRequestOfStored({ recipe, question, chat, user, client, app 
     clientTimezone: snapshot.clientTimezone ?? null,
     toolApprovalCapable: snapshot.toolApprovalCapable === true,
     ...(integrationIds.length > 0 ? { integrationScopes } : {}),
+    ...(integrationSearches ? { integrationSearches } : {}),
     origin: 'person',
     ...(snapshot.requestedSkills ? { requestedSkills: snapshot.requestedSkills } : {}),
     ...(snapshot.documentIds ? { documentIds: snapshot.documentIds } : {}),
@@ -746,8 +755,8 @@ function runInMemory(
   };
 }
 
-/** The principal reference a person's job is claimed as. */
-function personPrincipalRef(user, now = Date.now()) {
+/** The principal reference a person's job is claimed as (a follow-up's too). */
+export function personPrincipalRef(user, now = Date.now()) {
   let recorded = false;
   try {
     recorded = findUserRecord(String(user.id), configCache.getPlatform() || {}).found === true;
@@ -1011,7 +1020,7 @@ async function stoppedBeforeRun(chatId, runId, signal, local) {
 }
 
 /** The abort cause of an executor's abort (`RunAbort`). */
-function causeOfAbort(reason, runId) {
+export function causeOfAbort(reason, runId) {
   const related = { runId };
   if (reason?.code === 'STOP_REQUESTED') {
     return abortCause('run_stop', { via: 'run executor', related });
@@ -1208,6 +1217,22 @@ export async function executeChatTurnJob({ head, principal, signal, resume = nul
     signal.removeEventListener?.('abort', onAbort);
     await endClaim();
   }
+}
+
+/**
+ * What a job's turn runs with when no request lent its own
+ * ({@link configureChatTurnJobs}): for the turn an event wakes.
+ *
+ * @returns {Promise<{chatService: Object, getLocalizedError: Function,
+ *   timeoutMs: number|undefined, settleClarifications: Function}>}
+ */
+export async function chatTurnDefaults() {
+  return {
+    chatService: defaults.chatService ?? (await defaultChatService()),
+    getLocalizedError: defaults.getLocalizedError ?? (async key => key),
+    timeoutMs: defaults.timeoutMs,
+    settleClarifications: defaults.settleClarifications ?? (async () => null)
+  };
 }
 
 async function defaultChatService() {

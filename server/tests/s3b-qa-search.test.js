@@ -398,10 +398,13 @@ describe('S3b QA: the cursor next to the 1,000 ceiling and between searches', ()
         facets: facetConfig({ standard: ['sourceName.keyword'] })
       })
     ]);
+    // Gone from iFinder's field list too: a field the list still holds would be one
+    // "+ Add filter" offers (S14), and a filter on it would still fit.
+    delete changed.fieldCatalog.creators;
     return changed;
   }
 
-  test('Given a cursor of a search filtered on a facet, when it is replayed after the profile dropped that facet, then 400 UNKNOWN_FACET at the filter and iFinder is not searched', async () => {
+  test('Given a cursor of a search filtered on a facet, when it is replayed after the profile and iFinder dropped that field, then 400 UNKNOWN_FACET at the filter and iFinder is not searched', async () => {
     const as = freshUser();
     const body = {
       q: CONTRACT_QUERY,

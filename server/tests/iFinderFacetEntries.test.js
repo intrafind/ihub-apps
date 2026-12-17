@@ -445,6 +445,17 @@ describe('toSFilters', () => {
     });
   });
 
+  test('Given an excluded folder filter, then it is left out as well: no -- parameter carries a folder path', () => {
+    expect(
+      toSFilters(
+        resolved([
+          { facet: 'application.keyword', values: ['PDF'] },
+          { facet: 'navigationTree', node: ['A]', '[B'], exclude: true }
+        ])
+      )
+    ).toEqual({ parameters: [['sFilter0', '++application.keyword|[PDF]']], filtered: false });
+  });
+
   test('Given the value * alone or a value in two pairs of quotes, then iFinder would not read it literally: left out, filtered false', () => {
     for (const value of ['*', '""x""']) {
       expect(toSFilters(resolved([{ facet: 'creators.keyword', values: ['a', value] }]))).toEqual({

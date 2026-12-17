@@ -73,6 +73,13 @@ export async function seedE2eContents({ root, contentsDir }) {
   // turn of the other specs with a dialog / 428. Only ai-acknowledgement.spec.js
   // turns it on, through the admin platform API.
   platform.aiAcknowledgement = { ...platform.aiAcknowledgement, enabled: false };
+  // Sub-agents may go on in the background once the feature `subAgents` is on
+  // (off by default): `runs` has no admin API that sets the switch, so the
+  // background walkthrough finds it set here.
+  platform.runs = {
+    ...platform.runs,
+    subAgents: { ...platform.runs?.subAgents, background: true }
+  };
   fs.writeFileSync(platformPath, `${JSON.stringify(platform, null, 2)}\n`);
 
   // No remote marketplace: the catalog the page lists must not depend on the

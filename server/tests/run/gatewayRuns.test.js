@@ -172,6 +172,25 @@ describe('MCP tools/call of an app', () => {
   });
 });
 
+describe('MCP tools/call of an app with sub-agents on', () => {
+  it('offers the app no delegate tool: the run has a chat id but no chat to report to', async t => {
+    const features = env.configCache.getFeatures();
+    const before = features.subAgents;
+    features.subAgents = true;
+    t.after(() => {
+      features.subAgents = before;
+    });
+    const model = env.script(t, [turn.text('Record A-1 is open.', { usage: USAGE })]);
+    const result = await withMcpClient(caller(['everything'], ALL_SCOPES), client =>
+      client.callTool({ name: 'app__specialist', arguments: { message: 'Look up A-1.' } })
+    );
+    assert.equal(textOf(result), 'Record A-1 is open.');
+    const offered = (model.requests[0].body.tools || []).map(tool => tool.function.name);
+    assert.ok(offered.length > 0, 'the app is offered its own tools');
+    assert.ok(!offered.includes('delegate'));
+  });
+});
+
 describe('MCP tools/call of an app the client cancels', () => {
   it('cancelling the call aborts the app run it started (#3926)', async t => {
     const controller = new AbortController();

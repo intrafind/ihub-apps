@@ -36,6 +36,7 @@ import {
   sameArgs
 } from '../loop/seams/approvalSeam.js';
 import { startedDisplayOf } from '../../utils/toolDisplay.js';
+import { endedChildOf, startedChildOf } from '../delegation/childRows.js';
 import { PROGRESS_PHASES } from '../../../shared/run/argProgress.js';
 import {
   chunkHasReasoning,
@@ -469,6 +470,7 @@ export function chatToolSeam({
         argKeys: Object.keys(info.args || {}).join(', ')
       });
       const mcp = mcpAppOf(info);
+      const child = startedChildOf(ctx.runId, info);
       emit(ctx, SSE_V2_EVENTS.TOOL_STARTED, {
         step: ctx.iteration,
         callId: callIdOf(info),
@@ -485,6 +487,9 @@ export function chatToolSeam({
         // A call that runs side by side with others: its batch and its place
         // in the model's order, decided by the loop (`AgentLoop._executeOne`).
         ...(info.sideBySide || {}),
+        // A `delegate` call: the sub-agent it starts, by the run id the call
+        // gives it (`delegation/childRun.js`).
+        ...(child ? { child } : {}),
         ...(mcp
           ? {
               mcpApp: {
@@ -525,6 +530,7 @@ export function chatToolSeam({
         };
         outcome.rawResult = errorResult;
         outcome.message.content = JSON.stringify(errorResult);
+        const failedChild = endedChildOf(ctx?.runId, info);
         emit(ctx, SSE_V2_EVENTS.TOOL_COMPLETED, {
           step: ctx.iteration,
           callId: callIdOf(info),
@@ -536,7 +542,8 @@ export function chatToolSeam({
             message: errorResult.message
           },
           ...(Number.isInteger(outcome.durationMs) ? { durationMs: outcome.durationMs } : {}),
-          ...(mcpApp ? { mcpApp } : {})
+          ...(mcpApp ? { mcpApp } : {}),
+          ...(failedChild ? { child: failedChild } : {})
         });
         await logInteraction(
           'tool_error',
@@ -609,6 +616,7 @@ export function chatToolSeam({
           image: { mimeType: image.mimeType, data: image.data }
         });
       }
+      const child = endedChildOf(ctx?.runId, info);
       emit(ctx, SSE_V2_EVENTS.TOOL_COMPLETED, {
         step: ctx.iteration,
         callId: callIdOf(info),
@@ -622,6 +630,7 @@ export function chatToolSeam({
         ...(outcome.readOutcome ? { readOutcome: outcome.readOutcome } : {}),
         ...(outcome.places?.length ? { places: outcome.places } : {}),
         ...(mcpApp ? { mcpApp } : {}),
+        ...(child ? { child } : {}),
         ...(authRequired ? { authRequired } : {}),
         ...(scheduledTaskProposal ? { scheduledTaskProposal } : {}),
         ...(files.length ? { files } : {})
@@ -806,6 +815,26 @@ export function chatQuestionOptions({
 export { sameArgs };
 
 /**
+ * Why a call was parked, as its approval card and 'Needs you' word it
+ * (`run/seams/taintGate.js`).
+ */
+export const PARKED_WRITE_REASON = Object.freeze({
+  code: 'parked_write',
+  labelKey: 'activity.reasons.parkedWrite',
+  text: 'This run read content from outside and nobody was present.'
+});
+
+/**
+ * Why a call that schedules a later run of the chat (a follow-up) in a run
+ * that read content from outside asks first (`run/seams/taintGate.js`).
+ */
+export const TAINTED_WAKE_REASON = Object.freeze({
+  code: 'tainted_wake',
+  labelKey: 'activity.reasons.taintedWake',
+  text: 'This chat read content from outside, and a follow-up runs later without you.'
+});
+
+/**
  * Options for the shared `approvalSeam` in a chat turn (#2945): the
  * resolved policy of each tool (stamped by `getToolsForApp`, else resolved
  * for this app), the chat's grants ("allow for this chat") and the one call a
@@ -864,6 +893,15 @@ export function chatApprovalOptions({
       // The grants the card may offer. Decided here and sent with the event;
       // the client does not infer it from the app.
       if (!grantsOffered) displayData.grants = [];
+      // A call the taint gate parked (`run/seams/taintGate.js`): the card says
+      // why, and offers no grant, which would never be consulted for it.
+      const parked = policy?.parked === true;
+      const parkedReason =
+        policy?.reasonCode === TAINTED_WAKE_REASON.code ? TAINTED_WAKE_REASON : PARKED_WRITE_REASON;
+      if (parked) {
+        displayData.grants = [];
+        displayData.reason = { ...parkedReason };
+      }
       let interaction;
       try {
         interaction = await interactionService.raise({
@@ -874,9 +912,11 @@ export function chatApprovalOptions({
           origin: 'tool',
           prompt: {
             title: `Run ${displayData.toolName}?`,
-            message:
-              `The assistant wants to run "${displayData.toolName}". ` +
-              'Nothing is sent until you choose.',
+            message: parked
+              ? `${parkedReason.text} The assistant wants to run "${displayData.toolName}". ` +
+                'Nothing is sent until you choose.'
+              : `The assistant wants to run "${displayData.toolName}". ` +
+                'Nothing is sent until you choose.',
             inputType: 'confirm',
             displayData
           },
