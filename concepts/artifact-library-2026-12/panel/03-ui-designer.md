@@ -1,5 +1,7 @@
 # Panel: UI designer — the screens of a central place for files
 
+> **Status:** written independently, before the panel's discussion round and the first review. Where this report and the [README](../README.md) differ, the README wins (for example on the feed write order, deduplication, quota reservation, run filters and kept-file sharing).
+
 **Lens:** navigation, page layout, row anatomy, detail view, actions, states, entry points, accessibility.
 **Date:** 2026-12-17
 

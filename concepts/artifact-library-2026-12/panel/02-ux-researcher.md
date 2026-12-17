@@ -1,5 +1,7 @@
 # Panel position: UX researcher
 
+> **Status:** written independently, before the panel's discussion round and the first review. Where this report and the [README](../README.md) differ, the README wins (for example on the feed write order, deduplication, quota reservation, run filters and kept-file sharing).
+
 **Lens:** how iHub users think about the things the assistant makes for them, and how they find those things again.
 
 ## Summary of my position

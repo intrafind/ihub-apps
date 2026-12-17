@@ -1,5 +1,7 @@
 # Panel: Product manager — a central home for artifacts
 
+> **Status:** written independently, before the panel's discussion round and the first review. Where this report and the [README](../README.md) differ, the README wins (for example on the feed write order, deduplication, quota reservation, run filters and kept-file sharing).
+
 Lens: who needs it, for which jobs, what counts as an artifact, how it fits next to Projects, chat
 history, Activity and memory, scope, metrics, release framing and compliance.
 

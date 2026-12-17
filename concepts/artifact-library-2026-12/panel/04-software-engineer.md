@@ -1,5 +1,7 @@
 # Artifact library: Software Engineer
 
+> **Status:** written independently, before the panel's discussion round and the first review. Where this report and the [README](../README.md) differ, the README wins (for example on the feed write order, deduplication, quota reservation, run filters and kept-file sharing).
+
 Panel report, 2026-12-17. Paths are relative to the repository root. I did not read the other
 panel reports.
 
