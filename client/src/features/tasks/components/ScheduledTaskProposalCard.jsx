@@ -16,6 +16,7 @@ import {
 import { useScheduledTasksAvailable } from '../hooks/useScheduledTasks';
 import TaskToolChips, { ConnectionWarnings } from './TaskToolChips';
 import { errorCode, errorMessage, formatDateTime, responseData } from '../utils/taskFormat';
+import { NEW_SCHEDULED_TASK_PATH, scheduledTaskEditPath, scheduledTaskPath } from '../routes';
 
 const STATE_KEY = 'ihub.scheduledTasks.proposals';
 
@@ -326,7 +327,7 @@ export function ScheduledTaskProposalCard({ proposal, chatId, readOnly = false }
 
   function editInForm() {
     if (action === 'create') {
-      navigate('/tasks/new', {
+      navigate(NEW_SCHEDULED_TASK_PATH, {
         state: {
           draft: proposal.draft,
           proposalId: proposal.proposalId,
@@ -334,7 +335,7 @@ export function ScheduledTaskProposalCard({ proposal, chatId, readOnly = false }
         }
       });
     } else if (proposal.taskId) {
-      navigate(`/tasks/${proposal.taskId}/edit`);
+      navigate(scheduledTaskEditPath(proposal.taskId));
     }
   }
 
@@ -437,7 +438,7 @@ export function ScheduledTaskProposalCard({ proposal, chatId, readOnly = false }
             : t('scheduledTasks.proposal.saved', 'Saved.')}{' '}
           {state.taskId && (
             <Link
-              to={`/tasks/${state.taskId}`}
+              to={scheduledTaskPath(state.taskId)}
               className="text-indigo-600 dark:text-indigo-400 hover:underline"
             >
               {t('scheduledTasks.openTask', 'Open task')}

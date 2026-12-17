@@ -136,17 +136,17 @@ async function flush() {
 
 async function renderPage() {
   render(
-    <MemoryRouter initialEntries={['/tasks/st-1']}>
+    <MemoryRouter initialEntries={['/scheduled/st-1']}>
       <Routes>
-        <Route path="/tasks/:taskId" element={<TaskDetailPage />} />
+        <Route path="/scheduled/:taskId" element={<TaskDetailPage />} />
       </Routes>
     </MemoryRouter>
   );
   await flush();
 }
 
-const notes = () => screen.getByRole('textbox', { name: 'Memory notes' });
-const memoryCard = () => screen.getByRole('heading', { name: 'Memory' }).closest('section');
+const notes = () => screen.getByRole('textbox', { name: 'Notes' });
+const memoryCard = () => screen.getByRole('heading', { name: 'Notes' }).closest('section');
 
 describe('TaskDetailPage: memory', () => {
   beforeEach(() => {
@@ -170,7 +170,7 @@ describe('TaskDetailPage: memory', () => {
   it('shows the memory setting and the notes with their size against the limit', async () => {
     await renderPage();
 
-    const row = screen.getByText('Memory', { selector: 'dt' }).closest('div');
+    const row = screen.getByText('Notes', { selector: 'dt' }).closest('div');
     expect(within(row).getByText('On')).toBeInTheDocument();
 
     expect(fetchScheduledTaskMemory).toHaveBeenCalledWith('st-1');
@@ -178,14 +178,14 @@ describe('TaskDetailPage: memory', () => {
     expect(within(memoryCard()).getByTestId('memory-size')).toHaveTextContent(
       '22 / 8000 characters'
     );
-    expect(within(memoryCard()).getByText(/consider clearing its memory/)).toBeInTheDocument();
+    expect(within(memoryCard()).getByText(/consider clearing its notes/)).toBeInTheDocument();
   });
 
-  it('puts the Memory card between "Allowed without asking" and "Run history"', async () => {
+  it('puts the Notes card between "Allowed without asking" and "Run history"', async () => {
     await renderPage();
     const headings = screen.getAllByRole('heading', { level: 2 }).map(h => h.textContent);
-    expect(headings.indexOf('Memory')).toBe(headings.indexOf('Allowed without asking') + 1);
-    expect(headings.indexOf('Run history')).toBe(headings.indexOf('Memory') + 1);
+    expect(headings.indexOf('Notes')).toBe(headings.indexOf('Allowed without asking') + 1);
+    expect(headings.indexOf('Run history')).toBe(headings.indexOf('Notes') + 1);
   });
 
   it('shows the notify mode "only when something changed" by name', async () => {
@@ -235,7 +235,7 @@ describe('TaskDetailPage: memory', () => {
     await flush();
 
     expect(within(memoryCard()).getByRole('alert')).toHaveTextContent(
-      /Conflict: memory was modified elsewhere/
+      /Conflict: the notes were changed elsewhere/
     );
     expect(notes()).toHaveValue('my edit');
   });
@@ -306,10 +306,10 @@ describe('TaskDetailPage: memory', () => {
     fetchScheduledTaskMemory.mockResolvedValue({ ...MEMORY, enabled: false });
     await renderPage();
 
-    const row = screen.getByText('Memory', { selector: 'dt' }).closest('div');
+    const row = screen.getByText('Notes', { selector: 'dt' }).closest('div');
     expect(within(row).getByText('Off')).toBeInTheDocument();
     expect(within(memoryCard()).getByTestId('memory-notice')).toHaveTextContent(
-      'Memory is off; these notes are kept but not used.'
+      'Notes are off; these notes are kept but not used.'
     );
     // Still readable and editable: the notes are kept.
     expect(notes()).toHaveValue(MEMORY.body);
@@ -320,7 +320,7 @@ describe('TaskDetailPage: memory', () => {
     fetchScheduledTaskMemory.mockResolvedValue({ ...MEMORY, platformEnabled: false });
     await renderPage();
     expect(within(memoryCard()).getByTestId('memory-notice')).toHaveTextContent(
-      'Memory is switched off for the whole platform'
+      'Notes are switched off for the whole platform'
     );
   });
 
@@ -370,16 +370,16 @@ describe('TaskDetailPage: memory', () => {
       const badges = row => ({
         used: within(row).queryByText(/^Used notes v\d+$/)?.textContent ?? null,
         noChanges: within(row).queryByText('No changes') !== null,
-        updated: within(row).queryByText('Memory updated') !== null,
-        warning: within(row).queryByText(/^Memory (full|not updated)$/)?.textContent ?? null
+        updated: within(row).queryByText('Notes updated') !== null,
+        warning: within(row).queryByText(/^Notes (full|not updated)$/)?.textContent ?? null
       });
       const none = { used: null, noChanges: false, updated: false, warning: null };
       expect(badges(rows[0])).toEqual({ ...none, noChanges: true });
       expect(badges(rows[1])).toEqual({ ...none, updated: true });
       expect(badges(rows[2])).toEqual({ ...none, noChanges: true, updated: true });
       expect(badges(rows[3])).toEqual({ ...none, used: 'Used notes v2', updated: true });
-      expect(badges(rows[4])).toEqual({ ...none, warning: 'Memory not updated' });
-      expect(badges(rows[5])).toEqual({ ...none, warning: 'Memory full' });
+      expect(badges(rows[4])).toEqual({ ...none, warning: 'Notes not updated' });
+      expect(badges(rows[5])).toEqual({ ...none, warning: 'Notes full' });
       // The run wrote its notes itself; the failed update after it is not a warning then.
       expect(badges(rows[6])).toEqual({ ...none, used: 'Used notes v2', updated: true });
       // The sign that the notes were loaded, next to the verdict on what the run reported.

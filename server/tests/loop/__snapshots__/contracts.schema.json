@@ -1423,7 +1423,8 @@
                       "time",
                       "stopped",
                       "failed",
-                      "refused"
+                      "refused",
+                      "background"
                     ]
                   },
                   "report": {
@@ -6292,7 +6293,8 @@
                       "time",
                       "stopped",
                       "failed",
-                      "refused"
+                      "refused",
+                      "background"
                     ]
                   },
                   "report": {

@@ -139,7 +139,7 @@ function payloadOf(payload) {
 /**
  * The generation of an event: 0 for a person's, one more than its cause's
  * for any other origin (a report that wakes a parent that delegates again
- * counts up; PR `taint-gate` caps it).
+ * counts up; `wakeLimits.js` caps it).
  *
  * @param {string} origin
  * @param {{generation?: number}|null} [cause]

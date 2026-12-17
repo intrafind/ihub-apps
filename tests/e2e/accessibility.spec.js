@@ -358,7 +358,7 @@ const CLEAN_PAGES = [
   // A shipped project, so a fresh contents/ has it.
   '/admin/projects/ihub-documentation',
   '/apps',
-  '/tasks',
+  '/scheduled',
   '/workflows',
   '/start',
   // Settings → Integrations: the user's integrations with their identity state.

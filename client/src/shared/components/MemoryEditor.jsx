@@ -49,6 +49,8 @@ function defaultFormatError(err) {
  * @param {React.ReactNode} [props.notice] - A line above the editor.
  * @param {React.ReactNode} [props.children] - A slot between the toolbar and the text area.
  * @param {string} [props.heightClassName]
+ * @param {string} [props.label] - The text area's accessible name; defaults to "Memory notes".
+ * @param {string} [props.conflictMessage] - The error shown when someone else saved first.
  * @param {(result: *) => void} [props.onSaved]
  */
 export default function MemoryEditor({
@@ -64,6 +66,8 @@ export default function MemoryEditor({
   notice,
   children,
   heightClassName = 'h-[500px]',
+  label,
+  conflictMessage,
   onSaved
 }) {
   const { t } = useTranslation();
@@ -166,10 +170,11 @@ export default function MemoryEditor({
       if (isConflict(err)) {
         setConflict(true);
         setError(
-          t(
-            'memoryEditor.versionConflict',
-            'Conflict: memory was modified elsewhere. Reload to see the latest.'
-          )
+          conflictMessage ||
+            t(
+              'memoryEditor.versionConflict',
+              'Conflict: memory was modified elsewhere. Reload to see the latest.'
+            )
         );
       } else {
         setError(formatError(err));
@@ -317,7 +322,7 @@ export default function MemoryEditor({
       {children}
 
       <textarea
-        aria-label={t('memoryEditor.label', 'Memory notes')}
+        aria-label={label || t('memoryEditor.label', 'Memory notes')}
         className={`w-full ${heightClassName} font-mono text-sm p-3 border border-gray-300 dark:border-gray-600 rounded-sm bg-white dark:bg-gray-800 text-gray-900 dark:text-gray-100 read-only:opacity-70`}
         value={body}
         readOnly={readOnly}

@@ -10,13 +10,15 @@ import {
   callMcpAppTool,
   fetchMcpAppResource,
   readMcpAppResource,
-  reportMcpAppHandshake
+  reportMcpAppHandshake,
+  saveMcpAppViewFile
 } from '../../../api/endpoints/mcpApps';
 import {
   McpAppHostBridge,
   MCP_APPS_PROTOCOL_VERSION,
   RPC_ERRORS,
   RpcError,
+  downloadItemsFromParams,
   isOpenableUrl,
   messageTextFromParams
 } from './McpAppHostBridge';
@@ -32,6 +34,10 @@ import ApprovalCard from '../components/ApprovalCard';
 import { buildToolApproval } from '../runToMessage';
 import { toolApprovalAnswer } from '../toolApprovalAnswer';
 import { embeddedViewResource, selectViewHtml } from './embeddedViewHtml';
+import { useArtifactViewer } from '../contexts/ArtifactViewerContext';
+import { useAnnounce } from '../../../shared/announce/AnnouncerProvider';
+import { artifactDisplayName, formatBytes } from '../utils/artifactFiles';
+import { PRIMARY_BUTTON, SECONDARY_BUTTON } from '../../../shared/utils/buttonTokens';
 
 /** Inline views grow with their content up to this height (px). */
 const INLINE_MAX_HEIGHT = 720;
@@ -119,11 +125,14 @@ function isSameOriginUrl(url) {
  * @param {Object} props.view - View descriptor (see features/chat/mcpApps/mcpAppViewList)
  * @param {string} props.appId - iHub app of the chat
  * @param {string} props.chatId
- * @param {{sendMessage: (text: string) => void, isProcessing: boolean, toolApprovals?: boolean}|null} [props.host] -
+ * @param {{sendMessage: (text: string) => void, isProcessing: boolean, toolApprovals?: boolean, saveFiles?: boolean}|null} [props.host] -
  *   What the surrounding chat lets the view do beyond its iframe: `sendMessage`
  *   posts a user message (`ui/message`), `isProcessing` says a turn is running,
  *   `toolApprovals` that the chat shows the approval card for a view's call to
- *   a tool that needs approval (#2945; without it such a call is refused).
+ *   a tool that needs approval (#2945; without it such a call is refused),
+ *   `saveFiles` that the chat keeps the files a view hands over
+ *   (`ui/download-file`) on the answer, after the user confirmed; without it
+ *   the view is not offered the capability.
  *   Surfaces without a composer (shared chats, compare mode) pass
  *   nothing and the view is told the feature is unavailable.
  */
@@ -182,6 +191,79 @@ function McpAppView({ view, appId, chatId, host = null }) {
     }
     waiting.resolve(result);
   }, []);
+  // A file the view hands over (`ui/download-file`): the confirmation shown
+  // below the view, one at a time, and the files saved from this view since it
+  // opened (a reopened chat shows them as the answer's files instead).
+  const viewer = useArtifactViewer();
+  const [pendingDownload, setPendingDownload] = useState(null);
+  const downloadWaitRef = useRef(null);
+  const [savedFiles, setSavedFiles] = useState([]);
+  const waitForDownload = useCallback(items => {
+    if (downloadWaitRef.current) {
+      return Promise.reject(
+        new RpcError(RPC_ERRORS.HOST, 'Another file of this view is waiting to be saved')
+      );
+    }
+    return new Promise(resolve => {
+      downloadWaitRef.current = { resolve, items };
+      setPendingDownload({ items, saving: false, error: null });
+    });
+  }, []);
+  const cancelDownload = useCallback(() => {
+    const waiting = downloadWaitRef.current;
+    if (!waiting) return;
+    downloadWaitRef.current = null;
+    setPendingDownload(null);
+    waiting.resolve({ isError: true });
+  }, []);
+  // The chat's file lists and its header controls learn of the new files.
+  const filesSaved = useCallback(() => {
+    viewer?.filesChanged?.();
+    hostRef.current?.onFilesSaved?.();
+  }, [viewer]);
+  const confirmDownload = useCallback(async () => {
+    const waiting = downloadWaitRef.current;
+    if (!waiting) return;
+    setPendingDownload(prev => (prev ? { ...prev, saving: true, error: null } : prev));
+    const current = viewRef.current;
+    const saved = [];
+    try {
+      for (const item of waiting.items) {
+        saved.push(
+          await saveMcpAppViewFile({
+            chatId: chatIdRef.current,
+            appId,
+            toolId: current.toolId,
+            callId: current.callId,
+            content: item.content
+          })
+        );
+      }
+    } catch (error) {
+      if (saved.length > 0) setSavedFiles(prev => [...prev, ...saved]);
+      // The rest stays in the card: the user can try again or cancel.
+      waiting.items = waiting.items.slice(saved.length);
+      setPendingDownload(prev =>
+        prev ? { ...prev, items: waiting.items, saving: false, error: errorMessage(error) } : prev
+      );
+      if (saved.length > 0) filesSaved();
+      return;
+    }
+    downloadWaitRef.current = null;
+    setPendingDownload(null);
+    setSavedFiles(prev => [...prev, ...saved]);
+    filesSaved();
+    waiting.resolve({});
+  }, [appId, filesSaved]);
+  // A view that goes away leaves no request without an answer.
+  useEffect(
+    () => () => {
+      downloadWaitRef.current?.resolve({ isError: true });
+      downloadWaitRef.current = null;
+    },
+    []
+  );
+
   const displayModeRef = useRef(displayMode);
   displayModeRef.current = displayMode;
   const localeRef = useRef(i18n.language);
@@ -334,6 +416,11 @@ function McpAppView({ view, appId, chatId, host = null }) {
               serverTools: {},
               serverResources: {},
               logging: {},
+              // Files the view hands over are kept in the chat (after the user
+              // confirmed), not put on disk: only where the chat keeps them.
+              ...(hostRef.current?.saveFiles === true && chatIdRef.current
+                ? { downloadFile: {} }
+                : {}),
               sandbox: { permissions: resource.permissions || {}, csp: resource.csp || {} }
             },
             hostContext: buildHostContext({
@@ -397,6 +484,17 @@ function McpAppView({ view, appId, chatId, host = null }) {
           }
           chat.sendMessage(text);
           return {};
+        },
+        'ui/download-file': async params => {
+          if (hostRef.current?.saveFiles !== true || !chatIdRef.current) {
+            throw new RpcError(RPC_ERRORS.HOST, 'Saving files is not available here');
+          }
+          const parsed = downloadItemsFromParams(params);
+          if (parsed.refused === 'links') {
+            throw new RpcError(RPC_ERRORS.INVALID_PARAMS, 'Linked files are not supported');
+          }
+          if (parsed.refused) throw new RpcError(RPC_ERRORS.INVALID_PARAMS, 'Invalid content');
+          return waitForDownload(parsed.items);
         },
         'ui/update-model-context': params => {
           const current = viewRef.current;
@@ -484,7 +582,17 @@ function McpAppView({ view, appId, chatId, host = null }) {
       bridgeRef.current = null;
       protocolRef.current = null;
     };
-  }, [resource, html, htmlSource, sandboxUsable, appId, chatId, dimensions, flushToolData]);
+  }, [
+    resource,
+    html,
+    htmlSource,
+    sandboxUsable,
+    appId,
+    chatId,
+    dimensions,
+    flushToolData,
+    waitForDownload
+  ]);
 
   // New tool data (the call finished while the view was open).
   useEffect(() => {
@@ -611,6 +719,14 @@ function McpAppView({ view, appId, chatId, host = null }) {
   }
 
   const fullscreen = displayMode === 'fullscreen';
+  // A file the view hands over: kept in the chat once the user says so.
+  const fileConfirmation = pendingDownload ? (
+    <ViewFileConfirmation
+      pending={pendingDownload}
+      onSave={confirmDownload}
+      onCancel={cancelDownload}
+    />
+  ) : null;
   const bordered = resource.prefersBorder !== false;
   return (
     <div className={VIEW_WRAPPER_CLASS}>
@@ -663,11 +779,105 @@ function McpAppView({ view, appId, chatId, host = null }) {
           className="block w-full border-0 bg-transparent"
           style={fullscreen ? { flex: '1 1 auto', height: 'auto' } : { height }}
         />
+        {/* Fullscreen covers the chat: the question goes into the dialog. */}
+        {fullscreen && fileConfirmation && (
+          <div className="shrink-0 px-3 pb-3">{fileConfirmation}</div>
+        )}
       </div>
       {/* A call of the view that waits for the user's approval: shown by
           the chat, not by the view (#2945). */}
       {pendingApproval && (
         <ApprovalCard approval={pendingApproval} onDecide={decideApproval} allowChatGrant={false} />
+      )}
+      {!fullscreen && fileConfirmation}
+      {savedFiles.length > 0 && (
+        <SavedViewFiles files={savedFiles} onOpen={viewer?.openArtifact || null} />
+      )}
+    </div>
+  );
+}
+
+/**
+ * The confirmation for files a view hands over (`ui/download-file`).
+ */
+function ViewFileConfirmation({ pending, onSave, onCancel }) {
+  const { t } = useTranslation();
+  const { items, saving, error } = pending;
+  const announce = useAnnounce();
+  const errorText = error
+    ? t('mcpApps.saveFiles.failed', 'Could not save: {{error}}', { error })
+    : '';
+  useEffect(() => {
+    if (errorText) announce(errorText);
+  }, [announce, errorText]);
+  return (
+    <div
+      role="group"
+      aria-label={t('mcpApps.saveFiles.label', 'Save files from the view')}
+      className="mt-2 rounded-lg border border-line bg-surface-inset px-3 py-2 text-sm text-fg-secondary-strong"
+    >
+      <p className="flex items-start gap-2">
+        <Icon name="download" size="sm" className="mt-0.5 shrink-0" />
+        <span>
+          {t(
+            'mcpApps.saveFiles.question',
+            'The view wants to save {{count}} files to this chat. You can then download them or use them in another app.',
+            { count: items.length }
+          )}
+        </span>
+      </p>
+      <ul className="mt-1 ml-6 list-disc text-xs text-fg-muted-strong">
+        {items.map(item => (
+          <li key={`${item.name}:${item.bytes}`}>
+            <span className="font-medium break-all">{item.name}</span>
+            {item.bytes > 0 && <span> · {formatBytes(item.bytes)}</span>}
+          </li>
+        ))}
+      </ul>
+      {error && <p className="mt-1 ml-6 text-xs text-danger">{errorText}</p>}
+      <div className="mt-2 ml-6 flex flex-wrap gap-2">
+        <button type="button" onClick={onSave} disabled={saving} className={PRIMARY_BUTTON}>
+          {saving && <Icon name="spinner" size="sm" className="animate-spin" />}
+          {t('mcpApps.saveFiles.save', 'Save to chat')}
+        </button>
+        <button type="button" onClick={onCancel} disabled={saving} className={SECONDARY_BUTTON}>
+          {t('common.cancel', 'Cancel')}
+        </button>
+      </div>
+    </div>
+  );
+}
+
+/**
+ * The files saved from a view since it opened, each opening in the workspace pane.
+ */
+function SavedViewFiles({ files, onOpen }) {
+  const { t } = useTranslation();
+  return (
+    <div className="mt-2 flex flex-wrap items-center gap-2 text-xs text-fg-muted-strong">
+      <span className="flex items-center gap-1">
+        <Icon name="check-circle" size="sm" className="shrink-0 text-success" />
+        {t('mcpApps.saveFiles.saved', 'Saved to this chat:')}
+      </span>
+      {files.map(file =>
+        onOpen ? (
+          <button
+            key={file.id}
+            type="button"
+            onClick={() => onOpen(file)}
+            className="inline-flex max-w-full items-center gap-1 rounded-md border border-line px-2 py-0.5 hover:bg-sunken-hover"
+            title={t('mcpApps.saveFiles.open', 'Open {{name}}', {
+              name: artifactDisplayName(file)
+            })}
+          >
+            <Icon name="document-text" size="sm" className="shrink-0" />
+            <span className="truncate">{artifactDisplayName(file)}</span>
+          </button>
+        ) : (
+          <span key={file.id} className="truncate">
+            {artifactDisplayName(file)}
+          </span>
+        )
       )}
     </div>
   );

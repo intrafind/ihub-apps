@@ -9,6 +9,8 @@ import {
   McpAppHostBridge,
   RPC_ERRORS,
   RpcError,
+  downloadItemName,
+  downloadItemsFromParams,
   isOpenableUrl,
   messageTextFromParams
 } from '../../../client/src/features/chat/mcpApps/McpAppHostBridge';
@@ -66,6 +68,7 @@ jest.mock('../../../client/src/api/endpoints/mcpApps', () => ({
   answerMcpAppToolApproval: jest.fn(),
   readMcpAppResource: jest.fn(),
   reportMcpAppHandshake: jest.fn(async () => {}),
+  saveMcpAppViewFile: jest.fn(),
   buildMcpAppSandboxUrl: csp =>
     `/api/mcp-apps/sandbox?csp=${encodeURIComponent(JSON.stringify(csp))}`
 }));
@@ -200,6 +203,50 @@ describe('ui/message and ui/open-link helpers', () => {
     expect(isOpenableUrl('javascript:alert(1)')).toBe(false);
     expect(isOpenableUrl('data:text/html,<script>')).toBe(false);
     expect(isOpenableUrl('/relative')).toBe(false);
+  });
+});
+
+describe('ui/download-file items', () => {
+  const drawio = {
+    type: 'resource',
+    resource: {
+      uri: 'file:///diagram.drawio',
+      mimeType: 'application/vnd.jgraph.mxfile',
+      text: '<mxfile/>'
+    }
+  };
+
+  test('names a file by the last segment of its URI', () => {
+    expect(downloadItemName('file:///diagram.drawio')).toBe('diagram.drawio');
+    expect(downloadItemName('file:///a/b/q4%20report.pdf')).toBe('q4 report.pdf');
+    expect(downloadItemName('')).toBe('file');
+  });
+
+  test('takes embedded text and binary files with their size', () => {
+    const png = {
+      type: 'resource',
+      resource: { uri: 'file:///d.png', mimeType: 'image/png', blob: 'AAECAwQF' }
+    };
+    expect(downloadItemsFromParams({ contents: [drawio, png] })).toEqual({
+      items: [
+        { content: drawio, name: 'diagram.drawio', bytes: 9 },
+        { content: png, name: 'd.png', bytes: 6 }
+      ]
+    });
+  });
+
+  test('refuses links, empty and malformed requests', () => {
+    expect(
+      downloadItemsFromParams({ contents: [{ type: 'resource_link', uri: 'https://x/y.pdf' }] })
+    ).toEqual({ refused: 'links' });
+    expect(downloadItemsFromParams({ contents: [] })).toEqual({ refused: 'invalid' });
+    expect(downloadItemsFromParams({})).toEqual({ refused: 'invalid' });
+    expect(
+      downloadItemsFromParams({ contents: [{ type: 'resource', resource: { uri: 'file:///a' } }] })
+    ).toEqual({ refused: 'invalid' });
+    expect(downloadItemsFromParams({ contents: Array(6).fill(drawio) })).toEqual({
+      refused: 'invalid'
+    });
   });
 });
 
@@ -399,9 +446,9 @@ describe('McpAppView handshake', () => {
   };
 
   /** Mount a view and wire a fake iframe window: what the view posts, what the host posts. */
-  async function mountView() {
+  async function mountView(host = null) {
     const { container, unmount } = render(
-      <McpAppViews views={[view]} appId="app-1" chatId="chat-1" />
+      <McpAppViews views={[view]} appId="app-1" chatId="chat-1" host={host} />
     );
     await waitFor(() => expect(container.querySelector('iframe')).not.toBeNull());
     const iframe = container.querySelector('iframe');
@@ -519,5 +566,116 @@ describe('McpAppView handshake', () => {
     await flush();
     expect(methods(posted).filter(m => m === 'ui/notifications/tool-result')).toHaveLength(1);
     unmount();
+  });
+
+  describe('ui/download-file', () => {
+    const { saveMcpAppViewFile } = jest.requireMock('../../../client/src/api/endpoints/mcpApps');
+    const file = {
+      type: 'resource',
+      resource: {
+        uri: 'file:///diagram.drawio',
+        mimeType: 'application/vnd.jgraph.mxfile',
+        text: '<mxfile/>'
+      }
+    };
+    const saveHost = { sendMessage: () => {}, isProcessing: false, saveFiles: true };
+
+    beforeEach(() => {
+      saveMcpAppViewFile.mockReset();
+    });
+
+    async function initialize(fromView, posted) {
+      fromView({ jsonrpc: '2.0', id: 1, method: 'ui/initialize', params: {} });
+      await flush();
+      return posted.find(m => m.id === 1).result.hostCapabilities;
+    }
+
+    test('a chat that keeps files offers it; one that does not refuses it', async () => {
+      const kept = await mountView(saveHost);
+      expect(await initialize(kept.fromView, kept.posted)).toHaveProperty('downloadFile');
+      kept.unmount();
+
+      const plain = await mountView();
+      expect(await initialize(plain.fromView, plain.posted)).not.toHaveProperty('downloadFile');
+      plain.fromView({
+        jsonrpc: '2.0',
+        id: 2,
+        method: 'ui/download-file',
+        params: { contents: [file] }
+      });
+      await flush();
+      expect(plain.posted.find(m => m.id === 2).error).toMatchObject({ code: RPC_ERRORS.HOST });
+      expect(saveMcpAppViewFile).not.toHaveBeenCalled();
+      plain.unmount();
+    });
+
+    test('saves the file to the chat only after the user confirms', async () => {
+      saveMcpAppViewFile.mockResolvedValue({
+        id: 'a1',
+        kind: 'code',
+        mimeType: 'application/xml',
+        name: 'diagram.drawio',
+        bytes: 9
+      });
+      const { posted, fromView, unmount } = await mountView(saveHost);
+      await initialize(fromView, posted);
+      fromView({
+        jsonrpc: '2.0',
+        id: 3,
+        method: 'ui/download-file',
+        params: { contents: [file] }
+      });
+      await flush();
+      expect(await screen.findByText('diagram.drawio')).toBeInTheDocument();
+      expect(saveMcpAppViewFile).not.toHaveBeenCalled();
+      expect(posted.find(m => m.id === 3)).toBeUndefined();
+
+      fireEvent.click(screen.getByRole('button', { name: 'Save to chat' }));
+      await waitFor(() => expect(posted.find(m => m.id === 3)).toBeDefined());
+      expect(posted.find(m => m.id === 3).result).toEqual({});
+      expect(saveMcpAppViewFile).toHaveBeenCalledWith({
+        chatId: 'chat-1',
+        appId: 'app-1',
+        toolId: 'demo__show',
+        callId: 'c2',
+        content: file
+      });
+      expect(await screen.findByText('Saved to this chat:')).toBeInTheDocument();
+      unmount();
+    });
+
+    test('a cancelled file is not saved and the view is told so', async () => {
+      const { posted, fromView, unmount } = await mountView(saveHost);
+      await initialize(fromView, posted);
+      fromView({
+        jsonrpc: '2.0',
+        id: 4,
+        method: 'ui/download-file',
+        params: { contents: [file] }
+      });
+      await flush();
+      fireEvent.click(await screen.findByRole('button', { name: 'Cancel' }));
+      await waitFor(() => expect(posted.find(m => m.id === 4)).toBeDefined());
+      expect(posted.find(m => m.id === 4).result).toEqual({ isError: true });
+      expect(saveMcpAppViewFile).not.toHaveBeenCalled();
+      unmount();
+    });
+
+    test('a link is refused without asking', async () => {
+      const { posted, fromView, unmount } = await mountView(saveHost);
+      await initialize(fromView, posted);
+      fromView({
+        jsonrpc: '2.0',
+        id: 5,
+        method: 'ui/download-file',
+        params: { contents: [{ type: 'resource_link', uri: 'https://example.com/a.pdf' }] }
+      });
+      await flush();
+      expect(posted.find(m => m.id === 5).error).toMatchObject({
+        code: RPC_ERRORS.INVALID_PARAMS
+      });
+      expect(screen.queryByRole('button', { name: 'Save to chat' })).toBeNull();
+      unmount();
+    });
   });
 });
