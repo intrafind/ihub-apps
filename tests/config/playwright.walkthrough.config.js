@@ -26,7 +26,7 @@ const SERVER_PORT = Number(process.env.E2E_WALKTHROUGH_SERVER_PORT) || 3087;
 const CLIENT_PORT = Number(process.env.E2E_WALKTHROUGH_CLIENT_PORT) || 5187;
 const LLM_PORT = Number(process.env.E2E_WALKTHROUGH_LLM_PORT) || 8987;
 // An MCP App with an interactive view (tests/config/e2e-mcp-app-stub.mjs).
-const MCP_APP_PORT = Number(process.env.E2E_WALKTHROUGH_MCP_APP_PORT) || 8988;
+const MCP_APP_PORT = Number(process.env.E2E_WALKTHROUGH_MCP_APP_PORT) || 8990;
 
 export default defineConfig({
   testDir: '../walkthrough',
