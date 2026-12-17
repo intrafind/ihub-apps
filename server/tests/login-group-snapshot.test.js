@@ -18,7 +18,8 @@ const ROOT = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'ihub-group-s
 process.env.CONTENTS_DIR = path.join(ROOT, 'contents');
 
 const { default: configCache } = await import('../configCache.js');
-const { validateAndPersistExternalUser } = await import('../utils/userManager.js');
+const { forgetGroupInSnapshots, validateAndPersistExternalUser } =
+  await import('../utils/userManager.js');
 
 const GROUPS = {
   groups: {
@@ -54,9 +55,10 @@ const platformFor = file => ({
   oidcAuth: { enabled: true, allowSelfSignup: true }
 });
 
-const login = (file, externalGroups) =>
+const login = (file, externalGroups, extra = {}) =>
   validateAndPersistExternalUser(
     {
+      ...extra,
       id: 'alice-sub',
       email: 'alice@example.com',
       name: 'Alice',
@@ -107,6 +109,24 @@ describe('the groups of an external sign-in', () => {
     assert.deepEqual(stored(file).user_1.groupSnapshot, first);
     await login(file, ['entra-legal-guid']);
     assert.deepEqual(stored(file).user_1.groupSnapshot.groups, ['authenticated', 'legal']);
+  });
+
+  it('only gain groups when the provider said the list is incomplete', async () => {
+    const file = seed({ user_1: alice, user_2: admin });
+    await login(file, ['entra-staff-guid', 'entra-legal-guid']);
+    // An overage sign-in that lacks Legal is no evidence Legal was withdrawn.
+    await login(file, ['entra-staff-guid'], { groupsIncomplete: true });
+    assert.deepEqual(stored(file).user_1.groupSnapshot.groups, ['authenticated', 'legal', 'users']);
+    await login(file, ['entra-staff-guid']);
+    assert.deepEqual(stored(file).user_1.groupSnapshot.groups, ['authenticated', 'users']);
+  });
+
+  it('lose a deleted group, so a new group with its id does not apply', async () => {
+    const file = seed({ user_1: alice, user_2: admin });
+    await login(file, ['entra-staff-guid', 'entra-legal-guid']);
+    await forgetGroupInSnapshots('legal', file);
+    assert.deepEqual(stored(file).user_1.groupSnapshot.groups, ['authenticated', 'users']);
+    assert.deepEqual(stored(file).user_1.internalGroups, ['finance']);
   });
 
   it('are remembered for a new user too', async () => {

@@ -11,6 +11,7 @@ import '@testing-library/jest-dom';
 import { fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { MemoryRouter } from 'react-router-dom';
 import {
+  reconcileForms,
   retentionFieldError,
   retentionFormOf,
   retentionOfForms
@@ -38,13 +39,23 @@ const ITEMS = [
   item('retention.groupMax', 'days', 'noLimit', { mode: 'set', value: 730 })
 ];
 
-function renderEditor(value) {
+function renderEditor(value, onValidityChange = jest.fn()) {
   const onChange = jest.fn();
-  render(
+  const view = render(
     <MemoryRouter>
-      <GroupRetentionEditor value={value} onChange={onChange} />
+      <GroupRetentionEditor value={value} onChange={onChange} onValidityChange={onValidityChange} />
     </MemoryRouter>
   );
+  onChange.rerender = next =>
+    view.rerender(
+      <MemoryRouter>
+        <GroupRetentionEditor
+          value={next}
+          onChange={onChange}
+          onValidityChange={onValidityChange}
+        />
+      </MemoryRouter>
+    );
   return onChange;
 }
 
@@ -98,6 +109,33 @@ describe('GroupRetentionEditor', () => {
     expect(screen.getByTestId('group-retention-maxChats')).not.toHaveTextContent('at most');
   });
 
+  it('says the section is invalid while a chosen number is empty', async () => {
+    const onValidityChange = jest.fn();
+    renderEditor({ keptChatsDays: 365 }, onValidityChange);
+    const kept = screen.getByTestId('group-retention-keptChatsDays');
+    expect(onValidityChange).toHaveBeenLastCalledWith(true);
+    fireEvent.change(within(kept).getByRole('spinbutton'), { target: { value: '' } });
+    expect(onValidityChange).toHaveBeenLastCalledWith(false);
+    expect(kept).toHaveTextContent('Enter a number.');
+    await screen.findByLabelText('Default (90 days)');
+    fireEvent.click(within(kept).getByLabelText('Default (90 days)'));
+    expect(onValidityChange).toHaveBeenLastCalledWith(true);
+  });
+
+  it('follows a change made in the JSON editor', async () => {
+    const onChange = renderEditor({ keptChatsDays: 30 });
+    const kept = screen.getByTestId('group-retention-keptChatsDays');
+    expect(within(kept).getByRole('spinbutton')).toHaveValue(30);
+    onChange.rerender({ keptChatsDays: 90, maxChats: 0 });
+    expect(within(kept).getByRole('spinbutton')).toHaveValue(90);
+    const chats = screen.getByTestId('group-retention-maxChats');
+    expect(within(chats).getByLabelText('No limit')).toBeChecked();
+    // Another field changed now publishes the JSON editor's values, not stale ones.
+    await screen.findByLabelText('Default (500)');
+    fireEvent.click(within(chats).getByLabelText('Limit to'));
+    expect(onChange).toHaveBeenLastCalledWith({ keptChatsDays: 90, maxChats: 500 });
+  });
+
   it('works without the installation values', async () => {
     mockApi.mockRejectedValue(new Error('down'));
     renderEditor({ temporaryChatsHours: 72 });
@@ -125,6 +163,19 @@ describe('retention form helpers', () => {
       })
     ).toEqual({ keptChatsDays: 30, maxChats: 0 });
     expect(retentionOfForms({})).toBeNull();
+  });
+
+  it('reads again only the fields whose saved value changed', () => {
+    const forms = {
+      keptChatsDays: { mode: 'set', amount: '' },
+      maxChats: { mode: 'set', amount: '50' }
+    };
+    expect(reconcileForms(forms, { maxChats: 50 })).toBe(forms);
+    expect(reconcileForms(forms, { maxChats: 0 }).maxChats).toEqual({ mode: 'none', amount: '' });
+    expect(reconcileForms(forms, { maxChats: 0 }).keptChatsDays).toEqual({
+      mode: 'set',
+      amount: ''
+    });
   });
 
   it('names a missing or out-of-range number', () => {

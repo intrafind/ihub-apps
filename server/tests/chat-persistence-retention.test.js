@@ -25,7 +25,11 @@ import { describe, it } from 'node:test';
 import assert from 'node:assert/strict';
 import { FilesystemStorageProvider } from '../storage/providers/filesystem/index.js';
 import { ChatRepository } from '../services/chat/ChatRepository.js';
-import { startChatRetentionSweep, sweepChats } from '../services/chat/chatRetention.js';
+import {
+  ownerSweepPolicy,
+  startChatRetentionSweep,
+  sweepChats
+} from '../services/chat/chatRetention.js';
 import { ChatEvidenceRepository, sha256Hex } from '../services/chat/ChatEvidenceRepository.js';
 import {
   CHAT_RUN_CLAIMS_NAMESPACE,
@@ -1324,6 +1328,33 @@ describe('sweepChats: the evidence of a removed chat', () => {
 });
 
 describe('sweepChats: periods that a group changes for its members', () => {
+  it('deletes nothing while the groups of the owners cannot be read', async () => {
+    await withRepository(async ({ repository }) => {
+      await storeChat(repository, { chatId: 'chat-kept-by-group', ownerId: OWNER, ageDays: 200 });
+      let asked = 0;
+      const unreadable = async () => {
+        asked += 1;
+        throw new Error('users.json unreadable');
+      };
+      await assert.rejects(ownerSweepPolicy({}, { getOwnerRetention: unreadable }));
+      const stop = startChatRetentionSweep({
+        repository,
+        getFeatures: () => ({ chatPersistence: true }),
+        storageReady: () => true,
+        getPlatformConfig: () => ({ chats: { enabled: true, retentionDays: 90 } }),
+        getOwnerRetention: unreadable,
+        intervalMs: 60_000
+      });
+      try {
+        await waitFor(async () => asked >= 2, 'the sweep to ask for the groups');
+        await new Promise(resolve => setTimeout(resolve, 50));
+        assert.ok(await repository.getChat('chat-kept-by-group'), 'not deleted at 90 days');
+      } finally {
+        await stop();
+      }
+    });
+  });
+
   it('judges each owner by their own period, and the installation one for the rest', async () => {
     await withRepository(async ({ repository }) => {
       // OWNER is in a group that keeps chats for 400 days, OTHER_OWNER in one that keeps 10.

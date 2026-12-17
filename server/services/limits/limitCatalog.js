@@ -63,15 +63,20 @@ export const LIMIT_UNITS = Object.freeze([
  * - `kind`: what the page calls it: `noLimit`, `forever` (keep forever) or
  *   `withChat` (keep as long as the chat).
  * - `stored`: the value written for it; `null` removes the key.
- * - `match`: which stored values read as it: `zeroOrLess`, `negative` or
- *   `absent` (the key is missing).
+ * - `match`: which stored values read as it: `zeroOrLess`, `negative`,
+ *   `absent` (the key is missing) or `absentOrZeroOrLess` (missing, or 0 or less).
  *
- * @typedef {{kind: 'noLimit'|'forever'|'withChat', stored: number|null, match: 'zeroOrLess'|'negative'|'absent'}} NoneRule
+ * @typedef {{kind: 'noLimit'|'forever'|'withChat', stored: number|null, match: 'zeroOrLess'|'negative'|'absent'|'absentOrZeroOrLess'}} NoneRule
  */
 
 const NO_LIMIT_ZERO = Object.freeze({ kind: 'noLimit', stored: 0, match: 'zeroOrLess' });
 const FOREVER_ZERO = Object.freeze({ kind: 'forever', stored: 0, match: 'zeroOrLess' });
 const NO_LIMIT_ABSENT = Object.freeze({ kind: 'noLimit', stored: null, match: 'absent' });
+const NO_LIMIT_ABSENT_OR_ZERO = Object.freeze({
+  kind: 'noLimit',
+  stored: null,
+  match: 'absentOrZeroOrLess'
+});
 
 const MB = 1024 * 1024;
 const GB = 1024 * MB;
@@ -289,7 +294,8 @@ const PLATFORM_FIELDS = [
     default: null,
     min: 1,
     max: MAX_DAYS,
-    none: NO_LIMIT_ABSENT
+    // 0, written by hand, means no cap too (groupRetentionCapDays).
+    none: NO_LIMIT_ABSENT_OR_ZERO
   },
   {
     id: 'retention.workflowRuns',
@@ -455,12 +461,19 @@ export function savedRawValue(platform, field) {
  */
 export function describeValue(field, raw) {
   if (raw === undefined) {
-    if (field.none?.match === 'absent') return { mode: 'none', value: null };
+    if (field.none?.match === 'absent' || field.none?.match === 'absentOrZeroOrLess') {
+      return { mode: 'none', value: null };
+    }
     return { mode: 'default', value: null };
   }
   if (field.unit === 'switch') return { mode: 'set', value: raw };
   if (field.none) {
-    if (field.none.match === 'zeroOrLess' && raw <= 0) return { mode: 'none', value: null };
+    if (
+      (field.none.match === 'zeroOrLess' || field.none.match === 'absentOrZeroOrLess') &&
+      raw <= 0
+    ) {
+      return { mode: 'none', value: null };
+    }
     if ((field.none.match === 'negative' || field.none.match === 'absent') && raw < 0) {
       return { mode: 'none', value: null };
     }

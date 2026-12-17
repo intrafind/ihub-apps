@@ -82,17 +82,22 @@ export function retentionFormOf(value) {
 export function retentionOfForms(forms) {
   const out = {};
   for (const field of GROUP_RETENTION_FIELDS) {
-    const form = forms[field.key];
-    if (!form || form.mode === 'default') continue;
-    if (form.mode === 'none') {
-      out[field.key] = 0;
-      continue;
-    }
-    if (form.amount === '') continue;
-    const n = Number(form.amount);
-    out[field.key] = Number.isFinite(n) ? n : form.amount;
+    const value = publishedValue(forms[field.key]);
+    if (value !== undefined) out[field.key] = value;
   }
   return Object.keys(out).length ? out : null;
+}
+
+/**
+ * The value a form saves for its field: undefined for Default (and for a
+ * number not typed yet), 0 for the "none" choice, else the number.
+ */
+function publishedValue(form) {
+  if (!form || form.mode === 'default') return undefined;
+  if (form.mode === 'none') return 0;
+  if (form.amount === '') return undefined;
+  const n = Number(form.amount);
+  return Number.isFinite(n) ? n : form.amount;
 }
 
 /**
@@ -106,6 +111,24 @@ export function retentionFieldError(field, form) {
   const n = Number(form.amount);
   if (!Number.isInteger(n) || n < field.min || n > field.max) return 'range';
   return null;
+}
+
+/**
+ * The forms after `value` changed outside the editor: each field whose saved
+ * value no longer matches its form is read again; the rest stay as typed.
+ *
+ * @returns {Object} The same object when nothing changed
+ */
+export function reconcileForms(forms, value) {
+  let next = forms;
+  for (const field of GROUP_RETENTION_FIELDS) {
+    const saved = value?.[field.key];
+    if (publishedValue(forms[field.key]) !== saved) {
+      if (next === forms) next = { ...forms };
+      next[field.key] = retentionFormOf(saved);
+    }
+  }
+  return next;
 }
 
 function fieldText(t, key) {
@@ -274,8 +297,10 @@ function RetentionField({ field, form, installation, capDays, onChange }) {
  * @param {Object} props
  * @param {Object|undefined} props.value - `group.retention`
  * @param {(next: Object|null) => void} props.onChange - `null` when every field is Default
+ * @param {(valid: boolean) => void} [props.onValidityChange] - false while a field on
+ *   "Delete after" has no valid number
  */
-function GroupRetentionEditor({ value, onChange }) {
+function GroupRetentionEditor({ value, onChange, onValidityChange }) {
   const { t } = useTranslation();
   const headingId = useId();
   const [forms, setForms] = useState(() =>
@@ -298,6 +323,22 @@ function GroupRetentionEditor({ value, onChange }) {
       cancelled = true;
     };
   }, []);
+
+  // A change made elsewhere (the JSON editor) replaces the fields it touches;
+  // a number still being typed stays as long as the saved value agrees.
+  const [seenValue, setSeenValue] = useState(value);
+  if (value !== seenValue) {
+    setSeenValue(value);
+    const reconciled = reconcileForms(forms, value);
+    if (reconciled !== forms) setForms(reconciled);
+  }
+
+  const valid = GROUP_RETENTION_FIELDS.every(
+    field => retentionFieldError(field, forms[field.key]) === null
+  );
+  useEffect(() => {
+    onValidityChange?.(valid);
+  }, [valid, onValidityChange]);
 
   const cap = installation['retention.groupMax']?.effective;
   const capDays = cap?.mode === 'set' ? cap.value : null;

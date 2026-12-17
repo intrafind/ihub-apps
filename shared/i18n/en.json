@@ -6671,7 +6671,8 @@
         "originalFiles": "Original files",
         "originalFilesHint": "Afterwards only the text of a chat file stays.",
         "chatsUnit": "chats",
-        "capNote": "This installation allows at most {{value}}."
+        "capNote": "This installation allows at most {{value}}.",
+        "fixErrors": "Enter a number for each retention value you set, or choose Default."
       }
     },
     "contentAccess": {

@@ -139,6 +139,33 @@ describe('an owner in a sweep', () => {
     assert.equal(policyFor('__proto__').keptChatsDays.value, 90);
   });
 
+  it('finds the owner of a pseudonymized chat through its fingerprint', () => {
+    const aliases = new Map([['fp-abc123', 'user_ext']]);
+    const policyFor = ownerRetentionResolver({ platform, groups, users, aliases });
+    assert.equal(policyFor('fp-abc123').keptChatsDays.value, 3650);
+    assert.equal(policyFor('fp-unknown').keptChatsDays.value, 90);
+  });
+
+  it('keeps a fractional installation period as it is', () => {
+    const halfDay = { ...platform, chats: { ...platform.chats, retentionDays: 1.5 } };
+    const policyFor = ownerRetentionResolver({ platform: halfDay, groups, users });
+    assert.equal(policyFor('user_unseen').keptChatsDays.value, 1.5);
+  });
+
+  it('works out a deep hierarchy of shared parents once per group', () => {
+    // 20 layers of two groups, each inheriting both groups of the layer below.
+    const deep = { g0a: { name: 'g0a', retention: { keptChatsDays: 400 } }, g0b: { name: 'g0b' } };
+    for (let layer = 1; layer <= 20; layer += 1) {
+      const parents = [`g${layer - 1}a`, `g${layer - 1}b`];
+      deep[`g${layer}a`] = { name: 'a', inherits: parents };
+      deep[`g${layer}b`] = { name: 'b', inherits: parents };
+    }
+    const started = Date.now();
+    const resolved = resolveRetention({ groupIds: ['g20a'], groups: deep, platform });
+    assert.equal(resolved.keptChatsDays.value, 400);
+    assert.ok(Date.now() - started < 200, 'shared parents are not resolved per path');
+  });
+
   it('needs no resolver while no group sets a value', () => {
     assert.equal(ownerRetentionResolver({ platform, groups: { a: { name: 'A' } }, users }), null);
   });

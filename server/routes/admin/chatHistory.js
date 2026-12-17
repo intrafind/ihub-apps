@@ -329,12 +329,15 @@ export default function registerAdminChatHistoryRoutes(app) {
     const platform = configCache.getPlatform?.() || {};
     const features = configCache.getFeatures?.() || {};
     const settings = resolveSettings(platform);
+    // The preview applies what the sweep applies: no history rules while the
+    // history is off, and each person's group values.
+    const history = isChatHistoryConfigured(features, platform);
+    const previewRules = history
+      ? settings.chats
+      : { ...settings.chats, retentionDays: 0, maxChatsPerUser: 0 };
+    const policyFor = await ownerSweepPolicy(platform, { history }).catch(() => null);
     const [chats, ledger, shares, ocrEngines] = await Promise.all([
-      collectChatStats({
-        repository: getChatRepository(),
-        settings: settings.chats,
-        policyFor: ownerSweepPolicy(platform)
-      }),
+      collectChatStats({ repository: getChatRepository(), settings: previewRules, policyFor }),
       getRunSummaryRepository().stats(),
       getChatShareRepository().collectStats(),
       ocrEngineOptions()
@@ -604,6 +607,8 @@ export default function registerAdminChatHistoryRoutes(app) {
           // only while there is a history to apply them to.
           const history = isChatHistoryConfigured(features, platform);
           if (isChatStorageAvailable()) {
+            // Throws when the users cannot be read: then nothing is deleted.
+            const policyFor = await ownerSweepPolicy(platform, { history });
             const { removed } = await sweepChats({
               repository: getChatRepository(),
               retentionDays: history ? settings.chats.retentionDays : 0,
@@ -611,8 +616,12 @@ export default function registerAdminChatHistoryRoutes(app) {
               temporaryRetentionHours: chatRetentionSettings(platform).temporaryRetentionHours,
               // Evidence of runs without a chat is no history: swept either way.
               runEvidenceRetentionDays: settings.chats.retentionDays,
-              // A group that keeps longer keeps its members' chats here too.
-              policyFor: ownerSweepPolicy(platform, { history })
+              // Original files expire as in the daily sweep, each person by
+              // their groups' values; a group that keeps longer keeps here too.
+              originalRetentionDays: history ? chatFileSettings(platform).originalRetentionDays : 0,
+              policyFor,
+              originalRetentionDaysFor:
+                policyFor && history ? ownerId => policyFor(ownerId).originalRetentionDays : null
             });
             result.chats = { ran: true, removed, ...(history ? {} : { historyRules: false }) };
           } else {

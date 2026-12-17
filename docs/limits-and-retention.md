@@ -100,9 +100,15 @@ longer.
 **Longest a group may keep** (`chats.groupRetentionMaxDays`) caps the kept chats and original
 files that groups set, **Keep forever** included. It does not change the values on this page.
 
-The cleanup knows the groups a person had at their last sign-in. People who have not signed in
-since the update, and guests, get the values on this page. In `groups.json` the values are under
-`retention` of the group (`keptChatsDays`, `maxChats`, `temporaryChatsHours`,
+The cleanup knows the groups a person had at their last sign-in from an identity provider, the
+groups an admin assigned by hand, and the current groups of local users. If none of these groups
+sets a value, the values on this page apply. This is the case for guests, and for people who
+signed in with an identity provider but not since the update and have no group assigned by hand.
+If the user list cannot be read, the cleanup deletes nothing until it can. When a group is deleted,
+it is also removed from what the cleanup knows, so a new group with the same ID does not apply to
+the old members.
+
+In `groups.json` the values are under `retention` of the group (`keptChatsDays`, `maxChats`, `temporaryChatsHours`,
 `originalFilesDays`; `0` means keep forever, no limit or as long as the chat).
 
 ## Where these settings were before

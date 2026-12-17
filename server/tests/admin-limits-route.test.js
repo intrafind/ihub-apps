@@ -210,6 +210,14 @@ describe('GET /api/admin/limits', () => {
     assert.equal(items['retention.keptChats'].cleanupOff, false);
   });
 
+  it('reads a cap of 0, written by hand, as no limit', async () => {
+    stored.chats.groupRetentionMaxDays = 0;
+    configCache.setCacheEntry('config/platform.json', structuredClone(stored));
+    const items = byId((await call('get')).body);
+    assert.deepEqual(items['retention.groupMax'].saved, { mode: 'none', value: null });
+    assert.deepEqual(items['retention.groupMax'].effective, { mode: 'none', value: null });
+  });
+
   it('names the groups that change a category', async () => {
     const res = await call('get');
     assert.deepEqual(res.body.groupOverrides, [

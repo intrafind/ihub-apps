@@ -13,6 +13,8 @@ import { saveSnapshot } from '../../services/ChangeHistoryService.js';
 import { parseUsageLimitsInput } from '../../validators/common.js';
 import { parseGroupRunLimitsInput } from '../../validators/runLimitsSchema.js';
 import { parseGroupRetentionInput } from '../../validators/groupRetentionSchema.js';
+import { forgetGroupInSnapshots } from '../../utils/userManager.js';
+import { localUsersFile } from '../../utils/contentsPath.js';
 import { resolveGroupInheritance } from '../../utils/authorization.js';
 import { PROTECTED_GROUP_IDS } from '../../utils/protectedGroups.js';
 import {
@@ -1089,6 +1091,17 @@ export default function registerAdminGroupRoutes(app) {
 
     // Refresh cache
     await configCache.refreshCacheEntry('config/groups.json');
+
+    // A group later created under this id must not apply to the old members.
+    try {
+      await forgetGroupInSnapshots(groupId, localUsersFile(configCache.getPlatform?.()?.localAuth));
+    } catch (error) {
+      logger.warn('Could not remove a deleted group from the remembered sign-in groups', {
+        component: 'AdminGroups',
+        groupId,
+        error: error.message
+      });
+    }
 
     logger.info('Deleted group', { component: 'AdminGroups', groupName, groupId });
 

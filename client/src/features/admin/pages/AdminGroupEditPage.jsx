@@ -36,6 +36,9 @@ function AdminGroupEditPage() {
   const revisionRef = useRef(null);
   // Bumped by Discard, so editors that keep their own view state start over.
   const [editorGeneration, setEditorGeneration] = useState(0);
+  // A retention field on "Delete after" without a valid number: saving would
+  // drop it silently, so the page refuses until it is fixed.
+  const [retentionInvalid, setRetentionInvalid] = useState(false);
   const [resources, setResources] = useState({
     apps: [],
     models: [],
@@ -175,6 +178,16 @@ function AdminGroupEditPage() {
     if (!data.id || !data.name) {
       setSaveError(
         t('admin.groups.validation.idAndNameRequired', 'Group ID and name are required')
+      );
+      return;
+    }
+
+    if (retentionInvalid) {
+      setSaveError(
+        t(
+          'admin.groups.retention.fixErrors',
+          'Enter a number for each retention value you set, or choose Default.'
+        )
       );
       return;
     }
@@ -416,6 +429,7 @@ function AdminGroupEditPage() {
         <GroupRetentionEditor
           key={`retention-${editorGeneration}`}
           value={group?.retention}
+          onValidityChange={valid => setRetentionInvalid(!valid)}
           onChange={retention =>
             setGroup(prev => {
               const next = { ...prev };

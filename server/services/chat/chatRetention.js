@@ -62,7 +62,9 @@ import { isChatRunAlive, isChatRunHeld } from './chatRecovery.js';
 import { SCHEDULED_TASK_ORIGIN } from '../scheduler/tasks/taskPolicy.js';
 import { isListableChat } from './chatKinds.js';
 import { recordRetentionDeleted } from '../../telemetry/metrics.js';
-import { ownerRetentionResolver } from '../retention/retentionPolicy.js';
+import { hasGroupRetention, ownerRetentionResolver } from '../retention/retentionPolicy.js';
+import { fingerprint } from '../UserFingerprint.js';
+import { ServiceError } from '../../utils/ServiceError.js';
 import { loadUsers } from '../../utils/userManager.js';
 import { localUsersFile } from '../../utils/contentsPath.js';
 
@@ -82,9 +84,10 @@ const SCAN_PAGE_SIZE = 200;
  *
  * The rule keeps the `maxChatsPerUser` most recently active, so it has to see
  * that owner's chats — but only that owner's, through the index, one owner at
- * a time. Bounded because an owner over this many has more chats than the
- * quota can meaningfully rank; the oldest of what is read still goes, so the
- * count converges over successive ticks rather than stalling.
+ * a time. Bounded to this many past the owner's limit, because an owner over
+ * that has more chats than the quota can meaningfully rank; the oldest of what
+ * is read still goes, so the count converges over successive ticks rather
+ * than stalling.
  */
 const MAX_OWNER_CHATS = 2000;
 
@@ -259,6 +262,8 @@ async function scanChats(documents, cutoffOf, pageSize, held = {}) {
  */
 async function overflowingForOwner(documents, ownerId, maxChatsPerUser, pageSize) {
   if (!(maxChatsPerUser > 0)) return [];
+  // Read past the limit, or a limit above the bound could never be exceeded.
+  const bound = MAX_OWNER_CHATS + maxChatsPerUser;
   const owned = [];
   let cursor = null;
   do {
@@ -283,7 +288,7 @@ async function overflowingForOwner(documents, ownerId, maxChatsPerUser, pageSize
       owned.push({ id: doc.key, ownerId, activeAt: activityTime(doc), data: doc.data });
     }
     cursor = page.nextCursor;
-  } while (cursor && owned.length < MAX_OWNER_CHATS);
+  } while (cursor && owned.length < bound);
   if (owned.length <= maxChatsPerUser) return [];
   return overflowingChats(owned, maxChatsPerUser).map(chat => ({ id: chat.id, data: chat.data }));
 }
@@ -558,13 +563,26 @@ export async function sweepChats({
  * @param {Object} platform
  * @returns {Function|null}
  */
-function defaultOwnerRetention(platform) {
+async function defaultOwnerRetention(platform) {
   const groups = configCache.getGroups?.()?.data?.groups || {};
-  return ownerRetentionResolver({
-    platform,
-    groups,
-    users: loadUsers(localUsersFile(platform?.localAuth)).users || {}
-  });
+  if (!hasGroupRetention(groups)) return null;
+  const loaded = loadUsers(localUsersFile(platform?.localAuth));
+  // An unreadable users.json is not "nobody is in a group": deleting by the
+  // installation values then could remove what a group keeps longer.
+  if (loaded?.metadata?.error || !loaded?.users) {
+    throw new ServiceError(
+      'SERVICE_UNAVAILABLE',
+      'The users could not be read, so the retention of their groups is unknown'
+    );
+  }
+  const users = loaded.users;
+  // Chats stored in the pseudonymized identity mode name their owner by
+  // fingerprint; map each one back to its user.
+  const aliases = new Map();
+  for (const userId of Object.keys(users)) {
+    aliases.set(await fingerprint(userId), userId);
+  }
+  return ownerRetentionResolver({ platform, groups, users, aliases });
 }
 
 /**
@@ -577,14 +595,16 @@ function defaultOwnerRetention(platform) {
  * @param {Object} [options]
  * @param {boolean} [options.history=true] - Whether the history rules apply
  * @param {Function} [options.getOwnerRetention] - For tests
- * @returns {((ownerId: string) => {retentionDays: number, maxChatsPerUser: number,
- *   temporaryRetentionHours: number, originalRetentionDays: number})|null}
+ * @returns {Promise<((ownerId: string) => {retentionDays: number, maxChatsPerUser: number,
+ *   temporaryRetentionHours: number, originalRetentionDays: number})|null>}
+ * @throws {ServiceError} `SERVICE_UNAVAILABLE` when a group sets retention but the
+ *   users cannot be read: nothing may then be deleted by the history rules
  */
-export function ownerSweepPolicy(
+export async function ownerSweepPolicy(
   platform,
   { history = true, getOwnerRetention = defaultOwnerRetention } = {}
 ) {
-  const ownerPolicy = getOwnerRetention(platform);
+  const ownerPolicy = await getOwnerRetention(platform);
   if (!ownerPolicy) return null;
   return ownerId => {
     const policy = ownerPolicy(ownerId);
@@ -682,7 +702,10 @@ export function startChatRetentionSweep({
         lastRunEvidenceSweepAt === null || now() - lastRunEvidenceSweepAt >= historyIntervalMs;
       if (runEvidenceDue) lastRunEvidenceSweepAt = now();
       // Groups can change the periods of their members; resolved once per owner.
-      const policyFor = ownerSweepPolicy(platform, { history: historyDue, getOwnerRetention });
+      const policyFor = await ownerSweepPolicy(platform, {
+        history: historyDue,
+        getOwnerRetention
+      });
       await sweepChats({
         repository: repository || getChatRepository(),
         retentionDays: historyDue ? retentionDays : 0,

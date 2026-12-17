@@ -713,23 +713,58 @@ function groupSet(groups) {
  * @param {string} userId
  * @param {string[]} grantedGroups
  * @param {string} usersFilePath
+ * @param {{complete?: boolean}} [options] - `complete: false` when the provider said the
+ *   group list is incomplete: the snapshot then only gains groups
  * @returns {Promise<void>}
  */
-export async function rememberGrantedGroups(userId, grantedGroups, usersFilePath) {
-  const groups = groupSet(grantedGroups);
+export async function rememberGrantedGroups(
+  userId,
+  grantedGroups,
+  usersFilePath,
+  { complete = true } = {}
+) {
+  // A sign-in whose group list is known to be cut short (an OIDC groups
+  // overage) is no evidence that a group was withdrawn: it only adds.
+  const next = previous =>
+    complete
+      ? groupSet(grantedGroups)
+      : groupSet([...groupSet(previous), ...groupSet(grantedGroups)]);
+  const unchanged = user =>
+    Boolean(user.groupSnapshot) &&
+    isDeepStrictEqual(groupSet(user.groupSnapshot.groups), next(user.groupSnapshot.groups));
   const cached = loadUsers(usersFilePath).users?.[userId];
-  if (!cached) return;
-  if (isDeepStrictEqual(groupSet(cached.groupSnapshot?.groups), groups) && cached.groupSnapshot) {
-    return;
-  }
+  if (!cached || unchanged(cached)) return;
   await updateUsersFile(usersFilePath, usersConfig => {
     const user = Object.hasOwn(usersConfig.users, userId) ? usersConfig.users[userId] : null;
-    if (!user) return false;
-    if (user.groupSnapshot && isDeepStrictEqual(groupSet(user.groupSnapshot.groups), groups)) {
-      return false;
-    }
-    user.groupSnapshot = { groups, at: new Date().toISOString() };
+    if (!user || unchanged(user)) return false;
+    user.groupSnapshot = { groups: next(user.groupSnapshot?.groups), at: new Date().toISOString() };
     return true;
+  });
+}
+
+/**
+ * Remove a deleted group from every remembered sign-in snapshot, so a later
+ * group created under the same id does not apply to its former members until
+ * they sign in again.
+ *
+ * @param {string} groupId
+ * @param {string} usersFilePath
+ * @returns {Promise<void>}
+ */
+export async function forgetGroupInSnapshots(groupId, usersFilePath) {
+  const holders = Object.values(loadUsers(usersFilePath).users || {}).some(user =>
+    user?.groupSnapshot?.groups?.includes?.(groupId)
+  );
+  if (!holders) return;
+  await updateUsersFile(usersFilePath, usersConfig => {
+    let changed = false;
+    for (const user of Object.values(usersConfig.users || {})) {
+      const groups = user?.groupSnapshot?.groups;
+      if (!Array.isArray(groups) || !groups.includes(groupId)) continue;
+      user.groupSnapshot = { ...user.groupSnapshot, groups: groups.filter(g => g !== groupId) };
+      changed = true;
+    }
+    return changed;
   });
 }
 
@@ -737,9 +772,9 @@ export async function rememberGrantedGroups(userId, grantedGroups, usersFilePath
  * {@link rememberGrantedGroups} for a sign-in: a failure is logged and never
  * stops the sign-in, since the snapshot only serves background jobs.
  */
-async function rememberLoginGroups(userId, groups, usersFilePath) {
+async function rememberLoginGroups(userId, groups, usersFilePath, options) {
   try {
-    await rememberGrantedGroups(userId, groups, usersFilePath);
+    await rememberGrantedGroups(userId, groups, usersFilePath, options);
   } catch (error) {
     logger.warn('Could not remember the groups of a sign-in', {
       component: 'UserManager',
@@ -917,7 +952,8 @@ export async function validateAndPersistExternalUser(externalUser, platformConfi
     await rememberLoginGroups(
       persistedUser.id,
       [...mappedExternalGroups, ...automaticInternalGroups],
-      usersFilePath
+      usersFilePath,
+      { complete: externalUser.groupsIncomplete !== true }
     );
 
     return withSessionManualGroups(withRescuedManualGroups(userWithAdminCheck), [
@@ -978,7 +1014,8 @@ export async function validateAndPersistExternalUser(externalUser, platformConfi
   await rememberLoginGroups(
     persistedUser.id,
     [...mappedExternalGroups, ...automaticInternalGroups],
-    usersFilePath
+    usersFilePath,
+    { complete: externalUser.groupsIncomplete !== true }
   );
 
   return withSessionManualGroups(withRescuedManualGroups(userWithAdminCheck), [

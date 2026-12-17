@@ -7188,7 +7188,8 @@
         "originalFiles": "Originaldateien",
         "originalFilesHint": "Danach bleibt nur der Text einer Chat-Datei.",
         "chatsUnit": "Chats",
-        "capNote": "Diese Installation erlaubt höchstens {{value}}."
+        "capNote": "Diese Installation erlaubt höchstens {{value}}.",
+        "fixErrors": "Geben Sie für jeden eingestellten Aufbewahrungswert eine Zahl ein oder wählen Sie Standard."
       }
     },
     "contentAccess": {

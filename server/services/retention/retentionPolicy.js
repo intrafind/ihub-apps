@@ -74,18 +74,28 @@ function keepsLonger(field, a, b) {
  *
  * @returns {{value: number, groupId: string}|undefined}
  */
-function groupEntry(groups, groupId, field, seen = new Set()) {
+function groupEntry(groups, groupId, field, memo = new Map(), seen = new Set()) {
   if (seen.has(groupId)) return undefined;
+  // Each group is worked out once per field, however many paths reach it.
+  const key = `${field}\u0000${groupId}`;
+  if (memo.has(key)) return memo.get(key);
   seen.add(groupId);
   const group = own(groups, groupId);
-  if (!group || group.enabled === false) return undefined;
-  const value = ownValue(group, field);
-  if (value !== undefined) return { value, groupId };
   let best;
-  for (const parent of Array.isArray(group.inherits) ? group.inherits : []) {
-    const inherited = groupEntry(groups, parent, field, new Set(seen));
-    if (inherited && (!best || keepsLonger(field, inherited.value, best.value))) best = inherited;
+  if (group && group.enabled !== false) {
+    const value = ownValue(group, field);
+    if (value === undefined) {
+      for (const parent of Array.isArray(group.inherits) ? group.inherits : []) {
+        const inherited = groupEntry(groups, parent, field, memo, new Set(seen));
+        if (inherited && (!best || keepsLonger(field, inherited.value, best.value))) {
+          best = inherited;
+        }
+      }
+    } else {
+      best = { value, groupId };
+    }
   }
+  memo.set(key, best);
   return best;
 }
 
@@ -111,7 +121,8 @@ export function installationRetention(platform) {
     ? chats.maxChatsPerUser
     : DEFAULT_MAX_CHATS_PER_USER;
   return {
-    keptChatsDays: days > 0 ? Math.floor(days) : 0,
+    // As configured: the installation may keep chats for part of a day.
+    keptChatsDays: days > 0 ? days : 0,
     maxChats: max > 0 ? Math.floor(max) : 0,
     temporaryChatsHours: chats.temporaryRetentionHours,
     originalFilesDays: Math.max(files.originalRetentionDays, 0) || 0
@@ -139,10 +150,10 @@ const stringsOf = value =>
   Array.isArray(value) ? [...new Set(value.filter(item => typeof item === 'string'))] : [];
 
 /** Of the person's groups, the entry that keeps `field` longest, or undefined. */
-function longestEntry(groupIds, groups, field) {
+function longestEntry(groupIds, groups, field, memo) {
   let best;
   for (const groupId of groupIds) {
-    const entry = groupEntry(groups, groupId, field);
+    const entry = groupEntry(groups, groupId, field, memo);
     if (entry && (!best || keepsLonger(field, entry.value, best.value))) best = entry;
   }
   return best;
@@ -159,13 +170,18 @@ function longestEntry(groupIds, groups, field) {
  *   Per field: the value (0 as above), `source` `installation` or `group`,
  *   the group it was set on, and whether the installation cap shortened it.
  */
-export function resolveRetention({ groupIds = [], groups = {}, platform = {} } = {}) {
+export function resolveRetention({
+  groupIds = [],
+  groups = {},
+  platform = {},
+  memo = new Map()
+} = {}) {
   const installation = installationRetention(platform);
   const cap = groupRetentionCapDays(platform);
   const ids = stringsOf(groupIds);
   const result = {};
   for (const field of Object.keys(GROUP_RETENTION_FIELDS)) {
-    const best = longestEntry(ids, groups, field);
+    const best = longestEntry(ids, groups, field, memo);
     if (!best) {
       result[field] = {
         value: installation[field],
@@ -217,22 +233,34 @@ export function knownGroupsOf(record, platform) {
  * @param {Object} options.platform - platform.json
  * @param {Object} options.groups - `groups.json` → `groups`
  * @param {Object} options.users - `users.json` → `users`, by id
+ * @param {Map<string, string>} [options.aliases] - Other owner ids of a user (their
+ *   pseudonymized fingerprint) → their id
  * @returns {((ownerId: string|null|undefined) => Record<string, {value: number}>)|null}
  *   Null when no group sets a value: then every owner gets the installation values.
  */
-export function ownerRetentionResolver({ platform = {}, groups = {}, users = {} } = {}) {
+export function ownerRetentionResolver({
+  platform = {},
+  groups = {},
+  users = {},
+  aliases = new Map()
+} = {}) {
   if (!hasGroupRetention(groups)) return null;
-  const installation = resolveRetention({ groupIds: [], groups, platform });
+  const memo = new Map();
+  const installation = resolveRetention({ groupIds: [], groups, platform, memo });
   const cache = new Map();
   return ownerId => {
     if (typeof ownerId !== 'string' || !ownerId || UNSAFE_KEYS.has(ownerId)) return installation;
     if (cache.has(ownerId)) return cache.get(ownerId);
-    const record = own(users, ownerId);
+    // A chat stored in the pseudonymized identity mode names its owner by
+    // fingerprint: `aliases` maps it back to the user record.
+    const userId = own(users, ownerId) ? ownerId : aliases.get(ownerId);
+    const record = userId ? own(users, userId) : undefined;
     const resolved = record
       ? resolveRetention({
-          groupIds: knownGroupsOf({ ...record, id: ownerId }, platform),
+          groupIds: knownGroupsOf({ ...record, id: userId }, platform),
           groups,
-          platform
+          platform,
+          memo
         })
       : installation;
     cache.set(ownerId, resolved);
