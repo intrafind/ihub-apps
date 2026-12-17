@@ -23,6 +23,21 @@ export function TaskStatusBadge({ status }) {
   );
 }
 
+/**
+ * Marks a task an administrator set up for its owner (`task.managed`).
+ *
+ * @param {{managed: Object|null|undefined}} props
+ */
+export function ManagedTaskBadge({ managed }) {
+  const { t } = useTranslation();
+  if (!managed) return null;
+  return (
+    <span className={`${pill} bg-info-subtle text-info`}>
+      {t('scheduledTasks.managed.badge', 'Set up by an administrator')}
+    </span>
+  );
+}
+
 /** The status of a run. */
 export function RunStatusBadge({ status }) {
   const { t } = useTranslation();

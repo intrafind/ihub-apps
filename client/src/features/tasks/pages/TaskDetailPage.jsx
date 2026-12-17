@@ -25,7 +25,8 @@ import {
   RunMemoryBadges,
   RunStatusBadge,
   RunTriggerLabel,
-  TaskStatusBadge
+  TaskStatusBadge,
+  ManagedTaskBadge
 } from '../components/TaskBadges';
 import ApprovalControls from '../components/ApprovalControls';
 import TaskMemoryPanel from '../components/TaskMemoryPanel';
@@ -194,6 +195,7 @@ export default function TaskDetailPage() {
                   {task.name}
                 </h1>
                 <TaskStatusBadge status={task.status} />
+                <ManagedTaskBadge managed={task.managed} />
               </div>
               {task.description && (
                 <p className="mt-1 text-sm text-gray-600 dark:text-gray-400">{task.description}</p>
@@ -235,7 +237,7 @@ export default function TaskDetailPage() {
                   </button>
                 )
               )}
-              {canCreate && (
+              {canCreate && !task.managed && (
                 <Link to={`/tasks/${task.id}/edit`} className={button}>
                   <Icon name="pencil" size="sm" />
                   {t('common.edit', 'Edit')}
@@ -278,6 +280,16 @@ export default function TaskDetailPage() {
             }`}
           >
             {error || notice}
+          </div>
+        )}
+
+        {task.managed && (
+          <div className="rounded-lg border border-line bg-info-subtle px-4 py-3 text-sm text-fg">
+            {t(
+              'scheduledTasks.managed.notice',
+              '{{name}} set up this task for you. It runs as you, with your permissions, and its results are yours. You can run, pause or delete it; only an administrator can change it.',
+              { name: task.managed.createdBy?.name || '' }
+            )}
           </div>
         )}
 

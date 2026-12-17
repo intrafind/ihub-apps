@@ -3,7 +3,7 @@
 
 import { useOptionalAuth } from '../../../shared/contexts/authContextValue';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { Link } from 'react-router-dom';
+import { Link, useLocation } from 'react-router-dom';
 import { useTranslation } from 'react-i18next';
 import { makeAdminApiCall, getAdminApiErrorMessage } from '../../../api/adminApi';
 import AdminBreadcrumb from '../components/AdminBreadcrumb';
@@ -20,6 +20,7 @@ import AdminSaveBar from '../components/AdminSaveBar';
 import ImplicitSubmit from '../../../shared/components/ImplicitSubmit';
 import ConfirmDialog from '../../../shared/components/ConfirmDialog';
 import { useConfirmAction } from '../hooks/useConfirmAction';
+import AssignedSchedulesSection from '../components/AssignedSchedulesSection';
 
 const input =
   'block w-full rounded-lg border border-admin-control-border dark:border-admin-control-border-dark bg-white dark:bg-gray-800 px-3 py-2 text-sm text-gray-900 dark:text-gray-100';
@@ -52,7 +53,9 @@ const STATUS_FILTERS = ['', 'active', 'paused', 'completed', 'disabled'];
  * Admin → Scheduled Tasks: whether the feature is running, the platform
  * limits, and every user's tasks with the ability to pause, resume, disable
  * or delete any of them and look at their runs. An admin never runs a task
- * or edits what it does — a run always acts as its owner.
+ * or edits one a user saved — a run always acts as its owner. The tasks an admin sets
+ * up for users are in `AssignedSchedulesSection`, and changed in
+ * `AdminScheduleAssignmentEditPage`.
  */
 export default function AdminScheduledTasksPage() {
   const { t, i18n } = useTranslation();
@@ -62,7 +65,9 @@ export default function AdminScheduledTasksPage() {
   const [data, setData] = useState(null);
   const [filter, setFilter] = useState('');
   const [error, setError] = useState(null);
-  const [notice, setNotice] = useState(null);
+  const location = useLocation();
+  // "Set up for N users" after the editor saved.
+  const [notice, setNotice] = useState(() => location.state?.notice || null);
   const [settings, setSettings] = useState(null);
   // The settings as first loaded or last saved; null until they loaded.
   const [savedSettings, setSavedSettings] = useState(null);
@@ -262,7 +267,7 @@ export default function AdminScheduledTasksPage() {
           <p className="mt-1 text-sm text-gray-600 dark:text-gray-400">
             {t(
               'admin.scheduledTasks.intro',
-              'Tasks users saved to run by themselves. Who may create them is the "Scheduled tasks" permission of a group.'
+              'Tasks that run by themselves: the ones users saved, and the ones you set up for users. Who may have them is the "Scheduled tasks" permission of a group.'
             )}
           </p>
         </div>
@@ -313,6 +318,10 @@ export default function AdminScheduledTasksPage() {
               </p>
             )}
           </section>
+        )}
+
+        {status?.active && (
+          <AssignedSchedulesSection requestConfirm={requestConfirm} onChanged={load} />
         )}
 
         {settings && (
@@ -448,6 +457,13 @@ export default function AdminScheduledTasksPage() {
                       </td>
                       <td className="py-2 pr-4 text-gray-700 dark:text-gray-300">
                         {task.owner?.name || task.owner?.username || task.ownerId}
+                        {task.managed && (
+                          <div className="text-xs text-admin-fg-muted dark:text-admin-fg-muted-dark">
+                            {t('admin.scheduledTasks.assigned.setUpBy', 'Set up by {{name}}', {
+                              name: task.managed.createdBy?.name || task.managed.createdBy?.username
+                            })}
+                          </div>
+                        )}
                       </td>
                       <td className="py-2 pr-4 text-gray-700 dark:text-gray-300 max-w-xs">
                         {task.scheduleDescription}

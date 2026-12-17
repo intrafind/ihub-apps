@@ -150,6 +150,9 @@ const AdminSystemResourcesPage = lazyWithRetry(
 const AdminScheduledTasksPage = lazyWithRetry(
   () => import('./features/admin/pages/AdminScheduledTasksPage')
 );
+const AdminScheduleAssignmentEditPage = lazyWithRetry(
+  () => import('./features/admin/pages/AdminScheduleAssignmentEditPage')
+);
 const AdminChatHistoryPage = lazyWithRetry(
   () => import('./features/admin/pages/AdminChatHistoryPage')
 );
@@ -926,6 +929,10 @@ function App() {
             <Route
               path="scheduled-tasks"
               element={<LazyAdminRoute component={AdminScheduledTasksPage} />}
+            />
+            <Route
+              path="scheduled-tasks/assigned/:assignmentId"
+              element={<LazyAdminRoute component={AdminScheduleAssignmentEditPage} />}
             />
             {showAdminPage('system') && (
               <Route
