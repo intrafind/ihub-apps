@@ -880,7 +880,13 @@ function WorkflowExecutionPage() {
         ) : isActive && !hasCheckpoint ? (
           <ExecutionProgress state={state} nodes={state.data?._workflowDefinition?.nodes || []} />
         ) : (
-          <details className={`${sectionClass} group`}>
+          // Open unless a result comes first: a run that failed or has no result shows its steps.
+          <details
+            key={foldSteps ? 'folded' : 'open'}
+            open={!foldSteps}
+            className={`${sectionClass} group`}
+            data-testid="run-legacy-steps"
+          >
             <summary className={summaryClass}>
               <Icon
                 name="chevron-down"

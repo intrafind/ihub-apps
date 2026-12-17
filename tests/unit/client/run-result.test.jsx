@@ -170,6 +170,31 @@ describe('the result card', () => {
     expect(screen.queryByRole('button', { name: 'Copy' })).not.toBeInTheDocument();
   });
 
+  it('shows a run whose results are only data, open, with Copy and Download', () => {
+    const entries = runResultsOf({
+      engine: 'v2',
+      results: { counts: { rivers: 3, lakes: 2 } }
+    });
+    render(<RunResult entries={entries} fileBase="wf-1" />);
+    expect(screen.getByTestId('run-result')).toBeInTheDocument();
+    expect(screen.getByTestId('run-result-data')).toHaveAttribute('open');
+    expect(screen.getByTestId('run-result-data')).toHaveTextContent('"rivers": 3');
+    expect(screen.getByTestId('download-menu')).toHaveTextContent('```json');
+    expect(screen.getByRole('button', { name: 'Copy' })).toBeInTheDocument();
+    expect(screen.getByTestId('download-menu')).toHaveAttribute('data-name', 'wf-1-result');
+  });
+
+  it('keeps data next to a text for the technical view only', () => {
+    const entries = runResultsOf({
+      engine: 'v2',
+      results: { report: 'Done', counts: { rivers: 3 } }
+    });
+    const { rerender } = render(<RunResult entries={entries} fileBase="wf-1" />);
+    expect(screen.queryByTestId('run-result-data')).not.toBeInTheDocument();
+    rerender(<RunResult entries={entries} fileBase="wf-1" showTechnical />);
+    expect(screen.getByTestId('run-result-data')).not.toHaveAttribute('open');
+  });
+
   it('is in German', async () => {
     await mockI18n.changeLanguage('de');
     render(<RunResult entries={runResultsOf(V2_RUN)} fileBase="wf-1" onAsk={() => {}} />);

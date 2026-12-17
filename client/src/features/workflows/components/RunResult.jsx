@@ -77,7 +77,8 @@ function FileTile({ name, bytes, onOpen }) {
  * @param {{failed: number, total: number}|null} [props.missing] - Items of a For each that failed:
  *   the result leaves them out. Said in the card, and in what Copy and Download give.
  * @param {Function} [props.onAsk] - Starts a chat about the result; leave out to hide the action.
- * @param {boolean} [props.showTechnical=false] - Shows results that are data, as JSON.
+ * @param {boolean} [props.showTechnical=false] - Shows results that are data, as JSON, next to
+ *   the others. A run whose results are only data shows them always.
  */
 function RunResult({
   entries,
@@ -110,8 +111,12 @@ function RunResult({
     }
   }
   const lists = others.filter(entry => entry.kind === 'texts');
-  const data = showTechnical ? others.filter(entry => entry.kind === 'data') : [];
+  // Data is technical detail next to a text, a file or a list; a run whose
+  // results are only data shows them, open, as its result.
+  const onlyData = !main && files.length === 0 && lists.length === 0;
+  const data = showTechnical || onlyData ? others.filter(entry => entry.kind === 'data') : [];
   if (!main && files.length === 0 && lists.length === 0 && data.length === 0) return null;
+  const dataResult = onlyData && data.length > 0;
 
   const title = partial
     ? t('workflows.result.partialTitle', 'What the run wrote before it stopped')
@@ -127,8 +132,17 @@ function RunResult({
       )
     : '';
   const shownText = main ? resultText(main) : '';
+  // Data leaves the page as a JSON block: one value as it is, several by key.
+  const dataText = dataResult
+    ? `\`\`\`json\n${
+        data.length === 1
+          ? resultText(data[0])
+          : JSON.stringify(Object.fromEntries(data.map(entry => [entry.key, entry.value])), null, 2)
+      }\n\`\`\``
+    : '';
   // What leaves the page says what it lacks, as the page does.
-  const mainText = missingNote && shownText ? `> ${missingNote}\n\n${shownText}` : shownText;
+  const leavingText = shownText || dataText;
+  const mainText = missingNote && leavingText ? `> ${missingNote}\n\n${leavingText}` : leavingText;
   const folds = shownText.length > FOLD_AT;
   const mainName = `${fileBase}-${main?.key || 'result'}`;
 
@@ -152,7 +166,7 @@ function RunResult({
         <h2 id="run-result-heading" className="text-lg font-semibold text-fg-strong min-w-0">
           {title}
         </h2>
-        {main && (
+        {(main || dataResult) && (
           <div className="flex items-center gap-2 flex-wrap">
             <Button
               variant="secondary"
@@ -271,7 +285,12 @@ function RunResult({
       ))}
 
       {data.map(entry => (
-        <details key={entry.key} className="mt-4 rounded-lg border border-line-subtle">
+        <details
+          key={entry.key}
+          open={dataResult}
+          className="mt-4 rounded-lg border border-line-subtle"
+          data-testid="run-result-data"
+        >
           <summary className="cursor-pointer px-3 py-2 text-sm font-medium text-fg">
             {entry.title}
           </summary>
