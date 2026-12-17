@@ -48,6 +48,7 @@ const AdminOverview = lazyWithRetry(() => import('./features/admin/pages/AdminOv
 // Lazy load admin Platform pages (dismantled from SystemPage)
 const AdminSecurityPage = lazyWithRetry(() => import('./features/admin/pages/AdminSecurityPage'));
 const AdminArtifactsPage = lazyWithRetry(() => import('./features/admin/pages/AdminArtifactsPage'));
+const AdminLimitsPage = lazyWithRetry(() => import('./features/admin/pages/AdminLimitsPage'));
 const AdminEuAiActPage = lazyWithRetry(() => import('./features/admin/pages/AdminEuAiActPage'));
 const AdminBackupPage = lazyWithRetry(() => import('./features/admin/pages/AdminBackupPage'));
 const AdminUpdatesPage = lazyWithRetry(() => import('./features/admin/pages/AdminUpdatesPage'));
@@ -974,6 +975,9 @@ function App({ router = 'browser' } = {}) {
             )}
             {showAdminPage('system') && (
               <Route path="artifacts" element={<LazyAdminRoute component={AdminArtifactsPage} />} />
+            )}
+            {showAdminPage('system') && (
+              <Route path="limits" element={<LazyAdminRoute component={AdminLimitsPage} />} />
             )}
             {showAdminPage('system') && (
               <Route path="eu-ai-act" element={<LazyAdminRoute component={AdminEuAiActPage} />} />

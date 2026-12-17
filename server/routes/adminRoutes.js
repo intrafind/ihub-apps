@@ -34,6 +34,7 @@ import registerAdminLoggingRoutes from './admin/logging.js';
 import registerAdminSSLRoutes from './admin/ssl.js';
 import registerAdminRateLimitRoutes from './admin/rateLimits.js';
 import registerAdminLlmTimeoutRoutes from './admin/llmTimeouts.js';
+import registerAdminLimitRoutes from './admin/limits.js';
 import registerAdminCorsRoutes from './admin/cors.js';
 import registerAdminSsrfRoutes from './admin/ssrf.js';
 import registerAdminArtifactRoutes from './admin/artifacts.js';
@@ -113,6 +114,7 @@ export default async function registerAdminRoutes(app) {
   registerAdminSSLRoutes(app);
   registerAdminRateLimitRoutes(app);
   registerAdminLlmTimeoutRoutes(app);
+  registerAdminLimitRoutes(app);
   registerAdminCorsRoutes(app);
   registerAdminSsrfRoutes(app);
   registerAdminArtifactRoutes(app);
