@@ -678,7 +678,7 @@ describe('Admin → Scheduled Tasks links to the runs', () => {
 
     makeAdminApiCall.mockReset();
     makeAdminApiCall.mockImplementation(async url => {
-      if (url === '/admin/scheduled-tasks') {
+      if (url === '/admin/schedules') {
         return {
           data: {
             status: { active: true },

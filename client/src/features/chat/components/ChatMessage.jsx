@@ -83,6 +83,7 @@ import ScheduledTaskProposalCards from '../../tasks/components/ScheduledTaskProp
 import ScheduleThisAction from '../../tasks/components/ScheduleThisAction';
 import GeneratedFiles from './GeneratedFiles';
 import NeedsAttentionCard from './NeedsAttentionCard';
+import WakeLine from './WakeLine';
 import { findSkillDraft } from '../../skills/utils/skillDraft';
 import { matchesModelFilter, modelSupportsTools } from '../../../../../shared/modelCapabilities.js';
 import FeedbackThumbs, { TOOLBAR_BUTTON_CLASS } from './FeedbackThumbs';
@@ -96,6 +97,7 @@ import {
   thumbOfRating
 } from '../utils/feedbackStyle';
 import { isAnswerToolbarPinned } from '../utils/answerToolbar';
+import { canUseAnswerInApp } from '../utils/useInApp';
 import './ChatMessage.css';
 import { useChatFiles } from '../contexts/ChatFilesContext';
 import { useChatDiagnostics } from '../contexts/ChatDiagnosticsContext';
@@ -210,7 +212,11 @@ function ChatMessage({
   // `(draft) => void`: offer "Save as skill" on an answer that drafts a skill
   // (a SKILL.md, as the skill-builder skill hands it over). The page passes it
   // when the user may keep skills of their own.
-  onSaveAsSkill = null
+  onSaveAsSkill = null,
+  // `(message) => void`: offer "Use in app…" on a finished answer, which opens
+  // a new chat of another app with the answer attached as a file. Pages with a
+  // router and a stored chat (or a share) pass it.
+  onUseAnswerInApp = null
 }) {
   const chatFiles = useChatFiles();
   const { t } = useTranslation();
@@ -1054,6 +1060,16 @@ function ChatMessage({
           icon: 'download',
           onSelect: handleDownload
         },
+        ...(onUseAnswerInApp && canUseAnswerInApp(message)
+          ? [
+              {
+                id: 'use-in-app',
+                label: t('chatMessage.useInApp', 'Use in app…'),
+                icon: 'chat-bubble-left-right',
+                onSelect: () => onUseAnswerInApp(message)
+              }
+            ]
+          : []),
         ...(!isError && canvasEnabled && onOpenInCanvas
           ? [
               {
@@ -1233,6 +1249,8 @@ function ChatMessage({
             like the thoughts, so it stays put while the answer streams. */}
         {/* With the activity: the messages the person sent while the answer was
             written, each a row at the step where it was read, live and reopened. */}
+        {/* An answer a follow-up started says so above it. */}
+        {!isUser && message.wake && <WakeLine wake={message.wake} />}
         {!isUser && (toolActivity || message.appliedMessages?.length > 0) && (
           <ToolActivity
             activity={toolActivity}

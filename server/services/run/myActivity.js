@@ -145,7 +145,7 @@ const STOP_ACTION = Object.freeze({
  * The Stop of a row, and where it is sent (`via`): the owner's stop of the run
  * (`POST /api/runs/{runId}/human-events`, `kind: 'stop'`), or for a scheduled
  * run the owner's cancel of the task run
- * (`POST /api/scheduled-tasks/{taskId}/runs/{taskRunId}/_cancel`): a scheduled
+ * (`POST /api/schedules/{taskId}/runs/{taskRunId}/_cancel`): a scheduled
  * row's id is its job's, which the run stop does not know.
  *
  * @param {{type: 'run', runId: string}|{type: 'task_run', taskId: string, taskRunId: string}} via
@@ -397,12 +397,37 @@ function text(value) {
 }
 
 /**
+ * The approval of a call the taint gate parked (`seams/taintGate.js`): the
+ * run read content from outside, nobody was present, and the call would send
+ * data out or destroy something.
+ */
+const PARKED_WRITE_NEED = Object.freeze({
+  reason: {
+    code: 'PARKED_WRITE',
+    labelKey: 'activity.reasons.parkedWrite',
+    text: 'This run read content from outside and nobody was present.'
+  },
+  expectedAction: {
+    labelKey: 'activity.expected.parkedWrite',
+    text: 'Open it to check the action before it sends anything, and approve or decline it.'
+  },
+  action: INTERACTION_REASONS.approval.action
+});
+
+/** Whether a pending interaction is the approval of a parked call. */
+const isParkedWrite = interaction =>
+  interaction?.kind === 'approval' &&
+  interaction?.prompt?.displayData?.reason?.code === 'parked_write';
+
+/**
  * The reason, the expected action and the open action of a run that waits for
  * the person's answer: from its first pending interaction.
  */
 function interactionNeed(interactions) {
   const first = interactions[0];
-  const worded = INTERACTION_REASONS[first?.kind] || INTERACTION_REASONS.question;
+  const worded = isParkedWrite(first)
+    ? PARKED_WRITE_NEED
+    : INTERACTION_REASONS[first?.kind] || INTERACTION_REASONS.question;
   return {
     reason: { ...worded.reason, params: { count: interactions.length } },
     expectedAction: { ...worded.expectedAction, params: {} },
