@@ -9,7 +9,7 @@ adminPage: /admin/workflows
 
 Version 2 workflows are built from ten steps. Each step reads named values and returns one output of a fixed shape. This page is the reference for the stored format.
 
-> **Preview.** You can save a version 2 workflow through the admin API today. **Start**, **Agent step**, **Find documents**, **Extract data** and **Write result** run; the other steps run as they arrive in the next releases, and a run that reaches one of them fails with `STEP_NOT_AVAILABLE`. Workflows without a `schemaVersion` keep running as before: see [Which engine runs a workflow](workflows.md#which-engine-runs-a-workflow).
+> **Preview.** You can save a version 2 workflow through the admin API today. **Start**, **Agent step**, **Find documents**, **Extract data**, **For each** and **Write result** run; the other steps run as they arrive in the next releases, and a run that reaches one of them fails with `STEP_NOT_AVAILABLE`. Workflows without a `schemaVersion` keep running as before: see [Which engine runs a workflow](workflows.md#which-engine-runs-a-workflow).
 
 ## The file
 
@@ -157,6 +157,28 @@ Extract data has a model read each document and answer in the shape of `schema`.
 - **`quotes`** says where the quotes sit in an answer, such as `quotes[].text`. A quote that is not in the document word for word is counted as unverified.
 
 The output is `records` (each with its `document` and the `data`), `coverage` (`documents`, `read`, `limit`, `truncated`, `cut`, `invalid`, `failed`, `quotesUnverified`) and `tainted: true`. A model wrote the records from documents, so treat them as untrusted.
+
+### For each
+
+For each runs the steps of its body once for every item of a list, such as every document Find documents found. Its body is the steps whose `parent` is the For each.
+
+- **`items`** names the list, such as `steps.find.output.documents`. A single value counts as a list of one. Nothing at all fails the step with `STEP_INPUT_MISSING`.
+- **Inside the body**, a step reads the item as `item`, its position as `index` (from 0) and `number` (from 1), and the item count as `total`. It reads the other body steps of the same item, and every step outside the For each.
+- **`parallel`** runs that many items at a time (default 1, at most 8). The results stay in the order of the list.
+- **`limit`** goes through at most that many items. `count.skipped` says how many it left out.
+- **`onItemError`**: when a body step fails for an item, `fail` (the default) fails the step and starts no further item. `skip` lists the item in `failed` and goes on. **`retries`** tries a failed item again that many times first, from the step that failed.
+- **`collect`** names one body output to gather from every item, such as `steps.extract.output.records`. Lists are joined into one list, in item order.
+
+The output is `items`, `failed`, `count` and `coverage`:
+
+- `items` holds, in item order, the collected value of every finished item, or without `collect` the output of the body's last step.
+- `failed` lists `{ item, index, step, error }` for every item that failed.
+- `count` is `{ total, processed, failed, skipped }`.
+- `coverage` adds up the numbers of the body outputs' `coverage`, such as the documents Extract read.
+
+The run page shows the For each as one row that counts the items: "12 of 40 done, 1 failed". When the server stops, the run goes on after the items that finished; it does not run them again. An item's step that may change something, such as an Agent step, and that was in flight makes the run need attention. **Run again** runs that step for that item only.
+
+An Agent step inside a For each always starts with a fresh context for each item. Ask a person inside a For each and the repeat mode (`repeat`) come in a later version: such a step fails with `STEP_NOT_AVAILABLE`.
 
 ### Write result
 

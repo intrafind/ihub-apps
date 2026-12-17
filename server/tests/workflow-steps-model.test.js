@@ -739,4 +739,83 @@ describe('model steps on the run service', () => {
     // The Agent step read the extracted records as data.
     assert.match(model.requests[1].body.messages.at(-1).content, /"claims": 2/);
   });
+
+  it('a For each over five texts runs Extract once per text, two at a time, and collects the records', async t => {
+    const model = env.script(
+      t,
+      Array.from({ length: 5 }, () => turn.text('{"claims": 1}'))
+    );
+    const baseDir = await fsp.mkdtemp(path.join(os.tmpdir(), 'ihub-wf-model-'));
+    const provider = new FilesystemStorageProvider({ baseDir, flushIntervalMs: 25 });
+    await provider.initialize();
+    t.after(async () => {
+      await provider.shutdown();
+      await fsp.rm(baseDir, { recursive: true, force: true });
+    });
+    const quiet = { debug() {}, info() {}, warn() {}, error() {} };
+    const repository = new WorkflowStateRepository({
+      documents: provider.documents,
+      locks: provider.locks,
+      logger: quiet
+    });
+    const steps = { extract: createExtractStep({ runService: service }) };
+    const engine = new WorkflowEngineV2({
+      stateManager: new StateManager({ repository }),
+      definitions: new DefinitionStore({ documents: () => provider.documents }),
+      stepStates: new StepStateStore({ documents: () => provider.documents }),
+      jobs: async () => null,
+      events: { emit: () => {} },
+      ledger: { startRun: async () => {}, endRun: () => {}, append: () => {} },
+      registry: () => ({ updateStatus: () => {} }),
+      controller: async () => ({ startControllerRun }),
+      executorFor: kind => steps[kind] ?? executorFor(kind),
+      evidence: async () => {}
+    });
+    const workflow = {
+      id: 'claims-each',
+      name: { en: 'Claims in every record' },
+      schemaVersion: 2,
+      steps: [
+        { id: 'start', kind: 'start', inputs: { records: { type: 'lines', required: true } } },
+        {
+          id: 'each',
+          kind: 'for-each',
+          items: 'input.records',
+          parallel: 2,
+          collect: 'steps.facts.output.records'
+        },
+        {
+          id: 'facts',
+          kind: 'extract',
+          parent: 'each',
+          documents: 'item',
+          instructions: 'How many claims are open?',
+          schema: {
+            type: 'object',
+            properties: { claims: { type: 'number' } },
+            required: ['claims']
+          }
+        }
+      ],
+      results: { records: 'steps.each.output.items' }
+    };
+    const records = Array.from({ length: 5 }, (_, i) => `Record ${i + 1}: one claim is open.`);
+    const started = await engine.start(workflow, { records: records.join('\n') }, { user });
+    await engine.settled(started.executionId);
+    const state = await repository.read(started.executionId);
+    assert.equal(state.status, WorkflowStatus.COMPLETED, JSON.stringify(state.errors));
+    assert.equal(model.requests.length, 5, 'one extraction call per text');
+    assert.equal(state.results.records.length, 5);
+    assert.ok(state.results.records.every(record => record.data.claims === 1));
+    assert.deepEqual(state.steps.each.output.count, {
+      total: 5,
+      processed: 5,
+      failed: 0,
+      skipped: 0
+    });
+    // Every text reached the model as data, each in a call of its own.
+    const texts = model.requests.map(request => request.body.messages.at(-1).content);
+    for (const record of records)
+      assert.equal(texts.filter(text => text.includes(record)).length, 1);
+  });
 });

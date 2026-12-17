@@ -66,12 +66,26 @@ import { getExecutionRegistry } from '../ExecutionRegistry.js';
 import { actorSnapshot } from '../executionActor.js';
 import { getStateManager, WorkflowStatus } from '../StateManager.js';
 import { getDefinitionStore } from './DefinitionStore.js';
+import {
+  DEFAULT_PARALLEL,
+  ITEM_STATUS,
+  bodyOf,
+  itemCallIdOf,
+  itemScopeOf,
+  itemsOf,
+  loopOutputOf,
+  recoverLoopEntry,
+  restartLoopEntry,
+  unknownItemSteps,
+  rerunLoopEntry
+} from './forEach.js';
 import { STEP_STATUS, stepTitleOf } from './plan.js';
 import { resolveReference } from './references.js';
 import { allSettled, readySteps, skippedSteps } from './scheduler.js';
 import { getStepStateStore } from './stepState.js';
 import { executorFor as defaultExecutorFor } from './steps/executors.js';
 import { isReadOnlyKind } from './steps/index.js';
+import { MAX_FOR_EACH_PARALLEL } from '../../../validators/workflowStepSchemaV2.js';
 
 const COMPONENT = 'WorkflowEngineV2';
 
@@ -225,6 +239,32 @@ export function stepCallIdOf(stepId, attempt) {
   return `${stepId}.${attempt}`;
 }
 
+/** The call id of the next attempt of an item's body step (`<loop>.<n>.<step>.<attempt>`). */
+function nextItemCallId(callId) {
+  const at = callId.lastIndexOf('.');
+  return `${callId.slice(0, at)}.${Number(callId.slice(at + 1)) + 1}`;
+}
+
+/** What a For each says while it runs, in the run's language. */
+const LOOP_MESSAGES = Object.freeze({
+  en: {
+    progress: (done, total, failed) =>
+      `${done} of ${total} done${failed > 0 ? `, ${failed} failed` : ''}`,
+    itemFailed: (number, title, message) => `Item ${number} failed at "${title}": ${message}`,
+    waits: 'A step that waits for an answer cannot run inside a For each yet',
+    repeat: 'The repeat mode of For each is not available in this version'
+  },
+  de: {
+    progress: (done, total, failed) =>
+      `${done} von ${total} erledigt${failed > 0 ? `, ${failed} fehlgeschlagen` : ''}`,
+    itemFailed: (number, title, message) =>
+      `Eintrag ${number} ist bei „${title}“ fehlgeschlagen: ${message}`,
+    waits:
+      'Ein Schritt, der auf eine Antwort wartet, kann noch nicht in einem „Für jedes Element“ laufen',
+    repeat: 'Der Wiederholmodus von „Für jedes Element“ ist in dieser Version nicht verfügbar'
+  }
+});
+
 /**
  * Whether an execution a user starts runs as a job: a signed-in person, whom
  * the executor can rebuild at its claim. A trigger, an anonymous caller and a
@@ -258,6 +298,22 @@ export function recoverSteps(definition, steps) {
       continue;
     }
     const step = byId.get(id);
+    if (step?.kind === 'for-each' && entry.items) {
+      // Finished items stay finished; only the items that ran are looked at.
+      const body = bodyOf(definition, id);
+      const kinds = new Map(body.map(bodyStep => [bodyStep.id, bodyStep]));
+      const recovered = recoverLoopEntry(entry, body, isReadOnlyKind, id);
+      out[id] = recovered.entry;
+      for (const need of recovered.unknown) {
+        unknown.push({
+          kind: 'unknown_outcome',
+          callId: need.callId,
+          toolId: stepToolIdOf(kinds.get(need.stepId) || { kind: need.kind }),
+          action: id
+        });
+      }
+      continue;
+    }
     if (step && isReadOnlyKind(step.kind)) {
       out[id] = {
         status: STEP_STATUS.PENDING,
@@ -791,6 +847,10 @@ export class WorkflowEngineV2 {
         for (const [id, entry] of Object.entries(steps)) {
           if (entry?.status === STEP_STATUS.COMPLETED || entry?.status === STEP_STATUS.SKIPPED) {
             out[id] = entry;
+          } else if (entry?.items) {
+            // A For each keeps its finished items: they are never run again.
+            out[id] = restartLoopEntry(entry);
+            restartable = true;
           } else {
             out[id] = {
               status: STEP_STATUS.PENDING,
@@ -855,16 +915,22 @@ export class WorkflowEngineV2 {
     if (!decided?.changed) {
       throw codedError('RUN_AGAIN_NOT_AVAILABLE', 'What to do about this run was decided already');
     }
-    const attempt = steps?.[stepId]?.attempt || 1;
+    // In a For each, the body step of one item runs again; finished items stay.
+    const loopEntry = steps?.[stepId]?.items ? rerunLoopEntry(steps[stepId], callId) : null;
+    const attempt = loopEntry ? null : steps?.[stepId]?.attempt || 1;
     const written = await this.stepStates.changeLatest(
       executionId,
-      steps => ({ ...steps, [stepId]: { status: STEP_STATUS.PENDING, attempt } }),
+      steps => ({
+        ...steps,
+        [stepId]: loopEntry ?? { status: STEP_STATUS.PENDING, attempt }
+      }),
       { fallback: state.steps || {}, ownerId: ownerOf(state) }
     );
+    const nextCallId = loopEntry ? nextItemCallId(callId) : stepCallIdOf(stepId, attempt + 1);
     this._actFor(executionId, user, state);
     await this._restartInProcess(executionId, state, written.steps, 'workflow_run_again', {
       rerun: {
-        callId: stepCallIdOf(stepId, attempt + 1),
+        callId: nextCallId,
         toolId: need.toolId,
         of: { runId: executionId, callId }
       }
@@ -874,7 +940,7 @@ export class WorkflowEngineV2 {
       executionId,
       stepId
     });
-    return { runId: executionId, stepId, callId: stepCallIdOf(stepId, attempt + 1) };
+    return { runId: executionId, stepId, callId: nextCallId };
   }
 
   /**
@@ -1223,7 +1289,10 @@ export class WorkflowEngineV2 {
           return outcomeOfState(await this.stateManager.get(executionId));
         }
         const step = record.definition.steps.find(entry => entry.id === nextId);
-        const outcome = await this._runStep(ctx, record, state, step);
+        const outcome =
+          step.kind === 'for-each'
+            ? await this._runForEach(ctx, record, state, step)
+            : await this._runStep(ctx, record, state, step);
         if (outcome !== STEP_STATUS.COMPLETED) {
           if (ctx.signal?.aborted) return await this._aborted(ctx);
           return outcomeOfState(await this.stateManager.get(executionId));
@@ -1413,6 +1482,334 @@ export class WorkflowEngineV2 {
       result: output
     });
     return STEP_STATUS.COMPLETED;
+  }
+
+  /**
+   * Run a For each: its body once per item, up to `parallel` items at a time,
+   * keeping the state of every item in the For each's own step entry. A
+   * restart, a takeover or "Run again" goes on with the items that did not
+   * finish; a finished item is never run again.
+   * @private
+   * @returns {Promise<string>} The step's status after it ran, or `stopped`.
+   */
+  async _runForEach(ctx, record, state, step) {
+    const { executionId } = ctx;
+    const language = state.data?.language || 'en';
+    const say = Object.hasOwn(LOOP_MESSAGES, language) ? LOOP_MESSAGES[language] : LOOP_MESSAGES.en;
+    const title = stepTitleOf(step, language);
+    if (step.repeat) {
+      await this._fail(ctx, state, step, codedError('STEP_NOT_AVAILABLE', say.repeat));
+      return STEP_STATUS.FAILED;
+    }
+    const scope = scopeOf(record.definition, state, ctx.steps);
+    let body;
+    let listing;
+    try {
+      body = bodyOf(record.definition, step.id);
+      listing = itemsOf(step, scope);
+    } catch (error) {
+      await this._fail(ctx, state, step, error);
+      return STEP_STATUS.FAILED;
+    }
+    const previous = ctx.steps?.[step.id] || {};
+    // "Run again" resets one body step whose outcome was unknown. Another one
+    // still unknown stops the loop again: only its owner may repeat it.
+    const stillUnknown = unknownItemSteps(previous, step.id);
+    if (stillUnknown.length > 0) {
+      const kinds = new Map(body.map(bodyStep => [bodyStep.id, bodyStep]));
+      await this._saveSteps(
+        ctx,
+        { ...ctx.steps, [step.id]: { ...previous, status: STEP_STATUS.UNKNOWN } },
+        { currentNodes: [] }
+      );
+      await this._needsAttention(
+        ctx,
+        await this.stateManager.get(executionId),
+        stillUnknown.map(need => ({
+          kind: 'unknown_outcome',
+          callId: need.callId,
+          toolId: stepToolIdOf(kinds.get(need.stepId) || { kind: 'unknown' }),
+          action: step.id
+        }))
+      );
+      return 'stopped';
+    }
+    const startedAt = previous.startedAt || new Date().toISOString();
+    const entries = structuredClone(previous.items || {});
+    const loop = { step, body, listing, entries, scope, title, language };
+    const entryNow = () => ({
+      status: STEP_STATUS.RUNNING,
+      startedAt,
+      total: listing.total,
+      items: entries
+    });
+    // Items save one after another: each save writes the whole entry as it
+    // is at that moment, so a later save never loses an earlier item.
+    let saving = Promise.resolve();
+    loop.save = (extra = {}) => {
+      const next = saving.then(() =>
+        this._saveSteps(ctx, { ...ctx.steps, [step.id]: structuredClone(entryNow()) }, extra)
+      );
+      saving = next.catch(() => {});
+      return next;
+    };
+
+    await loop.save({ currentNodes: [step.id] });
+    await this.stateManager.checkpoint(executionId, 'step_running');
+    this.registry().updateStatus(executionId, WorkflowStatus.RUNNING, { currentNode: step.id });
+    this._emit('workflow.node.start', {
+      executionId,
+      nodeId: step.id,
+      nodeType: step.kind,
+      stepType: step.kind,
+      title
+    });
+
+    const settled = entry =>
+      entry?.status === ITEM_STATUS.COMPLETED || entry?.status === ITEM_STATUS.FAILED;
+    const report = () => {
+      const values = Object.values(entries);
+      const done = values.filter(settled).length;
+      const failed = values.filter(entry => entry?.status === ITEM_STATUS.FAILED).length;
+      this._stepActivity(executionId, step, title, {
+        message: say.progress(done, listing.total, failed)
+      });
+    };
+    report();
+
+    const todo = listing.items.map((_, index) => index).filter(i => !settled(entries[String(i)]));
+    const parallel = Math.max(
+      1,
+      Math.min(step.parallel ?? DEFAULT_PARALLEL, MAX_FOR_EACH_PARALLEL, todo.length || 1)
+    );
+    let stop = null;
+    let next = 0;
+    const worker = async () => {
+      while (!stop && next < todo.length) {
+        if (ctx.signal?.aborted || !this._openInMemory(executionId)) {
+          stop = stop || { stopped: true };
+          return;
+        }
+        const index = todo[next];
+        next += 1;
+        const outcome = await this._runItem(ctx, record, loop, index);
+        if (outcome.stopped) stop = stop || { stopped: true };
+        else if (outcome.error && (step.onItemError || 'fail') === 'fail') {
+          stop = stop || { error: outcome.error };
+        }
+        report();
+      }
+    };
+    try {
+      await Promise.all(Array.from({ length: parallel }, worker));
+    } finally {
+      await saving;
+    }
+
+    const current = await this.stateManager.get(executionId);
+    if (stop?.stopped || ctx.signal?.aborted || current?.status !== WorkflowStatus.RUNNING) {
+      return 'stopped';
+    }
+    if (stop?.error) {
+      await this._fail(ctx, current, step, stop.error);
+      return STEP_STATUS.FAILED;
+    }
+
+    const output = loopOutputOf(step, body, listing.items, entries, { scope, cut: listing.cut });
+    await this._saveSteps(
+      ctx,
+      {
+        ...ctx.steps,
+        [step.id]: {
+          status: STEP_STATUS.COMPLETED,
+          output,
+          startedAt,
+          completedAt: new Date().toISOString()
+        }
+      },
+      {
+        currentNodes: [],
+        completedNodes: [...new Set([...(current.completedNodes || []), step.id])]
+      }
+    );
+    await this.stateManager.checkpoint(executionId, 'step_completed');
+    this._emit('workflow.node.complete', {
+      executionId,
+      nodeId: step.id,
+      nodeType: step.kind,
+      stepType: step.kind,
+      title,
+      result: { count: output.count, failed: output.failed }
+    });
+    return STEP_STATUS.COMPLETED;
+  }
+
+  /**
+   * Run the body of a For each for one item, from the first body step that
+   * has not finished. A failed item is tried again `retries` times from the
+   * step that failed.
+   * @private
+   * @returns {Promise<{done?: true, error?: Error, stopped?: true}>}
+   */
+  async _runItem(ctx, record, loop, index) {
+    const { executionId } = ctx;
+    const { step, body, entries, language } = loop;
+    const key = String(index);
+    const say = Object.hasOwn(LOOP_MESSAGES, language) ? LOOP_MESSAGES[language] : LOOP_MESSAGES.en;
+    const retries = step.retries ?? 0;
+    entries[key] = {
+      steps: {},
+      tries: 0,
+      ...entries[key],
+      status: ITEM_STATUS.RUNNING
+    };
+
+    for (const bodyStep of body) {
+      if (entries[key].steps[bodyStep.id]?.status === STEP_STATUS.COMPLETED) continue;
+      for (;;) {
+        const outcome = await this._runItemStep(ctx, record, loop, index, bodyStep);
+        if (outcome.stopped) return outcome;
+        if (!outcome.error) break;
+        if (entries[key].tries < retries) {
+          entries[key] = { ...entries[key], tries: entries[key].tries + 1 };
+          continue;
+        }
+        const stepTitle = stepTitleOf(bodyStep, language);
+        const error = codedError(
+          outcome.error.code || 'STEP_FAILED',
+          say.itemFailed(index + 1, stepTitle, outcome.error.message || 'The step failed')
+        );
+        entries[key] = {
+          ...entries[key],
+          status: ITEM_STATUS.FAILED,
+          step: bodyStep.id,
+          error: stepErrorOf(outcome.error)
+        };
+        await loop.save();
+        logger.info('An item of a For each failed', {
+          component: COMPONENT,
+          executionId,
+          stepId: step.id,
+          item: index + 1,
+          code: entries[key].error.code
+        });
+        return { error };
+      }
+    }
+    entries[key] = { ...entries[key], status: ITEM_STATUS.COMPLETED };
+    await loop.save();
+    return { done: true };
+  }
+
+  /**
+   * Run one body step for one item: the item's own scope, its own call id
+   * when the step may change something, and the same durable start as a
+   * top-level step.
+   * @private
+   * @returns {Promise<{done?: true, error?: Error, stopped?: true}>}
+   */
+  async _runItemStep(ctx, record, loop, index, bodyStep) {
+    const { executionId } = ctx;
+    const { step, listing, entries, scope, language } = loop;
+    const key = String(index);
+    const say = Object.hasOwn(LOOP_MESSAGES, language) ? LOOP_MESSAGES[language] : LOOP_MESSAGES.en;
+    const readOnly = isReadOnlyKind(bodyStep.kind);
+    const executor = this.executorFor(bodyStep.kind);
+    if (!executor) {
+      return {
+        error: codedError(
+          'STEP_NOT_AVAILABLE',
+          `The step "${stepTitleOf(bodyStep, language)}" cannot run yet: its kind is not available in this version`
+        )
+      };
+    }
+    const startedAt = new Date().toISOString();
+    const before = entries[key].steps[bodyStep.id];
+    const entry = { status: STEP_STATUS.RUNNING, startedAt };
+    let callId = null;
+    if (!readOnly) {
+      const attempt = (before?.attempt || 0) + 1;
+      callId = itemCallIdOf(step.id, index, bodyStep.id, attempt);
+      Object.assign(entry, { callId, attempt });
+    }
+    entries[key].steps = { ...entries[key].steps, [bodyStep.id]: entry };
+    await loop.save();
+    if (!readOnly) {
+      this._ledgerAppend(executionId, RUN_LOG_EVENTS.TOOL_CALL, {
+        step: 0,
+        callId,
+        toolId: stepToolIdOf(bodyStep),
+        name: bodyStep.id,
+        title: stepTitleOf(bodyStep, language),
+        args: {}
+      });
+      if (!(await this._flushLedger(executionId))) {
+        return {
+          error: codedError(
+            'STEP_NOT_RECORDED',
+            'The step was not started: its start could not be recorded'
+          )
+        };
+      }
+      await this._check(ctx);
+      await ctx.hold?.stall('step.started', { stepId: bodyStep.id, callId });
+      killPoint('workflow-item-step-started');
+    }
+
+    let result;
+    try {
+      result = await executor({
+        step: bodyStep,
+        startData: startDataOf(await this.stateManager.get(executionId)),
+        scope: itemScopeOf(scope, {
+          item: listing.items[index],
+          index,
+          total: listing.total,
+          steps: entries[key].steps
+        }),
+        definition: record.definition,
+        // The item the step runs for: a model step names its segment after it.
+        loop: { id: step.id, index },
+        executionId,
+        language,
+        user: ctx.principal ?? this.principals.get(executionId) ?? null,
+        activity: () => {},
+        ...(callId ? { callId } : {}),
+        ...(ctx.signal ? { signal: ctx.signal } : {})
+      });
+      if (result?.wait) throw codedError('STEP_NOT_AVAILABLE', say.waits);
+    } catch (error) {
+      if (!this._openInMemory(executionId) || ctx.signal?.aborted) return { stopped: true };
+      if (!readOnly) this._ledgerResult(executionId, bodyStep, callId, startedAt, error);
+      entries[key].steps = {
+        ...entries[key].steps,
+        [bodyStep.id]: {
+          ...entry,
+          status: STEP_STATUS.FAILED,
+          error: stepErrorOf(error),
+          completedAt: new Date().toISOString()
+        }
+      };
+      await loop.save();
+      return { error };
+    }
+    if (!readOnly) killPoint('workflow-item-step-done');
+    // A cancel that came while the step ran wins: its output is not kept.
+    if (!this._openInMemory(executionId)) return { stopped: true };
+    entries[key].steps = {
+      ...entries[key].steps,
+      [bodyStep.id]: {
+        status: STEP_STATUS.COMPLETED,
+        output: result?.output ?? null,
+        startedAt,
+        completedAt: new Date().toISOString(),
+        ...(result?.evidence ? { evidence: result.evidence } : {}),
+        ...(callId ? { callId, attempt: entry.attempt } : {})
+      }
+    };
+    await loop.save();
+    if (!readOnly) this._ledgerResult(executionId, bodyStep, callId, startedAt, null);
+    return { done: true };
   }
 
   /**

@@ -8,8 +8,8 @@
  * By default the step is a segment of the execution's controlling run: it
  * reads the earlier Agent steps of the run (their instructions and answers,
  * in the order of the definition) and its calls are recorded in that run.
- * With `freshContext` it is a sub-agent of that run instead and reads nothing
- * earlier. The workflow's `delegation` decides whether a segment may hand
+ * With `freshContext`, and always inside a For each, it is a sub-agent of
+ * that run instead and reads nothing earlier. The workflow's `delegation` decides whether a segment may hand
  * work to a sub-agent (`off`: no `delegate` tool).
  *
  * The step's `variables` are the values it reads; a `{{name}}` of the
@@ -70,13 +70,16 @@ export function createAgentStep({ runService = null } = {}) {
     user,
     executionId,
     definition = null,
+    loop = null,
     language = 'en',
     signal
   }) {
     const principal = stepPrincipal(user, 'An Agent step');
     if (signal?.aborted) throw stepError('STEP_CANCELLED', 'The run was stopped');
     const service = runService ?? (await import('../../../run/RunService.js')).runService;
-    const fresh = step.freshContext === true;
+    // Inside a For each every item is a run of its own: items may run side by
+    // side, and one item never reads another's conversation.
+    const fresh = step.freshContext === true || loop !== null;
     const segment = `step:${step.id}`;
     const result = await service.runSegment(executionId, {
       stepId: step.id,

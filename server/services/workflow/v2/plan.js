@@ -84,7 +84,8 @@ export function planOf(record, state, { language = 'en' } = {}) {
       id: step.id,
       kind: step.kind,
       title: stepTitleOf(step, language),
-      status: state?.steps?.[step.id]?.status || STEP_STATUS.PENDING,
+      // A body step runs once per item: it shows the status of its For each.
+      status: state?.steps?.[step.parent ?? step.id]?.status || STEP_STATUS.PENDING,
       parent: step.parent ?? null,
       after: [...dependenciesOfStep(step, branchOf)].filter(id => known.has(id))
     }))
