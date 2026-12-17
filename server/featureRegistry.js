@@ -165,6 +165,17 @@ export const featureRegistry = [
     preview: true
   },
   {
+    id: 'userWorkflows',
+    name: { en: 'Personal workflows', de: 'Persönliche Workflows' },
+    description: {
+      en: 'Step-by-step workflows users build, share with roles and run themselves. Requires Workflows',
+      de: 'Schritt-für-Schritt-Workflows, die Benutzer selbst erstellen, mit Rollen teilen und ausführen. Erfordert Workflows'
+    },
+    category: 'preview',
+    default: false,
+    preview: true
+  },
+  {
     id: 'compareMode',
     name: { en: 'Compare Mode', de: 'Vergleichsmodus' },
     description: {

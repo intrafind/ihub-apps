@@ -77,6 +77,8 @@ import { userLogFields } from '../../telemetry/identity.js';
 import configCache from '../../configCache.js';
 import { findByIdCaseInsensitive } from '../../utils/resourceLookup.js';
 import { requireFeature } from '../../featureRegistry.js';
+import { isUserWorkflowId } from '../../services/userWorkflows/UserWorkflowRepository.js';
+import { assertPersonalRestartAllowed } from '../userWorkflowRoutes.js';
 import { removeMarketplaceInstallation } from '../../utils/installationCleanup.js';
 import {
   limitFrom,
@@ -1289,6 +1291,9 @@ export default function registerWorkflowRoutes(app, deps = {}) {
    *       only the interrupted nodes (those in `currentNodes`) are picked up.
    *       User-cancelled executions are refused, and so are runs of the
    *       removed Agent Factory (409 `CONFLICT`).
+   *       A run of a personal workflow starts again only if the caller may
+   *       still run it and its steps pass the capability check again
+   *       (403 `USER_WORKFLOW_FORBIDDEN` or `USER_WORKFLOW_CAPABILITY_DENIED`).
    *     tags:
    *       - Workflows
    *       - Execution
@@ -1312,7 +1317,14 @@ export default function registerWorkflowRoutes(app, deps = {}) {
         const { executionId } = req.params;
         if (!isValidId(executionId)) throw new ServiceError('BAD_REQUEST', 'Invalid executionId');
 
-        await loadOwnedExecution(req, executionId);
+        const execution = await loadOwnedExecution(req, executionId);
+
+        // A run of a personal workflow starts again only if the caller may
+        // still run it and what its steps use is still allowed.
+        if (isUserWorkflowId(execution.workflowId)) {
+          const record = await getDefinitionStore().get(executionId);
+          await assertPersonalRestartAllowed(req, execution.workflowId, record.definition);
+        }
 
         // The Agent Factory was removed (#3773): none of its runs is started
         // again, also not one it cancelled at the upgrade or one that failed.

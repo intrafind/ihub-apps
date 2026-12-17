@@ -1,0 +1,799 @@
+// SPDX-FileCopyrightText: IntraFind Software AG
+// SPDX-License-Identifier: LicenseRef-iHub-Apps
+
+/**
+ * Personal workflows API — `/api/user-workflows`: step-by-step workflows
+ * users build, share and run themselves (feature `userWorkflows`).
+ *
+ * A personal workflow is private to its owner until it is shared with users,
+ * groups or everyone signed in, as *Can use* (see and run) or *Can edit*.
+ * Owners delete it and hand it to someone else; full admins may too. Every
+ * change is a revision. A run starts here and is then followed, answered and
+ * stopped through the execution routes of every workflow
+ * (`/api/workflows/executions/...`), which check the execution's owner: the
+ * person who started it.
+ *
+ * What the steps may use is checked at every save and at every run start
+ * (`services/userWorkflows/userWorkflowCapabilities.js`). A run acts for the
+ * person who starts it, with their rights, and never with more than the
+ * owner may use.
+ *
+ * Every check runs here; the client only uses the returned `permissions` to
+ * show or hide actions.
+ *
+ * @module routes/userWorkflowRoutes
+ */
+import configCache from '../configCache.js';
+import { isFeatureEnabled, requireFeature } from '../featureRegistry.js';
+import { aiAcknowledgementRequired } from '../middleware/aiAcknowledgementRequired.js';
+import { buildServerPath } from '../utils/basePath.js';
+import { assertValidId } from '../utils/pathSecurity.js';
+import {
+  enhanceUserWithPermissions,
+  isAdmin,
+  loadGroupsConfiguration
+} from '../utils/authorization.js';
+import { ServiceError } from '../utils/ServiceError.js';
+import { logAudit } from '../services/AuditLogService.js';
+import { loadUsers } from '../utils/userManager.js';
+import { localUsersFile } from '../utils/contentsPath.js';
+import logger from '../utils/logger.js';
+import { sendCreated, segment } from '../utils/created.js';
+import {
+  UNSHAREABLE_GROUPS,
+  effectiveGroups,
+  principalShareKeys
+} from '../services/prompts/userPromptAccess.js';
+import {
+  ownerSnapshotNeedsRefresh,
+  userAppOwnerSnapshot
+} from '../services/userApps/userAppAccess.js';
+import {
+  getUserWorkflowRepository,
+  isUserWorkflowId
+} from '../services/userWorkflows/UserWorkflowRepository.js';
+import {
+  canHoldUserWorkflows,
+  lookupUserWorkflowOwner,
+  mayCreateUserWorkflows,
+  ownerLookupFromRequest,
+  userWorkflowPermissions
+} from '../services/userWorkflows/userWorkflowAccess.js';
+import {
+  USER_WORKFLOWS_FEATURE,
+  WORKFLOWS_FEATURE,
+  allowedUserWorkflowShareTargets,
+  currentUserWorkflowSettings,
+  userWorkflowsClientSettings
+} from '../services/userWorkflows/userWorkflowSettings.js';
+import {
+  deniedCapabilities,
+  structuralProblems,
+  userWorkflowCatalog
+} from '../services/userWorkflows/userWorkflowCapabilities.js';
+import {
+  contentFromWorkflow,
+  engineWorkflowOf,
+  validateContent
+} from '../services/userWorkflows/userWorkflowDefinition.js';
+import { startWorkflow } from '../services/workflow/startWorkflow.js';
+import { getExecutionRegistry } from '../services/workflow/ExecutionRegistry.js';
+import { assertProjectInputs } from '../services/workflow/projectNodes.js';
+import {
+  userWorkflowBodySchema,
+  userWorkflowDuplicateSchema,
+  userWorkflowRunSchema,
+  userWorkflowSharesSchema,
+  userWorkflowTransferSchema
+} from '../validators/userWorkflowSchema.js';
+import { resolveShares, shareRefusal } from './promptRoutes.js';
+
+/** Scopes `GET /api/user-workflows?scope=` accepts. */
+export const LIST_SCOPES = Object.freeze(['all', 'mine', 'shared']);
+
+const NOT_FOUND = 'Workflow not found';
+
+/** Users one share-target lookup returns, and the query length it needs. */
+const LOOKUP_LIMIT = 10;
+const LOOKUP_MIN_CHARS = 2;
+const LOOKUP_MAX_CHARS = 100;
+
+function groupsConfig() {
+  try {
+    return loadGroupsConfiguration();
+  } catch {
+    return { groups: {} };
+  }
+}
+
+function usersDb() {
+  const platform = configCache.getPlatform() || {};
+  return loadUsers(localUsersFile(platform.localAuth)).users || {};
+}
+
+function displayName(user) {
+  return String(user?.name || user?.displayName || user?.username || user?.id || '');
+}
+
+function actorOf(user) {
+  return { id: String(user.id), name: displayName(user) };
+}
+
+/**
+ * Gate for every route. Anonymous callers, OAuth clients, agents and
+ * third-party apps get a 403, whatever the route.
+ *
+ * @throws {ServiceError} `USER_WORKFLOWS_NOT_ALLOWED`, `USER_WORKFLOWS_UNAVAILABLE`
+ */
+function requireUserWorkflows(req) {
+  if (!canHoldUserWorkflows(req.user)) {
+    throw new ServiceError('USER_WORKFLOWS_NOT_ALLOWED', 'This sign-in cannot hold workflows');
+  }
+  const platformConfig = configCache.getPlatform() || {};
+  if (!req.user.permissions) {
+    req.user = enhanceUserWithPermissions(req.user, platformConfig.auth || {}, platformConfig);
+  }
+  const repo = getUserWorkflowRepository();
+  if (!repo.isAvailable()) {
+    throw new ServiceError('USER_WORKFLOWS_UNAVAILABLE', 'Personal workflows are unavailable');
+  }
+  const config = groupsConfig();
+  return {
+    repo,
+    settings: currentUserWorkflowSettings(),
+    config,
+    groups: effectiveGroups(req.user, config),
+    isAdmin: isAdmin(req.user)
+  };
+}
+
+function refusal(message, code = 'USER_WORKFLOW_FORBIDDEN', details = null) {
+  return new ServiceError(code, message, details ? { details } : undefined);
+}
+
+function ownerOf(record, req, deps) {
+  return String(record.ownerId) === String(req.user.id)
+    ? ownerLookupFromRequest(req.user)
+    : lookupUserWorkflowOwner(record, { settings: deps.settings });
+}
+
+function permissionsOf(record, req, deps, owner = ownerOf(record, req, deps)) {
+  return userWorkflowPermissions(record, req.user, {
+    groups: deps.groups,
+    isAdmin: deps.isAdmin,
+    owner
+  });
+}
+
+/** The check again, for the repository to run under its lock. */
+function stillAllowed(req, deps, permission) {
+  return record => Boolean(permissionsOf(record, req, deps)[permission]);
+}
+
+/**
+ * One workflow and what the caller may do with it; a 404, never a 403, when
+ * the caller may not see it, so an id nobody shared confirms nothing.
+ */
+async function loadWorkflow(req, deps) {
+  const { workflowId } = req.params;
+  assertValidId(workflowId, 'workflow');
+  if (!isUserWorkflowId(workflowId)) throw new ServiceError('NOT_FOUND', NOT_FOUND);
+  let record = await deps.repo.get(workflowId);
+  if (!record) throw new ServiceError('NOT_FOUND', NOT_FOUND);
+  const owner = ownerOf(record, req, deps);
+  const permissions = permissionsOf(record, req, deps, owner);
+  if (!permissions.canView) throw new ServiceError('NOT_FOUND', NOT_FOUND);
+  // The owner's own request keeps the stored snapshot of their groups fresh:
+  // what a run by someone else is held to.
+  if (permissions.isOwner && ownerSnapshotNeedsRefresh(record, req.user)) {
+    record =
+      (await deps.repo.refreshOwnerSnapshot(workflowId, userAppOwnerSnapshot(req.user))) || record;
+  }
+  return { record, owner, permissions };
+}
+
+function view(record, permissions, { includeWorkflow = false } = {}) {
+  const steps = Array.isArray(record.definition?.steps) ? record.definition.steps : [];
+  return {
+    id: record.id,
+    name: record.name,
+    description: record.description,
+    ownerId: record.ownerId,
+    ownerName: record.ownerName,
+    scope: permissions.isOwner ? 'mine' : 'shared',
+    revision: record.revision,
+    stepCount: steps.length,
+    createdAt: record.createdAt,
+    updatedAt: record.updatedAt,
+    updatedBy: record.updatedBy,
+    ...(permissions.canShare || permissions.isOwner ? { shares: record.shares || [] } : {}),
+    permissions,
+    ...(includeWorkflow ? { workflow: engineWorkflowOf(record.id, record) } : {})
+  };
+}
+
+/** The content of a body, checked for shape and for what a personal workflow may hold. */
+function checkedContent(workflowId, body) {
+  const { content, refused } = contentFromWorkflow(body.workflow);
+  if (!content) {
+    throw refusal(
+      `A personal workflow cannot set ${refused.join(', ')}`,
+      'USER_WORKFLOW_STEP_NOT_ALLOWED',
+      { problems: refused.map(key => ({ field: key, message: `Only admins set ${key}` })) }
+    );
+  }
+  const validation = validateContent(workflowId, content);
+  if (!validation.ok) {
+    throw new ServiceError('VALIDATION_FAILED', 'Invalid workflow definition', {
+      details: { issues: validation.errors }
+    });
+  }
+  const problems = structuralProblems(content.definition, userWorkflowCatalog());
+  if (problems.length) {
+    throw refusal(problems[0].message, 'USER_WORKFLOW_STEP_NOT_ALLOWED', { problems });
+  }
+  return content;
+}
+
+/** Throw `USER_WORKFLOW_CAPABILITY_DENIED` for a capability the owner or `runner` may not use. */
+function assertCapabilities(definition, { owner, runner, settings }) {
+  const denied = deniedCapabilities(definition, {
+    owner: owner.principal,
+    ownerStale: owner.stale === true,
+    runner,
+    settings,
+    catalog: userWorkflowCatalog()
+  });
+  if (denied.length === 0) return;
+  throw refusal(denied[0].message, 'USER_WORKFLOW_CAPABILITY_DENIED', {
+    denied: denied.map(({ capability, kind, reason, steps }) => ({
+      capability,
+      kind,
+      reason,
+      steps
+    }))
+  });
+}
+
+async function assertUnderLimit(repo, settings, ownerId, message) {
+  const limit = settings.limits.maxWorkflowsPerUser;
+  if (limit <= 0 || (await repo.countOwned(ownerId)) < limit) return;
+  throw new ServiceError(
+    'QUOTA_USER_WORKFLOWS',
+    message || `You can keep at most ${limit} workflows. Delete one to make room.`,
+    { details: { limit } }
+  );
+}
+
+/** Create a workflow owned by the caller and send it; the content is already checked. */
+async function createOwned(req, res, deps, content, copiedFrom, summary) {
+  assertCapabilities(content.definition, {
+    owner: ownerLookupFromRequest(req.user),
+    runner: req.user,
+    settings: deps.settings
+  });
+  await assertUnderLimit(deps.repo, deps.settings, String(req.user.id));
+  const record = await deps.repo.create({
+    owner: actorOf(req.user),
+    ownerPrincipal: userAppOwnerSnapshot(req.user),
+    content,
+    copiedFrom,
+    maxVersions: deps.settings.limits.maxVersions
+  });
+  if (!record) {
+    throw new ServiceError('USER_WORKFLOWS_UNAVAILABLE', 'Personal workflows are unavailable');
+  }
+  logAudit({
+    req,
+    action: 'create',
+    resource: 'userWorkflow',
+    resourceId: record.id,
+    summary: summary(record)
+  });
+  sendCreated(
+    res,
+    `/api/user-workflows/${segment(record.id)}`,
+    view(record, permissionsOf(record, req, deps), { includeWorkflow: true })
+  );
+}
+
+async function listFor(req, deps) {
+  // The owner's list keeps the stored snapshots of their groups fresh, as
+  // opening one does: a workflow they only see in the list stays runnable
+  // for those it is shared with.
+  const owned = await Promise.all(
+    (await deps.repo.listOwned(String(req.user.id))).map(async record =>
+      ownerSnapshotNeedsRefresh(record, req.user)
+        ? (await deps.repo.refreshOwnerSnapshot(record.id, userAppOwnerSnapshot(req.user))) ||
+          record
+        : record
+    )
+  );
+  const ownedIds = new Set(owned.map(record => record.id));
+  const items = owned.map(record => view(record, permissionsOf(record, req, deps)));
+  for (const record of await deps.repo.listSharedWith(principalShareKeys(req.user, deps.groups))) {
+    if (ownedIds.has(record.id)) continue;
+    const permissions = permissionsOf(record, req, deps);
+    if (permissions.canView && permissions.access !== 'admin') {
+      items.push(view(record, permissions));
+    }
+  }
+  return items.sort((a, b) => String(b.updatedAt || '').localeCompare(String(a.updatedAt || '')));
+}
+
+function shareTargets(req, deps) {
+  // Only someone who may share looks up users and groups.
+  if (req.user.permissions?.userWorkflowSharing !== true) {
+    throw refusal('You cannot share workflows');
+  }
+  const allowed = allowedUserWorkflowShareTargets(deps.settings);
+  const raw = typeof req.query.q === 'string' ? req.query.q : '';
+  const q = raw.trim().slice(0, LOOKUP_MAX_CHARS).toLowerCase();
+  let users = [];
+  if (allowed.user && q.length >= LOOKUP_MIN_CHARS) {
+    const me = String(req.user.id);
+    users = Object.entries(usersDb())
+      .map(([id, user]) => ({ ...user, id: String(user?.id ?? id) }))
+      .filter(user => user.active !== false && user.id !== me)
+      .filter(user =>
+        [user.name, user.username, user.email].some(
+          field => typeof field === 'string' && field.toLowerCase().includes(q)
+        )
+      )
+      .map(user => ({ id: user.id, name: displayName(user) }))
+      .sort((a, b) => a.name.localeCompare(b.name))
+      .slice(0, LOOKUP_LIMIT);
+  }
+  let groups = [];
+  if (allowed.group) {
+    groups = Object.entries(deps.config.groups || {})
+      .filter(([id]) => !UNSHAREABLE_GROUPS.includes(id))
+      .map(([id, group]) => ({ id, name: String(group?.name || id) }))
+      .filter(
+        group => !q || group.name.toLowerCase().includes(q) || group.id.toLowerCase().includes(q)
+      )
+      .sort((a, b) => a.name.localeCompare(b.name));
+  }
+  return { allowed, users, groups };
+}
+
+/** The models a definition names, for the runs list. */
+function modelsOf(workflow) {
+  const models = new Set();
+  for (const step of workflow.steps || []) {
+    if (typeof step.model === 'string' && step.model) models.add(step.model);
+  }
+  return [...models];
+}
+
+/** Start a run of a personal workflow for the caller; the run acts for them. */
+async function startRun(req, deps, record, owner, initialData) {
+  const workflow = engineWorkflowOf(record.id, record);
+  const problems = structuralProblems(record.definition, userWorkflowCatalog());
+  if (problems.length) {
+    throw refusal(problems[0].message, 'USER_WORKFLOW_STEP_NOT_ALLOWED', { problems });
+  }
+  assertCapabilities(record.definition, { owner, runner: req.user, settings: deps.settings });
+  try {
+    await assertProjectInputs(workflow, initialData, req.user);
+  } catch (error) {
+    if (error?.code === 'PROJECT_NOT_FOUND') {
+      throw new ServiceError('NOT_FOUND', 'Project not found', { cause: error });
+    }
+    if (error?.code === 'INVALID_REF') {
+      throw new ServiceError('BAD_REQUEST', error.message, {
+        details: error.details,
+        cause: error
+      });
+    }
+    throw error;
+  }
+  const state = await startWorkflow(workflow, initialData, { user: req.user });
+  getExecutionRegistry().register(state.executionId, {
+    userId: String(req.user.id),
+    workflowId: workflow.id,
+    workflowName: workflow.name,
+    status: state.status,
+    startedAt: state.createdAt,
+    models: modelsOf(workflow)
+  });
+  logger.info('Personal workflow execution started', {
+    component: 'UserWorkflowRoutes',
+    workflowId: workflow.id,
+    executionId: state.executionId
+  });
+  return { state, workflow };
+}
+
+/**
+ * Before a run of a personal workflow starts again: the caller may still run
+ * the workflow, and what the run's stored definition uses is checked again,
+ * as at every start. A run of any other workflow passes.
+ *
+ * @param {Object} req - The request; `req.user` is the caller.
+ * @param {string} workflowId - The workflow the run belongs to.
+ * @param {Object} definition - The definition the run continues on.
+ * @throws {ServiceError} `FEATURE_DISABLED`, `USER_WORKFLOW_FORBIDDEN`,
+ *   `USER_WORKFLOW_STEP_NOT_ALLOWED`, `USER_WORKFLOW_CAPABILITY_DENIED`
+ */
+export async function assertPersonalRestartAllowed(req, workflowId, definition) {
+  if (!isUserWorkflowId(workflowId)) return;
+  if (!isFeatureEnabled(USER_WORKFLOWS_FEATURE, configCache.getFeatures())) {
+    throw new ServiceError(
+      'FEATURE_DISABLED',
+      `Feature '${USER_WORKFLOWS_FEATURE}' is not enabled`
+    );
+  }
+  const deps = requireUserWorkflows(req);
+  const record = await deps.repo.get(workflowId);
+  if (!record) throw refusal('This workflow was deleted; its run cannot start again');
+  const owner = ownerOf(record, req, deps);
+  if (!permissionsOf(record, req, deps, owner).canRun) {
+    throw refusal('You cannot run this workflow');
+  }
+  const problems = structuralProblems(definition, userWorkflowCatalog());
+  if (problems.length) {
+    throw refusal(problems[0].message, 'USER_WORKFLOW_STEP_NOT_ALLOWED', { problems });
+  }
+  assertCapabilities(definition, { owner, runner: req.user, settings: deps.settings });
+}
+
+/** Refuse, before anything else is asked, a caller who can never hold a personal workflow. */
+function holdersOnly(req, _res, next) {
+  if (!canHoldUserWorkflows(req.user)) {
+    throw new ServiceError('USER_WORKFLOWS_NOT_ALLOWED', 'This sign-in cannot hold workflows');
+  }
+  next();
+}
+
+export default function registerUserWorkflowRoutes(app) {
+  const gate = [
+    requireFeature(WORKFLOWS_FEATURE),
+    requireFeature(USER_WORKFLOWS_FEATURE),
+    holdersOnly
+  ];
+  const base = '/api/user-workflows';
+
+  /**
+   * @swagger
+   * /api/user-workflows:
+   *   get:
+   *     summary: The caller's own personal workflows and those shared with them
+   *     tags:
+   *       - Workflows
+   *     parameters:
+   *       - in: query
+   *         name: scope
+   *         schema:
+   *           type: string
+   *           enum: [all, mine, shared]
+   *   post:
+   *     summary: Create a personal workflow
+   *     description: |
+   *       Body `{ workflow }`, a version 2 workflow: `name`, `description`,
+   *       `steps`, optional `results`, `config` and `delegation`. Answers 201
+   *       with the workflow and its `Location`.
+   *     tags:
+   *       - Workflows
+   */
+  app.get(buildServerPath(base), ...gate, async (req, res) => {
+    const deps = requireUserWorkflows(req);
+    const scope = LIST_SCOPES.includes(req.query.scope) ? req.query.scope : 'all';
+    const items = await listFor(req, deps);
+    res.setHeader('Cache-Control', 'private, no-store');
+    res.json({
+      items: scope === 'all' ? items : items.filter(item => item.scope === scope),
+      nextCursor: null
+    });
+  });
+
+  app.post(buildServerPath(base), ...gate, async (req, res) => {
+    const deps = requireUserWorkflows(req);
+    if (!mayCreateUserWorkflows(req.user)) {
+      throw refusal('You cannot create workflows');
+    }
+    const body = userWorkflowBodySchema.parse(req.body || {});
+    const content = checkedContent('uwf_new', body);
+    await createOwned(
+      req,
+      res,
+      deps,
+      content,
+      null,
+      record => `Created personal workflow ${record.id}`
+    );
+  });
+
+  /**
+   * @swagger
+   * /api/user-workflows/settings:
+   *   get:
+   *     summary: What personal workflows may use here, and the caller's own rights
+   *     tags:
+   *       - Workflows
+   */
+  app.get(buildServerPath(`${base}/settings`), ...gate, (req, res) => {
+    const deps = requireUserWorkflows(req);
+    res.setHeader('Cache-Control', 'private, no-store');
+    res.json({
+      ...userWorkflowsClientSettings(deps.settings),
+      canCreate: mayCreateUserWorkflows(req.user),
+      canShare: req.user.permissions?.userWorkflowSharing === true
+    });
+  });
+
+  /**
+   * @swagger
+   * /api/user-workflows/share-targets:
+   *   get:
+   *     summary: Users and groups the caller may share a workflow with
+   *     description: Needs the permission `userWorkflowSharing`; otherwise 403 `USER_WORKFLOW_FORBIDDEN`.
+   *     tags:
+   *       - Workflows
+   */
+  app.get(buildServerPath(`${base}/share-targets`), ...gate, (req, res) => {
+    const deps = requireUserWorkflows(req);
+    res.json(shareTargets(req, deps));
+  });
+
+  /**
+   * @swagger
+   * /api/user-workflows/{workflowId}:
+   *   get:
+   *     summary: One personal workflow with its steps
+   *     tags:
+   *       - Workflows
+   *   put:
+   *     summary: Save a personal workflow as a new revision
+   *     description: Body `{ workflow, expectedRevision? }`.
+   *     tags:
+   *       - Workflows
+   *   delete:
+   *     summary: Delete a personal workflow (owner or admin)
+   *     tags:
+   *       - Workflows
+   */
+  app.get(buildServerPath(`${base}/:workflowId`), ...gate, async (req, res) => {
+    const deps = requireUserWorkflows(req);
+    const { record, permissions } = await loadWorkflow(req, deps);
+    res.setHeader('Cache-Control', 'private, no-store');
+    res.json(view(record, permissions, { includeWorkflow: true }));
+  });
+
+  app.put(buildServerPath(`${base}/:workflowId`), ...gate, async (req, res) => {
+    const deps = requireUserWorkflows(req);
+    const loaded = await loadWorkflow(req, deps);
+    if (!loaded.permissions.canEdit) throw refusal('You cannot change this workflow');
+    const body = userWorkflowBodySchema.parse(req.body || {});
+    const content = checkedContent(loaded.record.id, body);
+    assertCapabilities(content.definition, {
+      owner: loaded.owner,
+      runner: req.user,
+      settings: deps.settings
+    });
+    const record = await deps.repo.update(loaded.record.id, content, {
+      actor: actorOf(req.user),
+      expectedRevision: body.expectedRevision,
+      maxVersions: deps.settings.limits.maxVersions,
+      authorize: stillAllowed(req, deps, 'canEdit')
+    });
+    if (!record) throw new ServiceError('NOT_FOUND', NOT_FOUND);
+    if (record.revision !== loaded.record.revision) {
+      logAudit({
+        req,
+        action: 'update',
+        resource: 'userWorkflow',
+        resourceId: record.id,
+        summary: `Updated personal workflow ${record.id} (revision ${record.revision})`
+      });
+    }
+    res.json(view(record, permissionsOf(record, req, deps), { includeWorkflow: true }));
+  });
+
+  app.delete(buildServerPath(`${base}/:workflowId`), ...gate, async (req, res) => {
+    const deps = requireUserWorkflows(req);
+    const loaded = await loadWorkflow(req, deps);
+    if (!loaded.permissions.canDelete) throw refusal('You cannot delete this workflow');
+    const removed = await deps.repo.delete(loaded.record.id, {
+      authorize: stillAllowed(req, deps, 'canDelete')
+    });
+    if (!removed) throw new ServiceError('NOT_FOUND', NOT_FOUND);
+    logAudit({
+      req,
+      action: 'delete',
+      resource: 'userWorkflow',
+      resourceId: removed.id,
+      summary: `Deleted personal workflow ${removed.id}`
+    });
+    res.status(204).end();
+  });
+
+  /**
+   * @swagger
+   * /api/user-workflows/{workflowId}/shares:
+   *   put:
+   *     summary: Replace who a personal workflow is shared with
+   *     description: |
+   *       Each entry is `{ type: user|group|everyone, id, permission: use|edit }`.
+   *       Needs the permission `userWorkflowSharing`. Revoking takes effect
+   *       immediately.
+   *     tags:
+   *       - Workflows
+   */
+  app.put(buildServerPath(`${base}/:workflowId/shares`), ...gate, async (req, res) => {
+    const deps = requireUserWorkflows(req);
+    const loaded = await loadWorkflow(req, deps);
+    if (!loaded.permissions.canShare) {
+      throw refusal('You cannot change who this workflow is shared with');
+    }
+    const body = userWorkflowSharesSchema.parse(req.body || {});
+    const resolved = resolveShares(body.shares, {
+      prompt: loaded.record,
+      allowed: allowedUserWorkflowShareTargets(deps.settings),
+      users: usersDb(),
+      groups: deps.config.groups || {},
+      noun: 'workflows'
+    });
+    if (!resolved.ok) throw shareRefusal(resolved);
+    const result = await deps.repo.setShares(loaded.record.id, resolved.shares, {
+      actor: actorOf(req.user),
+      authorize: stillAllowed(req, deps, 'canShare')
+    });
+    if (!result) throw new ServiceError('NOT_FOUND', NOT_FOUND);
+    if (result.added.length || result.removed.length) {
+      logAudit({
+        req,
+        action: 'update',
+        resource: 'userWorkflowShare',
+        resourceId: result.workflow.id,
+        summary:
+          `Changed sharing of personal workflow ${result.workflow.id}: ` +
+          `${result.added.length} added, ${result.removed.length} removed`
+      });
+    }
+    res.json(view(result.workflow, permissionsOf(result.workflow, req, deps)));
+  });
+
+  /**
+   * @swagger
+   * /api/user-workflows/{workflowId}/owner:
+   *   put:
+   *     summary: Hand a personal workflow to another user (owner or admin)
+   *     description: Body `{ ownerId }`.
+   *     tags:
+   *       - Workflows
+   */
+  app.put(buildServerPath(`${base}/:workflowId/owner`), ...gate, async (req, res) => {
+    const deps = requireUserWorkflows(req);
+    const loaded = await loadWorkflow(req, deps);
+    if (!loaded.permissions.canTransfer) {
+      throw refusal('You cannot hand this workflow to someone else');
+    }
+    const body = userWorkflowTransferSchema.parse(req.body || {});
+    const users = usersDb();
+    const target = Object.hasOwn(users, body.ownerId) ? users[body.ownerId] : null;
+    if (!target || target.active === false) {
+      throw new ServiceError('BAD_REQUEST', 'The new owner must be an active user');
+    }
+    if (String(body.ownerId) === String(loaded.record.ownerId)) {
+      return res.json(view(loaded.record, loaded.permissions));
+    }
+    await assertUnderLimit(
+      deps.repo,
+      deps.settings,
+      String(body.ownerId),
+      'The new owner already keeps the most workflows allowed'
+    );
+    const record = await deps.repo.transfer(
+      loaded.record.id,
+      { id: String(body.ownerId), name: displayName({ ...target, id: body.ownerId }) },
+      { actor: actorOf(req.user), authorize: stillAllowed(req, deps, 'canTransfer') }
+    );
+    if (!record) throw new ServiceError('NOT_FOUND', NOT_FOUND);
+    logAudit({
+      req,
+      action: 'update',
+      resource: 'userWorkflow',
+      resourceId: record.id,
+      summary: `Handed personal workflow ${record.id} to another user`
+    });
+    res.json(view(record, permissionsOf(record, req, deps)));
+  });
+
+  /**
+   * @swagger
+   * /api/user-workflows/{workflowId}/_duplicate:
+   *   post:
+   *     summary: Copy a personal workflow into the caller's own workflows
+   *     description: Body `{ name? }`, the name of the copy.
+   *     tags:
+   *       - Workflows
+   */
+  app.post(buildServerPath(`${base}/:workflowId/_duplicate`), ...gate, async (req, res) => {
+    const deps = requireUserWorkflows(req);
+    const loaded = await loadWorkflow(req, deps);
+    if (!loaded.permissions.canDuplicate) throw refusal('You cannot copy this workflow');
+    const body = userWorkflowDuplicateSchema.parse(req.body || {});
+    const source = loaded.record;
+    const content = checkedContent('uwf_new', {
+      workflow: {
+        ...source.definition,
+        name: body.name ? { en: body.name } : source.name,
+        description: source.description
+      }
+    });
+    await createOwned(
+      req,
+      res,
+      deps,
+      content,
+      { scope: 'user', id: source.id },
+      copy => `Copied personal workflow ${source.id} to ${copy.id}`
+    );
+  });
+
+  /**
+   * @swagger
+   * /api/user-workflows/{workflowId}/versions:
+   *   get:
+   *     summary: Saved revisions of a personal workflow, newest first
+   *     tags:
+   *       - Workflows
+   */
+  app.get(buildServerPath(`${base}/:workflowId/versions`), ...gate, async (req, res) => {
+    const deps = requireUserWorkflows(req);
+    const loaded = await loadWorkflow(req, deps);
+    if (!loaded.permissions.canEdit && !loaded.permissions.isOwner) {
+      throw refusal('You cannot see the history of this workflow');
+    }
+    const versions = await deps.repo.listVersions(loaded.record.id);
+    res.json({
+      items: versions.map(version => ({
+        revision: version.revision,
+        name: version.name,
+        savedAt: version.savedAt,
+        savedBy: version.savedBy
+      })),
+      nextCursor: null
+    });
+  });
+
+  /**
+   * @swagger
+   * /api/user-workflows/{workflowId}/executions:
+   *   post:
+   *     summary: Start a run of a personal workflow
+   *     description: |
+   *       Body `{ initialData? }`, the values of the Start step. The run acts
+   *       for the caller. What its steps use is checked first: a step that
+   *       would use what the installation, the owner or the caller may not use
+   *       refuses the start with `USER_WORKFLOW_CAPABILITY_DENIED`, and
+   *       nothing runs. Answers 201 with the `Location` of the execution.
+   *     tags:
+   *       - Workflows
+   */
+  app.post(
+    buildServerPath(`${base}/:workflowId/executions`),
+    ...gate,
+    aiAcknowledgementRequired,
+    async (req, res) => {
+      const deps = requireUserWorkflows(req);
+      const loaded = await loadWorkflow(req, deps);
+      if (!loaded.permissions.canRun) throw refusal('You cannot run this workflow');
+      const body = userWorkflowRunSchema.parse(req.body || {});
+      const { state, workflow } = await startRun(
+        req,
+        deps,
+        loaded.record,
+        loaded.owner,
+        body.initialData || {}
+      );
+      sendCreated(res, `/api/workflows/executions/${segment(state.executionId)}`, {
+        executionId: state.executionId,
+        status: state.status,
+        workflowId: workflow.id,
+        startedAt: state.createdAt
+      });
+    }
+  );
+}

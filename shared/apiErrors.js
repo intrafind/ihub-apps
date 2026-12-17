@@ -556,6 +556,34 @@ export const USER_APP_ERROR_CODES = Object.freeze({
   USER_APP_ACCESS_CHANGED: 403
 });
 
+/**
+ * Codes of personal workflows (feature `userWorkflows`:
+ * `server/routes/userWorkflowRoutes.js`, `server/services/userWorkflows`).
+ */
+export const USER_WORKFLOW_ERROR_CODES = Object.freeze({
+  /** Anonymous callers, OAuth clients, agents and third-party apps never hold personal workflows. */
+  USER_WORKFLOWS_NOT_ALLOWED: 403,
+  /** The store of personal workflows cannot be reached. */
+  USER_WORKFLOWS_UNAVAILABLE: 503,
+  /** The caller owns as many workflows as `limits.maxWorkflowsPerUser` allows (`details.limit`). */
+  QUOTA_USER_WORKFLOWS: 409,
+  /** The caller's role does not cover the change. */
+  USER_WORKFLOW_FORBIDDEN: 403,
+  /**
+   * A step a personal workflow may never hold: iHub's own tools, an Action that is not an
+   * integration action, an integration without named actions, a setting only admins use
+   * (`details.problems`).
+   */
+  USER_WORKFLOW_STEP_NOT_ALLOWED: 400,
+  /**
+   * A step would use what the installation, the owner or the caller may not use
+   * (`details.denied`: `[{ capability, kind, reason, steps }]`). At a run start nothing runs.
+   */
+  USER_WORKFLOW_CAPABILITY_DENIED: 403,
+  /** The caller's access changed while the write waited for the lock. */
+  USER_WORKFLOW_ACCESS_CHANGED: 403
+});
+
 /** Codes of a local user changing their own password (`POST /api/auth/user/_change-password`). */
 export const PASSWORD_CHANGE_ERROR_CODES = Object.freeze({
   /** `localAuth.allowPasswordChange` is off, or the session is not a local one. */
@@ -624,7 +652,8 @@ export const API_ERROR_CODES = Object.freeze({
   ...ADMIN_GUARD_ERROR_CODES,
   ...ACCESS_CHECK_ERROR_CODES,
   ...APP_GENERATOR_ERROR_CODES,
-  ...USER_APP_ERROR_CODES
+  ...USER_APP_ERROR_CODES,
+  ...USER_WORKFLOW_ERROR_CODES
 });
 
 /**

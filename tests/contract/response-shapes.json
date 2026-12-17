@@ -1249,6 +1249,23 @@
           "restrictToGroups": []
         }
       },
+      "userWorkflows": {
+        "capabilities": {
+          "integrations": [],
+          "modelChoice": "boolean",
+          "webSearch": "boolean"
+        },
+        "limits": {
+          "maxVersions": "number",
+          "maxWorkflowsPerUser": "number",
+          "ownerSnapshotMaxAgeDays": "number"
+        },
+        "sharing": {
+          "allowEveryone": "boolean",
+          "allowGroups": "boolean",
+          "allowUsers": "boolean"
+        }
+      },
       "workflowState": {
         "cleanupEnabled": "boolean",
         "retentionDays": "number"
@@ -3482,6 +3499,7 @@
           "userApps": "object",
           "userPrompts": "object",
           "userSkills": "object",
+          "userWorkflows": "object",
           "webSearch": "object",
           "workflowState": "object"
         },
@@ -4736,6 +4754,8 @@
           "skills": "object",
           "userAppSharing": "boolean",
           "userApps": "boolean",
+          "userWorkflowSharing": "boolean",
+          "userWorkflows": "boolean",
           "workflows": "object"
         },
         "username": "string"
@@ -4770,6 +4790,8 @@
           "skills": "object",
           "userAppSharing": "boolean",
           "userApps": "boolean",
+          "userWorkflowSharing": "boolean",
+          "userWorkflows": "boolean",
           "workflows": "object"
         },
         "username": "string"
@@ -7141,6 +7163,45 @@
         }
       ],
       "users": []
+    }
+  },
+  "GET /api/user-workflows": {
+    "status": 403,
+    "shape": {
+      "code": "string",
+      "detail": "string",
+      "requestId": "string",
+      "status": "number",
+      "title": "string",
+      "type": "string"
+    }
+  },
+  "GET /api/user-workflows/:workflowId": {
+    "skipped": "its parent list has no entry in the seed"
+  },
+  "GET /api/user-workflows/:workflowId/versions": {
+    "skipped": "its parent list has no entry in the seed"
+  },
+  "GET /api/user-workflows/settings": {
+    "status": 403,
+    "shape": {
+      "code": "string",
+      "detail": "string",
+      "requestId": "string",
+      "status": "number",
+      "title": "string",
+      "type": "string"
+    }
+  },
+  "GET /api/user-workflows/share-targets": {
+    "status": 403,
+    "shape": {
+      "code": "string",
+      "detail": "string",
+      "requestId": "string",
+      "status": "number",
+      "title": "string",
+      "type": "string"
     }
   },
   "GET /api/users/lookup": {
