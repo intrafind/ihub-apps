@@ -156,6 +156,47 @@ export function summaryOf(text, maxChars = DEFAULT_SUMMARY_CHARS) {
 }
 
 /**
+ * What a report event carries: the summary, cut at `maxChars`, and the fields
+ * the server sets (the child, its end state, whether the summary was cut, the
+ * stored report). The same for a report the parent waits for and for one that
+ * comes back later and wakes the parent chat (`reportWake.js`).
+ *
+ * @param {Object} params
+ * @param {string} params.childRunId
+ * @param {string} params.state - {@link CHILD_END_STATES}
+ * @param {string} params.report - the full report
+ * @param {number} [params.maxChars] - `subAgents.maxOutputChars`
+ * @param {Object|null} [params.artifact] - the stored report's descriptor
+ * @param {Object} [params.extra] - further fields the server sets (title, app, depth)
+ * @returns {{text: string, fields: Object<string, string>}}
+ */
+export function reportPayload({
+  childRunId,
+  state,
+  report,
+  maxChars,
+  artifact = null,
+  extra = {}
+}) {
+  const { summary, cut } = summaryOf(report, maxChars);
+  const note = cut
+    ? artifact
+      ? '\n\n(The report was cut here. The full report is stored in this chat.)'
+      : '\n\n(The report was cut here.)'
+    : '';
+  return {
+    text: `${summary}${note}`,
+    fields: {
+      child: childRunId,
+      state,
+      cut: cut ? 'true' : 'false',
+      ...(artifact?.id ? { report: artifact.id } : {}),
+      ...extra
+    }
+  };
+}
+
+/**
  * What the parent's model reads: the summary, framed as data of origin
  * `child_report`, with the child, its end state and the stored report as
  * fields the server sets.
@@ -179,26 +220,12 @@ export function reportResult({
   maxChars,
   artifact = null
 }) {
-  const { summary, cut } = summaryOf(report, maxChars);
-  const note = cut
-    ? artifact
-      ? '\n\n(The report was cut here. The full report is stored in this chat.)'
-      : '\n\n(The report was cut here.)'
-    : '';
   const envelope = createEnvelope({
     type: 'delegate.report',
     origin: 'child_report',
     chatId: chatId || null,
     causedBy: childRunId,
-    payload: {
-      text: `${summary}${note}`,
-      fields: {
-        child: childRunId,
-        state,
-        cut: cut ? 'true' : 'false',
-        ...(artifact?.id ? { report: artifact.id } : {})
-      }
-    }
+    payload: reportPayload({ childRunId, state, report, maxChars, artifact })
   });
   return frameData(envelope, run);
 }

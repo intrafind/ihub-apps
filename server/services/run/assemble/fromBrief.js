@@ -6,6 +6,11 @@
  * (`delegate`, #3196): the parent's app and model, a focused system prompt
  * instead of the app's, and a fresh context of one message, the task.
  *
+ * The focused prompt takes the place of the app's prompt only: what the
+ * platform adds around an app's prompt stays (the date and the platform
+ * context, the skills the child may activate, the app's projects, the web
+ * search notes), so a child knows what day it is and can use a skill.
+ *
  * The tools are the ones the app offers a run of the principal, kept only
  * where all of these hold:
  *
@@ -146,6 +151,26 @@ export function briefChatMessage(task) {
 }
 
 /**
+ * The system prompt of a child: the one the request was prepared with (the
+ * sub-agent prompt in place of the app's), with the asking variant where the
+ * child may ask the user.
+ *
+ * @param {Object[]} [llmMessages] - the prepared request's messages
+ * @param {{asks: boolean}} options
+ * @returns {string}
+ */
+export function systemPromptOf(llmMessages, { asks }) {
+  const prepared = (llmMessages || []).find(message => message.role === 'system');
+  const content =
+    typeof prepared?.content === 'string' && prepared.content.includes(SUB_AGENT_SYSTEM_PROMPT)
+      ? prepared.content
+      : SUB_AGENT_SYSTEM_PROMPT;
+  return asks
+    ? content.replace(SUB_AGENT_SYSTEM_PROMPT, () => SUB_AGENT_ASKING_SYSTEM_PROMPT)
+    : content;
+}
+
+/**
  * Prepare the run of a child.
  *
  * @param {Object} params
@@ -182,7 +207,7 @@ export async function assembleFromBrief({
     language,
     user: parent.principal,
     chatId,
-    bypassAppPrompts: true,
+    systemPromptOverride: SUB_AGENT_SYSTEM_PROMPT,
     ...(typeof websearchEnabled === 'boolean' ? { websearchEnabled } : {})
   });
   if (!prepared.success) return { ok: false, error: prepared.error };
@@ -192,7 +217,7 @@ export async function assembleFromBrief({
   );
   const asks = tools.some(tool => tool.id === CHILD_QUESTION_TOOL_ID);
   const llmMessages = [
-    { role: 'system', content: asks ? SUB_AGENT_ASKING_SYSTEM_PROMPT : SUB_AGENT_SYSTEM_PROMPT },
+    { role: 'system', content: systemPromptOf(prepared.data.llmMessages, { asks }) },
     briefMessage(brief, delimiter)
   ];
   return {
