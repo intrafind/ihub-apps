@@ -38,6 +38,7 @@ import { isZipArchive, unpackZip } from '../services/projects/itemImport.js';
 import { fetchSourceFile, ingestFromSource } from '../services/chatFiles/fileSources.js';
 import { chatFilePolicy } from '../services/chatFiles/chatFilePolicy.js';
 import { getChatFileRepository } from '../services/chatFiles/ChatFileRepository.js';
+import { describeStored } from '../services/chatFiles/ChatFileService.js';
 import { getProjectService } from '../services/projects/ProjectService.js';
 
 const MASTER = crypto.createHash('sha256').update('item-import-master').digest('hex');
@@ -763,6 +764,174 @@ describe('Use in app: copying into a chat as a file', () => {
     });
     assert.equal(file.name, 'prices.csv');
     assert.deepEqual(file.source.ref, { shareId: share.id, artifactId: artifact.id });
+  });
+
+  describe('an answer of a chat', () => {
+    async function seedExchange(chatId) {
+      const repository = getChatRepository();
+      await repository.appendMessage(chatId, {
+        id: 'q-1',
+        role: 'user',
+        content: 'Summarize the supplier "risks"\nfor Q3',
+        clientMessageId: 'msg-client-1',
+        runId: 'run-1'
+      });
+      const { message } = await repository.appendMessage(chatId, {
+        id: 'a-1',
+        role: 'assistant',
+        content: '## Risks\n\n- The supplier is late.',
+        runId: 'run-1',
+        model: 'gpt-test'
+      });
+      return message;
+    }
+
+    it('copies the answer as a Markdown file that says where it comes from', async () => {
+      const chatId = await seedChat(ADA);
+      const answer = await seedExchange(chatId);
+
+      const { scope, file } = await useInApp(ADA, {
+        kind: 'chat-answer',
+        ref: { chatId, messageId: answer.id }
+      });
+      assert.equal(file.name, 'An analysis.md');
+      assert.equal(file.mimeType, 'text/markdown');
+      assert.equal(file.origin, 'connector');
+      assert.equal(file.source.kind, 'chat-answer');
+      assert.deepEqual(file.source.ref, { chatId, messageId: 'a-1' });
+      assert.equal(file.meta.answer.appId, 'analysis');
+      assert.equal(file.meta.answer.chatTitle, 'An analysis');
+      assert.equal(file.meta.answer.model, 'gpt-test');
+      assert.equal(file.meta.answer.question, 'Summarize the supplier "risks" for Q3');
+      assert.equal(file.meta.answer.answeredAt, answer.ts);
+      // What the transcript of the receiving chat keeps: the origin, not the question.
+      const kept = describeStored(file).answer;
+      assert.equal(kept.chatTitle, 'An analysis');
+      assert.equal(kept.appId, 'analysis');
+      assert.equal(kept.question, undefined);
+      assert.equal(kept.model, undefined);
+
+      // The source chat goes; the copy stays, front matter and all.
+      await getChatRepository().deleteChat(chatId);
+      const text = await getChatFileRepository().getText(scope, file.id);
+      assert.match(
+        text.text,
+        /^---\nsource: "iHub chat answer"\napp: "[^"\n]+"\nchat: "An analysis"/
+      );
+      // A quote in the question cannot end the YAML string.
+      assert.match(text.text, /question: "Summarize the supplier \\"risks\\" for Q3"\n---/);
+      assert.match(text.text, /## Risks\n\n- The supplier is late\./);
+    });
+
+    it('finds an answer the browser knows only by its exchange id, and records the stored id', async () => {
+      const chatId = await seedChat(ADA);
+      await seedExchange(chatId);
+      const { file } = await useInApp(ADA, {
+        kind: 'chat-answer',
+        ref: { chatId, messageId: 'msg-client-1' }
+      });
+      assert.deepEqual(file.source.ref, { chatId, messageId: 'a-1' });
+    });
+
+    it('refuses a question, an unknown message, and a chat the caller cannot read', async () => {
+      const chatId = await seedChat(ADA);
+      await seedExchange(chatId);
+      for (const [user, messageId] of [
+        [ADA, 'q-1'],
+        [ADA, 'nope'],
+        [GRACE, 'a-1']
+      ]) {
+        await assert.rejects(
+          fetchSourceFile({ source: { kind: 'chat-answer', ref: { chatId, messageId } }, user }),
+          error => error.code === 'SOURCE_GONE' && error.status === 404,
+          `${user.id} ${messageId}`
+        );
+      }
+      await assert.rejects(
+        fetchSourceFile({
+          source: { kind: 'chat-answer', ref: { chatId, messageId: 'a-1', extra: 1 } },
+          user: ADA
+        }),
+        error => error.code === 'SOURCE_INVALID' && error.status === 400
+      );
+    });
+
+    it('copies an answer of a chat shared with the caller without recording the owner’s chat', async () => {
+      const chatId = await seedChat(ADA);
+      await seedExchange(chatId);
+      const { messages } = await getChatRepository().getMessages(chatId);
+      const share = await getChatShareRepository().createShare({
+        chatId,
+        ownerId: ADA.id,
+        identityMode: 'default',
+        mode: 'authenticated',
+        appId: 'analysis',
+        title: 'An analysis',
+        messages
+      });
+      const { file } = await useInApp(GRACE, {
+        kind: 'chat-answer',
+        ref: { shareId: share.id, messageId: 'a-1' }
+      });
+      assert.deepEqual(file.source.ref, { shareId: share.id, messageId: 'a-1' });
+      assert.equal(file.meta.answer.shared, true);
+      assert.equal(JSON.stringify(file).includes(chatId), false, 'no trace of the owner’s chat');
+    });
+
+    it('lets the viewer who used a share’s last view copy an answer from the page they are on', async () => {
+      const chatId = await seedChat(ADA);
+      await seedExchange(chatId);
+      const { messages } = await getChatRepository().getMessages(chatId);
+      const shares = getChatShareRepository();
+      const share = await shares.createShare({
+        chatId,
+        ownerId: ADA.id,
+        identityMode: 'default',
+        mode: 'authenticated',
+        appId: 'analysis',
+        title: 'An analysis',
+        messages,
+        maxViews: 1
+      });
+      const { counted } = await shares.recordView(share.id, GRACE.id);
+      assert.equal(counted, true);
+      const { file } = await useInApp(GRACE, {
+        kind: 'chat-answer',
+        ref: { shareId: share.id, messageId: 'a-1' }
+      });
+      assert.deepEqual(file.source.ref, { shareId: share.id, messageId: 'a-1' });
+
+      const LIN = { id: 'user-lin', name: 'Lin', groups: ['authenticated'] };
+      await assert.rejects(
+        useInApp(LIN, { kind: 'chat-answer', ref: { shareId: share.id, messageId: 'a-1' } }),
+        error => error.code === 'SOURCE_GONE' && error.status === 404,
+        'another recipient, who never got the transcript, cannot copy during the grace'
+      );
+    });
+
+    it('keeps the origin on the file when the app has a long localized name', async () => {
+      const apps = configCache.getApps(true);
+      const name = {
+        en: 'Analysis',
+        ...Object.fromEntries(Array.from({ length: 19 }, (_, i) => [`l${i}`, '名'.repeat(200)]))
+      };
+      configCache.setCacheEntry(
+        'config/apps.json',
+        apps.data.map(app => (app.id === 'analysis' ? { ...app, name } : app))
+      );
+      try {
+        const chatId = await seedChat(ADA);
+        await seedExchange(chatId);
+        const { file } = await useInApp(ADA, {
+          kind: 'chat-answer',
+          ref: { chatId, messageId: 'a-1' }
+        });
+        assert.equal(file.meta.answer.appName, 'Analysis');
+        assert.equal(file.meta.answer.chatTitle !== undefined, true);
+      } finally {
+        configCache.setCacheEntry('config/apps.json', apps.data);
+      }
+    });
   });
 
   it('refuses an image: chats take documents as files', async () => {

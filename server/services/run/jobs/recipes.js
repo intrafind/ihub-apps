@@ -22,10 +22,11 @@
  * `{ wait: { kind, id } }` for a run that waits (an approval). `signal`
  * aborts the run: a stop request, or the server shutting down.
  *
- * Three sources exist: a scheduled run (`scheduledTask`), the turn of a
- * kept chat (`app`, `services/chat/chatTurnJob.js`) and an execution of the
- * new workflow engine (`workflow`, `services/workflow/v2/engine.js`). Event
- * wakes and sub-agents follow.
+ * Four sources exist: a scheduled run (`scheduledTask`), the turn of a kept
+ * chat (`app`, `services/chat/chatTurnJob.js`), the turn an event wakes in a
+ * chat (`event`, `services/followups/followUpTurn.js`) and an execution of the
+ * new workflow engine (`workflow`, `services/workflow/v2/engine.js`).
+ * Sub-agents follow.
  *
  * @module services/run/jobs/recipes
  */
@@ -271,6 +272,35 @@ export function createWorkflowHost({ engine = defaultWorkflowEngine } = {}) {
 export const workflowHost = createWorkflowHost();
 
 registerRecipe(WORKFLOW_SOURCE, workflowHost);
+
+/**
+ * The source of the turn an event wakes in a chat:
+ * `{ source: 'event', appId, chatId, eventId, modelId? }`.
+ */
+export const EVENT_TURN_SOURCE = 'event';
+
+/**
+ * The host of a woken chat turn (a follow-up that came due): the turn is
+ * rebuilt from the chat and the stored event (`followups/followUpTurn.js`).
+ */
+export const eventTurnHost = Object.freeze({
+  async execute(params) {
+    const { executeFollowUpJob } = await import('../../followups/followUpTurn.js');
+    return executeFollowUpJob(params);
+  },
+
+  async onEnded(head, end) {
+    const { followUpJobEnded } = await import('../../followups/followUpTurn.js');
+    await followUpJobEnded(head, end);
+  },
+
+  async onPaused(head, end, executor) {
+    const { followUpTurnHost } = await import('../../followups/followUpTurn.js');
+    await followUpTurnHost.onPaused(head, end, executor);
+  }
+});
+
+registerRecipe(EVENT_TURN_SOURCE, eventTurnHost);
 
 /**
  * The job of a scheduled run: one per run document, under an id derived from
