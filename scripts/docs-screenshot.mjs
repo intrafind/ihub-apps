@@ -91,7 +91,10 @@ try {
   );
 
   if (!opts.anonymous) {
-    const [username, password] = opts.user.split(':');
+    // Only the first colon separates them: a password may hold one.
+    const separator = opts.user.indexOf(':');
+    const username = opts.user.slice(0, separator);
+    const password = opts.user.slice(separator + 1);
     const login = await context.request.post('/api/auth/local/login', {
       data: { username, password }
     });

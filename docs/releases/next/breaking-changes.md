@@ -260,6 +260,7 @@ details.
 | [Stop all but one server on each contents directory](#a-second-server-on-the-same-contents-directory-refuses-to-start) | you run more than one server or container on one contents directory |
 | [Move scripts from `GET /api/runs` to `GET /api/admin/runs`](#the-admin-run-list-moves-to-apiadminruns) | a script lists runs with `GET /api/runs` or stops other users' runs through `human-events` |
 | [Move scripts from `/api/scheduled-tasks` to `/api/schedules`](#api-scheduled-tasks-move-to-apischedules) | a script or custom client calls `/api/scheduled-tasks` or `/api/admin/scheduled-tasks` |
+| [Use the generated or preset demo passwords](#new-installations-generate-the-demo-account-passwords) | a script signs in to a new installation as `admin` or `user` with the old shipped password |
 
 ### Recommended
 

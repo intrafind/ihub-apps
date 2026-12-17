@@ -37,7 +37,7 @@ var __authGateI18n = (function () {
         'Sign-in did not complete. Please try again. If it keeps failing, contact your administrator.',
       demoAccounts: 'Demo accounts: admin, user',
       demoPasswords:
-        "Their passwords were generated on first start. Find them in demo-credentials.txt in the server's contents folder.",
+        'Unless the operator set them, the server generated their passwords on first start. Find them in demo-credentials.txt in its contents folder.',
       close: 'Close',
       signInInProgress:
         'Finish signing in in the window that opened. This page continues on its own.',
@@ -81,7 +81,7 @@ var __authGateI18n = (function () {
         'Die Anmeldung wurde nicht abgeschlossen. Bitte versuchen Sie es erneut. Wenn sie weiterhin fehlschlägt, wenden Sie sich an Ihren Administrator.',
       demoAccounts: 'Demo-Konten: admin, user',
       demoPasswords:
-        'Ihre Passwörter wurden beim ersten Start erzeugt. Sie stehen in demo-credentials.txt im contents-Ordner des Servers.',
+        'Sofern der Betreiber sie nicht festgelegt hat, hat der Server ihre Passwörter beim ersten Start erzeugt. Sie stehen in demo-credentials.txt in seinem contents-Ordner.',
       close: 'Schließen',
       signInInProgress:
         'Schließen Sie die Anmeldung im geöffneten Fenster ab. Diese Seite wird danach automatisch fortgesetzt.',

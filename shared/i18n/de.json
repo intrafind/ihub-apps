@@ -3086,7 +3086,7 @@
         "usersFile": "Pfad der Benutzerdatei",
         "jwtSecret": "JWT-Secret",
         "showDemoAccounts": "Demo-Konten im Anmeldeformular anzeigen",
-        "showDemoAccountsHelp": "Listet die Demo-Konten admin und user im Anmeldeformular auf (für Entwicklung und Tests). Ihre Passwörter werden nie angezeigt: Eine neue Installation erzeugt sie beim ersten Start.",
+        "showDemoAccountsHelp": "Listet die Demo-Konten admin und user im Anmeldeformular auf (für Entwicklung und Tests). Ihre Passwörter werden nie angezeigt: Eine neue Installation erzeugt sie beim ersten Start, sofern IHUB_DEMO_ADMIN_PASSWORD und IHUB_DEMO_USER_PASSWORD sie nicht vorgeben.",
         "lockout": "Konten nach wiederholt fehlgeschlagenen Anmeldungen sperren",
         "lockoutHelp": "Solange ein Konto gesperrt ist, wird die Anmeldung abgelehnt, ohne das Passwort zu prüfen",
         "lockoutMaxAttempts": "Fehlgeschlagene Anmeldungen bis zur Sperre",

@@ -117,6 +117,28 @@ describe('demo account passwords on first start', () => {
     await expect(fs.access(path.join(contentsPath, DEMO_CREDENTIALS_FILE))).rejects.toThrow();
   });
 
+  test('provisions the users file localAuth.usersFile names', async () => {
+    const custom = path.join(contentsPath, 'custom-users.json');
+    await fs.rename(usersFile, custom);
+    await fs.writeFile(
+      path.join(contentsPath, 'config', 'platform.json'),
+      JSON.stringify({ localAuth: { usersFile: custom } })
+    );
+    expect((await run()).generated).toEqual(['admin', 'user']);
+    const users = JSON.parse(await fs.readFile(custom, 'utf8')).users;
+    expect(await signsIn(users.user_demo_admin, (await readCredentialsFile()).admin)).toBe(true);
+  });
+
+  test('removes the credentials file again when the users file cannot be written', async () => {
+    const writeUsers = async () => {
+      throw new Error('disk full');
+    };
+    await expect(
+      ensureDemoAccountPasswords({ contentsPath, env: {}, saltRounds: 4, writeUsers })
+    ).rejects.toThrow('disk full');
+    await expect(fs.access(path.join(contentsPath, DEMO_CREDENTIALS_FILE))).rejects.toThrow();
+  });
+
   test('generates a different password every time', () => {
     const passwords = new Set(Array.from({ length: 50 }, generateDemoPassword));
     expect(passwords.size).toBe(50);

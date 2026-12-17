@@ -45,7 +45,9 @@ On a fresh installation the browser opens the setup wizard:
 1. **Welcome** — **Get Started**, or **Skip, I'll configure later**.
 2. **Sign in** as an administrator: the local account `admin`. On first start iHub generates its
    password and writes it to `contents/demo-credentials.txt`; the startup log names the file. In
-   Docker, read it with `docker exec <container> cat /app/contents/demo-credentials.txt`.
+   Docker, read it with `docker exec <container> cat /app/contents/demo-credentials.txt`. If you
+   set `IHUB_DEMO_ADMIN_PASSWORD` before the first start, use that password instead: no file is
+   written for it.
 3. **Connect your first AI provider** — Google Gemini (with a free tier), Anthropic Claude,
    OpenAI, Mistral AI or a local provider (LM Studio, Jan.ai, Ollama, vLLM). Paste the API key,
    **Test Connection**, **Save & Continue**. The key is stored encrypted on the provider. A local

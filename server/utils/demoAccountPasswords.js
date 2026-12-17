@@ -28,6 +28,7 @@ import path from 'node:path';
 import bcrypt from 'bcryptjs';
 import { atomicWriteFile, atomicWriteJSON } from './atomicWrite.js';
 import { getContentsPath } from './contentsPath.js';
+import { getRootDir } from '../pathUtils.js';
 import logger from './logger.js';
 
 /** The demo accounts server/defaults ships, and the variable that presets each password. */
@@ -86,14 +87,27 @@ function credentialsFileText(generated, now) {
  * @param {string} [options.contentsPath] - The contents directory
  * @param {Record<string, string|undefined>} [options.env] - Where preset passwords come from
  * @param {number} [options.saltRounds] - bcrypt cost (lower only in tests)
+ * @param {string} [options.rootDir] - Installation root, against which a relative
+ *   `localAuth.usersFile` is read
+ * @param {(file: string, data: object) => Promise<void>} [options.writeUsers] - Writes the
+ *   users file (tests pass one that fails)
  * @returns {Promise<{generated: string[], preset: string[]}>} usernames that got a password
  */
 export async function ensureDemoAccountPasswords({
   contentsPath = getContentsPath(),
   env = process.env,
-  saltRounds = 12
+  saltRounds = 12,
+  rootDir = getRootDir(),
+  writeUsers = atomicWriteJSON
 } = {}) {
-  const usersFile = path.join(contentsPath, 'config', 'users.json');
+  // The file local sign-in reads (contentsPath.localUsersFile): the configured
+  // `localAuth.usersFile`, relative to the installation root, or the default.
+  const platform = await readJson(path.join(contentsPath, 'config', 'platform.json'));
+  const configured = platform?.localAuth?.usersFile;
+  const usersFile =
+    typeof configured === 'string' && configured
+      ? path.resolve(rootDir, configured)
+      : path.join(contentsPath, 'config', 'users.json');
   const usersConfig = await readJson(usersFile);
   const users = usersConfig?.users;
   const result = { generated: [], preset: [] };
@@ -128,7 +142,15 @@ export async function ensureDemoAccountPasswords({
       mode: 0o600
     });
   }
-  await atomicWriteJSON(usersFile, usersConfig);
+  try {
+    await writeUsers(usersFile, usersConfig);
+  } catch (error) {
+    // Without the hashes the file would list passwords that do not sign in.
+    if (generated.length) {
+      await fs.rm(path.join(contentsPath, DEMO_CREDENTIALS_FILE), { force: true });
+    }
+    throw error;
+  }
 
   if (result.generated.length) {
     logger.warn('Generated passwords for the demo accounts', {

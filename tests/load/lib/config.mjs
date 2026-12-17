@@ -10,7 +10,6 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { DEMO_ADMIN } from '../../config/demo-credentials.mjs';
 
 const HERE = path.dirname(fileURLToPath(import.meta.url));
 export const LOAD_DIR = path.resolve(HERE, '..');
@@ -26,7 +25,8 @@ export const DEFAULTS = {
   language: 'en',
   answerLengthHint: 'Answer in about 120 words.',
   users: { prefix: 'lt-', password: 'LoadTest-2026!', count: null, group: 'users' },
-  admin: DEMO_ADMIN,
+  // The target's own admin password: LT_ADMIN_PASSWORD, or the preset of a new installation.
+  admin: { username: 'admin', password: process.env.IHUB_DEMO_ADMIN_PASSWORD },
   stages: [{ name: 'smoke', vus: 2, rampSec: 10, holdSec: 60 }],
   gracefulStopSec: 120,
   // Open-ended capacity runs: end the ramp after this many failing load levels.

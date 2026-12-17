@@ -962,7 +962,10 @@ export JWT_SECRET=your-secure-secret-key
 
 3. Start application and use demo accounts:
    - Admin: `admin`, User: `user`
-   - Their passwords are in `contents/demo-credentials.txt`, generated on first start
+   - On a new installation, their passwords are in `contents/demo-credentials.txt`, generated on
+     first start. A password you preset with `IHUB_DEMO_ADMIN_PASSWORD` or
+     `IHUB_DEMO_USER_PASSWORD` is not written there, and an existing installation keeps the
+     passwords its accounts already have.
 
 **Result**: Login required, different access levels per user group
 
