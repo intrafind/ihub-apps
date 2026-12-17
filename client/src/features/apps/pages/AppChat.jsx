@@ -425,6 +425,8 @@ function AppChat({
   const { platformConfig } = usePlatformConfig();
   const chatSharingEnabled = platformConfig?.chats?.sharing?.enabled === true;
   const artifactsEnabled = platformConfig?.artifacts?.enabled !== false;
+  // The chat whose MCP App view saved a file in this visit (see mcpAppHost).
+  const [viewFilesChatId, setViewFilesChatId] = useState(null);
   const artifactSharingEnabled =
     chatSharingEnabled && platformConfig?.chats?.sharing?.allowArtifacts !== false;
   // "Save as prompt" on a sent message: offered to a signed-in user when the
@@ -1117,9 +1119,12 @@ function AppChat({
       toolApprovals: true,
       // A file a view hands over (`ui/download-file`) is kept on the answer,
       // where the chat is stored and the server keeps files.
-      saveFiles: Boolean(chatPersistence) && artifactsEnabled
+      saveFiles: Boolean(chatPersistence) && artifactsEnabled,
+      // The header's Files controls follow the messages; a file a view saved
+      // is not in them until the chat is read again.
+      onFilesSaved: () => setViewFilesChatId(chatId)
     }),
-    [processing, chatPersistence, artifactsEnabled]
+    [processing, chatPersistence, artifactsEnabled, chatId]
   );
 
   // A kept chat can be shared as a read-only link once it has a message. A
@@ -1137,12 +1142,13 @@ function AppChat({
   // answers 404, read as "no files".
   const artifactsAvailable =
     Boolean(chatId) &&
-    messages.some(
-      message =>
-        message.artifacts?.length > 0 ||
-        message.generatedFiles?.length > 0 ||
-        message.images?.length > 0
-    );
+    (viewFilesChatId === chatId ||
+      messages.some(
+        message =>
+          message.artifacts?.length > 0 ||
+          message.generatedFiles?.length > 0 ||
+          message.images?.length > 0
+      ));
   // Files the user (or an add-in) uploaded to the chat: the questions name them
   // by id. Together with the generated files they make the Files drawer.
   const uploadedFilesAvailable =

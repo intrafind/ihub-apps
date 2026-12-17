@@ -62,7 +62,19 @@ const IMAGE_TYPES_BY_EXTENSION = Object.freeze({
   bmp: 'image/bmp'
 });
 
-const BASE64 = /^[A-Za-z0-9+/\r\n]*={0,2}[\r\n]*$/;
+/** Base64 with line breaks, after its trailing line breaks are cut (see {@link isBase64}). */
+const BASE64_BODY = /^[A-Za-z0-9+/\r\n]*={0,2}$/;
+
+/**
+ * Whether a `blob` is base64, line breaks allowed. Linear in its length: the
+ * trailing line breaks are cut by hand, so no two parts of the pattern can
+ * both match the same newline (which would backtrack quadratically).
+ */
+function isBase64(value) {
+  let end = value.length;
+  while (end > 0 && (value[end - 1] === '\n' || value[end - 1] === '\r')) end -= 1;
+  return BASE64_BODY.test(end === value.length ? value : value.slice(0, end));
+}
 
 /**
  * The name a file is saved under: the last segment of its URI, decoded, with
@@ -160,7 +172,7 @@ export function fileOfDownloadItem(item, { maxBytes = 0 } = {}) {
       data: Buffer.from(resource.text, 'utf8')
     };
   } else if (typeof resource.blob === 'string') {
-    if (!BASE64.test(resource.blob)) return { refused: DOWNLOAD_REFUSALS.INVALID };
+    if (!isBase64(resource.blob)) return { refused: DOWNLOAD_REFUSALS.INVALID };
     const typed = binaryTypeOf(declared, name);
     if (!typed) return { refused: DOWNLOAD_REFUSALS.TYPE };
     file = { name, ...typed, data: Buffer.from(resource.blob, 'base64') };

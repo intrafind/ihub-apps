@@ -147,6 +147,21 @@ describe('fileOfDownloadItem', () => {
     assert.deepEqual(outcome, { refused: DOWNLOAD_REFUSALS.TYPE });
   });
 
+  it('checks base64 in linear time, line breaks allowed', () => {
+    const wrapped = fileOfDownloadItem({
+      type: 'resource',
+      resource: { uri: 'file:///a.png', mimeType: 'image/png', blob: 'iVBO\r\nRw==\n' }
+    });
+    assert.equal(wrapped.file.kind, 'image');
+    const started = performance.now();
+    const outcome = fileOfDownloadItem({
+      type: 'resource',
+      resource: { uri: 'file:///a.png', mimeType: 'image/png', blob: '\n'.repeat(200_000) + '!' }
+    });
+    assert.deepEqual(outcome, { refused: DOWNLOAD_REFUSALS.INVALID });
+    assert.ok(performance.now() - started < 200, 'no quadratic backtracking');
+  });
+
   it('refuses an empty, a malformed and a too large file', () => {
     assert.deepEqual(
       fileOfDownloadItem({ type: 'resource', resource: { uri: 'file:///a.txt', text: '' } }),

@@ -864,6 +864,9 @@ export default function registerChatRoutes(app, deps = {}) {
       const access = await loadOwnedChat(chatId, req.user, repository, 'write');
       if (!access || access.nonOwner) throw notFound('Chat');
       const { appId, toolId, callId } = req.body.source;
+      // The grant that counts is the chat's own app: another app offering the
+      // same tool does not let a view write into this chat.
+      if (access.chat.appId && access.chat.appId !== appId) throw notFound('MCP App view');
       const { tool, serverId, user } = await resolveMcpApp(req, appId, toolId);
       const toolName = tool._mcp.originalName;
       const descriptor = await saveViewFile({

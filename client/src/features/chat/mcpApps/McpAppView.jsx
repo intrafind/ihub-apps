@@ -216,6 +216,11 @@ function McpAppView({ view, appId, chatId, host = null }) {
     setPendingDownload(null);
     waiting.resolve({ isError: true });
   }, []);
+  // The chat's file lists and its header controls learn of the new files.
+  const filesSaved = useCallback(() => {
+    viewer?.filesChanged?.();
+    hostRef.current?.onFilesSaved?.();
+  }, [viewer]);
   const confirmDownload = useCallback(async () => {
     const waiting = downloadWaitRef.current;
     if (!waiting) return;
@@ -241,15 +246,15 @@ function McpAppView({ view, appId, chatId, host = null }) {
       setPendingDownload(prev =>
         prev ? { ...prev, items: waiting.items, saving: false, error: errorMessage(error) } : prev
       );
-      if (saved.length > 0) viewer?.filesChanged?.();
+      if (saved.length > 0) filesSaved();
       return;
     }
     downloadWaitRef.current = null;
     setPendingDownload(null);
     setSavedFiles(prev => [...prev, ...saved]);
-    viewer?.filesChanged?.();
+    filesSaved();
     waiting.resolve({});
-  }, [appId, viewer]);
+  }, [appId, filesSaved]);
   // A view that goes away leaves no request without an answer.
   useEffect(
     () => () => {

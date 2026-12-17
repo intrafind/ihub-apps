@@ -843,14 +843,20 @@ disk:
    request of more than 5 files.
 2. Below the view the chat asks: **The view wants to save a file to this
    chat** with the names and sizes, **Save to chat** or **Cancel**. Cancel
-   returns `{ "isError": true }` to the view; nothing is stored.
+   returns `{ "isError": true }` to the view. Before saving starts, nothing is
+   stored. When one file of several could not be saved, the card keeps the
+   rest: Cancel then stops the remaining files, and the files already saved
+   stay on the answer.
 3. On **Save to chat** each file goes to `POST /api/chats/{chatId}/artifacts`
    and becomes an [artifact](artifacts.md) of the answer that rendered the
    view. The view gets `{}`, and the chat lists the saved files under the view.
 
 The stored file is a file of the answer like any other: listed in the
 workspace pane's **Files**, downloadable, in the chat's ZIP and shares,
-available to **Use in app…**, and deleted with the answer. Its artifact
+available to **Use in app…**, and deleted with the answer. A file that an
+active share hands out stays until the chat is deleted: deleting the answer
+does not revoke the share (see
+[What is shared](chat-sharing.md#what-is-shared--and-what-is-not)). Its artifact
 records where it came from: `origin: { type: "mcp-app", integration, tool }`.
 
 What a file is stored as follows the [artifact kinds](artifacts.md#kinds):
