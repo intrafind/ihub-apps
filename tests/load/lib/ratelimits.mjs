@@ -12,7 +12,7 @@
 const PUBLIC_PREFIXES = [
   'apps',
   'chats',
-  'scheduled-tasks',
+  'schedules',
   'shares',
   'users',
   'tools',

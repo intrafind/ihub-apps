@@ -56,6 +56,10 @@ jest.mock('../../../client/src/api/adminApi', () => ({
   getAdminApiErrorMessage: err => err?.message || 'error'
 }));
 
+// The workflow list asks whether the user is a content admin only; a full admin here.
+jest.mock('../../../client/src/shared/contexts/AuthContext', () => ({
+  useAuth: () => ({ user: { isAdmin: true, permissions: { adminAccess: true } } })
+}));
 jest.mock('../../../client/src/features/admin/components/UploadConfigButton', () => ({
   __esModule: true,
   default: () => null

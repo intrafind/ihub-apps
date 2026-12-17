@@ -524,6 +524,44 @@ describe('listMyActivity', () => {
     assert.deepEqual(rows, []);
   });
 
+  it('an approval the taint gate parked says why, under Needs you', async () => {
+    const deps = sourcesOf({
+      summaries: [
+        {
+          runId: 'r-parked',
+          kind: 'chat',
+          ownerId: 'alice',
+          identityMode: 'default',
+          status: 'paused',
+          refs: { chatId: 'c-1', appId: 'chat' },
+          startedAt: at(-5)
+        }
+      ],
+      interactions: [
+        {
+          id: 'i-parked',
+          runId: 'r-parked',
+          kind: 'approval',
+          createdAt: at(-4),
+          prompt: { displayData: { reason: { code: 'parked_write' } } },
+          source: { chatId: 'c-1', principalId: 'alice', identityMode: 'default' }
+        }
+      ],
+      chats: { 'c-1': chat('c-1') },
+      states: { 'r-parked': { state: 'waiting' } }
+    });
+    const [row] = (await listMyActivity(ME, deps)).rows;
+    assert.equal(row.section, 'needs_you');
+    assert.equal(row.reason.code, 'PARKED_WRITE');
+    assert.equal(row.reason.labelKey, 'activity.reasons.parkedWrite');
+    assert.match(row.reason.text, /read content from outside/);
+    assert.equal(row.expectedAction.labelKey, 'activity.expected.parkedWrite');
+    assert.deepEqual(
+      row.actions.map(action => [action.id, action.labelKey]),
+      [['open', 'activity.actions.openApproval']]
+    );
+  });
+
   it('an approval whose chat is not stored says so and offers Stop instead of a link', async () => {
     const deps = sourcesOf({
       summaries: [

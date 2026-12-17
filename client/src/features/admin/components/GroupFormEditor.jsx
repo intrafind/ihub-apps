@@ -311,13 +311,16 @@ function GroupFormEditor({
                     className={CHECKBOX_CLASS}
                   />
                   <label className="ml-2 block text-sm text-gray-900 dark:text-gray-100">
-                    {t('admin.groups.contentAdmin', 'Content Admin (Apps, Prompts, Projects)')}
+                    {t(
+                      'admin.groups.contentAdmin',
+                      'Content Admin (Apps, Prompts, Skills, Workflows, Projects)'
+                    )}
                   </label>
                 </div>
                 <p className="mt-1 text-xs text-gray-500 dark:text-gray-400">
                   {t(
                     'admin.groups.contentAdminHint',
-                    'Allow members to manage Apps, Prompts, and Projects without full admin access'
+                    'Allow members to manage apps, prompts, skills, workflows and projects, and to install them from the marketplace, without full admin access'
                   )}
                 </p>
               </div>

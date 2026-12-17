@@ -87,6 +87,10 @@ export const RUNTIME_ERASURE_TABLE = Object.freeze({
   // Written by the step itself: the deletion time is what refuses a job queued before it.
   // Filed under the chat's owner; deleted with the chat, and by owner in the same step.
   'chat-run-claims': { filedUnder: 'user', step: 'chats' },
+  // Filed under the chat's owner; pending ones are cancelled by `pendingEvents`, and
+  // every one is deleted with its chat, and by owner in the `chats` step.
+  'chat-events': { filedUnder: 'user', step: 'chats' },
+  'chat-event-claims': { filedUnder: 'user', step: 'chats' },
   'deleted-principals': {
     filedUnder: 'system',
     step: 'runJobs',
