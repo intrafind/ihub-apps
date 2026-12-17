@@ -16,6 +16,21 @@ you confirm under the view.
 
 **Learn more:** [MCP Apps → Saving files](../../mcp-integration.md#saving-files)
 
+## Use an Answer in Another App
+
+**For:** users · **Available:** on by default
+
+You can now hand a chat answer to another app and continue your work there. Under the answer, open
+**More actions** and choose **Use in app…**, then pick the app.
+
+- The app's new chat starts with the answer attached as a Markdown file.
+- Under the file name you see where it comes from: the app, the chat and the time of the answer.
+  The message you send keeps this line.
+- The file repeats its origin at the top, so the other app's model knows it too.
+- It works for your own chats and for chats shared with you.
+
+**Learn more:** [User guide → Messages](../../user-guide.md)
+
 ## Projects: search, filter and add many iFinder documents at once
 
 **For:** users · **Available:** on by default

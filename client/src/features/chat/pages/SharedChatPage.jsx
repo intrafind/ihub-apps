@@ -334,8 +334,9 @@ export default function SharedChatPage() {
     [artifactSource, uploadedSource, uploadedAccess, title]
   );
 
-  // "Use in app…" and "Copy to project…" of a shared file: a copy through the share
-  // (`{ shareId, artifactId }`), for a signed-in viewer only.
+  // "Use in app…" and "Copy to project…" of a shared file, and "Use in app…" of an
+  // answer: a copy through the share (`{ shareId, artifactId | messageId }`), for a
+  // signed-in viewer only.
   const signedIn = isAuthenticated === true && Boolean(user?.id) && user.id !== 'anonymous';
   const artifactReuse = useArtifactReuse({
     owner: shareId ? { shareId } : null,
@@ -535,6 +536,7 @@ export default function SharedChatPage() {
                         chatId={share.id}
                         app={null}
                         models={[]}
+                        onUseAnswerInApp={artifactReuse.onUseAnswerInApp}
                       />
                     </AnnouncerProvider>
                   </div>

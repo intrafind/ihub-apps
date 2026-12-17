@@ -3,6 +3,7 @@
 
 import { describeAttachment } from '../../upload/utils/attachmentDescription';
 import { recognitionOf } from '../../upload/utils/textRecognition';
+import { answerOriginOf } from '../../upload/utils/answerOrigin';
 
 /**
  * What a sent message shows of its attachments, as plain data.
@@ -36,6 +37,8 @@ import { recognitionOf } from '../../upload/utils/textRecognition';
  * @property {boolean} unsaved - The file was sent with the message but could not be saved to
  *   the chat (quota, unsupported type); it has no id.
  * @property {boolean|null} shared - A shared chat's viewer: may they open it (`null`: not a share).
+ * @property {Object|null} answer - The file is an answer of another chat: where it comes from
+ *   (`answerOriginOf`).
  * @property {'live'|'stored'} source
  */
 
@@ -102,6 +105,7 @@ function fromLive(entry, index) {
     previewSrc,
     unsaved: entry.uploadState === 'error',
     shared: null,
+    answer: answerOriginOf(entry),
     source: 'live'
   };
 }
@@ -185,6 +189,7 @@ function fromStored(descriptor, index) {
     previewSrc: null,
     unsaved: false,
     shared: typeof descriptor.shared === 'boolean' ? descriptor.shared : null,
+    answer: answerOriginOf(descriptor),
     source: 'stored'
   };
 }

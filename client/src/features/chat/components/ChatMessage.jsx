@@ -91,6 +91,7 @@ import {
   thumbOfRating
 } from '../utils/feedbackStyle';
 import { isAnswerToolbarPinned } from '../utils/answerToolbar';
+import { canUseAnswerInApp } from '../utils/useInApp';
 import './ChatMessage.css';
 import { useChatFiles } from '../contexts/ChatFilesContext';
 import { useChatDiagnostics } from '../contexts/ChatDiagnosticsContext';
@@ -170,7 +171,11 @@ function ChatMessage({
   // `(draft) => void`: offer "Save as skill" on an answer that drafts a skill
   // (a SKILL.md, as the skill-builder skill hands it over). The page passes it
   // when the user may keep skills of their own.
-  onSaveAsSkill = null
+  onSaveAsSkill = null,
+  // `(message) => void`: offer "Use in app…" on a finished answer, which opens
+  // a new chat of another app with the answer attached as a file. Pages with a
+  // router and a stored chat (or a share) pass it.
+  onUseAnswerInApp = null
 }) {
   const chatFiles = useChatFiles();
   const { t } = useTranslation();
@@ -996,6 +1001,16 @@ function ChatMessage({
           icon: 'download',
           onSelect: handleDownload
         },
+        ...(onUseAnswerInApp && canUseAnswerInApp(message)
+          ? [
+              {
+                id: 'use-in-app',
+                label: t('chatMessage.useInApp', 'Use in app…'),
+                icon: 'chat-bubble-left-right',
+                onSelect: () => onUseAnswerInApp(message)
+              }
+            ]
+          : []),
         ...(!isError && canvasEnabled && onOpenInCanvas
           ? [
               {
