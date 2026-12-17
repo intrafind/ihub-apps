@@ -22,7 +22,7 @@ export const RUN_VARIABLES = [
   'task_name'
 ];
 
-const errorText = 'mt-1 text-xs text-red-600';
+const errorText = 'mt-1 text-xs text-danger';
 
 /**
  * One field per variable of the app, typed as the app defines it.
@@ -112,7 +112,7 @@ export function TaskVariableFields({
 export function RunVariablesHelp({ onInsert }) {
   const { t } = useTranslation();
   return (
-    <details className="mt-2 text-xs text-gray-600 dark:text-gray-400">
+    <details className="mt-2 text-xs text-fg-tertiary">
       <summary className="cursor-pointer">
         {t('scheduledTasks.variablesHelp', 'Variables you can use')}
       </summary>
@@ -173,11 +173,11 @@ export function TaskRunSettings({
   return (
     <section className={className}>
       <div>
-        <label className="inline-flex items-center gap-2 text-sm font-medium text-gray-700 dark:text-gray-300">
+        <label className="inline-flex items-center gap-2 text-sm font-medium text-fg-secondary">
           <input
             id={id('memory')}
             type="checkbox"
-            className="rounded border-gray-300 text-indigo-600"
+            className="rounded border-line-control accent-primary"
             checked={memoryOn}
             disabled={!limits.memoryEnabled}
             aria-describedby={id('memory-help')}
@@ -185,17 +185,14 @@ export function TaskRunSettings({
           />
           {memoryLabel || t('scheduledTasks.memory.label', 'Remember between runs')}
         </label>
-        <p
-          id={id('memory-help')}
-          className="mt-1 text-xs text-gray-600 dark:text-gray-400 sm:max-w-xl"
-        >
+        <p id={id('memory-help')} className="mt-1 text-xs text-fg-tertiary sm:max-w-xl">
           {t(
             'scheduledTasks.memory.help',
             'The task keeps notes and updates them after each run, so the next run knows what was already reported. You can read and edit the notes on the task page. A run can also look at earlier runs.'
           )}
         </p>
         {!limits.memoryEnabled && (
-          <p className="mt-1 text-xs text-amber-700 dark:text-amber-300">
+          <p className="mt-1 text-xs text-warning">
             {t(
               'scheduledTasks.memory.platformOff',
               'An administrator has switched notes off for all tasks. Your setting is kept but has no effect for now.'
@@ -224,7 +221,7 @@ export function TaskRunSettings({
           <option value="never">{t('scheduledTasks.notify.never', 'Never')}</option>
         </select>
         {!memoryOn && (
-          <p id={id('notify-hint')} className="mt-1 text-xs text-gray-600 dark:text-gray-400">
+          <p id={id('notify-hint')} className="mt-1 text-xs text-fg-tertiary">
             {t(
               'scheduledTasks.memory.notifyNeedsMemory',
               '"Only when something changed" needs "Remember between runs".'
@@ -287,7 +284,7 @@ export function TaskRunSettings({
           <p className={errorText}>{errors['retention.maxAgeDays']}</p>
         )}
       </div>
-      <p id={id('retention-help')} className="w-full text-xs text-gray-600 dark:text-gray-400">
+      <p id={id('retention-help')} className="w-full text-xs text-fg-tertiary">
         {t(
           'scheduledTasks.retention.help',
           'Older runs and their chats are deleted automatically. Leave a field empty to use the default. Runs in progress are never deleted.'
