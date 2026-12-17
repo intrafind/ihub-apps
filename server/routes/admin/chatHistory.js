@@ -44,7 +44,7 @@ import {
   shareState
 } from '../../services/chat/chatSharing.js';
 import { getChatShareRepository, isShareId } from '../../services/chat/ChatShareRepository.js';
-import { sweepChats } from '../../services/chat/chatRetention.js';
+import { ownerSweepPolicy, sweepChats } from '../../services/chat/chatRetention.js';
 import { collectChatStats } from '../../services/chat/chatAdminStats.js';
 import { getRunSummaryRepository } from '../../services/runtime/RunSummaryRepository.js';
 import { STORAGE_MODES, chatFileSettings } from '../../services/chatFiles/chatFilePolicy.js';
@@ -330,7 +330,11 @@ export default function registerAdminChatHistoryRoutes(app) {
     const features = configCache.getFeatures?.() || {};
     const settings = resolveSettings(platform);
     const [chats, ledger, shares, ocrEngines] = await Promise.all([
-      collectChatStats({ repository: getChatRepository(), settings: settings.chats }),
+      collectChatStats({
+        repository: getChatRepository(),
+        settings: settings.chats,
+        policyFor: ownerSweepPolicy(platform)
+      }),
       getRunSummaryRepository().stats(),
       getChatShareRepository().collectStats(),
       ocrEngineOptions()
@@ -606,7 +610,9 @@ export default function registerAdminChatHistoryRoutes(app) {
               maxChatsPerUser: history ? settings.chats.maxChatsPerUser : 0,
               temporaryRetentionHours: chatRetentionSettings(platform).temporaryRetentionHours,
               // Evidence of runs without a chat is no history: swept either way.
-              runEvidenceRetentionDays: settings.chats.retentionDays
+              runEvidenceRetentionDays: settings.chats.retentionDays,
+              // A group that keeps longer keeps its members' chats here too.
+              policyFor: ownerSweepPolicy(platform, { history })
             });
             result.chats = { ran: true, removed, ...(history ? {} : { historyRules: false }) };
           } else {

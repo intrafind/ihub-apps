@@ -13,6 +13,7 @@ import { getSchemaByType } from '../../../utils/schemaService';
 import AdminLoadError from '../components/AdminLoadError';
 import GroupMembersSection from '../components/GroupMembersSection';
 import UsageLimitsEditor, { normalizeUsageLimits } from '../components/UsageLimitsEditor';
+import GroupRetentionEditor from '../components/GroupRetentionEditor';
 import { useAdminResourceEditor } from '../hooks/useAdminResourceEditor';
 import AdminEditPageShell from '../../../shared/components/AdminEditPageShell';
 import AdminSaveBar from '../components/AdminSaveBar';
@@ -105,8 +106,12 @@ function AdminGroupEditPage() {
     const response = await makeAdminApiCall(url, {
       method,
       headers,
-      // `null` clears limits saved before; the server drops empty parts.
-      body: { ...data, usageLimits: normalizeUsageLimits(data.usageLimits) }
+      // `null` clears limits and retention saved before; the server drops empty parts.
+      body: {
+        ...data,
+        usageLimits: normalizeUsageLimits(data.usageLimits),
+        retention: data.retention ?? null
+      }
     });
     // A later save from this form builds on what it just wrote.
     revisionRef.current = etagOf(response) ?? revisionRef.current;
@@ -403,6 +408,19 @@ function AdminGroupEditPage() {
               const next = { ...prev };
               if (usageLimits) next.usageLimits = usageLimits;
               else delete next.usageLimits;
+              return next;
+            })
+          }
+        />
+
+        <GroupRetentionEditor
+          key={`retention-${editorGeneration}`}
+          value={group?.retention}
+          onChange={retention =>
+            setGroup(prev => {
+              const next = { ...prev };
+              if (retention) next.retention = retention;
+              else delete next.retention;
               return next;
             })
           }

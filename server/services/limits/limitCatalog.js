@@ -278,6 +278,20 @@ const PLATFORM_FIELDS = [
     none: Object.freeze({ kind: 'withChat', stored: 0, match: 'zeroOrLess' })
   },
   {
+    // A group may keep its members' chats and original files longer than the
+    // values above (Admin → Groups → Retention); this caps that. No limit:
+    // a group may keep them forever.
+    id: 'retention.groupMax',
+    category: 'retention',
+    block: 'groups',
+    path: ['chats', 'groupRetentionMaxDays'],
+    unit: 'days',
+    default: null,
+    min: 1,
+    max: MAX_DAYS,
+    none: NO_LIMIT_ABSENT
+  },
+  {
     id: 'retention.workflowRuns',
     category: 'retention',
     block: 'runs',

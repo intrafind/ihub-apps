@@ -145,6 +145,7 @@ beforeEach(() => {
     groups: {
       interns: { name: 'Interns', usageLimits: { fileStorageBytes: 1000 } },
       agents: { name: 'Agents', runLimits: { interactive: { maxToolRounds: 10 } } },
+      legal: { name: 'Legal', retention: { keptChatsDays: 365 } },
       users: { name: 'Users', usageLimits: {} }
     }
   });
@@ -178,6 +179,8 @@ describe('GET /api/admin/limits', () => {
     assert.deepEqual(items['storage.maxUserBytes'].saved, { mode: 'set', value: 52428800 });
     assert.deepEqual(items['runs.unattended.maxConcurrent'].effective, { mode: 'set', value: 6 });
     assert.deepEqual(items['retention.projects'].effective, { mode: 'none', value: null });
+    assert.equal(items['retention.groupMax'].none, 'noLimit');
+    assert.deepEqual(items['retention.groupMax'].effective, { mode: 'none', value: null });
   });
 
   it('lists the read-only retention periods with the page that edits them, if any', async () => {
@@ -211,7 +214,8 @@ describe('GET /api/admin/limits', () => {
     const res = await call('get');
     assert.deepEqual(res.body.groupOverrides, [
       { id: 'agents', name: 'Agents', categories: ['runs'] },
-      { id: 'interns', name: 'Interns', categories: ['storage'] }
+      { id: 'interns', name: 'Interns', categories: ['storage'] },
+      { id: 'legal', name: 'Legal', categories: ['retention'] }
     ]);
   });
 

@@ -3385,6 +3385,7 @@
           "mappings": "object",
           "name": "object",
           "permissions": "object",
+          "retention": "object",
           "runLimits": "object",
           "usageLimits": "object"
         },

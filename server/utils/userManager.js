@@ -692,6 +692,62 @@ export async function updateUserActivity(userId, usersFilePath) {
   });
 }
 
+/** Strings only, unique and sorted, so two lists compare as sets. */
+function groupSet(groups) {
+  return [
+    ...new Set((Array.isArray(groups) ? groups : []).filter(g => typeof g === 'string'))
+  ].sort();
+}
+
+/**
+ * Remember on an external user's record the groups their sign-in granted
+ * (mapped identity-provider groups, `authenticated`, provider defaults), as
+ * `groupSnapshot: { groups, at }`. Those groups are not stored anywhere else,
+ * and a background job that acts for the user while they are away (the
+ * retention sweep, `services/retention/retentionPolicy.js`) needs them.
+ * Hand-assigned groups stay in `internalGroups`.
+ *
+ * Written only when the set changed, checked against the cached file first:
+ * most sign-ins change nothing and cost no write.
+ *
+ * @param {string} userId
+ * @param {string[]} grantedGroups
+ * @param {string} usersFilePath
+ * @returns {Promise<void>}
+ */
+export async function rememberGrantedGroups(userId, grantedGroups, usersFilePath) {
+  const groups = groupSet(grantedGroups);
+  const cached = loadUsers(usersFilePath).users?.[userId];
+  if (!cached) return;
+  if (isDeepStrictEqual(groupSet(cached.groupSnapshot?.groups), groups) && cached.groupSnapshot) {
+    return;
+  }
+  await updateUsersFile(usersFilePath, usersConfig => {
+    const user = Object.hasOwn(usersConfig.users, userId) ? usersConfig.users[userId] : null;
+    if (!user) return false;
+    if (user.groupSnapshot && isDeepStrictEqual(groupSet(user.groupSnapshot.groups), groups)) {
+      return false;
+    }
+    user.groupSnapshot = { groups, at: new Date().toISOString() };
+    return true;
+  });
+}
+
+/**
+ * {@link rememberGrantedGroups} for a sign-in: a failure is logged and never
+ * stops the sign-in, since the snapshot only serves background jobs.
+ */
+async function rememberLoginGroups(userId, groups, usersFilePath) {
+  try {
+    await rememberGrantedGroups(userId, groups, usersFilePath);
+  } catch (error) {
+    logger.warn('Could not remember the groups of a sign-in', {
+      component: 'UserManager',
+      error: error.message
+    });
+  }
+}
+
 /**
  * Check if user is active and enabled
  * @param {Object} user - User object
@@ -858,6 +914,11 @@ export async function validateAndPersistExternalUser(externalUser, platformConfi
       authMethod,
       usersFilePath
     );
+    await rememberLoginGroups(
+      persistedUser.id,
+      [...mappedExternalGroups, ...automaticInternalGroups],
+      usersFilePath
+    );
 
     return withSessionManualGroups(withRescuedManualGroups(userWithAdminCheck), [
       ...mappedExternalGroups,
@@ -914,6 +975,11 @@ export async function validateAndPersistExternalUser(externalUser, platformConfi
   };
 
   userWithAdminCheck = await ensureFirstUserIsAdmin(userWithAdminCheck, authMethod, usersFilePath);
+  await rememberLoginGroups(
+    persistedUser.id,
+    [...mappedExternalGroups, ...automaticInternalGroups],
+    usersFilePath
+  );
 
   return withSessionManualGroups(withRescuedManualGroups(userWithAdminCheck), [
     ...mappedExternalGroups,

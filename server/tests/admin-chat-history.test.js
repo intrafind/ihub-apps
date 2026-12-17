@@ -92,6 +92,8 @@ jest.unstable_mockModule('../services/chat/ChatRepository.js', () => ({
 }));
 
 jest.unstable_mockModule('../services/chat/chatRetention.js', () => ({
+  // No group sets retention here: the installation values apply to everyone.
+  ownerSweepPolicy: () => null,
   sweepChats: async options => {
     state.sweeps.push(options);
     return { removed: 2 };
