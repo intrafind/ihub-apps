@@ -6,6 +6,7 @@ import { useTranslation } from 'react-i18next';
 import { DELEGATION_LEVELS } from '../../../../../../shared/delegationLevels.js';
 import { useAnnounce } from '../../../../shared/announce/AnnouncerProvider';
 import { kindKeyOf, stepKindLabel } from '../../steps/stepLabels';
+import DescribeStep from './DescribeStep';
 import StepForm from './StepForm';
 import {
   ADDABLE_KINDS,
@@ -24,6 +25,7 @@ import {
   SIMPLE_BODY_CHOICES,
   SIMPLE_CHOICES,
   addSimpleStep,
+  applyDraftSteps,
   duplicateSimpleStep,
   isReportStep,
   simpleKindKey,
@@ -149,6 +151,9 @@ export function AddStepMenu({ kinds = [], onAdd, label, id, choices = null, more
   );
 }
 
+/** No step marked as added from a description. */
+const EMPTY_SET = new Set();
+
 /**
  * The step list editor of a version 2 workflow (#3774): the steps as a
  * numbered list, read top to bottom like a to-do list, with Add step, Move
@@ -166,9 +171,23 @@ export function AddStepMenu({ kinds = [], onAdd, label, id, choices = null, more
  * @param {Object<string, string[]>} [props.problems] - Step id → what the last save said about it.
  * @param {boolean} [props.simple=false] - The steps of a personal workflow: each in words, and
  *   the editor writes their references (`simpleSteps.js`).
+ * @param {(text: string) => Promise<{steps: Object[], note: string}>} [props.onDescribe] - Drafts
+ *   simple steps from words (simple view only); without it there is no "Describe the next step".
+ * @param {(error: Error) => string} [props.describeError] - The message of a failed draft.
  */
-function StepListEditor({ workflow, onChange: onWorkflowChange, problems = {}, simple = false }) {
-  const onChange = next => onWorkflowChange(simple ? wireSimpleSteps(next) : next);
+function StepListEditor({
+  workflow,
+  onChange: onWorkflowChange,
+  problems = {},
+  simple = false,
+  onDescribe = null,
+  describeError = error => error?.message || ''
+}) {
+  // A change by hand ends the marks of the steps a description added.
+  const onChange = next => {
+    setDrafted(EMPTY_SET);
+    onWorkflowChange(simple ? wireSimpleSteps(next) : next);
+  };
   // In the simple view the references are the editor's own: a move or a removal
   // works on the workflow without them, and the change wires it again.
   const base = simple ? unwireSimpleSteps(workflow) : workflow;
@@ -184,6 +203,36 @@ function StepListEditor({ workflow, onChange: onWorkflowChange, problems = {}, s
   };
   const controlsRef = useRef(new Map());
   const steps = useMemo(() => workflow.steps || [], [workflow.steps]);
+  // The steps a description added, marked until the next change by hand.
+  const [drafted, setDrafted] = useState(() => EMPTY_SET);
+  // A description that answers after Discard or leaving the page changes nothing.
+  const mountedRef = useRef(true);
+  useEffect(() => {
+    mountedRef.current = true;
+    return () => {
+      mountedRef.current = false;
+    };
+  }, []);
+  // The workflow as it is now, for a description that answers after the person changed it.
+  const workflowRef = useRef(workflow);
+  useEffect(() => {
+    workflowRef.current = workflow;
+  }, [workflow]);
+
+  const describe = async text => {
+    const draft = await onDescribe(text);
+    if (!mountedRef.current) return { added: 0, note: '' };
+    const { workflow: next, ids } = applyDraftSteps(
+      workflowRef.current,
+      draft.steps,
+      null,
+      language
+    );
+    onWorkflowChange(next);
+    setDrafted(new Set(ids));
+    if (ids[0]) setFocusKey(`edit-${ids[0]}`);
+    return { added: ids.length, note: draft.note || '' };
+  };
   /** What kind of step it is, in the words of the view. */
   const kindLabelOf = step => {
     const key = simple ? simpleKindKey(workflow, step) : null;
@@ -348,6 +397,11 @@ function StepListEditor({ workflow, onChange: onWorkflowChange, problems = {}, s
                 {nameOf(step)}
               </button>
             </h3>
+            {drafted.has(step.id) && (
+              <p className="text-xs font-medium text-primary-fg" data-testid="drafted-step">
+                {t('workflows.describeStep.newBadge', 'Added from your description')}
+              </p>
+            )}
             {nameOf(step) !== kindLabelOf(step) && (
               <p className="text-xs text-fg-muted">{kindLabelOf(step)}</p>
             )}
@@ -565,6 +619,9 @@ function StepListEditor({ workflow, onChange: onWorkflowChange, problems = {}, s
           label={t('workflows.stepEditor.addStep', 'Add step')}
           onAdd={kind => add(kind, null)}
         />
+        {simple && onDescribe && (
+          <DescribeStep onDescribe={describe} errorMessage={describeError} />
+        )}
       </section>
     </div>
   );

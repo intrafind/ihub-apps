@@ -230,6 +230,48 @@ export const APP_DRAFT_MARKERS = {
     })
 };
 
+/** The line of the workflow step drafter's instructions (`server/services/userWorkflows/workflowDrafter.js`). */
+const WORKFLOW_DRAFT_LINE = 'Answer format: iHub workflow step draft, version 1.';
+
+/**
+ * The answer to a workflow step draft (`POST /api/user-workflows/_draft-steps`),
+ * or `null` for any other request. The person's words are the block between
+ * the `"""` lines of the user message. Words with "each" become a For each with
+ * an Ask the assistant step inside; "report" a Write a report step; "find" or
+ * "search" a Find documents step; anything else one Ask the assistant step.
+ * The task is the person's sentence, so a spec sees its own words come back.
+ *
+ * @param {Object} body - The chat request body
+ * @returns {string|null}
+ */
+export function workflowDraftFor(body) {
+  const messages = Array.isArray(body?.messages) ? body.messages : [];
+  const system = messages.find(message => message.role === 'system');
+  if (!textOf(system?.content).includes(WORKFLOW_DRAFT_LINE)) return null;
+  const user = textOf(messages.findLast(message => message.role === 'user')?.content);
+  const said = (/"""\n([\s\S]*?)\n"""/.exec(user)?.[1] ?? '').trim();
+  const lower = said.toLowerCase();
+  const inside = user.includes('go inside the For each');
+  let step;
+  if (/\b(find|search)\b/.test(lower)) {
+    step = { kind: 'find', title: 'Find documents', lookFor: said };
+  } else if (/\breport\b/.test(lower) && !inside) {
+    step = { kind: 'report', title: 'Write the report', task: said };
+  } else if (/\beach\b/.test(lower) && !inside) {
+    step = {
+      kind: 'forEach',
+      title: 'For each result',
+      inside: [{ kind: 'assistant', title: 'Work on each result', task: said }]
+    };
+  } else {
+    step = { kind: 'assistant', title: 'Ask the assistant', task: said };
+  }
+  const note = /\b(e-?mail|send)\b/.test(lower)
+    ? 'Sending an email is not something a workflow step can do, so it was left out.'
+    : '';
+  return JSON.stringify({ steps: [step], note });
+}
+
 /**
  * The scripted draft for a chat request, or `null` when its last user message
  * carries none of the {@link APP_DRAFT_MARKERS}.
@@ -988,7 +1030,7 @@ export function startLlmStub(
       const slowMs = Number(process.env.E2E_LLM_SLOW_MS) || DEFAULT_SLOW_MS;
       if (!(await waitUnlessClosed(res, slowMs))) return;
     }
-    const reply = revisionFor(last) ?? draftFor(last, body) ?? echo;
+    const reply = revisionFor(last) ?? workflowDraftFor(body) ?? draftFor(last, body) ?? echo;
 
     const plan = planFor(body, scripts);
     if (plan) {

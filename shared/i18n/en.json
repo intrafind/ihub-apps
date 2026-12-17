@@ -12048,6 +12048,19 @@
         "list": "Uses: {{list}}.",
         "none": "Uses the answers of the steps above, if any."
       }
+    },
+    "describeStep": {
+      "label": "Describe the next step",
+      "hint": "Write what should happen next, for example \"Summarise each document in three bullets\". The steps are added below; check them before you save.",
+      "submit": "Add these steps",
+      "working": "Adding steps…",
+      "added_one": "Added 1 step.",
+      "added_other": "Added {{count}} steps.",
+      "newBadge": "Added from your description",
+      "errors": {
+        "invalid": "The assistant did not answer with steps. Try again, or describe the step in other words.",
+        "limit": "You have described many steps in a short time. Wait a little and try again."
+      }
     }
   },
   "documentTitle": {
@@ -14966,6 +14979,7 @@
     "USER_WORKFLOW_STEP_NOT_ALLOWED": "A step uses something a personal workflow cannot use.",
     "USER_WORKFLOW_CAPABILITY_DENIED": "A step uses something that is not available here.",
     "USER_WORKFLOW_ACCESS_CHANGED": "Your access to this workflow changed. Reload the page.",
+    "WORKFLOW_DRAFT_INVALID_ANSWER": "The assistant could not turn the description into steps. Try again or describe it differently.",
     "OCR_UNAVAILABLE": "Text recognition is not available. An administrator needs to set up a text recognition model or OCR integration.",
     "OCR_FAILED": "The text could not be recognized. Try again later.",
     "OCR_NO_TEXT": "No text was found in the image or the scanned pages.",

@@ -4,7 +4,12 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { Link, useNavigate, useParams } from 'react-router-dom';
 import { useTranslation } from 'react-i18next';
-import { createUserWorkflow, fetchUserWorkflow, updateUserWorkflow } from '../../../api';
+import {
+  createUserWorkflow,
+  draftUserWorkflowSteps,
+  fetchUserWorkflow,
+  updateUserWorkflow
+} from '../../../api';
 import { useAnnounce } from '../../../shared/announce/AnnouncerProvider';
 import LoadingSpinner from '../../../shared/components/LoadingSpinner';
 import { getLocalizedContent } from '../../../utils/localizeContent';
@@ -184,6 +189,15 @@ function PersonalWorkflowEditor({ workflowId }) {
               onChange={setDraft}
               problems={problems}
               simple
+              onDescribe={text =>
+                draftUserWorkflowSteps({
+                  text,
+                  workflow: edited,
+                  workflowId: isNew ? null : workflowId,
+                  language: i18n.language
+                })
+              }
+              describeError={error => userWorkflowErrorMessage(error, t)}
             />
           ) : (
             // Someone who may only run it sees the steps, with nothing to change.

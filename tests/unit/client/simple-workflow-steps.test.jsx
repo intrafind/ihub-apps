@@ -9,6 +9,7 @@
 
 import {
   addSimpleStep,
+  applyDraftSteps,
   isReportStep,
   SIMPLE_CHOICES,
   duplicateSimpleStep,
@@ -165,5 +166,31 @@ describe('simple workflow steps', () => {
   it('returns the same workflow when nothing changes', () => {
     const { workflow } = contractWorkflow();
     expect(wireSimpleSteps(workflow)).toBe(workflow);
+  });
+
+  it('adds drafted steps, a For each with its steps inside, wired like steps added by hand', () => {
+    const { workflow, ids } = applyDraftSteps(
+      starter(),
+      [
+        { kind: 'find', title: 'Find contracts', lookFor: 'supplier contract' },
+        {
+          kind: 'forEach',
+          title: 'Each contract',
+          inside: [{ kind: 'assistant', title: 'Summarise', task: 'Summarise it.' }]
+        },
+        { kind: 'report', title: 'Risks', task: 'List the risks.' },
+        { kind: 'write-result', task: 'ignored' }
+      ],
+      null,
+      'de'
+    );
+    expect(ids).toHaveLength(4);
+    const [find, loop, summary, report] = ids.map(id => byId(workflow, id));
+    expect(find).toMatchObject({ title: { de: 'Find contracts' }, queries: ['supplier contract'] });
+    expect(loop.items).toBe(`steps.${find.id}.output.documents`);
+    expect(summary).toMatchObject({ parent: loop.id, instructions: 'Summarise it.' });
+    expect(summary.variables.entry).toEqual({ ref: 'item' });
+    expect(isReportStep(workflow, report)).toBe(true);
+    expect(workflowConfigSchema.safeParse(workflow).error?.issues ?? []).toEqual([]);
   });
 });
