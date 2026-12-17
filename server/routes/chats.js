@@ -330,19 +330,6 @@ function persistenceUnavailable() {
 }
 
 /**
- * The repository to serve this request from; throws the 503 when there is
- * none. Both halves are checked: the policy answers "should we", the
- * repository answers "can we" — a provider that came up without a document or
- * lock facet is configured-but-unusable.
- *
- * @param {Object} [options]
- * @param {boolean} [options.history=false] - The route serves the history (the
- *   listing, a rename, keeping a chat), not just one stored chat: it also
- *   needs the installation to keep one.
- * @returns {import('../services/chat/ChatRepository.js').ChatRepository}
- * @throws {ServiceError} `CHAT_PERSISTENCE_UNAVAILABLE` (503).
- */
-/**
  * The caller's own retention, for the deletion date their chats show; null
  * when it cannot be worked out, so a chat then shows none.
  */
@@ -358,6 +345,19 @@ function callerRetention(user) {
   }
 }
 
+/**
+ * The repository to serve this request from; throws the 503 when there is
+ * none. Both halves are checked: the policy answers "should we", the
+ * repository answers "can we" — a provider that came up without a document or
+ * lock facet is configured-but-unusable.
+ *
+ * @param {Object} [options]
+ * @param {boolean} [options.history=false] - The route serves the history (the
+ *   listing, a rename, keeping a chat), not just one stored chat: it also
+ *   needs the installation to keep one.
+ * @returns {import('../services/chat/ChatRepository.js').ChatRepository}
+ * @throws {ServiceError} `CHAT_PERSISTENCE_UNAVAILABLE` (503).
+ */
 function requireRepository({ history = false } = {}) {
   const repository = getChatRepository();
   const configured = history
