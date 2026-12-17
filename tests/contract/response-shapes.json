@@ -4433,6 +4433,7 @@
           "observability?": "string",
           "persistence?": "string"
         },
+        "delegation?": "string",
         "description": {
           "de?": "string",
           "en": "string"
@@ -7168,6 +7169,7 @@
           "canvas?": "object",
           "chatIntegration?": "object",
           "config?": "object",
+          "delegation?": "string",
           "description": "object",
           "edges?": "array",
           "enabled": "boolean",

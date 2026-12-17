@@ -8498,7 +8498,8 @@
         "appMention": "In der App {{id}} erwähnbar",
         "nothingPoints": "Nur von Hand gestartet",
         "broken": "Kann nicht laufen: Die Datei ist kein gültiger Workflow."
-      }
+      },
+      "openStepEditor": "Schritte bearbeiten"
     },
     "projects": {
       "knowledgeModes": {
@@ -11544,7 +11545,9 @@
         "noOptions": "Fügen Sie mindestens eine Option hinzu. Ohne Option kann niemand diesen Schritt beantworten, und der Lauf wartet, bis er abgebrochen wird."
       },
       "deleteNodeTitle": "Knoten „{{name}}“ löschen?",
-      "deleteNodeConsequence": "Der Knoten, die darin verschachtelten Schritte und ihre Verbindungen werden entfernt. Der Workflow behält seine gespeicherte Fassung, bis Sie speichern."
+      "deleteNodeConsequence": "Der Knoten, die darin verschachtelten Schritte und ihre Verbindungen werden entfernt. Der Workflow behält seine gespeicherte Fassung, bis Sie speichern.",
+      "legacyNoteTitle": "Älterer Workflow",
+      "legacyNoteText": "Sie können die Schritte dieses Workflows ändern und entfernen, aber keine neuen hinzufügen. Bauen Sie neue Workflows aus den neuen Schritten: Admin → Workflows → Neuer Workflow."
     },
     "checkpointAwaiting": "Wartet auf Ihre Eingabe",
     "join": "Beitreten",
@@ -11719,6 +11722,200 @@
         "step": "Das Ergebnis von {{step}}",
         "itemField": "Das Element → {{field}}",
         "item": "Das Element"
+      }
+    },
+    "stepEditor": {
+      "settings": "Workflow",
+      "steps": "Schritte",
+      "intro": "Die Schritte laufen von oben nach unten. Öffnen Sie einen Schritt, um ihn zu ändern.",
+      "addStep": "Schritt hinzufügen",
+      "addInside": "Schritt in „{{step}}“ hinzufügen",
+      "forEachBody": "Für jeden Eintrag ausführen:",
+      "emptyBody": "Noch keine Schritte darin.",
+      "moveUp": "Nach oben",
+      "moveDown": "Nach unten",
+      "duplicate": "Duplizieren",
+      "remove": "Entfernen",
+      "removeRow": "Zeile {{number}} entfernen",
+      "actionsFor": "Aktionen für „{{step}}“",
+      "stepNumber": "Schritt {{number}}:",
+      "needs": "Fehlt noch: {{fields}}",
+      "options": "Optionen",
+      "jsonInvalid": "Noch kein JSON-Objekt. Der letzte gültige Wert bleibt erhalten.",
+      "addVariable": "Wert hinzufügen",
+      "addInput": "Eingabe hinzufügen",
+      "addQuery": "Suche hinzufügen",
+      "addCriterion": "Kriterium hinzufügen",
+      "addChoice": "Auswahl hinzufügen",
+      "announce": {
+        "added": "„{{step}}“ hinzugefügt",
+        "moved": "„{{step}}“ an Position {{position}} verschoben",
+        "duplicated": "„{{step}}“ kopiert",
+        "removed": "„{{step}}“ entfernt"
+      },
+      "refusals": {
+        "kindNotHere": "Ein Schritt „{{kind}}“ kann hier nicht hinzugefügt werden",
+        "cannotMove": "Dieser Schritt kann nicht verschoben werden",
+        "moveUses": "„{{step}}“ verwendet das Ergebnis von „{{other}}“ und muss darunter bleiben",
+        "cannotRemove": "Der Start-Schritt bleibt",
+        "removeUsed": "„{{other}}“ verwendet das Ergebnis von „{{step}}“. Ändern Sie zuerst diesen Schritt.",
+        "cannotDuplicate": "Der Start-Schritt bleibt"
+      },
+      "picker": {
+        "choose": "Ergebnis eines Schritts verwenden…",
+        "inputs": "Eingaben des Workflows",
+        "item": "Dieses Für jeden",
+        "steps": "Ergebnisse früherer Schritte",
+        "stepOutput": "{{step}}: {{field}}"
+      },
+      "outputs": {
+        "text": "Antwort",
+        "documents": "Dokumente",
+        "records": "Datensätze",
+        "items": "Ergebnisse je Eintrag",
+        "verdict": "Urteil",
+        "value": "geprüftes Ergebnis",
+        "answer": "Antwort",
+        "result": "Ergebnis",
+        "artifact": "Datei"
+      },
+      "kindHelp": {
+        "agentStep": "Ein Modell bearbeitet eine Aufgabe, mit den Werkzeugen, die Sie erlauben.",
+        "findDocuments": "Durchsucht eine Quelle und gibt die gefundenen Dokumente zurück.",
+        "extract": "Liest jedes Dokument und entnimmt jedem dieselben Felder.",
+        "forEach": "Führt die Schritte darin einmal für jeden Eintrag einer Liste aus.",
+        "check": "Bewertet ein Ergebnis anhand von Kriterien und kann eine Überarbeitung anfordern.",
+        "askPerson": "Hält an und stellt der ausführenden Person eine Frage.",
+        "branch": "Führt je nach Bedingung die einen oder die anderen Schritte darunter aus.",
+        "action": "Ruft eine Aktion eines verbundenen Systems auf.",
+        "writeResult": "Schreibt das Ergebnis als Datei, aus einem Text mit Werten darin."
+      },
+      "fields": {
+        "title": "Titel",
+        "workflowName": "Name",
+        "workflowDescription": "Beschreibung",
+        "delegation": "Sub-Agenten",
+        "task": "Was der Schritt tut",
+        "extractInstructions": "Was aus jedem Dokument entnommen wird",
+        "checkInstructions": "Wie geprüft wird",
+        "system": "Rolle des Modells",
+        "model": "Modell",
+        "tools": "Erlaubte Werkzeuge, durch Kommas getrennt",
+        "freshContext": "Eigenständig mit neuem Kontext ausführen",
+        "outputSchema": "Form der zurückgegebenen Daten (JSON-Schema)",
+        "source": "Wo gesucht wird",
+        "queries": "Wonach gesucht wird",
+        "limitDocuments": "Höchstens so viele Dokumente",
+        "limitEntries": "Höchstens so viele Einträge",
+        "content": "Was von jedem Dokument gelesen wird",
+        "documents": "Zu lesende Dokumente",
+        "schema": "Form jedes Datensatzes (JSON-Schema)",
+        "quotes": "Wo die Zitate im Datensatz stehen",
+        "maxChars": "Höchstens so viele Zeichen lesen",
+        "onItemError": "Wenn ein Eintrag fehlschlägt",
+        "retries": "Erneute Versuche",
+        "items": "Durchgehen",
+        "parallel": "Gleichzeitig",
+        "target": "Was geprüft wird",
+        "criteria": "Kriterien",
+        "criterion": "Kriterium {{number}}",
+        "rounds": "Überarbeitungen nach einer nicht bestandenen Prüfung",
+        "question": "Frage",
+        "answer": "Antwort",
+        "choices": "Auswahlmöglichkeiten",
+        "choice": "Auswahl {{number}}",
+        "when": "Bedingung",
+        "whenValue": "Dieses Ergebnis",
+        "whenOperator": "Gilt, wenn es",
+        "whenCompared": "Vergleichswert",
+        "whenType": "Vergleichen als",
+        "ifTrue": "Wenn sie gilt, ausführen",
+        "ifFalse": "Sonst ausführen",
+        "action": "Aktion",
+        "onError": "Wenn sie fehlschlägt",
+        "name": "Dateiname",
+        "template": "Text des Ergebnisses",
+        "format": "Format",
+        "variables": "Verwendete Werte",
+        "variableName": "Name {{number}}",
+        "variableValue": "Wert {{number}}",
+        "inputs": "Was die startende Person ausfüllt",
+        "inputName": "Name {{number}}",
+        "inputLabel": "Beschriftung",
+        "inputType": "Typ",
+        "inputRequired": "Pflichtfeld",
+        "inputOptions": "Auswahlmöglichkeiten, eine pro Zeile",
+        "valueKind": "Eintrag {{number}}",
+        "value": "Wert"
+      },
+      "hints": {
+        "title": "Leer: der Name der Schrittart.",
+        "model": "Leer: das Standardmodell der Installation.",
+        "schema": "Die Felder, die jedes Dokument liefert, etwa eine Zusammenfassung und ein Datum.",
+        "quotes": "Etwa quotes[].text. Jedes Zitat wird mit dem Dokument abgeglichen.",
+        "items": "Die Schritte darin laufen einmal für jeden Eintrag dieser Liste.",
+        "action": "Eine Aktion eines verbundenen Systems, etwa jira.create-issue.",
+        "template": "Schreiben Sie den Text. Setzen Sie einen Wert in doppelte geschweifte Klammern, etwa {{example}}.",
+        "variables": "Jeder Wert bekommt einen Namen. Schreiben Sie den Namen in doppelten geschweiften Klammern in den Text, etwa {{example}}.",
+        "inputName": "Buchstaben und Ziffern. Schritte verwenden die Eingabe unter diesem Namen.",
+        "whenComplex": "Diese Bedingung verbindet mehrere Vergleiche und wird als JSON bearbeitet.",
+        "nameTaken": "Ein anderer Eintrag hat schon diesen Namen.",
+        "armEmpty": "Fügen Sie zuerst darunter die Schritte hinzu, zwischen denen diese Verzweigung wählt.",
+        "delegation": "Wie viel die Agentenschritte an Sub-Agenten übergeben dürfen."
+      },
+      "fieldNames": {
+        "instructions": "Anweisungen",
+        "source": "Quelle",
+        "queries": "Suchen",
+        "documents": "Dokumente",
+        "schema": "Form jedes Datensatzes",
+        "items": "Liste",
+        "target": "Prüfgegenstand",
+        "criteria": "Kriterien",
+        "question": "Frage",
+        "when": "Bedingung",
+        "ifTrue": "auszuführende Schritte",
+        "action": "Aktion",
+        "name": "Dateiname",
+        "template": "Text"
+      },
+      "inputTypes": {
+        "text": "Text",
+        "lines": "Liste von Zeilen",
+        "number": "Zahl",
+        "boolean": "Ja oder nein",
+        "select": "Auswahl",
+        "files": "Dateien"
+      },
+      "valueKinds": {
+        "text": "Text",
+        "ref": "Ergebnis eines Schritts"
+      },
+      "operators": {
+        "exists": "vorhanden ist",
+        "equals": "gleich ist",
+        "notEquals": "ungleich ist",
+        "contains": "enthält",
+        "greater": "größer ist als",
+        "less": "kleiner ist als"
+      },
+      "comparedTypes": {
+        "text": "Text",
+        "number": "Zahl",
+        "boolean": "Ja oder nein",
+        "yes": "Ja",
+        "no": "Nein"
+      },
+      "contentValues": {
+        "none": "Nur Titel und Link"
+      },
+      "formats": {
+        "text": "Reiner Text"
+      },
+      "delegation": {
+        "off": "Keine",
+        "normal": "Normal",
+        "extensive": "Umfassend"
       }
     }
   },
@@ -14642,7 +14839,8 @@
     "CURRENT_PASSWORD_INVALID": "Das aktuelle Passwort ist nicht korrekt.",
     "PASSWORD_TOO_SHORT": "Das neue Passwort muss mindestens {{minLength}} Zeichen haben.",
     "PASSWORD_TOO_LONG": "Das Passwort darf höchstens {{maxLength}} Zeichen haben.",
-    "PASSWORD_UNCHANGED": "Das neue Passwort muss sich vom aktuellen unterscheiden."
+    "PASSWORD_UNCHANGED": "Das neue Passwort muss sich vom aktuellen unterscheiden.",
+    "WORKFLOW_LEGACY_NODE_ADD": "Alte Schrittarten können nicht mehr hinzugefügt werden. Ändern oder entfernen Sie die vorhandenen Schritte oder bauen Sie einen neuen Workflow aus den neuen Schritten."
   },
   "workspace": {
     "backTo": "Zurück zu {{name}}",

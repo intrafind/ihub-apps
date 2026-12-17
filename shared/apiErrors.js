@@ -233,7 +233,9 @@ export const WORKFLOW_ERROR_CODES = Object.freeze({
   /** A workflow file in a format this server cannot run: an unknown version or step kind, or mixed. */
   WORKFLOW_FORMAT_UNSUPPORTED: 400,
   /** A version 2 run whose stored definition is gone: it cannot continue or show its plan. */
-  WORKFLOW_DEFINITION_MISSING: 409
+  WORKFLOW_DEFINITION_MISSING: 409,
+  /** A save that adds an old node type to a legacy workflow, or creates a legacy workflow. */
+  WORKFLOW_LEGACY_NODE_ADD: 400
 });
 
 /** Configuration backup and import (`server/routes/admin/backup.js`). */

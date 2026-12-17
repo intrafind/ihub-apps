@@ -69,7 +69,9 @@ describe('visual editor: link to the chat integration settings', () => {
   it('has no link while a new workflow is being created', async () => {
     renderEditorAt('/admin/workflows/new/edit');
 
-    expect(await screen.findByTestId('canvas')).toBeInTheDocument();
+    // A new workflow is built from the new steps: it opens in the step list.
+    expect(await screen.findByTestId('step-list')).toBeInTheDocument();
+    expect(screen.queryByTestId('canvas')).not.toBeInTheDocument();
     expect(screen.queryByRole('link', { name: 'Chat integration' })).not.toBeInTheDocument();
   });
 });

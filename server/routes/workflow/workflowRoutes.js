@@ -51,7 +51,10 @@ import {
   workflowConfigSchema,
   workflowFormatProblem
 } from '../../validators/workflowConfigSchema.js';
-import { findUnanswerableHumanSteps } from '../../services/workflow/workflowSaveChecks.js';
+import {
+  findUnanswerableHumanSteps,
+  legacyNodeTypesAdded
+} from '../../services/workflow/workflowSaveChecks.js';
 import configStore from '../../services/config/ConfigStore.js';
 import { assertValidId, isValidId } from '../../utils/pathSecurity.js';
 import { ServiceError } from '../../utils/ServiceError.js';
@@ -283,17 +286,43 @@ async function loadWorkflows(includeDisabled = false) {
  * @returns {Promise<string|null>} Path relative to `contents/` if a file holds
  *   the workflow, null otherwise
  */
-async function findWorkflowFile(workflowId) {
+async function findWorkflowDocument(workflowId) {
   const documents = await configStore.listDocuments(WORKFLOWS_DIR);
 
   // The expected file name wins, then the id inside a file: a workflow may be
   // stored under any name, and writing to `<id>.json` regardless would fork
   // such a workflow into two files.
-  const match =
+  return (
     documents.find(item => item.key === workflowId) ||
-    documents.find(item => item.data?.id === workflowId);
+    documents.find(item => item.data?.id === workflowId) ||
+    null
+  );
+}
 
-  return match ? match.path : null;
+/** The path of a stored workflow's file, or null. */
+async function findWorkflowFile(workflowId) {
+  return (await findWorkflowDocument(workflowId))?.path ?? null;
+}
+
+/**
+ * Refuses a save that adds an old node type to a legacy workflow, or creates a
+ * legacy workflow (#3774): new workflows are built from the new steps.
+ *
+ * @param {Object|null} stored - The stored workflow, null for a new one.
+ * @param {Object} incoming - The workflow to save.
+ * @throws {ServiceError} WORKFLOW_LEGACY_NODE_ADD
+ */
+function assertNoLegacyNodeAdded(stored, incoming) {
+  const added = legacyNodeTypesAdded(stored, incoming);
+  if (added.length === 0) return;
+  throw new ServiceError(
+    'WORKFLOW_LEGACY_NODE_ADD',
+    stored
+      ? `Old step types can no longer be added to a workflow: ${added.join(', ')}. ` +
+          'Change or remove the existing steps, or build a new workflow from the new steps.'
+      : 'A new workflow is built from the new steps (schemaVersion 2); old step types can no longer be added.',
+    { details: { nodeTypes: added } }
+  );
 }
 
 /**
@@ -619,6 +648,8 @@ export default function registerWorkflowRoutes(app, deps = {}) {
    *       **Validation:**
    *       - Workflow must pass schema validation
    *       - Workflow ID must be unique
+   *       - A new workflow uses the new steps (`schemaVersion: 2`); a legacy
+   *         workflow is refused with `WORKFLOW_LEGACY_NODE_ADD`
    *     tags:
    *       - Workflows
    *       - Admin
@@ -665,6 +696,7 @@ export default function registerWorkflowRoutes(app, deps = {}) {
       if (existingFile) {
         throw new ServiceError('CONFLICT', 'Workflow with this ID already exists');
       }
+      assertNoLegacyNodeAdded(null, validation.data);
 
       // Write workflow file
       await configStore.writeJson(workflowPathFor(workflowData.id), validation.data);
@@ -695,6 +727,8 @@ export default function registerWorkflowRoutes(app, deps = {}) {
    *       **Validation:**
    *       - Workflow must pass schema validation
    *       - Workflow ID cannot be changed
+   *       - A legacy workflow may change and remove its nodes, but no node
+   *         type may grow (`WORKFLOW_LEGACY_NODE_ADD`)
    *     tags:
    *       - Workflows
    *       - Admin
@@ -750,11 +784,13 @@ export default function registerWorkflowRoutes(app, deps = {}) {
       }
 
       // Find existing workflow file
-      const workflowPath = await findWorkflowFile(id);
+      const stored = await findWorkflowDocument(id);
+      const workflowPath = stored?.path ?? null;
 
       if (!workflowPath) {
         throw new ServiceError('NOT_FOUND', 'Workflow not found');
       }
+      assertNoLegacyNodeAdded(stored.data ?? null, validation.data);
 
       // Update workflow file
       await configStore.writeJson(workflowPath, validation.data);

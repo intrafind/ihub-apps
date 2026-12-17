@@ -204,8 +204,14 @@ function AdminWorkflowsPage() {
     try {
       const fileContent = await file.text();
       workflowConfig = JSON.parse(fileContent);
-      if (!workflowConfig.id || !workflowConfig.name || !workflowConfig.nodes) {
-        throw new Error('Invalid workflow config: missing required fields (id, name, nodes)');
+      // A workflow of steps (schemaVersion 2) or a legacy one with nodes; the
+      // server refuses a legacy one that adds old nodes and says why.
+      const hasBody =
+        workflowConfig.schemaVersion === 2
+          ? Array.isArray(workflowConfig.steps)
+          : Array.isArray(workflowConfig.nodes);
+      if (!workflowConfig.id || !workflowConfig.name || !hasBody) {
+        throw new Error('Invalid workflow config: missing required fields (id, name, steps)');
       }
       await createAdminWorkflow(workflowConfig);
       await loadWorkflows();
