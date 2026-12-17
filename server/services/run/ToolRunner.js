@@ -33,9 +33,10 @@
  * carry the outside content. The runner is the only code that marks a run.
  *
  * Parking: {@link parkingDecision} says whether a call of a tainted run that
- * nobody watches would be held for a person (an external write, any
- * destructive call). The hook is off ({@link TAINT_PARKING_ENABLED}): no call
- * is held. The taint gate (#3785, slice D) switches it on.
+ * nobody watches is held for a person (an external write, any destructive
+ * call; `seams/taintGate.js`). The gate seam parks it before the approval
+ * seam; the runner refuses such a call (`TOOL_PARKED`) unless it is the one
+ * call a person approved.
  *
  * The legacy workflow executors (`PromptNodeExecutor`, `ToolNodeExecutor`) are
  * frozen and still call `runTool` themselves; they are the entries of
@@ -55,6 +56,9 @@ import { repairToolArguments } from '../loop/toolArgs.js';
 import { runTool as defaultRunTool } from '../tools/runTool.js';
 import { isRunContext, markRunTainted } from './RunContext.js';
 import { DELEGATE_TOOL_ID } from '../delegation/delegateToolIds.js';
+import { FOLLOWUP_TOOL_IDS } from '../followups/followUpToolIds.js';
+import { SUB_AGENT_TOOL_IDS } from '../delegation/subAgentToolIds.js';
+import { parkingDecision, takeParkedApproval, trustOfTool } from './seams/taintGate.js';
 
 const COMPONENT = 'ToolRunner';
 
@@ -78,36 +82,24 @@ export const TOOL_REFUSAL_CODES = Object.freeze({
   RUN_CONTEXT_INVALID: 'RUN_CONTEXT_INVALID',
   /** The tool is outside the grant of the run, or the principal may no longer use it. */
   NOT_GRANTED: 'TOOL_NOT_GRANTED',
-  /** The call was held for a person: a tainted run nobody watches (the hook is off). */
+  /** The call was held for a person: a tainted run nobody watches. */
   PARKED: 'TOOL_PARKED'
 });
 
-/** Whether calls of tainted unattended runs are held. Off: the taint gate of slice D turns it on. */
-export const TAINT_PARKING_ENABLED = false;
-
-/** The side effects that are held in a tainted unattended run when they reach outside. */
-const PARKED_EXTERNAL_EFFECTS = new Set(['write', 'destructive', 'unknown']);
+/**
+ * Whether calls of gated runs are held (`seams/taintGate.js`): on. The gate
+ * seam parks such a call before the approval seam; the runner holds the same
+ * rule for any call that reaches it another way.
+ */
+export const TAINT_PARKING_ENABLED = true;
 
 /**
- * Whether a call would be held for a person: in a run that is tainted and
- * unattended, an external write (side effect `write`, `destructive` or
- * `unknown` with data flow `external`) and any destructive call. Every other
- * call runs; with the hook off every call runs.
- *
- * @param {Object} params
- * @param {Readonly<Object>|null} params.run - the run context
- * @param {{sideEffect: string, dataFlow: string}} params.tool - the call's resolved side
- *   effect and data flow (`resolveSideEffect`, `resolveDataFlow`)
- * @param {boolean} [params.enabled=TAINT_PARKING_ENABLED]
- * @returns {'park'|'run'}
+ * Whether a call would be held for a person (`seams/taintGate.js`): in a run
+ * that is tainted, unattended and of a gated origin, an external write (side
+ * effect `write`, `destructive` or `unknown` with data flow `external`) and
+ * any destructive call.
  */
-export function parkingDecision({ run, tool, enabled = TAINT_PARKING_ENABLED }) {
-  if (!enabled || !run || run.taint !== true || run.unattended !== true) return 'run';
-  const sideEffect = tool?.sideEffect || 'unknown';
-  if (sideEffect === 'destructive') return 'park';
-  if (tool?.dataFlow === 'external' && PARKED_EXTERNAL_EFFECTS.has(sideEffect)) return 'park';
-  return 'run';
-}
+export { parkingDecision };
 
 /**
  * Who decides whether a call needs a person's approval.
@@ -285,12 +277,12 @@ export class ToolRunner {
    * @param {Object} [options]
    * @param {Function} [options.runTool] - `runTool(toolId, params, options)`; tests inject a stub
    * @param {Function} [options.getPlatform] - the platform configuration (approval defaults)
-   * @param {{enabled?: boolean}} [options.parking] - the parking hook (default: off)
+   * @param {{enabled?: boolean}} [options.parking] - the parking hook (default: on)
    */
   constructor({ runTool, getPlatform, parking } = {}) {
     this.runTool = runTool || defaultRunTool;
     this.getPlatform = getPlatform || (() => configCache.getPlatform?.() || null);
-    this.parking = { enabled: parking?.enabled === true || TAINT_PARKING_ENABLED };
+    this.parking = { enabled: parking?.enabled === false ? false : TAINT_PARKING_ENABLED };
   }
 
   /**
@@ -384,7 +376,12 @@ export class ToolRunner {
     // What the tool returns from outside taints the run; resolved before the
     // call, marked when it settles.
     const trust = run !== null ? await this._trustOf(toolDef) : null;
-    if (trust && parkingDecision({ run, tool: trust, enabled: this.parking.enabled }) === 'park') {
+    if (
+      trust &&
+      parkingDecision({ run, tool: trust, toolDef, enabled: this.parking.enabled }) === 'park' &&
+      // The one call a person approved after the taint gate parked it.
+      !takeParkedApproval(run, call?.id)
+    ) {
       logger.warn('Held a call of a tainted run nobody watches', {
         component: COMPONENT,
         toolId,
@@ -438,9 +435,18 @@ export class ToolRunner {
       options.onMcpAppResult = context.onMcpAppResult;
     }
     // The run the call belongs to, for the tool that starts a run of its own
-    // (`delegate`). An option, never a parameter: no argument can set it, and
-    // no other tool gets it.
-    if (run !== null && toolId === DELEGATE_TOOL_ID) options.run = run;
+    // (`delegate`) and the tools that schedule a later run of the chat
+    // (follow-ups: its taint and generation), and the tools that look after the
+    // chat's sub-agents (its principal). An option, never a parameter:
+    // no argument can set it, and no other tool gets it.
+    if (
+      run !== null &&
+      (toolId === DELEGATE_TOOL_ID ||
+        FOLLOWUP_TOOL_IDS.includes(toolId) ||
+        SUB_AGENT_TOOL_IDS.includes(toolId))
+    ) {
+      options.run = run;
+    }
     if (!trust?.untrustedInput) return this.runTool(toolId, params, options);
     try {
       return await this.runTool(toolId, params, options);
@@ -467,19 +473,7 @@ export class ToolRunner {
    * @returns {Promise<{untrustedInput: boolean, sideEffect: string, dataFlow: string}>}
    */
   async _trustOf(toolDef) {
-    const [
-      { resolveUntrustedInput, resolveSideEffect, resolveDataFlow },
-      { installedIntegrationById }
-    ] = await Promise.all([
-      import('../../utils/toolApproval.js'),
-      import('../integrations/installedRefs.js')
-    ]);
-    const installation = installedIntegrationById(toolDef?._integration?.instanceId);
-    return {
-      untrustedInput: resolveUntrustedInput(toolDef, installation),
-      sideEffect: resolveSideEffect(toolDef, installation).sideEffect,
-      dataFlow: resolveDataFlow(toolDef, installation)
-    };
+    return trustOfTool(toolDef);
   }
 
   /**

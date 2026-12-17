@@ -7,17 +7,20 @@
     "retry": "Erneut versuchen",
     "sections": {
       "needsYou": "Wartet auf Sie",
-      "running": "Läuft"
+      "running": "Läuft",
+      "scheduled": "Geplant"
     },
     "empty": {
       "needsYou": "Nichts wartet auf Sie.",
       "running": "Im Moment läuft nichts.",
-      "all": "Im Moment läuft nichts. Antworten, die ohne Sie weiterlaufen, und Ihre geplanten Aufgaben erscheinen hier, solange sie laufen."
+      "all": "Im Moment läuft nichts. Antworten, die ohne Sie weiterlaufen, und Ihre geplanten Aufgaben erscheinen hier, solange sie laufen.",
+      "scheduled": "Für die nächsten 24 Stunden ist nichts geplant."
     },
     "kinds": {
       "chat": "Chat-Antwort",
       "scheduled": "Geplante Aufgabe",
-      "workflow": "Workflow"
+      "workflow": "Workflow",
+      "followUp": "Wiedervorlage"
     },
     "untitled": {
       "chat": "Chat ohne Titel",
@@ -30,7 +33,9 @@
       "review": "Wartet auf Ihre Prüfung, bevor es weitergeht.",
       "message": "Hat eine Nachricht für Sie.",
       "needsAttention": "Der Lauf hat angehalten und wartet auf Ihre Entscheidung, wie es weitergeht.",
-      "stalled": "Der Serverprozess, der den Lauf ausführt, zeigt keinen Fortschritt. Ein anderer übernimmt ihn von selbst, oder Sie stoppen ihn."
+      "stalled": "Der Serverprozess, der den Lauf ausführt, zeigt keinen Fortschritt. Ein anderer übernimmt ihn von selbst, oder Sie stoppen ihn.",
+      "parkedWrite": "Dieser Lauf hat Inhalte von außen gelesen, und niemand war anwesend.",
+      "taintedWake": "Dieser Chat hat Inhalte von außen gelesen, und eine Wiedervorlage läuft später ohne Sie."
     },
     "expected": {
       "approval": "Öffnen Sie den Lauf, um die Aktion freizugeben oder abzulehnen.",
@@ -38,7 +43,8 @@
       "review": "Öffnen Sie den Lauf, um das Ergebnis zu prüfen.",
       "message": "Öffnen Sie den Lauf, um die Nachricht zu lesen.",
       "needsAttention": "Öffnen Sie den Lauf, um zu sehen, was passiert ist, und zu entscheiden.",
-      "noTarget": "Der Chat dazu ist nicht mehr verfügbar, deshalb kann der Lauf hier nicht beantwortet werden. Stoppen Sie ihn, wenn er nicht weiterlaufen soll."
+      "noTarget": "Der Chat dazu ist nicht mehr verfügbar, deshalb kann der Lauf hier nicht beantwortet werden. Stoppen Sie ihn, wenn er nicht weiterlaufen soll.",
+      "parkedWrite": "Öffnen Sie den Lauf, um die Aktion zu prüfen, bevor etwas gesendet wird, und geben Sie sie frei oder lehnen Sie sie ab."
     },
     "actions": {
       "openApproval": "Freigabe öffnen",
@@ -73,7 +79,8 @@
       "running_other": "{{count}} laufen"
     },
     "subAgents_one": "{{count}} Sub-Agent arbeitet",
-    "subAgents_other": "{{count}} Sub-Agenten arbeiten"
+    "subAgents_other": "{{count}} Sub-Agenten arbeiten",
+    "allScheduled": "Alle geplanten Aufgaben"
   },
   "product": {
     "name": "$t(product.nameShort) $t(product.nameAdditive)",
@@ -500,7 +507,32 @@
       "stopWith_one": "Antwort und {{count}} Sub-Agent stoppen",
       "stopWith_other": "Antwort und {{count}} Sub-Agenten stoppen",
       "stopped_one": "Die Antwort und {{count}} Sub-Agent werden gestoppt.",
-      "stopped_other": "Die Antwort und {{count}} Sub-Agenten werden gestoppt."
+      "stopped_other": "Die Antwort und {{count}} Sub-Agenten werden gestoppt.",
+      "background": "Arbeitet im Hintergrund weiter",
+      "backgroundChip": "Sub-Agent: {{title}}",
+      "backgroundRunning_one": "läuft seit {{count}} Min.",
+      "backgroundRunning_other": "läuft seit {{count}} Min.",
+      "stop": "Stoppen",
+      "stopNamed": "Sub-Agent {{title}} stoppen",
+      "backgroundList": "Sub-Agenten, die im Hintergrund arbeiten",
+      "backgroundShowAll": "{{count}} Sub-Agenten · Alle anzeigen"
+    },
+    "followUp": {
+      "chip": "Wiedervorlage {{when}}",
+      "today": "heute {{time}}",
+      "tomorrow": "morgen {{time}}",
+      "cancelNamed": "Wiedervorlage {{when}} abbrechen",
+      "writtenBy": "Von $t(product.nameShort) geschrieben",
+      "cancelsOnMessage": "Entfällt, wenn Sie vorher schreiben",
+      "listLabel": "Wiedervorlagen in diesem Chat",
+      "showAll": "{{count}} Wiedervorlagen · Alle anzeigen",
+      "showLess": "Weniger anzeigen"
+    },
+    "wake": {
+      "followUp": "Wiedervorlage, um die Sie um {{time}} gebeten haben",
+      "other": "Von selbst gestartet, ohne neue Nachricht",
+      "subAgent_one": "Gestartet, weil ein Sub-Agent fertig ist",
+      "subAgent_other": "Gestartet, weil {{count}} Sub-Agenten fertig sind"
     }
   },
   "websearch": {
@@ -1150,7 +1182,8 @@
     },
     "copyAnswer": "Antwort kopieren",
     "copyOptions": "Weitere Kopieroptionen",
-    "moreActions": "Weitere Aktionen"
+    "moreActions": "Weitere Aktionen",
+    "useInApp": "In App verwenden…"
   },
   "errors": {
     "componentError": "Komponenten-Fehler",
@@ -4127,7 +4160,8 @@
       "noRegistries": {
         "title": "Keine Registries konfiguriert",
         "description": "Fügen Sie eine Marktplatz-Registry hinzu, um Inhalte zu entdecken und zu installieren.",
-        "cta": "Registry hinzufügen"
+        "cta": "Registry hinzufügen",
+        "askAdmin": "Bitten Sie einen Administrator, eine Registry hinzuzufügen."
       },
       "types": {
         "all": "Alle",
@@ -7005,8 +7039,8 @@
       "projectsHint": "Mitglieder dürfen eigene Projekte anlegen: Dokumente, Anweisungen und Chats (erfordert die Funktion „Benutzerprojekte“). Wird von Gruppen geerbt, die diese Gruppe erben.",
       "projectSharing": "Projekte teilen",
       "projectSharingHint": "Mitglieder dürfen andere Benutzer, Gruppen oder alle zu Projekten hinzufügen, die sie besitzen oder bearbeiten.",
-      "contentAdmin": "Inhalts-Admin (Apps, Prompts, Projekte)",
-      "contentAdminHint": "Mitglieder dürfen Apps, Prompts und Projekte ohne vollen Admin-Zugriff verwalten",
+      "contentAdmin": "Inhalts-Admin (Apps, Prompts, Skills, Workflows, Projekte)",
+      "contentAdminHint": "Mitglieder dürfen Apps, Prompts, Skills, Workflows und Projekte verwalten und aus dem Marktplatz installieren, ohne vollen Admin-Zugriff",
       "integrations": {
         "title": "Integrationen",
         "help": "Welche installierten Integrationen Mitglieder nutzen dürfen. Eine App, die eine Integration einbindet, bietet sie nur Mitgliedern einer Gruppe an, die sie gewährt. Gruppen, die diese Gruppe erben, erhalten dasselbe.",
@@ -7984,7 +8018,7 @@
         "schedule": "Zeitplan",
         "status": "Status",
         "task": "Aufgabe",
-        "memory": "Gedächtnis"
+        "memory": "Notizen"
       },
       "confirmDelete": "„{{name}}“ von {{owner}} löschen?",
       "disable": "Deaktivieren",
@@ -8017,15 +8051,15 @@
         "maxRunChatsPerTask": "Behaltene Lauf-Chats pro Aufgabe",
         "maxInstructionLength": "Längste Anweisungen (Zeichen)",
         "maxRunMinutes": "Längster Lauf (Minuten)",
-        "memoryEnabled": "Gedächtnis zwischen Läufen erlauben",
+        "memoryEnabled": "Notizen zwischen Läufen erlauben",
         "memoryMaxChars": "Längste Notizen (Zeichen)",
         "maxHistoryReadChars": "Längste frühere Antwort, die ein Lauf lesen darf (Zeichen)",
         "maxRunsPerTask": "Höchstens so viele Läufe pro Aufgabe behalten"
       },
       "memory": {
         "summary": "{{chars}} Zeichen · v{{version}} · {{updatedAt}}",
-        "clear": "Gedächtnis leeren",
-        "clearTitle": "Gedächtnis von „{{name}}“ löschen?",
+        "clear": "Notizen leeren",
+        "clearTitle": "Notizen von „{{name}}“ löschen?",
         "clearAction": "Notizen löschen",
         "clearConsequence": "Der Eigentümer, {{owner}}, verliert die Notizen, die diese Aufgabe bisher geschrieben hat."
       },
@@ -11605,7 +11639,7 @@
     "prompts": "Prompts",
     "apps": "Apps",
     "chats": "Chats",
-    "tasks": "Geplante Aufgaben",
+    "tasks": "Geplant",
     "projects": "Projekte"
   },
   "darkMode": {
@@ -11961,7 +11995,7 @@
     "noChatsMatch": "Keine passenden Chats",
     "chatsUnavailable": "Die Chats konnten nicht geladen werden",
     "unseenBadge": "{{count}} neu",
-    "tasks": "Geplante Aufgaben",
+    "tasks": "Geplant",
     "projects": "Projekte",
     "create": {
       "label": "Erstellen",
@@ -12283,7 +12317,16 @@
     "unsupportedSurface": "Interaktive Ansichten sind in diesem Fenster nicht verfügbar.",
     "exitFullscreen": "Vollbild beenden",
     "frameTitle": "Interaktive Ansicht: {{name}}",
-    "readOnly": "Interaktive Ansicht „{{name}}“ – öffnen Sie den Chat, um sie zu verwenden."
+    "readOnly": "Interaktive Ansicht „{{name}}“ – öffnen Sie den Chat, um sie zu verwenden.",
+    "saveFiles": {
+      "label": "Dateien aus der Ansicht speichern",
+      "question_one": "Die Ansicht möchte eine Datei in diesem Chat speichern. Danach können Sie sie herunterladen oder in einer anderen App verwenden.",
+      "question_other": "Die Ansicht möchte {{count}} Dateien in diesem Chat speichern. Danach können Sie sie herunterladen oder in einer anderen App verwenden.",
+      "failed": "Speichern fehlgeschlagen: {{error}}",
+      "save": "Im Chat speichern",
+      "saved": "In diesem Chat gespeichert:",
+      "open": "{{name}} öffnen"
+    }
   },
   "shareDialog": {
     "title": "Teilen",
@@ -12860,7 +12903,7 @@
       "question": "Darf dieser Lauf {{tool}} verwenden?",
       "reject": "Ablehnen"
     },
-    "backToTasks": "Geplante Aufgaben",
+    "backToTasks": "Geplant",
     "banner": {
       "task": "eine Aufgabe",
       "title": "Geplanter Lauf von"
@@ -12954,10 +12997,10 @@
       "notesUsed": "Notizen v{{version}} genutzt",
       "notesUsedHint": "Dieser Lauf ist mit Version {{version}} der Notizen dieser Aufgabe gestartet.",
       "noChanges": "Keine Änderungen",
-      "memoryUpdated": "Gedächtnis aktualisiert",
-      "memoryTooLong": "Gedächtnis voll",
+      "memoryUpdated": "Notizen aktualisiert",
+      "memoryTooLong": "Notizen voll",
       "memoryTooLongHint": "Die neuen Notizen waren länger als erlaubt, daher wurden die bisherigen Notizen beibehalten.",
-      "memoryFailed": "Gedächtnis nicht aktualisiert",
+      "memoryFailed": "Notizen nicht aktualisiert",
       "memoryFailedHint": "Die Notizen konnten nach diesem Lauf nicht aktualisiert werden, daher wurden die bisherigen Notizen beibehalten.",
       "delete": "Löschen",
       "deleteTitle": "Läufe löschen?",
@@ -13013,8 +13056,8 @@
       "paused": "Pausiert"
     },
     "subtitle": "Prompts, die von selbst laufen – als Sie. Jeder Lauf wird ein eigener Chat.",
-    "succeededHint": "„Erfolgreich“ heißt, dass der Lauf ohne Fehler endete – öffnen Sie seinen Chat, um zu sehen, ob er das Gewünschte getan hat.",
-    "title": "Geplante Aufgaben",
+    "succeededHint": "„Erledigt“ heißt, dass der Lauf ohne Fehler endete – öffnen Sie seinen Chat, um zu sehen, ob er das Gewünschte getan hat.",
+    "title": "Geplant",
     "toast": {
       "awaitingApproval": "braucht Ihre Freigabe",
       "failed": "ist fehlgeschlagen",
@@ -13078,19 +13121,20 @@
       "TOOL_NOT_AVAILABLE": "Die App bietet ein Tool dieser Aufgabe nicht mehr an"
     },
     "memory": {
-      "title": "Gedächtnis",
+      "title": "Notizen",
       "label": "Zwischen Läufen merken",
       "help": "Die Aufgabe führt Notizen und aktualisiert sie nach jedem Lauf, damit der nächste Lauf weiß, was schon gemeldet wurde. Sie können die Notizen auf der Aufgabenseite lesen und bearbeiten. Ein Lauf kann außerdem frühere Läufe ansehen.",
-      "platformOff": "Ein Administrator hat das Gedächtnis für alle Aufgaben ausgeschaltet. Ihre Einstellung bleibt erhalten, wirkt aber vorerst nicht.",
+      "platformOff": "Ein Administrator hat die Notizen für alle Aufgaben ausgeschaltet. Ihre Einstellung bleibt erhalten, wirkt aber vorerst nicht.",
       "notifyNeedsMemory": "„Nur bei Änderungen“ benötigt „Zwischen Läufen merken“.",
       "on": "An",
       "off": "Aus",
       "cardIntro": "Notizen, die diese Aufgabe zwischen den Läufen behält. Ein Lauf liest sie zu Beginn und aktualisiert sie am Ende.",
-      "offNotice": "Das Gedächtnis ist aus; diese Notizen bleiben erhalten, werden aber nicht verwendet.",
-      "platformOffNotice": "Das Gedächtnis ist für die gesamte Plattform ausgeschaltet; diese Notizen bleiben erhalten, werden aber nicht verwendet.",
+      "offNotice": "Die Notizen sind aus; sie bleiben erhalten, werden aber nicht verwendet.",
+      "platformOffNotice": "Die Notizen sind für die gesamte Plattform ausgeschaltet; sie bleiben erhalten, werden aber nicht verwendet.",
       "readOnlyNotice": "Sie dürfen geplante Aufgaben nicht bearbeiten, daher sind diese Notizen schreibgeschützt.",
-      "clearHint": "Wenn Sie geändert haben, was die Aufgabe tut, sollten Sie ihr Gedächtnis leeren.",
+      "clearHint": "Wenn Sie geändert haben, was die Aufgabe tut, sollten Sie ihre Notizen leeren.",
       "tooLong": "Die Notizen sind zu lang ({{chars}} von {{max}} Zeichen). Kürzen Sie sie und speichern Sie erneut.",
+      "versionConflict": "Konflikt: Die Notizen wurden an anderer Stelle geändert. Neu laden, um den aktuellen Stand zu sehen.",
       "error": "Die Notizen konnten nicht gespeichert werden"
     },
     "retention": {
@@ -14387,6 +14431,11 @@
     "JOURNAL_NOT_KEPT": "Die Ereignisse dieses Laufs werden nicht mehr aufbewahrt. Lesen Sie stattdessen seinen Nachweis.",
     "RUN_STEER_FORBIDDEN": "Nur die Person, für die diese Antwort geschrieben wird, kann währenddessen eine Nachricht senden.",
     "STEER_ALREADY_APPLIED": "$t(product.nameShort) hat diese Nachricht bereits gelesen oder gesendet. Sie kann nicht mehr entfernt werden.",
+    "FOLLOWUP_LIMIT_REACHED": "Sie haben die maximale Anzahl an Wiedervorlagen erreicht.",
+    "FOLLOWUP_TOO_FAR": "Für diese Zeit kann keine Wiedervorlage geplant werden.",
+    "FOLLOWUP_TIME_INVALID": "Die Zeit der Wiedervorlage konnte nicht gelesen werden oder liegt in der Vergangenheit.",
+    "FOLLOWUP_NOT_FOUND": "Die Wiedervorlage wurde nicht gefunden.",
+    "FOLLOWUP_NOT_PENDING": "Die Wiedervorlage wurde bereits gestartet oder abgebrochen.",
     "UNATTENDED_RUNS_PAUSED": "Eine Administratorin oder ein Administrator hat unbeaufsichtigte Läufe angehalten. Senden Sie die Anfrage später erneut.",
     "MCP_AUTH_REFRESH_FAILED": "Die Anmeldung beim MCP-Server konnte nicht erneuert werden. Versuchen Sie es gleich noch einmal.",
     "APPROVAL_REQUIRED_NO_USER": "Dieser Aufruf benötigt die Freigabe einer Person, und dieser Client kann sie nicht einholen.",
@@ -14953,6 +15002,7 @@
   "useInApp": {
     "title": "In App verwenden",
     "subtitle": "Ein neuer Chat der gewählten App beginnt mit einer Kopie von „{{name}}“ als Anhang.",
+    "subtitleAnswer": "Ein neuer Chat der gewählten App beginnt mit dieser Antwort als Datei im Anhang. Die Datei nennt die App und den Chat, aus dem sie stammt.",
     "search": "Apps durchsuchen",
     "loading": "Apps werden geladen…",
     "loadFailed": "Die Apps konnten nicht geladen werden. Bitte versuchen Sie es erneut.",
@@ -14986,6 +15036,11 @@
     "pageDone": "Fertig",
     "pageSent": "{{server}} wurde mitgeteilt, dass Sie fertig sind.",
     "pageUnsafe": "$t(product.nameShort) öffnet diese Adresse nicht."
+  },
+  "answerOrigin": {
+    "fromApp": "Antwort aus {{app}}",
+    "fromChat": "Antwort aus einem Chat",
+    "shared": "mit Ihnen geteilt"
   },
   "textRecognition": {
     "recognized": "Text erkannt",

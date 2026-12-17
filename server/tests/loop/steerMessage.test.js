@@ -78,4 +78,46 @@ describe('sendSteer', () => {
     assert.equal(sent.effect, 'steer_queued');
     assert.equal(sent.seq, 1);
   });
+
+  it('drops the stored message when its record fails, so it is never read later', async () => {
+    const { deps } = fakes(null);
+    const claims = [];
+    deps.chatOf = async () => null;
+    deps.store = {
+      record: async ({ id }) => ({ id }),
+      claim: async (chatId, id, decision) => {
+        claims.push({ chatId, id, ...decision });
+        return { won: true };
+      }
+    };
+    deps.log.isJournalDeleted = async () => true;
+    deps.log.appendRecovered = async () => null;
+    await assert.rejects(() => sendSteer('chat-run-gone', params(), deps), {
+      code: 'JOURNAL_NOT_KEPT'
+    });
+    assert.equal(claims.length, 1);
+    assert.equal(claims[0].outcome, 'drop');
+    assert.equal(claims[0].by, 'steering:failed');
+  });
+
+  it('drops the stored message when its relay fails', async () => {
+    const { deps } = fakes(null);
+    const claims = [];
+    deps.chatOf = async () => null;
+    deps.store = {
+      record: async ({ id }) => ({ id }),
+      claim: async (chatId, id, decision) => {
+        claims.push(decision.outcome);
+        return { won: true };
+      }
+    };
+    deps.route = async () => {
+      throw new Error('bus down');
+    };
+    await assert.rejects(
+      () => sendSteer('chat-run-1', params({ recordUnrouted: false }), deps),
+      /bus down/
+    );
+    assert.deepEqual(claims, ['drop']);
+  });
 });

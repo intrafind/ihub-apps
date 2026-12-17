@@ -93,24 +93,31 @@ test('steer queue: oldest first, bounded, expired entries dropped, drained once'
 test('the id the route minted is kept, and used once per run', () => {
   resetSteersForTests();
   assert.equal(enqueueSteer('run-i', { origin: 'person', id: 's-1', message: 'one' }), true);
+  // The same message again (found in the store before the relay brought it):
+  // queued, once.
   assert.equal(
     enqueueSteer('run-i', { origin: 'person', id: 's-1', message: 'again' }),
-    false,
+    true,
     'queued already'
   );
   assert.deepEqual(
-    takeSteers('run-i').map(s => s.id),
-    ['s-1']
+    takeSteers('run-i').map(s => [s.id, s.message]),
+    [['s-1', 'one']]
   );
   assert.equal(
     enqueueSteer('run-i', { origin: 'person', id: 's-1', message: 'again' }),
-    false,
+    true,
     'read already'
   );
+  assert.deepEqual(takeSteers('run-i'), [], 'not read twice');
   assert.equal(
     enqueueSteer('run-other', { origin: 'person', id: 's-1', message: 'other run' }),
     true
   );
+  // A removed message is not queued again under its id.
+  assert.equal(enqueueSteer('run-r', { origin: 'person', id: 's-2', message: 'x' }), true);
+  assert.equal(cancelQueuedSteer('run-r', 's-2'), 'removed');
+  assert.equal(enqueueSteer('run-r', { origin: 'person', id: 's-2', message: 'x' }), false);
 });
 
 test('lifetime: a steer expires after its window, a send-afterwards message lives longer; both are told', () => {
