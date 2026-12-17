@@ -12003,7 +12003,7 @@
         "newName": "Mein Workflow",
         "newHeading": "Neuer Workflow",
         "back": "Zurück zu meinen Workflows",
-        "intro": "Fügen Sie die Schritte in der Reihenfolge hinzu, in der sie laufen sollen. Jeder Schritt kann die Ergebnisse der Schritte davor verwenden.",
+        "intro": "Fügen Sie die Schritte in der Reihenfolge hinzu, in der sie laufen sollen, und beschreiben Sie in eigenen Worten, was jeder tun soll. Jeder Schritt sieht die Ergebnisse der Schritte darüber.",
         "readOnly": "Sie können diesen Workflow ausführen und seine Schritte ansehen. Erstellen Sie eine Kopie, um sie zu ändern.",
         "stepsHeading": "Schritte",
         "create": "Workflow erstellen",
@@ -12014,6 +12014,38 @@
         "conflict": "Jemand anderes hat diesen Workflow inzwischen geändert. Öffnen Sie ihn erneut, um die neueste Version zu sehen.",
         "limit": "Sie haben die maximale Anzahl an Workflows erreicht. Löschen Sie einen, um Platz zu schaffen.",
         "generic": "Etwas ist schiefgelaufen. Bitte versuchen Sie es erneut."
+      }
+    },
+    "simpleSteps": {
+      "kinds": {
+        "start": "Start",
+        "find": "Dokumente finden",
+        "forEach": "Für jedes Ergebnis",
+        "assistant": "Assistent fragen",
+        "report": "Bericht schreiben"
+      },
+      "help": {
+        "find": "Sucht nach Dokumenten zu dem, was Sie beschreiben.",
+        "forEach": "Führt die Schritte darin für jedes Ergebnis des Schritts darüber einmal aus.",
+        "assistant": "Der Assistent tut, was Sie schreiben. Er sieht die Ergebnisse der Schritte darüber.",
+        "report": "Der Assistent schreibt aus allem darüber einen Bericht. Er ist das Ergebnis des Laufs."
+      },
+      "moreKinds": "Weitere Arten von Schritten",
+      "fields": {
+        "task": "Was soll der Assistent tun?",
+        "report": "Was soll der Bericht enthalten?",
+        "lookFor": "Wonach soll gesucht werden?"
+      },
+      "hints": {
+        "lookFor": "Suchbegriffe, so wie Sie sie in die Suche eingeben würden.",
+        "forEachNothing": "Fügen Sie darüber einen Schritt hinzu, der Dokumente findet, oder eine Start-Eingabe, die eine Liste ist."
+      },
+      "reads": {
+        "input": "die Eingabe für „{{name}}“",
+        "entry": "den aktuellen Eintrag",
+        "step": "„{{name}}“",
+        "list": "Verwendet: {{list}}.",
+        "none": "Verwendet die Antworten der Schritte darüber, falls vorhanden."
       }
     }
   },

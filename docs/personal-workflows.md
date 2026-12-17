@@ -30,12 +30,28 @@ you.
 3. Open **Start** and add the inputs the workflow asks for when it starts, such as a list of
    topics.
 4. Select **Add step** and pick what the step does. The steps run from top to bottom.
-5. In each step, pick the results of earlier steps it uses from the list.
+5. In each step, write in your own words what it should do.
 6. Select **Create workflow**.
 
-A **For each** step runs the steps inside it once for each entry of a list, for example once
-for each document. The step editor is the same one administrators use. See
-[Building a workflow from steps](workflows.md#building-a-workflow-from-steps) for every step.
+You build a workflow from four kinds of steps:
+
+| Step | What it does |
+| --- | --- |
+| **Find documents** | Searches for documents with the words you give it. |
+| **For each result** | Runs the steps inside it once for each result of the step above, for example once for each document. |
+| **Ask the assistant** | The assistant does what you write, for example "Summarise this contract in three bullets". |
+| **Write a report** | The assistant writes a report from everything above it. The report is the result of the run. |
+
+You never connect steps yourself. Each step sees the results of the steps above it, and under
+its text it says what it uses. A **For each result** step goes through the nearest list above
+it: the documents found, or a Start input that is a list. The steps inside it see one entry at
+a time, not the whole list. The steps below it see what it collected. If you move or remove a
+step, the steps below it follow.
+
+A step that was connected by hand, for example in the full step editor, keeps its connections.
+
+For other kinds of steps, open **Add step → More kinds of steps**. These show all their
+settings. See [Building a workflow from steps](workflows.md#building-a-workflow-from-steps).
 
 When you save, iHub checks the workflow. A problem shows under the step it belongs to. Your
 administrator decides what personal workflows may use, for example which connected systems.
