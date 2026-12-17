@@ -22,6 +22,7 @@ import {
   recordUserCleanup,
   recordRunJobEvent,
   recordRunJobSweep,
+  recordChatEvent,
   recordRunQueued,
   runsStuckForTests,
   setRunsStuck,
@@ -164,6 +165,24 @@ describe('closed label sets', () => {
       for (const labels of labelsOf(name)) {
         for (const key of Object.keys(labels)) expect(allowed).toContain(key);
       }
+    }
+  });
+
+  test('the events of a chat are counted by type and outcome from closed sets, never a chat or user', () => {
+    recordChatEvent('steer', 'created');
+    recordChatEvent('steer', 'apply');
+    recordChatEvent('delegate.report', 'lost');
+    recordChatEvent(null, 'integrity');
+    recordChatEvent('chat-123', 'ada');
+    expect(labelsOf('ihub.chat_events')).toEqual([
+      { 'ihub.chat_event.type': 'steer', 'ihub.chat_event.outcome': 'created' },
+      { 'ihub.chat_event.type': 'steer', 'ihub.chat_event.outcome': 'apply' },
+      { 'ihub.chat_event.type': 'delegate.report', 'ihub.chat_event.outcome': 'lost' },
+      { 'ihub.chat_event.type': 'other', 'ihub.chat_event.outcome': 'integrity' },
+      { 'ihub.chat_event.type': 'other', 'ihub.chat_event.outcome': 'other' }
+    ]);
+    for (const labels of labelsOf('ihub.chat_events')) {
+      for (const key of Object.keys(labels)) expect(allowed).toContain(key);
     }
   });
 

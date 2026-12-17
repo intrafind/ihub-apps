@@ -134,7 +134,7 @@ The platform automatically provides the following variables that can be used in 
 
 1. **Platform Level:** The `context` string in `globalPromptVariables` is processed by replacing all variable placeholders with their actual values
 2. **Variable Resolution:** Built-in variables are automatically populated from user profile, session data, and system state
-3. **App Integration:** Apps can reference the processed context using `{{platform_context}}` in their system prompts
+3. **App Integration:** The processed context is put in front of every app's system prompt. An app that wants it elsewhere places `{{platform_context}}` in its system prompt; other placeholders such as `{{date}}` do not stop the context from being added
 4. **Automatic Injection:** All variables are available in any prompt template without explicit declaration
 
 #### Use Cases

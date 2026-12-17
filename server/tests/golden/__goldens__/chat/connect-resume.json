@@ -2228,6 +2228,7 @@
       ],
       "settings": null,
       "status": "active",
+      "taintedAt": "<ts>",
       "title": "Search the tracker for the printer.",
       "titleSetByUser": false
     },

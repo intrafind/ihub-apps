@@ -1228,6 +1228,7 @@
       ],
       "settings": null,
       "status": "active",
+      "taintedAt": "<ts>",
       "title": "Look up record A-1.",
       "titleSetByUser": false
     },

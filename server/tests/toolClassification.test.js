@@ -57,6 +57,9 @@ const DECLARABLE = ['read', 'write', 'destructive'];
  */
 const SHIPPED = {
   ask_user: ['read', 'asks the person a question; the question seam takes the call, nothing runs'],
+  cancel_followup: ['write', 'cancels a waiting follow-up of the chat (a claim on its event)'],
+  cancel_sub_agent: ['write', 'stops a background sub-agent of the chat'],
+  check_sub_agent: ['read', 'returns where one sub-agent of the chat stands'],
   chat_artifacts_list: ['read', 'lists the files earlier answers of this chat created'],
   chat_artifacts_read: ['read', 'returns the text of one of them'],
   chat_files_list: ['read', 'lists the files uploaded to this chat'],
@@ -66,7 +69,7 @@ const SHIPPED = {
   create_task: ['write', "adds a task to the run's task queue (workflow state)"],
   delegate: [
     'read',
-    'starts a sub-agent that may only call trusted reads (assemble/fromBrief.js) and returns its report'
+    'starts a sub-agent that may only call trusted reads (assemble/fromBrief.js) and returns its report, or brings it back to the chat later (background)'
   ],
   delete_scheduled_task: ['destructive', 'deletes a scheduled task'],
   evidence_collect: [
@@ -90,13 +93,16 @@ const SHIPPED = {
   knowledge_read: ['read', 'returns the text of a project document'],
   knowledge_list: ['read', 'lists the documents of a project'],
   list_scheduled_tasks: ['read', "lists the user's scheduled tasks"],
+  list_sub_agents: ['read', 'lists the sub-agents of the chat'],
   list_task_runs: ['read', 'lists the earlier runs of a scheduled task'],
   list_tasks: ['read', "returns the run's task queue"],
   mark_task_done: ['write', 'changes the state of a task in the task queue'],
+  notify_user: ['write', 'stores a notice for the user of the chat'],
   read_inbox: ['read', 'returns the inbox file of an agent profile'],
   read_memory: ['read', 'returns the notes of an agent or a scheduled task'],
   read_url: ['read', 'fetches a page with GET and returns its text'],
   run_scheduled_task_now: ['write', 'starts a run of a scheduled task'],
+  schedule_followup: ['write', 'stores a follow-up that wakes the chat later'],
   schedule_task: ['write', 'creates a scheduled task'],
   update_scheduled_task: ['write', 'changes a scheduled task'],
   write_artifact: ['write', 'stores a file as an artifact of the run'],
@@ -195,8 +201,8 @@ function internalToolMarks() {
 describe('the shipped tool files declare their side effect', () => {
   const { tools, files } = shippedTools();
 
-  it('covers the 24 shipped files', () => {
-    assert.equal(files.length, 24, 'a tool file was added or removed: update the table');
+  it('covers the 30 shipped files', () => {
+    assert.equal(files.length, 30, 'a tool file was added or removed: update the table');
   });
 
   it('every tool, and every function of a tool, declares one', () => {

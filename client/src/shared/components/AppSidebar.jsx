@@ -211,7 +211,9 @@ export default function AppSidebar({
   const tasksAvailable = useScheduledTasksAvailable();
   const canCreateTasks = useCanCreateScheduledTasks();
   const tasksEnabled = tasksAvailable && canCreateTasks;
-  const { count: unseenTaskRuns } = useScheduledTaskNotifications();
+  // Notices of follow-ups are toasted, not counted: the Tasks page does not list them.
+  const { items: taskNotifications } = useScheduledTaskNotifications();
+  const unseenTaskRuns = taskNotifications.filter(item => item.kind !== 'notice').length;
   // Activity (#3782): the viewer's running and waiting work. The badge counts
   // only what needs the viewer; a glyph shows that something runs.
   const activityEnabled = useActivityAvailable();

@@ -2012,6 +2012,7 @@
       ],
       "settings": null,
       "status": "active",
+      "taintedAt": "<ts>",
       "title": "Close records A-1 and B-2.",
       "titleSetByUser": false,
       "toolApproval": {

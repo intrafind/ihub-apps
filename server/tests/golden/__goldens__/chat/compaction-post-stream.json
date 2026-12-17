@@ -2500,6 +2500,7 @@
       ],
       "settings": null,
       "status": "active",
+      "taintedAt": "<ts>",
       "title": "Read volumes 1 to 3 of the archive.",
       "titleSetByUser": false
     },

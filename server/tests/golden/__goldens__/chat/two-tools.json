@@ -1419,6 +1419,7 @@
       ],
       "settings": null,
       "status": "active",
+      "taintedAt": "<ts>",
       "title": "Look up records A-1 and B-2.",
       "titleSetByUser": false
     },

@@ -270,7 +270,8 @@ export function answerOfRecord(record, end = null) {
     ...(Array.isArray(endData.answerBasis) ? { answerBasis: endData.answerBasis } : {}),
     ...(endData.provenance ? { provenance: endData.provenance } : {}),
     ...(stored.sources ? { sources: stored.sources } : {}),
-    ...(stored.output === undefined ? {} : { output: stored.output })
+    ...(stored.output === undefined ? {} : { output: stored.output }),
+    ...(stored.tainted === true ? { tainted: true } : {})
   };
 }
 

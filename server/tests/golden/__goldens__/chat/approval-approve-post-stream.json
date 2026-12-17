@@ -1644,6 +1644,7 @@
       ],
       "settings": null,
       "status": "active",
+      "taintedAt": "<ts>",
       "title": "Close record A-1.",
       "titleSetByUser": false,
       "toolApproval": {

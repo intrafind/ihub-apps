@@ -451,6 +451,23 @@ For custom or local LLM endpoints:
 - Consider VPN or private networking
 - Monitor for unusual traffic patterns
 
+### Prompt Injection: What May Wake or Feed a Run
+
+Text that no person typed can still reach a run: a sub-agent's report, a follow-up's prompt, a handoff, a webhook body. iHub keeps two rules for it.
+
+- **Origin.** Every event that wakes or feeds a run carries an origin that the server sets: `person`, `child_report`, `followup`, `handoff`, `webhook` or `schedule`. No request body and no model output can set it. Only a person's input becomes a user message; everything else enters the conversation as data inside a fixed frame.
+- **Taint.** A run that read content from outside iHub's control (a search, a web page, a document, a remote tool, any tool an admin flags `untrustedInput`) is tainted from the next step on, and never clean again. A run woken by a report, a handoff or a webhook call starts tainted. A chat records when a tainted run wrote an answer into it (`taintedAt`); every later run there that nobody watches starts tainted.
+
+**Parking.** In a tainted run that nobody watches and that an event woke (a follow-up, a report, a handoff, a webhook call), an external write, a call of unknown effect that reaches outside, and any destructive call wait for the run's owner. Standing grants do not apply. The run holds no slot while it waits and appears under **Needs you**; an unanswered approval expires. The full table is in [Tool Approval → Runs nobody started](tool-approval.md#runs-nobody-started).
+
+**Wake limits.** A chain of runs no person started is counted in generations: a person's message is 0, each event it causes is one more. A wake above `platform.runs.maxGenerations` (3) or beyond `platform.runs.maxWakesPerChatPerHour` (10) does not start a run.
+
+**Background sub-agents.** A sub-agent that goes on after its answer brings its report back as an event of origin `child_report`, stored tainted, one generation above the run that started it. Its report wakes the chat as a tainted run. A run that is tainted cannot start one, and a guest never can. Reports that arrive together wake the chat once, and never beside another run of the chat.
+
+**Follow-ups.** A follow-up scheduled by a tainted run is stored tainted and wakes a tainted run. Scheduling it in such a run needs the person's approval first, also when they watch the chat. A run woken by a follow-up cannot schedule one more than `platform.followUps.maxChainLength` (3) deep.
+
+A data leak through a read stays possible: in mode `never`, an external read whose parameters carry data is not parked. Set the approval mode `always` for external tools where this matters.
+
 ## Data Protection
 
 ### User Data Security

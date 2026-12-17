@@ -950,6 +950,7 @@
       ],
       "settings": null,
       "status": "active",
+      "taintedAt": "<ts>",
       "title": "Release watch · <when>",
       "titleSetByUser": false
     },

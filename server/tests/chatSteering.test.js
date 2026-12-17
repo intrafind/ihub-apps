@@ -519,7 +519,9 @@ test('two writers letting go of the chat at once: the leftover is taken once, an
     )
   );
   assert.equal(released.filter(r => r.released).length, 1, 'one writer let go of the chat');
-  const next = writers.map(writer => writer.finish('superseded')).filter(Boolean);
+  const next = (await Promise.all(writers.map(writer => writer.finish('superseded')))).filter(
+    Boolean
+  );
   assert.equal(next.length, 1, 'one next turn');
   assert.deepEqual(
     next[0].first.map(e => e.id),
