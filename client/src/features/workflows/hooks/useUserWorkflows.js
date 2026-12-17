@@ -3,6 +3,7 @@
 
 import { useCallback, useEffect, useState } from 'react';
 import { useAuth } from '../../../shared/contexts/AuthContext';
+import { usePlatformConfig } from '../../../shared/contexts/PlatformConfigContext';
 import useFeatureFlags from '../../../shared/hooks/useFeatureFlags';
 import { fetchUserWorkflowSettings, fetchUserWorkflows } from '../../../api';
 import { userWorkflowErrorMessage } from '../utils/userWorkflowErrors';
@@ -27,12 +28,16 @@ export function usePersonalWorkflowsOn() {
 /**
  * The caller's personal workflow settings (`canCreate`, `canShare`, limits),
  * or null while loading, when the feature is off or when the caller may not
- * hold personal workflows (the server answers 403).
+ * hold personal workflows (the server answers 403). Loading too while the
+ * sign-in or the platform config is still loading: a direct load of
+ * `/workflows/mine` must not decide before then.
  *
  * @returns {{settings: Object|null, loading: boolean}}
  */
 export function useUserWorkflowSettings() {
   const on = usePersonalWorkflowsOn();
+  const { isLoading: authLoading } = useAuth();
+  const { isLoading: platformLoading } = usePlatformConfig() || {};
   const [state, setState] = useState({ settings: null, loading: true });
 
   useEffect(() => {
@@ -46,7 +51,8 @@ export function useUserWorkflowSettings() {
     };
   }, [on]);
 
-  return on ? state : { settings: null, loading: false };
+  if (on) return state;
+  return { settings: null, loading: Boolean(authLoading || platformLoading) };
 }
 
 /**

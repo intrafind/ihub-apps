@@ -143,9 +143,10 @@ function WorkflowListTab() {
   return (
     <>
       {workflows.length >= SEARCH_FROM && (
-        <div className="relative mb-6 w-full sm:max-w-md">
-          <span className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-fg-muted">
-            <Icon name="search" size="sm" aria-hidden="true" />
+        // Centered under the heading, the width of the Apps page's search.
+        <div className="relative mx-auto mb-6 w-full sm:w-2/3 lg:w-1/3">
+          <span className="pointer-events-none absolute left-4 top-1/2 -translate-y-1/2 text-fg-muted">
+            <Icon name="search" className="h-5 w-5" aria-hidden="true" />
           </span>
           <input
             type="search"
@@ -153,10 +154,20 @@ function WorkflowListTab() {
             onChange={event => setQuery(event.target.value)}
             placeholder={t('workflows.list.searchPlaceholder', 'Search workflows')}
             aria-label={t('workflows.list.search', 'Search workflows')}
-            className="block w-full rounded-xl border border-line-control bg-surface py-2.5 pl-10 pr-3 text-sm text-fg placeholder:text-fg-muted focus:outline-hidden focus:ring-2 focus:ring-focus"
+            className="block w-full rounded-xl border border-line-control bg-surface py-3 pl-12 pr-10 text-sm text-fg placeholder:text-fg-muted focus:outline-hidden focus:ring-2 focus:ring-focus [&::-webkit-search-cancel-button]:hidden"
             autoComplete="off"
             data-testid="workflows-search"
           />
+          {query && (
+            <button
+              type="button"
+              onClick={() => setQuery('')}
+              className="absolute inset-y-0 right-0 flex items-center pr-4 text-fg-muted hover:text-fg"
+              aria-label={t('common.clearSearch', 'Clear search')}
+            >
+              <Icon name="x" className="h-4 w-4" aria-hidden="true" />
+            </button>
+          )}
         </div>
       )}
 
