@@ -9,7 +9,11 @@ import Switch from '../../../shared/components/Switch';
 import useApps from '../../../shared/hooks/useApps';
 import { getLocalizedContent } from '../../../utils/localizeContent';
 import { fetchScheduledTasks, pauseScheduledTask, resumeScheduledTask } from '../../../api';
-import { ManagedTaskBadge, RunStatusBadge, TaskStatusBadge } from '../components/TaskBadges';
+import {
+  ManagedTaskBadge,
+  ScheduledRunStateBadge,
+  TaskStatusBadge
+} from '../components/TaskBadges';
 import { useCanCreateScheduledTasks, useNow } from '../hooks/useScheduledTasks';
 import {
   errorMessage,
@@ -18,9 +22,10 @@ import {
   isRunActive,
   reasonText
 } from '../utils/taskFormat';
+import { NEW_SCHEDULED_TASK_PATH, scheduledTaskPath } from '../routes';
 
 /**
- * `/tasks` — the viewer's scheduled tasks: what runs, when, how the last run
+ * `/scheduled` — the viewer's scheduled tasks: what runs, when, how the last run
  * went, and a switch to pause or resume each.
  */
 export default function TasksPage() {
@@ -90,7 +95,7 @@ export default function TasksPage() {
         <div className="flex flex-wrap items-start justify-between gap-4">
           <div>
             <h1 className="text-2xl font-semibold text-gray-900 dark:text-gray-100">
-              {t('scheduledTasks.title', 'Scheduled tasks')}
+              {t('scheduledTasks.title', 'Scheduled')}
             </h1>
             <p className="mt-1 text-sm text-gray-600 dark:text-gray-400">
               {t(
@@ -101,7 +106,7 @@ export default function TasksPage() {
           </div>
           {mayCreate && (
             <Link
-              to="/tasks/new"
+              to={NEW_SCHEDULED_TASK_PATH}
               aria-disabled={atLimit}
               onClick={e => atLimit && e.preventDefault()}
               className={`inline-flex items-center gap-2 px-4 py-2 rounded-lg text-sm font-medium text-white ${
@@ -150,7 +155,7 @@ export default function TasksPage() {
             </p>
             {mayCreate && (
               <Link
-                to="/tasks/new"
+                to={NEW_SCHEDULED_TASK_PATH}
                 className="mt-4 inline-flex items-center gap-2 px-4 py-2 rounded-lg text-sm font-medium bg-indigo-600 text-white hover:bg-indigo-700"
               >
                 <Icon name="plus" size="sm" />
@@ -170,7 +175,7 @@ export default function TasksPage() {
                   <div className="flex-1 min-w-[16rem]">
                     <div className="flex items-center gap-2 flex-wrap">
                       <Link
-                        to={`/tasks/${task.id}`}
+                        to={scheduledTaskPath(task.id)}
                         className="font-medium text-gray-900 dark:text-gray-100 hover:text-indigo-600 dark:hover:text-indigo-400"
                       >
                         {task.name}
@@ -216,7 +221,7 @@ export default function TasksPage() {
                     </div>
                     {lastStatus ? (
                       <span className="inline-flex items-center gap-2">
-                        <RunStatusBadge status={lastStatus} />
+                        <ScheduledRunStateBadge status={lastStatus} />
                         {!isRunActive(lastStatus) && task.lastRun?.finishedAt && (
                           <span className="text-xs text-gray-500">
                             {formatRelative(task.lastRun.finishedAt, language, now)}

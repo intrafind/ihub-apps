@@ -2,7 +2,8 @@
 // SPDX-License-Identifier: LicenseRef-iHub-Apps
 
 import { useTranslation } from 'react-i18next';
-import { RUN_STATUS_CLASSES, TASK_STATUS_CLASSES } from '../utils/taskFormat';
+import { TASK_STATUS_CLASSES } from '../utils/taskFormat';
+import RunStateBadge, { runStateFromStatus } from '../../../shared/components/RunStateBadge';
 
 const pill =
   'inline-flex items-center px-2 py-0.5 rounded-full text-xs font-medium whitespace-nowrap';
@@ -38,26 +39,13 @@ export function ManagedTaskBadge({ managed }) {
   );
 }
 
-/** The status of a run. */
-export function RunStatusBadge({ status }) {
-  const { t } = useTranslation();
-  const labels = {
-    queued: t('scheduledTasks.runStatus.queued', 'Queued'),
-    running: t('scheduledTasks.runStatus.running', 'Running'),
-    awaiting_approval: t('scheduledTasks.runStatus.awaiting_approval', 'Needs approval'),
-    succeeded: t('scheduledTasks.runStatus.succeeded', 'Succeeded'),
-    failed: t('scheduledTasks.runStatus.failed', 'Failed'),
-    skipped: t('scheduledTasks.runStatus.skipped', 'Skipped'),
-    cancelled: t('scheduledTasks.runStatus.cancelled', 'Cancelled')
-  };
-  return (
-    <span className={`${pill} ${RUN_STATUS_CLASSES[status] || RUN_STATUS_CLASSES.queued}`}>
-      {status === 'running' && (
-        <span className="mr-1 h-1.5 w-1.5 rounded-full bg-current animate-pulse" aria-hidden />
-      )}
-      {labels[status] || status}
-    </span>
-  );
+/**
+ * The status of a scheduled run, as the shared run state badge every run uses.
+ *
+ * @param {{status: string}} props - The run's status as the server sends it.
+ */
+export function ScheduledRunStateBadge({ status }) {
+  return <RunStateBadge state={runStateFromStatus('scheduledRun', status)} />;
 }
 
 const MEMORY_PILL_TONES = {
@@ -95,7 +83,7 @@ function usedStoredNotes({ versionRead }) {
 /**
  * The warning for notes that could not be updated, if any. A run that wrote its notes itself
  * did update them, even when the update after it failed: no warning then, it would contradict
- * "Memory updated".
+ * "Notes updated".
  */
 function warningKind(memory, updated) {
   return updated ? null : (WARNING_KINDS[memory.compose] ?? null);
@@ -131,16 +119,16 @@ const MEMORY_PILL_TEXTS = {
     )
   ],
   noChanges: t => [t('scheduledTasks.runs.noChanges', 'No changes')],
-  updated: t => [t('scheduledTasks.runs.memoryUpdated', 'Memory updated')],
+  updated: t => [t('scheduledTasks.runs.memoryUpdated', 'Notes updated')],
   tooLong: t => [
-    t('scheduledTasks.runs.memoryTooLong', 'Memory full'),
+    t('scheduledTasks.runs.memoryTooLong', 'Notes full'),
     t(
       'scheduledTasks.runs.memoryTooLongHint',
       'The new notes were over the size limit, so the previous notes were kept.'
     )
   ],
   failed: t => [
-    t('scheduledTasks.runs.memoryFailed', 'Memory not updated'),
+    t('scheduledTasks.runs.memoryFailed', 'Notes not updated'),
     t(
       'scheduledTasks.runs.memoryFailedHint',
       'The notes could not be updated after this run, so the previous notes were kept.'
@@ -162,7 +150,7 @@ function MemoryPill({ kind, version }) {
  * What a run did with the task's memory: "Used notes v2" when it started from
  * stored notes (the notes go into the run's system prompt, which the chat never
  * shows, so this is the one visible sign that they were loaded), "No changes"
- * when it reported nothing new, "Memory updated" when it wrote the notes, and a
+ * when it reported nothing new, "Notes updated" when it wrote the notes, and a
  * warning when the notes could not be updated (too long even after a retry, or
  * the reply was unusable). Runs of tasks without memory (and runs from before
  * the feature) carry no `memory` and show nothing.

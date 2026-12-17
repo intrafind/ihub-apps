@@ -13,6 +13,3 @@ export const ADMIN_SCHEDULED_TASKS_PAGE = '/admin/scheduled-tasks';
 export function assignmentEditPath(assignmentId) {
   return `${ADMIN_SCHEDULED_TASKS_PAGE}/assigned/${encodeURIComponent(assignmentId || 'new')}`;
 }
-
-/** Schedules an administrator sets up for users: `/api/admin/schedule-assignments`. */
-export const ADMIN_SCHEDULE_ASSIGNMENTS_PATH = '/admin/schedule-assignments';

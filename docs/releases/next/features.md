@@ -8,14 +8,14 @@ Admins can now set up a scheduled task for one user or for many, such as a daily
 Open **Admin → Scheduled Tasks → Set up for users**.
 
 - Each user gets a copy that runs as them, with their permissions. Its results appear on their
-  **Scheduled tasks** page, not yours.
+  **Scheduled** page, not yours.
 - Everything is checked for each user. You cannot give a user an app or a tool their groups do not
   allow.
 - **Change** updates every copy at once. You can also add or remove users later.
 - Users see who set it up. They can run, pause or delete their copy, but not change it.
 - The audit log records who created and changed each task.
 
-**Learn more:** [Scheduled tasks → Tasks set up for users](../../scheduled-tasks.md#tasks-set-up-for-users)
+**Learn more:** [Scheduled → Tasks set up for users](../../scheduled-tasks.md#tasks-set-up-for-users)
 
 ## Save Files from Interactive Views to the Chat
 
@@ -47,6 +47,22 @@ You can now hand a chat answer to another app and continue your work there. Unde
 - It works for your own chats and for chats shared with you.
 
 **Learn more:** [User guide → Messages](../../user-guide.md)
+
+## Scheduled Tasks Are Now Called Scheduled
+
+**For:** users · **Available:** on by default, where scheduled tasks are switched on
+
+The sidebar entry and the page of your scheduled tasks are now called **Scheduled**
+(German: **Geplant**). The page lives at `/scheduled`. Old links and bookmarks to `/tasks` still open
+the same page.
+
+- The notes a task keeps between runs are now called **Notes** on the task page, no longer
+  **Memory**.
+- The state of a run looks the same as everywhere else in iHub, for example **Done** or
+  **Waiting for an answer**.
+- Your tasks, their schedules and their runs do not change.
+
+**Learn more:** [Scheduled](../../scheduled-tasks.md)
 
 ## Projects: search, filter and add many iFinder documents at once
 

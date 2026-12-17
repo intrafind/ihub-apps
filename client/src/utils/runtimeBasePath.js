@@ -29,7 +29,8 @@ export const KNOWN_ROUTES = [
   'pages', // Dynamic content pages
   'prompts', // Prompts listing
   'chats', // Chat history overview
-  'tasks', // Scheduled tasks
+  'scheduled', // Scheduled tasks
+  'tasks', // Old path of Scheduled; redirects to /scheduled
   'projects', // User projects (documents, instructions and chats)
   'search', // iFinder search page (the iFinder web UI inside iHub)
   'help', // Help: the user guide and FAQ

@@ -9,7 +9,7 @@ import { makeAdminApiCall, getAdminApiErrorMessage } from '../../../api/adminApi
 import AdminBreadcrumb from '../components/AdminBreadcrumb';
 import Modal from '../../../shared/components/Modal';
 import {
-  RunStatusBadge,
+  ScheduledRunStateBadge,
   RunTriggerLabel,
   TaskStatusBadge
 } from '../../tasks/components/TaskBadges';
@@ -21,6 +21,7 @@ import ImplicitSubmit from '../../../shared/components/ImplicitSubmit';
 import ConfirmDialog from '../../../shared/components/ConfirmDialog';
 import { useConfirmAction } from '../hooks/useConfirmAction';
 import AssignedSchedulesSection from '../components/AssignedSchedulesSection';
+import { ADMIN_SCHEDULES_PATH } from '../../../api/endpoints/schedules';
 
 const input =
   'block w-full rounded-lg border border-admin-control-border dark:border-admin-control-border-dark bg-white dark:bg-gray-800 px-3 py-2 text-sm text-gray-900 dark:text-gray-100';
@@ -93,7 +94,7 @@ export default function AdminScheduledTasksPage() {
 
   const load = useCallback(async () => {
     try {
-      const response = await makeAdminApiCall('/admin/scheduled-tasks', {
+      const response = await makeAdminApiCall(ADMIN_SCHEDULES_PATH, {
         params: filter ? { status: filter } : {}
       });
       setData(response.data);
@@ -117,7 +118,7 @@ export default function AdminScheduledTasksPage() {
     try {
       const body = { enabled: settings.enabled, memoryEnabled: settings.memoryEnabled !== false };
       for (const [key] of NUMBER_SETTINGS) body[key] = Number(settings[key]);
-      const response = await makeAdminApiCall('/admin/scheduled-tasks/settings', {
+      const response = await makeAdminApiCall(`${ADMIN_SCHEDULES_PATH}/settings`, {
         method: 'PUT',
         body
       });
@@ -139,7 +140,7 @@ export default function AdminScheduledTasksPage() {
   async function setStatus(task, status) {
     setBusy(task.id);
     try {
-      await makeAdminApiCall(`/admin/scheduled-tasks/${encodeURIComponent(task.id)}`, {
+      await makeAdminApiCall(`${ADMIN_SCHEDULES_PATH}/${encodeURIComponent(task.id)}`, {
         method: 'PATCH',
         body: { status }
       });
@@ -172,7 +173,7 @@ export default function AdminScheduledTasksPage() {
       action: async () => {
         setBusy(task.id);
         try {
-          await makeAdminApiCall(`/admin/scheduled-tasks/${encodeURIComponent(task.id)}`, {
+          await makeAdminApiCall(`${ADMIN_SCHEDULES_PATH}/${encodeURIComponent(task.id)}`, {
             method: 'DELETE'
           });
           await load();
@@ -191,7 +192,7 @@ export default function AdminScheduledTasksPage() {
   function clearMemory(task) {
     const owner = task.owner?.name || task.ownerId;
     requestConfirm({
-      title: t('admin.scheduledTasks.memory.clearTitle', 'Clear the memory of "{{name}}"?', {
+      title: t('admin.scheduledTasks.memory.clearTitle', 'Clear the notes of "{{name}}"?', {
         name: task.name
       }),
       message: t(
@@ -204,7 +205,7 @@ export default function AdminScheduledTasksPage() {
       action: async () => {
         setBusy(task.id);
         try {
-          await makeAdminApiCall(`/admin/scheduled-tasks/${encodeURIComponent(task.id)}/memory`, {
+          await makeAdminApiCall(`${ADMIN_SCHEDULES_PATH}/${encodeURIComponent(task.id)}/memory`, {
             method: 'DELETE'
           });
           await load();
@@ -220,7 +221,7 @@ export default function AdminScheduledTasksPage() {
     setRuns([]);
     try {
       const response = await makeAdminApiCall(
-        `/admin/scheduled-tasks/${encodeURIComponent(task.id)}/runs`,
+        `${ADMIN_SCHEDULES_PATH}/${encodeURIComponent(task.id)}/runs`,
         { params: { limit: 50 } }
       );
       setRuns(response.data.items || []);
@@ -374,7 +375,7 @@ export default function AdminScheduledTasksPage() {
                   }
                   className="rounded border-gray-300 text-indigo-600"
                 />
-                {t('admin.scheduledTasks.settings.memoryEnabled', 'Allow memory between runs')}
+                {t('admin.scheduledTasks.settings.memoryEnabled', 'Allow notes between runs')}
               </label>
               <p id="st-memoryEnabled-hint" className="mt-1 text-xs text-gray-500">
                 {t(
@@ -441,7 +442,7 @@ export default function AdminScheduledTasksPage() {
                       {t('admin.scheduledTasks.columns.failures', 'Failures')}
                     </th>
                     <th className="py-2 pr-4">
-                      {t('admin.scheduledTasks.columns.memory', 'Memory')}
+                      {t('admin.scheduledTasks.columns.memory', 'Notes')}
                     </th>
                     <th className="py-2" />
                   </tr>
@@ -479,7 +480,7 @@ export default function AdminScheduledTasksPage() {
                       <td className="py-2 pr-4">
                         {task.lastRun ? (
                           <div className="space-y-1">
-                            <RunStatusBadge status={task.lastRun.status} />
+                            <ScheduledRunStateBadge status={task.lastRun.status} />
                             <div className="text-xs text-gray-500">
                               {formatDateTime(
                                 task.lastRun.finishedAt || task.lastRun.startedAt,
@@ -515,7 +516,7 @@ export default function AdminScheduledTasksPage() {
                                 disabled={busy === task.id}
                                 onClick={() => clearMemory(task)}
                               >
-                                {t('admin.scheduledTasks.memory.clear', 'Clear memory')}
+                                {t('admin.scheduledTasks.memory.clear', 'Clear notes')}
                               </button>
                             )}
                           </div>
@@ -589,7 +590,7 @@ export default function AdminScheduledTasksPage() {
                 {runs.map(run => (
                   <tr key={run.id}>
                     <td className="py-2 pr-3">
-                      <RunStatusBadge status={run.status} />
+                      <ScheduledRunStateBadge status={run.status} />
                     </td>
                     <td className="py-2 pr-3 text-gray-700 dark:text-gray-300">
                       <RunTriggerLabel trigger={run.trigger} />

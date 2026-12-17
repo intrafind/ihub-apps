@@ -46,7 +46,7 @@ After signing in you land on the start page.
 
 - **New chat** always brings you back to the start page. The magnifier next to it searches your
   chats and apps.
-- **Browse all apps**, **Scheduled tasks** (with the number of unread runs), **Prompts** and the
+- **Browse all apps**, **Scheduled** (your scheduled tasks, with the number of unread runs), **Prompts** and the
   pages your administrator added (FAQ, documentation, …).
 - **Apps** — your shortcut list. Star an app to make it a favorite; favorites always come first,
   here and on the start page.
@@ -183,7 +183,7 @@ source.
 Hover a message to see its actions:
 
 - Your messages: **Edit** (change and resend), **Resend**, **Delete**, **Save as prompt** and
-  **Schedule this…** (turn the message into a [scheduled task](#scheduled-tasks)).
+  **Schedule this…** (turn the message into a [scheduled task](#scheduled)).
 - Answers: **Copy** (as text, Markdown or HTML), **Download**, **Open in Canvas** (edit a long text
   together with the model), **Read aloud** when your administrator enabled it, and feedback.
 - The newest answer always shows its toolbar, and on a touch screen every message does. The toolbar holds **Copy answer**, **Helpful** (thumbs up), **Not helpful** (thumbs
@@ -315,16 +315,16 @@ Three more voice features may be available:
 
 Details: [Prompts Library](prompts.md).
 
-## Scheduled tasks
+## Scheduled
 
-A scheduled task is a prompt that runs by itself, as you, in one of your apps — for example a
+The **Scheduled** page lists your scheduled tasks. A scheduled task is a prompt that runs by itself, as you, in one of your apps — for example a
 morning digest every weekday at 08:00, a weekly status report on Friday afternoon, or a reminder
 email on the last day of the month. Every run becomes its own chat, so the result is waiting for you
 and can be continued like any conversation.
 
-![Scheduled tasks](assets/screenshots/scheduled-tasks.png)
+![The Scheduled page](assets/screenshots/scheduled-tasks.png)
 
-**Create a task** with **New task** on the Scheduled tasks page, with **Schedule this…** on a
+**Create a task** with **New task** on the **Scheduled** page, with **Schedule this…** on a
 message you sent, or — in apps that offer it — by asking: "every weekday at 8, summarize my open
 tickets". The form asks for:
 
@@ -337,6 +337,8 @@ tickets". The form asks for:
   monthly (including "on the last day"), by cron expression, or only when you press **Run now**.
   The preview lists the next runs in your time zone.
 - **Notify me** — after every run, only when a run fails, or never.
+- **Notes** — when on, the task keeps notes between runs, so the next run knows what it already
+  reported.
 
 ![Creating a scheduled task](assets/screenshots/scheduled-task-new.png)
 

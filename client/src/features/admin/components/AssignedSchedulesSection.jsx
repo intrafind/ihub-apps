@@ -7,10 +7,8 @@ import { useTranslation } from 'react-i18next';
 import { makeAdminApiCall, getAdminApiErrorMessage } from '../../../api/adminApi';
 import { formatDateTime } from '../../tasks/utils/taskFormat';
 import { useAnnounce } from '../../../shared/announce/AnnouncerProvider';
-import {
-  ADMIN_SCHEDULE_ASSIGNMENTS_PATH,
-  assignmentEditPath
-} from '../utils/scheduleAssignmentPaths';
+import { ADMIN_SCHEDULE_ASSIGNMENTS_PATH } from '../../../api/endpoints/schedules';
+import { assignmentEditPath } from '../utils/scheduleAssignmentPaths';
 
 const card = 'bg-surface border border-line rounded-xl p-5';
 const button =
@@ -79,7 +77,7 @@ export default function AssignedSchedulesSection({ requestConfirm, onChanged }) 
       }),
       message: t(
         'admin.scheduledTasks.assigned.deleteConsequence',
-        'The task stops for all {{count}} users and disappears from their Scheduled tasks page. The chats of past runs stay in their history.',
+        'The task stops for all {{count}} users and disappears from their Scheduled page. The chats of past runs stay in their history.',
         { count: assignment.users.length }
       ),
       confirmLabel: t('admin.confirm.delete', 'Delete'),

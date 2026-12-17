@@ -23,7 +23,7 @@ import {
 } from '../../../api';
 import {
   RunMemoryBadges,
-  RunStatusBadge,
+  ScheduledRunStateBadge,
   RunTriggerLabel,
   TaskStatusBadge,
   ManagedTaskBadge
@@ -41,6 +41,7 @@ import {
   reasonText,
   runChatLink
 } from '../utils/taskFormat';
+import { SCHEDULED_PATH, scheduledTaskEditPath, scheduledTaskPath } from '../routes';
 
 const button =
   'inline-flex items-center gap-2 px-3 py-2 rounded-lg text-sm font-medium border border-gray-300 dark:border-gray-600 text-gray-700 dark:text-gray-200 hover:bg-gray-50 dark:hover:bg-gray-800 disabled:opacity-50';
@@ -48,7 +49,7 @@ const card =
   'bg-white dark:bg-gray-800/60 border border-gray-200 dark:border-gray-700 rounded-xl p-5';
 
 /**
- * `/tasks/:taskId` — one task: what it does, when it runs next, what it may do
+ * `/scheduled/:taskId` — one task: what it does, when it runs next, what it may do
  * without asking, and its run history with a link into each run's chat.
  */
 export default function TaskDetailPage() {
@@ -165,8 +166,8 @@ export default function TaskDetailPage() {
     return (
       <div className="min-h-full px-6 py-10">
         <div className="max-w-5xl mx-auto">
-          <Link to="/tasks" className="text-sm text-indigo-600 hover:underline">
-            ← {t('scheduledTasks.backToTasks', 'Scheduled tasks')}
+          <Link to={SCHEDULED_PATH} className="text-sm text-indigo-600 hover:underline">
+            ← {t('scheduledTasks.backToTasks', 'Scheduled')}
           </Link>
           <p className="mt-4 text-red-600">
             {error || t('scheduledTasks.notFound', 'Task not found')}
@@ -183,10 +184,10 @@ export default function TaskDetailPage() {
       <div className="max-w-5xl mx-auto space-y-6">
         <div>
           <Link
-            to="/tasks"
+            to={SCHEDULED_PATH}
             className="text-sm text-indigo-600 dark:text-indigo-400 hover:underline"
           >
-            ← {t('scheduledTasks.backToTasks', 'Scheduled tasks')}
+            ← {t('scheduledTasks.backToTasks', 'Scheduled')}
           </Link>
           <div className="mt-2 flex flex-wrap items-start justify-between gap-4">
             <div>
@@ -238,7 +239,7 @@ export default function TaskDetailPage() {
                 )
               )}
               {canCreate && !task.managed && (
-                <Link to={`/tasks/${task.id}/edit`} className={button}>
+                <Link to={scheduledTaskEditPath(task.id)} className={button}>
                   <Icon name="pencil" size="sm" />
                   {t('common.edit', 'Edit')}
                 </Link>
@@ -250,7 +251,7 @@ export default function TaskDetailPage() {
                   disabled={busy}
                   onClick={async () => {
                     const copy = await act(() => duplicateScheduledTask(task.id));
-                    if (copy?.id) navigate(`/tasks/${copy.id}`);
+                    if (copy?.id) navigate(scheduledTaskPath(copy.id));
                   }}
                 >
                   <Icon name="document-duplicate" size="sm" />
@@ -337,7 +338,7 @@ export default function TaskDetailPage() {
                 </dd>
               </div>
               <div>
-                <dt className="text-gray-500">{t('scheduledTasks.memory.title', 'Memory')}</dt>
+                <dt className="text-gray-500">{t('scheduledTasks.memory.title', 'Notes')}</dt>
                 <dd className="text-gray-900 dark:text-gray-100">
                   {task.memory?.enabled === true
                     ? t('scheduledTasks.memory.on', 'On')
@@ -436,7 +437,7 @@ export default function TaskDetailPage() {
           <p className="mt-1 text-xs text-gray-500">
             {t(
               'scheduledTasks.succeededHint',
-              '"Succeeded" means the run finished without an error — open its chat to see whether it did what you wanted.'
+              '"Done" means the run finished without an error — open its chat to see whether it did what you wanted.'
             )}
           </p>
           {runs.length === 0 ? (
@@ -498,7 +499,7 @@ export default function TaskDetailPage() {
                           />
                         </td>
                         <td className="py-2 pr-4">
-                          <RunStatusBadge status={run.status} />
+                          <ScheduledRunStateBadge status={run.status} />
                         </td>
                         <td className="py-2 pr-4 text-gray-700 dark:text-gray-300">
                           <RunTriggerLabel trigger={run.trigger} />
@@ -653,7 +654,7 @@ export default function TaskDetailPage() {
               onClick={async () => {
                 setConfirmDelete(false);
                 const result = await act(() => deleteScheduledTask(task.id, { deleteChats }));
-                if (result?.deleted) navigate('/tasks', { replace: true });
+                if (result?.deleted) navigate(SCHEDULED_PATH, { replace: true });
               }}
             >
               {t('common.delete', 'Delete')}

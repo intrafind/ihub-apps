@@ -87,7 +87,7 @@ defineWalkthrough({
     // 4 · The user sees the copy, who set it up, and cannot edit it.
     await d.step(3, 'The user sees who set it up');
     await signInByApi(page.context(), USER);
-    await page.goto('/tasks');
+    await page.goto('/scheduled');
     await d.click(page.getByRole('link', { name: NAME }));
     await expect(page.getByText(t('scheduledTasks.managed.badge')).first()).toBeVisible();
     await expect(page.getByRole('link', { name: t('common.edit') })).toHaveCount(0);

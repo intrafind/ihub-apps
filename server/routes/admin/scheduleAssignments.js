@@ -24,10 +24,8 @@ import { ServiceError } from '../../utils/ServiceError.js';
 import { logAudit } from '../../services/AuditLogService.js';
 import { sendCreated, segment } from '../../utils/created.js';
 import * as assignments from '../../services/scheduler/tasks/assignments.js';
+import { ADMIN_SCHEDULE_ASSIGNMENTS_API_PATH } from '../../services/scheduler/tasks/paths.js';
 import { requestLanguage } from '../scheduledTasks.js';
-
-/** Schedules an administrator sets up for one or many users. */
-export const ADMIN_SCHEDULE_ASSIGNMENTS_API_PATH = '/api/admin/schedule-assignments';
 
 function requestTimezone(req) {
   const value = req.body?.timezone ?? req.query?.timezone;

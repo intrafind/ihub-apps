@@ -17,10 +17,8 @@ import ScheduleBuilder from '../../tasks/components/ScheduleBuilder';
 import { TaskStatusBadge } from '../../tasks/components/TaskBadges';
 import { useScheduledTaskLimits } from '../../tasks/hooks/useScheduledTasksConfig';
 import { formToSchedule, responseData, scheduleToForm } from '../../tasks/utils/taskFormat';
-import {
-  ADMIN_SCHEDULE_ASSIGNMENTS_PATH,
-  ADMIN_SCHEDULED_TASKS_PAGE
-} from '../utils/scheduleAssignmentPaths';
+import { ADMIN_SCHEDULE_ASSIGNMENTS_PATH } from '../../../api/endpoints/schedules';
+import { ADMIN_SCHEDULED_TASKS_PAGE } from '../utils/scheduleAssignmentPaths';
 
 const input =
   'block w-full rounded-lg border border-line-control bg-control px-3 py-2 text-sm text-fg';
@@ -298,7 +296,7 @@ export default function AdminScheduleAssignmentEditPage() {
           <p className="mt-1 text-sm text-fg-tertiary">
             {t(
               'admin.scheduledTasks.assigned.intro',
-              'Each user gets a copy of their own. It runs as that user, with their permissions, and its results appear in their Scheduled page. Users can run, pause or delete their copy, but only an administrator can change it.'
+              'Each user gets a copy of their own. It runs as that user, with their permissions, and its results appear on their Scheduled page. Users can run, pause or delete their copy, but only an administrator can change it.'
             )}
           </p>
         </div>
