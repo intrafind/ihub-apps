@@ -191,7 +191,7 @@ export default function registerAdminScheduleAssignmentRoutes(app) {
    *         schema: { type: string }
    *     responses:
    *       200:
-   *         description: "`{ assignment, added, removed, updated }`"
+   *         description: The assignment
    *       400:
    *         description: Invalid fields or users
    *       404:
@@ -237,7 +237,7 @@ export default function registerAdminScheduleAssignmentRoutes(app) {
       result.assignment.id,
       `Changed assigned scheduled task "${result.assignment.name}": ${plural(result.updated, 'user')} updated, ${result.added} added, ${result.removed} removed`
     );
-    res.json(result);
+    res.json(result.assignment);
   });
 
   app.delete(`${base}/:assignmentId`, adminAuth, async (req, res) => {
@@ -270,7 +270,7 @@ export default function registerAdminScheduleAssignmentRoutes(app) {
    *         schema: { type: string }
    *     responses:
    *       200:
-   *         description: "`{ assignment, changed }`"
+   *         description: The assignment
    * /api/admin/schedule-assignments/{assignmentId}/_resume:
    *   post:
    *     summary: Resume the tasks of an assigned schedule that an administrator paused
@@ -287,7 +287,7 @@ export default function registerAdminScheduleAssignmentRoutes(app) {
    *         schema: { type: string }
    *     responses:
    *       200:
-   *         description: "`{ assignment, changed }`"
+   *         description: The assignment
    */
   for (const [action, status] of [
     ['pause', 'paused'],
@@ -304,7 +304,7 @@ export default function registerAdminScheduleAssignmentRoutes(app) {
         id,
         `${action === 'pause' ? 'Paused' : 'Resumed'} assigned scheduled task "${result.assignment.name}" for ${plural(result.changed, 'user')}`
       );
-      res.json(result);
+      res.json(result.assignment);
     });
   }
 

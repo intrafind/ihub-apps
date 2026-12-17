@@ -636,8 +636,8 @@ Tasks set up for users are under `/api/admin/schedule-assignments`:
 | ---------------------------------------------- | -------------------------------------------------- |
 | `GET /`                                        | Every assignment: its definition, `createdBy`, `updatedBy`, and one entry per user with `taskId` and `status` |
 | `POST /`                                       | `{ userIds, name, instructions, appId, schedule, … }`: one task per user, `201` with `Location`; `400 INVALID_TASK` lists the problems in `details.issues`, each with `userId` |
-| `GET` · `PATCH` · `DELETE /:assignmentId`      | Read; change fields and, with `userIds`, the set of users (`{ assignment, added, removed, updated }`); delete every copy (`204`, `?deleteChats=1` removes the run chats too) |
-| `POST /:assignmentId/_pause` · `/_resume`      | Pause every active copy; resume the copies an admin paused |
+| `GET` · `PATCH` · `DELETE /:assignmentId`      | Read; change fields and, with `userIds`, the set of users (returns the assignment); delete every copy (`204`, `?deleteChats=1` removes the run chats too) |
+| `POST /:assignmentId/_pause` · `/_resume`      | Pause every active copy; resume the copies an admin paused (returns the assignment) |
 | `GET` · `POST /:assignmentId/files`            | List the files; attach one (multipart `file` or JSON `{ name, mimeType, text }`) to every copy under one id, `201`. When one copy cannot store it (a quota), no copy keeps it |
 | `DELETE /:assignmentId/files/:fileId`          | Remove a file from every copy, `204` |
 

@@ -449,8 +449,15 @@ export async function createAssignment(
   const actor = actorOf(admin);
   const managed = { createdBy: actor, createdAt: at, updatedBy: actor, updatedAt: at };
   const created = [];
-  for (const plan of plans) {
-    created.push(await createMemberTask(plan, { assignmentId, managed, settings, now }));
+  try {
+    for (const plan of plans) {
+      created.push(await createMemberTask(plan, { assignmentId, managed, settings, now }));
+    }
+  } catch (error) {
+    // All or none: a copy that could not be written (storage, a lock) takes the
+    // copies already written with it, so a retry does not give users two.
+    await undoCreated(created);
+    throw error;
   }
   logger.info('Assigned schedule created', {
     component: COMPONENT,
@@ -460,6 +467,21 @@ export async function createAssignment(
     scheduleType: created[0]?.schedule?.type
   });
   return toPublicAssignment(created, { language, settings });
+}
+
+/** Delete the tasks a failed create or update wrote; logs what it cannot delete. */
+async function undoCreated(tasks) {
+  for (const task of tasks) {
+    try {
+      await adminDeleteTask(task.id, { deleteChats: false });
+    } catch (error) {
+      logger.error('A task of a failed assigned schedule could not be removed again', {
+        component: COMPONENT,
+        taskId: task.id,
+        error: error?.code || 'unknown'
+      });
+    }
+  }
 }
 
 /**

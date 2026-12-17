@@ -35,6 +35,7 @@ import {
 } from '../services/scheduler/tasks/taskService.js';
 import { getScheduledTaskRepository } from '../services/scheduler/tasks/ScheduledTaskRepository.js';
 import { resolveOwnerPrincipal } from '../services/scheduler/tasks/ownerPrincipal.js';
+import { updateScheduledTask } from '../tools/scheduledTaskTools.js';
 import configCache from '../configCache.js';
 
 const NOW = Date.parse('2026-12-17T10:00:00Z');
@@ -195,6 +196,22 @@ describe('createAssignment', () => {
     assert.equal(task.integrationScopes, null);
   });
 
+  it('removes the copies already written when one cannot be written', async () => {
+    const repository = getScheduledTaskRepository();
+    const createTaskOriginal = repository.createTask.bind(repository);
+    repository.createTask = async task => {
+      if (task.ownerId === 'user-bob') throw Object.assign(new Error('disk full'), { code: 'EIO' });
+      return createTaskOriginal(task);
+    };
+    try {
+      await assert.rejects(create(['user-ada', 'user-bob']), { code: 'EIO' });
+    } finally {
+      repository.createTask = createTaskOriginal;
+    }
+    assert.equal((await listAssignments()).length, 0);
+    assert.equal((await listTasks(asUser('user-ada'))).length, 0);
+  });
+
   it('refuses a list without users or with a malformed id', async () => {
     await assert.rejects(create([]), { code: 'INVALID_BODY' });
     await assert.rejects(create(['__proto__']), { code: 'INVALID_BODY' });
@@ -253,6 +270,22 @@ describe('the owner of an assigned task', () => {
     await deleteTask(ada, taskId);
     // Deleting it is how the user leaves the assignment.
     await assert.rejects(getAssignment(assignment.id), { code: 'ASSIGNMENT_NOT_FOUND' });
+  });
+
+  it('is not offered as a change in chat, but can still be paused there', async () => {
+    const assignment = await create(['user-ada']);
+    const taskId = assignment.users[0].taskId;
+    const ada = asUser('user-ada');
+
+    const proposed = await updateScheduledTask({
+      user: ada,
+      taskId,
+      schedule: { type: 'weekly', time: '08:00', days: ['mon'], timezone: 'Europe/Berlin' }
+    });
+    assert.equal(proposed.error, true);
+    assert.equal(proposed.code, 'TASK_MANAGED');
+    const paused = await updateScheduledTask({ user: ada, taskId, status: 'paused' });
+    assert.equal(paused.taskStatus, 'paused');
   });
 
   it('cannot see another user’s task of the same assignment', async () => {

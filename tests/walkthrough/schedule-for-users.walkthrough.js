@@ -15,6 +15,18 @@ import { ADMIN, USER, defineWalkthrough, signInByApi } from './kit.js';
  */
 
 const NAME = 'Team morning digest';
+
+/**
+ * A signed-in account confirms the disclaimer once; the demo user has not, so
+ * it would sit over the page after switching to them.
+ */
+async function acceptDisclaimer(context) {
+  const current = await context.request.get('/api/disclaimer/acknowledgements/me');
+  if (!current.ok()) return;
+  const { version, acknowledged } = await current.json();
+  if (acknowledged || !version) return;
+  await context.request.post('/api/disclaimer/acknowledgements/me', { data: { version } });
+}
 const ASSIGNMENTS = '/api/admin/schedule-assignments';
 
 defineWalkthrough({
@@ -117,6 +129,7 @@ defineWalkthrough({
     // 5 · The user sees the copy, who set it up, and cannot edit it.
     await d.step(3, 'The user sees who set it up');
     await signInByApi(page.context(), USER);
+    await acceptDisclaimer(page.context());
     await page.goto('/scheduled');
     await d.click(page.getByRole('link', { name: NAME }));
     await expect(page.getByText(t('scheduledTasks.managed.badge')).first()).toBeVisible();
