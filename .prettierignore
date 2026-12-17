@@ -4,6 +4,8 @@ node_modules/
 
 # Production builds
 dist/
+packages/*/es/
+packages/*/umd/
 build/
 coverage/
 

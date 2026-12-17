@@ -4,6 +4,7 @@
 import { test, expect } from '@playwright/test';
 import AxeBuilder from './helpers/axe.js';
 import { createHash, randomBytes } from 'node:crypto';
+import { DEMO_ADMIN } from '../config/demo-credentials.mjs';
 
 /**
  * End-to-end: the AI-use acknowledgement in the embedded roots (step 8 of epic
@@ -19,7 +20,7 @@ import { createHash, randomBytes } from 'node:crypto';
  * covered: see the manual matrix of the pull request.
  */
 
-const ADMIN = { username: 'admin', password: 'password123' };
+const ADMIN = DEMO_ADMIN;
 const POLICY = 'https://policy.example.org/ai';
 
 test.describe('AI-use acknowledgement in embedded roots', () => {
@@ -55,7 +56,7 @@ test.describe('AI-use acknowledgement in embedded roots', () => {
     await context.close();
   });
 
-  const dialogOf = page => page.getByRole('dialog', { name: 'Confirm your use of AI' });
+  const dialogOf = page => page.getByRole('dialog', { name: 'Notice: This platform uses AI' });
 
   test('?embed=true: the dialog blocks the first message and Cancel keeps the draft', async ({
     page
@@ -80,7 +81,7 @@ test.describe('AI-use acknowledgement in embedded roots', () => {
     await expect(page.getByTestId('ai-ack-note').filter({ visible: true }).first()).toBeVisible();
 
     await page.getByRole('button', { name: 'Send', exact: true }).click();
-    await dialogOf(page).getByRole('button', { name: 'Confirm and send' }).click();
+    await dialogOf(page).getByRole('button', { name: 'Accept and send' }).click();
     await expect(
       page.getByText('E2E reply to: Embedded hello (turn 1)').filter({ visible: true }).first()
     ).toBeVisible({ timeout: 30_000 });
@@ -163,7 +164,7 @@ test.describe('AI-use acknowledgement in embedded roots', () => {
         () => document.documentElement.scrollWidth > document.documentElement.clientWidth
       );
       expect(overflow).toBe(false);
-      await expect(dialog.getByRole('button', { name: 'Confirm and send' })).toBeInViewport();
+      await expect(dialog.getByRole('button', { name: 'Accept and send' })).toBeInViewport();
 
       // No serious or critical axe findings in the open dialog, light and dark.
       for (const dark of [false, true]) {
@@ -196,7 +197,7 @@ test.describe('AI-use acknowledgement in embedded roots', () => {
       await openPanel(page);
       await composer(page).fill('Panel again');
       await page.getByRole('button', { name: 'Send', exact: true }).click();
-      await dialogOf(page).getByRole('button', { name: 'Confirm and send' }).click();
+      await dialogOf(page).getByRole('button', { name: 'Accept and send' }).click();
       await expect(
         // The pane sends the app's system prompt too, so the stub echoes it before the text.
         page

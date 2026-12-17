@@ -14,7 +14,7 @@ The iHub Apps admin UI is the primary interface for managing your platform. This
 
 ## Accessing the Admin UI
 
-Navigate to `/admin` in your browser. You must be logged in as a user with admin permissions (member of the `admins` group, or of a group with `adminAccess: true`). On a fresh installation that is the shipped `admin` account (`admin` / `password123`) — change its password before you open iHub to other people. While the login page shows the demo accounts and `admin` or `user` still has its shipped password, every admin page shows a warning.
+Navigate to `/admin` in your browser. You must be logged in as a user with admin permissions (member of the `admins` group, or of a group with `adminAccess: true`). On a fresh installation that is the demo account `admin`, with the password iHub generated on first start. The login page shows it under the demo accounts, and it is also in `contents/demo-credentials.txt`. Change it before you open iHub to other people. While `admin` or `user` still has the password that older versions shipped with, every admin page shows a warning.
 
 ---
 
@@ -573,7 +573,7 @@ every tab and kept in the URL:
   sub-rows, table CSV and the raw records export.
 - **Reliability** — error rate over time, errors by code and provider, latency per model.
 - **Requests** — the request log of individual calls with a details drawer (metadata only).
-- **Limits & quotas** — budgets and who is near them (see [Usage Limits](usage-limits.md)).
+- **Limits & quotas** — who is near a budget (see [Usage Limits](usage-limits.md)); the budgets are set under **Platform → Limits & retention**.
 
 ![Usage reports overview](assets/screenshots/admin-usage.png)
 
@@ -765,7 +765,7 @@ Some things never ask:
 - A page that is still loading, or whose settings could not be loaded: there is nothing of yours to lose.
 - Saving and then leaving.
 
-On pages with several sections, such as **Security**, every section with unsaved changes is marked with **Unsaved changes** next to its heading and a dot in the section list, and one dialog covers them all. On an integration's page and on **Usage Reports**, edits on the **Settings** and **Limits & quotas** tabs are kept when you switch to another tab of the same page and come back; leaving the page asks first. The same holds for the settings of **Personal apps** (**Apps**), **User prompts** (**Prompts**) and **User skills** (**Skills**): the tab stays open in the background, and the bar at the bottom still shows the unsaved changes and can save them from the other tab. The settings cards on **Providers** (LLM timeouts) and **Projects** (sharing) ask before you leave the page too.
+On pages with several sections, such as **Security**, every section with unsaved changes is marked with **Unsaved changes** next to its heading and a dot in the section list, and one dialog covers them all. On an integration's page, edits on the **Settings** tab are kept when you switch to another tab of the same page and come back; leaving the page asks first. The same holds for the settings of **Personal apps** (**Apps**), **User prompts** (**Prompts**) and **User skills** (**Skills**): the tab stays open in the background, and the bar at the bottom still shows the unsaved changes and can save them from the other tab. The settings cards on **Providers** (LLM timeouts) and **Projects** (sharing) ask before you leave the page too.
 
 A few places do not ask: forms in dialogs (such as installing an integration or editing a credential, which keep their own **Save**), and the **Variables** tab on **Prompts**, which asks when you leave the page but not when you switch tabs.
 

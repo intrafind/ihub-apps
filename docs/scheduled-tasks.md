@@ -95,7 +95,7 @@ due). `runs.maxWaitingPerUser` (50) caps the runs of one owner that wait for an
 approval: a run that would be one more ends as failed (`TOO_MANY_WAITING`) instead of
 waiting, and the owner's groups can lower it. `runs.principalMaxAgeDays` (30) pauses the tasks of an owner who has not been
 seen for that long; see [Owners who stay away](#owners-who-stay-away). They are
-edited under Admin → Usage Reports → Limits & quotas → Run limits or in
+edited under Admin → Platform → Limits & retention → Runs or in
 `platform.json`; see [Run limits](usage-limits.md#run-limits). Migration V279 moved
 the former `scheduledTasks.maxConcurrentRuns` and `maxConcurrentRunsPerUser` there.
 
@@ -108,7 +108,7 @@ the former `scheduledTasks.maxConcurrentRuns` and `maxConcurrentRunsPerUser` the
 | `catchUpWindowHours`       | `24`    | How old a missed slot may be and still get one catch-up run             |
 | `maxConsecutiveFailures`   | `3`     | Failed runs in a row after which a task pauses itself (`0` = never)      |
 | `approvalTimeoutHours`     | `24`    | How long a run waits for an approval before it fails                    |
-| `runRetentionDays`         | `90`    | Run history older than this is deleted by the sweep (`0` = never); a task can set a shorter age of its own |
+| `runRetentionDays`         | `90`    | Run history older than this is deleted by the sweep (`0` = never); a task can set a shorter age of its own. Set under **Admin → Limits & retention → Retention** |
 | `maxRunsPerTask`           | `0`     | Finished runs kept per task, newest first (`0` = no limit); a task can set a lower count of its own |
 | `maxRunChatsPerTask`       | `20`    | Run chats kept per task; older ones are deleted after each run           |
 | `maxInstructionLength`     | `8000`  | Characters in a task's instructions                                     |

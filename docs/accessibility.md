@@ -263,7 +263,7 @@ The `test:a11y` command scans the following pages for WCAG 2.2 AA violations (ax
 | Every other route reachable from the user and admin navigation | `CLEAN_PAGES` and `KNOWN_VIOLATIONS` in the spec | Signed in; about 50 pages |
 
 Besides the axe scans the file also contains **landmark tests** (exactly one `main`, no ambiguous duplicate landmarks; axe's WCAG tags do not include these rules) and **skip link tests** that press `Tab` and `Enter` and check that focus lands in the content without a navigation.
-Signed-in pages log in as the default local admin a fresh `contents/` ships (`admin` / `password123`). Set `TEST_ADMIN_USERNAME` and `TEST_ADMIN_PASSWORD` to run them against another environment.
+Signed-in pages log in as the demo admin `admin`, with the password from `IHUB_DEMO_ADMIN_PASSWORD` (`tests/config/demo-credentials.mjs`). Set `TEST_ADMIN_USERNAME` and `TEST_ADMIN_PASSWORD` to run them against another environment.
 
 **Failure criteria:** Only **critical** and **serious** impact violations cause test failure. Moderate and minor violations are logged for awareness.
 

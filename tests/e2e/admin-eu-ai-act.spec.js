@@ -3,11 +3,12 @@
 
 import { test, expect } from '@playwright/test';
 import { startMockModelDetector } from '../../server/tests/helpers/mockModelDetector.js';
+import { DEMO_ADMIN } from '../config/demo-credentials.mjs';
 
 /**
  * End-to-end: the EU AI Act overview page (#3329).
  *
- * Signs in as the default local admin (`admin` / `password123`). iHub holds no
+ * Signs in as the default local admin (`admin`, password from tests/config/demo-credentials.mjs). iHub holds no
  * watermark key: the vLLM image does, and detects at `/watermark/v1/detect` next
  * to the model URL. That image is a tiny mock server started here (no live vLLM):
  * the page must show the detector red while it rejects the model's API key, and
@@ -18,7 +19,7 @@ import { startMockModelDetector } from '../../server/tests/helpers/mockModelDete
  * The models are platform-wide state: never run these side by side.
  */
 
-const ADMIN = { username: 'admin', password: 'password123' };
+const ADMIN = DEMO_ADMIN;
 const MODEL_ID = 'e2e-eu-ai-act-vllm';
 const API_KEY = 'e2e-test-vllm-api-key';
 

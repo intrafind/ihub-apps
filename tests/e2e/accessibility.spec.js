@@ -4,6 +4,7 @@ import { SHARE_ID, mockSharedChatWithArtifacts } from './helpers/sharedChatWithA
 import { startIFinderStub } from '../config/e2e-ifinder-stub.mjs';
 import { openProjectWithIFinder } from './helpers/ifinderBrowserProject.js';
 import { loadFixture as loadIFinderFixture } from './helpers/ifinderBrowserRoutes.js';
+import { DEMO_ADMIN, DEMO_USER } from '../config/demo-credentials.mjs';
 
 /** Page 1 of the iFinder browser's search fixture (for its axe scans). */
 const IFINDER_PAGE1 = loadIFinderFixture('search-page1');
@@ -288,7 +289,7 @@ async function signInAsAdmin(page) {
   if (adminLoginFailure) throw new Error(adminLoginFailure);
   const credentials = {
     username: process.env.TEST_ADMIN_USERNAME || 'admin',
-    password: process.env.TEST_ADMIN_PASSWORD || 'password123'
+    password: process.env.TEST_ADMIN_PASSWORD || DEMO_ADMIN.password
   };
   const deadline = Date.now() + 60_000;
   let last = null;
@@ -396,6 +397,7 @@ const CLEAN_PAGES = [
   '/admin/features',
   '/admin/security',
   '/admin/artifacts',
+  '/admin/limits',
   '/admin/eu-ai-act',
   '/admin/updates',
   '/admin/advanced',
@@ -1360,7 +1362,7 @@ test.describe('Accessibility — personal apps', () => {
     // it as someone who does not own it, with the notice.
     foreign = await playwright.request.newContext({ baseURL });
     const login = await foreign.post('/api/auth/local/login', {
-      data: { username: 'user', password: 'password123' }
+      data: DEMO_USER
     });
     expect(login.status(), await login.text()).toBe(200);
     const other = await foreign.post('/api/apps', { data: content(`${NAME} of a colleague`) });

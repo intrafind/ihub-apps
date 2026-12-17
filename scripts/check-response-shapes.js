@@ -37,6 +37,7 @@ import path from 'node:path';
 import { spawn } from 'node:child_process';
 import { createServer } from 'node:net';
 import { fileURLToPath, pathToFileURL } from 'node:url';
+import { DEMO_ADMIN } from '../tests/config/demo-credentials.mjs';
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 export const SNAPSHOT_PATH = path.join(root, 'tests', 'contract', 'response-shapes.json');
@@ -480,7 +481,7 @@ async function signIn(base) {
   const login = await fetch(`${base}/api/auth/local/login`, {
     method: 'POST',
     headers: { 'content-type': 'application/json' },
-    body: JSON.stringify({ username: 'admin', password: 'password123' })
+    body: JSON.stringify(DEMO_ADMIN)
   });
   if (!login.ok) throw new Error(`the default admin could not sign in (${login.status})`);
   return (login.headers.getSetCookie?.() ?? []).map(c => c.split(';')[0]).join('; ');
@@ -552,7 +553,9 @@ async function main() {
   if (flags.has('--serve')) {
     const login = await signIn(base);
     await seedData(base, login);
-    console.log(`seeded server: ${base}  (admin / password123); Ctrl-C to stop`);
+    console.log(
+      `seeded server: ${base}  (admin, password in IHUB_DEMO_ADMIN_PASSWORD); Ctrl-C to stop`
+    );
     await new Promise(() => {});
   }
   let snapshot;

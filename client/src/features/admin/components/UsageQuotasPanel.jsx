@@ -11,27 +11,19 @@ import {
   fetchUsageLimitGroups,
   fetchUsageLimitModels,
   fetchUsageLimitNear,
-  fetchUsageLimitSettings,
   fetchUsageLimitUsers,
-  resetUsageLimitUser,
-  saveUsageLimitSettings
+  resetUsageLimitUser
 } from '../../../api/usageLimitsAdminApi';
 import { getAdminApiErrorMessage } from '../../../api/adminApi';
 import { formatBytes } from '../utils/systemResourcesFormat';
 import {
-  formatResetMoment,
   formatTokens,
   localizedName,
   sourceLabel,
   windowLabel
 } from '../../../shared/utils/usageFormat';
-import { useUnsavedChanges } from '../hooks/useUnsavedChanges';
-import UnsavedChangesDialog from './UnsavedChangesDialog';
-import { useSaveSection } from './SaveSections';
-import RunLimitsCard from './RunLimitsCard';
 
 const WINDOWS = ['day', 'week', 'month'];
-const WEEKDAYS = ['monday', 'tuesday', 'wednesday', 'thursday', 'friday', 'saturday', 'sunday'];
 
 const INPUT =
   'block w-full rounded-md border border-admin-control-border bg-white px-2 py-1.5 text-sm text-gray-900 shadow-sm focus:border-indigo-500 focus:outline-none focus:ring-1 focus:ring-indigo-500 dark:border-admin-control-border-dark dark:bg-gray-900 dark:text-gray-100';
@@ -168,202 +160,24 @@ function NearLimitCard() {
   );
 }
 
-/* ── Settings ───────────────────────────────────────────────────────────── */
+/* ── Where limits are set ───────────────────────────────────────────────── */
 
-function SettingsCard() {
-  const { t, i18n } = useTranslation();
-  const [settings, setSettings] = useState(null);
-  const [form, setForm] = useState(null);
-  // The form as last loaded or saved; null until it loaded.
-  const [savedForm, setSavedForm] = useState(null);
-  const { blocker, isDirty } = useUnsavedChanges(savedForm, form);
-  const [saving, setSaving] = useState(false);
-  const [message, setMessage] = useState(null);
-
-  const apply = data => {
-    setSettings(data);
-    const nextForm = {
-      allModels: Object.fromEntries(
-        WINDOWS.map(w => [w, data.allModels?.[w] >= 0 ? String(data.allModels[w]) : ''])
-      ),
-      resets: { ...data.resets, timezone: data.resets.timezone || '' }
-    };
-    setForm(nextForm);
-    setSavedForm(nextForm);
-  };
-
-  useEffect(() => {
-    fetchUsageLimitSettings()
-      .then(apply)
-      .catch(() => setMessage({ type: 'error', text: t('admin.usage.limits.loadFailed') }));
-  }, [t]);
-
-  const save = async () => {
-    setSaving(true);
-    setMessage(null);
-    try {
-      const allModels = {};
-      for (const w of WINDOWS) {
-        const raw = form.allModels[w].trim();
-        if (raw !== '') allModels[w] = Math.max(-1, Math.floor(Number(raw)));
-      }
-      const saved = await saveUsageLimitSettings({
-        allModels,
-        resets: { ...form.resets, timezone: form.resets.timezone.trim() || null }
-      });
-      apply(saved);
-      setMessage({ type: 'success', text: t('admin.usage.limits.saved', 'Settings saved') });
-      return true;
-    } catch (error) {
-      setMessage({
-        type: 'error',
-        text: error?.response
-          ? getAdminApiErrorMessage(error)
-          : t('admin.usage.limits.saveFailed', 'Settings could not be saved')
-      });
-      return false;
-    } finally {
-      setSaving(false);
-    }
-  };
-
-  // Save and Discard are the page's bar. Nothing is registered until the settings loaded.
-  useSaveSection('usage-limit-settings', {
-    dirty: Boolean(form) && isDirty,
-    saving,
-    error: form && message?.type === 'error' ? message.text : null,
-    save,
-    discard: () => {
-      setForm(savedForm);
-      setMessage(null);
-    }
-  });
-
-  if (!form) {
-    return (
-      <div className={`${CARD} p-5 text-sm text-gray-500 dark:text-gray-400`}>
-        {message?.text || t('common.loading', 'Loading...')}
-      </div>
-    );
-  }
-
-  const setReset = (key, value) => setForm(f => ({ ...f, resets: { ...f.resets, [key]: value } }));
-
+/**
+ * The limits are set on Admin → Platform → Limits & retention; this tab only
+ * shows who is close to them.
+ */
+function LimitsMovedNote() {
+  const { t } = useTranslation();
   return (
-    <div className={`${CARD} p-5`} data-testid="usage-limit-settings">
-      <UnsavedChangesDialog blocker={blocker} />
-      <div className="grid gap-6 lg:grid-cols-2">
-        <div>
-          <h3 className="text-sm font-semibold text-gray-900 dark:text-gray-100">
-            {t('admin.usage.limits.platformBudget', 'Budget across all models (every user)')}
-          </h3>
-          <p className="mt-1 text-xs text-gray-500 dark:text-gray-400">
-            {t(
-              'admin.usage.limits.platformBudgetHint',
-              'The most tokens one user may use across all models. Leave empty for no limit. Per-model budgets are set on each model; groups and users can only lower them.'
-            )}
-          </p>
-          <div className="mt-3 grid grid-cols-3 gap-3">
-            {WINDOWS.map(w => (
-              <label key={w} className="text-xs text-gray-600 dark:text-gray-400">
-                {windowLabel(w, t)}
-                <input
-                  type="number"
-                  min="0"
-                  inputMode="numeric"
-                  className={`${INPUT} mt-1`}
-                  value={form.allModels[w]}
-                  placeholder={t('admin.usage.limits.unlimited', 'Unlimited')}
-                  onChange={e =>
-                    setForm(f => ({ ...f, allModels: { ...f.allModels, [w]: e.target.value } }))
-                  }
-                />
-              </label>
-            ))}
-          </div>
-        </div>
-        <div>
-          <h3 className="text-sm font-semibold text-gray-900 dark:text-gray-100">
-            {t('admin.usage.limits.schedule', 'Reset schedule')}
-          </h3>
-          <p className="mt-1 text-xs text-gray-500 dark:text-gray-400">
-            {t(
-              'admin.usage.limits.scheduleHint',
-              'All token budgets reset at the same moments for everyone. Monthly budgets reset on the 1st. Saving a new schedule starts new windows right away: usage already counted in the current day, week and month starts again from zero.'
-            )}
-          </p>
-          <div className="mt-3 grid grid-cols-2 gap-3 sm:grid-cols-3">
-            <label className="text-xs text-gray-600 dark:text-gray-400">
-              {t('admin.usage.limits.dailyAt', 'Daily at')}
-              <input
-                type="time"
-                className={`${INPUT} mt-1`}
-                value={form.resets.dailyAt}
-                onChange={e => setReset('dailyAt', e.target.value)}
-              />
-            </label>
-            <label className="text-xs text-gray-600 dark:text-gray-400">
-              {t('admin.usage.limits.weeklyOn', 'Weekly on')}
-              <select
-                className={`${INPUT} mt-1`}
-                value={form.resets.weeklyOn}
-                onChange={e => setReset('weeklyOn', e.target.value)}
-              >
-                {WEEKDAYS.map(day => (
-                  <option key={day} value={day}>
-                    {t(`admin.usage.limits.weekday.${day}`, day[0].toUpperCase() + day.slice(1))}
-                  </option>
-                ))}
-              </select>
-            </label>
-            <label className="text-xs text-gray-600 dark:text-gray-400">
-              {t('admin.usage.limits.weeklyAt', 'Weekly at')}
-              <input
-                type="time"
-                className={`${INPUT} mt-1`}
-                value={form.resets.weeklyAt}
-                onChange={e => setReset('weeklyAt', e.target.value)}
-              />
-            </label>
-            <label className="text-xs text-gray-600 dark:text-gray-400">
-              {t('admin.usage.limits.monthlyAt', 'Monthly (1st) at')}
-              <input
-                type="time"
-                className={`${INPUT} mt-1`}
-                value={form.resets.monthlyAt}
-                onChange={e => setReset('monthlyAt', e.target.value)}
-              />
-            </label>
-            <label className="col-span-2 text-xs text-gray-600 dark:text-gray-400">
-              {t('admin.usage.limits.timezone', 'Time zone')}
-              <input
-                type="text"
-                className={`${INPUT} mt-1`}
-                value={form.resets.timezone}
-                placeholder={settings.effectiveTimezone}
-                onChange={e => setReset('timezone', e.target.value)}
-              />
-            </label>
-          </div>
-          <p className="mt-2 text-xs text-gray-500 dark:text-gray-400" data-testid="next-resets">
-            {t(
-              'admin.usage.limits.nextResets',
-              'Next resets: daily {{day}}, weekly {{week}}, monthly {{month}}.',
-              {
-                day: formatResetMoment(settings.nextResets.day, t, i18n.language),
-                week: formatResetMoment(settings.nextResets.week, t, i18n.language),
-                month: formatResetMoment(settings.nextResets.month, t, i18n.language)
-              }
-            )}
-          </p>
-        </div>
-      </div>
-      {message?.type === 'success' && (
-        <p role="status" className="mt-4 text-right text-sm text-green-700 dark:text-green-400">
-          {message.text}
-        </p>
-      )}
-    </div>
+    <p className="text-sm text-fg-muted" data-testid="usage-limits-moved">
+      {t(
+        'admin.usage.limits.setElsewhere',
+        'Budgets, the reset schedule and run limits are set under Limits & retention.'
+      )}{' '}
+      <Link to="/admin/limits" className="text-link underline">
+        {t('admin.usage.limits.setElsewhereLink', 'Open Limits & retention')}
+      </Link>
+    </p>
   );
 }
 
@@ -847,8 +661,7 @@ function UsageQuotasPanel() {
   return (
     <div className="space-y-6" data-testid="usage-quotas-panel">
       <NearLimitCard />
-      <SettingsCard />
-      <RunLimitsCard />
+      <LimitsMovedNote />
       <div className="flex gap-2" role="tablist">
         {views.map(([id, label]) => (
           <button

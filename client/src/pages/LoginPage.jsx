@@ -5,6 +5,7 @@ import { useEffect } from 'react';
 import { useNavigate, useSearchParams } from 'react-router-dom';
 import { useAuth } from '../shared/contexts/AuthContext.jsx';
 import { getSafeReturnPath } from '../utils/safeUrl';
+import { isElementEmbed } from '../utils/elementEmbed';
 
 export default function LoginPage() {
   const [searchParams] = useSearchParams();
@@ -37,7 +38,11 @@ export default function LoginPage() {
   useEffect(() => {
     if (!isLoading && user) {
       const storedReturnUrl = sessionStorage.getItem('authReturnUrl');
-      if (storedReturnUrl) {
+      if (isElementEmbed()) {
+        // Embedded as <ihub-app>: the page is the host's, so stay in the app.
+        sessionStorage.removeItem('authReturnUrl');
+        navigate('/');
+      } else if (storedReturnUrl) {
         sessionStorage.removeItem('authReturnUrl');
         window.location.href = getSafeReturnPath(storedReturnUrl);
       } else if (returnUrl) {

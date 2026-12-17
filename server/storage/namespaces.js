@@ -153,6 +153,7 @@ export const RUNTIME_NAMESPACES = Object.freeze({
    * user: the confirmed versions and when an admin last removed them. Kept
    * out of users.json so a confirmation writes one tiny document instead of
    * the whole user file, and every worker and pod reads the same state.
+   * The same document keeps the disclaimer version the user last accepted.
    */
   aiAcknowledgements: 'ai-acknowledgements',
   /**

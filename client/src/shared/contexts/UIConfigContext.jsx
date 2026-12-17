@@ -4,6 +4,7 @@
 import { createContext, useState, useContext, useEffect, useCallback } from 'react';
 import { fetchUIConfig, invalidateUIConfigCache } from '../../api';
 import { buildPath, buildAssetUrl } from '../../utils/runtimeBasePath';
+import { isElementEmbed } from '../../utils/elementEmbed';
 import useThemeStyles from '../theme/useThemeStyles';
 import { applyLookFromUiConfig } from '../../utils/look';
 import { cacheErrorPagesConfig } from '../../utils/errorPagesCache';
@@ -134,10 +135,11 @@ export function UIConfigProvider({ children }) {
     };
   }, [uiConfig?.pwa?.enabled, uiConfig?.pwa?.themeColor]);
 
-  // Inject configured favicon into the document head
+  // Inject configured favicon into the document head; not into a host page's
+  // (<ihub-app>), whose favicon is the host's.
   useEffect(() => {
     const favicon = uiConfig?.header?.favicon;
-    if (!favicon) return;
+    if (!favicon || isElementEmbed()) return;
 
     let link = document.querySelector('link[rel="icon"]');
     if (!link) {

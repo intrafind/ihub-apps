@@ -1,5 +1,26 @@
 # Breaking Changes — Unreleased
 
+## New installations generate the demo account passwords
+
+**For:** operators · **Action:** check, only if you script the first sign-in of a new installation
+
+**Affects you if:** you install iHub fresh and sign in, or let a script sign in, as `admin` or
+`user` with the password older versions shipped. Existing installations keep their passwords.
+
+A new installation now gives the demo accounts `admin` and `user` random passwords on first start,
+so no two installations share one. While the login page lists the demo accounts, it shows these
+passwords, and the admin area warns that it does. They are also in `demo-credentials.txt` in the
+contents folder, readable by the server's user only (on Windows, by whoever may read that
+folder). No password is shipped any more. The admin area still warns while an older installation
+uses the old password.
+
+**What to do:** take the passwords from the login page or the file. Before others can reach iHub,
+change them under **Admin → Users** and turn off **Show Demo Accounts in Login Form**. To choose
+them yourself, set `IHUB_DEMO_ADMIN_PASSWORD` and `IHUB_DEMO_USER_PASSWORD` before the first start.
+
+**If you do nothing:** the old password does not sign in on a new installation.
+**Learn more:** [Getting started → Run the setup wizard](../../GETTING_STARTED.md#2-run-the-setup-wizard)
+
 ## Content admins manage only the apps and prompts their groups grant
 
 **For:** admins · **Action:** check, only if a content-admin group lists single apps or prompts
@@ -186,6 +207,25 @@ in a JSON body, not in the query string.
 **If you do nothing:** these calls return `404`.
 **Learn more:** [Projects → API](../../projects.md#api)
 
+## EU AI Act: the AI-use notice now uses iFinder's wording
+
+**For:** admins · **Action:** recommended, only if you kept the shipped notice text
+
+**Affects you if:** the text under **Admin → EU AI Act → AI acknowledgement** is still the text iHub
+shipped, in English or German.
+
+The AI-use notice users confirm before their first message now says the same as iFinder's notice.
+The dialog is titled **Notice: This platform uses AI**, lists four short rules, and ends with the
+confirmation sentence and an **Accept** button. The upgrade replaces the shipped text in each
+language you did not change. A text you wrote yourself is kept.
+
+**What to do:** read the new text under **Admin → EU AI Act → AI acknowledgement**, and adapt it if
+your organisation needs other wording.
+
+**If you do nothing:** users see the new wording. Confirmations already given stay valid, so nobody
+is asked again.
+**Learn more:** [EU AI Act → AI-use acknowledgement](../../ai-act.md#ai-use-acknowledgement)
+
 ## Server: log lines name the user by pseudonym, not by login
 
 **For:** admins · operators · **Action:** required after upgrading, only if you search logs by
@@ -241,6 +281,7 @@ details.
 | [Stop all but one server on each contents directory](#a-second-server-on-the-same-contents-directory-refuses-to-start) | you run more than one server or container on one contents directory |
 | [Move scripts from `GET /api/runs` to `GET /api/admin/runs`](#the-admin-run-list-moves-to-apiadminruns) | a script lists runs with `GET /api/runs` or stops other users' runs through `human-events` |
 | [Move scripts from `/api/scheduled-tasks` to `/api/schedules`](#api-scheduled-tasks-move-to-apischedules) | a script or custom client calls `/api/scheduled-tasks` or `/api/admin/scheduled-tasks` |
+| [Use the generated or preset demo passwords](#new-installations-generate-the-demo-account-passwords) | a script signs in to a new installation as `admin` or `user` with the old shipped password |
 
 ### Recommended
 
@@ -253,6 +294,7 @@ details.
 | [Grant workflows and projects to the owners of scheduled tasks](#scheduled-tasks-unattended-runs-never-use-admin-rights) | an admin owns scheduled tasks that use workflows or projects |
 | [Raise the time limit for long answers; set the moved scheduled-run limits](#run-limits-move-to-platformruns-watched-answers-end-after-60-minutes) | answers take longer than an hour, or a script sets `scheduledTasks.maxConcurrentRuns` |
 | [Let scripts that post to the app chat handle `409 CHAT_BUSY`](#the-app-chat-post-waits-for-a-running-answer) | a script or custom client posts to `POST /api/apps/{appId}/chat/{chatId}` |
+| [Read the new AI-use notice text](#eu-ai-act-the-ai-use-notice-now-uses-ifinders-wording) | you kept the AI-use notice text iHub shipped |
 | [Check your proxy URL patterns](#proxy-url-patterns-are-matched-without-the-query-string) | a proxy URL pattern matches text after `?` or `#`, or ends in `$` |
 | [Back up `contents/` and check the startup log](#apps-app-and-workflow-ids-with-uppercase-letters-become-lowercase) | an app or workflow ID has an uppercase letter, such as `MyApp` |
 | [Back up `contents/` and check the startup log](#models-model-ids-with-uppercase-letters-become-lowercase) | a model ID has an uppercase letter, such as `GPT-Custom` |

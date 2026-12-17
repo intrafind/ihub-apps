@@ -292,9 +292,9 @@ describe('AdminScheduledTasksPage: memory', () => {
   it('has no concurrency fields and sends none: they are run limits now (V279)', async () => {
     await renderPage();
     expect(screen.queryByLabelText(/Runs at the same time/)).toBeNull();
-    expect(screen.getByRole('link', { name: 'Open run limits' })).toHaveAttribute(
+    expect(screen.getByRole('link', { name: 'Open Limits & retention' })).toHaveAttribute(
       'href',
-      '/admin/usage?tab=limits'
+      '/admin/limits'
     );
     fireEvent.change(screen.getByLabelText(/maxTasksPerUser|Tasks per user/i), {
       target: { value: '11' }
@@ -308,5 +308,7 @@ describe('AdminScheduledTasksPage: memory', () => {
     );
     expect(Object.keys(put[1].body)).not.toContain('maxConcurrentRuns');
     expect(Object.keys(put[1].body)).not.toContain('maxConcurrentRunsPerUser');
+    // Run retention has one editor, Limits & retention; a stale tab here must not write it back.
+    expect(Object.keys(put[1].body)).not.toContain('runRetentionDays');
   });
 });

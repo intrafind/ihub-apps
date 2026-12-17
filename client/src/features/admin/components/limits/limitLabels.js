@@ -1,0 +1,178 @@
+// SPDX-FileCopyrightText: IntraFind Software AG
+// SPDX-License-Identifier: LicenseRef-iHub-Apps
+
+/**
+ * Words of Admin → Platform → Limits & retention: the four categories, the
+ * blocks inside them, and every field by its id (`/api/admin/limits`).
+ * A field the client does not know yet is shown by its id.
+ */
+
+/** The categories in page order, with title, one-line description and icon. */
+export function limitCategories(t) {
+  return [
+    {
+      id: 'usage',
+      icon: 'chart-bar',
+      title: t('admin.limits.categories.usage.title', 'Usage'),
+      description: t(
+        'admin.limits.categories.usage.description',
+        'How many tokens one person may use across all models, and when budgets reset.'
+      )
+    },
+    {
+      id: 'storage',
+      icon: 'paper-clip',
+      title: t('admin.limits.categories.storage.title', 'Storage'),
+      description: t(
+        'admin.limits.categories.storage.description',
+        'How much one person, one chat and the whole server may store in uploaded files.'
+      )
+    },
+    {
+      id: 'retention',
+      icon: 'clock',
+      title: t('admin.limits.categories.retention.title', 'Retention'),
+      description: t(
+        'admin.limits.categories.retention.description',
+        'How long chats, files and runs are kept before the daily cleanup deletes them.'
+      )
+    },
+    {
+      id: 'runs',
+      icon: 'play',
+      title: t('admin.limits.categories.runs.title', 'Runs'),
+      description: t(
+        'admin.limits.categories.runs.description',
+        'How long one answer may take and how many scheduled runs execute at once.'
+      )
+    }
+  ];
+}
+
+/** Headings of the blocks inside a category's editor. */
+export function limitBlockTitle(t, block) {
+  const titles = {
+    allModels: t('admin.limits.blocks.allModels', 'Budget across all models (per person)'),
+    perUser: t('admin.limits.blocks.perUser', 'Per person'),
+    perChat: t('admin.limits.blocks.perChat', 'Per chat or scheduled task'),
+    api: t('admin.limits.blocks.api', 'Inference API files'),
+    server: t('admin.limits.blocks.server', 'Whole server'),
+    chats: t('admin.limits.blocks.chats', 'Chats'),
+    files: t('admin.limits.blocks.files', 'Uploaded files'),
+    runs: t('admin.limits.blocks.runs', 'Runs and projects'),
+    records: t('admin.limits.blocks.records', 'Records'),
+    interactive: t('admin.limits.blocks.interactive', 'Answers people wait for'),
+    unattended: t('admin.limits.blocks.unattended', 'Scheduled tasks')
+  };
+  return titles[block] || block;
+}
+
+/** Label and hint of a field. */
+export function limitFieldText(t, id) {
+  const texts = {
+    'usage.allModels.day': [t('admin.limits.fields.allModelsDay', 'Per day'), ''],
+    'usage.allModels.week': [t('admin.limits.fields.allModelsWeek', 'Per week'), ''],
+    'usage.allModels.month': [t('admin.limits.fields.allModelsMonth', 'Per month'), ''],
+    'storage.maxUserBytes': [
+      t('admin.limits.fields.maxUserBytes', 'Files per person'),
+      t(
+        'admin.limits.fields.maxUserBytesHint',
+        'Everything one person has uploaded to chats, scheduled tasks and the Inference API.'
+      )
+    ],
+    'storage.evictOldestOriginals': [
+      t('admin.limits.fields.evictOldestOriginals', 'When full, remove the oldest originals first'),
+      t(
+        'admin.limits.fields.evictOldestOriginalsHint',
+        'Their text stays with the chat. Off: a new upload is refused instead.'
+      )
+    ],
+    'storage.maxChatBytes': [
+      t('admin.limits.fields.maxChatBytes', 'Files per chat'),
+      t(
+        'admin.limits.fields.maxChatBytesHint',
+        'All files of one chat or one scheduled task together.'
+      )
+    ],
+    'storage.maxChatFiles': [t('admin.limits.fields.maxChatFiles', 'Number of files per chat'), ''],
+    'storage.maxFileBytes': [
+      t('admin.limits.fields.maxFileBytes', 'Largest file'),
+      t('admin.limits.fields.maxFileBytesHint', 'A larger upload is refused.')
+    ],
+    'storage.maxMessagesPerChat': [
+      t('admin.limits.fields.maxMessagesPerChat', 'Messages per chat'),
+      t(
+        'admin.limits.fields.maxMessagesPerChatHint',
+        'Once a chat grows past this, its oldest messages are dropped.'
+      )
+    ],
+    'storage.maxApiFiles': [t('admin.limits.fields.maxApiFiles', 'Number of files per person'), ''],
+    'storage.maxApiBytes': [t('admin.limits.fields.maxApiBytes', 'Size per person'), ''],
+    'storage.maxServerBytes': [
+      t('admin.limits.fields.maxServerBytes', 'All uploaded files'),
+      t('admin.limits.fields.maxServerBytesHint', 'All uploaded files of all people together.')
+    ],
+    'retention.keptChats': [
+      t('admin.limits.fields.keptChats', 'Kept chats'),
+      t('admin.limits.fields.keptChatsHint', 'Counted from the last message of the chat.')
+    ],
+    'retention.maxChatsPerUser': [
+      t('admin.limits.fields.maxChatsPerUser', 'Chats per person'),
+      t(
+        'admin.limits.fields.maxChatsPerUserHint',
+        'Each person keeps this many most recent chats; older ones are deleted.'
+      )
+    ],
+    'retention.temporaryChats': [
+      t('admin.limits.fields.temporaryChats', 'Temporary chats'),
+      t(
+        'admin.limits.fields.temporaryChatsHint',
+        "Incognito chats, guests' chats and every chat while the history is off. They always expire, at most after 30 days."
+      )
+    ],
+    'retention.originalFiles': [
+      t('admin.limits.fields.originalFiles', 'Original files'),
+      t(
+        'admin.limits.fields.originalFilesHint',
+        'Afterwards only the text of a chat file stays, until the chat is deleted. Files of scheduled tasks stay as long as the task.'
+      )
+    ],
+    'retention.workflowRuns': [t('admin.limits.fields.workflowRuns', 'Finished workflow runs'), ''],
+    'retention.taskRuns': [t('admin.limits.fields.taskRuns', 'Scheduled task runs'), ''],
+    'retention.projects': [
+      t('admin.limits.fields.projects', 'Projects'),
+      t('admin.limits.fields.projectsHint', 'Counted from the last change of a personal project.')
+    ],
+    'retention.runLog': [
+      t('admin.limits.fields.runLog', 'Run log'),
+      t('admin.limits.fields.runLogHint', 'The step-by-step record of every run.')
+    ],
+    'retention.auditLog': [t('admin.limits.fields.auditLog', 'Audit log'), ''],
+    'retention.provenance': [t('admin.limits.fields.provenance', 'Provenance records'), ''],
+    'runs.interactive.maxWallClockMinutes': [
+      t('admin.limits.fields.interactiveMaxWallClockMinutes', 'Time limit of an answer'),
+      t(
+        'admin.limits.fields.interactiveMaxWallClockMinutesHint',
+        'At the limit the answer stops as with Stop answer and keeps what it wrote.'
+      )
+    ],
+    'runs.interactive.maxToolRounds': [
+      t('admin.limits.fields.interactiveMaxToolRounds', 'Tool rounds per answer'),
+      ''
+    ],
+    'runs.unattended.maxConcurrent': [
+      t('admin.limits.fields.unattendedMaxConcurrent', 'Runs at the same time'),
+      t('admin.limits.fields.unattendedMaxConcurrentHint', 'Runs beyond this wait in the queue.')
+    ],
+    'runs.unattended.maxConcurrentPerUser': [
+      t('admin.limits.fields.unattendedMaxConcurrentPerUser', 'Runs at the same time per person'),
+      ''
+    ],
+    'runs.unattended.maxWallClockMinutes': [
+      t('admin.limits.fields.unattendedMaxWallClockMinutes', 'Longest run'),
+      ''
+    ]
+  };
+  const [label, hint] = texts[id] || [id, ''];
+  return { label, hint };
+}

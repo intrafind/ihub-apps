@@ -6,6 +6,7 @@ import { getSessionId, shouldRenewSession, renewSession } from '../utils/session
 import { buildApiUrl } from '../utils/runtimeBasePath';
 import { expireSession } from './utils/apiErrors';
 import { shouldRetryOnce } from './utils/retryPolicy';
+import { authTokenKey } from '../utils/authTokenKey';
 
 // Use dynamic API URL based on runtime base path detection
 const API_URL = import.meta.env.VITE_API_URL || buildApiUrl('');
@@ -94,7 +95,7 @@ const addRequestInterceptor = client => {
 
     // Add authentication header as fallback if token exists in localStorage
     // (for backward compatibility - cookies are preferred)
-    const authToken = localStorage.getItem('authToken');
+    const authToken = localStorage.getItem(authTokenKey());
     if (authToken) {
       config.headers['Authorization'] = `Bearer ${authToken}`;
     }

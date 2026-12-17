@@ -9,6 +9,7 @@ import Icon from '../../../shared/components/Icon';
 import { makeAdminApiCall } from '../../../api/adminApi';
 import { CONFIG_CONFLICT_EVENT, revisionReadUrlOf } from '../../../api/adminConfigRevision';
 import { useDiscardUnsavedChanges } from '../hooks/useUnsavedChanges';
+import { usePortalContainer } from '../../../shared/contexts/PortalContainerContext';
 
 const BUTTON_BASE =
   'px-4 py-2 rounded-lg font-medium transition-colors focus:outline-hidden focus:ring-2 focus:ring-offset-2';
@@ -50,6 +51,7 @@ const DANGER_BUTTON = `${BUTTON_BASE} bg-red-600 hover:bg-red-700 text-white foc
  * @param {() => void} [props.onReload] - Reloads the page; defaults to a full reload
  */
 export default function AdminConfigConflictNotice({ onReload }) {
+  const portalContainer = usePortalContainer();
   const { t } = useTranslation();
   const discardUnsavedChanges = useDiscardUnsavedChanges();
   const [resource, setResource] = useState(null);
@@ -179,6 +181,6 @@ export default function AdminConfigConflictNotice({ onReload }) {
         </div>
       </div>
     </div>,
-    document.body
+    portalContainer
   );
 }

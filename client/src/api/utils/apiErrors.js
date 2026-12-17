@@ -11,6 +11,7 @@
 
 import i18next from 'i18next';
 import { isCancelledRequest } from './retryPolicy';
+import { authTokenKey } from '../../utils/authTokenKey';
 
 /**
  * A text of `shared/i18n` in the language of the UI. This module is no React
@@ -174,9 +175,9 @@ export function enhanceApiError(error) {
  */
 export function expireSession({ notify = true } = {}) {
   // Token expired or invalid - clear localStorage token for backward compatibility
-  if (localStorage.getItem('authToken')) {
+  if (localStorage.getItem(authTokenKey())) {
     console.log('Authentication token expired or invalid, clearing localStorage token');
-    localStorage.removeItem('authToken');
+    localStorage.removeItem(authTokenKey());
   }
   if (notify) window.dispatchEvent(new CustomEvent('authTokenExpired'));
 }

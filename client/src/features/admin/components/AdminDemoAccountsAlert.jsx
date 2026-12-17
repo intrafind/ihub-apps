@@ -27,12 +27,11 @@ function writeDismissed() {
 }
 
 /**
- * Banner shown above every admin page while the login page lists the demo
- * accounts (`localAuth.showDemoAccounts`) and one of them still has the
- * password it ships with. Anyone who opens the login page can then sign in
- * with it, so the admin should see this wherever they are. It is checked again
- * on every admin page change, so it goes away once the setting or the
- * passwords have been changed.
+ * Banner shown above every admin page while a demo account still has the
+ * password older versions shipped with (utils/demoAccounts.js on the server).
+ * That password is public, so anyone can sign in with it, and the admin should
+ * see this wherever they are. It is checked again on every admin page change,
+ * so it goes away once the passwords have been changed.
  *
  * @param {object} props
  * @param {boolean} [props.enabled=true] - Fetch at all (false for content
@@ -71,8 +70,10 @@ export default function AdminDemoAccountsAlert({
 
   if (inline) {
     if (!enabled || !status) return null;
-    const accounts = status.accounts.join(', ');
-    const warn = status.accounts.length > 0;
+    // The old shipped password, or a password the login page shows: anyone can sign in.
+    const exposed = [...new Set([...status.accounts, ...(status.shownAccounts || [])])];
+    const accounts = exposed.join(', ');
+    const warn = exposed.length > 0;
     return (
       <div
         role={warn ? 'alert' : 'status'}
@@ -88,7 +89,7 @@ export default function AdminDemoAccountsAlert({
             ? status.showDemoAccounts
               ? t(
                   'admin.onboarding.demoWarn',
-                  '{{accounts}} still sign in with the shipped password. Change their passwords before you hide the onboarding.',
+                  'Anyone can sign in as {{accounts}}: they use the shipped password, or the login page shows theirs. Change their passwords before you hide the onboarding.',
                   { accounts }
                 )
               : t(
@@ -96,7 +97,10 @@ export default function AdminDemoAccountsAlert({
                   '{{accounts}} still sign in with the shipped password, but the login page does not list them.',
                   { accounts }
                 )
-            : t('admin.onboarding.demoOk', 'No demo account signs in with the shipped password.')}
+            : t(
+                'admin.onboarding.demoOk',
+                'No demo account has a public password or one the login page shows.'
+              )}
         </p>
         {warn && usersLinkVisible && (
           <Link
@@ -127,11 +131,17 @@ export default function AdminDemoAccountsAlert({
       >
         <ExclamationTriangleIcon className="w-5 h-5 shrink-0" aria-hidden="true" />
         <p className="text-sm min-w-0 flex-[1_1_16rem]">
-          {t(
-            'admin.demoAccountsAlert.message',
-            'The login page shows the demo accounts, and {{accounts}} still use the password they ship with. Anyone who opens the login page can sign in with them. Turn off "Show Demo Accounts in Login Form" or change their passwords.',
-            { accounts: status.accounts.join(', ') }
-          )}
+          {status.accounts.length > 0
+            ? t(
+                'admin.demoAccountsAlert.message',
+                '{{accounts}} still use the password that older versions shipped with. That password is public, so anyone can sign in with it. Change their passwords.',
+                { accounts: status.accounts.join(', ') }
+              )
+            : t(
+                'admin.demoAccountsAlert.shown',
+                'The login page shows the passwords of {{accounts}}, so anyone who can open it can sign in. Change their passwords, or turn off Show Demo Accounts in Login Form, before others can reach iHub.',
+                { accounts: (status.shownAccounts || []).join(', ') }
+              )}
         </p>
         {authLinkVisible && (
           <Link
