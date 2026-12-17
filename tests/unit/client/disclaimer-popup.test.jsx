@@ -58,6 +58,25 @@ describe('DisclaimerPopup', () => {
     expect(screen.queryByRole('alertdialog')).toBeNull();
   });
 
+  it('does not ask again in this browser when storing the acceptance failed', async () => {
+    mockFetch.mockResolvedValue(state(false));
+    mockAcknowledge.mockRejectedValueOnce(new Error('503'));
+    const { unmount } = render(<DisclaimerPopup disclaimer={disclaimer} currentLanguage="en" />);
+    await userEvent.click(await screen.findByRole('button', { name: 'I Understand' }));
+    await waitFor(() =>
+      expect(window.localStorage.getItem('ihub-disclaimer-pending')).toBe('alice:1.0')
+    );
+    unmount();
+
+    const closed = jest.fn();
+    window.addEventListener('ihub-disclaimer-closed', closed);
+    render(<DisclaimerPopup disclaimer={disclaimer} currentLanguage="en" />);
+    await waitFor(() => expect(closed).toHaveBeenCalled());
+    window.removeEventListener('ihub-disclaimer-closed', closed);
+    expect(screen.queryByRole('alertdialog')).toBeNull();
+    expect(mockAcknowledge).toHaveBeenLastCalledWith({ version: '1.0' });
+  });
+
   it('waits for the sign-in to resolve before it decides', () => {
     mockAuth = { isLoading: true };
     render(<DisclaimerPopup disclaimer={disclaimer} currentLanguage="en" />);
