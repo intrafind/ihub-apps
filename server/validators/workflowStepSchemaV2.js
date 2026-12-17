@@ -425,7 +425,7 @@ export function referencesOfStep(step) {
       }
     }
   }
-  for (const field of ['profile', 'filters']) {
+  for (const field of ['profile', 'search', 'filters']) {
     if (step[field] !== undefined) add(refsInValue(step[field]), [field]);
   }
   if (Array.isArray(step.queries)) {
@@ -528,6 +528,14 @@ export function checkStepGraph(workflow, ctx) {
         // A body step runs once per item: only a step of the same body can wait for it.
         issue(at(['after']), `"${target}" is inside a For each; wait for the For each instead`);
       }
+    }
+
+    if (
+      step.kind === 'find-documents' &&
+      step.search === undefined &&
+      !(Array.isArray(step.queries) && step.queries.length > 0)
+    ) {
+      issue(at(['queries']), 'Find documents needs a search to run in or at least one query');
     }
 
     for (const { ref, path } of referencesOfStep(step)) {

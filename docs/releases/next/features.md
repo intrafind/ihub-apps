@@ -36,7 +36,7 @@ A workflow now takes its documents from where they are, as a chat does.
 
 - **Add files** in the start dialog uploads from your device or takes files from a connected storage, a project or iFinder.
 - From a project, take the whole project or some of its documents.
-- A workflow can ask for an **iFinder search** instead of documents. Its **Find documents** step then goes through every document of that search, with your rights.
+- A workflow can ask for an **iFinder search** instead of documents. Its **Find documents** step then goes through every document of that search, up to the step's **At most this many documents**, with your rights.
 
 ![The start dialog with a picked search and two project documents](../../assets/screenshots/releases/workflow-file-sources.png)
 

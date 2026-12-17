@@ -10,11 +10,21 @@ import { useOptionalAuth } from '../../../shared/contexts/authContextValue';
 import { fetchIntegrationFilesProbe } from '../../../api/endpoints/integrationFiles';
 import { useUsableProjects } from '../../projects/hooks/useProjects';
 import { buildWorkflowInputDestination } from '../../ifinder-browser/destinations/workflowInputDestination';
+import { OverlayOwner, useOverlayStack } from '../../../shared/hooks/useOverlayStack';
 import ProjectFilesDialog from './ProjectFilesDialog';
 
 // The browsers are their own chunks: nobody loads them who does not open them.
 const CloudStoragePicker = lazy(() => import('../../upload/components/CloudStoragePicker'));
 const IFinderDialog = lazy(() => import('../../chat/ifinder/IFinderChatAttachDialog'));
+
+/**
+ * An overlay that has no place in the overlay stack of its own (the storage
+ * picker): it joins it, so Escape closes it and not the dialog below it.
+ */
+function StackedOverlay({ onEscape, children }) {
+  const { owner } = useOverlayStack(true, onEscape);
+  return <OverlayOwner owner={owner}>{children}</OverlayOwner>;
+}
 
 /** Whether iFinder hands documents to this user, asked once per page and user. */
 const ifinderProbes = new Map();
@@ -99,11 +109,18 @@ export function entryName(entry) {
   return entry?.fileName || entry?.name || entry?.source?.ref?.documentId || '';
 }
 
-/** A key that tells entries apart: the reference, or a file's name. */
+/** Whether an entry is a reference the run reads, not a file read in the browser. */
+export function isReferenceEntry(entry) {
+  return typeof entry?.source === 'object' && entry.source !== null && Boolean(entry.source.kind);
+}
+
+/**
+ * A key that tells entries apart: the reference, or a file's name and size.
+ * An uploaded file carries `source: 'local'`, which is no reference.
+ */
 export function entryKey(entry) {
-  return entry?.source
-    ? `${entry.source.kind}:${JSON.stringify(entry.source.ref)}`
-    : `file:${entryName(entry)}`;
+  if (isReferenceEntry(entry)) return `${entry.source.kind}:${JSON.stringify(entry.source.ref)}`;
+  return `file:${entryName(entry)}:${entry?.fileSize ?? entry?.size ?? ''}`;
 }
 
 /** Whether two entries stand for the same file or reference. */
@@ -125,6 +142,8 @@ export function sameEntry(a, b) {
  * @param {() => void} props.onUpload - Opens the file dialog of the uploader.
  * @param {(entries: Object[]) => void} props.onAdd - Adds files or references.
  * @param {Object} [props.uploadConfig] - The uploader's config, for the storage picker.
+ * @param {boolean} [props.references=true] - Offer project and iFinder references: only a
+ *   workflow of steps reads them when it starts; an older workflow gets files only.
  * @returns {JSX.Element}
  */
 export function AddFilesButton({
@@ -136,10 +155,12 @@ export function AddFilesButton({
   entries,
   onUpload,
   onAdd,
-  uploadConfig
+  uploadConfig,
+  references = true
 }) {
   const { t } = useTranslation();
-  const sources = useWorkflowFileSources();
+  const offered = useWorkflowFileSources();
+  const sources = references ? offered : { ...offered, projects: false, ifinder: false };
   const [open, setOpen] = useState(null);
 
   const ifinderDestination = useMemo(
@@ -244,16 +265,18 @@ export function AddFilesButton({
 
       <Suspense fallback={null}>
         {open?.kind === 'cloud' && (
-          <CloudStoragePicker
-            providers={sources.cloudProviders}
-            preSelectedProvider={open.provider}
-            uploadConfig={uploadConfig}
-            onClose={() => setOpen(null)}
-            onFileSelect={files => {
-              onAdd(Array.isArray(files) ? files : [files]);
-              setOpen(null);
-            }}
-          />
+          <StackedOverlay onEscape={() => setOpen(null)}>
+            <CloudStoragePicker
+              providers={sources.cloudProviders}
+              preSelectedProvider={open.provider}
+              uploadConfig={uploadConfig}
+              onClose={() => setOpen(null)}
+              onFileSelect={files => {
+                onAdd(Array.isArray(files) ? files : [files]);
+                setOpen(null);
+              }}
+            />
+          </StackedOverlay>
         )}
         {open?.kind === 'ifinder' && ifinderDestination && (
           <IFinderDialog
