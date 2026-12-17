@@ -22,6 +22,9 @@ jest.mock('../../../client/src/shared/components/Icon', () => ({
   default: () => null
 }));
 jest.mock('../../../client/src/api/adminApi', () => ({}));
+jest.mock('../../../client/src/shared/contexts/AuthContext', () => ({
+  useAuth: () => ({ user: { isAdmin: true } })
+}));
 
 // `t` reads the real English strings, with the `_one` / `_other` form for a `count`.
 const english = require('../../../shared/i18n/en.json');
