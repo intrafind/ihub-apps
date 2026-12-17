@@ -123,7 +123,7 @@ function LayoutShell() {
       pathnameEquals(location.pathname, '/apps') ||
       pathnameEquals(location.pathname, '/apps/') ||
       pathnameStartsWith(location.pathname, '/chats') ||
-      pathnameStartsWith(location.pathname, '/tasks') ||
+      pathnameStartsWith(location.pathname, '/scheduled') ||
       pathnameStartsWith(location.pathname, '/projects'),
     [fillsShell, location.pathname]
   );

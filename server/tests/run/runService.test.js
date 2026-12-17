@@ -103,7 +103,7 @@ async function auditEntries(resource, runIds) {
 }
 
 describe('the seams of a run', () => {
-  it('put the approval seam first and the host seams last', () => {
+  it('put the taint gate and the approval seam first and the host seams last', () => {
     const marker = { name: 'host-marker' };
     const seams = buildSeams({
       interactions: 'none',
@@ -118,7 +118,8 @@ describe('the seams of a run', () => {
         toolRunner: env.chatService.toolRunner
       }
     });
-    assert.equal(seams[0].name, 'approval');
+    assert.equal(seams[0].name, 'taint-gate');
+    assert.equal(seams[1].name, 'approval');
     assert.equal(seams.at(-1), marker);
     assert.deepEqual(INTERACTIONS, ['none', 'person', 'owner', 'parent']);
   });
@@ -144,6 +145,7 @@ describe('the seams of a run', () => {
     assert.deepEqual(
       seams.map(seam => seam.name),
       [
+        'taint-gate',
         'approval',
         'projection-marker',
         'question',
@@ -171,7 +173,8 @@ describe('the seams of a run', () => {
       host: {},
       bindings: { ...bindings, approvalGate: gate }
     });
-    assert.equal(seams[0], gate);
+    assert.equal(seams[0].name, 'taint-gate');
+    assert.equal(seams[1], gate);
     assert.throws(
       () => buildSeams({ interactions: 'owner', host: {}, bindings }),
       /brings its approval seam/
@@ -196,8 +199,9 @@ describe('the seams of a run', () => {
       host: {},
       bindings: { ...bindings, approvalGate, questionGate }
     });
-    assert.equal(seams[0], approvalGate);
-    assert.equal(seams[1], questionGate);
+    assert.equal(seams[0].name, 'taint-gate');
+    assert.equal(seams[1], approvalGate);
+    assert.equal(seams[2], questionGate);
     assert.throws(
       () =>
         buildSeams({ interactions: 'parent', host: {}, bindings: { ...bindings, approvalGate } }),
@@ -210,7 +214,7 @@ describe('the seams of a run', () => {
     );
   });
 
-  it('a headless run carries the approval seam first, then its own, then the host', async t => {
+  it('a headless run carries the taint gate and the approval seam first, then its own, then the host', async t => {
     env.script(t, [turn.text('ok', { usage: USAGE })]);
     const host = new HeadlessHost();
     const seen = [];
@@ -222,6 +226,7 @@ describe('the seams of a run', () => {
     t.after(() => mock.restoreAll());
     await run({}, host);
     assert.deepEqual(seen, [
+      'taint-gate',
       'approval',
       'question',
       'passthrough',
