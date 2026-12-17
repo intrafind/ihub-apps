@@ -177,8 +177,7 @@ function stillAllowed(req, deps, permission) {
  * One workflow and what the caller may do with it; a 404, never a 403, when
  * the caller may not see it, so an id nobody shared confirms nothing.
  */
-async function loadWorkflow(req, deps) {
-  const { workflowId } = req.params;
+async function loadWorkflow(req, deps, workflowId = req.params.workflowId) {
   assertValidId(workflowId, 'workflow');
   if (!isUserWorkflowId(workflowId)) throw new ServiceError('NOT_FOUND', NOT_FOUND);
   let record = await deps.repo.get(workflowId);
@@ -477,6 +476,11 @@ export function parseStepDraftRequest(body) {
   if (!Array.isArray(steps) || steps.length > 200) {
     throw invalidDraft('workflow.steps', 'workflow.steps must be a list of at most 200 steps');
   }
+  const workflowId =
+    input.workflowId === undefined || input.workflowId === null ? null : input.workflowId;
+  if (workflowId !== null && (typeof workflowId !== 'string' || workflowId.length > 100)) {
+    throw invalidDraft('workflowId', 'workflowId must be the id of a workflow');
+  }
   const parent = input.parent === undefined || input.parent === null ? null : input.parent;
   if (parent !== null && (typeof parent !== 'string' || parent.length > 100)) {
     throw invalidDraft('parent', 'parent must be a step id');
@@ -491,6 +495,7 @@ export function parseStepDraftRequest(body) {
   return {
     text,
     workflow: { steps: steps.filter(step => step && typeof step === 'object') },
+    workflowId,
     parent,
     language
   };
@@ -565,9 +570,12 @@ export default function registerUserWorkflowRoutes(app, { llmClient = null } = {
    *   post:
    *     summary: Draft workflow steps from what the caller describes in words
    *     description: |
-   *       Body `{ text, workflow, parent?, language? }`: what the caller wants next,
-   *       the workflow as it stands in the editor (unsaved; only its steps are read)
-   *       and, to add inside a For each, that step's id. A model answers with
+   *       Body `{ text, workflow, workflowId?, parent?, language? }`: what the caller
+   *       wants next, the workflow as it stands in the editor (unsaved; only its steps
+   *       are read), the id of the stored workflow it edits, and, to add inside a For
+   *       each, that step's id. A caller who may create workflows may draft; so may one
+   *       who may edit the workflow `workflowId` names (an editor through sharing).
+   *       The request is checked before it counts against the budget. A model answers with
    *       simple steps (`find`, `forEach`, `assistant`, `report`) in plain words:
    *       `{ steps, note }`, `note` saying in one sentence what could not be done.
    *       Nothing is stored. Counts against the caller's budget of drafting turns
@@ -580,11 +588,21 @@ export default function registerUserWorkflowRoutes(app, { llmClient = null } = {
     buildServerPath(`${base}/_draft-steps`),
     ...gate,
     aiAcknowledgementRequired,
+    // Checked before the limiter, so a refused or invalid request uses up no turn.
+    async (req, res, next) => {
+      const deps = requireUserWorkflows(req);
+      req.stepDraft = parseStepDraftRequest(req.body);
+      if (!mayCreateUserWorkflows(req.user)) {
+        const { workflowId } = req.stepDraft;
+        if (!workflowId) throw refusal('You cannot create workflows');
+        const { permissions } = await loadWorkflow(req, deps, workflowId);
+        if (!permissions.canEdit) throw refusal('You cannot change this workflow');
+      }
+      next();
+    },
     appReviseLimiter(configCache.getPlatform() || {}),
     async (req, res) => {
-      requireUserWorkflows(req);
-      if (!mayCreateUserWorkflows(req.user)) throw refusal('You cannot create workflows');
-      const request = parseStepDraftRequest(req.body);
+      const { workflowId: _workflowId, ...request } = req.stepDraft;
       // A closed request stops the paid model call with it.
       const controller = new AbortController();
       res.on('close', () => {

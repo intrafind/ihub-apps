@@ -190,7 +190,12 @@ function PersonalWorkflowEditor({ workflowId }) {
               problems={problems}
               simple
               onDescribe={text =>
-                draftUserWorkflowSteps({ text, workflow: edited, language: i18n.language })
+                draftUserWorkflowSteps({
+                  text,
+                  workflow: edited,
+                  workflowId: isNew ? null : workflowId,
+                  language: i18n.language
+                })
               }
               describeError={error => userWorkflowErrorMessage(error, t)}
             />
