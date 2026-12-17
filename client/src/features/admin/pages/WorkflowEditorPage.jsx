@@ -13,6 +13,7 @@ import {
   workflowSaveErrorMessage
 } from '../../workflows/editor/workflowEditorUtils';
 import StepListEditor from '../../workflows/editor/steps/StepListEditor';
+import FlowEditor from '../../workflows/editor/flow/FlowEditor';
 import {
   createStepWorkflowStarter,
   normalizeStepWorkflow,
@@ -74,6 +75,9 @@ function WorkflowEditorPage() {
   const isSteps = isStepWorkflow(workflow);
   // The step list as the editor holds it right now; null until the first change.
   const [stepsDraft, setStepsDraft] = useState(null);
+  // How a version 2 workflow is shown: as a list or as a flow. The view never
+  // changes the workflow.
+  const [stepView, setStepView] = useState('list');
   // What the last save said about each step: step id → messages.
   const [stepProblems, setStepProblems] = useState({});
   // The canvas as the editor holds it right now ({ nodes, edges }), reported by
@@ -303,13 +307,48 @@ function WorkflowEditorPage() {
 
       <div className={`flex-1 relative min-h-0 ${isSteps ? 'overflow-y-auto bg-bg' : ''}`}>
         {isSteps ? (
-          <div className="mx-auto max-w-4xl p-4 pb-24">
-            <StepListEditor
-              key={editorKey}
-              workflow={editedShape}
-              onChange={setStepsDraft}
-              problems={stepProblems}
-            />
+          <div className={`mx-auto p-4 pb-24 ${stepView === 'flow' ? 'max-w-7xl' : 'max-w-4xl'}`}>
+            <fieldset
+              className="mb-4 inline-flex rounded-control border border-line-control bg-control p-0.5"
+              data-testid="step-view-switch"
+            >
+              <legend className="sr-only">
+                {t('workflows.flowEditor.viewSwitch', 'Show the steps as')}
+              </legend>
+              {[
+                ['list', t('workflows.flowEditor.viewList', 'List')],
+                ['flow', t('workflows.flowEditor.viewFlow', 'Flow')]
+              ].map(([view, label]) => (
+                <button
+                  key={view}
+                  type="button"
+                  aria-pressed={stepView === view}
+                  onClick={() => setStepView(view)}
+                  className={`rounded-control px-3 py-1 text-sm focus:outline-hidden focus-visible:ring-2 focus-visible:ring-focus ${
+                    stepView === view
+                      ? 'bg-surface font-medium text-fg shadow-sm'
+                      : 'text-fg-secondary hover:text-fg'
+                  }`}
+                >
+                  {label}
+                </button>
+              ))}
+            </fieldset>
+            {stepView === 'flow' ? (
+              <FlowEditor
+                key={editorKey}
+                workflow={editedShape}
+                onChange={setStepsDraft}
+                problems={stepProblems}
+              />
+            ) : (
+              <StepListEditor
+                key={editorKey}
+                workflow={editedShape}
+                onChange={setStepsDraft}
+                problems={stepProblems}
+              />
+            )}
           </div>
         ) : (
           <WorkflowEditor

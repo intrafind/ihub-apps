@@ -220,6 +220,21 @@ describe('a version 2 workflow', () => {
     assert.notDeepEqual(problems({ ...LAW_CONSULTATION, delegation: 'all' }), []);
   });
 
+  it('takes a layout for the flow editor: a position per step, capped', () => {
+    const layout = { start: { x: 0, y: 0 }, fetch: { x: 10.5, y: -40 } };
+    assert.deepEqual(problems({ ...LAW_CONSULTATION, layout }), []);
+    assert.notDeepEqual(problems({ ...LAW_CONSULTATION, layout: { start: { x: 'a', y: 0 } } }), []);
+    assert.notDeepEqual(
+      problems({ ...LAW_CONSULTATION, layout: { start: { x: 0, y: 0, z: 1 } } }),
+      []
+    );
+    assert.notDeepEqual(problems({ ...LAW_CONSULTATION, layout: { start: { x: 1e9, y: 0 } } }), []);
+    const many = Object.fromEntries(
+      Array.from({ length: 101 }, (_, index) => [`s${index}`, { x: index, y: index }])
+    );
+    assert.notDeepEqual(problems({ ...LAW_CONSULTATION, layout: many }), []);
+  });
+
   it('stores no edges, no assign and no credentials', () => {
     assert.notDeepEqual(problems({ ...LAW_CONSULTATION, edges: [] }), []);
     assert.notDeepEqual(

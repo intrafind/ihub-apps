@@ -11751,7 +11751,8 @@
         "added": "„{{step}}“ hinzugefügt",
         "moved": "„{{step}}“ an Position {{position}} verschoben",
         "duplicated": "„{{step}}“ kopiert",
-        "removed": "„{{step}}“ entfernt"
+        "removed": "„{{step}}“ entfernt",
+        "connectionRemoved": "Damit ist die im Ablauf gezeichnete Verbindung „{{from}}“ → „{{to}}“ entfernt."
       },
       "refusals": {
         "kindNotHere": "Ein Schritt „{{kind}}“ kann hier nicht hinzugefügt werden",
@@ -11916,6 +11917,36 @@
         "off": "Keine",
         "normal": "Normal",
         "extensive": "Umfassend"
+      }
+    },
+    "flowEditor": {
+      "viewSwitch": "Schritte anzeigen als",
+      "viewList": "Liste",
+      "viewFlow": "Ablauf",
+      "intro": "Jedes Kästchen ist ein Schritt; ein Pfeil bedeutet, dass der untere Schritt nach dem oberen läuft. Wählen Sie einen Schritt, um ihn und die Schritte zu ändern, nach denen er läuft. Ein gestrichelter Pfeil bedeutet, dass der Schritt dieses Ergebnis verwendet.",
+      "canvas": "Schritte des Workflows als Ablauf",
+      "missing": "Braucht Angaben",
+      "armTrue": "Ja",
+      "armFalse": "Nein",
+      "runsAfter": "Läuft nach",
+      "runsAfterNone": "Vor diesem Schritt kommt nur Start.",
+      "usesResult": "(verwendet sein Ergebnis)",
+      "connection": "„{{to}}“ läuft nach „{{from}}“",
+      "announce": {
+        "connected": "„{{to}}“ läuft jetzt nach „{{from}}“",
+        "disconnected": "„{{to}}“ wartet nicht mehr auf „{{from}}“",
+        "disconnectedMany": "{{count}} Verbindungen entfernt"
+      },
+      "refusals": {
+        "cannotConnect": "Diese Schritte lassen sich nicht verbinden",
+        "startFirst": "Vor Start läuft nichts",
+        "afterStart": "Jeder Schritt läuft schon nach Start",
+        "sameFrame": "Ein Schritt in „Für jedes Element“ verbindet sich nur mit Schritten derselben Schleife",
+        "circle": "„{{step}}“ läuft schon nach „{{other}}“",
+        "startStays": "Jeder Schritt läuft nach Start",
+        "cannotDisconnect": "Diese Verbindung lässt sich nicht entfernen",
+        "readStays": "„{{step}}“ verwendet das Ergebnis von „{{other}}“. Ändern Sie das in seinem Formular.",
+        "armStays": "Ändern Sie die Zweige von „{{other}}“ in seinem Formular."
       }
     }
   },

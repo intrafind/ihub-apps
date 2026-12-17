@@ -14,6 +14,7 @@ import {
   MAX_STEPS,
   SCHEMA_STEP_KINDS,
   checkStepGraph,
+  layoutSchemaV2,
   resultsSchemaV2,
   stepSchemaV2
 } from './workflowStepSchemaV2.js';
@@ -660,7 +661,9 @@ const v2WorkflowConfigSchema = baseWorkflowConfigSchema
     /** The results the workflow returns, each bound to a step output. */
     results: resultsSchemaV2.optional(),
     /** How much the workflow's Agent steps may hand to sub-agents, as for apps and agents. */
-    delegation: z.enum(DELEGATION_LEVELS).optional().prefault(DEFAULT_DELEGATION_LEVEL)
+    delegation: z.enum(DELEGATION_LEVELS).optional().prefault(DEFAULT_DELEGATION_LEVEL),
+    /** Where the flow editor draws each step; the engine ignores it. */
+    layout: layoutSchemaV2.optional()
   })
   .strict()
   .superRefine(checkStepGraph);
@@ -671,7 +674,8 @@ export const knownWorkflowKeys = [
   'schemaVersion',
   'steps',
   'results',
-  'delegation'
+  'delegation',
+  'layout'
 ];
 
 // ============================================================================

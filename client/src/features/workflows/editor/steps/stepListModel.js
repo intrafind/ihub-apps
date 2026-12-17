@@ -153,6 +153,23 @@ function needsOf(steps, step, withAfter = true) {
 }
 
 /**
+ * The step of a list that holds a step: the step itself, or the For each
+ * around it when the list is the top level.
+ *
+ * @param {Map<string, Object>} byId
+ * @param {string} id
+ * @param {string|null} parent - The list: a For each id, or null for the top level.
+ * @returns {string|undefined}
+ */
+export function holderOf(byId, id, parent) {
+  let current = byId.get(id);
+  while (current && (current.parent ?? null) !== parent) {
+    current = current.parent ? byId.get(current.parent) : null;
+  }
+  return current?.id;
+}
+
+/**
  * The steps in an order the list can show: every list (the top level and each
  * For each body) in dependency order, ties kept in stored order; Start first;
  * each body right after its For each.
@@ -163,13 +180,7 @@ function needsOf(steps, step, withAfter = true) {
 export function orderSteps(steps) {
   const byId = new Map(steps.map(step => [step.id, step]));
   // A need on a body step from outside it counts as a need on its For each.
-  const holderIn = (id, parent) => {
-    let current = byId.get(id);
-    while (current && (current.parent ?? null) !== parent) {
-      current = current.parent ? byId.get(current.parent) : null;
-    }
-    return current?.id;
-  };
+  const holderIn = (id, parent) => holderOf(byId, id, parent);
   const sortList = (list, parent) => {
     const ids = new Set(list.map(step => step.id));
     const placed = new Set();
@@ -200,28 +211,102 @@ export function orderSteps(steps) {
   return [...ordered, ...steps.filter(step => !ordered.includes(step))];
 }
 
+/** Each step's id → the steps of its list that come before it, in list order. */
+function stepsAbove(steps) {
+  const above = new Map();
+  for (const parent of [null, ...steps.filter(s => s.kind === 'for-each').map(s => s.id)]) {
+    const list = listOf(steps, parent);
+    list.forEach((step, index) => above.set(step.id, list.slice(0, index)));
+  }
+  return above;
+}
+
 /**
- * Writes `after` so that the list order is the run order: each step waits for
- * the step above it in its list, unless it already reads it or is in its
- * Branch arm. The first step of a list, and the first after Start, wait for
- * nothing.
+ * Drops each `after` entry that no longer names a step above the step in its
+ * own list: the step it waited for moved below it, left the list or is gone.
  *
  * @param {Object[]} steps - In list order.
  * @returns {Object[]}
  */
+export function pruneAfter(steps) {
+  const above = stepsAbove(steps);
+  return steps.map(step => {
+    if (!Array.isArray(step.after)) return step;
+    const ids = new Set((above.get(step.id) || []).map(entry => entry.id));
+    const kept = step.after.filter(id => ids.has(id));
+    const { after: _after, ...rest } = step;
+    return kept.length ? { ...rest, after: kept } : rest;
+  });
+}
+
+/**
+ * Writes `after` so that the list order is the run order: each step waits for
+ * the step above it in its list, unless it already depends on it (it reads
+ * it, is in its Branch arm, or waits for a step that does). Other `after`
+ * entries stay, such as a connection drawn in the flow editor, unless another
+ * dependency already implies them. The first step of a list, and the first
+ * after Start, wait for nothing.
+ *
+ * @param {Object[]} steps - In list order, `after` pruned ({@link pruneAfter}).
+ * @returns {Object[]}
+ */
 export function chainAfter(steps) {
-  const owners = branchOwners(steps);
-  const previous = new Map();
-  for (const parent of [null, ...steps.filter(s => s.kind === 'for-each').map(s => s.id)]) {
-    const list = listOf(steps, parent);
-    list.forEach((step, index) => previous.set(step.id, index > 0 ? list[index - 1] : null));
+  const byId = new Map(steps.map(step => [step.id, step]));
+  const above = stepsAbove(steps);
+  const holderIn = (id, parent) => holderOf(byId, id, parent);
+  // The steps of its own list a step depends on directly, `after` as given.
+  const directIn = (step, after) => {
+    const parent = step.parent ?? null;
+    const own = { ...step, after };
+    const found = new Set();
+    for (const id of needsOf(steps, own)) {
+      const holder = holderIn(id, parent);
+      if (holder && holder !== step.id) found.add(holder);
+    }
+    return found;
+  };
+  const next = new Map();
+  const depsOf = id => next.get(id)?.deps || new Set();
+  const reaches = (from, target) => {
+    const seen = new Set();
+    const queue = [...from];
+    while (queue.length) {
+      const id = queue.shift();
+      if (id === target) return true;
+      if (seen.has(id)) continue;
+      seen.add(id);
+      queue.push(...depsOf(id));
+    }
+    return false;
+  };
+  // In list order, so every step above already has its final dependencies.
+  for (const step of steps) {
+    const list = above.get(step.id) || [];
+    const previous = list.at(-1);
+    // Every step runs after Start: waiting for it says nothing.
+    const startIds = new Set(steps.filter(entry => entry.kind === 'start').map(entry => entry.id));
+    let after = (step.after || []).filter(id => !startIds.has(id));
+    if (previous && previous.kind !== 'start' && !reaches(directIn(step, after), previous.id)) {
+      after.push(previous.id);
+    }
+    // An entry another dependency already implies says nothing new.
+    after = after.filter(
+      id =>
+        !reaches(
+          directIn(
+            step,
+            after.filter(other => other !== id)
+          ),
+          id
+        )
+    );
+    const deps = directIn(step, after);
+    next.set(step.id, { after, deps });
   }
   return steps.map(step => {
-    const above = previous.get(step.id);
     const { after: _after, ...rest } = step;
-    if (!above || above.kind === 'start') return rest;
-    if (readsOf(step).has(above.id) || owners.get(step.id) === above.id) return rest;
-    return { ...rest, after: [above.id] };
+    const { after } = next.get(step.id);
+    return after.length ? { ...rest, after } : rest;
   });
 }
 
@@ -250,28 +335,43 @@ export function syncResults(results, steps) {
 }
 
 /**
- * A workflow as the list editor keeps it: steps in list order, `after`
- * chained, results in step with the Write result steps.
+ * A workflow as the editors keep it: steps in dependency order (stored order
+ * breaks ties), results in step with the Write result steps, and for the list
+ * editor `after` chained so that the list order is the run order.
  *
  * @param {Object} workflow
  * @param {Object} [options]
- * @param {boolean} [options.keepAfter=true] - Count the stored `after` when ordering: true for
- *   a workflow as loaded, false after an edit of the list, whose `after` the editor wrote.
+ * @param {boolean} [options.keepAfter=true] - Keep every stored `after`: true for a workflow as
+ *   loaded, false after an edit, which drops the entries that no longer name a step above.
+ * @param {boolean} [options.chain=false] - Chain `after` to the step above ({@link chainAfter}):
+ *   true for an edit in the list, false on load and in the flow editor.
  * @returns {Object}
  */
-export function normalizeStepWorkflow(workflow, { keepAfter = true } = {}) {
+export function normalizeStepWorkflow(workflow, { keepAfter = true, chain = false } = {}) {
   let steps = Array.isArray(workflow?.steps) ? workflow.steps : [];
-  // After an edit every `after` is one the editor chained: the list order says it again.
-  if (!keepAfter) steps = steps.map(({ after: _after, ...step }) => step);
-  steps = chainAfter(orderSteps(steps));
-  const { results: _results, ...rest } = workflow || {};
+  if (!keepAfter) steps = pruneAfter(steps);
+  steps = orderSteps(steps);
+  if (chain) steps = chainAfter(pruneAfter(steps));
+  const { results: _results, layout, ...rest } = workflow || {};
   const results = syncResults(workflow?.results, steps);
-  return { ...rest, steps, ...(results ? { results } : {}) };
+  const kept = layoutOf(layout, steps);
+  return { ...rest, steps, ...(results ? { results } : {}), ...(kept ? { layout: kept } : {}) };
 }
 
-/** The workflow with new steps, normalised. */
-function withSteps(workflow, steps) {
-  return normalizeStepWorkflow({ ...workflow, steps }, { keepAfter: false });
+/** The layout entries of the steps that still exist, or undefined. */
+function layoutOf(layout, steps) {
+  if (!layout || typeof layout !== 'object') return undefined;
+  const ids = new Set(steps.map(step => step.id));
+  const kept = Object.fromEntries(Object.entries(layout).filter(([id]) => ids.has(id)));
+  return Object.keys(kept).length ? kept : undefined;
+}
+
+/**
+ * The workflow with new steps, normalised. `chain: false` keeps `after` as it
+ * is (the flow editor); every edit function below passes its `options` here.
+ */
+function withSteps(workflow, steps, { chain = true } = {}) {
+  return normalizeStepWorkflow({ ...workflow, steps }, { keepAfter: false, chain });
 }
 
 /** An id for a new step of a kind that no step has yet: `extract`, `extract_2`, … */
@@ -298,7 +398,7 @@ const nameOf = step => step?.id;
  * @param {string|null} [parent=null] - The For each whose body gets the step.
  * @returns {{workflow: Object, id: string}|{error: Object}}
  */
-export function addStep(workflow, kind, parent = null) {
+export function addStep(workflow, kind, parent = null, options = {}) {
   const allowed = parent ? BODY_KINDS : ADDABLE_KINDS;
   if (!allowed.includes(kind)) {
     return refuse('kindNotHere', 'A {{kind}} step cannot be added here', { kind });
@@ -313,17 +413,22 @@ export function addStep(workflow, kind, parent = null) {
     const last = body.length ? body.at(-1).id : parent;
     at = steps.findIndex(entry => entry.id === last) + 1;
   }
-  return { workflow: withSteps(workflow, [...steps.slice(0, at), step, ...steps.slice(at)]), id };
+  return {
+    workflow: withSteps(workflow, [...steps.slice(0, at), step, ...steps.slice(at)], options),
+    id
+  };
 }
 
 /**
  * Moves a step one place up or down in its list. Refused when the step would
- * come before a step it uses, or after a step that uses it.
+ * come before a step it uses, or after a step that uses it. For a workflow
+ * with a `layout` (arranged in the flow editor), `removed` names the
+ * connection the move took away.
  *
  * @param {Object} workflow
  * @param {string} id
  * @param {-1|1} direction
- * @returns {{workflow: Object}|{error: Object}}
+ * @returns {{workflow: Object, removed?: {from: string, to: string}}|{error: Object}}
  */
 export function moveStep(workflow, id, direction) {
   const steps = workflow.steps || [];
@@ -348,7 +453,14 @@ export function moveStep(workflow, id, direction) {
   const moved = [...block(second), ...block(first)];
   const ids = new Set(moved.map(entry => entry.id));
   const after = steps.slice(steps.indexOf(first)).filter(entry => !ids.has(entry.id));
-  return { workflow: withSteps(workflow, [...before, ...moved, ...after]) };
+  const next = withSteps(workflow, [...before, ...moved, ...after]);
+  // A workflow arranged in the flow editor may have this connection drawn on
+  // purpose: the editor says that the move removed it.
+  const removed =
+    workflow.layout && (second.after || []).includes(first.id)
+      ? { from: first.id, to: second.id }
+      : null;
+  return { workflow: next, ...(removed ? { removed } : {}) };
 }
 
 /**
@@ -359,7 +471,7 @@ export function moveStep(workflow, id, direction) {
  * @param {string} id
  * @returns {{workflow: Object}|{error: Object}}
  */
-export function removeStep(workflow, id) {
+export function removeStep(workflow, id, options = {}) {
   const steps = workflow.steps || [];
   const step = steps.find(entry => entry.id === id);
   if (!step || step.kind === 'start') return refuse('cannotRemove', 'The Start step stays');
@@ -385,7 +497,7 @@ export function removeStep(workflow, id) {
       if (entry.ifFalse) next.ifFalse = entry.ifFalse.filter(target => !gone.has(target));
       return next;
     });
-  return { workflow: withSteps(workflow, kept) };
+  return { workflow: withSteps(workflow, kept, options) };
 }
 
 /**
@@ -396,7 +508,7 @@ export function removeStep(workflow, id) {
  * @param {string} id
  * @returns {{workflow: Object, id: string}|{error: Object}}
  */
-export function duplicateStep(workflow, id) {
+export function duplicateStep(workflow, id, options = {}) {
   const steps = workflow.steps || [];
   const step = steps.find(entry => entry.id === id);
   if (!step || step.kind === 'start') return refuse('cannotDuplicate', 'The Start step stays');
@@ -431,7 +543,7 @@ export function duplicateStep(workflow, id) {
   const last = originals.at(-1);
   const at = steps.indexOf(last) + 1;
   return {
-    workflow: withSteps(workflow, [...steps.slice(0, at), ...copies, ...steps.slice(at)]),
+    workflow: withSteps(workflow, [...steps.slice(0, at), ...copies, ...steps.slice(at)], options),
     id: renames.get(id)
   };
 }
@@ -444,10 +556,11 @@ export function duplicateStep(workflow, id) {
  * @param {Object} next - The step as its form wrote it.
  * @returns {Object}
  */
-export function updateStep(workflow, id, next) {
+export function updateStep(workflow, id, next, options = {}) {
   return withSteps(
     workflow,
-    (workflow.steps || []).map(step => (step.id === id ? { ...next, id } : step))
+    (workflow.steps || []).map(step => (step.id === id ? { ...next, id } : step)),
+    options
   );
 }
 

@@ -68,6 +68,22 @@ Everything works with the keyboard: every button is reachable with Tab, a moved 
 
 When you save, the server checks the whole workflow. A problem with one step shows under that step in the list. The file stores the steps in list order and writes `after` where a step does not already read the step above it, so the list order is the run order. A workflow written by hand opens in the order its steps can run; the editor saves it in that order.
 
+### Two views of a workflow
+
+An admin can see a workflow built from steps as a **List** or as a **Flow**. The switch at the top of the editor changes the view, not the workflow: both views edit the same steps.
+
+![The flow view: Start, a For each frame around Write a note, and Collect the notes](assets/screenshots/workflow-flow-editor.png)
+
+- In the flow view each step is a box. An arrow means the lower step runs after the upper one; a dashed arrow means it uses that result. A **For each** is a frame around the steps it repeats.
+- Select a step to open its form beside the canvas. **Runs after** lists the steps it can wait for: tick one to draw the arrow, clear it to remove the arrow. A step whose result it uses stays ticked; change that in its form. A step that already runs after this one is not offered, so no circle can form.
+- You can also draw an arrow from the dot under one box to the box of another. A step inside a For each connects only to steps of the same For each.
+- Drag a box, or select it and press the arrow keys, to move it. The editor keeps where each box stands (`layout` in the file); a workflow without it is laid out top to bottom. Runs ignore it.
+- **Add step** adds a step that runs after the last step of its list. With a For each selected, it adds a step inside it.
+
+The list always shows the steps in an order they can run. A workflow arranged as a flow opens in the list in that order, and its steps still run one at a time. An edit in the list makes the list order the run order again. When a move in the list takes away an arrow drawn in the flow view, the editor says so.
+
+Users who build their own workflows use the list only.
+
 ### The law consultation on the new engine
 
 Two shipped workflows run on the new engine. They review statements on a draft law (Stellungnahmen) and ship next to the workflows they rebuild, which keep running as before:

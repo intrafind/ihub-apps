@@ -13,6 +13,7 @@ law, **Law consultation: review statements in iFinder** finds them in iFinder.
 - The workflows they rebuild keep running unchanged next to them.
 - Build your own in **Admin → Workflows → New workflow**: add steps to a list, set what each step
   uses from a list of earlier results, and nest steps in a **For each**, all by keyboard if you like.
+- Admins switch between the **List** and a **Flow** of boxes and arrows; both edit the same steps.
 
 **Learn more:** [Workflows → Building a workflow from steps](../../workflows.md#building-a-workflow-from-steps)
 

@@ -42,7 +42,7 @@ function localText(value, language) {
 }
 
 /** The Add step button and its list of kinds. */
-function AddStepMenu({ kinds, onAdd, label, id }) {
+export function AddStepMenu({ kinds, onAdd, label, id }) {
   const { t } = useTranslation();
   const [open, setOpen] = useState(false);
   const firstRef = useRef(null);
@@ -189,20 +189,32 @@ function StepListEditor({ workflow, onChange, problems = {} }) {
     const list = listOf(steps, step.parent ?? null);
     const index = list.indexOf(step) + direction;
     const position = index + 1;
+    const result = moveStep(workflow, step.id, direction);
+    const moved = t(
+      'workflows.stepEditor.announce.moved',
+      'Moved “{{step}}” to position {{position}}',
+      { step: nameOf(step), position }
+    );
+    const byId = id => nameOf(steps.find(entry => entry.id === id) || { id });
+    const removed = result.removed
+      ? t(
+          'workflows.stepEditor.announce.connectionRemoved',
+          'This removed the connection “{{from}}” → “{{to}}” drawn in the flow view.',
+          { from: byId(result.removed.from), to: byId(result.removed.to) }
+        )
+      : null;
     // Keep the focus on the button pressed; when the step reached the end of
     // its list that button is disabled, so the focus goes to the other one.
     const firstMovable = list[0]?.kind === 'start' ? 1 : 0;
     const atEnd = direction < 0 ? index <= firstMovable : index >= list.length - 1;
     const pressed = direction < 0 ? 'up' : 'down';
     const other = direction < 0 ? 'down' : 'up';
-    apply(
-      moveStep(workflow, step.id, direction),
-      t('workflows.stepEditor.announce.moved', 'Moved “{{step}}” to position {{position}}', {
-        step: nameOf(step),
-        position
-      }),
+    const applied = apply(
+      result,
+      removed ? `${moved}. ${removed}` : moved,
       `${atEnd ? other : pressed}-${step.id}`
     );
+    if (applied && removed) setRefusal(removed);
   };
 
   const renderRow = (step, number, list) => {
