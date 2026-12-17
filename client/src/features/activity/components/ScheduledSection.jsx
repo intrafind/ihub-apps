@@ -8,6 +8,7 @@ import Icon from '../../../shared/components/Icon';
 import { fetchUpcomingRuns } from '../../../api';
 import { followUpWhen } from '../../chat/utils/followUpFormat';
 import { runChatLink } from '../../tasks/utils/taskFormat';
+import { SCHEDULED_PATH, scheduledTaskPath } from '../../tasks/routes';
 
 /** How often the section asks while the page is open. */
 export const SCHEDULED_POLL_MS = 60_000;
@@ -15,7 +16,7 @@ export const SCHEDULED_POLL_MS = 60_000;
 /** Where an item opens: the chat of a follow-up, the task of a run. */
 function linkOf(item) {
   if (item.kind === 'followup') return runChatLink(item.appId, item.chatId);
-  if (item.kind === 'task' && item.taskId) return `/tasks/${encodeURIComponent(item.taskId)}`;
+  if (item.kind === 'task' && item.taskId) return scheduledTaskPath(item.taskId);
   return null;
 }
 
@@ -119,7 +120,7 @@ export default function ScheduledSection({ showTasksLink = false }) {
       )}
       {showTasksLink && (
         <Link
-          to="/tasks"
+          to={SCHEDULED_PATH}
           className="mt-2 inline-flex text-sm font-medium text-link hover:underline focus:outline-hidden focus-visible:ring-2 focus-visible:ring-focus"
         >
           {t('activity.allScheduled', 'All scheduled tasks')}

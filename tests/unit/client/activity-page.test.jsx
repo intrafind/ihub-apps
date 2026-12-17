@@ -528,7 +528,7 @@ describe('activity format', () => {
     expect(targetPath({ type: 'chat', appId: 'a b', chatId: 'c', runId: 'r/1' })).toBe(
       '/apps/a%20b/c/c#run-r%2F1'
     );
-    expect(targetPath({ type: 'task', taskId: 't1' })).toBe('/tasks/t1');
+    expect(targetPath({ type: 'task', taskId: 't1' })).toBe('/scheduled/t1');
     expect(targetPath({ type: 'workflow', executionId: 'w1' })).toBe('/workflows/executions/w1');
     expect(targetPath({ type: 'chat', chatId: 'c' })).toBeNull();
     expect(targetPath(null)).toBeNull();

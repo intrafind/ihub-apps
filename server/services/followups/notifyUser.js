@@ -7,7 +7,7 @@
  * "the price dropped"). It is stored as an event of the chat (type `notice`,
  * `run/events/EventQueue.js`) and waits there until the person saw it: the
  * client lists it with the unseen runs of scheduled tasks
- * (`GET /api/scheduled-tasks/_notifications`) and marks it seen, which claims
+ * (`GET /api/schedules/_notifications`) and marks it seen, which claims
  * it with the outcome `drop`.
  *
  * Who may: only a run a follow-up woke (origin `followup`), in a saved chat of

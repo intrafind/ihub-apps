@@ -144,7 +144,7 @@ const STOP_ACTION = Object.freeze({
  * The Stop of a row, and where it is sent (`via`): the owner's stop of the run
  * (`POST /api/runs/{runId}/human-events`, `kind: 'stop'`), or for a scheduled
  * run the owner's cancel of the task run
- * (`POST /api/scheduled-tasks/{taskId}/runs/{taskRunId}/_cancel`): a scheduled
+ * (`POST /api/schedules/{taskId}/runs/{taskRunId}/_cancel`): a scheduled
  * row's id is its job's, which the run stop does not know.
  *
  * @param {{type: 'run', runId: string}|{type: 'task_run', taskId: string, taskRunId: string}} via

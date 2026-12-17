@@ -8009,7 +8009,7 @@
         "schedule": "Zeitplan",
         "status": "Status",
         "task": "Aufgabe",
-        "memory": "Gedächtnis"
+        "memory": "Notizen"
       },
       "confirmDelete": "„{{name}}“ von {{owner}} löschen?",
       "disable": "Deaktivieren",
@@ -8042,15 +8042,15 @@
         "maxRunChatsPerTask": "Behaltene Lauf-Chats pro Aufgabe",
         "maxInstructionLength": "Längste Anweisungen (Zeichen)",
         "maxRunMinutes": "Längster Lauf (Minuten)",
-        "memoryEnabled": "Gedächtnis zwischen Läufen erlauben",
+        "memoryEnabled": "Notizen zwischen Läufen erlauben",
         "memoryMaxChars": "Längste Notizen (Zeichen)",
         "maxHistoryReadChars": "Längste frühere Antwort, die ein Lauf lesen darf (Zeichen)",
         "maxRunsPerTask": "Höchstens so viele Läufe pro Aufgabe behalten"
       },
       "memory": {
         "summary": "{{chars}} Zeichen · v{{version}} · {{updatedAt}}",
-        "clear": "Gedächtnis leeren",
-        "clearTitle": "Gedächtnis von „{{name}}“ löschen?",
+        "clear": "Notizen leeren",
+        "clearTitle": "Notizen von „{{name}}“ löschen?",
         "clearAction": "Notizen löschen",
         "clearConsequence": "Der Eigentümer, {{owner}}, verliert die Notizen, die diese Aufgabe bisher geschrieben hat."
       },
@@ -11575,7 +11575,7 @@
     "prompts": "Prompts",
     "apps": "Apps",
     "chats": "Chats",
-    "tasks": "Geplante Aufgaben",
+    "tasks": "Geplant",
     "projects": "Projekte"
   },
   "darkMode": {
@@ -11931,7 +11931,7 @@
     "noChatsMatch": "Keine passenden Chats",
     "chatsUnavailable": "Die Chats konnten nicht geladen werden",
     "unseenBadge": "{{count}} neu",
-    "tasks": "Geplante Aufgaben",
+    "tasks": "Geplant",
     "projects": "Projekte",
     "create": {
       "label": "Erstellen",
@@ -12839,7 +12839,7 @@
       "question": "Darf dieser Lauf {{tool}} verwenden?",
       "reject": "Ablehnen"
     },
-    "backToTasks": "Geplante Aufgaben",
+    "backToTasks": "Geplant",
     "banner": {
       "task": "eine Aufgabe",
       "title": "Geplanter Lauf von"
@@ -12933,10 +12933,10 @@
       "notesUsed": "Notizen v{{version}} genutzt",
       "notesUsedHint": "Dieser Lauf ist mit Version {{version}} der Notizen dieser Aufgabe gestartet.",
       "noChanges": "Keine Änderungen",
-      "memoryUpdated": "Gedächtnis aktualisiert",
-      "memoryTooLong": "Gedächtnis voll",
+      "memoryUpdated": "Notizen aktualisiert",
+      "memoryTooLong": "Notizen voll",
       "memoryTooLongHint": "Die neuen Notizen waren länger als erlaubt, daher wurden die bisherigen Notizen beibehalten.",
-      "memoryFailed": "Gedächtnis nicht aktualisiert",
+      "memoryFailed": "Notizen nicht aktualisiert",
       "memoryFailedHint": "Die Notizen konnten nach diesem Lauf nicht aktualisiert werden, daher wurden die bisherigen Notizen beibehalten.",
       "delete": "Löschen",
       "deleteTitle": "Läufe löschen?",
@@ -12992,8 +12992,8 @@
       "paused": "Pausiert"
     },
     "subtitle": "Prompts, die von selbst laufen – als Sie. Jeder Lauf wird ein eigener Chat.",
-    "succeededHint": "„Erfolgreich“ heißt, dass der Lauf ohne Fehler endete – öffnen Sie seinen Chat, um zu sehen, ob er das Gewünschte getan hat.",
-    "title": "Geplante Aufgaben",
+    "succeededHint": "„Erledigt“ heißt, dass der Lauf ohne Fehler endete – öffnen Sie seinen Chat, um zu sehen, ob er das Gewünschte getan hat.",
+    "title": "Geplant",
     "toast": {
       "awaitingApproval": "braucht Ihre Freigabe",
       "failed": "ist fehlgeschlagen",
@@ -13057,19 +13057,20 @@
       "TOOL_NOT_AVAILABLE": "Die App bietet ein Tool dieser Aufgabe nicht mehr an"
     },
     "memory": {
-      "title": "Gedächtnis",
+      "title": "Notizen",
       "label": "Zwischen Läufen merken",
       "help": "Die Aufgabe führt Notizen und aktualisiert sie nach jedem Lauf, damit der nächste Lauf weiß, was schon gemeldet wurde. Sie können die Notizen auf der Aufgabenseite lesen und bearbeiten. Ein Lauf kann außerdem frühere Läufe ansehen.",
-      "platformOff": "Ein Administrator hat das Gedächtnis für alle Aufgaben ausgeschaltet. Ihre Einstellung bleibt erhalten, wirkt aber vorerst nicht.",
+      "platformOff": "Ein Administrator hat die Notizen für alle Aufgaben ausgeschaltet. Ihre Einstellung bleibt erhalten, wirkt aber vorerst nicht.",
       "notifyNeedsMemory": "„Nur bei Änderungen“ benötigt „Zwischen Läufen merken“.",
       "on": "An",
       "off": "Aus",
       "cardIntro": "Notizen, die diese Aufgabe zwischen den Läufen behält. Ein Lauf liest sie zu Beginn und aktualisiert sie am Ende.",
-      "offNotice": "Das Gedächtnis ist aus; diese Notizen bleiben erhalten, werden aber nicht verwendet.",
-      "platformOffNotice": "Das Gedächtnis ist für die gesamte Plattform ausgeschaltet; diese Notizen bleiben erhalten, werden aber nicht verwendet.",
+      "offNotice": "Die Notizen sind aus; sie bleiben erhalten, werden aber nicht verwendet.",
+      "platformOffNotice": "Die Notizen sind für die gesamte Plattform ausgeschaltet; sie bleiben erhalten, werden aber nicht verwendet.",
       "readOnlyNotice": "Sie dürfen geplante Aufgaben nicht bearbeiten, daher sind diese Notizen schreibgeschützt.",
-      "clearHint": "Wenn Sie geändert haben, was die Aufgabe tut, sollten Sie ihr Gedächtnis leeren.",
+      "clearHint": "Wenn Sie geändert haben, was die Aufgabe tut, sollten Sie ihre Notizen leeren.",
       "tooLong": "Die Notizen sind zu lang ({{chars}} von {{max}} Zeichen). Kürzen Sie sie und speichern Sie erneut.",
+      "versionConflict": "Konflikt: Die Notizen wurden an anderer Stelle geändert. Neu laden, um den aktuellen Stand zu sehen.",
       "error": "Die Notizen konnten nicht gespeichert werden"
     },
     "retention": {

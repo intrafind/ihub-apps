@@ -5,7 +5,10 @@ type: how-to
 adminPage: /admin/scheduled-tasks
 ---
 
-# Scheduled Tasks
+# Scheduled
+
+The **Scheduled** page (`/scheduled`) lists your scheduled tasks. Until this release it was
+called **Scheduled tasks** and lived under `/tasks`; old links and bookmarks still open the same page.
 
 A scheduled task is a saved prompt that runs by itself: every weekday at 08:00,
 once next Tuesday, every two hours, on the last day of the month, or only when
@@ -15,7 +18,7 @@ Every run becomes its own chat, so the result is read like any
 other conversation — and continued, if the owner wants to follow up. A task can
 also **remember between runs**: it keeps notes, reads them and its earlier runs
 at the start of a run, and tells you only what is new
-([Memory and earlier runs](#memory-and-earlier-runs)).
+([Memory and earlier runs](#memory-and-earlier-runs); the page calls them **Notes**).
 
 **A run has the rights of its owner's groups, never admin rights.** Nobody is there while a run
 works, so the owner's admin flag does not count: a scheduled task of an admin is offered only the
@@ -57,7 +60,7 @@ All of these have to hold before anyone sees the feature:
 The client learns the combined answer from `GET /api/configs/platform`
 (`scheduledTasks.enabled`); the per-user permission comes with
 `/api/auth/status` (`permissions.scheduledTasks`). With the feature off, the
-**Scheduled tasks** entry, the `/tasks` pages and the admin page are not there
+**Scheduled** entry, the `/scheduled` pages and the admin page are not there
 at all.
 
 **Who may create tasks.** Migration V138 grants the permission to `admins`,
@@ -120,7 +123,7 @@ There are three ways in, and all of them end on the same form:
 
 ![The task form: name, app, model, instructions, schedule with a preview of the next runs, notifications](assets/screenshots/scheduled-task-new.png)
 
-- **Scheduled tasks → New task** (`/tasks/new`). Name, app, model (the app's
+- **Scheduled → New task** (`/scheduled/new`). Name, app, model (the app's
   default unless the app allows choosing), the app's variables, instructions,
   schedule, tools and when to notify.
 - **Schedule this…** on a message you sent in a chat. The form opens
@@ -268,7 +271,7 @@ browser's by default).
 - **The minimum interval is enforced on the server**, for cron too: a pattern
   whose runs come closer than `minIntervalMinutes` is refused
   (`BELOW_MIN_INTERVAL`).
-- **The form previews the schedule** through `POST /api/scheduled-tasks/_preview`:
+- **The form previews the schedule** through `POST /api/schedules/_preview`:
   a sentence ("Every weekday at 08:00, time zone Europe/Berlin") and the next
   runs, or the reason it is invalid. The same sentence and the next five runs
   appear on the task page.
@@ -324,10 +327,10 @@ is applied when a run ends; the age limit by the periodic sweep. Deleting a run 
 chat. A run that has not finished is never deleted and does not count toward the limit.
 
 Runs can also be deleted by hand from the task page: one run, a selection (one call per run), or **Delete all
-finished runs** (`DELETE /api/scheduled-tasks/:taskId/runs/:runId` and
-`DELETE /api/scheduled-tasks/:taskId/runs` for all finished runs; add `deleteChats=0` to keep the run chats).
+finished runs** (`DELETE /api/schedules/:taskId/runs/:runId` and
+`DELETE /api/schedules/:taskId/runs` for all finished runs; add `deleteChats=0` to keep the run chats).
 A run in progress cannot be deleted (`409 RUN_IN_PROGRESS`); cancel it first. Admins can delete
-runs of any task with `DELETE /api/admin/scheduled-tasks/:taskId/runs`.
+runs of any task with `DELETE /api/admin/schedules/:taskId/runs`.
 
 **Run now** queues a run immediately (`manual`); it is refused while another run
 of the same task is in progress (`409 RUN_IN_PROGRESS`), and when the owner has as
@@ -575,7 +578,7 @@ Inside a scheduled run, `schedule_task`, `delete_scheduled_task` and
 `update_scheduled_task` may only pause the task that is running or change its
 schedule (proposed, as always). Two more tools exist only inside a run of a task
 that keeps memory: `list_task_runs` and `get_task_run`
-([Memory and earlier runs](#memory-and-earlier-runs)). The model is told the user's local time and
+([Memory and earlier runs](#memory-and-earlier-runs); the page calls them **Notes**). The model is told the user's local time and
 time zone whenever `schedule_task` or `update_scheduled_task` is on, so
 "tomorrow at 9" lands where the user means it.
 
@@ -640,7 +643,7 @@ with owner, schedule, status, last run and consecutive failures, shows which
 of the feature's conditions currently hold, and edits the platform limits.
 
 ![Admin scheduled tasks: feature status, limits and every user's tasks](assets/screenshots/admin-scheduled-tasks.png)
-`GET /api/admin/scheduled-tasks` also reports which worker runs the scheduler
+`GET /api/admin/schedules` also reports which worker runs the scheduler
 and what it has queued. An admin can **pause**, **disable** (the owner cannot resume
 it) or **delete** any task and read its run history. An admin never runs a task
 or edits what it does — a run always acts as its owner. For a task that keeps
@@ -669,12 +672,20 @@ Webhook triggers are unchanged.
 
 ## API
 
-All under `/api/scheduled-tasks`, authenticated, and scoped to the caller's own
-tasks — an id that is not theirs is a 404.
+All under `/api/schedules`, authenticated, and scoped to the caller's own
+tasks — an id that is not theirs is a 404. Until this release the API was at
+`/api/scheduled-tasks` and `/api/admin/scheduled-tasks`; those paths now answer
+`404`.
+
+Every list answers `{ items, nextCursor }`. The task list, the files of a task and
+the notifications come in one page, so their `nextCursor` is always `null`; the
+run history is cursor-paged with `limit` and `cursor`. The task lists of both APIs
+take an `agentId` filter, kept for schedules that run as an agent; no schedule
+has one yet, so it matches nothing.
 
 | Method & path                                  | Purpose                                            |
 | ---------------------------------------------- | -------------------------------------------------- |
-| `GET /`                                        | The caller's tasks and their limits                |
+| `GET /`                                        | The caller's tasks and their limits (`?agentId=`)  |
 | `POST /`                                       | Create                                             |
 | `POST /_preview`                               | Validate a schedule, describe it, list next runs   |
 | `GET /_notifications`                          | Runs the caller has not seen (`kind: 'run'`) and notices of follow-ups (`kind: 'notice'`) |
@@ -691,7 +702,7 @@ tasks — an id that is not theirs is a 404.
 | `PUT /:taskId/memory`                          | `{ content, expectedVersion }`: replace the notes (`409 VERSION_CONFLICT`, `400 MEMORY_TOO_LONG`) |
 | `DELETE /:taskId/memory`                       | Clear the notes                                    |
 
-Admin routes are under `/api/admin/scheduled-tasks` (list, read, `PATCH
+Admin routes are under `/api/admin/schedules` (list, read, `PATCH
 { status, reason }`, delete, runs, `PUT /settings`, and `GET` · `DELETE
 /:taskId/memory` for the notes' metadata and clearing them). A task is created or
 changed with `memory: { enabled }`; the task carries `memorySummary` (size,
@@ -745,7 +756,7 @@ at `/api/docs`.
 | `server/services/scheduler/tasks/memoryComposer.js`  | The notes update after a run                              |
 | `server/tools/scheduledTaskTools.js`                 | The five scheduling tools and the two history tools       |
 | `server/routes/scheduledTasks.js`, `server/routes/admin/scheduledTasks.js` | The HTTP surface                    |
-| `client/src/features/tasks/`                         | `/tasks` pages, the form, the Memory card, proposal cards, banner, notifier |
+| `client/src/features/tasks/`                         | `/scheduled` pages (and the `/tasks` redirect), the form, the Notes card, proposal cards, banner, notifier |
 | `client/src/shared/components/MemoryEditor.jsx`      | The notes editor shared with the admin agent memory page  |
 
 ```bash
