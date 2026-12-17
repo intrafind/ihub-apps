@@ -316,6 +316,32 @@ describe('Ask a person', () => {
     );
   });
 
+  it('passes on a choice its author marks to be confirmed, and the schema takes it', async () => {
+    const step = {
+      id: 'send',
+      kind: 'ask-person',
+      question: 'Send the mail to every customer?',
+      answer: 'choice',
+      options: [
+        { value: 'send', label: 'Send', confirm: true },
+        { value: 'wait', label: 'Wait' }
+      ]
+    };
+    assert.deepEqual(promptOf(step, {}).options, [
+      { value: 'send', label: 'Send', confirm: true },
+      { value: 'wait', label: 'Wait' }
+    ]);
+    const { stepSchemaV2 } = await import('../validators/workflowStepSchemaV2.js');
+    assert.equal(stepSchemaV2.safeParse(step).success, true);
+    const wrong = { ...step, options: [{ value: 'send', label: 'Send', confirm: 'yes' }] };
+    assert.equal(stepSchemaV2.safeParse(wrong).success, false);
+    // The raised question keeps the mark: the interaction contract does not strip it.
+    const { interactionOptionSchema } = await import('../services/loop/contracts/interaction.js');
+    for (const option of promptOf(step, {}).options) {
+      assert.deepEqual(interactionOptionSchema.parse(option), option);
+    }
+  });
+
   it('names one question per step, item and round', () => {
     const a = questionIdOf('wf-exec-1', { stepId: 'confirm', loopId: 'each', index: 1 });
     assert.equal(a, questionIdOf('wf-exec-1', { stepId: 'confirm', loopId: 'each', index: 1 }));

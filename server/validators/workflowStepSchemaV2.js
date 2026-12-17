@@ -282,7 +282,17 @@ const askPersonStep = z
     variables: variablesSchema.optional(),
     answer: z.enum(['text', 'choice', 'confirm']).optional(),
     options: z
-      .array(z.object({ value: z.string().min(1).max(200), label: localizedTextSchema }).strict())
+      .array(
+        z
+          .object({
+            value: z.string().min(1).max(200),
+            label: localizedTextSchema,
+            // The person confirms this choice before it is sent: it cannot be
+            // undone, such as a mail to every customer. No one-click answer.
+            confirm: z.boolean().optional()
+          })
+          .strict()
+      )
       .min(1)
       .max(20)
       .optional()

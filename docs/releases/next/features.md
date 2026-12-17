@@ -29,6 +29,17 @@ A finished workflow run now shows its result first, right under its name.
 
 **Learn more:** [Workflows → The result of a run](../../workflows.md#the-result-of-a-run)
 
+## Answer a Workflow's Question in One Click (Preview)
+
+**For:** users · **Available:** with **Admin → Features → Workflows** switched on
+
+When a workflow run needs you, its page says **Your answer is needed**, and the run reads **Waiting for an answer** wherever it is listed.
+
+- A choice answers in one click, with 5 seconds to undo it.
+- Authors can mark a choice that cannot be undone, such as sending a mail; it asks you to confirm first.
+
+**Learn more:** [Workflows → When a run needs your answer](../../workflows.md#when-a-run-needs-your-answer)
+
 ## Build and Share Workflows of Your Own (Preview)
 
 **For:** users · **Available:** when an admin switches on **Admin → Features → Personal workflows**

@@ -12,6 +12,9 @@ import { projectWorkflowState, isActiveWorkflowStatus } from '../workflowRunProj
 
 /** Delay before reconnecting after the stream dropped while the execution is still active. */
 const RECONNECT_DELAY_MS = 3000;
+/** Delay before reading the state again when a run waits for a question the page has not seen. */
+const MISSING_QUESTION_REFETCH_MS = 500;
+
 /** Delay before refetching the REST state after the root run completed (server has the full state). */
 const REFETCH_AFTER_COMPLETE_MS = 500;
 /** How often a state that is older than the stream's end is asked for again. */
@@ -329,20 +332,22 @@ function useWorkflowExecution(executionId, options = {}) {
     };
   }, [shouldStream, connectSSE, disconnect]);
 
-  // A paused run without a known question: the question's frame arrived while
-  // a state request was in flight, and that request's older answer replaced
-  // it. The server's state holds the question, so ask once more per pause.
-  const missingQuestion = !!state && state.status === 'paused' && !state.pendingCheckpoint;
-  const refetchedForPauseRef = useRef(false);
+  // A run that waits for an answer the page does not know: the question came
+  // before the stream was connected (the page loaded while the run was getting
+  // there). Read the state again, once per pause, so the question shows.
+  const missingQuestion =
+    !!state && state.status === 'paused' && !state.pendingCheckpoint
+      ? state.updatedAt || 'paused'
+      : null;
+  const askedForQuestionRef = useRef(null);
   useEffect(() => {
-    if (!missingQuestion) {
-      refetchedForPauseRef.current = false;
-      return;
-    }
-    if (loading || refetchedForPauseRef.current) return;
-    refetchedForPauseRef.current = true;
-    fetchState();
-  }, [missingQuestion, loading, fetchState]);
+    if (!missingQuestion || askedForQuestionRef.current === missingQuestion) return undefined;
+    askedForQuestionRef.current = missingQuestion;
+    const timer = setTimeout(() => {
+      if (mountedRef.current) fetchStateRef.current?.();
+    }, MISSING_QUESTION_REFETCH_MS);
+    return () => clearTimeout(timer);
+  }, [missingQuestion]);
 
   return {
     state,

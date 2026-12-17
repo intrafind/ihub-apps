@@ -127,8 +127,8 @@ function MyExecutionsTab({ onBrowseWorkflows }) {
   const statusFilters = [
     { value: 'all', label: t('workflows.filter.all', 'All') },
     { value: 'running', label: t('workflows.filter.running', 'Running') },
-    { value: 'paused', label: t('workflows.filter.paused', 'Paused') },
-    { value: 'completed', label: t('workflows.filter.completed', 'Completed') },
+    { value: 'paused', label: t('workflows.filter.paused', 'Waiting for you') },
+    { value: 'completed', label: t('workflows.filter.completed', 'Done') },
     { value: 'failed', label: t('workflows.filter.failed', 'Failed') }
   ];
 
@@ -228,9 +228,7 @@ function MyExecutionsTab({ onBrowseWorkflows }) {
           <h3 className="text-lg font-medium text-gray-900 dark:text-white mb-2">
             {statusFilter === 'all'
               ? t('workflows.emptyState.executions.title', "You haven't run a workflow yet")
-              : t('workflows.emptyState.executions.filteredTitle', 'No {{status}} runs', {
-                  status: statusFilter
-                })}
+              : t('workflows.emptyState.executions.filteredTitle', 'No runs match this filter')}
           </h3>
           <p className="text-gray-500 dark:text-gray-400 mb-4 max-w-md mx-auto">
             {statusFilter === 'all'

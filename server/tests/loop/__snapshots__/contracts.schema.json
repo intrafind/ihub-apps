@@ -1622,6 +1622,9 @@
                             },
                             "style": {
                               "type": "string"
+                            },
+                            "confirm": {
+                              "type": "boolean"
                             }
                           },
                           "required": ["value", "label"],
@@ -3122,6 +3125,9 @@
                 },
                 "style": {
                   "type": "string"
+                },
+                "confirm": {
+                  "type": "boolean"
                 }
               },
               "required": ["value", "label"],
@@ -4469,6 +4475,9 @@
                     },
                     "style": {
                       "type": "string"
+                    },
+                    "confirm": {
+                      "type": "boolean"
                     }
                   },
                   "required": ["value", "label"],
@@ -7046,6 +7055,9 @@
                             },
                             "style": {
                               "type": "string"
+                            },
+                            "confirm": {
+                              "type": "boolean"
                             }
                           },
                           "required": ["value", "label"],

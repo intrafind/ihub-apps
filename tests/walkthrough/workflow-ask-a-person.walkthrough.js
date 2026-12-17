@@ -135,10 +135,19 @@ defineWalkthrough({
     // 2 · The question for item 2 on the run's page.
     await d.click(dialog.getByRole('button', { name: t('workflows.startModal.start') }));
     await expect(page).toHaveURL(/\/workflows\/executions\/[^/]+$/);
-    const question = page.getByText('Keep "Danube" in the list?');
+    // The question card; the question may also be named elsewhere on the page.
+    const questionCard = page.getByTestId('checkpoint-card');
+    const question = questionCard.getByText('Keep "Danube" in the list?');
     await expect(question).toBeVisible({ timeout: 15_000 });
-    // The heading names the item that asks, in the run's language.
-    await expect(page.getByRole('heading', { name: /\(\D+ 2 \D+ 3\)$/ })).toBeVisible();
+    // The card says the run needs you, and names the item that asks, in the run's language.
+    await expect(
+      questionCard.getByRole('heading', { name: t('workflows.checkpoint.needed') })
+    ).toBeVisible();
+    await expect(questionCard.getByText(/\(\D+ 2 \D+ 3\)$/)).toBeVisible();
+    // The header says the run waits, even while the other rivers go on.
+    await expect(
+      page.getByTestId('run-state-badge').filter({ hasText: t('runState.waiting') })
+    ).toBeVisible();
     await d.step(2, 'The run asks about the second river');
     await d.point(question);
     await d.pause();
@@ -146,12 +155,25 @@ defineWalkthrough({
       slug: '02-question',
       title: 'The question for item 2',
       description:
-        'The run stops at the second river and asks you. The heading says which item asks. The other rivers do not wait for the answer.'
+        'The run stops at the second river: Your answer is needed, and the header says Waiting for an answer while the other rivers go on. The card names the item that asks. A click on a choice answers.'
     });
 
     // 3 · Answer: the run goes on at item 2 and ends.
-    await d.click(page.getByRole('button', { name: /^(Keep|Behalten)$/ }));
-    await d.click(page.getByRole('button', { name: t('workflows.checkpoint.submit') }));
+    await d.step(3, 'Answer with one click');
+    await d.click(questionCard.getByRole('button', { name: /^(Keep|Behalten)$/ }));
+    // One click answers; for 5 seconds the answer can still be taken back.
+    const held = questionCard.getByTestId('checkpoint-held');
+    await expect(held.getByRole('button', { name: t('workflows.checkpoint.undo') })).toBeVisible();
+    await expect(page.getByRole('button', { name: t('workflows.checkpoint.submit') })).toHaveCount(
+      0
+    );
+    await d.point(held);
+    await d.shot({
+      slug: '03-sending',
+      title: 'One click answers, with Undo',
+      description:
+        'A click on Keep answers. For 5 seconds the card shows Sending and Undo, so a wrong click costs nothing; then the answer goes out.'
+    });
     await expect(
       page
         .getByTestId('run-state-badge')
@@ -163,11 +185,11 @@ defineWalkthrough({
       3
     );
     await expect(page.getByTestId('run-result')).toBeVisible();
-    await d.step(3, 'Answer, and the run finishes the list');
+    await d.step(4, 'The run finishes the list');
     await d.pause();
     await d.shot(
       {
-        slug: '03-done',
+        slug: '04-done',
         title: 'The run after the answer',
         description:
           'Your answer continues the run at the second river, and the run finishes. The list it wrote comes first; Steps says all three steps are done, and no river was gone through twice.'
