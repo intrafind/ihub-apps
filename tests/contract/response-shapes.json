@@ -5595,6 +5595,16 @@
       "version": "string"
     }
   },
+  "GET /api/disclaimer/acknowledgements/me": {
+    "status": 200,
+    "shape": {
+      "acknowledged": "boolean",
+      "acknowledgedAt": "null",
+      "enabled": "boolean",
+      "stored": "boolean",
+      "version": "string"
+    }
+  },
   "GET /api/docs": {
     "skipped": "API documentation"
   },
