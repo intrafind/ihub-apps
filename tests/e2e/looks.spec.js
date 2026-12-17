@@ -3,6 +3,7 @@
 
 import { test, expect } from '@playwright/test';
 import AxeBuilder from './helpers/axe.js';
+import { DEMO_ADMIN } from '../config/demo-credentials.mjs';
 
 /**
  * End-to-end: the two looks (#4220, #4221) as the browser computes them.
@@ -19,7 +20,7 @@ import AxeBuilder from './helpers/axe.js';
  * Run with `npm run test:e2e:looks` (tests/config/playwright.looks.config.js).
  */
 
-const ADMIN = { username: 'admin', password: 'password123' };
+const ADMIN = DEMO_ADMIN;
 
 /** The expected values per variant (shared/looks.js, client/src/styles). */
 const VARIANTS = [

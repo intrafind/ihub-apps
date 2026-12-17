@@ -2,6 +2,7 @@
 // SPDX-License-Identifier: LicenseRef-iHub-Apps
 
 import { test, expect } from '@playwright/test';
+import { DEMO_ADMIN } from '../config/demo-credentials.mjs';
 
 /**
  * End-to-end: a config page that failed to load offers no Save (ID-B1, IN-B1,
@@ -18,11 +19,11 @@ import { test, expect } from '@playwright/test';
  * - once the GETs answer normally again, Retry (in place, no reload) brings
  *   the form back.
  *
- * Signs in as the default local admin (`admin` / `password123`). Read-only for
+ * Signs in as the default local admin (`admin`, password from tests/config/demo-credentials.mjs). Read-only for
  * the instance: no request that changes anything reaches the server.
  */
 
-const ADMIN = { username: 'admin', password: 'password123' };
+const ADMIN = DEMO_ADMIN;
 
 /** Pathname ends with `/api/admin<suffix>` (works at the root and under a subpath). */
 const adminGet = suffix => url => new URL(url).pathname.endsWith(`/api/admin${suffix}`);

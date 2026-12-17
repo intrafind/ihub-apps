@@ -2,18 +2,19 @@
 // SPDX-License-Identifier: LicenseRef-iHub-Apps
 
 import { test, expect } from '@playwright/test';
+import { DEMO_ADMIN } from '../config/demo-credentials.mjs';
 
 /**
  * End-to-end: the first-turn AI notice (EU AI Act Art. 50(1), #3325).
  *
- * Signs in as the default local admin (`admin` / `password123`), opens the Chat
+ * Signs in as the default local admin (`admin`, password from tests/config/demo-credentials.mjs), opens the Chat
  * app (answered by the e2e stub model) and checks that the notice is shown in
  * the empty chat, ends with the first message, never goes to the model, and can
  * be switched off globally. The real-model "Are you a human?" answer is a manual
  * smoke check: it is not deterministic.
  */
 
-const ADMIN = { username: 'admin', password: 'password123' };
+const ADMIN = DEMO_ADMIN;
 const NOTICE = /You are chatting with an AI system/;
 
 test.describe('AI first-turn notice', () => {

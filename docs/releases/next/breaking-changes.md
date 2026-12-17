@@ -17,6 +17,27 @@ anew.
 **If you do nothing:** software whose only client you suspended can no longer connect.
 **Learn more:** [MCP integration → De-duplication](../../mcp-integration.md#de-duplication)
 
+## New installations generate the demo account passwords
+
+**For:** operators · **Action:** check, only if you script the first sign-in of a new installation
+
+**Affects you if:** you install iHub fresh and sign in, or let a script sign in, as `admin` or
+`user` with the password older versions shipped. Existing installations keep their passwords.
+
+A new installation now gives the demo accounts `admin` and `user` random passwords on first start,
+so no two installations share one. While the login page lists the demo accounts, it shows these
+passwords, and the admin area warns that it does. They are also in `demo-credentials.txt` in the
+contents folder, readable by the server's user only (on Windows, by whoever may read that
+folder). No password is shipped any more. The admin area still warns while an older installation
+uses the old password.
+
+**What to do:** take the passwords from the login page or the file. Before others can reach iHub,
+change them under **Admin → Users** and turn off **Show Demo Accounts in Login Form**. To choose
+them yourself, set `IHUB_DEMO_ADMIN_PASSWORD` and `IHUB_DEMO_USER_PASSWORD` before the first start.
+
+**If you do nothing:** the old password does not sign in on a new installation.
+**Learn more:** [Getting started → Run the setup wizard](../../GETTING_STARTED.md#2-run-the-setup-wizard)
+
 ## Content admins manage only the apps and prompts their groups grant
 
 **For:** admins · **Action:** check, only if a content-admin group lists single apps or prompts
@@ -277,6 +298,7 @@ details.
 | [Stop all but one server on each contents directory](#a-second-server-on-the-same-contents-directory-refuses-to-start) | you run more than one server or container on one contents directory |
 | [Move scripts from `GET /api/runs` to `GET /api/admin/runs`](#the-admin-run-list-moves-to-apiadminruns) | a script lists runs with `GET /api/runs` or stops other users' runs through `human-events` |
 | [Move scripts from `/api/scheduled-tasks` to `/api/schedules`](#api-scheduled-tasks-move-to-apischedules) | a script or custom client calls `/api/scheduled-tasks` or `/api/admin/scheduled-tasks` |
+| [Use the generated or preset demo passwords](#new-installations-generate-the-demo-account-passwords) | a script signs in to a new installation as `admin` or `user` with the old shipped password |
 
 ### Recommended
 

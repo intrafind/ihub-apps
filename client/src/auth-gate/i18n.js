@@ -35,9 +35,7 @@ var __authGateI18n = (function () {
       sessionExpired: 'Your session has expired. Please sign in again.',
       signInFailed:
         'Sign-in did not complete. Please try again. If it keeps failing, contact your administrator.',
-      demoAccounts: 'Demo accounts:',
-      demoAdmin: 'Admin: admin / password123',
-      demoUser: 'User: user / password123',
+      demoAccounts: 'Demo accounts for this installation:',
       close: 'Close',
       signInInProgress:
         'Finish signing in in the window that opened. This page continues on its own.',
@@ -79,9 +77,7 @@ var __authGateI18n = (function () {
       sessionExpired: 'Ihre Sitzung ist abgelaufen. Bitte melden Sie sich erneut an.',
       signInFailed:
         'Die Anmeldung wurde nicht abgeschlossen. Bitte versuchen Sie es erneut. Wenn sie weiterhin fehlschlägt, wenden Sie sich an Ihren Administrator.',
-      demoAccounts: 'Demo-Konten:',
-      demoAdmin: 'Admin: admin / password123',
-      demoUser: 'Benutzer: user / password123',
+      demoAccounts: 'Demo-Konten dieser Installation:',
       close: 'Schließen',
       signInInProgress:
         'Schließen Sie die Anmeldung im geöffneten Fenster ab. Diese Seite wird danach automatisch fortgesetzt.',

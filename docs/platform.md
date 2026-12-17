@@ -709,10 +709,12 @@ Built-in username/password authentication.
 
 - **enabled** (boolean) – Enable local authentication. Default: `false`
 - **usersFile** (string) – Path to the users file, relative to the installation root or absolute. Default: `config/users.json` inside the contents directory (`contents/config/users.json`, or under `CONTENTS_DIR` when that is set). Leave it unset unless the file lives elsewhere.
-- **showDemoAccounts** (boolean) – Show demo accounts on login page. Default: `true`. While this is on
-  and a shipped demo account (`admin` or `user`) still has the password it ships with, every admin
-  page shows a warning that links to **Authentication** (to turn this off) and **Users** (to change
-  the passwords).
+- **showDemoAccounts** (boolean) – Show the demo accounts `admin` and `user` with their passwords on
+  the login page. Default: `true`. Each installation generates its own passwords on first start
+  (or takes `IHUB_DEMO_ADMIN_PASSWORD` / `IHUB_DEMO_USER_PASSWORD`); a password that was changed is
+  no longer shown. While the login page shows a password, or a demo account still has the password
+  older versions shipped with, every admin page shows a warning that links to **Authentication**
+  (to turn this off) and **Users** (to change the passwords).
 - **allowPasswordChange** (boolean) – Let local users change their own password. Default: `false`.
   Set it under **Admin → Authentication → Local Authentication** (**Users can change their own
   password**). While it is on, users who signed in with a local account find **Change password** in

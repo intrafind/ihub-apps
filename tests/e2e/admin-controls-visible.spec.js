@@ -2,6 +2,7 @@
 // SPDX-License-Identifier: LicenseRef-iHub-Apps
 
 import { test, expect } from '@playwright/test';
+import { DEMO_ADMIN } from '../config/demo-credentials.mjs';
 
 /**
  * End-to-end: admin form controls are visible, in light and dark (theme 4: AI-B3, ID-B7, ID-B9,
@@ -32,7 +33,7 @@ import { test, expect } from '@playwright/test';
  * Three theme set-ups run every check: `light` (stored light, OS light), `dark` (stored dark,
  * OS light: an explicit choice beats the OS) and `auto-dark` (nothing stored, OS dark).
  *
- * Signs in as the default local admin (`admin` / `password123`). Under a deployment prefix set
+ * Signs in as the default local admin (`admin`, password from tests/config/demo-credentials.mjs). Under a deployment prefix set
  * CRAWL_BASE_PATH (e.g. `/ihub`), as for route-crawl.spec.js.
  *
  * A failure names the route, theme, a CSS path to the field, the measured values and the
@@ -41,7 +42,7 @@ import { test, expect } from '@playwright/test';
  * tokens.
  */
 
-const ADMIN = { username: 'admin', password: 'password123' };
+const ADMIN = DEMO_ADMIN;
 const BASE = (process.env.CRAWL_BASE_PATH || '').replace(/\/$/, '');
 const DARK_MODE_KEY = 'ih-dark-mode';
 
