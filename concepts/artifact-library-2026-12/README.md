@@ -324,7 +324,11 @@ with `code: "quota-exceeded"` and nothing is deleted silently. The quota is enfo
 one usage document per owner: a keep reserves its bytes and one item with a compare-and-set on
 that document before it writes, and releases them if the write fails. Concurrent keeps therefore
 cannot overshoot the limit; a reservation left by a crash is corrected by the daily
-reconciliation.
+reconciliation. This holds only as far as the store's conditional write holds. On the filesystem
+provider the etag check runs under a lease whose final write is not fenced, so a writer that
+stalls past a lease takeover can overwrite a newer reservation. The build either adds a fencing
+token to that write (a storage change worth making for every compare-and-set user, not only this
+one) or accepts that rare case, which the daily reconciliation then reports and corrects.
 
 ### API (follows `docs/api-guidelines.md`)
 
