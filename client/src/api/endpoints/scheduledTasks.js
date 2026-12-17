@@ -4,9 +4,10 @@
 import { apiClient } from '../client';
 import { handleApiResponse } from '../utils/requestHandler';
 import { createFileApi } from '../utils/fileApi';
+import { SCHEDULES_PATH } from './schedules';
 
 /**
- * Scheduled tasks (`/api/scheduled-tasks/*`) — the caller's own tasks, their
+ * Scheduled tasks (`/api/schedules/*`) — the caller's own tasks, their
  * runs, the schedule preview and the unseen-run notifications.
  *
  * Nothing here is cached: a task list changes whenever a run finishes, and a
@@ -15,7 +16,7 @@ import { createFileApi } from '../utils/fileApi';
  * `platformConfig.scheduledTasks.enabled` rather than probing.
  */
 
-const base = '/scheduled-tasks';
+const base = SCHEDULES_PATH;
 const task = id => `${base}/${encodeURIComponent(id)}`;
 const call = fn => handleApiResponse(fn, null, null);
 
@@ -28,7 +29,7 @@ export function browserTimezone() {
   }
 }
 
-/** @returns {Promise<{items: Object[], limits: Object, canCreate: boolean}>} */
+/** @returns {Promise<{items: Object[], nextCursor: null, limits: Object, canCreate: boolean}>} */
 export const fetchScheduledTasks = () => call(() => apiClient.get(base));
 
 /** @returns {Promise<Object>} */
@@ -179,7 +180,7 @@ export const markScheduledTaskNotificationsSeen = runIds =>
   call(() => apiClient.post(`${base}/_notifications/_mark-seen`, runIds ? { runIds } : {}));
 
 /**
- * Files attached to a task (`/api/scheduled-tasks/:taskId/files`): reference
+ * Files attached to a task (`/api/schedules/:taskId/files`): reference
  * documents and templates every run sees, kept until the task is deleted.
  */
 const taskFiles = createFileApi(base);

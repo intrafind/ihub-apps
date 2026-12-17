@@ -238,6 +238,7 @@ details.
 | Check | Affects you if |
 | --- | --- |
 | [Install Node.js 26](#server-ihub-needs-nodejs-26-or-later) | you run iHub from source with a Node.js you installed yourself |
+| [Move scripts from `/api/scheduled-tasks` to `/api/schedules`](#api-scheduled-tasks-move-to-apischedules) | a script or custom client calls `/api/scheduled-tasks` or `/api/admin/scheduled-tasks` |
 
 ### Recommended
 
@@ -248,6 +249,33 @@ details.
 | [Check your custom CSS in the add-ins](#theme-custom-css-now-applies-in-the-outlook-add-in-browser-extension-and-nextcloud) | **Theme & styles → Custom CSS** is not empty |
 | [Check your proxy URL patterns](#proxy-url-patterns-are-matched-without-the-query-string) | a proxy URL pattern matches text after `?` or `#`, or ends in `$` |
 | [Back up `contents/` and check the startup log](#apps-app-and-workflow-ids-with-uppercase-letters-become-lowercase) | an app or workflow ID has an uppercase letter, such as `MyApp` |
+
+## API: scheduled tasks move to /api/schedules
+
+**For:** developers · **Action:** change scripts that call the old path
+
+**Affects you if:** a script or custom client calls `/api/scheduled-tasks` or
+`/api/admin/scheduled-tasks`. The iHub pages already use the new path.
+
+The scheduled-tasks API has a new path. The resources, ids and error codes stay the same, and
+your tasks keep their schedules, notes, files and run history.
+
+| Old path | New path |
+| --- | --- |
+| `/api/scheduled-tasks/...` | `/api/schedules/...` |
+| `/api/admin/scheduled-tasks/...` | `/api/admin/schedules/...` |
+
+This covers every route, also `/api/scheduled-tasks/{_preview,_notifications,_apps}`,
+`/api/scheduled-tasks/_notifications/_mark-seen` and `/api/admin/scheduled-tasks/settings`.
+
+Every list now returns `{ items, nextCursor }`. The task list, the files of a task and the
+notifications come in one page, so their `nextCursor` is `null`.
+
+**What to do:** replace the path prefix in your scripts. Nothing else changes in their requests.
+
+**If you do nothing:** calls to the old path return `404 NOT_FOUND`.
+**Learn more:** [Scheduled tasks → API](../../scheduled-tasks.md#api)
+
 
 ## Proxy: URL patterns are matched without the query string
 

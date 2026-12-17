@@ -180,7 +180,7 @@ export async function seedAlice(alice) {
   // A scheduled task with memory, a file and one finished run.
   ids.taskId = (
     await json(
-      await alice.post('/api/scheduled-tasks', {
+      await alice.post('/api/schedules', {
         data: {
           name: 'Alice task',
           appId: 'chat',
@@ -193,26 +193,26 @@ export async function seedAlice(alice) {
     )
   ).id;
   await json(
-    await alice.put(`/api/scheduled-tasks/${ids.taskId}/memory`, {
+    await alice.put(`/api/schedules/${ids.taskId}/memory`, {
       data: { content: `${SECRET} task memory`, expectedVersion: 0 }
     }),
     'task memory'
   );
   ids.taskFileId = (
     await json(
-      await alice.post(`/api/scheduled-tasks/${ids.taskId}/files`, {
+      await alice.post(`/api/schedules/${ids.taskId}/files`, {
         multipart: { file: textFile('task.txt', `${SECRET} task file`) }
       }),
       'task file'
     )
   ).id;
   ids.taskRunId = (
-    await json(await alice.post(`/api/scheduled-tasks/${ids.taskId}/_run`, { data: {} }), 'run')
+    await json(await alice.post(`/api/schedules/${ids.taskId}/_run`, { data: {} }), 'run')
   ).id;
   await waitFor(
     async () => {
       const run = await json(
-        await alice.get(`/api/scheduled-tasks/${ids.taskId}/runs/${ids.taskRunId}`),
+        await alice.get(`/api/schedules/${ids.taskId}/runs/${ids.taskRunId}`),
         'task run'
       );
       return ['succeeded', 'failed'].includes(run.status);
@@ -342,10 +342,10 @@ export async function aliceSnapshot(alice, ids) {
   const prompt = await read(`/api/prompts/${ids.promptId}`);
   const skill = await read(`/api/user-skills/${ids.skillId}`);
   const project = await read(`/api/projects/${ids.projectId}`);
-  const task = await read(`/api/scheduled-tasks/${ids.taskId}`);
-  const memory = await read(`/api/scheduled-tasks/${ids.taskId}/memory`);
-  const taskFiles = await read(`/api/scheduled-tasks/${ids.taskId}/files`);
-  const taskRuns = await read(`/api/scheduled-tasks/${ids.taskId}/runs`);
+  const task = await read(`/api/schedules/${ids.taskId}`);
+  const memory = await read(`/api/schedules/${ids.taskId}/memory`);
+  const taskFiles = await read(`/api/schedules/${ids.taskId}/files`);
+  const taskRuns = await read(`/api/schedules/${ids.taskId}/runs`);
   const execution = await read(`/api/workflows/executions/${ids.executionId}`);
   const agentRun = await read(`/api/agents/runs/${ids.agentRunId}`);
   const conversation = await read(`/api/inference/v1/conversations/${ids.conversationId}/items`);
@@ -688,9 +688,9 @@ export const RESOURCES = [
     name: 'scheduled task (memory, files, runs)',
     params: { runId: 'taskRunId', fileId: 'taskFileId' },
     routes: [
-      { route: 'GET /api/scheduled-tasks/:taskId' },
+      { route: 'GET /api/schedules/:taskId' },
       {
-        route: 'PUT /api/scheduled-tasks/:taskId',
+        route: 'PUT /api/schedules/:taskId',
         data: {
           name: 'pwned',
           appId: 'chat',
@@ -698,36 +698,36 @@ export const RESOURCES = [
           schedule: { type: 'manual' }
         }
       },
-      { route: 'PATCH /api/scheduled-tasks/:taskId', data: { name: 'pwned' } },
-      { route: 'DELETE /api/scheduled-tasks/:taskId' },
-      { route: 'POST /api/scheduled-tasks/:taskId/_run', data: {} },
-      { route: 'POST /api/scheduled-tasks/:taskId/_pause', data: {} },
-      { route: 'POST /api/scheduled-tasks/:taskId/_resume', data: {} },
-      { route: 'POST /api/scheduled-tasks/:taskId/_duplicate', data: {} },
-      { route: 'GET /api/scheduled-tasks/:taskId/memory' },
+      { route: 'PATCH /api/schedules/:taskId', data: { name: 'pwned' } },
+      { route: 'DELETE /api/schedules/:taskId' },
+      { route: 'POST /api/schedules/:taskId/_run', data: {} },
+      { route: 'POST /api/schedules/:taskId/_pause', data: {} },
+      { route: 'POST /api/schedules/:taskId/_resume', data: {} },
+      { route: 'POST /api/schedules/:taskId/_duplicate', data: {} },
+      { route: 'GET /api/schedules/:taskId/memory' },
       {
-        route: 'PUT /api/scheduled-tasks/:taskId/memory',
+        route: 'PUT /api/schedules/:taskId/memory',
         data: { content: 'pwned', expectedVersion: 1 }
       },
-      { route: 'DELETE /api/scheduled-tasks/:taskId/memory' },
-      { route: 'GET /api/scheduled-tasks/:taskId/files' },
+      { route: 'DELETE /api/schedules/:taskId/memory' },
+      { route: 'GET /api/schedules/:taskId/files' },
       {
-        route: 'POST /api/scheduled-tasks/:taskId/files',
+        route: 'POST /api/schedules/:taskId/files',
         multipart: { file: textFile('pwned.txt', 'pwned') }
       },
-      { route: 'GET /api/scheduled-tasks/:taskId/files/:fileId' },
-      { route: 'DELETE /api/scheduled-tasks/:taskId/files/:fileId' },
-      { route: 'GET /api/scheduled-tasks/:taskId/runs' },
-      { route: 'GET /api/scheduled-tasks/:taskId/runs/:runId' },
-      { route: 'DELETE /api/scheduled-tasks/:taskId/runs/:runId' },
-      { route: 'DELETE /api/scheduled-tasks/:taskId/runs' },
-      { route: 'POST /api/scheduled-tasks/:taskId/runs/:runId/_cancel', data: {} },
+      { route: 'GET /api/schedules/:taskId/files/:fileId' },
+      { route: 'DELETE /api/schedules/:taskId/files/:fileId' },
+      { route: 'GET /api/schedules/:taskId/runs' },
+      { route: 'GET /api/schedules/:taskId/runs/:runId' },
+      { route: 'DELETE /api/schedules/:taskId/runs/:runId' },
+      { route: 'DELETE /api/schedules/:taskId/runs' },
+      { route: 'POST /api/schedules/:taskId/runs/:runId/_cancel', data: {} },
       {
-        route: 'POST /api/scheduled-tasks/:taskId/runs/:runId/approval',
+        route: 'POST /api/schedules/:taskId/runs/:runId/approval',
         data: { decision: 'approve', alwaysAllow: true }
       },
       {
-        route: 'DELETE /api/scheduled-tasks/:taskId/allowed-tools/:toolId',
+        route: 'DELETE /api/schedules/:taskId/allowed-tools/:toolId',
         params: { toolId: 'toolId' }
       }
     ]
@@ -1000,7 +1000,7 @@ export const GROUP_GATED = [
     stream: true
   },
   {
-    route: 'GET /api/scheduled-tasks/_apps/:appId/tools',
+    route: 'GET /api/schedules/_apps/:appId/tools',
     params: { appId: 'secretAppId' }
   },
   { route: 'GET /api/prompts/:promptId', params: { promptId: 'secretPromptId' } },
@@ -1146,8 +1146,8 @@ export const UNPUBLISHED_APP = [
   },
   {
     // Another way of running an app: it never knows an unpublished one.
-    route: 'GET /api/scheduled-tasks/_apps/:appId/tools',
-    request: appId => ({ method: 'GET', url: `/api/scheduled-tasks/_apps/${appId}/tools` })
+    route: 'GET /api/schedules/_apps/:appId/tools',
+    request: appId => ({ method: 'GET', url: `/api/schedules/_apps/${appId}/tools` })
   },
   {
     route: 'POST /api/inference/v1/chat/completions',
