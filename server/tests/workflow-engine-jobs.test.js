@@ -531,3 +531,55 @@ describe('a write step in flight is never run twice', () => {
     );
   });
 });
+
+describe('a user deletion on another worker', () => {
+  it('waits until the worker that holds the run stopped, so its last write is not undone', async () => {
+    const w = world();
+    const a = workerOf(A, w);
+    const id = nextId();
+    const releaseStep = w.gate('report.1');
+    await a.engine.start(WRITING, { topic: 'Far' }, { user: USER, executionId: id });
+    await w.reached.get('report.1');
+
+    // A's save after the step has passed its checks and is on its way to
+    // storage (held here) when the deletion starts on worker B.
+    const write = a.stepStates.write.bind(a.stepStates);
+    let releaseWrite;
+    const held = new Promise(resolve => (releaseWrite = resolve));
+    let arrived;
+    const inWrite = new Promise(resolve => (arrived = resolve));
+    a.stepStates.write = async (...args) => {
+      arrived();
+      await held;
+      return write(...args);
+    };
+    releaseStep();
+    await inWrite;
+
+    const b = workerOf(B, w);
+    assert.equal(await b.engine.runningElsewhere(id), true);
+    assert.equal(await a.engine.runningElsewhere(id), false, 'A runs it itself');
+    await b.engine.cancelAnywhere(id, 'user_deleted');
+    let stopped = false;
+    const waiting = b.engine
+      .waitUntilStoppedElsewhere(id, { timeoutMs: 20_000, pollMs: 5 })
+      .then(done => {
+        stopped = true;
+        return done;
+      });
+    await new Promise(resolve => setTimeout(resolve, 50));
+    assert.equal(stopped, false, 'B waits while A still writes');
+
+    releaseWrite();
+    assert.equal(await waiting, true);
+    assert.equal(await b.engine.runningElsewhere(id), false);
+
+    // Only now does the deletion remove what the run stored.
+    await new WorkflowStateRepository({ documents, locks, logger: quiet }).remove(id);
+    await b.stepStates.removeAll(id);
+    await a.engine.settled(id);
+    await new Promise(resolve => setTimeout(resolve, 50));
+    assert.equal(await storedState(id), null, 'no state written back');
+    assert.equal(await a.stepStates.latest(id), null, 'no step state written back');
+  });
+});
