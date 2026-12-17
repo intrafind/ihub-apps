@@ -4,7 +4,7 @@
 /**
  * HTTP-level helpers shared by every route that ingests a chat or scheduled
  * task file (`POST /api/chats/:chatId/files`,
- * `POST /api/scheduled-tasks/:taskId/files`): multipart parsing, the request
+ * `POST /api/schedules/:taskId/files`): multipart parsing, the request
  * body shapes, and the translation of ingest failures into responses.
  *
  * @module services/chatFiles/fileUploadRequest

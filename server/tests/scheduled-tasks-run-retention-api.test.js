@@ -84,7 +84,7 @@ async function call(routes, method, suffix, { params = {}, body = {}, query = {}
     headers: {},
     user,
     ip: '127.0.0.1',
-    originalUrl: url || '/api/scheduled-tasks'
+    originalUrl: url || '/api/schedules'
   };
   const res = makeResponse();
   await runHandler(handlers[handlers.length - 1], req, res);
@@ -157,7 +157,7 @@ describe('deleting runs through the owner routes', () => {
 
   it('puts the admin run deletion behind the admin guard', () => {
     const list = adminRoutes.find(
-      entry => entry.method === 'get' && entry.routePath.endsWith('/admin/scheduled-tasks')
+      entry => entry.method === 'get' && entry.routePath.endsWith('/admin/schedules')
     ).handlers[0];
     assert.equal(route(adminRoutes, 'delete', '/:taskId/runs').handlers[0], list);
   });
@@ -217,7 +217,7 @@ describe('the admin settings route', () => {
     const res = await call(adminRoutes, 'put', '/settings', {
       body,
       user: adminUser,
-      url: '/api/admin/scheduled-tasks/settings'
+      url: '/api/admin/schedules/settings'
     });
     assert.equal(res.statusCode, 200, JSON.stringify(res.body));
     assert.equal(res.body.settings.maxRunsPerTask, 25);
@@ -229,7 +229,7 @@ describe('the admin settings route', () => {
     const res = await call(adminRoutes, 'put', '/settings', {
       body: { nope: 1 },
       user: adminUser,
-      url: '/api/admin/scheduled-tasks/settings'
+      url: '/api/admin/schedules/settings'
     });
     assert.equal(res.statusCode, 400);
   });
@@ -239,7 +239,7 @@ describe('the admin settings route', () => {
       const res = await call(adminRoutes, 'put', '/settings', {
         body: { [key]: 2 },
         user: adminUser,
-        url: '/api/admin/scheduled-tasks/settings'
+        url: '/api/admin/schedules/settings'
       });
       assert.equal(res.statusCode, 400, key);
       assert.equal(Object.hasOwn(res.body?.settings || {}, key), false);

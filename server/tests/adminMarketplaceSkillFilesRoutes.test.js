@@ -38,6 +38,9 @@ jest.unstable_mockModule('../services/marketplace/ContentInstaller.js', () => ({
 jest.unstable_mockModule('../middleware/adminAuth.js', () => ({
   adminAuth: (req, res, next) => next()
 }));
+jest.unstable_mockModule('../middleware/contentAdminAuth.js', () => ({
+  contentAdminAuth: (req, res, next) => next()
+}));
 jest.unstable_mockModule('../services/AuditLogService.js', () => ({ logAudit: () => {} }));
 jest.unstable_mockModule('../utils/logger.js', () => ({
   default: { info: () => {}, warn: () => {}, error: () => {}, debug: () => {} }
@@ -51,6 +54,11 @@ configCache.getFeatures = () => ({ marketplace: true });
 
 const app = express();
 app.use(express.json());
+// A full admin: every item type is theirs.
+app.use((req, res, next) => {
+  req.user = { id: 'admin', isAdmin: true, isContentAdmin: true };
+  next();
+});
 registerMarketplaceRoutes(app);
 app.use(errorHandler);
 

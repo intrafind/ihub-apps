@@ -113,7 +113,9 @@ limits**; the others are set in `platform.json` only. The full table with ranges
 - **All server processes on one file system**: `contents/data/` holds the stored runs
   (`run-jobs`), the claims of a chat (`chat-run-claims`) and the boot records (`run-boots/`). They
   hold ids, states and times, never message text, keys or tokens
-  ([PII and Data Handling](pii-data-handling.md)).
+  ([PII and Data Handling](pii-data-handling.md)). The messages a person sends into a running
+  answer are kept there too (`chat-events`, with what became of each in `chat-event-claims`), so
+  a restart loses none of them.
 
 ## A server process that stops responding
 
@@ -314,6 +316,7 @@ is on, the server says so in its log at every start, the list of runs reports it
 | Route | What |
 | ----- | ---- |
 | `GET /api/admin/runs` | Every run of the run service: state, the server process that runs it, when it picked it up, until when it is reserved for that process, how often it was started, whom it runs as, the model and its last sign of life; no message text. `{ items, nextCursor, unattendedPause }`; filters `kind`, `user`, `state`, `needsAttention`, `from`, `to`; `limit` (at most 200) and `cursor` |
+| `GET /api/admin/follow-ups` | The follow-ups that wait for their time (`scheduled`) or are being started (`starting`), the earliest due first: chat, owner, due time, generation and `tainted`; never the prompt. `{ items, nextCursor }`; filters `state` and `user`; `limit` (at most 200) and `cursor` |
 | `POST /api/admin/runs/{runId}/_cancel` | Stop a run and the runs it started; `409 RUN_NOT_ACTIVE` when all of them have ended |
 | `POST /api/admin/runs/_pause-unattended` `{ drainMinutes }` | Pause unattended runs; `drainMinutes` from 0 to 1440. Sent again while paused, it keeps the start of the pause and sets a new drain time from now |
 | `POST /api/admin/runs/_resume` | Resume unattended runs |

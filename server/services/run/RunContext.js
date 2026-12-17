@@ -15,7 +15,7 @@
  * | `principalType` | `user` (a person's account), `client` (an OAuth client or a personal API key acting for its owner), `service` (a service account an admin chose) |
  * | `actor` | who acted: `{ kind, id }` |
  * | `agentId`, `agentVersion` | the agent the run belongs to; `null` until agents exist |
- * | `origin` | what started the run: `person` (a request of a person or of a program acting for one, inbound `/v1`, MCP and A2A included) or `schedule` |
+ * | `origin` | what started the run: `person` (a request of a person or of a program acting for one, inbound `/v1`, MCP and A2A included), `schedule`, or an event no person typed: `followup`, `child_report`, `handoff`, `webhook` |
  * | `schedule` | the scheduled task and its run, for a run with the origin `schedule`: `{ taskId, runId }`; `null` otherwise |
  * | `unattended` | no person can answer: every origin other than `person`, and every principal other than `user` |
  * | `runId` | the run's own id, set by the run service when it starts the run (`withToolGrant`); `null` before |
@@ -24,7 +24,7 @@
  * | `integrationGrant` | the installation ids the run may reach, or `null` for what the principal's groups grant |
  * | `approvalRoute` | who answers an approval: `person` (the person in the chat), `owner` (the owner of a scheduled task, later: the run waits), or `deny` where nobody can |
  * | `budget` | limits of the run (`maxToolRounds`, `maxWallClockMs`, `timeoutMs`) |
- * | `taint` | whether the run read untrusted content: true from the step after a tool flagged `untrustedInput` returned (`utils/toolApproval.js` `resolveUntrustedInput`), or from the start for a run started from a tainted one; never false again |
+ * | `taint` | whether the run read untrusted content: true from the step after a tool flagged `untrustedInput` returned (`utils/toolApproval.js` `resolveUntrustedInput`), or from the start for a run started from a tainted one, woken by a report, a handoff or a webhook call, or started in a chat a tainted run wrote into (`chatTaint.js`); never false again |
  *
  * `taint` is the one field that is not frozen data: it is a getter over the
  * run's own state, which only the tool runner sets ({@link markRunTainted})
@@ -44,14 +44,35 @@
 
 import { PRINCIPAL_TYPES, principalTypeOf } from './principalTypes.js';
 
-/** What can start a run. Later origins (a follow-up, a wake, a trigger) come with their features. */
-export const RUN_ORIGINS = Object.freeze(['person', 'schedule']);
+/**
+ * What can start a run: a person, a scheduled task, and the events that wake
+ * a run when nobody typed them (#3785): a follow-up, a sub-agent's report, a
+ * handoff, a webhook call. Their features start such runs; the taint gate
+ * (`seams/taintGate.js`) governs them already.
+ */
+export const RUN_ORIGINS = Object.freeze([
+  'person',
+  'schedule',
+  'followup',
+  'child_report',
+  'handoff',
+  'webhook'
+]);
+
+/**
+ * The origins whose runs start tainted: a model or an outside caller wrote
+ * what woke them (`events/envelope.js` `TAINTED_ORIGINS`).
+ */
+export const TAINTED_RUN_ORIGINS = Object.freeze(['child_report', 'handoff', 'webhook']);
 
 /** Who answers an approval of the run. */
 export const APPROVAL_ROUTES = Object.freeze(['person', 'owner', 'deny']);
 
 /** How deep a run may be nested. */
 export const MAX_RUN_DEPTH = 1;
+
+/** The highest generation a context takes; the wake limits stop a chain long before. */
+export const MAX_RUN_GENERATION = 100;
 
 /** Codes of a context that could not be built. */
 export const RUN_CONTEXT_ERROR_CODES = Object.freeze({
@@ -197,7 +218,7 @@ const idList = (value, field) => {
  * @param {Object} params
  * @param {Object} params.principal - the resolved principal (`principalResolver.resolvePrincipal`)
  * @param {'user'|'client'|'service'} [params.principalType] - derived from the principal when left out
- * @param {'person'|'schedule'} [params.origin='person']
+ * @param {'person'|'schedule'|'followup'|'child_report'|'handoff'|'webhook'} [params.origin='person']
  * @param {{taskId: string, runId: string}|null} [params.schedule] - the scheduled task and its
  *   run; only with the origin `schedule`
  * @param {{kind: string, id: string}} [params.actor]
@@ -206,17 +227,20 @@ const idList = (value, field) => {
  * @param {string|null} [params.runId] - the run's own id; the run service sets it
  * @param {string|null} [params.parentRunId]
  * @param {number} [params.depth=0]
+ * @param {number} [params.generation=0] - how many events no person typed led to this run
+ *   (`events/wakeLimits.js`): 0 for a person's run, the waking event's for a woken one
  * @param {Iterable<string>|null} [params.toolGrant]
  * @param {Iterable<string>|null} [params.integrationGrant]
  * @param {'person'|'owner'|'deny'} [params.approvalRoute] - `deny` for an unattended run when
  *   left out
  * @param {Object} [params.budget]
- * @param {boolean} [params.taint=false]
+ * @param {boolean} [params.taint=false] - start tainted; always for {@link TAINTED_RUN_ORIGINS}
  * @returns {Readonly<Object>} the context
  * @throws {RunContextError} a principal without resolved permissions, or an unknown value
  */
 export function createRunContext(params = {}) {
-  return buildContext(params, newRunState(params?.taint));
+  const taint = params?.taint === true || TAINTED_RUN_ORIGINS.includes(params?.origin);
+  return buildContext(params, newRunState(taint));
 }
 
 /**
@@ -236,6 +260,7 @@ function buildContext(
     runId = null,
     parentRunId = null,
     depth = 0,
+    generation = 0,
     toolGrant = null,
     integrationGrant = null,
     approvalRoute,
@@ -262,6 +287,12 @@ function buildContext(
       `A run is nested at most ${MAX_RUN_DEPTH} deep`
     );
   }
+  if (!Number.isInteger(generation) || generation < 0 || generation > MAX_RUN_GENERATION) {
+    throw new RunContextError(
+      RUN_CONTEXT_ERROR_CODES.INVALID,
+      `A run's generation is a whole number up to ${MAX_RUN_GENERATION}`
+    );
+  }
   const scheduled = scheduleOf(schedule, origin);
   const unattended = origin !== 'person' || type !== 'user';
   const route = approvalRoute ?? (unattended ? 'deny' : 'person');
@@ -280,6 +311,7 @@ function buildContext(
     runId: runId ? String(runId) : null,
     parentRunId: parentRunId ? String(parentRunId) : null,
     depth,
+    generation,
     toolGrant: idList(toolGrant, 'toolGrant'),
     integrationGrant: idList(integrationGrant, 'integrationGrant'),
     approvalRoute: route,

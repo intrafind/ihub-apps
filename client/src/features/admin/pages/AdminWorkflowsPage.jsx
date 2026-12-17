@@ -7,6 +7,7 @@ import { useFilterState } from '../hooks/useFilterState';
 import { useTranslation } from 'react-i18next';
 import { getLocalizedContent } from '../../../utils/localizeContent';
 import Icon from '../../../shared/components/Icon';
+import { useAuth } from '../../../shared/contexts/AuthContext';
 import {
   createAdminWorkflow,
   deleteAdminWorkflow,
@@ -74,6 +75,11 @@ function AdminWorkflowsPage() {
   const { t, i18n } = useTranslation();
   const currentLanguage = i18n.language;
   const navigate = useNavigate();
+  const { user } = useAuth();
+  // The executions of every user stay with full admins; content admins edit workflows.
+  const isContentAdminOnly = Boolean(
+    user?.permissions?.contentAdmin && !user?.permissions?.adminAccess && !user?.isAdmin
+  );
   const [workflows, setWorkflows] = useState([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState(null);
@@ -352,13 +358,15 @@ function AdminWorkflowsPage() {
           </div>
           <div className="mt-4 sm:mt-0 sm:ml-16 sm:flex-none">
             <div className="flex flex-wrap gap-2">
-              <button
-                onClick={() => navigate('/admin/workflows/executions')}
-                className="inline-flex items-center justify-center rounded-md border border-gray-300 dark:border-gray-600 bg-white dark:bg-gray-700 px-4 py-2 text-sm font-medium text-gray-700 dark:text-gray-200 shadow-xs hover:bg-gray-50 dark:hover:bg-gray-600 focus:outline-hidden focus:ring-2 focus:ring-indigo-500 focus:ring-offset-2 sm:w-auto"
-              >
-                <Icon name="list" className="h-4 w-4 mr-2" />
-                {t('admin.workflows.viewExecutions', 'View Executions')}
-              </button>
+              {!isContentAdminOnly && (
+                <button
+                  onClick={() => navigate('/admin/workflows/executions')}
+                  className="inline-flex items-center justify-center rounded-md border border-gray-300 dark:border-gray-600 bg-white dark:bg-gray-700 px-4 py-2 text-sm font-medium text-gray-700 dark:text-gray-200 shadow-xs hover:bg-gray-50 dark:hover:bg-gray-600 focus:outline-hidden focus:ring-2 focus:ring-indigo-500 focus:ring-offset-2 sm:w-auto"
+                >
+                  <Icon name="list" className="h-4 w-4 mr-2" />
+                  {t('admin.workflows.viewExecutions', 'View Executions')}
+                </button>
+              )}
               <button
                 onClick={() => navigate('/admin/workflows/new')}
                 className="inline-flex items-center justify-center rounded-md border border-transparent bg-indigo-600 px-4 py-2 text-sm font-medium text-white shadow-xs hover:bg-indigo-700 focus:outline-hidden focus:ring-2 focus:ring-indigo-500 focus:ring-offset-2 sm:w-auto"

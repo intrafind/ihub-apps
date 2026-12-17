@@ -278,10 +278,55 @@ async function offeredTools(app, language, context, nodeTools) {
         import('../run/limits.js')
       ]);
       const { offered } = delegationAllowanceOfApp(app, resolve('subAgent', context.user));
-      const delegateTools = delegateToolsFor({ offered, chatId: context.chatId, language });
+      // Background sub-agents (`background: true`, and the tools that look after
+      // them) only in a saved chat on the run service (`context.offersFollowUps`),
+      // and only while the installation offers them.
+      let background = false;
+      if (offered && context.offersFollowUps === true) {
+        const { areBackgroundSubAgentsConfigured } = await import('../delegation/reportWake.js');
+        background = areBackgroundSubAgentsConfigured(
+          configCache.getFeatures(),
+          configCache.getPlatform()
+        );
+      }
+      const delegateTools = delegateToolsFor({
+        offered,
+        chatId: context.chatId,
+        language,
+        background
+      });
+      if (background) {
+        const { subAgentToolsFor } = await import('../delegation/subAgentTools.js');
+        delegateTools.push(
+          ...subAgentToolsFor({ available: true, chatId: context.chatId, language })
+        );
+      }
       appTools = appTools.concat(delegateTools.filter(t => !appTools.some(a => a.id === t.id)));
     } catch (error) {
       logger.error('Error adding the delegate tool', { component: 'ToolLoader', error });
+    }
+  }
+
+  // Add the follow-up tools (#3197) to a person's chat turn of a saved chat
+  // while follow-ups are on and the user may do unattended work
+  // (`context.offersFollowUps`, set by `chatTurnStart.js` for a chat that is
+  // not temporary). Loaded lazily, like the delegate tool.
+  if (!nodeTools && context.user && context.offersFollowUps === true) {
+    try {
+      const [{ followUpToolsFor }, { areFollowUpsConfigured }] = await Promise.all([
+        import('../followups/followUpTools.js'),
+        import('../followups/followUpSettings.js')
+      ]);
+      const followUpTools = followUpToolsFor({
+        available: areFollowUpsConfigured(configCache.getFeatures(), configCache.getPlatform()),
+        user: context.user,
+        chatId: context.chatId,
+        language,
+        woken: context.offersNotify === true
+      });
+      appTools = appTools.concat(followUpTools.filter(t => !appTools.some(a => a.id === t.id)));
+    } catch (error) {
+      logger.error('Error adding the follow-up tools', { component: 'ToolLoader', error });
     }
   }
 

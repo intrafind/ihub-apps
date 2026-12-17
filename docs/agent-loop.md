@@ -154,8 +154,14 @@ Built-in seams live in `server/services/loop/seams/`:
   (`_origin: 'person'`, `_steerId`); the literal `[steer]` in a tool result is rewritten to
   `(steer)` before the model reads it, and so is a workflow's answer to a question
   (`questionPause.answeredToolContent`). A workflow answer carries `_steer` but no `_steerId`, so it
-  is never reported as a message of the person. A queued message can be removed until it is read
-  (`DELETE /api/runs/:runId/human-events/:id`); a `mode: 'afterwards'` message is not read at a
+  is never reported as a message of the person. A message of a stored chat is also an event of
+  the chat (`services/loop/steerQueue.js` over `services/run/events/EventQueue.js`): stored before
+  it is routed, claimed `apply` by the loop before the step reads it and marked `done` once it is
+  on the ledger, so a restart or a takeover loses none and reads none twice (a later holder looks
+  for the `steerId` on the ledger before it reads a claim of its run again). A queued message can
+  be removed until it is read (`DELETE /api/runs/:runId/human-events/:id`, or
+  `DELETE /api/chats/:chatId/events/:eventId`): the removal claims `cancel`, and of a removal and
+  a read exactly one wins; a `mode: 'afterwards'` message is not read at a
   step, and what waits when the run ends is the leftover its surface sends as the next turn or
   drops; a run that is not a chat turn drops it when its `run/end` is recorded (see
   [Run ledger, Human events](run-ledger.md#human-events)).
