@@ -4,6 +4,7 @@
 import { useState, useEffect, useContext, createContext, useCallback } from 'react';
 import { useAuth } from '../../../shared/contexts/AuthContext';
 import { apiClient } from '../../../api/client';
+import { authTokenKey } from '../../../utils/authTokenKey';
 
 const AdminAuthContext = createContext();
 
@@ -17,7 +18,7 @@ export function AdminAuthProvider({ children }) {
   const checkAuthStatus = useCallback(async () => {
     try {
       // Include authentication headers so backend can check current user
-      const authToken = localStorage.getItem('authToken');
+      const authToken = localStorage.getItem(authTokenKey());
       const headers = authToken ? { Authorization: `Bearer ${authToken}` } : {};
 
       const response = await apiClient.get('/admin/auth/status', { headers });

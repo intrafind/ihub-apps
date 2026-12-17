@@ -66,6 +66,34 @@ describe('the sign-in methods', () => {
   });
 });
 
+describe('a stored authToken the server rejects', () => {
+  const runWithToken = async element => {
+    localStorage.setItem('authToken', 'stored-token');
+    document.body.innerHTML = '<div id="auth-gate-root"></div>';
+    if (element) window.__AUTH_GATE_ELEMENT__ = true;
+    else window.__AUTH_GATE_DEV_MODE__ = true;
+    global.fetch = jest.fn(async () => ({
+      ok: true,
+      json: async () => ({ ...status({ local: { enabled: true } }), bearerTokenRejected: true })
+    }));
+    new Function(GATE_SOURCE)();
+    await settle();
+    expect(global.fetch).toHaveBeenCalled();
+    return JSON.stringify(global.fetch.mock.calls);
+  };
+  afterEach(() => localStorage.clear());
+
+  test("in a host page is the host's: neither sent nor removed", async () => {
+    expect(await runWithToken(true)).not.toContain('stored-token');
+    expect(localStorage.getItem('authToken')).toBe('stored-token');
+  });
+
+  test("on iHub's own page is sent once and removed", async () => {
+    expect(await runWithToken(false)).toContain('stored-token');
+    expect(localStorage.getItem('authToken')).toBeNull();
+  });
+});
+
 describe('a shared chat opened in a host page', () => {
   afterEach(() => window.history.replaceState(null, '', '/'));
 

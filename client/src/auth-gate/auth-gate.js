@@ -43,6 +43,9 @@
   // after sign-in the gate only hides itself.
   var IS_DEV = !!window.__AUTH_GATE_DEV_MODE__ || !!window.__AUTH_GATE_ELEMENT__;
 
+  // In <ihub-app> `authToken` may be the host page's own token (utils/authTokenKey.js).
+  var TOKEN_KEY = window.__AUTH_GATE_ELEMENT__ ? 'ihub.authToken' : 'authToken';
+
   // localStorage key for the last successfully logged-in username, used to
   // pre-fill the field when the user opted into "Remember me".
   var REMEMBERED_USERNAME_KEY = 'ihub_rememberedUsername';
@@ -1360,7 +1363,7 @@
 
   function getStoredToken() {
     try {
-      return localStorage.getItem('authToken');
+      return localStorage.getItem(TOKEN_KEY);
     } catch (e) {
       return null;
     }
@@ -1368,7 +1371,7 @@
 
   function storeToken(token) {
     try {
-      localStorage.setItem('authToken', token);
+      localStorage.setItem(TOKEN_KEY, token);
     } catch (e) {
       /* ignore */
     }
@@ -1376,7 +1379,7 @@
 
   function removeToken() {
     try {
-      localStorage.removeItem('authToken');
+      localStorage.removeItem(TOKEN_KEY);
     } catch (e) {
       /* ignore */
     }
