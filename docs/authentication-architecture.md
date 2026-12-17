@@ -258,7 +258,7 @@ bind and reports success or failure. Groups come from a separate LDAP provider:
    ```javascript
    {
      "username": "user123",
-     "password": "password123"
+     "password": "<password>"
    }
    ```
 
@@ -323,7 +323,7 @@ bind and reports success or failure. Groups come from a separate LDAP provider:
    ```javascript
    {
      "username": "john.doe",
-     "password": "password123",
+     "password": "<password>",
      "provider": "corporate-ldap"  // optional: specific LDAP provider
    }
    ```
@@ -765,7 +765,7 @@ const apiClient = axios.create({
 
 ```bash
 # Authentication
-LDAP_ADMIN_PASSWORD=password123
+LDAP_ADMIN_PASSWORD=<ldap-bind-password>
 
 # JWT (optional - auto-generated if not provided)
 # JWT_SECRET=your-secret-key

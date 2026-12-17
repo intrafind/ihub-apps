@@ -360,8 +360,9 @@
   "GET /api/admin/auth/demo-accounts": {
     "status": 200,
     "shape": {
-      "accounts": ["string"],
+      "accounts": [],
       "showDemoAccounts": "boolean",
+      "shownAccounts": ["string"],
       "warn": "boolean"
     }
   },
@@ -4675,6 +4676,7 @@
         },
         "local": {
           "allowPasswordChange": "boolean",
+          "demoAccounts": "array",
           "enabled": "boolean",
           "showDemoAccounts": "boolean"
         },
@@ -5552,6 +5554,16 @@
         "de": "string",
         "en": "string"
       },
+      "version": "string"
+    }
+  },
+  "GET /api/disclaimer/acknowledgements/me": {
+    "status": 200,
+    "shape": {
+      "acknowledged": "boolean",
+      "acknowledgedAt": "null",
+      "enabled": "boolean",
+      "stored": "boolean",
       "version": "string"
     }
   },

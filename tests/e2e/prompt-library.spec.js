@@ -1,4 +1,5 @@
 import { test, expect } from '@playwright/test';
+import { DEMO_ADMIN } from '../config/demo-credentials.mjs';
 
 /**
  * Prompt library 2.0 (#2519), end to end: a user writes a prompt with
@@ -8,10 +9,10 @@ import { test, expect } from '@playwright/test';
  * the prompt away again.
  *
  * Runs against a live installation (`TEST_BASE_URL`, default the dev server)
- * that still has the default local admin (`admin` / `password123`).
+ * that still has the default local admin (`admin`, password from tests/config/demo-credentials.mjs).
  */
 
-const ADMIN = { username: 'admin', password: 'password123' };
+const ADMIN = DEMO_ADMIN;
 
 /** A browser context that has already acknowledged the AI disclaimer. */
 async function newContext(browser) {

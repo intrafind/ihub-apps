@@ -16,7 +16,7 @@
  *                    (admin pages do not read the stored preference).
  *   CHROMIUM_PATH    use this browser binary instead of Playwright's own (needed in
  *                    sandboxes where the pinned Playwright browser is not installed)
- *   TEST_ADMIN_USERNAME / TEST_ADMIN_PASSWORD   default admin / password123
+ *   TEST_ADMIN_USERNAME / TEST_ADMIN_PASSWORD   default admin / IHUB_DEMO_ADMIN_PASSWORD
  *
  * The result file holds, per page, every violation with its impact, plus the
  * critical/serious counts per rule (`blocking`) in the shape KNOWN_VIOLATIONS in
@@ -29,6 +29,7 @@
 import { createRequire } from 'node:module';
 import fs from 'node:fs';
 import path from 'node:path';
+import { DEMO_ADMIN } from '../../../tests/config/demo-credentials.mjs';
 
 // Resolve from the repository root, whatever the current directory is.
 const require = createRequire(path.join(process.cwd(), 'package.json'));
@@ -55,7 +56,7 @@ for (let i = 0; i < 30 && status !== 200; i++) {
     await page.request.post(`${BASE}/api/auth/local/login`, {
       data: {
         username: process.env.TEST_ADMIN_USERNAME || 'admin',
-        password: process.env.TEST_ADMIN_PASSWORD || 'password123'
+        password: process.env.TEST_ADMIN_PASSWORD || DEMO_ADMIN.password
       }
     })
   ).status();

@@ -2,17 +2,18 @@
 // SPDX-License-Identifier: LicenseRef-iHub-Apps
 
 import { test, expect } from '@playwright/test';
+import { DEMO_ADMIN } from '../config/demo-credentials.mjs';
 
 /**
  * End-to-end: the admin usage reports.
  *
- * Signs in as the default local admin (`admin` / `password123`) that a fresh
+ * Signs in as the default local admin (`admin`, password from tests/config/demo-credentials.mjs) that a fresh
  * `contents/` ships with. Works on a server without any usage yet: every view
  * must render its empty state, and the range, tab and breakdown dimension are
  * kept in the URL.
  */
 
-const ADMIN = { username: 'admin', password: 'password123' };
+const ADMIN = DEMO_ADMIN;
 
 async function signIn(request) {
   const response = await request.post('/api/auth/local/login', { data: ADMIN });

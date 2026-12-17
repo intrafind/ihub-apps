@@ -6,6 +6,7 @@ import AxeBuilder from './helpers/axe.js';
 import http from 'node:http';
 import crypto from 'node:crypto';
 import { closeCommandMenu, commandRow, openCommandMenu } from './helpers/commandMenu.js';
+import { DEMO_ADMIN } from '../config/demo-credentials.mjs';
 
 /**
  * The one connect flow end to end (#2917, #2923), with a per-user MCP server:
@@ -38,8 +39,8 @@ import { closeCommandMenu, commandRow, openCommandMenu } from './helpers/command
  *     registration, `/authorize` that approves at once and redirects back
  *     with a code, `/token` (authorization code + refresh token).
  *
- * The test provisions the stack through the admin API (default `admin` /
- * `password123`, see CLAUDE.md): the SSRF allowlist entry for the stub, the
+ * The test provisions the stack through the admin API (the demo `admin`,
+ * password from tests/config/demo-credentials.mjs): the SSRF allowlist entry for the stub, the
  * model, the MCP installation (`auth.mode: oauth-user`) and an app bound to
  * it, and removes them in `afterAll`. It rewrites configuration, so it is
  * opt-in: run it against a throwaway instance with
@@ -56,7 +57,7 @@ const ACCOUNT = 'ada@example.com';
 const QUESTION = 'Who am I in the directory?';
 const ADMIN = {
   username: process.env.E2E_ADMIN_USER || 'admin',
-  password: process.env.E2E_ADMIN_PASSWORD || 'password123'
+  password: process.env.E2E_ADMIN_PASSWORD || DEMO_ADMIN.password
 };
 const INSTALLATION_ID = 'e2e-directory';
 const APP_ID = 'e2e-connect';
@@ -379,7 +380,7 @@ test.beforeAll(async () => {
     })
     .toBe(200);
   const login = await api.post(`${BASE}/api/auth/local/login`, { data: ADMIN });
-  expect(login.ok(), 'admin login (default admin / password123)').toBeTruthy();
+  expect(login.ok(), 'admin login (demo admin)').toBeTruthy();
 
   // The stub runs on 127.0.0.1: the SSRF guard has to let iHub reach it.
   originalSsrf = await (await api.get(`${BASE}/api/admin/ssrf/config`)).json();

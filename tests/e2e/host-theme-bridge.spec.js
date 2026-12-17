@@ -3,6 +3,7 @@
 
 import http from 'node:http';
 import { test, expect } from '@playwright/test';
+import { DEMO_ADMIN } from '../config/demo-credentials.mjs';
 
 /**
  * End-to-end: iHub inside iFinder (#4226, #4227).
@@ -25,7 +26,7 @@ import { test, expect } from '@playwright/test';
  * back afterwards.
  */
 
-const ADMIN = { username: 'admin', password: 'password123' };
+const ADMIN = DEMO_ADMIN;
 const ALLOWED_HOST = 'http://localhost:5999';
 const OTHER_HOST = 'http://localhost:5998';
 const NAVY = 'rgb(0, 53, 87)';

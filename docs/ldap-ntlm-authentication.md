@@ -537,7 +537,7 @@ Content-Type: application/json
 
 {
   "username": "john.doe",
-  "password": "password123"
+  "password": "<password>"
 }
 ```
 
@@ -549,7 +549,7 @@ Content-Type: application/json
 
 {
   "username": "john.doe",
-  "password": "password123",
+  "password": "<password>",
   "provider": "corporate-ldap"
 }
 ```

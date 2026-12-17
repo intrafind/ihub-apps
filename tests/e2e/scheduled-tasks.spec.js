@@ -1,4 +1,5 @@
 import { test, expect } from '@playwright/test';
+import { DEMO_ADMIN } from '../config/demo-credentials.mjs';
 
 /**
  * End-to-end: a scheduled task from the form to the chat its run produced.
@@ -6,11 +7,11 @@ import { test, expect } from '@playwright/test';
  * Needs a server with the `chatPersistence` and `scheduledTasks` features on
  * and a working default model for the `chat` app; the spec skips itself when
  * the platform config says scheduled tasks are off. It signs in as the
- * default local admin (`admin` / `password123`) that a fresh `contents/`
+ * default local admin (`admin`, password from tests/config/demo-credentials.mjs) that a fresh `contents/`
  * ships with.
  */
 
-const ADMIN = { username: 'admin', password: 'password123' };
+const ADMIN = DEMO_ADMIN;
 
 async function signIn(request) {
   const response = await request.post('/api/auth/local/login', { data: ADMIN });

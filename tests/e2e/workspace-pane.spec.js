@@ -5,15 +5,16 @@ import path from 'node:path';
 import { mkdtempSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { test, expect } from '@playwright/test';
+import { DEMO_ADMIN } from '../config/demo-credentials.mjs';
 
 /**
  * The workspace pane in a real chat (concept "Workspace Pane for Artifacts, Files and
- * Sources", Phase 1). Signs in as the default local admin (`admin` / `password123`) and chats
+ * Sources", Phase 1). Signs in as the default local admin (`admin`, password from tests/config/demo-credentials.mjs) and chats
  * in the File Analyzer app with the e2e model stub, which answers
  * `E2E reply to: <message> (turn N)`. An uploaded text file is what the pane shows.
  */
 
-const ADMIN = { username: 'admin', password: 'password123' };
+const ADMIN = DEMO_ADMIN;
 
 function contractFile() {
   const dir = mkdtempSync(path.join(tmpdir(), 'ihub-e2e-'));

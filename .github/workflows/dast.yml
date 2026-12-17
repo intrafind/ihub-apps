@@ -76,6 +76,15 @@ jobs:
       - name: Build the production bundle
         run: npm run build:docker
 
+      # A new installation has no demo password: preset random ones for this job only.
+      - name: Choose the demo account passwords
+        run: |
+          for var in IHUB_DEMO_ADMIN_PASSWORD IHUB_DEMO_USER_PASSWORD; do
+            value="$(openssl rand -hex 16)"
+            echo "::add-mask::$value"
+            echo "$var=$value" >> "$GITHUB_ENV"
+          done
+
       - name: Start iHub
         run: |
           nohup node tests/security/dast/start-target.mjs > "$RUNNER_TEMP/ihub.log" 2>&1 &
@@ -105,7 +114,7 @@ jobs:
         run: &signin |
           for _ in $(seq 1 30); do curl -sf "$TARGET/api/health" > /dev/null && break; sleep 2; done
           headers="$(curl -sS -D - -o /dev/null -H 'Content-Type: application/json' \
-            -d '{"username":"admin","password":"password123"}' \
+            -d "{\"username\":\"admin\",\"password\":\"$IHUB_DEMO_ADMIN_PASSWORD\"}" \
             "$TARGET/api/auth/local/login" | tr -d '\r')"
           token="$(printf '%s\n' "$headers" | sed -n 's/^[Ss]et-[Cc]ookie: authToken=\([^;]*\).*/\1/p' | head -1)"
           if [ -z "$token" ]; then
