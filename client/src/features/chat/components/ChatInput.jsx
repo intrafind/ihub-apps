@@ -60,6 +60,8 @@ import { submitShortcutLabel } from '../utils/submitShortcut';
 import { entryKey } from '../utils/chatFileUpload';
 import ComposerQuote from '../../workspace/components/ComposerQuote';
 import { focusIsFree, noteAutoFocus } from '../../../shared/utils/focusPolicy';
+import useMyUsage from '../../../shared/hooks/useMyUsage';
+import { formatDeletionDate, upcomingDeletion } from '../../../utils/chatDeletion';
 import './ChatInput.css';
 
 // The command menu of the iAssistant patterns ("+" and "/"), loaded with the
@@ -151,6 +153,9 @@ function ChatInput({
   // below the input, aligned with the send button.
   ephemeral = false,
   onEphemeralChange = null,
+  // When the open kept chat is deleted (`deletesAt` of the stored chat): shown
+  // once the date is close, with a hint that a new message keeps it.
+  deletesAt = null,
   // Optional node (e.g. the AI disclaimer) rendered centered on the same
   // tight line as the ephemeral toggle, directly below the input box.
   disclaimer = null,
@@ -252,6 +257,12 @@ function ChatInput({
     : t('transcription.record', 'Record audio for the selected model');
   const { uiConfig } = useUIConfig();
   const { platformConfig } = usePlatformConfig();
+  // How long the person's temporary chats are kept: their groups may change
+  // it, so the installation value is only the fallback.
+  const { data: myUsage } = useMyUsage({ enabled: ephemeral });
+  const temporaryHours =
+    myUsage?.retention?.temporaryChatsHours ?? platformConfig?.chats?.temporaryRetentionHours ?? 24;
+  const deletion = ephemeral ? null : upcomingDeletion(deletesAt);
   // The embedded host (Outlook taskpane, browser extension) and its context toggles.
   const embeddedHost = useEmbeddedHost();
   const featureFlags = useFeatureFlags();
@@ -1077,6 +1088,24 @@ function ChatInput({
 
       <ModelUsageNotice modelId={selectedModel} />
 
+      {deletion && (
+        <p
+          className={`mx-2 mb-1 flex items-center justify-center gap-1.5 text-center text-xs ${
+            deletion.urgent ? 'font-medium text-warning' : 'text-fg-muted'
+          }`}
+          data-testid="chat-deletion-notice"
+        >
+          <Icon name="clock" size="xs" className="shrink-0" />
+          <span>
+            {t(
+              'chat.deletionNotice',
+              'This chat will be deleted on {{date}}. Send a message to keep it.',
+              { date: formatDeletionDate(deletion.at, i18n.language) }
+            )}
+          </span>
+        </p>
+      )}
+
       {/* Status line above the input: send hint left, ephemeral "not saved"
           notice centered, token count right. Rendered as one row to keep
           vertical space tight. */}
@@ -1097,7 +1126,7 @@ function ChatInput({
               t(
                 'chat.ephemeral.activeNotice',
                 'Temporary chat — not saved to your history and deleted {{hours}} hours after its last activity.',
-                { hours: platformConfig?.chats?.temporaryRetentionHours ?? 24 }
+                { hours: temporaryHours }
               )}
           </span>
           <span className={`shrink-0 whitespace-nowrap justify-self-end ${contextUsageTone}`}>

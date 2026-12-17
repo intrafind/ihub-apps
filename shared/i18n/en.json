@@ -704,7 +704,8 @@
       "rateLimitExceeded": "The service of the AI model is receiving too many requests. Please wait a moment and try again.",
       "unreachable": "The service of the AI model could not be reached. Please try again later, or tell your administrator if it persists.",
       "timeout": "The service of the AI model took too long to answer. Please try again."
-    }
+    },
+    "deletionNotice": "This chat will be deleted on {{date}}. Send a message to keep it."
   },
   "auth": {
     "logout": "Sign out",
@@ -12261,7 +12262,8 @@
     "inProject": "In project {{name}}",
     "sharedFile": "File",
     "untitledFile": "Untitled file",
-    "noResultsSoFar": "No chats match your search in the ones loaded so far"
+    "noResultsSoFar": "No chats match your search in the ones loaded so far",
+    "deletesOn": "Deleted on {{date}}"
   },
   "transcription": {
     "record": "Record audio for the selected model",
@@ -14376,6 +14378,23 @@
       "exceeded": "Limit reached — new requests wait for the reset.",
       "remaining": "{{remaining}} tokens left",
       "noLimits": "No token limits apply to you."
+    },
+    "keptFor": {
+      "title": "Kept for",
+      "hint": "How long your chats and files are kept before they are deleted. A chat shows its date when it is close.",
+      "chats": "Chats",
+      "chatsDays_one": "{{count}} day after the last message",
+      "chatsDays_other": "{{count}} days after the last message",
+      "chatsForever": "Until you delete them",
+      "temporary": "Temporary chats",
+      "hours_one": "{{count}} hour after the last message",
+      "hours_other": "{{count}} hours after the last message",
+      "originals": "Original files",
+      "originalsDays_one": "{{count}} day, then only their text is kept",
+      "originalsDays_other": "{{count}} days, then only their text is kept",
+      "originalsChat": "As long as the chat",
+      "maxChats_one": "Only your newest chat is kept; older ones are deleted.",
+      "maxChats_other": "Only your newest {{count}} chats are kept; older ones are deleted."
     }
   },
   "apiErrors": {

@@ -106,7 +106,11 @@ Calls without a user, such as system work, are neither checked nor counted. A fi
   - Every budget that applies to them, with what they have used, the percentage, when it resets, and where the limit comes from (the model, a group, or a personal limit).
   - This month's usage of models without a limit.
   - Their file storage.
+  - **Kept for**: how long their chats, temporary chats and original files are kept, and how many chats are kept at most. These are the values of their groups, or the installation's values.
+- **Chat history** (`/chats`): a kept chat within 14 days of its deletion shows **Deleted on** and the date. The date turns to a warning colour in the last 3 days.
 - **Chat:**
+  - The same date above the input of a kept chat, with the hint that a new message keeps it. A new message moves the date.
+  - The notice of a temporary chat names the hours of the person's own groups.
   - A notice above the input once the selected model's budget is 80 % used.
   - A red notice once it is used up.
 - **Model picker:** each limited model shows how much of its budget is used, or that its limit is reached and when it resets.
@@ -130,7 +134,7 @@ The user editor also shows the user's current usage, with a **Reset usage** butt
 
 | Endpoint | Who | Purpose |
 | --- | --- | --- |
-| `GET /api/usage/me` | signed-in user or guest | own budgets, usage per model and app, file storage, next resets |
+| `GET /api/usage/me` | signed-in user or guest | own budgets, usage per model and app, file storage, next resets, and `retention`: how long their chats and original files are kept (`history`, `keptChatsDays`, `maxChats`, `temporaryChatsHours`, `originalFilesDays`; 0 is forever or no limit) |
 | `GET/PATCH /api/admin/limits` | admin | every installation-wide limit and retention period; see [Limits and Retention](limits-and-retention.md#api) |
 | `GET/PUT /api/admin/usage/limits/settings` | admin | platform budget and reset schedule |
 | `GET /api/admin/usage/limits/users` | admin | users with their budgets (`search`, `status`, `modelId`, `limit`, `cursor`; answers `{ items, nextCursor, total }`) |

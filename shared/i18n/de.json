@@ -358,7 +358,8 @@
       "rateLimitExceeded": "Der Dienst des KI-Modells erhält zu viele Anfragen. Bitte warten Sie einen Moment und versuchen Sie es erneut.",
       "unreachable": "Der Dienst des KI-Modells ist nicht erreichbar. Bitte versuchen Sie es später erneut, oder wenden Sie sich an Ihren Administrator, wenn der Fehler bleibt.",
       "timeout": "Der Dienst des KI-Modells hat zu lange für die Antwort gebraucht. Bitte versuchen Sie es erneut."
-    }
+    },
+    "deletionNotice": "Dieser Chat wird am {{date}} gelöscht. Senden Sie eine Nachricht, um ihn zu behalten."
   },
   "websearch": {
     "title": "Websuche",
@@ -12260,7 +12261,8 @@
     "inProject": "Im Projekt {{name}}",
     "sharedFile": "Datei",
     "untitledFile": "Datei ohne Titel",
-    "noResultsSoFar": "Unter den bisher geladenen Chats passt keiner zu Ihrer Suche"
+    "noResultsSoFar": "Unter den bisher geladenen Chats passt keiner zu Ihrer Suche",
+    "deletesOn": "Wird am {{date}} gelöscht"
   },
   "transcription": {
     "record": "Audio für das ausgewählte Modell aufnehmen",
@@ -14375,6 +14377,23 @@
       "exceeded": "Limit erreicht – neue Anfragen warten auf das Zurücksetzen.",
       "remaining": "Noch {{remaining}} Tokens",
       "noLimits": "Für Sie gelten keine Token-Limits."
+    },
+    "keptFor": {
+      "title": "Aufbewahrt für",
+      "hint": "Wie lange Ihre Chats und Dateien aufbewahrt werden, bevor sie gelöscht werden. Ein Chat zeigt sein Datum, wenn es näher rückt.",
+      "chats": "Chats",
+      "chatsDays_one": "{{count}} Tag nach der letzten Nachricht",
+      "chatsDays_other": "{{count}} Tage nach der letzten Nachricht",
+      "chatsForever": "Bis Sie sie löschen",
+      "temporary": "Temporäre Chats",
+      "hours_one": "{{count}} Stunde nach der letzten Nachricht",
+      "hours_other": "{{count}} Stunden nach der letzten Nachricht",
+      "originals": "Originaldateien",
+      "originalsDays_one": "{{count}} Tag, danach bleibt nur ihr Text",
+      "originalsDays_other": "{{count}} Tage, danach bleibt nur ihr Text",
+      "originalsChat": "So lange wie der Chat",
+      "maxChats_one": "Nur Ihr neuester Chat wird aufbewahrt; ältere werden gelöscht.",
+      "maxChats_other": "Nur Ihre neuesten {{count}} Chats werden aufbewahrt; ältere werden gelöscht."
     }
   },
   "apiErrors": {
