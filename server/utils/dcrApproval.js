@@ -95,8 +95,8 @@ function ipv4MappedAddress(host) {
   if (/^\d{1,3}(\.\d{1,3}){3}$/.test(rest)) return rest;
   const hex = /^([0-9a-f]{1,4}):([0-9a-f]{1,4})$/.exec(rest);
   if (!hex) return null;
-  const high = parseInt(hex[1], 16);
-  const low = parseInt(hex[2], 16);
+  const high = Number.parseInt(hex[1], 16);
+  const low = Number.parseInt(hex[2], 16);
   return [high >> 8, high & 0xff, low >> 8, low & 0xff].join('.');
 }
 
