@@ -73,6 +73,9 @@ that people were told, not a legal opinion: the wording is yours.
   `enabled` switches the whole feature, `enforce` decides whether the server refuses messages without
   a confirmation (`true`, the default) or the dialog only asks (`false`). `text` is `{ "en": "…", "de": "…" }`
   in plain text (never HTML); `policyUrl` is an `https://` URL or a `/path`, shown as a link in the dialog.
+  The shipped text is the wording of iFinder's AI notice, in English and German, one paragraph per point;
+  a blank line starts a new paragraph. The dialog is titled **Notice: This platform uses AI** and ends with
+  the confirmation sentence and the **Accept** button, as in iFinder.
 - **Versioning.** A confirmation is valid when the user confirmed a version at or above
   `requiredVersion`. Editing the text never asks anyone again; **Request again** (on the
   *Acknowledgements* card of Admin → EU AI Act) raises the version by one

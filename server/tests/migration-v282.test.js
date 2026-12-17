@@ -2,72 +2,91 @@
 // SPDX-License-Identifier: LicenseRef-iHub-Apps
 
 /**
- * Migration V282 specs — `answers.unverifiedLinks` defaults to `confirm` and
- * keeps a value the admin set.
+ * Migration V282 specs — the shipped AI-use notice text becomes iFinder's
+ * wording; a text an admin changed is kept.
  */
-import fs from 'node:fs/promises';
-import os from 'node:os';
-import path from 'node:path';
-import { after, before, describe, it } from 'node:test';
+
+import test from 'node:test';
 import assert from 'node:assert/strict';
+import {
+  up,
+  precondition,
+  version,
+  PREVIOUS_TEXT,
+  TEXT
+} from '../migrations/V282__ai_acknowledgement_ifinder_text.js';
+import { FALLBACK_TEXT } from '../services/aiAcknowledgement/aiAcknowledgementService.js';
 
-import { up, precondition, version } from '../migrations/V282__answers_unverified_links.js';
-import { setDefault } from '../migrations/utils.js';
+const PLATFORM = 'config/platform.json';
 
-let baseDir;
-
-function makeCtx(dir) {
+function fakeCtx(files) {
+  const logs = [];
   return {
-    fileExists: async rel =>
-      fs
-        .stat(path.join(dir, rel))
-        .then(() => true)
-        .catch(() => false),
-    readJson: async rel => JSON.parse(await fs.readFile(path.join(dir, rel), 'utf8')),
-    writeJson: async (rel, data) => {
-      await fs.writeFile(path.join(dir, rel), JSON.stringify(data, null, 2), 'utf8');
+    files,
+    logs,
+    fileExists: async p => p in files,
+    readJson: async p => JSON.parse(JSON.stringify(files[p])),
+    writeJson: async (p, d) => {
+      files[p] = d;
     },
-    setDefault,
-    log: () => {},
-    warn: () => {}
+    log: m => logs.push(m),
+    warn: m => logs.push(m)
   };
 }
 
-async function runWith(platform) {
-  const dir = await fs.mkdtemp(path.join(baseDir, 'case-'));
-  await fs.mkdir(path.join(dir, 'config'), { recursive: true });
-  await fs.writeFile(path.join(dir, 'config/platform.json'), JSON.stringify(platform), 'utf8');
-  const ctx = makeCtx(dir);
+test('version is 282', () => {
+  assert.equal(version, '282');
+});
+
+test('precondition needs platform.json', async () => {
+  assert.equal(await precondition(fakeCtx({})), false);
+  assert.equal(await precondition(fakeCtx({ [PLATFORM]: {} })), true);
+});
+
+test('the shipped text becomes the new one, the version stays', async () => {
+  const ctx = fakeCtx({
+    [PLATFORM]: {
+      aiAcknowledgement: { enabled: true, requiredVersion: 3, text: { ...PREVIOUS_TEXT } }
+    }
+  });
   await up(ctx);
-  const first = JSON.parse(await fs.readFile(path.join(dir, 'config/platform.json'), 'utf8'));
-  await up(ctx); // idempotent
-  const second = JSON.parse(await fs.readFile(path.join(dir, 'config/platform.json'), 'utf8'));
-  assert.deepEqual(second, first);
-  return first;
-}
-
-describe('migration V282 — links in answers that no source backs', () => {
-  before(async () => {
-    baseDir = await fs.mkdtemp(path.join(os.tmpdir(), 'v282-'));
+  assert.deepEqual(ctx.files[PLATFORM].aiAcknowledgement, {
+    enabled: true,
+    requiredVersion: 3,
+    text: { ...TEXT }
   });
-  after(async () => {
-    await fs.rm(baseDir, { recursive: true, force: true });
-  });
+});
 
-  it('has version 282', () => assert.equal(version, '282'));
-
-  it('skips an installation without platform.json', async () => {
-    const dir = await fs.mkdtemp(path.join(baseDir, 'empty-'));
-    assert.equal(await precondition(makeCtx(dir)), false);
+test('a language an admin changed is kept, the other one still updated', async () => {
+  const ctx = fakeCtx({
+    [PLATFORM]: {
+      aiAcknowledgement: { text: { en: 'Our own notice.', de: PREVIOUS_TEXT.de, fr: 'Avis.' } }
+    }
   });
-
-  it('adds confirm and keeps the other settings', async () => {
-    const result = await runWith({ defaultLanguage: 'de' });
-    assert.deepEqual(result, { defaultLanguage: 'de', answers: { unverifiedLinks: 'confirm' } });
+  await up(ctx);
+  assert.deepEqual(ctx.files[PLATFORM].aiAcknowledgement.text, {
+    en: 'Our own notice.',
+    de: TEXT.de,
+    fr: 'Avis.'
   });
+});
 
-  it('keeps a value the admin set', async () => {
-    const result = await runWith({ answers: { unverifiedLinks: 'allow', other: 1 } });
-    assert.deepEqual(result.answers, { unverifiedLinks: 'allow', other: 1 });
-  });
+test('nothing is written without a shipped text', async () => {
+  for (const platform of [
+    {},
+    { aiAcknowledgement: {} },
+    { aiAcknowledgement: { text: { en: 'x' } } }
+  ]) {
+    const ctx = fakeCtx({ [PLATFORM]: platform });
+    let written = false;
+    ctx.writeJson = async () => {
+      written = true;
+    };
+    await up(ctx);
+    assert.equal(written, false);
+  }
+});
+
+test('the built-in fallback is the same text', () => {
+  assert.deepEqual({ ...FALLBACK_TEXT }, { ...TEXT });
 });
