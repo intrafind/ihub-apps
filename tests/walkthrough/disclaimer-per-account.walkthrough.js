@@ -49,7 +49,7 @@ defineWalkthrough({
     await page.addInitScript(key => {
       window.sessionStorage.setItem('setup_skipped', '1');
       // After the kit's own script, which marks the disclaimer as seen in this browser.
-      Promise.resolve().then(() => {
+      void Promise.resolve().then(() => {
         try {
           window.localStorage.removeItem(key);
         } catch {
