@@ -1056,6 +1056,9 @@
         "spillThresholdBytes": "number"
       },
       "runs": {
+        "subAgents": {
+          "background": "boolean"
+        },
         "unattended": {
           "maxConcurrent": "number",
           "maxConcurrentPerUser": "number"
@@ -1559,6 +1562,13 @@
           "preview?": "boolean"
         }
       ]
+    }
+  },
+  "GET /api/admin/follow-ups": {
+    "status": 200,
+    "shape": {
+      "items": [],
+      "nextCursor": "null"
     }
   },
   "GET /api/admin/groups": {
@@ -3151,7 +3161,9 @@
       "scheduler": {
         "owner": "boolean",
         "sources": {
+          "follow-ups": "array",
           "scheduled-tasks": "object",
+          "sub-agent-reports": "array",
           "workflow-triggers": []
         }
       },
@@ -3416,6 +3428,7 @@
           "cloudStorage": "object",
           "defaultLanguage": "object",
           "embedAuth": "object",
+          "followUps": "object",
           "ldapAuth": "object",
           "llm": "object",
           "localAuth": "object",
@@ -4818,6 +4831,9 @@
       "items": [],
       "nextCursor": "null"
     }
+  },
+  "GET /api/chats/:chatId/events": {
+    "skipped": "streams"
   },
   "GET /api/chats/:chatId/evidence/:messageId": {
     "skipped": "its parent path is not a readable list"
@@ -6903,6 +6919,17 @@
   },
   "GET /api/translations/:lang": {
     "skipped": "its parent path is not a readable list"
+  },
+  "GET /api/upcoming-runs": {
+    "status": 403,
+    "shape": {
+      "code": "string",
+      "detail": "string",
+      "requestId": "string",
+      "status": "number",
+      "title": "string",
+      "type": "string"
+    }
   },
   "GET /api/usage/me": {
     "status": 200,

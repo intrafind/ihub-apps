@@ -30,6 +30,19 @@
  * artifact of the parent chat and the hidden chat holds the task and the
  * report. The parent's model reads the summary.
  *
+ * **Background.** A call with `background: true` returns at once, and its
+ * child goes on after the parent's answer ({@link startBackground}). It is
+ * refused (`DELEGATION_LIMIT_REACHED`) unless `platform.runs.subAgents.background`
+ * is on, chat turns run as jobs on the run service, the user may have work
+ * continue without them (`canUseScheduledTasks`: never a guest), the parent
+ * chat is saved and the user's, the run is not tainted, and the chain of runs
+ * no person started stays within the wake limits. The child cannot ask
+ * anybody; like every child it only gets trusted reads (`assemble/fromBrief.js`),
+ * so it never has a write tool. When it ends, its report is written as a
+ * `delegate.report` event of origin `child_report` to the parent chat's queue,
+ * which wakes the chat (`reportWake.js`). A child that was stopped (its Stop,
+ * `cancel_sub_agent`, the chat's deletion) brings no report back.
+ *
  * @module services/delegation/childRun
  */
 
@@ -41,7 +54,8 @@ import { MAX_RUN_DEPTH, isRunContext } from '../run/RunContext.js';
 import { HeadlessHost } from '../run/hosts/HeadlessHost.js';
 import { currentRunScope } from '../../utils/runScope.js';
 import { delegationAllowanceOfApp } from './delegationLevel.js';
-import { buildReport, openQuestionsOf, reportResult } from './report.js';
+import { buildReport, openQuestionsOf, reportPayload, reportResult } from './report.js';
+import { BACKGROUND_STOP_CODES, registerBackground } from './background.js';
 import { fallbackText } from '../../utils/errorResponse.js';
 import {
   _resetChildOutcomes,
@@ -381,6 +395,7 @@ async function admitAndRun({ run, app, principal, params, options, deps, childRu
 
   const features = configCache.getFeatures?.();
   const limits = resolveLimits('subAgent', principal);
+  const background = params.background === true;
   const allowance = isFeatureEnabled('subAgents', features)
     ? delegationAllowanceOfApp(app, limits)
     : { offered: false, maxPerRun: 0 };
@@ -390,21 +405,50 @@ async function admitAndRun({ run, app, principal, params, options, deps, childRu
       'This app may not start sub-agents. Do the task yourself.'
     );
   }
-  if (entry.started >= allowance.maxPerRun) {
-    return refusal(
-      DELEGATION_CODES.LIMIT_REACHED,
-      `This answer already started ${entry.started} sub-agents, as many as it may. Do the rest yourself.`
-    );
-  }
   const principalId = String(principal.id ?? '');
   const maxWorking = Number.isFinite(limits.maxConcurrentPerUser)
     ? limits.maxConcurrentPerUser
     : Infinity;
-  if (workingCount(principalId) >= maxWorking) {
-    return refusal(
-      DELEGATION_CODES.LIMIT_REACHED,
-      'As many sub-agents are working for this user as allowed. Do the task yourself, or try again later.'
-    );
+  // Checked again after anything awaited: calls of one step run side by side.
+  const limitRefusal = () => {
+    if (entry.started >= allowance.maxPerRun) {
+      return refusal(
+        DELEGATION_CODES.LIMIT_REACHED,
+        `This answer already started ${entry.started} sub-agents, as many as it may. Do the rest yourself.`
+      );
+    }
+    if (workingCount(principalId) >= maxWorking) {
+      return refusal(
+        DELEGATION_CODES.LIMIT_REACHED,
+        'As many sub-agents are working for this user as allowed. Do the task yourself, or try again later.'
+      );
+    }
+    return null;
+  };
+  const overLimit = limitRefusal();
+  if (overLimit) return overLimit;
+
+  let parentChat = null;
+  if (background) {
+    const checked = await backgroundCheck({
+      run,
+      user: params.user || principal,
+      limits,
+      chatId: params.chatId,
+      deps: deps.background || {}
+    });
+    if (checked.refusal) return checked.refusal;
+    parentChat = checked.chat;
+    // A second call of the same task while the checks were awaited.
+    if (entry.tasks.has(normalized)) {
+      return refusal(
+        DELEGATION_CODES.BRIEF_REJECTED,
+        'A sub-agent already got this task in this answer. Use its report, or give a different task.'
+      );
+    }
+    // Calls of the same step that started while the checks were awaited.
+    const overLimitNow = limitRefusal();
+    if (overLimitNow) return overLimitNow;
   }
 
   // Counted before anything is awaited: a call that runs side by side sees it.
@@ -459,7 +503,7 @@ async function admitAndRun({ run, app, principal, params, options, deps, childRu
       working.set(principalId, workingCount(principalId) + 1);
     }
   };
-  return runChild({
+  const child = {
     run,
     app,
     params,
@@ -469,10 +513,209 @@ async function admitAndRun({ run, app, principal, params, options, deps, childRu
     childRunId,
     limits,
     allowance,
-    slot,
-    signal: options.signal,
     runService: deps.runService
-  }).finally(release);
+  };
+  if (background) {
+    return startBackground({
+      child,
+      parentChat,
+      user: params.user || principal,
+      release,
+      deps: deps.background || {}
+    });
+  }
+  return runChild({ ...child, slot, signal: options.signal }).finally(release);
+}
+
+/** The message of a call that cannot start its child in the background. */
+const BACKGROUND_UNAVAILABLE =
+  'A sub-agent cannot work in the background here. Call delegate without background and wait for its report.';
+
+/** The generation of the run a report wakes: one more than the parent's (a person's run is 0). */
+function nextGenerationOf(run) {
+  const own = Number.isInteger(run?.generation) && run.generation > 0 ? run.generation : 0;
+  return own + 1;
+}
+
+/**
+ * Whether a call may start its child in the background, and the parent chat
+ * the report goes to.
+ *
+ * @param {Object} params
+ * @param {Readonly<Object>} params.run - the parent's run context
+ * @param {Object} params.user - the expanded principal of the run
+ * @param {Object} params.limits - `resolve('subAgent')`
+ * @param {string} params.chatId - the parent chat
+ * @param {Object} [params.deps] - `platform`, `canUse`, `repository`, for tests
+ * @returns {Promise<{chat: Object}|{refusal: Object}>}
+ */
+async function backgroundCheck({ run, user, limits, chatId, deps = {} }) {
+  const refuse = message => ({ refusal: refusal(DELEGATION_CODES.LIMIT_REACHED, message) });
+  if (limits.background !== true) return refuse(BACKGROUND_UNAVAILABLE);
+  const platform = deps.platform || configCache.getPlatform?.() || {};
+  const [{ chatJobs, chatOnRunService }, { wakeLimitsOf }] = await Promise.all([
+    import('../run/RunService.js'),
+    import('../run/events/wakeLimits.js')
+  ]);
+  if (!chatJobs(platform) || !chatOnRunService(platform)) return refuse(BACKGROUND_UNAVAILABLE);
+  if (run.taint === true) {
+    return refuse(
+      'This answer read content from outside, so a sub-agent cannot continue in the background from it. Call delegate without background and wait for its report.'
+    );
+  }
+  const canUse =
+    deps.canUse || (await import('../scheduler/tasks/taskPolicy.js')).canUseScheduledTasks;
+  if (!canUse(user)) {
+    return refuse(
+      'Work cannot continue in the background for this user. Call delegate without background and wait for its report.'
+    );
+  }
+  if (nextGenerationOf(run) > wakeLimitsOf(platform).maxGenerations) {
+    return refuse(
+      'This chat has continued by itself as often as allowed without a message from the user. Call delegate without background and wait for its report.'
+    );
+  }
+  const notSaved = () =>
+    refuse(
+      'A sub-agent can only continue in the background in a saved chat. Call delegate without background and wait for its report.'
+    );
+  try {
+    const [{ getChatRepository, isPersistableChatId }, { resolveChatOwner }] = await Promise.all([
+      import('../chat/ChatRepository.js'),
+      import('../chat/chatOwner.js')
+    ]);
+    if (!isPersistableChatId(chatId)) return notSaved();
+    const repository = deps.repository || getChatRepository();
+    const chat = await repository.getChat(chatId);
+    if (!chat || chat.temporary === true) return notSaved();
+    const owner = await resolveChatOwner(run.principal, { mode: chat.identityMode });
+    if (!owner?.id || String(owner.id) !== String(chat.ownerId)) return notSaved();
+    return { chat };
+  } catch (error) {
+    logger.warn('Whether a sub-agent can work in the background could not be read', {
+      component: COMPONENT,
+      error: error.message
+    });
+    return notSaved();
+  }
+}
+
+/** Background children in progress, by run id: tests wait for them. */
+const backgroundDone = new Map();
+
+/** Wait for a background child of this process to end. Tests only. */
+export async function _backgroundEnded(childRunId) {
+  await backgroundDone.get(childRunId);
+}
+
+/**
+ * Start a child in the background: it runs on after the call returned, and
+ * its report wakes the parent chat when it ends. It does not follow the
+ * parent's signal, which ends with the parent's answer; its own Stop, the
+ * parent chat's tools and the chat's deletion stop it (`background.js`).
+ *
+ * @returns {string} what the parent's model reads now
+ */
+function startBackground({ child, parentChat, user, release, deps }) {
+  const { run, params, task, childRunId } = child;
+  const title = titleOfTask(task);
+  const controller = new AbortController();
+  const forget = registerBackground(childRunId, {
+    controller,
+    chatId: params.chatId,
+    ownerId: String(parentChat.ownerId),
+    parentRunId: run.runId,
+    title,
+    startedAt: new Date().toISOString()
+  });
+  recordOutcome(childRunId, { state: 'background' });
+  const done = runChild({
+    ...child,
+    signal: controller.signal,
+    background: { chat: parentChat, user, queue: deps.queue || null }
+  })
+    .catch(error => {
+      logger.warn('A background sub-agent failed', {
+        component: COMPONENT,
+        runId: childRunId,
+        error: error.message
+      });
+    })
+    .finally(() => {
+      forget();
+      release();
+      backgroundDone.delete(childRunId);
+    });
+  backgroundDone.set(childRunId, done);
+  logger.info('Sub-agent continues in the background', {
+    component: COMPONENT,
+    runId: childRunId,
+    parentRunId: run.runId
+  });
+  return [
+    `The sub-agent works in the background on: ${title}`,
+    'Its report does not come in this answer. When the sub-agent ends, its report comes back to this chat and you continue then.',
+    'Tell the user that it continues in the background. Do not wait for it, and do not do its task yourself.'
+  ].join('\n');
+}
+
+/**
+ * Write a background child's report to its parent chat's queue: it wakes the
+ * chat (`reportWake.js`). Best effort: the report is stored in the chat either way.
+ */
+async function postReport({
+  run,
+  params,
+  app,
+  childRunId,
+  title,
+  state,
+  report,
+  limits,
+  artifact,
+  background
+}) {
+  try {
+    const [
+      { getEventQueue },
+      { personPrincipalRef },
+      { noteReportWritten, REPORT_EVENT_TYPE, REPORT_ORIGIN }
+    ] = await Promise.all([
+      import('../run/events/EventQueue.js'),
+      import('../chat/chatTurnJob.js'),
+      import('./reportWake.js')
+    ]);
+    const queue = background.queue || getEventQueue();
+    if (!queue.available) return null;
+    const payload = reportPayload({
+      childRunId,
+      state,
+      report,
+      maxChars: limits.maxOutputChars,
+      artifact,
+      extra: { title, app: String(app.id), depth: '1' }
+    });
+    const event = await queue.create({
+      chatId: params.chatId,
+      ownerId: String(background.chat.ownerId),
+      type: REPORT_EVENT_TYPE,
+      origin: REPORT_ORIGIN,
+      by: String(run.principal?.id ?? ''),
+      generation: nextGenerationOf(run),
+      taint: true,
+      runId: run.runId,
+      payload: { ...payload, owner: personPrincipalRef(background.user) }
+    });
+    noteReportWritten(event);
+    return event;
+  } catch (error) {
+    logger.warn('The report of a background sub-agent could not reach its chat', {
+      component: COMPONENT,
+      runId: childRunId,
+      error: error.code || error.message
+    });
+    return null;
+  }
 }
 
 /** Start the child, wait for it, store its report and frame the summary. */
@@ -488,7 +731,8 @@ async function runChild({
   allowance,
   slot = null,
   signal,
-  runService
+  runService,
+  background = null
 }) {
   const title = titleOfTask(task);
   const modelId = currentRunScope()?.modelId || app.preferredModel || undefined;
@@ -511,7 +755,8 @@ async function runChild({
     runId: childRunId,
     parentRunId: run.runId,
     state: 'running',
-    startedAt: new Date(startedAt).toISOString()
+    startedAt: new Date(startedAt).toISOString(),
+    ...(background ? { background: true } : {})
   });
   logger.info('Sub-agent started', {
     component: COMPONENT,
@@ -519,18 +764,21 @@ async function runChild({
     parentRunId: run.runId,
     files: files.length
   });
-  // The child's cards go to the parent chat while the parent's answer streams there.
-  const surface = childSurfaceOf({
-    parent: run,
-    chatId: params.chatId,
-    childRunId,
-    title,
-    app,
-    language: params.language,
-    signal,
-    onWaitStart: slot?.release,
-    onWaitEnd: slot?.take
-  });
+  // The child's cards go to the parent chat while the parent's answer streams
+  // there. A background child outlives that answer: nobody can answer it.
+  const surface = background
+    ? null
+    : childSurfaceOf({
+        parent: run,
+        chatId: params.chatId,
+        childRunId,
+        title,
+        app,
+        language: params.language,
+        signal,
+        onWaitStart: slot?.release,
+        onWaitEnd: slot?.take
+      });
   let outcome;
   try {
     outcome = await service.spawnChild(
@@ -561,13 +809,17 @@ async function runChild({
   } finally {
     unmark();
   }
-  if (signal?.aborted && outcome?.status !== 'ok') outcome = { ...outcome, aborted: true };
+  if (signal?.aborted && outcome?.status !== 'ok') {
+    outcome = { ...outcome, aborted: true, stopCode: signal.reason?.code || null };
+  }
   // The hidden chat's record ends whatever happens below: a `running` left
   // behind would list the sub-agent as running for good.
   let recordedEnd = false;
   try {
     return await finishChild({
       run,
+      app,
+      background,
       params,
       task,
       title,
@@ -588,7 +840,8 @@ async function runChild({
         parentRunId: run.runId,
         state: 'failed',
         startedAt: new Date(startedAt).toISOString(),
-        endedAt: new Date().toISOString()
+        endedAt: new Date().toISOString(),
+        ...(background ? { background: true } : {})
       });
     }
   }
@@ -602,6 +855,8 @@ async function runChild({
  */
 async function finishChild({
   run,
+  app,
+  background = null,
   params,
   task,
   title,
@@ -624,6 +879,20 @@ async function finishChild({
     );
   }
   const { state, text } = buildReport({ task, outcome });
+  if (background && outcome?.stopCode === BACKGROUND_STOP_CODES.CHAT_DELETED) {
+    // The parent chat is gone, and its sub-agent chats go with it: a report
+    // stored now would outlive the chat that was deleted.
+    recordOutcome(childRunId, { state, openQuestions: 0 });
+    onRecordedEnd();
+    logger.info('Sub-agent ended with its chat', {
+      component: COMPONENT,
+      runId: childRunId,
+      parentRunId: run.runId,
+      state,
+      durationMs: Date.now() - startedAt
+    });
+    return null;
+  }
   const artifact = await storeReport({
     parentChatId: params.chatId,
     childRunId,
@@ -643,7 +912,8 @@ async function finishChild({
     startedAt: new Date(startedAt).toISOString(),
     endedAt: new Date().toISOString(),
     ...(report ? { reportId: report.id, reportName: report.name } : {}),
-    openQuestions
+    openQuestions,
+    ...(background ? { background: true } : {})
   });
   if (recorded) onRecordedEnd();
   logger.info('Sub-agent ended', {
@@ -653,6 +923,24 @@ async function finishChild({
     state,
     durationMs: Date.now() - startedAt
   });
+  if (background) {
+    // A stopped child brings nothing back: whoever stopped it knows.
+    if (!outcome?.aborted) {
+      await postReport({
+        run,
+        params,
+        app,
+        childRunId,
+        title,
+        state,
+        report: text,
+        limits,
+        artifact,
+        background
+      });
+    }
+    return null;
+  }
   return reportResult({
     run,
     chatId: params.chatId,

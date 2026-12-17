@@ -1524,7 +1524,30 @@ export async function failAwaitingRun(taskId, runId, interactionId, code, messag
 // ── notifications ──────────────────────────────────────────────────────────
 
 /**
- * Runs the caller has not looked at yet, newest first.
+ * The notices of a run a follow-up woke (`followups/notifyUser.js`), or none
+ * while follow-ups are off. Never fails the list: the unseen runs still show.
+ */
+async function unseenNotices(user) {
+  if (typeof user?.id !== 'string' || !user.id || user.id === 'anonymous') return [];
+  try {
+    const { areFollowUpsConfigured } = await import('../../followups/followUpSettings.js');
+    if (!areFollowUpsConfigured(configCache.getFeatures?.() || {}, configCache.getPlatform?.())) {
+      return [];
+    }
+    const { unseenNoticesOf } = await import('../../followups/notifyUser.js');
+    return await unseenNoticesOf(user.id);
+  } catch (error) {
+    logger.warn('Could not list the notices of a user', {
+      component: COMPONENT,
+      error: error.message
+    });
+    return [];
+  }
+}
+
+/**
+ * Runs the caller has not looked at yet, and the notices of follow-ups
+ * (`kind: 'notice'`), newest first. A run carries `kind: 'run'`.
  *
  * @param {Object} user
  * @returns {Promise<Array<Object>>}
@@ -1536,15 +1559,16 @@ export async function listNotifications(user) {
   const out = [];
   for (const task of tasks) {
     for (const entry of task.unseenRuns || []) {
-      out.push({ ...entry, taskId: task.id, taskName: task.name, appId: task.appId });
+      out.push({ kind: 'run', ...entry, taskId: task.id, taskName: task.name, appId: task.appId });
     }
   }
+  out.push(...(await unseenNotices(user)));
   out.sort((a, b) => String(b.finishedAt).localeCompare(String(a.finishedAt)));
   return out;
 }
 
 /**
- * Mark runs seen: the given ones, or every one.
+ * Mark runs and notices seen: the given ones, or every one.
  *
  * @param {Object} user
  * @param {Object} [options]
@@ -1572,7 +1596,23 @@ export async function markNotificationsSeen(user, { taskId, runIds } = {}) {
       return stored;
     });
   }
+  if (!taskId) cleared += await markNoticesSeenOf(user, runIds);
   return cleared;
+}
+
+/** Mark the caller's notices seen: the given ids, or every one. Never throws. */
+async function markNoticesSeenOf(user, ids) {
+  if (typeof user?.id !== 'string' || !user.id || user.id === 'anonymous') return 0;
+  try {
+    const { markNoticesSeen } = await import('../../followups/notifyUser.js');
+    return await markNoticesSeen(user.id, { ids: Array.isArray(ids) ? ids : undefined });
+  } catch (error) {
+    logger.warn('Could not mark the notices of a user seen', {
+      component: COMPONENT,
+      error: error.message
+    });
+    return 0;
+  }
 }
 
 /**

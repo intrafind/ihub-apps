@@ -70,7 +70,8 @@ import { providerMarkingOfArtifact } from '../services/provenance/artifactProven
 import { requireEuAiActEnabled } from '../services/euAiAct/conformity.js';
 import { ServiceError } from '../utils/ServiceError.js';
 import { limitFrom } from '../utils/pagination.js';
-import { delegatesOfChat } from '../services/delegation/chatDelegates.js';
+import { backgroundMaxRunMs, delegatesOfChat } from '../services/delegation/chatDelegates.js';
+import { isBackgroundRunning, stopBackground } from '../services/delegation/background.js';
 import { chatFilePolicy } from '../services/chatFiles/chatFilePolicy.js';
 import { withUserFileLimit } from '../services/quota/quotaService.js';
 import {
@@ -107,6 +108,7 @@ import { publicChatView } from '../services/chat/chatToolApproval.js';
 import { sendCreated, segment } from '../utils/created.js';
 import { clientMessages } from '../services/loop/clientProjection.js';
 import { chatPendingView } from '../services/chat/chatSteering.js';
+import { cancelChatEvent, eventsOfChat } from '../services/chat/chatEvents.js';
 import { chatAuthRequired } from '../middleware/authRequired.js';
 import { aiAcknowledgementRequired } from '../middleware/aiAcknowledgementRequired.js';
 import validate from '../validators/validate.js';
@@ -660,7 +662,8 @@ export default function registerChatRoutes(app, deps = {}) {
 
   // The sub-agents this chat started (`delegate`), newest first: their task,
   // state, report and open questions, read from their hidden chats. Authorized
-  // like the chat itself. `{ items, nextCursor }` with `limit` and `cursor`.
+  // like the chat itself. `{ items, nextCursor }` with `limit` and `cursor`. A
+  // background sub-agent that runs offers `actions: ['cancel']` to the owner.
   app.get(buildServerPath('/api/chats/:chatId/delegates'), authRequired, async (req, res) => {
     const { chatId } = req.params;
     assertValidId(chatId, 'chat');
@@ -669,9 +672,160 @@ export default function registerChatRoutes(app, deps = {}) {
     if (!access) throw notFound('Chat');
     const limit = limitFrom(req.query.limit, { fallback: 50, max: 100 });
     res.json(
-      await delegatesOfChat(access.chat, { repository, runLog, limit, cursor: req.query.cursor })
+      await delegatesOfChat(access.chat, {
+        repository,
+        runLog,
+        limit,
+        cursor: req.query.cursor,
+        owner: access.nonOwner !== true,
+        isRunning: isBackgroundRunning,
+        maxRunMs: backgroundMaxRunMs(req.user)
+      })
     );
   });
+
+  /**
+   * @swagger
+   * /api/chats/{chatId}/delegates/{runId}/_cancel:
+   *   post:
+   *     summary: Stop a sub-agent that works in the background
+   *     description: >-
+   *       Stops a sub-agent of the chat that continues in the background after the answer that
+   *       started it. It brings no report back. Only the chat's owner may stop it.
+   *     tags:
+   *       - Chats
+   *     parameters:
+   *       - in: path
+   *         name: chatId
+   *         required: true
+   *         schema:
+   *           type: string
+   *       - in: path
+   *         name: runId
+   *         required: true
+   *         schema:
+   *           type: string
+   *     responses:
+   *       204:
+   *         description: Stopped
+   *       404:
+   *         description: Chat not found, or no sub-agent of the chat works in the background under this id
+   */
+  app.post(
+    buildServerPath('/api/chats/:chatId/delegates/:runId/_cancel'),
+    authRequired,
+    async (req, res) => {
+      const { chatId, runId } = req.params;
+      assertValidId(chatId, 'chat');
+      assertValidId(runId, 'run');
+      const repository = requireRepository();
+      const access = await loadOwnedChat(chatId, req.user, repository, 'write');
+      if (!access || access.nonOwner) throw notFound('Chat');
+      if (!(await stopBackground(chatId, runId))) throw notFound('Sub-agent');
+      res.status(204).end();
+    }
+  );
+
+  /**
+   * @swagger
+   * /api/chats/{chatId}/events:
+   *   get:
+   *     summary: List the events that wait for a chat
+   *     description: >-
+   *       The events of the chat, oldest first: the messages its owner sent into a running
+   *       answer, the follow-ups the chat scheduled and the notices it sent. They are stored,
+   *       so a restart of the server does not lose them. Authorized like the chat itself; a
+   *       waiting follow-up offers `actions: ['cancel']` to the chat's owner only.
+   *     tags:
+   *       - Chats
+   *     parameters:
+   *       - in: path
+   *         name: chatId
+   *         required: true
+   *         schema:
+   *           type: string
+   *       - in: query
+   *         name: state
+   *         schema:
+   *           type: string
+   *           enum: [pending, claimed, consumed, cancelled]
+   *       - in: query
+   *         name: limit
+   *         schema:
+   *           type: integer
+   *       - in: query
+   *         name: cursor
+   *         schema:
+   *           type: string
+   *     responses:
+   *       200:
+   *         description: '`{ items, nextCursor }`'
+   *       400:
+   *         description: Unknown state
+   *       404:
+   *         description: Chat not found
+   */
+  app.get(buildServerPath('/api/chats/:chatId/events'), authRequired, async (req, res) => {
+    const { chatId } = req.params;
+    assertValidId(chatId, 'chat');
+    const repository = requireRepository();
+    const access = await loadOwnedChat(chatId, req.user, repository, 'read');
+    if (!access) throw notFound('Chat');
+    const state = typeof req.query.state === 'string' ? req.query.state : undefined;
+    const limit = limitFrom(req.query.limit, { fallback: 50, max: 200 });
+    res.json(
+      await eventsOfChat(chatId, {
+        state,
+        limit,
+        cursor: req.query.cursor,
+        owner: access.nonOwner !== true
+      })
+    );
+  });
+
+  /**
+   * @swagger
+   * /api/chats/{chatId}/events/{eventId}:
+   *   delete:
+   *     summary: Cancel an event that waits for a chat
+   *     description: >-
+   *       Removes a message the owner sent into a running answer before the answer reads it.
+   *       Of a removal and a read exactly one wins. Only the chat's owner may cancel.
+   *     tags:
+   *       - Chats
+   *     parameters:
+   *       - in: path
+   *         name: chatId
+   *         required: true
+   *         schema:
+   *           type: string
+   *       - in: path
+   *         name: eventId
+   *         required: true
+   *         schema:
+   *           type: string
+   *     responses:
+   *       204:
+   *         description: Cancelled; it will not be read
+   *       404:
+   *         description: Chat or event not found
+   *       409:
+   *         description: '`STEER_ALREADY_APPLIED`: the answer already read it or sent it as the next turn'
+   */
+  app.delete(
+    buildServerPath('/api/chats/:chatId/events/:eventId'),
+    authRequired,
+    async (req, res) => {
+      const { chatId, eventId } = req.params;
+      assertValidId(chatId, 'chat');
+      assertValidId(eventId, 'event');
+      const repository = requireRepository();
+      const access = await loadOwnedChat(chatId, req.user, repository, 'write');
+      if (!access || access.nonOwner) throw notFound('Chat');
+      await cancelChatEvent(chatId, eventId);
+      res.status(204).end();
+    }
+  );
 
   // Several artifacts as one ZIP: `{ artifactIds?: string[] }`, every one of
   // the chat's when omitted. A POST because the selection can be long; it

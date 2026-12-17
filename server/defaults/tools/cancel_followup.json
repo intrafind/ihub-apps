@@ -1,0 +1,27 @@
+{
+  "id": "cancel_followup",
+  "name": {
+    "en": "Cancel follow-up",
+    "de": "Wiedervorlage abbrechen"
+  },
+  "description": {
+    "en": "Cancel a follow-up of this chat that has not started yet, by the id schedule_followup returned. Use it when the user no longer wants it, or when you scheduled it by mistake.",
+    "de": "Eine Wiedervorlage dieses Chats abbrechen, die noch nicht gestartet ist, mit der ID, die schedule_followup zurückgegeben hat. Verwenden, wenn der Nutzer sie nicht mehr möchte oder wenn Sie sie versehentlich geplant haben."
+  },
+  "sideEffect": "write",
+  "dataFlow": "internal",
+  "enabled": true,
+  "parameters": {
+    "type": "object",
+    "properties": {
+      "id": {
+        "type": "string",
+        "description": {
+          "en": "The id of the follow-up",
+          "de": "Die ID der Wiedervorlage"
+        }
+      }
+    },
+    "required": ["id"]
+  }
+}
