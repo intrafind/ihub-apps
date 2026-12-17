@@ -1,5 +1,22 @@
 # Features — Unreleased
 
+## Set Up Scheduled Tasks for Users
+
+**For:** admins · **Available:** where scheduled tasks are switched on
+
+Admins can now set up a scheduled task for one user or for many, such as a daily summary for a team.
+Open **Admin → Scheduled Tasks → Set up for users**.
+
+- Each user gets a copy that runs as them, with their permissions. Its results appear on their
+  **Scheduled tasks** page, not yours.
+- Everything is checked for each user. You cannot give a user an app or a tool their groups do not
+  allow.
+- **Change** updates every copy at once. You can also add or remove users later.
+- Users see who set it up. They can run, pause or delete their copy, but not change it.
+- The audit log records who created and changed each task.
+
+**Learn more:** [Scheduled tasks → Tasks set up for users](../../scheduled-tasks.md#tasks-set-up-for-users)
+
 ## Use an Answer in Another App
 
 **For:** users · **Available:** on by default

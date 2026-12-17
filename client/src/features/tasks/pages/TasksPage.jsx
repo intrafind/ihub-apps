@@ -9,7 +9,7 @@ import Switch from '../../../shared/components/Switch';
 import useApps from '../../../shared/hooks/useApps';
 import { getLocalizedContent } from '../../../utils/localizeContent';
 import { fetchScheduledTasks, pauseScheduledTask, resumeScheduledTask } from '../../../api';
-import { RunStatusBadge, TaskStatusBadge } from '../components/TaskBadges';
+import { ManagedTaskBadge, RunStatusBadge, TaskStatusBadge } from '../components/TaskBadges';
 import { useCanCreateScheduledTasks, useNow } from '../hooks/useScheduledTasks';
 import {
   errorMessage,
@@ -176,6 +176,7 @@ export default function TasksPage() {
                         {task.name}
                       </Link>
                       <TaskStatusBadge status={task.status} />
+                      <ManagedTaskBadge managed={task.managed} />
                       {task.unseenCount > 0 && (
                         <span className="text-xs rounded-full bg-indigo-100 dark:bg-indigo-900/40 text-indigo-700 dark:text-indigo-300 px-2 py-0.5">
                           {t('scheduledTasks.unseen', '{{count}} new', { count: task.unseenCount })}

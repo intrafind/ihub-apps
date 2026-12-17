@@ -361,12 +361,15 @@ export default function registerScheduledTaskRoutes(app) {
   app.delete(`${base}/:taskId`, ...guard, async (req, res) => {
     assertValidId(req.params.taskId, 'task');
     const deleteChats = ['1', 'true'].includes(String(req.query.deleteChats || ''));
+    const before = await tasks.getTask(req.user, req.params.taskId);
     const result = await tasks.deleteTask(req.user, req.params.taskId, { deleteChats });
+    // Deleting a schedule an administrator set up is how its owner opts out;
+    // the entry says so, so the administrator can tell why it is gone.
     audit(
       req,
       'delete',
       req.params.taskId,
-      `Deleted scheduled task${deleteChats ? ` and ${result.chatsDeleted} run chats` : ''}`
+      `Deleted ${before.managed ? 'a scheduled task an administrator set up' : 'scheduled task'}${deleteChats ? ` and ${result.chatsDeleted} run chats` : ''}`
     );
     res.json(result);
   });
@@ -513,6 +516,8 @@ export default function registerScheduledTaskRoutes(app) {
     assertValidId(req.params.taskId, 'task');
     tasks.assertPrincipal(req.user);
     const { task, ownerId, scope } = await tasks.authorizeTaskFiles(req.user, req.params.taskId);
+    // The files are part of what the task does, which an administrator sets.
+    tasks.assertNotManaged(task);
     const store = taskFileStore();
     const taskApp = findByIdCaseInsensitive(configCache.getApps()?.data || [], task.appId);
     const policy = withUserFileLimit(chatFilePolicy(taskApp), req.user);
@@ -571,6 +576,7 @@ export default function registerScheduledTaskRoutes(app) {
     assertValidId(req.params.taskId, 'task');
     assertValidId(req.params.fileId, 'file');
     const { task, scope } = await tasks.authorizeTaskFiles(req.user, req.params.taskId);
+    tasks.assertNotManaged(task);
     const store = taskFileStore();
     const deleted = await store.delete(scope, req.params.fileId);
     if (!deleted) throw new ServiceError('NOT_FOUND', 'File not found');

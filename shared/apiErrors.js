@@ -100,6 +100,9 @@ export const SCHEDULED_TASK_ERROR_CODES = Object.freeze({
   RUN_NOT_FOUND: 404,
   TASK_LIMIT_REACHED: 409,
   TASK_DISABLED: 409,
+  /** An administrator set the task up; only an administrator changes what it does. */
+  TASK_MANAGED: 403,
+  ASSIGNMENT_NOT_FOUND: 404,
   RUN_IN_PROGRESS: 409,
   RUN_NOT_ACTIVE: 409,
   NO_PENDING_APPROVAL: 409,
