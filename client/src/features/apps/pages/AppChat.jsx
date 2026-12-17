@@ -749,6 +749,10 @@ function AppChat({
   useEffect(() => {
     // Embedded: a handoff waiting in this tab is meant for the app's own page.
     if (embedded || handoffAppliedRef.current || !app || modelsLoading) return;
+    // Right after a navigation from another app's chat ("Use in app…") `app` is
+    // still that app for a render, and the page is mounted afresh once this app
+    // has loaded: a handoff taken now would be lost with it.
+    if (String(app.id).toLowerCase() !== String(appId).toLowerCase()) return;
     const handoff = consumePendingChatStart(appId);
     handoffAppliedRef.current = true;
     if (!handoff) return;
@@ -3833,6 +3837,7 @@ function AppChat({
                               onOpenInCanvas={handleOpenInCanvas}
                               onSaveAsPrompt={handleSaveAsPrompt}
                               onSaveAsSkill={handleSaveAsSkill}
+                              onUseAnswerInApp={artifactReuse.onUseAnswerInApp}
                               canvasEnabled={app?.features?.canvas === true}
                               app={app}
                               models={models}
@@ -3891,6 +3896,7 @@ function AppChat({
                               onOpenInCanvas={handleOpenInCanvas}
                               onSaveAsPrompt={handleSaveAsPrompt}
                               onSaveAsSkill={handleSaveAsSkill}
+                              onUseAnswerInApp={artifactReuse.onUseAnswerInApp}
                               canvasEnabled={app?.features?.canvas === true}
                               app={app}
                               models={models}
@@ -3948,6 +3954,7 @@ function AppChat({
                           onOpenInCanvas={handleOpenInCanvas}
                           onSaveAsPrompt={handleSaveAsPrompt}
                           onSaveAsSkill={handleSaveAsSkill}
+                          onUseAnswerInApp={artifactReuse.onUseAnswerInApp}
                           canvasEnabled={app?.features?.canvas === true}
                           app={app}
                           models={models}
@@ -3986,6 +3993,7 @@ function AppChat({
                         onOpenInCanvas={handleOpenInCanvas}
                         onSaveAsPrompt={handleSaveAsPrompt}
                         onSaveAsSkill={handleSaveAsSkill}
+                        onUseAnswerInApp={artifactReuse.onUseAnswerInApp}
                         canvasEnabled={app?.features?.canvas === true}
                         app={app}
                         models={models}

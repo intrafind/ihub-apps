@@ -53,6 +53,7 @@ import {
 } from '../projects/extractionPool.js';
 import { normalizeFiles } from '../../../shared/promptContext.js';
 import { normalizeChatFilePolicy } from './chatFilePolicy.js';
+import { attachmentAnswerOrigin } from '../chat/answerOrigin.js';
 import { decodeRasterDataUrl } from './rasterImage.js';
 import {
   CHAT_FILE_ORIGINS,
@@ -510,6 +511,11 @@ export function describeStored(stored) {
     // document the model got as text, not a picture it saw.
     ...(stored.meta?.recognized && typeof stored.meta.recognized === 'object'
       ? { recognized: stored.meta.recognized }
+      : {}),
+    // An answer of another chat ("Use in app…" on an answer): where it comes from, for the
+    // transcript to show next to the file (`answerOrigin.js`).
+    ...(attachmentAnswerOrigin(stored.meta?.answer)
+      ? { answer: attachmentAnswerOrigin(stored.meta.answer) }
       : {})
   };
 }
