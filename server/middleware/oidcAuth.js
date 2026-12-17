@@ -130,6 +130,7 @@ export function configureOidcProviders() {
             // the userinfo endpoint response, so we read it here and merge it
             // into userInfo before normalization.
             const idTokenClaims = decodeIdTokenClaims(params?.id_token);
+            let groupsOverage = false;
             if (idTokenClaims) {
               const groupsAttr = provider.groupsAttribute || 'groups';
               const overage = !!(
@@ -150,6 +151,7 @@ export function configureOidcProviders() {
                 },
                 sessionId
               );
+              groupsOverage = overage;
               if (overage) {
                 logger.warn(
                   'OIDC ID token signaled groups overage; the groups claim list is incomplete. ' +
@@ -209,6 +211,9 @@ export function configureOidcProviders() {
 
             // Normalize user data from OIDC provider
             const oidcUser = normalizeOidcUser(userInfo, provider, sessionId);
+            // The groups are cut short: background jobs must not read a missing
+            // group as withdrawn (see rememberGrantedGroups).
+            if (groupsOverage) oidcUser.groupsIncomplete = true;
 
             authDebugService.log(
               'oidc',

@@ -143,6 +143,7 @@ beforeEach(() => {
   configCache.setCacheEntry('config/groups.json', {
     groups: {
       interns: { name: 'Interns', usageLimits: { fileStorageBytes: 1000 } },
+      legal: { name: 'Legal', retention: { keptChatsDays: 365 } },
       users: { name: 'Users', usageLimits: {} }
     }
   });
@@ -175,6 +176,8 @@ describe('GET /api/admin/limits', () => {
     assert.deepEqual(items['retention.originalFiles'].effective, { mode: 'set', value: 14 });
     assert.deepEqual(items['storage.maxUserBytes'].saved, { mode: 'set', value: 52428800 });
     assert.deepEqual(items['retention.projects'].effective, { mode: 'none', value: null });
+    assert.equal(items['retention.groupMax'].none, 'noLimit');
+    assert.deepEqual(items['retention.groupMax'].effective, { mode: 'none', value: null });
   });
 
   it('lists the read-only retention periods with the page that edits them, if any', async () => {
@@ -204,10 +207,19 @@ describe('GET /api/admin/limits', () => {
     assert.equal(items['retention.keptChats'].cleanupOff, false);
   });
 
+  it('reads a cap of 0, written by hand, as no limit', async () => {
+    stored.chats.groupRetentionMaxDays = 0;
+    configCache.setCacheEntry('config/platform.json', structuredClone(stored));
+    const items = byId((await call('get')).body);
+    assert.deepEqual(items['retention.groupMax'].saved, { mode: 'none', value: null });
+    assert.deepEqual(items['retention.groupMax'].effective, { mode: 'none', value: null });
+  });
+
   it('names the groups that change a category', async () => {
     const res = await call('get');
     assert.deepEqual(res.body.groupOverrides, [
-      { id: 'interns', name: 'Interns', categories: ['storage'] }
+      { id: 'interns', name: 'Interns', categories: ['storage'] },
+      { id: 'legal', name: 'Legal', categories: ['retention'] }
     ]);
   });
 

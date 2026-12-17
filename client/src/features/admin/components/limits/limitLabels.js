@@ -50,6 +50,7 @@ export function limitBlockTitle(t, block) {
     server: t('admin.limits.blocks.server', 'Whole server'),
     chats: t('admin.limits.blocks.chats', 'Chats'),
     files: t('admin.limits.blocks.files', 'Uploaded files'),
+    groups: t('admin.limits.blocks.groups', 'Groups'),
     runs: t('admin.limits.blocks.runs', 'Runs and projects'),
     records: t('admin.limits.blocks.records', 'Records')
   };
@@ -124,6 +125,13 @@ export function limitFieldText(t, id) {
       t(
         'admin.limits.fields.originalFilesHint',
         'Afterwards only the text of a chat file stays, until the chat is deleted. Files of scheduled tasks stay as long as the task.'
+      )
+    ],
+    'retention.groupMax': [
+      t('admin.limits.fields.groupMax', 'Longest a group may keep'),
+      t(
+        'admin.limits.fields.groupMaxHint',
+        "A group can keep its members' chats and original files longer than the values above, up to this. No limit: also forever."
       )
     ],
     'retention.workflowRuns': [t('admin.limits.fields.workflowRuns', 'Finished workflow runs'), ''],

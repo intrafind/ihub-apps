@@ -3454,6 +3454,7 @@
           "mappings": "object",
           "name": "object",
           "permissions": "object",
+          "retention": "object",
           "usageLimits": "object"
         },
         "required": ["string"],

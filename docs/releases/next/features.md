@@ -18,6 +18,23 @@ History, Scheduled Tasks and `platform.json`.
 
 **Learn more:** [Limits and Retention](../../limits-and-retention.md)
 
+## Keep Chats Longer, or Shorter, for a Group
+
+**For:** admins · **Available:** on by default
+
+A group can now keep its members' chats and files for a different time than the rest of the
+installation. For example, a legal team keeps chats for a year while everyone else keeps them for
+90 days.
+
+- On **Admin → Groups**, the new **Retention** section sets kept chats, chats per person, temporary
+  chats and original files. Each field starts on **Default**.
+- If a person is in several groups, the group that keeps longest counts.
+- **Admin → Platform → Limits & retention → Retention → Longest a group may keep** caps what groups
+  set.
+- The cleanup uses the groups a person had at their last sign-in.
+
+**Learn more:** [Keep chats longer for a group](../../limits-and-retention.md#keep-chats-longer-for-a-group)
+
 ## Set Up Scheduled Tasks for Users
 
 **For:** admins · **Available:** where scheduled tasks are switched on

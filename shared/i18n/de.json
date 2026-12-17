@@ -7260,7 +7260,25 @@
         "addSelected": "{{count}} ausgewählte hinzufügen",
         "saveFirst": "Speichern Sie zuerst die Gruppe, danach können Sie hier ihre Mitglieder hinzufügen."
       },
-      "clone": "Klonen"
+      "clone": "Klonen",
+      "retention": {
+        "title": "Aufbewahrung",
+        "intro": "Wie lange Chats und Dateien der Mitglieder aufbewahrt werden. Ist eine Person in mehreren Gruppen, zählt die Gruppe, die am längsten aufbewahrt.",
+        "defaultsLink": "Standardwerte ändern",
+        "default": "Standard",
+        "defaultWith": "Standard ({{value}})",
+        "keptChats": "Gespeicherte Chats",
+        "keptChatsHint": "Gezählt ab der letzten Nachricht eines Chats.",
+        "maxChats": "Chats pro Person",
+        "maxChatsHint": "Jedes Mitglied behält so viele der neuesten Chats.",
+        "temporaryChats": "Temporäre Chats",
+        "temporaryChatsHint": "Inkognito-Chats und Chats bei ausgeschaltetem Verlauf. Höchstens 30 Tage.",
+        "originalFiles": "Originaldateien",
+        "originalFilesHint": "Danach bleibt nur der Text einer Chat-Datei.",
+        "chatsUnit": "Chats",
+        "capNote": "Diese Installation erlaubt höchstens {{value}}.",
+        "fixErrors": "Geben Sie für jeden eingestellten Aufbewahrungswert eine Zahl ein oder wählen Sie Standard."
+      }
     },
     "contentAccess": {
       "title": "Gruppenzugriff",
@@ -10686,7 +10704,7 @@
       "title": "Limits & Aufbewahrung",
       "description": "Standardwerte für alle: was eine Person nutzen und speichern darf, wie lange etwas aufbewahrt wird und wie lange Läufe dauern dürfen. Änderungen gelten ohne Neustart.",
       "groupOverrides": "Gruppen, die diese Werte für ihre Mitglieder ändern:",
-      "noGroupOverrides": "Keine Gruppe ändert diese Werte. Eine Gruppe kann Token-Budgets, Dateispeicher und Laufzeitlimits für ihre Mitglieder auf ihrer eigenen Seite senken.",
+      "noGroupOverrides": "Keine Gruppe ändert diese Werte. Auf ihrer eigenen Seite kann eine Gruppe Token-Budgets, Dateispeicher und Laufzeitlimits für ihre Mitglieder senken und die Aufbewahrung ändern.",
       "monitorHint": "Wer nahe an einem Limit ist, zeigen die Nutzungsberichte.",
       "monitorLink": "Wer nahe an einem Limit ist",
       "savedMessage": "{{category}} gespeichert. Gilt ab sofort.",
@@ -10756,7 +10774,8 @@
         "chats": "Chats",
         "files": "Hochgeladene Dateien",
         "runs": "Läufe und Projekte",
-        "records": "Protokolle"
+        "records": "Protokolle",
+        "groups": "Gruppen"
       },
       "fields": {
         "allModelsDay": "Pro Tag",
@@ -10792,7 +10811,9 @@
         "runLog": "Laufprotokoll",
         "runLogHint": "Die schrittweise Aufzeichnung jedes Laufs.",
         "auditLog": "Audit-Log",
-        "provenance": "Herkunftsnachweise"
+        "provenance": "Herkunftsnachweise",
+        "groupMax": "Längste Aufbewahrung durch eine Gruppe",
+        "groupMaxHint": "Eine Gruppe kann Chats und Originaldateien ihrer Mitglieder länger aufbewahren als oben eingestellt, höchstens so lange. Kein Limit: auch unbegrenzt."
       },
       "cleanupOff": {
         "turnsOn": "Die Bereinigung ist in dieser Installation ausgeschaltet, daher wird noch nichts gelöscht. Wenn Sie einen Zeitraum speichern, wird sie eingeschaltet.",

@@ -460,6 +460,10 @@ iHub product counters & gauges:
   working set needs, which is what the knowledge index cache has to hold. In cluster
   mode both are the **union** over the workers (a project used on three workers is
   one project), refreshed about every 10 seconds
+- `ihub.retention.deleted` - counter of what the retention sweeps deleted, by
+  `ihub.retention.kind` (`chat`, `original_file`) and `ihub.retention.rule` (`age`, `count`,
+  `temporary`). A chat counts once with everything it takes along; an original file counts
+  when its original is discarded and its text kept. Per process: sum across workers
 - `ihub.knowledge.index.cache.hits` / `.misses` / `.evictions` - counters of the
   per-process knowledge search-index cache. A miss is an index build; an eviction is
   an index dropped to stay within the cache's entry or character limit (not one
