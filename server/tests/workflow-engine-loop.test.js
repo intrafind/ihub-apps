@@ -34,7 +34,11 @@ import {
   definitionOf,
   hashOf
 } from '../services/workflow/v2/DefinitionStore.js';
-import { StepStateStore } from '../services/workflow/v2/stepState.js';
+import {
+  StepStateStore,
+  WORKFLOW_STEP_STATES_NAMESPACE
+} from '../services/workflow/v2/stepState.js';
+import { epochKey } from '../services/run/jobs/lease.js';
 import { executorFor } from '../services/workflow/v2/steps/executors.js';
 import { planOf } from '../services/workflow/v2/plan.js';
 import { buildEvidence } from '../services/chat/evidenceRecord.js';
@@ -584,6 +588,76 @@ describe('the end of a run counts only once it is stored', () => {
       await engine.settled(id);
       assert.equal(await repository.read(id), null);
       assert.ok(!events.some(event => event.event === 'workflow.complete'));
+    });
+  });
+
+  it('a user deletion between the check and the write of a step is not undone', async () => {
+    await withStorage(async provider => {
+      let release;
+      const gate = new Promise(resolve => (release = resolve));
+      const { engine, repository, stepStates, events } = processOver(provider, {
+        executors: { 'write-result': gatedWriter(gate) }
+      });
+      const started = await engine.start(TWO_STEPS, { topic: 'Late' }, { user: USER });
+      const id = started.executionId;
+      await untilStepStarted(events, 'report');
+      const { epoch } = await stepStates.latest(id);
+
+      // The read that checks the stored state still finds the run open. Right
+      // after it, the user deletion cancels the run and removes what it
+      // stored, before the step's save gets to write.
+      const read = repository.read.bind(repository);
+      let deleted = null;
+      repository.read = async (executionId, options) => {
+        const stored = await read(executionId, options);
+        if (executionId === id && options?.strict && !deleted) {
+          deleted = (async () => {
+            await engine.cancel(id, 'user_deleted');
+            await repository.remove(id);
+            await provider.documents.delete(WORKFLOW_STEP_STATES_NAMESPACE, epochKey(id, epoch));
+          })();
+          await deleted;
+        }
+        return stored;
+      };
+      release();
+      await engine.settled(id);
+      await deleted;
+
+      assert.equal(await repository.read(id), null);
+      assert.equal(await stepStates.latest(id), null, 'no step state written back');
+      assert.ok(!events.some(event => event.event === 'workflow.complete'));
+    });
+  });
+
+  it('a cancel waits for an end that is still being stored', async () => {
+    await withStorage(async provider => {
+      const { engine, repository, stateManager } = processOver(provider);
+      const started = await engine.start(TWO_STEPS, { topic: 'Slow' }, { user: USER });
+      const id = started.executionId;
+      // The run's end is on its way to storage when the cancel comes.
+      const write = repository.write.bind(repository);
+      let landed = false;
+      let releaseWrite;
+      const held = new Promise(resolve => (releaseWrite = resolve));
+      repository.write = async (executionId, state, options) => {
+        if (executionId === id && state.status === WorkflowStatus.COMPLETED) {
+          await held;
+          await write(executionId, state, options);
+          landed = true;
+          return;
+        }
+        return write(executionId, state, options);
+      };
+      while (stateManager.activeStates.get(id)?.status !== WorkflowStatus.COMPLETED) {
+        await new Promise(resolve => setImmediate(resolve));
+      }
+      const cancelling = engine.cancel(id, 'user_deleted');
+      setImmediate(releaseWrite);
+      const state = await cancelling;
+      assert.equal(state.status, WorkflowStatus.COMPLETED);
+      assert.ok(landed, 'the cancel returned only after the end was stored');
+      await engine.settled(id);
     });
   });
 
