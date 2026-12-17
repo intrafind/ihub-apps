@@ -1,6 +1,7 @@
 // SPDX-FileCopyrightText: IntraFind Software AG
 // SPDX-License-Identifier: LicenseRef-iHub-Apps
 
+import { randomBytes } from 'node:crypto';
 import { expect } from '@playwright/test';
 import { ADMIN, defineWalkthrough } from './kit.js';
 
@@ -17,7 +18,7 @@ import { ADMIN, defineWalkthrough } from './kit.js';
 
 const CONTENT_ADMIN = Object.freeze({
   username: 'walkthrough-content-admin',
-  password: 'walkthrough-content-admin-1'
+  password: randomBytes(18).toString('base64url')
 });
 const FEATURES = { skills: true, workflows: true, marketplace: true };
 

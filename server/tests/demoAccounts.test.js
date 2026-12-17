@@ -21,8 +21,15 @@ jest.unstable_mockModule('../configCache.js', () => ({
   }
 }));
 
-const { getDemoAccountStatus, LEGACY_DEMO_PASSWORD_HASHES } =
+const { getDemoAccountStatus, LEGACY_DEMO_HASH_FINGERPRINTS, passwordHashFingerprint } =
   await import('../utils/demoAccounts.js');
+
+/** Stand-ins for the hashes older versions shipped, and their fingerprints. */
+const LEGACY_HASHES = { user_demo_admin: 'legacy-admin-hash', user_demo_user: 'legacy-user-hash' };
+const FINGERPRINTS = Object.fromEntries(
+  Object.entries(LEGACY_HASHES).map(([id, hash]) => [id, passwordHashFingerprint(hash)])
+);
+const status = config => getDemoAccountStatus(config, FINGERPRINTS);
 
 const shippedUsersFile = path.join(
   path.dirname(fileURLToPath(import.meta.url)),
@@ -50,7 +57,7 @@ async function writeUsers(change = users => users) {
   const legacy = Object.fromEntries(
     Object.entries(shipped.users).map(([id, user]) => [
       id,
-      { ...user, passwordHash: LEGACY_DEMO_PASSWORD_HASHES[id] }
+      { ...user, passwordHash: LEGACY_HASHES[id] }
     ])
   );
   await fs.writeFile(usersFile, JSON.stringify({ ...shipped, users: change(legacy) }));
@@ -61,7 +68,7 @@ const localAuth = extra => ({ enabled: true, usersFile, ...extra });
 describe('demo account warning', () => {
   test('warns while the demo accounts keep the shipped password', async () => {
     await writeUsers();
-    expect(await getDemoAccountStatus(localAuth({ showDemoAccounts: true }))).toEqual({
+    expect(await status(localAuth({ showDemoAccounts: true }))).toEqual({
       showDemoAccounts: true,
       accounts: ['admin', 'user'],
       warn: true
@@ -70,7 +77,7 @@ describe('demo account warning', () => {
 
   test('treats a missing showDemoAccounts as on, as the login page does', async () => {
     await writeUsers();
-    expect(await getDemoAccountStatus(localAuth())).toMatchObject({
+    expect(await status(localAuth())).toMatchObject({
       showDemoAccounts: true,
       warn: true
     });
@@ -78,7 +85,7 @@ describe('demo account warning', () => {
 
   test('still warns when the login page does not list them: the password is public', async () => {
     await writeUsers();
-    expect(await getDemoAccountStatus(localAuth({ showDemoAccounts: false }))).toEqual({
+    expect(await status(localAuth({ showDemoAccounts: false }))).toEqual({
       showDemoAccounts: false,
       accounts: ['admin', 'user'],
       warn: true
@@ -87,7 +94,7 @@ describe('demo account warning', () => {
 
   test('does not warn while local sign-in is off', async () => {
     await writeUsers();
-    expect((await getDemoAccountStatus({ usersFile, enabled: false })).warn).toBe(false);
+    expect((await status({ usersFile, enabled: false })).warn).toBe(false);
   });
 
   test('leaves out accounts whose password was changed or that are disabled', async () => {
@@ -96,7 +103,7 @@ describe('demo account warning', () => {
       user_demo_admin: { ...users.user_demo_admin, passwordHash: '$2b$12$changed' },
       user_demo_user: { ...users.user_demo_user, active: false }
     }));
-    expect(await getDemoAccountStatus(localAuth({ showDemoAccounts: true }))).toEqual({
+    expect(await status(localAuth({ showDemoAccounts: true }))).toEqual({
       showDemoAccounts: true,
       accounts: [],
       warn: false
@@ -106,7 +113,7 @@ describe('demo account warning', () => {
   test('does not warn on a new installation, whose demo accounts have passwords of their own', async () => {
     const shipped = JSON.parse(await fs.readFile(shippedUsersFile, 'utf8'));
     await fs.writeFile(usersFile, JSON.stringify(shipped));
-    expect((await getDemoAccountStatus(localAuth())).warn).toBe(false);
+    expect((await status(localAuth())).warn).toBe(false);
   });
 
   test('names only the accounts that still have the shipped password', async () => {
@@ -114,9 +121,17 @@ describe('demo account warning', () => {
       ...users,
       user_demo_user: { ...users.user_demo_user, passwordHash: '$2b$12$changed' }
     }));
-    expect((await getDemoAccountStatus(localAuth({ showDemoAccounts: true }))).accounts).toEqual([
-      'admin'
+    expect((await status(localAuth({ showDemoAccounts: true }))).accounts).toEqual(['admin']);
+  });
+
+  test('knows the shipped hashes by a SHA-256 fingerprint only', () => {
+    expect(Object.keys(LEGACY_DEMO_HASH_FINGERPRINTS)).toEqual([
+      'user_demo_admin',
+      'user_demo_user'
     ]);
+    for (const fingerprint of Object.values(LEGACY_DEMO_HASH_FINGERPRINTS)) {
+      expect(fingerprint).toMatch(/^[0-9a-f]{64}$/);
+    }
   });
 
   test('ships no password hash for the demo accounts', async () => {
