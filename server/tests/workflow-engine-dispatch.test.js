@@ -364,7 +364,7 @@ describe('the empty new engine', () => {
     });
   });
 
-  it('ends an execution once the storage can be read again', async () => {
+  it('ends an execution once the storage can be read again', { timeout: 5000 }, async () => {
     await withStore(async ({ repository, stateManager }) => {
       const { events, deps } = recorders();
       let finish = null;
