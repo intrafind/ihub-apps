@@ -7570,11 +7570,13 @@
         "userPlaceholder": "User ID",
         "user": "Only runs of the user with this ID",
         "needsAttention": "Only runs that need attention",
-        "clear": "Clear filters"
+        "clear": "Clear filters",
+        "failedOrStuck": "Only runs that failed or are stuck",
+        "workflow": "Only runs of the workflow {{id}}"
       },
       "columns": {
         "user": "User",
-        "target": "Chat or task",
+        "target": "Chat, task or workflow",
         "kind": "Kind",
         "state": "State",
         "started": "Started",
@@ -7609,10 +7611,12 @@
         "reservedUntil": "Reserved until",
         "reservedUntilHint": "If its server process shows no sign of life until then, another one takes the run over.",
         "notReserved": "Not reserved: the run is not running.",
-        "timesStarted": "Times started"
+        "timesStarted": "Times started",
+        "whatWentWrong": "What went wrong",
+        "workflow": "Workflow"
       },
       "title": "Runs",
-      "intro": "Every run on the server that waits to start, runs, waits for an answer or has ended: the runs of scheduled tasks, and chat answers that continue on the server. Only what describes a run is shown, never what was written.",
+      "intro": "Every run on the server that waits to start, runs, waits for an answer or has ended: workflow runs, the runs of scheduled tasks, and chat answers that continue on the server. Only what describes a run is shown, never what was written.",
       "legacyIntro": "Workflow runs of the old engine are not listed here.",
       "legacyLink": "Workflow executions (legacy)",
       "refresh": "Refresh",
@@ -7629,7 +7633,8 @@
       "emptyMore": "More runs follow: the server looks at a limited number of runs per page. Use Next page.",
       "kinds": {
         "chat": "Chat answer",
-        "scheduled": "Scheduled task"
+        "scheduled": "Scheduled task",
+        "workflow": "Workflow"
       },
       "endReasons": {
         "DONE": "It finished",
@@ -7645,6 +7650,15 @@
       },
       "principal": {
         "anonymous": "Anonymous visitor ({{id}})"
+      },
+      "failure": {
+        "input": "A file, project or search it was given could not be read",
+        "model": "The AI model failed or refused",
+        "tool": "A tool or a connected system failed",
+        "limit": "A limit or a time limit was reached",
+        "server": "The server stopped or lost the run",
+        "needs_attention": "A step may have taken effect before the server stopped",
+        "step": "A step failed"
       }
     },
     "runLimits": {
@@ -7877,7 +7891,8 @@
         "name": "Name",
         "version": "Version",
         "nodes": "Nodes",
-        "status": "Status"
+        "status": "Status",
+        "health": "Last 30 days"
       },
       "invalidJson": "Please fix JSON errors before saving",
       "idRequired": "Workflow ID is required",
@@ -7953,7 +7968,15 @@
         "nothingPoints": "Only started by hand",
         "broken": "Cannot run: the file is not a valid workflow."
       },
-      "openStepEditor": "Edit the steps"
+      "openStepEditor": "Edit the steps",
+      "health": {
+        "none": "No runs",
+        "runs_one": "{{count}} run",
+        "runs_other": "{{count}} runs",
+        "failed": "{{count}} failed ({{percent}} %)",
+        "median": "median {{duration}}",
+        "lastFailure": "Last: {{reason}}"
+      }
     },
     "projects": {
       "knowledgeModes": {

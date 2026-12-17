@@ -9,6 +9,7 @@
  *   POST /api/admin/runs/{runId}/_cancel          stop a run and the runs it started (audited)
  *   POST /api/admin/runs/_pause-unattended        `{ drainMinutes }`: no unattended run starts (audited)
  *   POST /api/admin/runs/_resume                  unattended runs start again (audited)
+ *   GET  /api/admin/workflow-health               per workflow: runs in 30 days, share failed, …
  *
  * The list holds metadata only: ids, states, times, the process that holds a
  * run and whom it runs as. A job record holds no message, no tool argument and
@@ -48,6 +49,14 @@ import {
 } from '../../services/run/jobs/RunExecutor.js';
 import { runLimitSettings } from '../../services/run/limits.js';
 import {
+  HEALTH_DAYS,
+  WORKFLOW_RUN_KIND,
+  listWorkflowRunSummaries,
+  workflowHealthOf,
+  workflowRunItemOf,
+  workflowRunStateOf
+} from '../../services/workflow/v2/runHealth.js';
+import {
   pauseUnattended,
   readUnattendedPause,
   resumeUnattended
@@ -64,7 +73,7 @@ export const MAX_SCAN = 2000;
 /** The states a list can be filtered by. */
 export const LIST_STATES = Object.freeze([...JOB_STATES, NEEDS_ATTENTION]);
 
-/** A kind or a user as a filter: a name without spaces or control characters. */
+/** A kind, a user or a workflow as a filter: a name without spaces or control characters. */
 const FILTER_NAME = /^[^\s\u0000-\u001f\u007f]{1,256}$/;
 
 function invalid(field, message) {
@@ -89,12 +98,23 @@ function nameOf(value, field) {
   return value;
 }
 
+function booleanOf(value, field) {
+  if (value === undefined || value === '') return null;
+  if (value !== 'true' && value !== 'false') throw invalid(field, 'must be true or false');
+  return value === 'true';
+}
+
 /**
  * The filters of a list request.
  *
  * @param {Object} query - req.query
- * @returns {{kind: string|null, user: string|null, state: string|null,
- *   needsAttention: boolean|null, from: number|null, to: number|null}}
+ * `workflow` keeps only the runs of that workflow (new-engine workflow runs);
+ * `failedOrStuck` only the runs that failed, need attention or show no
+ * progress (`stalled`).
+ *
+ * @returns {{kind: string|null, user: string|null, workflow: string|null, state: string|null,
+ *   needsAttention: boolean|null, failedOrStuck: boolean|null, from: number|null,
+ *   to: number|null}}
  * @throws {ServiceError} `VALIDATION_FAILED`
  */
 export function listFiltersOf(query = {}) {
@@ -102,18 +122,13 @@ export function listFiltersOf(query = {}) {
   if (state !== null && !LIST_STATES.includes(state)) {
     throw invalid('state', `must be one of ${LIST_STATES.join(', ')}`);
   }
-  let needsAttention = null;
-  if (query.needsAttention !== undefined && query.needsAttention !== '') {
-    if (query.needsAttention !== 'true' && query.needsAttention !== 'false') {
-      throw invalid('needsAttention', 'must be true or false');
-    }
-    needsAttention = query.needsAttention === 'true';
-  }
   return {
     kind: nameOf(query.kind, 'kind'),
     user: nameOf(query.user, 'user'),
+    workflow: nameOf(query.workflow, 'workflow'),
     state,
-    needsAttention,
+    needsAttention: booleanOf(query.needsAttention, 'needsAttention'),
+    failedOrStuck: booleanOf(query.failedOrStuck, 'failedOrStuck'),
     from: boundOf(query.from, 'from'),
     to: boundOf(query.to, 'to', { end: true })
   };
@@ -124,6 +139,9 @@ export function listFiltersOf(query = {}) {
  * id it looked at there (`after`). The page is read again and the list goes on
  * after that id, not at a position in the page: a run removed or added before
  * it in the meantime neither skips a run nor shows one twice.
+ *
+ * After the jobs come the runs of the new workflow engine, which have no job:
+ * `w` is the last of their run ids a page looked at (`''` before the first).
  */
 function encodeCursor(position) {
   return Buffer.from(JSON.stringify(position), 'utf8').toString('base64url');
@@ -132,8 +150,13 @@ function encodeCursor(position) {
 function decodeCursor(cursor) {
   if (cursor === undefined || cursor === null || cursor === '') return { s: null, after: null };
   try {
-    const { s, after } = JSON.parse(Buffer.from(String(cursor), 'base64url').toString('utf8'));
-    if ((s === null || typeof s === 'string') && (after === null || typeof after === 'string')) {
+    const { s, after, w } = JSON.parse(Buffer.from(String(cursor), 'base64url').toString('utf8'));
+    if (w !== undefined) {
+      if (typeof w === 'string') return { s: null, after: null, w };
+    } else if (
+      (s === null || typeof s === 'string') &&
+      (after === null || typeof after === 'string')
+    ) {
       return { s, after };
     }
   } catch {
@@ -234,18 +257,85 @@ function headMatches(job, filters) {
   return true;
 }
 
+/** Whether a run failed, needs attention or shows no progress. */
+export function isFailedOrStuck(item) {
+  return item.state === 'failed' || item.needsAttention === true || item.stalled === true;
+}
+
 function itemMatches(item, filters) {
   if (filters.state && item.state !== filters.state) return false;
   if (filters.needsAttention !== null && item.needsAttention !== filters.needsAttention) {
     return false;
   }
+  if (filters.failedOrStuck !== null && isFailedOrStuck(item) !== filters.failedOrStuck) {
+    return false;
+  }
   return true;
+}
+
+/** Whether a new-engine workflow run's summary passes the filters it carries. */
+function workflowSummaryMatches(summary, filters) {
+  if (filters.user && summary.ownerId !== filters.user) return false;
+  if (filters.workflow && (summary.workflowId || summary.refs?.workflowId) !== filters.workflow) {
+    return false;
+  }
+  const created = Date.parse(summary.startedAt || '');
+  if (filters.from !== null && !(created >= filters.from)) return false;
+  if (filters.to !== null && !(created <= filters.to)) return false;
+  return true;
+}
+
+/** Whether the list includes the jobs of the run service, and the new-engine workflow runs. */
+function partsOf(filters) {
+  const workflowsOnly = filters.kind === WORKFLOW_RUN_KIND || filters.workflow !== null;
+  return {
+    jobs: !workflowsOnly,
+    workflows: filters.kind === null || filters.kind === WORKFLOW_RUN_KIND
+  };
+}
+
+/**
+ * The new-engine workflow runs of a page, after the jobs: in the order of
+ * their run ids, going on after `after`.
+ *
+ * @returns {Promise<{items: Object[], nextCursor: string|null}>}
+ */
+async function listWorkflowRuns({ filters, limit, after, items, scanned }, { workflowRuns, now }) {
+  let summaries;
+  try {
+    summaries = await workflowRuns();
+  } catch (error) {
+    // The jobs are still listed; the workflow runs are missing from this page.
+    logger.warn('The workflow runs could not be read for the run list', {
+      component: COMPONENT,
+      error: error.message
+    });
+    return { items, nextCursor: null };
+  }
+  const ordered = summaries
+    .filter(summary => typeof summary?.runId === 'string' && summary.runId > after)
+    .sort((a, b) => (a.runId < b.runId ? -1 : 1));
+  let last = after;
+  let looked = scanned;
+  for (const summary of ordered) {
+    if (items.length >= limit || looked >= MAX_SCAN) {
+      return { items, nextCursor: encodeCursor({ w: last }) };
+    }
+    looked += 1;
+    last = summary.runId;
+    if (!workflowSummaryMatches(summary, filters)) continue;
+    const state = await workflowRunStateOf(summary);
+    const item = workflowRunItemOf(summary, state, { now });
+    if (itemMatches(item, filters)) items.push(item);
+  }
+  return { items, nextCursor: null };
 }
 
 /**
  * One page of the admin's run list, in the order the storage lists the jobs'
- * run ids (not by time: the client sorts a page). A page holds at most
- * `limit` rows and looks at most at {@link MAX_SCAN} jobs; with a narrow
+ * run ids (not by time: the client sorts a page), then the runs of the new
+ * workflow engine in the order of their run ids. A page holds at most
+ * `limit` rows and looks at most at {@link MAX_SCAN} runs; with a narrow
  * filter it can hold fewer rows and still have a `nextCursor`.
  *
  * @param {Object} params
@@ -255,14 +345,28 @@ function itemMatches(item, filters) {
  * @param {Object} [deps]
  * @param {Object} [deps.store] - The job store
  * @param {Object} [deps.admission]
+ * @param {() => Promise<Object[]>} [deps.workflowRuns] - The run summaries of the new
+ *   workflow engine (default `listWorkflowRunSummaries`)
  * @param {number} [deps.now]
  * @returns {Promise<{items: Object[], nextCursor: string|null}>}
  */
 export async function listAdminRuns(
   { filters, limit, cursor },
-  { store = getRunExecutor()?.store ?? getJobStore(), admission, now = Date.now() } = {}
+  {
+    store = getRunExecutor()?.store ?? getJobStore(),
+    admission,
+    workflowRuns = () => listWorkflowRunSummaries(),
+    now = Date.now()
+  } = {}
 ) {
   const position = decodeCursor(cursor);
+  const parts = partsOf(filters);
+  const workflowPart = (items, scanned, after = '') =>
+    parts.workflows
+      ? listWorkflowRuns({ filters, limit, after, items, scanned }, { workflowRuns, now })
+      : { items, nextCursor: null };
+  if (position.w !== undefined) return workflowPart([], 0, position.w);
+  if (!parts.jobs) return workflowPart([], 0);
   const entries = new Map();
   try {
     const { quotas } = await (
@@ -324,7 +428,14 @@ export async function listAdminRuns(
     }
     // `after` is kept across pages: keys only grow, and a re-read page that
     // no longer reaches it (runs added before it) must not list them twice.
-    if (!page.nextCursor) return { items, nextCursor: null };
+    if (!page.nextCursor) {
+      if (!parts.workflows) return { items, nextCursor: null };
+      // A full page goes on with the workflow runs on the next one.
+      if (items.length >= limit || scanned >= MAX_SCAN) {
+        return { items, nextCursor: encodeCursor({ w: '' }) };
+      }
+      return workflowPart(items, scanned);
+    }
     pageCursor = page.nextCursor;
   }
 }
@@ -406,6 +517,12 @@ export default function registerAdminRunRoutes(app) {
    *       null. The cursor goes on after the last run id a page looked at: no run is listed
    *       twice, and a run created while paging is listed only when its id comes after it.
    *
+   *       After the jobs come the runs of the new workflow engine (`kind: workflow`), with
+   *       `workflowId` and `workflowName`, and for a failed one `failureCategory` (`input`,
+   *       `model`, `tool`, `limit`, `server`, `needs_attention`, `step`). They have no
+   *       process and no claim; one that runs and showed no progress for 30 minutes is
+   *       `stalled`.
+   *
    *       Not listed: chat answers while `platform.runs.chatJobs` is off, and legacy
    *       workflow and agent executions (`GET /api/admin/workflows/executions`).
    *
@@ -416,8 +533,10 @@ export default function registerAdminRunRoutes(app) {
    *       - bearerAuth: []
    *       - sessionAuth: []
    *     parameters:
-   *       - { in: query, name: kind, schema: { type: string }, description: 'The run kind (`scheduled`, `chat`)' }
+   *       - { in: query, name: kind, schema: { type: string }, description: 'The run kind (`scheduled`, `chat`, `workflow`)' }
    *       - { in: query, name: user, schema: { type: string }, description: The id of the user it runs as }
+   *       - { in: query, name: workflow, schema: { type: string }, description: Only the runs of the workflow with this id }
+   *       - { in: query, name: failedOrStuck, schema: { type: boolean }, description: Only runs that failed, need attention or show no progress }
    *       - { in: query, name: state, schema: { type: string, enum: [queued, running, waiting, done, failed, cancelled, needs_attention] } }
    *       - { in: query, name: needsAttention, schema: { type: boolean } }
    *       - { in: query, name: from, schema: { type: string }, description: 'Created at or after (a date or a date-time)' }
@@ -446,6 +565,34 @@ export default function registerAdminRunRoutes(app) {
       });
     }
     res.json({ ...page, unattendedPause });
+  });
+
+  /**
+   * @swagger
+   * /api/admin/workflow-health:
+   *   get:
+   *     summary: The health of each workflow over the last 30 days
+   *     description: |
+   *       Per workflow of the new engine that ran in the last 30 days: how many runs
+   *       started (`runs`), how many failed or need their owner's choice (`failed`) and
+   *       their share (`failedShare`, 0 to 1), the median duration of the runs that ended
+   *       (`medianDurationSeconds`), and the category and time of the last failure
+   *       (`lastFailure`: `input`, `model`, `tool`, `limit`, `server`, `needs_attention`,
+   *       `step`). Read from the run summaries: no input, answer or message. A workflow
+   *       without runs in that time is not listed.
+   *     tags: [Admin - Runs]
+   *     security:
+   *       - bearerAuth: []
+   *       - sessionAuth: []
+   *     responses:
+   *       200:
+   *         description: '`{ items: [{ workflowId, runs, failed, failedShare, medianDurationSeconds, lastFailure }], days }`'
+   *       403:
+   *         description: Admin access required
+   */
+  app.get(buildServerPath('/api/admin/workflow-health'), adminAuth, async (req, res) => {
+    const summaries = await listWorkflowRunSummaries();
+    res.json({ items: workflowHealthOf(summaries), days: HEALTH_DAYS });
   });
 
   /**

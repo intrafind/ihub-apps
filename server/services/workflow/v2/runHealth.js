@@ -1,0 +1,239 @@
+// SPDX-FileCopyrightText: IntraFind Software AG
+// SPDX-License-Identifier: LicenseRef-iHub-Apps
+
+/**
+ * Runs of the new workflow engine for administrators: the rows Admin → Runs
+ * lists as the kind "Workflow", and the health of each workflow that
+ * Admin → Workflows shows (runs in 30 days, the share that failed, the median
+ * duration, the category of the last failure).
+ *
+ * Both are read from the run summaries (`RunSummaryRepository`), ids, states,
+ * times and codes only: no input, no answer, no message. A new-engine run has
+ * no job on the run service; its summary is its record.
+ *
+ * @module services/workflow/v2/runHealth
+ */
+import { getRunSummaryRepository } from '../../runtime/RunSummaryRepository.js';
+import { runStateOf, NEEDS_ATTENTION } from '../../run/runState.js';
+
+/** The run kind Admin → Runs lists a new-engine workflow run as. */
+export const WORKFLOW_RUN_KIND = 'workflow';
+
+/** How long a running workflow run may show no progress before it counts as stuck. */
+export const WORKFLOW_STUCK_MS = 30 * 60_000;
+
+/** The days the health of a workflow covers. */
+export const HEALTH_DAYS = 30;
+
+/**
+ * The categories a failure is sorted into: a closed set, so the admin page
+ * has a word for each and an unknown code never reaches it as text.
+ */
+export const FAILURE_CATEGORIES = Object.freeze([
+  'input',
+  'model',
+  'tool',
+  'limit',
+  'server',
+  'needs_attention',
+  'step'
+]);
+
+/**
+ * The category of a failure code.
+ *
+ * - `input`: a file, project, search or document it was given could not be read;
+ * - `model`: the model or its provider refused or failed;
+ * - `tool`: a tool or a connected system failed;
+ * - `limit`: a limit, a budget or a time limit was reached;
+ * - `server`: the server stopped or lost the run;
+ * - `needs_attention`: a step may have taken effect before the server stopped;
+ * - `step`: any other failure of a step.
+ *
+ * @param {string|null} code
+ * @returns {string|null} null for a run that did not fail with a code
+ */
+export function failureCategoryOf(code) {
+  if (typeof code !== 'string' || code === '') return null;
+  const c = code.toUpperCase();
+  if (c === 'UNKNOWN_OUTCOME') return 'needs_attention';
+  if (/^(SOURCE_|INPUT_|MISSING_INPUT|VALIDATION_FAILED|INVALID_INPUT)/.test(c)) return 'input';
+  if (/(LEASE_LOST|EXECUTION_GONE|INTERRUPTED|PICKUP_LIMIT|RUN_CRASHED)/.test(c)) return 'server';
+  if (/(BUDGET|LIMIT|TIMEOUT|TIMED_OUT|TOO_MANY|QUOTA)/.test(c)) return 'limit';
+  if (/(MODEL|LLM|PROVIDER|CONTEXT_LENGTH|CONTENT_FILTER)/.test(c)) return 'model';
+  if (/(TOOL|INTEGRATION|CONNECTOR|MCP)/.test(c)) return 'tool';
+  return 'step';
+}
+
+/** Whether a run summary is a run of the new workflow engine. */
+export function isWorkflowV2Summary(summary) {
+  return (
+    summary?.kind === WORKFLOW_RUN_KIND &&
+    (summary.refs?.engine === 'v2' || typeof summary.refs?.definitionHash === 'string')
+  );
+}
+
+function isoOrNull(value) {
+  const time = Date.parse(value || '');
+  return Number.isFinite(time) ? new Date(time).toISOString() : null;
+}
+
+function text(value) {
+  return typeof value === 'string' && value ? value : null;
+}
+
+/** The workflow's name as the summary keeps it: localized (`{en: …}`) or a string. */
+function nameOf(summary) {
+  const name = summary.workflowName;
+  if (name && typeof name === 'object') return { ...name };
+  return text(name);
+}
+
+/**
+ * The state of a run from its summary alone (no job), as `runStateOf` reads it.
+ *
+ * @param {Object} summary
+ * @returns {Promise<Object>}
+ */
+export function workflowRunStateOf(summary) {
+  return runStateOf(summary.runId, {
+    jobs: { isJobRunId: () => false, read: async () => null },
+    summaries: { get: async () => summary },
+    ended: Boolean(summary.endedAt)
+  });
+}
+
+/**
+ * One row of Admin → Runs for a new-engine workflow run, in the shape of
+ * `adminRunItemOf` (`routes/admin/runs.js`): what the run service knows of a
+ * job (the process, the claim, the attempts) is null, and the workflow's id
+ * and name are added. Metadata only.
+ *
+ * A run that runs and showed no progress for {@link WORKFLOW_STUCK_MS} is
+ * `stalled`, as a job whose process missed its signs of life is.
+ *
+ * @param {Object} summary - The run summary
+ * @param {Object} state - {@link workflowRunStateOf}
+ * @param {Object} [options]
+ * @param {number} [options.now]
+ * @returns {Object}
+ */
+export function workflowRunItemOf(summary, state, { now = Date.now() } = {}) {
+  const refs = summary.refs || {};
+  const lastActivityAt = isoOrNull(summary.endedAt || summary.updatedAt || summary.startedAt);
+  const quietMs = lastActivityAt ? now - Date.parse(lastActivityAt) : 0;
+  return {
+    runId: summary.runId,
+    kind: WORKFLOW_RUN_KIND,
+    origin: text(summary.triggeredBy?.type) || text(summary.source),
+    pool: null,
+    state: state.state,
+    endReason: state.endReason ?? null,
+    needsAttention: state.state === NEEDS_ATTENTION,
+    stalled: state.state === 'running' && quietMs > WORKFLOW_STUCK_MS,
+    cancelRequested: false,
+    attempts: state.attempt ?? 1,
+    worker: null,
+    claimedAt: null,
+    claimAgeSeconds: null,
+    reservedUntil: null,
+    lastActivityAt,
+    createdAt: isoOrNull(summary.startedAt),
+    principal: summary.ownerId
+      ? { type: summary.anonymous ? 'anonymous' : 'user', id: summary.ownerId }
+      : null,
+    model: text(summary.model),
+    appId: text(refs.appId),
+    chatId: text(refs.chatId),
+    taskId: null,
+    parentRunId: text(summary.parentRunId),
+    workflowId: text(summary.workflowId) || text(refs.workflowId),
+    workflowName: nameOf(summary),
+    failureCategory:
+      state.state === 'failed' || state.state === NEEDS_ATTENTION
+        ? failureCategoryOf(summary.failureCode) || 'step'
+        : null
+  };
+}
+
+/**
+ * Every run summary of the new workflow engine, from the bounded scan of the
+ * run summaries (anonymous runs are left out, as every listing does).
+ *
+ * @param {Object} [deps]
+ * @param {Object} [deps.summaries] - `{ listAll }`; default the run summaries
+ * @returns {Promise<Object[]>}
+ */
+export async function listWorkflowRunSummaries({ summaries } = {}) {
+  const repo = summaries ?? getRunSummaryRepository();
+  const { items } = await repo.listAll({ match: isWorkflowV2Summary });
+  return items;
+}
+
+function median(values) {
+  if (values.length === 0) return null;
+  const sorted = [...values].sort((a, b) => a - b);
+  const mid = Math.floor(sorted.length / 2);
+  return sorted.length % 2 ? sorted[mid] : (sorted[mid - 1] + sorted[mid]) / 2;
+}
+
+/**
+ * The health of each workflow over the last {@link HEALTH_DAYS} days, from its
+ * runs' summaries: how many runs started, how many failed (a run that needs
+ * its owner's choice counts as failed) and their share, the median duration
+ * of the runs that ended, and the category and time of the last failure.
+ *
+ * @param {Object[]} summaries - Run summaries of the new engine
+ * @param {Object} [options]
+ * @param {number} [options.now]
+ * @param {number} [options.days]
+ * @returns {Object[]} `{ workflowId, runs, failed, failedShare, medianDurationSeconds,
+ *   lastFailure: {category, at}|null }`, by workflow id
+ */
+export function workflowHealthOf(summaries, { now = Date.now(), days = HEALTH_DAYS } = {}) {
+  const since = now - days * 24 * 60 * 60_000;
+  const byWorkflow = new Map();
+  for (const summary of summaries) {
+    const workflowId = text(summary.workflowId) || text(summary.refs?.workflowId);
+    const started = Date.parse(summary.startedAt || '');
+    if (!workflowId || !Number.isFinite(started) || started < since) continue;
+    let entry = byWorkflow.get(workflowId);
+    if (!entry) {
+      entry = { workflowId, runs: 0, failed: 0, durations: [], lastFailure: null };
+      byWorkflow.set(workflowId, entry);
+    }
+    entry.runs += 1;
+    const failed =
+      summary.status === 'error' ||
+      summary.status === 'budget_exhausted' ||
+      Boolean(summary.attention && !summary.attention.resolution);
+    const ended = Date.parse(summary.endedAt || '');
+    if (Number.isFinite(ended) && ended >= started) entry.durations.push(ended - started);
+    if (failed) {
+      entry.failed += 1;
+      const at = Number.isFinite(ended) ? ended : started;
+      if (!entry.lastFailure || at > entry.lastFailure.time) {
+        const code = summary.attention?.code || summary.failureCode;
+        entry.lastFailure = { time: at, category: failureCategoryOf(code) || 'step' };
+      }
+    }
+  }
+  return [...byWorkflow.values()]
+    .map(entry => {
+      const mid = median(entry.durations);
+      return {
+        workflowId: entry.workflowId,
+        runs: entry.runs,
+        failed: entry.failed,
+        failedShare: entry.runs > 0 ? Math.round((entry.failed / entry.runs) * 1000) / 1000 : 0,
+        medianDurationSeconds: mid === null ? null : Math.round(mid / 1000),
+        lastFailure: entry.lastFailure
+          ? {
+              category: entry.lastFailure.category,
+              at: new Date(entry.lastFailure.time).toISOString()
+            }
+          : null
+      };
+    })
+    .sort((a, b) => (a.workflowId < b.workflowId ? -1 : a.workflowId > b.workflowId ? 1 : 0));
+}

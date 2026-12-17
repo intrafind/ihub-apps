@@ -1,5 +1,19 @@
 # Features — Unreleased
 
+## See How Each Workflow Is Doing, and Find the Runs That Failed (Preview)
+
+**For:** admins · **Available:** with **Admin → Features → Workflows** switched on
+
+You can now tell at a glance which workflows work and which ones fail.
+
+- **Admin → Workflows** shows for each workflow its runs in the last 30 days, how many failed, the median time and what went wrong last.
+- Select the number of runs to open **Observability → Runs** with only that workflow's runs. Workflow runs are listed there with the kind **Workflow**.
+- **Only runs that failed or are stuck** narrows the list. The details of a failed run say what went wrong in plain words.
+
+![The Last 30 days column on Admin → Workflows](../../assets/screenshots/releases/workflow-run-health.png)
+
+**Learn more:** [Background Runs → The Runs page](../../background-runs.md#the-runs-page)
+
 ## Workflows Take Files from Projects and iFinder, and Work Through a Search (Preview)
 
 **For:** users · **Available:** with **Admin → Features → Workflows** switched on

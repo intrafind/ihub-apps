@@ -268,7 +268,7 @@ describe('Admin → Runs: the list', () => {
     const headers = screen.getAllByRole('columnheader').map(th => th.textContent.trim());
     expect(headers).toEqual([
       'User',
-      'Chat or task',
+      'Chat, task or workflow',
       'Kind',
       'State',
       'Started',
@@ -397,6 +397,67 @@ describe('Admin → Runs: the details drawer', () => {
       'Not picked up yet: it waits to start.'
     );
     expect(within(drawer).getByTestId('run-detail-times-started')).toHaveTextContent('0');
+  });
+});
+
+const failedWorkflow = {
+  ...runningChat,
+  runId: 'wf-exec-1',
+  kind: 'workflow',
+  origin: 'user',
+  pool: null,
+  state: 'failed',
+  endReason: 'RUN_FAILED',
+  attempts: 1,
+  worker: null,
+  claimedAt: null,
+  claimAgeSeconds: null,
+  reservedUntil: null,
+  lastActivityAt: at(-3),
+  createdAt: at(-8),
+  principal: { type: 'user', id: 'user_wf' },
+  model: null,
+  appId: null,
+  chatId: null,
+  workflowId: 'lease-review',
+  workflowName: { en: 'Lease review' },
+  failureCategory: 'input'
+};
+
+describe('Admin → Runs: workflow runs', () => {
+  test('a workflow run shows its workflow, and its details say what went wrong', async () => {
+    const u = user();
+    server.items = [failedWorkflow, runningChat];
+    await renderPage();
+    const row = rowOf('user_wf');
+    expect(within(row).getByText('Lease review')).toBeInTheDocument();
+    expect(within(row).getByText('lease-review')).toBeInTheDocument();
+    await u.click(within(row).getByRole('button', { name: 'Show details' }));
+    const drawer = await screen.findByRole('dialog', { name: 'Run details' });
+    expect(within(drawer).getByTestId('run-detail-failure')).toHaveTextContent(
+      'A file, project or search it was given could not be read'
+    );
+    expect(within(drawer).getByRole('link', { name: 'Lease review' })).toHaveAttribute(
+      'href',
+      '/admin/workflows/lease-review'
+    );
+    // A workflow run has no server process of its own to describe.
+    expect(within(drawer).queryByTestId('run-detail-picked-up-by')).toBeNull();
+  });
+
+  test('the kind Workflow, a workflow and "failed or stuck" go to the API as filters', async () => {
+    const u = user();
+    await renderPage('/admin/runs?kind=workflow&workflow=lease-review');
+    expect(server.listCalls.at(-1).get('kind')).toBe('workflow');
+    expect(server.listCalls.at(-1).get('workflow')).toBe('lease-review');
+    expect(screen.getByTestId('runs-filter-workflow')).toHaveTextContent(
+      'Only runs of the workflow lease-review'
+    );
+    await u.click(screen.getByRole('checkbox', { name: 'Only runs that failed or are stuck' }));
+    await settle(5);
+    expect(server.listCalls.at(-1).get('failedOrStuck')).toBe('true');
+    await u.click(screen.getByRole('button', { name: 'Clear filters' }));
+    expect(screen.getByTestId('location')).toHaveTextContent(/^\/admin\/runs$/);
   });
 });
 

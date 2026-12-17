@@ -6,9 +6,11 @@ import { Link } from 'react-router-dom';
 import Drawer from '../../../../shared/components/Drawer';
 import RunStateBadge from '../../../../shared/components/RunStateBadge';
 import { formatDateTime } from '../../../tasks/utils/taskFormat';
+import { getLocalizedContent } from '../../../../utils/localizeContent';
 import { CALLOUT_CLASS, DANGER_BUTTON_CLASS } from '../formStyles';
 import {
   elapsedMs,
+  failureCategoryLabel,
   formatElapsed,
   isStoppable,
   principalLabel,
@@ -75,6 +77,8 @@ function RunDetailDrawer({ run, pause = null, onClose, onStop, now, focusAfterSt
   const language = i18n.language;
   const process = processParts(run?.worker);
   const endReason = runEndReasonLabel(t, run?.endReason);
+  const failure = failureCategoryLabel(t, run?.failureCategory);
+  const isWorkflow = run?.kind === 'workflow';
   const claimAge = Number.isFinite(run?.claimAgeSeconds)
     ? formatElapsed(run.claimAgeSeconds * 1000)
     : '';
@@ -126,7 +130,30 @@ function RunDetailDrawer({ run, pause = null, onClose, onStop, now, focusAfterSt
             {endReason && (
               <Field label={t('admin.runs.details.endReason', 'Why it ended')}>{endReason}</Field>
             )}
+            {failure && (
+              <Field
+                label={t('admin.runs.details.whatWentWrong', 'What went wrong')}
+                testId="run-detail-failure"
+              >
+                {failure}
+              </Field>
+            )}
             <Field label={t('admin.runs.columns.kind', 'Kind')}>{runKindLabel(t, run.kind)}</Field>
+            {run.workflowId && (
+              <Field
+                label={t('admin.runs.details.workflow', 'Workflow')}
+                testId="run-detail-workflow"
+              >
+                <Link
+                  to={`/admin/workflows/${encodeURIComponent(run.workflowId)}`}
+                  className={
+                    'text-indigo-700 underline hover:text-indigo-900 dark:text-indigo-300 dark:hover:text-indigo-200' /* palette-ok: admin link primary-700/300 with 900/200 hover, as the other admin links; no token */
+                  }
+                >
+                  {getLocalizedContent(run.workflowName, language) || run.workflowId}
+                </Link>
+              </Field>
+            )}
             <Field label={t('admin.runs.details.runsAs', 'Runs as')} testId="run-detail-runs-as">
               {principalLabel(t, run.principal)}
             </Field>
@@ -167,70 +194,72 @@ function RunDetailDrawer({ run, pause = null, onClose, onStop, now, focusAfterSt
             </Field>
           </Section>
 
-          <Section
-            title={t('admin.runs.details.processTitle', 'Server process')}
-            hint={t(
-              'admin.runs.details.processHint',
-              'Each run is carried out by one server process at a time. If that process shows no sign of life for too long, another one takes the run over and the number of starts goes up.'
-            )}
-          >
-            <Field
-              label={t('admin.runs.details.pickedUpBy', 'Picked up by')}
-              testId="run-detail-picked-up-by"
-            >
-              {process ? (
-                <>
-                  {t(
-                    'admin.runs.details.processName',
-                    'Server process {{number}}, process ID {{pid}}',
-                    { number: process.number, pid: process.pid }
-                  )}
-                  <span className="block text-xs text-admin-fg-secondary dark:text-admin-fg-secondary-dark">
-                    {t('admin.runs.details.processStart', 'Server start ID {{start}}', {
-                      start: process.start
-                    })}
-                  </span>
-                </>
-              ) : (
-                run.worker ||
-                t('admin.runs.details.notPickedUp', 'Not picked up yet: it waits to start.')
+          {!isWorkflow && (
+            <Section
+              title={t('admin.runs.details.processTitle', 'Server process')}
+              hint={t(
+                'admin.runs.details.processHint',
+                'Each run is carried out by one server process at a time. If that process shows no sign of life for too long, another one takes the run over and the number of starts goes up.'
               )}
-            </Field>
-            {run.claimedAt && (
-              <Field label={t('admin.runs.details.pickedUpAt', 'Picked up at')}>
-                {claimAge
-                  ? t('admin.runs.details.pickedUpAtAge', '{{time}} ({{age}} ago)', {
-                      time: formatDateTime(run.claimedAt, language),
-                      age: claimAge
-                    })
-                  : formatDateTime(run.claimedAt, language)}
-              </Field>
-            )}
-            <Field
-              label={t('admin.runs.details.reservedUntil', 'Reserved until')}
-              testId="run-detail-reserved-until"
             >
-              {run.reservedUntil ? (
-                <>
-                  {formatDateTime(run.reservedUntil, language)}
-                  <span className="block text-xs text-admin-fg-secondary dark:text-admin-fg-secondary-dark">
+              <Field
+                label={t('admin.runs.details.pickedUpBy', 'Picked up by')}
+                testId="run-detail-picked-up-by"
+              >
+                {process ? (
+                  <>
                     {t(
-                      'admin.runs.details.reservedUntilHint',
-                      'If its server process shows no sign of life until then, another one takes the run over.'
+                      'admin.runs.details.processName',
+                      'Server process {{number}}, process ID {{pid}}',
+                      { number: process.number, pid: process.pid }
                     )}
-                  </span>
-                </>
-              ) : (
-                t('admin.runs.details.notReserved', 'Not reserved: the run is not running.')
+                    <span className="block text-xs text-admin-fg-secondary dark:text-admin-fg-secondary-dark">
+                      {t('admin.runs.details.processStart', 'Server start ID {{start}}', {
+                        start: process.start
+                      })}
+                    </span>
+                  </>
+                ) : (
+                  run.worker ||
+                  t('admin.runs.details.notPickedUp', 'Not picked up yet: it waits to start.')
+                )}
+              </Field>
+              {run.claimedAt && (
+                <Field label={t('admin.runs.details.pickedUpAt', 'Picked up at')}>
+                  {claimAge
+                    ? t('admin.runs.details.pickedUpAtAge', '{{time}} ({{age}} ago)', {
+                        time: formatDateTime(run.claimedAt, language),
+                        age: claimAge
+                      })
+                    : formatDateTime(run.claimedAt, language)}
+                </Field>
               )}
-            </Field>
-            <Field
-              label={t('admin.runs.details.timesStarted', 'Times started')}
-              testId="run-detail-times-started"
-            >
-              {String(run.attempts ?? 0)}
-            </Field>
-          </Section>
+              <Field
+                label={t('admin.runs.details.reservedUntil', 'Reserved until')}
+                testId="run-detail-reserved-until"
+              >
+                {run.reservedUntil ? (
+                  <>
+                    {formatDateTime(run.reservedUntil, language)}
+                    <span className="block text-xs text-admin-fg-secondary dark:text-admin-fg-secondary-dark">
+                      {t(
+                        'admin.runs.details.reservedUntilHint',
+                        'If its server process shows no sign of life until then, another one takes the run over.'
+                      )}
+                    </span>
+                  </>
+                ) : (
+                  t('admin.runs.details.notReserved', 'Not reserved: the run is not running.')
+                )}
+              </Field>
+              <Field
+                label={t('admin.runs.details.timesStarted', 'Times started')}
+                testId="run-detail-times-started"
+              >
+                {String(run.attempts ?? 0)}
+              </Field>
+            </Section>
+          )}
         </div>
       )}
     </Drawer>

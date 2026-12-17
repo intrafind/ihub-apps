@@ -13,6 +13,8 @@ Default example workflows ship in `server/defaults/workflows/` and are copied in
 
 **Who can run a workflow.** The **Visible to** column of **Admin → Workflows** lists the groups whose workflow permissions grant the workflow (all workflows, or this one by its ID) in **Admin → Groups**. **Admins only** means no group grants it: only administrators can run it. A group that inherits from a listed group can run it too.
 
+**How a workflow is doing.** The **Last 30 days** column of **Admin → Workflows** shows, for each workflow on the new engine, how many runs it had, how many failed and their share, the median time a run took, and what went wrong in the last failed run. Select the number of runs to open **Observability → Runs** with only that workflow's runs. A run that needs its owner's answer after a server stop counts as failed.
+
 **Saving is all there is.** A saved workflow is the one that runs; there is no separate publish step.
 
 ## Which engine runs a workflow

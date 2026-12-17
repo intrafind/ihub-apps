@@ -22,7 +22,7 @@ export const RUN_LIST_STATES = Object.freeze([
 ]);
 
 /** The kinds of run the list can be filtered by. */
-export const RUN_LIST_KINDS = Object.freeze(['chat', 'scheduled']);
+export const RUN_LIST_KINDS = Object.freeze(['chat', 'scheduled', 'workflow']);
 
 /** States in which a stop can still change something. */
 const STOPPABLE_STATES = new Set(['queued', 'running', 'waiting']);
@@ -76,8 +76,47 @@ export function runKindLabel(t, kind) {
       return t('admin.runs.kinds.chat', 'Chat answer');
     case 'scheduled':
       return t('admin.runs.kinds.scheduled', 'Scheduled task');
+    case 'workflow':
+      return t('admin.runs.kinds.workflow', 'Workflow');
     default:
       return kind || '—';
+  }
+}
+
+/**
+ * What went wrong in a failed workflow run, in words, from the category the
+ * server sends (`failureCategory`).
+ *
+ * @param {Function} t
+ * @param {string|null} category
+ * @returns {string|null}
+ */
+export function failureCategoryLabel(t, category) {
+  switch (category) {
+    case null:
+    case undefined:
+    case '':
+      return null;
+    case 'input':
+      return t(
+        'admin.runs.failure.input',
+        'A file, project or search it was given could not be read'
+      );
+    case 'model':
+      return t('admin.runs.failure.model', 'The AI model failed or refused');
+    case 'tool':
+      return t('admin.runs.failure.tool', 'A tool or a connected system failed');
+    case 'limit':
+      return t('admin.runs.failure.limit', 'A limit or a time limit was reached');
+    case 'server':
+      return t('admin.runs.failure.server', 'The server stopped or lost the run');
+    case 'needs_attention':
+      return t(
+        'admin.runs.failure.needs_attention',
+        'A step may have taken effect before the server stopped'
+      );
+    default:
+      return t('admin.runs.failure.step', 'A step failed');
   }
 }
 

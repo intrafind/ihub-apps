@@ -2,7 +2,7 @@
 // SPDX-License-Identifier: LicenseRef-iHub-Apps
 
 import { useState, useEffect } from 'react';
-import { useNavigate } from 'react-router-dom';
+import { Link, useNavigate } from 'react-router-dom';
 import { useFilterState } from '../hooks/useFilterState';
 import { useTranslation } from 'react-i18next';
 import { getLocalizedContent } from '../../../utils/localizeContent';
@@ -26,6 +26,70 @@ import { groupsGrantingWorkflow } from '../utils/workflowVisibility';
 import { copyId } from '../utils/copyId';
 import LegacyWorkflowsNotice from '../components/LegacyWorkflowsNotice';
 import LegacyChip from '../../workflows/components/LegacyChip';
+import { failureCategoryLabel, formatElapsed } from '../components/runs/adminRunFormat';
+
+/**
+ * How a workflow did in the last 30 days (`GET /api/admin/workflow-health`): its runs, how many
+ * failed, the median duration and what went wrong last, with a link to its runs on Admin → Runs.
+ * `health` undefined: not loaded (or it could not be); null: no runs in that time.
+ */
+export function WorkflowHealthCell({ workflow, health, t }) {
+  if (workflow.legacy || health === undefined) {
+    return (
+      <span className="text-xs text-admin-fg-secondary dark:text-admin-fg-secondary-dark">—</span>
+    );
+  }
+  if (!health) {
+    return (
+      <span className="text-xs text-admin-fg-secondary dark:text-admin-fg-secondary-dark">
+        {t('admin.workflows.health.none', 'No runs')}
+      </span>
+    );
+  }
+  const percent = Math.round(health.failedShare * 100);
+  const duration = Number.isFinite(health.medianDurationSeconds)
+    ? formatElapsed(health.medianDurationSeconds * 1000)
+    : '';
+  const lastFailure = failureCategoryLabel(t, health.lastFailure?.category);
+  return (
+    <div className="flex flex-col min-w-0 text-xs" data-testid={`workflow-health-${workflow.id}`}>
+      <Link
+        to={`/admin/runs?kind=workflow&workflow=${encodeURIComponent(workflow.id)}`}
+        className={
+          'text-sm text-indigo-700 underline hover:text-indigo-900 dark:text-indigo-300 dark:hover:text-indigo-200' /* palette-ok: admin link primary-700/300 with 900/200 hover, as the other admin links; no token */
+        }
+      >
+        {t('admin.workflows.health.runs', {
+          count: health.runs,
+          defaultValue_one: '{{count}} run',
+          defaultValue_other: '{{count}} runs'
+        })}
+      </Link>
+      <span
+        className={
+          health.failed > 0
+            ? 'font-medium text-danger'
+            : 'text-admin-fg-secondary dark:text-admin-fg-secondary-dark'
+        }
+      >
+        {t('admin.workflows.health.failed', '{{count}} failed ({{percent}} %)', {
+          count: health.failed,
+          percent
+        })}
+        {duration &&
+          ` · ${t('admin.workflows.health.median', 'median {{duration}}', { duration })}`}
+      </span>
+      {lastFailure && (
+        <span
+          className="truncate text-admin-fg-secondary dark:text-admin-fg-secondary-dark"
+          title={lastFailure}
+        >
+          {t('admin.workflows.health.lastFailure', 'Last: {{reason}}', { reason: lastFailure })}
+        </span>
+      )}
+    </div>
+  );
+}
 
 function WorkflowNameCell({ workflow, currentLanguage, t }) {
   return (
@@ -91,12 +155,22 @@ function AdminWorkflowsPage() {
   // Groups by id, for the "Visible to" column; null until loaded or when they
   // cannot be read (the column then shows a dash rather than a wrong answer).
   const [groups, setGroups] = useState(null);
+  // The health of each workflow by id; null until loaded or when it cannot be read (the column
+  // then shows a dash).
+  const [health, setHealth] = useState(null);
 
   useEffect(() => {
     void loadWorkflows();
     fetchAdminGroups()
       .then(result => setGroups(result?.groups || {}))
       .catch(() => setGroups(null));
+    makeAdminApiCall('/admin/workflow-health')
+      .then(response =>
+        setHealth(
+          Object.fromEntries((response.data?.items || []).map(item => [item.workflowId, item]))
+        )
+      )
+      .catch(() => setHealth(null));
   }, []);
 
   const loadWorkflows = async () => {
@@ -276,6 +350,20 @@ function AdminWorkflowsPage() {
       header: t('admin.workflows.table.visibleTo', 'Visible to'),
       hideBelow: 'lg',
       render: w => <VisibleToCell workflow={w} groups={groups} t={t} />
+    },
+    {
+      key: 'health',
+      header: t('admin.workflows.table.health', 'Last 30 days'),
+      sortable: true,
+      sortAccessor: w => health?.[w.id]?.failedShare ?? -1,
+      hideBelow: 'md',
+      render: w => (
+        <WorkflowHealthCell
+          workflow={w}
+          health={health ? (health[w.id] ?? null) : undefined}
+          t={t}
+        />
+      )
     },
     {
       key: 'status',
