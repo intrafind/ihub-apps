@@ -2,6 +2,7 @@
 // SPDX-License-Identifier: LicenseRef-iHub-Apps
 
 import { test, expect } from '@playwright/test';
+import { DEMO_ADMIN } from '../config/demo-credentials.mjs';
 
 /**
  * End-to-end: admin pages ask "Leave without saving?" before unsaved edits are
@@ -12,13 +13,13 @@ import { test, expect } from '@playwright/test';
  * `approval-workflow`), translation overrides (Localization) and UI
  * Customization (in-page tabs that only change the query string).
  *
- * Signs in as the default local admin (`admin` / `password123`). The one test
+ * Signs in as the default local admin (`admin`, password from tests/config/demo-credentials.mjs). The one test
  * that saves (CORS max age) restores the stored value at the end, so runs leave
  * the configuration as they found it. Never run side by side with other specs
  * that edit the CORS settings.
  */
 
-const ADMIN = { username: 'admin', password: 'password123' };
+const ADMIN = DEMO_ADMIN;
 
 /** The leave dialog. */
 const leaveDialog = page => page.getByRole('alertdialog', { name: 'Leave without saving?' });

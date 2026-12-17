@@ -147,7 +147,10 @@ export function GrantedGroups({ grantedTo }) {
           'admin.integrations.access.help',
           'Groups decide which integrations their members may use (inherited like apps).'
         )}{' '}
-        <Link to="/admin/groups" className="text-indigo-700 dark:text-indigo-300 hover:underline">
+        <Link
+          to="/admin/groups"
+          className="text-indigo-700 dark:text-indigo-300 underline hover:no-underline"
+        >
           {t('admin.integrations.access.editOnGroups', 'Edit on Admin → Groups')}
         </Link>
       </p>

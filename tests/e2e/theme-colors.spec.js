@@ -2,12 +2,13 @@
 // SPDX-License-Identifier: LicenseRef-iHub-Apps
 
 import { test, expect } from '@playwright/test';
+import { DEMO_ADMIN } from '../config/demo-credentials.mjs';
 
 /**
  * End-to-end: a customer primary colour set under Admin → UI Customization →
  * Theme & styles reaches the screen (#4216, #4217).
  *
- * Signs in as the default local admin (`admin` / `password123`), sets
+ * Signs in as the default local admin (`admin`, password from tests/config/demo-credentials.mjs), sets
  * `theme.primaryColor` to IntraFind red through the admin UI-config API, and
  * checks that the primary fill, primary text, the selected-item tint and the
  * focus ring follow it in light and dark mode: the customer's `--ih-primary`
@@ -18,7 +19,7 @@ import { test, expect } from '@playwright/test';
  * with another test that saves it.
  */
 
-const ADMIN = { username: 'admin', password: 'password123' };
+const ADMIN = DEMO_ADMIN;
 const CUSTOMER_RED = '#e30613';
 const CUSTOMER_RED_RGB = 'rgb(227, 6, 19)';
 const CLASSIC_INDIGO = '#4f46e5';

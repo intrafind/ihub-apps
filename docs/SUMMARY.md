@@ -15,6 +15,7 @@
 - [Local LLM Providers](local-llm-providers.md)
 - [vLLM Server Parameters](vllm-server-parameters.md)
 - [Usage Limits](usage-limits.md)
+- [Limits and Retention](limits-and-retention.md)
 - [Usage Reporting](usage-reporting.md)
 
 # Build apps and agents
@@ -133,6 +134,7 @@
 # Embed and extend
 
 - [Embed Mode](embed-mode.md)
+- [The ihub-app Element](ihub-app-element.md)
 - [Outlook Add-in](outlook-add-in.md)
 - [Browser Extension](browser-extension.md)
 - [Microsoft 365 Copilot Agent](microsoft-365-copilot-agent.md)

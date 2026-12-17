@@ -94,7 +94,7 @@ function LocalAuthSection({ config, onChange }) {
           <p className="text-xs text-gray-500 dark:text-gray-400 mt-1">
             {t(
               'admin.auth.local.showDemoAccountsHelp',
-              'Display demo account credentials on the login form for development/testing'
+              'Shows the demo accounts admin and user with their passwords on the login form, for development and testing. Every installation generates its own passwords on first start, unless IHUB_DEMO_ADMIN_PASSWORD and IHUB_DEMO_USER_PASSWORD preset them. A password you change is no longer shown. Anyone who can open the login page can sign in with these accounts, so turn this off for an installation others can reach.'
             )}
           </p>
         </div>

@@ -360,8 +360,9 @@
   "GET /api/admin/auth/demo-accounts": {
     "status": 200,
     "shape": {
-      "accounts": ["string"],
+      "accounts": [],
       "showDemoAccounts": "boolean",
+      "shownAccounts": ["string"],
       "warn": "boolean"
     }
   },
@@ -2172,6 +2173,33 @@
       "count": "number",
       "definitions": [],
       "installations": []
+    }
+  },
+  "GET /api/admin/limits": {
+    "status": 200,
+    "shape": {
+      "groupOverrides": [],
+      "items": [
+        {
+          "advanced": "boolean",
+          "block": "string",
+          "category": "string",
+          "cleanupAt": "null|string",
+          "cleanupOff": "boolean",
+          "cleanupTurnsOn": "boolean",
+          "default": "boolean|null|number",
+          "effective": "object",
+          "id": "string",
+          "manageAt": "null|string",
+          "max": "null|number",
+          "min": "null|number",
+          "none": "null|string",
+          "readOnly": "boolean",
+          "restartRequired": "boolean",
+          "saved": "object",
+          "unit": "string"
+        }
+      ]
     }
   },
   "GET /api/admin/llm-timeouts": {
@@ -4652,6 +4680,7 @@
         },
         "local": {
           "allowPasswordChange": "boolean",
+          "demoAccounts": "array",
           "enabled": "boolean",
           "showDemoAccounts": "boolean"
         },

@@ -1,5 +1,23 @@
 # Features — Unreleased
 
+## All Limits and Retention Periods on One Page
+
+**For:** admins · **Available:** on by default
+
+**Admin → Platform → Limits & retention** shows in one place what one person may use and store, how
+long chats, files and runs are kept, and how long runs may take. Before, these settings were spread
+over Usage Reports, Chat History, Scheduled Tasks and `platform.json`.
+
+- Four cards, **Usage**, **Storage**, **Retention** and **Runs**, show the values in force. **Edit**
+  opens one group at a time.
+- Fields offer choices such as **Keep forever** or **No limit** instead of `0` or `-1`.
+- Workflow runs and projects now have a field too.
+- When a daily cleanup is off, the card says **Cleanup off** instead of a period that does not apply.
+- The page names the groups that change a value for their members.
+- Your values stay as they are.
+
+**Learn more:** [Limits and Retention](../../limits-and-retention.md)
+
 ## Use an Answer in Another App
 
 **For:** users · **Available:** on by default
@@ -535,6 +553,22 @@ default model) loads in full" or "… a prompt may load in full (platform limit)
   `fallback`).
 
 **Learn more:** [Projects](../../projects.md)
+
+## Show iHub inside another web application
+
+**For:** developers · admins · **Available:** preview, on by default
+
+You can now show the iHub UI inside a page of another web application, without an iframe. Add one
+script from your iHub server to the page and place the element `<ihub-app>`.
+
+- The script is at `/packages/ihub-app/umd/bundle.js` on every installed iHub server. The ES module is at
+  `/packages/ihub-app/es/ihub-app.js`.
+- The page always shows the version of the iHub server. There is nothing to copy or update.
+- The page and the iHub server must be on the same site. Only local and LDAP accounts can sign in
+  inside the element.
+
+**Set it up:** add the page's origin under **Admin → CORS**.
+**Learn more:** [The `<ihub-app>` Element](../../ihub-app-element.md)
 
 ## Server: HTTPS with a PFX certificate file
 

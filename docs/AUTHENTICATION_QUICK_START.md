@@ -200,7 +200,7 @@ Content-Type: application/json
 
 {
   "username": "user123",
-  "password": "password123"
+  "password": "<password>"
 }
 ```
 Universal authentication login (supports both local and LDAP authentication).

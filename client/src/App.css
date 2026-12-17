@@ -17,6 +17,11 @@
     height: 100%;
     margin: 0;
   }
+
+  /* A custom element is inline by default; the app needs a block box. */
+  ihub-app {
+    display: block;
+  }
 }
 
 /*

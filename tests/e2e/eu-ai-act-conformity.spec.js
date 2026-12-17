@@ -2,11 +2,12 @@
 // SPDX-License-Identifier: LicenseRef-iHub-Apps
 
 import { test, expect } from '@playwright/test';
+import { DEMO_ADMIN } from '../config/demo-credentials.mjs';
 
 /**
  * End-to-end: the EU AI Act master switch (step 9 of epic #3324).
  *
- * Signs in as the default local admin (`admin` / `password123`). The switch is
+ * Signs in as the default local admin (`admin`, password from tests/config/demo-credentials.mjs). The switch is
  * platform-wide state, so the specs run serially and the afterAll puts it back on.
  * Acknowledgements are switched on for the run (the e2e contents ship them off) and
  * off again at the end.
@@ -23,7 +24,7 @@ import { test, expect } from '@playwright/test';
  * flag, which need an API key / a vLLM-style model this suite does not set up.
  */
 
-const ADMIN = { username: 'admin', password: 'password123' };
+const ADMIN = DEMO_ADMIN;
 const STUB_PORT = Number(process.env.E2E_LLM_PORT) || 8979;
 const REASON = 'End-to-end test: the whole stack is exercised with the features off.';
 

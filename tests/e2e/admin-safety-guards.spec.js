@@ -2,13 +2,14 @@
 // SPDX-License-Identifier: LicenseRef-iHub-Apps
 
 import { test, expect } from '@playwright/test';
+import { DEMO_ADMIN } from '../config/demo-credentials.mjs';
 
 /**
  * End-to-end: the admin safety guards (ID-B1, ID-B2, ID-B4).
  *
  * Runs on its own server and contents directory, fresh on every run
  * (`npm run test:e2e:admin-safety`, tests/config/playwright.admin-safety.config.js):
- * the default local admin (`admin` / `password123`) is the only administrator,
+ * the default local admin (`admin`, password from tests/config/demo-credentials.mjs) is the only administrator,
  * which is exactly the state the guards protect.
  *
  * - Unticking Local sign-in on /admin/auth while signed in locally is refused;
@@ -18,7 +19,7 @@ import { test, expect } from '@playwright/test';
  * - Deleting a group another group inherits from is refused; the dialog names it.
  */
 
-const ADMIN = { username: 'admin', password: 'password123' };
+const ADMIN = DEMO_ADMIN;
 const PARENT = 'e2e-safety-parent';
 const CHILD = 'e2e-safety-child';
 

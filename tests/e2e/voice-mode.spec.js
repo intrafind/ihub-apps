@@ -2,6 +2,7 @@ import { test, expect, request as playwrightRequest } from '@playwright/test';
 import http from 'node:http';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { DEMO_ADMIN } from '../config/demo-credentials.mjs';
 
 /**
  * Voice mode end to end (issue #2868): a hands-free conversation with an app,
@@ -23,8 +24,8 @@ import { fileURLToPath } from 'node:url';
  * Each run asserts that the turn is sent and lands in the chat live, the answer is
  * spoken, and the transcript is still in the chat after End.
  *
- * The test provisions the stack through the admin API (default `admin` /
- * `password123`, see CLAUDE.md) and puts everything back in `afterAll`. Run it
+ * The test provisions the stack through the admin API (the demo `admin`,
+ * password from tests/config/demo-credentials.mjs) and puts everything back in `afterAll`. Run it
  * against a throwaway instance: `CONTENTS_DIR=/tmp/ihub-e2e npm run test:e2e:voice`.
  * In an environment whose Chromium is not the one Playwright expects, set
  * `PW_CHROMIUM_PATH` to its executable.
@@ -38,7 +39,7 @@ const QUESTION = 'What is the capital of France';
 const ANSWER = 'Sure. The capital of France is Paris. Anything else?';
 const ADMIN = {
   username: process.env.E2E_ADMIN_USER || 'admin',
-  password: process.env.E2E_ADMIN_PASSWORD || 'password123'
+  password: process.env.E2E_ADMIN_PASSWORD || DEMO_ADMIN.password
 };
 
 const MODELS = {
@@ -308,7 +309,7 @@ test.beforeAll(async () => {
     })
     .toBe(200);
   const login = await api.post('/api/auth/local/login', { data: ADMIN });
-  expect(login.ok(), 'admin login (default admin / password123)').toBeTruthy();
+  expect(login.ok(), 'admin login (demo admin)').toBeTruthy();
   cookies = (await api.storageState()).cookies;
 
   const platform = await (await api.get('/api/admin/configs/platform')).json();

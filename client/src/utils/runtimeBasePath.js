@@ -10,6 +10,8 @@
  */
 
 import { isCompleteAssetUrl, resolveAssetUrl } from './assetUrl';
+import { isElementEmbed } from './elementEmbed';
+import { getPackageAssetUrl } from './packageAssets';
 
 /**
  * Known top-level React Router routes — these are app routes, not deployment subpaths.
@@ -110,6 +112,13 @@ export const detectBasePath = () => {
  * @returns {string} The base path
  */
 export const getBasePath = () => {
+  // Embedded in a host page (`<ihub-app api-base>`): the page's path is the
+  // host's, never an iHub deployment prefix; the API address comes from
+  // setApiBaseUrlOverride instead.
+  if (isElementEmbed()) {
+    return '';
+  }
+
   // The server-injected base path is authoritative and cannot be stale (it is
   // set fresh on every index.html render), so short-circuit before touching the
   // sessionStorage cache or URL heuristics. This is what fixes 404 URLs like
@@ -191,6 +200,16 @@ export const setApiBaseUrlOverride = baseUrl => {
 export const getApiBaseUrlOverride = () => apiBaseUrlOverride;
 
 /**
+ * The absolute address of the iHub server, without a trailing slash: the API
+ * override when the UI runs on another page (`<ihub-app api-base>`, the browser
+ * extension), else this page's origin and base path. For addresses that an
+ * admin copies into another system; routes of the app use `getBasePath()`.
+ *
+ * @returns {string} e.g. `https://ihub.example.com/ihub`
+ */
+export const getServerUrl = () => apiBaseUrlOverride ?? `${window.location.origin}${getBasePath()}`;
+
+/**
  * Build a complete URL relative to the base path
  * @param {string} path - The path to append (e.g., "/api/health", "logo.svg")
  * @returns {string} The complete path
@@ -215,6 +234,17 @@ export const isSharedChatPath = (
   const relative = base && pathname.startsWith(base) ? pathname.slice(base.length) : pathname;
   return relative.startsWith('/share/');
 };
+
+/**
+ * The address of a page of the app, for a plain link or a page navigation
+ * (inside the router, use `<Link>` or `navigate`). In `<ihub-app>` the route is
+ * in the hash of the host's page, so the link never leaves that page.
+ *
+ * @param {string} route - App route, such as `/apps/translator`
+ * @returns {string}
+ */
+export const buildAppHref = route =>
+  isElementEmbed() ? `${window.location.href.split('#')[0]}#${route}` : buildPath(route);
 
 export const buildPath = path => {
   const basePath = getBasePath();
@@ -281,6 +311,10 @@ export const buildWsUrl = endpoint => {
 export const buildAssetUrl = asset => {
   // A complete URL (another origin, `data:image/…`, `blob:…`) is used as it is.
   if (isCompleteAssetUrl(asset)) return asset;
+
+  // From the npm package: the client's own files are part of the host's build.
+  const packageAsset = getPackageAssetUrl(asset);
+  if (packageAsset) return packageAsset;
 
   // When the host has set an absolute API base URL (e.g. the browser
   // extension's side panel running from chrome-extension://<id>), assets
