@@ -51,6 +51,17 @@ export const DOWNLOAD_REFUSALS = Object.freeze({
   INVALID: 'rejected_other'
 });
 
+/** Picture types by extension, for a `blob` sent without `mimeType`. */
+const IMAGE_TYPES_BY_EXTENSION = Object.freeze({
+  png: 'image/png',
+  jpg: 'image/jpeg',
+  jpeg: 'image/jpeg',
+  webp: 'image/webp',
+  gif: 'image/gif',
+  avif: 'image/avif',
+  bmp: 'image/bmp'
+});
+
 const BASE64 = /^[A-Za-z0-9+/\r\n]*={0,2}[\r\n]*$/;
 
 /**
@@ -91,15 +102,24 @@ function declaredType(mimeType) {
  * has no place for it.
  */
 function binaryTypeOf(declared, name) {
-  const type = declared === 'image/jpg' ? 'image/jpeg' : declared;
+  const extension = extensionOf(name);
+  // A picture sent without a type (some views leave `mimeType` out): typed by its name.
+  const type =
+    (declared === 'image/jpg' ? 'image/jpeg' : declared) ||
+    IMAGE_TYPES_BY_EXTENSION[extension] ||
+    '';
   if (ARTIFACT_KINDS.get('image').has(type)) return { kind: 'image', mimeType: type };
+  // An SVG export is text a browser would run: kept as plain text to download.
+  if (type === 'image/svg+xml' || (!type && extension === 'svg')) {
+    return { kind: 'code', mimeType: 'text/plain' };
+  }
   // PDF and Office: the document types that are not text.
   if (ARTIFACT_KINDS.get('document').has(type) && !TEXT_FILE_MEDIA_TYPES.includes(type)) {
     return { kind: 'document', mimeType: type };
   }
   if (type === ZIP_MEDIA_TYPE) return { kind: 'archive', mimeType: type };
   // Text sent as base64 (some views encode everything): typed by its name.
-  if (Object.hasOwn(TEXT_FILE_TYPES, extensionOf(name)) || TEXT_FILE_MEDIA_TYPES.includes(type)) {
+  if (Object.hasOwn(TEXT_FILE_TYPES, extension) || TEXT_FILE_MEDIA_TYPES.includes(type)) {
     return { kind: 'code', mimeType: textTypeOf(type, name) };
   }
   return null;

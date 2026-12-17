@@ -94,6 +94,28 @@ describe('fileOfDownloadItem', () => {
     assert.deepEqual(file.data, PNG_BYTES);
   });
 
+  it('keeps an SVG sent as binary as plain text', () => {
+    const { file } = fileOfDownloadItem({
+      type: 'resource',
+      resource: {
+        uri: 'file:///diagram.svg',
+        mimeType: 'image/svg+xml',
+        blob: Buffer.from('<svg/>').toString('base64')
+      }
+    });
+    assert.equal(file.kind, 'code');
+    assert.equal(file.mimeType, 'text/plain');
+  });
+
+  it('types a picture sent without a type by its name', () => {
+    const { file } = fileOfDownloadItem({
+      type: 'resource',
+      resource: { uri: 'file:///diagram.png', blob: PNG_BYTES.toString('base64') }
+    });
+    assert.equal(file.kind, 'image');
+    assert.equal(file.mimeType, 'image/png');
+  });
+
   it('keeps a PDF as a document', () => {
     const { file } = fileOfDownloadItem({
       type: 'resource',

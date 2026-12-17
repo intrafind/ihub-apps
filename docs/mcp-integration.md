@@ -843,7 +843,7 @@ disk:
    request of more than 5 files.
 2. Below the view the chat asks: **The view wants to save a file to this
    chat** with the names and sizes, **Save to chat** or **Cancel**. Cancel
-   answers the view `{ "isError": true }`; nothing is stored.
+   returns `{ "isError": true }` to the view; nothing is stored.
 3. On **Save to chat** each file goes to `POST /api/chats/{chatId}/artifacts`
    and becomes an [artifact](artifacts.md) of the answer that rendered the
    view. The view gets `{}`, and the chat lists the saved files under the view.
@@ -858,7 +858,8 @@ What a file is stored as follows the [artifact kinds](artifacts.md#kinds):
 | File                                       | Stored as                                                   |
 | ------------------------------------------ | ----------------------------------------------------------- |
 | Text (`text`), such as `.drawio`, `.excalidraw`, `.csv` | `code`, typed by its extension; unknown extensions, `.svg` and `.html` as `text/plain` |
-| PNG, JPEG, WebP, GIF and other pictures (`blob`) | `image`                                              |
+| PNG, JPEG, WebP, GIF and other pictures (`blob`; without `mimeType`, typed by the extension) | `image` |
+| SVG (`blob`, `image/svg+xml`)              | `code`, as `text/plain`                                     |
 | PDF, Word, PowerPoint, Excel (`blob`)      | `document`                                                  |
 | ZIP (`blob`)                               | `archive`                                                   |
 | Anything else                              | refused (`415`)                                             |
@@ -868,12 +869,12 @@ tool, and that a stored answer of the chat rendered this view (its call id
 and tool); otherwise nothing is stored. A view answer that is still being
 written cannot save yet (`409`). `artifacts.maxBytes` caps each file
 (`413`), and one answer keeps at most 20 files from views. With
-`artifacts.enabled: false` nothing is saved (`403`). The capability is not
-offered in shared chats, the Outlook add-in or to anonymous users.
+`artifacts.enabled: false` the capability is not offered, and a request
+saves nothing (`403`). It is not offered in shared chats, the Outlook add-in or to anonymous users.
 
 `POST /api/chats/{chatId}/artifacts` takes
 `{ "source": { "type": "mcp-app", "appId", "toolId", "callId" }, "content": <the embedded resource> }`
-and answers `201` with the artifact's descriptor and its URL in `Location`.
+and returns `201` with the artifact's descriptor and its URL in `Location`.
 Each save is logged (`component: McpApps`, ids and type only) and counted by
 `ihub.upload.requests` with `upload.kind: mcp_app_view`.
 

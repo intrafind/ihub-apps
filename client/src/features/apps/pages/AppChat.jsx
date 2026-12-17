@@ -424,6 +424,7 @@ function AppChat({
   const shareEnabled = featureFlags.isBothEnabled(app, 'shortLinks', true) && !signedOut;
   const { platformConfig } = usePlatformConfig();
   const chatSharingEnabled = platformConfig?.chats?.sharing?.enabled === true;
+  const artifactsEnabled = platformConfig?.artifacts?.enabled !== false;
   const artifactSharingEnabled =
     chatSharingEnabled && platformConfig?.chats?.sharing?.allowArtifacts !== false;
   // "Save as prompt" on a sent message: offered to a signed-in user when the
@@ -1115,10 +1116,10 @@ function AppChat({
       // approval (#2945); hosts without it get the call refused.
       toolApprovals: true,
       // A file a view hands over (`ui/download-file`) is kept on the answer,
-      // where the chat is stored.
-      saveFiles: Boolean(chatPersistence)
+      // where the chat is stored and the server keeps files.
+      saveFiles: Boolean(chatPersistence) && artifactsEnabled
     }),
-    [processing, chatPersistence]
+    [processing, chatPersistence, artifactsEnabled]
   );
 
   // A kept chat can be shared as a read-only link once it has a message. A
