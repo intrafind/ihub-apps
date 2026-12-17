@@ -83,7 +83,7 @@ Values a client can act on are in `details`; field problems are in `errors`.
 | Workflows: `/api/workflows*`, `/api/admin/workflows*`, webhook triggers | `EXECUTION_ACTIVE` (409, deleting a running execution), `EXECUTION_NOT_FINISHED` (409), `WORKFLOW_FORMAT_UNSUPPORTED` (400, saving or installing a workflow file in a format this server cannot run: an unknown `schemaVersion` or step kind, or steps mixed with nodes), `CHAT_STORAGE_UNAVAILABLE` (503); a webhook without a valid signature is `AUTH_REQUIRED` |
 | Agent runs: `/api/agents/profiles/{id}/runs`, `/api/agents/runs*` | `CONCURRENCY_LIMIT` (409, `details.runningRuns`) |
 | Agent profiles and inboxes: `/api/admin/agents/*` | `VERSION_CONFLICT` (409, `details.currentVersion`) |
-| Scheduled tasks: `/api/scheduled-tasks/*`, `/api/admin/scheduled-tasks/*` | `TASK_DISABLED`, `RUN_IN_PROGRESS`, `VERSION_CONFLICT`, `INVALID_TASK` |
+| Scheduled tasks: `/api/schedules/*`, `/api/admin/schedules/*` | `TASK_DISABLED`, `RUN_IN_PROGRESS`, `VERSION_CONFLICT`, `INVALID_TASK` |
 | Projects: `/api/projects*`, `/api/admin/projects*` | `PROJECT_NOT_FOUND`, `PROJECT_EXISTS`, `QUOTA_FILES`, `ITEM_NOT_READY`, `KIND_DISABLED`, `IFINDER_REJECTED` and the other codes of the project service; extras such as `limit`, `used` and `required` are in `details` |
 | Personal prompts: `/api/prompts*` | `USER_PROMPTS_DISABLED`, `USER_PROMPTS_UNAVAILABLE`, `PROMPT_LIMIT_REACHED`, `SHARE_TARGET_NOT_ALLOWED`, `REVISION_CONFLICT` |
 | Personal skills: `/api/user-skills*` | `USER_SKILLS_DISABLED`, `SKILL_LIMIT_REACHED`, `SKILL_TOO_LARGE`, `MARKETPLACE_SKILL_NOT_FOUND`, `REVISION_CONFLICT` |

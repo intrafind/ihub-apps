@@ -8,7 +8,8 @@ import { ServiceError } from '../utils/ServiceError.js';
 /**
  * Content admin authentication middleware
  * Allows access for users with either adminAccess or contentAdmin permissions.
- * Used on apps, prompts, and sources routes.
+ * Used on the routes of apps, prompts, projects, skills and workflows, and on
+ * the marketplace's catalog and item actions (apps, prompts, skills, workflows).
  */
 export function contentAdminAuth(req, res, next) {
   if (!req.user || req.user.id === 'anonymous') {

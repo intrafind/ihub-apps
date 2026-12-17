@@ -17,6 +17,7 @@ import {
 } from '../../features/projects/hooks/useProjects';
 import { projectCreation } from '../../features/projects/utils/projectView';
 import { CREATE_INTENT } from '../../utils/createIntent';
+import { NEW_SCHEDULED_TASK_PATH } from '../../features/tasks/routes';
 
 /**
  * The things the signed-in viewer may create from the sidebar's "Create" menu,
@@ -32,7 +33,7 @@ import { CREATE_INTENT } from '../../utils/createIntent';
  *   signed in, the library itself on) → `/prompts`, which opens the skill editor.
  * - **Prompt**: the library's "New prompt" (personal prompts on, signed in, the
  *   library on) → `/prompts`, which opens the prompt editor.
- * - **Scheduled task**: the tasks page (`scheduledTasks` on, the permission) → `/tasks/new`.
+ * - **Scheduled task**: the tasks page (`scheduledTasks` on, the permission) → `/scheduled/new`.
  *
  * Workflows and agents have no create flow for users (only admin pages), so
  * they are not entries.
@@ -102,7 +103,7 @@ export default function useCreateEntries() {
       id: 'task',
       icon: 'calendar',
       label: t('sidebar.create.task', 'Scheduled task'),
-      to: '/tasks/new'
+      to: NEW_SCHEDULED_TASK_PATH
     }
   ].filter(Boolean);
 }

@@ -83,7 +83,7 @@ let items;
 function mockServer() {
   makeAdminApiCall.mockImplementation(async (url, options = {}) => {
     const method = options.method || 'GET';
-    if (url === '/admin/scheduled-tasks' && method === 'GET') {
+    if (url === '/admin/schedules' && method === 'GET') {
       return {
         data: {
           status: {
@@ -97,12 +97,12 @@ function mockServer() {
         }
       };
     }
-    if (url === '/admin/scheduled-tasks/settings' && method === 'PUT') {
+    if (url === '/admin/schedules/settings' && method === 'PUT') {
       return {
         data: { settings: { ...SETTINGS, ...options.body }, changed: Object.keys(options.body) }
       };
     }
-    if (/^\/admin\/scheduled-tasks\/[^/]+\/memory$/.test(url) && method === 'DELETE') {
+    if (/^\/admin\/schedules\/[^/]+\/memory$/.test(url) && method === 'DELETE') {
       return { data: { version: 4 } };
     }
     throw new Error(`unexpected admin call ${method} ${url}`);
@@ -142,12 +142,12 @@ describe('AdminScheduledTasksPage: memory', () => {
     await renderPage();
 
     const header = screen.getAllByRole('columnheader').map(th => th.textContent);
-    expect(header).toContain('Memory');
+    expect(header).toContain('Notes');
 
     const cell = row => within(row).getByText(/chars/).closest('td');
     expect(cell(rowOf('Task a'))).toHaveTextContent(/^42 chars · v3 · .*2026/);
     expect(within(rowOf('Task b')).queryByText(/chars/)).not.toBeInTheDocument();
-    const memoryColumn = header.indexOf('Memory');
+    const memoryColumn = header.indexOf('Notes');
     expect(within(rowOf('Task b')).getAllByRole('cell')[memoryColumn]).toHaveTextContent('—');
   });
 
@@ -160,13 +160,13 @@ describe('AdminScheduledTasksPage: memory', () => {
   it('offers to clear notes that exist, and not notes that are empty or missing', async () => {
     await renderPage();
     expect(
-      within(rowOf('Task a')).getByRole('button', { name: 'Clear memory' })
+      within(rowOf('Task a')).getByRole('button', { name: 'Clear notes' })
     ).toBeInTheDocument();
     expect(
-      within(rowOf('Task b')).queryByRole('button', { name: 'Clear memory' })
+      within(rowOf('Task b')).queryByRole('button', { name: 'Clear notes' })
     ).not.toBeInTheDocument();
     expect(
-      within(rowOf('Task c')).queryByRole('button', { name: 'Clear memory' })
+      within(rowOf('Task c')).queryByRole('button', { name: 'Clear notes' })
     ).not.toBeInTheDocument();
   });
 
@@ -174,12 +174,12 @@ describe('AdminScheduledTasksPage: memory', () => {
     await renderPage();
     const listCalls = () =>
       makeAdminApiCall.mock.calls.filter(
-        ([url, options]) => url === '/admin/scheduled-tasks' && !options?.method
+        ([url, options]) => url === '/admin/schedules' && !options?.method
       );
     expect(listCalls()).toHaveLength(1);
 
     await act(async () => {
-      fireEvent.click(within(rowOf('Task a')).getByRole('button', { name: 'Clear memory' }));
+      fireEvent.click(within(rowOf('Task a')).getByRole('button', { name: 'Clear notes' }));
     });
     // A named confirmation, not window.confirm; nothing is cleared before it.
     const dialog = screen.getByRole('alertdialog');
@@ -190,14 +190,14 @@ describe('AdminScheduledTasksPage: memory', () => {
     });
     await flush();
 
-    expect(memoryCalls()).toEqual([['/admin/scheduled-tasks/a/memory', { method: 'DELETE' }]]);
+    expect(memoryCalls()).toEqual([['/admin/schedules/a/memory', { method: 'DELETE' }]]);
     expect(listCalls()).toHaveLength(2);
   });
 
   it('does nothing when the admin declines to clear', async () => {
     await renderPage();
     await act(async () => {
-      fireEvent.click(within(rowOf('Task a')).getByRole('button', { name: 'Clear memory' }));
+      fireEvent.click(within(rowOf('Task a')).getByRole('button', { name: 'Clear notes' }));
     });
     fireEvent.click(
       within(screen.getByRole('alertdialog')).getByRole('button', { name: 'Cancel' })
@@ -214,7 +214,7 @@ describe('AdminScheduledTasksPage: memory', () => {
     });
     await renderPage();
     await act(async () => {
-      fireEvent.click(within(rowOf('Task a')).getByRole('button', { name: 'Clear memory' }));
+      fireEvent.click(within(rowOf('Task a')).getByRole('button', { name: 'Clear notes' }));
     });
     await act(async () => {
       fireEvent.click(
@@ -225,7 +225,7 @@ describe('AdminScheduledTasksPage: memory', () => {
 
     // The failure is shown in the dialog, which stays open for a retry or Cancel.
     expect(screen.getByRole('alert')).toHaveTextContent('Storage unavailable');
-    expect(within(rowOf('Task a')).getByRole('button', { name: 'Clear memory' })).toBeEnabled();
+    expect(within(rowOf('Task a')).getByRole('button', { name: 'Clear notes' })).toBeEnabled();
   });
 
   it('saves the three memory settings with the other limits', async () => {
@@ -237,14 +237,14 @@ describe('AdminScheduledTasksPage: memory', () => {
     fireEvent.change(screen.getByLabelText('Longest earlier answer a run may read (characters)'), {
       target: { value: '4000' }
     });
-    fireEvent.click(screen.getByRole('checkbox', { name: 'Allow memory between runs' }));
+    fireEvent.click(screen.getByRole('checkbox', { name: 'Allow notes between runs' }));
     await act(async () => {
       fireEvent.click(screen.getByRole('button', { name: 'Save Changes' }));
     });
     await flush();
 
     const put = makeAdminApiCall.mock.calls.find(
-      ([url, options]) => url === '/admin/scheduled-tasks/settings' && options?.method === 'PUT'
+      ([url, options]) => url === '/admin/schedules/settings' && options?.method === 'PUT'
     );
     expect(put[1].body).toEqual(
       expect.objectContaining({
@@ -269,7 +269,7 @@ describe('AdminScheduledTasksPage: memory', () => {
     await flush();
 
     const put = makeAdminApiCall.mock.calls.find(
-      ([url, options]) => url === '/admin/scheduled-tasks/settings' && options?.method === 'PUT'
+      ([url, options]) => url === '/admin/schedules/settings' && options?.method === 'PUT'
     );
     expect(put[1].body.memoryEnabled).toBe(true);
     expect(put[1].body.memoryMaxChars).toBe(8000);
@@ -301,7 +301,7 @@ describe('AdminScheduledTasksPage: memory', () => {
     });
     await flush();
     const put = makeAdminApiCall.mock.calls.find(
-      ([url, options]) => url === '/admin/scheduled-tasks/settings' && options?.method === 'PUT'
+      ([url, options]) => url === '/admin/schedules/settings' && options?.method === 'PUT'
     );
     expect(Object.keys(put[1].body)).not.toContain('maxConcurrentRuns');
     expect(Object.keys(put[1].body)).not.toContain('maxConcurrentRunsPerUser');

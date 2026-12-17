@@ -4,35 +4,39 @@
 /**
  * Scheduled task routes — the caller's own tasks.
  *
- *   GET    /api/scheduled-tasks                          the caller's tasks (+ limits)
- *   POST   /api/scheduled-tasks                          create
- *   POST   /api/scheduled-tasks/_preview                 validate a schedule, describe it, next runs
- *   GET    /api/scheduled-tasks/_notifications           runs the caller has not seen
- *   POST   /api/scheduled-tasks/_notifications/_mark-seen mark them seen
- *   GET    /api/scheduled-tasks/_apps/:appId/tools       tools a task of this app may use
- *                                                         (`?select=` resolves a chat's tool references)
- *   GET    /api/scheduled-tasks/:taskId                  one task
- *   PUT    /api/scheduled-tasks/:taskId                  edit (absent fields keep their value)
- *   PATCH  /api/scheduled-tasks/:taskId                  same as PUT
- *   DELETE /api/scheduled-tasks/:taskId?deleteChats=1    delete (optionally with the run chats)
- *   POST   /api/scheduled-tasks/:taskId/run              run now
- *   POST   /api/scheduled-tasks/:taskId/pause            pause
- *   POST   /api/scheduled-tasks/:taskId/resume           resume
- *   POST   /api/scheduled-tasks/:taskId/_duplicate       copy
- *   GET    /api/scheduled-tasks/:taskId/memory           the notes the task keeps between runs
- *   PUT    /api/scheduled-tasks/:taskId/memory           replace them { content, expectedVersion }
- *   DELETE /api/scheduled-tasks/:taskId/memory           clear them
- *   GET    /api/scheduled-tasks/:taskId/runs             run history, newest first (cursor-paged)
- *   GET    /api/scheduled-tasks/:taskId/runs/:runId      one run
- *   DELETE /api/scheduled-tasks/:taskId/runs/:runId      delete one finished run (and its chat)
- *   DELETE /api/scheduled-tasks/:taskId/runs             delete all finished runs; one run: DELETE …/runs/:runId
- *   POST   /api/scheduled-tasks/:taskId/runs/:runId/_cancel
- *   POST   /api/scheduled-tasks/:taskId/runs/:runId/approval   { decision, alwaysAllow }
- *   GET    /api/scheduled-tasks/:taskId/files            files attached to the task (kept until the task is deleted)
- *   POST   /api/scheduled-tasks/:taskId/files            attach a file (multipart `file`, or JSON `text` / `data`)
- *   GET    /api/scheduled-tasks/:taskId/files/:fileId    one file (`?format=text` extracted text, `?download=1` original)
- *   DELETE /api/scheduled-tasks/:taskId/files/:fileId    remove it
- *   DELETE /api/scheduled-tasks/:taskId/allowed-tools/:toolId  revoke "always allow"
+ *   GET    /api/schedules                                  the caller's tasks (+ limits); `?agentId=` filter
+ *   POST   /api/schedules                                  create
+ *   POST   /api/schedules/_preview                         validate a schedule, describe it, next runs
+ *   GET    /api/schedules/_notifications                   runs the caller has not seen
+ *   POST   /api/schedules/_notifications/_mark-seen        mark them seen
+ *   GET    /api/schedules/_apps/:appId/tools               tools a task of this app may use
+ *                                                          (`?select=` resolves a chat's tool references)
+ *   GET    /api/schedules/:taskId                          one task
+ *   PUT    /api/schedules/:taskId                          edit (absent fields keep their value)
+ *   PATCH  /api/schedules/:taskId                          same as PUT
+ *   DELETE /api/schedules/:taskId?deleteChats=1            delete (optionally with the run chats)
+ *   POST   /api/schedules/:taskId/_run                     run now
+ *   POST   /api/schedules/:taskId/_pause                   pause
+ *   POST   /api/schedules/:taskId/_resume                  resume
+ *   POST   /api/schedules/:taskId/_duplicate               copy
+ *   GET    /api/schedules/:taskId/memory                   the notes the task keeps between runs
+ *   PUT    /api/schedules/:taskId/memory                   replace them { content, expectedVersion }
+ *   DELETE /api/schedules/:taskId/memory                   clear them
+ *   GET    /api/schedules/:taskId/runs                     run history, newest first (cursor-paged)
+ *   GET    /api/schedules/:taskId/runs/:runId              one run
+ *   DELETE /api/schedules/:taskId/runs/:runId              delete one finished run (and its chat)
+ *   DELETE /api/schedules/:taskId/runs                     delete all finished runs
+ *   POST   /api/schedules/:taskId/runs/:runId/_cancel      stop a run
+ *   POST   /api/schedules/:taskId/runs/:runId/approval     { decision, alwaysAllow }
+ *   GET    /api/schedules/:taskId/files                    files attached to the task (kept until the task is deleted)
+ *   POST   /api/schedules/:taskId/files                    attach a file (multipart `file`, or JSON `text` / `data`)
+ *   GET    /api/schedules/:taskId/files/:fileId            one file (`?format=text` extracted text, `?download=1` original)
+ *   DELETE /api/schedules/:taskId/files/:fileId            remove it
+ *   DELETE /api/schedules/:taskId/allowed-tools/:toolId    revoke "always allow"
+ *
+ * Every list is `{ items, nextCursor }`. The task list and the file list are
+ * small and bounded by platform limits, so they come in one page and
+ * `nextCursor` is always `null`; the run history is cursor-paged.
  *
  * `authenticatedOnly`: tasks are owned resources, and an id that is not the
  * caller's is a 404, never a 403. Creating, editing, running and resuming
@@ -46,7 +50,7 @@ import { rateLimit, ipKeyGenerator } from 'express-rate-limit';
 import { authenticatedOnly } from '../middleware/authRequired.js';
 import { requireFeature } from '../featureRegistry.js';
 import { buildServerPath } from '../utils/basePath.js';
-import { assertValidId } from '../utils/pathSecurity.js';
+import { assertValidId, invalidIdMessage } from '../utils/pathSecurity.js';
 import { ServiceError } from '../utils/ServiceError.js';
 import { buildContentDisposition } from '../utils/safeContentDisposition.js';
 import { servedMediaType } from '../services/artifacts/artifactPolicy.js';
@@ -69,6 +73,7 @@ import {
 } from '../services/scheduler/tasks/taskPolicy.js';
 import * as tasks from '../services/scheduler/tasks/taskService.js';
 import { sendCreated, segment } from '../utils/created.js';
+import { SCHEDULES_API_PATH } from '../services/scheduler/tasks/paths.js';
 
 const checkFeature = requireFeature(SCHEDULED_TASKS_FEATURE);
 
@@ -150,6 +155,20 @@ function requestTimezone(req) {
   return typeof value === 'string' ? value.slice(0, 64) : undefined;
 }
 
+/**
+ * The `agentId` list filter: absent, or one valid id.
+ *
+ * @param {import('express').Request} req
+ * @returns {string|undefined}
+ */
+export function agentFilter(req) {
+  const value = req.query?.agentId;
+  if (value === undefined) return undefined;
+  if (typeof value !== 'string') throw new ServiceError('BAD_REQUEST', invalidIdMessage('agent'));
+  assertValidId(value, 'agent');
+  return value;
+}
+
 function audit(req, action, taskId, summary) {
   logAudit({ req, action, resource: 'scheduledTask', resourceId: taskId, summary });
 }
@@ -160,12 +179,12 @@ function auditMemory(req, action, taskId, summary) {
 }
 
 export default function registerScheduledTaskRoutes(app) {
-  const base = buildServerPath('/api/scheduled-tasks');
+  const base = buildServerPath(SCHEDULES_API_PATH);
   const guard = [checkFeature, authenticatedOnly];
 
   /**
    * @swagger
-   * /scheduled-tasks:
+   * /schedules:
    *   get:
    *     summary: List your scheduled tasks
    *     description: The caller's scheduled tasks, newest first, with the platform limits.
@@ -174,9 +193,15 @@ export default function registerScheduledTaskRoutes(app) {
    *     security:
    *       - bearerAuth: []
    *       - sessionAuth: []
+   *     parameters:
+   *       - in: query
+   *         name: agentId
+   *         description: Only schedules that run as this agent (reserved; no schedule has one yet)
+   *         schema:
+   *           type: string
    *     responses:
    *       200:
-   *         description: "`{ items, limits, canCreate }`"
+   *         description: "`{ items, nextCursor, limits, canCreate }`; `nextCursor` is always null"
    *       401:
    *         description: Authentication required
    *       503:
@@ -222,10 +247,12 @@ export default function registerScheduledTaskRoutes(app) {
    */
   app.get(base, ...guard, async (req, res) => {
     const language = requestLanguage(req);
-    const items = await tasks.listTasks(req.user, { language });
+    const agentId = agentFilter(req);
+    const items = await tasks.listTasks(req.user, { language, agentId });
     const { settings } = tasks.currentPolicy();
     res.json({
       items,
+      nextCursor: null,
       limits: {
         maxTasksPerUser: settings.maxTasksPerUser,
         minIntervalMinutes: settings.minIntervalMinutes,
@@ -251,14 +278,14 @@ export default function registerScheduledTaskRoutes(app) {
     audit(req, 'create', task.id, `Created scheduled task "${task.name}" (${task.schedule.type})`);
     sendCreated(
       res,
-      `/api/scheduled-tasks/${segment(task.id)}`,
+      `${SCHEDULES_API_PATH}/${segment(task.id)}`,
       tasks.toPublicTask(task, { language: requestLanguage(req) })
     );
   });
 
   /**
    * @swagger
-   * /scheduled-tasks/_preview:
+   * /schedules/_preview:
    *   post:
    *     summary: Preview a schedule
    *     description: Validates a schedule and returns what it means and when it runs next.
@@ -294,7 +321,7 @@ export default function registerScheduledTaskRoutes(app) {
   });
 
   app.get(`${base}/_notifications`, ...guard, async (req, res) => {
-    res.json({ items: await tasks.listNotifications(req.user) });
+    res.json({ items: await tasks.listNotifications(req.user), nextCursor: null });
   });
 
   app.post(`${base}/_notifications/_mark-seen`, ...guard, async (req, res) => {
@@ -399,14 +426,14 @@ export default function registerScheduledTaskRoutes(app) {
     audit(req, 'create', task.id, `Duplicated scheduled task ${req.params.taskId}`);
     sendCreated(
       res,
-      `/api/scheduled-tasks/${segment(task.id)}`,
+      `${SCHEDULES_API_PATH}/${segment(task.id)}`,
       tasks.toPublicTask(task, { language: requestLanguage(req) })
     );
   });
 
   /**
    * @swagger
-   * /scheduled-tasks/{taskId}/memory:
+   * /schedules/{taskId}/memory:
    *   get:
    *     summary: Read the notes a task keeps between runs
    *     description: >
@@ -506,7 +533,7 @@ export default function registerScheduledTaskRoutes(app) {
     assertValidId(req.params.taskId, 'task');
     const { scope } = await tasks.authorizeTaskFiles(req.user, req.params.taskId);
     const store = taskFileStore();
-    res.json({ items: await store.list(scope) });
+    res.json({ items: await store.list(scope), nextCursor: null });
   });
 
   app.post(`${base}/:taskId/files`, ...guard, fileLimiter, async (req, res) => {
@@ -532,7 +559,7 @@ export default function registerScheduledTaskRoutes(app) {
       user: req.user
     });
     audit(req, 'file-add', task.id, `Attached "${file.name}" to scheduled task`);
-    sendCreated(res, `/api/scheduled-tasks/${segment(task.id)}/files/${segment(file.id)}`, file);
+    sendCreated(res, `${SCHEDULES_API_PATH}/${segment(task.id)}/files/${segment(file.id)}`, file);
   });
 
   app.get(`${base}/:taskId/files/:fileId`, ...guard, async (req, res) => {

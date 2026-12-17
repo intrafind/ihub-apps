@@ -61,7 +61,19 @@ describe('the tools of a sub-agent', () => {
     }
   });
 
-  const all = new Set(['read', 'write', 'mcp', 'none', 'delegate', 'ask_user', 'workflow']);
+  const all = new Set([
+    'read',
+    'write',
+    'mcp',
+    'none',
+    'delegate',
+    'ask_user',
+    'workflow',
+    'braveSearch',
+    'read_url',
+    'activate_skill',
+    'read_skill_resource'
+  ]);
   const named = [
     ['a declared read the parent has', { id: 'read', sideEffect: 'read' }, true],
     ['a read the parent lacks', { id: 'elsewhere', sideEffect: 'read' }, false],
@@ -72,6 +84,14 @@ describe('the tools of a sub-agent', () => {
       false
     ],
     ['a tool that declares nothing', { id: 'none' }, false],
+    ['a web search engine', { id: 'braveSearch', sideEffect: 'read', dataFlow: 'external' }, true],
+    ['the page reader', { id: 'read_url', sideEffect: 'read', dataFlow: 'external' }, true],
+    ['the skill tools', { id: 'activate_skill', sideEffect: 'read', isInternalTool: true }, true],
+    [
+      'a skill file read',
+      { id: 'read_skill_resource', sideEffect: 'read', isInternalTool: true },
+      true
+    ],
     ['delegate', { id: 'delegate', sideEffect: 'read', _shipped: true }, false],
     ['a question to the person', { id: 'ask_user', sideEffect: 'read' }, false],
     [

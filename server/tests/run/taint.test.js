@@ -12,8 +12,8 @@
  *   unflagged tool and a call of no run do not), also when the tool failed;
  * - a run started from a tainted run (a child) starts tainted, and the two
  *   runs keep their own state from then on;
- * - the parking hook exists and is off: with it switched on, an external write
- *   of a tainted unattended run is held.
+ * - the parking hook is on: an external write of a tainted run woken by an
+ *   event no person typed is held (`seams/taintGate.js`).
  *
  * The run-level cases run on the real run service, agent loop and tool runner
  * (`helpers/appRunEnv.js`); only the model is scripted.
@@ -265,44 +265,57 @@ describe('on the run service', () => {
 });
 
 describe('the parking hook', () => {
-  const unattended = () => {
+  /** A run woken by a follow-up: unattended, of a gated origin. */
+  const woken = (origin = 'followup') =>
+    withToolGrant(
+      createRunContext({ principal: user, origin }),
+      ['mail_send', 'crm_note', 'wipe'],
+      { runId: `chat-park-${origin}` }
+    );
+  const scheduled = () => {
     const context = scheduledRunContext(user, { taskId: 'st-1', runId: 'r-1' }).context;
     return withToolGrant(context, ['mail_send', 'crm_note', 'wipe'], { runId: 'chat-park-1' });
   };
   const EXTERNAL_WRITE = { sideEffect: 'write', dataFlow: 'external' };
 
-  it('is off: nothing is held', () => {
-    assert.equal(TAINT_PARKING_ENABLED, false);
-    const run = unattended();
-    markRunTainted(run);
-    assert.equal(parkingDecision({ run, tool: EXTERNAL_WRITE }), 'run');
-  });
-
-  it('switched on, holds an external write or a destructive call of a tainted unattended run', () => {
-    const tainted = unattended();
+  it('is on, and holds an external write or a destructive call of a tainted run of a gated origin', () => {
+    assert.equal(TAINT_PARKING_ENABLED, true);
+    const tainted = woken();
     markRunTainted(tainted);
-    const decide = (run, tool) => parkingDecision({ run, tool, enabled: true });
+    const decide = (run, tool) => parkingDecision({ run, tool });
     assert.equal(decide(tainted, EXTERNAL_WRITE), 'park');
     assert.equal(decide(tainted, { sideEffect: 'unknown', dataFlow: 'external' }), 'park');
     assert.equal(decide(tainted, { sideEffect: 'destructive', dataFlow: 'internal' }), 'park');
     assert.equal(decide(tainted, { sideEffect: 'write', dataFlow: 'internal' }), 'run');
     assert.equal(decide(tainted, { sideEffect: 'read', dataFlow: 'external' }), 'run');
-    // Not tainted, or a person is there: runs.
-    assert.equal(decide(unattended(), EXTERNAL_WRITE), 'run');
+    // Not tainted, a person is there, or a scheduled run (not gated yet): runs.
+    assert.equal(decide(woken(), EXTERNAL_WRITE), 'run');
     const attended = personRun(['mail_send']);
     markRunTainted(attended);
     assert.equal(decide(attended, EXTERNAL_WRITE), 'run');
+    const task = scheduled();
+    markRunTainted(task);
+    assert.equal(decide(task, EXTERNAL_WRITE), 'run');
+    // Switched off: nothing is held.
+    assert.equal(parkingDecision({ run: tainted, tool: EXTERNAL_WRITE, enabled: false }), 'run');
   });
 
-  it('the runner holds such a call when it is switched on, and never reaches the tool', async () => {
-    const run = unattended();
+  it('a run woken by a report, a handoff or a webhook call starts tainted; a follow-up does not', () => {
+    for (const origin of ['child_report', 'handoff', 'webhook']) {
+      assert.equal(woken(origin).taint, true, origin);
+    }
+    assert.equal(woken('followup').taint, false);
+  });
+
+  it('the runner holds such a call, and never reaches the tool', async () => {
+    const run = woken();
     markRunTainted(run);
     const mail = { id: 'mail_send', sideEffect: 'write', dataFlow: 'external' };
-    const off = runnerWith({ mail_send: 'sent' });
-    await call(off.runner, run, mail);
-    assert.equal(off.calls.length, 1, 'off: the call runs');
-    const on = runnerWith({ mail_send: 'sent' }, { parking: { enabled: true } });
+    const on = runnerWith({ mail_send: 'sent' });
     await assert.rejects(call(on.runner, run, mail), { code: TOOL_REFUSAL_CODES.PARKED });
     assert.equal(on.calls.length, 0);
+    const off = runnerWith({ mail_send: 'sent' }, { parking: { enabled: false } });
+    await call(off.runner, run, mail);
+    assert.equal(off.calls.length, 1, 'off: the call runs');
   });
 });
