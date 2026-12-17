@@ -1,6 +1,6 @@
 ---
 description: "Keep uploaded files, extracted text and artifacts in S3, and encrypt them on disk and in the bucket."
-audience: operator
+audience: admin
 type: how-to
 ---
 
