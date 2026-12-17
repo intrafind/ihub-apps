@@ -4872,6 +4872,7 @@
           "activeRunId": "null",
           "appId": "string",
           "createdAt": "string",
+          "deletesAt": "string",
           "hasUnseenActivity": "boolean",
           "id": "string",
           "identityMode": "string",
@@ -4897,6 +4898,7 @@
         "activeRunId": "null",
         "appId": "string",
         "createdAt": "string",
+        "deletesAt": "string",
         "hasUnseenActivity": "boolean",
         "id": "string",
         "identityMode": "string",
@@ -7048,6 +7050,13 @@
           "weeklyOn": "string"
         },
         "week": "string"
+      },
+      "retention": {
+        "history": "boolean",
+        "keptChatsDays": "number",
+        "maxChats": "number",
+        "originalFilesDays": "number",
+        "temporaryChatsHours": "number"
       },
       "totals": {
         "day": "number",

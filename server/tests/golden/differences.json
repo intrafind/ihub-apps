@@ -193,6 +193,17 @@
       "pr": "tool-side-effects-parallel-calls",
       "signedBy": null,
       "signedOn": null
+    },
+    {
+      "id": "chat-deletes-at",
+      "title": "Reading a stored chat returns the date the age rule deletes it",
+      "state": "proposed",
+      "decision": "Proposed: accept as an added field (#4402). GET /api/chats/{chatId} returns chat.deletesAt, the time the caller's retention deletes the chat (last activity plus the kept-chats days of their groups or the installation), so the composer can warn before a chat is deleted. It is null for a temporary chat, without a history, without an age limit, and for a reader who does not own the chat. Nothing else of the response, the stored chat, the events or what the model is sent changes.",
+      "goldens": ["legacy-workflow/delivered-after-restart.json"],
+      "parts": ["httpResponse"],
+      "pr": "4402",
+      "signedBy": null,
+      "signedOn": null
     }
   ]
 }
