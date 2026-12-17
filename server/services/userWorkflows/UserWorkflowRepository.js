@@ -20,7 +20,10 @@
  * The revisioned content is `name`, `description` and `definition` (the
  * steps, results and settings of a version 2 workflow). Beside it the
  * document keeps a snapshot of the owner's groups (`ownerPrincipal`), so a
- * run started by someone else can be held to what the owner may use.
+ * run started by someone else can be held to what the owner may use, and the
+ * triggers that run it without a person (`triggers`: schedules and webhooks,
+ * a webhook with its secret), which only the owner sets and which are not
+ * revisioned.
  *
  * Every read-modify-write runs under `locks.withLock('user-workflow:<id>')`.
  *
@@ -540,6 +543,8 @@ export class UserWorkflowRepository {
           // The groups of the new owner are known on their first own request.
           ownerPrincipal: null,
           ownerPrincipalAt: null,
+          // A trigger runs as the owner: the new owner sets their own.
+          triggers: [],
           shares,
           transferredAt: now,
           transferredBy: actorOf(actor)
@@ -548,6 +553,40 @@ export class UserWorkflowRepository {
       );
       if (dropped) await this._removeMarkers(workflowId, [ownerKey]);
       return stored;
+    });
+  }
+
+  /**
+   * Replace the triggers of a workflow. Not a revision: what runs it is not
+   * what it does.
+   *
+   * @param {string} workflowId - Workflow id.
+   * @param {Object[]} triggers - The complete new list, already checked.
+   * @param {Object} options
+   * @param {{id: string, name?: string}} options.actor - Who changed it.
+   * @param {(workflow: Object) => boolean} [options.authorize] - Access check under the lock.
+   * @param {(stored: Object[]) => Object[]} [options.merge] - Builds the list from the stored
+   *   one (keeps the secrets); without it `triggers` is stored as it is.
+   * @param {string} [options.now] - ISO clock, for tests.
+   * @returns {Promise<{workflow: Object, before: Object[]}|null>}
+   */
+  async setTriggers(
+    workflowId,
+    triggers,
+    { actor, authorize, merge, now = new Date().toISOString() } = {}
+  ) {
+    if (!this.isAvailable() || !isUserWorkflowId(workflowId)) return null;
+    return this._withLock(workflowId, async () => {
+      const { workflow, etag } = await this._load(workflowId);
+      if (!workflow) return null;
+      assertAuthorized(authorize, workflow);
+      const before = Array.isArray(workflow.triggers) ? workflow.triggers : [];
+      const next = typeof merge === 'function' ? merge(before) : triggers;
+      const stored = await this._write(
+        { ...workflow, triggers: next, triggersUpdatedAt: now, triggersUpdatedBy: actorOf(actor) },
+        etag
+      );
+      return { workflow: stored, before };
     });
   }
 

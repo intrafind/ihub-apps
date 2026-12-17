@@ -1264,6 +1264,10 @@
           "allowEveryone": "boolean",
           "allowGroups": "boolean",
           "allowUsers": "boolean"
+        },
+        "triggers": {
+          "minIntervalMinutes": "number",
+          "webhookRunsPerHour": "number"
         }
       },
       "workflowState": {
@@ -4433,6 +4437,12 @@
       "items": []
     }
   },
+  "GET /api/admin/workflow-triggers": {
+    "status": 200,
+    "shape": {
+      "items": []
+    }
+  },
   "GET /api/admin/workflows": {
     "status": 200,
     "shape": [
@@ -4762,6 +4772,7 @@
           "userAppSharing": "boolean",
           "userApps": "boolean",
           "userWorkflowSharing": "boolean",
+          "userWorkflowTriggers": "boolean",
           "userWorkflows": "boolean",
           "workflows": "object"
         },
@@ -4798,6 +4809,7 @@
           "userAppSharing": "boolean",
           "userApps": "boolean",
           "userWorkflowSharing": "boolean",
+          "userWorkflowTriggers": "boolean",
           "userWorkflows": "boolean",
           "workflows": "object"
         },
@@ -7179,6 +7191,9 @@
     }
   },
   "GET /api/user-workflows/:workflowId": {
+    "skipped": "its parent list has no entry in the seed"
+  },
+  "GET /api/user-workflows/:workflowId/triggers": {
     "skipped": "its parent list has no entry in the seed"
   },
   "GET /api/user-workflows/:workflowId/versions": {

@@ -440,7 +440,7 @@ tasks, such as limiting an app to one department, see
 - Which apps, prompts, and models are accessible
 - Which integrations the members may use (**Integrations** section; `permissions.integrations`; see [Who may use an integration](integrations.md#who-may-use-an-integration))
 - Whether admin access is granted (`adminAccess: true`)
-- Feature permissions such as `scheduledTasks`, `projects` (create user projects) and `projectSharing` (add members to a project)
+- Feature permissions such as `scheduledTasks`, `projects` (create user projects), `projectSharing` (add members to a project) and **Personal workflows that run by themselves** (`userWorkflowTriggers`: owners may give their personal workflows a schedule or a webhook)
 - External group mappings (for OIDC/LDAP — maps an external group name to this internal group)
 
 **Group access from the content side:** Every app, prompt, skill and workflow edit page has a **Group access** card showing the same permission lists per group, as a search-and-add list rather than a long list of every group: groups that already have access appear as chips, and a search box finds the rest by name — the same pattern used to add apps, models or prompts to a group elsewhere in the admin area. Picking a group in the search results adds the item to that group's list in `groups.json`; removing its chip takes it off. Each change is saved immediately and recorded in the change history and audit log like an edit of the group itself. A group that holds a wildcard (`"*"`) for the type is shown as a locked chip, because a single item cannot be withdrawn from a wildcard — replace the wildcard with an explicit list in the group editor instead.
@@ -504,6 +504,10 @@ requests per hour, apart from the 30 drafts.
 ![Admin scheduled tasks: status, limits and all tasks](assets/screenshots/admin-scheduled-tasks.png)
 
 See [Scheduled Tasks](scheduled-tasks.md).
+
+## Workflows That Run by Themselves
+
+**AI Workspace → Workflows** lists under **Runs by themselves** every schedule and webhook of every workflow, personal ones included: whom each runs as, its next run, its last outcome and whether it is paused and why. **Pause** stops a trigger until you select **Resume**. Schedules and webhooks are set under **When it runs** in the workflow editor. See [Workflows → When a workflow runs by itself](workflows.md#when-a-workflow-runs-by-itself).
 
 ## Runs
 

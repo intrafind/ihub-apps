@@ -21,6 +21,10 @@
  * A request made with a personal API key or by an OAuth client does not
  * count: its groups are those of the key or the client, not the account's.
  *
+ * The same request keeps the owner snapshot of the admin workflow triggers the
+ * user set current: their state gets `ownerSeen` (`triggerStore.js`), which the
+ * trigger's run reads in place of the older snapshot (`triggerRunner.js`).
+ *
  * @module services/run/principalRefresh
  */
 import logger from '../../utils/logger.js';
@@ -31,6 +35,7 @@ import { getScheduledTaskRepository } from '../scheduler/tasks/ScheduledTaskRepo
 import { resumeTask } from '../scheduler/tasks/taskModel.js';
 import { announceTaskChanged } from '../scheduler/tasks/taskEvents.js';
 import { scheduledTaskSettings } from '../scheduler/tasks/taskPolicy.js';
+import { getWorkflowTriggerStore } from '../workflow/triggers/triggerStore.js';
 
 const COMPONENT = 'PrincipalRefresh';
 
@@ -142,6 +147,14 @@ export function noteAuthenticatedRequest(user, { now = Date.now() } = {}) {
   lastRefresh.delete(key);
   lastRefresh.set(key, now);
   if (lastRefresh.size > MAX_REMEMBERED) lastRefresh.delete(lastRefresh.keys().next().value);
+  const triggers = Promise.resolve()
+    .then(() => getWorkflowTriggerStore().noteOwnerSeen(user, { now }))
+    .catch(error => {
+      logger.warn('Could not refresh the owner snapshots of workflow triggers', {
+        component: COMPONENT,
+        error: error.message
+      });
+    });
   const refresh = refreshTaskOwners(user, { now })
     .catch(error => {
       logger.warn('Could not refresh the owner snapshots of scheduled tasks', {
@@ -149,6 +162,10 @@ export function noteAuthenticatedRequest(user, { now = Date.now() } = {}) {
         error: error.message
       });
       return null;
+    })
+    .then(async result => {
+      await triggers;
+      return result;
     })
     .finally(() => inFlight.delete(refresh));
   inFlight.add(refresh);

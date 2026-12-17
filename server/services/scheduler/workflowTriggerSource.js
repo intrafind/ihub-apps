@@ -11,9 +11,14 @@
  * cheap etag comparison), so a saved workflow's schedule applies right away,
  * and computes the next run with the same arithmetic as scheduled tasks.
  *
- * Firing is unchanged: `TriggerManager.fireTrigger`, which runs the workflow
- * as the non-privileged `system` principal. Webhook triggers are not
- * scheduling and stay with the TriggerManager.
+ * The schedules of personal workflows are read from the trigger store
+ * (`workflow/triggers/triggerStore.js`), where every save of a personal
+ * workflow writes them: at most once a minute, and at once after a save in
+ * this process. A trigger an admin paused is left out.
+ *
+ * Firing is `TriggerManager.fireTrigger`, which runs the workflow as the
+ * trigger's owner. Webhook triggers are not scheduling and stay with the
+ * TriggerManager.
  *
  * Semantics kept from before: a slot missed while no process owned the
  * scheduler is skipped, not caught up. A slot found only slightly late (a
@@ -25,6 +30,47 @@ import configCache from '../../configCache.js';
 import { isFeatureEnabled } from '../../featureRegistry.js';
 import logger from '../../utils/logger.js';
 import { nextSlot, normalizeSchedule, validateSchedule } from './schedule.js';
+import { isUserWorkflowsEnabled } from '../userWorkflows/userWorkflowSettings.js';
+
+/** How long the personal schedules read from the trigger store are kept. */
+export const PERSONAL_REFRESH_MS = 60_000;
+
+async function defaultPersonalSchedules() {
+  if (!isUserWorkflowsEnabled()) return { items: [], generation: null };
+  const { getWorkflowTriggerStore, MANUAL_PAUSE_REASONS } =
+    await import('../workflow/triggers/triggerStore.js');
+  let store;
+  try {
+    store = getWorkflowTriggerStore();
+  } catch {
+    return { items: [], generation: null };
+  }
+  const items = (await store.list()).filter(
+    state =>
+      state.personal === true &&
+      state.kind === 'schedule' &&
+      state.cron &&
+      !MANUAL_PAUSE_REASONS.has(state.paused?.reason)
+  );
+  return {
+    items: items.map(state => ({
+      workflowId: state.workflowId,
+      triggers: [
+        { id: state.triggerId, type: 'schedule', cron: state.cron, timezone: state.timezone }
+      ]
+    })),
+    generation: store.generation
+  };
+}
+
+async function defaultStoreGeneration() {
+  const { getWorkflowTriggerStore } = await import('../workflow/triggers/triggerStore.js');
+  try {
+    return getWorkflowTriggerStore().generation;
+  } catch {
+    return null;
+  }
+}
 
 const COMPONENT = 'WorkflowTriggerSource';
 
@@ -56,12 +102,18 @@ export class WorkflowTriggerSource {
    * @param {() => Promise<number>} [options.fireHeld] - Fires the schedule triggers held while
    *   unattended runs were paused once the stored pause says they are resumed
    *   (`TriggerManager.fireHeldIfResumed`); called on every tick.
+   * @param {() => Promise<{items: Object[], generation: number|null}>} [options.getPersonal] -
+   *   The schedules of personal workflows, as workflows (`{ workflowId, triggers }`).
+   * @param {() => Promise<number|null>} [options.storeGeneration] - Changes on every write of
+   *   the trigger store in this process.
    */
   constructor({
     getWorkflows = () => configCache.getWorkflows(false),
     fire = defaultFire,
     isEnabled = () => isFeatureEnabled('workflows', configCache.getFeatures() || {}),
-    fireHeld = defaultFireHeld
+    fireHeld = defaultFireHeld,
+    getPersonal = defaultPersonalSchedules,
+    storeGeneration = defaultStoreGeneration
   } = {}) {
     this.id = WORKFLOW_TRIGGER_SOURCE_ID;
     this.getWorkflows = getWorkflows;
@@ -72,17 +124,60 @@ export class WorkflowTriggerSource {
     this.entries = new Map();
     this._etag = undefined;
     this._invalid = new Set();
+    this.getPersonal = getPersonal;
+    this.storeGeneration = storeGeneration;
+    /** The schedules of personal workflows, apart from those of the workflow files. */
+    this.personalEntries = new Map();
+    this._personalReadAt = 0;
+    this._personalGeneration = undefined;
+  }
+
+  /**
+   * Bring the personal schedules in line with the trigger store: at most once
+   * a minute, or at once after a write in this process.
+   */
+  async _syncPersonal(now) {
+    const generation = await this.storeGeneration();
+    const fresh =
+      now - this._personalReadAt < PERSONAL_REFRESH_MS && generation === this._personalGeneration;
+    if (fresh) return;
+    let items;
+    try {
+      ({ items } = await this.getPersonal());
+    } catch (error) {
+      logger.warn('Personal workflow schedules could not be read', {
+        component: COMPONENT,
+        error: error.message
+      });
+      return;
+    }
+    this._personalReadAt = now;
+    this._personalGeneration = generation;
+    this.personalEntries = this._computeEntries(
+      (items || []).map(item => ({ id: item.workflowId, triggers: item.triggers })),
+      now,
+      this.personalEntries
+    );
+  }
+
+  /** Every schedule entry: the workflow files' and the personal workflows'. */
+  _allEntries() {
+    return [...this.entries.values(), ...this.personalEntries.values()];
   }
 
   /** Rebuild from the config cache. */
   async rebuild({ now }) {
     this._etag = undefined;
+    this._personalReadAt = 0;
     this._sync(now);
   }
 
   clear() {
     this.entries.clear();
+    this.personalEntries.clear();
     this._etag = undefined;
+    this._personalReadAt = 0;
+    this._personalGeneration = undefined;
   }
 
   /**
@@ -175,7 +270,8 @@ export class WorkflowTriggerSource {
         })
       );
     this._sync(now);
-    for (const entry of this.entries.values()) {
+    await this._syncPersonal(now);
+    for (const entry of this._allEntries()) {
       if (entry.nextRunAt === null || entry.nextRunAt > now) continue;
       const late = now - entry.nextRunAt;
       entry.nextRunAt = this._nextAfter(entry.schedule, now);
@@ -208,7 +304,7 @@ export class WorkflowTriggerSource {
   }
 
   describe() {
-    return [...this.entries.values()].map(entry => ({
+    return this._allEntries().map(entry => ({
       workflowId: entry.workflowId,
       triggerId: entry.trigger.id,
       cron: entry.schedule.cron,
@@ -227,7 +323,7 @@ export class WorkflowTriggerSource {
     // the config, with the next run computed from now.
     const entries =
       this.entries.size > 0 ? this.entries : this._computeEntries(this.getWorkflows()?.data, now);
-    return [...entries.values()].map(entry => ({
+    return [...entries.values(), ...this.personalEntries.values()].map(entry => ({
       workflowId: entry.workflowId,
       type: 'schedule',
       config: entry.trigger,

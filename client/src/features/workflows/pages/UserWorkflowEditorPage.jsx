@@ -8,7 +8,10 @@ import {
   createUserWorkflow,
   draftUserWorkflowSteps,
   fetchUserWorkflow,
-  updateUserWorkflow
+  fetchUserWorkflowTriggers,
+  newUserWorkflowTriggerSecret,
+  updateUserWorkflow,
+  updateUserWorkflowTriggers
 } from '../../../api';
 import { useAnnounce } from '../../../shared/announce/AnnouncerProvider';
 import LoadingSpinner from '../../../shared/components/LoadingSpinner';
@@ -20,6 +23,9 @@ import WorkflowOutline from '../components/WorkflowOutline';
 import StepListEditor from '../editor/steps/StepListEditor';
 import { normalizeStepWorkflow } from '../editor/steps/stepListModel';
 import { userWorkflowErrorMessage, userWorkflowProblemsByStep } from '../utils/userWorkflowErrors';
+import WhenItRunsSection from '../editor/triggers/WhenItRunsSection';
+import { triggersToSave } from '../editor/triggers/triggerModel';
+import { useUserWorkflowSettings } from '../hooks/useUserWorkflows';
 
 /** What a personal workflow sends: its name, description and steps, nothing an admin sets. */
 const SAVED_KEYS = ['name', 'description', 'steps', 'results', 'config', 'delegation'];
@@ -77,6 +83,12 @@ function PersonalWorkflowEditor({ workflowId }) {
   const [saveError, setSaveError] = useState(null);
   const [problems, setProblems] = useState({});
   const [editorKey, setEditorKey] = useState(0);
+  // When it runs by itself: the triggers as saved (with their state), and as
+  // the editor holds them; null until loaded, and for anyone but the owner.
+  const [savedTriggers, setSavedTriggers] = useState(null);
+  const [triggersDraft, setTriggersDraft] = useState(null);
+  const { settings } = useUserWorkflowSettings();
+  const isOwner = record?.permissions?.isOwner === true;
 
   useEffect(() => {
     if (isNew) return undefined;
@@ -93,8 +105,42 @@ function PersonalWorkflowEditor({ workflowId }) {
     };
   }, [workflowId, isNew, t]);
 
+  // Only the owner sets when a workflow runs by itself: a run acts as them.
+  useEffect(() => {
+    if (isNew || !isOwner) return undefined;
+    let active = true;
+    fetchUserWorkflowTriggers(workflowId)
+      .then(response => active && setSavedTriggers(response?.items ?? []))
+      .catch(() => active && setSavedTriggers(null));
+    return () => {
+      active = false;
+    };
+  }, [workflowId, isNew, isOwner]);
+
   const edited = draft ?? loaded;
-  const { blocker, markSaved, isDirty } = useUnsavedChanges(loaded, edited);
+  const editedTriggers = triggersDraft ?? savedTriggers;
+  const triggerStates = useMemo(
+    () => Object.fromEntries((savedTriggers || []).map(item => [item.id, item])),
+    [savedTriggers]
+  );
+  const savedTriggerIds = useMemo(
+    () => new Set((savedTriggers || []).map(item => item.id)),
+    [savedTriggers]
+  );
+  // The unsaved-changes guard covers the steps and the triggers alike.
+  const loadedState = useMemo(
+    () => (loaded ? { workflow: loaded, triggers: triggersToSave(savedTriggers || []) } : null),
+    [loaded, savedTriggers]
+  );
+  const editedState = useMemo(
+    () => (edited ? { workflow: edited, triggers: triggersToSave(editedTriggers || []) } : null),
+    [edited, editedTriggers]
+  );
+  const triggersChanged =
+    savedTriggers !== null &&
+    JSON.stringify(triggersToSave(savedTriggers)) !==
+      JSON.stringify(triggersToSave(editedTriggers || []));
+  const { blocker, markSaved, isDirty } = useUnsavedChanges(loadedState, editedState);
   const canEdit = record?.permissions?.canEdit === true;
   const title = useMemo(
     () =>
@@ -117,10 +163,20 @@ function PersonalWorkflowEditor({ workflowId }) {
         navigate(`/workflows/mine/${encodeURIComponent(created.id)}`, { replace: true });
         return;
       }
-      const saved = await updateUserWorkflow(workflowId, body, record?.revision);
-      setRecord(saved);
-      setLoaded(edited);
-      setDraft(null);
+      if (draft) {
+        const saved = await updateUserWorkflow(workflowId, body, record?.revision);
+        setRecord(saved);
+        setLoaded(edited);
+        setDraft(null);
+      }
+      if (triggersChanged) {
+        const response = await updateUserWorkflowTriggers(
+          workflowId,
+          triggersToSave(editedTriggers)
+        );
+        setSavedTriggers(response?.items ?? []);
+        setTriggersDraft(null);
+      }
       markSaved();
       announce(t('workflows.personal.editor.saved', 'Workflow saved'));
     } catch (err) {
@@ -129,10 +185,35 @@ function PersonalWorkflowEditor({ workflowId }) {
     } finally {
       setSaving(false);
     }
-  }, [edited, isNew, workflowId, record, markSaved, announce, navigate, t]);
+  }, [
+    edited,
+    draft,
+    editedTriggers,
+    triggersChanged,
+    isNew,
+    workflowId,
+    record,
+    markSaved,
+    announce,
+    navigate,
+    t
+  ]);
+
+  const handleNewSecret = useCallback(
+    async triggerId => {
+      const response = await newUserWorkflowTriggerSecret(workflowId, triggerId);
+      // The saved trigger has a secret now; Discard remounts the section from these.
+      setSavedTriggers(list =>
+        (list || []).map(item => (item.id === triggerId ? { ...item, hasSecret: true } : item))
+      );
+      return response.secret;
+    },
+    [workflowId]
+  );
 
   const handleDiscard = useCallback(() => {
     setDraft(null);
+    setTriggersDraft(null);
     setProblems({});
     setSaveError(null);
     setEditorKey(key => key + 1);
@@ -207,6 +288,29 @@ function PersonalWorkflowEditor({ workflowId }) {
               </h2>
               <WorkflowOutline workflow={edited} headingId="user-workflow-steps-heading" />
             </section>
+          )}
+          {isOwner && editedTriggers && (
+            <div className="mt-8 border-t border-line pt-6">
+              <WhenItRunsSection
+                key={editorKey}
+                triggers={editedTriggers}
+                onChange={setTriggersDraft}
+                workflowId={workflowId}
+                mode="personal"
+                states={triggerStates}
+                savedIds={savedTriggerIds}
+                onNewSecret={handleNewSecret}
+                minIntervalMinutes={settings?.triggers?.minIntervalMinutes || 0}
+                notAllowed={
+                  settings && settings.canSetTriggers === false
+                    ? t(
+                        'workflows.triggers.notAllowed',
+                        'You cannot let workflows run by themselves. Ask your administrator if you need it.'
+                      )
+                    : null
+                }
+              />
+            </div>
           )}
         </div>
       </div>

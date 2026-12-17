@@ -1,5 +1,20 @@
 # Features — Unreleased
 
+## Let a Workflow Run by Itself, on a Schedule or When Another System Calls It (Preview)
+
+**For:** admins · users · **Available:** with **Admin → Features → Workflows** switched on
+
+A workflow can now start without anyone clicking **Run**.
+
+- Under **When it runs** in the workflow editor, add a schedule, such as every weekday at 08:00, or a webhook that another system calls. A webhook's secret is shown once.
+- Each run acts as the trigger's owner, with their rights, and shows in their **My Executions**.
+- Owners of personal workflows can do the same if a group grants **Personal workflows that run by themselves**.
+- **Admin → Workflows → Runs by themselves** lists every trigger and pauses one.
+
+![When it runs with a schedule and a webhook](../../assets/screenshots/releases/workflow-triggers.png)
+
+**Learn more:** [Workflows → When a workflow runs by itself](../../workflows.md#when-a-workflow-runs-by-itself)
+
 ## Your Workflow Runs, with What Needs You on Top (Preview)
 
 **For:** users · **Available:** with **Admin → Features → Workflows** switched on

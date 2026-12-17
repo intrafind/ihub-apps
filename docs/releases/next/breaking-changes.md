@@ -266,6 +266,29 @@ restart needed.
 **Learn more:** [Logging → Automatic request context](../../logging.md#automatic-request-context-user-oauthclientid-ip),
 [Logging → Logging a user yourself](../../logging.md#logging-a-user-yourself-userlogfields)
 
+## Workflow Triggers Run as the Admin Who Set Them; Webhook Secrets Are No Longer Returned
+
+**For:** admins · API developers · **Action:** check your triggers when you next save a workflow
+
+**Affects you if:** a workflow has a `schedule` or `webhook` trigger, or a script reads a webhook's
+`secret` from `GET /api/workflows` or `GET /api/workflows/{id}`.
+
+A run that a schedule or webhook starts now acts as the trigger's owner: the admin who last saved
+the trigger, with that admin's rights. Before, it acted as the non-privileged `system` principal.
+A trigger saved before this release keeps running as `system` until someone saves the workflow.
+So does a trigger in a file that was installed from the marketplace, copied or edited by hand.
+The workflow API no longer returns a webhook's secret: it returns `hasSecret`. A new secret is made
+with **Create secret** in the editor and shown once.
+
+**What to do:** after you save a workflow with triggers, check under **Admin → Workflows → Runs by
+themselves** whom each trigger runs as. Keep the webhook secrets of your callers where they are, or
+make new ones.
+
+**If you do nothing:** triggers run as `system` until the next save of their workflow. A script
+that reads the secret from the API gets none.
+
+**Learn more:** [Workflows → When a workflow runs by itself](../../workflows.md#when-a-workflow-runs-by-itself)
+
 ## Upgrade checklist
 
 **For:** admins · operators
@@ -290,6 +313,7 @@ details.
 | [Check your theme colours in light and dark mode](#theme-the-colours-under-theme--styles-now-take-effect) | you changed a colour under **Theme & styles** |
 | [Check your custom CSS in the add-ins](#theme-custom-css-now-applies-in-the-outlook-add-in-browser-extension-and-nextcloud) | **Theme & styles → Custom CSS** is not empty |
 | [Let Agent Factory runs finish and copy what you still need](#the-agent-factory-is-removed) | you use **Admin → Agents** (agent profiles, their memory or agent runs) |
+| [Check whom each workflow trigger runs as](#workflow-triggers-run-as-the-admin-who-set-them-webhook-secrets-are-no-longer-returned) | a workflow has a schedule or webhook, or a script reads a webhook secret from the workflow API |
 | [Grant workflows and projects to the owners of scheduled tasks](#scheduled-tasks-unattended-runs-never-use-admin-rights) | an admin owns scheduled tasks that use workflows or projects |
 | [Raise the time limit for long answers; set the moved scheduled-run limits](#run-limits-move-to-platformruns-watched-answers-end-after-60-minutes) | answers take longer than an hour, or a script sets `scheduledTasks.maxConcurrentRuns` |
 | [Let scripts that post to the app chat handle `409 CHAT_BUSY`](#the-app-chat-post-waits-for-a-running-answer) | a script or custom client posts to `POST /api/apps/{appId}/chat/{chatId}` |

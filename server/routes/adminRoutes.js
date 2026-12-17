@@ -66,6 +66,7 @@ import registerAdminAuditLogRoutes from './admin/auditLog.js';
 import registerAdminChatHistoryRoutes from './admin/chatHistory.js';
 import registerAdminEvidenceRoutes from './admin/evidence.js';
 import registerAdminRunRoutes from './admin/runs.js';
+import registerAdminWorkflowTriggerRoutes from './admin/workflowTriggers.js';
 import registerAdminScheduledTaskRoutes from './admin/scheduledTasks.js';
 import registerAdminChangelogRoutes from './admin/changelog.js';
 import registerAdminDocsRoutes from './admin/docs.js';
@@ -144,6 +145,7 @@ export default async function registerAdminRoutes(app) {
   registerAdminChatHistoryRoutes(app);
   registerAdminEvidenceRoutes(app);
   registerAdminRunRoutes(app);
+  registerAdminWorkflowTriggerRoutes(app);
   registerAdminScheduledTaskRoutes(app);
   registerAdminChangelogRoutes(app);
   registerAdminDocsRoutes(app);

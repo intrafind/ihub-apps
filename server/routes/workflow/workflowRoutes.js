@@ -81,6 +81,12 @@ import { isUserWorkflowId } from '../../services/userWorkflows/UserWorkflowRepos
 import { assertPersonalRestartAllowed } from '../userWorkflowRoutes.js';
 import { removeMarketplaceInstallation } from '../../utils/installationCleanup.js';
 import {
+  forgetWorkflowTriggers,
+  prepareAdminTriggers,
+  recordSavedTriggers
+} from '../../services/workflow/triggers/adminTriggers.js';
+import { withTriggerViews } from '../../services/workflow/triggers/workflowTriggers.js';
+import {
   limitFrom,
   nextOffsetCursor,
   offsetFromCursor,
@@ -512,7 +518,8 @@ export default function registerWorkflowRoutes(app, deps = {}) {
       const workflows = await loadWorkflows();
       const filtered = filterByPermissions(workflows, req.user);
 
-      res.json({ items: filtered });
+      // Never a webhook's secret: a trigger says `hasSecret` instead.
+      res.json({ items: filtered.map(withTriggerViews) });
     }
   );
 
@@ -634,7 +641,8 @@ export default function registerWorkflowRoutes(app, deps = {}) {
         throw new ServiceError('FORBIDDEN', 'Insufficient permissions: workflow access required');
       }
 
-      res.json(workflow);
+      // Never a webhook's secret: a trigger says `hasSecret` instead.
+      res.json(withTriggerViews(workflow));
     }
   );
 
@@ -699,9 +707,12 @@ export default function registerWorkflowRoutes(app, deps = {}) {
         throw new ServiceError('CONFLICT', 'Workflow with this ID already exists');
       }
       assertNoLegacyNodeAdded(null, validation.data);
+      // Its triggers run as the admin who sets them.
+      const created = prepareAdminTriggers(req, validation.data, undefined);
 
       // Write workflow file
-      await configStore.writeJson(workflowPathFor(workflowData.id), validation.data);
+      await configStore.writeJson(workflowPathFor(workflowData.id), created);
+      await recordSavedTriggers(req, created, undefined, { personal: false });
 
       logger.info('Workflow created', {
         component: 'WorkflowRoutes',
@@ -710,7 +721,7 @@ export default function registerWorkflowRoutes(app, deps = {}) {
 
       // A content admin keeps the workflow they created within reach (#4339).
       await grantNewContentToCreator(req, 'workflows', workflowData.id);
-      sendCreated(res, `/api/workflows/${segment(workflowData.id)}`, validation.data);
+      sendCreated(res, `/api/workflows/${segment(workflowData.id)}`, withTriggerViews(created));
 
       // Refresh workflow cache after successful creation
       configCache.refreshWorkflowsCache?.();
@@ -793,16 +804,20 @@ export default function registerWorkflowRoutes(app, deps = {}) {
         throw new ServiceError('NOT_FOUND', 'Workflow not found');
       }
       assertNoLegacyNodeAdded(stored.data ?? null, validation.data);
+      // A changed or new trigger runs as the admin who saves it; the stored
+      // secret of a webhook stays.
+      const updated = prepareAdminTriggers(req, validation.data, stored.data?.triggers);
 
       // Update workflow file
-      await configStore.writeJson(workflowPath, validation.data);
+      await configStore.writeJson(workflowPath, updated);
+      await recordSavedTriggers(req, updated, stored.data?.triggers, { personal: false });
 
       logger.info('Workflow updated', {
         component: 'WorkflowRoutes',
         workflowId: id
       });
 
-      res.json(validation.data);
+      res.json(withTriggerViews(updated));
 
       // Refresh workflow cache after successful update
       configCache.refreshWorkflowsCache?.();
@@ -862,6 +877,7 @@ export default function registerWorkflowRoutes(app, deps = {}) {
 
       // Delete workflow file
       await configStore.remove(workflowPath);
+      await forgetWorkflowTriggers(id);
 
       logger.info('Workflow deleted', {
         component: 'WorkflowRoutes',
@@ -1913,7 +1929,9 @@ export default function registerWorkflowRoutes(app, deps = {}) {
       const workflows = await loadWorkflows(true); // Include disabled
       // A content admin lists the workflows their groups grant (#4339).
       // `legacy`: the workflow runs on the old engine, which will be removed.
-      res.json(withLegacyLabel(manageableContent(req.user, 'workflows', workflows)));
+      res.json(
+        withLegacyLabel(manageableContent(req.user, 'workflows', workflows)).map(withTriggerViews)
+      );
     }
   );
 
@@ -2033,8 +2051,9 @@ export default function registerWorkflowRoutes(app, deps = {}) {
         enabled: newEnabledState
       });
 
+      // Never a webhook's secret or the owner's snapshot.
       res.json({
-        workflow,
+        workflow: withTriggerViews(workflow),
         enabled: newEnabledState
       });
 
@@ -2229,4 +2248,10 @@ export default function registerWorkflowRoutes(app, deps = {}) {
 }
 
 // Export helper functions for testing
-export { filterByPermissions, loadWorkflows, findWorkflowFile, validateWorkflow };
+export {
+  filterByPermissions,
+  loadWorkflows,
+  findWorkflowFile,
+  findWorkflowDocument,
+  validateWorkflow
+};

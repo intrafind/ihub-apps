@@ -144,3 +144,39 @@ export const draftUserWorkflowSteps = async ({
       language
     })
   );
+
+/**
+ * When a personal workflow runs by itself: its schedules and webhooks, with
+ * whom each runs as, whether it is paused and why, and its last outcome.
+ * Owner only.
+ *
+ * @param {string} workflowId
+ * @returns {Promise<{items: Object[]}>}
+ */
+export const fetchUserWorkflowTriggers = async workflowId =>
+  call(() => apiClient.get(`${workflowPath(workflowId)}/triggers`));
+
+/**
+ * Replace when a personal workflow runs by itself. A webhook keeps its secret.
+ *
+ * @param {string} workflowId
+ * @param {Array<{id: string, type: 'schedule'|'webhook', cron?: string, timezone?: string}>} triggers
+ * @returns {Promise<{items: Object[]}>}
+ */
+export const updateUserWorkflowTriggers = async (workflowId, triggers) =>
+  call(() => apiClient.put(`${workflowPath(workflowId)}/triggers`, { triggers }));
+
+/**
+ * Make a new secret for a personal workflow's webhook. The answer is the only
+ * time the secret is shown.
+ *
+ * @param {string} workflowId
+ * @param {string} triggerId
+ * @returns {Promise<{secret: string}>}
+ */
+export const newUserWorkflowTriggerSecret = async (workflowId, triggerId) =>
+  call(() =>
+    apiClient.post(
+      `${workflowPath(workflowId)}/triggers/${encodeURIComponent(triggerId)}/_new-secret`
+    )
+  );

@@ -6663,7 +6663,9 @@
       "userWorkflows": "Personal workflows",
       "userWorkflowsHint": "Allow members to build their own step-by-step workflows and run them.",
       "userWorkflowSharing": "Personal workflow sharing",
-      "userWorkflowSharingHint": "Allow members to share the workflows they own with other users or groups."
+      "userWorkflowSharingHint": "Allow members to share the workflows they own with other users or groups.",
+      "userWorkflowTriggers": "Personal workflows that run by themselves",
+      "userWorkflowTriggersHint": "Allow members to let the workflows they own run on a schedule or when another system calls them. The runs act as the member."
     },
     "contentAccess": {
       "title": "Group access",
@@ -10237,6 +10239,50 @@
     },
     "restoreDeleted": {
       "action": "Restore from History"
+    },
+    "workflowTriggers": {
+      "title": "Runs by themselves",
+      "subtitle": "Schedules and webhooks of all workflows, personal ones included. Each run acts as the person shown. A paused trigger starts nothing until you resume it.",
+      "loadError": "Could not load the triggers",
+      "pausedAnnounce": "Trigger paused",
+      "resumedAnnounce": "Trigger resumed",
+      "actionError": "The change failed",
+      "table": {
+        "workflow": "Workflow",
+        "kind": "Runs",
+        "owner": "Runs as",
+        "nextRun": "Next run",
+        "last": "Last time",
+        "status": "Status"
+      },
+      "personal": "Personal workflow",
+      "file": "Workflow file",
+      "webhook": "When another system calls it",
+      "noSecret": "No secret: every call is refused",
+      "schedule": "On a schedule",
+      "system": "System (until the workflow is saved again)",
+      "never": "Not yet",
+      "workflowDisabled": "Workflow disabled",
+      "active": "Active",
+      "pause": "Pause",
+      "resume": "Resume",
+      "empty": "No workflow runs by itself yet",
+      "emptyDescription": "Add a schedule or a webhook under \"When it runs\" in the workflow editor.",
+      "paused": {
+        "admin": "Paused by an administrator",
+        "owner_inactive": "Paused: the person it runs as is inactive",
+        "owner_no_access": "Paused: the person it runs as lost access",
+        "not_allowed": "Paused: the person it runs as may not use triggers",
+        "too_often": "Paused: runs more often than allowed",
+        "changed_by_editor": "Paused: steps changed by someone else"
+      },
+      "outcome": {
+        "started": "Started",
+        "held": "Held",
+        "paused": "Not started: paused",
+        "skipped": "Nothing to start",
+        "failed": "Could not start"
+      }
     }
   },
   "cloudStorage": {
@@ -12187,6 +12233,75 @@
       "yesterday": "Yesterday",
       "noDate": "Without a date",
       "needsYou": "Needs you"
+    },
+    "triggers": {
+      "heading": "When it runs",
+      "intro": "Anyone who may run it starts it by hand. It can also run by itself, on a schedule or when another system calls it. Then it runs as the administrator who set the trigger.",
+      "introPersonal": "You and the people you share it with start it by hand. It can also run by itself, on a schedule or when another system calls it. Then it runs as you.",
+      "byHand": "By hand, from Workflows",
+      "kinds": {
+        "webhook": "When another system calls it",
+        "schedule": "On a schedule"
+      },
+      "removeNamed": "Remove {{kind}}",
+      "remove": "Remove",
+      "addSchedule": "Add a schedule",
+      "addWebhook": "Add a webhook",
+      "secretTitle": "The secret of this webhook",
+      "secretDescription": "Give it to the system that calls the webhook. It signs each call with it.",
+      "runsAs": "Runs as {{name}}, with their rights.",
+      "runsAsNew": "Runs as you, with your rights, once you save the workflow.",
+      "runsAsYou": "Runs as you, with your rights.",
+      "howOften": "How often",
+      "day": "Day",
+      "time": "Time",
+      "cron": "Cron pattern",
+      "cronHint": "Minute, hour, day of month, month, day of week.",
+      "timezone": "Time zone",
+      "minInterval": "A schedule may run at most once every {{minutes}} minutes.",
+      "addressCopied": "Address copied",
+      "secretFailed": "The secret could not be made.",
+      "address": "Address",
+      "copy": "Copy",
+      "addressAfterSave": "The address appears once the workflow is saved.",
+      "secretSet": "A secret is set. It is not shown again.",
+      "noSecret": "No secret yet: every call is refused until you create one.",
+      "newSecret": "New secret",
+      "createSecret": "Create secret",
+      "saveFirst": "Save the workflow first.",
+      "webhookHint": "The other system sends a POST with a JSON body to this address and signs it: the header X-Hub-Signature-256 holds sha256= and the HMAC-SHA256 of the body with the secret. The body becomes the input of the run.",
+      "notAllowed": "You cannot let workflows run by themselves. Ask your administrator if you need it.",
+      "presets": {
+        "hourly": "Every hour",
+        "daily": "Every day",
+        "weekdays": "Every weekday (Monday to Friday)",
+        "weekly": "Once a week",
+        "custom": "Custom (cron pattern)"
+      },
+      "weekdays": {
+        "1": "Monday",
+        "2": "Tuesday",
+        "3": "Wednesday",
+        "4": "Thursday",
+        "5": "Friday",
+        "6": "Saturday",
+        "0": "Sunday"
+      },
+      "paused": {
+        "admin": "Paused by an administrator. It starts nothing until an administrator resumes it.",
+        "owner_inactive": "Paused: the person it runs as is deactivated, deleted, or has not signed in for a long time.",
+        "owner_no_access": "Paused: the person it runs as may no longer run this workflow or use its steps.",
+        "not_allowed": "Paused: the person it runs as may no longer let workflows run by themselves.",
+        "too_often": "Paused: this schedule runs more often than your administrator allows.",
+        "changed_by_editor": "Paused: someone you shared this workflow with changed its steps. Check the steps, then save to let it run again."
+      },
+      "outcome": {
+        "started": "Last run started {{when}}.",
+        "held": "Last time {{when}}: held, because an administrator paused unattended runs.",
+        "paused": "Last time {{when}}: did not start, because the trigger is paused.",
+        "skipped": "Last time {{when}}: nothing to start.",
+        "failed": "Last time {{when}}: the run could not start."
+      }
     }
   },
   "documentTitle": {
@@ -15120,7 +15235,10 @@
     "PASSWORD_TOO_SHORT": "The new password must have at least {{minLength}} characters.",
     "PASSWORD_TOO_LONG": "The password can have at most {{maxLength}} characters.",
     "PASSWORD_UNCHANGED": "The new password must be different from the current one.",
-    "WORKFLOW_LEGACY_NODE_ADD": "Old step types can no longer be added. Change or remove the existing steps, or build a new workflow from the new steps."
+    "WORKFLOW_LEGACY_NODE_ADD": "Old step types can no longer be added. Change or remove the existing steps, or build a new workflow from the new steps.",
+    "WORKFLOW_TRIGGER_NOT_ALLOWED": "You cannot let this workflow run by itself.",
+    "WORKFLOW_TRIGGER_TOO_OFTEN": "This schedule runs too often. Choose a longer time between runs.",
+    "WORKFLOW_TRIGGER_PAUSED": "This webhook is paused."
   },
   "workspace": {
     "backTo": "Back to {{name}}",

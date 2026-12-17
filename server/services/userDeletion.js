@@ -754,7 +754,19 @@ export const USER_CLEANUP_STEPS = [
       const repository = getUserWorkflowRepository();
       const removed = await deleteOwned(repository, userId);
       const sharesDropped = await repository.dropShareTarget(`user:${userId}`);
-      return { removed, sharesDropped };
+      // The triggers they owned: of their personal workflows, and of admin
+      // workflows they set. Those keep no snapshot of the user and start
+      // nothing more until an admin saves them.
+      const [{ getWorkflowTriggerStore }, { forgetAdminTriggerOwner }, { default: configCache }] =
+        await Promise.all([
+          import('./workflow/triggers/triggerStore.js'),
+          import('./workflow/triggers/adminTriggers.js'),
+          import('../configCache.js')
+        ]);
+      const adminTriggersForgotten = await forgetAdminTriggerOwner(String(userId));
+      if (adminTriggersForgotten > 0) configCache.refreshWorkflowsCache?.();
+      const triggersRemoved = await getWorkflowTriggerStore().forgetOwner(String(userId));
+      return { removed, sharesDropped, triggersRemoved, adminTriggersForgotten };
     }
   },
   {

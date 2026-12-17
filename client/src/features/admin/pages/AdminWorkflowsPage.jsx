@@ -27,6 +27,7 @@ import { groupsGrantingWorkflow } from '../utils/workflowVisibility';
 import { copyId } from '../utils/copyId';
 import LegacyWorkflowsNotice from '../components/LegacyWorkflowsNotice';
 import LegacyChip from '../../workflows/components/LegacyChip';
+import WorkflowTriggersPanel from '../components/WorkflowTriggersPanel';
 import { failureCategoryLabel, formatElapsed } from '../components/runs/adminRunFormat';
 
 /**
@@ -534,6 +535,8 @@ function AdminWorkflowsPage() {
             }}
           />
         </div>
+
+        <WorkflowTriggersPanel />
       </div>
       <ConfirmDialog {...confirmDialogProps} />
     </div>

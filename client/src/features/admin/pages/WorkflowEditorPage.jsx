@@ -24,6 +24,12 @@ import { useUnsavedChanges } from '../hooks/useUnsavedChanges';
 import UnsavedChangesDialog from '../components/UnsavedChangesDialog';
 import { APP_ID_PATTERN } from '../../../../../shared/validationPatterns.js';
 import AdminSaveBar from '../components/AdminSaveBar';
+import WhenItRunsSection from '../../workflows/editor/triggers/WhenItRunsSection';
+import { triggersToSave } from '../../workflows/editor/triggers/triggerModel';
+import {
+  fetchAdminWorkflowTriggers,
+  newAdminWorkflowTriggerSecret
+} from '../../../api/endpoints/workflowTriggers';
 
 /**
  * What a failed save said about each step: the problem's `errors[]` whose
@@ -42,6 +48,15 @@ function problemsByStep(err, steps) {
     byStep[stepId].push(issue.message);
   }
   return byStep;
+}
+
+/**
+ * The workflow as a save sends it: the triggers without what the server shows
+ * beside them (`hasSecret`, `owner`).
+ */
+function forSave(workflow) {
+  if (!Array.isArray(workflow?.triggers)) return workflow;
+  return { ...workflow, triggers: triggersToSave(workflow.triggers) };
 }
 
 /** Same character class enforced by validateIdForPath() on the server. */
@@ -83,6 +98,9 @@ function WorkflowEditorPage() {
   // The canvas as the editor holds it right now ({ nodes, edges }), reported by
   // WorkflowEditor; null until the editor mounted.
   const [flow, setFlow] = useState(null);
+  // What the server knows of each saved trigger: trigger id → its row
+  // (owner, pause, last outcome).
+  const [triggerStates, setTriggerStates] = useState({});
 
   // Unsaved-changes guard (AX-B6): compare the workflow the canvas would save
   // with the one it was opened from. Comparing the saved shape, not React
@@ -113,6 +131,40 @@ function WorkflowEditorPage() {
   const [saveError, setSaveError] = useState(null);
   const handleFlowChange = useCallback((nodes, edges) => setFlow({ nodes, edges }), []);
 
+  /** Loads whom each trigger runs as, its pause and its last outcome. */
+  const loadTriggerStates = useCallback(async workflowId => {
+    if (!workflowId) return;
+    try {
+      const response = await fetchAdminWorkflowTriggers({ workflow: workflowId });
+      const items = Array.isArray(response?.items) ? response.items : [];
+      setTriggerStates(
+        Object.fromEntries(items.filter(item => !item.personal).map(item => [item.triggerId, item]))
+      );
+    } catch {
+      // The section still shows the triggers; only their state is missing.
+      setTriggerStates({});
+    }
+  }, []);
+
+  // Ids of the triggers that are saved: only those can get a secret.
+  const savedTriggerIds = useMemo(
+    () => new Set((workflow?.triggers || []).map(trigger => trigger.id)),
+    [workflow]
+  );
+
+  const handleTriggersChange = useCallback(
+    triggers => setStepsDraft({ ...editedShape, triggers }),
+    [editedShape]
+  );
+
+  const handleNewSecret = useCallback(
+    async triggerId => {
+      const response = await newAdminWorkflowTriggerSecret(id, triggerId);
+      return response.secret;
+    },
+    [id]
+  );
+
   const showToast = useCallback((kind, message) => {
     setToast({ kind, message });
     setTimeout(() => setToast(null), 4000);
@@ -124,6 +176,7 @@ function WorkflowEditorPage() {
       setStepsDraft(null);
       setStepProblems({});
       setSavedShapeAfterSave(null);
+      setTriggerStates({});
       if (isNew) {
         // A new workflow is built from the new steps: Start only, valid the
         // moment it saves. Old node types can no longer be added.
@@ -135,6 +188,7 @@ function WorkflowEditorPage() {
       try {
         const response = await apiClient.get(`/workflows/${id}`);
         setWorkflow(response.data);
+        if (isStepWorkflow(response.data)) void loadTriggerStates(id);
       } catch (err) {
         setError(err.message || t('workflows.editor.loadFailed', 'Failed to load workflow'));
       } finally {
@@ -143,7 +197,7 @@ function WorkflowEditorPage() {
     };
 
     void loadWorkflow();
-  }, [id, isNew, t]);
+  }, [id, isNew, t, loadTriggerStates]);
 
   /**
    * Saves the current canvas state back to the API.
@@ -163,12 +217,14 @@ function WorkflowEditorPage() {
       setStepProblems({});
       try {
         if (isNew) {
-          await apiClient.post('/workflows', updated);
+          await apiClient.post('/workflows', forSave(updated));
           // Saved: moving to the new workflow's own URL loses nothing.
           markSaved();
           navigate(`/admin/workflows/${updated.id}/edit`, { replace: true });
         } else {
-          await apiClient.put(`/workflows/${id}`, updated);
+          await apiClient.put(`/workflows/${id}`, forSave(updated));
+          // A trigger that changed now runs as the admin who saved it.
+          if (isStepWorkflow(updated)) void loadTriggerStates(id);
         }
         setWorkflow(updated);
         setSavedShapeAfterSave(updated);
@@ -186,7 +242,7 @@ function WorkflowEditorPage() {
         setSaving(false);
       }
     },
-    [isNew, id, navigate, t, showToast, markSaved]
+    [isNew, id, navigate, t, showToast, markSaved, loadTriggerStates]
   );
 
   /**
@@ -349,6 +405,17 @@ function WorkflowEditorPage() {
                 problems={stepProblems}
               />
             )}
+            <div className="mt-8 border-t border-line pt-6">
+              <WhenItRunsSection
+                triggers={editedShape?.triggers || []}
+                onChange={handleTriggersChange}
+                workflowId={isNew ? null : id}
+                mode="admin"
+                states={triggerStates}
+                savedIds={savedTriggerIds}
+                onNewSecret={isNew ? undefined : handleNewSecret}
+              />
+            </div>
           </div>
         ) : (
           <WorkflowEditor

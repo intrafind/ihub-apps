@@ -90,6 +90,17 @@ import {
   userWorkflowTransferSchema
 } from '../validators/userWorkflowSchema.js';
 import { resolveShares, shareRefusal } from './promptRoutes.js';
+import {
+  assertTriggersValid,
+  forgetWorkflowTriggers,
+  recordSavedTriggers
+} from '../services/workflow/triggers/adminTriggers.js';
+import {
+  mintWebhookSecret,
+  personalTriggersToStore,
+  triggerView
+} from '../services/workflow/triggers/workflowTriggers.js';
+import { getTriggerManager } from '../services/workflow/triggers/TriggerManager.js';
 
 /** Scopes `GET /api/user-workflows?scope=` accepts. */
 export const LIST_SCOPES = Object.freeze(['all', 'mine', 'shared']);
@@ -360,6 +371,46 @@ function shareTargets(req, deps) {
   return { allowed, users, groups };
 }
 
+/**
+ * A schedule or webhook runs the steps as the workflow's owner. Steps that
+ * someone the owner shared the workflow with changed pause the triggers until
+ * the owner saves the workflow or its triggers (`changed_by_editor`); a save
+ * by the owner lifts that pause. Never fails the save.
+ *
+ * @param {Object} req
+ * @param {Object} before - The record before the save.
+ * @param {Object} after - The record as saved.
+ */
+async function noteStepsSaved(req, before, after) {
+  const store = getTriggerManager().triggerStore();
+  try {
+    if (String(after.ownerId) === String(req.user?.id)) {
+      await store.clearEditorPause(after.id);
+      return;
+    }
+    const triggers = Array.isArray(after.triggers) ? after.triggers : [];
+    if (triggers.length === 0) return;
+    if (JSON.stringify(before.definition ?? null) === JSON.stringify(after.definition ?? null)) {
+      return;
+    }
+    const paused = await store.pauseForEditorChange(after.id, actorOf(req.user));
+    if (paused > 0) {
+      logAudit({
+        req,
+        action: 'update',
+        resource: 'workflowTrigger',
+        resourceId: after.id,
+        summary: `Paused ${paused} trigger(s) of personal workflow ${after.id}: its steps were changed by someone other than its owner`
+      });
+    }
+  } catch (error) {
+    logger.warn('The triggers of a changed personal workflow could not be updated', {
+      component: 'UserWorkflowRoutes',
+      error: error.message
+    });
+  }
+}
+
 /** The models a definition names, for the runs list. */
 function modelsOf(workflow) {
   const models = new Set();
@@ -439,6 +490,46 @@ export async function assertPersonalRestartAllowed(req, workflowId, definition) 
     throw refusal(problems[0].message, 'USER_WORKFLOW_STEP_NOT_ALLOWED', { problems });
   }
   assertCapabilities(definition, { owner, runner: req.user, settings: deps.settings });
+}
+
+/** Whether the caller may let personal workflows run by themselves. */
+function maySetTriggers(user) {
+  return user?.permissions?.userWorkflowTriggers === true;
+}
+
+/** The owner of a personal workflow's triggers: the workflow's owner. */
+function triggerOwnerOf(record) {
+  return () => ({ id: String(record.ownerId), name: String(record.ownerName || record.ownerId) });
+}
+
+/** The triggers of a personal workflow with what came of each, for its owner. */
+async function triggerItems(record) {
+  const states = await getTriggerManager()
+    .triggerStore()
+    .list({ workflowId: record.id })
+    .catch(() => []);
+  const byId = new Map(states.map(state => [state.triggerId, state]));
+  return (record.triggers || []).map(trigger => {
+    const state = byId.get(trigger.id);
+    return {
+      ...triggerView(trigger),
+      owner: { id: String(record.ownerId), name: String(record.ownerName || record.ownerId) },
+      paused: state?.paused || null,
+      lastFiredAt: state?.lastFiredAt || null,
+      lastOutcome: state?.lastOutcome || null,
+      lastRunId: state?.lastRunId || null
+    };
+  });
+}
+
+/** Only the owner sets a personal workflow's triggers: a run acts as the owner. */
+function assertTriggerOwner(loaded) {
+  if (!loaded.permissions.isOwner) {
+    throw refusal(
+      'Only the owner sets when this workflow runs by itself',
+      'WORKFLOW_TRIGGER_NOT_ALLOWED'
+    );
+  }
 }
 
 /** Refuse, before anything else is asked, a caller who can never hold a personal workflow. */
@@ -633,7 +724,8 @@ export default function registerUserWorkflowRoutes(app, { llmClient = null } = {
     res.json({
       ...userWorkflowsClientSettings(deps.settings),
       canCreate: mayCreateUserWorkflows(req.user),
-      canShare: req.user.permissions?.userWorkflowSharing === true
+      canShare: req.user.permissions?.userWorkflowSharing === true,
+      canSetTriggers: maySetTriggers(req.user)
     });
   });
 
@@ -702,6 +794,7 @@ export default function registerUserWorkflowRoutes(app, { llmClient = null } = {
         summary: `Updated personal workflow ${record.id} (revision ${record.revision})`
       });
     }
+    await noteStepsSaved(req, loaded.record, record);
     res.json(view(record, permissionsOf(record, req, deps), { includeWorkflow: true }));
   });
 
@@ -713,6 +806,7 @@ export default function registerUserWorkflowRoutes(app, { llmClient = null } = {
       authorize: stillAllowed(req, deps, 'canDelete')
     });
     if (!removed) throw new ServiceError('NOT_FOUND', NOT_FOUND);
+    await forgetWorkflowTriggers(removed.id, { personal: true });
     logAudit({
       req,
       action: 'delete',
@@ -805,6 +899,8 @@ export default function registerUserWorkflowRoutes(app, { llmClient = null } = {
       { actor: actorOf(req.user), authorize: stillAllowed(req, deps, 'canTransfer') }
     );
     if (!record) throw new ServiceError('NOT_FOUND', NOT_FOUND);
+    // The triggers ran as the old owner: they go with the hand-over.
+    await forgetWorkflowTriggers(record.id, { personal: true });
     logAudit({
       req,
       action: 'update',
@@ -846,6 +942,127 @@ export default function registerUserWorkflowRoutes(app, { llmClient = null } = {
       copy => `Copied personal workflow ${source.id} to ${copy.id}`
     );
   });
+
+  /**
+   * @swagger
+   * /api/user-workflows/{workflowId}/triggers:
+   *   get:
+   *     summary: When a personal workflow runs by itself (owner only)
+   *     description: |
+   *       `{ items }`: each schedule and webhook trigger, without a secret
+   *       (`hasSecret` instead), with whom it runs as (`owner`), whether it is
+   *       paused and why (`paused: { reason, at }`), and what came of its last
+   *       fire (`lastFiredAt`, `lastOutcome`, `lastRunId`).
+   *     tags:
+   *       - Workflows
+   *   put:
+   *     summary: Replace when a personal workflow runs by itself (owner only)
+   *     description: |
+   *       Body `{ triggers }`: `[{ id, type: schedule|webhook, cron?, timezone? }]`.
+   *       Needs the permission `userWorkflowTriggers` unless the list is empty
+   *       (403 `WORKFLOW_TRIGGER_NOT_ALLOWED`). A schedule runs at most once every
+   *       `userWorkflows.triggers.minIntervalMinutes` (400 `WORKFLOW_TRIGGER_TOO_OFTEN`).
+   *       A webhook keeps its secret; a new one has none until
+   *       `…/triggers/{triggerId}/_new-secret`. Runs act as the owner. Not a revision.
+   *     tags:
+   *       - Workflows
+   */
+  app.get(buildServerPath(`${base}/:workflowId/triggers`), ...gate, async (req, res) => {
+    const deps = requireUserWorkflows(req);
+    const loaded = await loadWorkflow(req, deps);
+    assertTriggerOwner(loaded);
+    res.setHeader('Cache-Control', 'private, no-store');
+    res.json({ items: await triggerItems(loaded.record) });
+  });
+
+  app.put(buildServerPath(`${base}/:workflowId/triggers`), ...gate, async (req, res) => {
+    const deps = requireUserWorkflows(req);
+    const loaded = await loadWorkflow(req, deps);
+    assertTriggerOwner(loaded);
+    const triggers = req.body?.triggers;
+    if (!Array.isArray(triggers)) {
+      throw new ServiceError('VALIDATION_FAILED', 'triggers must be a list', {
+        details: [{ path: 'triggers', code: 'INVALID', message: 'triggers must be a list' }]
+      });
+    }
+    if (triggers.length > 0 && !maySetTriggers(req.user)) {
+      throw refusal('You cannot let workflows run by themselves', 'WORKFLOW_TRIGGER_NOT_ALLOWED');
+    }
+    assertTriggersValid(triggers, {
+      minIntervalMinutes: deps.settings.triggers.minIntervalMinutes
+    });
+    const result = await deps.repo.setTriggers(loaded.record.id, null, {
+      actor: actorOf(req.user),
+      authorize: record => String(record.ownerId) === String(req.user.id),
+      merge: stored => personalTriggersToStore(triggers, stored)
+    });
+    if (!result) throw new ServiceError('NOT_FOUND', NOT_FOUND);
+    await recordSavedTriggers(req, result.workflow, result.before, {
+      personal: true,
+      ownerOf: triggerOwnerOf(result.workflow)
+    });
+    // The owner saw the steps as they are now: steps an editor changed run again.
+    await getTriggerManager()
+      .triggerStore()
+      .clearEditorPause(result.workflow.id)
+      .catch(error =>
+        logger.warn('The pause of a personal workflow could not be lifted', {
+          component: 'UserWorkflowRoutes',
+          error: error.message
+        })
+      );
+    res.json({ items: await triggerItems(result.workflow) });
+  });
+
+  /**
+   * @swagger
+   * /api/user-workflows/{workflowId}/triggers/{triggerId}/_new-secret:
+   *   post:
+   *     summary: Make a new secret for a personal workflow's webhook (owner only)
+   *     description: |
+   *       Answers `{ secret }` once: it is never shown again. The old secret
+   *       stops working at once.
+   *     tags:
+   *       - Workflows
+   */
+  app.post(
+    buildServerPath(`${base}/:workflowId/triggers/:triggerId/_new-secret`),
+    ...gate,
+    async (req, res) => {
+      const deps = requireUserWorkflows(req);
+      const loaded = await loadWorkflow(req, deps);
+      assertTriggerOwner(loaded);
+      assertValidId(req.params.triggerId, 'trigger');
+      if (!maySetTriggers(req.user)) {
+        throw refusal('You cannot let workflows run by themselves', 'WORKFLOW_TRIGGER_NOT_ALLOWED');
+      }
+      const target = (loaded.record.triggers || []).find(
+        trigger => trigger.id === req.params.triggerId && trigger.type === 'webhook'
+      );
+      if (!target) throw new ServiceError('NOT_FOUND', 'Webhook trigger not found');
+      const secret = mintWebhookSecret();
+      const result = await deps.repo.setTriggers(loaded.record.id, null, {
+        actor: actorOf(req.user),
+        authorize: record => String(record.ownerId) === String(req.user.id),
+        merge: stored =>
+          stored.map(trigger =>
+            trigger.id === target.id && trigger.type === 'webhook'
+              ? { ...trigger, secret }
+              : trigger
+          )
+      });
+      if (!result) throw new ServiceError('NOT_FOUND', NOT_FOUND);
+      logAudit({
+        req,
+        action: 'update',
+        resource: 'workflowTrigger',
+        resourceId: `${loaded.record.id}/${target.id}`,
+        summary: `Made a new secret for the webhook ${target.id} of workflow ${loaded.record.id}`
+      });
+      res.setHeader('Cache-Control', 'private, no-store');
+      res.json({ secret });
+    }
+  );
 
   /**
    * @swagger

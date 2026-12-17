@@ -70,6 +70,27 @@ opens and shows each step as it works. You find it again under **My Executions**
 A workflow runs with your own rights. A step that needs something you may not use stops the
 start and says what is missing.
 
+## Let a workflow run by itself
+
+Your workflow can run by itself, on a schedule or when another system calls it. Open the
+workflow and go to **When it runs**, below the steps.
+
+- **Add a schedule**: pick how often, the time and the time zone, then select **Save Changes**.
+- **Add a webhook**: select **Save Changes**, then **Create secret**. Copy the secret: it is
+  shown only once. Give the address and the secret to the system that calls the workflow.
+
+The workflow then runs as you, with your rights, and its runs show under **My Executions**. Only
+you, as the owner, see **When it runs**. If you may not let workflows run by themselves, the
+section says so; ask your administrator.
+
+A schedule runs at most as often as your administrator allows. If a trigger stops working, for
+example because you lost a right the workflow needs, **When it runs** says that it is paused and
+why. It starts again by itself once the reason is gone.
+
+If someone you shared the workflow with changes its steps, its triggers pause, because they would
+run those steps as you. Check the steps, then save the workflow or **When it runs** to let it run
+again.
+
 ## Share a workflow
 
 1. Open the card's menu and select **Share**.

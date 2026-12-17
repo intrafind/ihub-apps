@@ -23,6 +23,15 @@ const mockTranslation = {
   },
   i18n: { language: 'en' }
 };
+// "When it runs" has its own test (workflow-when-it-runs).
+jest.mock('../../../client/src/features/workflows/editor/triggers/WhenItRunsSection', () => ({
+  __esModule: true,
+  default: () => null
+}));
+jest.mock('../../../client/src/features/workflows/hooks/useUserWorkflows', () => ({
+  __esModule: true,
+  useUserWorkflowSettings: () => ({ settings: null, loading: false })
+}));
 jest.mock('react-i18next', () => ({
   __esModule: true,
   useTranslation: () => mockTranslation

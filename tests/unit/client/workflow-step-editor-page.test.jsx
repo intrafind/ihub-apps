@@ -13,6 +13,11 @@ import { apiClient } from '../../../client/src/api/client';
  * unchanged, and shows the server's messages at the step they are about.
  */
 
+// "When it runs" has its own test (workflow-when-it-runs).
+jest.mock('../../../client/src/features/workflows/editor/triggers/WhenItRunsSection', () => ({
+  __esModule: true,
+  default: () => null
+}));
 jest.mock('react-i18next', () => {
   const en = require('../../../shared/i18n/en.json');
   const lookup = key => key.split('.').reduce((node, part) => node?.[part], en);
