@@ -123,6 +123,21 @@ async function ifinderSearch({ query, user, chatId, profile, filters, from, size
   });
 }
 
+/**
+ * The text of a document as iFinder returns it, with its full length. iFinder
+ * cuts a long text and appends a marker; the text here has no marker, and
+ * `length` is the length of the whole text, so a cut can say what it left out.
+ * @param {Object} result - What `iFinderService.getContent` returned.
+ * @param {number} [maxLength]
+ * @returns {{text: string, length: number}}
+ */
+export function contentOfServiceResult(result, maxLength = MAX_FULL_CHARS) {
+  let text = typeof result?.content === 'string' ? result.content : '';
+  if (result?.truncated === true) text = text.slice(0, maxLength);
+  const full = Number(result?.originalContentLength);
+  return { text, length: Number.isFinite(full) && full > text.length ? full : text.length };
+}
+
 /** The text of a document from iFinder, with the rights of `user`. */
 async function ifinderContent({ documentId, user, chatId, profile, signal }) {
   const { default: iFinderService } = await import('../../../integrations/iFinderService.js');
@@ -134,7 +149,7 @@ async function ifinderContent({ documentId, user, chatId, profile, signal }) {
     ...(profile ? { searchProfile: profile } : {}),
     signal
   });
-  return typeof result?.content === 'string' ? result.content : '';
+  return contentOfServiceResult(result);
 }
 
 /** The shape of the judge's answer. */
@@ -357,16 +372,33 @@ export function createFindDocumentsStep({ sources = SOURCES, judge = modelJudge 
     }
 
     const documents = [...seen.values()];
+    let unreadable = 0;
     if (content === 'full' && typeof source.content === 'function') {
       for (const document of documents) {
         if (signal?.aborted) throw stepError('STEP_CANCELLED', 'The run was stopped');
-        document.text = await source.content({
-          documentId: document.id,
-          user,
-          chatId: executionId,
-          profile,
-          signal
-        });
+        // One document that cannot be read (removed since the search, no
+        // longer readable for the person) does not fail the step: it comes
+        // back without text and is counted.
+        try {
+          const read = await source.content({
+            documentId: document.id,
+            user,
+            chatId: executionId,
+            profile,
+            signal
+          });
+          // A source gives the text, or the text and the length of the whole
+          // text when it cut it.
+          document.text = typeof read === 'string' ? read : (read?.text ?? '');
+          if (Number.isFinite(read?.length) && read.length > document.text.length) {
+            document.length = read.length;
+          }
+        } catch {
+          if (signal?.aborted) throw stepError('STEP_CANCELLED', 'The run was stopped');
+          document.text = '';
+          document.unreadable = true;
+          unreadable += 1;
+        }
       }
     }
 
@@ -379,6 +411,7 @@ export function createFindDocumentsStep({ sources = SOURCES, judge = modelJudge 
           rounds: rounds.length,
           limit,
           truncated,
+          ...(content === 'full' ? { unreadable } : {}),
           perQuery: perQuery.map(({ hits, total, added }) => ({ hits, total, added }))
         }
       },
