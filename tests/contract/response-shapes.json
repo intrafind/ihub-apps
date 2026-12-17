@@ -7307,7 +7307,7 @@
     "skipped": "its parent path is not a readable list"
   },
   "GET /api/workflows/executions/:executionId/artifacts/:artifactId": {
-    "skipped": "a download"
+    "skipped": "its parent path is not a readable list"
   },
   "GET /api/workflows/executions/:executionId/export": {
     "skipped": "a download"
