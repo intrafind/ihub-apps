@@ -4426,6 +4426,13 @@
       "openCount": "number"
     }
   },
+  "GET /api/admin/workflow-health": {
+    "status": 200,
+    "shape": {
+      "days": "number",
+      "items": []
+    }
+  },
   "GET /api/admin/workflows": {
     "status": 200,
     "shape": [

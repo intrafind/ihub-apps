@@ -321,6 +321,17 @@ export const ROUTE_INVENTORY = Object.freeze([
     cases: [{ check: 'adminAuth', intent: 'resume unattended runs', expect: ADMIN_ONLY, probe: {} }]
   },
   {
+    route: 'GET /api/admin/workflow-health',
+    cases: [
+      {
+        check: 'adminAuth',
+        intent: 'read the health of every workflow',
+        expect: ADMIN_ONLY,
+        probe: {}
+      }
+    ]
+  },
+  {
     route: 'GET /api/admin/follow-ups',
     cases: [
       { check: 'adminAuth', intent: 'list the waiting follow-ups', expect: ADMIN_ONLY, probe: {} }

@@ -8120,11 +8120,13 @@
         "userPlaceholder": "Benutzer-ID",
         "user": "Nur Läufe des Benutzers mit dieser ID",
         "needsAttention": "Nur Läufe, die eine Aktion erfordern",
-        "clear": "Filter zurücksetzen"
+        "clear": "Filter zurücksetzen",
+        "failedOrStuck": "Nur fehlgeschlagene oder hängende Läufe",
+        "workflow": "Nur Läufe des Workflows {{id}}"
       },
       "columns": {
         "user": "Benutzer",
-        "target": "Chat oder Aufgabe",
+        "target": "Chat, Aufgabe oder Workflow",
         "kind": "Art",
         "state": "Zustand",
         "started": "Gestartet",
@@ -8159,10 +8161,12 @@
         "reservedUntil": "Reserviert bis",
         "reservedUntilHint": "Zeigt sein Serverprozess bis dahin kein Lebenszeichen, übernimmt ein anderer den Lauf.",
         "notReserved": "Nicht reserviert: Der Lauf läuft nicht.",
-        "timesStarted": "Anzahl Starts"
+        "timesStarted": "Anzahl Starts",
+        "whatWentWrong": "Was schiefging",
+        "workflow": "Workflow"
       },
       "title": "Läufe",
-      "intro": "Jeder Lauf auf dem Server, der auf seinen Start wartet, läuft, auf eine Antwort wartet oder beendet ist: die Läufe geplanter Aufgaben und Chat-Antworten, die auf dem Server weiterlaufen. Angezeigt wird nur, was einen Lauf beschreibt, nie, was geschrieben wurde.",
+      "intro": "Jeder Lauf auf dem Server, der auf seinen Start wartet, läuft, auf eine Antwort wartet oder beendet ist: Workflow-Läufe, die Läufe geplanter Aufgaben und Chat-Antworten, die auf dem Server weiterlaufen. Angezeigt wird nur, was einen Lauf beschreibt, nie, was geschrieben wurde.",
       "legacyIntro": "Workflow-Läufe der alten Engine sind hier nicht aufgeführt.",
       "legacyLink": "Workflow-Ausführungen (alte Engine)",
       "refresh": "Aktualisieren",
@@ -8179,7 +8183,8 @@
       "emptyMore": "Es folgen weitere Läufe: Der Server sieht pro Seite nur eine begrenzte Zahl von Läufen durch. Verwenden Sie „Nächste Seite“.",
       "kinds": {
         "chat": "Chat-Antwort",
-        "scheduled": "Geplante Aufgabe"
+        "scheduled": "Geplante Aufgabe",
+        "workflow": "Workflow"
       },
       "endReasons": {
         "DONE": "Er wurde abgeschlossen",
@@ -8195,6 +8200,15 @@
       },
       "principal": {
         "anonymous": "Anonymer Besucher ({{id}})"
+      },
+      "failure": {
+        "input": "Eine Datei, ein Projekt oder eine Suche konnte nicht gelesen werden",
+        "model": "Das KI-Modell ist fehlgeschlagen oder hat abgelehnt",
+        "tool": "Ein Werkzeug oder ein verbundenes System ist fehlgeschlagen",
+        "limit": "Ein Limit oder ein Zeitlimit wurde erreicht",
+        "server": "Der Server hat den Lauf beendet oder verloren",
+        "needs_attention": "Ein Schritt hat vielleicht gewirkt, bevor der Server anhielt",
+        "step": "Ein Schritt ist fehlgeschlagen"
       }
     },
     "runLimits": {
@@ -8427,7 +8441,8 @@
         "name": "Name",
         "version": "Version",
         "nodes": "Knoten",
-        "status": "Status"
+        "status": "Status",
+        "health": "Letzte 30 Tage"
       },
       "invalidJson": "Bitte beheben Sie die JSON-Fehler vor dem Speichern",
       "idRequired": "Die Workflow-ID ist erforderlich",
@@ -8503,7 +8518,15 @@
         "nothingPoints": "Nur von Hand gestartet",
         "broken": "Kann nicht laufen: Die Datei ist kein gültiger Workflow."
       },
-      "openStepEditor": "Schritte bearbeiten"
+      "openStepEditor": "Schritte bearbeiten",
+      "health": {
+        "none": "Keine Läufe",
+        "runs_one": "{{count}} Lauf",
+        "runs_other": "{{count}} Läufe",
+        "failed": "{{count}} fehlgeschlagen ({{percent}} %)",
+        "median": "Median {{duration}}",
+        "lastFailure": "Zuletzt: {{reason}}"
+      }
     },
     "projects": {
       "knowledgeModes": {

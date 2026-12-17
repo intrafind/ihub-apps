@@ -240,12 +240,15 @@ user it runs as.
 
 ### The Runs page
 
-**Observability → Runs** (`/admin/runs`) lists every run of the run service: whom it runs as, the
-chat or scheduled task it belongs to, its kind, its state, when it started, how long it took or runs
+**Observability → Runs** (`/admin/runs`) lists every run of the run service and every workflow run:
+whom it runs as, the chat, scheduled task or workflow it belongs to, its kind, its state, when it started, how long it took or runs
 so far, and its last sign of life. It shows only what describes a run, never what was written. The
 list comes in pages; the rows of a page are sorted newest first, but the pages themselves are not in
 time order, so the newest run can be on a later page. To find a run, filter by kind, state, the ID
-of a user, or only the runs that need attention, and go through every page with **Next page**. The
+of a user, only the runs that need attention, or **Only runs that failed or are stuck**, and go
+through every page with **Next page**. A stuck run is one that runs but has shown no progress for a
+while: a workflow run after 30 minutes without a finished step, any other run when its server
+process misses its signs of life. The
 filters are kept in the address, so a filtered list can be bookmarked or sent to a colleague. The
 **Runs** link of a task under **Admin → Scheduled Tasks** opens the page filtered to the task's
 owner: it lists the runs of all scheduled tasks of that owner, as the page has no filter for one
@@ -261,6 +264,11 @@ and are not listed. The list does not refresh by itself: **Refresh** loads it ag
 | **Picked up by** | The server process that runs it ("Server process 0, process ID 4711", with the ID of the server start it belongs to, a random identifier and not a time), or that it waits to start |
 | **Reserved until** | Until when the run is reserved for that process. A process that is alive renews it; if it stops renewing, another process takes the run over after this time |
 | **Times started** | How often a server process picked the run up; more than once means it was continued after a restart or taken over |
+| **What went wrong** | For a failed workflow run: a file, project or search could not be read, the AI model failed, a tool or connected system failed, a limit was reached, the server stopped, or a step failed |
+| **Workflow** | For a workflow run: the workflow, linked to its page |
+
+A workflow run has no server process of its own, so its panel leaves out **Picked up by**,
+**Reserved until** and **Times started**.
 
 **Stop run…** (on a row or in the panel) asks first, with whom the run runs as, and then stops it as
 described under [Stop](#stop). A run that has ended offers no stop.
@@ -271,7 +279,8 @@ how much of the drain time is left. **Pause unattended runs…** takes the drain
 stored state, so it says the same after a reload, after a restart, and when another administrator
 paused. While the pause is on, a scheduled run that waits to start shows as **Paused**.
 
-Workflow runs of the legacy engine are not on this page: the link **Workflow executions (legacy)**
+Workflow runs of the new engine are listed with the kind **Workflow**. Workflow runs of the legacy
+engine are not on this page: the link **Workflow executions (legacy)**
 opens their page (shown while the Workflows feature and its admin page are on).
 
 ### Stop
@@ -320,7 +329,8 @@ is on, the server says so in its log at every start, the list of runs reports it
 
 | Route | What |
 | ----- | ---- |
-| `GET /api/admin/runs` | Every run of the run service: state, the server process that runs it, when it picked it up, until when it is reserved for that process, how often it was started, whom it runs as, the model and its last sign of life; no message text. `{ items, nextCursor, unattendedPause }`; filters `kind`, `user`, `state`, `needsAttention`, `from`, `to`; `limit` (at most 200) and `cursor` |
+| `GET /api/admin/runs` | Every run of the run service: state, the server process that runs it, when it picked it up, until when it is reserved for that process, how often it was started, whom it runs as, the model and its last sign of life; no message text. After them the workflow runs (`kind: workflow`, with `workflowId`, `workflowName` and, when failed, `failureCategory`). `{ items, nextCursor, unattendedPause }`; filters `kind`, `user`, `workflow`, `state`, `needsAttention`, `failedOrStuck`, `from`, `to`; `limit` (at most 200) and `cursor` |
+| `GET /api/admin/workflow-health` | Per workflow that ran in the last 30 days: `runs`, `failed`, `failedShare`, `medianDurationSeconds`, `lastFailure` (`category`, `at`). `{ items, days }` |
 | `GET /api/admin/follow-ups` | The follow-ups that wait for their time (`scheduled`) or are being started (`starting`), the earliest due first: chat, owner, due time, generation and `tainted`; never the prompt. `{ items, nextCursor }`; filters `state` and `user`; `limit` (at most 200) and `cursor` |
 | `POST /api/admin/runs/{runId}/_cancel` | Stop a run and the runs it started; `409 RUN_NOT_ACTIVE` when all of them have ended |
 | `POST /api/admin/runs/_pause-unattended` `{ drainMinutes }` | Pause unattended runs; `drainMinutes` from 0 to 1440. Sent again while paused, it keeps the start of the pause and sets a new drain time from now |
