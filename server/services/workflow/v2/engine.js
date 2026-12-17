@@ -402,6 +402,9 @@ export class WorkflowEngineV2 {
     // legacy caller puts there is dropped, and so are chat refs a caller
     // claims (the chat an execution belongs to is the server's to say).
     const {
+      // Agent metadata names the owner account cleanup looks for: the server
+      // sets it, never a caller.
+      _agent: _claimedAgent,
       _workflowDefinition: _ignoredDefinition,
       _chatId: _claimedChat,
       _appId: _claimedApp,
@@ -948,6 +951,7 @@ export class WorkflowEngineV2 {
       );
     }
     await this.stateManager.cleanup(executionId, false);
+    await this._assertRemoved(executionId);
     await this.definitions.remove(executionId);
     await this.stepStates.removeAll(executionId);
   }
@@ -966,6 +970,20 @@ export class WorkflowEngineV2 {
       }
     }
     void this._schedule(executionId);
+  }
+
+  /**
+   * The cleanup logs a storage error and goes on, so a delete reads the state
+   * back: a document still stored is an error, never a deleted run. One that
+   * was already gone counts as deleted.
+   * @private
+   */
+  async _assertRemoved(executionId) {
+    const repository = this.stateManager.repository;
+    if (!repository?.read) return;
+    if (await repository.read(executionId, { strict: true })) {
+      throw codedError('STORAGE_ERROR', `The state of execution ${executionId} is still stored`);
+    }
   }
 
   /**
