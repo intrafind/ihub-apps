@@ -21,6 +21,12 @@ import ScheduleBuilder from '../components/ScheduleBuilder';
 import TaskScopesSection from '../components/TaskScopesSection';
 import TaskToolsSection from '../components/TaskToolsSection';
 import TaskFilesSection, { taskFileErrorText } from '../components/TaskFilesSection';
+import {
+  RunVariablesHelp,
+  TaskRunSettings,
+  TaskVariableFields,
+  retentionToTask
+} from '../components/TaskFormParts';
 import { uploadErrorCode } from '../../chat/utils/chatFileUpload';
 import useIntegrationScopes from '../../chat/hooks/useIntegrationScopes';
 import { useScheduledTaskLimits } from '../hooks/useScheduledTasksConfig';
@@ -34,15 +40,6 @@ const input =
 const label = 'block text-sm font-medium text-gray-700 dark:text-gray-300 mb-1';
 const section =
   'bg-white dark:bg-gray-800/60 border border-gray-200 dark:border-gray-700 rounded-xl p-5 space-y-4';
-
-const RUN_VARIABLES = [
-  'run_time',
-  'scheduled_time',
-  'last_run_at',
-  'last_successful_run_at',
-  'run_number',
-  'task_name'
-];
 
 function emptyDraft(defaultAppId) {
   return {
@@ -312,10 +309,7 @@ export default function TaskEditorPage() {
       integrationScopes: scopeIntegrations.length > 0 ? pickedScopes : draft.integrationScopes,
       notify: draft.notify,
       memory: { enabled: memoryOn },
-      retention: {
-        maxRuns: draft.retention?.maxRuns === '' ? null : Number(draft.retention?.maxRuns),
-        maxAgeDays: draft.retention?.maxAgeDays === '' ? null : Number(draft.retention?.maxAgeDays)
-      },
+      retention: retentionToTask(draft.retention),
       schedule: formToSchedule(scheduleForm)
     };
     try {
@@ -498,65 +492,14 @@ export default function TaskEditorPage() {
             )}
           </div>
 
-          {variableFields.length > 0 && (
-            <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-              {variableFields.map(variable => {
-                const id = `task-var-${variable.name}`;
-                const value = draft.variables?.[variable.name] ?? '';
-                const fieldLabel = getLocalizedContent(variable.label, language) || variable.name;
-                return (
-                  <div key={variable.name}>
-                    <label htmlFor={id} className={label}>
-                      {fieldLabel}
-                      {variable.required ? ' *' : ''}
-                    </label>
-                    {variable.type === 'select' && Array.isArray(variable.predefinedValues) ? (
-                      <select
-                        id={id}
-                        className={input}
-                        value={value}
-                        onChange={e => setVariable(variable.name, e.target.value)}
-                      >
-                        <option value="" />
-                        {variable.predefinedValues.map(option => (
-                          <option key={option.value} value={option.value}>
-                            {getLocalizedContent(option.label, language) || option.value}
-                          </option>
-                        ))}
-                      </select>
-                    ) : variable.type === 'text' ? (
-                      <textarea
-                        id={id}
-                        rows={3}
-                        className={input}
-                        value={value}
-                        onChange={e => setVariable(variable.name, e.target.value)}
-                      />
-                    ) : (
-                      <input
-                        id={id}
-                        type={
-                          variable.type === 'number'
-                            ? 'number'
-                            : variable.type === 'date'
-                              ? 'date'
-                              : 'text'
-                        }
-                        className={input}
-                        value={value}
-                        onChange={e => setVariable(variable.name, e.target.value)}
-                      />
-                    )}
-                    {errors[`variables.${variable.name}`] && (
-                      <p className="mt-1 text-xs text-red-600">
-                        {errors[`variables.${variable.name}`]}
-                      </p>
-                    )}
-                  </div>
-                );
-              })}
-            </div>
-          )}
+          <TaskVariableFields
+            variables={variableFields}
+            values={draft.variables}
+            onChange={setVariable}
+            errors={errors}
+            inputClassName={input}
+            labelClassName={label}
+          />
 
           <div>
             <label htmlFor="task-instructions" className={label}>
@@ -573,31 +516,7 @@ export default function TaskEditorPage() {
             {errors.instructions && (
               <p className="mt-1 text-xs text-red-600">{errors.instructions}</p>
             )}
-            <details className="mt-2 text-xs text-gray-600 dark:text-gray-400">
-              <summary className="cursor-pointer">
-                {t('scheduledTasks.variablesHelp', 'Variables you can use')}
-              </summary>
-              <p className="mt-1">
-                {t(
-                  'scheduledTasks.variablesHelpText',
-                  'Without "Remember between runs", runs do not see each other. To ask for "what changed since last time", use the time of the last run in the instructions:'
-                )}
-              </p>
-              <ul className="mt-1 space-y-0.5 font-mono">
-                {RUN_VARIABLES.map(name => (
-                  <li key={name}>
-                    <button
-                      type="button"
-                      className="hover:underline"
-                      onClick={() => set({ instructions: `${draft.instructions}{{${name}}}` })}
-                    >{`{{${name}}}`}</button>{' '}
-                    <span className="font-sans">
-                      — {t(`scheduledTasks.variables.${name}`, name)}
-                    </span>
-                  </li>
-                ))}
-              </ul>
-            </details>
+            <RunVariablesHelp onInsert={v => set({ instructions: `${draft.instructions}${v}` })} />
           </div>
         </section>
 
@@ -670,132 +589,16 @@ export default function TaskEditorPage() {
           />
         </section>
 
-        <section className={section}>
-          <div>
-            <label className="inline-flex items-center gap-2 text-sm font-medium text-gray-700 dark:text-gray-300">
-              <input
-                id="task-memory"
-                type="checkbox"
-                className="rounded border-gray-300 text-indigo-600"
-                checked={memoryOn}
-                disabled={!limits.memoryEnabled}
-                aria-describedby="task-memory-help"
-                onChange={e => setMemory(e.target.checked)}
-              />
-              {t('scheduledTasks.memory.label', 'Remember between runs')}
-            </label>
-            <p
-              id="task-memory-help"
-              className="mt-1 text-xs text-gray-600 dark:text-gray-400 sm:max-w-xl"
-            >
-              {t(
-                'scheduledTasks.memory.help',
-                'The task keeps notes and updates them after each run, so the next run knows what was already reported. You can read and edit the notes on the task page. A run can also look at earlier runs.'
-              )}
-            </p>
-            {!limits.memoryEnabled && (
-              <p className="mt-1 text-xs text-amber-700 dark:text-amber-300">
-                {t(
-                  'scheduledTasks.memory.platformOff',
-                  'An administrator has switched memory off for all tasks. Your setting is kept but has no effect for now.'
-                )}
-              </p>
-            )}
-          </div>
-          <div className="sm:w-1/2">
-            <label htmlFor="task-notify" className={label}>
-              {t('scheduledTasks.fields.notify', 'Notify me')}
-            </label>
-            <select
-              id="task-notify"
-              className={input}
-              value={draft.notify}
-              aria-describedby={memoryOn ? undefined : 'task-notify-hint'}
-              onChange={e => set({ notify: e.target.value })}
-            >
-              <option value="always">{t('scheduledTasks.notify.always', 'After every run')}</option>
-              <option value="failure">
-                {t('scheduledTasks.notify.failure', 'Only when a run fails')}
-              </option>
-              <option value="changes" disabled={!memoryOn}>
-                {t(
-                  'scheduledTasks.notify.changes',
-                  'Only when something changed (and on failures)'
-                )}
-              </option>
-              <option value="never">{t('scheduledTasks.notify.never', 'Never')}</option>
-            </select>
-            {!memoryOn && (
-              <p id="task-notify-hint" className="mt-1 text-xs text-gray-600 dark:text-gray-400">
-                {t(
-                  'scheduledTasks.memory.notifyNeedsMemory',
-                  '"Only when something changed" needs "Remember between runs".'
-                )}
-              </p>
-            )}
-            {errors.notify && <p className="mt-1 text-xs text-red-600">{errors.notify}</p>}
-          </div>
-          <div className="sm:w-1/2">
-            <label htmlFor="task-retention-runs" className={label}>
-              {t('scheduledTasks.retention.maxRuns', 'Keep at most this many runs')}
-            </label>
-            <input
-              id="task-retention-runs"
-              type="number"
-              min="1"
-              max="10000"
-              className={input}
-              value={draft.retention?.maxRuns ?? ''}
-              placeholder={
-                limits.maxRunsPerTask > 0
-                  ? t(
-                      'scheduledTasks.retention.platformMax',
-                      'Up to {{count}} (set by your administrator)',
-                      { count: limits.maxRunsPerTask }
-                    )
-                  : t('scheduledTasks.retention.unlimited', 'No limit')
-              }
-              aria-describedby="task-retention-help"
-              onChange={e => set({ retention: { ...draft.retention, maxRuns: e.target.value } })}
-            />
-            {errors['retention.maxRuns'] && (
-              <p className="mt-1 text-xs text-red-600">{errors['retention.maxRuns']}</p>
-            )}
-          </div>
-          <div className="sm:w-1/2">
-            <label htmlFor="task-retention-days" className={label}>
-              {t('scheduledTasks.retention.maxAgeDays', 'Delete runs older than (days)')}
-            </label>
-            <input
-              id="task-retention-days"
-              type="number"
-              min="1"
-              max="3650"
-              className={input}
-              value={draft.retention?.maxAgeDays ?? ''}
-              placeholder={
-                limits.runRetentionDays > 0
-                  ? t(
-                      'scheduledTasks.retention.platformDays',
-                      'Up to {{count}} (set by your administrator)',
-                      { count: limits.runRetentionDays }
-                    )
-                  : t('scheduledTasks.retention.unlimited', 'No limit')
-              }
-              aria-describedby="task-retention-help"
-              onChange={e => set({ retention: { ...draft.retention, maxAgeDays: e.target.value } })}
-            />
-            {errors['retention.maxAgeDays'] && (
-              <p className="mt-1 text-xs text-red-600">{errors['retention.maxAgeDays']}</p>
-            )}
-          </div>
-          <p id="task-retention-help" className="w-full text-xs text-gray-600 dark:text-gray-400">
-            {t(
-              'scheduledTasks.retention.help',
-              'Older runs and their chats are deleted automatically. Leave a field empty to use the default. Runs in progress are never deleted.'
-            )}
-          </p>
-        </section>
+        <TaskRunSettings
+          draft={draft}
+          onMemoryChange={setMemory}
+          onChange={set}
+          limits={limits}
+          errors={errors}
+          inputClassName={input}
+          labelClassName={label}
+          className={section}
+        />
 
         <div className="flex items-center justify-end gap-3">
           <Link

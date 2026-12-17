@@ -41,7 +41,12 @@ jest.mock('../../../client/src/api', () => ({
   revokeChatShare: (...args) => mockApi.revokeChatShare(...args),
   fetchScheduledTaskFiles: (...args) => mockApi.fetchScheduledTaskFiles(...args),
   uploadScheduledTaskFile: (...args) => mockApi.uploadScheduledTaskFile(...args),
-  deleteScheduledTaskFile: (...args) => mockApi.deleteScheduledTaskFile(...args)
+  deleteScheduledTaskFile: (...args) => mockApi.deleteScheduledTaskFile(...args),
+  scheduledTaskFilesApi: {
+    list: (...args) => mockApi.fetchScheduledTaskFiles(...args),
+    upload: (...args) => mockApi.uploadScheduledTaskFile(...args),
+    remove: (...args) => mockApi.deleteScheduledTaskFile(...args)
+  }
 }));
 
 let mockPlatformConfig = {
@@ -201,6 +206,23 @@ describe('TaskFilesSection', () => {
     await waitFor(() =>
       expect(mockApi.deleteScheduledTaskFile).toHaveBeenCalledWith('task_1', 'file_1')
     );
+  });
+
+  it('works on the files of an assigned task through the api it is given', async () => {
+    const api = {
+      list: jest.fn().mockResolvedValue({
+        items: [{ id: 'file_1', name: 'shared.txt', mimeType: 'text/plain', bytes: 1 }]
+      }),
+      upload: jest.fn(),
+      remove: jest.fn().mockResolvedValue(undefined)
+    };
+    render(<TaskFilesSection taskId="sa-1" api={api} help="Every user's copy gets the files." />);
+    expect(await screen.findByText('shared.txt')).toBeInTheDocument();
+    expect(screen.getByText("Every user's copy gets the files.")).toBeInTheDocument();
+    expect(api.list).toHaveBeenCalledWith('sa-1');
+    fireEvent.click(screen.getByRole('button', { name: 'Remove shared.txt' }));
+    await waitFor(() => expect(api.remove).toHaveBeenCalledWith('sa-1', 'file_1'));
+    expect(mockApi.fetchScheduledTaskFiles).not.toHaveBeenCalled();
   });
 
   it('holds the files of a task that does not exist yet until it is saved', async () => {

@@ -91,12 +91,17 @@ export default function AdminScheduledTasksPage() {
   const [busy, setBusy] = useState(null);
   const { requestConfirm, dialogProps: confirmDialogProps } = useConfirmAction();
 
+  // Counts the loads of all tasks, so "Set up for users" reloads after a task
+  // was paused or deleted in the table below it.
+  const [loadCount, setLoadCount] = useState(0);
+
   const load = useCallback(async () => {
     try {
       const response = await makeAdminApiCall('/admin/scheduled-tasks', {
         params: filter ? { status: filter } : {}
       });
       setData(response.data);
+      setLoadCount(count => count + 1);
       setSettings(prev => prev || response.data.settings);
       setSavedSettings(prev => prev || response.data.settings);
       setError(null);
@@ -321,7 +326,11 @@ export default function AdminScheduledTasksPage() {
         )}
 
         {status?.active && (
-          <AssignedSchedulesSection requestConfirm={requestConfirm} onChanged={load} />
+          <AssignedSchedulesSection
+            requestConfirm={requestConfirm}
+            onChanged={load}
+            reloadKey={loadCount}
+          />
         )}
 
         {settings && (

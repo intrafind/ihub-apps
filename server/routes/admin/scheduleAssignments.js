@@ -11,6 +11,9 @@
  *   DELETE /api/admin/schedule-assignments/:assignmentId            delete every user's task (?deleteChats=1)
  *   POST   /api/admin/schedule-assignments/:assignmentId/_pause     pause every active task
  *   POST   /api/admin/schedule-assignments/:assignmentId/_resume    resume the tasks an admin paused
+ *   GET    /api/admin/schedule-assignments/:assignmentId/files      files every user's task holds
+ *   POST   /api/admin/schedule-assignments/:assignmentId/files      attach a file to every user's task
+ *   DELETE /api/admin/schedule-assignments/:assignmentId/files/:fileId   remove it from every task
  *
  * Each user gets a task of their own that runs as them, never as the
  * administrator; see `services/scheduler/tasks/assignments.js`. Every change
@@ -25,6 +28,26 @@ import { logAudit } from '../../services/AuditLogService.js';
 import { sendCreated, segment } from '../../utils/created.js';
 import * as assignments from '../../services/scheduler/tasks/assignments.js';
 import { requestLanguage } from '../scheduledTasks.js';
+import { assertValidId } from '../../utils/pathSecurity.js';
+import { chatFilePolicy } from '../../services/chatFiles/chatFilePolicy.js';
+import { withUserFileLimit } from '../../services/quota/quotaService.js';
+import { getChatFileRepository } from '../../services/chatFiles/ChatFileRepository.js';
+import {
+  ingestRequestFile,
+  isMultipartRequest,
+  parseChatFileMultipart
+} from '../../services/chatFiles/fileUploadRequest.js';
+import { taskFileScope } from '../../services/chatFiles/taskFiles.js';
+import { findByIdCaseInsensitive } from '../../utils/resourceLookup.js';
+import configCache from '../../configCache.js';
+
+function fileStore() {
+  const store = getChatFileRepository();
+  if (!store.isAvailable()) {
+    throw new ServiceError('STORAGE_UNAVAILABLE', 'File storage is unavailable');
+  }
+  return store;
+}
 
 /** Schedules an administrator sets up for one or many users. */
 export const ADMIN_SCHEDULE_ASSIGNMENTS_API_PATH = '/api/admin/schedule-assignments';
@@ -95,8 +118,11 @@ export default function registerAdminScheduleAssignmentRoutes(app) {
    *               appId: { type: string }
    *               modelId: { type: string, nullable: true }
    *               variables: { type: object }
+   *               enabledTools: { type: array, items: { type: string }, nullable: true }
    *               websearchEnabled: { type: boolean, nullable: true }
+   *               integrationScopes: { type: object, nullable: true, description: "`{ [integrationId]: scopeId }`, checked as each user" }
    *               memory: { type: object }
+   *               retention: { type: object, properties: { maxRuns: { type: integer, nullable: true }, maxAgeDays: { type: integer, nullable: true } } }
    *               notify: { type: string, enum: [always, failure, never, changes] }
    *               schedule: { type: object }
    *               timezone: { type: string }
@@ -167,7 +193,7 @@ export default function registerAdminScheduleAssignmentRoutes(app) {
    *         schema: { type: string }
    *     responses:
    *       200:
-   *         description: "`{ assignment, added, removed, updated }`"
+   *         description: The assignment
    *       400:
    *         description: Invalid fields or users
    *       404:
@@ -213,7 +239,7 @@ export default function registerAdminScheduleAssignmentRoutes(app) {
       result.assignment.id,
       `Changed assigned scheduled task "${result.assignment.name}": ${plural(result.updated, 'user')} updated, ${result.added} added, ${result.removed} removed`
     );
-    res.json(result);
+    res.json(result.assignment);
   });
 
   app.delete(`${base}/:assignmentId`, adminAuth, async (req, res) => {
@@ -246,7 +272,7 @@ export default function registerAdminScheduleAssignmentRoutes(app) {
    *         schema: { type: string }
    *     responses:
    *       200:
-   *         description: "`{ assignment, changed }`"
+   *         description: The assignment
    * /api/admin/schedule-assignments/{assignmentId}/_resume:
    *   post:
    *     summary: Resume the tasks of an assigned schedule that an administrator paused
@@ -263,7 +289,7 @@ export default function registerAdminScheduleAssignmentRoutes(app) {
    *         schema: { type: string }
    *     responses:
    *       200:
-   *         description: "`{ assignment, changed }`"
+   *         description: The assignment
    */
   for (const [action, status] of [
     ['pause', 'paused'],
@@ -280,7 +306,125 @@ export default function registerAdminScheduleAssignmentRoutes(app) {
         id,
         `${action === 'pause' ? 'Paused' : 'Resumed'} assigned scheduled task "${result.assignment.name}" for ${plural(result.changed, 'user')}`
       );
-      res.json(result);
+      res.json(result.assignment);
     });
   }
+
+  /**
+   * @swagger
+   * /api/admin/schedule-assignments/{assignmentId}/files:
+   *   get:
+   *     summary: List the files of an assigned schedule
+   *     description: Reference documents and templates every user's task holds and every run sees.
+   *     tags:
+   *       - Admin - Scheduled Tasks
+   *     security:
+   *       - bearerAuth: []
+   *       - sessionAuth: []
+   *     parameters:
+   *       - in: path
+   *         name: assignmentId
+   *         required: true
+   *         schema: { type: string }
+   *     responses:
+   *       200:
+   *         description: "`{ items, nextCursor }`; `nextCursor` is always null"
+   *   post:
+   *     summary: Attach a file to every user's task of an assigned schedule
+   *     description: >
+   *       Multipart `file`, or JSON `{ name, mimeType, text }`. The file is stored in each
+   *       user's task under the same id; when it cannot be stored for one user (a quota),
+   *       it is stored for none.
+   *     tags:
+   *       - Admin - Scheduled Tasks
+   *     security:
+   *       - bearerAuth: []
+   *       - sessionAuth: []
+   *     parameters:
+   *       - in: path
+   *         name: assignmentId
+   *         required: true
+   *         schema: { type: string }
+   *     responses:
+   *       201:
+   *         description: The file
+   * /api/admin/schedule-assignments/{assignmentId}/files/{fileId}:
+   *   delete:
+   *     summary: Remove a file from every user's task of an assigned schedule
+   *     tags:
+   *       - Admin - Scheduled Tasks
+   *     security:
+   *       - bearerAuth: []
+   *       - sessionAuth: []
+   *     parameters:
+   *       - in: path
+   *         name: assignmentId
+   *         required: true
+   *         schema: { type: string }
+   *       - in: path
+   *         name: fileId
+   *         required: true
+   *         schema: { type: string }
+   *     responses:
+   *       204:
+   *         description: Removed
+   */
+  app.get(`${base}/:assignmentId/files`, adminAuth, async (req, res) => {
+    const members = await assignments.assignmentTasks(assignmentIdOf(req));
+    const items = await fileStore().list(taskFileScope(members[0].id));
+    res.json({ items, nextCursor: null });
+  });
+
+  app.post(`${base}/:assignmentId/files`, adminAuth, async (req, res) => {
+    const id = assignmentIdOf(req);
+    const members = await assignments.assignmentTasks(id);
+    const first = members[0];
+    const store = fileStore();
+    const taskApp = findByIdCaseInsensitive(configCache.getApps()?.data || [], first.appId);
+    const policy = withUserFileLimit(chatFilePolicy(taskApp), req.user);
+    if (!policy.enabled) {
+      throw new ServiceError('UPLOADS_DISABLED', 'File uploads are disabled');
+    }
+    if (isMultipartRequest(req)) {
+      await parseChatFileMultipart(req, res, policy.quotas?.maxFileBytes);
+    }
+    const file = await ingestRequestFile({
+      req,
+      scope: taskFileScope(first.id),
+      ownerId: first.ownerId,
+      appConfig: taskApp,
+      policy,
+      store,
+      user: req.user
+    });
+    const holders = await assignments.shareAssignmentFile(members, file.id, { repository: store });
+    audit(
+      req,
+      'file-add',
+      id,
+      `Attached "${file.name}" to an assigned scheduled task for ${plural(holders, 'user')}`
+    );
+    sendCreated(
+      res,
+      `${ADMIN_SCHEDULE_ASSIGNMENTS_API_PATH}/${segment(id)}/files/${segment(file.id)}`,
+      file
+    );
+  });
+
+  app.delete(`${base}/:assignmentId/files/:fileId`, adminAuth, async (req, res) => {
+    const id = assignmentIdOf(req);
+    assertValidId(req.params.fileId, 'file');
+    const members = await assignments.assignmentTasks(id);
+    const removed = await assignments.deleteAssignmentFile(members, req.params.fileId, {
+      repository: fileStore()
+    });
+    if (removed === 0) throw new ServiceError('NOT_FOUND', 'File not found');
+    audit(
+      req,
+      'file-remove',
+      id,
+      `Removed a file from an assigned scheduled task for ${plural(removed, 'user')}`
+    );
+    res.status(204).end();
+  });
 }

@@ -42,6 +42,8 @@ import { findUserRecord, resolveOwnerPrincipal } from './ownerPrincipal.js';
 import { checkTaskPrincipal } from './taskPolicy.js';
 import { holdTask, newTaskDocument, reasonOf, resumeTask } from './taskModel.js';
 import { announceTaskChanged } from './taskEvents.js';
+import { getChatFileRepository } from '../../chatFiles/ChatFileRepository.js';
+import { copyTaskFile, copyTaskFiles, taskFileScope } from '../../chatFiles/taskFiles.js';
 import {
   adminDeleteTask,
   applyTaskEdit,
@@ -65,6 +67,7 @@ export const ASSIGNMENT_FIELDS = Object.freeze([
   'variables',
   'enabledTools',
   'websearchEnabled',
+  'integrationScopes',
   'memory',
   'retention',
   'notify',
@@ -259,9 +262,6 @@ async function planFor(targets, body, { settings, language, timezone, now, platf
         timezone,
         now
       });
-      // Where integrations search and whom they ask is the user's own choice;
-      // an assignment never sets it.
-      fields.integrationScopes = target.previous?.integrationScopes ?? null;
       plans.push({ ...target, fields });
     } catch (error) {
       if (error?.code !== 'INVALID_TASK') throw error;
@@ -449,8 +449,15 @@ export async function createAssignment(
   const actor = actorOf(admin);
   const managed = { createdBy: actor, createdAt: at, updatedBy: actor, updatedAt: at };
   const created = [];
-  for (const plan of plans) {
-    created.push(await createMemberTask(plan, { assignmentId, managed, settings, now }));
+  try {
+    for (const plan of plans) {
+      created.push(await createMemberTask(plan, { assignmentId, managed, settings, now }));
+    }
+  } catch (error) {
+    // All or none: a copy that could not be written (storage, a lock) takes the
+    // copies already written with it, so a retry does not give users two.
+    await undoCreated(created);
+    throw error;
   }
   logger.info('Assigned schedule created', {
     component: COMPONENT,
@@ -460,6 +467,21 @@ export async function createAssignment(
     scheduleType: created[0]?.schedule?.type
   });
   return toPublicAssignment(created, { language, settings });
+}
+
+/** Delete the tasks a failed create or update wrote; logs what it cannot delete. */
+async function undoCreated(tasks) {
+  for (const task of tasks) {
+    try {
+      await adminDeleteTask(task.id, { deleteChats: false });
+    } catch (error) {
+      logger.error('A task of a failed assigned schedule could not be removed again', {
+        component: COMPONENT,
+        taskId: task.id,
+        error: error?.code || 'unknown'
+      });
+    }
+  }
 }
 
 /**
@@ -509,7 +531,7 @@ export async function updateAssignment(
     platform,
     now,
     lookupUser,
-    previous: { ...definitionOfTask(templateTask), integrationScopes: null }
+    previous: definitionOfTask(templateTask)
   });
   const { plans, issues } = await planFor([...kept, ...added.targets], body, {
     settings,
@@ -532,19 +554,21 @@ export async function updateAssignment(
     createdAt: templateTask.managed?.createdAt || at
   };
   const repository = getScheduledTaskRepository();
+  // A user added later gets the files the others have.
+  const filesFrom = keep[0] || templateTask;
   const results = [];
   let updated = 0;
   let created = 0;
   for (const plan of plans) {
     if (plan.isNew) {
-      results.push(
-        await createMemberTask(plan, {
-          assignmentId,
-          managed: { ...createdBase, updatedBy: actor, updatedAt: at },
-          settings,
-          now
-        })
-      );
+      const task = await createMemberTask(plan, {
+        assignmentId,
+        managed: { ...createdBase, updatedBy: actor, updatedAt: at },
+        settings,
+        now
+      });
+      await copyTaskFiles(filesFrom.id, task.id, { ownerId: task.ownerId, keepIds: true });
+      results.push(task);
       created += 1;
       continue;
     }
@@ -648,4 +672,73 @@ export async function deleteAssignment(assignmentId, { deleteChats = false } = {
     chatsDeleted += result.chatsDeleted || 0;
   }
   return { deleted: members.length, chatsDeleted, name: members[0].name };
+}
+
+// ── files ────────────────────────────────────────────────────────────────────
+// The tasks of an assignment hold the same files under the same ids: a file is
+// stored in the oldest user's task and copied to every other one.
+
+/**
+ * The tasks of an assignment, oldest first, for its files.
+ *
+ * @param {string} assignmentId
+ * @returns {Promise<Object[]>}
+ * @throws {ServiceError} 404 `ASSIGNMENT_NOT_FOUND`
+ */
+export async function assignmentTasks(assignmentId) {
+  assertAvailable();
+  if (!isAssignmentId(assignmentId)) throw notFound();
+  const members = await membersOf(assignmentId);
+  if (members.length === 0) throw notFound();
+  return members;
+}
+
+/**
+ * Give a file stored in the first task of an assignment to every other task,
+ * under the same id. All or none: when one copy fails (a user's quota), the
+ * file is removed from every task again and the error is thrown.
+ *
+ * @param {Object[]} members - From {@link assignmentTasks}; the file is in the first.
+ * @param {string} fileId
+ * @param {Object} [options]
+ * @param {Object} [options.repository] - The chat-file store.
+ * @returns {Promise<number>} The tasks that hold the file.
+ */
+export async function shareAssignmentFile(members, fileId, { repository = null } = {}) {
+  const repo = repository || getChatFileRepository();
+  const [first, ...rest] = members;
+  const done = [first];
+  try {
+    for (const task of rest) {
+      const copy = await copyTaskFile(first.id, task.id, fileId, {
+        ownerId: task.ownerId,
+        repository: repo
+      });
+      if (copy) done.push(task);
+    }
+  } catch (error) {
+    for (const task of done) {
+      await repo.delete(taskFileScope(task.id), fileId).catch(() => false);
+    }
+    throw error;
+  }
+  return done.length;
+}
+
+/**
+ * Remove a file from every task of an assignment.
+ *
+ * @param {Object[]} members
+ * @param {string} fileId
+ * @param {Object} [options]
+ * @param {Object} [options.repository]
+ * @returns {Promise<number>} The tasks it was removed from.
+ */
+export async function deleteAssignmentFile(members, fileId, { repository = null } = {}) {
+  const repo = repository || getChatFileRepository();
+  let removed = 0;
+  for (const task of members) {
+    if (await repo.delete(taskFileScope(task.id), fileId)) removed += 1;
+  }
+  return removed;
 }

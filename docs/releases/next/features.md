@@ -9,6 +9,8 @@ Open **Admin → Scheduled Tasks → Set up for users**.
 
 - Each user gets a copy that runs as them, with their permissions. Its results appear on their
   **Scheduled tasks** page, not yours.
+- The form offers everything a user's own task has: model, tools and integrations (starting from the
+  app's defaults), where integrations search, attached files, notes and how long runs are kept.
 - Everything is checked for each user. You cannot give a user an app or a tool their groups do not
   allow.
 - **Change** updates every copy at once. You can also add or remove users later.
