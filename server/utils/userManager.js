@@ -696,7 +696,7 @@ export async function updateUserActivity(userId, usersFilePath) {
 function groupSet(groups) {
   return [
     ...new Set((Array.isArray(groups) ? groups : []).filter(g => typeof g === 'string'))
-  ].sort();
+  ].sort((a, b) => a.localeCompare(b));
 }
 
 /**

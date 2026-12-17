@@ -101,7 +101,7 @@ export function retentionOfForms(forms) {
  * @returns {'required'|'range'|null}
  */
 export function retentionFieldError(field, form) {
-  if (!form || form.mode !== 'set') return null;
+  if (form?.mode !== 'set') return null;
   if (form.amount === '') return 'required';
   const n = Number(form.amount);
   if (!Number.isInteger(n) || n < field.min || n > field.max) return 'range';
@@ -176,15 +176,14 @@ function RetentionField({ field, form, installation, capDays, onChange }) {
           value: t('admin.limits.value.days', '{{count}} days', { count: capDays })
         })
       : null;
-  const errorText =
-    error === 'required'
-      ? t('admin.limits.errors.required', 'Enter a number.')
-      : error === 'range'
-        ? t('admin.limits.errors.range', 'Enter a number from {{min}} to {{max}}.', {
-            min: field.min,
-            max: field.max
-          })
-        : null;
+  const errorTexts = {
+    required: t('admin.limits.errors.required', 'Enter a number.'),
+    range: t('admin.limits.errors.range', 'Enter a number from {{min}} to {{max}}.', {
+      min: field.min,
+      max: field.max
+    })
+  };
+  const errorText = error ? errorTexts[error] : null;
 
   const choose = mode => {
     if (mode === 'set' && form.amount === '') {

@@ -35,15 +35,15 @@ import {
 } from '../chat/chatPersistence.js';
 import {
   GROUP_RETENTION_FIELDS,
-  MAX_RETENTION_DAYS,
-  groupRetentionSchema
+  MAX_RETENTION_DAYS
 } from '../../validators/groupRetentionSchema.js';
 import { chatFileSettings } from '../chatFiles/chatFilePolicy.js';
 import { currentLocalGroups, isLocalRecord } from '../../utils/sessionGroups.js';
 
 const UNSAFE_KEYS = new Set(['__proto__', 'constructor', 'prototype']);
 
-export { GROUP_RETENTION_FIELDS, groupRetentionSchema, MAX_RETENTION_DAYS };
+export { GROUP_RETENTION_FIELDS, MAX_RETENTION_DAYS };
+export { groupRetentionSchema } from '../../validators/groupRetentionSchema.js';
 
 function own(obj, key) {
   return obj && typeof obj === 'object' && !UNSAFE_KEYS.has(key) && Object.hasOwn(obj, key)
@@ -114,7 +114,7 @@ export function installationRetention(platform) {
     keptChatsDays: days > 0 ? Math.floor(days) : 0,
     maxChats: max > 0 ? Math.floor(max) : 0,
     temporaryChatsHours: chats.temporaryRetentionHours,
-    originalFilesDays: files.originalRetentionDays > 0 ? files.originalRetentionDays : 0
+    originalFilesDays: Math.max(files.originalRetentionDays, 0) || 0
   };
 }
 
@@ -134,6 +134,20 @@ export function hasGroupRetention(groups) {
   );
 }
 
+/** Strings only, without duplicates. */
+const stringsOf = value =>
+  Array.isArray(value) ? [...new Set(value.filter(item => typeof item === 'string'))] : [];
+
+/** Of the person's groups, the entry that keeps `field` longest, or undefined. */
+function longestEntry(groupIds, groups, field) {
+  let best;
+  for (const groupId of groupIds) {
+    const entry = groupEntry(groups, groupId, field);
+    if (entry && (!best || keepsLonger(field, entry.value, best.value))) best = entry;
+  }
+  return best;
+}
+
 /**
  * The retention values one person gets, each with where it comes from.
  *
@@ -148,14 +162,10 @@ export function hasGroupRetention(groups) {
 export function resolveRetention({ groupIds = [], groups = {}, platform = {} } = {}) {
   const installation = installationRetention(platform);
   const cap = groupRetentionCapDays(platform);
+  const ids = stringsOf(groupIds);
   const result = {};
   for (const field of Object.keys(GROUP_RETENTION_FIELDS)) {
-    let best;
-    for (const groupId of new Set(Array.isArray(groupIds) ? groupIds : [])) {
-      if (typeof groupId !== 'string') continue;
-      const entry = groupEntry(groups, groupId, field);
-      if (entry && (!best || keepsLonger(field, entry.value, best.value))) best = entry;
-    }
+    const best = longestEntry(ids, groups, field);
     if (!best) {
       result[field] = {
         value: installation[field],
@@ -178,10 +188,6 @@ export function resolveRetention({ groupIds = [], groups = {}, platform = {} } =
   }
   return result;
 }
-
-/** Strings only, without duplicates. */
-const stringsOf = value =>
-  Array.isArray(value) ? [...new Set(value.filter(item => typeof item === 'string'))] : [];
 
 /**
  * The groups a person is known to be in while they are not signed in: for a

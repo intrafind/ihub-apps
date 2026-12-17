@@ -64,10 +64,8 @@ export function parseGroupRetentionInput(value) {
   const parsed = groupRetentionSchema.safeParse(value);
   if (!parsed.success) {
     const issue = parsed.error.issues[0];
-    return {
-      ok: false,
-      error: `Invalid retention${issue?.path?.length ? `.${issue.path.join('.')}` : ''}: ${issue?.message || 'invalid'}`
-    };
+    const where = issue?.path?.length ? '.' + issue.path.join('.') : '';
+    return { ok: false, error: `Invalid retention${where}: ${issue?.message || 'invalid'}` };
   }
   const out = Object.fromEntries(
     Object.entries(parsed.data).filter(([, entry]) => entry !== undefined && entry !== null)
