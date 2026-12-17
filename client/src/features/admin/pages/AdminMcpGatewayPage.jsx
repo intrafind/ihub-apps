@@ -84,6 +84,12 @@ function AdminMcpGatewayPage() {
     ? oauth.cimd.blockedClientHosts
     : [];
   const cimdApprovalMode = oauth.cimd?.approvalMode === 'auto' ? 'auto' : 'approval';
+  // Dynamic registration ships with `auto`: unlike CIMD it predates the gate,
+  // and switching it on must not stop the clients people already use.
+  const dcrApprovalMode = oauth.dcr?.approvalMode === 'approval' ? 'approval' : 'auto';
+  const dcrAutoApproveHosts = Array.isArray(oauth.dcr?.autoApproveRedirectHosts)
+    ? oauth.dcr.autoApproveRedirectHosts
+    : [];
 
   const update = patch => {
     setPlatform(prev => ({
@@ -121,14 +127,14 @@ function AdminMcpGatewayPage() {
     });
   };
 
-  const setDcr = enabled => {
+  const setDcr = patch => {
     setPlatform(prev => {
       const prevOauth = prev?.oauth || {};
       return {
         ...prev,
         oauth: {
           ...prevOauth,
-          dcr: { ...prevOauth.dcr, enabled }
+          dcr: { ...prevOauth.dcr, ...patch }
         }
       };
     });
@@ -384,7 +390,7 @@ function AdminMcpGatewayPage() {
               )}
               <Toggle
                 checked={dcrEnabled}
-                onChange={setDcr}
+                onChange={enabled => setDcr({ enabled })}
                 label={t(
                   'admin.mcp.gateway.dcrToggle',
                   'Dynamic client registration (legacy fallback)'
@@ -394,6 +400,69 @@ function AdminMcpGatewayPage() {
                   'Lets MCP clients register their OAuth client at /api/oauth/register (RFC 7591). Identical public registrations are de-duplicated onto one record, and registered clients always go through user sign-in and consent with identity + mcp:* scopes only.'
                 )}
               />
+              {dcrEnabled && (
+                <div className="py-3">
+                  <label
+                    htmlFor="dcr-approval-mode"
+                    className="block text-sm font-medium text-gray-900 dark:text-gray-100"
+                  >
+                    {t('admin.mcp.gateway.dcrApprovalMode', 'New registered clients')}
+                  </label>
+                  <p className="text-xs text-gray-500 dark:text-gray-400 mt-0.5 mb-2">
+                    {t(
+                      'admin.mcp.gateway.dcrApprovalModeDesc',
+                      'Anyone who can reach this server can register a client. If you require approval, a new client waits until you approve it under OAuth → Clients. Users who try to connect it are told to ask an administrator. Clients that are already registered keep working.'
+                    )}
+                  </p>
+                  <select
+                    id="dcr-approval-mode"
+                    value={dcrApprovalMode}
+                    onChange={e => setDcr({ approvalMode: e.target.value })}
+                    className="w-full rounded-md border-admin-control-border dark:border-admin-control-border-dark bg-white dark:bg-gray-700 text-gray-900 dark:text-gray-100"
+                  >
+                    <option value="auto">
+                      {t('admin.mcp.gateway.dcrApprovalAuto', 'Approve automatically')}
+                    </option>
+                    <option value="approval">
+                      {t('admin.mcp.gateway.dcrApprovalRequired', 'Require approval')}
+                    </option>
+                  </select>
+                </div>
+              )}
+              {dcrEnabled && dcrApprovalMode === 'approval' && (
+                <div className="py-3">
+                  <label
+                    htmlFor="dcr-auto-approve-hosts"
+                    className="block text-sm font-medium text-gray-900 dark:text-gray-100"
+                  >
+                    {t(
+                      'admin.mcp.gateway.dcrAutoApproveHosts',
+                      'Approve automatically for these hosts'
+                    )}
+                  </label>
+                  <p className="text-xs text-gray-500 dark:text-gray-400 mt-0.5 mb-2">
+                    {t(
+                      'admin.mcp.gateway.dcrAutoApproveHostsDesc',
+                      'Comma-separated hostnames. A client skips the wait when all of its redirect URIs are HTTPS addresses on these hosts. Supports *.example.com for subdomains. The client name is never used, because anyone can choose it. Clients that send users back to localhost or to an app address always wait for you.'
+                    )}
+                  </p>
+                  <input
+                    id="dcr-auto-approve-hosts"
+                    type="text"
+                    placeholder="claude.ai"
+                    value={dcrAutoApproveHosts.join(', ')}
+                    onChange={e =>
+                      setDcr({
+                        autoApproveRedirectHosts: e.target.value
+                          .split(',')
+                          .map(host => host.trim())
+                          .filter(Boolean)
+                      })
+                    }
+                    className="w-full rounded-md border-admin-control-border dark:border-admin-control-border-dark bg-white dark:bg-gray-700 text-gray-900 dark:text-gray-100"
+                  />
+                </div>
+              )}
             </div>
           </section>
 

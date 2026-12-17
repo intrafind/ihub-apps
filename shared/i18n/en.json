@@ -2406,7 +2406,8 @@
         "editSubtitle": "Configure client credentials and permissions for external API access",
         "tokenExpirationHelp": "Default: 60 minutes, Maximum: 1440 minutes (24 hours)",
         "getStarted": "Get started by creating a new OAuth client.",
-        "tokenError": "Failed to generate token: {{error}}"
+        "tokenError": "Failed to generate token: {{error}}",
+        "approvedAt": "Approved"
       },
       "ldap": {
         "title": "LDAP Authentication Settings",
@@ -3427,7 +3428,13 @@
         "endpointLabel": "Endpoint:",
         "transportStateless": "Stateless mode",
         "transportStatelessDesc": "Handle every Streamable HTTP request independently instead of keeping MCP sessions in memory. Enable when $t(product.nameShort) runs behind a load balancer that spreads requests across several pods, where a session opened on one pod is unknown to the next. Trade-off: no server-initiated SSE stream.",
-        "connectionHint": "Authenticate with an OAuth client (see /admin/oauth/clients) that grants the relevant mcp:* scopes."
+        "connectionHint": "Authenticate with an OAuth client (see /admin/oauth/clients) that grants the relevant mcp:* scopes.",
+        "dcrApprovalMode": "New registered clients",
+        "dcrApprovalModeDesc": "Anyone who can reach this server can register a client. If you require approval, a new client waits until you approve it under OAuth → Clients. Users who try to connect it are told to ask an administrator. Clients that are already registered keep working.",
+        "dcrApprovalAuto": "Approve automatically",
+        "dcrApprovalRequired": "Require approval",
+        "dcrAutoApproveHosts": "Approve automatically for these hosts",
+        "dcrAutoApproveHostsDesc": "Comma-separated hostnames. A client skips the wait when all of its redirect URIs are HTTPS addresses on these hosts. Supports *.example.com for subdomains. The client name is never used, because anyone can choose it. Clients that send users back to localhost or to an app address always wait for you."
       }
     },
     "telemetry": {

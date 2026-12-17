@@ -17,6 +17,7 @@ import { userLogFields } from '../telemetry/identity.js';
 import { hasConsent, grantConsent } from '../utils/consentStore.js';
 import { issueConsentTicket, verifyConsentTicket } from '../utils/consentTicket.js';
 import { oauthClientsFile } from '../utils/contentsPath.js';
+import { isDcrClientPending } from '../utils/dcrApproval.js';
 
 /**
  * OAuth 2.0 Authorization Code Flow - Authorization Endpoint
@@ -646,6 +647,34 @@ export default function registerOAuthAuthorizeRoutes(app) {
       }
 
       const client = resolved.client;
+
+      // A dynamically registered client waiting for approval is inactive like a
+      // suspended one, but the person in front of the browser can do something
+      // about it: ask an administrator, who already has it listed as waiting.
+      if (isDcrClientPending(client)) {
+        logger.info('[OAuth Authorize] Dynamically registered client awaiting approval', {
+          component: 'OAuthAuthorize',
+          clientId: client_id
+        });
+        logAudit({
+          req,
+          action: 'create',
+          resource: 'oauthClient',
+          resourceId: client_id,
+          summary: `Refused "${client.name}": the client is waiting for an administrator to approve it`,
+          result: 'failure',
+          source: 'api'
+        });
+        res.setHeader('Content-Type', 'text/html; charset=utf-8');
+        res.setHeader('Cache-Control', 'no-store');
+        return res.status(403).send(
+          renderApprovalPendingPage({
+            name: client.name,
+            clientId: client_id,
+            lang: requestLang(req)
+          })
+        );
+      }
 
       if (!client.active) {
         return res.status(400).send('access_denied: client is suspended');

@@ -1,5 +1,21 @@
 # Features — Unreleased
 
+## Approve Dynamically Registered MCP Clients
+
+**For:** admins · **Available:** when you switch it on under **Admin → MCP gateway → Client identification**
+
+You can now decide which MCP clients that register themselves may be used. Set **New registered
+clients** to **Require approval**, and a new client waits until you approve it.
+
+- Waiting clients are listed first on **Admin → OAuth → Clients**. Select **Approve** to let them
+  in, or delete them.
+- A user who connects a waiting client is asked to contact an administrator. No token is issued.
+- **Approve automatically for these hosts** lets known software through: a client is approved
+  when all its redirect URIs are HTTPS addresses on a listed host. It ships with `claude.ai`.
+- The default stays **Approve automatically**, so nothing changes until you switch it.
+
+**Learn more:** [MCP integration → Administrator approval](../../mcp-integration.md#administrator-approval)
+
 ## Use an Answer in Another App
 
 **For:** users · **Available:** on by default
