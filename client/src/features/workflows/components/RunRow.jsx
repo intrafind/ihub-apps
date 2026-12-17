@@ -69,7 +69,7 @@ function RunRow({ execution, workflow = null, onDownload, onArchive, onDelete })
 
   return (
     <li
-      className={`relative flex items-center gap-3 px-4 py-3 hover:bg-surface-muted focus-within:bg-surface-muted ${
+      className={`relative flex items-center gap-3 px-4 py-3 first:rounded-t-lg last:rounded-b-lg hover:bg-surface-muted focus-within:bg-surface-muted ${
         archived ? 'opacity-70' : ''
       }`}
       data-testid="my-run-row"
