@@ -371,8 +371,9 @@ with a security review.
 
 Counters and histograms in `server/telemetry/metrics.js`, closed label sets only, no names, ids,
 queries or users: `ihub.artifacts.expired` {`reason`: chat_age, chat_cap, run_cap, chat_deleted;
-`opened_recently`: yes, no}, where `opened_recently` comes from a last-opened day kept on the feed
-entry (written at most once a day per file),
+`opened_recently`: yes, no}, where `opened_recently` comes from a last-opened day per artifact
+(slice 0: a tiny `artifact-opens` document keyed like the artifact, written by the bytes route at
+most once a day and deleted with the artifact; slice 4 moves it onto the feed entry),
 `ihub.artifacts.library.operations` {`operation`, `outcome`, `artifact.kind`},
 `ihub.artifacts.library.duration`, `ihub.artifacts.library.size` (`By`),
 `ihub.artifacts.feed.repairs` {`reason`}, `ihub.artifacts.unowned` {`producer`}, and a reopen
@@ -391,7 +392,8 @@ startup.
 
 ### Before building: measure and test (two weeks, in parallel with slice 1)
 
-- **Slice 0, counts only:** `ihub.artifacts.expired` and the reopen counter by age bucket. This is
+- **Slice 0, counts only:** the last-opened day per artifact (`artifact-opens`, above),
+  `ihub.artifacts.expired` and the reopen counter by age bucket. This is
   the baseline: how many files expire that were opened in their last 30 days, and how often
   people come back to old files today.
 - **Interviews** with 8–10 users (bid, legal, HR, sales) and 2 admins, the guide in
