@@ -1124,6 +1124,9 @@
         "allowedHosts": []
       },
       "storage": {
+        "encryption": {
+          "enabled": "boolean"
+        },
         "filesystem": {
           "dataDir": "string",
           "flushIntervalMs": "number"
@@ -5640,6 +5643,10 @@
       "requestUrl": "string",
       "status": "string",
       "storage": {
+        "blobs": {
+          "provider": "string",
+          "status": "string"
+        },
         "provider": "string",
         "ready": "boolean"
       },
