@@ -284,6 +284,14 @@ describe('a version 2 workflow', () => {
         'no input "nope"'
       ],
       [
+        steps => steps.map(s => (s.id === 'find' ? { ...s, search: { ref: 'input.gone' } } : s)),
+        'no input "gone"'
+      ],
+      [
+        steps => steps.map(s => (s.id === 'find' ? { ...s, queries: undefined } : s)),
+        'a search to run in or at least one query'
+      ],
+      [
         steps =>
           steps.map(s => (s.id === 'plan' ? { ...s, variables: { x: { ref: 'item.name' } } } : s)),
         'only inside a For each'
@@ -365,6 +373,16 @@ describe('a version 2 workflow', () => {
         `expected "${expected}", got ${JSON.stringify(found)}`
       );
     }
+  });
+
+  it('waits for the step a picked search comes from', () => {
+    const find = {
+      id: 'find',
+      kind: 'find-documents',
+      source: 'ifinder',
+      search: { ref: 'steps.pick.output.search' }
+    };
+    assert.deepEqual([...dependenciesOfStep(find)], ['pick']);
   });
 
   it('checks the named results', () => {

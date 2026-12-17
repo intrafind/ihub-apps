@@ -11963,7 +11963,7 @@
         "nameTaken": "Another entry already has this name.",
         "armEmpty": "Add the steps this Branch chooses between below it first.",
         "delegation": "How much the Agent steps may hand to sub-agents.",
-        "search": "A Start input of type “iFinder search”. The step goes through every document it finds; the searches below run as well."
+        "search": "A Start input of type “iFinder search”. The step goes through every document it finds, up to “At most this many documents”; the searches below run as well."
       },
       "fieldNames": {
         "instructions": "instructions",
@@ -12137,7 +12137,7 @@
       "hints": {
         "lookFor": "Search words, as you would type them into the search.",
         "forEachNothing": "Add a step above it that finds documents, or a Start input that is a list.",
-        "lookInSearch": "It goes through every document of the search picked at the start."
+        "lookInSearch": "It goes through every document of the search picked at the start, up to 1,000."
       },
       "reads": {
         "input": "what is entered for “{{name}}”",

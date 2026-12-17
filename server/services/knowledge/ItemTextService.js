@@ -164,7 +164,8 @@ function firstText(value) {
  * and process, when the item has no title or description yet.
  */
 export function offerItemInfo(project, item, metadata) {
-  if (!infoRecorder || item.title || item.description) return;
+  // A link read outside a project (a workflow's input) has nowhere to record to.
+  if (!infoRecorder || !project?.id || item.title || item.description) return;
   const { title, description } = linkInfoOf(item, metadata);
   if (!title && !description) return;
   // The reference is part of the key: an item pointed elsewhere has lost its

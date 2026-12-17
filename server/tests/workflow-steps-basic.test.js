@@ -258,6 +258,52 @@ describe('Find documents', () => {
     );
   });
 
+  it('checks a picked profile for the person also without filters, and lifts the per-query cap', async () => {
+    const index = recordedIndex();
+    const scopes = [];
+    const run = createFindDocumentsStep({
+      sources: {
+        ifinder: {
+          search: index.search,
+          content: index.content,
+          searchScope: async ({ filters, searchProfile, user }) => {
+            scopes.push({ filters, searchProfile, user: user.id });
+            if (searchProfile === 'closed') {
+              throw Object.assign(new Error('not allowed'), {
+                code: 'INTEGRATION_SCOPE_NOT_ALLOWED'
+              });
+            }
+            return { searchProfile };
+          }
+        }
+      }
+    });
+    const step = {
+      id: 'find',
+      kind: 'find-documents',
+      source: 'ifinder',
+      search: { ref: 'input.scope' },
+      limit: 10000
+    };
+    await assert.rejects(
+      run({
+        step,
+        scope: { input: { scope: { query: 'rivers', searchProfile: 'closed', filters: [] } } },
+        user: ADA
+      })
+    );
+    assert.deepEqual(scopes, [{ filters: [], searchProfile: 'closed', user: 'ada' }]);
+    assert.equal(index.calls.length, 0, 'nothing is searched in a profile the person may not use');
+
+    // No per-query cap on the picked search: all 250, not the default 100.
+    const result = await run({
+      step,
+      scope: { input: { scope: { query: 'rivers', searchProfile: 'archive', filters: [] } } },
+      user: ADA
+    });
+    assert.equal(result.output.documents.length, 250);
+  });
+
   it('runs every document of a search without words, and refuses a step with neither', async () => {
     const { run, index } = findDocuments();
     const step = {
