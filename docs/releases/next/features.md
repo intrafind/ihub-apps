@@ -1,5 +1,40 @@
 # Features — Unreleased
 
+## Approve Dynamically Registered MCP Clients
+
+**For:** admins · **Available:** when you switch it on under **Admin → MCP gateway → Client identification**
+
+You can now decide which MCP clients that register themselves may be used. Set **New registered
+clients** to **Require approval**, and a new client waits until you approve it.
+
+- Waiting clients are listed first on **Admin → OAuth → Clients**. Select **Approve** to let them
+  in, or delete them.
+- A user who connects a waiting client is asked to contact an administrator. No token is issued.
+- **Approve automatically for these hosts** lets known software through: a client is approved
+  when all its redirect URIs are HTTPS addresses on a listed host. It ships with `claude.ai`.
+- The default stays **Approve automatically**, so nothing changes until you switch it.
+
+**Learn more:** [MCP integration → Administrator approval](../../mcp-integration.md#administrator-approval)
+
+## Set Up Scheduled Tasks for Users
+
+**For:** admins · **Available:** where scheduled tasks are switched on
+
+Admins can now set up a scheduled task for one user or for many, such as a daily summary for a team.
+Open **Admin → Scheduled Tasks → Set up for users**.
+
+- Each user gets a copy that runs as them, with their permissions. Its results appear on their
+  **Scheduled** page, not yours.
+- The form offers everything a user's own task has: model, tools and integrations (starting from the
+  app's defaults), where integrations search, attached files, notes and how long runs are kept.
+- Everything is checked for each user. You cannot give a user an app or a tool their groups do not
+  allow.
+- **Change** updates every copy at once. You can also add or remove users later.
+- Users see who set it up. They can run, pause or delete their copy, but not change it.
+- The audit log records who created and changed each task.
+
+**Learn more:** [Scheduled → Tasks set up for users](../../scheduled-tasks.md#tasks-set-up-for-users)
+
 ## All Limits and Retention Periods on One Page
 
 **For:** admins · **Available:** on by default

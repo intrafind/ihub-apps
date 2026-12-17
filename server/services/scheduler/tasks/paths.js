@@ -17,3 +17,6 @@ export const SCHEDULES_API_PATH = '/api/schedules';
 
 /** Every user's schedules, for admins. */
 export const ADMIN_SCHEDULES_API_PATH = '/api/admin/schedules';
+
+/** Schedules an administrator sets up for one or many users. */
+export const ADMIN_SCHEDULE_ASSIGNMENTS_API_PATH = '/api/admin/schedule-assignments';

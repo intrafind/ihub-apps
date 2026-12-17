@@ -25,6 +25,10 @@ import {
 import { useConfirmAction } from '../hooks/useConfirmAction';
 import { writeClipboardText } from '../../../shared/utils/clipboard';
 
+/** A dynamically registered client that waits for an administrator's approval. */
+const isPendingDynamic = client =>
+  clientKind(client) === 'dynamic' && client.approvalState === 'pending';
+
 function AdminOAuthClientsPage() {
   const { t } = useTranslation();
   const navigate = useNavigate();
@@ -236,6 +240,28 @@ function AdminOAuthClientsPage() {
           newStatus ? 'admin.auth.oauth.enabledSuccess' : 'admin.auth.oauth.disabledSuccess',
           `Client ${newStatus ? 'enabled' : 'disabled'} successfully`
         )
+      });
+      void loadClients();
+    } catch (error) {
+      setMessage({
+        type: 'error',
+        text: `${t('admin.auth.oauth.updateError', 'Failed to update client')}: ${error.message}`
+      });
+    }
+  };
+
+  // Activating a dynamically registered client that waits is its approval;
+  // the server records who approved it and when.
+  const handleApproveDynamicClient = async client => {
+    try {
+      await makeAdminApiCall(`/admin/oauth/clients/${client.clientId}`, {
+        method: 'PUT',
+        headers: { 'Content-Type': 'application/json' },
+        body: { active: true }
+      });
+      setMessage({
+        type: 'success',
+        text: t('admin.auth.oauth.cimd.approved', 'Approved {{name}}', { name: client.name })
       });
       void loadClients();
     } catch (error) {
@@ -474,17 +500,22 @@ function AdminOAuthClientsPage() {
   };
 
   const dynamicCount = useMemo(
-    () => clients.filter(c => clientKind(c) === 'dynamic').length,
+    () => clients.filter(c => clientKind(c) === 'dynamic' && !isPendingDynamic(c)).length,
     [clients]
   );
 
   // 'standard' is the default because a deployment with dynamic registration on
   // accumulates one dynamic record per piece of MCP client software — and, for
-  // anything registered before de-duplication shipped, one per user.
+  // anything registered before de-duplication shipped, one per user. A dynamic
+  // client waiting for approval is shown anyway: it needs a decision, and the
+  // page a user sees tells them it is listed here. Waiting clients come first.
   const visibleClients = useMemo(() => {
-    if (kindFilter === 'all') return clients;
-    if (kindFilter === 'standard') return clients.filter(c => clientKind(c) !== 'dynamic');
-    return clients.filter(c => clientKind(c) === kindFilter);
+    let list;
+    if (kindFilter === 'all') list = clients;
+    else if (kindFilter === 'standard')
+      list = clients.filter(c => clientKind(c) !== 'dynamic' || isPendingDynamic(c));
+    else list = clients.filter(c => clientKind(c) === kindFilter);
+    return [...list].sort((a, b) => Number(isPendingDynamic(b)) - Number(isPendingDynamic(a)));
   }, [clients, kindFilter]);
 
   const kindOptions = [
@@ -785,17 +816,23 @@ function AdminOAuthClientsPage() {
                           <h3 className="text-lg font-medium text-gray-900 dark:text-gray-100 truncate">
                             {client.name}
                           </h3>
-                          <span
-                            className={`inline-flex items-center px-2.5 py-0.5 rounded-full text-xs font-medium ${
-                              client.active
-                                ? 'bg-green-100 dark:bg-green-900/50 text-green-800 dark:text-green-300'
-                                : 'bg-red-100 dark:bg-red-900/50 text-red-800 dark:text-red-300'
-                            }`}
-                          >
-                            {client.active
-                              ? t('admin.auth.oauth.active', 'Active')
-                              : t('admin.auth.oauth.suspended', 'Suspended')}
-                          </span>
+                          {isPendingDynamic(client) ? (
+                            <span className="inline-flex items-center px-2.5 py-0.5 rounded-full text-xs font-medium bg-warning-subtle text-warning">
+                              {t('admin.auth.oauth.cimd.pending', 'Waiting for approval')}
+                            </span>
+                          ) : (
+                            <span
+                              className={`inline-flex items-center px-2.5 py-0.5 rounded-full text-xs font-medium ${
+                                client.active
+                                  ? 'bg-green-100 dark:bg-green-900/50 text-green-800 dark:text-green-300'
+                                  : 'bg-red-100 dark:bg-red-900/50 text-red-800 dark:text-red-300'
+                              }`}
+                            >
+                              {client.active
+                                ? t('admin.auth.oauth.active', 'Active')
+                                : t('admin.auth.oauth.suspended', 'Suspended')}
+                            </span>
+                          )}
                           <span
                             className={`inline-flex items-center px-2.5 py-0.5 rounded-full text-xs font-medium ${KIND_BADGE_CLASSES[clientKind(client)]}`}
                             title={t(
@@ -870,11 +907,35 @@ function AdminOAuthClientsPage() {
                                   client.metadata?.firstUserId ||
                                   t('common.notAvailable', 'N/A')}
                               </div>
+                              {(client.redirectUris || []).length > 0 && (
+                                <div className="sm:col-span-2 break-all">
+                                  <span className="font-medium">
+                                    {t('admin.auth.oauth.redirectUris', 'Redirect URIs')}:
+                                  </span>{' '}
+                                  {client.redirectUris.join(', ')}
+                                </div>
+                              )}
+                              {client.metadata?.approvedAt && (
+                                <div>
+                                  <span className="font-medium">
+                                    {t('admin.auth.oauth.approvedAt', 'Approved')}:
+                                  </span>{' '}
+                                  {formatDate(client.metadata.approvedAt)}
+                                </div>
+                              )}
                             </>
                           )}
                         </div>
                       </div>
                       <div className="flex space-x-2 ml-4">
+                        {isPendingDynamic(client) && (
+                          <button
+                            onClick={() => handleApproveDynamicClient(client)}
+                            className="inline-flex items-center px-3 py-2 border border-line shadow-xs text-sm leading-4 font-medium rounded-md text-success bg-control hover:bg-success-subtle focus:outline-hidden focus:ring-2 focus:ring-offset-2 focus:ring-focus"
+                          >
+                            {t('admin.auth.oauth.cimd.approve', 'Approve')}
+                          </button>
+                        )}
                         <button
                           onClick={() => navigate(`/admin/oauth/clients/${client.clientId}`)}
                           className="inline-flex items-center px-3 py-2 border border-gray-300 dark:border-gray-600 shadow-xs text-sm leading-4 font-medium rounded-md text-gray-700 dark:text-gray-200 bg-white dark:bg-gray-700 hover:bg-gray-50 dark:hover:bg-gray-600 focus:outline-hidden focus:ring-2 focus:ring-offset-2 focus:ring-action-ring"

@@ -198,6 +198,34 @@ describe('POST /api/admin/configs/platform section persistence', () => {
     expect(saved.oauth.dcr.enabled).toBe(true);
   });
 
+  test('rejects an unknown DCR approval mode instead of storing it as auto', async () => {
+    const app = createTestApp();
+    const existing = await readPlatform();
+
+    for (const dcr of [
+      { enabled: true, approvalMode: 'Approval' },
+      { enabled: true, approvalMode: 'approval', autoApproveRedirectHosts: 'claude.ai' }
+    ]) {
+      const response = await request(app)
+        .post('/api/admin/configs/platform')
+        .send({ ...existing, oauth: { ...existing.oauth, dcr } });
+      expect(response.status).toBe(400);
+    }
+    expect((await readPlatform()).oauth.dcr).toBeUndefined();
+
+    const ok = await request(app)
+      .post('/api/admin/configs/platform')
+      .send({
+        ...existing,
+        oauth: {
+          ...existing.oauth,
+          dcr: { enabled: true, approvalMode: 'approval', autoApproveRedirectHosts: ['claude.ai'] }
+        }
+      });
+    expect(ok.status).toBe(200);
+    expect((await readPlatform()).oauth.dcr.approvalMode).toBe('approval');
+  });
+
   test('persists globalPromptVariables (edited context and a new custom variable)', async () => {
     const app = createTestApp();
     const existing = await readPlatform();

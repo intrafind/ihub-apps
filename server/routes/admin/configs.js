@@ -26,6 +26,7 @@ import {
   redactForRead,
   restoreRedacted
 } from '../../utils/redactedSecrets.js';
+import { DCR_APPROVAL_MODES } from '../../utils/dcrApproval.js';
 import { assertIfMatch, revisionOf, setRevisionHeaders } from '../../utils/configRevision.js';
 import {
   describeSettingsChange,
@@ -412,6 +413,26 @@ function validatePlatformSections(newConfig) {
         `answers.unverifiedLinks must be one of ${UNVERIFIED_LINK_MODES.join(', ')}`
       );
     }
+  }
+
+  // An unknown approval mode would be read as `auto` and let every new client
+  // through, so a typo must not be stored as if it were a gate.
+  const dcr = newConfig.oauth?.dcr;
+  if (dcr?.approvalMode !== undefined && !DCR_APPROVAL_MODES.includes(dcr.approvalMode)) {
+    throw new ServiceError(
+      'BAD_REQUEST',
+      `oauth.dcr.approvalMode must be one of: ${DCR_APPROVAL_MODES.join(', ')}`
+    );
+  }
+  if (
+    dcr?.autoApproveRedirectHosts !== undefined &&
+    (!Array.isArray(dcr.autoApproveRedirectHosts) ||
+      !dcr.autoApproveRedirectHosts.every(host => typeof host === 'string'))
+  ) {
+    throw new ServiceError(
+      'BAD_REQUEST',
+      'oauth.dcr.autoApproveRedirectHosts must be a list of host names'
+    );
   }
 
   if (newConfig.toolApproval !== undefined && newConfig.toolApproval !== null) {

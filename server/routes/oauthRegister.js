@@ -5,9 +5,11 @@ import {
   createOAuthClient,
   findDcrClientByFingerprint,
   loadOAuthClients,
-  recordDcrReRegistration
+  recordDcrReRegistration,
+  approvePendingDcrClientByPolicy
 } from '../utils/oauthClientManager.js';
 import { computeClientFingerprint, validateRegistrationRequest } from '../utils/dcrValidation.js';
+import { initialDcrApprovalState, isDcrClientPending } from '../utils/dcrApproval.js';
 import { buildServerPath } from '../utils/basePath.js';
 import { logAudit } from '../services/AuditLogService.js';
 import configCache from '../configCache.js';
@@ -33,6 +35,14 @@ import { oauthClientsFile } from '../utils/contentsPath.js';
  * Registered clients always require user consent (consentRequired: true) and
  * are never trusted, so a user must still sign in and approve the requested
  * mcp:* scopes before any token is issued.
+ *
+ * Administrator approval is optional (platform.oauth.dcr.approvalMode, default
+ * `auto`). Under `approval` a new client is stored inactive and `pending` —
+ * unless every redirect URI is on platform.oauth.dcr.autoApproveRedirectHosts —
+ * and nothing can connect through it until an administrator activates it.
+ * Registration itself still answers 201: the client needs its id to start the
+ * authorization flow, which is where the user is told to ask for approval.
+ * See utils/dcrApproval.js.
  *
  * De-duplication: a client that registers as *public* (no secret is minted)
  * with byte-identical metadata gets the client_id it was already given rather
@@ -138,6 +148,26 @@ export default function registerOAuthRegisterRoutes(app) {
       if (existing) {
         await recordDcrReRegistration(existing.clientId, clientsFilePath);
 
+        // A client that was left pending is let through once the policy no
+        // longer asks for approval — the mode was switched to `auto`, or its
+        // redirect host was added to the auto-approved list. A suspended
+        // client is not pending and stays as the administrator left it.
+        // Decided on the stored record, inside the write that activates it.
+        if (
+          isDcrClientPending(existing) &&
+          (await approvePendingDcrClientByPolicy(existing.clientId, dcrConfig, clientsFilePath))
+        ) {
+          logAudit({
+            req,
+            action: 'update',
+            resource: 'oauthClient',
+            resourceId: existing.clientId,
+            summary: `Approved "${existing.name}" by the dynamic registration policy`,
+            source: 'api',
+            actor: { id: 'dcr', username: 'dcr', groups: [], authenticated: false }
+          });
+        }
+
         logger.info('[OAuth DCR] Registration de-duplicated', {
           component: 'OAuthRegister',
           clientId: existing.clientId,
@@ -150,7 +180,9 @@ export default function registerOAuthRegisterRoutes(app) {
           action: 'create',
           resource: 'oauthClient',
           resourceId: existing.clientId,
-          summary: `Dynamic client registration de-duplicated onto "${existing.name}"`,
+          summary: `Dynamic client registration de-duplicated onto "${existing.name}"${
+            existing.active === false && !isDcrClientPending(existing) ? ' (suspended)' : ''
+          }`,
           source: 'api',
           actor: { id: 'dcr', username: 'dcr', groups: [], authenticated: false }
         });
@@ -186,6 +218,9 @@ export default function registerOAuthRegisterRoutes(app) {
         });
       }
 
+      const approvalState = initialDcrApprovalState(meta.redirectUris, dcrConfig);
+      const pending = approvalState === 'pending';
+
       const created = await createOAuthClient(
         {
           name: meta.name,
@@ -196,6 +231,8 @@ export default function registerOAuthRegisterRoutes(app) {
           scopes: meta.scopes,
           consentRequired: true,
           trusted: false,
+          active: !pending,
+          approvalState,
           tokenExpirationMinutes: oauthConfig.defaultTokenExpirationMinutes || 60,
           metadata: {
             dcr: true,
@@ -215,6 +252,7 @@ export default function registerOAuthRegisterRoutes(app) {
         clientName: meta.name,
         clientType: isPublic ? 'public' : 'confidential',
         scopes: meta.scopes,
+        approvalState,
         ip: req.ip
       });
       logAudit({
@@ -222,7 +260,9 @@ export default function registerOAuthRegisterRoutes(app) {
         action: 'create',
         resource: 'oauthClient',
         resourceId: created.clientId,
-        summary: `Dynamic client registration created "${meta.name}" (${isPublic ? 'public' : 'confidential'})`,
+        summary: `Dynamic client registration created "${meta.name}" (${isPublic ? 'public' : 'confidential'})${
+          pending ? ', waiting for administrator approval' : ''
+        }`,
         source: 'api',
         actor: { id: 'dcr', username: 'dcr', groups: [], authenticated: false }
       });

@@ -1345,6 +1345,40 @@ document). The kind filter offers each of them, plus _Without dynamic_.
 If DCR stays disabled, create the client manually at
 `/admin/oauth/clients` and configure its id/secret in the MCP client.
 
+##### Administrator approval
+
+Anyone who can reach the server can register a client. If you want to
+decide which clients may be used, require approval: **Admin → MCP gateway →
+Client identification → New registered clients** (`oauth.dcr.approvalMode`).
+
+| Setting                    | Default         | Meaning                                                                                                                 |
+| -------------------------- | --------------- | ----------------------------------------------------------------------------------------------------------------------- |
+| `approvalMode`             | `"auto"`        | `auto` — a new client can be used at once; `approval` — a new client waits until an administrator approves it          |
+| `autoApproveRedirectHosts` | `["claude.ai"]` | Only with `approval`: a client is approved automatically when every redirect URI is an `https` URI on one of these hosts |
+
+With `approval`, registration still returns `201` and a `client_id`, because
+the client needs it to start sign-in. The client is stored inactive and
+listed on **Admin → OAuth → Clients** as **Waiting for approval**, also with
+the default _Without dynamic_ filter. A user who tries to connect it sees a
+page that asks them to contact an administrator. No token is issued until you
+select **Approve**. To refuse a client, delete it.
+
+The host patterns are matched against the redirect URIs, never against the
+client name, because a caller can send any name. Only the real Claude
+receives a code sent to `https://claude.ai/...`. `*.example.com` matches
+subdomains; a bare `*` is ignored. A client with a loopback
+(`localhost`, `127.0.0.1`, `[::1]`, also over https) or app-scheme
+(`cursor://...`) redirect URI always waits, even if you list the host, because
+any program on a user's computer can claim those addresses.
+
+Clients registered before you switch approval on keep working. Changing the
+policy does not change a client that is already waiting: users still see the
+approval page for it. A waiting public client, such as Claude, is approved
+automatically the next time it registers if the policy no longer asks for
+approval, for example after you add its host to the list. Users trigger that
+by adding the connector again. A waiting client with a client secret is not
+matched again on registration; approve it on **Admin → OAuth → Clients**.
+
 ##### De-duplication
 
 Claude — like most MCP clients — registers on **every fresh connection**
@@ -1355,14 +1389,20 @@ cap on _users_: the 101st person to connect is told
 
 A registration with `token_endpoint_auth_method: "none"` is therefore
 fingerprinted over its `redirect_uris`, `client_name`, `software_id`,
-`grant_types` and `scope`. If an active dynamic client with the same
-fingerprint exists, the endpoint answers `201` with that client's
+`grant_types` and `scope`. If a dynamic client with the same fingerprint
+exists, whether active, waiting or suspended, the endpoint answers `201` with that client's
 `client_id` and its original `client_id_issued_at`, and only bumps
 `metadata.registrationCount` / `metadata.lastRegisteredAt`. The
 `client_id` of a public client is not a credential — it is useless to
 anyone who does not also control the registered redirect URI and complete
 PKCE — which is what makes sharing it between registrations of the same
 software safe.
+
+A suspended client therefore stays suspended: the same software gets its
+suspended `client_id` back, and a user who tries to connect it sees a page
+that says the client is blocked. Software that registers with different
+metadata is a new client; to hold back unknown clients, require
+[administrator approval](#administrator-approval).
 
 Confidential registrations mint a secret and are never merged; each gets
 its own record. `maxClients` now counts distinct records, and a repeat
@@ -1903,6 +1943,13 @@ Troubleshooting:
   client's `allowedGroups` no longer admits them. This is checked on every
   request, so it bites within one access-token lifetime rather than at the
   next consent screen.
+- A user sees "… needs to be approved" after adding the connector → the
+  client registered while `oauth.dcr.approvalMode` is `approval`. Approve it
+  on **Admin → OAuth → Clients**, where it is listed as waiting. For a public
+  client such as Claude, adding its redirect host to
+  `oauth.dcr.autoApproveRedirectHosts` also works, but only when it registers
+  again, so the user has to add the connector again. A waiting client with a
+  client secret must be approved on that page.
 - `400 invalid_client_metadata: Dynamic client registration limit reached`
   → `oauth.dcr.maxClients` (default 100) is full. Repeat registrations of
   software already on file still succeed; this only blocks a genuinely new
