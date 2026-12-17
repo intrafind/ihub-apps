@@ -8,6 +8,7 @@ export * from './endpoints/config';
 export * from './endpoints/prompts';
 export * from './endpoints/skills';
 export * from './endpoints/userSkills';
+export * from './endpoints/userWorkflows';
 export * from './endpoints/misc';
 export * from './endpoints/ifinderSearch';
 export * from './endpoints/runs';

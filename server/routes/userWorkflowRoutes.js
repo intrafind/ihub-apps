@@ -246,11 +246,12 @@ function assertCapabilities(definition, { owner, runner, settings }) {
   });
   if (denied.length === 0) return;
   throw refusal(denied[0].message, 'USER_WORKFLOW_CAPABILITY_DENIED', {
-    denied: denied.map(({ capability, kind, reason, steps }) => ({
+    denied: denied.map(({ capability, kind, reason, steps, message }) => ({
       capability,
       kind,
       reason,
-      steps
+      steps,
+      message
     }))
   });
 }

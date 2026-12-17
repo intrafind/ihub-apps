@@ -1,0 +1,217 @@
+// SPDX-FileCopyrightText: IntraFind Software AG
+// SPDX-License-Identifier: LicenseRef-iHub-Apps
+
+import { useCallback, useEffect, useMemo, useState } from 'react';
+import { Link, useNavigate, useParams } from 'react-router-dom';
+import { useTranslation } from 'react-i18next';
+import { createUserWorkflow, fetchUserWorkflow, updateUserWorkflow } from '../../../api';
+import { useAnnounce } from '../../../shared/announce/AnnouncerProvider';
+import LoadingSpinner from '../../../shared/components/LoadingSpinner';
+import { getLocalizedContent } from '../../../utils/localizeContent';
+import AdminSaveBar from '../../admin/components/AdminSaveBar';
+import UnsavedChangesDialog from '../../admin/components/UnsavedChangesDialog';
+import { useUnsavedChanges } from '../../admin/hooks/useUnsavedChanges';
+import WorkflowOutline from '../components/WorkflowOutline';
+import StepListEditor from '../editor/steps/StepListEditor';
+import { normalizeStepWorkflow } from '../editor/steps/stepListModel';
+import { userWorkflowErrorMessage, userWorkflowProblemsByStep } from '../utils/userWorkflowErrors';
+
+/** What a personal workflow sends: its name, description and steps, nothing an admin sets. */
+const SAVED_KEYS = ['name', 'description', 'steps', 'results', 'config', 'delegation'];
+
+/**
+ * The body of a save: only the keys a personal workflow may hold.
+ *
+ * @param {Object} workflow - As the step list editor holds it.
+ * @returns {Object}
+ */
+export function personalWorkflowBody(workflow) {
+  const body = Object.fromEntries(
+    SAVED_KEYS.filter(key => workflow?.[key] !== undefined).map(key => [key, workflow[key]])
+  );
+  // A description is optional, but each language it holds must say something.
+  if (body.description && typeof body.description === 'object') {
+    body.description = Object.fromEntries(
+      Object.entries(body.description).filter(([, text]) => String(text ?? '').trim())
+    );
+  }
+  return body;
+}
+
+/** A new personal workflow: a Start step and nothing else. */
+function starter(t) {
+  return {
+    name: { en: t('workflows.personal.editor.newName', 'My workflow') },
+    description: { en: '' },
+    steps: [{ id: 'start', kind: 'start' }]
+  };
+}
+
+/**
+ * Build or change a personal workflow in the step list editor. Opened from
+ * the "My workflows" tab (`/workflows/mine/:workflowId`, `new` for a new one).
+ * Someone it is shared with for use sees the steps without saving.
+ */
+function UserWorkflowEditorPage() {
+  const { workflowId } = useParams();
+  // A new mount per workflow: after "Create", the page moves to the new id.
+  return <PersonalWorkflowEditor key={workflowId} workflowId={workflowId} />;
+}
+
+/** The editor of one personal workflow, or of a new one (`workflowId` `new`). */
+function PersonalWorkflowEditor({ workflowId }) {
+  const isNew = workflowId === 'new';
+  const navigate = useNavigate();
+  const announce = useAnnounce();
+  const { t, i18n } = useTranslation();
+  const [record, setRecord] = useState(() => (isNew ? { permissions: { canEdit: true } } : null));
+  const [loaded, setLoaded] = useState(() => (isNew ? normalizeStepWorkflow(starter(t)) : null));
+  const [draft, setDraft] = useState(null);
+  const [loadError, setLoadError] = useState(null);
+  const [saving, setSaving] = useState(false);
+  const [saveError, setSaveError] = useState(null);
+  const [problems, setProblems] = useState({});
+  const [editorKey, setEditorKey] = useState(0);
+
+  useEffect(() => {
+    if (isNew) return undefined;
+    let active = true;
+    fetchUserWorkflow(workflowId)
+      .then(detail => {
+        if (!active) return;
+        setRecord(detail);
+        setLoaded(normalizeStepWorkflow(personalWorkflowBody(detail.workflow)));
+      })
+      .catch(err => active && setLoadError(userWorkflowErrorMessage(err, t)));
+    return () => {
+      active = false;
+    };
+  }, [workflowId, isNew, t]);
+
+  const edited = draft ?? loaded;
+  const { blocker, markSaved, isDirty } = useUnsavedChanges(loaded, edited);
+  const canEdit = record?.permissions?.canEdit === true;
+  const title = useMemo(
+    () =>
+      getLocalizedContent(edited?.name, i18n.language) ||
+      t('workflows.personal.editor.title', 'Workflow'),
+    [edited, i18n.language, t]
+  );
+
+  const handleSave = useCallback(async () => {
+    if (!edited) return;
+    const body = personalWorkflowBody(edited);
+    setSaving(true);
+    setSaveError(null);
+    setProblems({});
+    try {
+      if (isNew) {
+        const created = await createUserWorkflow(body);
+        markSaved();
+        announce(t('workflows.personal.editor.created', 'Workflow created'));
+        navigate(`/workflows/mine/${encodeURIComponent(created.id)}`, { replace: true });
+        return;
+      }
+      const saved = await updateUserWorkflow(workflowId, body, record?.revision);
+      setRecord(saved);
+      setLoaded(edited);
+      setDraft(null);
+      markSaved();
+      announce(t('workflows.personal.editor.saved', 'Workflow saved'));
+    } catch (err) {
+      setSaveError(userWorkflowErrorMessage(err, t));
+      setProblems(userWorkflowProblemsByStep(err, body.steps));
+    } finally {
+      setSaving(false);
+    }
+  }, [edited, isNew, workflowId, record, markSaved, announce, navigate, t]);
+
+  const handleDiscard = useCallback(() => {
+    setDraft(null);
+    setProblems({});
+    setSaveError(null);
+    setEditorKey(key => key + 1);
+  }, []);
+
+  if (loadError) {
+    return (
+      <div className="mx-auto max-w-4xl p-6">
+        <p className="text-danger">{loadError}</p>
+        <Link to="/workflows" state={{ tab: 'mine' }} className="mt-4 inline-block text-link">
+          {t('workflows.personal.editor.back', 'Back to my workflows')}
+        </Link>
+      </div>
+    );
+  }
+
+  if (!edited) {
+    return (
+      <div className="flex justify-center py-12">
+        <LoadingSpinner message={t('workflows.editor.loadingWorkflow', 'Loading workflow...')} />
+      </div>
+    );
+  }
+
+  return (
+    <div className="h-full min-h-0 flex flex-col">
+      <div className="flex-1 min-h-0 overflow-y-auto bg-bg">
+        <div className="mx-auto max-w-4xl p-4 pb-24">
+          <Link
+            to="/workflows"
+            state={{ tab: 'mine' }}
+            className="text-sm text-fg-secondary hover:text-fg"
+          >
+            &larr; {t('workflows.personal.editor.back', 'Back to my workflows')}
+          </Link>
+          <h1 className="mt-2 mb-1 text-2xl font-semibold text-fg">
+            {isNew ? t('workflows.personal.editor.newHeading', 'New workflow') : title}
+          </h1>
+          <p className="mb-4 text-sm text-fg-muted">
+            {canEdit
+              ? t(
+                  'workflows.personal.editor.intro',
+                  'Add the steps in the order they should run. Each step can use the results of the steps before it.'
+                )
+              : t(
+                  'workflows.personal.editor.readOnly',
+                  'You can run this workflow and look at its steps. Make a copy to change them.'
+                )}
+          </p>
+          {canEdit ? (
+            <StepListEditor
+              key={editorKey}
+              workflow={edited}
+              onChange={setDraft}
+              problems={problems}
+            />
+          ) : (
+            // Someone who may only run it sees the steps, with nothing to change.
+            <section
+              aria-labelledby="user-workflow-steps-heading"
+              className="rounded-lg border border-line bg-surface p-4"
+              data-testid="user-workflow-outline"
+            >
+              <h2 id="user-workflow-steps-heading" className="mb-2 text-sm font-semibold text-fg">
+                {t('workflows.personal.editor.stepsHeading', 'Steps')}
+              </h2>
+              <WorkflowOutline workflow={edited} headingId="user-workflow-steps-heading" />
+            </section>
+          )}
+        </div>
+      </div>
+      {canEdit && (
+        <AdminSaveBar
+          dirty={isDirty || isNew}
+          saving={saving}
+          saveLabel={isNew ? t('workflows.personal.editor.create', 'Create workflow') : undefined}
+          message={saveError || undefined}
+          onSave={handleSave}
+          onDiscard={handleDiscard}
+        />
+      )}
+      <UnsavedChangesDialog blocker={blocker} />
+    </div>
+  );
+}
+
+export default UserWorkflowEditorPage;

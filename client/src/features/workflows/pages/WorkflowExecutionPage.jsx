@@ -282,6 +282,7 @@ function WorkflowExecutionPage() {
 
   const { state, loading, connected, error, respondToCheckpoint, cancelExecution, refetch } =
     useWorkflowExecution(executionId);
+  const isPersonalWorkflow = /^uwf_[0-9a-f]+$/.test(state?.workflowId || '');
 
   const handleRestart = async () => {
     setRestartError(null);
@@ -748,9 +749,15 @@ function WorkflowExecutionPage() {
                 {t('workflows.openChat', 'Open chat')}
               </Link>
             )}
-            {isAdmin && state.workflowId && (
+            {/* A personal workflow (`uwf_…`) opens in its own editor, which says
+                whether this viewer may change it; an admin one in the admin editor. */}
+            {(isAdmin || isPersonalWorkflow) && state.workflowId && (
               <Link
-                to={`/admin/workflows/${state.workflowId}/edit`}
+                to={
+                  isPersonalWorkflow
+                    ? `/workflows/mine/${encodeURIComponent(state.workflowId)}`
+                    : `/admin/workflows/${state.workflowId}/edit`
+                }
                 className="px-4 py-2 text-gray-600 dark:text-gray-300 bg-white dark:bg-gray-700 border border-gray-300 dark:border-gray-600 rounded-lg hover:bg-gray-100 dark:hover:bg-gray-600 transition-colors flex items-center gap-2 focus:outline-hidden focus:ring-2 focus:ring-offset-2 focus:ring-indigo-500"
                 aria-label={t('workflows.editWorkflow', 'Edit Workflow')}
               >

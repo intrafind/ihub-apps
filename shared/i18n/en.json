@@ -6659,7 +6659,11 @@
         "addSelected": "Add {{count}} selected",
         "saveFirst": "Save the group first, then add its members here."
       },
-      "clone": "Clone"
+      "clone": "Clone",
+      "userWorkflows": "Personal workflows",
+      "userWorkflowsHint": "Allow members to build their own step-by-step workflows and run them.",
+      "userWorkflowSharing": "Personal workflow sharing",
+      "userWorkflowSharingHint": "Allow members to share the workflows they own with other users or groups."
     },
     "contentAccess": {
       "title": "Group access",
@@ -11222,7 +11226,8 @@
     "resuming": "Resuming…",
     "tabs": {
       "available": "Available Workflows",
-      "myExecutions": "My Executions"
+      "myExecutions": "My Executions",
+      "mine": "My workflows"
     },
     "elapsedShort": "{{minutes}}m {{seconds}}s",
     "elapsedSeconds": "{{seconds}}s",
@@ -11949,6 +11954,68 @@
         "readStays": "“{{step}}” uses the result of “{{other}}”. Change that in its form.",
         "armStays": "Change the arms of “{{other}}” in its form."
       }
+    },
+    "personal": {
+      "new": "New workflow",
+      "copied": "Copied as {{name}}",
+      "deleted": "Deleted {{name}}",
+      "confirmDelete": "Delete workflow \"{{name}}\"?",
+      "confirmDeleteBody": "The workflow and its saved versions are removed. People it is shared with lose it too. Past runs stay.",
+      "scope": {
+        "label": "Show",
+        "all": "All",
+        "mine": "Mine",
+        "shared": "Shared with me"
+      },
+      "empty": {
+        "title": "No workflows of your own yet",
+        "body": "Write down the steps of a task you repeat, such as \"find the documents, summarise each one, write a report\", and run it whenever you need it.",
+        "sharedTitle": "Nothing shared with you yet",
+        "sharedBody": "When someone shares a workflow with you, it shows up here."
+      },
+      "card": {
+        "steps_one": "{{count}} step",
+        "steps_other": "{{count}} steps",
+        "sharedBy": "Shared by {{name}}",
+        "sharedWith_one": "Shared with {{count}}",
+        "sharedWith_other": "Shared with {{count}}",
+        "private": "Only you",
+        "suspended": "Paused: the owner can no longer share it"
+      },
+      "actions": {
+        "more": "More actions for {{name}}",
+        "share": "Share",
+        "duplicate": "Make a copy",
+        "delete": "Delete",
+        "run": "Run",
+        "runNamed": "Run {{name}}",
+        "edit": "Edit",
+        "editNamed": "Edit {{name}}",
+        "view": "View steps",
+        "viewNamed": "View steps of {{name}}"
+      },
+      "share": {
+        "title": "Share workflow",
+        "private": "Only you — this workflow is private",
+        "help": "“Can use” lets people run the workflow and copy it. “Can edit” also lets them change its steps."
+      },
+      "editor": {
+        "title": "Workflow",
+        "newName": "My workflow",
+        "newHeading": "New workflow",
+        "back": "Back to my workflows",
+        "intro": "Add the steps in the order they should run. Each step can use the results of the steps before it.",
+        "readOnly": "You can run this workflow and look at its steps. Make a copy to change them.",
+        "stepsHeading": "Steps",
+        "create": "Create workflow",
+        "created": "Workflow created",
+        "saved": "Workflow saved"
+      },
+      "errors": {
+        "conflict": "Someone else changed this workflow in the meantime. Open it again to see the latest version.",
+        "limit": "You have reached the maximum number of workflows. Delete one to make room.",
+        "generic": "Something went wrong. Please try again."
+      }
     }
   },
   "documentTitle": {
@@ -12323,7 +12390,8 @@
       "project": "Project",
       "skill": "Skill",
       "prompt": "Prompt",
-      "task": "Scheduled task"
+      "task": "Scheduled task",
+      "workflow": "Workflow"
     },
     "activity": "Activity",
     "ifinderSearch": "Document search"
