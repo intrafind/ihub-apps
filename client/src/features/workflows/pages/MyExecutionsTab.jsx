@@ -53,39 +53,37 @@ function MyExecutionsTab({ onBrowseWorkflows }) {
     [workflows]
   );
 
-  // What needs the person, from Activity: shown on top, and not again below.
+  // What needs the person, from Activity: shown on top with "Open the question".
+  // Only runs the list below shows, so an archived run stays hidden while "Show
+  // archived" is off. The run stays in its day too, where its menu archives or
+  // deletes it.
   const activityOn = useActivityAvailable();
   const activity = useMyActivity({ enabled: activityOn });
-  const needsYou = useMemo(
-    () =>
-      statusFilter === 'all' || statusFilter === 'paused'
-        ? (activity.items || []).filter(
-            item => item.section === 'needs_you' && item.kind === 'workflow'
-          )
-        : [],
-    [activity.items, statusFilter]
-  );
+  const needsYou = useMemo(() => {
+    if (statusFilter !== 'all' && statusFilter !== 'paused') return [];
+    const listed = new Set(executions.map(execution => execution.executionId));
+    return (activity.items || []).filter(
+      item => item.section === 'needs_you' && item.kind === 'workflow' && listed.has(item.runId)
+    );
+  }, [activity.items, statusFilter, executions]);
   // "Today" and "Yesterday" are read from the time of the last list.
   const { groups, now } = useMemo(() => {
     const listedAt = Date.now();
-    const onTop = new Set(needsYou.map(item => item.runId));
-    return {
-      now: listedAt,
-      groups: groupRunsByDay(
-        executions.filter(execution => !onTop.has(execution.executionId)),
-        { now: listedAt }
-      )
-    };
-  }, [executions, needsYou]);
+    return { now: listedAt, groups: groupRunsByDay(executions, { now: listedAt }) };
+  }, [executions]);
 
   const dayHeading = group => {
     if (group.relative === 'today') return t('workflows.myRuns.today', 'Today');
     if (group.relative === 'yesterday') return t('workflows.myRuns.yesterday', 'Yesterday');
     if (group.day === null) return t('workflows.myRuns.noDate', 'Without a date');
-    return new Date(group.day).toLocaleDateString(language, {
+    const date = new Date(group.day);
+    // A day of another year says its year: "15 December" alone reads as this one.
+    const otherYear = date.getFullYear() !== new Date(now).getFullYear();
+    return date.toLocaleDateString(language, {
       weekday: 'long',
       day: 'numeric',
-      month: 'long'
+      month: 'long',
+      ...(otherYear ? { year: 'numeric' } : {})
     });
   };
 
@@ -321,7 +319,8 @@ function MyExecutionsTab({ onBrowseWorkflows }) {
               <h2 id={`my-runs-day-${group.key}`} className="text-sm font-semibold text-fg">
                 {dayHeading(group)}
               </h2>
-              <ul className="mt-2 divide-y divide-line overflow-hidden rounded-lg border border-line bg-surface">
+              {/* No overflow-hidden: it would clip the run menu of the last rows. */}
+              <ul className="mt-2 divide-y divide-line rounded-lg border border-line bg-surface">
                 {group.runs.map(execution => (
                   <RunRow
                     key={execution.executionId}
