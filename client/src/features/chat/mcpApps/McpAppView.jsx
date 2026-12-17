@@ -796,7 +796,7 @@ function ViewFileConfirmation({ pending, onSave, onCancel }) {
     <div
       role="group"
       aria-label={t('mcpApps.saveFiles.label', 'Save files from the view')}
-      className="mt-2 rounded-lg border border-gray-200 dark:border-gray-700 bg-gray-50 dark:bg-gray-800/60 px-3 py-2 text-sm text-gray-700 dark:text-gray-200"
+      className="mt-2 rounded-lg border border-line bg-surface-inset px-3 py-2 text-sm text-fg-secondary-strong"
     >
       <p className="flex items-start gap-2">
         <Icon name="download" size="sm" className="mt-0.5 shrink-0" />
@@ -808,7 +808,7 @@ function ViewFileConfirmation({ pending, onSave, onCancel }) {
           )}
         </span>
       </p>
-      <ul className="mt-1 ml-6 list-disc text-xs text-gray-600 dark:text-gray-300">
+      <ul className="mt-1 ml-6 list-disc text-xs text-fg-muted-strong">
         {items.map(item => (
           <li key={`${item.name}:${item.bytes}`}>
             <span className="font-medium break-all">{item.name}</span>
@@ -817,7 +817,7 @@ function ViewFileConfirmation({ pending, onSave, onCancel }) {
         ))}
       </ul>
       {error && (
-        <p role="alert" className="mt-1 ml-6 text-xs text-red-700 dark:text-red-400">
+        <p role="alert" className="mt-1 ml-6 text-xs text-danger">
           {t('mcpApps.saveFiles.failed', 'Could not save: {{error}}', { error })}
         </p>
       )}
@@ -840,13 +840,9 @@ function ViewFileConfirmation({ pending, onSave, onCancel }) {
 function SavedViewFiles({ files, onOpen }) {
   const { t } = useTranslation();
   return (
-    <div className="mt-2 flex flex-wrap items-center gap-2 text-xs text-gray-600 dark:text-gray-300">
+    <div className="mt-2 flex flex-wrap items-center gap-2 text-xs text-fg-muted-strong">
       <span className="flex items-center gap-1">
-        <Icon
-          name="check-circle"
-          size="sm"
-          className="shrink-0 text-green-600 dark:text-green-400"
-        />
+        <Icon name="check-circle" size="sm" className="shrink-0 text-success" />
         {t('mcpApps.saveFiles.saved', 'Saved to this chat:')}
       </span>
       {files.map(file =>
@@ -855,7 +851,7 @@ function SavedViewFiles({ files, onOpen }) {
             key={file.id}
             type="button"
             onClick={() => onOpen(file)}
-            className="inline-flex max-w-full items-center gap-1 rounded-md border border-gray-200 dark:border-gray-700 px-2 py-0.5 hover:bg-gray-100 dark:hover:bg-gray-800"
+            className="inline-flex max-w-full items-center gap-1 rounded-md border border-line px-2 py-0.5 hover:bg-sunken-hover"
             title={t('mcpApps.saveFiles.open', 'Open {{name}}', {
               name: artifactDisplayName(file)
             })}
