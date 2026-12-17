@@ -102,3 +102,20 @@ export const reportMcpAppHandshake = async ({ appId, toolId, handshake }) => {
  */
 export const buildMcpAppSandboxUrl = csp =>
   `${buildApiUrl('mcp-apps/sandbox')}?csp=${encodeURIComponent(JSON.stringify(csp || {}))}`;
+
+/**
+ * Save a file an MCP App view handed over (`ui/download-file`) to the chat, on
+ * the answer that rendered the view. One item of the request's `contents` per
+ * call: an embedded resource `{ type: 'resource', resource: { uri, mimeType,
+ * text | blob } }`.
+ *
+ * @param {{chatId: string, appId: string, toolId: string, callId: string, content: Object}} params
+ * @returns {Promise<Object>} The stored artifact's descriptor
+ */
+export const saveMcpAppViewFile = async ({ chatId, appId, toolId, callId, content }) => {
+  const { data } = await apiClient.post(`/chats/${encodeURIComponent(chatId)}/artifacts`, {
+    source: { type: 'mcp-app', appId, toolId, callId },
+    content
+  });
+  return data;
+};

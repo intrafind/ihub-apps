@@ -424,6 +424,13 @@ export const RESOURCES = [
         params: { eventId: 'fakeEventId' },
         ownerSkip: 'no message waits for a stub answer: a placeholder id'
       },
+      {
+        route: 'POST /api/chats/:chatId/artifacts',
+        data: {
+          source: { type: 'mcp-app', appId: 'pwned-app', toolId: 'pwned-tool', callId: 'x1' },
+          content: { type: 'resource', resource: { uri: 'file:///pwned.txt', text: 'pwned' } }
+        }
+      },
       { route: 'POST /api/chats/:chatId/artifacts/zip', data: {} },
       {
         route: 'GET /api/chats/:chatId/artifacts/:artifactId',

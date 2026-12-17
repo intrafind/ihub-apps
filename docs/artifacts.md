@@ -39,6 +39,8 @@ payload itself, in two different storage facets.
   sha256: '…',                            // integrity, recorded on write
   name: 'a cat.png',                      // when the producer gave one
   runId: 'run-…',                         // what made it
+  origin: { type: 'mcp-app', integration: 'drawio', tool: 'create_diagram' },
+                                          // when no run made it: an MCP App view saved it
   createdAt: '2026-09-15T09:00:00.000Z'
 }
 
@@ -340,6 +342,7 @@ Today the surface is the chat's, because chats are the only producer:
 | `GET /api/shares/:shareId/artifacts/:artifactId` | The bytes of one of those; `?download=1` attaches    |
 | `GET /api/shares/:shareId/artifacts/:artifactId/provenance` | The same provenance answer, through the share         |
 | `POST /api/chats/:chatId/artifacts/zip`        | Several of the chat's artifacts as one ZIP           |
+| `POST /api/chats/:chatId/artifacts`            | A file an [MCP App view saved](mcp-integration.md#saving-files) (`ui/download-file`), stored on the answer that rendered the view; `201` with its descriptor |
 | `POST /api/shares/:shareId/artifacts/zip`      | Several of a share's artifacts as one ZIP            |
 | `GET /api/artifact-libraries`                  | The [library kit](#the-library-kit): `{ enabled, items }`; no sign-in needed |
 | `GET /api/artifact-libraries/:libraryId/source` | One kit library's source as `text/plain`; `404` for another name or while the kit is off |

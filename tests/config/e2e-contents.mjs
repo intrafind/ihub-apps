@@ -12,6 +12,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { STUB_MODEL_ID, STUB_TOOLS_MODEL_ID, startLlmStub } from './e2e-llm-stub.mjs';
+import { MCP_APP_STUB_ID, startMcpAppStub } from './e2e-mcp-app-stub.mjs';
 
 const RAISED_LIMIT = 1_000_000;
 
@@ -20,12 +21,52 @@ const RAISED_LIMIT = 1_000_000;
  * `process.env.CONTENTS_DIR` must already name the directory. `stubOptions` go to
  * `startLlmStub` (a scripted model, see e2e-llm-stub.mjs).
  */
-export async function prepareE2eContents({ root, contentsDir, llmPort, stubOptions }) {
+export async function prepareE2eContents({
+  root,
+  contentsDir,
+  llmPort,
+  stubOptions,
+  mcpAppPort = null
+}) {
   await seedE2eContents({ root, contentsDir });
   // The default model, served by a local stub (see e2e-llm-stub.mjs): a chat turn
   // runs end to end without a model key or network.
   await startLlmStub(llmPort, stubOptions);
   writeStubModels({ root, contentsDir, llmPort });
+  // An MCP App with an interactive view (see e2e-mcp-app-stub.mjs), only for a
+  // stack that asks for it: the walkthroughs.
+  if (mcpAppPort) {
+    await startMcpAppStub(mcpAppPort);
+    writeMcpAppStub({ root, contentsDir, mcpAppPort });
+  }
+}
+
+/**
+ * Install the MCP App stub on `mcpAppPort` as the integration `e2e-diagrams`. No
+ * app offers it: a journey creates its own, so the apps page of the others stays
+ * as it is. Its host, 127.0.0.1, is a private address, so it is listed in
+ * `security.allowedHosts`.
+ */
+export function writeMcpAppStub({ root, contentsDir, mcpAppPort }) {
+  const integrationsPath = path.resolve(root, contentsDir, 'config', 'integrations.json');
+  const integrations = JSON.parse(fs.readFileSync(integrationsPath, 'utf8'));
+  integrations.installed = [
+    ...(integrations.installed || []).filter(entry => entry.id !== MCP_APP_STUB_ID),
+    {
+      id: MCP_APP_STUB_ID,
+      definition: 'com.intrafind/mcp-server',
+      definitionVersion: '1.0.0',
+      enabled: true,
+      name: { en: 'E2E Diagrams', de: 'E2E-Diagramme' },
+      values: { transport: 'streamableHttp', url: `http://127.0.0.1:${mcpAppPort}/mcp` },
+      auth: { mode: 'none' }
+    }
+  ];
+  integrations.security = {
+    ...integrations.security,
+    allowedHosts: [...new Set([...(integrations.security?.allowedHosts || []), '127.0.0.1'])]
+  };
+  fs.writeFileSync(integrationsPath, `${JSON.stringify(integrations, null, 2)}\n`);
 }
 
 /**
