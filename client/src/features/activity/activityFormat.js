@@ -75,9 +75,13 @@ export function formatActivityTime(at, language, now = Date.now()) {
  *
  * @param {Function} t
  * @param {Object} row
+ * @param {string} [language] - The reader's language, for a localized workflow name (`titles`)
  * @returns {string}
  */
-export function rowTitle(t, row) {
+export function rowTitle(t, row, language) {
+  // A workflow's name in the reader's language, when the server sent it localized.
+  const localized = language ? row?.titles?.[language] : null;
+  if (typeof localized === 'string' && localized.trim()) return localized.trim();
   if (typeof row?.title === 'string' && row.title.trim()) return row.title.trim();
   switch (row?.kind) {
     case 'scheduled':

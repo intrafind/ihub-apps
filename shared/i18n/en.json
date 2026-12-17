@@ -12176,6 +12176,17 @@
       "listCount": "{{title}} ({{count}})",
       "missing": "This result leaves out {{failed}} of {{total}} items: they failed.",
       "none": "This run finished without a result to show. Its steps are below."
+    },
+    "myRuns": {
+      "download": "Download the result",
+      "delete": "Delete…",
+      "label": "{{label}}: {{value}}",
+      "startedAt": "Started at {{time}}",
+      "more": "More actions for this run of {{name}}",
+      "today": "Today",
+      "yesterday": "Yesterday",
+      "noDate": "Without a date",
+      "needsYou": "Needs you"
     }
   },
   "documentTitle": {
