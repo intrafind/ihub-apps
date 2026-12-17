@@ -1201,6 +1201,52 @@ export class WorkflowEngineV2 {
   }
 
   /**
+   * Whether another process still holds the job of an execution, so writes
+   * of its loop may still land. False for one this process runs, and for a
+   * job that is queued, waiting for a person or ended. True when the job
+   * cannot be read: a caller about to remove the state waits or defers.
+   *
+   * @param {string} executionId
+   * @returns {Promise<boolean>}
+   */
+  async runningElsewhere(executionId) {
+    if (this.loops.has(executionId)) return false;
+    let executor;
+    try {
+      executor = await this.jobs();
+    } catch {
+      return false;
+    }
+    if (!executor?.store?.read) return false;
+    try {
+      const job = await executor.store.read(executionId);
+      return Boolean(job) && job.state === 'running';
+    } catch {
+      return true;
+    }
+  }
+
+  /**
+   * Wait until no other process holds the job of an execution any more. Its
+   * holder stops at a requested stop, and a stop waits for the writes the
+   * loop started (see {@link WorkflowEngineV2#cancel}) before the job ends.
+   *
+   * @param {string} executionId
+   * @param {Object} [options]
+   * @param {number} [options.timeoutMs=30000]
+   * @param {number} [options.pollMs=200]
+   * @returns {Promise<boolean>} false when it still ran at the deadline.
+   */
+  async waitUntilStoppedElsewhere(executionId, { timeoutMs = 30_000, pollMs = 200 } = {}) {
+    const deadline = Date.now() + timeoutMs;
+    for (;;) {
+      if (!(await this.runningElsewhere(executionId))) return true;
+      if (Date.now() >= deadline) return false;
+      await new Promise(resolve => setTimeout(resolve, pollMs));
+    }
+  }
+
+  /**
    * @param {string} executionId
    * @returns {Promise<Object|null>}
    */
