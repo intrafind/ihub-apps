@@ -34,7 +34,9 @@ import { getChatRepository } from './ChatRepository.js';
 import { getChatShareRepository, isShareId } from './ChatShareRepository.js';
 import { authorizeShareView } from './chatShareAccess.js';
 import { isChatHistoryConfigured } from './chatPersistence.js';
-import { isChatSharingConfigured } from './chatSharing.js';
+import { isChatSharingConfigured, isShareActive } from './chatSharing.js';
+import { resolvePrincipal } from '../loop/runIdentity.js';
+import { MAX_CHAT_FILE_META_BYTES } from '../chatFiles/ChatFileRepository.js';
 
 const idSchema = z.string().trim().min(1).max(200);
 
@@ -60,6 +62,24 @@ function sharingActive() {
   if (!isChatHistoryConfigured(features, platform)) return false;
   if (!isChatSharingConfigured(features, platform)) return false;
   return getChatRepository().isAvailable() && getChatShareRepository().isAvailable();
+}
+
+/** What `meta.answer` may take of the stored file's metadata, with room to spare. */
+const ORIGIN_META_BUDGET = MAX_CHAT_FILE_META_BYTES - 1024;
+
+/**
+ * Whether `user` made the share's last view: the open whose page may still copy during
+ * the grace after it. The view log keeps viewers as the share's identity mode records them.
+ *
+ * @param {Object} share
+ * @param {Object} user
+ * @returns {Promise<boolean>}
+ */
+async function usedLastView(share, user) {
+  const last = Array.isArray(share.views) ? share.views[share.views.length - 1] : null;
+  if (!last?.userId || !user?.id || user.id === 'anonymous') return false;
+  const me = await resolvePrincipal(user, { mode: share.identityMode || 'default' });
+  return String(me.id) === String(last.userId);
 }
 
 /**
@@ -213,9 +233,14 @@ export async function readChatAnswer(ref, user) {
     const share = await shares.getShare(shareId);
     if (!share || share.target === 'artifact') throw notFound();
     // As for a shared file (`artifactAccess.js`): the viewer whose open used the share's last
-    // view may still copy from the page it is on, for the short grace after that open.
+    // view may still copy from the page it is on, for the short grace after that open. An
+    // answer is transcript text, so only that viewer: another recipient who never got the
+    // transcript cannot read it this way once the views are used up.
     const access = await authorizeShareView(share, user, { purpose: 'artifact' });
     if (!access.ok) throw notFound();
+    if (!isShareActive(share) && !access.viaOwner && !access.viaAdmin) {
+      if (!(await usedLastView(share, user))) throw notFound();
+    }
     messages = (await shares.getSnapshot(shareId))?.messages || [];
     appId = share.appId;
     chatTitle = share.title;
@@ -251,6 +276,16 @@ export async function readChatAnswer(ref, user) {
     ...(questionText ? { question: questionText } : {}),
     ...(parsed.data.shareId ? { shared: true } : {})
   };
+  // The stored file drops a `meta` over its byte limit whole: a long localized app
+  // name gives way to one name, so the origin still reaches the receiving chat.
+  if (
+    origin.appName &&
+    typeof origin.appName === 'object' &&
+    Buffer.byteLength(JSON.stringify({ answer: origin })) > ORIGIN_META_BUDGET
+  ) {
+    origin.appName = plainName(origin.appName) || undefined;
+    if (!origin.appName) delete origin.appName;
+  }
   return {
     bytes: Buffer.from(answerMarkdown(origin, answer.content), 'utf8'),
     name: answerFileName(title || plainName(appName) || cleanAppId),

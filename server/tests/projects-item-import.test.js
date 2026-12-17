@@ -900,6 +900,37 @@ describe('Use in app: copying into a chat as a file', () => {
         ref: { shareId: share.id, messageId: 'a-1' }
       });
       assert.deepEqual(file.source.ref, { shareId: share.id, messageId: 'a-1' });
+
+      const LIN = { id: 'user-lin', name: 'Lin', groups: ['authenticated'] };
+      await assert.rejects(
+        useInApp(LIN, { kind: 'chat-answer', ref: { shareId: share.id, messageId: 'a-1' } }),
+        error => error.code === 'SOURCE_GONE' && error.status === 404,
+        'another recipient, who never got the transcript, cannot copy during the grace'
+      );
+    });
+
+    it('keeps the origin on the file when the app has a long localized name', async () => {
+      const apps = configCache.getApps(true);
+      const name = {
+        en: 'Analysis',
+        ...Object.fromEntries(Array.from({ length: 19 }, (_, i) => [`l${i}`, '名'.repeat(200)]))
+      };
+      configCache.setCacheEntry(
+        'config/apps.json',
+        apps.data.map(app => (app.id === 'analysis' ? { ...app, name } : app))
+      );
+      try {
+        const chatId = await seedChat(ADA);
+        await seedExchange(chatId);
+        const { file } = await useInApp(ADA, {
+          kind: 'chat-answer',
+          ref: { chatId, messageId: 'a-1' }
+        });
+        assert.equal(file.meta.answer.appName, 'Analysis');
+        assert.equal(file.meta.answer.chatTitle !== undefined, true);
+      } finally {
+        configCache.setCacheEntry('config/apps.json', apps.data);
+      }
     });
   });
 
