@@ -9,10 +9,28 @@ import { defineWalkthrough } from './kit.js';
  * shares it with a group and runs it: Start asks for topics, For each result
  * asks the assistant for a note on each topic, and Write a report puts the
  * notes together. The editor connects the steps; the user picks no result and
- * writes no template. The assistant is the e2e model stub.
+ * writes no template. Then the user starts it from a chat with @. The
+ * assistant is the e2e model stub.
  */
 
 const NAME = 'Notes on my topics';
+/** The chat app the journey lets offer workflows, and the workflow it lists. */
+const CHAT_APP = 'chat';
+const LISTED = 'law-consultation-upload';
+
+/** The visible copy of a locator: the chat also holds hidden ones for the other width. */
+const visible = locator => locator.filter({ visible: true }).first();
+
+/** Let the chat app offer workflows, or take that back (`on: false`). */
+async function offerWorkflows(request, on) {
+  const read = await request.get(`/api/admin/apps/${CHAT_APP}`);
+  if (!read.ok()) return read;
+  const app = await read.json();
+  const workflows = (app.workflows || []).filter(id => id !== LISTED);
+  const next = { ...app, workflows: on ? [...workflows, LISTED] : workflows };
+  if (next.workflows.length === 0) delete next.workflows;
+  return request.put(`/api/admin/apps/${CHAT_APP}`, { data: next });
+}
 
 /** Fills a text field of a form; a required field's label ends in " *". */
 async function fill(d, form, label, text) {
@@ -43,6 +61,7 @@ defineWalkthrough({
   title: 'Build a workflow of your own, share it and run it',
   looks: ['de', 'phone'],
   cleanup: async ({ request }) => {
+    await offerWorkflows(request, false);
     await removeOwn(request);
     await request.put('/api/admin/features', {
       data: { workflows: false, userWorkflows: false }
@@ -246,6 +265,55 @@ defineWalkthrough({
       title: 'The run and its result',
       description:
         'The run went through the three topics, asked the assistant for a note on each and wrote the report from the notes. The page opens on the report, ready to copy, download or ask about.'
+    });
+
+    // 5 · Start it from a chat: @ lists it under My workflows.
+    expect((await offerWorkflows(request, true)).ok(), 'let the chat app offer workflows').toBe(
+      true
+    );
+    await d.step(5, 'Start it from a chat');
+    await page.goto(`/apps/${CHAT_APP}`);
+    await page.waitForFunction(id => {
+      const stored = window.sessionStorage.getItem(`ai_hub_app_settings_${id}`);
+      return Boolean(stored && JSON.parse(stored).selectedModel);
+    }, CHAT_APP);
+    const input = visible(page.getByRole('textbox', { name: t('chat.inputLabel') }));
+    await expect(input).toBeEditable();
+    await d.type(input, '@Notes');
+    const option = page.getByRole('listitem').filter({ hasText: NAME }).first();
+    await expect(option).toContainText(t('mentions.myWorkflow'));
+    await d.point(option);
+    await d.pause();
+    await d.shot({
+      slug: '07-mention',
+      title: 'Your workflow in the chat',
+      description:
+        'Typing @ in a chat lists your own workflows and those shared with you, under My workflows, next to the workflows of the app.'
+    });
+    await d.click(option);
+    await expect(input).toHaveValue(new RegExp(`^@${workflowId} $`));
+    // Typed after the mention: d.type() would clear the field first.
+    await input.press('End');
+    await input.pressSequentially('Rivers', { delay: 40 });
+    await expect(input).toHaveValue(`@${workflowId} Rivers`);
+    await d.click(visible(page.getByRole('button', { name: t('common.send'), exact: true })));
+    await expect(visible(page.getByText(/E2E reply to:/))).toBeVisible({ timeout: 30_000 });
+    // The answer came from a run of the personal workflow, not from the model alone.
+    await expect
+      .poll(
+        async () => {
+          const runs = await (await request.get('/api/workflows/my-executions?limit=50')).json();
+          return (runs.items || []).filter(r => r.workflowId === workflowId).length;
+        },
+        { message: 'the chat started a run of the personal workflow' }
+      )
+      .toBeGreaterThan(1);
+    await d.pause();
+    await d.shot({
+      slug: '08-chat-answer',
+      title: 'The answer in the chat',
+      description:
+        'The message after the mention became the topic. The workflow ran as you and its report is the answer in the chat.'
     });
   }
 });

@@ -14694,7 +14694,9 @@
     "empty": "Nothing to mention here",
     "noResults": "No results",
     "integrationOn": "Integration · on in this chat",
-    "integrationOff": "Integration · switch on for this chat"
+    "integrationOff": "Integration · switch on for this chat",
+    "myWorkflow": "My workflows",
+    "sharedWorkflow": "Shared with you"
   },
   "chatArtifacts": {
     "title": "Artifacts",

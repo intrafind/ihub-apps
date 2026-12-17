@@ -22,6 +22,7 @@ import { materializeAssistantTurn, settleUserTurn } from '../chat/chatMaterializ
 import { discardRunActivity, recordRunActivity } from '../chat/runActivity.js';
 import { emitFailedRun } from '../chat/failedRun.js';
 import { mentionAccess } from './workflowAccess.js';
+import { isUserWorkflowId } from '../userWorkflows/UserWorkflowRepository.js';
 import { getLocalizedString } from '../../utils/localize.js';
 import logger from '../../utils/logger.js';
 
@@ -372,6 +373,71 @@ function refuseMention({ chatId, messageId, workflowId, reason }) {
 }
 
 /**
+ * A mention of a personal workflow (`@uwf_…`): the caller's own, or one shared
+ * with them to use. It starts in every app that offers workflows, as the
+ * person who chats, after the checks every start of it makes. One the caller
+ * cannot see stays ordinary text; one they may see but not run is refused
+ * with the reason.
+ *
+ * @param {Object} params - As {@link tryHandleMentionWorkflow}, with the found `mention`.
+ * @returns {Promise<{handled: false}|{handled: true, response: Object, statusCode?: number}>}
+ */
+async function handlePersonalMention({
+  mention,
+  messages,
+  conversation,
+  chatId,
+  appId,
+  messageId,
+  modelId,
+  user,
+  clientLanguage,
+  persistence
+}) {
+  const workflowId = mention.workflowId;
+  const app = (configCache.getApps().data || []).find(a => a.id === appId);
+  let personal = null;
+  try {
+    const { personalWorkflowForChat } = await import('../../routes/userWorkflowRoutes.js');
+    personal = await personalWorkflowForChat(user, workflowId);
+  } catch (error) {
+    // Seen but not runnable: the person learns why, in their chat.
+    return refuseMention({
+      chatId,
+      messageId,
+      workflowId,
+      reason: error?.message || 'This workflow cannot run'
+    });
+  }
+  if (!personal) return NOT_HANDLED;
+  const offersWorkflows = Array.isArray(app?.workflows) && app.workflows.length > 0;
+  if (!offersWorkflows) {
+    const name = workflowDisplayName(personal.workflow, clientLanguage, workflowId);
+    return refuseMention({
+      chatId,
+      messageId,
+      workflowId,
+      reason: `Workflow "${name}" is not available in this app.`
+    });
+  }
+  return await launchMentionWorkflow({
+    workflow: personal.workflow,
+    workflowId,
+    app,
+    newMessage: messages.at(-1),
+    content: mention.content,
+    conversation,
+    chatId,
+    appId,
+    messageId,
+    modelId,
+    user,
+    clientLanguage,
+    persistence
+  });
+}
+
+/**
  * Detect an `@workflow-name` mention in the last user message and, when it
  * names a workflow the caller may run from this chat, launch it.
  *
@@ -414,6 +480,20 @@ export async function tryHandleMentionWorkflow({
   if (!mention) return NOT_HANDLED;
 
   const mentionedId = mention.workflowId;
+  if (isUserWorkflowId(mentionedId)) {
+    return await handlePersonalMention({
+      mention,
+      messages,
+      conversation,
+      chatId,
+      appId,
+      messageId,
+      modelId,
+      user,
+      clientLanguage,
+      persistence
+    });
+  }
   const mentionedWorkflow = configCache.getWorkflowById(mentionedId);
   if (!mentionedWorkflow) return NOT_HANDLED;
 

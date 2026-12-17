@@ -14693,7 +14693,9 @@
     "empty": "Hier gibt es nichts zu erwähnen",
     "noResults": "Keine Treffer",
     "integrationOn": "Integration · in diesem Chat an",
-    "integrationOff": "Integration · für diesen Chat einschalten"
+    "integrationOff": "Integration · für diesen Chat einschalten",
+    "myWorkflow": "Meine Workflows",
+    "sharedWorkflow": "Mit Ihnen geteilt"
   },
   "chatArtifacts": {
     "title": "Artefakte",

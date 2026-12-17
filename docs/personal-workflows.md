@@ -70,6 +70,16 @@ opens and shows each step as it works. You find it again under **My Executions**
 A workflow runs with your own rights. A step that needs something you may not use stops the
 start and says what is missing.
 
+### Run it from a chat
+
+In a chat with an app that offers workflows, type **@** in the message field. The list shows your
+own workflows and those shared with you under **My workflows** and **Shared with you**. Pick one
+and write the rest of your message: it fills the workflow's first text field, or its first list,
+one entry a line. Files you attach go to its first file field. The workflow runs as you, and its
+result is the answer in the chat.
+
+![Typing @ in a chat lists your own workflows](assets/screenshots/personal-workflows/chat-mention.png)
+
 ## Let a workflow run by itself
 
 Your workflow can run by itself, on a schedule or when another system calls it. Open the

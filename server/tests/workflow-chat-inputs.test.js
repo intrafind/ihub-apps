@@ -86,6 +86,16 @@ describe('chatStartData', () => {
     );
   });
 
+  it('puts the message into a list input, one entry a line, when there is no text input', () => {
+    const definition = {
+      schemaVersion: 2,
+      steps: [{ id: 'start', kind: 'start', inputs: { topics: { type: 'lines', required: true } } }]
+    };
+    assert.deepEqual(chatStartData({ workflow: definition, input: 'Rivers\n Mountains \n\n' }), {
+      topics: ['Rivers', 'Mountains']
+    });
+  });
+
   it('keeps only declared inputs and puts the attached files into the files input', () => {
     const files = [{ fileName: 'a.pdf', content: 'A' }];
     const data = chatStartData({

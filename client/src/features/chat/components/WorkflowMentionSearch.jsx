@@ -13,6 +13,7 @@ import {
 import { useTranslation } from 'react-i18next';
 import Fuse from 'fuse.js';
 import { apiClient } from '../../../api/client';
+import { fetchUserWorkflows } from '../../../api/endpoints/userWorkflows';
 import { getLocalizedContent } from '../../../utils/localizeContent';
 import Icon from '../../../shared/components/Icon';
 import useFeatureFlags from '../../../shared/hooks/useFeatureFlags';
@@ -82,7 +83,27 @@ const WorkflowMentionSearch = forwardRef((props, ref) => {
           localizedDescription: getLocalizedContent(w.description, i18n.language)
         }));
 
-      setWorkflows(available);
+      // The person's own workflows and those shared with them to use. They
+      // start in every app that offers workflows.
+      let personal = [];
+      if (featureFlags.isEnabled('userWorkflows', false)) {
+        try {
+          const mine = await fetchUserWorkflows('all');
+          personal = (mine?.items ?? [])
+            .filter(w => w.permissions?.canRun)
+            .map(w => ({
+              id: w.id,
+              kind: 'personal',
+              scope: w.scope,
+              localizedName: getLocalizedContent(w.name, i18n.language),
+              localizedDescription: getLocalizedContent(w.description, i18n.language)
+            }));
+        } catch {
+          // A person who may not hold personal workflows sees the others only.
+        }
+      }
+
+      setWorkflows([...available, ...personal]);
     } catch (err) {
       console.error('Failed to load workflows for @mention:', err);
     }
@@ -212,7 +233,9 @@ const WorkflowMentionSearch = forwardRef((props, ref) => {
             >
               <div className="flex items-center gap-2">
                 <Icon
-                  name={wf.kind === 'integration' ? 'link' : 'cog'}
+                  name={
+                    wf.kind === 'integration' ? 'link' : wf.kind === 'personal' ? 'user' : 'cog'
+                  }
                   size="sm"
                   className="text-indigo-500 shrink-0"
                 />
@@ -220,13 +243,24 @@ const WorkflowMentionSearch = forwardRef((props, ref) => {
                   <div className="font-medium text-gray-900 dark:text-gray-100 truncate">
                     {wf.localizedName || wf.id}
                   </div>
-                  {(wf.kind === 'integration' || wf.localizedDescription) && (
+                  {(wf.kind === 'integration' ||
+                    wf.kind === 'personal' ||
+                    wf.localizedDescription) && (
                     <div className="text-xs text-gray-500 dark:text-gray-400 truncate">
                       {wf.kind === 'integration'
                         ? wf.on
                           ? t('mentions.integrationOn', 'Integration · on in this chat')
                           : t('mentions.integrationOff', 'Integration · switch on for this chat')
-                        : wf.localizedDescription}
+                        : wf.kind === 'personal'
+                          ? [
+                              wf.scope === 'mine'
+                                ? t('mentions.myWorkflow', 'My workflows')
+                                : t('mentions.sharedWorkflow', 'Shared with you'),
+                              wf.localizedDescription
+                            ]
+                              .filter(Boolean)
+                              .join(' · ')
+                          : wf.localizedDescription}
                     </div>
                   )}
                 </div>

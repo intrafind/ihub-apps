@@ -40,6 +40,7 @@ import { chatAnswerFormat, chatAnswerOf } from '../../shared/workflowChatOutput.
 import { hasChatClient } from '../sse.js';
 import { createPresenceMap, hasRemote, publish, subscribe } from '../clusterBus.js';
 import configCache from '../configCache.js';
+import { isUserWorkflowId } from '../services/userWorkflows/UserWorkflowRepository.js';
 import logger from '../utils/logger.js';
 import { userLogFields } from '../telemetry/identity.js';
 import { getLocalizedString } from '../utils/localize.js';
@@ -248,16 +249,26 @@ export default async function workflowRunner(params = {}) {
     throw new Error('workflowId is required');
   }
 
-  // 1. Load workflow definition
-  const workflow = configCache.getWorkflowById(workflowId);
+  // 1. Load workflow definition. A personal workflow (`uwf_…`) comes from the
+  // person's store, after the checks every start of it makes; it is never a
+  // model's tool, so only a chat mention reaches this.
+  const personal = isUserWorkflowId(workflowId);
+  let workflow;
+  if (personal) {
+    const { personalWorkflowForChat } = await import('../routes/userWorkflowRoutes.js');
+    workflow = (await personalWorkflowForChat(user, workflowId))?.workflow ?? null;
+  } else {
+    workflow = configCache.getWorkflowById(workflowId);
+  }
   if (!workflow) {
     throw new Error(`Workflow '${workflowId}' not found`);
   }
   // Whoever starts a run, a person or a model acting for one, may only run what
   // that person may run (`workflowAccess.js`). Checked before anything else is
   // said about the workflow, and answered like a workflow that does not exist,
-  // so a refusal does not confirm that it does.
-  if (!runnerAccess({ user, app: _appConfig, workflow })) {
+  // so a refusal does not confirm that it does. A personal workflow was
+  // checked by its own rules above.
+  if (!personal && !runnerAccess({ user, app: _appConfig, workflow })) {
     logger.warn('Workflow run refused: the caller may not run this workflow', {
       component: 'workflowRunner',
       workflowId,
