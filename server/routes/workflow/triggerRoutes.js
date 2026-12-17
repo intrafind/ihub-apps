@@ -20,6 +20,8 @@ import { ServiceError } from '../../utils/ServiceError.js';
 import { getTriggerManager } from '../../services/workflow/triggers/TriggerManager.js';
 import { requireFeature } from '../../featureRegistry.js';
 import logger from '../../utils/logger.js';
+import { recordWorkflowWebhookRejection } from '../../telemetry/metrics.js';
+import { currentUserWorkflowSettings } from '../../services/userWorkflows/userWorkflowSettings.js';
 
 /** Middleware that gates requests behind the 'workflows' feature flag */
 const checkWorkflowsFeature = requireFeature('workflows');
@@ -49,7 +51,11 @@ export function registerTriggerRoutes(app) {
    * The parsed body is passed as initialData to the workflow.
    *
    * While an admin has paused unattended runs the webhook starts nothing and
-   * answers 503 `UNATTENDED_RUNS_PAUSED`; the payload is not kept.
+   * answers 503 `UNATTENDED_RUNS_PAUSED`; the payload is not kept. A paused
+   * trigger answers 409 `WORKFLOW_TRIGGER_PAUSED`. A personal workflow's
+   * webhook starts at most `platform.userWorkflows.triggers.webhookRunsPerHour`
+   * runs an hour (429 `RATE_LIMITED`, `Retry-After`). The run acts as the
+   * trigger's owner.
    */
   app.post(
     buildServerPath('/api/workflows/:workflowId/webhooks/:triggerId'),
@@ -60,15 +66,19 @@ export function registerTriggerRoutes(app) {
     async (req, res) => {
       assertValidId(req.params.workflowId, 'workflow');
       assertValidId(req.params.triggerId, 'trigger');
+      const reject = (reason, code, message) => {
+        recordWorkflowWebhookRejection(reason);
+        return new ServiceError(code, message);
+      };
 
       const triggerManager = getTriggerManager();
-      const webhookRef = triggerManager.getWebhookTrigger(
+      const webhookRef = await triggerManager.resolveWebhook(
         req.params.workflowId,
         req.params.triggerId
       );
 
       if (!webhookRef) {
-        throw new ServiceError('NOT_FOUND', 'Webhook trigger not found');
+        throw reject('not_found', 'NOT_FOUND', 'Webhook trigger not found');
       }
 
       // Require a configured secret to prevent anonymous workflow execution
@@ -79,9 +89,10 @@ export function registerTriggerRoutes(app) {
           workflowId: req.params.workflowId,
           triggerId: req.params.triggerId
         });
-        throw new ServiceError(
+        throw reject(
+          'no_secret',
           'AUTH_REQUIRED',
-          'Webhook trigger requires a secret. Configure one to enable.'
+          'Webhook trigger requires a secret. Create one in the workflow editor to enable it.'
         );
       }
 
@@ -89,7 +100,7 @@ export function registerTriggerRoutes(app) {
       const rawBody = Buffer.isBuffer(req.body) ? req.body : Buffer.from('');
       const signature = req.headers['x-hub-signature-256'] || req.headers['x-signature'];
       if (!webhookRef.trigger.verifyRawSignature(rawBody, signature)) {
-        throw new ServiceError('AUTH_REQUIRED', 'Invalid signature');
+        throw reject('bad_signature', 'AUTH_REQUIRED', 'Invalid signature');
       }
 
       // Parse JSON now that the signature is verified
@@ -98,13 +109,29 @@ export function registerTriggerRoutes(app) {
         try {
           initialData = JSON.parse(rawBody.toString('utf8'));
         } catch {
-          throw new ServiceError('BAD_REQUEST', 'Invalid JSON body');
+          throw reject('bad_body', 'BAD_REQUEST', 'Invalid JSON body');
+        }
+      }
+
+      // A personal workflow's webhook starts at most the runs per hour an admin allows.
+      if (webhookRef.personal) {
+        const limit = currentUserWorkflowSettings().triggers.webhookRunsPerHour;
+        const counted = await triggerManager
+          .triggerStore()
+          .countWebhookCall(webhookRef.workflowId, webhookRef.triggerId, limit);
+        if (!counted.allowed) {
+          res.setHeader('Retry-After', '3600');
+          throw reject(
+            'rate_limited',
+            'RATE_LIMITED',
+            `This webhook may start at most ${limit} runs an hour`
+          );
         }
       }
 
       // The registered ID, which can differ in case from the URL's.
       const fired = await triggerManager.fireTrigger(webhookRef.workflowId, {
-        id: req.params.triggerId,
+        id: webhookRef.triggerId,
         type: 'webhook',
         initialData
       });
@@ -113,10 +140,19 @@ export function registerTriggerRoutes(app) {
       // loses the event (holding webhooks instead is open with the product
       // owner).
       if (fired?.held) {
-        throw new ServiceError(
+        throw reject(
+          'paused',
           'UNATTENDED_RUNS_PAUSED',
           'Unattended runs are paused by an administrator; send the webhook again later'
         );
+      }
+      // The trigger itself is paused: by an admin, or because its owner may
+      // no longer run the workflow. Nothing is kept.
+      if (fired?.paused) {
+        throw reject('paused', 'WORKFLOW_TRIGGER_PAUSED', 'This webhook is paused');
+      }
+      if (!fired?.fired) {
+        throw reject('other', 'INTERNAL_ERROR', 'The workflow could not be started');
       }
 
       res.status(204).end();

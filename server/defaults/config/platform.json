@@ -574,6 +574,10 @@
       "modelChoice": true,
       "webSearch": false,
       "integrations": []
+    },
+    "triggers": {
+      "minIntervalMinutes": 60,
+      "webhookRunsPerHour": 20
     }
   },
   "artifacts": {

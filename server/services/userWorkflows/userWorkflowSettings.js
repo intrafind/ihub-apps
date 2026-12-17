@@ -42,6 +42,12 @@ export const DEFAULT_USER_WORKFLOW_SETTINGS = Object.freeze({
     modelChoice: true,
     webSearch: false,
     integrations: Object.freeze([])
+  }),
+  // When a personal workflow may run without a person: the shortest time
+  // between two scheduled runs, and the runs one webhook may start in an hour.
+  triggers: Object.freeze({
+    minIntervalMinutes: 60,
+    webhookRunsPerHour: 20
   })
 });
 
@@ -96,13 +102,15 @@ function readInstallations(value) {
  * @returns {{limits: {maxWorkflowsPerUser: number, maxVersions: number,
  *   ownerSnapshotMaxAgeDays: number}, sharing: {allowUsers: boolean, allowGroups: boolean,
  *   allowEveryone: boolean}, capabilities: {modelChoice: boolean, webSearch: boolean,
- *   integrations: Array<{id: string, actions: string[]}>}}}
+ *   integrations: Array<{id: string, actions: string[]}>}, triggers: {minIntervalMinutes: number,
+ *   webhookRunsPerHour: number}}}
  */
 export function userWorkflowSettings(platformConfig) {
   const block = platformConfig?.userWorkflows || {};
   const limits = block.limits || {};
   const sharing = block.sharing || {};
   const capabilities = block.capabilities || {};
+  const triggers = block.triggers || {};
   const defaults = DEFAULT_USER_WORKFLOW_SETTINGS;
   return {
     limits: {
@@ -125,6 +133,16 @@ export function userWorkflowSettings(platformConfig) {
       modelChoice: readBoolean(capabilities.modelChoice, defaults.capabilities.modelChoice),
       webSearch: readBoolean(capabilities.webSearch, defaults.capabilities.webSearch),
       integrations: readInstallations(capabilities.integrations)
+    },
+    triggers: {
+      minIntervalMinutes: readPositive(
+        triggers.minIntervalMinutes,
+        defaults.triggers.minIntervalMinutes
+      ),
+      webhookRunsPerHour: readPositive(
+        triggers.webhookRunsPerHour,
+        defaults.triggers.webhookRunsPerHour
+      )
     }
   };
 }
@@ -192,6 +210,7 @@ export function userWorkflowsClientSettings(settings) {
   return {
     maxWorkflows: settings.limits.maxWorkflowsPerUser,
     sharing: { ...settings.sharing },
+    triggers: { ...settings.triggers },
     capabilities: {
       modelChoice: settings.capabilities.modelChoice,
       webSearch: settings.capabilities.webSearch,

@@ -24,6 +24,14 @@
  * again later, one that does not loses the event. A manual trigger, which a
  * person starts, is not held.
  *
+ * A run a trigger starts belongs to the trigger's owner and acts with the
+ * owner's rights (`triggerRunner.js`): the admin who set an admin workflow's
+ * trigger, the owner of a personal workflow. It is registered under the owner,
+ * so it shows in their My runs and Activity, and a question it asks goes to
+ * them. An owner who may no longer run the workflow pauses the trigger; what
+ * came of each fire is kept in the trigger store (`triggerStore.js`), for the
+ * editor and the admin overview.
+ *
  * The held schedule triggers are on the process that holds the scheduler
  * lock. The resume reaches it as an event when it is made in this process or
  * another worker of this host; on every scheduler tick it also reads the
@@ -44,6 +52,19 @@ import logger from '../../../utils/logger.js';
 import { findByIdCaseInsensitive } from '../../../utils/resourceLookup.js';
 import { onUnattendedPauseChange, readUnattendedPause } from '../../run/unattendedPause.js';
 import { startWorkflow } from '../startWorkflow.js';
+import { getExecutionRegistry } from '../ExecutionRegistry.js';
+import { recordWorkflowTriggerFire } from '../../../telemetry/metrics.js';
+import {
+  getUserWorkflowRepository,
+  isUserWorkflowId
+} from '../../userWorkflows/UserWorkflowRepository.js';
+import { engineWorkflowOf } from '../../userWorkflows/userWorkflowDefinition.js';
+import {
+  currentUserWorkflowSettings,
+  isUserWorkflowsEnabled
+} from '../../userWorkflows/userWorkflowSettings.js';
+import { WorkflowTriggerStore, getWorkflowTriggerStore } from './triggerStore.js';
+import { adminTriggerRunner, personalTriggerRunner } from './triggerRunner.js';
 
 /** Trigger types that fire without a person: held while unattended runs are paused. */
 const UNATTENDED_TRIGGER_TYPES = new Set(['schedule', 'webhook']);
@@ -122,6 +143,71 @@ export class TriggerManager {
     this.readPause = () => readUnattendedPause();
     /** @type {(() => void)|null} */
     this._offPause = null;
+    /** @type {() => import('./triggerStore.js').WorkflowTriggerStore} */
+    this.triggerStore = () => {
+      try {
+        return getWorkflowTriggerStore();
+      } catch {
+        // No storage provider (a test, a broken boot): nothing is recorded.
+        return new WorkflowTriggerStore();
+      }
+    };
+    /** @type {() => import('../../userWorkflows/UserWorkflowRepository.js').UserWorkflowRepository} */
+    this.personalWorkflows = () => getUserWorkflowRepository();
+    /** Whether personal workflows are switched on. */
+    this.personalEnabled = () => isUserWorkflowsEnabled();
+  }
+
+  /**
+   * The workflow a trigger belongs to, as it is configured now, and the
+   * trigger in it: an admin workflow from the workflow files, a personal one
+   * from its document.
+   *
+   * @param {string} workflowId
+   * @param {string} triggerId
+   * @returns {Promise<{workflow: Object, trigger: Object|undefined, record: Object|null}|null>}
+   */
+  async loadTriggerWorkflow(workflowId, triggerId) {
+    if (isUserWorkflowId(workflowId)) {
+      if (!this.personalEnabled()) return null;
+      const record = await this.personalWorkflows().get(workflowId);
+      if (!record) return null;
+      const workflow = engineWorkflowOf(record.id, record);
+      const trigger = (record.triggers || []).find(item => item?.id === triggerId);
+      return { workflow: { ...workflow, triggers: record.triggers || [] }, trigger, record };
+    }
+    if (!this.workflowLoader) return null;
+    const workflow = findByIdCaseInsensitive(await this.workflowLoader(false), workflowId);
+    if (!workflow) return null;
+    const trigger = (workflow.triggers || []).find(item => item?.id === triggerId);
+    return { workflow, trigger, record: null };
+  }
+
+  /**
+   * A webhook trigger as it is configured now: an admin workflow's from the
+   * workflow files (a saved change applies without a restart), a personal
+   * workflow's from its document.
+   *
+   * @param {string} workflowId
+   * @param {string} triggerId
+   * @returns {Promise<{trigger: WebhookTrigger, workflowId: string, triggerId: string,
+   *   personal: boolean, record: Object|null}|undefined>}
+   */
+  async resolveWebhook(workflowId, triggerId) {
+    let loaded = await this.loadTriggerWorkflow(workflowId, triggerId);
+    if (!loaded && !isUserWorkflowId(workflowId)) {
+      // A webhook URL made before V275 lowercased the workflow's ID.
+      const ref = this.getWebhookTrigger(workflowId, triggerId);
+      if (ref) loaded = await this.loadTriggerWorkflow(ref.workflowId, triggerId);
+    }
+    if (!loaded?.trigger || loaded.trigger.type !== 'webhook') return undefined;
+    return {
+      trigger: new WebhookTrigger(loaded.trigger),
+      workflowId: loaded.workflow.id,
+      triggerId: loaded.trigger.id,
+      personal: Boolean(loaded.record),
+      record: loaded.record
+    };
   }
 
   /**
@@ -322,11 +408,15 @@ export class TriggerManager {
 
   /**
    * Fires a trigger by starting a new workflow execution.
-   * Reloads the workflow definition from disk to ensure the latest version is used.
+   * Reads the workflow as it is configured now, so the latest version runs,
+   * and fires the trigger as the workflow has it now.
    *
-   * Scheduled and webhook triggers run as the synthetic 'system' user with
-   * NO group memberships -- they are not admin. Manual triggers may pass a
-   * `user` in options to run as the calling user.
+   * Scheduled and webhook triggers run as the trigger's owner, with the
+   * owner's rights (`triggerRunner.js`); a trigger without an owner (set
+   * before triggers had owners) runs as the synthetic `system` user with NO
+   * group memberships. A trigger an admin paused, or whose owner may no longer
+   * run the workflow, starts nothing. Manual triggers may pass a `user` in
+   * options to run as the calling user.
    *
    * @param {string} workflowId - ID of the workflow to execute
    * @param {Object} trigger - Trigger metadata
@@ -334,12 +424,13 @@ export class TriggerManager {
    * @param {string} trigger.type - Trigger type ('schedule', 'webhook', 'manual')
    * @param {Object} [trigger.initialData] - Data to pass as initial workflow input
    * @param {Object} [options] - Execution options
-   * @param {Object} [options.user] - User to run the workflow as (defaults to system)
+   * @param {Object} [options.user] - User to run the workflow as (defaults to the owner)
    * @param {boolean} [options.heldReplay] - A schedule trigger held during a pause fires now:
-   *   it fires only while the workflow still has it, with its current configuration
-   * @returns {Promise<{held: true}|{fired: true}|undefined>} `held` while unattended runs are
+   *   like every fire, only while the workflow still has it, with its current configuration
+   * @returns {Promise<{outcome: string, held?: true, fired?: true, paused?: true,
+   *   reason?: string, executionId?: string}|undefined>} `held` while unattended runs are
    *   paused: a schedule trigger fires at the resume, a webhook is refused by its route;
-   *   `fired` once the workflow was started
+   *   `paused` when the trigger is paused (`reason`); `fired` once the workflow was started
    */
   async fireTrigger(workflowId, trigger, options = {}) {
     if (!this.engine) {
@@ -380,67 +471,138 @@ export class TriggerManager {
         triggerId: trigger.id,
         triggerType: trigger.type
       });
-      return { held: true };
+      recordWorkflowTriggerFire({ kind: trigger.type, outcome: 'held' });
+      return { held: true, outcome: 'held' };
     }
 
-    try {
-      let workflow;
-      if (this.workflowLoader) {
-        const workflows = await this.workflowLoader(false);
-        workflow = findByIdCaseInsensitive(workflows, workflowId);
-      }
+    const kind = trigger.type;
+    const store = this.triggerStore();
+    const finish = (outcome, extra = {}) => {
+      if (UNATTENDED_TRIGGER_TYPES.has(kind)) recordWorkflowTriggerFire({ kind, outcome });
+      return { outcome, ...extra };
+    };
 
-      if (!workflow) {
+    try {
+      const loaded = await this.loadTriggerWorkflow(workflowId, trigger.id);
+      if (!loaded) {
         logger.error({
           component: 'TriggerManager',
           message: `Workflow not found: ${workflowId}`,
           workflowId
         });
-        return;
+        return finish('skipped');
       }
+      const { workflow, record } = loaded;
 
       let fired = trigger;
-      if (options.heldReplay) {
-        // Held during a pause: the admin may have removed the trigger since.
-        fired = (workflow.triggers || []).find(
-          item => item?.type === 'schedule' && item.id === trigger.id
-        );
+      if (UNATTENDED_TRIGGER_TYPES.has(kind)) {
+        // The trigger as it is configured now: the workflow may have changed
+        // or dropped it since it came due (or since it was held during a pause).
+        fired = loaded.trigger?.type === kind ? loaded.trigger : null;
         if (!fired) {
           logger.info({
             component: 'TriggerManager',
-            message: `Held trigger for workflow '${workflowId}' not fired: the workflow no longer has it`,
+            message: `Trigger for workflow '${workflow.id}' not fired: the workflow no longer has it`,
             triggerId: trigger.id
           });
-          return;
+          return finish('skipped');
         }
+      }
+      // A schedule starts with the data configured now; a webhook with what it was sent.
+      const initialData =
+        kind === 'schedule'
+          ? fired.initialData || {}
+          : (trigger.initialData ?? fired.initialData ?? {});
+
+      // Whom the run acts as: the person who started it by hand, or the
+      // trigger's owner.
+      let user = options.user || null;
+      let owner = user ? { id: String(user.id), name: user.name || user.id } : null;
+      if (!user) {
+        const state = await store.get(workflow.id, fired.id);
+        if (state?.paused?.reason === 'admin') {
+          logger.info({
+            component: 'TriggerManager',
+            message: `Trigger for workflow '${workflow.id}' not fired: an admin paused it`,
+            triggerId: fired.id
+          });
+          return finish('paused', { paused: true, reason: 'admin' });
+        }
+        const runner = record
+          ? personalTriggerRunner(record, fired, { settings: currentUserWorkflowSettings() })
+          : adminTriggerRunner(workflow, fired);
+        owner = runner.owner;
+        if (!runner.ok) {
+          const outcome = runner.pause ? 'paused' : 'failed';
+          await store.recordFire(workflow.id, fired.id, {
+            outcome,
+            kind,
+            pause: runner.pause ? { reason: runner.pause } : null,
+            owner
+          });
+          logger.warn({
+            component: 'TriggerManager',
+            message: `Trigger for workflow '${workflow.id}' not fired: its owner cannot run it`,
+            triggerId: fired.id,
+            reason: runner.pause || 'lookup_failed'
+          });
+          return finish(outcome, runner.pause ? { paused: true, reason: runner.pause } : {});
+        }
+        user = runner.user;
       }
 
       logger.info({
         component: 'TriggerManager',
-        message: `Firing trigger for workflow '${workflowId}'`,
+        message: `Firing trigger for workflow '${workflow.id}'`,
         triggerId: fired.id,
         triggerType: fired.type
       });
 
-      // Default to a non-privileged system user. Callers (e.g. the manual
-      // trigger admin endpoint) may pass their own authenticated user.
-      const user = options.user || { id: 'system', name: 'System Trigger', groups: [] };
-
       // The legacy engine is the one attached here; a version 2 workflow
       // starts on the new engine (startWorkflow.js).
-      await startWorkflow(
+      const state = await startWorkflow(
         workflow,
-        fired.initialData || {},
+        initialData,
         { user, chatId: `trigger-${Date.now()}` },
         { legacy: this.engine }
       );
-      return { fired: true };
+      if (state?.executionId) {
+        try {
+          getExecutionRegistry().register(state.executionId, {
+            userId: String(user.id),
+            workflowId: workflow.id,
+            workflowName: workflow.name,
+            status: state.status,
+            startedAt: state.createdAt,
+            source: UNATTENDED_TRIGGER_TYPES.has(kind) ? kind : 'manual'
+          });
+        } catch (error) {
+          logger.warn({
+            component: 'TriggerManager',
+            message: 'A triggered run could not be registered',
+            error: error.message
+          });
+        }
+      }
+      if (UNATTENDED_TRIGGER_TYPES.has(kind)) {
+        await store.recordFire(workflow.id, fired.id, {
+          outcome: 'started',
+          kind,
+          runId: state?.executionId || null,
+          owner
+        });
+      }
+      return finish('started', { fired: true, executionId: state?.executionId || null });
     } catch (error) {
       logger.error({
         component: 'TriggerManager',
         message: `Failed to fire trigger for workflow '${workflowId}'`,
         error: error.message
       });
+      if (UNATTENDED_TRIGGER_TYPES.has(kind)) {
+        await store.recordFire(workflowId, trigger.id, { outcome: 'failed', kind });
+      }
+      return finish('failed');
     }
   }
 

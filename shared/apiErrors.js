@@ -570,6 +570,18 @@ export const USER_WORKFLOW_ERROR_CODES = Object.freeze({
   /** The caller's access changed while the write waited for the lock. */
   USER_WORKFLOW_ACCESS_CHANGED: 403,
   /**
+   * The caller may not let a personal workflow run by itself (permission `userWorkflowTriggers`),
+   * or is not its owner: only the owner sets the triggers of a personal workflow.
+   */
+  WORKFLOW_TRIGGER_NOT_ALLOWED: 403,
+  /**
+   * A personal workflow's schedule runs more often than `userWorkflows.triggers.minIntervalMinutes`
+   * allows (`details.minIntervalMinutes`).
+   */
+  WORKFLOW_TRIGGER_TOO_OFTEN: 400,
+  /** A workflow's webhook is paused: by an admin, or because its owner may no longer run it. */
+  WORKFLOW_TRIGGER_PAUSED: 409,
+  /**
    * The model's answer to `POST /api/user-workflows/_draft-steps` held no usable steps
    * (`details.reason`: `not-json`, `truncated`, `no-steps`). Nothing changed; trying again may help.
    */

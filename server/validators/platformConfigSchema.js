@@ -860,6 +860,16 @@ export const platformConfigSchema = z
               .prefault([])
           })
           .passthrough()
+          .prefault({}),
+        // When a personal workflow may run without a person (permission
+        // `userWorkflowTriggers`): the shortest time between two scheduled
+        // runs, and the runs one webhook may start in an hour.
+        triggers: z
+          .object({
+            minIntervalMinutes: z.number().int().min(1).prefault(60),
+            webhookRunsPerHour: z.number().int().min(1).prefault(20)
+          })
+          .passthrough()
           .prefault({})
       })
       .passthrough()

@@ -32,10 +32,10 @@ jest.unstable_mockModule('../services/workflow/ExecutionRegistry.js', () => ({
   getExecutionRegistry: () => registry,
   default: class {}
 }));
-const webhooks = { ref: null, fired: undefined };
+const webhooks = { ref: null, fired: { fired: true } };
 jest.unstable_mockModule('../services/workflow/triggers/TriggerManager.js', () => ({
   getTriggerManager: () => ({
-    getWebhookTrigger: () => webhooks.ref,
+    resolveWebhook: async () => webhooks.ref,
     fireTrigger: async () => webhooks.fired
   })
 }));
@@ -271,7 +271,7 @@ describe('workflow webhook route', () => {
       expect(res.body.code).toBe('UNATTENDED_RUNS_PAUSED');
       expect(res.headers['content-type']).toMatch(/^application\/problem\+json/);
     } finally {
-      webhooks.fired = undefined;
+      webhooks.fired = { fired: true };
     }
     await hook().send('{}').expect(204);
   });

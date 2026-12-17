@@ -373,6 +373,17 @@ describe('the scan after a user deletion', () => {
         });
       }
     );
+    defineSeed('workflow-triggers', async owner => {
+      const { getWorkflowTriggerStore } =
+        await import('../services/workflow/triggers/triggerStore.js');
+      await getWorkflowTriggerStore().syncWorkflow(
+        {
+          id: `wf-of-${owner}`,
+          triggers: [{ id: 'nightly', type: 'schedule', cron: '0 2 * * *' }]
+        },
+        { personal: false, ownerOf: () => person(owner) }
+      );
+    });
     defineSeed('ai-acknowledgements', async owner => {
       const { getAiAcknowledgementRepository } =
         await import('../services/aiAcknowledgement/AiAcknowledgementRepository.js');

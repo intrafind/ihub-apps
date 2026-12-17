@@ -12,6 +12,11 @@ import WorkflowEditorPage from '../../../client/src/features/admin/pages/Workflo
  * admin carve-out from the end-user dark rule in App.css.
  */
 
+// "When it runs" has its own test (workflow-when-it-runs).
+jest.mock('../../../client/src/features/workflows/editor/triggers/WhenItRunsSection', () => ({
+  __esModule: true,
+  default: () => null
+}));
 jest.mock('../../../client/src/api/client', () => ({
   apiClient: { get: jest.fn(() => new Promise(() => {})), post: jest.fn(), put: jest.fn() }
 }));

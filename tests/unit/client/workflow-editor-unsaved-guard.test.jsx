@@ -14,6 +14,11 @@ import { apiClient } from '../../../client/src/api/client';
  */
 
 // A stable `t`, as react-i18next gives: the page reloads the workflow when it changes.
+// "When it runs" has its own test (workflow-when-it-runs).
+jest.mock('../../../client/src/features/workflows/editor/triggers/WhenItRunsSection', () => ({
+  __esModule: true,
+  default: () => null
+}));
 jest.mock('react-i18next', () => {
   const translation = {
     t: (key, fallback) => (typeof fallback === 'string' ? fallback : key),

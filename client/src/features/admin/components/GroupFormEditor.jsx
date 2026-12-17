@@ -503,6 +503,37 @@ function GroupFormEditor({
               <div className="col-span-6">
                 <div className="flex items-center">
                   <input
+                    id="group-permission-user-workflow-triggers"
+                    type="checkbox"
+                    checked={group.permissions?.userWorkflowTriggers || false}
+                    onChange={e => handlePermissionChange('userWorkflowTriggers', e.target.checked)}
+                    aria-describedby="group-permission-user-workflow-triggers-hint"
+                    className={CHECKBOX_CLASS}
+                  />
+                  <label
+                    htmlFor="group-permission-user-workflow-triggers"
+                    className="ml-2 block text-sm text-admin-fg dark:text-admin-fg-dark"
+                  >
+                    {t(
+                      'admin.groups.userWorkflowTriggers',
+                      'Personal workflows that run by themselves'
+                    )}
+                  </label>
+                </div>
+                <p
+                  id="group-permission-user-workflow-triggers-hint"
+                  className="mt-1 text-xs text-admin-fg-muted dark:text-admin-fg-muted-dark"
+                >
+                  {t(
+                    'admin.groups.userWorkflowTriggersHint',
+                    'Allow members to let the workflows they own run on a schedule or when another system calls them. The runs act as the member.'
+                  )}
+                </p>
+              </div>
+
+              <div className="col-span-6">
+                <div className="flex items-center">
+                  <input
                     type="checkbox"
                     checked={group.enabled !== false}
                     onChange={e => handleInputChange('enabled', e.target.checked)}

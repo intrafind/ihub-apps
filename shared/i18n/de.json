@@ -7146,7 +7146,9 @@
       "userWorkflows": "Persönliche Workflows",
       "userWorkflowsHint": "Mitglieder dürfen eigene Schritt-für-Schritt-Workflows erstellen und ausführen.",
       "userWorkflowSharing": "Persönliche Workflows teilen",
-      "userWorkflowSharingHint": "Mitglieder dürfen ihre eigenen Workflows mit anderen Benutzern oder Gruppen teilen."
+      "userWorkflowSharingHint": "Mitglieder dürfen ihre eigenen Workflows mit anderen Benutzern oder Gruppen teilen.",
+      "userWorkflowTriggers": "Persönliche Workflows, die von selbst laufen",
+      "userWorkflowTriggersHint": "Mitglieder dürfen ihre eigenen Workflows nach Zeitplan oder auf Aufruf eines anderen Systems laufen lassen. Die Läufe handeln als das Mitglied."
     },
     "contentAccess": {
       "title": "Gruppenzugriff",
@@ -10720,6 +10722,49 @@
     },
     "restoreDeleted": {
       "action": "Aus dem Verlauf wiederherstellen"
+    },
+    "workflowTriggers": {
+      "title": "Läuft von selbst",
+      "subtitle": "Zeitpläne und Webhooks aller Workflows, auch der persönlichen. Jeder Lauf handelt als die angezeigte Person. Ein angehaltener Auslöser startet nichts, bis Sie ihn fortsetzen.",
+      "loadError": "Die Auslöser konnten nicht geladen werden",
+      "pausedAnnounce": "Auslöser angehalten",
+      "resumedAnnounce": "Auslöser fortgesetzt",
+      "actionError": "Die Änderung ist fehlgeschlagen",
+      "table": {
+        "workflow": "Workflow",
+        "kind": "Läuft",
+        "owner": "Läuft als",
+        "nextRun": "Nächster Lauf",
+        "last": "Zuletzt",
+        "status": "Status"
+      },
+      "personal": "Persönlicher Workflow",
+      "file": "Workflow-Datei",
+      "webhook": "Wenn ein anderes System ihn aufruft",
+      "noSecret": "Kein Geheimnis: Jeder Aufruf wird abgelehnt",
+      "schedule": "Nach Zeitplan",
+      "system": "System (bis der Workflow erneut gespeichert wird)",
+      "never": "Noch nicht",
+      "workflowDisabled": "Workflow deaktiviert",
+      "active": "Aktiv",
+      "pause": "Anhalten",
+      "resume": "Fortsetzen",
+      "empty": "Noch kein Workflow läuft von selbst",
+      "emptyDescription": "Fügen Sie im Workflow-Editor unter „Wann er läuft“ einen Zeitplan oder Webhook hinzu.",
+      "paused": {
+        "admin": "Von der Administration angehalten",
+        "owner_inactive": "Angehalten: Die Person, als die er läuft, ist inaktiv",
+        "owner_no_access": "Angehalten: Die Person, als die er läuft, hat keinen Zugriff mehr",
+        "not_allowed": "Angehalten: Die Person, als die er läuft, darf keine Auslöser nutzen",
+        "too_often": "Angehalten: läuft öfter als erlaubt"
+      },
+      "outcome": {
+        "started": "Gestartet",
+        "held": "Zurückgehalten",
+        "paused": "Nicht gestartet: angehalten",
+        "skipped": "Nichts zu starten",
+        "failed": "Konnte nicht starten"
+      }
     }
   },
   "cloudStorage": {
@@ -12152,6 +12197,74 @@
       "yesterday": "Gestern",
       "noDate": "Ohne Datum",
       "needsYou": "Wartet auf Sie"
+    },
+    "triggers": {
+      "heading": "Wann er läuft",
+      "intro": "Alle, die ihn ausführen dürfen, starten ihn von Hand. Er kann auch von selbst laufen, nach Zeitplan oder wenn ein anderes System ihn aufruft. Dann läuft er als die Administratorin oder der Administrator, die den Auslöser gesetzt haben.",
+      "introPersonal": "Sie und die Personen, mit denen Sie ihn teilen, starten ihn von Hand. Er kann auch von selbst laufen, nach Zeitplan oder wenn ein anderes System ihn aufruft. Dann läuft er als Sie.",
+      "byHand": "Von Hand, über Workflows",
+      "kinds": {
+        "webhook": "Wenn ein anderes System ihn aufruft",
+        "schedule": "Nach Zeitplan"
+      },
+      "removeNamed": "{{kind}} entfernen",
+      "remove": "Entfernen",
+      "addSchedule": "Zeitplan hinzufügen",
+      "addWebhook": "Webhook hinzufügen",
+      "secretTitle": "Das Geheimnis dieses Webhooks",
+      "secretDescription": "Geben Sie es dem System, das den Webhook aufruft. Es signiert jeden Aufruf damit.",
+      "runsAs": "Läuft als {{name}}, mit deren Rechten.",
+      "runsAsNew": "Läuft als Sie, mit Ihren Rechten, sobald Sie den Workflow speichern.",
+      "runsAsYou": "Läuft als Sie, mit Ihren Rechten.",
+      "howOften": "Wie oft",
+      "day": "Tag",
+      "time": "Uhrzeit",
+      "cron": "Cron-Muster",
+      "cronHint": "Minute, Stunde, Tag im Monat, Monat, Wochentag.",
+      "timezone": "Zeitzone",
+      "minInterval": "Ein Zeitplan darf höchstens alle {{minutes}} Minuten laufen.",
+      "addressCopied": "Adresse kopiert",
+      "secretFailed": "Das Geheimnis konnte nicht erstellt werden.",
+      "address": "Adresse",
+      "copy": "Kopieren",
+      "addressAfterSave": "Die Adresse erscheint, sobald der Workflow gespeichert ist.",
+      "secretSet": "Ein Geheimnis ist gesetzt. Es wird nicht noch einmal angezeigt.",
+      "noSecret": "Noch kein Geheimnis: Jeder Aufruf wird abgelehnt, bis Sie eines erstellen.",
+      "newSecret": "Neues Geheimnis",
+      "createSecret": "Geheimnis erstellen",
+      "saveFirst": "Speichern Sie zuerst den Workflow.",
+      "webhookHint": "Das andere System sendet einen POST mit JSON-Inhalt an diese Adresse und signiert ihn: Der Header X-Hub-Signature-256 enthält sha256= und den HMAC-SHA256 des Inhalts mit dem Geheimnis. Der Inhalt wird zur Eingabe des Laufs.",
+      "notAllowed": "Sie dürfen Workflows nicht von selbst laufen lassen. Fragen Sie Ihre Administration, wenn Sie das brauchen.",
+      "presets": {
+        "hourly": "Jede Stunde",
+        "daily": "Jeden Tag",
+        "weekdays": "Jeden Werktag (Montag bis Freitag)",
+        "weekly": "Einmal pro Woche",
+        "custom": "Eigenes Muster (Cron)"
+      },
+      "weekdays": {
+        "1": "Montag",
+        "2": "Dienstag",
+        "3": "Mittwoch",
+        "4": "Donnerstag",
+        "5": "Freitag",
+        "6": "Samstag",
+        "0": "Sonntag"
+      },
+      "paused": {
+        "admin": "Von der Administration angehalten. Er startet nichts, bis die Administration ihn fortsetzt.",
+        "owner_inactive": "Angehalten: Die Person, als die er läuft, ist deaktiviert, gelöscht oder hat sich lange nicht angemeldet.",
+        "owner_no_access": "Angehalten: Die Person, als die er läuft, darf diesen Workflow oder seine Schritte nicht mehr nutzen.",
+        "not_allowed": "Angehalten: Die Person, als die er läuft, darf Workflows nicht mehr von selbst laufen lassen.",
+        "too_often": "Angehalten: Dieser Zeitplan läuft öfter, als Ihre Administration erlaubt."
+      },
+      "outcome": {
+        "started": "Letzter Lauf gestartet {{when}}.",
+        "held": "Zuletzt {{when}}: zurückgehalten, weil die Administration unbeaufsichtigte Läufe angehalten hat.",
+        "paused": "Zuletzt {{when}}: nicht gestartet, weil der Auslöser angehalten ist.",
+        "skipped": "Zuletzt {{when}}: nichts zu starten.",
+        "failed": "Zuletzt {{when}}: Der Lauf konnte nicht starten."
+      }
     }
   },
   "documentTitle": {
@@ -15070,7 +15183,10 @@
     "PASSWORD_TOO_SHORT": "Das neue Passwort muss mindestens {{minLength}} Zeichen haben.",
     "PASSWORD_TOO_LONG": "Das Passwort darf höchstens {{maxLength}} Zeichen haben.",
     "PASSWORD_UNCHANGED": "Das neue Passwort muss sich vom aktuellen unterscheiden.",
-    "WORKFLOW_LEGACY_NODE_ADD": "Alte Schrittarten können nicht mehr hinzugefügt werden. Ändern oder entfernen Sie die vorhandenen Schritte oder bauen Sie einen neuen Workflow aus den neuen Schritten."
+    "WORKFLOW_LEGACY_NODE_ADD": "Alte Schrittarten können nicht mehr hinzugefügt werden. Ändern oder entfernen Sie die vorhandenen Schritte oder bauen Sie einen neuen Workflow aus den neuen Schritten.",
+    "WORKFLOW_TRIGGER_NOT_ALLOWED": "Sie dürfen diesen Workflow nicht von selbst laufen lassen.",
+    "WORKFLOW_TRIGGER_TOO_OFTEN": "Dieser Zeitplan läuft zu oft. Wählen Sie mehr Zeit zwischen zwei Läufen.",
+    "WORKFLOW_TRIGGER_PAUSED": "Dieser Webhook ist angehalten."
   },
   "workspace": {
     "backTo": "Zurück zu {{name}}",

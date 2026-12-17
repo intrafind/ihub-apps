@@ -204,8 +204,9 @@ Personal workflows are a preview and are off by default. To switch them on:
    share them (`permissions.userWorkflowSharing`). A fresh installation grants both to signed-in
    users.
 
-A personal workflow cannot set what only admins set: projects, groups, chat integration,
-triggers or a canvas of nodes. It is stored as runtime data, never in `contents/workflows/`.
+A personal workflow cannot set what only admins set: projects, groups, chat integration
+or a canvas of nodes. Its owner can let it run by itself, if a group grants that: see
+[When a workflow runs by itself](#when-a-workflow-runs-by-itself). It is stored as runtime data, never in `contents/workflows/`.
 
 `platform.json` sets what personal workflows may use, under `userWorkflows`:
 
@@ -218,6 +219,8 @@ triggers or a canvas of nodes. It is stored as runtime data, never in `contents/
 | `capabilities.modelChoice`                | `true`  | Whether an Agent step may choose a model.                                    |
 | `capabilities.webSearch`                  | `false` | Whether steps may search the web.                                            |
 | `capabilities.integrations`               | `[]`    | Connected systems and their actions, as `{ "id": "jira", "actions": ["create_issue"] }`. |
+| `triggers.minIntervalMinutes`             | `60`    | How often a personal schedule may run at most: once per this many minutes.   |
+| `triggers.webhookRunsPerHour`             | `20`    | How many runs one personal webhook may start per hour; `0` means no limit.   |
 
 A run uses the rights of the person who starts it. A step that needs a model, a web search or an
 action that the owner or the runner may not use stops the start and says which step it is.
@@ -731,20 +734,62 @@ from the workflow state, usually a workflow input:
   empty) leaves that integration unscoped, as a step without the setting is:
   its tools search the default profile, or the one the model names after the
   usual checks.
-- A run started by a [schedule trigger](#schedule-triggers) runs as `system`,
-  so its scopes are checked for that principal.
+- A run started by a [schedule or webhook](#when-a-workflow-runs-by-itself) acts
+  as the trigger's owner, so its scopes are checked for that person (for a
+  trigger without an owner, the `system` principal).
 
-## Schedule triggers
+## When a workflow runs by itself
 
-A workflow runs on a schedule with a `schedule` trigger:
+<a id="schedule-triggers"></a>
 
-```json
-{
-  "triggers": [{ "id": "weekday-digest", "type": "schedule", "cron": "0 8 * * 1-5", "timezone": "Europe/Berlin" }]
-}
-```
+A workflow runs by hand, from **Workflows**. It can also run by itself: on a schedule, or when
+another system calls its webhook. You set both under **When it runs**, below the steps in the
+workflow editor.
 
-Schedule triggers run on the same scheduler as [Scheduled Tasks](scheduled-tasks.md): one worker in the cluster fires each slot once, the next run follows the trigger's `timezone` across DST, and adding, editing or removing a trigger applies **without a restart**. The workflow runs as the non-privileged `system` principal. A slot missed while the server was down is skipped, not caught up. Webhook triggers are unaffected.
+![When it runs in the workflow editor, with a daily schedule and a webhook](assets/screenshots/releases/workflow-triggers.png)
+
+- **On a schedule**: pick every hour, every day, every weekday or once a week, a time and a time
+  zone. **Custom** takes a cron pattern (`minute hour day-of-month month day-of-week`).
+- **When another system calls it**: save the workflow, then select **Create secret**. The secret is
+  shown once. The other system sends a `POST` with a JSON body to the address shown and signs the
+  body with the secret: the header `X-Hub-Signature-256` holds `sha256=` and the HMAC-SHA256 of the
+  body. The body becomes the input of the run. **New secret** replaces the secret; the old one stops
+  working at once.
+
+A webhook without a secret refuses every call. No read of a workflow returns a secret: the
+workflow API returns `hasSecret` instead.
+
+### Whom a run acts as
+
+A run that a trigger starts acts as the trigger's owner, with that person's rights, and shows in
+their **My runs**:
+
+- In a workflow file, the owner is the admin who last saved the trigger. An unchanged trigger keeps
+  its owner when someone else saves the workflow.
+- In a personal workflow, the owner is the workflow's owner. Only the owner sets its triggers, and
+  only if a group grants **Personal workflows that run by themselves**
+  (`permissions.userWorkflowTriggers`). A fresh installation grants it to admins only.
+
+A trigger of a workflow file that was set before triggers had owners runs as the non-privileged
+`system` principal until the workflow is saved again.
+
+### When a trigger is paused
+
+A trigger pauses itself, and starts nothing, when its owner is deactivated, deleted or has not
+signed in for longer than **Runs** allows (`runs.principalMaxAgeDays`), when the owner may no longer
+run the workflow or use its steps, when the owner lost **Personal workflows that run by themselves**,
+or when a personal schedule runs more often than `triggers.minIntervalMinutes`. Such a pause ends by
+itself at the next start that works. The editor says why a trigger is paused.
+
+**Admin → Workflows → Runs by themselves** lists every schedule and webhook, personal ones
+included: whom it runs as, its next run, its last outcome and whether it is paused. **Pause** stops
+a trigger until an admin selects **Resume**. A paused webhook returns `409`.
+
+Schedules run on the same scheduler as [Scheduled Tasks](scheduled-tasks.md): one worker in the
+cluster fires each slot once, the next run follows the trigger's time zone across daylight saving
+time, and a change applies without a restart. A slot missed while the server was down is skipped,
+not caught up. A personal webhook starts at most `triggers.webhookRunsPerHour` runs per hour and then
+returns `429` with `Retry-After`.
 
 ## Ask a Person steps
 

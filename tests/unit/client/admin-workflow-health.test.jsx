@@ -12,6 +12,11 @@ import { WorkflowHealthCell } from '../../../client/src/features/admin/pages/Adm
  * workflow's runs on Admin → Runs.
  */
 
+// The triggers panel has its own test (admin-workflow-triggers-panel).
+jest.mock('../../../client/src/features/admin/components/WorkflowTriggersPanel', () => ({
+  __esModule: true,
+  default: () => null
+}));
 jest.mock('../../../client/src/shared/components/Icon', () => ({
   __esModule: true,
   default: () => null

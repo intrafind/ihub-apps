@@ -41,7 +41,9 @@ export const groupConfigSchema = z
         // May create personal workflows (feature `userWorkflows`).
         userWorkflows: z.boolean().prefault(false),
         // May add members to the personal workflows they own or edit.
-        userWorkflowSharing: z.boolean().prefault(false)
+        userWorkflowSharing: z.boolean().prefault(false),
+        // May let a personal workflow run on a schedule or from a webhook.
+        userWorkflowTriggers: z.boolean().prefault(false)
       })
       .prefault({}),
     mappings: z.array(z.string()).prefault([]),

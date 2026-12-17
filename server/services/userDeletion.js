@@ -713,7 +713,11 @@ export const USER_CLEANUP_STEPS = [
       const repository = getUserWorkflowRepository();
       const removed = await deleteOwned(repository, userId);
       const sharesDropped = await repository.dropShareTarget(`user:${userId}`);
-      return { removed, sharesDropped };
+      // The triggers they owned: of their personal workflows, and of admin
+      // workflows they set (those start nothing more: their owner is gone).
+      const { getWorkflowTriggerStore } = await import('./workflow/triggers/triggerStore.js');
+      const triggersRemoved = await getWorkflowTriggerStore().forgetOwner(String(userId));
+      return { removed, sharesDropped, triggersRemoved };
     }
   },
   {

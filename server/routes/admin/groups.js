@@ -137,7 +137,8 @@ function normalizeGroupPermissions(incoming = {}, existing = {}, adminAccess = u
     userApps: Boolean(incoming.userApps ?? existing.userApps),
     userAppSharing: Boolean(incoming.userAppSharing ?? existing.userAppSharing),
     userWorkflows: Boolean(incoming.userWorkflows ?? existing.userWorkflows),
-    userWorkflowSharing: Boolean(incoming.userWorkflowSharing ?? existing.userWorkflowSharing)
+    userWorkflowSharing: Boolean(incoming.userWorkflowSharing ?? existing.userWorkflowSharing),
+    userWorkflowTriggers: Boolean(incoming.userWorkflowTriggers ?? existing.userWorkflowTriggers)
   };
 }
 
