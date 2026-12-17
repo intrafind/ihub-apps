@@ -9,8 +9,9 @@ import { fetchScheduledTaskRun } from '../../../api';
 import { useOptionalAuth } from '../../../shared/contexts/authContextValue';
 import { useScheduledTasksEnabled } from '../hooks/useScheduledTasksConfig';
 import { formatDateTime, reasonText } from '../utils/taskFormat';
-import { RunStatusBadge } from './TaskBadges';
+import { ScheduledRunStateBadge } from './TaskBadges';
 import ApprovalControls from './ApprovalControls';
+import { scheduledTaskPath } from '../routes';
 
 const ACTIVE_STATUSES = new Set(['queued', 'running']);
 /** How often a run that is going, and one that waits for an answer, is re-read. */
@@ -80,7 +81,7 @@ export default function ScheduledRunBanner({ origin, onRunChanged }) {
             {t('scheduledTasks.banner.title', 'Scheduled run of')}{' '}
             {available ? (
               <Link
-                to={`/tasks/${origin.taskId}`}
+                to={scheduledTaskPath(origin.taskId)}
                 className="font-medium text-indigo-700 dark:text-indigo-300 hover:underline"
               >
                 {origin.taskName || t('scheduledTasks.banner.task', 'a task')}
@@ -90,7 +91,7 @@ export default function ScheduledRunBanner({ origin, onRunChanged }) {
             )}
             {when ? ` · ${formatDateTime(when, i18n.language)}` : ''}
           </span>
-          {run && <RunStatusBadge status={run.status} />}
+          {run && <ScheduledRunStateBadge status={run.status} />}
         </div>
         <RunNotes run={run} origin={origin} onAnswered={load} />
       </div>

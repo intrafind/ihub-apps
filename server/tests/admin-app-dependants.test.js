@@ -20,7 +20,10 @@ let groupsConfig = null;
 const clone = value => JSON.parse(JSON.stringify(value));
 
 jest.unstable_mockModule('../middleware/contentAdminAuth.js', () => ({
-  contentAdminAuth: (req, res, next) => next()
+  contentAdminAuth: (req, res, next) => {
+    req.user ??= { id: 'admin', isAdmin: true, isContentAdmin: true };
+    next();
+  }
 }));
 
 jest.unstable_mockModule('../configCache.js', () => ({

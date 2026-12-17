@@ -12,8 +12,10 @@
  *   answer ended).
  *
  * Both check the same things in the same order, mint the message's id here,
- * record the `human/event` on the run's ledger and route the message to the
- * loop that owns the run (`steering.steerRun`).
+ * record the `human/event` on the run's ledger, store the message as an event
+ * of a stored chat (`steerQueue.js`: it survives a restart) and route it to
+ * the loop that owns the run (`steering.steerRun`). A message no loop took is
+ * claimed `drop`.
  *
  * @module services/loop/steerMessage
  */
@@ -24,6 +26,24 @@ import runLog from './RunLog.js';
 import interactionService from './InteractionService.js';
 import { resolveActorId } from './runIdentity.js';
 import { newSteerId, steerRun } from './steering.js';
+import { claimSteerEvent, recordSteerEvent } from './steerQueue.js';
+import { getChatRepository } from '../chat/ChatRepository.js';
+import logger from '../../utils/logger.js';
+
+/**
+ * The stored chat a message is sent into, or null (no chat, or one that is not stored).
+ *
+ * @param {string|null} chatId
+ * @returns {Promise<Object|null>}
+ */
+async function storedChatOf(chatId) {
+  if (!chatId) return null;
+  try {
+    return await getChatRepository().getChat(chatId);
+  } catch {
+    return null;
+  }
+}
 
 /**
  * The 404 of a finished run whose journal was deleted after its grace period.
@@ -85,7 +105,13 @@ export async function assertNoPendingApproval(runId, { interactions = interactio
 export async function sendSteer(
   runId,
   { auth, user, message, messageId, mode = 'steer', recordUnrouted = true },
-  { log = runLog, interactions = interactionService, route = steerRun } = {}
+  {
+    log = runLog,
+    interactions = interactionService,
+    route = steerRun,
+    chatOf = storedChatOf,
+    store = { record: recordSteerEvent, claim: claimSteerEvent }
+  } = {}
 ) {
   await assertNoPendingApproval(runId, { interactions });
   const chatId = auth.meta?.refs?.chatId || log.getRunMeta(runId)?.refs?.chatId || null;
@@ -136,17 +162,65 @@ export async function sendSteer(
   // It reaches the running loop at its next step boundary (queued on the
   // worker that owns the run, asked there in a cluster); without an active
   // loop it is recorded only, and there is no id.
-  const send = () => route(runId, { ...steer, message, by, at, chatId, origin: envelope.origin });
+  // Stored before it is routed: a loop that finds it in the store before the
+  // relay brings it reads the same message, once.
+  const stored = await store.record({
+    chat: (auth.meta?.kind || 'chat') === 'chat' ? await chatOf(chatId) : null,
+    id: steer.id,
+    mode,
+    message,
+    by: typeof by === 'string' ? by : null,
+    runId
+  });
+  const send = () =>
+    route(runId, {
+      ...steer,
+      message,
+      by,
+      at,
+      chatId,
+      origin: envelope.origin,
+      ...(stored ? { durable: true } : {})
+    });
   let event = null;
   let routed;
-  if (recordUnrouted) {
-    event = await record();
-    routed = await send();
-  } else {
-    // Nothing on the ledger for a message no answer took: the caller is told
-    // it was refused. The loop reads it at its next step boundary, after this.
-    routed = await send();
-    if (routed) event = await record();
+  try {
+    if (recordUnrouted) {
+      event = await record();
+      routed = await send();
+    } else {
+      // Nothing on the ledger for a message no answer took: the caller is told
+      // it was refused. The loop reads it at its next step boundary, after this.
+      routed = await send();
+      if (routed) event = await record();
+    }
+  } catch (error) {
+    // The caller is told the message failed: the stored event must not be read
+    // later (a retry would send it twice). A loop that claimed it already keeps
+    // it: its `apply` came first, and this drop loses.
+    if (stored) {
+      await store
+        .claim(chatId, steer.id, { outcome: 'drop', by: 'steering:failed' })
+        .catch(dropError =>
+          logger.warn('A message that failed was not dropped from the store', {
+            component: 'steerMessage',
+            runId,
+            error: dropError.code || dropError.message
+          })
+        );
+    }
+    throw error;
+  }
+  if (stored && !routed) {
+    await store
+      .claim(chatId, steer.id, { outcome: 'drop', by: 'steering:not_taken' })
+      .catch(error =>
+        logger.warn('A message no answer took was not dropped from the store', {
+          component: 'steerMessage',
+          runId,
+          error: error.code || error.message
+        })
+      );
   }
   return {
     runId,

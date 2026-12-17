@@ -255,3 +255,54 @@ export function isOpenableUrl(url) {
     return false;
   }
 }
+
+/** Most files one `ui/download-file` request may hand over. */
+export const MAX_DOWNLOAD_ITEMS = 5;
+
+/**
+ * The name a file of a view is shown under: the last segment of its URI
+ * (`file:///diagram.drawio` → `diagram.drawio`). The server sanitizes the name
+ * it stores on its own.
+ *
+ * @param {unknown} uri
+ * @returns {string}
+ */
+export function downloadItemName(uri) {
+  const last = (typeof uri === 'string' ? uri : '').split(/[?#]/)[0].split('/').pop() || '';
+  let name = last;
+  try {
+    name = decodeURIComponent(last);
+  } catch {
+    // Keep it as written.
+  }
+  name = name.replace(/[\u0000-\u001f\u007f\\/]/g, '').trim();
+  return name || 'file';
+}
+
+/**
+ * The files a `ui/download-file` request hands over, as the confirmation shows
+ * them. Only embedded resources (`{ type: 'resource' }` with `text` or `blob`)
+ * are taken; a link the host would have to fetch is refused.
+ *
+ * @param {Object} params - `ui/download-file` params
+ * @returns {{ items: Array<{ content: Object, name: string, bytes: number }> } |
+ *   { refused: 'links'|'invalid' }}
+ */
+export function downloadItemsFromParams(params) {
+  const contents = Array.isArray(params?.contents) ? params.contents : [];
+  if (contents.length === 0 || contents.length > MAX_DOWNLOAD_ITEMS) return { refused: 'invalid' };
+  const items = [];
+  for (const content of contents) {
+    if (content?.type === 'resource_link') return { refused: 'links' };
+    const resource = content?.type === 'resource' ? content.resource : null;
+    if (!resource || typeof resource.uri !== 'string') return { refused: 'invalid' };
+    let bytes;
+    if (typeof resource.text === 'string') bytes = new TextEncoder().encode(resource.text).length;
+    else if (typeof resource.blob === 'string') {
+      bytes = Math.floor((resource.blob.replace(/[\s=]/g, '').length * 3) / 4);
+    } else return { refused: 'invalid' };
+    if (bytes === 0) return { refused: 'invalid' };
+    items.push({ content, name: downloadItemName(resource.uri), bytes });
+  }
+  return { items };
+}

@@ -57,6 +57,7 @@ import { chatFileSettings } from '../chatFiles/chatFilePolicy.js';
 import { isStorageReady } from '../../storage/bootstrap.js';
 import { getWorkflowStateRepository } from '../workflow/WorkflowStateRepository.js';
 import { deleteChatWithCascade } from './chatDeletion.js';
+import { getEventQueue } from '../run/events/EventQueue.js';
 import { isChatRunAlive, isChatRunHeld } from './chatRecovery.js';
 import { SCHEDULED_TASK_ORIGIN } from '../scheduler/tasks/taskPolicy.js';
 import { isListableChat } from './chatKinds.js';
@@ -344,6 +345,9 @@ function overflowingChats(chats, maxChatsPerUser) {
  * @param {() => number} [options.now] - Clock, for tests.
  * @param {(runId: string) => Promise<Object|null>} [options.readJob] - How the job of a
  *   chat's run is read (`JobStore.read`), for tests.
+ * @param {(chatId: string) => Promise<unknown>} [options.cancelEvents] - Cancels the events
+ *   that still wait for a chat before it is removed (`run/events/EventQueue.js`), so
+ *   nothing applies or fires one while the chat goes; injectable for tests.
  * @returns {Promise<{removed: number}>} How many chats were removed.
  */
 export async function sweepChats({
@@ -357,7 +361,11 @@ export async function sweepChats({
   removeWorkflowState = runId => getWorkflowStateRepository().remove(runId),
   pageSize = SCAN_PAGE_SIZE,
   now = Date.now,
-  readJob
+  readJob,
+  cancelEvents = chatId =>
+    getEventQueue().available
+      ? getEventQueue().cancelPending(chatId, { by: 'chat-retention' })
+      : null
 } = {}) {
   // How a chat's job is read (`JobStore.read`); injectable for a test without the store.
   const held = readJob ? { readJob } : {};
@@ -410,6 +418,9 @@ export async function sweepChats({
    */
   const remove = async (chatId, onlyIf) => {
     try {
+      // Cancelled first: an event that waits for the chat is not applied or
+      // fired while the chat goes (the delete then removes it with its claim).
+      await cancelEvents(chatId);
       const { deleted } = await deleteChatWithCascade(repository, chatId, {
         deleteRun,
         removeWorkflowState,

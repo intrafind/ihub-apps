@@ -26,6 +26,8 @@
  * - `E2E_SERVER_PORT` - the API server's port (default: the server's own, 3000)
  * - `E2E_CLIENT_PORT` - the Vite dev server's port (default: Vite's, 5173)
  * - `E2E_LLM_PORT` - the model stub's port (default 8979)
+ * - `E2E_MCP_APP_PORT` - start the MCP App stub on this port and install it with an app
+ *   (`e2e-mcp-app-stub.mjs`); off by default
  */
 
 import path from 'node:path';
@@ -41,6 +43,7 @@ const CONTENTS_DIR = e2eContentsDir(root, process.env);
 const LLM_PORT = Number(process.env.E2E_LLM_PORT) || 8979;
 const SERVER_PORT = Number(process.env.E2E_SERVER_PORT) || null;
 const CLIENT_PORT = Number(process.env.E2E_CLIENT_PORT) || null;
+const MCP_APP_PORT = Number(process.env.E2E_MCP_APP_PORT) || null;
 
 process.chdir(root);
 process.env.CONTENTS_DIR = CONTENTS_DIR;
@@ -49,7 +52,12 @@ if (process.env.E2E_FRESH_CONTENTS === '1') {
   removeDisposableContents(root, CONTENTS_DIR);
 }
 
-await prepareE2eContents({ root, contentsDir: CONTENTS_DIR, llmPort: LLM_PORT });
+await prepareE2eContents({
+  root,
+  contentsDir: CONTENTS_DIR,
+  llmPort: LLM_PORT,
+  mcpAppPort: MCP_APP_PORT
+});
 
 // The `dev` script of package.json (server and client with hot reload), started
 // through the repository's own `concurrently` rather than a PATH lookup of `npm`.

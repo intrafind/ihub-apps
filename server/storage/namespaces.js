@@ -261,6 +261,18 @@ export const RUNTIME_NAMESPACES = Object.freeze({
    */
   chatRunClaims: 'chat-run-claims',
   /**
+   * The events that wait for a chat (a message sent into a running answer,
+   * later follow-ups and reports), keyed `<chatId>__<time>-<eventId>` and
+   * filed under the chat's owner, created create-only and sealed. See
+   * `services/run/events/EventQueue.js`.
+   */
+  chatEvents: 'chat-events',
+  /**
+   * What became of each chat event (apply, fire, cancel, drop), one claim per
+   * event under the event's key, created create-only (claim by create).
+   */
+  chatEventClaims: 'chat-event-claims',
+  /**
    * When a principal was deleted, one document per principal (keyed by a hash
    * of its id): a job created before that time is refused at its claim, a
    * job created after it (a user who returned under the same id) runs.
