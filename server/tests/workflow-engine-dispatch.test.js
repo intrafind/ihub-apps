@@ -286,6 +286,20 @@ describe('the empty new engine', () => {
     });
   });
 
+  it('keeps the owner of an execution from the start, not from the start data', async () => {
+    await withStore(async ({ stateManager }) => {
+      const engine = new WorkflowEngineV2({ stateManager, ...recorders().deps, defer: () => {} });
+      const state = await engine.start(
+        V2_WORKFLOW,
+        { _agent: { profileId: 'someone-else' }, topic: 'x' },
+        { user: { id: OWNER } }
+      );
+      assert.equal(state.data._agent, undefined);
+      assert.equal(state.data.topic, 'x');
+      assert.equal(workflowStateOwnerId(state), OWNER);
+    });
+  });
+
   it('cancels an execution that has not ended and leaves an ended one alone', async () => {
     await withStore(async ({ repository, stateManager }) => {
       const { events, deps } = recorders();
@@ -367,9 +381,16 @@ describe('the empty new engine', () => {
         if (failures-- > 0) throw new Error('storage unreachable');
         return read(...args);
       };
+      const completed = new Promise(resolve => {
+        const emit = engine.events.emit;
+        engine.events.emit = (channel, payload) => {
+          emit(channel, payload);
+          if (payload.event === 'workflow.complete') resolve();
+        };
+      });
       await finish();
       assert.equal(engine.pending.has(executionId), true, 'the end is tried again');
-      await new Promise(resolve => setTimeout(resolve, 50));
+      await completed;
       repository.documents.get = read;
       assert.equal((await repository.read(executionId)).status, WorkflowStatus.COMPLETED);
       assert.deepEqual(
@@ -413,6 +434,26 @@ describe('the empty new engine', () => {
       await finish();
       await engine.deleteExecution(executionId);
       assert.equal(await repository.read(executionId), null);
+    });
+  });
+
+  it('reports a delete the storage refused and keeps the state', async () => {
+    await withStore(async ({ repository, stateManager }) => {
+      let finish = null;
+      const engine = new WorkflowEngineV2({
+        stateManager,
+        ...recorders().deps,
+        defer: fn => (finish = fn)
+      });
+      const { executionId } = await engine.start(V2_WORKFLOW, {}, { user: { id: OWNER } });
+      await finish();
+      const remove = repository.documents.delete.bind(repository.documents);
+      repository.documents.delete = async () => {
+        throw new Error('storage unreachable');
+      };
+      await assert.rejects(engine.deleteExecution(executionId), { code: 'STORAGE_ERROR' });
+      repository.documents.delete = remove;
+      assert.equal((await repository.read(executionId)).status, WorkflowStatus.COMPLETED);
     });
   });
 });
