@@ -246,7 +246,8 @@ defineWalkthrough({
     // 7 · The runs tab has an address too, and Back returns to it.
     await d.click(page.getByRole('link', { name: t('workflows.tabs.myExecutions') }));
     await expect(page).toHaveURL(/\/workflows\/runs$/);
-    await d.click(page.getByRole('button', { name: t('workflows.view'), exact: true }).first());
+    // Each run is a row whose name links to it.
+    await d.click(page.getByTestId('my-run-row').first().getByRole('link').first());
     await expect(page).toHaveURL(/\/workflows\/runs\/[^/?#]+$/);
     await d.click(page.getByRole('link', { name: t('workflows.backToWorkflows') }));
     await expect(page).toHaveURL(/\/workflows\/runs$/);
