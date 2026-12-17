@@ -275,7 +275,7 @@ Where two workers must not both win (who runs a job, which run a chat has, which
 | 69n | `workflow-my-runs` | feat(workflows): My runs grouped, with what needs you on top | F | #3774 | S | `workflows` | none |
 | 69o | `activity-with-workflows` | feat(activity): Activity is on wherever Workflows is on; a run's question shows at once | F | #3774 | S | `activity` follows `workflows` until set | none |
 | 69p | `workflow-triggers` | feat(workflows): when a workflow runs: schedule and webhook in the editors, runs owned by the workflow's owner | F | #3774, #3780 | L | `workflows`, `userWorkflows`, new `userWorkflowTriggers` | one: trigger limits on the default platform config and the `userWorkflowTriggers` permission (number above main's highest) |
-| 69q | `workflow-file-sources` | feat(workflows): a file input takes files as a project does: upload, connected storage, a project's files, iFinder documents or an iFinder search | F | #3774 | M | `workflows` | none |
+| 69q | `workflow-file-sources` | feat(workflows): file inputs take files from storage, projects and iFinder; a new iFinder search input scopes Find documents | F | #3774 | M | `workflows` | none |
 | 70 | `rebuilt-corpus-analysis` | feat(workflows): corpus analysis rebuilt on the new steps | F | #3774 | M | `workflows` | V264 `add_rebuilt_corpus_analysis` |
 | 71 | `rebuilt-iterative-research` | feat(workflows): iterative research with review rebuilt on the new steps | F | #3774 | M | `workflows` | V265 `add_rebuilt_iterative_research` |
 | 72 | `default-workflows-disposition` | feat(workflows): approval example rebuilt; disposition of every other default and marketplace workflow | F | #3774, #3784 | M | `workflows` | V266 `add_rebuilt_approval_example` |
@@ -2180,14 +2180,14 @@ Issues: #3774, #3780. Size: L. Stacks on: PR 69n. Agreed with slice E before wor
 
 #### PR 69q: `workflow-file-sources`
 
-**feat(workflows): a file input takes files as a project does: upload, connected storage, a project's files, iFinder documents or an iFinder search**
+**feat(workflows): file inputs take files from storage, projects and iFinder; a new iFinder search input scopes Find documents**
 
-Issues: #3774. Size: M. Stacks on: PR 69j. Asked for on 2026-12-17.
+Issues: #3774. Size: M. Stacks on: PR 69o. Asked for on 2026-12-17.
 
-- **Scope.** A Start input of type `files` opens the picker of a project's "Add item" dialog instead of a bare file field, with the same tabs where they are on here: Upload, connected storage (the cloud storage integrations), Project (one or more files of a project, or the whole project), iFinder (pick documents in the iFinder browser, or "Use this search"). The dialog gets a destination for a workflow input (no usage meter, no project room), next to the project destination it has.
-- **Values.** Upload and connected storage give the file text as today. A project file, a whole project, an iFinder document and an iFinder search go as references, resolved by the Start step with the rights of the person running into the same list of files (`{name, text}`); a search gives its first documents up to the input's `maxFiles`. A resumed run reads what was resolved at its start, never again.
-- **Chips.** What was picked shows as chips in the start dialog (source icon, name, remove), the same in German and on a phone.
-- **Observability.** References resolved counted by source and outcome; no names, ids or queries as labels.
+- **Files.** A Start input of type `files` gets "Add files" with the sources where they are on: Upload, connected storage (read in the browser, as a chat's), a project (some documents or the whole project), iFinder documents picked one by one in the iFinder browser. Project and iFinder picks go as references, read by the engine when the run starts with the rights of the person who starts it (`inputSources.js`), and kept in the start data: a resumed run never reads them again.
+- **A search is not documents.** A new Start input type `search` ("iFinder search"): the start dialog opens the iFinder browser in search mode and keeps the query, filters, sort and profile. A Find documents step takes it as `search` (a reference to that input): it runs the search's query, and its own queries, inside the search's profile and filters, compiled for the reader (`resolveSavedSearchScope`), and pages through every hit up to its limits (`perQueryLimit: none` for all). A For each after it goes through all of them. The simple editor's Find documents offers "in the search picked at the start".
+- **Chips.** What was picked shows as chips in the start dialog (source icon, name, remove), also in German and on a phone.
+- **Observability.** References read counted by source and outcome (`ihub.workflow.input_sources`); no names, ids or queries as labels.
 
 #### PR 70: `rebuilt-corpus-analysis`
 
