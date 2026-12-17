@@ -102,6 +102,9 @@ function mockServer() {
         data: { settings: { ...SETTINGS, ...options.body }, changed: Object.keys(options.body) }
       };
     }
+    if (url === '/admin/schedule-assignments' && method === 'GET') {
+      return { data: { items: [], nextCursor: null } };
+    }
     if (/^\/admin\/schedules\/[^/]+\/memory$/.test(url) && method === 'DELETE') {
       return { data: { version: 4 } };
     }
