@@ -20,6 +20,7 @@
  * @module shared/utils/openSseStream
  */
 import { parseSseStream } from './parseSseStream';
+import { authTokenKey } from '../../utils/authTokenKey';
 
 /** SSE v2 protocol version accepted by the client reducer. */
 export const SSE_PROTOCOL_VERSION = 2;
@@ -89,7 +90,7 @@ export function hasSseAuthProvider() {
 export function getSseAuthHeaders() {
   let token = null;
   try {
-    token = sseAuthProvider?.getToken?.() || localStorage.getItem('authToken') || null;
+    token = sseAuthProvider?.getToken?.() || localStorage.getItem(authTokenKey()) || null;
   } catch {
     // localStorage unavailable (privacy mode / sandbox) — fall back to cookies only
   }

@@ -536,6 +536,22 @@ default model) loads in full" or "… a prompt may load in full (platform limit)
 
 **Learn more:** [Projects](../../projects.md)
 
+## Show iHub inside another web application
+
+**For:** developers · admins · **Available:** preview, on by default
+
+You can now show the iHub UI inside a page of another web application, without an iframe. Add one
+script from your iHub server to the page and place the element `<ihub-app>`.
+
+- The script is at `/packages/ihub-app/umd/bundle.js` on every installed iHub server. The ES module is at
+  `/packages/ihub-app/es/ihub-app.js`.
+- The page always shows the version of the iHub server. There is nothing to copy or update.
+- The page and the iHub server must be on the same site. Only local and LDAP accounts can sign in
+  inside the element.
+
+**Set it up:** add the page's origin under **Admin → CORS**.
+**Learn more:** [The `<ihub-app>` Element](../../ihub-app-element.md)
+
 ## Server: HTTPS with a PFX certificate file
 
 **For:** operators · **Available:** off by default

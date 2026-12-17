@@ -17,6 +17,8 @@ const appName = 'ihub-apps';
 const outputDir = path.join(__dirname, 'dist-bin');
 const defaultConfigDir = path.join(__dirname, 'server', 'defaults');
 const clientPublicDir = path.join(__dirname, 'client/dist');
+const ihubAppDir = path.join(__dirname, 'packages/ihub-app');
+const ihubAppBuilds = ['es', 'umd'];
 const browserExtensionDir = path.join(__dirname, 'browser-extension');
 const docsDir = path.join(__dirname, 'docs');
 const docsReleasesDir = path.join(__dirname, 'docs/releases');
@@ -68,6 +70,18 @@ try {
   console.log('Client build complete.');
 } catch (err) {
   console.error('Error building client:', err);
+  process.exit(1);
+}
+
+// Build <ihub-app>, which the server provides to other web applications
+console.log('Building <ihub-app>...');
+try {
+  for (const build of ihubAppBuilds) {
+    execSync(`npm run build:${build}`, { stdio: 'inherit', cwd: __dirname });
+  }
+  console.log('<ihub-app> build complete.');
+} catch (err) {
+  console.error('Error building <ihub-app>:', err);
   process.exit(1);
 }
 
@@ -546,6 +560,15 @@ try {
 
   // Copy client public files
   fs.cpSync(clientPublicDir, path.join(outputDir, 'public'), { recursive: true });
+
+  // Copy <ihub-app>, served at /packages/ihub-app/{es,umd} (staticRoutes.js)
+  for (const build of ihubAppBuilds) {
+    fs.cpSync(
+      path.join(ihubAppDir, build),
+      path.join(outputDir, 'public', 'packages', 'ihub-app', build),
+      { recursive: true }
+    );
+  }
 
   // Copy browser-extension source files (manifest.json, background.js, icons/).
   // The admin /api/admin/browser-extension/download.{zip,crx} endpoints assemble

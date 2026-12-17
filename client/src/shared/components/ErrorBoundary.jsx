@@ -5,7 +5,8 @@ import { Component } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Navigate } from 'react-router-dom';
 import Icon from './Icon';
-import { buildPath } from '../../utils/runtimeBasePath';
+import { buildAppHref } from '../../utils/runtimeBasePath';
+import { isElementEmbed } from '../../utils/elementEmbed';
 import { isChunkLoadError } from '../../utils/lazyWithRetry';
 import { getLocalizedContent } from '../../utils/localizeContent';
 import { readCachedErrorPagesConfig } from '../../utils/errorPagesCache';
@@ -53,6 +54,22 @@ class ErrorBoundaryComponent extends Component {
 
     return this.props.children;
   }
+}
+
+/**
+ * Opens the start page. In `<ihub-app>` only the hash changes and the page stays
+ * loaded, so the error is cleared as well, once the router has the new route.
+ */
+function goHome(resetErrorBoundary) {
+  const home = buildAppHref('/');
+  if (isElementEmbed()) {
+    if (window.location.href === home) {
+      resetErrorBoundary();
+      return;
+    }
+    window.addEventListener('hashchange', resetErrorBoundary, { once: true });
+  }
+  window.location.href = home;
 }
 
 // Error fallback display component with reset capability and translation
@@ -130,7 +147,7 @@ function ErrorFallback({ error, resetErrorBoundary }) {
         )}
 
         <button
-          onClick={() => (window.location.href = buildPath('/'))}
+          onClick={() => goHome(resetErrorBoundary)}
           className="border border-indigo-600 text-indigo-600 hover:bg-indigo-50 py-2 px-4 rounded-sm transition-colors"
         >
           {t('error.backToHome', 'Back to Home')}
