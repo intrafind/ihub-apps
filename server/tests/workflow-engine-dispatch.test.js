@@ -404,7 +404,7 @@ describe('the new engine without steps', () => {
     });
   });
 
-  it('ends an execution once the storage can be read again', async () => {
+  it('ends an execution once the storage can be read again', { timeout: 5000 }, async () => {
     await withStore(async ({ repository, stateManager, definitions }) => {
       const { events, deps } = recorders();
       let finish = null;
