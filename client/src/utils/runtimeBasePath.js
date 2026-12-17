@@ -199,6 +199,16 @@ export const setApiBaseUrlOverride = baseUrl => {
 export const getApiBaseUrlOverride = () => apiBaseUrlOverride;
 
 /**
+ * The absolute address of the iHub server, without a trailing slash: the API
+ * override when the UI runs on another page (`<ihub-app api-base>`, the browser
+ * extension), else this page's origin and base path. For addresses that an
+ * admin copies into another system; routes of the app use `getBasePath()`.
+ *
+ * @returns {string} e.g. `https://ihub.example.com/ihub`
+ */
+export const getServerUrl = () => apiBaseUrlOverride ?? `${window.location.origin}${getBasePath()}`;
+
+/**
  * Build a complete URL relative to the base path
  * @param {string} path - The path to append (e.g., "/api/health", "logo.svg")
  * @returns {string} The complete path

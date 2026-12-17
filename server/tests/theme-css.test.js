@@ -758,3 +758,30 @@ describe('GET /api/theme.css', () => {
     assert.notEqual(classic.headers.etag, standard.headers.etag);
   });
 });
+
+describe('GET /api/theme.css?scope=element', () => {
+  afterEach(() => {
+    configCache.getUI = originalGetUI;
+  });
+  const originalGetUI = configCache.getUI;
+
+  it('sets the variables on <ihub-app>, where the token defaults of a host page are', async () => {
+    configCache.getUI = () => ({
+      data: { theme: { primaryColor: '#e30613', cssVariables: { '--if-radius': '2px' } } }
+    });
+    const app = express();
+    registerThemeRoutes(app);
+
+    const page = await request(app).get('/api/theme.css');
+    const element = await request(app).get('/api/theme.css?scope=element');
+
+    assert.match(ruleBody(page.text, 'html:root'), /--if-primary-50:/);
+    assert.doesNotMatch(page.text, /ihub-app/);
+    assert.equal(ruleBody(element.text, 'html:root ihub-app'), ruleBody(page.text, 'html:root'));
+    assert.equal(
+      ruleBody(element.text, `${CSS_VARIABLE_SELECTORS.light} ihub-app`),
+      ruleBody(page.text, CSS_VARIABLE_SELECTORS.light)
+    );
+    assert.notEqual(element.headers.etag, page.headers.etag);
+  });
+});

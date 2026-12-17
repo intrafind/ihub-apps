@@ -29,10 +29,7 @@ jest.mock('../../../client/src/utils/runtimeBasePath', () => {
 });
 
 const { prepareElement } = require('../../../client/src/embed/index.js');
-const {
-  getApiBaseUrlOverride,
-  setApiBaseUrlOverride
-} = require('../../../client/src/utils/runtimeBasePath');
+const { setApiBaseUrlOverride } = require('../../../client/src/utils/runtimeBasePath');
 const { isElementEmbed } = require('../../../client/src/utils/elementEmbed');
 
 const settle = () => new Promise(resolve => setTimeout(resolve, 0));
@@ -65,6 +62,8 @@ describe('before a valid api-base', () => {
     expect(mockStartEmbeddedApp).not.toHaveBeenCalled();
     expect(setApiBaseUrlOverride).not.toHaveBeenCalled();
     expect(isElementEmbed()).toBe(false);
+    // The value may contain credentials: never in the console.
+    expect(JSON.stringify(consoleError.mock.calls)).not.toContain('secret');
     el.remove();
   });
 });
@@ -83,9 +82,16 @@ test('a valid api-base points the API at the server and loads the app', async ()
 test('a second element with another api-base keeps the first server and warns', () => {
   const consoleWarn = jest.spyOn(console, 'warn').mockImplementation(() => {});
 
-  expect(prepareElement(element('https://other.example.com'))).toBe(true);
+  // A fresh copy of the entry: the test does not depend on the ones before it.
+  jest.isolateModules(() => {
+    const entry = require('../../../client/src/embed/index.js');
+    const basePath = require('../../../client/src/utils/runtimeBasePath');
+    expect(entry.prepareElement(element('https://ihub.example.com/ihub'))).toBe(true);
+    expect(consoleWarn).not.toHaveBeenCalled();
 
-  expect(getApiBaseUrlOverride()).toBe('https://ihub.example.com/ihub');
+    expect(entry.prepareElement(element('https://other.example.com'))).toBe(true);
+    expect(basePath.getApiBaseUrlOverride()).toBe('https://ihub.example.com/ihub');
+  });
   expect(consoleWarn).toHaveBeenCalledWith(expect.stringContaining('other.example.com'));
   consoleWarn.mockRestore();
 });

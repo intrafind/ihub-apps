@@ -11,7 +11,11 @@
   },
   "files": [
     "es",
+    "LICENSE",
     "README.md"
   ],
+  "scripts": {
+    "prepack": "cp ../../LICENSE LICENSE"
+  },
   "sideEffects": true
 }

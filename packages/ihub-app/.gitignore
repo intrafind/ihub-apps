@@ -1,3 +1,5 @@
 es/
 umd/
 *.tgz
+# Copied from the repository root by `npm pack`
+LICENSE

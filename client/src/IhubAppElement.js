@@ -64,9 +64,14 @@ export function defineIhubAppElement({ load, prepare = () => true }) {
       this.#state = 'loading';
       load().then(
         mount => {
-          // Removed while the app was loading (and maybe added again, which
-          // started a load of its own that mounts instead).
-          if (this.#state !== 'loading' || !this.isConnected) return;
+          // Removed while the app was loading, and maybe added again, which
+          // started a load of its own that mounts instead.
+          if (this.#state !== 'loading') return;
+          if (!this.isConnected) {
+            // Adding the element again must load again: nothing is on its way.
+            this.#state = 'idle';
+            return;
+          }
           this.#unmount = mount(this);
           this.#state = 'mounted';
         },

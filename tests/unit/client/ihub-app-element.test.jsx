@@ -113,6 +113,17 @@ test('does not mount an element that was removed while the app was loading', asy
   expect(mounted.size).toBe(0);
 });
 
+test('loads again when the load finished between removing and adding the element', async () => {
+  const element = document.createElement(ELEMENT_NAME);
+  document.body.append(element);
+  // Added again before the deferred unmount check, but after the load settled.
+  queueMicrotask(() => document.body.append(element));
+  element.remove();
+  await settle();
+
+  expect(mounted.has(element)).toBe(true);
+});
+
 test('shows an error in the element when the app cannot be loaded', async () => {
   loadResult = () => Promise.reject(new Error('chunk failed'));
   const consoleError = jest.spyOn(console, 'error').mockImplementation(() => {});

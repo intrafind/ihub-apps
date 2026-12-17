@@ -4,7 +4,7 @@
 import { useEffect, useMemo, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import Icon from '../../../../../shared/components/Icon';
-import { getBasePath } from '../../../../../utils/runtimeBasePath';
+import { getServerUrl } from '../../../../../utils/runtimeBasePath';
 import { fetchAdminPlatformConfig } from '../../../../../api/adminApi';
 import { CredentialRefSelect } from '../../OpenApiToolEditor';
 import ConfigFieldInput from '../ConfigFieldInput';
@@ -75,8 +75,7 @@ const SEARCH_PAGE_DETAIL_KEYS = Object.freeze([
 /** The URL iHub would publish as its issuer, as `server/routes/wellKnown.js` derives it. */
 function detectedIssuer() {
   if (typeof window === 'undefined') return '';
-  const basePath = getBasePath();
-  return basePath ? `${window.location.origin}${basePath}` : window.location.origin;
+  return getServerUrl();
 }
 
 /**

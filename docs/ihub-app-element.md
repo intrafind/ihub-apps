@@ -4,7 +4,7 @@ audience: developer
 type: how-to
 ---
 
-# The `<ihub-app>` Element
+# The ihub-app Element
 
 The iHub UI can run inside another web application's page as a custom element, delivered as the npm
 package `@intrafind/ihub-app`. The page belongs to the host application; the element talks to an
@@ -98,7 +98,7 @@ The host page calls the iHub API from another origin, so the iHub server must al
 
 The element shows iHub's sign-in dialog inside itself when nobody is signed in. Local and LDAP
 accounts sign in there. Sign-in methods that navigate the page (OIDC providers, Windows
-authentication) are not supported inside the element: they would take the host's page away. Sign in
+authentication) are not shown inside the element: they would take the host's page away. Sign in
 on the iHub server's own page first; the session then applies to the element too (same site).
 
 ## Try it locally
@@ -142,8 +142,7 @@ on the iHub server's own page first; the session then applies to the element too
 
 - iHub still sets attributes on `<html>`: `lang`, `data-theme`, `data-look`, `data-surface`. A host
   whose own styles depend on those follows iHub's dark mode and look.
-- Not scoped: the theme stylesheet and the admin's custom CSS from the iHub server (mostly `--ih-*`
-  variables), and the fonts and animations (`@font-face`, `@keyframes`), which are global by nature.
+- Not scoped: the admin's custom CSS from the iHub server, and the fonts and animations (`@font-face`, `@keyframes`), which are global by nature.
 - Dialogs cover the whole host page unless an element of the host around `<ihub-app>` has a
   `transform`, `filter` or `contain`, which confines them to that element, or a `z-index` that puts
   host content on top of them.
@@ -151,10 +150,9 @@ on the iHub server's own page first; the session then applies to the element too
 - A host's build includes all of iHub, about 500 chunks plus fonts and the voice-mode files; users
   download only what they use. In a Vite host's development server, add
   `optimizeDeps: { exclude: ['@intrafind/ihub-app'] }` if the voice mode or the PDF worker do not
-  load. Next.js: import the package only on the client (`useEffect`, or a `'use client'` component).
+  load. Next.js: import the package inside `useEffect`, as in the example above. A static import fails
+  while the server prerenders the page, also in a `'use client'` component.
 - Hash routes: a host that uses the URL hash for its own routing conflicts with the element.
-- The "unsaved changes" guard of the admin pages does not stop the browser's Back button inside the
-  element.
 - Same-site hosts only, and only local and LDAP sign-in inside the element (see above).
 - The sign-in dialog is added as an inline `<script>`; a host page whose Content Security Policy
   forbids inline scripts cannot show it.

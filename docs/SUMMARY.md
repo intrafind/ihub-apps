@@ -131,7 +131,7 @@
 # Embed and extend
 
 - [Embed Mode](embed-mode.md)
-- [The `<ihub-app>` Element](ihub-app-element.md)
+- [The ihub-app Element](ihub-app-element.md)
 - [Outlook Add-in](outlook-add-in.md)
 - [Browser Extension](browser-extension.md)
 - [Microsoft 365 Copilot Agent](microsoft-365-copilot-agent.md)

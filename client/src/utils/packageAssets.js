@@ -27,5 +27,6 @@ export function setPackageAssets(assets) {
  */
 export function getPackageAssetUrl(asset) {
   if (!packageAssets || typeof asset !== 'string') return null;
-  return packageAssets[asset.replace(/^\/+/, '')] ?? null;
+  const key = asset.replace(/^\/+/, '');
+  return Object.hasOwn(packageAssets, key) ? packageAssets[key] : null;
 }

@@ -350,7 +350,8 @@ export function setupMiddleware(app, platformConfig = {}) {
       'Retry-After',
       'X-Item-Chars',
       'X-Item-Truncated',
-      'X-Audio-Sample-Rate'
+      'X-Audio-Sample-Rate',
+      'X-Speech-Language'
     ];
     let allowedHeaders;
     if (Array.isArray(corsConfig.allowedHeaders) && corsConfig.allowedHeaders.length > 0) {
@@ -377,8 +378,9 @@ export function setupMiddleware(app, platformConfig = {}) {
       // Without X-Request-Id it cannot name the request a failure belongs to
       // when the body is not a problem document. The rest the client reads as
       // well: Retry-After (when to retry a busy request), X-Item-Chars and
-      // X-Item-Truncated (size of a project or admin item's text) and
-      // X-Audio-Sample-Rate (the rate of streamed speech).
+      // X-Item-Truncated (size of a project or admin item's text),
+      // X-Audio-Sample-Rate (the rate of streamed speech) and X-Speech-Language
+      // (keeps one voice for an answer read in chunks).
       exposedHeaders: Array.isArray(corsConfig.exposedHeaders)
         ? [
             ...corsConfig.exposedHeaders,

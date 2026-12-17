@@ -31,13 +31,13 @@ let serverUrl;
  * @returns {boolean} whether the app may load
  */
 export function prepareElement(element) {
-  const value = element.getAttribute('api-base');
-  const url = getHttpBaseUrl(value);
+  const url = getHttpBaseUrl(element.getAttribute('api-base'));
   if (!url) {
     const message =
       'iHub cannot start: the api-base attribute must be the address of an iHub server, ' +
       'e.g. <ihub-app api-base="https://ihub.example.com">.';
-    console.error(`<ihub-app>: ${message} Found: ${JSON.stringify(value)}.`);
+    // Without the value: it may contain credentials (`https://user:password@…`).
+    console.error(`<ihub-app>: ${message}`);
     showElementError(element, message);
     return false;
   }
@@ -47,7 +47,7 @@ export function prepareElement(element) {
     setApiBaseUrlOverride(url);
   } else if (url !== serverUrl) {
     console.warn(
-      `<ihub-app>: this page already uses the iHub server ${serverUrl}; api-base="${value}" is ignored.`
+      `<ihub-app>: this page already uses the iHub server ${serverUrl}; api-base="${url}" is ignored.`
     );
   }
   return true;

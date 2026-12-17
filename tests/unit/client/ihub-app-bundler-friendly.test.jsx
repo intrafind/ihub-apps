@@ -111,3 +111,30 @@ describe('other uses of import.meta.url', () => {
     expect(rewrite(source)).toEqual({ code: source, errors: [], ignoredImports: [] });
   });
 });
+
+describe('a url() in injected CSS that the browser would resolve against the host page', () => {
+  // The plugin parses with Vite, which Jest cannot load; not needed for CSS.
+  jest.mock('vite', () => ({ parseAst: jest.fn() }), { virtual: true });
+  const plugin = require('../../../client/vite-plugins/vite-plugin-bundler-friendly.js').default;
+
+  test('fails the build until the file is fixed, also in a watch rebuild', () => {
+    const [inject, checkCss] = plugin();
+    const build = () =>
+      inject.generateBundle.handler.call(
+        {
+          info: () => {},
+          error: message => {
+            throw new Error(message);
+          }
+        },
+        {},
+        {}
+      );
+
+    checkCss.transform('a{background:url(./logo.png)}', '/src/a.css?inline');
+    expect(build).toThrow('/src/a.css');
+
+    checkCss.transform('a{background:url(data:image/png;base64,AA)}', '/src/a.css?inline');
+    expect(build).not.toThrow();
+  });
+});

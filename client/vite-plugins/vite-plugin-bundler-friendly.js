@@ -81,7 +81,8 @@ function excerpt(code, index) {
  * @returns {import('vite').Plugin[]}
  */
 export default function bundlerFriendlyPlugin() {
-  const cssProblems = [];
+  // By module, so that a watch rebuild replaces what a fixed file reported.
+  const cssProblems = new Map();
   const injectCss = {
     name: PLUGIN_NAME,
     enforce: 'pre',
@@ -113,7 +114,7 @@ export default function bundlerFriendlyPlugin() {
     generateBundle: {
       order: 'post',
       handler(_options, bundle) {
-        const problems = [...cssProblems];
+        const problems = [...cssProblems.values()].flat();
         const ignored = [];
         for (const file of Object.values(bundle)) {
           if (file.type === 'asset') {
@@ -148,12 +149,15 @@ export default function bundlerFriendlyPlugin() {
     apply: 'build',
     transform(code, id) {
       if (!id.endsWith('.css?inline')) return null;
+      const found = [];
       for (const match of code.matchAll(CSS_URL)) {
         if (!isPageRelative(match[1])) continue;
-        cssProblems.push(
+        found.push(
           `${id.replace(/\?inline$/, '')}: injected CSS would resolve a url() against the host page: …${excerpt(code, match.index)}…`
         );
       }
+      if (found.length > 0) cssProblems.set(id, found);
+      else cssProblems.delete(id);
       return null;
     }
   };

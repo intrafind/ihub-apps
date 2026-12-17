@@ -8,7 +8,8 @@ import { getPackageAssetUrl } from '../utils/packageAssets';
 
 const ROOT_ID = 'auth-gate-root';
 
-let started = false;
+/** The gate's root, once started. It keeps its content (form or hidden) when it moves. */
+let gateRoot = null;
 
 /**
  * Runs iHub's sign-in, the auth gate (src/auth-gate/), inside `<ihub-app>`.
@@ -24,16 +25,15 @@ let started = false;
  * @param {string} serverUrl - Absolute address of the iHub server
  */
 export function startAuthGate(element, serverUrl) {
-  if (!document.getElementById(ROOT_ID)) {
-    const root = document.createElement('div');
-    root.id = ROOT_ID;
-    // A gate that has already decided only needs an empty, hidden root; it
-    // shows it again when the session ends (window.__authGate.show).
-    if (started) root.classList.add('ag-hidden');
-    element.prepend(root);
+  if (gateRoot) {
+    // The element that held it was removed: the sign-in form, or the hidden
+    // root of a finished sign-in, moves to this one.
+    if (!gateRoot.isConnected) element.prepend(gateRoot);
+    return;
   }
-  if (started) return;
-  started = true;
+  gateRoot = document.createElement('div');
+  gateRoot.id = ROOT_ID;
+  element.prepend(gateRoot);
 
   const style = document.createElement('style');
   style.id = 'auth-gate-styles';

@@ -24,3 +24,14 @@ export function setElementEmbed() {
 export function isElementEmbed() {
   return elementEmbed;
 }
+
+/**
+ * Whether an event of the page belongs to the host: the app is embedded as an
+ * element and the event happened outside `<ihub-app>`.
+ *
+ * @param {Event} event
+ * @returns {boolean} always false on iHub's own page
+ */
+export function isOutsideElementEmbed(event) {
+  return elementEmbed && !event.composedPath().some(node => node.localName === 'ihub-app');
+}

@@ -6,6 +6,7 @@ import { BrowserRouter, HashRouter, Routes, Route, Navigate, useNavigate } from 
 import { useTranslation } from 'react-i18next';
 import './App.css';
 import { initializeBasePath, getBasePath } from './utils/runtimeBasePath';
+import { isOutsideElementEmbed } from './utils/elementEmbed';
 import { isTeamsEnvironment } from './utils/teamsEnvironment';
 import lazyWithRetry from './utils/lazyWithRetry';
 import Layout from './shared/components/Layout';
@@ -419,9 +420,11 @@ function App({ router = 'browser' } = {}) {
     initializeBasePath();
   }, []);
 
-  // Prevent default drag and drop behavior globally to avoid files opening in browser
+  // Prevent default drag and drop behavior globally to avoid files opening in browser.
+  // In a host page (<ihub-app>), drops outside the element are the host's.
   useEffect(() => {
     const preventDefaults = e => {
+      if (isOutsideElementEmbed(e)) return;
       e.preventDefault();
       e.stopPropagation();
     };

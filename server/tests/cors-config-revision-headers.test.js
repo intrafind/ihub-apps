@@ -75,7 +75,8 @@ describe.each([
         'retry-after',
         'x-item-chars',
         'x-item-truncated',
-        'x-audio-sample-rate'
+        'x-audio-sample-rate',
+        'x-speech-language'
       ])
     );
   });

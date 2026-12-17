@@ -68,6 +68,11 @@ describe('the package files', () => {
     expect(getPackageAssetUrl('/uploads/logo.png')).toBeNull();
   });
 
+  test('are only the registered ones, not what every object has', () => {
+    setPackageAssets({});
+    expect(getPackageAssetUrl('/constructor')).toBeNull();
+  });
+
   test('are none outside the package', () => {
     expect(getPackageAssetUrl('/icons/apps-svg-logo.svg')).toBeNull();
   });

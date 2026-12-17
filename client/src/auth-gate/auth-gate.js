@@ -623,12 +623,16 @@
     }
 
     var methods = authConfig.authMethods;
+    // Embedded as <ihub-app> in a host page: no OIDC or Windows sign-in, they
+    // would send the host's page to the provider.
+    var canNavigate = !window.__AUTH_GATE_ELEMENT__;
     var hasOidc =
+      canNavigate &&
       methods.oidc &&
       methods.oidc.enabled &&
       methods.oidc.providers &&
       methods.oidc.providers.length > 0;
-    var hasNtlm = methods.ntlm && methods.ntlm.enabled;
+    var hasNtlm = canNavigate && methods.ntlm && methods.ntlm.enabled;
     var hasLocal = methods.local && methods.local.enabled;
     var hasLdap = methods.ldap && methods.ldap.enabled;
     var hasUsernamePassword = hasLocal || hasLdap;
@@ -901,10 +905,10 @@
       noAuth.style.color = 'var(--ag-text-secondary)';
       noAuth.style.padding = '20px 0';
       var p1 = document.createElement('p');
-      p1.textContent = t('noAuthMethods');
+      p1.textContent = t(canNavigate ? 'noAuthMethods' : 'signInOnServer');
       noAuth.appendChild(p1);
       var p2 = document.createElement('p');
-      p2.textContent = t('contactAdmin');
+      p2.textContent = canNavigate ? t('contactAdmin') : SERVER_BASE;
       p2.style.fontSize = '13px';
       p2.style.marginTop = '8px';
       noAuth.appendChild(p2);
