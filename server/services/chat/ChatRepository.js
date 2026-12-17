@@ -704,6 +704,28 @@ export function storableMessageExtras(message = {}) {
   return out;
 }
 
+/** Most files MCP App views may save to one answer. */
+export const MAX_VIEW_FILES_PER_MESSAGE = 20;
+
+/**
+ * The last assistant message whose MCP App views hold this call of this tool.
+ *
+ * @param {Object[]} messages - Stored messages.
+ * @param {{callId: string, toolId: string}} view
+ * @returns {Object|null}
+ */
+export function messageOfView(messages, { callId, toolId }) {
+  if (typeof callId !== 'string' || !callId || typeof toolId !== 'string') return null;
+  for (let index = (messages?.length || 0) - 1; index >= 0; index -= 1) {
+    const message = messages[index];
+    if (message?.role !== 'assistant' || !Array.isArray(message.mcpApps)) continue;
+    if (message.mcpApps.some(view => view?.callId === callId && view?.toolId === toolId)) {
+      return message;
+    }
+  }
+  return null;
+}
+
 /**
  * Artifact ids referenced by a slice of the transcript.
  *
@@ -2361,6 +2383,64 @@ export class ChatRepository {
         }
       }
       return { deleted: true, chat: updated };
+    });
+  }
+
+  /**
+   * The stored answer that rendered an MCP App view: the last assistant message
+   * whose `mcpApps` holds the call. Read without the lock; a caller that writes
+   * goes through {@link ChatRepository#attachViewArtifacts}, which looks again.
+   *
+   * @param {string} chatId - Chat id.
+   * @param {{callId: string, toolId: string}} view - The view's call and tool.
+   * @returns {Promise<Object|null>} The view descriptor as stored, or null.
+   */
+  async findStoredView(chatId, { callId, toolId }) {
+    if (!this._usable(chatId, 'findStoredView')) return null;
+    const { messages } = await this.getMessages(chatId);
+    const message = messageOfView(messages, { callId, toolId });
+    return message ? message.mcpApps.find(view => view?.callId === callId) : null;
+  }
+
+  /**
+   * Record files an MCP App view saved (`ui/download-file`) on the answer that
+   * rendered the view, as that answer's artifacts. From then on they are what
+   * the answer's own files are: listed, shared with the chat and deleted with
+   * the answer.
+   *
+   * @param {string} chatId - Chat id.
+   * @param {{callId: string, toolId: string}} view - The view's call and tool.
+   * @param {Object[]} descriptors - Artifact descriptors already stored.
+   * @param {Object} [options]
+   * @param {number} [options.maxPerMessage] - Most view files one answer keeps.
+   * @returns {Promise<{attached: boolean, reason?: 'not_found'|'limit'}>}
+   */
+  async attachViewArtifacts(chatId, { callId, toolId }, descriptors, options = {}) {
+    const { maxPerMessage = MAX_VIEW_FILES_PER_MESSAGE } = options;
+    if (!this._usable(chatId, 'attachViewArtifacts')) {
+      return { attached: false, reason: 'not_found' };
+    }
+    return this._withChatLock(chatId, async () => {
+      const { chat } = await this._loadChat(chatId);
+      if (!chat) return { attached: false, reason: 'not_found' };
+      const { stored, etag } = await this._loadMessages(chatId);
+      const target = messageOfView(stored.messages, { callId, toolId });
+      if (!target) return { attached: false, reason: 'not_found' };
+      const existing = Array.isArray(target.artifacts) ? target.artifacts : [];
+      const fromViews = existing.filter(artifact => artifact?.origin?.type === 'mcp-app').length;
+      if (fromViews + descriptors.length > maxPerMessage) {
+        return { attached: false, reason: 'limit' };
+      }
+      const messages = stored.messages.map(message =>
+        message === target ? { ...message, artifacts: [...existing, ...descriptors] } : message
+      );
+      await this._writeMessages(chatId, {
+        ownerId: chat.ownerId,
+        messages,
+        retiredRunIds: stored.retiredRunIds,
+        etag
+      });
+      return { attached: true };
     });
   }
 
