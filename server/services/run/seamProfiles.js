@@ -30,13 +30,21 @@
  *   (`bindings.questionGate`): they wait for the person in place instead of
  *   pausing the run.
  *
- * Order: approval, the host's projection seams, question, passthrough, image
- * lift, the output contract (if any), the host's seams.
+ * The taint gate (`seams/taintGate.js`) comes before the approval seam: in a
+ * run that is tainted, unattended and woken by an event no person typed, an
+ * external write or a destructive call waits for a person before any grant
+ * is consulted. It asks with the approval of the person in the chat
+ * (`person`), or the one the run brings (`bindings.taintRaise`); where nobody
+ * can be asked the call is refused and never runs.
+ *
+ * Order: taint gate, approval, the host's projection seams, question,
+ * passthrough, image lift, the output contract (if any), the host's seams.
  *
  * @module services/run/seamProfiles
  */
 
 import { approvalSeam, imageLiftSeam, passthroughSeam, questionSeam } from '../loop/seams/index.js';
+import { taintGate } from './seams/taintGate.js';
 import {
   chatApprovalOptions,
   chatPassthroughOptions,
@@ -80,6 +88,34 @@ function approvalFor(interactions, bindings) {
 }
 
 /**
+ * The taint gate of the run: it asks the person in the chat, or the way the
+ * run brings, and refuses where nobody can be asked.
+ */
+function taintGateFor(interactions, bindings) {
+  const { run, approval = {}, taintRaise = null } = bindings;
+  const options = chatApprovalOptions({
+    chatId: bindings.chatId,
+    app: bindings.app,
+    platform: bindings.platform ?? null,
+    headless: true,
+    buildLogData: bindings.buildLogData,
+    logInteraction: bindings.logInteraction,
+    ...approval
+  });
+  const asksInChat = interactions === 'person' && approval.headless !== true;
+  let raise = typeof taintRaise === 'function' ? taintRaise : null;
+  if (asksInChat) raise = options.raise;
+  return taintGate({
+    run,
+    raise,
+    approvedCall: approval.approvedCall ?? null,
+    ...(typeof bindings.logInteraction === 'function' && typeof bindings.buildLogData === 'function'
+      ? { onDenied: options.onDenied }
+      : {})
+  });
+}
+
+/**
  * The ordered seams of a run.
  *
  * @param {Object} params
@@ -108,10 +144,13 @@ function approvalFor(interactions, bindings) {
  *   answers (`owner`), or whose parent's chat does (`parent`)
  * @param {Object} [params.bindings.questionGate] - the question seam of a run whose parent's
  *   chat answers (`parent` only)
+ * @param {Function} [params.bindings.taintRaise] - raise the approval of a call the taint
+ *   gate parks, for a run whose owner answers (`owner`, `parent`); without it such a call
+ *   is refused
  * @param {Object} [params.bindings.question] - `getCount`, `incrementCount`,
  *   `interactionService` of the chat's clarification counter
  * @param {{chatStored?: boolean, streaming?: boolean}} [params.bindings.passthrough]
- * @returns {Array<Object>} the seams, approval first
+ * @returns {Array<Object>} the seams, taint gate and approval first
  */
 export function build({ interactions, structuredOutput = null, host, bindings }) {
   if (!INTERACTIONS.includes(interactions)) {
@@ -140,6 +179,7 @@ export function build({ interactions, structuredOutput = null, host, bindings })
   const projection =
     typeof host?.projectionSeams === 'function' ? listOf(host.projectionSeams(hostBindings)) : [];
   const seams = [
+    taintGateFor(interactions, bindings),
     approvalFor(interactions, bindings),
     ...projection,
     interactions === 'parent'

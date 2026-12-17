@@ -357,7 +357,7 @@ export async function seedData(base, cookie) {
   );
   await send(
     'POST',
-    '/api/scheduled-tasks',
+    '/api/schedules',
     {
       name: 'Contract task',
       appId: 'chat',
