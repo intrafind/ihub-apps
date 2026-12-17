@@ -3,9 +3,11 @@
 
 import {
   DISCLAIMER_STORAGE_KEY,
+  DISCLAIMER_SYNCED_KEY,
   acknowledgeDisclaimer,
   isDisclaimerAcknowledged,
-  nextDisclaimerVersion
+  nextDisclaimerVersion,
+  resolveSignedInAcknowledgement
 } from '../../../client/src/utils/disclaimerAcknowledgement';
 
 /** The popup is asked again when the admin raises the version. */
@@ -44,5 +46,61 @@ describe('nextDisclaimerVersion', () => {
     ['draft', '2']
   ])('%j → %s', (version, expected) => {
     expect(nextDisclaimerVersion(version)).toBe(expected);
+  });
+});
+
+/** A signed-in user's acceptance is the server's record; the browser follows it. */
+describe('resolveSignedInAcknowledgement', () => {
+  const disclaimer = { version: '1.0' };
+  const server = (state, acknowledge = jest.fn().mockResolvedValue({})) => ({
+    fetchState: jest.fn().mockResolvedValue(state),
+    acknowledge
+  });
+  const stored = acknowledged => ({ enabled: true, version: '1.0', stored: true, acknowledged });
+
+  beforeEach(() => window.localStorage.clear());
+
+  it('is not asked in a new browser when the account accepted it', async () => {
+    expect(await resolveSignedInAcknowledgement(disclaimer, server(stored(true)))).toBe(true);
+    expect(window.localStorage.getItem(DISCLAIMER_STORAGE_KEY)).toBe('1.0');
+  });
+
+  it('is asked when the account has not accepted it', async () => {
+    expect(await resolveSignedInAcknowledgement(disclaimer, server(stored(false)))).toBe(false);
+  });
+
+  it('hands an acceptance from before the server kept it to the server once', async () => {
+    acknowledgeDisclaimer(disclaimer);
+    const api = server(stored(false));
+    expect(await resolveSignedInAcknowledgement(disclaimer, api)).toBe(true);
+    expect(api.acknowledge).toHaveBeenCalledWith({ version: '1.0' });
+    expect(window.localStorage.getItem(DISCLAIMER_SYNCED_KEY)).toBe('1');
+
+    // The next person who signs in here is asked: this browser no longer speaks for them.
+    const next = server(stored(false));
+    expect(await resolveSignedInAcknowledgement(disclaimer, next)).toBe(false);
+    expect(next.acknowledge).not.toHaveBeenCalled();
+  });
+
+  it('does not hand over an acceptance of an older version', async () => {
+    acknowledgeDisclaimer({ version: '0.9' });
+    const api = server(stored(false));
+    expect(await resolveSignedInAcknowledgement(disclaimer, api)).toBe(false);
+    expect(api.acknowledge).not.toHaveBeenCalled();
+  });
+
+  it('lets this browser decide when the server cannot', async () => {
+    acknowledgeDisclaimer(disclaimer);
+    const failing = { fetchState: jest.fn().mockRejectedValue(new Error('down')) };
+    expect(await resolveSignedInAcknowledgement(disclaimer, failing)).toBe(true);
+    window.localStorage.clear();
+    expect(await resolveSignedInAcknowledgement(disclaimer, failing)).toBe(false);
+    // No storage on the server, or another version than this page knows.
+    expect(
+      await resolveSignedInAcknowledgement(disclaimer, server({ ...stored(false), stored: false }))
+    ).toBe(false);
+    expect(
+      await resolveSignedInAcknowledgement(disclaimer, server({ ...stored(true), version: '2' }))
+    ).toBe(false);
   });
 });

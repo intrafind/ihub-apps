@@ -76,17 +76,17 @@ test.describe('AI-use acknowledgement', () => {
     expect((await res.json()).code).toBe('AI_ACKNOWLEDGEMENT_REQUIRED');
   });
 
-  test('the dialog blocks the first message; Confirm and send delivers it', async ({ page }) => {
+  test('the dialog blocks the first message; Accept and send delivers it', async ({ page }) => {
     await openChat(page);
     await input(page).fill('Hello acknowledgement');
     await send(page).click();
 
-    const dialog = page.getByRole('dialog', { name: 'Confirm your use of AI' });
+    const dialog = page.getByRole('dialog', { name: 'Notice: This platform uses AI' });
     await expect(dialog).toBeVisible();
     // Nothing was sent: the draft is still in the composer.
     await expect(input(page)).toHaveValue('Hello acknowledgement');
 
-    await dialog.getByRole('button', { name: 'Confirm and send' }).click();
+    await dialog.getByRole('button', { name: 'Accept and send' }).click();
     await expect(
       page
         .getByText('E2E reply to: Hello acknowledgement (turn 1)')
@@ -104,7 +104,7 @@ test.describe('AI-use acknowledgement', () => {
     await openChat(page);
     await input(page).fill('Not yet');
     await send(page).click();
-    const dialog = page.getByRole('dialog', { name: 'Confirm your use of AI' });
+    const dialog = page.getByRole('dialog', { name: 'Notice: This platform uses AI' });
     await dialog.getByRole('button', { name: 'Cancel' }).click();
     await expect(dialog).toHaveCount(0);
     await expect(input(page)).toHaveValue('Not yet');
