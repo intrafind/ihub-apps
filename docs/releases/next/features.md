@@ -67,6 +67,20 @@ the same page.
 
 **Learn more:** [Scheduled](../../scheduled-tasks.md)
 
+## Disclaimer: signed-in users confirm it once, not in every browser
+
+**For:** users · **Available:** on by default
+
+When you are signed in, iHub stores your confirmation of the disclaimer with your account. You are
+no longer asked again in another browser, on another device, in a private window or after clearing
+your browser data. When your administrator publishes a new version of the disclaimer, you are asked
+once more.
+
+- If you already confirmed it in your browser, your next visit there stores it for you.
+- Anonymous visitors are still asked once per browser.
+
+**Learn more:** [UI → Disclaimer](../../ui.md#disclaimer-configuration)
+
 ## Make a Skill Available in All Apps
 
 **For:** admins · **Available:** with skills switched on
