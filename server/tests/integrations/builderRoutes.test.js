@@ -60,6 +60,12 @@ jest.unstable_mockModule('../../middleware/adminAuth.js', () => ({
   adminAuth: (req, res, next) =>
     req.headers['x-admin'] === 'yes' ? next() : res.status(401).json({ error: 'no' })
 }));
+jest.unstable_mockModule('../../middleware/contentAdminAuth.js', () => ({
+  contentAdminAuth: (req, res, next) =>
+    ['yes', 'content'].includes(req.headers['x-admin'])
+      ? next()
+      : res.status(401).json({ error: 'no' })
+}));
 jest.unstable_mockModule('../../utils/logger.js', () => ({
   default: { error: () => {}, warn: () => {}, info: () => {}, debug: () => {} }
 }));

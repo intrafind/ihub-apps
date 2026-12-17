@@ -1,0 +1,43 @@
+{
+  "id": "schedule_followup",
+  "name": {
+    "en": "Schedule follow-up",
+    "de": "Wiedervorlage planen"
+  },
+  "description": {
+    "en": "Come back to this chat once, at a later time, by yourself: at that time you get the prompt and the whole conversation, and you answer in this chat without the user. Use it when the user asks you to check again or remind them later in this conversation, e.g. \"look again tomorrow at 9 whether the ticket was closed\". For regular work use a scheduled task instead. The prompt is what you will read then: write it as a complete instruction to yourself.",
+    "de": "Einmal zu einer späteren Zeit von selbst in diesen Chat zurückkommen: Zu dieser Zeit erhalten Sie den Prompt und die ganze Unterhaltung und antworten in diesem Chat ohne den Nutzer. Verwenden, wenn der Nutzer Sie bittet, in dieser Unterhaltung später noch einmal nachzusehen oder ihn zu erinnern, z. B. „schau morgen um 9 nach, ob das Ticket geschlossen wurde“. Für regelmäßige Arbeit stattdessen eine geplante Aufgabe verwenden. Der Prompt ist das, was Sie dann lesen: Schreiben Sie ihn als vollständige Anweisung an sich selbst."
+  },
+  "sideEffect": "write",
+  "dataFlow": "internal",
+  "wakesChat": true,
+  "enabled": true,
+  "parameters": {
+    "type": "object",
+    "properties": {
+      "at": {
+        "type": "string",
+        "description": {
+          "en": "When, in the user's time zone: \"+30m\", \"+2h\", \"+1d\", \"today 14:30\", \"tomorrow 09:00\", a local date and time such as 2026-12-15T09:00, or an RFC 3339 time with an offset",
+          "de": "Wann, in der Zeitzone des Nutzers: „+30m“, „+2h“, „+1d“, „today 14:30“, „tomorrow 09:00“, ein lokales Datum mit Uhrzeit wie 2026-12-15T09:00 oder eine RFC-3339-Zeit mit Offset"
+        }
+      },
+      "prompt": {
+        "type": "string",
+        "description": {
+          "en": "What to do then, as a complete instruction to yourself, e.g. \"Check whether ticket IT-4711 was closed and tell the user what changed\"",
+          "de": "Was dann zu tun ist, als vollständige Anweisung an sich selbst, z. B. „Prüfen, ob Ticket IT-4711 geschlossen wurde, und dem Nutzer sagen, was sich geändert hat“"
+        }
+      },
+      "cancelOn": {
+        "type": "array",
+        "items": { "type": "string", "enum": ["user_message"] },
+        "description": {
+          "en": "[\"user_message\"]: cancel the follow-up when the user writes in this chat before it is due",
+          "de": "[\"user_message\"]: die Wiedervorlage abbrechen, wenn der Nutzer vorher in diesem Chat schreibt"
+        }
+      }
+    },
+    "required": ["at", "prompt"]
+  }
+}

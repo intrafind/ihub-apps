@@ -287,7 +287,7 @@ describe('a scheduled run whose server dies while the model streams', () => {
 
   test('continues after the restart instead of failing', CASE, async () => {
     const api = await stack.api();
-    const created = await api.post('/api/scheduled-tasks', {
+    const created = await api.post('/api/schedules', {
       name: 'Slow',
       instructions: 'e2e-slow:50:5',
       appId: TOOLS_APP,
@@ -297,7 +297,7 @@ describe('a scheduled run whose server dies while the model streams', () => {
     });
     assert.equal(created.status, 201, JSON.stringify(created.body));
     const taskId = created.body.id;
-    const started = await api.post(`/api/scheduled-tasks/${taskId}/_run`, {});
+    const started = await api.post(`/api/schedules/${taskId}/_run`, {});
     assert.equal(started.status, 202, JSON.stringify(started.body));
     const runId = started.body.id;
     await stack.waitKilledAt('mid-model-stream');
@@ -307,7 +307,7 @@ describe('a scheduled run whose server dies while the model streams', () => {
     let run = null;
     await until(
       async () => {
-        const response = await again.get(`/api/scheduled-tasks/${taskId}/runs/${runId}`);
+        const response = await again.get(`/api/schedules/${taskId}/runs/${runId}`);
         run = response.body?.run || response.body;
         return ['succeeded', 'failed', 'cancelled'].includes(run?.status);
       },

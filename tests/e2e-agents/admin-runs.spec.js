@@ -203,7 +203,7 @@ test.describe('Admin → Runs', () => {
 
       // e2e-user starts a scheduled task with Run now.
       const user = await signedIn(USER);
-      const created = await user.post('/api/scheduled-tasks', {
+      const created = await user.post('/api/schedules', {
         data: {
           name: `Admin runs ${marker}`,
           instructions: `Say hello ${marker}`,
@@ -215,7 +215,7 @@ test.describe('Admin → Runs', () => {
       expect(created.status(), await created.text()).toBe(201);
       const task = await created.json();
       try {
-        const runNow = await user.post(`/api/scheduled-tasks/${task.id}/_run`);
+        const runNow = await user.post(`/api/schedules/${task.id}/_run`);
         expect(runNow.status(), await runNow.text()).toBeLessThan(300);
 
         // After a reload the pause is still a card, and the run waits as paused.
@@ -251,7 +251,7 @@ test.describe('Admin → Runs', () => {
           .toContain('Done');
         expect((await stub.requests(marker)).length).toBeGreaterThan(0);
       } finally {
-        await user.delete(`/api/scheduled-tasks/${task.id}?deleteChats=1`);
+        await user.delete(`/api/schedules/${task.id}?deleteChats=1`);
       }
     }
   );

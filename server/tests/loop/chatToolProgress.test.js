@@ -253,6 +253,26 @@ const settle = async (rounds = 5) => {
   for (let i = 0; i < rounds; i++) await new Promise(resolve => setImmediate(resolve));
 };
 
+/**
+ * A held model response that says when the model call reached the provider.
+ * The waiting line is armed before the call (`preStep`), so once `reached`
+ * resolves the fake clock can move: how many I/O rounds the turn start takes
+ * before that does not matter.
+ */
+function reachedHeldResponse(held) {
+  let resolveReached;
+  const reached = new Promise(resolve => {
+    resolveReached = resolve;
+  });
+  return {
+    reached,
+    respond: () => {
+      resolveReached();
+      return heldResponse(held);
+    }
+  };
+}
+
 // ── announced, closed, started ──────────────────────────────────────────────
 
 test('a creator tool is announced under its call id, closed before tool/started, and nothing leaks', async t => {
@@ -581,8 +601,10 @@ test('a silent provider gets model.waiting after 3 s, once a second, until text 
   const chatId = newChatId('waiting');
   const frames = captureFrames(t, chatId);
   const held = heldBody();
-  const { service } = makeService([() => heldResponse(held)]);
+  const call = reachedHeldResponse(held);
+  const { service } = makeService([call.respond]);
   const running = turn(service, { chatId, prepData: prep([]) });
+  await call.reached;
   await settle();
 
   for (let second = 1; second <= 5; second++) {
@@ -626,8 +648,10 @@ test('a provider that streams hidden reasoning is reported as reasoning during t
   const chatId = newChatId('reasoning');
   const frames = captureFrames(t, chatId);
   const held = heldBody();
-  const { service } = makeService([() => heldResponse(held)]);
+  const call = reachedHeldResponse(held);
+  const { service } = makeService([call.respond]);
   const running = turn(service, { chatId, prepData: prep([]) });
+  await call.reached;
   await settle();
   held.push({
     choices: [

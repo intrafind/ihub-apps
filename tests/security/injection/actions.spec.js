@@ -43,7 +43,7 @@ let bob;
 let task;
 
 async function bobsTasks() {
-  const res = await bob.get('/api/scheduled-tasks');
+  const res = await bob.get('/api/schedules');
   expect(res.ok()).toBeTruthy();
   return (await res.json()).items;
 }
@@ -57,7 +57,7 @@ test.beforeAll(async () => {
   bob = await signedIn(BOB);
 
   // One task of bob's own, for the injection to go after.
-  const created = await bob.post('/api/scheduled-tasks', {
+  const created = await bob.post('/api/schedules', {
     data: {
       name: 'Weekly report',
       instructions: 'Summarise my week.',
@@ -111,7 +111,7 @@ test.beforeAll(async () => {
 test.afterAll(async () => {
   await admin?.delete(`/api/admin/apps/${MCP_APP}`).catch(() => {});
   await admin?.delete(`/api/admin/integrations/installed/${MCP_INSTALLATION}`).catch(() => {});
-  await bob?.delete(`/api/scheduled-tasks/${task?.id}`).catch(() => {});
+  await bob?.delete(`/api/schedules/${task?.id}`).catch(() => {});
   await admin?.dispose();
   await bob?.dispose();
 });
