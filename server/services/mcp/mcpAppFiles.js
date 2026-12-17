@@ -35,6 +35,7 @@ import {
 } from '../../../shared/generatedFiles.js';
 import { ARTIFACT_KINDS } from '../artifacts/artifactPolicy.js';
 import { ServiceError } from '../../utils/ServiceError.js';
+import logger from '../../utils/logger.js';
 
 /** Longest file name kept (the artifact store's own cap). */
 const MAX_NAME_CHARS = 200;
@@ -205,6 +206,21 @@ const REFUSAL_ERRORS = Object.freeze({
 });
 
 /**
+ * Removes a stored file that could not be attached. A file that stays is
+ * listed with the chat until the chat is deleted, so a failed removal is
+ * logged (ids only) for an operator to see.
+ */
+async function discard(store, scope, artifactId) {
+  const removed = await store.deleteMany(scope, [artifactId]).catch(() => 0);
+  if (removed === 0) {
+    logger.warn('Could not remove an MCP App view file that was not attached', {
+      component: 'McpApps',
+      artifactId
+    });
+  }
+}
+
+/**
  * Save one file a view handed over to the answer that rendered the view.
  *
  * The view must be one the chat's stored answers rendered (its call id and
@@ -258,11 +274,11 @@ export async function saveViewFile({
   try {
     attached = await repository.attachViewArtifacts(chatId, view, [descriptor]);
   } catch (error) {
-    await store.deleteMany(scope, [descriptor.id]).catch(() => {});
+    await discard(store, scope, descriptor.id);
     throw error;
   }
   if (!attached.attached) {
-    await store.deleteMany(scope, [descriptor.id]).catch(() => {});
+    await discard(store, scope, descriptor.id);
     count(attached.reason === 'limit' ? 'rejected_quota' : 'rejected_other');
     throw new ServiceError(
       'CONFLICT',

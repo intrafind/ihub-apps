@@ -719,6 +719,14 @@ function McpAppView({ view, appId, chatId, host = null }) {
   }
 
   const fullscreen = displayMode === 'fullscreen';
+  // A file the view hands over: kept in the chat once the user says so.
+  const fileConfirmation = pendingDownload ? (
+    <ViewFileConfirmation
+      pending={pendingDownload}
+      onSave={confirmDownload}
+      onCancel={cancelDownload}
+    />
+  ) : null;
   const bordered = resource.prefersBorder !== false;
   return (
     <div className={VIEW_WRAPPER_CLASS}>
@@ -771,20 +779,17 @@ function McpAppView({ view, appId, chatId, host = null }) {
           className="block w-full border-0 bg-transparent"
           style={fullscreen ? { flex: '1 1 auto', height: 'auto' } : { height }}
         />
+        {/* Fullscreen covers the chat: the question goes into the dialog. */}
+        {fullscreen && fileConfirmation && (
+          <div className="shrink-0 px-3 pb-3">{fileConfirmation}</div>
+        )}
       </div>
       {/* A call of the view that waits for the user's approval: shown by
           the chat, not by the view (#2945). */}
       {pendingApproval && (
         <ApprovalCard approval={pendingApproval} onDecide={decideApproval} allowChatGrant={false} />
       )}
-      {/* A file the view hands over: kept in the chat once the user says so. */}
-      {pendingDownload && (
-        <ViewFileConfirmation
-          pending={pendingDownload}
-          onSave={confirmDownload}
-          onCancel={cancelDownload}
-        />
-      )}
+      {!fullscreen && fileConfirmation}
       {savedFiles.length > 0 && (
         <SavedViewFiles files={savedFiles} onOpen={viewer?.openArtifact || null} />
       )}
