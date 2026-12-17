@@ -903,6 +903,10 @@ class RegistryService {
 
     // Apply filters
     let filtered = allItems;
+    // The types the caller may see at all (a content admin: no models, no integrations)
+    if (Array.isArray(filters.types)) {
+      filtered = filtered.filter(i => filters.types.includes(i.type));
+    }
     if (filters.type && filters.type !== 'all') {
       filtered = filtered.filter(i => i.type === filters.type);
     }

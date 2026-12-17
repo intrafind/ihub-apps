@@ -35,11 +35,23 @@ const DEFINITIONS = readShippedToolDefinitions([DELEGATE_TOOL_ID]);
  * @param {boolean} params.offered - whether the app's delegation allowance offers sub-agents
  * @param {string|null} [params.chatId] - the chat of the run
  * @param {string|null} [params.language]
+ * @param {boolean} [params.background] - background sub-agents are offered: the
+ *   `background` parameter stays (`reportWake.areBackgroundSubAgentsConfigured`)
  * @returns {Object[]}
  */
-export function delegateToolsFor({ offered, chatId, language = null }) {
+export function delegateToolsFor({ offered, chatId, language = null, background = false }) {
   if (!offered || typeof chatId !== 'string' || !chatId) return [];
-  return localizeTools([DEFINITIONS.get(DELEGATE_TOOL_ID)], language || platformDefaultLanguage());
+  const definition = DEFINITIONS.get(DELEGATE_TOOL_ID);
+  return localizeTools(
+    [background ? definition : withoutBackground(definition)],
+    language || platformDefaultLanguage()
+  );
+}
+
+/** The definition without its `background` parameter: where the installation does not offer it. */
+function withoutBackground(definition) {
+  const { background: _background, ...properties } = definition.parameters?.properties || {};
+  return { ...definition, parameters: { ...definition.parameters, properties } };
 }
 
 /**

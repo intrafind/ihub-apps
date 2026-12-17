@@ -110,10 +110,7 @@ describe('task file routes', () => {
       text: '# Brief\n\nAlways mention the roadmap.'
     });
     assert.equal(created.statusCode, 201, JSON.stringify(created.body));
-    assert.equal(
-      created.headers.Location,
-      `/api/scheduled-tasks/${task.id}/files/${created.body.id}`
-    );
+    assert.equal(created.headers.Location, `/api/schedules/${task.id}/files/${created.body.id}`);
     assert.equal(created.body.name, 'brief.md');
 
     const listed = await call('get', '/:taskId/files', { params: { taskId: task.id }, user });

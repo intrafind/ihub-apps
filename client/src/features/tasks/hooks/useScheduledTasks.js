@@ -43,7 +43,7 @@ export function useCanCreateScheduledTasks() {
 }
 
 /**
- * What the `/tasks` routes render: wait until both the platform config and the
+ * What the `/scheduled` routes render: wait until both the platform config and the
  * auth status landed, so a signed-in user is not shown a 404 first.
  *
  * @returns {'loading'|'unavailable'|'ready'}

@@ -1,5 +1,72 @@
 # Features — Unreleased
 
+## Use an Answer in Another App
+
+**For:** users · **Available:** on by default
+
+You can now hand a chat answer to another app and continue your work there. Under the answer, open
+**More actions** and choose **Use in app…**, then pick the app.
+
+- The app's new chat starts with the answer attached as a Markdown file.
+- Under the file name you see where it comes from: the app, the chat and the time of the answer.
+  The message you send keeps this line.
+- The file repeats its origin at the top, so the other app's model knows it too.
+- It works for your own chats and for chats shared with you.
+
+**Learn more:** [User guide → Messages](../../user-guide.md)
+
+## Save Files from Interactive Views to the Chat
+
+**For:** users · **Available:** in apps with an MCP App view, such as **draw.io Diagrams**
+
+An interactive view in a chat can now save what it made as a file of the chat. In the draw.io
+view, **Export** offers the diagram as a `.drawio` file, a PNG or an SVG. Before anything is saved,
+you confirm under the view.
+
+- The file is stored with the answer, like the files an answer generates: it is listed under
+  **Files**, you can download it, and **Use in app…** opens it in another app.
+- It goes with the answer: deleting the answer or the chat deletes it. A link you shared
+  keeps the file until you delete the chat.
+- Only files go in, never links. Each file is kept with the integration and the tool that made it.
+
+**Learn more:** [MCP Apps → Saving files](../../mcp-integration.md#saving-files)
+
+## A Chat Can Come Back to You Later (Preview)
+
+**For:** users · admins · **Available:** when an admin switches on **Admin → Features → Follow-ups in a chat**
+
+Ask a chat to check something again later, and it does: "look again tomorrow at 9 whether the
+ticket was closed" gets an answer in the same chat at 9, without you.
+
+- A chip above the message field shows the follow-up. Open it to see the time and what iHub will
+  do; **×** cancels it.
+- iHub answers with the whole conversation. A line above the answer says which follow-up started it.
+- When you write in the chat first, a follow-up that waits for your reply is cancelled.
+- The later answer can send you a short notice, with a link to the chat.
+- **Activity** lists waiting follow-ups and the next runs of your scheduled tasks under **Scheduled**.
+- **Unattended work** now also covers follow-ups: only users whose groups allow it get them, and
+  only in a saved chat.
+- Admins set the limits in `platform.json` under `followUps` and see the waiting follow-ups in
+  `GET /api/admin/follow-ups`.
+
+**Learn more:** [Follow-ups in a chat](../../scheduled-tasks.md#follow-ups-in-a-chat)
+
+## Scheduled Tasks Are Now Called Scheduled
+
+**For:** users · **Available:** on by default, where scheduled tasks are switched on
+
+The sidebar entry and the page of your scheduled tasks are now called **Scheduled**
+(German: **Geplant**). The page lives at `/scheduled`. Old links and bookmarks to `/tasks` still open
+the same page.
+
+- The notes a task keeps between runs are now called **Notes** on the task page, no longer
+  **Memory**.
+- The state of a run looks the same as everywhere else in iHub, for example **Done** or
+  **Waiting for an answer**.
+- Your tasks, their schedules and their runs do not change.
+
+**Learn more:** [Scheduled](../../scheduled-tasks.md)
+
 ## Make a Skill Available in All Apps
 
 **For:** admins · **Available:** with skills switched on
@@ -25,11 +92,31 @@ read tools and writes a report; the answer uses the reports.
   steps; **Report** opens its report beside the chat, and the row says how many questions it left
   open.
 - A sub-agent can ask you a question or ask you to approve a call, on a card under the answer.
+- A sub-agent knows the current date, searches the web when the chat has web search on, and can use
+  the app's skills.
 - **Stop answer and 2 sub-agents** stops the answer and its sub-agents together.
 - The **Activity** page lists the sub-agents that work under their answer.
 - An admin sets per app how many sub-agents it may start (**Delegation to sub-agents**).
+- With `platform.runs.subAgents.background` on, a sub-agent can go on after the answer. Its report
+  comes back to the same chat and the chat continues with it. A chip above the message box shows it
+  while it works, with **Stop**.
 
 **Learn more:** [Sub-agents](../../sub-agents.md)
+
+## Waiting Messages Survive a Server Restart
+
+**For:** users · **Available:** with **Admin → Features → Messages while iHub is working**
+
+A message you send while iHub is still writing an answer is now kept when the server restarts.
+Before, a waiting message was lost.
+
+- After the restart, the answer goes on and reads your message at its next step. A message you
+  sent with **Send after this answer** is sent when the answer ends.
+- The waiting message stays in the chat, and you can still remove it with **×** until iHub reads
+  it. If iHub reads it first, the removal says so.
+- iHub reads each message once, even when another server takes over the answer.
+
+**Learn more:** [User Guide](../../user-guide.md#chatting)
 
 ## Usage Reports Show Where a Call Came From
 
