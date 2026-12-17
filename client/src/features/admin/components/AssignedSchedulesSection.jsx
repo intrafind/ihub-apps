@@ -7,6 +7,7 @@ import { useTranslation } from 'react-i18next';
 import { makeAdminApiCall, getAdminApiErrorMessage } from '../../../api/adminApi';
 import { ADMIN_SCHEDULE_ASSIGNMENTS_PATH } from '../../../api/endpoints/schedules';
 import { formatDateTime } from '../../tasks/utils/taskFormat';
+import { useAnnounce } from '../../../shared/announce/AnnouncerProvider';
 import { assignmentEditPath } from '../utils/scheduleAssignmentPaths';
 
 const card = 'bg-surface border border-line rounded-xl p-5';
@@ -35,6 +36,7 @@ export default function AssignedSchedulesSection({ requestConfirm, onChanged }) 
   const [items, setItems] = useState(null);
   const [error, setError] = useState(null);
   const [busy, setBusy] = useState(null);
+  const announce = useAnnounce();
 
   const load = useCallback(async () => {
     try {
@@ -60,7 +62,9 @@ export default function AssignedSchedulesSection({ requestConfirm, onChanged }) 
       await load();
       onChanged?.();
     } catch (err) {
-      setError(getAdminApiErrorMessage(err));
+      const text = getAdminApiErrorMessage(err);
+      setError(text);
+      announce(text);
     } finally {
       setBusy(null);
     }
@@ -116,11 +120,7 @@ export default function AssignedSchedulesSection({ requestConfirm, onChanged }) 
           {t('admin.scheduledTasks.assigned.new', 'Set up a task for users')}
         </Link>
       </div>
-      {error && (
-        <p role="alert" className="mt-3 text-sm text-danger">
-          {error}
-        </p>
-      )}
+      {error && <p className="mt-3 text-sm text-danger">{error}</p>}
       {!items ? (
         <p className="mt-4 text-sm text-fg-muted">{t('common.loading', 'Loading…')}</p>
       ) : items.length === 0 ? (

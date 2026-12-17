@@ -7562,6 +7562,7 @@
         "selectedCount": "{{count}} selected",
         "searchUsers": "Search users",
         "noUsers": "No users match.",
+        "pickUsers": "Pick at least one user.",
         "usersHint": "Everything is checked as each user: a user needs the \"Scheduled tasks\" permission and access to the app. A user who signs in through an identity provider has the groups assigned here until their next sign-in.",
         "removeHint": "Removing a user deletes their copy; the chats of its runs stay in their history.",
         "notify": "Tell the user",
