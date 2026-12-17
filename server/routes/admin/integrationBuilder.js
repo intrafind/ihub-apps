@@ -3,6 +3,7 @@
 
 import { buildServerPath } from '../../utils/basePath.js';
 import { adminAuth } from '../../middleware/adminAuth.js';
+import { contentAdminAuth } from '../../middleware/contentAdminAuth.js';
 import { assertValidId } from '../../utils/pathSecurity.js';
 import { logAudit } from '../../services/AuditLogService.js';
 import integrationBuilderService from '../../services/integrations/builder/IntegrationBuilderService.js';
@@ -25,7 +26,7 @@ import { sendCreated, segment } from '../../utils/created.js';
  * | `POST /api/admin/integrations/builder/_export/:id`   | the package a registry serves               |
  * | `GET  /api/admin/integrations/tools`                 | every tool id the admin pickers offer       |
  *
- * Every route is admin-only.
+ * Every route is admin-only, except the tool list, which content admins read too.
  */
 
 function languageOf(req) {
@@ -61,14 +62,15 @@ export default function registerAdminIntegrationBuilderRoutes(app) {
    *       The tool ids the admin pickers offer (app and agent editors, workflow tool and
    *       prompt nodes, agent memory): the platform tools of workflows and agents, and every available action of the enabled installed
    *       integrations (custom ones included), each with the installation it belongs to.
-   *       Not filtered by the admin's own group grants.
+   *       Not filtered by the admin's own group grants. Content admins may read it too
+   *       (they edit workflows): it holds ids, names and descriptions, no settings.
    *     tags:
    *       - Admin - Integrations
    *     security:
    *       - bearerAuth: []
    *       - sessionAuth: []
    */
-  app.get(buildServerPath('/api/admin/integrations/tools'), adminAuth, async (req, res) => {
+  app.get(buildServerPath('/api/admin/integrations/tools'), contentAdminAuth, async (req, res) => {
     const { loadTools } = await import('../../services/tools/catalog.js');
     const tools = await loadTools(languageOf(req));
     res.json({ items: (tools || []).map(toolCatalogEntry) });

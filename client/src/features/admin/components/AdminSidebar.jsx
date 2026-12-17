@@ -14,7 +14,7 @@ import {
   ArrowLeftIcon
 } from '@heroicons/react/24/outline';
 import { useSidebar } from '../contexts/SidebarContext';
-import { getAdminNavSections } from './AdminSidebarNavData';
+import { contentAdminNavSections, getAdminNavSections } from './AdminSidebarNavData';
 import { usePlatformConfig } from '../../../shared/contexts/PlatformConfigContext';
 import { useUIConfig } from '../../../shared/contexts/UIConfigContext';
 import { useAuth } from '../../../shared/contexts/AuthContext';
@@ -24,11 +24,6 @@ import { localizeUiText } from '../../../utils/translationRefs';
 import BrandTitle from '../../../shared/components/BrandTitle';
 import { buildAssetUrl } from '../../../utils/runtimeBasePath';
 import IHubLogo from '../../../shared/components/IHubLogo';
-
-// Sections visible to content-admin-only users
-const CONTENT_ADMIN_SECTIONS = new Set(['overview', 'aiWorkspace']);
-// Items within aiWorkspace visible to content-admin-only users
-const CONTENT_ADMIN_ITEMS = new Set(['apps', 'prompts', 'projects']);
 
 /** A count next to a nav item (open requests an admin has to decide), with its meaning for screen readers. */
 function NavBadge({ item, isCollapsed }) {
@@ -260,14 +255,7 @@ export default function AdminSidebar({ onMobileToggle }) {
 
   // Filter sections for content-admin-only users
   if (isContentAdminOnly) {
-    sections = sections
-      .filter(s => CONTENT_ADMIN_SECTIONS.has(s.id))
-      .map(s => {
-        if (s.id === 'aiWorkspace') {
-          return { ...s, items: s.items.filter(item => CONTENT_ADMIN_ITEMS.has(item.key)) };
-        }
-        return s;
-      });
+    sections = contentAdminNavSections(sections);
   }
 
   // Trap focus in mobile drawer and close on Escape

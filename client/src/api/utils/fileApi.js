@@ -16,7 +16,7 @@ import { handleApiResponse } from './requestHandler';
  *   `code: 'ORIGINAL_DISCARDED'` when only the text is kept);
  * - remove: the file, or with `onlyOriginal` just its binary.
  *
- * @param {string} prefix - `/chats`, `/scheduled-tasks` or `/shares`.
+ * @param {string} prefix - `/chats`, `/schedules` or `/shares`.
  * @param {Object} [requestOptions] - Extra axios options for every call.
  */
 export function createFileApi(prefix, requestOptions = {}) {

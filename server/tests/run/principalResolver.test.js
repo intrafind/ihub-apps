@@ -362,7 +362,7 @@ describe('the run context', () => {
 
   it('refuses an unknown origin, principal type or approval route', async () => {
     for (const fields of [
-      { origin: 'webhook' },
+      { origin: 'telepathy' },
       { principalType: 'agent' },
       { approvalRoute: 'nobody' },
       { toolGrant: 'lookup' }

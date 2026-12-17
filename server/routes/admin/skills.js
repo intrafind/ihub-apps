@@ -11,7 +11,7 @@ import { z } from 'zod';
 import { ZipArchive } from 'archiver';
 import { adminAuth } from '../../middleware/adminAuth.js';
 import { buildServerPath } from '../../utils/basePath.js';
-import { responseEtag } from '../../utils/etag.js';
+import { etagForIds, responseEtag } from '../../utils/etag.js';
 import { assertValidId, resolveAndValidatePath } from '../../utils/pathSecurity.js';
 import { requireFeature } from '../../featureRegistry.js';
 import configCache from '../../configCache.js';
@@ -30,6 +30,8 @@ import {
 } from '../../services/skillLoader.js';
 import logger from '../../utils/logger.js';
 import { ServiceError } from '../../utils/ServiceError.js';
+import { assertMayManageContent, manageableContent } from '../../utils/contentAdminScope.js';
+import { grantNewContentToCreator } from '../../services/contentAdminGrant.js';
 import { contentAdminAuth } from '../../middleware/contentAdminAuth.js';
 import { logAudit } from '../../services/AuditLogService.js';
 import { loadUsers } from '../../utils/userManager.js';
@@ -349,11 +351,20 @@ export default function registerAdminSkillsRoutes(app) {
    */
   app.get(
     buildServerPath('/api/admin/skills'),
-    adminAuth,
+    contentAdminAuth,
     requireFeature('skills'),
     async (req, res) => {
-      const { data: skills, etag: skillsEtag } = configCache.getSkills();
-      const etag = responseEtag(skillsEtag);
+      const { data: all = [], etag: skillsEtag } = configCache.getSkills();
+      // A content admin lists the skills their groups grant (#4339).
+      const skills = manageableContent(req.user, 'skills', all);
+      const etag = responseEtag(
+        skills.length < all.length
+          ? etagForIds(
+              skillsEtag,
+              skills.map(skill => skill.name)
+            )
+          : skillsEtag
+      );
 
       if (etag) {
         const clientEtag = req.headers['if-none-match'];
@@ -375,10 +386,11 @@ export default function registerAdminSkillsRoutes(app) {
    */
   app.get(
     buildServerPath('/api/admin/skills/:name'),
-    adminAuth,
+    contentAdminAuth,
     requireFeature('skills'),
     async (req, res) => {
       assertValidId(req.params.name, 'skill');
+      assertMayManageContent(req.user, 'skills', req.params.name);
 
       const { data: skills } = configCache.getSkills();
       const skill = skills.find(s => s.name === req.params.name);
@@ -456,9 +468,11 @@ export default function registerAdminSkillsRoutes(app) {
    */
   app.put(
     buildServerPath('/api/admin/skills/:name'),
-    adminAuth,
+    contentAdminAuth,
     requireFeature('skills'),
     async (req, res) => {
+      assertValidId(req.params.name, 'skill');
+      assertMayManageContent(req.user, 'skills', req.params.name);
       const skill = findChangeableSkill(req.params.name);
       const body = skillSettingsBodySchema.parse(req.body ?? {});
 
@@ -507,9 +521,11 @@ export default function registerAdminSkillsRoutes(app) {
    */
   app.post(
     buildServerPath('/api/admin/skills/:name/_toggle'),
-    adminAuth,
+    contentAdminAuth,
     requireFeature('skills'),
     async (req, res) => {
+      assertValidId(req.params.name, 'skill');
+      assertMayManageContent(req.user, 'skills', req.params.name);
       const skill = findChangeableSkill(req.params.name);
       const enabled = skill.enabled === false;
 
@@ -532,10 +548,11 @@ export default function registerAdminSkillsRoutes(app) {
    */
   app.delete(
     buildServerPath('/api/admin/skills/:name'),
-    adminAuth,
+    contentAdminAuth,
     requireFeature('skills'),
     async (req, res) => {
       assertValidId(req.params.name, 'skill');
+      assertMayManageContent(req.user, 'skills', req.params.name);
 
       // System skills ship with iHub; they are not an installation's to remove.
       if (isSystemSkill(req.params.name)) {
@@ -573,11 +590,12 @@ export default function registerAdminSkillsRoutes(app) {
    */
   app.get(
     buildServerPath('/api/admin/skills/:name/export'),
-    adminAuth,
+    contentAdminAuth,
     requireFeature('skills'),
     async (req, res) => {
       const skillName = req.params.name;
       assertValidId(skillName, 'skill');
+      assertMayManageContent(req.user, 'skills', skillName);
 
       const skillsRoot = isSystemSkill(skillName)
         ? getSystemSkillsDirectory()
@@ -617,7 +635,7 @@ export default function registerAdminSkillsRoutes(app) {
    */
   app.post(
     buildServerPath('/api/admin/skills/_import'),
-    adminAuth,
+    contentAdminAuth,
     requireFeature('skills'),
     receiveSkillUpload,
     async (req, res) => {
@@ -674,6 +692,9 @@ export default function registerAdminSkillsRoutes(app) {
 
         const targetPath = getSkillPath(skillName);
         const exists = existsSync(targetPath);
+
+        // Replacing a skill is changing it: only one the caller manages (#4339).
+        if (exists) assertMayManageContent(req.user, 'skills', skillName);
 
         if (exists && !overwrite) {
           throw new ServiceError(
@@ -738,6 +759,9 @@ export default function registerAdminSkillsRoutes(app) {
             : `Imported skill "${skillName}"`
         });
 
+        // A content admin keeps the skill they imported within reach (#4339).
+        if (!exists) await grantNewContentToCreator(req, 'skills', skillName);
+
         res.json({ skillName, metadata: validation.metadata });
       } finally {
         if (!keepTempDir) await fs.rm(tempDir, { recursive: true, force: true }).catch(() => {});
@@ -750,10 +774,11 @@ export default function registerAdminSkillsRoutes(app) {
    */
   app.get(
     buildServerPath('/api/admin/skills/:name/files/*filePath'),
-    adminAuth,
+    contentAdminAuth,
     requireFeature('skills'),
     async (req, res) => {
       assertValidId(req.params.name, 'skill');
+      assertMayManageContent(req.user, 'skills', req.params.name);
 
       // Express 5 named wildcards arrive as an array of path segments
       const filePath = Array.isArray(req.params.filePath)
@@ -938,6 +963,8 @@ export default function registerAdminSkillsRoutes(app) {
           at: new Date().toISOString(),
           by: { id: String(req.user?.id ?? ''), name: adminName(req) }
         };
+        // A content admin keeps the skill they promoted within reach (#4339).
+        await grantNewContentToCreator(req, 'skills', name);
         await repo.markPromoted(skillId, promotedTo);
         await logAudit({
           req,
