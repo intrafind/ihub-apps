@@ -10,14 +10,22 @@
  *   `hasSecret` instead. A save that sends no secret keeps the stored one.
  * - **Owners**: a trigger of an admin workflow belongs to the admin who set
  *   it. A save stamps the saving admin on a trigger that is new, changed, or
- *   has no owner yet, and keeps the stored owner of one that did not change.
- *   What a client sends as `owner` is ignored.
+ *   has no owner yet, and keeps the stored owner of one that did not change
+ *   (a save by that same admin stamps them anew, with their current groups).
+ *   What a client sends as `owner` is ignored, and a stored owner is kept only
+ *   when its seal verifies (`ownerSeal.js`).
  *
  * @module services/workflow/triggers/workflowTriggers
  */
 import { randomBytes } from 'node:crypto';
 import { isValidId } from '../../../utils/pathSecurity.js';
-import { ownerRefOf, scheduleProblems, triggerOwnerSnapshot } from './triggerRunner.js';
+import { sealTriggerOwner } from './ownerSeal.js';
+import {
+  ownerRefOf,
+  scheduleProblems,
+  triggerOwnerSnapshot,
+  trustedOwnerOf
+} from './triggerRunner.js';
 
 /** The kinds of trigger a workflow may have besides being started by hand. */
 export const TRIGGER_KINDS = Object.freeze(['schedule', 'webhook']);
@@ -112,9 +120,10 @@ export function triggerProblems(triggers, { minIntervalMinutes = 0, now = Date.n
  * @param {Object[]|undefined} incoming - The triggers of the saved workflow.
  * @param {Object[]|undefined} stored - The triggers stored before.
  * @param {Object} user - `req.user` of the saving admin.
+ * @param {string} workflowId - The workflow's id, which the owner's seal covers.
  * @returns {Object[]|undefined}
  */
-export function adminTriggersToStore(incoming, stored, user) {
+export function adminTriggersToStore(incoming, stored, user, workflowId) {
   if (!Array.isArray(incoming)) return incoming;
   const before = new Map((Array.isArray(stored) ? stored : []).map(item => [item?.id, item]));
   let snapshot = null;
@@ -132,11 +141,12 @@ export function adminTriggersToStore(incoming, stored, user) {
       if (secret) next.secret = secret;
     }
     const unchanged = previous && configOf(previous) === configOf(trigger);
-    if (unchanged && previous.owner?.userId) {
-      next.owner = previous.owner;
+    const kept = unchanged ? trustedOwnerOf(workflowId, previous) : null;
+    if (kept && String(kept.userId) !== String(user?.id)) {
+      next.owner = kept;
     } else {
       snapshot ??= triggerOwnerSnapshot(user);
-      next.owner = snapshot;
+      next.owner = sealTriggerOwner(snapshot, workflowId, trigger.id);
     }
     return next;
   });
@@ -166,10 +176,13 @@ export function personalTriggersToStore(incoming, stored) {
  * A trigger as a reader sees it: no secret, whether there is one, and whom it runs as.
  *
  * @param {Object} trigger
+ * @param {string} [workflowId] - The workflow's id: without it no owner is shown.
  * @returns {Object}
  */
-export function triggerView(trigger) {
-  const { secret, owner, ...rest } = trigger || {};
+export function triggerView(trigger, workflowId) {
+  const { secret, owner: _owner, ...rest } = trigger || {};
+  // Whom a run acts as: an owner the save route sealed, or nobody (`system`).
+  const owner = workflowId === undefined ? null : trustedOwnerOf(workflowId, trigger);
   return {
     ...rest,
     ...(rest.type === 'webhook' ? { hasSecret: typeof secret === 'string' && secret !== '' } : {}),
@@ -185,7 +198,10 @@ export function triggerView(trigger) {
  */
 export function withTriggerViews(workflow) {
   if (!workflow || !Array.isArray(workflow.triggers)) return workflow;
-  return { ...workflow, triggers: workflow.triggers.map(triggerView) };
+  return {
+    ...workflow,
+    triggers: workflow.triggers.map(trigger => triggerView(trigger, workflow.id))
+  };
 }
 
 /**

@@ -230,6 +230,46 @@ describe('ContentInstaller install guards', () => {
       expect(written.default).toBe(false);
     });
 
+    test('an installed workflow brings no trigger owner and no webhook secret of its own', async () => {
+      const shipped = new URL(
+        '../defaults/workflows/law-consultation-upload.json',
+        import.meta.url
+      );
+      const base = JSON.parse(await fs.readFile(shipped, 'utf8'));
+      const workflow = { ...base, id: 'triggered' };
+      await writeContents('workflows/triggered.json', {
+        ...workflow,
+        triggers: [{ id: 'hook', type: 'webhook', secret: 'kept-local-secret-123' }]
+      });
+      state.loaded.workflows = [{ ...workflow }];
+      state.content['workflow:triggered'] = {
+        ...workflow,
+        triggers: [
+          {
+            id: 'hook',
+            type: 'webhook',
+            secret: 'the-authors-secret-1234',
+            owner: { userId: 'x', authMode: 'oidc', groups: ['admins'] }
+          },
+          {
+            id: 'often',
+            type: 'schedule',
+            cron: '*/5 * * * *',
+            owner: { userId: 'x', authMode: 'oidc', groups: ['admins'] }
+          }
+        ]
+      };
+
+      await contentInstaller.install('reg', 'workflow', 'triggered', 'admin', {
+        replaceLocal: true
+      });
+
+      const written = await readContents('workflows/triggered.json');
+      expect(written.triggers.map(trigger => trigger.owner)).toEqual([undefined, undefined]);
+      expect(written.triggers[0].secret).toBe('kept-local-secret-123');
+      expect(written.triggers[1].secret).toBeUndefined();
+    });
+
     test('a newly installed model never becomes the system default', async () => {
       state.content['model:gemini-flash-latest'] = {
         ...validModel,

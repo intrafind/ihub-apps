@@ -37,7 +37,8 @@ export const PERSONAL_REFRESH_MS = 60_000;
 
 async function defaultPersonalSchedules() {
   if (!isUserWorkflowsEnabled()) return { items: [], generation: null };
-  const { getWorkflowTriggerStore } = await import('../workflow/triggers/triggerStore.js');
+  const { getWorkflowTriggerStore, MANUAL_PAUSE_REASONS } =
+    await import('../workflow/triggers/triggerStore.js');
   let store;
   try {
     store = getWorkflowTriggerStore();
@@ -49,7 +50,7 @@ async function defaultPersonalSchedules() {
       state.personal === true &&
       state.kind === 'schedule' &&
       state.cron &&
-      state.paused?.reason !== 'admin'
+      !MANUAL_PAUSE_REASONS.has(state.paused?.reason)
   );
   return {
     items: items.map(state => ({

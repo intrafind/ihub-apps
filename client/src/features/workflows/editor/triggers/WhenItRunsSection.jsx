@@ -43,7 +43,9 @@ const PAUSE_TEXTS = Object.freeze({
   owner_no_access:
     'Paused: the person it runs as may no longer run this workflow or use its steps.',
   not_allowed: 'Paused: the person it runs as may no longer let workflows run by themselves.',
-  too_often: 'Paused: this schedule runs more often than your administrator allows.'
+  too_often: 'Paused: this schedule runs more often than your administrator allows.',
+  changed_by_editor:
+    'Paused: someone you shared this workflow with changed its steps. Check the steps, then save to let it run again.'
 });
 
 const OUTCOME_TEXTS = Object.freeze({
@@ -106,7 +108,11 @@ function TriggerStatus({ trigger, state, mode }) {
 function ScheduleFields({ trigger, onChange, readOnly, minIntervalMinutes }) {
   const { t } = useTranslation();
   const baseId = useId();
-  const choice = presetOf(trigger.cron);
+  const derived = presetOf(trigger.cron);
+  // "Custom" is a choice, not something read from the cron: a custom pattern
+  // that happens to match a preset (on the way to another one) stays custom.
+  const [custom, setCustom] = useState(() => derived.preset === 'custom');
+  const choice = custom ? { ...derived, preset: 'custom' } : derived;
   const set = next => onChange({ ...trigger, cron: cronOf({ ...choice, ...next }) });
   const zones = timezoneOptions(trigger.timezone);
   return (
@@ -119,12 +125,12 @@ function ScheduleFields({ trigger, onChange, readOnly, minIntervalMinutes }) {
           id={`${baseId}-preset`}
           value={choice.preset}
           disabled={readOnly}
-          onChange={event =>
-            set({
-              preset: event.target.value,
-              cron: choice.preset === 'custom' ? choice.cron : trigger.cron
-            })
-          }
+          onChange={event => {
+            const preset = event.target.value;
+            setCustom(preset === 'custom');
+            if (preset === 'custom') return;
+            set({ ...presetOf(trigger.cron), preset });
+          }}
           className={FIELD_INPUT_CLASS}
         >
           {SCHEDULE_PRESETS.map(preset => (
@@ -367,7 +373,7 @@ function WhenItRunsSection({
 
   const update = (id, next) => onChange(list.map(trigger => (trigger.id === id ? next : trigger)));
   const remove = id => onChange(list.filter(trigger => trigger.id !== id));
-  const add = kind => onChange([...list, newTrigger(list, kind)]);
+  const add = kind => onChange([...list, newTrigger(list, kind, savedIds)]);
 
   const mintSecret = async triggerId => {
     const secret = await onNewSecret(triggerId);

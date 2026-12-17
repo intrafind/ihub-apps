@@ -17,7 +17,8 @@ const PAUSE_LABELS = Object.freeze({
   owner_inactive: 'Paused: the person it runs as is inactive',
   owner_no_access: 'Paused: the person it runs as lost access',
   not_allowed: 'Paused: the person it runs as may not use triggers',
-  too_often: 'Paused: runs more often than allowed'
+  too_often: 'Paused: runs more often than allowed',
+  changed_by_editor: 'Paused: steps changed by someone else'
 });
 
 const OUTCOME_LABELS = Object.freeze({

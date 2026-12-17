@@ -867,7 +867,7 @@ export const platformConfigSchema = z
         triggers: z
           .object({
             minIntervalMinutes: z.number().int().min(1).prefault(60),
-            webhookRunsPerHour: z.number().int().min(1).prefault(20)
+            webhookRunsPerHour: z.number().int().min(0).prefault(20)
           })
           .passthrough()
           .prefault({})

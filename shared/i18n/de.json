@@ -10756,7 +10756,8 @@
         "owner_inactive": "Angehalten: Die Person, als die er läuft, ist inaktiv",
         "owner_no_access": "Angehalten: Die Person, als die er läuft, hat keinen Zugriff mehr",
         "not_allowed": "Angehalten: Die Person, als die er läuft, darf keine Auslöser nutzen",
-        "too_often": "Angehalten: läuft öfter als erlaubt"
+        "too_often": "Angehalten: läuft öfter als erlaubt",
+        "changed_by_editor": "Pausiert: Schritte von jemand anderem geändert"
       },
       "outcome": {
         "started": "Gestartet",
@@ -12256,7 +12257,8 @@
         "owner_inactive": "Angehalten: Die Person, als die er läuft, ist deaktiviert, gelöscht oder hat sich lange nicht angemeldet.",
         "owner_no_access": "Angehalten: Die Person, als die er läuft, darf diesen Workflow oder seine Schritte nicht mehr nutzen.",
         "not_allowed": "Angehalten: Die Person, als die er läuft, darf Workflows nicht mehr von selbst laufen lassen.",
-        "too_often": "Angehalten: Dieser Zeitplan läuft öfter, als Ihre Administration erlaubt."
+        "too_often": "Angehalten: Dieser Zeitplan läuft öfter, als Ihre Administration erlaubt.",
+        "changed_by_editor": "Pausiert: Jemand, mit dem Sie diesen Workflow geteilt haben, hat seine Schritte geändert. Prüfen Sie die Schritte und speichern Sie, damit er wieder läuft."
       },
       "outcome": {
         "started": "Letzter Lauf gestartet {{when}}.",

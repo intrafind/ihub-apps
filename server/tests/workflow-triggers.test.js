@@ -49,6 +49,11 @@ const { adminTriggerRunner, SYSTEM_TRIGGER_USER } =
   await import('../services/workflow/triggers/triggerRunner.js');
 const { adminTriggersToStore, triggerView, withTriggerViews, triggerChanges } =
   await import('../services/workflow/triggers/workflowTriggers.js');
+const { sealTriggerOwner, setOwnerSealKeyForTests } =
+  await import('../services/workflow/triggers/ownerSeal.js');
+const { forgetAdminTriggerOwner } = await import('../services/workflow/triggers/adminTriggers.js');
+const { getUserWorkflowRepository } =
+  await import('../services/userWorkflows/UserWorkflowRepository.js');
 const { triggerRowOf } = await import('../routes/admin/workflowTriggers.js');
 const { WorkflowTriggerSource } = await import('../services/scheduler/workflowTriggerSource.js');
 const { _resetForTest, tryAcquireSchedulerLock, releaseSchedulerLock } =
@@ -143,8 +148,12 @@ const route = {
   remove: handlersFor('delete', '/api/user-workflows/:workflowId'),
   triggers: handlersFor('get', '/api/user-workflows/:workflowId/triggers'),
   setTriggers: handlersFor('put', '/api/user-workflows/:workflowId/triggers'),
-  newSecret: handlersFor('post', '/api/user-workflows/:workflowId/triggers/:triggerId/_new-secret')
+  newSecret: handlersFor('post', '/api/user-workflows/:workflowId/triggers/:triggerId/_new-secret'),
+  update: handlersFor('put', '/api/user-workflows/:workflowId')
 };
+
+/** The installation key the owner seals are made with here. */
+const SEAL_KEY = 'ab'.repeat(32);
 
 /** Start, then a report from the input: runs without a model. */
 const REPORT = Object.freeze({
@@ -260,9 +269,11 @@ before(async () => {
   ]);
   _resetForTest();
   assert.equal(tryAcquireSchedulerLock({ lockPath }), true);
+  setOwnerSealKeyForTests(SEAL_KEY);
 });
 
 after(async () => {
+  setOwnerSealKeyForTests(null);
   resetTriggerManager();
   releaseSchedulerLock({ lockPath });
   _resetForTest();
@@ -406,10 +417,49 @@ describe('the triggers of a personal workflow', () => {
     const store = getWorkflowTriggerStore();
     assert.equal((await store.countWebhookCall(mine.id, 'hook', 2)).allowed, true);
     assert.equal((await store.countWebhookCall(mine.id, 'hook', 2)).allowed, true);
-    assert.deepEqual(await store.countWebhookCall(mine.id, 'hook', 2), {
-      allowed: false,
-      count: 2
+    const refused = await store.countWebhookCall(mine.id, 'hook', 2);
+    assert.equal(refused.allowed, false);
+    assert.equal(refused.count, 2);
+    assert.ok(refused.retryAfterSeconds > 0 && refused.retryAfterSeconds <= 3600);
+    // A call that started no run gives its count back.
+    await store.releaseWebhookCall(mine.id, 'hook');
+    assert.equal((await store.countWebhookCall(mine.id, 'hook', 2)).allowed, true);
+    // 0 means no limit.
+    assert.equal((await store.countWebhookCall(mine.id, 'hook', 0)).allowed, true);
+  });
+
+  it('pause when someone else changes the steps, until the owner saves', async () => {
+    const mine = await create(ADA);
+    await drive(route.shares, {
+      user: ADA,
+      params: { workflowId: mine.id },
+      body: { shares: [{ type: 'user', id: GRACE.id, permission: 'edit' }] }
     });
+    await setTriggers(ADA, mine.id, [DAILY]);
+    const record = await getUserWorkflowRepository().get(mine.id);
+    const changed = {
+      ...REPORT,
+      steps: REPORT.steps.map(step =>
+        step.id === 'report' ? { ...step, template: '# {{topic}} (edited)' } : step
+      )
+    };
+    const saved = await drive(route.update, {
+      user: GRACE,
+      params: { workflowId: mine.id },
+      body: { workflow: changed, expectedRevision: record.revision }
+    });
+    assert.equal(saved.statusCode, 200, JSON.stringify(saved.body));
+    const store = getWorkflowTriggerStore();
+    assert.equal((await store.get(mine.id, 'daily')).paused.reason, 'changed_by_editor');
+    const held = await manager().fireTrigger(mine.id, { id: 'daily', type: 'schedule' });
+    assert.equal(held.reason, 'changed_by_editor', 'no fire lifts it');
+
+    await setTriggers(ADA, mine.id, [DAILY]);
+    assert.equal((await store.get(mine.id, 'daily')).paused, null, "the owner's save lifts it");
+    assert.equal(
+      (await manager().fireTrigger(mine.id, { id: 'daily', type: 'schedule' })).fired,
+      true
+    );
   });
 
   it('go with a hand-over and with a delete', async () => {
@@ -458,10 +508,14 @@ describe('the triggers of a personal workflow', () => {
 describe('the triggers of an admin workflow', () => {
   const admin = { ...ROOT, username: 'root', authMode: 'local' };
 
+  const sealed = (owner, triggerId, workflowId = 'report') =>
+    sealTriggerOwner(owner, workflowId, triggerId);
+
   it('are stamped with the admin who sets them and keep their secret', () => {
+    const oldAdmin = { userId: 'old-admin', capturedAt: '2026-01-01T00:00:00.000Z' };
     const stored = [
-      { id: 'hook', type: 'webhook', secret: 'a'.repeat(32), owner: { userId: 'old-admin' } },
-      { id: 'daily', type: 'schedule', cron: '0 7 * * *', owner: { userId: 'old-admin' } }
+      { id: 'hook', type: 'webhook', secret: 'a'.repeat(32), owner: sealed(oldAdmin, 'hook') },
+      { id: 'daily', type: 'schedule', cron: '0 7 * * *', owner: sealed(oldAdmin, 'daily') }
     ];
     const saved = adminTriggersToStore(
       [
@@ -470,26 +524,57 @@ describe('the triggers of an admin workflow', () => {
         { id: 'new', type: 'schedule', cron: '0 9 * * 1' }
       ],
       stored,
-      admin
+      admin,
+      'report'
     );
     assert.equal(saved[0].secret, 'a'.repeat(32), 'the stored secret stays');
     assert.equal(saved[0].owner.userId, 'old-admin', 'an unchanged trigger keeps its owner');
     assert.equal(saved[0].hasSecret, undefined);
     assert.equal(saved[1].owner.userId, ROOT.id, 'a changed trigger runs as the saving admin');
     assert.equal(saved[2].owner.userId, ROOT.id);
+    assert.match(saved[2].owner.mac, /^[0-9a-f]{64}$/, 'the owner is sealed');
     assert.deepEqual(
       triggerChanges(stored, saved).changed.map(item => item.id),
       ['daily']
     );
   });
 
+  it('take a new snapshot of the same admin on a save, and trust no unsealed owner', () => {
+    const before = sealed(
+      { userId: ROOT.id, name: ROOT.name, groups: [], capturedAt: '2026-01-01T00:00:00.000Z' },
+      'daily'
+    );
+    const trigger = { id: 'daily', type: 'schedule', cron: '0 7 * * *' };
+    const [again] = adminTriggersToStore(
+      [trigger],
+      [{ ...trigger, owner: before }],
+      admin,
+      'report'
+    );
+    assert.notEqual(again.owner.capturedAt, before.capturedAt, 'the same admin restamps it');
+    assert.deepEqual(again.owner.groups, admin.groups);
+
+    // An owner that came in the file (a marketplace item, a hand edit) is not kept.
+    const forged = { userId: 'x', authMode: 'oidc', groups: ['admins'] };
+    const [taken] = adminTriggersToStore(
+      [trigger],
+      [{ ...trigger, owner: forged }],
+      admin,
+      'report'
+    );
+    assert.equal(taken.owner.userId, ROOT.id);
+  });
+
   it('never show a secret', () => {
-    const view = triggerView({
-      id: 'hook',
-      type: 'webhook',
-      secret: 'b'.repeat(32),
-      owner: { userId: ROOT.id, name: ROOT.name }
-    });
+    const view = triggerView(
+      {
+        id: 'hook',
+        type: 'webhook',
+        secret: 'b'.repeat(32),
+        owner: sealed({ userId: ROOT.id, name: ROOT.name }, 'hook')
+      },
+      'report'
+    );
     assert.deepEqual(view, {
       id: 'hook',
       type: 'webhook',
@@ -506,7 +591,7 @@ describe('the triggers of an admin workflow', () => {
 
   it('run as their owner, pause when the owner cannot run the workflow, and as system without one', () => {
     const workflow = { id: 'report', allowedGroups: ['*'] };
-    const owner = { userId: ROOT.id, name: ROOT.name, authMode: 'local' };
+    const owner = sealed({ userId: ROOT.id, name: ROOT.name, authMode: 'local' }, 'daily');
     const resolved = adminTriggerRunner(
       workflow,
       { id: 'daily', type: 'schedule', owner },
@@ -544,6 +629,99 @@ describe('the triggers of an admin workflow', () => {
 
     const legacy = adminTriggerRunner(workflow, { id: 'daily', type: 'schedule' });
     assert.equal(legacy.user.id, SYSTEM_TRIGGER_USER.id);
+  });
+
+  it('run an owner that was not sealed here as system, never as the owner it names', () => {
+    const workflow = { id: 'report', allowedGroups: ['*'] };
+    const forged = { userId: 'x', authMode: 'oidc', groups: ['admins'] };
+    const resolve = () => assert.fail('an unsealed owner is never resolved');
+    for (const owner of [
+      forged,
+      { ...forged, mac: '0'.repeat(64) },
+      sealed(forged, 'other-trigger'),
+      sealed(forged, 'daily', 'other-workflow')
+    ]) {
+      const runner = adminTriggerRunner(
+        workflow,
+        { id: 'daily', type: 'schedule', owner },
+        { platform, resolve }
+      );
+      assert.equal(runner.user.id, SYSTEM_TRIGGER_USER.id);
+      assert.equal(runner.owner, null);
+    }
+  });
+
+  it("keep an identity provider admin's snapshot current from their sign-ins", async () => {
+    const workflow = { id: 'report', allowedGroups: ['*'] };
+    const now = Date.parse('2026-12-17T08:00:00Z');
+    const owner = sealed(
+      {
+        userId: 'oidc-admin',
+        name: 'Oidc Admin',
+        authMode: 'oidc',
+        groups: ['admins'],
+        capturedAt: '2026-10-01T00:00:00.000Z'
+      },
+      'daily'
+    );
+    const trigger = { id: 'daily', type: 'schedule', owner };
+    let groupsSeen = null;
+    const resolve = ({ owner: snapshot }) => {
+      groupsSeen = snapshot.groups;
+      return { ok: true, user: { id: 'oidc-admin', groups: snapshot.groups, isAdmin: true } };
+    };
+    const stale = adminTriggerRunner(workflow, trigger, { platform, now, resolve });
+    assert.equal(stale.pause, 'owner_inactive', 'a snapshot older than 30 days pauses');
+
+    const store = getWorkflowTriggerStore();
+    await store.syncWorkflow(
+      { id: 'report', triggers: [trigger] },
+      { personal: false, ownerOf: () => ({ id: 'oidc-admin', name: 'Oidc Admin' }) }
+    );
+    const user = { id: 'oidc-admin', groups: ['admins', 'editors'], authMode: 'oidc' };
+    assert.equal(await store.noteOwnerSeen(user, { now: now - 60_000 }), 1);
+    const state = await store.get('report', 'daily');
+    const fresh = adminTriggerRunner(workflow, trigger, { state, platform, now, resolve });
+    assert.equal(fresh.ok, true, JSON.stringify(fresh));
+    assert.deepEqual(groupsSeen, ['admins', 'editors'], 'the groups of the last request count');
+    await store.removeWorkflow('report');
+  });
+
+  it('keep nothing of a deleted owner, and start nothing until an admin saves them', async () => {
+    const owner = sealed({ userId: GRACE.id, name: GRACE.name, email: 'g@example.com' }, 'daily');
+    const files = [
+      {
+        path: 'workflows/report.json',
+        data: { id: 'report', triggers: [{ id: 'daily', type: 'schedule', owner }] }
+      },
+      { path: 'workflows/other.json', data: { id: 'other', triggers: [] } }
+    ];
+    const written = [];
+    const configStoreStub = {
+      listDocuments: async () => files,
+      writeJson: async (file, data) => written.push([file, data])
+    };
+    assert.equal(await forgetAdminTriggerOwner(GRACE.id, { store: configStoreStub }), 1);
+    assert.equal(written.length, 1);
+    const [, data] = written[0];
+    assert.deepEqual(Object.keys(data.triggers[0].owner), ['removedAt']);
+    assert.equal(JSON.stringify(data).includes(GRACE.name), false);
+
+    const runner = adminTriggerRunner({ id: 'report' }, data.triggers[0], { platform });
+    assert.deepEqual(runner, { ok: false, pause: 'owner_inactive', owner: null });
+
+    // A fire that starts nothing files a new state under nobody.
+    const store = getWorkflowTriggerStore();
+    await store.recordFire('report', 'daily', {
+      outcome: 'paused',
+      kind: 'schedule',
+      pause: { reason: 'owner_inactive' },
+      owner: { id: GRACE.id, name: GRACE.name }
+    });
+    const state = await store.get('report', 'daily');
+    assert.equal(state.ownerId, 'system');
+    assert.equal(state.ownerName, null);
+    await store.removeWorkflow('report');
   });
 
   it('show in the admin list with owner, next run and last outcome', () => {

@@ -87,6 +87,10 @@ A schedule runs at most as often as your administrator allows. If a trigger stop
 example because you lost a right the workflow needs, **When it runs** says that it is paused and
 why. It starts again by itself once the reason is gone.
 
+If someone you shared the workflow with changes its steps, its triggers pause, because they would
+run those steps as you. Check the steps, then save the workflow or **When it runs** to let it run
+again.
+
 ## Share a workflow
 
 1. Open the card's menu and select **Share**.

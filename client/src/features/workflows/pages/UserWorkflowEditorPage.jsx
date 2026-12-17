@@ -202,6 +202,10 @@ function PersonalWorkflowEditor({ workflowId }) {
   const handleNewSecret = useCallback(
     async triggerId => {
       const response = await newUserWorkflowTriggerSecret(workflowId, triggerId);
+      // The saved trigger has a secret now; Discard remounts the section from these.
+      setSavedTriggers(list =>
+        (list || []).map(item => (item.id === triggerId ? { ...item, hasSecret: true } : item))
+      );
       return response.secret;
     },
     [workflowId]

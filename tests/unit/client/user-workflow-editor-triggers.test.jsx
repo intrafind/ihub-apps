@@ -116,3 +116,20 @@ it('shows no triggers to someone it is shared with for editing', async () => {
   expect(api.fetchUserWorkflowTriggers).not.toHaveBeenCalled();
   expect(mockSection).not.toHaveBeenCalled();
 });
+
+it('remembers a new secret, so a remounted section knows the webhook has one', async () => {
+  api.fetchUserWorkflow.mockResolvedValue(detail({ canEdit: true, isOwner: true }));
+  api.fetchUserWorkflowTriggers.mockResolvedValue({
+    items: [{ id: 'hook', type: 'webhook', hasSecret: false }]
+  });
+  api.newUserWorkflowTriggerSecret.mockResolvedValue({ secret: 's'.repeat(32) });
+  await renderEditor();
+
+  const { onNewSecret } = mockSection.mock.calls.at(-1)[0];
+  await act(async () => {
+    expect(await onNewSecret('hook')).toBe('s'.repeat(32));
+  });
+  expect(mockSection.mock.calls.at(-1)[0].triggers).toEqual([
+    { id: 'hook', type: 'webhook', hasSecret: true }
+  ]);
+});

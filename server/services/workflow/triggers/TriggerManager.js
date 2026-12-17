@@ -63,7 +63,11 @@ import {
   currentUserWorkflowSettings,
   isUserWorkflowsEnabled
 } from '../../userWorkflows/userWorkflowSettings.js';
-import { WorkflowTriggerStore, getWorkflowTriggerStore } from './triggerStore.js';
+import {
+  MANUAL_PAUSE_REASONS,
+  WorkflowTriggerStore,
+  getWorkflowTriggerStore
+} from './triggerStore.js';
 import { adminTriggerRunner, personalTriggerRunner } from './triggerRunner.js';
 
 /** Trigger types that fire without a person: held while unattended runs are paused. */
@@ -520,17 +524,20 @@ export class TriggerManager {
       let owner = user ? { id: String(user.id), name: user.name || user.id } : null;
       if (!user) {
         const state = await store.get(workflow.id, fired.id);
-        if (state?.paused?.reason === 'admin') {
+        // Held until a person acts: an admin's pause, or steps someone else
+        // changed in a personal workflow, until its owner saves the triggers.
+        if (MANUAL_PAUSE_REASONS.has(state?.paused?.reason)) {
           logger.info({
             component: 'TriggerManager',
-            message: `Trigger for workflow '${workflow.id}' not fired: an admin paused it`,
-            triggerId: fired.id
+            message: `Trigger for workflow '${workflow.id}' not fired: it is paused`,
+            triggerId: fired.id,
+            reason: state.paused.reason
           });
-          return finish('paused', { paused: true, reason: 'admin' });
+          return finish('paused', { paused: true, reason: state.paused.reason });
         }
         const runner = record
           ? personalTriggerRunner(record, fired, { settings: currentUserWorkflowSettings() })
-          : adminTriggerRunner(workflow, fired);
+          : adminTriggerRunner(workflow, fired, { state });
         owner = runner.owner;
         if (!runner.ok) {
           const outcome = runner.pause ? 'paused' : 'failed';

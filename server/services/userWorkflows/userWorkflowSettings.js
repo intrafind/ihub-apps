@@ -139,7 +139,8 @@ export function userWorkflowSettings(platformConfig) {
         triggers.minIntervalMinutes,
         defaults.triggers.minIntervalMinutes
       ),
-      webhookRunsPerHour: readPositive(
+      // `0` means no limit, as for the other limits.
+      webhookRunsPerHour: readLimit(
         triggers.webhookRunsPerHour,
         defaults.triggers.webhookRunsPerHour
       )

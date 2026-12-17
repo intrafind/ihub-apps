@@ -94,9 +94,13 @@ export function timezoneOptions(current) {
   return [...all];
 }
 
-/** An id for a new trigger of a kind that no trigger has yet: `schedule`, `schedule-2`, … */
-export function newTriggerId(triggers, kind) {
-  const taken = new Set((triggers || []).map(trigger => trigger.id));
+/**
+ * An id for a new trigger of a kind that no trigger has yet: `schedule`, `schedule-2`, …
+ * Ids of saved triggers stay taken although the trigger was removed in the editor:
+ * a new trigger must never take over a removed one's secret, owner or state.
+ */
+export function newTriggerId(triggers, kind, savedIds = []) {
+  const taken = new Set([...(triggers || []).map(trigger => trigger.id), ...savedIds]);
   if (!taken.has(kind)) return kind;
   for (let n = 2; ; n += 1) {
     if (!taken.has(`${kind}-${n}`)) return `${kind}-${n}`;
@@ -108,10 +112,11 @@ export function newTriggerId(triggers, kind) {
  *
  * @param {Object[]} triggers - The triggers there are.
  * @param {'schedule'|'webhook'} kind
+ * @param {Iterable<string>} [savedIds] - Ids of the saved triggers, which a new one never reuses.
  * @returns {Object}
  */
-export function newTrigger(triggers, kind) {
-  const id = newTriggerId(triggers, kind);
+export function newTrigger(triggers, kind, savedIds = []) {
+  const id = newTriggerId(triggers, kind, savedIds);
   if (kind === 'webhook') return { id, type: 'webhook' };
   return {
     id,

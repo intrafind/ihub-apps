@@ -10,10 +10,11 @@
  * @module services/workflow/triggers/adminTriggers
  */
 import logger from '../../../utils/logger.js';
+import configStore from '../../config/ConfigStore.js';
 import { ServiceError } from '../../../utils/ServiceError.js';
 import { logAudit } from '../../AuditLogService.js';
 import { getTriggerManager } from './TriggerManager.js';
-import { ownerRefOf } from './triggerRunner.js';
+import { ownerRefOf, trustedOwnerOf } from './triggerRunner.js';
 import { adminTriggersToStore, triggerChanges, triggerProblems } from './workflowTriggers.js';
 
 const COMPONENT = 'WorkflowTriggers';
@@ -54,7 +55,7 @@ export function prepareAdminTriggers(req, workflow, storedTriggers) {
   if (!Array.isArray(workflow.triggers)) return workflow;
   return {
     ...workflow,
-    triggers: adminTriggersToStore(workflow.triggers, storedTriggers, req.user)
+    triggers: adminTriggersToStore(workflow.triggers, storedTriggers, req.user, workflow.id)
   };
 }
 
@@ -74,7 +75,7 @@ export async function recordSavedTriggers(
   req,
   workflow,
   before,
-  { personal, ownerOf = trigger => ownerRefOf(trigger.owner), store } = {}
+  { personal, ownerOf = trigger => ownerRefOf(trustedOwnerOf(workflow.id, trigger)), store } = {}
 ) {
   const manager = getTriggerManager();
   try {
@@ -123,4 +124,38 @@ export async function forgetWorkflowTriggers(workflowId, { personal = false } = 
       error: error.message
     });
   }
+}
+
+/**
+ * A user is deleted: the admin workflow triggers they set keep no trace of
+ * them. Their owner snapshot (name, e-mail, groups) is replaced by
+ * `{ removedAt }`, and such a trigger starts nothing until an admin saves it.
+ *
+ * @param {string} userId
+ * @param {Object} [options]
+ * @param {Object} [options.store] - The config store, for tests.
+ * @param {number} [options.now]
+ * @returns {Promise<number>} How many triggers lost their owner.
+ */
+export async function forgetAdminTriggerOwner(
+  userId,
+  { store = configStore, now = Date.now() } = {}
+) {
+  if (!userId) return 0;
+  const removedAt = new Date(now).toISOString();
+  let forgotten = 0;
+  for (const document of await store.listDocuments('workflows')) {
+    const triggers = document?.data?.triggers;
+    if (!document?.path || !Array.isArray(triggers)) continue;
+    let changed = 0;
+    const next = triggers.map(trigger => {
+      if (String(trigger?.owner?.userId ?? '') !== String(userId)) return trigger;
+      changed += 1;
+      return { ...trigger, owner: { removedAt } };
+    });
+    if (changed === 0) continue;
+    await store.writeJson(document.path, { ...document.data, triggers: next });
+    forgotten += changed;
+  }
+  return forgotten;
 }

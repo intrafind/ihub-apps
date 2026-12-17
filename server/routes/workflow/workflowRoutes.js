@@ -2033,8 +2033,9 @@ export default function registerWorkflowRoutes(app, deps = {}) {
         enabled: newEnabledState
       });
 
+      // Never a webhook's secret or the owner's snapshot.
       res.json({
-        workflow,
+        workflow: withTriggerViews(workflow),
         enabled: newEnabledState
       });
 

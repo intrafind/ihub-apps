@@ -26,8 +26,9 @@ import configStore from '../../services/config/ConfigStore.js';
 import configCache from '../../configCache.js';
 import { nextSlot, normalizeSchedule } from '../../services/scheduler/schedule.js';
 import { getTriggerManager } from '../../services/workflow/triggers/TriggerManager.js';
-import { ownerRefOf } from '../../services/workflow/triggers/triggerRunner.js';
+import { ownerRefOf, trustedOwnerOf } from '../../services/workflow/triggers/triggerRunner.js';
 import { mintWebhookSecret } from '../../services/workflow/triggers/workflowTriggers.js';
+import { MANUAL_PAUSE_REASONS } from '../../services/workflow/triggers/triggerStore.js';
 import {
   getUserWorkflowRepository,
   isUserWorkflowId
@@ -74,7 +75,9 @@ export function triggerRowOf({ workflow, trigger, state, owner, personal, now = 
     hasSecret: trigger.type === 'webhook' ? Boolean(trigger.secret) : undefined,
     enabled: workflow.enabled !== false,
     nextRun:
-      paused?.reason === 'admin' || workflow.enabled === false ? null : nextRunOf(trigger, now),
+      MANUAL_PAUSE_REASONS.has(paused?.reason) || workflow.enabled === false
+        ? null
+        : nextRunOf(trigger, now),
     paused,
     lastFiredAt: state?.lastFiredAt || null,
     lastOutcome: state?.lastOutcome || null,
@@ -98,7 +101,7 @@ async function listTriggerRows({ workflowId } = {}) {
           workflow,
           trigger,
           state: stateOf.get(`${workflow.id}/${trigger.id}`) || null,
-          owner: ownerRefOf(trigger.owner),
+          owner: ownerRefOf(trustedOwnerOf(workflow.id, trigger)),
           personal: false
         })
       );
@@ -154,10 +157,11 @@ export default function registerAdminWorkflowTriggerRoutes(app) {
    *       `{ items }`: one row per schedule and webhook of the workflow files and of
    *       personal workflows: `workflowId`, `workflowName`, `triggerId`, `kind`
    *       (`schedule` or `webhook`), `personal`, `owner` (`{ id, name }`, whom a run
-   *       acts as; null for a trigger set before triggers had owners, which runs as
-   *       the system account), `cron` and `timezone`, `hasSecret`, `nextRun`,
-   *       `paused` (`{ reason, at, by? }`: `admin`, `owner_inactive`,
-   *       `owner_no_access`, `not_allowed`, `too_often`), `lastFiredAt`,
+   *       acts as; null for a trigger set before triggers had owners or not saved by
+   *       an admin here, which runs as the system account), `cron` and `timezone`,
+   *       `hasSecret`, `nextRun`, `paused` (`{ reason, at, by? }`: `admin`,
+   *       `owner_inactive`, `owner_no_access`, `not_allowed`, `too_often`,
+   *       `changed_by_editor`), `lastFiredAt`,
    *       `lastOutcome` and `lastRunId`. Never a secret. `?workflow=` keeps one workflow.
    *     tags: [Admin - Workflows]
    *     security:

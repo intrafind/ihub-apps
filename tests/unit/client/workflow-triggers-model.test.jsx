@@ -43,6 +43,14 @@ describe('new triggers', () => {
     expect(newTriggerId([], 'webhook')).toBe('webhook');
   });
 
+  it('never reuses the id of a saved trigger that was removed before the save', () => {
+    expect(newTriggerId([], 'webhook', ['webhook'])).toBe('webhook-2');
+    expect(newTrigger([], 'webhook', new Set(['webhook', 'webhook-2']))).toEqual({
+      id: 'webhook-3',
+      type: 'webhook'
+    });
+  });
+
   it('starts a schedule on weekdays at 08:00 and a webhook without a secret', () => {
     expect(newTrigger([], 'schedule')).toMatchObject({
       id: 'schedule',

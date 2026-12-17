@@ -371,6 +371,46 @@ function shareTargets(req, deps) {
   return { allowed, users, groups };
 }
 
+/**
+ * A schedule or webhook runs the steps as the workflow's owner. Steps that
+ * someone the owner shared the workflow with changed pause the triggers until
+ * the owner saves the workflow or its triggers (`changed_by_editor`); a save
+ * by the owner lifts that pause. Never fails the save.
+ *
+ * @param {Object} req
+ * @param {Object} before - The record before the save.
+ * @param {Object} after - The record as saved.
+ */
+async function noteStepsSaved(req, before, after) {
+  const store = getTriggerManager().triggerStore();
+  try {
+    if (String(after.ownerId) === String(req.user?.id)) {
+      await store.clearEditorPause(after.id);
+      return;
+    }
+    const triggers = Array.isArray(after.triggers) ? after.triggers : [];
+    if (triggers.length === 0) return;
+    if (JSON.stringify(before.definition ?? null) === JSON.stringify(after.definition ?? null)) {
+      return;
+    }
+    const paused = await store.pauseForEditorChange(after.id, actorOf(req.user));
+    if (paused > 0) {
+      logAudit({
+        req,
+        action: 'update',
+        resource: 'workflowTrigger',
+        resourceId: after.id,
+        summary: `Paused ${paused} trigger(s) of personal workflow ${after.id}: its steps were changed by someone other than its owner`
+      });
+    }
+  } catch (error) {
+    logger.warn('The triggers of a changed personal workflow could not be updated', {
+      component: 'UserWorkflowRoutes',
+      error: error.message
+    });
+  }
+}
+
 /** The models a definition names, for the runs list. */
 function modelsOf(workflow) {
   const models = new Set();
@@ -754,6 +794,7 @@ export default function registerUserWorkflowRoutes(app, { llmClient = null } = {
         summary: `Updated personal workflow ${record.id} (revision ${record.revision})`
       });
     }
+    await noteStepsSaved(req, loaded.record, record);
     res.json(view(record, permissionsOf(record, req, deps), { includeWorkflow: true }));
   });
 
@@ -960,6 +1001,16 @@ export default function registerUserWorkflowRoutes(app, { llmClient = null } = {
       personal: true,
       ownerOf: triggerOwnerOf(result.workflow)
     });
+    // The owner saw the steps as they are now: steps an editor changed run again.
+    await getTriggerManager()
+      .triggerStore()
+      .clearEditorPause(result.workflow.id)
+      .catch(error =>
+        logger.warn('The pause of a personal workflow could not be lifted', {
+          component: 'UserWorkflowRoutes',
+          error: error.message
+        })
+      );
     res.json({ items: await triggerItems(result.workflow) });
   });
 

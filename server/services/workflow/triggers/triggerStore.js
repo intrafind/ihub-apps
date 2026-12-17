@@ -51,15 +51,21 @@ export const NO_OWNER = 'system';
  * - `owner_no_access`: its owner may no longer run the workflow.
  * - `not_allowed`: its owner may no longer let workflows run by themselves.
  * - `too_often`: a personal schedule runs more often than the admin allows.
- * Every reason but `admin` clears itself on the first fire that finds it gone.
+ * - `changed_by_editor`: someone the owner shared a personal workflow with
+ *   changed its steps; it starts nothing until the owner saves its triggers.
+ * Every other reason clears itself on the first fire that finds it gone.
  */
 export const PAUSE_REASONS = Object.freeze([
   'admin',
   'owner_inactive',
   'owner_no_access',
   'not_allowed',
-  'too_often'
+  'too_often',
+  'changed_by_editor'
 ]);
+
+/** Pauses that only a person lifts: no fire clears them. */
+export const MANUAL_PAUSE_REASONS = new Set(['admin', 'changed_by_editor']);
 
 const PAGE_SIZE = 200;
 const MAX_SCANNED = 20000;
@@ -306,14 +312,19 @@ export class WorkflowTriggerStore {
    */
   async recordFire(workflowId, triggerId, { outcome, kind, runId = null, pause, owner } = {}) {
     const at = new Date(this.clock()).toISOString();
+    // A fire that started nothing may name an owner who no longer exists (a
+    // deleted user): a document it creates is filed under nobody.
+    const base =
+      outcome === 'started' ? { kind, ownerId: owner?.id, ownerName: owner?.name } : { kind };
     try {
       return await this.update(
         workflowId,
         triggerId,
         state => {
           let paused = state.paused;
-          if (pause?.reason && paused?.reason !== 'admin') paused = { reason: pause.reason, at };
-          else if (outcome === 'started' && paused?.reason !== 'admin') paused = null;
+          const manual = MANUAL_PAUSE_REASONS.has(paused?.reason);
+          if (pause?.reason && !manual) paused = { reason: pause.reason, at };
+          else if (outcome === 'started' && !manual) paused = null;
           return {
             ...state,
             kind: state.kind || kind || null,
@@ -323,7 +334,7 @@ export class WorkflowTriggerStore {
             lastRunId: runId || null
           };
         },
-        { kind, ownerId: owner?.id, ownerName: owner?.name }
+        base
       );
     } catch (error) {
       logger.warn('The outcome of a workflow trigger could not be recorded', {
@@ -365,8 +376,10 @@ export class WorkflowTriggerStore {
    *
    * @param {string} workflowId
    * @param {string} triggerId
+   * A call that then starts no run gives its count back ({@link releaseWebhookCall}).
+   *
    * @param {number} limit - Runs per hour; 0 or less counts without a limit.
-   * @returns {Promise<{allowed: boolean, count: number}>}
+   * @returns {Promise<{allowed: boolean, count: number, retryAfterSeconds?: number}>}
    */
   async countWebhookCall(workflowId, triggerId, limit) {
     const now = this.clock();
@@ -376,7 +389,8 @@ export class WorkflowTriggerStore {
       const fresh = !window || now - Date.parse(window.start) >= HOUR_MS;
       const count = fresh ? 0 : Number(window.count) || 0;
       if (limit > 0 && count >= limit) {
-        result = { allowed: false, count };
+        const left = Date.parse(window.start) + HOUR_MS - now;
+        result = { allowed: false, count, retryAfterSeconds: Math.max(1, Math.ceil(left / 1000)) };
         return null;
       }
       result = { allowed: true, count: count + 1 };
@@ -389,6 +403,108 @@ export class WorkflowTriggerStore {
       };
     });
     return result;
+  }
+
+  /**
+   * Give back a webhook call counted by {@link countWebhookCall} that started
+   * no run (unattended runs held, the trigger paused, the start failed).
+   *
+   * @param {string} workflowId
+   * @param {string} triggerId
+   * @returns {Promise<void>}
+   */
+  async releaseWebhookCall(workflowId, triggerId) {
+    const now = this.clock();
+    try {
+      await this.update(workflowId, triggerId, (state, { created }) => {
+        const window = state.webhookWindow;
+        if (created || !window || now - Date.parse(window.start) >= HOUR_MS) return null;
+        const count = Number(window.count) || 0;
+        if (count <= 0) return null;
+        return { ...state, webhookWindow: { ...window, count: count - 1 } };
+      });
+    } catch (error) {
+      logger.warn('A webhook call could not be given back', {
+        component: COMPONENT,
+        error: error.message
+      });
+    }
+  }
+
+  /**
+   * Pause the triggers of a personal workflow whose steps someone other than
+   * its owner changed, until the owner saves the triggers again.
+   *
+   * @param {string} workflowId
+   * @param {{id: string, name?: string}} actor - Who changed the steps.
+   * @returns {Promise<number>} How many were paused.
+   */
+  async pauseForEditorChange(workflowId, actor) {
+    if (!this.isAvailable()) return 0;
+    const at = new Date(this.clock()).toISOString();
+    let paused = 0;
+    for (const state of await this.list({ workflowId })) {
+      if (!state.personal) continue;
+      const stored = await this.update(workflowId, state.triggerId, current => {
+        if (MANUAL_PAUSE_REASONS.has(current.paused?.reason)) return null;
+        return {
+          ...current,
+          paused: {
+            reason: 'changed_by_editor',
+            at,
+            by: { id: String(actor?.id ?? ''), name: actor?.name || null }
+          }
+        };
+      });
+      if (stored) paused += 1;
+    }
+    return paused;
+  }
+
+  /**
+   * Lift the `changed_by_editor` pause of a personal workflow's triggers: its
+   * owner saved the workflow or its triggers, and so has seen the change.
+   *
+   * @param {string} workflowId
+   * @returns {Promise<number>} How many were resumed.
+   */
+  async clearEditorPause(workflowId) {
+    if (!this.isAvailable()) return 0;
+    let resumed = 0;
+    for (const state of await this.list({ workflowId })) {
+      if (state.paused?.reason !== 'changed_by_editor') continue;
+      const stored = await this.update(workflowId, state.triggerId, current =>
+        current.paused?.reason === 'changed_by_editor' ? { ...current, paused: null } : null
+      );
+      if (stored) resumed += 1;
+    }
+    return resumed;
+  }
+
+  /**
+   * The owner of admin workflow triggers was seen (an authenticated request):
+   * note their current groups and the time on every admin trigger they own,
+   * so the owner's snapshot does not grow old while they keep signing in.
+   *
+   * @param {Object} user - `req.user`
+   * @param {Object} [options]
+   * @param {number} [options.now]
+   * @returns {Promise<number>} How many were noted.
+   */
+  async noteOwnerSeen(user, { now = this.clock() } = {}) {
+    if (!this.isAvailable() || !user?.id || String(user.id) === NO_OWNER) return 0;
+    const ownerId = String(user.id);
+    const at = new Date(now).toISOString();
+    const groups = Array.isArray(user.groups) ? user.groups.map(String) : [];
+    let noted = 0;
+    for (const state of await this.list({ ownerId })) {
+      if (state.personal || state.ownerId !== ownerId) continue;
+      const stored = await this.update(state.workflowId, state.triggerId, (current, { created }) =>
+        created || current.ownerId !== ownerId ? null : { ...current, ownerSeen: { at, groups } }
+      );
+      if (stored) noted += 1;
+    }
+    return noted;
   }
 }
 

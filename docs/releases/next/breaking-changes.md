@@ -237,6 +237,7 @@ restart needed.
 A run that a schedule or webhook starts now acts as the trigger's owner: the admin who last saved
 the trigger, with that admin's rights. Before, it acted as the non-privileged `system` principal.
 A trigger saved before this release keeps running as `system` until someone saves the workflow.
+So does a trigger in a file that was installed from the marketplace, copied or edited by hand.
 The workflow API no longer returns a webhook's secret: it returns `hasSecret`. A new secret is made
 with **Create secret** in the editor and shown once.
 

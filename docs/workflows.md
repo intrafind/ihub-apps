@@ -765,13 +765,16 @@ A run that a trigger starts acts as the trigger's owner, with that person's righ
 their **My runs**:
 
 - In a workflow file, the owner is the admin who last saved the trigger. An unchanged trigger keeps
-  its owner when someone else saves the workflow.
+  its owner when someone else saves the workflow. Each sign-in or request of the owner keeps their
+  groups current on the trigger, so a trigger keeps running while its owner keeps using iHub.
 - In a personal workflow, the owner is the workflow's owner. Only the owner sets its triggers, and
   only if a group grants **Personal workflows that run by themselves**
   (`permissions.userWorkflowTriggers`). A fresh installation grants it to admins only.
 
-A trigger of a workflow file that was set before triggers had owners runs as the non-privileged
-`system` principal until the workflow is saved again.
+A trigger of a workflow file runs as the non-privileged `system` principal until an admin saves the
+workflow in iHub if it was set before triggers had owners, or if it came another way: a marketplace
+item, a copied or restored file, a hand edit. Such a file can never make a run act as a person.
+A marketplace item never brings a webhook secret either.
 
 ### When a trigger is paused
 
@@ -781,6 +784,11 @@ run the workflow or use its steps, when the owner lost **Personal workflows that
 or when a personal schedule runs more often than `triggers.minIntervalMinutes`. Such a pause ends by
 itself at the next start that works. The editor says why a trigger is paused.
 
+When someone the owner shared a personal workflow with changes its steps, its triggers pause too.
+They run again once the owner saves the workflow or its triggers. When the owner of a trigger in a
+workflow file is deleted, the trigger keeps nothing about them and starts nothing until an admin
+saves it.
+
 **Admin → Workflows → Runs by themselves** lists every schedule and webhook, personal ones
 included: whom it runs as, its next run, its last outcome and whether it is paused. **Pause** stops
 a trigger until an admin selects **Resume**. A paused webhook returns `409`.
@@ -789,7 +797,8 @@ Schedules run on the same scheduler as [Scheduled Tasks](scheduled-tasks.md): on
 cluster fires each slot once, the next run follows the trigger's time zone across daylight saving
 time, and a change applies without a restart. A slot missed while the server was down is skipped,
 not caught up. A personal webhook starts at most `triggers.webhookRunsPerHour` runs per hour and then
-returns `429` with `Retry-After`.
+returns `429` with `Retry-After`, the seconds until the hour is over. A call that starts no run (for
+example `503` while unattended runs are paused) does not count.
 
 ## Ask a Person steps
 

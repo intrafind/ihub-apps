@@ -50,6 +50,39 @@ describe('WhenItRunsSection', () => {
     expect(seen).toEqual([]);
   });
 
+  it('keeps "Custom" chosen, also while a pattern passes through a preset', () => {
+    let seen = [];
+    render(<Editor workflowId="report" onSeen={value => (seen = value)} />);
+    fireEvent.click(screen.getByRole('button', { name: 'Add a schedule' }));
+
+    fireEvent.change(screen.getByLabelText('How often'), { target: { value: 'custom' } });
+    expect(screen.getByLabelText('How often')).toHaveValue('custom');
+    const pattern = screen.getByLabelText('Cron pattern');
+    fireEvent.change(pattern, { target: { value: '0 6 * * 1' } });
+    expect(screen.getByLabelText('How often')).toHaveValue('custom');
+    fireEvent.change(screen.getByLabelText('Cron pattern'), { target: { value: '0 6 * * 1,3' } });
+    expect(seen[0].cron).toBe('0 6 * * 1,3');
+
+    fireEvent.change(screen.getByLabelText('How often'), { target: { value: 'daily' } });
+    expect(screen.queryByLabelText('Cron pattern')).not.toBeInTheDocument();
+    expect(seen[0].cron).toBe('0 8 * * *');
+  });
+
+  it('gives a new webhook a fresh id when a saved one was removed', () => {
+    let seen = [];
+    render(
+      <Editor
+        workflowId="report"
+        initial={[{ id: 'webhook', type: 'webhook', hasSecret: true }]}
+        savedIds={new Set(['webhook'])}
+        onSeen={value => (seen = value)}
+      />
+    );
+    fireEvent.click(screen.getByRole('button', { name: 'Remove When another system calls it' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Add a webhook' }));
+    expect(seen).toEqual([{ id: 'webhook-2', type: 'webhook' }]);
+  });
+
   it('asks to save before a new webhook gets an address or a secret', () => {
     render(<Editor workflowId={null} onNewSecret={jest.fn()} />);
     fireEvent.click(screen.getByRole('button', { name: 'Add a webhook' }));

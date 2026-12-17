@@ -113,14 +113,16 @@ export function registerTriggerRoutes(app) {
         }
       }
 
-      // A personal workflow's webhook starts at most the runs per hour an admin allows.
+      // A personal workflow's webhook starts at most the runs per hour an admin
+      // allows. A call that starts no run gives its count back below, so a
+      // sender retrying through a pause does not use up the hour.
+      const store = triggerManager.triggerStore();
+      let counted = null;
       if (webhookRef.personal) {
         const limit = currentUserWorkflowSettings().triggers.webhookRunsPerHour;
-        const counted = await triggerManager
-          .triggerStore()
-          .countWebhookCall(webhookRef.workflowId, webhookRef.triggerId, limit);
+        counted = await store.countWebhookCall(webhookRef.workflowId, webhookRef.triggerId, limit);
         if (!counted.allowed) {
-          res.setHeader('Retry-After', '3600');
+          res.setHeader('Retry-After', String(counted.retryAfterSeconds || 3600));
           throw reject(
             'rate_limited',
             'RATE_LIMITED',
@@ -135,6 +137,9 @@ export function registerTriggerRoutes(app) {
         type: 'webhook',
         initialData
       });
+      if (counted && !fired?.fired) {
+        await store.releaseWebhookCall(webhookRef.workflowId, webhookRef.triggerId);
+      }
       // An admin paused unattended runs: nothing starts, and nothing is kept.
       // A sender that retries on 503 sends it again later; one that does not
       // loses the event (holding webhooks instead is open with the product

@@ -21,7 +21,15 @@
  *
  * A trigger an admin set before triggers had owners has no `owner`: it keeps
  * running as the non-privileged `system` principal until an admin saves it
- * again (`SYSTEM_TRIGGER_USER`).
+ * again (`SYSTEM_TRIGGER_USER`). So does a trigger whose `owner` the save
+ * route did not seal (`ownerSeal.js`): one that came with a marketplace item,
+ * a copied file or a hand edit names nobody a run may act as.
+ *
+ * The owner snapshot of an admin trigger is kept current from the owner's own
+ * requests (`principalRefresh.js` writes `ownerSeen` into the trigger's state),
+ * the way a scheduled task's is; a save by the same admin stamps it anew.
+ * A trigger whose owner was deleted keeps only `{ removedAt }`: it starts
+ * nothing until an admin saves it.
  *
  * @module services/workflow/triggers/triggerRunner
  */
@@ -40,6 +48,7 @@ import {
   userWorkflowCatalog
 } from '../../userWorkflows/userWorkflowCapabilities.js';
 import { filterByPermissions } from '../workflowAccess.js';
+import { isTriggerOwnerSealed } from './ownerSeal.js';
 
 /** The principal of a trigger that has no owner: no groups, no admin. */
 export const SYSTEM_TRIGGER_USER = Object.freeze({
@@ -56,6 +65,44 @@ export const SYSTEM_TRIGGER_USER = Object.freeze({
  */
 export function triggerOwnerSnapshot(user) {
   return taskOwnerSnapshot(user, 'default');
+}
+
+/**
+ * The owner snapshot of an admin workflow's trigger that a run may act as:
+ * one the save route sealed for this workflow and trigger, or null.
+ *
+ * @param {string} workflowId
+ * @param {Object} trigger
+ * @returns {Object|null}
+ */
+export function trustedOwnerOf(workflowId, trigger) {
+  const snapshot = trigger?.owner;
+  if (!snapshot?.userId) return null;
+  return isTriggerOwnerSealed(snapshot, workflowId, trigger.id) ? snapshot : null;
+}
+
+/** Whether an admin trigger's owner was deleted: only a tombstone is left. */
+export function isOwnerRemoved(trigger) {
+  return Boolean(trigger?.owner && !trigger.owner.userId && trigger.owner.removedAt);
+}
+
+/**
+ * The snapshot as the owner was last seen: the groups and time of their last
+ * request, when that is newer than the snapshot (`state.ownerSeen`).
+ */
+function seenSnapshot(snapshot, state) {
+  const seen = state?.ownerSeen;
+  if (!seen?.at || String(state.ownerId) !== String(snapshot.userId)) return snapshot;
+  const seenAt = Date.parse(seen.at);
+  const captured = Date.parse(snapshot.capturedAt || '');
+  if (!Number.isFinite(seenAt) || (Number.isFinite(captured) && captured >= seenAt)) {
+    return snapshot;
+  }
+  return {
+    ...snapshot,
+    capturedAt: seen.at,
+    ...(Array.isArray(seen.groups) ? { groups: seen.groups.map(String) } : {})
+  };
 }
 
 /** `{ id, name }` of a trigger's owner, from an owner snapshot. */
@@ -149,6 +196,7 @@ export function personalTriggerRunner(
  * @param {Object} workflow - The workflow as configured.
  * @param {Object} trigger - Its trigger, with `owner` when an admin set it since triggers have owners.
  * @param {Object} [options]
+ * @param {Object|null} [options.state] - The trigger's stored state: `ownerSeen` refreshes the snapshot.
  * @param {Object} [options.platform]
  * @param {number} [options.now]
  * @param {Function} [options.resolve] - `resolveOwnerPrincipal`, for tests.
@@ -159,13 +207,16 @@ export function adminTriggerRunner(
   workflow,
   trigger,
   {
+    state = null,
     platform = configCache.getPlatform() || {},
     now = Date.now(),
     resolve = resolveOwnerPrincipal
   } = {}
 ) {
-  const snapshot = trigger?.owner;
-  if (!snapshot?.userId) return { ok: true, user: { ...SYSTEM_TRIGGER_USER }, owner: null };
+  if (isOwnerRemoved(trigger)) return { ok: false, pause: 'owner_inactive', owner: null };
+  const sealed = trustedOwnerOf(workflow?.id, trigger);
+  if (!sealed) return { ok: true, user: { ...SYSTEM_TRIGGER_USER }, owner: null };
+  const snapshot = seenSnapshot(sealed, state);
   const owner = ownerRefOf(snapshot);
   const resolved = resolve({ owner: snapshot }, { platform });
   if (!resolved?.ok) {
