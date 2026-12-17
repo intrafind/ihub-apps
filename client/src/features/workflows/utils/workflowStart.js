@@ -11,6 +11,7 @@
  */
 
 import { mimeTypeOfExtension } from '../../upload/utils/uploadFormats.js';
+import { searchInputsReadByFindDocuments } from '../../../../../shared/workflowSearchInputs.js';
 
 /** Whether a workflow is in the format of the new engine. */
 export function isStepWorkflow(workflow) {
@@ -92,7 +93,10 @@ export function startFieldsOf(workflow) {
     return startNode?.config?.inputVariables || [];
   }
   const start = workflow.steps.find(step => step.kind === 'start');
+  // A search a Find documents step runs in is needed even when not marked so.
+  const searched = searchInputsReadByFindDocuments(workflow);
   return Object.entries(start?.inputs || {}).map(([name, input]) => {
+    const needed = input.required === true || (input.type === 'search' && searched.has(name));
     const field = {
       name,
       type: FIELD_TYPE[input.type] || 'text',
@@ -100,7 +104,7 @@ export function startFieldsOf(workflow) {
       description: input.description,
       // An empty field takes the default (`StartStep.js`): a required input
       // can be left empty only when its default is not empty itself.
-      required: input.required === true && isEmpty(input.default),
+      required: needed && isEmpty(input.default),
       inputType: input.type
     };
     if (input.default !== undefined && !Array.isArray(input.default)) {
