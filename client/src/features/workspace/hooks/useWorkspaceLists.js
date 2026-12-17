@@ -12,8 +12,9 @@ const RELIST_DELAY_MS = 1500;
  * pane is open, so the Files index and the title switcher show the same list.
  *
  * The generated list is read again when an answer that produced a file
- * finishes; the uploaded one when the questions name other files or one was
- * deleted (`reloadUploaded`).
+ * finishes, or when a file was added to an answer later (`reloadGenerated`:
+ * an MCP App view saved one); the uploaded one when the questions name other
+ * files or one was deleted (`reloadUploaded`).
  *
  * @param {Object} params
  * @param {{ list: () => Promise<{ items: Object[] }> }|null} params.artifacts
@@ -21,12 +22,13 @@ const RELIST_DELAY_MS = 1500;
  * @param {Object[]} params.messages
  * @param {boolean} params.enabled - The pane is open.
  * @returns {{ generated: { status: string, items: Object[] }, uploaded: { status: string,
- *   items: Object[] }, reloadUploaded: () => void }}
+ *   items: Object[] }, reloadUploaded: () => void, reloadGenerated: () => void }}
  */
 export default function useWorkspaceLists({ artifacts, uploaded, messages, enabled }) {
   const [generated, setGenerated] = useState({ status: 'idle', items: [] });
   const [uploadedList, setUploadedList] = useState({ status: 'idle', items: [] });
   const [uploadedReload, setUploadedReload] = useState(0);
+  const [generatedReload, setGeneratedReload] = useState(0);
   const listKey = useMemo(() => answerIndex(messages).producedRuns.join(','), [messages]);
   const uploadedKey = useMemo(() => uploadedKeyOf(messages), [messages]);
 
@@ -68,7 +70,7 @@ export default function useWorkspaceLists({ artifacts, uploaded, messages, enabl
       active = false;
       if (retry) clearTimeout(retry);
     };
-  }, [enabled, artifacts, listKey]);
+  }, [enabled, artifacts, listKey, generatedReload]);
 
   useEffect(() => {
     if (!enabled || !uploaded) return undefined;
@@ -100,5 +102,7 @@ export default function useWorkspaceLists({ artifacts, uploaded, messages, enabl
   }, [enabled, uploaded, uploadedKey, uploadedReload]);
 
   const reloadUploaded = useCallback(() => setUploadedReload(value => value + 1), []);
-  return { generated, uploaded: uploadedList, reloadUploaded };
+  // A file added outside an answer (an MCP App view saved it).
+  const reloadGenerated = useCallback(() => setGeneratedReload(value => value + 1), []);
+  return { generated, uploaded: uploadedList, reloadUploaded, reloadGenerated };
 }

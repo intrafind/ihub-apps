@@ -15,6 +15,22 @@ You can now hand a chat answer to another app and continue your work there. Unde
 
 **Learn more:** [User guide → Messages](../../user-guide.md)
 
+## Save Files from Interactive Views to the Chat
+
+**For:** users · **Available:** in apps with an MCP App view, such as **draw.io Diagrams**
+
+An interactive view in a chat can now save what it made as a file of the chat. In the draw.io
+view, **Export** offers the diagram as a `.drawio` file, a PNG or an SVG. Before anything is saved,
+you confirm under the view.
+
+- The file is stored with the answer, like the files an answer generates: it is listed under
+  **Files**, you can download it, and **Use in app…** opens it in another app.
+- It goes with the answer: deleting the answer or the chat deletes it. A link you shared
+  keeps the file until you delete the chat.
+- Only files go in, never links. Each file is kept with the integration and the tool that made it.
+
+**Learn more:** [MCP Apps → Saving files](../../mcp-integration.md#saving-files)
+
 ## A Chat Can Come Back to You Later (Preview)
 
 **For:** users · admins · **Available:** when an admin switches on **Admin → Features → Follow-ups in a chat**
@@ -60,6 +76,8 @@ read tools and writes a report; the answer uses the reports.
   steps; **Report** opens its report beside the chat, and the row says how many questions it left
   open.
 - A sub-agent can ask you a question or ask you to approve a call, on a card under the answer.
+- A sub-agent knows the current date, searches the web when the chat has web search on, and can use
+  the app's skills.
 - **Stop answer and 2 sub-agents** stops the answer and its sub-agents together.
 - The **Activity** page lists the sub-agents that work under their answer.
 - An admin sets per app how many sub-agents it may start (**Delegation to sub-agents**).
