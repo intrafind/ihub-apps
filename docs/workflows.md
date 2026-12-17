@@ -132,6 +132,10 @@ Each tab and each run has its own address, so you can bookmark it or send it:
 
 When you build a workflow on the new steps, the editor warns you if it gives no result yet. Add a **Write result** step (**Write a report** in a personal workflow) at the end, so a run has something to show and keep.
 
+### Finding your runs
+
+**Workflows → My Executions** lists your runs. A run that waits for your answer is on top, under **Needs you**, with **Open the question**. Below it, your runs are grouped by the day they started (**Today**, **Yesterday**, then the date). Each row names the workflow and the value you started it with, such as **Tenant: Müller GmbH**, or the time it started when it has no such value. Select a row to open the run. Its **⋮** menu downloads the result of a run that ended, archives the run, or deletes it. Filter by **All**, **Running**, **Waiting for you**, **Done** or **Failed**, and show archived runs with **Show archived**.
+
 ### Following a run of the new steps
 
 Before you start a workflow on the new steps, **Show the steps** in the start dialog lists what it will do: each step in order, its kind, and the options that matter, such as what a **For each** goes through and what happens when one item fails. The steps of a **For each** sit under it. Nothing in the list can be changed.

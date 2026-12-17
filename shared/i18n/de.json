@@ -12141,6 +12141,17 @@
       "listCount": "{{title}} ({{count}})",
       "missing": "In diesem Ergebnis fehlen {{failed}} von {{total}} Einträgen: Sie sind fehlgeschlagen.",
       "none": "Dieser Lauf ist ohne anzeigbares Ergebnis beendet. Die Schritte stehen unten."
+    },
+    "myRuns": {
+      "download": "Ergebnis herunterladen",
+      "delete": "Löschen…",
+      "label": "{{label}}: {{value}}",
+      "startedAt": "Gestartet um {{time}}",
+      "more": "Weitere Aktionen für diesen Lauf von {{name}}",
+      "today": "Heute",
+      "yesterday": "Gestern",
+      "noDate": "Ohne Datum",
+      "needsYou": "Wartet auf Sie"
     }
   },
   "documentTitle": {

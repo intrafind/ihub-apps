@@ -51,6 +51,7 @@ import { SCHEDULED_TASK_KIND } from './jobs/recipes.js';
 import { NEEDS_ATTENTION, runStateOf } from './runState.js';
 import { attentionCardsOf } from './needsAttention.js';
 import { runningSubAgentsOf } from '../delegation/childOutcomes.js';
+import { getLocalizedContent } from '../../../shared/localize.js';
 
 const COMPONENT = 'MyActivity';
 
@@ -526,6 +527,7 @@ async function collectRows(user, sources) {
     chatId = chatId || text(interactionSource.chatId);
 
     let title = null;
+    let titles = null;
     let target = null;
     let stopVia = { type: 'run', runId };
     if (kind === 'scheduled') {
@@ -540,7 +542,16 @@ async function collectRows(user, sources) {
         stopVia = taskRunId ? { type: 'task_run', taskId, taskRunId } : null;
       }
     } else if (kind === 'workflow') {
-      title = text(summary?.workflowName) || text(summary?.workflowId);
+      // A workflow's name is localized ({en, de}): the row carries it whole
+      // (`titles`) and in the default language (`title`).
+      const name = summary?.workflowName;
+      if (name && typeof name === 'object') {
+        titles = Object.fromEntries(
+          Object.entries(name).filter(([, value]) => typeof value === 'string' && value)
+        );
+        title = text(getLocalizedContent(name)) || null;
+      }
+      title = title || text(name) || text(summary?.workflowId);
       target = { type: 'workflow', executionId: runId };
     } else {
       const { chat, foreign } = await chatOf(chatId, myIds, sources);
@@ -593,6 +604,7 @@ async function collectRows(user, sources) {
       kindLabelKey: KIND_LABELS[kind].labelKey,
       kindLabel: KIND_LABELS[kind].text,
       title,
+      ...(titles ? { titles } : {}),
       chatId: chatId || null,
       taskId,
       target,
