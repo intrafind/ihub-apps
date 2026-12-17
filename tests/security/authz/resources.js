@@ -677,6 +677,21 @@ export const RESOURCES = [
         params: { workflowId: 'userWorkflowId' },
         data: {},
         expect: recipient(allowed)
+      },
+      // When it runs by itself is the owner's alone: a run of a trigger acts as the owner.
+      {
+        route: 'GET /api/user-workflows/:workflowId/triggers',
+        params: { workflowId: 'userWorkflowId' }
+      },
+      {
+        route: 'PUT /api/user-workflows/:workflowId/triggers',
+        params: { workflowId: 'userWorkflowId' },
+        data: { triggers: [{ id: 'webhook', type: 'webhook' }] }
+      },
+      {
+        route: 'POST /api/user-workflows/:workflowId/triggers/:triggerId/_new-secret',
+        params: { workflowId: 'userWorkflowId', triggerId: 'triggerId' },
+        data: {}
       }
     ]
   },
@@ -1242,6 +1257,7 @@ export const FIXED_IDS = {
   fakeSteerId: 'c'.repeat(32),
   revision: '1',
   toolId: 'ask_user',
+  triggerId: 'webhook',
   secretAppId: SECRET_APP_ID,
   unpublishedAppId: UNPUBLISHED_APP_ID,
   unknownAppId: UNKNOWN_APP_ID,
