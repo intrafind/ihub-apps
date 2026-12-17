@@ -110,7 +110,7 @@ Conditions nest at most eight levels deep.
 | --- | --- | --- | --- |
 | Start | `start` | the workflow inputs | `inputs`: each with `type` (`text`, `number`, `boolean`, `select`, `files`, `lines`, `search`), `required`, `default`, `options`, `accept`, `maxSizeMB`, `maxFiles` |
 | Agent step | `agent-step` | `text`; `data` with an `outputSchema`; `sources`, `artifacts` | `instructions`, `system`, `variables`, `outputSchema`, `tools`, `freshContext` |
-| Find documents | `find-documents` | `documents` in first-seen order, `coverage` | `source`, `search`, `profile`, `queries`, `filters`, `limit`, `perQueryLimit`, `content`, `refine` (`maxRounds` up to 5, `judge`) |
+| Find documents | `find-documents` | `documents` in first-seen order, `coverage` | `source`, `project`, `search`, `profile`, `queries`, `filters`, `limit`, `perQueryLimit`, `content`, `refine` (`maxRounds` up to 5, `judge`) |
 | Extract data | `extract` | `records`, `coverage` | `documents`, `content`, `instructions`, `system`, `variables`, `schema`, `quotes`, `maxChars`, `limit`, `onItemError`, `onInvalidOutput`, `retries` |
 | For each | `for-each` | `items` in input order, `failed`, `count`; in repeat mode `rounds` (per item) | `items`, `limit`, `parallel` (up to 8), `onItemError`, `retries`, `collect`, `repeat` (`maxRounds`, `until`) |
 | Check | `check` | `verdict`, `criteria`, `value`, `revised`, `rounds` | `target`, `criteria`, `instructions`, `rounds` (0 to 2) |
@@ -131,6 +131,7 @@ The output holds each declared input in its type. Nothing else from the start da
 - `lines` is a list of non-empty lines. A text is split at its line breaks.
 - `files` is always a list, with at most `maxFiles` entries. An entry is an uploaded file, or a reference to a file elsewhere (see below). A whole project counts as many files as it has documents. A start with more files than `maxFiles` is refused before any file is read.
 - `search` takes an iFinder search: `query`, `searchProfile`, `filters`, `sort` and `name`. A text is taken as the `query`. Find documents reads it through its `search` setting. A search that a Find documents step runs in is needed to start, even when it is not marked `required`.
+- `project` takes a project id. The start checks that the person may use the project, and the input becomes `{ "id", "name" }`. A project the person may not use stops the start with `SOURCE_FORBIDDEN`, a deleted one with `SOURCE_GONE`. Started from a chat, the input takes the chat's project when nothing else filled it. A project that a Find documents step searches is needed to start.
 
 A `files` entry can point to a file instead of holding it: `{ "source": { "kind", "ref" }, "name" }`. The run reads each one when it starts, with the rights of the person it acts for, and the steps get its text as if it had been uploaded.
 
@@ -161,9 +162,10 @@ The output is `text`, `sources`, and `data` with an `outputSchema`. A run withou
 
 ### Find documents
 
-Find documents searches iFinder (`"source": "ifinder"`) with the rights of the person the run acts for. Nobody gets a document they may not open in iFinder. A run without a signed-in person, such as one started by a schedule, fails with `STEP_NEEDS_SIGNED_IN_USER`.
+Find documents searches iFinder (`"source": "ifinder"`) or one project (`"source": "project"`) with the rights of the person the run acts for. Nobody gets a document they may not open. A run without a signed-in person, such as one started by a schedule, fails with `STEP_NEEDS_SIGNED_IN_USER`.
 
 - **`search`** is a search the person picked at the start: a reference to a Start input of type `search`, such as `{ "ref": "input.leases" }`. The step goes through every document that search finds, up to `limit`: its words run first (all documents of the profile when it has none), with its search profile, filters and order. The step's own `queries` run after it. The filters are checked against the person's rights, as in iFinder.
+- **`project`** is the project a `project` source searches: usually a reference to a Start input of type `project`, such as `{ "ref": "input.project" }`. The project is opened again when the step runs. Without `queries`, the step goes through every readable document of the project, up to `limit`. A query ranks the project's documents by their passages, best first.
 - **`queries`** run in their order. Each query takes up to `perQueryLimit` hits (default 100, `"none"` for all of them). The step pages through the hits.
 - **`limit`** caps the documents over all queries (default 500).
 - **`documents`** lists each document once, in the order it was first found: `id`, `title`, `query` (the query that found it), `url`, and `snippet` (with `content: "snippet"`, the default) or `text` (with `content: "full"`).

@@ -31,11 +31,14 @@ import {
  * @module features/workflows/editor/steps/StepForm
  */
 
-/** The Start inputs of type `search`, as `[name, input]`. */
-function searchInputsOf(workflow) {
+/** The Start inputs of one type (`search`, `project`), as `[name, input]`. */
+function startInputsOfType(workflow, type) {
   const start = (workflow?.steps || []).find(entry => entry.kind === 'start');
-  return Object.entries(start?.inputs || {}).filter(([, input]) => input?.type === 'search');
+  return Object.entries(start?.inputs || {}).filter(([, input]) => input?.type === type);
 }
+
+/** The value of "Where should it look?" that names a project input. */
+const PROJECT_CHOICE = 'project:';
 
 /** The text of a title in the reader's language; a plain string as it is. */
 function localText(value, language) {
@@ -216,10 +219,9 @@ function StartInputsField({ step, onChange }) {
   const entries = Object.entries(step.inputs || {});
   const write = rows =>
     onChange(setField(step, 'inputs', rows.length ? Object.fromEntries(rows) : undefined));
-  const types = ['text', 'lines', 'number', 'boolean', 'select', 'files', 'search'].map(type => [
-    type,
-    t(`workflows.stepEditor.inputTypes.${type}`, type)
-  ]);
+  const types = ['text', 'lines', 'number', 'boolean', 'select', 'files', 'search', 'project'].map(
+    type => [type, t(`workflows.stepEditor.inputTypes.${type}`, type)]
+  );
   return (
     <ListField
       label={t('workflows.stepEditor.fields.inputs', 'What the person starting it fills in')}
@@ -678,11 +680,53 @@ function StepForm({ step, workflow, choices, onChange, simple = false, report = 
         );
       case 'find-documents': {
         const query = step.queries?.[0];
-        const searches = searchInputsOf(workflow);
+        const searches = startInputsOfType(workflow, 'search');
+        const projects = startInputsOfType(workflow, 'project');
         const picked = typeof step.search?.ref === 'string' ? step.search.ref : '';
+        const inProject =
+          step.source === 'project' && typeof step.project?.ref === 'string'
+            ? step.project.ref
+            : '';
+        const where = picked || (inProject ? `${PROJECT_CHOICE}${inProject}` : 'words');
+        const nameOf = (name, input) => localText(input.label, language) || name;
+        // Back to iFinder: no project, no picked search.
+        const inIfinder = next =>
+          setField(
+            setField(setField(next, 'project', undefined), 'source', 'ifinder'),
+            'search',
+            undefined
+          );
+        const chooseWhere = v => {
+          if (!v || v === 'words') {
+            onChange(setField(inIfinder(step), 'limit', SIMPLE_FIND_LIMIT));
+          } else if (v.startsWith(PROJECT_CHOICE)) {
+            const ref = v.slice(PROJECT_CHOICE.length);
+            onChange(
+              setField(
+                setField(
+                  setField(setField(step, 'search', undefined), 'source', 'project'),
+                  'project',
+                  {
+                    ref
+                  }
+                ),
+                'limit',
+                PICKED_SEARCH_LIMIT
+              )
+            );
+          } else {
+            onChange(
+              setField(
+                setField(setField(inIfinder(step), 'search', { ref: v }), 'queries', undefined),
+                'limit',
+                PICKED_SEARCH_LIMIT
+              )
+            );
+          }
+        };
         return (
           <>
-            {(searches.length > 0 || picked) && (
+            {(searches.length > 0 || projects.length > 0 || picked || inProject) && (
               <SelectField
                 label={t('workflows.simpleSteps.fields.lookIn', 'Where should it look?')}
                 hint={
@@ -691,41 +735,55 @@ function StepForm({ step, workflow, choices, onChange, simple = false, report = 
                         'workflows.simpleSteps.hints.lookInSearch',
                         'It goes through every document of the search picked at the start, up to 1,000.'
                       )
-                    : undefined
+                    : inProject
+                      ? t(
+                          'workflows.simpleSteps.hints.lookInProject',
+                          'It searches the documents of the project picked at the start. Without search words it goes through all of them, up to 1,000.'
+                        )
+                      : undefined
                 }
-                value={picked || 'words'}
+                value={where}
                 options={[
                   ['words', t('workflows.simpleSteps.values.lookForWords', 'Search for words')],
                   ...searches.map(([name, input]) => [
                     `input.${name}`,
                     t('workflows.simpleSteps.values.lookInSearch', 'In the search “{{name}}”', {
-                      name: localText(input.label, language) || name
+                      name: nameOf(name, input)
+                    })
+                  ]),
+                  ...projects.map(([name, input]) => [
+                    `${PROJECT_CHOICE}input.${name}`,
+                    t('workflows.simpleSteps.values.lookInProject', 'In the project “{{name}}”', {
+                      name: nameOf(name, input)
                     })
                   ])
                 ]}
-                onChange={v =>
-                  onChange(
-                    !v || v === 'words'
-                      ? setField(setField(step, 'search', undefined), 'limit', SIMPLE_FIND_LIMIT)
-                      : setField(
-                          setField(setField(step, 'search', { ref: v }), 'queries', undefined),
-                          'limit',
-                          PICKED_SEARCH_LIMIT
-                        )
-                  )
-                }
+                onChange={chooseWhere}
               />
             )}
             {!picked && (
               <TextField
                 label={t('workflows.simpleSteps.fields.lookFor', 'What should it look for?')}
-                hint={t(
-                  'workflows.simpleSteps.hints.lookFor',
-                  'Search words, as you would type them into the search.'
-                )}
-                required
+                hint={
+                  inProject
+                    ? t(
+                        'workflows.simpleSteps.hints.lookForInProject',
+                        'Search words. Leave it empty to go through every document of the project.'
+                      )
+                    : t(
+                        'workflows.simpleSteps.hints.lookFor',
+                        'Search words, as you would type them into the search.'
+                      )
+                }
+                required={!inProject}
                 value={typeof query === 'string' ? query : ''}
-                onChange={v => set('queries', [v, ...(step.queries || []).slice(1)])}
+                onChange={v => {
+                  const rest = (step.queries || []).slice(1);
+                  if (!inProject) return set('queries', [v, ...rest]);
+                  // In a project an empty field means every document.
+                  const next = v ? [v, ...rest] : rest;
+                  return set('queries', next.length ? next : undefined);
+                }}
               />
             )}
             <Options>
@@ -801,6 +859,18 @@ function StepForm({ step, workflow, choices, onChange, simple = false, report = 
         return (
           <>
             {text('source', 'Where to search', { required: true })}
+            {step.source === 'project' &&
+              pick(
+                label('project', 'The project to search'),
+                typeof step.project?.ref === 'string' ? step.project.ref : '',
+                v => set('project', v ? { ref: v } : undefined),
+                {
+                  hint: hint(
+                    'project',
+                    'A Start input of type “Project”. Without searches below, the step goes through every document of the project.'
+                  )
+                }
+              )}
             {pick(
               label('search', 'Within a picked search'),
               // A reference is `{ ref }` here: a plain string would be a fixed query.

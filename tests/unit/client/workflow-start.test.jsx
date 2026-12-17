@@ -150,6 +150,18 @@ describe('a workflow on the Workflows page', () => {
     expect(fields.find(field => field.name === 'note').required).toBe(false);
   });
 
+  it('asks for a project that Find documents searches, with the project picker', () => {
+    const workflow = {
+      schemaVersion: 2,
+      steps: [
+        { id: 'start', kind: 'start', inputs: { where: { type: 'project' } } },
+        { id: 'find', kind: 'find-documents', source: 'project', project: { ref: 'input.where' } }
+      ]
+    };
+    const [field] = startFieldsOf(workflow);
+    expect(field).toMatchObject({ name: 'where', type: 'project', required: true });
+  });
+
   it('offers a choice of model only for a legacy workflow with a prompt node', () => {
     expect(offersModelChoice(LEGACY)).toBe(true);
     expect(offersModelChoice(STEPS)).toBe(false);

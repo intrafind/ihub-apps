@@ -11989,7 +11989,8 @@
         "valueKind": "Entry {{number}}",
         "value": "Value",
         "choiceConfirm": "Ask the person to confirm this choice",
-        "search": "Within a picked search"
+        "search": "Within a picked search",
+        "project": "The project to search"
       },
       "hints": {
         "title": "Empty: the name of the kind.",
@@ -12005,7 +12006,8 @@
         "nameTaken": "Another entry already has this name.",
         "armEmpty": "Add the steps this Branch chooses between below it first.",
         "delegation": "How much the Agent steps may hand to sub-agents.",
-        "search": "A Start input of type “iFinder search”. The step goes through every document it finds, up to “At most this many documents”; the searches below run as well."
+        "search": "A Start input of type “iFinder search”. The step goes through every document it finds, up to “At most this many documents”; the searches below run as well.",
+        "project": "A Start input of type “Project”. Without searches below, the step goes through every document of the project."
       },
       "fieldNames": {
         "instructions": "instructions",
@@ -12030,7 +12032,8 @@
         "boolean": "Yes or no",
         "select": "Choice",
         "files": "Files",
-        "search": "iFinder search"
+        "search": "iFinder search",
+        "project": "Project"
       },
       "valueKinds": {
         "text": "Text",
@@ -12179,7 +12182,9 @@
       "hints": {
         "lookFor": "Search words, as you would type them into the search.",
         "forEachNothing": "Add a step above it that finds documents, or a Start input that is a list.",
-        "lookInSearch": "It goes through every document of the search picked at the start, up to 1,000."
+        "lookInSearch": "It goes through every document of the search picked at the start, up to 1,000.",
+        "lookInProject": "It searches the documents of the project picked at the start. Without search words it goes through all of them, up to 1,000.",
+        "lookForInProject": "Search words. Leave it empty to go through every document of the project."
       },
       "reads": {
         "input": "what is entered for “{{name}}”",
@@ -12190,7 +12195,8 @@
       },
       "values": {
         "lookForWords": "Search for words",
-        "lookInSearch": "In the search “{{name}}”"
+        "lookInSearch": "In the search “{{name}}”",
+        "lookInProject": "In the project “{{name}}”"
       }
     },
     "describeStep": {

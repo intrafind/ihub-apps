@@ -23,9 +23,13 @@
  *   so a filter never widens what they may see. Raise `limit` and set
  *   `perQueryLimit: 'none'` to go through every document it finds.
  *
- * Only the `ifinder` source exists so far. A user who may not see a document
- * never gets it: the source answers with that user's rights, and nothing here
- * widens them.
+ * - With `source: project`, the step searches one project (`project`, usually
+ *   a Start input of type `project`): its queries rank the project's
+ *   documents, and without a query it goes through every document. The
+ *   project is opened with the rights of the person the run acts for.
+ *
+ * A user who may not see a document never gets it: the source answers with
+ * that user's rights, and nothing here widens them.
  *
  * @module services/workflow/v2/steps/FindDocumentsStep
  */
@@ -251,9 +255,96 @@ export async function modelJudge({
   }
 }
 
+/** What a step searching a project reads it with. */
+function projectContext(user, executionId) {
+  return { user, purpose: 'workflow', run: { type: 'workflow', id: executionId } };
+}
+
+/**
+ * Open the project a step searches, with the rights of `user`.
+ * @returns {Promise<Object>} The project.
+ */
+async function openProject({ project, user }) {
+  const id = typeof project === 'string' ? project.trim() : project?.id;
+  if (typeof id !== 'string' || !id) {
+    throw stepError('STEP_INPUT_MISSING', 'Find documents has no project to search');
+  }
+  const { loadUsableProject } = await import('../../../projects/projectItemLinks.js');
+  try {
+    return await loadUsableProject(id, user);
+  } catch (error) {
+    if (error?.code === 'SOURCE_GONE') {
+      throw stepError('STEP_SOURCE_GONE', 'The project to search is gone');
+    }
+    throw stepError('STEP_SOURCE_FORBIDDEN', 'You may not use the project to search');
+  }
+}
+
+/** The provider that answers for a project. */
+async function providerOf(project) {
+  const { providerFor } = await import('../../../knowledge/registry.js');
+  return providerFor(project);
+}
+
+/**
+ * The documents of a project's ranked passages, best first, each once, with
+ * its passages as teasers.
+ *
+ * @param {Array<{docId: string, name?: string, title?: string, text?: string}>} hits
+ * @returns {Array<{id: string, title: string, teasers: string[]}>}
+ */
+export function projectDocumentsOf(hits) {
+  const byDoc = new Map();
+  for (const hit of Array.isArray(hits) ? hits : []) {
+    if (!hit?.docId) continue;
+    const entry = byDoc.get(hit.docId) || {
+      id: hit.docId,
+      title: hit.name || hit.title,
+      teasers: []
+    };
+    if (typeof hit.text === 'string') entry.teasers.push(hit.text);
+    byDoc.set(hit.docId, entry);
+  }
+  return [...byDoc.values()];
+}
+
+/**
+ * Search a project: the documents its passages rank for `query`, best first,
+ * each once; for the every-document query, its readable documents by name.
+ * @returns {Promise<{results: Object[], totalFound: number}>}
+ */
+async function projectSearch({ query, opened, user, chatId, from, size }) {
+  const provider = await providerOf(opened);
+  const ctx = projectContext(user, chatId);
+  let documents;
+  if (query === ALL_DOCUMENTS_QUERY) {
+    const listed = await provider.list(opened, ctx, { limit: 10000 });
+    documents = (listed.items || [])
+      .filter(doc => !doc.unavailable && (doc.status === 'ready' || doc.status === 'stale'))
+      .map(doc => ({ id: doc.id, title: doc.title || doc.name, teasers: [] }));
+  } else {
+    const found = await provider.search(opened, ctx, { query, limit: Math.max(from + size, 8) });
+    documents = projectDocumentsOf(found.hits);
+  }
+  return { results: documents.slice(from, from + size), totalFound: documents.length };
+}
+
+/** The text of a project document, with the rights of `user`. */
+async function projectContent({ documentId, opened, user, chatId }) {
+  const provider = await providerOf(opened);
+  const read = await provider.read(
+    opened,
+    projectContext(user, chatId),
+    { itemId: documentId },
+    { budgetChars: MAX_FULL_CHARS }
+  );
+  return { text: typeof read?.text === 'string' ? read.text : '' };
+}
+
 /** The sources the step can search. */
 const SOURCES = Object.freeze({
-  ifinder: { search: ifinderSearch, content: ifinderContent, searchScope: ifinderSearchScope }
+  ifinder: { search: ifinderSearch, content: ifinderContent, searchScope: ifinderSearchScope },
+  project: { open: openProject, search: projectSearch, content: projectContent }
 });
 
 /**
@@ -320,7 +411,15 @@ export function createFindDocumentsStep({ sources = SOURCES, judge = modelJudge 
         if (compiled?.sort?.length) sort = compiled.sort;
       }
     }
-    const pickedQuery = picked ? picked.query || ALL_DOCUMENTS_QUERY : null;
+    // A project source is opened once, with the rights of the person the run acts for.
+    const opened =
+      typeof source.open === 'function'
+        ? await source.open({ project: resolveValue(step.project, scope), user, signal })
+        : undefined;
+    const ownQueries = queriesOf(resolveValue(step.queries, scope));
+    // A project searched without a query: every document of it.
+    const everyDocument = opened !== undefined && !picked && ownQueries.length === 0;
+    const pickedQuery = picked || everyDocument ? picked?.query || ALL_DOCUMENTS_QUERY : null;
     const limit = step.limit ?? DEFAULT_LIMIT;
     const perQueryLimit =
       step.perQueryLimit === 'none' ? Infinity : (step.perQueryLimit ?? DEFAULT_PER_QUERY_LIMIT);
@@ -354,6 +453,7 @@ export function createFindDocumentsStep({ sources = SOURCES, judge = modelJudge 
           if (want <= 0) break;
           const page = await source.search({
             query,
+            opened,
             user,
             chatId: executionId,
             profile,
@@ -385,10 +485,7 @@ export function createFindDocumentsStep({ sources = SOURCES, judge = modelJudge 
       return ranNow;
     };
 
-    const first = [
-      ...(pickedQuery ? [pickedQuery] : []),
-      ...queriesOf(resolveValue(step.queries, scope))
-    ];
+    const first = [...(pickedQuery ? [pickedQuery] : []), ...ownQueries];
     if (first.length === 0) {
       throw stepError('STEP_INPUT_MISSING', 'Find documents has no query to run');
     }
@@ -454,6 +551,7 @@ export function createFindDocumentsStep({ sources = SOURCES, judge = modelJudge 
         try {
           const read = await source.content({
             documentId: document.id,
+            opened,
             user,
             chatId: executionId,
             profile,

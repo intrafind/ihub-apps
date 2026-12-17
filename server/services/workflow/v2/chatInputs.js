@@ -14,6 +14,7 @@
  *   input, one entry a line), so a workflow whose only input is a text
  *   runs from a plain mention.
  * - The files attached to the message fill the first `files` input.
+ * - The chat's project fills the first `project` input the model left empty.
  *
  * Nothing else reaches the Start step: it keeps only the inputs it declares.
  */
@@ -99,9 +100,10 @@ const isEmpty = value =>
  * @param {string} [params.input] - The message of the turn.
  * @param {Object} [params.values] - What the model passed, by input name.
  * @param {Array|Object} [params.files] - The files attached to the message.
+ * @param {string} [params.project] - The id of the chat's project.
  * @returns {Object} One entry per declared input that has a value.
  */
-export function chatStartData({ workflow, input, values = {}, files }) {
+export function chatStartData({ workflow, input, values = {}, files, project }) {
   const inputs = startInputsOf(workflow);
   const data = {};
   for (const name of Object.keys(inputs)) {
@@ -137,6 +139,13 @@ export function chatStartData({ workflow, input, values = {}, files }) {
   if (list.length) {
     const fileInput = Object.entries(inputs).find(([, declared]) => declared?.type === 'files');
     if (fileInput && isEmpty(data[fileInput[0]])) data[fileInput[0]] = list;
+  }
+  if (typeof project === 'string' && project) {
+    // Checked at the start like a picked one: the person must be able to use it.
+    const projectInput = Object.entries(inputs).find(
+      ([name, declared]) => declared?.type === 'project' && isEmpty(data[name])
+    );
+    if (projectInput) data[projectInput[0]] = project;
   }
   return data;
 }

@@ -637,11 +637,18 @@ function isEmptyValue(value) {
  * @returns {string[]}
  */
 export function missingFieldsOf(step) {
-  return (REQUIRED_FIELDS[step?.kind] || []).filter(
+  const inProject = step?.kind === 'find-documents' && step.source === 'project';
+  const fields = [...(REQUIRED_FIELDS[step?.kind] || []), ...(inProject ? ['project'] : [])];
+  return fields.filter(
     field =>
       isEmptyValue(step[field]) &&
-      // A Find documents step in a picked search needs no words of its own.
-      !(step.kind === 'find-documents' && field === 'queries' && !isEmptyValue(step.search))
+      // A Find documents step in a picked search, or in a project, needs no
+      // words of its own: a project without them gives every document.
+      !(
+        step.kind === 'find-documents' &&
+        field === 'queries' &&
+        (!isEmptyValue(step.search) || inProject)
+      )
   );
 }
 

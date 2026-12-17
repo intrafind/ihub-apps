@@ -11988,7 +11988,8 @@
         "valueKind": "Eintrag {{number}}",
         "value": "Wert",
         "choiceConfirm": "Diese Auswahl bestätigen lassen",
-        "search": "In einer gewählten Suche"
+        "search": "In einer gewählten Suche",
+        "project": "Das zu durchsuchende Projekt"
       },
       "hints": {
         "title": "Leer: der Name der Schrittart.",
@@ -12004,7 +12005,8 @@
         "nameTaken": "Ein anderer Eintrag hat schon diesen Namen.",
         "armEmpty": "Fügen Sie zuerst darunter die Schritte hinzu, zwischen denen diese Verzweigung wählt.",
         "delegation": "Wie viel die Agentenschritte an Sub-Agenten übergeben dürfen.",
-        "search": "Eine Start-Eingabe vom Typ „iFinder-Suche“. Der Schritt geht jedes Dokument durch, das sie findet, bis zu „Höchstens so viele Dokumente“; die Suchen darunter laufen zusätzlich."
+        "search": "Eine Start-Eingabe vom Typ „iFinder-Suche“. Der Schritt geht jedes Dokument durch, das sie findet, bis zu „Höchstens so viele Dokumente“; die Suchen darunter laufen zusätzlich.",
+        "project": "Eine Start-Eingabe vom Typ „Projekt“. Ohne Suchen darunter geht der Schritt jedes Dokument des Projekts durch."
       },
       "fieldNames": {
         "instructions": "Anweisungen",
@@ -12029,7 +12031,8 @@
         "boolean": "Ja oder nein",
         "select": "Auswahl",
         "files": "Dateien",
-        "search": "iFinder-Suche"
+        "search": "iFinder-Suche",
+        "project": "Projekt"
       },
       "valueKinds": {
         "text": "Text",
@@ -12178,7 +12181,9 @@
       "hints": {
         "lookFor": "Suchbegriffe, so wie Sie sie in die Suche eingeben würden.",
         "forEachNothing": "Fügen Sie darüber einen Schritt hinzu, der Dokumente findet, oder eine Start-Eingabe, die eine Liste ist.",
-        "lookInSearch": "Er geht jedes Dokument der Suche durch, die beim Start gewählt wird, bis zu 1.000."
+        "lookInSearch": "Er geht jedes Dokument der Suche durch, die beim Start gewählt wird, bis zu 1.000.",
+        "lookInProject": "Er durchsucht die Dokumente des Projekts, das beim Start gewählt wird. Ohne Suchwörter geht er alle durch, bis zu 1.000.",
+        "lookForInProject": "Suchwörter. Lassen Sie das Feld leer, um jedes Dokument des Projekts durchzugehen."
       },
       "reads": {
         "input": "die Eingabe für „{{name}}“",
@@ -12189,7 +12194,8 @@
       },
       "values": {
         "lookForWords": "Nach Wörtern suchen",
-        "lookInSearch": "In der Suche „{{name}}“"
+        "lookInSearch": "In der Suche „{{name}}“",
+        "lookInProject": "Im Projekt „{{name}}“"
       }
     },
     "describeStep": {

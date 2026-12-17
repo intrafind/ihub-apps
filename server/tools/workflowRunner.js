@@ -378,16 +378,6 @@ export default async function workflowRunner(params = {}) {
     }
   }
 
-  // A version 2 workflow declares its inputs on the Start step: the model's
-  // values, the message and the attached files fill them (`chatInputs.js`).
-  if (workflow.schemaVersion === 2) {
-    Object.assign(
-      initialData,
-      chatStartData({ workflow, input, values: extraInputVars, files: _fileData })
-    );
-    delete initialData._fileData;
-  }
-
   // A version 2 workflow reads the chat it starts from (`chat.*`): its turns,
   // the sources its answers found and the files it created, read now with
   // the rights of the person chatting.
@@ -395,6 +385,23 @@ export default async function workflowRunner(params = {}) {
     workflow.schemaVersion === 2 && chatId
       ? await readChatContext({ chatId, user, history: _chatHistory })
       : null;
+
+  // A version 2 workflow declares its inputs on the Start step: the model's
+  // values, the message, the attached files and the chat's project fill them
+  // (`chatInputs.js`).
+  if (workflow.schemaVersion === 2) {
+    Object.assign(
+      initialData,
+      chatStartData({
+        workflow,
+        input,
+        values: extraInputVars,
+        files: _fileData,
+        project: chatContext?.projectId
+      })
+    );
+    delete initialData._fileData;
+  }
 
   // 4. Start workflow
   // The engine the workflow is written for (startWorkflow.js); it is kept for
