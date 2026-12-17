@@ -121,9 +121,9 @@ const run = (id, extra = {}) => ({
 
 async function renderPage() {
   render(
-    <MemoryRouter initialEntries={['/tasks/st-1']}>
+    <MemoryRouter initialEntries={['/scheduled/st-1']}>
       <Routes>
-        <Route path="/tasks/:taskId" element={<TaskDetailPage />} />
+        <Route path="/scheduled/:taskId" element={<TaskDetailPage />} />
       </Routes>
     </MemoryRouter>
   );

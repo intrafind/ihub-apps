@@ -80,7 +80,7 @@ function DocumentTitle() {
       '/workflows': 'documentTitle.workflows',
       '/prompts': 'documentTitle.prompts',
       '/chats': 'documentTitle.chats',
-      '/tasks': 'documentTitle.tasks',
+      '/scheduled': 'documentTitle.tasks',
       '/projects': 'documentTitle.projects'
     };
 

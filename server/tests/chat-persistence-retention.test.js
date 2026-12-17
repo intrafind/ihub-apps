@@ -220,6 +220,25 @@ describe('sweepChats: the age rule', () => {
     });
   });
 
+  it('cancels the events that wait for a chat before it removes the chat', async () => {
+    await withRepository(async ({ repository }) => {
+      await storeChat(repository, { chatId: 'chat-old-events', ownerId: OWNER, ageDays: 40 });
+      const order = [];
+      const cascade = recordingCascade();
+      await sweepChats({
+        repository,
+        retentionDays: 30,
+        maxChatsPerUser: 0,
+        deleteRun: cascade.deleteRun,
+        cancelEvents: async chatId => {
+          order.push(['cancel', chatId, Boolean(await repository.getChat(chatId))]);
+        }
+      });
+      assert.deepEqual(order, [['cancel', 'chat-old-events', true]], 'cancelled while it existed');
+      assert.equal(await repository.getChat('chat-old-events'), null);
+    });
+  });
+
   it('keeps a chat exactly at the boundary and drops the one past it', async () => {
     await withRepository(async ({ repository }) => {
       await storeChat(repository, { chatId: 'chat-inside', ownerId: OWNER, ageDays: 29.5 });
