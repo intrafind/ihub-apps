@@ -15,6 +15,7 @@ import logger from './logger.js';
 import { systemActorFields, userLogFields } from '../telemetry/identity.js';
 import { locateConfigFile } from './configFileLocation.js';
 import { clientIdHost, isClientIdUrl } from './clientIdMetadata.js';
+import { initialDcrApprovalState } from './dcrApproval.js';
 
 /**
  * Where an OAuth clients file lives, as both a cache key and an absolute path.
@@ -485,6 +486,9 @@ export async function updateOAuthClient(clientId, updates, clientsFilePath, upda
   let client;
   let approved = false;
   await updateOAuthClients(clientsFilePath, clientsConfig => {
+    // The store can run this again after a conflicting write; only the attempt
+    // that is stored may report an approval.
+    approved = false;
     client = ownClient(clientsConfig, clientId);
     if (!client) {
       throw new ServiceError('NOT_FOUND', `OAuth client not found: ${clientId}`);
@@ -904,6 +908,51 @@ export async function recordDcrReRegistration(clientId, clientsFilePath) {
     });
     // Non-critical: the registration response is already correct without it.
   }
+}
+
+/**
+ * Approve a waiting dynamic client when the registration policy no longer asks
+ * for approval (the mode is `auto`, or all its redirect hosts are listed).
+ *
+ * The decision is made on the stored record inside the write, not on a copy
+ * read earlier: a client an administrator approved and then suspended in the
+ * meantime is no longer pending and stays suspended, and changed redirect URIs
+ * are checked as stored.
+ *
+ * @param {string} clientId - Client ID of the repeat registration
+ * @param {Object} dcrConfig - `platform.oauth.dcr`
+ * @param {string} clientsFilePath - Path to oauth-clients.json file
+ * @returns {Promise<boolean>} True when this call approved the client
+ */
+export async function approvePendingDcrClientByPolicy(clientId, dcrConfig, clientsFilePath) {
+  let approved = false;
+  await updateOAuthClients(clientsFilePath, clientsConfig => {
+    approved = false;
+    const client = ownClient(clientsConfig, clientId);
+    if (!client || client.metadata?.dcr !== true || client.approvalState !== 'pending') {
+      return false;
+    }
+    if (initialDcrApprovalState(client.redirectUris || [], dcrConfig) !== 'auto') return false;
+
+    const now = new Date().toISOString();
+    client.active = true;
+    client.approvalState = 'approved';
+    client.metadata = { ...client.metadata, approvedBy: 'dcr', approvedAt: now };
+    client.updatedAt = now;
+    client.updatedBy = 'dcr';
+    approved = true;
+  });
+
+  if (approved) {
+    logger.info('[OAuth] Client updated', {
+      component: 'OAuthClientManager',
+      clientId,
+      changes: 'active',
+      approved: true,
+      ...systemActorFields('dcr')
+    });
+  }
+  return approved;
 }
 
 /**

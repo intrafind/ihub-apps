@@ -51,12 +51,35 @@ export function getDcrApprovalConfig(dcrConfig = {}) {
 }
 
 /**
+ * Is this host the user's own computer? Any program there can receive a code
+ * sent to it, so a loopback redirect never stands for a known service, even
+ * over https and even when an administrator lists the host.
+ *
+ * @param {string} hostname - `URL.hostname`
+ * @returns {boolean} True for localhost, `*.localhost`, 127.0.0.0/8, ::1 and 0.0.0.0
+ */
+function isLoopbackHost(hostname) {
+  const host = String(hostname || '')
+    .toLowerCase()
+    .replace(/^\[|\]$/g, '')
+    .replace(/\.$/, '');
+  return (
+    host === 'localhost' ||
+    host.endsWith('.localhost') ||
+    /^127\.\d{1,3}\.\d{1,3}\.\d{1,3}$/.test(host) ||
+    host === '::1' ||
+    host === '0.0.0.0' ||
+    host.startsWith('::ffff:127.')
+  );
+}
+
+/**
  * Do all redirect URIs point at hosts the administrator approves in advance?
  *
  * @param {Array<string>} redirectUris - Registered redirect URIs
  * @param {Array<string>} patterns - Host patterns (`claude.ai`, `*.example.com`)
  * @returns {boolean} True only when there is at least one URI and every one is
- *   an https URI on a listed host
+ *   an https URI on a listed host that is not a loopback address
  */
 export function redirectUrisMatchHosts(redirectUris, patterns) {
   if (!Array.isArray(redirectUris) || redirectUris.length === 0) return false;
@@ -70,6 +93,7 @@ export function redirectUrisMatchHosts(redirectUris, patterns) {
       return false;
     }
     if (parsed.protocol !== 'https:') return false;
+    if (isLoopbackHost(parsed.hostname)) return false;
     return patterns.some(pattern => hostMatchesPattern(parsed.hostname, pattern));
   });
 }

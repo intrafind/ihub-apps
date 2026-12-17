@@ -6,7 +6,7 @@ import {
   findDcrClientByFingerprint,
   loadOAuthClients,
   recordDcrReRegistration,
-  updateOAuthClient
+  approvePendingDcrClientByPolicy
 } from '../utils/oauthClientManager.js';
 import { computeClientFingerprint, validateRegistrationRequest } from '../utils/dcrValidation.js';
 import { initialDcrApprovalState, isDcrClientPending } from '../utils/dcrApproval.js';
@@ -152,11 +152,11 @@ export default function registerOAuthRegisterRoutes(app) {
         // longer asks for approval — the mode was switched to `auto`, or its
         // redirect host was added to the auto-approved list. A suspended
         // client is not pending and stays as the administrator left it.
+        // Decided on the stored record, inside the write that activates it.
         if (
           isDcrClientPending(existing) &&
-          initialDcrApprovalState(existing.redirectUris || [], dcrConfig) === 'auto'
+          (await approvePendingDcrClientByPolicy(existing.clientId, dcrConfig, clientsFilePath))
         ) {
-          await updateOAuthClient(existing.clientId, { active: true }, clientsFilePath, 'dcr');
           logAudit({
             req,
             action: 'update',

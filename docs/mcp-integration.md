@@ -1367,12 +1367,17 @@ The host patterns are matched against the redirect URIs, never against the
 client name, because a caller can send any name. Only the real Claude
 receives a code sent to `https://claude.ai/...`. `*.example.com` matches
 subdomains; a bare `*` is ignored. A client with a loopback
-(`http://localhost/...`) or app-scheme (`cursor://...`) redirect URI always
-waits, because any program on a user's computer can claim those addresses.
+(`localhost`, `127.0.0.1`, `[::1]`, also over https) or app-scheme
+(`cursor://...`) redirect URI always waits, even if you list the host, because
+any program on a user's computer can claim those addresses.
 
-Clients registered before you switch approval on keep working. A waiting
-client is approved automatically the next time it registers if the policy no
-longer asks for approval, for example after you add its host to the list.
+Clients registered before you switch approval on keep working. Changing the
+policy does not change a client that is already waiting: users still see the
+approval page for it. A waiting public client, such as Claude, is approved
+automatically the next time it registers if the policy no longer asks for
+approval, for example after you add its host to the list. Users trigger that
+by adding the connector again. A waiting client with a client secret is not
+matched again on registration; approve it on **Admin → OAuth → Clients**.
 
 ##### De-duplication
 
@@ -1940,8 +1945,9 @@ Troubleshooting:
   next consent screen.
 - A user sees "… needs to be approved" after adding the connector → the
   client registered while `oauth.dcr.approvalMode` is `approval`. Approve it
-  on **Admin → OAuth → Clients**, where it is listed as waiting, or add its
-  redirect host to `oauth.dcr.autoApproveRedirectHosts`.
+  on **Admin → OAuth → Clients**, where it is listed as waiting. Adding its
+  redirect host to `oauth.dcr.autoApproveRedirectHosts` approves it only when
+  it registers again, so the user has to add the connector again.
 - `400 invalid_client_metadata: Dynamic client registration limit reached`
   → `oauth.dcr.maxClients` (default 100) is full. Repeat registrations of
   software already on file still succeed; this only blocks a genuinely new

@@ -299,6 +299,7 @@ details.
 | [Move scripts from `GET /api/runs` to `GET /api/admin/runs`](#the-admin-run-list-moves-to-apiadminruns) | a script lists runs with `GET /api/runs` or stops other users' runs through `human-events` |
 | [Move scripts from `/api/scheduled-tasks` to `/api/schedules`](#api-scheduled-tasks-move-to-apischedules) | a script or custom client calls `/api/scheduled-tasks` or `/api/admin/scheduled-tasks` |
 | [Use the generated or preset demo passwords](#new-installations-generate-the-demo-account-passwords) | a script signs in to a new installation as `admin` or `user` with the old shipped password |
+| [Activate or delete suspended dynamic MCP clients](#a-suspended-mcp-client-stays-suspended-when-it-registers-again) | you suspended a dynamically registered client, such as Claude or Cursor, on **Admin → OAuth → Clients** |
 
 ### Recommended
 

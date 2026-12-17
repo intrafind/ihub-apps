@@ -59,7 +59,8 @@ jest.unstable_mockModule('../services/AuditLogService.js', () => ({
 }));
 
 const { default: registerOAuthRegisterRoutes } = await import('../routes/oauthRegister.js');
-const { updateOAuthClient } = await import('../utils/oauthClientManager.js');
+const { updateOAuthClient, approvePendingDcrClientByPolicy } =
+  await import('../utils/oauthClientManager.js');
 const { getDcrApprovalConfig, initialDcrApprovalState, redirectUrisMatchHosts } =
   await import('../utils/dcrApproval.js');
 
@@ -129,6 +130,21 @@ describe('DCR approval policy', () => {
     ).toBe(false);
     // Loopback and private-use schemes can be claimed by any local program.
     expect(redirectUrisMatchHosts(['http://localhost/cb'], ['localhost'])).toBe(false);
+    // Also over https, and also when an administrator lists the host.
+    for (const uri of [
+      'https://localhost/cb',
+      'https://app.localhost/cb',
+      'https://127.0.0.1:8443/cb',
+      'https://[::1]/cb',
+      'https://0.0.0.0/cb'
+    ]) {
+      expect(
+        redirectUrisMatchHosts(
+          [uri],
+          ['localhost', '*.localhost', '127.0.0.1', '[::1]', '::1', '0.0.0.0']
+        )
+      ).toBe(false);
+    }
     expect(redirectUrisMatchHosts(['cursor://callback'], ['callback'])).toBe(false);
     expect(redirectUrisMatchHosts([], hosts)).toBe(false);
     expect(redirectUrisMatchHosts(['https://claude.ai/cb'], [])).toBe(false);
@@ -206,6 +222,43 @@ describe('DCR registration with approval', () => {
       approvalState: 'approved'
     });
     expect(stored(first.body.client_id).metadata.approvedBy).toBe('dcr');
+  });
+
+  test('a client approved and suspended meanwhile is not re-activated by the policy', async () => {
+    resetState({ approvalMode: 'approval', autoApproveRedirectHosts: [] });
+    const app = buildApp();
+    const first = await request(app).post('/api/oauth/register').send(claudeRegistration);
+    const clientId = first.body.client_id;
+    const file = 'contents/config/oauth-clients.json';
+
+    // An administrator approves, then suspends it, while a repeat registration
+    // that read the client as pending is still on its way.
+    await updateOAuthClient(clientId, { active: true }, file, 'admin-1');
+    await updateOAuthClient(clientId, { active: false }, file, 'admin-1');
+    const approved = await approvePendingDcrClientByPolicy(
+      clientId,
+      { approvalMode: 'auto' },
+      file
+    );
+
+    expect(approved).toBe(false);
+    expect(stored(clientId)).toMatchObject({ active: false, approvalState: 'approved' });
+  });
+
+  test('the policy is checked against the redirect URIs as stored', async () => {
+    resetState({ approvalMode: 'approval', autoApproveRedirectHosts: [] });
+    const first = await request(buildApp()).post('/api/oauth/register').send(claudeRegistration);
+    const clientId = first.body.client_id;
+    state.store.clients[clientId].redirectUris = ['https://attacker.example/cb'];
+
+    const approved = await approvePendingDcrClientByPolicy(
+      clientId,
+      { approvalMode: 'approval', autoApproveRedirectHosts: ['claude.ai'] },
+      'contents/config/oauth-clients.json'
+    );
+
+    expect(approved).toBe(false);
+    expect(stored(clientId)).toMatchObject({ active: false, approvalState: 'pending' });
   });
 
   test('clients registered before the setting existed keep working when approval is switched on', async () => {
