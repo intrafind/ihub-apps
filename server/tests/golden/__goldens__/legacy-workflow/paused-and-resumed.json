@@ -111,7 +111,7 @@
         "nodeName": "Starting: \"Record keeping\"",
         "nodeType": "start",
         "progress": {
-          "chatVisible": true,
+          "chatVisible": false,
           "workflowName": "Research with Approval"
         },
         "status": "running"
@@ -127,7 +127,7 @@
         "nodeName": "Start",
         "nodeType": "start",
         "progress": {
-          "chatVisible": true,
+          "chatVisible": false,
           "workflowName": "Research with Approval"
         },
         "status": "running"
@@ -143,7 +143,7 @@
         "nodeName": "Start",
         "nodeType": "start",
         "progress": {
-          "chatVisible": true,
+          "chatVisible": false,
           "workflowName": "Research with Approval"
         },
         "status": "completed"
@@ -355,7 +355,7 @@
         "nodeName": "Completed",
         "nodeType": "end",
         "progress": {
-          "chatVisible": true,
+          "chatVisible": false,
           "workflowName": "Research with Approval"
         },
         "status": "running"
@@ -371,7 +371,7 @@
         "nodeName": "Completed",
         "nodeType": "end",
         "progress": {
-          "chatVisible": true,
+          "chatVisible": false,
           "workflowName": "Research with Approval"
         },
         "status": "completed"

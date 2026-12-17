@@ -690,7 +690,10 @@ export default function registerRunRoutes(app, deps = {}) {
    *       200:
    *         description: >-
    *           `{ runId, status, revision, definitionHash, locked, steps: [{ id, kind, title,
-   *           status, parent, after }] }`
+   *           status, parent, after, chatVisible }] }`. A For each that listed its items
+   *           also has `progress` (`{ total, done, failed, running, waiting, skipped }`),
+   *           `failedItems` (`[{ number, label, step, stepTitle, code, message }]`, at most
+   *           100) and `failedItemsMore`.
    *       403: { description: Not the caller's run (FORBIDDEN) }
    *       404: { description: No such run, or not a run of a version 2 workflow (NOT_FOUND) }
    *       409: { description: The definition of the run is missing (WORKFLOW_DEFINITION_MISSING) }

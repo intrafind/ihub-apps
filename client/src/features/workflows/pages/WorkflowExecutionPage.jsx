@@ -24,6 +24,7 @@ import {
 } from '../components';
 import LoadingSpinner from '../../../shared/components/LoadingSpinner';
 import RunPlan from '../components/RunPlan';
+import LegacyChip from '../components/LegacyChip';
 import NeedsAttentionCard from '../../chat/components/NeedsAttentionCard';
 import Icon from '../../../shared/components/Icon';
 import ConfirmDialog from '../../../shared/components/ConfirmDialog';
@@ -664,6 +665,8 @@ function WorkflowExecutionPage() {
             <div className="flex items-center gap-3 mb-3 flex-wrap">
               <h1 className="text-2xl font-bold text-gray-900 dark:text-white">{workflowName}</h1>
               <StatusBadge status={state.status} live />
+              {/* A run of the old engine keeps its own view, with the label the server sets. */}
+              {state.engine === 'legacy' && <LegacyChip t={t} />}
               {isActive && (
                 <span
                   className="inline-flex items-center gap-1 text-xs text-gray-500 dark:text-gray-400"

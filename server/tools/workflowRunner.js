@@ -20,7 +20,11 @@ import { PROJECT_INPUT_TYPE } from '../services/workflow/projectNodes.js';
 import { reservedProjectInputNames } from '../../shared/workflowProjectInputs.js';
 import { isValidRunId } from '../services/loop/RunLog.js';
 import { getExecutionRegistry } from '../services/workflow/ExecutionRegistry.js';
-import { recordPendingFinish, buildReplayStepsFromState } from '../services/workflow/chatBridge.js';
+import {
+  recordPendingFinish,
+  buildReplayStepsFromState,
+  chatStepOf
+} from '../services/workflow/chatBridge.js';
 import { actionTracker } from '../actionTracker.js';
 import {
   RunStreamEmitter,
@@ -476,7 +480,8 @@ export default async function workflowRunner(params = {}) {
       ? `Starting: "${input.substring(0, 80)}${input.length > 80 ? '...' : ''}"`
       : 'Starting workflow...';
 
-    emitStep({ nodeName: inputPreview, nodeType: 'start', status: 'running' });
+    // Only opens the run: the chat does not list it as a step.
+    emitStep({ nodeName: inputPreview, nodeType: 'start', status: 'running', chatVisible: false });
   }
 
   // 6. Wait for workflow completion by listening to events
@@ -538,14 +543,14 @@ export default async function workflowRunner(params = {}) {
           clearTimeout(timeoutId);
           timeoutId = null;
         }
-        const node = (workflow.nodes || []).find(n => n.id === event.checkpoint?.nodeId);
-        const nodeName = node ? resolveLocalized(node.name, language) : event.checkpoint?.nodeId;
+        const shown = chatStepOf(workflow, event.checkpoint?.nodeId, language);
+        const nodeName = shown?.nodeName || event.checkpoint?.nodeId;
         emitStep({
           nodeId: event.checkpoint?.nodeId,
           nodeName,
-          nodeType: 'human',
+          nodeType: shown?.nodeType || 'human',
           status: 'paused',
-          chatVisible: node?.config?.chatVisible !== false
+          chatVisible: shown?.chatVisible !== false
         });
         if (stream) {
           const interaction = checkpointToInteraction(
@@ -578,19 +583,15 @@ export default async function workflowRunner(params = {}) {
       }
 
       if (eventType === 'workflow.node.start' && chatId) {
-        // Find the node's display name from the workflow definition
-        const node = (workflow.nodes || []).find(n => n.id === event.nodeId);
-        // Skip chat step indicator for nodes with chatVisible: false
-        if (node?.config?.chatVisible === false) return;
-        const nodeName = node ? resolveLocalized(node.name, language) : event.nodeId;
-        const nodeType = node?.type || 'unknown';
-
+        // The server decides which steps a chat shows (`chatStepOf`).
+        const shown = chatStepOf(workflow, event.nodeId, language);
+        if (shown?.hiddenByAdmin) return;
         emitStep({
           nodeId: event.nodeId,
-          nodeName,
-          nodeType,
+          nodeName: shown?.nodeName || event.title || event.nodeId,
+          nodeType: shown?.nodeType || event.stepType || event.nodeType || 'unknown',
           status: 'running',
-          chatVisible: node?.config?.chatVisible !== false
+          chatVisible: shown?.chatVisible !== false
         });
       }
 
@@ -611,28 +612,39 @@ export default async function workflowRunner(params = {}) {
           // auto-completes the previous 'running' step when a new 'running'
           // step arrives — that gives a clean one-step-per-iteration UX
           // for loop bodies.
-          emitStep({
-            nodeName: event.message || event.nodeId || 'progress',
-            nodeType: 'prompt',
-            status: event.status || 'running',
-            chatVisible: true
-          });
+          // A step of the new engine reports on its own row (its id), so a
+          // For each over 240 documents shows one row that counts up.
+          const shown =
+            workflow.schemaVersion === 2 ? chatStepOf(workflow, event.nodeId, language) : null;
+          emitStep(
+            shown
+              ? {
+                  nodeId: event.nodeId,
+                  nodeName: event.message ? `${shown.nodeName}: ${event.message}` : shown.nodeName,
+                  nodeType: shown.nodeType,
+                  status: event.status || 'running',
+                  chatVisible: shown.chatVisible
+                }
+              : {
+                  nodeName: event.message || event.nodeId || 'progress',
+                  nodeType: 'prompt',
+                  status: event.status || 'running',
+                  chatVisible: true
+                }
+          );
         }
       }
 
       if (eventType === 'workflow.node.complete' && chatId) {
-        const node = (workflow.nodes || []).find(n => n.id === event.nodeId);
-        // Skip chat step indicator for nodes with chatVisible: false
-        if (node?.config?.chatVisible === false) return;
-        const nodeName = node ? resolveLocalized(node.name, language) : event.nodeId;
-        const nodeType = node?.type || 'unknown';
-
+        // The server decides which steps a chat shows (`chatStepOf`).
+        const shown = chatStepOf(workflow, event.nodeId, language);
+        if (shown?.hiddenByAdmin) return;
         emitStep({
           nodeId: event.nodeId,
-          nodeName,
-          nodeType,
+          nodeName: shown?.nodeName || event.title || event.nodeId,
+          nodeType: shown?.nodeType || event.stepType || event.nodeType || 'unknown',
           status: 'completed',
-          chatVisible: node?.config?.chatVisible !== false
+          chatVisible: shown?.chatVisible !== false
         });
       }
 

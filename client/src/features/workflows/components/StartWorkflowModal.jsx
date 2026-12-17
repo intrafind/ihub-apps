@@ -14,6 +14,7 @@ import { PROJECT_INPUT_TYPE } from '../utils/projectNodeConfig';
 import { useTechnicalDetailsToggle } from '../hooks/useTechnicalDetailsToggle';
 import { useAiAcknowledgement } from '../../../shared/hooks/useAiAcknowledgement';
 import useFocusTrap from '../../../shared/hooks/useFocusTrap';
+import WorkflowOutline from './WorkflowOutline';
 import {
   missingFieldsOf,
   offersModelChoice,
@@ -498,6 +499,17 @@ function StartWorkflowModal({ workflow, isOpen, onClose, onStarted }) {
                 </span>
                 {workflow.version && <span>v{workflow.version}</span>}
               </div>
+              {/* A version 2 workflow shows what it will do before it runs. */}
+              {workflow.schemaVersion === 2 && Array.isArray(workflow.steps) && (
+                <details className="mt-2" data-testid="start-dialog-outline">
+                  <summary className="cursor-pointer text-xs font-medium text-link">
+                    {t('workflows.outline.show', 'Show the steps')}
+                  </summary>
+                  <div className="mt-2">
+                    <WorkflowOutline workflow={workflow} />
+                  </div>
+                </details>
+              )}
             </div>
 
             {/* Model selector - show only if workflow has agent nodes */}

@@ -16,7 +16,9 @@ import { getLocalizedContent } from '../../../utils/localizeContent';
  *   expandable to full step timeline.
  * On failure: shows a failure attribution line, expandable to see where it failed.
  *
- * Filters out start/end node types and steps with chatVisible === false.
+ * Shows the steps the server marks as visible: it sends `chatVisible: false`
+ * for the steps a chat does not show (the Start of a workflow, the start and
+ * end of an old one, a step its admin hid). The kind of a step decides nothing here.
  *
  * @param {Object} props
  * @param {Array}  props.steps       - Full step history array
@@ -28,10 +30,8 @@ function WorkflowStepIndicator({ steps = [], currentStep, result, loading }) {
   const { t, i18n } = useTranslation();
   const [expanded, setExpanded] = useState(false);
 
-  // Filter out start/end nodes and chatVisible === false steps
-  const visibleSteps = steps.filter(
-    s => s.nodeType !== 'start' && s.nodeType !== 'end' && s.chatVisible !== false
-  );
+  // The server decides what shows (`chatVisible`), never the step's type.
+  const visibleSteps = steps.filter(s => s.chatVisible !== false);
 
   // Nothing to show
   if (visibleSteps.length === 0 && !loading && !result) return null;
@@ -59,7 +59,7 @@ function WorkflowStepIndicator({ steps = [], currentStep, result, loading }) {
           </span>
           {visibleSteps.length > 0 && (
             <span className="text-gray-500 dark:text-gray-400 shrink-0">
-              {visibleSteps.length} {visibleSteps.length === 1 ? 'step' : 'steps'}
+              {t('workflow.stepCount', '{{count}} steps', { count: visibleSteps.length })}
             </span>
           )}
           {visibleSteps.length > 0 && (
@@ -132,9 +132,10 @@ function WorkflowStepIndicator({ steps = [], currentStep, result, loading }) {
         >
           <Icon name={iconName} size="xs" className={`shrink-0 ${iconColor}`} />
           <span className="font-medium">
-            {statusText}
-            {' via '}
-            <span className="text-gray-700 dark:text-gray-300">{workflowName || 'workflow'}</span>
+            {t('workflow.statusVia', '{{status}} via', { status: statusText })}{' '}
+            <span className="text-gray-700 dark:text-gray-300">
+              {workflowName || t('workflow.fallbackName', 'workflow')}
+            </span>
           </span>
           {visibleSteps.length > 0 && (
             <Icon

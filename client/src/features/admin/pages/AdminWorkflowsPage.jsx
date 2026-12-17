@@ -25,7 +25,8 @@ import { useConfirmAction } from '../hooks/useConfirmAction';
 import { deleteConfirmText } from '../utils/confirmText';
 import { groupsGrantingWorkflow } from '../utils/workflowVisibility';
 import { copyId } from '../utils/copyId';
-import LegacyWorkflowsNotice, { LegacyChip } from '../components/LegacyWorkflowsNotice';
+import LegacyWorkflowsNotice from '../components/LegacyWorkflowsNotice';
+import LegacyChip from '../../workflows/components/LegacyChip';
 
 function WorkflowNameCell({ workflow, currentLanguage, t }) {
   return (

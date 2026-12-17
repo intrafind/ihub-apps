@@ -273,6 +273,31 @@ describe('For each runs its body once per item', () => {
           error: { code: 'STEP_INPUT_INVALID', message: 'no text in c' }
         }
       ]);
+      // The run view counts the items of the ended For each from its output
+      // and names the failed item by its title.
+      const { planOf } = await import('../services/workflow/v2/plan.js');
+      const each = planOf(
+        { revision: 1, definitionHash: 'h', definition: workflow },
+        done
+      ).steps.find(step => step.id === 'each');
+      assert.deepEqual(each.progress, {
+        total: 6,
+        done: 6,
+        failed: 1,
+        running: 0,
+        waiting: 0,
+        skipped: 0
+      });
+      assert.deepEqual(each.failedItems, [
+        {
+          number: 3,
+          label: 'Doc c',
+          step: 'extract',
+          stepTitle: 'Extract data',
+          code: 'STEP_INPUT_INVALID',
+          message: 'no text in c'
+        }
+      ]);
     });
   });
 

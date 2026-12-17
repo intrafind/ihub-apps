@@ -34,9 +34,8 @@ jest.mock('../../../client/src/shared/components/Icon', () => ({
   default: ({ name }) => <span data-testid="icon" data-name={name} />
 }));
 
-import LegacyWorkflowsNotice, {
-  LegacyChip
-} from '../../../client/src/features/admin/components/LegacyWorkflowsNotice';
+import LegacyWorkflowsNotice from '../../../client/src/features/admin/components/LegacyWorkflowsNotice';
+import LegacyChip from '../../../client/src/features/workflows/components/LegacyChip';
 import MarketplaceWorkflowUses from '../../../client/src/features/admin/components/marketplace/MarketplaceWorkflowUses';
 
 const inventory = {
