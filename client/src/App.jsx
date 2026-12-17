@@ -2,7 +2,15 @@
 // SPDX-License-Identifier: LicenseRef-iHub-Apps
 
 import { useEffect, useState, useSyncExternalStore, Suspense } from 'react';
-import { BrowserRouter, Routes, Route, Navigate, useNavigate } from 'react-router-dom';
+import {
+  BrowserRouter,
+  Routes,
+  Route,
+  Navigate,
+  useLocation,
+  useNavigate,
+  useParams
+} from 'react-router-dom';
 import { useTranslation } from 'react-i18next';
 import './App.css';
 import { initializeBasePath, getBasePath } from './utils/runtimeBasePath';
@@ -402,6 +410,16 @@ function HomeRoute() {
   return <Navigate to={resolveHomePath(uiConfig)} replace />;
 }
 
+// A run's page moved from /workflows/executions/:id to /workflows/runs/:id; the
+// old address still opens the run, with its query and anchor.
+function WorkflowRunRedirect() {
+  const { executionId } = useParams();
+  const { search, hash } = useLocation();
+  return (
+    <Navigate to={`/workflows/runs/${encodeURIComponent(executionId)}${search}${hash}`} replace />
+  );
+}
+
 function App() {
   // Use the custom hook for session management
   useSessionManagement();
@@ -559,11 +577,16 @@ function App() {
           {/* Workflow routes - conditionally rendered based on feature flag */}
           {featureFlags.isEnabled('workflows', true) && (
             <>
+              {/* The tabs are addresses: Back returns to the tab you came from */}
               <Route path="workflows" element={<LazyAdminRoute component={WorkflowsPage} />} />
+              <Route path="workflows/mine" element={<LazyAdminRoute component={WorkflowsPage} />} />
+              <Route path="workflows/runs" element={<LazyAdminRoute component={WorkflowsPage} />} />
               <Route
-                path="workflows/executions/:executionId"
+                path="workflows/runs/:executionId"
                 element={<LazyAdminRoute component={WorkflowExecutionPage} />}
               />
+              {/* Earlier address of a run: links in chats and bookmarks keep working */}
+              <Route path="workflows/executions/:executionId" element={<WorkflowRunRedirect />} />
               {/* Personal workflows: the server refuses when the feature is off */}
               <Route
                 path="workflows/mine/:workflowId"

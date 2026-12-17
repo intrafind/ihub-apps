@@ -29,6 +29,19 @@ A finished workflow run now shows its result first, right under its name.
 
 **Learn more:** [Workflows → The result of a run](../../workflows.md#the-result-of-a-run)
 
+## Find Workflows from the Sidebar (Preview)
+
+**For:** users · **Available:** with **Admin → Features → Workflows** switched on
+
+**Workflows** now has its own entry in the sidebar, and every run has an address you can bookmark or share.
+
+- Each card says what a workflow needs to start. Select the card to start it.
+- Search the workflows, star the ones you use, and find the ones you used lately under **Recently used**.
+- The start dialog asks for the inputs first.
+- **Back to Workflows** returns to the tab you came from. Old links to runs keep working.
+
+**Learn more:** [Workflows → Finding and starting a workflow](../../workflows.md#finding-and-starting-a-workflow)
+
 ## Answer a Workflow's Question in One Click (Preview)
 
 **For:** users · **Available:** with **Admin → Features → Workflows** switched on

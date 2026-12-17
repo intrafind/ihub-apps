@@ -6,12 +6,28 @@ import { useTranslation } from 'react-i18next';
 import { getLocalizedContent } from '../../../utils/localizeContent';
 import { stepKindLabel, stepOptionsOf, stepTitle } from '../steps/stepLabels';
 
+/**
+ * The options that say how a step works rather than what it does: the start
+ * dialog leaves them out unless technical details are on.
+ */
+const TECHNICAL_OPTIONS = new Set([
+  'model',
+  'tools',
+  'outputSchema',
+  'freshContext',
+  'parallel',
+  'retries',
+  'collect'
+]);
+
 /** One step of the outline: its name, its kind and the options that say what it does. */
-function OutlineStep({ step, number, stepsById, language, t, children }) {
+function OutlineStep({ step, number, stepsById, language, t, hideTechnical, children }) {
   const title = stepTitle(t, step, language);
   const kind = stepKindLabel(t, step.kind);
   const description = getLocalizedContent(step.description, language);
-  const options = stepOptionsOf(t, step, stepsById, language);
+  const options = stepOptionsOf(t, step, stepsById, language).filter(
+    entry => !hideTechnical || !TECHNICAL_OPTIONS.has(entry.key)
+  );
   return (
     <li className="text-sm" data-testid={`outline-step-${step.id}`}>
       <div className="flex items-baseline gap-2 flex-wrap">
@@ -51,8 +67,10 @@ function OutlineStep({ step, number, stepsById, language, t, children }) {
  * @param {Object} props
  * @param {Object} props.workflow - A version 2 workflow (`schemaVersion: 2`, `steps`).
  * @param {string} [props.headingId] - The id of the heading that names the list.
+ * @param {boolean} [props.hideTechnical=false] - Leaves out the options of how a step
+ *   works (model, tools, retries, …).
  */
-function WorkflowOutline({ workflow, headingId }) {
+function WorkflowOutline({ workflow, headingId, hideTechnical = false }) {
   const { t, i18n } = useTranslation();
   const language = i18n.language;
   const steps = useMemo(() => (Array.isArray(workflow?.steps) ? workflow.steps : []), [workflow]);
@@ -76,6 +94,7 @@ function WorkflowOutline({ workflow, headingId }) {
             stepsById={stepsById}
             language={language}
             t={t}
+            hideTechnical={hideTechnical}
           >
             {body.length > 0 && (
               <ul
@@ -90,6 +109,7 @@ function WorkflowOutline({ workflow, headingId }) {
                     stepsById={stepsById}
                     language={language}
                     t={t}
+                    hideTechnical={hideTechnical}
                   />
                 ))}
               </ul>

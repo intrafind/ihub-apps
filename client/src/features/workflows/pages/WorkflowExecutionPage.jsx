@@ -2,7 +2,7 @@
 // SPDX-License-Identifier: LicenseRef-iHub-Apps
 
 import { useState, useMemo, useEffect, useRef } from 'react';
-import { useParams, useNavigate, Link } from 'react-router-dom';
+import { useParams, useNavigate, useLocation, Link } from 'react-router-dom';
 import { useTranslation } from 'react-i18next';
 import { useAuth } from '../../../shared/contexts/AuthContext';
 import { getLocalizedContent } from '../../../utils/localizeContent';
@@ -261,6 +261,7 @@ function InputValueRenderer({ value, t }) {
 function WorkflowExecutionPage() {
   const { executionId } = useParams();
   const navigate = useNavigate();
+  const location = useLocation();
   const { t, i18n } = useTranslation();
   const acknowledgement = useAiAcknowledgement();
   const currentLanguage = i18n.language;
@@ -443,9 +444,12 @@ function WorkflowExecutionPage() {
     await cancelExecution();
   };
 
-  const handleBack = () => {
-    navigate('/workflows');
-  };
+  // Back returns to the workflows tab the run was opened from.
+  const fromTab = location.state?.from;
+  const backTo =
+    typeof fromTab === 'string' && /^\/workflows(\/(mine|runs))?$/.test(fromTab)
+      ? fromTab
+      : '/workflows';
 
   const handleExportState = () => {
     // Open the export endpoint in a new tab to trigger download
@@ -474,7 +478,7 @@ function WorkflowExecutionPage() {
               t('workflows.executionNotFound.description', 'This execution could not be found.')}
           </p>
           <button
-            onClick={handleBack}
+            onClick={() => navigate(backTo)}
             className="bg-indigo-600 text-white px-4 py-2 rounded-lg hover:bg-indigo-700 transition-colors"
           >
             {t('workflows.backToWorkflows', 'Back to Workflows')}
@@ -636,7 +640,7 @@ function WorkflowExecutionPage() {
     <div className="container mx-auto px-4 py-8">
       {/* Breadcrumb */}
       <nav className="mb-4">
-        <Link to="/workflows" className="text-primary-fg hover:underline flex items-center gap-1">
+        <Link to={backTo} className="text-primary-fg hover:underline flex items-center gap-1">
           <Icon name="arrow-left" className="w-4 h-4" aria-hidden="true" />
           {t('workflows.backToWorkflows', 'Back to Workflows')}
         </Link>

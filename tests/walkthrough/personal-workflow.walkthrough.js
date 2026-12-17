@@ -70,7 +70,7 @@ defineWalkthrough({
     // 1 · The My workflows tab, empty.
     await page.goto('/workflows');
     await d.step(1, 'Open My workflows');
-    await d.click(page.getByRole('button', { name: t('workflows.tabs.mine') }));
+    await d.click(page.getByRole('link', { name: t('workflows.tabs.mine') }));
     await expect(
       page.getByRole('heading', { name: t('workflows.personal.empty.title') })
     ).toBeVisible();
@@ -193,7 +193,7 @@ defineWalkthrough({
     await expect(page).toHaveURL(/\/workflows\/mine\/uwf_[0-9a-f]+$/);
     const workflowId = page.url().split('/').pop();
     await d.click(page.getByRole('link', { name: t('workflows.personal.editor.back') }));
-    await d.click(page.getByRole('button', { name: t('workflows.tabs.mine') }));
+    await d.click(page.getByRole('link', { name: t('workflows.tabs.mine') }));
     const card = page.getByTestId('user-workflow-card').filter({ hasText: NAME });
     await expect(card).toBeVisible();
     await d.click(
@@ -225,7 +225,7 @@ defineWalkthrough({
     const dialog = page.getByRole('dialog');
     await d.type(dialog.getByLabel('Topics, one per line'), 'Rivers\nMountains\nLakes');
     await d.click(dialog.getByRole('button', { name: t('workflows.startModal.start') }));
-    await expect(page).toHaveURL(/\/workflows\/executions\/[^/]+$/);
+    await expect(page).toHaveURL(/\/workflows\/runs\/[^/]+$/);
     await expect(
       page
         .getByTestId('run-state-badge')

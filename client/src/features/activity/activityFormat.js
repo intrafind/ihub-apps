@@ -41,7 +41,7 @@ export function targetPath(target) {
   }
   if (target.type === 'task' && target.taskId) return scheduledTaskPath(target.taskId);
   if (target.type === 'workflow' && target.executionId) {
-    return `/workflows/executions/${enc(target.executionId)}`;
+    return `/workflows/runs/${enc(target.executionId)}`;
   }
   return null;
 }

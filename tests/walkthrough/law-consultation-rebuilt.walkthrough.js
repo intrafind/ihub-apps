@@ -6,8 +6,8 @@ import { defineWalkthrough } from './kit.js';
 
 /**
  * The law consultation rebuilt on the new steps ships as a workflow of its
- * own: the Workflows page lists it next to the workflow it rebuilds, with its
- * three steps, and its start dialog takes statements as files and a focus.
+ * own: the Workflows page lists it next to the workflow it rebuilds, with what
+ * it needs to start, and its start dialog takes statements as files and a focus.
  *
  * The journey stops before the run: its Extract data step needs a model that
  * answers in the schema of a statement, which the stand-in model of the
@@ -44,12 +44,16 @@ defineWalkthrough({
     // 1 · The Workflows page lists the rebuilt workflow with its three steps.
     await page.goto('/workflows');
     const de = look.language === 'de';
+    const cardName = de ? NAME.de : NAME.en;
+    // The card in All workflows: its name is the button that starts it.
     const card = page
-      .getByRole('heading', { name: de ? NAME.de : NAME.en, exact: true })
-      .locator('xpath=ancestor::div[contains(@class, "shadow-md")][1]');
+      .getByTestId('workflows-group-all')
+      .getByTestId('workflow-card')
+      .filter({ has: page.getByRole('button', { name: cardName, exact: true }) });
     await expect(card).toBeVisible();
     await card.scrollIntoViewIfNeeded();
-    await expect(card.getByText(t('workflows.startModal.aboutSteps', { count: 3 }))).toBeVisible();
+    // The card says what the workflow needs to start.
+    await expect(card).toContainText(t('workflows.card.needs', { inputs: '' }).trim());
     await d.step(1, 'Find the law consultation on the Workflows page');
     await d.point(card);
     await d.pause();
@@ -57,12 +61,12 @@ defineWalkthrough({
       slug: '01-workflow-card',
       title: 'The rebuilt law consultation',
       description:
-        'Workflows lists the law consultation built from steps. The card says what it does and that it has three steps.'
+        'Workflows lists the law consultation built from steps. The card says what it does and what it needs to start.'
     });
 
     // 2 · The start dialog takes the statements and the focus.
     await d.step(2, 'Upload the statements and name the focus');
-    await d.click(card.getByRole('button', { name: t('workflows.start') }));
+    await d.click(card.getByRole('button', { name: cardName, exact: true }));
     const dialog = page.getByRole('dialog');
     await expect(dialog).toBeVisible();
     await dialog

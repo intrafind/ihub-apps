@@ -151,14 +151,16 @@ defineWalkthrough({
     // 4 · Run it and read the result.
     await d.step(4, 'Run it and read the result');
     await page.goto('/workflows');
-    const card = page
-      .getByRole('heading', { name: 'Notes on topics', exact: true })
-      .locator('xpath=ancestor::div[contains(@class, "shadow-md")][1]');
-    await d.click(card.getByRole('button', { name: t('workflows.start') }));
+    // The card's name is the button that starts it.
+    await d.click(
+      page
+        .getByTestId('workflows-group-all')
+        .getByRole('button', { name: 'Notes on topics', exact: true })
+    );
     const dialog = page.getByRole('dialog');
     await d.type(dialog.getByLabel('Topics, one per line'), 'Rivers\nMountains\nLakes');
     await d.click(dialog.getByRole('button', { name: t('workflows.startModal.start') }));
-    await expect(page).toHaveURL(/\/workflows\/executions\/[^/]+$/);
+    await expect(page).toHaveURL(/\/workflows\/runs\/[^/]+$/);
     await expect(
       page
         .getByTestId('run-state-badge')

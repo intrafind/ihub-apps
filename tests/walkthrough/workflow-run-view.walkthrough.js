@@ -105,13 +105,16 @@ defineWalkthrough({
     // 1 · The start dialog shows the steps before the run.
     await page.goto('/workflows');
     const title = de ? WORKFLOW.name.de : WORKFLOW.name.en;
+    const cardName = title;
+    // The card in All workflows: its name is the button that starts it.
     const card = page
-      .getByRole('heading', { name: title, exact: true })
-      .locator('xpath=ancestor::div[contains(@class, "shadow-md")][1]');
+      .getByTestId('workflows-group-all')
+      .getByTestId('workflow-card')
+      .filter({ has: page.getByRole('button', { name: cardName, exact: true }) });
     await expect(card).toBeVisible();
     await card.scrollIntoViewIfNeeded();
     await d.step(1, 'See the steps before you start');
-    await d.click(card.getByRole('button', { name: t('workflows.start') }));
+    await d.click(card.getByRole('button', { name: cardName, exact: true }));
     const dialog = page.getByRole('dialog');
     await expect(dialog).toBeVisible();
     await d.click(dialog.getByText(t('workflows.outline.show'), { exact: true }));
@@ -139,7 +142,7 @@ defineWalkthrough({
       TOPICS.join('\n')
     );
     await d.click(dialog.getByRole('button', { name: t('workflows.startModal.start') }));
-    await expect(page).toHaveURL(/\/workflows\/executions\/[^/]+$/);
+    await expect(page).toHaveURL(/\/workflows\/runs\/[^/]+$/);
     await expect(
       page
         .getByTestId('run-state-badge')

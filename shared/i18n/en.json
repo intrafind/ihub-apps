@@ -11587,7 +11587,18 @@
     "startError": "Failed to start workflow",
     "noDescription": "No description provided.",
     "card": {
-      "edit": "Edit workflow"
+      "edit": "Edit workflow",
+      "needs": "Needs: {{inputs}}"
+    },
+    "list": {
+      "search": "Search workflows",
+      "searchPlaceholder": "Search workflows",
+      "favorites": "Favorites",
+      "recent": "Recently used",
+      "all": "All workflows",
+      "matches_one": "{{count}} workflow found",
+      "matches": "{{count}} workflows found",
+      "noMatches": "No workflow matches your search."
     },
     "start": "Start workflow",
     "filter": {
@@ -11744,6 +11755,7 @@
       "settings": "Workflow",
       "steps": "Steps",
       "intro": "The steps run from top to bottom. Open a step to change it.",
+      "noResult": "This workflow gives no result yet. Add a “{{step}}” step at the end, so a run has something to show and keep.",
       "addStep": "Add step",
       "addInside": "Add a step inside “{{step}}”",
       "forEachBody": "For each entry, run:",
@@ -12439,6 +12451,7 @@
     "prompts": "Prompts",
     "library": "Library",
     "browseApps": "Browse all apps",
+    "workflows": "Workflows",
     "apps": "Apps",
     "recents": "Recents",
     "allApps": "All apps",

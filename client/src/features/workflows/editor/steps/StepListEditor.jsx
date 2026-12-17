@@ -612,6 +612,23 @@ function StepListEditor({
           </p>
         )}
         {renderList(null)}
+        {steps.some(step => step.kind !== 'start') &&
+          Object.keys(workflow.results || {}).length === 0 && (
+            <p
+              data-testid="step-list-no-result"
+              className="mt-2 rounded-control bg-warning-subtle px-2 py-1 text-sm text-warning"
+            >
+              {t(
+                'workflows.stepEditor.noResult',
+                'This workflow gives no result yet. Add a “{{step}}” step at the end, so a run has something to show and keep.',
+                {
+                  step: simple
+                    ? t('workflows.simpleSteps.kinds.report', SIMPLE_NAMES.report)
+                    : stepKindLabel(t, 'write-result')
+                }
+              )}
+            </p>
+          )}
         <AddStepMenu
           id="add-step-top"
           kinds={ADDABLE_KINDS}

@@ -110,6 +110,23 @@ A run of a version 2 workflow keeps a copy of the workflow as it was when the ru
 - A failed run started again with **Restart** continues from the step that failed. Steps that finished keep their output.
 - If the copy is missing, the run cannot continue: it fails, and the plan returns `409 WORKFLOW_DEFINITION_MISSING`. Start the workflow again.
 
+### Finding and starting a workflow
+
+**Workflows** in the sidebar, under the apps, opens the list of the workflows you may run. It shows whenever **Admin → Features → Workflows** is on.
+
+- Each card shows the workflow's name, what it does, and what it needs to start, such as **Needs: Topic, Audience**. Select the card to start the workflow.
+- **Search workflows** finds workflows by their name and description. It shows from four workflows on.
+- The star keeps a workflow under **Favorites** at the top. Workflows you started lately show under **Recently used**. Both are kept in your browser.
+- The start dialog asks first for what the workflow needs. What it does and **Show the steps** follow below. The steps leave out technical options, such as the model or how often a step tries again, unless **Show technical details** is on.
+
+Each tab and each run has its own address, so you can bookmark it or send it:
+
+- `/workflows` lists the workflows, `/workflows/mine` your own (see [Personal workflows](#personal-workflows)), and `/workflows/runs` your runs.
+- A run opens at `/workflows/runs/{runId}`. **Back to Workflows** returns to the tab you opened it from.
+- Old links to `/workflows/executions/{runId}` lead to the new address.
+
+When you build a workflow on the new steps, the editor warns you if it gives no result yet. Add a **Write result** step (**Write a report** in a personal workflow) at the end, so a run has something to show and keep.
+
 ### Following a run of the new steps
 
 Before you start a workflow on the new steps, **Show the steps** in the start dialog lists what it will do: each step in order, its kind, and the options that matter, such as what a **For each** goes through and what happens when one item fails. The steps of a **For each** sit under it. Nothing in the list can be changed.
