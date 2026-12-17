@@ -43,8 +43,9 @@ and leaves your configuration alone.
 On a fresh installation the browser opens the setup wizard:
 
 1. **Welcome** — **Get Started**, or **Skip, I'll configure later**.
-2. **Sign in** as an administrator. A fresh installation ships the local account `admin` with the
-   password `password123`.
+2. **Sign in** as an administrator: the local account `admin`. On first start iHub generates its
+   password and writes it to `contents/demo-credentials.txt`; the startup log names the file. In
+   Docker, read it with `docker exec <container> cat /app/contents/demo-credentials.txt`.
 3. **Connect your first AI provider** — Google Gemini (with a free tier), Anthropic Claude,
    OpenAI, Mistral AI or a local provider (LM Studio, Jan.ai, Ollama, vLLM). Paste the API key,
    **Test Connection**, **Save & Continue**. The key is stored encrypted on the provider. A local
@@ -115,11 +116,13 @@ direct URL.
 To limit an app or a model to some groups, see
 [Who can use apps, models and prompts](access-control.md).
 
-The shipped accounts are `admin` (group `admins`) and `user` (group `users`), both with the
-password `password123`, and the login page offers them as demo accounts. **Before you open iHub to
-other people**, change both passwords under **Admin → Users** and turn off **Show Demo Accounts in
-Login Form** under **Admin → Authentication** — the admin area warns until you do. Local sign-in
-locks an account for 15 minutes after 5 failed attempts.
+The shipped accounts are `admin` (group `admins`) and `user` (group `users`), and the login page
+lists them as demo accounts. Each installation gets its own random passwords for them on first
+start, written to `contents/demo-credentials.txt`. To choose them yourself, set
+`IHUB_DEMO_ADMIN_PASSWORD` and `IHUB_DEMO_USER_PASSWORD` before the first start. **Before you open
+iHub to other people**, change both passwords under **Admin → Users**, delete the file and turn off
+**Show Demo Accounts in Login Form** under **Admin → Authentication**. Local sign-in locks an
+account for 15 minutes after 5 failed attempts.
 
 ## Choosing authentication
 

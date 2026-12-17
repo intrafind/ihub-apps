@@ -17,7 +17,7 @@ import { ADMIN, defineWalkthrough } from './kit.js';
 
 const CONTENT_ADMIN = Object.freeze({
   username: 'walkthrough-content-admin',
-  password: 'password123'
+  password: 'walkthrough-content-admin-1'
 });
 const FEATURES = { skills: true, workflows: true, marketplace: true };
 

@@ -2,6 +2,7 @@
 // SPDX-License-Identifier: LicenseRef-iHub-Apps
 
 import { test, expect } from '@playwright/test';
+import { DEMO_ADMIN } from '../config/demo-credentials.mjs';
 
 /**
  * Personal apps on a deployment under a path prefix (`/ihub`), run by the
@@ -22,7 +23,7 @@ import { test, expect } from '@playwright/test';
  */
 
 const BASE = (process.env.CRAWL_BASE_PATH || '').replace(/\/$/, '');
-const ADMIN = { username: 'admin', password: 'password123' };
+const ADMIN = DEMO_ADMIN;
 const NAME = `E2E UA Subpath ${Date.now().toString(36)}`;
 
 test.skip(!BASE, 'Switches a feature of its server: runs only through npm run test:e2e:subpath');

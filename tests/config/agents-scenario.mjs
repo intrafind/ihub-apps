@@ -1,6 +1,8 @@
 // SPDX-FileCopyrightText: IntraFind Software AG
 // SPDX-License-Identifier: LicenseRef-iHub-Apps
 
+import { DEMO_ADMIN } from './demo-credentials.mjs';
+
 /**
  * Names and ports of the agents end-to-end suite (`tests/e2e-agents/`), shared by
  * the server script (`agents-server.mjs`), the Playwright config and the specs.
@@ -45,7 +47,7 @@ export const TOOLS_APP = 'e2e-tools';
 export const APPROVAL_APP = 'e2e-approval';
 
 /** The default local admin of a fresh install. */
-export const ADMIN = { id: 'user_demo_admin', username: 'admin', password: 'password123' };
+export const ADMIN = { id: 'user_demo_admin', ...DEMO_ADMIN };
 /** A regular user (group `users`): owns the runs and chats the specs start. */
 export const USER = {
   id: 'user_e2e_user',

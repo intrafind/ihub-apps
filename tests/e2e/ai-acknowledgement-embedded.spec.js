@@ -4,6 +4,7 @@
 import { test, expect } from '@playwright/test';
 import AxeBuilder from './helpers/axe.js';
 import { createHash, randomBytes } from 'node:crypto';
+import { DEMO_ADMIN } from '../config/demo-credentials.mjs';
 
 /**
  * End-to-end: the AI-use acknowledgement in the embedded roots (step 8 of epic
@@ -19,7 +20,7 @@ import { createHash, randomBytes } from 'node:crypto';
  * covered: see the manual matrix of the pull request.
  */
 
-const ADMIN = { username: 'admin', password: 'password123' };
+const ADMIN = DEMO_ADMIN;
 const POLICY = 'https://policy.example.org/ai';
 
 test.describe('AI-use acknowledgement in embedded roots', () => {

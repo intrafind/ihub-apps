@@ -16,8 +16,9 @@ This section covers environment variables and options for running the iHub Apps 
 
 1. **First Startup Detection**: Server checks if the `CONTENTS_DIR` is empty or doesn't exist
 2. **Automatic Copy**: If empty, copies the entire default configuration from `server/defaults`
-3. **Ready to Use**: Server continues startup with the new configuration files
-4. **Subsequent Startups**: Setup is skipped when configuration already exists
+3. **Demo passwords**: The demo accounts `admin` and `user` ship without a password. The server generates a random one for each and writes them to `contents/demo-credentials.txt` (readable by the server's user only); the log names the file. Sign in, change the passwords under **Admin → Users** and delete the file.
+4. **Ready to Use**: Server continues startup with the new configuration files
+5. **Subsequent Startups**: Setup is skipped when configuration already exists
 
 ### Benefits
 
@@ -101,6 +102,8 @@ For Model Context Protocol (MCP) servers, see [MCP Integration](mcp-integration.
 | `PROXY_AUTH_TRUSTED_PROXIES` | Comma-separated addresses/subnets the proxy connects from; the identity headers are used only from these. Replaces `proxyAuth.trustedProxies` (default `loopback`) | – |
 | `PROXY_AUTH_SHARED_SECRET` | Secret the proxy sends in `proxyAuth.sharedSecretHeader` (default `X-Proxy-Secret`); the identity headers are used only with it | – |
 | `JWT_SECRET`               | HMAC secret for signing JWTs. **Only required when `jwt.algorithm` is `HS256`.** RS256 (the default) uses auto-generated RSA key files instead. | – |
+| `IHUB_DEMO_ADMIN_PASSWORD` | Password the demo account `admin` gets on first start. Without it, a random one is generated and written to `contents/demo-credentials.txt`. Ignored once the account has a password. | random |
+| `IHUB_DEMO_USER_PASSWORD`  | The same for the demo account `user`. | random |
 | `JWT_PRIVATE_KEY`          | PEM-encoded RSA private key for RS256 JWT signing. Overrides the auto-generated key stored at `contents/.jwt-private-key.pem`. | – |
 | `JWT_PUBLIC_KEY`           | PEM-encoded RSA public key for RS256 JWT verification. Overrides the auto-generated key stored at `contents/.jwt-public-key.pem`. | – |
 | `BASE_PATH_HEADER`         | Header name used for automatic base path detection from the reverse proxy. The server reads this header to determine the deployment subpath (e.g., `/ihub`). Works automatically with both stripping and non-stripping reverse proxies. | `x-forwarded-prefix` |

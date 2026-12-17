@@ -2,10 +2,9 @@
 // SPDX-License-Identifier: LicenseRef-iHub-Apps
 
 /**
- * The admin is warned while the login page lists the demo accounts and the
- * credentials it prints still sign in (utils/demoAccounts.js): the account is
- * looked up the way local sign-in does it and the printed password is checked
- * against its stored hash.
+ * The admin is warned while a demo account still has the password older
+ * versions shipped with (utils/demoAccounts.js): its stored hash is still the
+ * shipped one.
  */
 import fs from 'fs/promises';
 import { jest } from '@jest/globals';
@@ -22,8 +21,8 @@ jest.unstable_mockModule('../configCache.js', () => ({
   }
 }));
 
-const { getDemoAccountStatus } = await import('../utils/demoAccounts.js');
-const { hashPasswordWithUserId } = await import('../utils/userManager.js');
+const { getDemoAccountStatus, LEGACY_DEMO_PASSWORD_HASHES } =
+  await import('../utils/demoAccounts.js');
 
 const shippedUsersFile = path.join(
   path.dirname(fileURLToPath(import.meta.url)),
@@ -45,15 +44,22 @@ afterEach(async () => {
   await fs.rm(testDir, { recursive: true, force: true });
 });
 
+/** The shipped users as an installation created by an older version has them. */
 async function writeUsers(change = users => users) {
   const shipped = JSON.parse(await fs.readFile(shippedUsersFile, 'utf8'));
-  await fs.writeFile(usersFile, JSON.stringify({ ...shipped, users: change(shipped.users) }));
+  const legacy = Object.fromEntries(
+    Object.entries(shipped.users).map(([id, user]) => [
+      id,
+      { ...user, passwordHash: LEGACY_DEMO_PASSWORD_HASHES[id] }
+    ])
+  );
+  await fs.writeFile(usersFile, JSON.stringify({ ...shipped, users: change(legacy) }));
 }
 
 const localAuth = extra => ({ enabled: true, usersFile, ...extra });
 
 describe('demo account warning', () => {
-  test('warns while the demo accounts are listed and keep the shipped password', async () => {
+  test('warns while the demo accounts keep the shipped password', async () => {
     await writeUsers();
     expect(await getDemoAccountStatus(localAuth({ showDemoAccounts: true }))).toEqual({
       showDemoAccounts: true,
@@ -64,15 +70,23 @@ describe('demo account warning', () => {
 
   test('treats a missing showDemoAccounts as on, as the login page does', async () => {
     await writeUsers();
-    expect((await getDemoAccountStatus(localAuth())).warn).toBe(true);
+    expect(await getDemoAccountStatus(localAuth())).toMatchObject({
+      showDemoAccounts: true,
+      warn: true
+    });
   });
 
-  test('does not warn once the login page no longer lists them', async () => {
+  test('still warns when the login page does not list them: the password is public', async () => {
     await writeUsers();
-    expect(await getDemoAccountStatus(localAuth({ showDemoAccounts: false }))).toMatchObject({
+    expect(await getDemoAccountStatus(localAuth({ showDemoAccounts: false }))).toEqual({
       showDemoAccounts: false,
-      warn: false
+      accounts: ['admin', 'user'],
+      warn: true
     });
+  });
+
+  test('does not warn while local sign-in is off', async () => {
+    await writeUsers();
     expect((await getDemoAccountStatus({ usersFile, enabled: false })).warn).toBe(false);
   });
 
@@ -89,25 +103,10 @@ describe('demo account warning', () => {
     });
   });
 
-  test('still warns when the shipped password was saved again with a new salt', async () => {
-    const passwordHash = await hashPasswordWithUserId('password123', 'user_demo_admin');
-    await writeUsers(users => ({
-      ...users,
-      user_demo_admin: { ...users.user_demo_admin, passwordHash }
-    }));
-    expect((await getDemoAccountStatus(localAuth({ showDemoAccounts: true }))).accounts).toContain(
-      'admin'
-    );
-  });
-
-  test('checks whichever account answers to the printed username', async () => {
-    const passwordHash = await hashPasswordWithUserId('password123', 'user_custom');
-    await writeUsers(() => ({
-      user_custom: { id: 'user_custom', username: 'Admin', active: true, passwordHash }
-    }));
-    expect((await getDemoAccountStatus(localAuth({ showDemoAccounts: true }))).accounts).toEqual([
-      'admin'
-    ]);
+  test('does not warn on a new installation, whose demo accounts have passwords of their own', async () => {
+    const shipped = JSON.parse(await fs.readFile(shippedUsersFile, 'utf8'));
+    await fs.writeFile(usersFile, JSON.stringify(shipped));
+    expect((await getDemoAccountStatus(localAuth())).warn).toBe(false);
   });
 
   test('names only the accounts that still have the shipped password', async () => {
@@ -118,5 +117,10 @@ describe('demo account warning', () => {
     expect((await getDemoAccountStatus(localAuth({ showDemoAccounts: true }))).accounts).toEqual([
       'admin'
     ]);
+  });
+
+  test('ships no password hash for the demo accounts', async () => {
+    const shipped = JSON.parse(await fs.readFile(shippedUsersFile, 'utf8'));
+    for (const user of Object.values(shipped.users)) expect(user.passwordHash).toBeUndefined();
   });
 });

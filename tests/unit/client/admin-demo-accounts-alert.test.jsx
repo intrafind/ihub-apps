@@ -1,6 +1,6 @@
 /**
- * Banner shown above every admin page while the login page lists the demo
- * accounts and one of them still has its shipped password: names the
+ * Banner shown above every admin page while a demo account still has the
+ * password older versions shipped with: names the
  * accounts, links to Authentication and Users when those pages are enabled,
  * can be dismissed for the session, is checked again on page changes, and
  * stays quiet for content admins, who may not call the endpoint behind it.
@@ -58,7 +58,7 @@ test('names the demo accounts that still have the shipped password and links to 
   renderAlert();
 
   expect(await screen.findByRole('alert')).toHaveTextContent(
-    'The login page shows the demo accounts, and admin, user still use the password they ship with.'
+    'admin, user still use the password that older versions shipped with.'
   );
   expect(mockMakeAdminApiCall).toHaveBeenCalledWith('/admin/auth/demo-accounts');
   expect(screen.getByRole('link', { name: /Authentication settings/ })).toHaveAttribute(

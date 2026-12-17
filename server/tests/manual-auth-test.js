@@ -20,28 +20,28 @@ const testUsers = [
   {
     name: 'Demo User',
     username: 'user',
-    password: 'password123',
+    password: process.env.IHUB_DEMO_USER_PASSWORD,
     expectedGroups: ['user', 'authenticated'],
     expectedApps: ['chat', 'translator', 'summarizer', 'email-composer'] // From group permissions
   },
   {
     name: 'Demo Admin',
     username: 'admin',
-    password: 'password123',
+    password: process.env.IHUB_DEMO_ADMIN_PASSWORD,
     expectedGroups: ['admin', 'authenticated'],
     expectedApps: ['*'] // Admin should see all
   },
   {
     name: 'Daniel Manzke (intrafind)',
     username: 'daniel.manzke@intrafind.com',
-    password: 'password123',
+    password: process.env.MANUAL_TEST_PASSWORD,
     expectedGroups: ['users', 'user', 'authenticated'],
     expectedApps: ['chat', 'translator', 'summarizer', 'email-composer', 'file-analysis'] // authenticated + user groups
   },
   {
     name: 'Daniel Manzke (manzked)',
     username: 'manzked',
-    password: 'password123',
+    password: process.env.MANUAL_TEST_PASSWORD,
     expectedGroups: ['admins', 'authenticated'],
     expectedApps: ['*'] // Admin should see all
   }

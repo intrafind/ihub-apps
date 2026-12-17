@@ -12,8 +12,9 @@
  * suites seed theirs (`tests/config/e2e-contents.mjs`): rate limits raised (a scanner
  * sends thousands of requests and would otherwise measure the 429 page), the remote
  * marketplace off, and one default model served by the local stub, so a chat turn
- * runs without a model key. Everything else, including the default `admin` /
- * `password123` account, is as shipped.
+ * runs without a model key. Everything else is as shipped; the demo accounts get the
+ * passwords the workflow presets (`IHUB_DEMO_ADMIN_PASSWORD`, `IHUB_DEMO_USER_PASSWORD`),
+ * or the test fallbacks of `tests/config/demo-credentials.mjs` when run by hand.
  *
  * Environment (all optional): `DAST_SERVER_PORT` (3000), `DAST_LLM_PORT` (8979),
  * `JWT_SECRET` (a throwaway value). Runs until it is killed; the stub lives in this
@@ -26,6 +27,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { spawn } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
+import '../../config/demo-credentials.mjs';
 import { prepareE2eContents } from '../../config/e2e-contents.mjs';
 import { removeDisposableContents } from '../../config/e2e-fresh-contents.mjs';
 

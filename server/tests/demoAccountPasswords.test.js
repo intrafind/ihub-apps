@@ -1,0 +1,124 @@
+// SPDX-FileCopyrightText: IntraFind Software AG
+// SPDX-License-Identifier: LicenseRef-iHub-Apps
+
+/**
+ * A new installation gives the shipped demo accounts passwords of their own
+ * (utils/demoAccountPasswords.js): random ones written to a file only the
+ * server can read, or the ones the environment presets. An account that has
+ * a password is never touched.
+ */
+import fs from 'fs/promises';
+import os from 'os';
+import path from 'path';
+import { fileURLToPath } from 'url';
+import bcrypt from 'bcryptjs';
+import {
+  DEMO_CREDENTIALS_FILE,
+  ensureDemoAccountPasswords,
+  generateDemoPassword
+} from '../utils/demoAccountPasswords.js';
+
+const shippedUsersFile = path.join(
+  path.dirname(fileURLToPath(import.meta.url)),
+  '..',
+  'defaults',
+  'config',
+  'users.json'
+);
+
+let contentsPath;
+let usersFile;
+
+beforeEach(async () => {
+  contentsPath = await fs.mkdtemp(path.join(os.tmpdir(), 'demo-passwords-test-'));
+  await fs.mkdir(path.join(contentsPath, 'config'));
+  usersFile = path.join(contentsPath, 'config', 'users.json');
+  await fs.copyFile(shippedUsersFile, usersFile);
+});
+
+afterEach(async () => {
+  await fs.rm(contentsPath, { recursive: true, force: true });
+});
+
+const readUsers = async () => JSON.parse(await fs.readFile(usersFile, 'utf8')).users;
+const run = (env = {}) => ensureDemoAccountPasswords({ contentsPath, env, saltRounds: 4 });
+
+/** The passwords the credentials file lists, by username. */
+async function readCredentialsFile() {
+  const text = await fs.readFile(path.join(contentsPath, DEMO_CREDENTIALS_FILE), 'utf8');
+  return Object.fromEntries(
+    text
+      .split('\n')
+      .map(line => line.match(/^(admin|user): (\S+)$/))
+      .filter(Boolean)
+      .map(([, username, password]) => [username, password])
+  );
+}
+
+const signsIn = (user, password) => bcrypt.compare(`${user.id}:${password}`, user.passwordHash);
+
+describe('demo account passwords on first start', () => {
+  test('generates a random password for each demo account and writes it to the file', async () => {
+    expect(await run()).toEqual({ generated: ['admin', 'user'], preset: [] });
+
+    const users = await readUsers();
+    const passwords = await readCredentialsFile();
+    expect(passwords.admin).toMatch(/^[A-Za-z0-9_-]{24}$/);
+    expect(passwords.user).toMatch(/^[A-Za-z0-9_-]{24}$/);
+    expect(passwords.admin).not.toBe(passwords.user);
+    expect(await signsIn(users.user_demo_admin, passwords.admin)).toBe(true);
+    expect(await signsIn(users.user_demo_user, passwords.user)).toBe(true);
+  });
+
+  test('makes the credentials file readable by the server user only', async () => {
+    if (process.platform === 'win32') return;
+    await run();
+    const { mode } = await fs.stat(path.join(contentsPath, DEMO_CREDENTIALS_FILE));
+    expect(mode & 0o777).toBe(0o600);
+  });
+
+  test('uses the passwords the environment presets and writes no file for them', async () => {
+    const env = {
+      IHUB_DEMO_ADMIN_PASSWORD: 'preset-admin',
+      IHUB_DEMO_USER_PASSWORD: 'preset-user'
+    };
+    expect(await run(env)).toEqual({ generated: [], preset: ['admin', 'user'] });
+
+    const users = await readUsers();
+    expect(await signsIn(users.user_demo_admin, 'preset-admin')).toBe(true);
+    expect(await signsIn(users.user_demo_user, 'preset-user')).toBe(true);
+    await expect(fs.access(path.join(contentsPath, DEMO_CREDENTIALS_FILE))).rejects.toThrow();
+  });
+
+  test('writes only the generated passwords to the file when one is preset', async () => {
+    await run({ IHUB_DEMO_ADMIN_PASSWORD: 'preset-admin' });
+    expect(Object.keys(await readCredentialsFile())).toEqual(['user']);
+  });
+
+  test('leaves accounts that have a password alone, so a second start changes nothing', async () => {
+    await run();
+    const before = await readUsers();
+    const file = await readCredentialsFile();
+
+    expect(await run({ IHUB_DEMO_ADMIN_PASSWORD: 'too-late' })).toEqual({
+      generated: [],
+      preset: []
+    });
+    expect(await readUsers()).toEqual(before);
+    expect(await readCredentialsFile()).toEqual(file);
+  });
+
+  test('does nothing without a users file or without the demo accounts', async () => {
+    await fs.rm(usersFile);
+    expect(await run()).toEqual({ generated: [], preset: [] });
+
+    await fs.writeFile(usersFile, JSON.stringify({ users: {} }));
+    expect(await run()).toEqual({ generated: [], preset: [] });
+    await expect(fs.access(path.join(contentsPath, DEMO_CREDENTIALS_FILE))).rejects.toThrow();
+  });
+
+  test('generates a different password every time', () => {
+    const passwords = new Set(Array.from({ length: 50 }, generateDemoPassword));
+    expect(passwords.size).toBe(50);
+  });
+});

@@ -3086,7 +3086,7 @@
         "usersFile": "Pfad der Benutzerdatei",
         "jwtSecret": "JWT-Secret",
         "showDemoAccounts": "Demo-Konten im Anmeldeformular anzeigen",
-        "showDemoAccountsHelp": "Zeigt die Zugangsdaten der Demo-Konten im Anmeldeformular an (für Entwicklung und Tests)",
+        "showDemoAccountsHelp": "Listet die Demo-Konten admin und user im Anmeldeformular auf (für Entwicklung und Tests). Ihre Passwörter werden nie angezeigt: Eine neue Installation erzeugt sie beim ersten Start.",
         "lockout": "Konten nach wiederholt fehlgeschlagenen Anmeldungen sperren",
         "lockoutHelp": "Solange ein Konto gesperrt ist, wird die Anmeldung abgelehnt, ohne das Passwort zu prüfen",
         "lockoutMaxAttempts": "Fehlgeschlagene Anmeldungen bis zur Sperre",
@@ -4106,7 +4106,7 @@
       "dismiss": "Ausblenden"
     },
     "demoAccountsAlert": {
-      "message": "Die Anmeldeseite zeigt die Demo-Konten an, und {{accounts}} verwenden noch das mitgelieferte Passwort. Jeder, der die Anmeldeseite öffnet, kann sich damit anmelden. Deaktivieren Sie „Show Demo Accounts in Login Form“ oder ändern Sie die Passwörter.",
+      "message": "{{accounts}} verwenden noch das Passwort, das ältere Versionen mitgeliefert haben. Dieses Passwort ist öffentlich bekannt, jeder kann sich damit anmelden. Ändern Sie die Passwörter.",
       "authSettings": "Authentifizierungseinstellungen",
       "users": "Benutzer",
       "dismiss": "Ausblenden"

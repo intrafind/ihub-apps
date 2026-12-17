@@ -26,6 +26,7 @@ import { getRootDir } from '../pathUtils.js';
 import logger from './logger.js';
 import { getContentsPath } from './contentsPath.js';
 import { importEnvironmentOnFirstStart } from './firstStartEnvironment.js';
+import { ensureDemoAccountPasswords } from './demoAccountPasswords.js';
 
 /**
  * The tool files of iHub's own features, retired from `contents/tools/` by
@@ -471,6 +472,9 @@ export async function performInitialSetup() {
     // A new installation runs no migration, so the environment variables
     // migrations used to fold into the configuration are applied here.
     if (createdFromDefaults) await importEnvironmentOnFirstStart();
+
+    // The demo accounts ship without a password; a new installation gets its own.
+    await ensureDemoAccountPasswords();
 
     if (filesCopied) {
       logger.info('Initial setup completed - missing default files have been copied', {

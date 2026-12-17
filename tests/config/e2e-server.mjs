@@ -30,6 +30,7 @@
  *   (`e2e-mcp-app-stub.mjs`); off by default
  */
 
+import './demo-credentials.mjs';
 import path from 'node:path';
 import { spawn } from 'node:child_process';
 import { fileURLToPath } from 'node:url';

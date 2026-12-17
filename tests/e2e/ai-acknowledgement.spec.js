@@ -2,6 +2,7 @@
 // SPDX-License-Identifier: LicenseRef-iHub-Apps
 
 import { test, expect } from '@playwright/test';
+import { DEMO_ADMIN } from '../config/demo-credentials.mjs';
 
 /**
  * End-to-end: the AI-use acknowledgement (EU AI Act, #3326).
@@ -10,10 +11,10 @@ import { test, expect } from '@playwright/test';
  * other specs are not blocked by it; this spec turns it on through the admin
  * platform API and off again at the end. It changes platform-wide state, so run it on its
  * own (`--workers=1`, as CI does) rather than beside the other specs on a shared server. Signs in as the default local admin
- * (`admin` / `password123`), who has a users.json record.
+ * (`admin`, password from tests/config/demo-credentials.mjs), who has a users.json record.
  */
 
-const ADMIN = { username: 'admin', password: 'password123' };
+const ADMIN = DEMO_ADMIN;
 
 test.describe('AI-use acknowledgement', () => {
   // The feature is platform-wide state: never run these side by side.

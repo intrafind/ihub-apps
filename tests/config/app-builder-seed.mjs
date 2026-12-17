@@ -23,12 +23,13 @@
  */
 
 import { request } from '@playwright/test';
+import { DEMO_ADMIN, DEMO_USER } from './demo-credentials.mjs';
 
 /** The default local admin of a fresh contents directory. */
-export const ADMIN = Object.freeze({ username: 'admin', password: 'password123' });
+export const ADMIN = DEMO_ADMIN;
 
 /** The default account without any admin right. */
-export const NORMAL_USER = Object.freeze({ username: 'user', password: 'password123' });
+export const NORMAL_USER = DEMO_USER;
 
 /** A content admin who is not a full administrator. */
 export const BUILDER = Object.freeze({

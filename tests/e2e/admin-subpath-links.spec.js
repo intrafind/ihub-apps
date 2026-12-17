@@ -2,6 +2,7 @@
 // SPDX-License-Identifier: LicenseRef-iHub-Apps
 
 import { test, expect } from '@playwright/test';
+import { DEMO_ADMIN } from '../config/demo-credentials.mjs';
 
 /**
  * Short links on a deployment under a path prefix (`/ihub`), run by the subpath
@@ -16,7 +17,7 @@ import { test, expect } from '@playwright/test';
  */
 
 const BASE = (process.env.CRAWL_BASE_PATH || '').replace(/\/$/, '');
-const ADMIN = { username: 'admin', password: 'password123' };
+const ADMIN = DEMO_ADMIN;
 const CODE = `e2esub${Date.now().toString(36)}`;
 
 test.describe('Short links under the base path', () => {

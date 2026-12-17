@@ -94,7 +94,7 @@ function LocalAuthSection({ config, onChange }) {
           <p className="text-xs text-gray-500 dark:text-gray-400 mt-1">
             {t(
               'admin.auth.local.showDemoAccountsHelp',
-              'Display demo account credentials on the login form for development/testing'
+              'Lists the demo accounts admin and user on the login form for development and testing. Their passwords are never shown: a new installation generates them on first start.'
             )}
           </p>
         </div>

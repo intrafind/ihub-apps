@@ -833,11 +833,8 @@
           d1.textContent = t('demoAccounts');
           demo.appendChild(d1);
           var d2 = document.createElement('div');
-          d2.textContent = t('demoAdmin');
+          d2.textContent = t('demoPasswords');
           demo.appendChild(d2);
-          var d3 = document.createElement('div');
-          d3.textContent = t('demoUser');
-          demo.appendChild(d3);
           card.appendChild(demo);
         }
 

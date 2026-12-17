@@ -1,6 +1,8 @@
 // SPDX-FileCopyrightText: IntraFind Software AG
 // SPDX-License-Identifier: LicenseRef-iHub-Apps
 
+import { DEMO_ADMIN } from '../../config/demo-credentials.mjs';
+
 /**
  * The principals of the cross-user authorization suite, shared by the server
  * launcher (`tests/config/authz-server.mjs`, which seeds them) and the specs
@@ -57,5 +59,5 @@ export const AUTHZ_USERS = {
     password: 'dave-authz-pass-1',
     groups: ['users']
   },
-  admin: { id: 'user_demo_admin', username: 'admin', password: 'password123', groups: ['admins'] }
+  admin: { id: 'user_demo_admin', ...DEMO_ADMIN, groups: ['admins'] }
 };

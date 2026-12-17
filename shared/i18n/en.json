@@ -2569,7 +2569,7 @@
         "usersFile": "Users File Path",
         "jwtSecret": "JWT Secret",
         "showDemoAccounts": "Show Demo Accounts in Login Form",
-        "showDemoAccountsHelp": "Display demo account credentials on the login form for development/testing",
+        "showDemoAccountsHelp": "Lists the demo accounts admin and user on the login form for development and testing. Their passwords are never shown: a new installation generates them on first start.",
         "lockout": "Lock accounts after repeated failed sign-ins",
         "lockoutHelp": "While an account is locked, sign-in is refused without checking the password",
         "lockoutMaxAttempts": "Failed Sign-ins Before Lockout",
@@ -3589,7 +3589,7 @@
       "dismiss": "Dismiss"
     },
     "demoAccountsAlert": {
-      "message": "The login page shows the demo accounts, and {{accounts}} still use the password they ship with. Anyone who opens the login page can sign in with them. Turn off \"Show Demo Accounts in Login Form\" or change their passwords.",
+      "message": "{{accounts}} still use the password that older versions shipped with. That password is public, so anyone can sign in with it. Change their passwords.",
       "authSettings": "Authentication settings",
       "users": "Users",
       "dismiss": "Dismiss"

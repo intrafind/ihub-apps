@@ -1,5 +1,24 @@
 # Breaking Changes — Unreleased
 
+## New installations generate the demo account passwords
+
+**For:** operators · **Action:** check, only if you script the first sign-in of a new installation
+
+**Affects you if:** you install iHub fresh and sign in, or let a script sign in, as `admin` or
+`user` with the password older versions shipped. Existing installations keep their passwords.
+
+A new installation now gives the demo accounts `admin` and `user` random passwords on first start.
+It writes them to `demo-credentials.txt` in the contents folder, readable by the server's user
+only, and the startup log names the file. No password is shipped or shown on the login page any
+more. The admin area still warns while an older installation uses the old password.
+
+**What to do:** read the passwords from the file, sign in, change them under **Admin → Users** and
+delete the file. To choose them yourself, set `IHUB_DEMO_ADMIN_PASSWORD` and
+`IHUB_DEMO_USER_PASSWORD` before the first start.
+
+**If you do nothing:** the old password does not sign in on a new installation.
+**Learn more:** [Getting started → Run the setup wizard](../../GETTING_STARTED.md#2-run-the-setup-wizard)
+
 ## Content admins manage only the apps and prompts their groups grant
 
 **For:** admins · **Action:** check, only if a content-admin group lists single apps or prompts

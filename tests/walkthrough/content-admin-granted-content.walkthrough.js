@@ -16,7 +16,7 @@ import { ADMIN, defineWalkthrough } from './kit.js';
  */
 
 const GROUP_ID = 'walkthrough-editors';
-const EDITOR = Object.freeze({ username: 'walkthrough-editor', password: 'password123' });
+const EDITOR = Object.freeze({ username: 'walkthrough-editor', password: 'walkthrough-editor-1' });
 const GRANTED_APPS = ['chat', 'email-composer'];
 const GRANTED_PROMPTS = ['summarize'];
 const OTHER_APP = 'meeting-briefing';
