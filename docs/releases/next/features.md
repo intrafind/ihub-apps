@@ -70,6 +70,20 @@ installation. For example, a legal team keeps chats for a year while everyone el
 
 **Learn more:** [Keep chats longer for a group](../../limits-and-retention.md#keep-chats-longer-for-a-group)
 
+## See When a Chat Is Deleted
+
+**For:** users · **Available:** on by default
+
+You can now see how long your chats are kept, and get a warning before one is deleted.
+
+- **Settings → Usage → Kept for** says how long your chats, temporary chats and original files are
+  kept.
+- A chat that is deleted within 14 days shows **Deleted on** and the date in your chat history and
+  above the message field.
+- Send a message to keep the chat longer: the date then moves.
+
+**Learn more:** [What users see](../../usage-limits.md#what-users-see)
+
 ## Use an Answer in Another App
 
 **For:** users · **Available:** on by default

@@ -62,7 +62,12 @@ import { isChatRunAlive, isChatRunHeld } from './chatRecovery.js';
 import { SCHEDULED_TASK_ORIGIN } from '../scheduler/tasks/taskPolicy.js';
 import { isListableChat } from './chatKinds.js';
 import { recordRetentionDeleted } from '../../telemetry/metrics.js';
-import { hasGroupRetention, ownerRetentionResolver } from '../retention/retentionPolicy.js';
+import {
+  hasGroupRetention,
+  knownGroupsOf,
+  ownerRetentionResolver,
+  resolveRetention
+} from '../retention/retentionPolicy.js';
 import { fingerprint } from '../UserFingerprint.js';
 import { ServiceError } from '../../utils/ServiceError.js';
 import { loadUsers } from '../../utils/userManager.js';
@@ -615,6 +620,74 @@ export async function ownerSweepPolicy(
       originalRetentionDays: history ? policy.originalFilesDays.value : 0
     };
   };
+}
+
+/**
+ * The retention a signed-in person's chats get, as the sweep works it out:
+ * from their record in users.json (the groups of their last sign-in, or a
+ * local user's groups), the installation values when there is no record. For
+ * what a person is shown about their own chats, never for deleting: when the
+ * users cannot be read the sweep deletes nothing, and this falls back to the
+ * groups of the current sign-in.
+ *
+ * @param {Object|null|undefined} user - `req.user`
+ * @param {Object} [options]
+ * @param {Object} [options.platform]
+ * @param {Object} [options.groups] - `groups.json` → `groups`
+ * @param {Object} [options.features]
+ * @param {boolean} [options.history] - Whether chats are kept; by default the
+ *   predicate the sweep uses
+ * @param {Function} [options.readUsers] - For tests
+ * @returns {{history: boolean, keptChatsDays: number, maxChats: number,
+ *   temporaryChatsHours: number, originalFilesDays: number}} 0 is forever or no limit.
+ *   With `history` false no chat is kept, so only `temporaryChatsHours` applies.
+ */
+export function retentionForUser(
+  user,
+  {
+    platform = configCache.getPlatform?.() || {},
+    groups = configCache.getGroups?.()?.data?.groups || {},
+    features = configCache.getFeatures?.() || {},
+    history = isChatHistoryConfigured(features, platform) === true,
+    readUsers = () => loadUsers(localUsersFile(platform?.localAuth))
+  } = {}
+) {
+  let groupIds = [];
+  const userId = typeof user?.id === 'string' && user.id !== 'anonymous' ? user.id : null;
+  if (userId && hasGroupRetention(groups)) {
+    const loaded = readUsers();
+    if (loaded?.metadata?.error || !loaded?.users) {
+      groupIds = Array.isArray(user.groups) ? user.groups : [];
+    } else if (Object.hasOwn(loaded.users, userId)) {
+      groupIds = knownGroupsOf({ ...loaded.users[userId], id: userId }, platform);
+    }
+  }
+  const resolved = resolveRetention({ groupIds, groups, platform });
+  return {
+    history,
+    keptChatsDays: resolved.keptChatsDays.value,
+    maxChats: resolved.maxChats.value,
+    temporaryChatsHours: resolved.temporaryChatsHours.value,
+    originalFilesDays: resolved.originalFilesDays.value
+  };
+}
+
+/**
+ * When the age rule deletes a kept chat: its last activity plus the kept
+ * period, as an ISO time; null when the rule does not apply (history off, kept
+ * forever, a temporary chat, no usable timestamp). The daily sweep deletes it
+ * at its first run after that moment. The count rule is not part of it.
+ *
+ * @param {Object} chat - The chat's data
+ * @param {{history: boolean, keptChatsDays: number}|null} retention - `retentionForUser`
+ * @returns {string|null}
+ */
+export function chatDeletesAt(chat, retention) {
+  if (!chat || chat.temporary === true || !retention?.history) return null;
+  const days = retention.keptChatsDays;
+  if (!(days > 0)) return null;
+  const at = activityTime({ data: chat });
+  return Number.isFinite(at) ? new Date(at + days * DAY_MS).toISOString() : null;
 }
 
 /**

@@ -117,6 +117,10 @@ the old members.
 In `groups.json` the values are under `retention` of the group (`keptChatsDays`, `maxChats`, `temporaryChatsHours`,
 `originalFilesDays`; `0` means keep forever, no limit or as long as the chat).
 
+### What people see
+
+People see the result on their own pages: **Settings → Usage → Kept for** names each period in words. A kept chat within 14 days of its deletion shows the date in the chat history and above the message field. See [What users see](usage-limits.md#what-users-see). `GET /api/chats` and `GET /api/chats/{chatId}` return that date as `deletesAt` (null when the age rule does not apply); it is the last message plus the kept period, and the daily cleanup deletes the chat at its first run after it. The limit on the number of chats is not part of the date.
+
 ## Where these settings were before
 
 | Setting | Before |
