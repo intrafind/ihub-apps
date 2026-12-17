@@ -335,6 +335,11 @@ describe('Ask a person', () => {
     assert.equal(stepSchemaV2.safeParse(step).success, true);
     const wrong = { ...step, options: [{ value: 'send', label: 'Send', confirm: 'yes' }] };
     assert.equal(stepSchemaV2.safeParse(wrong).success, false);
+    // The raised question keeps the mark: the interaction contract does not strip it.
+    const { interactionOptionSchema } = await import('../services/loop/contracts/interaction.js');
+    for (const option of promptOf(step, {}).options) {
+      assert.deepEqual(interactionOptionSchema.parse(option), option);
+    }
   });
 
   it('names one question per step, item and round', () => {

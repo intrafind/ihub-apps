@@ -299,10 +299,12 @@ function HumanCheckpoint({ checkpoint, onRespond, displayData, takeFocus = false
 
   useEffect(() => {
     readyAtRef.current = Date.now() + NEW_QUESTION_GUARD_MS;
-    if (takeFocus) headingRef.current?.focus();
-    // Only when the card appears: a new question mounts a new card.
-    // eslint-disable-next-line @eslint-react/exhaustive-deps
   }, []);
+  // On the run page the decision comes a render after the card appeared, so the
+  // focus follows `takeFocus` when it turns true, not only when the card mounts.
+  useEffect(() => {
+    if (takeFocus) headingRef.current?.focus();
+  }, [takeFocus]);
 
   const submitResponse = async (optionValue, { skipped = false } = {}) => {
     setSubmitting(true);
@@ -323,6 +325,20 @@ function HumanCheckpoint({ checkpoint, onRespond, displayData, takeFocus = false
       setPendingConfirm(null);
     }
   };
+
+  // The focus follows the swap of the choices and the held answer: to Undo while an
+  // answer is held, and back to the choice the person had picked after Undo.
+  const undoRef = useRef(null);
+  const choiceRefs = useRef(new Map());
+  const refocusChoiceRef = useRef(null);
+  useEffect(() => {
+    if (held) {
+      undoRef.current?.focus();
+    } else if (refocusChoiceRef.current !== null) {
+      choiceRefs.current.get(refocusChoiceRef.current)?.focus();
+      refocusChoiceRef.current = null;
+    }
+  }, [held]);
 
   // A held answer is sent when its time is up, when the person leaves the page,
   // and when the card goes away (the person went elsewhere in the app).
@@ -370,6 +386,7 @@ function HumanCheckpoint({ checkpoint, onRespond, displayData, takeFocus = false
   };
 
   const undoHeld = () => {
+    refocusChoiceRef.current = held?.value ?? null;
     heldRef.current = null;
     setHeld(null);
     announce(t('workflows.checkpoint.undone', 'Not sent. Choose again.'));
@@ -496,7 +513,7 @@ function HumanCheckpoint({ checkpoint, onRespond, displayData, takeFocus = false
                   answer: held.label
                 })}
               </span>
-              <Button variant="secondary" size="sm" onClick={undoHeld}>
+              <Button ref={undoRef} variant="secondary" size="sm" onClick={undoHeld}>
                 {t('workflows.checkpoint.undo', 'Undo')}
               </Button>
             </div>
@@ -506,6 +523,10 @@ function HumanCheckpoint({ checkpoint, onRespond, displayData, takeFocus = false
               {checkpoint.options.map(option => (
                 <Button
                   key={option.value}
+                  ref={element => {
+                    if (element) choiceRefs.current.set(option.value, element);
+                    else choiceRefs.current.delete(option.value);
+                  }}
                   variant="secondary"
                   disabled={submitting}
                   onClick={() => chooseInOneClick(option)}

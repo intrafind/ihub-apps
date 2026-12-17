@@ -593,6 +593,53 @@ describe('keeping what a run is held to current', () => {
   });
 });
 
+describe('drafting steps from a description', () => {
+  const draftRoute = handlersFor('post', '/api/user-workflows/_draft-steps');
+  // Every handler but the last: the checks, the AI acknowledgement and the budget.
+  const checks = draftRoute.slice(0, -1);
+  const body = workflowId => ({ text: 'Find the documents', workflow: REPORT, workflowId });
+  // Carol's group without the right to create workflows; she keeps what is shared with her.
+  const withoutCreateRight = () =>
+    configCache.setCacheEntry(
+      'config/groups.json',
+      resolveGroupInheritance({
+        groups: {
+          engineers: { id: 'engineers', name: 'Engineers', permissions: { apps: ['*'] } },
+          authenticated: {
+            id: 'authenticated',
+            name: 'Authenticated',
+            permissions: { apps: ['*'], userWorkflows: true, userWorkflowSharing: true }
+          }
+        }
+      })
+    );
+
+  it('lets an editor through sharing draft, without the right to create workflows', async () => {
+    const created = await create(ADA);
+    await share(ADA, created.id, [{ type: 'user', id: CAROL.id, permission: 'edit' }]);
+    withoutCreateRight();
+    const passed = await drive(checks, { user: CAROL, body: body(created.id) });
+    assert.notEqual(passed.statusCode, 403, JSON.stringify(passed.body));
+    assert.equal(passed.body, null);
+  });
+
+  it('refuses, before the budget counts, someone who may only use the workflow or names none', async () => {
+    const created = await create(ADA);
+    await share(ADA, created.id, [{ type: 'user', id: CAROL.id, permission: 'use' }]);
+    const other = await create(ADA);
+    withoutCreateRight();
+    // Only the check: a refusal there never reaches the limiter after it.
+    const check = draftRoute.slice(0, draftRoute.length - 2);
+    const onlyUse = await drive(check, { user: CAROL, body: body(created.id) });
+    assert.equal(onlyUse.statusCode, 403);
+    const none = await drive(check, { user: CAROL, body: body(null) });
+    assert.equal(none.statusCode, 403);
+    // A workflow nobody shared with her confirms nothing.
+    const hidden = await drive(check, { user: CAROL, body: body(other.id) });
+    assert.equal(hidden.statusCode, 404);
+  });
+});
+
 describe('the capability check', () => {
   const settings = userWorkflowSettings({
     userWorkflows: { capabilities: { integrations: [{ id: 'jira', actions: ['search'] }] } }

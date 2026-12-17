@@ -34,7 +34,9 @@ export const interactionOptionSchema = z.object({
   label: z.string(),
   description: z.string().optional(),
   /** Visual hint used by HumanCheckpoint ('primary' | 'danger' | 'secondary' …). */
-  style: z.string().optional()
+  style: z.string().optional(),
+  /** The person confirms this choice before it is sent (an Ask a person option the author marked). */
+  confirm: z.boolean().optional()
 });
 
 /** Input widget types (client vocabulary; ask_user's server names are mapped onto these). */

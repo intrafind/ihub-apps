@@ -502,3 +502,61 @@ describe('the step list editor', () => {
     expect(screen.getByText('Für jeden Eintrag ausführen:')).toBeInTheDocument();
   });
 });
+
+describe('steps added from a description', () => {
+  function Described({ onDescribe }) {
+    const [workflow, setWorkflow] = useState(() =>
+      normalizeStepWorkflow(createStepWorkflowStarter({ id: 'described' }))
+    );
+    return (
+      <AnnouncerProvider>
+        <StepListEditor workflow={workflow} onChange={setWorkflow} simple onDescribe={onDescribe} />
+      </AnnouncerProvider>
+    );
+  }
+  const describeNext = () => {
+    fireEvent.change(screen.getByLabelText('Describe the next step'), {
+      target: { value: 'Summarise and report' }
+    });
+    fireEvent.click(screen.getByRole('button', { name: 'Add these steps' }));
+  };
+  const draft = {
+    steps: [
+      { kind: 'assistant', title: 'Summarise', task: 'Summarise it.' },
+      { kind: 'assistant', title: 'Shorten', task: 'Shorten it.' }
+    ],
+    note: ''
+  };
+
+  it('marks them until the next change by hand', async () => {
+    render(<Described onDescribe={async () => draft} />);
+    describeNext();
+    expect(await screen.findAllByTestId('drafted-step')).toHaveLength(2);
+    fireEvent.click(screen.getAllByRole('button', { name: 'Move up' }).at(-1));
+    expect(screen.queryAllByTestId('drafted-step')).toHaveLength(0);
+  });
+
+  it('changes nothing when the answer comes after the editor is gone', async () => {
+    let answer;
+    const onChange = jest.fn();
+    const { unmount } = render(
+      <AnnouncerProvider>
+        <StepListEditor
+          workflow={normalizeStepWorkflow(createStepWorkflowStarter({ id: 'gone' }))}
+          onChange={onChange}
+          simple
+          onDescribe={() =>
+            new Promise(resolve => {
+              answer = resolve;
+            })
+          }
+        />
+      </AnnouncerProvider>
+    );
+    describeNext();
+    unmount();
+    await answer(draft);
+    await Promise.resolve();
+    expect(onChange).not.toHaveBeenCalled();
+  });
+});
