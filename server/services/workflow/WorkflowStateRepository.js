@@ -21,6 +21,8 @@ import { isValidId } from '../../utils/pathSecurity.js';
 import { requireStorage } from '../../storage/bootstrap.js';
 import { RUNTIME_NAMESPACES } from '../../storage/namespaces.js';
 import { walkDocuments } from '../../storage/walk.js';
+import { getArtifactRepository } from '../artifacts/ArtifactRepository.js';
+import { removeRunResults, resultArtifactIdsOf } from './v2/resultArtifacts.js';
 
 const COMPONENT = 'WorkflowStateRepository';
 
@@ -152,14 +154,17 @@ export class WorkflowStateRepository {
    * @param {import('../../storage/LockManager.js').LockManager} [options.locks]
    *   Lock facet.
    * @param {Object} [options.logger] - Logger; defaults to the shared one.
+   * @param {() => Object|null} [options.artifacts] - The artifact store the
+   *   files a run produced are kept in; they go with the run's state.
    */
-  constructor({ documents, locks = null, logger: log } = {}) {
+  constructor({ documents, locks = null, logger: log, artifacts = null } = {}) {
     if (!documents) {
       throw new TypeError('WorkflowStateRepository needs the provider documents facet');
     }
     this.documents = documents;
     this.locks = locks || null;
     this.logger = log || logger;
+    this.artifacts = artifacts;
 
     /**
      * Status this process last recorded in the active index, per execution,
@@ -282,6 +287,9 @@ export class WorkflowStateRepository {
       return false;
     }
     return this._serialize(executionId, async () => {
+      // The files the run produced are named in its results: read them
+      // before the state goes, and remove them with it.
+      const files = await this._resultArtifactIds(executionId);
       let removed;
       try {
         removed = Boolean(await this.documents.delete(WORKFLOW_STATE_NAMESPACE, executionId));
@@ -294,8 +302,35 @@ export class WorkflowStateRepository {
         return false;
       }
       await this._clearActive(executionId);
+      if (files.length > 0) {
+        await removeRunResults({
+          executionId,
+          artifactIds: files,
+          store: this._artifactStore()
+        });
+      }
       return removed;
     });
+  }
+
+  /** The artifact ids the results of an execution name; none when unreadable. @private */
+  async _resultArtifactIds(executionId) {
+    if (!this.artifacts) return [];
+    try {
+      const doc = await this.documents.get(WORKFLOW_STATE_NAMESPACE, executionId);
+      return resultArtifactIdsOf(doc?.data?.results);
+    } catch {
+      return [];
+    }
+  }
+
+  /** @private */
+  _artifactStore() {
+    try {
+      return this.artifacts?.() || null;
+    } catch {
+      return null;
+    }
   }
 
   /**
@@ -619,7 +654,8 @@ export function getWorkflowStateRepository() {
     cachedRepository = new WorkflowStateRepository({
       documents: provider.documents,
       locks: provider.locks,
-      logger
+      logger,
+      artifacts: getArtifactRepository
     });
   }
   return cachedRepository;

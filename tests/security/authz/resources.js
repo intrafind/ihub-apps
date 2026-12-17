@@ -850,6 +850,11 @@ export const RESOURCES = [
       { route: 'DELETE /api/workflows/executions/:executionId' },
       { route: 'PATCH /api/workflows/executions/:executionId', data: { archived: true } },
       { route: 'GET /api/workflows/executions/:executionId/export' },
+      {
+        route: 'GET /api/workflows/executions/:executionId/artifacts/:artifactId',
+        params: { artifactId: 'fakeArtifactId' },
+        ownerSkip: 'the fixture run writes no file: a placeholder id'
+      },
       { route: 'GET /api/workflows/executions/:executionId/stream', stream: true }
     ]
   },

@@ -262,6 +262,8 @@ The output is `arm`: `ifTrue` or `ifFalse`. The steps of the other arm are skipp
 
 The template sees only its `variables`. A value that holds `{{…}}` is written as it is. The output is `artifact`: `name`, `text`, `bytes`, and `format` when the step sets one.
 
+When the run ends, every artifact among its `results` (one, or each of a list) is also kept as a file of the run, named after `name` with the extension of its `format` (`.md`, `.txt`, `.json`). The result then carries `artifactId`, and `GET /api/workflows/executions/{executionId}/artifacts/{artifactId}` returns the file. The files are deleted with the run. A run started with **@** in a chat also adds them to its answer as files of the chat.
+
 The workflow's `results` decide what its caller gets: the run page, the API, MCP and A2A. With one result, the caller gets that result, and an artifact as its text. With several results, the caller gets all of them by name.
 
 ## Rules for the whole workflow

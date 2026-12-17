@@ -20,6 +20,9 @@ import { PROJECT_INPUT_TYPE } from '../services/workflow/projectNodes.js';
 import { reservedProjectInputNames } from '../../shared/workflowProjectInputs.js';
 import { chatStartData } from '../services/workflow/v2/chatInputs.js';
 import { readChatContext } from '../services/workflow/v2/chatContext.js';
+import { resultFilesForChat } from '../services/workflow/v2/resultArtifacts.js';
+import { storeGeneratedFilesNow } from '../services/chat/turnArtifacts.js';
+import { getArtifactRepository } from '../services/artifacts/ArtifactRepository.js';
 import { isValidRunId } from '../services/loop/RunLog.js';
 import { getExecutionRegistry } from '../services/workflow/ExecutionRegistry.js';
 import {
@@ -497,7 +500,7 @@ export default async function workflowRunner(params = {}) {
   // The workflow run ends here in both cases. A direct (@mention) launch also
   // streams the answer on this run; a passthrough launch leaves the answer to
   // the chat turn (the passthrough seam streams it on the chat run).
-  const emitDirectAnswer = (text, { status, finishReason, error }) => {
+  const emitDirectAnswer = (text, { status, finishReason, error, files }) => {
     if (!stream) return;
     if (text && !passthrough) {
       stream.emit(SSE_V2_EVENTS.STEP_DELTA, { step: 0, kind: 'text', content: text });
@@ -505,8 +508,36 @@ export default async function workflowRunner(params = {}) {
     stream.emit(SSE_V2_EVENTS.RUN_ENDED, {
       status,
       finishReason,
-      ...(error ? { error: { message: String(error) } } : {})
+      ...(error ? { error: { message: String(error) } } : {}),
+      // The files the run produced, as download cards of the answer.
+      ...(files?.length ? { files: files.map(cardOf) } : {})
     });
+  };
+  // A file as the card of the answer shows it: without what the store keeps.
+  const cardOf = ({ artifact: _artifact, ...card }) => card;
+  // The files a finished run produced become files of the chat's answer: a
+  // stored chat keeps them as its artifacts, so they open, are read by later
+  // turns and go with the chat; an unstored one gets their bytes on the card.
+  const chatFilesOf = async output => {
+    if (!chatId || passthrough) return [];
+    const files = resultFilesForChat(output?.results);
+    if (files.length === 0) return [];
+    try {
+      const kept = await storeGeneratedFilesNow({
+        chatId,
+        runId: executionId,
+        files,
+        store: chatRefs ? getArtifactRepository() : null
+      });
+      return kept.files;
+    } catch (error) {
+      logger.warn('The result files of a workflow could not be kept with the chat', {
+        component: 'workflowRunner',
+        executionId,
+        error: error?.code || error?.message
+      });
+      return [];
+    }
   };
 
   if (chatId && chatRunId && stream) bindStreamRun(chatId, chatRunId, stream);
@@ -565,6 +596,58 @@ export default async function workflowRunner(params = {}) {
           outputText: 'Workflow failed: Workflow execution timed out'
         });
       }, maxExecutionTime);
+    };
+
+    // The run finished: its answer (and its files) go to the chat, and the
+    // caller gets the outcome.
+    const finishCompleted = async event => {
+      // The answer is the `output` of the end step the run finished at. A
+      // bubble holds text, so JSON is written out for it and shown as JSON.
+      const outputText = chatAnswerOf(event.output);
+      const files = await chatFilesOf(event.output);
+      const answerFormat = chatAnswerFormat(
+        event.output,
+        workflow.chatIntegration?.outputFormat || 'markdown'
+      );
+
+      if (chatId) {
+        emitResult({ status: 'completed', outputFormat: answerFormat });
+
+        // In passthrough mode the chat turn streams the answer and ends the
+        // run. In @mention / direct mode we own the run.
+        emitDirectAnswer(outputText, { status: 'completed', finishReason: 'stop', files });
+
+        // If the chat SSE client disconnected, stash the finish so it can be
+        // delivered when the user reconnects (final output backfill).
+        if (!hasChatClient(chatId)) {
+          recordPendingFinish(chatId, {
+            workflowName,
+            executionId,
+            runId: stream?.runId || null,
+            status: 'completed',
+            outputText,
+            outputFormat: answerFormat,
+            passthrough
+          });
+        }
+      }
+
+      // Return readable output string for passthrough (the chat passthrough seam streams it),
+      // or full output object for @mention / non-chat callers. `outputText`
+      // rides along on the object form because it is the text the run
+      // streamed to the chat, and a persisted chat has to store the answer
+      // the user actually read rather than re-derive it.
+      resolve(
+        passthrough
+          ? outputText || ''
+          : {
+              status: 'completed',
+              executionId,
+              output: event.output,
+              outputText: outputText || '',
+              ...(files.length ? { generatedFiles: files } : {})
+            }
+      );
     };
 
     const bridgeHandler = event => {
@@ -699,51 +782,7 @@ export default async function workflowRunner(params = {}) {
           /* non-fatal */
         }
 
-        // The answer is the `output` of the end step the run finished at. A
-        // bubble holds text, so JSON is written out for it and shown as JSON.
-        const outputText = chatAnswerOf(event.output);
-        const answerFormat = chatAnswerFormat(
-          event.output,
-          workflow.chatIntegration?.outputFormat || 'markdown'
-        );
-
-        if (chatId) {
-          emitResult({ status: 'completed', outputFormat: answerFormat });
-
-          // In passthrough mode the chat turn streams the answer and ends the
-          // run. In @mention / direct mode we own the run.
-          emitDirectAnswer(outputText, { status: 'completed', finishReason: 'stop' });
-
-          // If the chat SSE client disconnected, stash the finish so it can be
-          // delivered when the user reconnects (final output backfill).
-          if (!hasChatClient(chatId)) {
-            recordPendingFinish(chatId, {
-              workflowName,
-              executionId,
-              runId: stream?.runId || null,
-              status: 'completed',
-              outputText,
-              outputFormat: answerFormat,
-              passthrough
-            });
-          }
-        }
-
-        // Return readable output string for passthrough (the chat passthrough seam streams it),
-        // or full output object for @mention / non-chat callers. `outputText`
-        // rides along on the object form because it is the text the run
-        // streamed to the chat, and a persisted chat has to store the answer
-        // the user actually read rather than re-derive it.
-        resolve(
-          passthrough
-            ? outputText || ''
-            : {
-                status: 'completed',
-                executionId,
-                output: event.output,
-                outputText: outputText || ''
-              }
-        );
+        void finishCompleted(event);
       }
 
       if ((eventType === 'workflow.failed' || eventType === 'workflow.cancelled') && !settled) {

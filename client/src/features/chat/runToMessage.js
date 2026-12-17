@@ -231,8 +231,12 @@ function addToolSideChannels(extras, run) {
     .map(tool => tool.scheduledTaskProposal)
     .filter(proposal => proposal && typeof proposal.proposalId === 'string');
   if (scheduledTaskProposals.length) extras.scheduledTaskProposals = scheduledTaskProposals;
-  // Files the turn's tools generated (a PDF from `create_pdf`): download cards.
-  const generatedFiles = generatedFilesOf((run.tools || []).flatMap(tool => tool.files || []));
+  // Files the turn's tools generated (a PDF from `create_pdf`), and the files a
+  // workflow run produced: download cards.
+  const generatedFiles = generatedFilesOf([
+    ...(run.tools || []).flatMap(tool => tool.files || []),
+    ...(Array.isArray(run.files) ? run.files : [])
+  ]);
   if (generatedFiles.length) extras.generatedFiles = generatedFiles;
   // Messages the person sent while the answer was written and the answer read
   // at a step (`steer/applied` with `step`), with the activity item the server

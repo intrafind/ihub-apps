@@ -57,6 +57,10 @@ import {
 } from '../../services/workflow/workflowSaveChecks.js';
 import configStore from '../../services/config/ConfigStore.js';
 import { assertValidId, isValidId } from '../../utils/pathSecurity.js';
+import { buildContentDisposition } from '../../utils/safeContentDisposition.js';
+import { getArtifactRepository } from '../../services/artifacts/ArtifactRepository.js';
+import { servedMediaType } from '../../services/artifacts/artifactPolicy.js';
+import { runArtifactScope } from '../../services/workflow/v2/resultArtifacts.js';
 import { ServiceError } from '../../utils/ServiceError.js';
 import { filterByPermissions } from '../../services/workflow/workflowAccess.js';
 import { isAdmin } from '../../utils/authorization.js';
@@ -1182,6 +1186,62 @@ export default function registerWorkflowRoutes(app, deps = {}) {
             }
           : {})
       });
+    }
+  );
+
+  /**
+   * @swagger
+   * /api/workflows/executions/{executionId}/artifacts/{artifactId}:
+   *   get:
+   *     summary: Download a file a workflow execution produced
+   *     description: |
+   *       The bytes of a file the execution produced (a Write result step of a
+   *       version 2 workflow), as its results name it by `artifactId`.
+   *       Authorized through the execution, like its state.
+   *     tags:
+   *       - Workflows
+   *       - Execution
+   *     security:
+   *       - bearerAuth: []
+   *       - cookieAuth: []
+   *     parameters:
+   *       - in: path
+   *         name: executionId
+   *         required: true
+   *         schema:
+   *           type: string
+   *       - in: path
+   *         name: artifactId
+   *         required: true
+   *         schema:
+   *           type: string
+   *     responses:
+   *       200:
+   *         description: The file, `Content-Disposition` attachment with its name
+   *       403:
+   *         description: Not the execution's owner (FORBIDDEN)
+   *       404:
+   *         description: No such execution or file (NOT_FOUND)
+   */
+  app.get(
+    buildServerPath('/api/workflows/executions/:executionId/artifacts/:artifactId'),
+    checkWorkflowsFeature,
+    authRequired,
+    async (req, res) => {
+      const { executionId, artifactId } = req.params;
+      assertValidId(executionId, 'execution');
+      assertValidId(artifactId, 'artifact');
+      await loadOwnedExecution(req, executionId);
+      const artifact = await getArtifactRepository().get(runArtifactScope(executionId), artifactId);
+      if (!artifact) throw new ServiceError('NOT_FOUND', 'File not found');
+      const body = artifact.data;
+      res.setHeader('Content-Type', servedMediaType(artifact.mimeType));
+      res.setHeader('Content-Length', String(body.length));
+      // Written once under a fresh id: the bytes behind this URL never change.
+      res.setHeader('Cache-Control', 'private, max-age=31536000, immutable');
+      res.setHeader('Content-Disposition', buildContentDisposition(artifact.name || 'result'));
+      res.setHeader('X-Content-Type-Options', 'nosniff');
+      return res.send(body);
     }
   );
 

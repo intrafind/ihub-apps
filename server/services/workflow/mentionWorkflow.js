@@ -40,7 +40,17 @@ const NOT_HANDLED = Object.freeze({ handled: false });
  */
 export function workflowSummary(result) {
   const content = typeof result?.outputText === 'string' ? result.outputText : '';
-  if (result?.status === 'completed') return { status: 'success', content, finishReason: 'stop' };
+  if (result?.status === 'completed') {
+    // The files the run produced, already kept with the chat: the answer
+    // lists them as its artifacts.
+    const files = Array.isArray(result.generatedFiles) ? result.generatedFiles : [];
+    return {
+      status: 'success',
+      content,
+      finishReason: 'stop',
+      ...(files.length ? { generatedFiles: files } : {})
+    };
+  }
   if (result?.status === 'cancelled') {
     return { status: 'aborted', content, finishReason: 'cancelled' };
   }

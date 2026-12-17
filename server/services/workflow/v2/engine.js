@@ -97,6 +97,8 @@ import { executorFor as defaultExecutorFor } from './steps/executors.js';
 import { isReadOnlyKind } from './steps/index.js';
 import { MAX_FOR_EACH_PARALLEL } from '../../../validators/workflowStepSchemaV2.js';
 import { resolveInputSources } from './inputSources.js';
+import { removeRunResults, storeRunResults } from './resultArtifacts.js';
+import { getArtifactRepository } from '../../artifacts/ArtifactRepository.js';
 
 const COMPONENT = 'WorkflowEngineV2';
 
@@ -487,6 +489,8 @@ export class WorkflowEngineV2 {
     this.evidence = options.evidence || defaultEvidence;
     this.jobs = options.jobs || defaultJobs;
     this.summaries = options.summaries || defaultSummaries;
+    /** Where the files a run produced are kept (`() => ArtifactRepository`). */
+    this.artifacts = options.artifacts || getArtifactRepository;
     this.interactions = options.interactions || defaultInteractions;
     /** The loops running in this process, by execution id. @type {Map<string, Promise<void>>} */
     this.loops = new Map();
@@ -2371,13 +2375,22 @@ export class WorkflowEngineV2 {
   async _complete(ctx, record, state) {
     const { executionId } = ctx;
     await this._check(ctx, 'runEnd');
-    // Checked with no await before the write: a cancel that came meanwhile
-    // keeps its end.
     if (!this._openInMemory(executionId)) return;
     const scope = scopeOf(record.definition, state, ctx.steps);
-    const results = {};
+    const resolved = {};
     for (const [name, reference] of Object.entries(record.definition.results || {})) {
-      results[name] = resolveReference(reference, scope) ?? null;
+      resolved[name] = resolveReference(reference, scope) ?? null;
+    }
+    // The files the run produced are kept as its artifacts before its end is
+    // written, so the end names them.
+    const store = this._artifactStore();
+    const files = await storeRunResults({ executionId, results: resolved, store });
+    const { results } = files;
+    // Checked with no await before the write: a cancel that came meanwhile
+    // keeps its end, and the files stored for this end go.
+    if (!this._openInMemory(executionId)) {
+      await removeRunResults({ executionId, artifactIds: files.stored, store });
+      return;
     }
     const stored = await this._commitEnd(
       executionId,
@@ -2390,7 +2403,10 @@ export class WorkflowEngineV2 {
       },
       'workflow_complete'
     );
-    if (!stored) return;
+    if (!stored) {
+      await removeRunResults({ executionId, artifactIds: files.stored, store });
+      return;
+    }
     this._release(executionId);
     this.registry().updateStatus(executionId, WorkflowStatus.COMPLETED, { currentNode: null });
     logger.info('Workflow execution completed on the new engine', {
@@ -2620,6 +2636,15 @@ export class WorkflowEngineV2 {
     } catch (error) {
       restore();
       throw error;
+    }
+  }
+
+  /** The artifact store, or null when it cannot be had. @private */
+  _artifactStore() {
+    try {
+      return this.artifacts() || null;
+    } catch {
+      return null;
     }
   }
 

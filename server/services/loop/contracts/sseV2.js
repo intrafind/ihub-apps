@@ -207,6 +207,22 @@ export const runEndedData = z.object({
   provenance: provenanceContractSchema.optional(),
   /** Workflow output (chat-visible result) when the run produced one. */
   output: z.any().optional(),
+  /**
+   * The files a workflow run produced (its Write result files), as download
+   * cards of its answer, in the shape of `tool/completed.files`.
+   */
+  files: z
+    .array(
+      z.object({
+        id: z.string(),
+        name: z.string(),
+        mimeType: z.string(),
+        bytes: z.number().int().nonnegative(),
+        stored: z.literal(true).optional(),
+        data: z.string().optional()
+      })
+    )
+    .optional(),
   /** Set when the run was aborted: who stopped it, from where and when. */
   cause: abortCauseSchema.optional(),
   error: z
