@@ -22,7 +22,7 @@ import {
   PRIMARY_BUTTON_CLASS,
   SECONDARY_BUTTON_CLASS
 } from '../formStyles';
-import { formOfItem, formatLimit, limitsPatch } from '../../utils/limitValues';
+import { formOfItem, formatInForce, limitsPatch } from '../../utils/limitValues';
 import LimitField from './LimitField';
 import { limitBlockTitle, limitFieldText } from './limitLabels';
 
@@ -142,7 +142,7 @@ function ResetScheduleFields({ settings, form, onChange }) {
   );
 }
 
-/** A field set on another page: its value and a link there. */
+/** A field set elsewhere: its value and a link to its page, or where it is set. */
 function ReadOnlyRow({ item }) {
   const { t, i18n } = useTranslation();
   const { label } = limitFieldText(t, item.id);
@@ -150,11 +150,17 @@ function ReadOnlyRow({ item }) {
     <div className="flex flex-wrap items-baseline justify-between gap-2 text-sm">
       <span className="text-fg">{label}</span>
       <span className="text-fg-muted">
-        {formatLimit(item, item.effective, t, i18n.language)}
+        {formatInForce(item, t, i18n.language)}
         {' · '}
-        <Link to={item.manageAt} className="text-link underline">
-          {t('admin.limits.changeThere', 'Change')}
-        </Link>
+        {item.manageAt ? (
+          <Link to={item.manageAt} className="text-link underline">
+            {t('admin.limits.changeThere', 'Change')}
+          </Link>
+        ) : item.restartRequired ? (
+          t('admin.limits.setInFileRestart', 'set in platform.json, needs a restart')
+        ) : (
+          t('admin.limits.setInFile', 'set in platform.json')
+        )}
       </span>
     </div>
   );
@@ -171,7 +177,8 @@ function ReadOnlyRow({ item }) {
  * @param {Object} props
  * @param {Object|null} props.category - `{ id, title, description }`, null when closed
  * @param {Array<Object>} props.items - The category's items of `/api/admin/limits`
- * @param {(data: Object) => void} props.onSaved - Called with the answer of the save
+ * @param {(data: Object, category: Object, options?: {keepOpen?: boolean}) => void} props.onSaved
+ *   Called with the answer of the save; `keepOpen` when part of it is still to save
  * @param {() => void} props.onClose
  */
 function LimitCategoryDrawer({ category, items, onSaved, onClose }) {
@@ -217,7 +224,11 @@ function LimitCategoryDrawer({ category, items, onSaved, onClose }) {
     Object.keys(pending.body).length > 0 ||
     Object.keys(pending.errors).length > 0 ||
     Boolean(resetsChanged);
-  const { blocker } = useUnsavedChanges(isOpen ? initial : null, isOpen ? forms : null);
+  // The reset schedule counts too, so leaving the page asks before dropping it.
+  const { blocker } = useUnsavedChanges(
+    isOpen ? { forms: initial, resets: resetSettings ? resetsForm(resetSettings) : null } : null,
+    isOpen ? { forms, resets: resetSettings ? resets : null } : null
+  );
 
   const requestClose = () => {
     if (dirty && !saving) setConfirmClose(true);
@@ -227,16 +238,20 @@ function LimitCategoryDrawer({ category, items, onSaved, onClose }) {
   const save = async () => {
     const patch = limitsPatch(editable, forms, initial);
     setErrors(patch.errors);
-    if (Object.keys(patch.errors).length > 0) {
-      const text = t('admin.limits.fixErrors', 'Check the marked fields.');
+    const missingTime =
+      resetsChanged && ['dailyAt', 'weeklyAt', 'monthlyAt'].some(key => !resets[key]);
+    if (Object.keys(patch.errors).length > 0 || missingTime) {
+      const text = missingTime
+        ? t('admin.limits.resets.timeRequired', 'Enter a time for every reset.')
+        : t('admin.limits.fixErrors', 'Check the marked fields.');
       setMessage({ type: 'error', text });
       announce(text);
       return;
     }
     setSaving(true);
     setMessage(null);
+    let data = null;
     try {
-      let data = null;
       if (Object.keys(patch.body).length > 0) {
         data = (await makeAdminApiCall('/admin/limits', { method: 'PATCH', body: patch.body }))
           .data;
@@ -252,9 +267,21 @@ function LimitCategoryDrawer({ category, items, onSaved, onClose }) {
       if (!data) data = (await makeAdminApiCall('/admin/limits')).data;
       onSaved(data, category);
     } catch (error) {
-      const text = error?.response
+      const reason = error?.response
         ? getAdminApiErrorMessage(error)
         : t('admin.limits.saveFailed', 'The limits could not be saved.');
+      // The budgets were written before the schedule failed: show them as saved
+      // and keep the drawer open with the schedule still to save.
+      const text = data
+        ? t(
+            'admin.limits.resets.partlySaved',
+            'Budgets saved. The reset schedule was not: {{reason}}',
+            {
+              reason
+            }
+          )
+        : reason;
+      if (data) onSaved(data, category, { keepOpen: true });
       setMessage({ type: 'error', text });
       announce(text);
     } finally {

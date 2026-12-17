@@ -180,11 +180,31 @@ describe('GET /api/admin/limits', () => {
     assert.deepEqual(items['retention.projects'].effective, { mode: 'none', value: null });
   });
 
-  it('lists the read-only retention periods with the page that edits them', async () => {
+  it('lists the read-only retention periods with the page that edits them, if any', async () => {
     const items = byId((await call('get')).body);
+    // No admin page edits the audit log period, and the service reads it at startup.
     assert.equal(items['retention.auditLog'].readOnly, true);
-    assert.equal(items['retention.auditLog'].manageAt, '/admin/audit-log');
+    assert.equal(items['retention.auditLog'].manageAt, null);
+    assert.equal(items['retention.auditLog'].restartRequired, true);
     assert.deepEqual(items['retention.auditLog'].effective, { mode: 'set', value: 30 });
+    assert.equal(items['retention.provenance'].manageAt, '/admin/eu-ai-act');
+  });
+
+  it('says a period deletes nothing while its cleanup switch is off', async () => {
+    stored.workflowState = { cleanupEnabled: false, retentionDays: 30 };
+    stored.runLog = { cleanupEnabled: false, retentionDays: 60 };
+    configCache.setCacheEntry('config/platform.json', structuredClone(stored));
+    const items = byId((await call('get')).body);
+    const workflow = items['retention.workflowRuns'];
+    assert.equal(workflow.cleanupOff, true);
+    assert.equal(workflow.cleanupTurnsOn, true);
+    assert.deepEqual(workflow.saved, { mode: 'set', value: 30 });
+    assert.deepEqual(workflow.effective, { mode: 'none', value: null });
+    const runLog = items['retention.runLog'];
+    assert.equal(runLog.cleanupOff, true);
+    assert.equal(runLog.cleanupAt, '/admin/chat-history');
+    assert.deepEqual(runLog.effective, { mode: 'none', value: null });
+    assert.equal(items['retention.keptChats'].cleanupOff, false);
   });
 
   it('names the groups that change a category', async () => {
@@ -228,6 +248,24 @@ describe('PATCH /api/admin/limits', () => {
     assert.equal(Object.hasOwn(stored.chats, 'retentionDays'), false);
     assert.deepEqual(stored.usageLimits.allModels, {});
     assert.deepEqual(byId(res.body)['retention.keptChats'].effective, { mode: 'set', value: 90 });
+  });
+
+  it('turns workflow cleanup on with a period, and leaves the run log switch to Chat History', async () => {
+    stored.workflowState = { cleanupEnabled: false };
+    stored.runLog = { cleanupEnabled: false };
+    const res = await call('patch', { 'retention.workflowRuns': 7, 'retention.runLog': 30 });
+    assert.equal(res.statusCode, 200, JSON.stringify(res.body));
+    assert.deepEqual(stored.workflowState, { cleanupEnabled: true, retentionDays: 7 });
+    assert.deepEqual(stored.runLog, { cleanupEnabled: false, retentionDays: 30 });
+    const items = byId(res.body);
+    assert.deepEqual(items['retention.workflowRuns'].effective, { mode: 'set', value: 7 });
+    assert.equal(items['retention.runLog'].cleanupOff, true);
+  });
+
+  it('keeps workflow cleanup off when the period is "keep forever"', async () => {
+    stored.workflowState = { cleanupEnabled: false };
+    await call('patch', { 'retention.workflowRuns': 'none' });
+    assert.deepEqual(stored.workflowState, { cleanupEnabled: false, retentionDays: 0 });
   });
 
   it('drops the legacy key when the current one is written', async () => {

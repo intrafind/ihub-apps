@@ -59,7 +59,19 @@ disk, "no limit" and "keep forever" are `0` for most keys and a missing key for 
 | Runs | Scheduled runs at the same time, per person, longest run | `runs.unattended.*` | 4, 1, 30 minutes |
 
 The audit log and the provenance records are listed under **Retention → More** with their period.
-They are changed on their own pages: **Audit Log** and **EU AI Act**. Usage reports keep their own
+Change the provenance period on **EU AI Act**. The audit log period has no admin page yet: set
+`audit.retentionDays` in `platform.json` and restart the server.
+
+### When a cleanup is off
+
+Some periods only apply while their daily cleanup is on. While it is off, nothing is deleted, and
+the card shows **Cleanup off**:
+
+- **Finished workflow runs**: installations upgraded with existing workflow runs start with this
+  cleanup off (`workflowState.cleanupEnabled`). Saving a period on this page turns it on;
+  **Keep forever** leaves it off.
+- **Run log**: the switch is **Delete old runs daily** on **Chat History** (`runLog.cleanupEnabled`).
+- **Audit log**: `audit.cleanupEnabled` in `platform.json`. Usage reports keep their own
 periods; see [Usage Reporting](usage-reporting.md#storage-and-retention).
 
 Groups can lower token budgets, file storage and run limits for their members on the group's page.
@@ -73,16 +85,19 @@ See [Usage Limits](usage-limits.md#the-levels) and [Run limits](usage-limits.md#
 | Chat retention, chats per person, messages per chat, temporary chats | **Chat History → Chat history** |
 | File limits, original files, when full | **Chat History → Uploaded files** |
 | Run log retention | **Chat History → Run ledger** |
-| Workflow runs, scheduled task runs, projects | `platform.json` only |
+| Scheduled task runs | **Scheduled Tasks** |
+| Workflow runs, projects | `platform.json` only |
 
-**Chat History** still switches the chat history, sharing, titles and the run ledger on and off,
+**Scheduled Tasks** keeps its other settings and links here for run retention and runs at the same
+time. **Chat History** still switches the chat history, sharing, titles and the run ledger on and off,
 and **Run retention now** still runs the cleanup on demand.
 
 ## API
 
 | Endpoint | Purpose |
 | --- | --- |
-| `GET /api/admin/limits` | Every setting: `id`, `category`, `block`, `unit` (tokens, bytes, count, days, hours, minutes, switch), `default`, `min`, `max`, `none` (`noLimit`, `forever`, `withChat` or `null`), `readOnly` and `manageAt`, and `saved` and `effective` as `{ mode, value }` with mode `default`, `none` or `set`. `groupOverrides` lists the groups that change a group of settings. The `ETag` header carries the revision of `platform.json`. |
+| `GET /api/admin/limits` | Every setting: `id`, `category`, `block`, `unit` (tokens, bytes, count, days, hours, minutes, switch), `default`, `min`, `max`, `none` (`noLimit`, `forever`, `withChat` or `null`), `readOnly` and `manageAt` (none: set in `platform.json`), `restartRequired`, `cleanupOff` (the
+cleanup switch is off, so `effective` is `none`), `cleanupAt` and `cleanupTurnsOn`, and `saved` and `effective` as `{ mode, value }` with mode `default`, `none` or `set`. `groupOverrides` lists the groups that change a group of settings. The `ETag` header carries the revision of `platform.json`. |
 | `PATCH /api/admin/limits` | A JSON Merge Patch keyed by id. A whole number sets the value in the base unit (bytes, tokens, days, hours, minutes). `"none"` sets no limit or keep forever. `null` restores the default. A switch takes `true` or `false`. An unknown or read-only id, or a value outside its range, returns `400 VALIDATION_FAILED` with one entry per field. A stale `If-Match` returns `412`. |
 
 Example:

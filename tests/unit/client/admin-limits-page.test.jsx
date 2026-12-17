@@ -13,6 +13,7 @@ import { act, fireEvent, render, screen, waitFor, within } from '@testing-librar
 import { MemoryRouter } from 'react-router-dom';
 import {
   formOfItem,
+  formatInForce,
   formatLimit,
   limitsPatch,
   valueOfForm
@@ -85,8 +86,30 @@ const ORIGINALS = item('retention.originalFiles', 'retention', 'files', 'days', 
 const AUDIT = item('retention.auditLog', 'retention', 'records', 'days', {
   advanced: true,
   readOnly: true,
-  manageAt: '/admin/audit-log',
+  restartRequired: true,
   effective: { mode: 'set', value: 365 }
+});
+const PROVENANCE = item('retention.provenance', 'retention', 'records', 'days', {
+  advanced: true,
+  readOnly: true,
+  manageAt: '/admin/eu-ai-act',
+  effective: { mode: 'set', value: 365 }
+});
+// Upgraded install: the workflow cleanup is off, so nothing is deleted whatever the period.
+const WORKFLOW = item('retention.workflowRuns', 'retention', 'runs', 'days', {
+  default: 30,
+  none: 'forever',
+  cleanupOff: true,
+  cleanupTurnsOn: true,
+  effective: { mode: 'none', value: null }
+});
+const RUN_LOG = item('retention.runLog', 'retention', 'records', 'days', {
+  default: 90,
+  none: 'forever',
+  advanced: true,
+  cleanupOff: true,
+  cleanupAt: '/admin/chat-history',
+  effective: { mode: 'none', value: null }
 });
 const PER_USER = item('storage.maxUserBytes', 'storage', 'perUser', 'bytes', {
   default: GB,
@@ -108,7 +131,7 @@ const ROUNDS = item('runs.interactive.maxToolRounds', 'runs', 'interactive', 'co
 });
 
 const LIMITS = {
-  items: [DAY, PER_USER, KEPT, TEMPORARY, ORIGINALS, AUDIT, ROUNDS],
+  items: [DAY, PER_USER, KEPT, TEMPORARY, ORIGINALS, WORKFLOW, RUN_LOG, AUDIT, PROVENANCE, ROUNDS],
   groupOverrides: [{ id: 'interns', name: 'Interns', categories: ['storage'] }]
 };
 
@@ -180,14 +203,78 @@ describe('Limits & retention page', () => {
     expect(patches()).toHaveLength(0);
   });
 
-  test('a read-only period links to the page that edits it', async () => {
+  test('a read-only period links to the page that edits it, or says where it is set', async () => {
     await renderPage();
     fireEvent.click(screen.getByTestId('limits-edit-retention'));
     const drawer = within(await screen.findByTestId('limits-drawer'));
+    expect(drawer.getAllByRole('link', { name: 'Change' })).toHaveLength(1);
     expect(drawer.getByRole('link', { name: 'Change' })).toHaveAttribute(
       'href',
-      '/admin/audit-log'
+      '/admin/eu-ai-act'
     );
+    expect(drawer.getByText(/set in platform\.json, needs a restart/)).toBeInTheDocument();
+  });
+
+  test('a period whose cleanup is off says nothing is deleted, and what turns it on', async () => {
+    await renderPage();
+    fireEvent.click(screen.getByTestId('limits-edit-retention'));
+    const drawer = within(await screen.findByTestId('limits-drawer'));
+    // The editor still offers the period itself, not "Keep forever".
+    const workflow = within(drawer.getByTestId('limit-retention-workflowRuns'));
+    expect(workflow.getByRole('spinbutton')).toHaveValue(30);
+    expect(workflow.getByText(/Saving a period turns it on/)).toBeInTheDocument();
+    const runLog = within(drawer.getByTestId('limit-retention-runLog'));
+    expect(runLog.getByRole('link', { name: 'Turn it on' })).toHaveAttribute(
+      'href',
+      '/admin/chat-history'
+    );
+  });
+
+  test('budgets saved but schedule refused: the page shows the budgets, the drawer stays', async () => {
+    const usageApi = require('../../../client/src/api/usageLimitsAdminApi');
+    usageApi.saveUsageLimitSettings.mockRejectedValueOnce({
+      response: { data: { detail: 'Invalid time' } }
+    });
+    const saved = {
+      ...LIMITS,
+      items: LIMITS.items.map(entry =>
+        entry.id === DAY.id
+          ? { ...DAY, saved: { mode: 'set', value: 5000 }, effective: { mode: 'set', value: 5000 } }
+          : entry
+      )
+    };
+    mockApi.mockImplementation(async (url, options = {}) => {
+      if (url === '/admin/limits' && options.method === 'PATCH') return { data: saved };
+      if (url === '/admin/limits') return { data: LIMITS };
+      return { data: {} };
+    });
+    await renderPage();
+    fireEvent.click(screen.getByTestId('limits-edit-usage'));
+    const drawer = within(await screen.findByTestId('limits-drawer'));
+    await drawer.findByLabelText('Daily at');
+    fireEvent.click(drawer.getAllByLabelText(/Limit to/)[0]);
+    fireEvent.change(drawer.getByLabelText(/Per day/), { target: { value: '5000' } });
+    fireEvent.change(drawer.getByLabelText('Daily at'), { target: { value: '06:00' } });
+    await act(async () => {
+      fireEvent.click(drawer.getByTestId('limits-save'));
+    });
+    expect(
+      await drawer.findByText('Budgets saved. The reset schedule was not: Invalid time')
+    ).toBeInTheDocument();
+    expect(screen.getByTestId('limits-drawer')).toBeInTheDocument();
+    expect(
+      within(screen.getByTestId('limits-card-usage')).getByText('5,000 tokens')
+    ).toBeInTheDocument();
+  });
+
+  test('an empty reset time is refused before anything is sent', async () => {
+    await renderPage();
+    fireEvent.click(screen.getByTestId('limits-edit-usage'));
+    const drawer = within(await screen.findByTestId('limits-drawer'));
+    fireEvent.change(await drawer.findByLabelText('Daily at'), { target: { value: '' } });
+    fireEvent.click(drawer.getByTestId('limits-save'));
+    expect(await drawer.findByText('Enter a time for every reset.')).toBeInTheDocument();
+    expect(patches()).toHaveLength(0);
   });
 });
 
@@ -214,6 +301,11 @@ describe('limit values', () => {
   test('an unchanged field is not sent', () => {
     const initial = { [KEPT.id]: formOfItem(KEPT) };
     expect(limitsPatch([KEPT], { ...initial }, initial)).toEqual({ body: {}, errors: {} });
+  });
+
+  test('a period whose cleanup is off reads "Cleanup off"', () => {
+    expect(formatInForce(WORKFLOW, t)).toBe('Cleanup off');
+    expect(formatInForce(KEPT, t)).toBe('90 days');
   });
 
   test('special values are words', () => {

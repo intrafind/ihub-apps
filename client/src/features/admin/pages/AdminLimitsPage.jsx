@@ -12,7 +12,7 @@ import { useAdminConfigLoad } from '../hooks/useAdminConfigLoad';
 import { SECONDARY_BUTTON_CLASS } from '../components/formStyles';
 import LimitCategoryDrawer from '../components/limits/LimitCategoryDrawer';
 import { limitCategories, limitFieldText } from '../components/limits/limitLabels';
-import { formatLimit } from '../utils/limitValues';
+import { formatInForce } from '../utils/limitValues';
 
 /** The fields each summary card names, at most three; the rest are counted. */
 const SUMMARY_FIELDS = {
@@ -55,9 +55,7 @@ function LimitSummaryCard({ category, items, onEdit }) {
         {shown.map(item => (
           <div key={item.id} className="flex flex-wrap justify-between gap-x-4">
             <dt className="text-fg-secondary">{limitFieldText(t, item.id).label}</dt>
-            <dd className="font-medium text-fg">
-              {formatLimit(item, item.effective, t, i18n.language)}
-            </dd>
+            <dd className="font-medium text-fg">{formatInForce(item, t, i18n.language)}</dd>
           </div>
         ))}
       </dl>
@@ -195,8 +193,9 @@ function AdminLimitsPage() {
         category={open}
         items={openItems}
         onClose={() => setOpen(null)}
-        onSaved={(next, category) => {
+        onSaved={(next, category, { keepOpen = false } = {}) => {
           setData(next);
+          if (keepOpen) return;
           setOpen(null);
           const text = t(
             'admin.limits.savedMessage',

@@ -7545,8 +7545,8 @@
       },
       "memoryEnabledHint": "Off: runs neither read nor update the notes of a task (the notes are kept), and \"Only when something changed\" notifies after every run.",
       "deleteConsequence": "The task stops running and its owner can no longer see it or its runs.",
-      "concurrencyMoved": "How many runs execute at once is set under Usage Reports → Limits & quotas → Run limits.",
-      "concurrencyMovedLink": "Open run limits"
+      "concurrencyMoved": "How many runs execute at once and how long run records are kept are set under Limits & retention.",
+      "concurrencyMovedLink": "Open Limits & retention"
     },
     "runs": {
       "stop": {
@@ -10217,7 +10217,8 @@
         "hours_other": "{{count}} hours",
         "minutes_one": "{{count}} min",
         "minutes_other": "{{count}} min",
-        "tokens": "{{value}} tokens"
+        "tokens": "{{value}} tokens",
+        "cleanupOff": "Cleanup off"
       },
       "mode": {
         "deleteAfter": "Delete after",
@@ -10305,6 +10306,17 @@
         "unattendedMaxConcurrentHint": "Runs beyond this wait in the queue.",
         "unattendedMaxConcurrentPerUser": "Runs at the same time per person",
         "unattendedMaxWallClockMinutes": "Longest run"
+      },
+      "cleanupOff": {
+        "turnsOn": "Cleanup is off on this installation, so nothing is deleted yet. Saving a period turns it on.",
+        "elsewhere": "Daily cleanup is off, so nothing is deleted.",
+        "turnOn": "Turn it on"
+      },
+      "setInFile": "set in platform.json",
+      "setInFileRestart": "set in platform.json, needs a restart",
+      "resets": {
+        "timeRequired": "Enter a time for every reset.",
+        "partlySaved": "Budgets saved. The reset schedule was not: {{reason}}"
       }
     }
   },

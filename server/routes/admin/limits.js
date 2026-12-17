@@ -15,8 +15,13 @@
  * `true` or `false`. A key left out is unchanged.
  *
  * The values stay where the features read them in `platform.json`; nothing
- * moves, so config-as-code and the older pages keep working. Every feature
- * reads its value per use, so a change applies without a restart.
+ * moves, so config-as-code and the older pages keep working. Every editable
+ * field is read per use, so a change applies without a restart.
+ *
+ * Some retention periods have a cleanup switch the sweep checks first. While
+ * it is off nothing is deleted, so `effective` says "none" (kept forever) and
+ * `cleanupOff` is true. Saving a period for workflow runs turns its switch on,
+ * since no other page edits it; the run log's switch stays on Chat History.
  *
  * Optimistic locking as on the other platform writes (`utils/configRevision.js`):
  * both answer the revision of the stored platform.json as `ETag`; a PATCH
@@ -35,6 +40,7 @@ import logger from '../../utils/logger.js';
 import { updatePlatform } from '../../utils/platformConfigStore.js';
 import {
   LIMIT_FIELDS,
+  cleanupOff,
   describeValue,
   effectiveValue,
   limitField,
@@ -84,22 +90,33 @@ export function describeGroupOverrides(groups) {
  */
 export function describeLimits(stored, runtime = stored, groups = {}) {
   return {
-    items: LIMIT_FIELDS.map(field => ({
-      id: field.id,
-      category: field.category,
-      block: field.block,
-      unit: field.unit,
-      default: field.default,
-      min: field.min ?? null,
-      max: field.max ?? null,
-      none: field.none ? field.none.kind : null,
-      advanced: field.advanced === true,
-      readOnly: field.readOnly === true,
-      manageAt: field.manageAt || null,
-      saved: describeValue(field, savedRawValue(stored || {}, field)),
-      effective: effectiveValue(field, savedRawValue(runtime || {}, field))
-    })),
+    items: LIMIT_FIELDS.map(field => describeField(field, stored, runtime)),
     groupOverrides: describeGroupOverrides(groups)
+  };
+}
+
+function describeField(field, stored, runtime) {
+  const off = cleanupOff(field, runtime || {});
+  return {
+    id: field.id,
+    category: field.category,
+    block: field.block,
+    unit: field.unit,
+    default: field.default,
+    min: field.min ?? null,
+    max: field.max ?? null,
+    none: field.none ? field.none.kind : null,
+    advanced: field.advanced === true,
+    readOnly: field.readOnly === true,
+    manageAt: field.manageAt || null,
+    restartRequired: field.restartRequired === true,
+    cleanupOff: off,
+    cleanupAt: field.cleanup?.manageAt || null,
+    cleanupTurnsOn: field.cleanup?.turnOnWhenSet === true,
+    saved: describeValue(field, savedRawValue(stored || {}, field)),
+    effective: off
+      ? { mode: 'none', value: null }
+      : effectiveValue(field, savedRawValue(runtime || {}, field))
   };
 }
 
@@ -131,7 +148,10 @@ export function parseLimitsPatch(body) {
       continue;
     }
     if (field.readOnly) {
-      errors.push({ field: id, message: `is changed on ${field.manageAt}` });
+      errors.push({
+        field: id,
+        message: field.manageAt ? `is changed on ${field.manageAt}` : 'is set in platform.json'
+      });
       continue;
     }
     if (value === null) {
@@ -210,8 +230,11 @@ export default function registerAdminLimitRoutes(app) {
    *       `min`, `max`, `none` (what "no limit" is called for this field:
    *       noLimit, forever, withChat; null when the field has none),
    *       `advanced`, `readOnly` and `manageAt` (fields edited on another
-   *       page), `saved` and `effective` as `{ mode, value }` with mode
-   *       default, none or set. `groupOverrides` lists the groups that change
+   *       page; a read-only field without one is set in platform.json),
+   *       `restartRequired`, `cleanupOff` (the field's cleanup switch is off,
+   *       so nothing is deleted), `cleanupAt` (the page with that switch),
+   *       `cleanupTurnsOn` (saving a period turns the switch on), `saved` and
+   *       `effective` as `{ mode, value }` with mode default, none or set. `groupOverrides` lists the groups that change
    *       a category for their members. The `ETag` header carries the
    *       revision of the stored platform.json.
    *     tags: [Admin - Limits]
@@ -288,6 +311,11 @@ export default function registerAdminLimitRoutes(app) {
         const after = describeValue(field, savedRawValue(stored, field));
         if (auditValue(before) !== auditValue(after)) {
           audited.push(`${field.id}: ${auditValue(before)} → ${auditValue(after)}`);
+        }
+        // A period set here is meant to delete; a switch only this page owns follows it.
+        if (field.cleanup?.turnOnWhenSet && after.mode === 'set' && cleanupOff(field, stored)) {
+          writeAtPath(stored, field.cleanup.path, true);
+          audited.push(`${field.id} cleanup: off → on`);
         }
       }
     });

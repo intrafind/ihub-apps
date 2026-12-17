@@ -81,6 +81,14 @@ const MAX_BYTES = 1024 * 1024 * GB;
 const MAX_TOKENS = 1e12;
 
 /**
+ * @typedef {Object} CleanupSwitch
+ * @property {string[]} path - Where the switch lives; only `false` turns cleanup off
+ * @property {boolean} [turnOnWhenSet] - Saving a period here also turns the switch on (no
+ *   other page edits it)
+ * @property {string} [manageAt] - Admin page that edits the switch
+ */
+
+/**
  * @typedef {Object} LimitField
  * @property {string} id - Stable id, `<category>.<name>`
  * @property {'usage'|'storage'|'retention'|'runs'} category
@@ -94,7 +102,10 @@ const MAX_TOKENS = 1e12;
  * @property {NoneRule|null} none - How "no limit" is stored; null: the field has none
  * @property {boolean} [advanced] - Shown under "More" in its card
  * @property {boolean} [readOnly] - Listed here, edited on the page `manageAt` names
- * @property {string} [manageAt] - Admin page that edits a read-only field
+ * @property {string} [manageAt] - Admin page that edits a read-only field; without it a
+ *   read-only field is set in platform.json only
+ * @property {boolean} [restartRequired] - The feature reads the value once at startup
+ * @property {CleanupSwitch} [cleanup] - A master switch the sweep checks before it deletes
  */
 
 /** @type {LimitField[]} */
@@ -275,7 +286,9 @@ const PLATFORM_FIELDS = [
     default: DEFAULT_WORKFLOW_RETENTION_DAYS,
     min: 1,
     max: MAX_DAYS,
-    none: FOREVER_ZERO
+    none: FOREVER_ZERO,
+    // Off on installs upgraded with workflow state (V099); no page edits it.
+    cleanup: Object.freeze({ path: ['workflowState', 'cleanupEnabled'], turnOnWhenSet: true })
   },
   {
     id: 'retention.taskRuns',
@@ -309,10 +322,12 @@ const PLATFORM_FIELDS = [
     min: 1,
     max: MAX_DAYS,
     none: FOREVER_ZERO,
-    advanced: true
+    advanced: true,
+    cleanup: Object.freeze({ path: ['runLog', 'cleanupEnabled'], manageAt: '/admin/chat-history' })
   },
-  // Shown so the page lists everything that is deleted after a time; edited
-  // on their own pages, next to the settings they belong with.
+  // Shown so the page lists everything that is deleted after a time. The audit
+  // log's period has no admin page yet and is read at startup; provenance is
+  // edited on the EU AI Act page.
   {
     id: 'retention.auditLog',
     category: 'retention',
@@ -325,7 +340,8 @@ const PLATFORM_FIELDS = [
     none: FOREVER_ZERO,
     advanced: true,
     readOnly: true,
-    manageAt: '/admin/audit-log'
+    restartRequired: true,
+    cleanup: Object.freeze({ path: ['audit', 'cleanupEnabled'] })
   },
   {
     id: 'retention.provenance',
@@ -454,4 +470,16 @@ export function effectiveValue(field, raw) {
     return field.none ? { mode: 'none', value: null } : { mode: 'set', value: null };
   }
   return describeValue(field, field.default);
+}
+
+/**
+ * Whether the field's cleanup switch is off, so nothing is deleted whatever
+ * the period says.
+ *
+ * @param {LimitField} field
+ * @param {Object} platform
+ * @returns {boolean}
+ */
+export function cleanupOff(field, platform) {
+  return Boolean(field.cleanup) && valueAtPath(platform || {}, field.cleanup.path) === false;
 }

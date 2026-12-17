@@ -3,12 +3,13 @@
 
 import { useTranslation } from 'react-i18next';
 import { CHECKBOX_CLASS, HELP_CLASS, INPUT_CLASS, RADIO_CLASS } from '../formStyles';
+import { UNIT_CHOICES, formatLimit } from '../../utils/limitValues';
+import { Link } from 'react-router-dom';
+import { limitFieldText } from './limitLabels';
 
 // The shared input class stretches to the row; a limit takes a short, fixed width.
 const NUMBER_CLASS = `${INPUT_CLASS.replace('w-full ', '')} w-32`;
 const UNIT_CLASS = `${INPUT_CLASS.replace('w-full ', '')} w-auto`;
-import { UNIT_CHOICES, formatLimit } from '../../utils/limitValues';
-import { limitFieldText } from './limitLabels';
 
 /** The unit word shown after the number of a field without a unit picker. */
 function unitWord(t, unit) {
@@ -39,6 +40,37 @@ function setLabel(t, item) {
     return t('admin.limits.mode.deleteAfter', 'Delete after');
   }
   return t('admin.limits.mode.limitTo', 'Limit to');
+}
+
+/**
+ * Says that a period deletes nothing while its cleanup switch is off, and
+ * what turns it on: saving here, or the page that has the switch.
+ */
+function CleanupOffNote({ item }) {
+  const { t } = useTranslation();
+  if (item.cleanupTurnsOn) {
+    return (
+      <p className="mt-1 text-xs text-warning">
+        {t(
+          'admin.limits.cleanupOff.turnsOn',
+          'Cleanup is off on this installation, so nothing is deleted yet. Saving a period turns it on.'
+        )}
+      </p>
+    );
+  }
+  return (
+    <p className="mt-1 text-xs text-warning">
+      {t('admin.limits.cleanupOff.elsewhere', 'Daily cleanup is off, so nothing is deleted.')}
+      {item.cleanupAt && (
+        <>
+          {' '}
+          <Link to={item.cleanupAt} className="text-link underline">
+            {t('admin.limits.cleanupOff.turnOn', 'Turn it on')}
+          </Link>
+        </>
+      )}
+    </p>
+  );
 }
 
 /**
@@ -192,6 +224,7 @@ function LimitField({ item, form, onChange, error = null }) {
           {hintLine}
         </p>
       )}
+      {item.cleanupOff && <CleanupOffNote item={item} />}
       {errorText && (
         <p id={errorId} className="mt-1 text-xs text-danger">
           {errorText}

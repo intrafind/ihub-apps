@@ -25,6 +25,10 @@ export const UNIT_CHOICES = Object.freeze({
 /** The value the field is in force at (saved, else the built-in default). */
 function inForce(item) {
   if (item.saved?.mode === 'set' || item.saved?.mode === 'none') return item.saved;
+  // With cleanup off the server reports "none"; the period itself is the default.
+  if (item.cleanupOff && typeof item.default === 'number' && item.default > 0) {
+    return { mode: 'set', value: item.default };
+  }
   return item.effective || { mode: 'none', value: null };
 }
 
@@ -141,6 +145,20 @@ export function formatLimitBytes(bytes, locale) {
   const size = unit === 'GB' ? GB : MB;
   const amount = Math.round((bytes / size) * 10) / 10;
   return `${formatNumber(amount, locale)} ${unit}`;
+}
+
+/**
+ * The value a field is in force at, in words; "Cleanup off" while its cleanup
+ * switch keeps the period from deleting anything.
+ *
+ * @param {Object} item - Item of `/api/admin/limits`
+ * @param {Function} t
+ * @param {string} [locale]
+ * @returns {string}
+ */
+export function formatInForce(item, t, locale) {
+  if (item.cleanupOff) return t('admin.limits.value.cleanupOff', 'Cleanup off');
+  return formatLimit(item, item.effective, t, locale);
 }
 
 /**

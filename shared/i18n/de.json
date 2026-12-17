@@ -8062,8 +8062,8 @@
       },
       "memoryEnabledHint": "Aus: Läufe lesen und aktualisieren die Notizen einer Aufgabe nicht (die Notizen bleiben erhalten), und „Nur bei Änderungen“ benachrichtigt nach jedem Lauf.",
       "deleteConsequence": "Die Aufgabe wird nicht mehr ausgeführt, und ihr Besitzer kann sie und ihre Läufe nicht mehr sehen.",
-      "concurrencyMoved": "Wie viele Läufe gleichzeitig ausgeführt werden, legen Sie unter Nutzungsberichte → Limits & Kontingente → Grenzen für Läufe fest.",
-      "concurrencyMovedLink": "Grenzen für Läufe öffnen"
+      "concurrencyMoved": "Wie viele Läufe gleichzeitig ausgeführt werden und wie lange Laufprotokolle aufbewahrt werden, legen Sie unter Limits & Aufbewahrung fest.",
+      "concurrencyMovedLink": "Limits & Aufbewahrung öffnen"
     },
     "runs": {
       "stop": {
@@ -10734,7 +10734,8 @@
         "hours_other": "{{count}} Stunden",
         "minutes_one": "{{count}} Min.",
         "minutes_other": "{{count}} Min.",
-        "tokens": "{{value}} Tokens"
+        "tokens": "{{value}} Tokens",
+        "cleanupOff": "Bereinigung aus"
       },
       "mode": {
         "deleteAfter": "Löschen nach",
@@ -10822,6 +10823,17 @@
         "unattendedMaxConcurrentHint": "Weitere Läufe warten in der Warteschlange.",
         "unattendedMaxConcurrentPerUser": "Läufe gleichzeitig pro Person",
         "unattendedMaxWallClockMinutes": "Längster Lauf"
+      },
+      "cleanupOff": {
+        "turnsOn": "Die Bereinigung ist in dieser Installation ausgeschaltet, daher wird noch nichts gelöscht. Wenn Sie einen Zeitraum speichern, wird sie eingeschaltet.",
+        "elsewhere": "Die tägliche Bereinigung ist ausgeschaltet, daher wird nichts gelöscht.",
+        "turnOn": "Einschalten"
+      },
+      "setInFile": "in platform.json festgelegt",
+      "setInFileRestart": "in platform.json festgelegt, erfordert einen Neustart",
+      "resets": {
+        "timeRequired": "Geben Sie für jedes Zurücksetzen eine Uhrzeit ein.",
+        "partlySaved": "Budgets gespeichert. Der Zeitplan zum Zurücksetzen nicht: {{reason}}"
       }
     }
   },

@@ -2180,6 +2180,9 @@
           "advanced": "boolean",
           "block": "string",
           "category": "string",
+          "cleanupAt": "null|string",
+          "cleanupOff": "boolean",
+          "cleanupTurnsOn": "boolean",
           "default": "boolean|null|number",
           "effective": "object",
           "id": "string",
@@ -2188,6 +2191,7 @@
           "min": "null|number",
           "none": "null|string",
           "readOnly": "boolean",
+          "restartRequired": "boolean",
           "saved": "object",
           "unit": "string"
         }
