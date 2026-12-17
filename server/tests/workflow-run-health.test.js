@@ -221,6 +221,41 @@ describe('GET /api/admin/runs with workflow runs (listAdminRuns)', () => {
     assert.deepEqual(seen, ['job-1', 'wf-exec-a', 'wf-exec-b', 'wf-exec-c', 'wf-exec-d']);
   });
 
+  it('lists a run that has a workflow job once, from its summary', async () => {
+    const job = {
+      runId: 'wf-exec-a',
+      ownerId: 'alice',
+      head: { runId: 'wf-exec-a', kind: 'workflow', createdAt: iso(NOW - minutes(10)) },
+      latest: null
+    };
+    const deps = emptyDeps(runs, {
+      store: {
+        listRunIds: async () => ({ runIds: ['wf-exec-a'], nextCursor: null }),
+        read: async () => job
+      }
+    });
+    const page = await listAdminRuns({ filters: listFiltersOf({}), limit: 50 }, deps);
+    assert.deepEqual(
+      page.items.map(item => item.runId),
+      ['wf-exec-a', 'wf-exec-b', 'wf-exec-c', 'wf-exec-d']
+    );
+    assert.equal(page.items[0].workflowId, 'lease-review');
+  });
+
+  it('reads the registry words failed and cancelled as the ledger does', async () => {
+    const lost = summary({ runId: 'wf-exec-lost', status: 'failed' });
+    const page = await listAdminRuns(
+      { filters: listFiltersOf({ failedOrStuck: 'true' }), limit: 50 },
+      emptyDeps([lost, summary({ runId: 'wf-exec-stop', status: 'cancelled' })])
+    );
+    assert.deepEqual(
+      page.items.map(item => [item.runId, item.state]),
+      [['wf-exec-lost', 'failed']]
+    );
+    const [entry] = workflowHealthOf([lost], { now: NOW });
+    assert.equal(entry.failed, 1);
+  });
+
   it('refuses a filter value it does not know', () => {
     assert.throws(() => listFiltersOf({ failedOrStuck: 'yes' }), { code: 'VALIDATION_FAILED' });
     assert.throws(() => listFiltersOf({ workflow: 'a b' }), { code: 'VALIDATION_FAILED' });
