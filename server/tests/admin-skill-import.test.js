@@ -28,7 +28,7 @@ const { default: configCache } = await import('../configCache.js');
 const { default: errorHandler } = await import('../middleware/errorHandler.js');
 const { default: registerAdminSkillsRoutes } = await import('../routes/admin/skills.js');
 
-const ADMIN = { id: 'root', name: 'Root', isAdmin: true, groups: ['admins'] };
+const ADMIN = { id: 'root', name: 'Root', isAdmin: true, isContentAdmin: true, groups: ['admins'] };
 const IMPORT_URL = '/api/admin/skills/_import';
 const skillsDir = path.join(contentsDir, 'skills');
 

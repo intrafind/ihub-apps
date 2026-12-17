@@ -65,17 +65,23 @@ export class JobSealUnavailableError extends Error {
 
 /** The sub-key of an installation key given as 64 hex characters. */
 export function deriveJobKey(installationKeyHex) {
+  return deriveSealKey(installationKeyHex, JOB_SEAL_INFO);
+}
+
+/**
+ * The sub-key for one kind of sealed store (`info` names it, HKDF-SHA256) of
+ * an installation key given as 64 hex characters.
+ *
+ * @param {string} installationKeyHex
+ * @param {string} info
+ * @returns {Buffer}
+ */
+export function deriveSealKey(installationKeyHex, info) {
   if (typeof installationKeyHex !== 'string' || !/^[0-9a-f]{64}$/i.test(installationKeyHex)) {
     throw new JobSealUnavailableError();
   }
   return Buffer.from(
-    crypto.hkdfSync(
-      'sha256',
-      Buffer.from(installationKeyHex, 'hex'),
-      Buffer.alloc(0),
-      JOB_SEAL_INFO,
-      32
-    )
+    crypto.hkdfSync('sha256', Buffer.from(installationKeyHex, 'hex'), Buffer.alloc(0), info, 32)
   );
 }
 
@@ -97,6 +103,21 @@ function unsealed(record) {
  *   seal: (kind: string, record: Object) => Object}}
  */
 export function createJobSeal({ keySource } = {}) {
+  return createRecordSeal({ info: JOB_SEAL_INFO, kinds: SEALED_KINDS, keySource });
+}
+
+/**
+ * A seal for one kind of sealed store: its own sub-key (`info`) and the kinds
+ * of record it seals. The job records use {@link createJobSeal}; the events
+ * of a chat (`run/events/EventQueue.js`) use their own info.
+ *
+ * @param {Object} params
+ * @param {string} params.info - HKDF info of the sub-key
+ * @param {readonly string[]} params.kinds - The kinds of record that are sealed
+ * @param {() => string|null|undefined} [params.keySource] - see {@link createJobSeal}
+ * @returns {{sign: Function, verify: Function, seal: Function}}
+ */
+export function createRecordSeal({ info, kinds, keySource }) {
   let derivedFrom = null;
   let derived = null;
 
@@ -104,14 +125,14 @@ export function createJobSeal({ keySource } = {}) {
     const base = typeof keySource === 'function' ? keySource() : defaultKeySource();
     if (!base) throw new JobSealUnavailableError();
     if (base !== derivedFrom) {
-      derived = deriveJobKey(base);
+      derived = deriveSealKey(base, info);
       derivedFrom = base;
     }
     return derived;
   };
 
   const sign = (kind, record) => {
-    if (!SEALED_KINDS.includes(kind)) throw new TypeError(`Unknown sealed record: ${kind}`);
+    if (!kinds.includes(kind)) throw new TypeError(`Unknown sealed record: ${kind}`);
     return crypto
       .createHmac('sha256', key())
       .update(`${kind}\u0000${canonicalJson(unsealed(record))}`)

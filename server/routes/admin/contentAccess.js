@@ -14,6 +14,7 @@ import { ServiceError } from '../../utils/ServiceError.js';
 import { assertValidId, isValidId } from '../../utils/pathSecurity.js';
 import { findByIdCaseInsensitive } from '../../utils/resourceLookup.js';
 import logger from '../../utils/logger.js';
+import { assertMayManageContent } from '../../utils/contentAdminScope.js';
 import { logAudit } from '../../services/AuditLogService.js';
 import { saveSnapshot } from '../../services/ChangeHistoryService.js';
 import { assertGroupsResolvable } from '../../utils/adminGuards.js';
@@ -78,6 +79,9 @@ function resolveTarget(req) {
     );
   }
   assertValidId(id, type.slice(0, -1));
+  // A content admin changes access only to content their groups grant (#4339).
+  // Checked before the lookup, so they cannot tell other content from none.
+  assertMayManageContent(req.user, type, id);
   const content = findContent(type, id);
   if (!content) {
     throw new ServiceError('NOT_FOUND', `${type.slice(0, -1)} '${id}' not found`);

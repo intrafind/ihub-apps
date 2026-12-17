@@ -6,7 +6,8 @@
  * for each journey that ran, its screens (title and description from
  * `manifest.json`) and the chapters of its video (`video/chapters.json`), and
  * where the artifact is. Markdown on stdout; the workflow appends it to
- * `$GITHUB_STEP_SUMMARY`. The agent that wrote the pull request copies the
+ * `$GITHUB_STEP_SUMMARY` and, on a pull request, posts it as one comment that it
+ * updates on every push. The agent that wrote the pull request copies the
  * screen list and the chapters into the PR body ("Screens and video").
  *
  * Usage:
