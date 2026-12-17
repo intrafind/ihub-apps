@@ -50,11 +50,13 @@ test.describe('Scheduled tasks', () => {
   test('creates a task, runs it now and opens the chat of the run', async ({ page }) => {
     const name = `E2E digest ${Date.now()}`;
 
-    await page.goto('/tasks');
-    await expect(page.getByRole('heading', { name: 'Scheduled tasks' }).first()).toBeVisible();
+    await page.goto('/scheduled');
+    await expect(
+      page.getByRole('heading', { name: 'Scheduled', exact: true }).first()
+    ).toBeVisible();
 
     await page.getByRole('link', { name: 'New task' }).first().click();
-    await expect(page).toHaveURL(/\/tasks\/new$/);
+    await expect(page).toHaveURL(/\/scheduled\/new$/);
 
     await page.getByLabel('Name', { exact: true }).fill(name);
     await page.locator('#task-app').selectOption('chat');
@@ -65,7 +67,7 @@ test.describe('Scheduled tasks', () => {
     await expect(page.getByText('Next runs')).toBeVisible();
 
     await page.getByRole('button', { name: 'Create task' }).click();
-    await expect(page).toHaveURL(/\/tasks\/st-[0-9a-f-]+$/);
+    await expect(page).toHaveURL(/\/scheduled\/st-[0-9a-f-]+$/);
     const taskId = page.url().split('/').pop();
     created.push(taskId);
 
@@ -78,13 +80,13 @@ test.describe('Scheduled tasks', () => {
     // follows it until the chat link appears.
     const openChat = page.getByRole('link', { name: 'Open chat' }).first();
     await expect(openChat).toBeVisible({ timeout: 60_000 });
-    await expect(page.getByText('Succeeded').first()).toBeVisible();
+    await expect(page.getByText('Done', { exact: true }).first()).toBeVisible();
 
     await openChat.click();
     await expect(page).toHaveURL(/\/apps\/chat\/c\/[0-9a-f-]{36}$/);
     await expect(page.getByText('Scheduled run of')).toBeVisible();
     // The task's own link (the chat is also listed under Recents with the same name).
-    await expect(page.locator('a[href^="/tasks/"]').filter({ hasText: name })).toBeVisible();
+    await expect(page.locator('a[href^="/scheduled/"]').filter({ hasText: name })).toBeVisible();
 
     // Opening the chat is what "seen" means: the task has no unread run left.
     await expect
@@ -93,6 +95,39 @@ test.describe('Scheduled tasks', () => {
         return (await response.json()).unseenCount;
       })
       .toBe(0);
+  });
+
+  test('old /tasks links open the same page under /scheduled', async ({ page }) => {
+    const response = await page.request.post('/api/schedules', {
+      data: {
+        name: `E2E redirect ${Date.now()}`,
+        appId: 'chat',
+        instructions: 'Say hello.',
+        schedule: { type: 'manual' }
+      }
+    });
+    expect(response.status()).toBe(201);
+    const task = await response.json();
+    created.push(task.id);
+
+    // A direct load, as from a bookmark: the server serves the app, the client redirects.
+    await page.goto(`/tasks/${task.id}?from=bookmark`);
+    await expect(page).toHaveURL(new RegExp(`/scheduled/${task.id}\\?from=bookmark$`));
+    await expect(page.getByRole('heading', { name: task.name })).toBeVisible();
+
+    await page.goto('/tasks/new');
+    await expect(page).toHaveURL(/\/scheduled\/new$/);
+    await page.goto('/tasks');
+    await expect(page).toHaveURL(/\/scheduled$/);
+    await expect(
+      page.getByRole('heading', { name: 'Scheduled', exact: true }).first()
+    ).toBeVisible();
+  });
+
+  test('the old API path answers 404 problem+json', async ({ page }) => {
+    const response = await page.request.get('/api/scheduled-tasks');
+    expect(response.status()).toBe(404);
+    expect(response.headers()['content-type']).toMatch(/^application\/problem\+json/);
   });
 
   test('refuses a schedule below the minimum interval', async ({ page }) => {
@@ -195,9 +230,9 @@ test.describe('Scheduled tasks', () => {
       expect(errors.map(error => error.code)).toContain('NOTIFY_CHANGES_NEEDS_MEMORY');
     });
 
-    test('edits the notes from the Memory card on the task page', async ({ page }) => {
+    test('edits the notes from the Notes card on the task page', async ({ page }) => {
       const task = await createTask(page, { memory: { enabled: true } });
-      await page.goto(`/tasks/${task.id}`);
+      await page.goto(`/scheduled/${task.id}`);
 
       const notes = page.getByRole('textbox', { name: 'Memory notes' });
       await expect(notes).toBeVisible();

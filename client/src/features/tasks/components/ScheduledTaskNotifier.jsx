@@ -10,6 +10,7 @@ import {
   useScheduledTaskNotifications
 } from '../hooks/useScheduledTasks';
 import { runChatLink } from '../utils/taskFormat';
+import { SCHEDULED_PATH, scheduledTaskPath } from '../routes';
 
 const STORAGE_KEY = 'ihub.scheduledTasks.toastedRuns';
 const MAX_REMEMBERED = 200;
@@ -71,7 +72,7 @@ export default function ScheduledTaskNotifier() {
     const handled = handledRef.current;
     const unhandled = fresh.filter(item => !handled.has(item.id));
     if (unhandled.length === 0) return;
-    const onTasksPage = location.pathname.startsWith('/tasks');
+    const onTasksPage = location.pathname.startsWith(SCHEDULED_PATH);
     // The Tasks page lists runs, so they count as handled there; it does not
     // list notices, so those wait for another page.
     const shown = onTasksPage ? [] : unhandled.slice(0, MAX_TOASTED);
@@ -109,7 +110,10 @@ export default function ScheduledTaskNotifier() {
       if (chatLink && !waiting) {
         links.push({ label: t('scheduledTasks.openChat', 'Open chat'), to: chatLink });
       }
-      links.push({ label: t('scheduledTasks.openTask', 'Open task'), to: `/tasks/${item.taskId}` });
+      links.push({
+        label: t('scheduledTasks.openTask', 'Open task'),
+        to: scheduledTaskPath(item.taskId)
+      });
       show({
         id: `scheduled-run:${item.id}`,
         text: t('scheduledTasks.toast.title', '"{{name}}" {{status}}', {

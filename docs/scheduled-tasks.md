@@ -5,7 +5,10 @@ type: how-to
 adminPage: /admin/scheduled-tasks
 ---
 
-# Scheduled Tasks
+# Scheduled
+
+The **Scheduled** page (`/scheduled`) lists your scheduled tasks. Until this release it was
+called **Scheduled tasks** and lived under `/tasks`; old links and bookmarks still open the same page.
 
 A scheduled task is a saved prompt that runs by itself: every weekday at 08:00,
 once next Tuesday, every two hours, on the last day of the month, or only when
@@ -15,7 +18,7 @@ Every run becomes its own chat, so the result is read like any
 other conversation — and continued, if the owner wants to follow up. A task can
 also **remember between runs**: it keeps notes, reads them and its earlier runs
 at the start of a run, and tells you only what is new
-([Memory and earlier runs](#memory-and-earlier-runs)).
+([Memory and earlier runs](#memory-and-earlier-runs); the page calls them **Notes**).
 
 **A run has the rights of its owner's groups, never admin rights.** Nobody is there while a run
 works, so the owner's admin flag does not count: a scheduled task of an admin is offered only the
@@ -57,7 +60,7 @@ All of these have to hold before anyone sees the feature:
 The client learns the combined answer from `GET /api/configs/platform`
 (`scheduledTasks.enabled`); the per-user permission comes with
 `/api/auth/status` (`permissions.scheduledTasks`). With the feature off, the
-**Scheduled tasks** entry, the `/tasks` pages and the admin page are not there
+**Scheduled** entry, the `/scheduled` pages and the admin page are not there
 at all.
 
 **Who may create tasks.** Migration V138 grants the permission to `admins`,
@@ -120,7 +123,7 @@ There are three ways in, and all of them end on the same form:
 
 ![The task form: name, app, model, instructions, schedule with a preview of the next runs, notifications](assets/screenshots/scheduled-task-new.png)
 
-- **Scheduled tasks → New task** (`/tasks/new`). Name, app, model (the app's
+- **Scheduled → New task** (`/scheduled/new`). Name, app, model (the app's
   default unless the app allows choosing), the app's variables, instructions,
   schedule, tools and when to notify.
 - **Schedule this…** on a message you sent in a chat. The form opens
@@ -575,7 +578,7 @@ Inside a scheduled run, `schedule_task`, `delete_scheduled_task` and
 `update_scheduled_task` may only pause the task that is running or change its
 schedule (proposed, as always). Two more tools exist only inside a run of a task
 that keeps memory: `list_task_runs` and `get_task_run`
-([Memory and earlier runs](#memory-and-earlier-runs)). The model is told the user's local time and
+([Memory and earlier runs](#memory-and-earlier-runs); the page calls them **Notes**). The model is told the user's local time and
 time zone whenever `schedule_task` or `update_scheduled_task` is on, so
 "tomorrow at 9" lands where the user means it.
 
@@ -753,7 +756,7 @@ at `/api/docs`.
 | `server/services/scheduler/tasks/memoryComposer.js`  | The notes update after a run                              |
 | `server/tools/scheduledTaskTools.js`                 | The five scheduling tools and the two history tools       |
 | `server/routes/scheduledTasks.js`, `server/routes/admin/scheduledTasks.js` | The HTTP surface                    |
-| `client/src/features/tasks/`                         | `/tasks` pages, the form, the Memory card, proposal cards, banner, notifier |
+| `client/src/features/tasks/`                         | `/scheduled` pages (and the `/tasks` redirect), the form, the Notes card, proposal cards, banner, notifier |
 | `client/src/shared/components/MemoryEditor.jsx`      | The notes editor shared with the admin agent memory page  |
 
 ```bash

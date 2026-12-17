@@ -6,7 +6,7 @@ import { Link } from 'react-router-dom';
 import { useTranslation } from 'react-i18next';
 import { makeAdminApiCall, getAdminApiErrorMessage } from '../../../api/adminApi';
 import AdminBreadcrumb from '../components/AdminBreadcrumb';
-import { RunStatusBadge, TaskStatusBadge } from '../../tasks/components/TaskBadges';
+import { ScheduledRunStateBadge, TaskStatusBadge } from '../../tasks/components/TaskBadges';
 import { formatDateTime, reasonText } from '../../tasks/utils/taskFormat';
 import { useUnsavedChanges } from '../hooks/useUnsavedChanges';
 import UnsavedChangesDialog from '../components/UnsavedChangesDialog';
@@ -193,7 +193,7 @@ export default function AdminScheduledTasksPage() {
   function clearMemory(task) {
     const owner = task.owner?.name || task.ownerId;
     requestConfirm({
-      title: t('admin.scheduledTasks.memory.clearTitle', 'Clear the memory of "{{name}}"?', {
+      title: t('admin.scheduledTasks.memory.clearTitle', 'Clear the notes of "{{name}}"?', {
         name: task.name
       }),
       message: t(
@@ -358,7 +358,7 @@ export default function AdminScheduledTasksPage() {
                   }
                   className="rounded border-gray-300 text-indigo-600"
                 />
-                {t('admin.scheduledTasks.settings.memoryEnabled', 'Allow memory between runs')}
+                {t('admin.scheduledTasks.settings.memoryEnabled', 'Allow notes between runs')}
               </label>
               <p id="st-memoryEnabled-hint" className="mt-1 text-xs text-gray-500">
                 {t(
@@ -439,7 +439,7 @@ export default function AdminScheduledTasksPage() {
                       {t('admin.scheduledTasks.columns.failures', 'Failures')}
                     </th>
                     <th className="py-2 pr-4">
-                      {t('admin.scheduledTasks.columns.memory', 'Memory')}
+                      {t('admin.scheduledTasks.columns.memory', 'Notes')}
                     </th>
                     <th className="py-2" />
                   </tr>
@@ -470,7 +470,7 @@ export default function AdminScheduledTasksPage() {
                       <td className="py-2 pr-4">
                         {task.lastRun ? (
                           <div className="space-y-1">
-                            <RunStatusBadge status={task.lastRun.status} />
+                            <ScheduledRunStateBadge status={task.lastRun.status} />
                             <div className="text-xs text-gray-500">
                               {formatDateTime(
                                 task.lastRun.finishedAt || task.lastRun.startedAt,
@@ -506,7 +506,7 @@ export default function AdminScheduledTasksPage() {
                                 disabled={busy === task.id}
                                 onClick={() => clearMemory(task)}
                               >
-                                {t('admin.scheduledTasks.memory.clear', 'Clear memory')}
+                                {t('admin.scheduledTasks.memory.clear', 'Clear notes')}
                               </button>
                             )}
                           </div>

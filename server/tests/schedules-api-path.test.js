@@ -115,12 +115,13 @@ describe('agentId list filter', () => {
 });
 
 /**
- * Files that may still name the old API path: this test and the module that
- * records the move.
+ * Files that may still name the old API path: this test, the module that
+ * records the move, and the e2e check that the old path answers 404.
  */
 const OLD_PATH_ALLOWED = new Set([
   'server/tests/schedules-api-path.test.js',
-  'server/services/scheduler/tasks/paths.js'
+  'server/services/scheduler/tasks/paths.js',
+  'tests/e2e/scheduled-tasks.spec.js'
 ]);
 
 function sourceFiles(dir, out = []) {

@@ -20,6 +20,22 @@ ticket was closed" gets an answer in the same chat at 9, without you.
 
 **Learn more:** [Follow-ups in a chat](../../scheduled-tasks.md#follow-ups-in-a-chat)
 
+## Scheduled Tasks Are Now Called Scheduled
+
+**For:** users · **Available:** on by default, where scheduled tasks are switched on
+
+The sidebar entry and the page of your scheduled tasks are now called **Scheduled**
+(German: **Geplant**). The page lives at `/scheduled`. Old links and bookmarks to `/tasks` still open
+the same page.
+
+- The notes a task keeps between runs are now called **Notes** on the task page, no longer
+  **Memory**.
+- The state of a run looks the same as everywhere else in iHub, for example **Done** or
+  **Waiting for an answer**.
+- Your tasks, their schedules and their runs do not change.
+
+**Learn more:** [Scheduled](../../scheduled-tasks.md)
+
 ## Make a Skill Available in All Apps
 
 **For:** admins · **Available:** with skills switched on

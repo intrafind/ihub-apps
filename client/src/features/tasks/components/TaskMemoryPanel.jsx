@@ -68,7 +68,7 @@ export default function TaskMemoryPanel({ task, readOnly = false, onChanged }) {
         <p>
           {t(
             'scheduledTasks.memory.platformOffNotice',
-            'Memory is switched off for the whole platform; these notes are kept but not used.'
+            'Notes are switched off for the whole platform; these notes are kept but not used.'
           )}
         </p>
       )}
@@ -76,7 +76,7 @@ export default function TaskMemoryPanel({ task, readOnly = false, onChanged }) {
         <p>
           {t(
             'scheduledTasks.memory.offNotice',
-            'Memory is off; these notes are kept but not used.'
+            'Notes are off; these notes are kept but not used.'
           )}
         </p>
       )}
@@ -91,7 +91,7 @@ export default function TaskMemoryPanel({ task, readOnly = false, onChanged }) {
       <p>
         {t(
           'scheduledTasks.memory.clearHint',
-          'If you changed what the task does, consider clearing its memory.'
+          'If you changed what the task does, consider clearing its notes.'
         )}
       </p>
     </div>
@@ -100,7 +100,7 @@ export default function TaskMemoryPanel({ task, readOnly = false, onChanged }) {
   return (
     <>
       <h2 className="text-base font-semibold text-gray-900 dark:text-gray-100">
-        {t('scheduledTasks.memory.title', 'Memory')}
+        {t('scheduledTasks.memory.title', 'Notes')}
       </h2>
       <p className="mt-1 mb-3 text-sm text-gray-600 dark:text-gray-400">
         {t(
