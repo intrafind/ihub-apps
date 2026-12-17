@@ -547,9 +547,10 @@ export function toPublicTask(task, { language = 'en', settings, admin = false, n
           runCount: task.scheduledRunCount || 0
         }).map(slot => new Date(slot.getTime() + stagger).toISOString())
       : [];
-  const { owner, ...rest } = task;
+  const { owner, managed, ...rest } = task;
   return {
     ...rest,
+    ...(managed ? { managed: publicManaged(managed, { admin }) } : {}),
     owner: owner
       ? {
           userId: owner.userId,
@@ -565,6 +566,29 @@ export function toPublicTask(task, { language = 'en', settings, admin = false, n
     effectiveRetention: effectiveRetention(task, cfg),
     unseenCount: Array.isArray(task.unseenRuns) ? task.unseenRuns.length : 0,
     ...(now ? { generatedAt: new Date(now).toISOString() } : {})
+  };
+}
+
+/**
+ * Who set a task up, as the API returns it: the owner sees the names of the
+ * administrators who created and last changed it; an admin also gets the
+ * assignment and the administrators' ids.
+ *
+ * @param {Object|undefined} managed - `task.managed`
+ * @param {Object} options
+ * @param {boolean} options.admin
+ * @returns {Object|null}
+ */
+function publicManaged(managed, { admin }) {
+  if (!managed || typeof managed !== 'object') return null;
+  const person = actor =>
+    actor ? (admin ? { ...actor } : { name: actor.name || actor.username || '' }) : null;
+  return {
+    ...(admin ? { assignmentId: managed.assignmentId } : {}),
+    createdBy: person(managed.createdBy),
+    createdAt: managed.createdAt || null,
+    updatedBy: person(managed.updatedBy),
+    updatedAt: managed.updatedAt || null
   };
 }
 
@@ -648,7 +672,10 @@ export async function createTask(
   // pass them.
   const stored = await repository.withOwnerLock(identity.id, async () => {
     const existing = await repository.listTasksByOwner(identity.id);
-    if (settings.maxTasksPerUser > 0 && existing.length >= settings.maxTasksPerUser) {
+    // Schedules an administrator set up for the user do not count: the user
+    // did not choose them, and deleting one is their way out of it.
+    const ownTasks = existing.filter(task => !isManagedTask(task));
+    if (settings.maxTasksPerUser > 0 && ownTasks.length >= settings.maxTasksPerUser) {
       throw new ServiceError(
         'TASK_LIMIT_REACHED',
         `You can have at most ${settings.maxTasksPerUser} scheduled tasks`
@@ -712,6 +739,7 @@ export async function updateTask(
   const { settings } = assertAvailable();
   assertPrincipal(user);
   const { task: current, ownerId } = await loadOwnedTask(user, taskId);
+  assertNotManaged(current);
   const body = input && typeof input === 'object' ? { ...input } : {};
   if (restrict?.fields) {
     for (const key of Object.keys(body)) if (!restrict.fields.includes(key)) delete body[key];
@@ -728,35 +756,79 @@ export async function updateTask(
   const identity = await ownerIdentity(user);
   const { task } = await getScheduledTaskRepository().mutateTask(taskId, stored => {
     if (stored.ownerId !== ownerId) throw notFound();
-    const scheduleChanged = JSON.stringify(stored.schedule) !== JSON.stringify(fields.schedule);
-    Object.assign(stored, fields);
+    assertNotManaged(stored);
+    applyTaskEdit(stored, fields, { now, settings });
     stored.owner = ownerSnapshot(user, identity.mode);
-    if (scheduleChanged) {
-      // A new schedule starts over: its max-runs count from now on.
-      stored.scheduledRunCount = 0;
-      if (stored.status === 'completed') {
-        stored.status = 'active';
-        stored.statusReason = null;
-      }
-    }
-    if (stored.status === 'active') {
-      Object.assign(
-        stored,
-        computeNextRun(stored, { after: now, staggerMinutes: settings.staggerMinutes })
-      );
-      if (stored.schedule.type !== 'manual' && !stored.nextRunAt && !stored.activeRun) {
-        holdTask(
-          stored,
-          'completed',
-          reasonOf('NO_FUTURE_RUNS', 'The schedule has no future runs', now)
-        );
-      }
-    }
     return stored;
   });
   if (!task) throw notFound();
   announceTaskChanged(taskId);
   return task;
+}
+
+/**
+ * Whether an administrator set the task up for its owner (`task.managed`,
+ * `assignments.js`). Only an administrator changes what such a task does; its
+ * owner can run, pause, resume and delete it.
+ *
+ * @param {Object|null} task
+ * @returns {boolean}
+ */
+export function isManagedTask(task) {
+  return Boolean(task?.managed && typeof task.managed === 'object');
+}
+
+/**
+ * Throw `TASK_MANAGED` for a task an administrator set up.
+ *
+ * @param {Object} task
+ */
+export function assertNotManaged(task) {
+  if (isManagedTask(task)) {
+    throw new ServiceError(
+      'TASK_MANAGED',
+      'An administrator set up this schedule for you. You can run, pause or delete it, but only an administrator can change it.'
+    );
+  }
+}
+
+/**
+ * Apply validated fields to a stored task (mutated): a changed schedule starts
+ * its run count over and wakes a completed task; an active task gets its next
+ * run computed again.
+ *
+ * @param {Object} stored - Mutated.
+ * @param {Object} fields - From {@link validateTaskFields}.
+ * @param {Object} options
+ * @param {number} options.now
+ * @param {Object} options.settings
+ * @returns {Object} The task.
+ */
+export function applyTaskEdit(stored, fields, { now, settings }) {
+  const scheduleChanged = JSON.stringify(stored.schedule) !== JSON.stringify(fields.schedule);
+  Object.assign(stored, fields);
+  if (scheduleChanged) {
+    // A new schedule starts over: its max-runs count from now on.
+    stored.scheduledRunCount = 0;
+    if (stored.status === 'completed') {
+      stored.status = 'active';
+      stored.statusReason = null;
+    }
+  }
+  if (stored.status === 'active') {
+    Object.assign(
+      stored,
+      computeNextRun(stored, { after: now, staggerMinutes: settings.staggerMinutes })
+    );
+    if (stored.schedule.type !== 'manual' && !stored.nextRunAt && !stored.activeRun) {
+      holdTask(
+        stored,
+        'completed',
+        reasonOf('NO_FUTURE_RUNS', 'The schedule has no future runs', now)
+      );
+    }
+  }
+  return stored;
 }
 
 /**

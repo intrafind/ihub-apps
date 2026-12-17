@@ -517,7 +517,9 @@ of the feature's conditions currently hold, and edits the platform limits.
 `GET /api/admin/schedules` also reports which worker runs the scheduler
 and what it has queued. An admin can **pause**, **disable** (the owner cannot resume
 it) or **delete** any task and read its run history. An admin never runs a task
-or edits what it does — a run always acts as its owner. For a task that keeps
+or edits one a user saved — a run always acts as its owner. The tasks an admin
+sets up for users are changed under **Set up for users**
+([Tasks set up for users](#tasks-set-up-for-users)). For a task that keeps
 memory the list also shows the notes' size, version and last update; an admin
 can clear them but never read them.
 
@@ -525,6 +527,54 @@ Every change is written to the audit log (Admin → Audit Log) with resource
 `scheduledTask`: create, update, delete, pause/resume (`toggle`), run now
 (`execute`), and the admin's pause/disable/delete and settings changes. Edits and
 clears of a task's notes are logged as `scheduledTaskMemory`, without their content.
+
+## Tasks set up for users
+
+An admin can set up a task for one user or for many: a daily summary for a team, a weekly report
+for every manager. Open **Admin → Scheduled Tasks → Set up for users → Set up a task for users**,
+pick the users, and fill in the task like a task of your own: the name, app, model, the app's
+variables, instructions, tools and integrations, where integrations search, attached files,
+schedule, notes, notification and how long runs are kept. Each user gets a copy of their own.
+
+**Tools start from the app's defaults**, not from yours; **Reset to app defaults** brings them back.
+Each user's runs use that user's own connections, and a run that would write asks that user for
+approval. **Attached files** reach every user's copy: attach a file once and each copy gets it;
+remove it and it is gone from every copy. A user you add later gets the same files.
+
+![Setting up a task for users: users, app, instructions and schedule](assets/screenshots/admin-schedule-assignment.png)
+
+**Each copy runs as its user, never as you.** It has the user's groups and permissions, checked
+again at every run, and its runs, chats, notes and notifications belong to the user, on their
+**Scheduled** page. You cannot give a user an app, a model or a tool through a task: everything is
+checked as each user when you save. If one user fails a check, nothing is saved, and the page
+names the user and the reason:
+
+- the user does not exist or is deactivated;
+- none of the user's groups has the **Scheduled tasks** permission;
+- the user's groups do not give them the app, the model or a tool;
+- the user may not search where the task searches (an integration scope).
+
+You can pick users who have an account in iHub (**Admin → Users**). A user who signs in through an
+identity provider (OIDC, LDAP, proxy, …) runs the copy with the groups assigned to them in iHub
+only, not the groups of the provider. Give them the group that grants the app under
+**Admin → Users** if the check fails.
+
+**What the user can do.** The task shows **Set up by an administrator** and who set it up. The user
+can run, pause, resume and delete their copy, read its runs and keep its notes. They cannot change
+what it does: the **Edit** button is gone, and the API refuses with `403 TASK_MANAGED`. Deleting
+their copy is how a user opts out; the audit entry says that it was a task an administrator set up.
+A copy does not count against the user's own task limit (`maxTasksPerUser`).
+
+**Changing it later.** **Change** opens the same form. A save updates every user's copy at once and
+records you as the last to change it. Each copy keeps its runs, notes and a pause its user chose.
+Adding a user gives them a copy; removing one deletes their copy, and the chats of its runs stay in
+their history. **Pause for all** pauses every active copy; **Resume** resumes only the copies an
+administrator paused, never one its user paused. **Delete** removes every copy.
+
+Every change is written to the audit log with resource `scheduleAssignment` and the acting admin:
+create, update (how many users were updated, added and removed), `toggle`, delete, and a file
+attached (`file-add`) or removed (`file-remove`). The single
+copies also appear in **All tasks**, marked **Set up by** with the admin's name.
 
 ## Workflow schedule triggers use the same scheduler
 
@@ -579,6 +629,20 @@ Admin routes are under `/api/admin/schedules` (list, read, `PATCH
 changed with `memory: { enabled }`; the task carries `memorySummary` (size,
 version, last update and writer), never the notes. The OpenAPI description is
 at `/api/docs`.
+
+Tasks set up for users are under `/api/admin/schedule-assignments`:
+
+| Method & path                                  | Purpose                                            |
+| ---------------------------------------------- | -------------------------------------------------- |
+| `GET /`                                        | Every assignment: its definition, `createdBy`, `updatedBy`, and one entry per user with `taskId` and `status` |
+| `POST /`                                       | `{ userIds, name, instructions, appId, schedule, … }`: one task per user, `201` with `Location`; `400 INVALID_TASK` lists the problems in `details.issues`, each with `userId` |
+| `GET` · `PATCH` · `DELETE /:assignmentId`      | Read; change fields and, with `userIds`, the set of users (`{ assignment, added, removed, updated }`); delete every copy (`204`, `?deleteChats=1` removes the run chats too) |
+| `POST /:assignmentId/_pause` · `/_resume`      | Pause every active copy; resume the copies an admin paused |
+| `GET` · `POST /:assignmentId/files`            | List the files; attach one (multipart `file` or JSON `{ name, mimeType, text }`) to every copy under one id, `201`. When one copy cannot store it (a quota), no copy keeps it |
+| `DELETE /:assignmentId/files/:fileId`          | Remove a file from every copy, `204` |
+
+A copy carries `managed`: for its user the names of the admins who created and last changed it,
+for an admin also their ids and `assignmentId`. A task without it has no `managed` field.
 
 ## Operational notes and limits
 
