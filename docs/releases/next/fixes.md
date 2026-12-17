@@ -1,5 +1,12 @@
 # Fixes — Unreleased
 
+## Chat: Use in App Attaches the File in the Other App
+
+**For:** users
+
+**Use in app…** on a generated file in a chat opened the other app without the file. The new chat
+now starts with the file attached, as it does from a project.
+
 ## Apps: the global prompt context reaches apps that show the date
 
 **For:** admins
