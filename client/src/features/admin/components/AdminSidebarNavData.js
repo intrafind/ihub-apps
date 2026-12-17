@@ -359,6 +359,13 @@ export function getAdminNavSections({ t, showAdminPage, featureFlags, badges = {
           visible: showAdminPage('system')
         },
         {
+          key: 'limits',
+          label: t('admin.nav.limits', 'Limits & retention'),
+          href: '/admin/limits',
+          icon: ScaleIcon,
+          visible: showAdminPage('system')
+        },
+        {
           key: 'security',
           label: t('admin.nav.security', 'Security'),
           href: '/admin/security',

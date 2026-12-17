@@ -1,5 +1,23 @@
 # Features — Unreleased
 
+## All Limits and Retention Periods on One Page
+
+**For:** admins · **Available:** on by default
+
+**Admin → Platform → Limits & retention** shows in one place what one person may use and store, and
+how long chats, files and runs are kept. Before, these settings were spread over Usage Reports, Chat
+History, Scheduled Tasks and `platform.json`.
+
+- Three cards, **Usage**, **Storage** and **Retention**, show the values in force. **Edit** opens one
+  group at a time.
+- Fields offer choices such as **Keep forever** or **No limit** instead of `0` or `-1`.
+- Workflow runs and projects now have a field too.
+- When a daily cleanup is off, the card says **Cleanup off** instead of a period that does not apply.
+- The page names the groups that change a value for their members.
+- Your values stay as they are.
+
+**Learn more:** [Limits and Retention](../../limits-and-retention.md)
+
 ## Set Up Scheduled Tasks for Users
 
 **For:** admins · **Available:** where scheduled tasks are switched on
