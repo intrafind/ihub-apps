@@ -14274,6 +14274,8 @@
     "INTERACTIVE_USER_REQUIRED": "Scheduled tasks need a signed-in person, not a token or agent.",
     "PERMISSION_DENIED": "You are not allowed to do this.",
     "TASK_NOT_FOUND": "The scheduled task was not found.",
+    "TASK_MANAGED": "An administrator set up this task for you. Only an administrator can change it.",
+    "ASSIGNMENT_NOT_FOUND": "The task set up for users was not found.",
     "RUN_NOT_FOUND": "The run was not found.",
     "TASK_LIMIT_REACHED": "You have reached the maximum number of scheduled tasks.",
     "TASK_DISABLED": "This task is disabled and cannot run.",
