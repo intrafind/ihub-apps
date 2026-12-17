@@ -54,6 +54,7 @@ disk, "no limit" and "keep forever" are `0` for most keys and a missing key for 
 | Retention | Scheduled task runs | `scheduledTasks.runRetentionDays` | 90 days |
 | Retention | Projects, counted from the last change | `projects.retentionDays` | keep forever |
 | Retention | Run log | `runLog.retentionDays` | 90 days |
+| Retention | Longest a group may keep | `chats.groupRetentionMaxDays` | no limit |
 | Runs | Time limit of an answer, tool rounds per answer | `runs.interactive.*` | 60 minutes, 50 |
 | Runs | Scheduled runs at the same time, per person, longest run | `runs.unattended.*` | 4, 1, 30 minutes |
 
@@ -75,6 +76,45 @@ periods; see [Usage Reporting](usage-reporting.md#storage-and-retention).
 
 Groups can lower token budgets, file storage and run limits for their members on the group's page.
 See [Usage Limits](usage-limits.md#the-levels) and [Run limits](usage-limits.md#group-overrides).
+
+## Keep chats longer for a group
+
+A group can keep its members' chats and files for a different time than the rest of the
+installation. For example, a legal team keeps chats for a year while everyone else keeps them for
+90 days. Open **Admin → Groups**, choose the group, and use the **Retention** section:
+
+- **Kept chats**: delete after a number of days, or **Keep forever**.
+- **Chats per person**: limit to a number of chats, or **No limit**.
+- **Temporary chats**: delete after a number of hours, at most 720. Temporary chats always expire.
+- **Original files**: delete after a number of days, or **As long as the chat**.
+
+Each field starts on **Default**, the value on this page. A group without its own value takes the
+value of the groups it inherits from.
+
+**If a person is in several groups, the group that keeps longest counts.** **Keep forever**,
+**No limit** and **As long as the chat** count as longer than any number. A group can also keep
+chats for a shorter time than the default, but only if that person is in no group that keeps them
+longer.
+
+**Longest a group may keep** (`chats.groupRetentionMaxDays`) caps the kept chats and original
+files that groups set, **Keep forever** included. It does not change the values on this page,
+and a group always keeps at least as long as these values: if they keep longer than the cap, or
+forever, a group's members keep their chats that long too.
+
+The cleanup knows the groups a person had at their last sign-in from an identity provider, the
+groups an admin assigned by hand, and the current groups of local users. If none of these groups
+sets a value, the values on this page apply. This is the case for guests, and for people who
+signed in with an identity provider but not since the update and have no group assigned by hand.
+
+Groups from an identity provider are updated only when the person signs in. If you add someone
+to a group that keeps longer, or change a group mapping, the new period applies to them after their
+next sign-in. Until then, the cleanup uses the groups from their last sign-in.
+If the user list cannot be read, the cleanup deletes nothing until it can. When a group is deleted,
+it is also removed from what the cleanup knows, so a new group with the same ID does not apply to
+the old members.
+
+In `groups.json` the values are under `retention` of the group (`keptChatsDays`, `maxChats`, `temporaryChatsHours`,
+`originalFilesDays`; `0` means keep forever, no limit or as long as the chat).
 
 ## Where these settings were before
 

@@ -54,6 +54,12 @@ import { getWorkflowStateRepository } from '../workflow/WorkflowStateRepository.
 import { deleteChatWithCascade } from './chatDeletion.js';
 import { isChatRunAlive } from './chatRecovery.js';
 import { SCHEDULED_TASK_ORIGIN } from '../scheduler/tasks/taskPolicy.js';
+import { recordRetentionDeleted } from '../../telemetry/metrics.js';
+import { hasGroupRetention, ownerRetentionResolver } from '../retention/retentionPolicy.js';
+import { fingerprint } from '../UserFingerprint.js';
+import { ServiceError } from '../../utils/ServiceError.js';
+import { loadUsers } from '../../utils/userManager.js';
+import { localUsersFile } from '../../utils/contentsPath.js';
 
 const COMPONENT = 'ChatRetention';
 
@@ -71,9 +77,10 @@ const SCAN_PAGE_SIZE = 200;
  *
  * The rule keeps the `maxChatsPerUser` most recently active, so it has to see
  * that owner's chats — but only that owner's, through the index, one owner at
- * a time. Bounded because an owner over this many has more chats than the
- * quota can meaningfully rank; the oldest of what is read still goes, so the
- * count converges over successive ticks rather than stalling.
+ * a time. Bounded to this many past the owner's limit, because an owner over
+ * that has more chats than the quota can meaningfully rank; the oldest of what
+ * is read still goes, so the count converges over successive ticks rather
+ * than stalling.
  */
 const MAX_OWNER_CHATS = 2000;
 
@@ -159,12 +166,14 @@ function isChatBusy(chat) {
  * set: they count against no quota.
  *
  * @param {import('../../storage/DocumentStore.js').DocumentStore} documents
- * @param {number|null} cutoff - Age cutoff in ms, or null when the age rule is off.
- * @param {number|null} temporaryCutoff - Temporary-chat cutoff in ms, or null
- *   when temporary chats are not swept this time.
- * @returns {Promise<{expired: string[], owners: Set<string>, scanned: number, temporary: number}>}
+ * @param {(ownerId: string|null, temporary: boolean) => number|null} cutoffOf - The
+ *   cutoff in ms for a chat of this owner (kept or temporary), or null when its
+ *   rule is off for them; per owner because a group can change the periods.
+ * @param {number} pageSize
+ * @returns {Promise<{expired: Array<{id: string, temporary: boolean}>, owners: Set<string>,
+ *   scanned: number, temporary: number}>}
  */
-async function scanChats(documents, cutoff, temporaryCutoff, pageSize) {
+async function scanChats(documents, cutoffOf, pageSize) {
   const expired = [];
   const owners = new Set();
   let scanned = 0;
@@ -178,21 +187,24 @@ async function scanChats(documents, cutoff, temporaryCutoff, pageSize) {
     for (const doc of page.items) {
       scanned += 1;
       const activeAt = activityTime(doc);
+      const isTemporary = doc.data?.temporary === true;
+      const limit = cutoffOf(doc.data?.ownerId ?? doc.ownerId ?? null, isTemporary);
+      const tooOld = limit !== null && Number.isFinite(activeAt) && activeAt < limit;
       if (isChatBusy(doc.data)) {
         // Not a candidate this time, but still its owner's chat.
         const busyOwner = doc.data?.ownerId ?? doc.ownerId ?? null;
-        if (busyOwner && doc.data?.temporary !== true) owners.add(busyOwner);
+        if (busyOwner && !isTemporary) owners.add(busyOwner);
         continue;
       }
-      if (doc.data?.temporary === true) {
-        if (temporaryCutoff !== null && Number.isFinite(activeAt) && activeAt < temporaryCutoff) {
-          expired.push(doc.key);
+      if (isTemporary) {
+        if (tooOld) {
+          expired.push({ id: doc.key, temporary: true });
           temporary += 1;
         }
         continue;
       }
-      if (cutoff !== null && Number.isFinite(activeAt) && activeAt < cutoff) {
-        expired.push(doc.key);
+      if (tooOld) {
+        expired.push({ id: doc.key, temporary: false });
         continue;
       }
       // Only survivors count towards a quota, and only an owned chat counts at
@@ -216,10 +228,12 @@ async function scanChats(documents, cutoff, temporaryCutoff, pageSize) {
  * @param {string} ownerId - Owner to check.
  * @param {number} maxChatsPerUser - Cap; zero or less disables the rule.
  * @param {number} pageSize - Documents per index read.
- * @returns {Promise<string[]>} Chat ids past the cap, oldest first.
+ * @returns {Promise<Array<{id: string, data: Object}>>} Chats past the cap, oldest first.
  */
 async function overflowingForOwner(documents, ownerId, maxChatsPerUser, pageSize) {
   if (!(maxChatsPerUser > 0)) return [];
+  // Read past the limit, or a limit above the bound could never be exceeded.
+  const bound = MAX_OWNER_CHATS + maxChatsPerUser;
   const owned = [];
   let cursor = null;
   do {
@@ -240,12 +254,12 @@ async function overflowingForOwner(documents, ownerId, maxChatsPerUser, pageSize
       // No need to exclude what the age rule already took: that ran first and
       // its deletes removed the index entries, so a chat listed here is one
       // that is still stored.
-      owned.push({ id: doc.key, ownerId, activeAt: activityTime(doc) });
+      owned.push({ id: doc.key, ownerId, activeAt: activityTime(doc), data: doc.data });
     }
     cursor = page.nextCursor;
-  } while (cursor && owned.length < MAX_OWNER_CHATS);
+  } while (cursor && owned.length < bound);
   if (owned.length <= maxChatsPerUser) return [];
-  return overflowingChats(owned, maxChatsPerUser).map(chat => chat.id);
+  return overflowingChats(owned, maxChatsPerUser).map(chat => ({ id: chat.id, data: chat.data }));
 }
 
 /**
@@ -310,6 +324,12 @@ function overflowingChats(chats, maxChatsPerUser) {
  *   so a test can drive the walk across page boundaries, which is where the
  *   ceiling this replaced used to lose the tail of the namespace.
  * @param {() => number} [options.now] - Clock, for tests.
+ * @param {((ownerId: string|null) => {retentionDays?: number, maxChatsPerUser?: number,
+ *   temporaryRetentionHours?: number}|null)} [options.policyFor] - The periods of one
+ *   owner when their groups change them (`services/retention/retentionPolicy.js`); a
+ *   value it leaves out is the installation's above. Null: everyone gets those.
+ * @param {((ownerId: string|null) => number)|null} [options.originalRetentionDaysFor] -
+ *   The original-file period of one owner, the same way.
  * @returns {Promise<{removed: number}>} How many chats were removed.
  */
 export async function sweepChats({
@@ -322,11 +342,21 @@ export async function sweepChats({
   deleteRun = runId => runLog.deleteRun(runId),
   removeWorkflowState = runId => getWorkflowStateRepository().remove(runId),
   pageSize = SCAN_PAGE_SIZE,
-  now = Date.now
+  now = Date.now,
+  policyFor = null,
+  originalRetentionDaysFor = null
 } = {}) {
-  if (originalRetentionDays > 0 && typeof repository?.fileStore === 'function') {
+  if (
+    (originalRetentionDays > 0 || typeof originalRetentionDaysFor === 'function') &&
+    typeof repository?.fileStore === 'function'
+  ) {
     try {
-      await repository.fileStore().discardExpiredOriginals({ originalRetentionDays, now });
+      const result = await repository.fileStore().discardExpiredOriginals({
+        originalRetentionDays,
+        ...(typeof originalRetentionDaysFor === 'function' ? { originalRetentionDaysFor } : {}),
+        now
+      });
+      recordRetentionDeleted('original_file', 'age', result?.discarded || 0);
     } catch (error) {
       logger.error('Chat retention failed to discard expired original files', {
         component: COMPONENT,
@@ -348,21 +378,40 @@ export async function sweepChats({
   }
   const documents = documentsOf(repository);
   if (!documents) return { removed: 0 };
-  const sweepTemporary = temporaryRetentionHours > 0;
+  const perOwner = typeof policyFor === 'function';
   // No rule is on: skip the scan entirely rather than paging the whole
-  // namespace to decide nothing.
-  if (!(retentionDays > 0) && !(maxChatsPerUser > 0) && !sweepTemporary) return { removed: 0 };
+  // namespace to decide nothing. A group can switch a rule on for its members.
+  if (
+    !(retentionDays > 0) &&
+    !(maxChatsPerUser > 0) &&
+    !(temporaryRetentionHours > 0) &&
+    !perOwner
+  ) {
+    return { removed: 0 };
+  }
 
-  const cutoff = retentionDays > 0 ? now() - retentionDays * DAY_MS : null;
-  const temporaryCutoff = sweepTemporary ? now() - temporaryRetentionHours * HOUR_MS : null;
-  const { expired, owners, scanned, temporary } = await scanChats(
-    documents,
-    cutoff,
-    temporaryCutoff,
-    pageSize
-  );
+  // The periods of one owner: the installation's, or what their groups make of them.
+  const rulesOf = ownerId => {
+    const own = perOwner ? policyFor(ownerId) || {} : {};
+    return {
+      retentionDays: own.retentionDays ?? retentionDays,
+      maxChatsPerUser: own.maxChatsPerUser ?? maxChatsPerUser,
+      temporaryRetentionHours: own.temporaryRetentionHours ?? temporaryRetentionHours
+    };
+  };
+  const cutoffOf = (ownerId, temporary) => {
+    const rules = rulesOf(ownerId);
+    if (temporary) {
+      return rules.temporaryRetentionHours > 0
+        ? now() - rules.temporaryRetentionHours * HOUR_MS
+        : null;
+    }
+    return rules.retentionDays > 0 ? now() - rules.retentionDays * DAY_MS : null;
+  };
+  const { expired, owners, scanned, temporary } = await scanChats(documents, cutoffOf, pageSize);
 
   let removed = 0;
+  const removedBy = { temporary: 0, age: 0, count: 0 };
   /**
    * Remove one chat, isolated: a chat that refuses to go must not strand the
    * rest of the sweep, and there is no caller to report it to.
@@ -370,7 +419,7 @@ export async function sweepChats({
    * @param {string} chatId - Chat to remove.
    * @returns {Promise<void>}
    */
-  const remove = async (chatId, onlyIf) => {
+  const remove = async (chatId, onlyIf, rule) => {
     try {
       const { deleted } = await deleteChatWithCascade(repository, chatId, {
         deleteRun,
@@ -378,7 +427,10 @@ export async function sweepChats({
         component: COMPONENT,
         onlyIf
       });
-      if (deleted) removed += 1;
+      if (deleted) {
+        removed += 1;
+        removedBy[rule] += 1;
+      }
     } catch (error) {
       logger.error('Chat retention failed to remove a chat', {
         component: COMPONENT,
@@ -395,10 +447,12 @@ export async function sweepChats({
     if (!chat || isChatBusy(chat)) return false;
     const activeAt = activityTime({ data: chat });
     if (!Number.isFinite(activeAt)) return false;
-    if (chat.temporary === true) return temporaryCutoff !== null && activeAt < temporaryCutoff;
-    return cutoff !== null && activeAt < cutoff;
+    const limit = cutoffOf(chat.ownerId ?? null, chat.temporary === true);
+    return limit !== null && activeAt < limit;
   };
-  for (const chatId of expired) await remove(chatId, stillExpired);
+  for (const { id: chatId, temporary: isTemporary } of expired) {
+    await remove(chatId, stillExpired, isTemporary ? 'temporary' : 'age');
+  }
 
   // The count rule, per owner and off the index. Deliberately after the age
   // rule and told what it already took: an owner whose overflow was expired
@@ -407,7 +461,12 @@ export async function sweepChats({
   for (const ownerId of owners) {
     let overflow;
     try {
-      overflow = await overflowingForOwner(documents, ownerId, maxChatsPerUser, pageSize);
+      overflow = await overflowingForOwner(
+        documents,
+        ownerId,
+        rulesOf(ownerId).maxChatsPerUser,
+        pageSize
+      );
     } catch (error) {
       logger.error('Chat retention failed to check an owner against the count rule', {
         component: COMPONENT,
@@ -415,13 +474,19 @@ export async function sweepChats({
       });
       continue;
     }
-    for (const chatId of overflow) {
+    for (const { id: chatId, data } of overflow) {
       byCount += 1;
       // Kept chats only, and never one a turn is producing into.
-      await remove(chatId, chat => Boolean(chat) && chat.temporary !== true && !isChatBusy(chat));
+      await remove(
+        chatId,
+        chat => Boolean(chat) && chat.temporary !== true && !isChatBusy(chat),
+        'count'
+      );
     }
   }
 
+  for (const [rule, count] of Object.entries(removedBy))
+    recordRetentionDeleted('chat', rule, count);
   if (removed > 0) {
     logger.info('Chat retention removed expired chats', {
       component: COMPONENT,
@@ -429,10 +494,73 @@ export async function sweepChats({
       byAge: expired.length - temporary,
       temporary,
       byCount,
-      scanned
+      scanned,
+      perOwner
     });
   }
   return { removed };
+}
+
+/**
+ * Each owner's periods from their groups, read fresh per sweep: the groups from
+ * the config cache, the owners' known groups from users.json. Null while no
+ * group sets a retention value, which keeps the sweep exactly as it was.
+ *
+ * @param {Object} platform
+ * @returns {Function|null}
+ */
+async function defaultOwnerRetention(platform) {
+  const groups = configCache.getGroups?.()?.data?.groups || {};
+  if (!hasGroupRetention(groups)) return null;
+  const loaded = loadUsers(localUsersFile(platform?.localAuth));
+  // An unreadable users.json is not "nobody is in a group": deleting by the
+  // installation values then could remove what a group keeps longer.
+  if (loaded?.metadata?.error || !loaded?.users) {
+    throw new ServiceError(
+      'SERVICE_UNAVAILABLE',
+      'The users could not be read, so the retention of their groups is unknown'
+    );
+  }
+  const users = loaded.users;
+  // Chats stored in the pseudonymized identity mode name their owner by
+  // fingerprint; map each one back to its user.
+  const aliases = new Map();
+  for (const userId of Object.keys(users)) {
+    aliases.set(await fingerprint(userId), userId);
+  }
+  return ownerRetentionResolver({ platform, groups, users, aliases });
+}
+
+/**
+ * Each owner's chat periods in the shape `sweepChats` (and the admin
+ * statistics) read, from the groups: null while no group sets a retention
+ * value. With `history` false the history rules (age, count, originals) are 0,
+ * so only temporary chats expire, as for the installation values.
+ *
+ * @param {Object} platform
+ * @param {Object} [options]
+ * @param {boolean} [options.history=true] - Whether the history rules apply
+ * @param {Function} [options.getOwnerRetention] - For tests
+ * @returns {Promise<((ownerId: string) => {retentionDays: number, maxChatsPerUser: number,
+ *   temporaryRetentionHours: number, originalRetentionDays: number})|null>}
+ * @throws {ServiceError} `SERVICE_UNAVAILABLE` when a group sets retention but the
+ *   users cannot be read: nothing may then be deleted by the history rules
+ */
+export async function ownerSweepPolicy(
+  platform,
+  { history = true, getOwnerRetention = defaultOwnerRetention } = {}
+) {
+  const ownerPolicy = await getOwnerRetention(platform);
+  if (!ownerPolicy) return null;
+  return ownerId => {
+    const policy = ownerPolicy(ownerId);
+    return {
+      retentionDays: history ? policy.keptChatsDays.value : 0,
+      maxChatsPerUser: history ? policy.maxChats.value : 0,
+      temporaryRetentionHours: policy.temporaryChatsHours.value,
+      originalRetentionDays: history ? policy.originalFilesDays.value : 0
+    };
+  };
 }
 
 /**
@@ -458,6 +586,9 @@ export async function sweepChats({
  * @param {() => Object} [options.getPlatformConfig] - Reads the platform
  *   config each tick, so an admin's change to `platform.chats` takes effect
  *   without a restart.
+ * @param {(platform: Object) => Function|null} [options.getOwnerRetention] - The
+ *   resolver of each owner's periods from their groups, or null while no group
+ *   changes one (`services/retention/retentionPolicy.js`). Injectable for tests.
  * @param {number} [options.intervalMs=3600000] - Sweep interval.
  * @param {number} [options.historyIntervalMs=86400000] - Least time between two
  *   runs of the history rules.
@@ -467,6 +598,7 @@ export async function sweepChats({
  */
 export function startChatRetentionSweep({
   repository = null,
+  getOwnerRetention = defaultOwnerRetention,
   getPlatformConfig = () => configCache.getPlatform?.() || {},
   getFeatures = () => configCache.getFeatures?.() || {},
   storageReady = isStorageReady,
@@ -515,6 +647,11 @@ export function startChatRetentionSweep({
       const runEvidenceDue =
         lastRunEvidenceSweepAt === null || now() - lastRunEvidenceSweepAt >= historyIntervalMs;
       if (runEvidenceDue) lastRunEvidenceSweepAt = now();
+      // Groups can change the periods of their members; resolved once per owner.
+      const policyFor = await ownerSweepPolicy(platform, {
+        history: historyDue,
+        getOwnerRetention
+      });
       await sweepChats({
         repository: repository || getChatRepository(),
         retentionDays: historyDue ? retentionDays : 0,
@@ -522,6 +659,9 @@ export function startChatRetentionSweep({
         temporaryRetentionHours,
         originalRetentionDays: historyDue ? chatFileSettings(platform).originalRetentionDays : 0,
         runEvidenceRetentionDays: runEvidenceDue ? retentionDays : 0,
+        policyFor,
+        originalRetentionDaysFor:
+          policyFor && historyDue ? ownerId => policyFor(ownerId).originalRetentionDays : null,
         now
       });
     } catch (error) {
