@@ -1024,6 +1024,19 @@ export const crawlProjectPickerUrl = async (url, options = {}) => {
 };
 
 // Workflow API functions
+/**
+ * The workflows that still use the old node types, and the files that cannot
+ * run at all: `{ items, totals }`.
+ */
+export const fetchAdminLegacyWorkflows = async () => {
+  const response = await makeAdminApiCall('/admin/legacy-workflows');
+  const data = response.data || {};
+  return {
+    items: Array.isArray(data.items) ? data.items : [],
+    totals: data.totals || { steps: 0, legacy: 0, broken: 0 }
+  };
+};
+
 export const fetchAdminWorkflows = async () => {
   try {
     const response = await makeAdminApiCall('/admin/workflows');

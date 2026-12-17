@@ -4326,6 +4326,15 @@
           "headerValue": "Header-Wert"
         },
         "namePlaceholder": "Meine Registry"
+      },
+      "workflowUses": {
+        "title": "Was dieser Workflow nutzt",
+        "legacy": "Dieser Workflow nutzt die alten Knotentypen. Er läuft vorerst und läuft nicht mehr, sobald die alte Workflow-Engine entfernt wird.",
+        "actions": "Aktionen und Werkzeuge",
+        "sources": "Sucht in",
+        "results": "Schreibt Ergebnisse",
+        "nodeTypes": "Alte Knotentypen",
+        "noGrant": "Die Installation gewährt keine Integration. Eine Aktion einer hier nicht installierten Integration schlägt fehl, wenn ihr Schritt läuft."
       }
     },
     "apps": {
@@ -8462,7 +8471,34 @@
       "uploadConfigTitle": "Workflow-Konfiguration hochladen",
       "downloadError": "Die Konfiguration konnte nicht heruntergeladen werden: {{error}}",
       "uploadExists": "Ein Workflow mit der ID „{{id}}“ existiert bereits",
-      "uploadError": "Die Konfiguration konnte nicht hochgeladen werden: {{error}}"
+      "uploadError": "Die Konfiguration konnte nicht hochgeladen werden: {{error}}",
+      "legacy": {
+        "chip": "Alt-Workflow",
+        "chipTitle": "Nutzt die alten Knotentypen und läuft nicht mehr, sobald die alte Workflow-Engine entfernt wird",
+        "title_one": "{{count}} Workflow nutzt die alten Knotentypen",
+        "title_other": "{{count}} Workflows nutzen die alten Knotentypen",
+        "body": "Sie laufen vorerst wie bisher. Ein späteres Release entfernt die alte Workflow-Engine, danach laufen sie nicht mehr. Bauen Sie jeden davor mit Schritten neu auf.",
+        "learnMore": "So stellen Sie einen Workflow um",
+        "show": "Anzeigen, was sie nutzt",
+        "hide": "Liste ausblenden",
+        "colWorkflow": "Workflow",
+        "colOrigin": "Herkunft",
+        "colNodeTypes": "Alte Knotentypen",
+        "colReferences": "Gestartet durch oder genutzt in",
+        "originDefault": "Mit iHub ausgeliefert",
+        "originMarketplace": "Aus dem Marktplatz",
+        "originCustom": "Hier erstellt",
+        "schedules_one": "{{count}} Zeitplan",
+        "schedules_other": "{{count}} Zeitpläne",
+        "webhooks_one": "{{count}} Webhook",
+        "webhooks_other": "{{count}} Webhooks",
+        "chatTool": "Chat-Apps als Werkzeug angeboten",
+        "appTool": "Werkzeug und @-Erwähnung in der App {{id}}",
+        "appListed": "In der App {{id}} eingetragen, nicht aktiv: die Chat-Integration ist aus",
+        "appMention": "In der App {{id}} erwähnbar",
+        "nothingPoints": "Nur von Hand gestartet",
+        "broken": "Kann nicht laufen: Die Datei ist kein gültiger Workflow."
+      }
     },
     "projects": {
       "knowledgeModes": {

@@ -82,6 +82,12 @@ import {
   pageOfList
 } from '../../utils/pagination.js';
 import { sendCreated, segment } from '../../utils/created.js';
+import {
+  buildLegacyInventory,
+  withLegacyLabel,
+  withLegacyRunLabel
+} from '../../services/workflow/legacyInventory.js';
+import { readShippedWorkflowIds } from '../../services/workflow/shippedWorkflows.js';
 
 const checkWorkflowsFeature = requireFeature('workflows');
 
@@ -1858,7 +1864,55 @@ export default function registerWorkflowRoutes(app, deps = {}) {
     async (req, res) => {
       const workflows = await loadWorkflows(true); // Include disabled
       // A content admin lists the workflows their groups grant (#4339).
-      res.json(manageableContent(req.user, 'workflows', workflows));
+      // `legacy`: the workflow runs on the old engine, which will be removed.
+      res.json(withLegacyLabel(manageableContent(req.user, 'workflows', workflows)));
+    }
+  );
+
+  /**
+   * @swagger
+   * /api/admin/legacy-workflows:
+   *   get:
+   *     summary: List the workflows that still use the old node types (admin view)
+   *     description: |
+   *       Every file of the workflow directory that runs on the old engine
+   *       (`format: legacy`) or cannot run at all (`format: broken`), with its
+   *       origin (shipped, marketplace, custom), the old node types it uses and
+   *       what starts it or points at it: schedules, webhooks, the chat tool
+   *       and the apps that list it. Steps workflows are only counted.
+   *       Admin access required.
+   *     tags:
+   *       - Workflows
+   *       - Admin
+   *     security:
+   *       - adminAuth: []
+   *     responses:
+   *       200:
+   *         description: "`{ items, nextCursor, totals }`: one item per legacy or broken file"
+   *       401:
+   *         description: Authentication required
+   *       403:
+   *         description: Admin access required
+   */
+  app.get(
+    buildServerPath('/api/admin/legacy-workflows'),
+    checkWorkflowsFeature,
+    adminAuth,
+    async (req, res) => {
+      const entries = await configStore.listDocuments(WORKFLOWS_DIR);
+      const installations = configCache.getInstallations?.()?.data?.installations || {};
+      const marketplaceIds = Object.keys(installations)
+        .filter(key => key.startsWith('workflow:'))
+        .map(key => key.slice('workflow:'.length));
+      const { items, totals } = buildLegacyInventory({
+        entries,
+        // Every app file, disabled and unpublished ones too: only their
+        // `tools` and `workflows` lists are read, to name what points here.
+        apps: (await configStore.listDocuments('apps')).map(doc => doc.data),
+        defaultIds: await readShippedWorkflowIds(),
+        marketplaceIds
+      });
+      res.json({ items, nextCursor: null, totals });
     }
   );
 
@@ -2014,7 +2068,7 @@ export default function registerWorkflowRoutes(app, deps = {}) {
         });
 
         res.json({
-          items: executions,
+          items: withLegacyRunLabel(executions, await loadWorkflows(true)),
           nextCursor: nextOffsetCursor({ offset: parsedOffset, limit: parsedLimit, total }),
           total,
           stats
@@ -2025,7 +2079,7 @@ export default function registerWorkflowRoutes(app, deps = {}) {
         const stats = await registry.getStats();
 
         res.json({
-          items: activeExecutions,
+          items: withLegacyRunLabel(activeExecutions, await loadWorkflows(true)),
           nextCursor: null,
           total: activeExecutions.length,
           stats

@@ -253,6 +253,9 @@ function fromSummary(summary) {
     // A chat-launched run's chat, from the refs its ledger run was started with.
     chatId: typeof summary.refs?.chatId === 'string' ? summary.refs.chatId : null,
     appId: typeof summary.refs?.appId === 'string' ? summary.refs.appId : null,
+    // Only the new engine names the definition a run executes, so the hash
+    // tells its runs apart from the old engine's (the legacy label).
+    engine: typeof summary.refs?.definitionHash === 'string' ? 'v2' : null,
     archived: summary.archived === true
   };
 }

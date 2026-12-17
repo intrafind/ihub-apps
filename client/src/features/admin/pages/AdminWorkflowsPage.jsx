@@ -25,12 +25,16 @@ import { useConfirmAction } from '../hooks/useConfirmAction';
 import { deleteConfirmText } from '../utils/confirmText';
 import { groupsGrantingWorkflow } from '../utils/workflowVisibility';
 import { copyId } from '../utils/copyId';
+import LegacyWorkflowsNotice, { LegacyChip } from '../components/LegacyWorkflowsNotice';
 
-function WorkflowNameCell({ workflow, currentLanguage }) {
+function WorkflowNameCell({ workflow, currentLanguage, t }) {
   return (
     <div className="flex flex-col min-w-0">
-      <span className="text-sm font-medium text-gray-900 dark:text-gray-100 truncate">
-        {getLocalizedContent(workflow.name, currentLanguage)}
+      <span className="flex items-center gap-2 min-w-0">
+        <span className="text-sm font-medium text-gray-900 dark:text-gray-100 truncate">
+          {getLocalizedContent(workflow.name, currentLanguage)}
+        </span>
+        {workflow.legacy && <LegacyChip t={t} />}
       </span>
       <span className="text-xs text-gray-500 dark:text-gray-400 truncate">{workflow.id}</span>
     </div>
@@ -148,7 +152,10 @@ function AdminWorkflowsPage() {
     try {
       // Like a cloned model or prompt, the copy keeps the name: only the ID tells
       // the two apart (and an untranslated " (Copy)" suffix read wrong in German).
-      await createAdminWorkflow({ ...workflow, id: cloneId });
+      // `legacy` is a label of the list, not part of the definition.
+      // eslint-disable-next-line no-unused-vars
+      const { legacy, ...definition } = workflow;
+      await createAdminWorkflow({ ...definition, id: cloneId });
       await loadWorkflows();
     } catch (err) {
       if (getAdminApiErrorMessage(err).includes('already exists')) {
@@ -241,7 +248,7 @@ function AdminWorkflowsPage() {
       header: t('admin.workflows.table.name', 'Name'),
       sortable: true,
       sortAccessor: w => getLocalizedContent(w.name, currentLanguage),
-      render: w => <WorkflowNameCell workflow={w} currentLanguage={currentLanguage} />
+      render: w => <WorkflowNameCell workflow={w} currentLanguage={currentLanguage} t={t} />
     },
     {
       key: 'version',
@@ -393,6 +400,8 @@ function AdminWorkflowsPage() {
             action={{ label: t('common.dismiss', 'Dismiss'), onClick: () => setActionError(null) }}
           />
         )}
+
+        <LegacyWorkflowsNotice legacyCount={workflows.filter(w => w.legacy).length} />
 
         <div className="mt-6 flex flex-wrap items-center gap-3">
           <SearchInput

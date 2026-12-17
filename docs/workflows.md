@@ -23,7 +23,7 @@ Two workflow engines run side by side while the new workflow steps are built. Th
 
 | The workflow file | Engine | What runs |
 | --- | --- | --- |
-| has no `schemaVersion` (every workflow today) | the current engine | nodes and edges, exactly as before |
+| has no `schemaVersion` (a [legacy workflow](#legacy-workflows)) | the current engine | nodes and edges, exactly as before |
 | has `"schemaVersion": 2` and `steps` | the new engine (preview) | the [ten workflow steps](workflow-steps.md); today every step runs except **Action**: a run that reaches it fails with `STEP_NOT_AVAILABLE` |
 
 - A file cannot mix the two: a `schemaVersion: 2` file with `nodes` or `edges`, a step kind that is not one of the ten, and any other `schemaVersion` are refused when you save or install them (`WORKFLOW_FORMAT_UNSUPPORTED`). Such a file that is already stored is not offered or started; admins still see it and can fix it.
@@ -32,6 +32,21 @@ Two workflow engines run side by side while the new workflow steps are built. Th
 - Both engines keep their runs in the same place, so **My Executions**, the execution page and [retention](#execution-records-and-retention) treat them alike.
 - On the **Workflows** page, a version 2 workflow is started like any other: **Start workflow** asks for the inputs its **Start** step declares. An input with a default can be left empty. The run's page shows its progress under **Steps**.
 
+
+### Legacy workflows
+
+A workflow that has no `schemaVersion` is a **legacy workflow**. It runs as before, but a later release removes the engine it runs on. From then on it no longer starts. Rebuild each legacy workflow with [steps](workflow-steps.md) before that release.
+
+- **Admin → Workflows** shows how many legacy workflows you have and labels each one **Legacy**. **Show what uses them** lists them with:
+  - where each came from: shipped with iHub, from the marketplace, or built here;
+  - the old node types it uses;
+  - what starts it or points at it: its schedules and webhooks, the chat tool, and the apps that list it. Such an app offers it as a tool and for `@` mentions while the workflow's chat integration is on; with it off, the app lists it but cannot use it.
+- The list also names a file that cannot run at all, such as one that mixes steps with nodes, so you can fix or delete it.
+- **Admin → Workflows → View Executions** labels runs of the old engine **Legacy**.
+- At startup, while workflows are turned on, the server log names the legacy workflows once (`… workflow(s) use the old node types …`).
+- The same list comes from `GET /api/admin/legacy-workflows`. It returns `{ items, nextCursor, totals }`; each item has `file`, `id`, `name`, `format` (`legacy` or `broken`), `origin` (`default`, `marketplace`, `custom`), `enabled`, `nodeTypes` and `references` (`schedules`, `webhooks`, `chatTool`, `apps` with `id` and `via`: `tool` and `mention`, or `listed` when chat integration is off). `GET /api/admin/workflows` and `GET /api/admin/workflows/executions` add `legacy: true|false` to each item.
+
+Nothing is changed or deleted for you: every legacy file keeps running until the removal. The shipped workflows that are rebuilt with steps ship as new files next to the ones they replace.
 
 ### The law consultation on the new engine
 

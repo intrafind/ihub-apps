@@ -2171,6 +2171,29 @@
       "installations": []
     }
   },
+  "GET /api/admin/legacy-workflows": {
+    "status": 200,
+    "shape": {
+      "items": [
+        {
+          "enabled": "boolean",
+          "file": "string",
+          "format": "string",
+          "id": "string",
+          "name": "object",
+          "nodeTypes": "array",
+          "origin": "string",
+          "references": "object"
+        }
+      ],
+      "nextCursor": "null",
+      "totals": {
+        "broken": "number",
+        "legacy": "number",
+        "steps": "number"
+      }
+    }
+  },
   "GET /api/admin/llm-timeouts": {
     "status": 200,
     "shape": {
@@ -4417,6 +4440,7 @@
         "edges?": ["object"],
         "enabled": "boolean",
         "id": "string",
+        "legacy": "boolean",
         "name": {
           "de?": "string",
           "en": "string"
