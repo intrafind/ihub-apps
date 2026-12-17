@@ -35,6 +35,7 @@ import { buildToolApproval } from '../runToMessage';
 import { toolApprovalAnswer } from '../toolApprovalAnswer';
 import { embeddedViewResource, selectViewHtml } from './embeddedViewHtml';
 import { useArtifactViewer } from '../contexts/ArtifactViewerContext';
+import { useAnnounce } from '../../../shared/announce/AnnouncerProvider';
 import { artifactDisplayName, formatBytes } from '../utils/artifactFiles';
 import { PRIMARY_BUTTON, SECONDARY_BUTTON } from '../../../shared/utils/buttonTokens';
 
@@ -792,6 +793,13 @@ function McpAppView({ view, appId, chatId, host = null }) {
 function ViewFileConfirmation({ pending, onSave, onCancel }) {
   const { t } = useTranslation();
   const { items, saving, error } = pending;
+  const announce = useAnnounce();
+  const errorText = error
+    ? t('mcpApps.saveFiles.failed', 'Could not save: {{error}}', { error })
+    : '';
+  useEffect(() => {
+    if (errorText) announce(errorText);
+  }, [announce, errorText]);
   return (
     <div
       role="group"
@@ -816,11 +824,7 @@ function ViewFileConfirmation({ pending, onSave, onCancel }) {
           </li>
         ))}
       </ul>
-      {error && (
-        <p role="alert" className="mt-1 ml-6 text-xs text-danger">
-          {t('mcpApps.saveFiles.failed', 'Could not save: {{error}}', { error })}
-        </p>
-      )}
+      {error && <p className="mt-1 ml-6 text-xs text-danger">{errorText}</p>}
       <div className="mt-2 ml-6 flex flex-wrap gap-2">
         <button type="button" onClick={onSave} disabled={saving} className={PRIMARY_BUTTON}>
           {saving && <Icon name="spinner" size="sm" className="animate-spin" />}
