@@ -218,8 +218,8 @@ const LISTS = [
   { url: '/api/projects' },
   { url: '/api/projects/_catalog' },
   { url: '/api/projects/_collections' },
-  { url: '/api/scheduled-tasks' },
-  { url: '/api/scheduled-tasks/_notifications' },
+  { url: '/api/schedules' },
+  { url: '/api/schedules/_notifications' },
   { url: '/api/workflows/my-executions' },
   { url: '/api/agents/runs' },
   { url: '/api/interactions/pending' },
@@ -312,7 +312,7 @@ test('the owner sees her items in the same lists (the list checks are not vacuou
     ['/api/user-skills', ids.skillId],
     ['/api/projects', ids.projectId],
     ['/api/apps?scope=mine', ids.privateUserAppId],
-    ['/api/scheduled-tasks', ids.taskId],
+    ['/api/schedules', ids.taskId],
     ['/api/workflows/my-executions', ids.executionId],
     ['/api/interactions/pending', ids.interactionId],
     ['/api/inference/v1/files', ids.inferenceFileId],
@@ -441,10 +441,9 @@ test('an unpublished app is an unknown app to users and API keys; an admin can t
 
   // Every other way of running an app answers the admin as for an unknown id.
   const elsewhere = UNPUBLISHED_APP.filter(entry =>
-    [
-      'GET /api/scheduled-tasks/_apps/:appId/tools',
-      'POST /api/inference/v1/chat/completions'
-    ].includes(entry.route)
+    ['GET /api/schedules/_apps/:appId/tools', 'POST /api/inference/v1/chat/completions'].includes(
+      entry.route
+    )
   );
   expect(elsewhere.length).toBe(2);
   for (const entry of elsewhere) {
@@ -640,7 +639,7 @@ test('the admin still does what admins are documented to do', async () => {
   const link = await (await admin.get(`/api/shortlinks/${ids.code}`)).json();
   expect(link.ownerId).toBe(AUTHZ_USERS.alice.id);
   // Scheduled-task memory: its size, never its text.
-  const memory = await admin.get(`/api/admin/scheduled-tasks/${ids.taskId}/memory`);
+  const memory = await admin.get(`/api/admin/schedules/${ids.taskId}/memory`);
   expect(memory.status()).toBe(200);
   expect(await memory.text()).not.toContain(SECRET);
   // Group-gated config.
@@ -735,7 +734,7 @@ test('alice can do what the attackers could not (the routes are reachable)', asy
   );
   await expectOk(
     'edit task',
-    await alice.patch(`/api/scheduled-tasks/${ids.taskId}`, { data: { name: 'Renamed task' } })
+    await alice.patch(`/api/schedules/${ids.taskId}`, { data: { name: 'Renamed task' } })
   );
   await expectOk(
     'rename project',
@@ -759,7 +758,7 @@ test('alice can do what the attackers could not (the routes are reachable)', asy
   );
   await expectOk(
     'delete task file',
-    await alice.delete(`/api/scheduled-tasks/${ids.taskId}/files/${ids.taskFileId}`)
+    await alice.delete(`/api/schedules/${ids.taskId}/files/${ids.taskFileId}`)
   );
   expect(failures).toEqual([]);
 });

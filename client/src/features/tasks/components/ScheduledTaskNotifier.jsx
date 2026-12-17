@@ -7,6 +7,7 @@ import { useTranslation } from 'react-i18next';
 import { useToasts } from '../../../shared/components/ToastHost';
 import { useScheduledTaskNotifications } from '../hooks/useScheduledTasks';
 import { runChatLink } from '../utils/taskFormat';
+import { SCHEDULED_PATH, scheduledTaskPath } from '../routes';
 
 const STORAGE_KEY = 'ihub.scheduledTasks.toastedRuns';
 const MAX_REMEMBERED = 200;
@@ -66,7 +67,7 @@ export default function ScheduledTaskNotifier() {
     for (const item of unhandled) handled.add(item.id);
     rememberToasted(unhandled.map(item => item.id));
     // Not on the page that already lists them.
-    if (location.pathname.startsWith('/tasks')) return;
+    if (location.pathname.startsWith(SCHEDULED_PATH)) return;
     for (const item of unhandled.slice(0, MAX_TOASTED)) {
       const waiting = item.status === 'awaiting_approval';
       const failed = item.status === 'failed';
@@ -78,7 +79,10 @@ export default function ScheduledTaskNotifier() {
       if (chatLink && !waiting) {
         links.push({ label: t('scheduledTasks.openChat', 'Open chat'), to: chatLink });
       }
-      links.push({ label: t('scheduledTasks.openTask', 'Open task'), to: `/tasks/${item.taskId}` });
+      links.push({
+        label: t('scheduledTasks.openTask', 'Open task'),
+        to: scheduledTaskPath(item.taskId)
+      });
       show({
         id: `scheduled-run:${item.id}`,
         text: t('scheduledTasks.toast.title', '"{{name}}" {{status}}', {

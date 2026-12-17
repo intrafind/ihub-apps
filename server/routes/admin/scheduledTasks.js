@@ -4,13 +4,13 @@
 /**
  * Admin scheduled tasks — every user's tasks, and the platform limits.
  *
- *   GET    /api/admin/scheduled-tasks                 all tasks, settings, gate status
- *   GET    /api/admin/scheduled-tasks/:taskId         one task
- *   PATCH  /api/admin/scheduled-tasks/:taskId         { status: paused|active|disabled, reason? }
- *   DELETE /api/admin/scheduled-tasks/:taskId        ?deleteChats=1
- *   GET    /api/admin/scheduled-tasks/:taskId/runs    run history (cursor-paged)
- *   DELETE /api/admin/scheduled-tasks/:taskId/runs        delete all finished runs of the task
- *   PUT    /api/admin/scheduled-tasks/settings        update `platform.scheduledTasks`
+ *   GET    /api/admin/schedules                   all tasks, settings, gate status; `?status=`, `?agentId=`
+ *   GET    /api/admin/schedules/:taskId           one task
+ *   PATCH  /api/admin/schedules/:taskId           { status: paused|active|disabled, reason? }
+ *   DELETE /api/admin/schedules/:taskId           ?deleteChats=1
+ *   GET    /api/admin/schedules/:taskId/runs      run history (cursor-paged)
+ *   DELETE /api/admin/schedules/:taskId/runs      delete all finished runs of the task
+ *   PUT    /api/admin/schedules/settings          update `platform.scheduledTasks`
  *
  * An admin can stop any task but never runs one or edits what it does: a run
  * always acts as its owner, and changing a task's instructions would make it
@@ -35,8 +35,9 @@ import {
 import * as tasks from '../../services/scheduler/tasks/taskService.js';
 import { getScheduler } from '../../services/scheduler/SchedulerService.js';
 import { getScheduledTaskRepository } from '../../services/scheduler/tasks/ScheduledTaskRepository.js';
-import { requestLanguage, runDeletionFromQuery } from '../scheduledTasks.js';
+import { agentFilter, requestLanguage, runDeletionFromQuery } from '../scheduledTasks.js';
 import { updatePlatform, SKIP } from '../../utils/platformConfigStore.js';
+import { ADMIN_SCHEDULES_API_PATH } from '../../services/scheduler/tasks/paths.js';
 
 const int = (min, max) => z.number().int().min(min).max(max);
 
@@ -85,11 +86,11 @@ function resolveStatus(platform, features) {
 }
 
 export default function registerAdminScheduledTaskRoutes(app) {
-  const base = buildServerPath('/api/admin/scheduled-tasks');
+  const base = buildServerPath(ADMIN_SCHEDULES_API_PATH);
 
   /**
    * @swagger
-   * /api/admin/scheduled-tasks:
+   * /api/admin/schedules:
    *   get:
    *     summary: List every scheduled task
    *     description: All users' scheduled tasks with owner, app, schedule, status and last run.
@@ -104,9 +105,14 @@ export default function registerAdminScheduledTaskRoutes(app) {
    *         schema:
    *           type: string
    *           enum: [active, paused, completed, disabled]
+   *       - in: query
+   *         name: agentId
+   *         description: Only schedules that run as this agent (reserved; no schedule has one yet)
+   *         schema:
+   *           type: string
    *     responses:
    *       200:
-   *         description: "`{ items, settings, status, scheduler }`"
+   *         description: "`{ items, nextCursor, settings, status, scheduler }`; `nextCursor` is always null"
    *       403:
    *         description: Admin access required
    */
@@ -114,12 +120,14 @@ export default function registerAdminScheduledTaskRoutes(app) {
     const platform = configCache.getPlatform() || {};
     const features = configCache.getFeatures() || {};
     const status = typeof req.query.status === 'string' ? req.query.status : undefined;
+    const agentId = agentFilter(req);
     const items = getScheduledTaskRepository().isAvailable()
-      ? await tasks.adminListTasks({ status, language: requestLanguage(req) })
+      ? await tasks.adminListTasks({ status, agentId, language: requestLanguage(req) })
       : [];
     const scheduler = getScheduler();
     res.json({
       items,
+      nextCursor: null,
       settings: scheduledTaskSettings(platform),
       status: resolveStatus(platform, features),
       scheduler: {
@@ -131,7 +139,7 @@ export default function registerAdminScheduledTaskRoutes(app) {
 
   /**
    * @swagger
-   * /api/admin/scheduled-tasks/settings:
+   * /api/admin/schedules/settings:
    *   put:
    *     summary: Update scheduled task limits
    *     description: Writes `platform.scheduledTasks`. Only the fields sent are changed.
@@ -191,7 +199,7 @@ export default function registerAdminScheduledTaskRoutes(app) {
 
   /**
    * @swagger
-   * /api/admin/scheduled-tasks/{taskId}:
+   * /api/admin/schedules/{taskId}:
    *   patch:
    *     summary: Pause, resume or disable a scheduled task
    *     tags:
@@ -282,7 +290,7 @@ export default function registerAdminScheduledTaskRoutes(app) {
 
   /**
    * @swagger
-   * /api/admin/scheduled-tasks/{taskId}/memory:
+   * /api/admin/schedules/{taskId}/memory:
    *   get:
    *     summary: Metadata of the notes a task keeps between runs
    *     description: >

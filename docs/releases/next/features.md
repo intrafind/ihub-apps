@@ -31,6 +31,22 @@ You can now hand a chat answer to another app and continue your work there. Unde
 
 **Learn more:** [User guide → Messages](../../user-guide.md)
 
+## Scheduled Tasks Are Now Called Scheduled
+
+**For:** users · **Available:** on by default, where scheduled tasks are switched on
+
+The sidebar entry and the page of your scheduled tasks are now called **Scheduled**
+(German: **Geplant**). The page lives at `/scheduled`. Old links and bookmarks to `/tasks` still open
+the same page.
+
+- The notes a task keeps between runs are now called **Notes** on the task page, no longer
+  **Memory**.
+- The state of a run looks the same as everywhere else in iHub, for example **Done** or
+  **Waiting for an answer**.
+- Your tasks, their schedules and their runs do not change.
+
+**Learn more:** [Scheduled](../../scheduled-tasks.md)
+
 ## Projects: search, filter and add many iFinder documents at once
 
 **For:** users · **Available:** on by default

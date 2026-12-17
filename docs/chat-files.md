@@ -181,11 +181,11 @@ Zero or less switches a limit off. A refused upload answers `413` (`QUOTA_FILE_B
 
 ## HTTP API
 
-- `POST /api/chats/:chatId/files`, `POST /api/scheduled-tasks/:taskId/files`: a multipart `file`, or
+- `POST /api/chats/:chatId/files`, `POST /api/schedules/:taskId/files`: a multipart `file`, or
   JSON with `text`, `pageImages`, base64 `data`, or `source`.
 - `GET /api/chats/:chatId/files`, `GET .../files/:fileId` (`?format=text` for the text,
   `?download=1` to download the original — without it the original is served inline; `410 ORIGINAL_DISCARDED` when only the text is kept), and
-  `DELETE .../files/:fileId`. The same under `/api/scheduled-tasks/:taskId/files`.
+  `DELETE .../files/:fileId`. The same under `/api/schedules/:taskId/files`.
 - A chat message names stored files with `fileIds`; `fileData` still works and is stored from the
   message.
 - `GET /api/shares/:shareId/files[/:fileId]`: what a share lets viewers open. Creating a share takes
