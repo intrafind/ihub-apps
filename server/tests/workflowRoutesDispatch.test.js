@@ -227,6 +227,52 @@ describe('acting on an execution', () => {
   });
 });
 
+describe('the live stream of an execution', () => {
+  /** Opens the stream, reads until `until` matches the text so far, and closes it. */
+  async function readStream(id, until) {
+    const server = app.listen(0);
+    const controller = new AbortController();
+    try {
+      const { port } = server.address();
+      const res = await fetch(`http://127.0.0.1:${port}/api/workflows/executions/${id}/stream`, {
+        signal: controller.signal
+      });
+      const reader = res.body.getReader();
+      const decoder = new TextDecoder();
+      let text = '';
+      const deadline = Date.now() + 2000;
+      while (!until(text) && Date.now() < deadline) {
+        const timeout = new Promise(resolve =>
+          setTimeout(() => resolve({ timedOut: true }), Math.max(deadline - Date.now(), 1))
+        );
+        const chunk = await Promise.race([reader.read(), timeout]);
+        if (chunk.timedOut || chunk.done) break;
+        text += decoder.decode(chunk.value, { stream: true });
+      }
+      return text;
+    } finally {
+      controller.abort();
+      await new Promise(resolve => server.close(resolve));
+    }
+  }
+
+  it('ends the stream of a run that finished before the stream opened', async () => {
+    executions.set('done', { executionId: 'done', userId: 'ada', status: 'completed' });
+    states.set('done', { executionId: 'done', status: 'completed' });
+    const text = await readStream('done', t => t.includes('run/ended'));
+    expect(text).toContain('event: run/ended');
+    expect(text).toMatch(/"status":"completed"/);
+  });
+
+  it('sends no end for a run that is still running', async () => {
+    executions.set('busy', { executionId: 'busy', userId: 'ada', status: 'running' });
+    states.set('busy', { executionId: 'busy', status: 'running' });
+    const text = await readStream('busy', t => t.includes('run/ended'));
+    expect(text).toContain('stream/connected');
+    expect(text).not.toContain('run/ended');
+  });
+});
+
 describe('the stored format', () => {
   it('accepts a version 2 file and still accepts a legacy file', () => {
     expect(validateWorkflow(V2).success).toBe(true);
