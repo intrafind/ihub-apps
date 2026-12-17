@@ -120,7 +120,7 @@ A run of a version 2 workflow keeps a copy of the workflow as it was when the ru
 A workflow can take its documents from where they are:
 
 - **Add files** in the start dialog uploads files from your device, or takes them from a connected storage, from a project or from iFinder. From a project you pick the whole project or some of its documents. Project and iFinder documents are read when the run starts, with your rights.
-- An input of type **iFinder search** takes a search instead of documents. **Pick a search in iFinder** opens the search; **Use this search** keeps its words, filters and search profile. A **Find documents** step set to **In the search** goes through every document that search finds. Use it when a workflow must work through all documents of a search, not a few you select.
+- An input of type **iFinder search** takes a search instead of documents. **Pick a search in iFinder** opens the search; **Use this search** keeps its words, filters and search profile. A **Find documents** step set to **In the search** goes through every document that search finds, up to its **At most this many documents** (1,000 when you pick the search in the simple editor). Use it when a workflow must work through all documents of a search, not a few you select.
 
 Each tab and each run has its own address, so you can bookmark it or send it:
 

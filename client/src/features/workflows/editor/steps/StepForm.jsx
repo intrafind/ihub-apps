@@ -5,7 +5,12 @@ import { useEffect, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { stepTitle } from '../../steps/stepLabels';
 import { listOf } from './stepListModel';
-import { readsOfSimpleStep, simpleKindKey } from './simpleSteps';
+import {
+  PICKED_SEARCH_LIMIT,
+  SIMPLE_FIND_LIMIT,
+  readsOfSimpleStep,
+  simpleKindKey
+} from './simpleSteps';
 import StepResultPicker from './StepResultPicker';
 import {
   CheckboxField,
@@ -684,7 +689,7 @@ function StepForm({ step, workflow, choices, onChange, simple = false, report = 
                   picked
                     ? t(
                         'workflows.simpleSteps.hints.lookInSearch',
-                        'It goes through every document of the search picked at the start.'
+                        'It goes through every document of the search picked at the start, up to 1,000.'
                       )
                     : undefined
                 }
@@ -701,8 +706,12 @@ function StepForm({ step, workflow, choices, onChange, simple = false, report = 
                 onChange={v =>
                   onChange(
                     !v || v === 'words'
-                      ? setField(step, 'search', undefined)
-                      : setField(setField(step, 'search', { ref: v }), 'queries', undefined)
+                      ? setField(setField(step, 'search', undefined), 'limit', SIMPLE_FIND_LIMIT)
+                      : setField(
+                          setField(setField(step, 'search', { ref: v }), 'queries', undefined),
+                          'limit',
+                          PICKED_SEARCH_LIMIT
+                        )
                   )
                 }
               />
@@ -792,12 +801,18 @@ function StepForm({ step, workflow, choices, onChange, simple = false, report = 
         return (
           <>
             {text('source', 'Where to search', { required: true })}
-            {pick(label('search', 'Within a picked search'), step.search, v => set('search', v), {
-              hint: hint(
-                'search',
-                'A Start input of type “iFinder search”. The step goes through every document it finds; the searches below run as well.'
-              )
-            })}
+            {pick(
+              label('search', 'Within a picked search'),
+              // A reference is `{ ref }` here: a plain string would be a fixed query.
+              typeof step.search?.ref === 'string' ? step.search.ref : '',
+              v => set('search', v ? { ref: v } : undefined),
+              {
+                hint: hint(
+                  'search',
+                  'A Start input of type “iFinder search”. The step goes through every document it finds, up to “At most this many documents”; the searches below run as well.'
+                )
+              }
+            )}
             <ValueListField
               label={label('queries', 'What to search for')}
               items={step.queries || []}

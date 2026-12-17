@@ -11893,7 +11893,7 @@
         "nameTaken": "Ein anderer Eintrag hat schon diesen Namen.",
         "armEmpty": "Fügen Sie zuerst darunter die Schritte hinzu, zwischen denen diese Verzweigung wählt.",
         "delegation": "Wie viel die Agentenschritte an Sub-Agenten übergeben dürfen.",
-        "search": "Eine Start-Eingabe vom Typ „iFinder-Suche“. Der Schritt geht jedes Dokument durch, das sie findet; die Suchen darunter laufen zusätzlich."
+        "search": "Eine Start-Eingabe vom Typ „iFinder-Suche“. Der Schritt geht jedes Dokument durch, das sie findet, bis zu „Höchstens so viele Dokumente“; die Suchen darunter laufen zusätzlich."
       },
       "fieldNames": {
         "instructions": "Anweisungen",
@@ -12067,7 +12067,7 @@
       "hints": {
         "lookFor": "Suchbegriffe, so wie Sie sie in die Suche eingeben würden.",
         "forEachNothing": "Fügen Sie darüber einen Schritt hinzu, der Dokumente findet, oder eine Start-Eingabe, die eine Liste ist.",
-        "lookInSearch": "Er geht jedes Dokument der Suche durch, die beim Start gewählt wird."
+        "lookInSearch": "Er geht jedes Dokument der Suche durch, die beim Start gewählt wird, bis zu 1.000."
       },
       "reads": {
         "input": "die Eingabe für „{{name}}“",
