@@ -163,6 +163,46 @@ shows these announcements too, so an admin writes news once and it reaches peopl
 - **Later.** iHub admins could publish to iFinder as well (needs a service credential with
   `fa_notifications`), so one form serves both products. Not in release 1.
 
+### iFinder's notification center as the storage layer
+
+With the iFinder integration on, iHub can keep its notifications in iFinder's notification center
+instead of its own files. Then both products show one bell with one read state, iAssistant task
+messages appear in iHub, and storage, retention and cleanup run on OpenSearch, which also removes
+the "million small files" risk of the premortem.
+
+What iFinder 6.9 offers today (Utilities service, library `if-notifications`, preview):
+
+| Need | iFinder today | Gap |
+|---|---|---|
+| List per user, newest first, cursor, `since`, `unread_count` | `GET /notifications/api/v0/my-notifications` | none |
+| Mark read, hide | `POST …/{id}/_read`, `…/_dismiss` | no bulk "mark all as read", no mark unread |
+| Admin broadcast with start and end, per language | Administration API `POST /v0/notifications`, `BROADCAST`, `fa_notifications` | no level, no audience by group |
+| Notifications for one user (run finished, shared with you) | `TARGETED`, but only published **in-process** by Java services that import the library (ragtime does) | **no HTTP API to publish one**: iHub (Node) cannot write |
+| Kinds | `type` is a free string in the library; the public API lists `ADMIN_ANNOUNCEMENT` and `IASSISTANT_TASK_MESSAGE` | iHub kinds must be added to the API |
+| One notification per event | create always assigns a new id | no idempotency key |
+| Retention | targeted: deleted after expiry, 90 days at most | fits |
+
+So iFinder can be the store once it gains, on the iFinder side: (1) a service API to publish
+`TARGETED` notifications for a user, with its own admin feature, separate from `fa_notifications`
+so a broadcast admin still cannot read private ones (TCC-1819); (2) an idempotency key on create;
+(3) bulk mark read; (4) iHub kinds in the type list; and for announcements `data.level` and an
+audience by group.
+
+How iHub uses it: `notify()` and the list go through one `NotificationRepository` interface with two
+implementations, `local` (the namespaces below) and `ifinder`. iHub picks `ifinder` when an iFinder
+installation is configured, its version has the endpoints above, and the admin switches it on.
+iHub keeps building the text (`textKey`, `params` and `link` in `data`, title and body rendered in
+German and English at write time), and keeps its per-task preferences locally. Writes from
+background runs use a service credential, reads use the user's iFinder token. If iFinder is down,
+`notify()` queues the write in the local store and replays it; the list shows what it has.
+
+The legacy **global news** of iFinder (Administration API `/v0/global-news`, stored in the
+Configstore, shown in the searchbar result list by search profile, "hidden" state kept in the
+browser) is not used: it has no per-user state and no public API. We ask the iFinder Core team
+whether global news moves into the notification center. **Curated recommendations**
+(`/v1/search-profiles/{id}/recommendations/_search`) are best bets matched to a search query; they
+are not notifications and stay out of this concept.
+
 ### Delivery: polling first, SSE later, no WebSockets
 
 - **Release 1 polls.** One `GET /api/notifications/_summary` per tab every 60 s (what the Activity
@@ -416,7 +456,10 @@ Two to three weeks, in parallel with slice 1:
    or only the owner? (Proposed: owner only in release 1.)
 6. **iFinder level**: may we ask the iFinder Core team for `data.level: "maintenance"` on
    announcements, so a maintenance window from iFinder shows as a banner in iHub?
-7. **iFinder task messages**: should targeted iFinder notifications such as
+7. **Storage in iFinder**: do we ask the iFinder Core team for the targeted publish API, the
+   idempotency key and bulk read, so that iHub can store its notifications there when iFinder is
+   connected? Until then iHub stores them locally.
+8. **iFinder task messages**: should targeted iFinder notifications such as
    `IASSISTANT_TASK_MESSAGE` also appear in iHub later?
 
 ## Panel memos
