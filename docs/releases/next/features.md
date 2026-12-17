@@ -86,6 +86,21 @@ iFinder**. Search, filter and tick documents as in a project, then choose **Revi
 
 **Learn more:** [iFinder → Attach from iFinder in a chat](../../iFinder-Integration.md#attach-from-ifinder-in-a-chat)
 
+## Disclaimer: signed-in users confirm it once, not in every browser
+
+**For:** users · **Available:** on by default
+
+When you are signed in, iHub stores your confirmation of the disclaimer with your account. You are
+no longer asked again in another browser, on another device, in a private window or after clearing
+your browser data. When your administrator publishes a new version of the disclaimer, you are asked
+once more.
+
+- If you already confirmed it in your browser, your next visit there stores it for you.
+- Anonymous visitors are still asked once per browser.
+
+**Learn more:** [UI → Disclaimer](../../ui.md#disclaimer-configuration)
+
+
 ## API: every response names its request
 
 **For:** developers · admins · **Available:** on by default
