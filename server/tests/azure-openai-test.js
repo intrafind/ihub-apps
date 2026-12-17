@@ -7,7 +7,7 @@ import logger from '../utils/logger.js';
 import { httpFetch } from '../utils/httpConfig.js';
 
 // Load environment variables
-dotenv.config({ path: '../.env' });
+dotenv.config({ path: '../.env', quiet: true });
 
 logger.info('🔧 Azure OpenAI Configuration Test\n');
 
