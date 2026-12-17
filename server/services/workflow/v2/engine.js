@@ -473,6 +473,13 @@ export class WorkflowEngineV2 {
     this.defer = options.defer || (fn => setImmediate(fn));
     this.definitions = options.definitions || getDefinitionStore();
     this.stepStates = options.stepStates || getStepStateStore();
+    /**
+     * The writes of each execution this process has started and not yet
+     * finished, so a cancel can wait for them (see {@link WorkflowEngineV2#cancel}).
+     * @type {Map<string, Set<Promise<unknown>>>}
+     * @private
+     */
+    this._writing = new Map();
     this.controller = options.controller || defaultController;
     this.executorFor = options.executorFor || defaultExecutorFor;
     this.evidence = options.evidence || defaultEvidence;
@@ -1089,6 +1096,19 @@ export class WorkflowEngineV2 {
    * @returns {Promise<Object>} The state after the cancel.
    */
   async cancel(executionId, reason = 'user_cancelled') {
+    try {
+      return await this._cancelHere(executionId, reason);
+    } finally {
+      // A step save or an end this process started before the cancel may
+      // still be on its way to storage. A caller that removes the state
+      // next (a user deletion) must not have it written back afterwards:
+      // every later write sees the end in memory and stops before it starts.
+      await this._writesSettled(executionId);
+    }
+  }
+
+  /** @private */
+  async _cancelHere(executionId, reason) {
     const state = await this.stateManager.get(executionId);
     if (!state) throw codedError('EXECUTION_NOT_FOUND', `Execution not found: ${executionId}`);
     if (TERMINAL.has(state.status)) return state;
@@ -1488,9 +1508,43 @@ export class WorkflowEngineV2 {
     // user deletion) or ended elsewhere meanwhile. Writing now would bring
     // it back.
     if (!(await this._stillStoredAndOpen(ctx.executionId))) throw new ExecutionGone();
+    // Checked with no await before the write starts: a cancel here ends the
+    // state in memory first, then waits for the writes already started.
+    if (!this._openInMemory(ctx.executionId)) throw new ExecutionGone();
     ctx.steps = steps;
-    await this.stepStates.write(ctx.executionId, ctx.epoch, steps);
-    await this.stateManager.update(ctx.executionId, { ...extra, steps });
+    await this._track(ctx.executionId, async () => {
+      await this.stepStates.write(ctx.executionId, ctx.epoch, steps);
+      await this.stateManager.update(ctx.executionId, { ...extra, steps });
+    });
+  }
+
+  /**
+   * Run a write of an execution and keep it among the writes a cancel waits
+   * for. `write` starts before this returns.
+   * @private
+   */
+  _track(executionId, write) {
+    const pending = write();
+    let writes = this._writing.get(executionId);
+    if (!writes) {
+      writes = new Set();
+      this._writing.set(executionId, writes);
+    }
+    writes.add(pending);
+    const done = () => {
+      writes.delete(pending);
+      if (writes.size === 0 && this._writing.get(executionId) === writes) {
+        this._writing.delete(executionId);
+      }
+    };
+    pending.then(done, done);
+    return pending;
+  }
+
+  /** Wait until the writes of an execution started so far have ended. @private */
+  async _writesSettled(executionId) {
+    const writes = this._writing.get(executionId);
+    if (writes) await Promise.allSettled([...writes]);
   }
 
   /**
@@ -2229,7 +2283,7 @@ export class WorkflowEngineV2 {
       };
       if (ctx.steps) {
         ctx.steps = steps;
-        await this.stepStates.write(executionId, ctx.epoch, steps);
+        await this._track(executionId, () => this.stepStates.write(executionId, ctx.epoch, steps));
       }
       updates.steps = steps;
       updates.failedNodes = [...new Set([...(state?.failedNodes || []), step.id])];
@@ -2528,7 +2582,12 @@ export class WorkflowEngineV2 {
    * cancel cannot both write their end.
    * @private
    */
-  async _commitEnd(executionId, updates, reason) {
+  _commitEnd(executionId, updates, reason) {
+    return this._track(executionId, () => this._storeEnd(executionId, updates, reason));
+  }
+
+  /** @private */
+  async _storeEnd(executionId, updates, reason) {
     const active = this.stateManager.activeStates;
     const before = active?.get?.(executionId);
     // `checkpoint` adds to the list in place; the copy keeps the old list.
