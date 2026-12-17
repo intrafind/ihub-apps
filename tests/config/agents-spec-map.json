@@ -68,6 +68,9 @@
         "client/src/shared/hooks/useEventSource.js",
         "shared/run/runReducer.js",
         "server/services/loop/steering.js",
+        "server/services/loop/steerQueue.js",
+        "server/services/run/events/EventQueue.js",
+        "server/services/chat/chatEvents.js",
         "server/services/chat/chatSteering.js",
         "server/services/chat/chatTurnStart.js",
         "server/routes/runs.js"

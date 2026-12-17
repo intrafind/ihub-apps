@@ -557,7 +557,10 @@ This adds to `req.user`:
 ### Content Admins and Group Access
 
 A group with `permissions.contentAdmin: true` may use the admin area for apps,
-prompts and sources (`middleware/contentAdminAuth.js`) without `adminAccess`.
+prompts, skills, workflows and projects (`middleware/contentAdminAuth.js`) without
+`adminAccess`. In the marketplace it may browse, install, update, uninstall and
+detach apps, prompts, skills and workflows; models, integrations and the
+registries stay with full admins (`routes/admin/marketplace.js`).
 Content admins may also change which groups can use a piece of content — the
 `apps`, `prompts`, `skills` and `workflows` lists above — through
 `GET`/`PUT /api/admin/content-access/:type/:id` (`routes/admin/contentAccess.js`,
@@ -573,6 +576,13 @@ for every group that inherits from one of those.
   `contentAdmin`, `mappings` and `inherits` are never touched by this endpoint.
 - A revoke from a group holding `"*"` for the type is refused; the wildcard has
   to be replaced by an explicit list in the group editor.
+- A content admin manages only the content their groups grant
+  (`utils/contentAdminScope.js`): the admin lists of apps and prompts are
+  filtered, and opening, changing, publishing, ordering or deleting other
+  content, or its **Group access** card, returns 403 `FORBIDDEN`. The check
+  comes before the lookup, so an unknown id looks the same. New content a
+  content admin creates is granted to their own content-admin groups
+  (`services/contentAdminGrant.js`).
 - Every changed group gets a change-history snapshot and an audit entry, the
   same as an edit in **Admin → Groups**.
 

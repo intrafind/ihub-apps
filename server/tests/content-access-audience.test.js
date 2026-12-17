@@ -76,7 +76,9 @@ const CONTENT_ADMIN = {
   id: 'carol',
   username: 'carol',
   isContentAdmin: true,
-  groups: ['users', 'authenticated']
+  groups: ['users', 'authenticated'],
+  // The shipped content-admins group grants every app and prompt.
+  permissions: { apps: new Set(['*']), prompts: new Set(['*']) }
 };
 const FULL_ADMIN = {
   id: 'alice',

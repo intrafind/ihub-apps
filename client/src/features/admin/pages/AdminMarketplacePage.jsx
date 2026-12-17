@@ -8,7 +8,11 @@ import { useTranslation } from 'react-i18next';
 import { useCursorPager } from '../../../shared/hooks/useCursorPager';
 import { browseMarketplace, fetchMarketplaceRegistries } from '../../../api/adminApi';
 import MarketplaceItemCard from '../components/marketplace/MarketplaceItemCard';
-import MarketplaceTypeTabs from '../components/marketplace/MarketplaceTypeTabs';
+import MarketplaceTypeTabs, {
+  CONTENT_ADMIN_MARKETPLACE_TYPES,
+  MARKETPLACE_TYPES
+} from '../components/marketplace/MarketplaceTypeTabs';
+import { useAuth } from '../../../shared/contexts/AuthContext';
 import MarketplaceItemDetail from '../components/marketplace/MarketplaceItemDetail';
 
 /**
@@ -27,6 +31,12 @@ import MarketplaceItemDetail from '../components/marketplace/MarketplaceItemDeta
  */
 function AdminMarketplacePage() {
   const { t } = useTranslation();
+  const { user } = useAuth();
+  // Content admins install apps, prompts, skills and workflows; the registries,
+  // models and integrations stay with full admins (the server enforces it).
+  const isContentAdminOnly = Boolean(
+    user?.permissions?.contentAdmin && !user?.permissions?.adminAccess && !user?.isAdmin
+  );
   const [items, setItems] = useState([]);
   const [total, setTotal] = useState(0);
   const [nextCursor, setNextCursor] = useState(null);
@@ -155,12 +165,14 @@ function AdminMarketplacePage() {
                 {t('admin.marketplace.subtitle', 'Discover and install content from registries')}
               </p>
             </div>
-            <Link
-              to="/admin/marketplace/registries"
-              className="inline-flex items-center px-4 py-2 border border-gray-300 dark:border-gray-600 text-gray-700 dark:text-gray-300 rounded-lg hover:bg-gray-50 dark:hover:bg-gray-700 text-sm font-medium"
-            >
-              {t('admin.marketplace.manageRegistries', 'Manage Registries')}
-            </Link>
+            {!isContentAdminOnly && (
+              <Link
+                to="/admin/marketplace/registries"
+                className="inline-flex items-center px-4 py-2 border border-gray-300 dark:border-gray-600 text-gray-700 dark:text-gray-300 rounded-lg hover:bg-gray-50 dark:hover:bg-gray-700 text-sm font-medium"
+              >
+                {t('admin.marketplace.manageRegistries', 'Manage Registries')}
+              </Link>
+            )}
           </div>
 
           {/* Empty state: no registries configured */}
@@ -178,12 +190,21 @@ function AdminMarketplacePage() {
                   'Add a marketplace registry to discover and install apps, models, prompts, skills, and workflows.'
                 )}
               </p>
-              <Link
-                to="/admin/marketplace/registries"
-                className="inline-flex items-center px-4 py-2 bg-action text-white rounded-lg hover:bg-action-hover text-sm font-medium"
-              >
-                {t('admin.marketplace.noRegistries.cta', 'Add Registry')}
-              </Link>
+              {isContentAdminOnly ? (
+                <p className="text-sm text-fg-muted">
+                  {t(
+                    'admin.marketplace.noRegistries.askAdmin',
+                    'Ask an administrator to add a registry.'
+                  )}
+                </p>
+              ) : (
+                <Link
+                  to="/admin/marketplace/registries"
+                  className="inline-flex items-center px-4 py-2 bg-action text-white rounded-lg hover:bg-action-hover text-sm font-medium"
+                >
+                  {t('admin.marketplace.noRegistries.cta', 'Add Registry')}
+                </Link>
+              )}
             </div>
           )}
 
@@ -195,6 +216,7 @@ function AdminMarketplacePage() {
                 activeType={activeType}
                 onChange={handleTypeChange}
                 counts={typeCounts}
+                types={isContentAdminOnly ? CONTENT_ADMIN_MARKETPLACE_TYPES : MARKETPLACE_TYPES}
               />
 
               {/* Filter bar: search, registry selector, status selector */}

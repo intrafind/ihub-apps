@@ -6,7 +6,7 @@ import configCache from '../../configCache.js';
 import { contentAdminAuth } from '../../middleware/contentAdminAuth.js';
 import { ServiceError } from '../../utils/ServiceError.js';
 import { buildServerPath } from '../../utils/basePath.js';
-import { responseEtag } from '../../utils/etag.js';
+import { etagForIds, responseEtag } from '../../utils/etag.js';
 import {
   assertIfMatch,
   parseIfMatch,
@@ -25,6 +25,12 @@ import { getIntegrationStatus } from '../../integrationRegistry.js';
 import { sendCreated, segment } from '../../utils/created.js';
 import { APP_CREATE_ORIGINS } from '../../../shared/appGenerator.js';
 import { findAppDependants } from '../../utils/resourceDependants.js';
+import {
+  assertMayManageContent,
+  manageableContent,
+  managesAllContent
+} from '../../utils/contentAdminScope.js';
+import { grantNewContentToCreator } from '../../services/contentAdminGrant.js';
 
 /**
  * Validate an app configuration an admin is about to save, and answer 400 when
@@ -343,8 +349,17 @@ export default function registerAdminAppsRoutes(app) {
    *               error: "Failed to fetch apps"
    */
   app.get(buildServerPath('/api/admin/apps'), contentAdminAuth, async (req, res) => {
-    const { data: apps, etag: appsEtag } = configCache.getApps(true);
-    res.setHeader('ETag', responseEtag(appsEtag));
+    const { data: all = [], etag: appsEtag } = configCache.getApps(true);
+    // A content admin lists the apps their groups grant (#4339).
+    const apps = manageableContent(req.user, 'apps', all);
+    const etag =
+      apps.length < all.length
+        ? etagForIds(
+            appsEtag,
+            apps.map(a => a.id)
+          )
+        : appsEtag;
+    res.setHeader('ETag', responseEtag(etag));
     res.json({ items: apps });
   });
 
@@ -397,12 +412,24 @@ export default function registerAdminAppsRoutes(app) {
    *         description: Internal server error
    */
   app.get(buildServerPath('/api/admin/apps/templates'), contentAdminAuth, async (req, res) => {
-    const { data: apps, etag: appsEtag } = configCache.getApps(true);
+    const { data: all = [], etag: appsEtag } = configCache.getApps(true);
+    // A content admin copies only the apps their groups grant (#4339).
+    const apps = manageableContent(req.user, 'apps', all);
     // Every enabled app can be copied. `allowInheritance` is `false` unless an
     // app sets it (schema default) and nothing in the admin sets it, so
     // filtering on it returned an empty list (AI-B4).
     const templates = apps.filter(app => app.enabled);
-    res.setHeader('ETag', responseEtag(appsEtag));
+    res.setHeader(
+      'ETag',
+      responseEtag(
+        apps.length < all.length
+          ? etagForIds(
+              appsEtag,
+              templates.map(a => a.id)
+            )
+          : appsEtag
+      )
+    );
     res.json({ items: templates });
   });
 
@@ -501,6 +528,7 @@ export default function registerAdminAppsRoutes(app) {
 
       // Validate appId for security
       assertValidId(appId, 'app');
+      assertMayManageContent(req.user, 'apps', appId);
 
       const { data: apps } = configCache.getApps(true);
       const app = apps.find(a => a.id === appId);
@@ -598,6 +626,7 @@ export default function registerAdminAppsRoutes(app) {
     async (req, res) => {
       const { appId } = req.params;
       assertValidId(appId, 'app');
+      assertMayManageContent(req.user, 'apps', appId);
       const { data: apps = [] } = configCache.getApps(true);
       if (!apps.some(candidate => candidate.id === appId)) {
         throw new ServiceError('NOT_FOUND', 'App not found');
@@ -658,6 +687,7 @@ export default function registerAdminAppsRoutes(app) {
 
     // Validate appId for security
     assertValidId(appId, 'app');
+    assertMayManageContent(req.user, 'apps', appId);
 
     // Body and revision come from one read of the stored file. The cache can lag
     // behind a save (between a PUT's write and the cache refresh, or a save on
@@ -781,6 +811,7 @@ export default function registerAdminAppsRoutes(app) {
 
     // Validate appId for security
     assertValidId(appId, 'app');
+    assertMayManageContent(req.user, 'apps', appId);
 
     if (!updatedApp.id || !updatedApp.name || !updatedApp.description) {
       throw new ServiceError('BAD_REQUEST', 'Missing required fields');
@@ -974,6 +1005,8 @@ export default function registerAdminAppsRoutes(app) {
       summary: `Created app ${newApp.id}`,
       ...(origin ? { details: { origin } } : {})
     });
+    // A content admin keeps the app they created within reach (#4339).
+    await grantNewContentToCreator(req, 'apps', newApp.id);
     sendCreated(res, `/api/admin/apps/${segment(newApp.id)}`, newApp);
   });
 
@@ -1028,6 +1061,7 @@ export default function registerAdminAppsRoutes(app) {
       const { enabled } = req.body || {};
 
       assertValidId(appId, 'app');
+      assertMayManageContent(req.user, 'apps', appId);
       if (typeof enabled !== 'boolean') {
         throw new ServiceError('BAD_REQUEST', 'Field "enabled" must be a boolean');
       }
@@ -1146,6 +1180,8 @@ export default function registerAdminAppsRoutes(app) {
 
     // Same id validation as every other app route — these reach the filesystem.
     const ids = assertValidIds(requestedIds, 'app');
+    // Before the lookup, so a content admin cannot tell other apps from none (#4339).
+    for (const id of ids) assertMayManageContent(req.user, 'apps', id);
 
     const { data: apps } = configCache.getApps(true);
     const known = new Set(apps.map(a => a.id));
@@ -1154,10 +1190,20 @@ export default function registerAdminAppsRoutes(app) {
       throw new ServiceError('BAD_REQUEST', `Unknown app ids: ${unknown.join(', ')}`);
     }
 
+    // A content admin orders only the apps they manage (#4339): those apps
+    // swap the places they hold, so the apps they cannot see keep theirs.
+    const places = managesAllContent(req.user, 'apps')
+      ? null
+      : ids
+          .map(id => apps.find(a => a.id === id)?.order)
+          .filter(Number.isFinite)
+          .sort((a, b) => a - b);
+    const placeOf = index => (places && places.length === ids.length ? places[index] : index + 1);
+
     const updated = [];
 
     for (const [index, id] of ids.entries()) {
-      const order = index + 1;
+      const order = placeOf(index);
       const appFilePath = await configStore.resolveIdToPath('apps', id, {
         createIfMissing: false
       });
@@ -1300,7 +1346,13 @@ export default function registerAdminAppsRoutes(app) {
       }
 
       const { data: apps } = configCache.getApps(true);
-      const resolvedIds = ids.includes('*') ? apps.map(a => a.id) : ids;
+      // `*` means every app the caller manages (#4339); named apps must all be theirs.
+      if (!ids.includes('*')) {
+        for (const id of ids) assertMayManageContent(req.user, 'apps', id);
+      }
+      const resolvedIds = ids.includes('*')
+        ? manageableContent(req.user, 'apps', apps).map(a => a.id)
+        : ids;
       let stored = null;
       for (const id of resolvedIds) {
         if (!single && !apps.some(a => a.id === id)) continue;
@@ -1399,6 +1451,7 @@ export default function registerAdminAppsRoutes(app) {
 
     // Validate appId for security
     assertValidId(appId, 'app');
+    assertMayManageContent(req.user, 'apps', appId);
 
     const appFilePath = await configStore.resolveIdToPath('apps', appId, {
       createIfMissing: false

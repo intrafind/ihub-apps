@@ -20,7 +20,10 @@ export const SUB_AGENT_BADGE_STATES = Object.freeze({
   time: 'stopped',
   stopped: 'stopped',
   failed: 'failed',
-  refused: 'blocked'
+  refused: 'blocked',
+  // It goes on after the answer (`delegate` with `background: true`): its
+  // report comes back to the chat later. Not running in this answer.
+  background: 'scheduled'
 });
 
 /**
