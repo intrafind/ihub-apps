@@ -144,13 +144,17 @@ defineWalkthrough({
       .first();
     if (look.id !== 'phone') {
       await expect.poll(() => backgroundOf(newChat)).toBe(IFINDER_GREEN_RGB);
+      // The active sidebar entry is marked by its fill alone: no bar on its left.
+      const activeEntry = page.locator('a[aria-current="page"]').filter({ visible: true }).first();
+      await expect(activeEntry).toBeVisible();
+      expect(await activeEntry.evaluate(el => getComputedStyle(el).boxShadow)).toBe('none');
     }
     await d.pause();
     await d.shot({
       slug: '04-apps',
       title: 'The apps page',
       description:
-        'The apps page with the "New chat" button in iFinder green, app cards with 12 px corners and soft shadows, and the active sidebar entry marked by a green bar on its left.'
+        'The apps page with the "New chat" button in iFinder green, app cards with 12 px corners and soft shadows, and the active sidebar entry marked by a light green fill, without a bar on its left.'
     });
 
     // 5 · A chat with an answer.
