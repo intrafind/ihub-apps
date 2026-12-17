@@ -185,6 +185,25 @@ describe('the sub-agent rows', () => {
     );
   });
 
+  it('says that a sub-agent continues in the background, without a running badge', () => {
+    const run = getRun(
+      reduceRunEvents(createStreamState('chat-1'), [
+        env(1, 'run/started', { kind: 'chat' }),
+        started(2, 'c1', 'Read every supplier contract'),
+        completed(3, 'c1', 'Read every supplier contract', { state: 'background' })
+      ]),
+      'run-1'
+    );
+    render(
+      <ArtifactViewerContext.Provider value={{ openArtifact: jest.fn() }}>
+        <ToolActivity activity={buildToolActivity(run)} loading />
+      </ArtifactViewerContext.Provider>
+    );
+    const row = screen.getByTestId('subagent-row');
+    expect(row.getAttribute('data-state')).toBe('scheduled');
+    expect(within(row).getByTestId('subagent-background')).toBeInTheDocument();
+  });
+
   it('has no report link where there is no pane', () => {
     renderRows({ viewer: null });
     expect(screen.queryByRole('button', { name: /openReportOf/ })).toBeNull();

@@ -8,10 +8,16 @@
  * `platform.runs.chatOnRunService` set to false: the turn runs on the agent
  * loop directly, as before it moved onto the run service.
  *
- * Every case equals its golden, except the one the difference row
- * `unattended-admin-rights` is about: with the switch off a scheduled run of
- * an admin keeps the admin flags, so that record differs from its golden in
- * exactly the parts the row names, and in no other.
+ * Every case equals its golden, except where a difference row says the switch
+ * changes it:
+ *
+ * - `unattended-admin-rights`: with the switch off a scheduled run of an admin
+ *   keeps the admin flags, so that record differs from its golden in exactly
+ *   the parts the row names, and in no other.
+ * - `chat-tainted-at`: with the switch off a turn has no run context, so
+ *   nothing records that it read outside content, and the chat gets no
+ *   `taintedAt`. The goldens the row names equal the record without that one
+ *   field.
  *
  * Run: node --test server/tests/golden/chatOnRunServiceOff.test.js
  */
@@ -67,12 +73,34 @@ test('the chat host surfaces have cases', () => {
   assert.ok(cases.some(goldenCase => goldenCase.id === ADMIN_OWNER));
 });
 
+/** The row whose field the switch leaves out, and the goldens it names. */
+const TAINT_ROW = 'chat-tainted-at';
+const taintRow = parseDifferenceList(
+  fs.readFileSync(path.join(REPO_ROOT, DIFFERENCES_PATH), 'utf8')
+).find(row => row.id === TAINT_ROW);
+const TAINTED_GOLDENS = new Set(taintRow?.goldens || []);
+
 for (const goldenCase of cases.filter(c => c.id !== ADMIN_OWNER)) {
   test(`switch off: ${goldenCase.id}`, { timeout: CASE_TIMEOUT_MS }, async () => {
-    // Compared only: never written, whatever UPDATE_GOLDENS says.
-    assertGolden(await recordCase(switchedOff(goldenCase)), { update: false, reportDir: null });
+    const record = await recordCase(switchedOff(goldenCase));
+    if (!TAINTED_GOLDENS.has(`${record.surface}/${record.case}.json`)) {
+      // Compared only: never written, whatever UPDATE_GOLDENS says.
+      assertGolden(record, { update: false, reportDir: null });
+      return;
+    }
+    const golden = JSON.parse(fs.readFileSync(goldenFile(record), 'utf8'));
+    const now = JSON.parse(canonicalJson(comparable(record)));
+    assert.equal(typeof golden.storedMessage.chat.taintedAt, 'string', 'the golden has it');
+    assert.equal(now.storedMessage.chat.taintedAt, undefined, 'without a run context: none');
+    delete golden.storedMessage.chat.taintedAt;
+    assert.deepEqual(now, golden);
   });
 }
+
+test(`the row ${TAINT_ROW} names goldens of the chat host`, () => {
+  assert.ok(taintRow, `the row ${TAINT_ROW}`);
+  assert.ok(TAINTED_GOLDENS.size > 0);
+});
 
 test(
   `switch off: ${ADMIN_OWNER} keeps the admin flags, in the parts of its row`,

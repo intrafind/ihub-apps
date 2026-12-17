@@ -256,7 +256,7 @@ describe('navigation targets', () => {
     ['Project', '/projects', { create: 'project' }],
     ['Skill', '/prompts', { create: 'skill' }],
     ['Prompt', '/prompts', { create: 'prompt' }],
-    ['Scheduled task', '/tasks/new', null]
+    ['Scheduled task', '/scheduled/new', null]
   ])('%s → %s', (name, pathname, state) => {
     const onNavigate = jest.fn();
     renderMenu({ onNavigate });

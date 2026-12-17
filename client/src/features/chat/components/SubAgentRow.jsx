@@ -108,6 +108,8 @@ export function SubAgentRow({ item }) {
   const [steps, setSteps] = useState({ status: 'idle', items: [], loadedIn: null });
 
   const refused = child.state === 'refused';
+  // It goes on after the answer: the strip above the composer follows it.
+  const inBackground = child.state === 'background';
   // A shared chat keeps only the title and state of a sub-agent: its steps
   // are not shared, so its row does not open.
   const opens = !refused && Boolean(child.runId);
@@ -193,8 +195,18 @@ export function SubAgentRow({ item }) {
             <span className="min-w-0 break-words">{title}</span>
           </button>
         )}
-        <RunStateBadge state={state} />
-        {elapsedMs !== null && (
+        {inBackground ? (
+          <span
+            data-testid="subagent-background"
+            className="inline-flex items-center gap-1 whitespace-nowrap text-fg-muted"
+          >
+            <Icon name="clock" size="sm" className="shrink-0" aria-hidden="true" />
+            {t('chat.subAgent.background', 'Continues in the background')}
+          </span>
+        ) : (
+          <RunStateBadge state={state} />
+        )}
+        {elapsedMs !== null && !inBackground && (
           <span className="whitespace-nowrap text-fg-muted">{elapsedText(t, elapsedMs)}</span>
         )}
         {report && viewer?.openArtifact && (

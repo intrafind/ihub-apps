@@ -43,13 +43,15 @@ jest.mock('../../../client/src/shared/components/Icon', () => ({
 const mockApi = {
   fetchMyActivity: jest.fn(),
   sendHumanEvent: jest.fn(),
-  cancelScheduledTaskRun: jest.fn()
+  cancelScheduledTaskRun: jest.fn(),
+  fetchUpcomingRuns: jest.fn()
 };
 jest.mock('../../../client/src/api', () => ({
   __esModule: true,
   fetchMyActivity: (...args) => mockApi.fetchMyActivity(...args),
   sendHumanEvent: (...args) => mockApi.sendHumanEvent(...args),
-  cancelScheduledTaskRun: (...args) => mockApi.cancelScheduledTaskRun(...args)
+  cancelScheduledTaskRun: (...args) => mockApi.cancelScheduledTaskRun(...args),
+  fetchUpcomingRuns: (...args) => mockApi.fetchUpcomingRuns(...args)
 }));
 
 const mockViewer = { isAuthenticated: true, isLoading: false, user: { id: 'ada' } };
@@ -59,8 +61,9 @@ jest.mock('../../../client/src/shared/contexts/AuthContext', () => ({
 }));
 jest.mock('../../../client/src/shared/contexts/PlatformConfigContext', () => ({
   __esModule: true,
-  usePlatformConfig: () => ({ platformConfig: {}, isLoading: false })
+  usePlatformConfig: () => ({ platformConfig: mockPlatformConfig.value, isLoading: false })
 }));
+const mockPlatformConfig = { value: {} };
 const mockFlags = { activity: true };
 jest.mock('../../../client/src/shared/hooks/useFeatureFlags', () => ({
   __esModule: true,
@@ -233,6 +236,9 @@ beforeEach(() => {
   mockViewer.user = { id: 'ada' };
   mockFlags.activity = true;
   mockEmbed.value = false;
+  mockPlatformConfig.value = {};
+  mockApi.fetchUpcomingRuns.mockReset();
+  mockApi.fetchUpcomingRuns.mockResolvedValue({ items: [] });
   setVisibility('visible');
 });
 
@@ -242,6 +248,21 @@ afterEach(() => {
 });
 
 describe('Activity page', () => {
+  test('offers the scheduled tasks only where they are switched on and the viewer may create them', async () => {
+    mockApi.fetchMyActivity.mockResolvedValue({ items: [] });
+    mockViewer.user = { id: 'ada', permissions: { scheduledTasks: true } };
+    const { unmount } = renderPage();
+    await screen.findByTestId('activity-empty');
+    await waitFor(() => expect(mockApi.fetchUpcomingRuns).toHaveBeenCalled());
+    expect(screen.queryByTestId('activity-scheduled')).toBeNull();
+    unmount();
+
+    resetMyActivityStore();
+    mockPlatformConfig.value = { scheduledTasks: { enabled: true } };
+    renderPage();
+    expect(await screen.findByTestId('activity-scheduled')).toBeInTheDocument();
+  });
+
   test('lists the sections with their counts', async () => {
     mockApi.fetchMyActivity.mockResolvedValue(answer([approvalRow, runningRow]));
     renderPage();
@@ -507,7 +528,7 @@ describe('activity format', () => {
     expect(targetPath({ type: 'chat', appId: 'a b', chatId: 'c', runId: 'r/1' })).toBe(
       '/apps/a%20b/c/c#run-r%2F1'
     );
-    expect(targetPath({ type: 'task', taskId: 't1' })).toBe('/tasks/t1');
+    expect(targetPath({ type: 'task', taskId: 't1' })).toBe('/scheduled/t1');
     expect(targetPath({ type: 'workflow', executionId: 'w1' })).toBe('/workflows/executions/w1');
     expect(targetPath({ type: 'chat', chatId: 'c' })).toBeNull();
     expect(targetPath(null)).toBeNull();

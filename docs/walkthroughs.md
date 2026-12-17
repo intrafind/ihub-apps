@@ -163,6 +163,10 @@ The workflow `.github/workflows/walkthrough.yml` runs on every pull request:
    days. Nothing is committed to the repository.
 4. It writes a job summary: for each journey the screens with their titles and descriptions, the
    other looks, and the video's chapters, with a link to the artifact.
+5. It writes the same text as a comment on the pull request, with the link to download the
+   artifact and the link to the run. Every later run updates that one comment, so it always
+   points at the latest walkthrough. A push that changes no journey leaves the comment as it is.
+   A pull request from a fork gets no comment, only the job summary.
 
 A journey that does not run through fails the job, after the artifact and the summary are written.
 The artifact then also holds the failed test's trace and screenshot under `test-results/`. The job
@@ -173,6 +177,8 @@ journeys to run (default: all). The artifact is then `walkthrough-<run id>`.
 
 ## Find the artifact
 
-Open the pull request's **Checks** tab, choose **Walkthrough**, then **Summary**. The summary lists
+The quickest way is the comment "Walkthrough: screens and video" on the pull request: its
+**download** link fetches the artifact, and **this run** opens the run. Without that comment (a
+pull request from a fork), open the pull request's **Checks** tab, choose **Walkthrough**, then **Summary**. The summary lists
 the screens and the video's chapters; the artifact is at the bottom of the page, under
 **Artifacts**. Download and unzip it: each journey has its own folder.

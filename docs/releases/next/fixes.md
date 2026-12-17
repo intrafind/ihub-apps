@@ -1,5 +1,22 @@
 # Fixes — Unreleased
 
+## Chat: Use in App Attaches the File in the Other App
+
+**For:** users
+
+**Use in app…** on a generated file in a chat opened the other app without the file. The new chat
+now starts with the file attached, as it does from a project.
+
+## Apps: the global prompt context reaches apps that show the date
+
+**For:** admins
+
+An app whose system prompt used `{{date}}`, `{{year}}` or `{{day_of_week}}` did not get the global
+context from **Admin → Prompts → Variables** (`globalPromptVariables.context`), only the date it
+wrote itself. Rules you put there, such as answering in the user's language, were missing in these
+apps. Every app now gets the global context, unless its prompt places `{{platform_context}}`
+itself. This includes the shipped **iFinder Search** and **Outlook Reply** apps.
+
 ## Chat: A Finished Answer Is Stored Before the Chat Says It Is Done
 
 Right after an answer finished, the chat could briefly have no answer stored: opening the chat

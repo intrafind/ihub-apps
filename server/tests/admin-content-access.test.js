@@ -71,7 +71,10 @@ function freshGroups() {
 const CONTENT_ADMIN = {
   id: 'carol',
   username: 'carol',
-  groups: ['content-admins', 'sales', 'authenticated']
+  isContentAdmin: true,
+  groups: ['content-admins', 'sales', 'authenticated'],
+  // What the groups grant: `sales` names Sales-Bot, `users` (inherited) chat.
+  permissions: { apps: new Set(['chat', 'sales-bot']), prompts: new Set(['summary']) }
 };
 const FULL_ADMIN = {
   id: 'alice',
@@ -273,6 +276,20 @@ describe('PUT /api/admin/content-access/:type/:id', () => {
     expect(state.writes).toHaveLength(0);
     expect(state.refreshed).toHaveLength(0);
     expect(state.snapshots).toHaveLength(0);
+  });
+
+  it('refuses a content admin an app their groups do not grant (#4339), and writes nothing', async () => {
+    const view = await request(createTestApp(CONTENT_ADMIN)).get(
+      '/api/admin/content-access/apps/public'
+    );
+    expect(view.status).toBe(403);
+    expect(view.body.code).toBe('FORBIDDEN');
+
+    const res = await request(createTestApp(CONTENT_ADMIN))
+      .put('/api/admin/content-access/apps/public')
+      .send({ grant: ['sales'] });
+    expect(res.status).toBe(403);
+    expect(state.writes).toHaveLength(0);
   });
 
   it('refuses the implicit authenticated group for a content admin', async () => {

@@ -86,7 +86,10 @@ async function claimedAnswer(runLog, runId, claim) {
  * produced it.
  *
  * @param {Object} summary - The turn's summary (`ChatHost._finishTurn`)
- * @returns {{content: string, sources?: Object, output?: *}}
+ * A tainted turn's record says so (`tainted`): a writer that stores the
+ * answer from it marks the chat as the holder would have (`run/chatTaint.js`).
+ *
+ * @returns {{content: string, sources?: Object, output?: *, tainted?: true}}
  */
 export function answerRecordOf(summary) {
   const text = typeof summary?.content === 'string' ? summary.content : '';
@@ -101,7 +104,8 @@ export function answerRecordOf(summary) {
     ...(sources ? { sources } : {}),
     ...(structured?.valid === true && structured.value !== undefined
       ? { output: structured.value }
-      : {})
+      : {}),
+    ...(summary?.tainted === true ? { tainted: true } : {})
   };
 }
 
@@ -125,6 +129,7 @@ export function summaryOfAnswer(record, summary) {
     ...(record.output === undefined
       ? {}
       : { structuredOutput: { valid: true, value: record.output } }),
+    ...(record.tainted === true || summary?.tainted === true ? { tainted: true } : {}),
     ...(summary?.resumedAfterRestart ? { resumedAfterRestart: summary.resumedAfterRestart } : {})
   };
 }
