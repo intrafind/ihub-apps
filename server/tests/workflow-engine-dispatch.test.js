@@ -306,6 +306,25 @@ describe('the new engine without steps', () => {
     });
   });
 
+  it('keeps the owner of an execution from the start, not from the start data', async () => {
+    await withStore(async ({ stateManager, definitions }) => {
+      const engine = new WorkflowEngineV2({
+        stateManager,
+        definitions,
+        ...recorders().deps,
+        defer: () => {}
+      });
+      const state = await engine.start(
+        V2_WORKFLOW,
+        { _agent: { profileId: 'someone-else' }, topic: 'x' },
+        { user: { id: OWNER } }
+      );
+      assert.equal(state.data._agent, undefined);
+      assert.equal(state.data.topic, 'x');
+      assert.equal(workflowStateOwnerId(state), OWNER);
+    });
+  });
+
   it('cancels an execution that has not ended and leaves an ended one alone', async () => {
     await withStore(async ({ repository, stateManager, definitions }) => {
       const { events, deps } = recorders();
@@ -389,11 +408,15 @@ describe('the new engine without steps', () => {
     await withStore(async ({ repository, stateManager, definitions }) => {
       const { events, deps } = recorders();
       let finish = null;
+      let onDefer = () => {};
       const engine = new WorkflowEngineV2({
         stateManager,
         definitions,
         ...deps,
-        defer: fn => (finish = fn),
+        defer: fn => {
+          finish = fn;
+          onDefer();
+        },
         readRetryDelaysMs: [5]
       });
       const { executionId } = await engine.start(V2_WORKFLOW, {}, { user: { id: OWNER } });
@@ -404,9 +427,10 @@ describe('the new engine without steps', () => {
         return read(...args);
       };
       const first = finish;
+      // The loop runs again after its wait: it is deferred once more.
+      const again = new Promise(resolve => (onDefer = resolve));
       await first();
-      // The loop runs again after its wait.
-      await new Promise(resolve => setTimeout(resolve, 50));
+      await again;
       assert.notEqual(finish, first, 'the loop is tried again');
       repository.documents.get = read;
       await finish();
@@ -455,6 +479,27 @@ describe('the new engine without steps', () => {
       await finish();
       await engine.deleteExecution(executionId);
       assert.equal(await repository.read(executionId), null);
+    });
+  });
+
+  it('reports a delete the storage refused and keeps the state', async () => {
+    await withStore(async ({ repository, stateManager, definitions }) => {
+      let finish = null;
+      const engine = new WorkflowEngineV2({
+        stateManager,
+        definitions,
+        ...recorders().deps,
+        defer: fn => (finish = fn)
+      });
+      const { executionId } = await engine.start(V2_WORKFLOW, {}, { user: { id: OWNER } });
+      await finish();
+      const remove = repository.documents.delete.bind(repository.documents);
+      repository.documents.delete = async () => {
+        throw new Error('storage unreachable');
+      };
+      await assert.rejects(engine.deleteExecution(executionId), { code: 'STORAGE_ERROR' });
+      repository.documents.delete = remove;
+      assert.equal((await repository.read(executionId)).status, WorkflowStatus.COMPLETED);
     });
   });
 });
