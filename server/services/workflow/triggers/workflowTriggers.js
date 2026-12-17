@@ -62,7 +62,7 @@ function clientPart(trigger) {
  * @returns {Array<{path: string, code: string, message: string}>}
  */
 export function triggerProblems(triggers, { minIntervalMinutes = 0, now = Date.now() } = {}) {
-  if (triggers === undefined || triggers === null) return [];
+  if (triggers == null) return []; // No triggers: a save that does not touch them.
   if (!Array.isArray(triggers)) {
     return [{ path: 'triggers', code: 'INVALID', message: 'triggers must be a list' }];
   }
