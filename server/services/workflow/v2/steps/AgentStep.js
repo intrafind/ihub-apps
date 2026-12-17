@@ -14,7 +14,8 @@
  *
  * The step's `variables` are the values it reads; a `{{name}}` of the
  * instructions names one, and the values reach the model as data, never as
- * instructions (`assemble/fromStep.js`). With an `outputSchema` the answer
+ * instructions (`assemble/fromStep.js`). The first step of the run's conversation also
+ * reads the chat the run started from ({@link chatValuesOf}). With an `outputSchema` the answer
  * must match it: the output then has `data` too, and an answer that does not
  * match fails the step with `STEP_OUTPUT_INVALID`.
  *
@@ -56,6 +57,47 @@ export function transcriptOf(definition, scope, step) {
   return transcript;
 }
 
+/** The names the chat's parts go by when a step reads them without asking. */
+export const CHAT_VALUE_NAMES = Object.freeze({
+  messages: 'conversation',
+  sources: 'chatSources',
+  artifacts: 'chatFiles'
+});
+
+/** Whether any step of a definition names a part of the chat itself. */
+function readsChatByHand(definition) {
+  const text = JSON.stringify(definition?.steps || []);
+  return /"chat\.(?:messages|sources|artifacts)/.test(text);
+}
+
+/**
+ * What a step reads of the chat the run started from without naming it: the
+ * first Agent step of the run's conversation (top level, not fresh) gets the
+ * chat's turns, sources and files that are not empty, so "Summarise this
+ * conversation" works as one step. The later steps of the conversation have
+ * it already. A workflow that names `chat.*` anywhere chose itself, and a
+ * name the step already uses is not taken.
+ *
+ * @param {Object|null} definition
+ * @param {Object} scope - With `chat` (`chatContext.js`).
+ * @param {Object} step
+ * @returns {Object} Values by name, possibly none.
+ */
+export function chatValuesOf(definition, scope, step) {
+  const chat = scope?.chat;
+  if (!chat || step.freshContext || step.parent) return {};
+  const first = (definition?.steps || []).find(
+    entry => entry.kind === 'agent-step' && !entry.freshContext && !entry.parent
+  );
+  if (first?.id !== step.id || readsChatByHand(definition)) return {};
+  const values = {};
+  for (const [part, name] of Object.entries(CHAT_VALUE_NAMES)) {
+    if (Object.hasOwn(step.variables || {}, name)) continue;
+    if (Array.isArray(chat[part]) && chat[part].length > 0) values[name] = chat[part];
+  }
+  return values;
+}
+
 /**
  * Make the Agent step with the run service it runs on (tests pass their own).
  *
@@ -89,7 +131,8 @@ export function createAgentStep({ runService = null } = {}) {
       instructions: step.instructions,
       system: step.system,
       transcript: fresh ? [] : transcriptOf(definition, scope, step),
-      values: valuesOf(step.variables, scope),
+      // The step's own values first: a long block is cut at its far end.
+      values: { ...valuesOf(step.variables, scope), ...chatValuesOf(definition, scope, step) },
       schema: step.outputSchema || null,
       tools: step.tools || [],
       modelId: step.model || null,

@@ -11,6 +11,7 @@
  * | `steps.<id>.output...` | the output of another step | anywhere |
  * | `item...`, `index`, `number`, `total` | the current item of a For each | inside its body |
  * | `round`, `previous.<id>.output...` | the round and last round's output | inside a repeating For each |
+ * | `chat.messages...`, `chat.sources...`, `chat.artifacts...` | the chat the run started from (`chatContext.js`); empty lists outside a chat | anywhere |
  *
  * A path segment is a name (`[A-Za-z_][A-Za-z0-9_-]*`) or a list position
  * (`0`, `1`, ...). There is no arithmetic, no call and no expression: a
@@ -38,6 +39,7 @@ const REFERENCE_PATTERN = new RegExp(
     String.raw`|steps\.${NAME}\.output${PATH}` +
     String.raw`|previous\.${NAME}\.output${PATH}` +
     `|item${PATH}` +
+    String.raw`|chat\.(?:messages|sources|artifacts)${PATH}` +
     `|index|number|total|round)$`
 );
 
@@ -52,8 +54,8 @@ export const REPEAT_ROOTS = Object.freeze(['round', 'previous']);
 
 /**
  * @typedef {Object} ParsedReference
- * @property {'input'|'steps'|'previous'|'item'|'index'|'number'|'total'|'round'} root
- * @property {string|null} name - The input name or the step id; null for the loop roots.
+ * @property {'input'|'steps'|'previous'|'item'|'index'|'number'|'total'|'round'|'chat'} root
+ * @property {string|null} name - The input name, the step id or the part of the chat; null for the loop roots.
  * @property {string[]} path - The segments after `input.<name>`, `steps.<id>.output`,
  *   `previous.<id>.output` or `item`.
  */
@@ -72,6 +74,7 @@ export function parseReference(text) {
   const [root] = parts;
   switch (root) {
     case 'input':
+    case 'chat':
       return { root, name: parts[1], path: parts.slice(2) };
     case 'steps':
     case 'previous':
@@ -129,6 +132,7 @@ function stepInto(value, segment) {
  * @property {number} [total] - The number of items.
  * @property {number} [round] - The round of a repeating For each, from 1.
  * @property {Object<string, {output: unknown}>} [previous] - Last round's steps by id.
+ * @property {{messages: Array, sources: Array, artifacts: Array}} [chat] - The chat the run started from.
  */
 
 /**
@@ -146,6 +150,10 @@ export function resolveReference(reference, scope = {}) {
   switch (parsed.root) {
     case 'input':
       value = stepInto(scope.input, parsed.name);
+      break;
+    case 'chat':
+      // Outside a chat each part is an empty list, not a missing value.
+      value = stepInto(scope.chat, parsed.name) ?? [];
       break;
     case 'steps':
       value = stepInto(stepInto(scope.steps, parsed.name), 'output');

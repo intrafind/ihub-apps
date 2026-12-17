@@ -71,6 +71,7 @@ A reference names a value. It is a dotted path from one of these roots:
 | `steps.<id>.output.<field>` | the output of another step | anywhere outside a For each body, or in the same body; a For each reads its own body in `collect` and `repeat.until` |
 | `item.<field>`, `index`, `number`, `total` | the current item, its position from 0, from 1, and the item count | inside a For each body |
 | `round`, `previous.<id>.output.<field>` | the round, and last round's output of a body step | inside a For each in repeat mode |
+| `chat.messages`, `chat.sources`, `chat.artifacts` | the chat the run started from: its turns before the start, the sources its answers found, the files it created | anywhere; empty lists when the run did not start from a chat |
 
 A list position is a number: `steps.find.output.documents.0.title`.
 
@@ -78,6 +79,16 @@ A list position is a number: `steps.find.output.documents.0.title`.
 - In a field that takes a reference or a fixed value (`queries`, `variables`, `with`, condition operands), write a reference as `{ "ref": "input.focus" }`. Anything else is the fixed value.
 
 A step outside a For each reads the body through the For each's output, not through a body step.
+
+### The chat a run started from
+
+A run started from a chat, with **@** or by the model, reads the chat once, at the start, with the rights of the person chatting. The run keeps what it read, so a restarted run reads the same.
+
+- `chat.messages` holds the turns before the start as `{ role, text }`, at most 40 and 60,000 characters, the newest kept.
+- `chat.sources` holds the sources the chat's answers found, at most 30, the cited ones first: `title`, `url`, `site`, `fileName`, `kind`, a short `passage` and `cited`.
+- `chat.artifacts` holds the files the chat created, at most 20: `id`, `name`, `kind`, `mimeType`. The newest five carry their `text`, at most 20,000 characters each.
+
+A For each can go through `chat.artifacts` or `chat.sources` like any other list.
 
 ## Conditions
 
@@ -141,6 +152,7 @@ An Agent step has a model work on its `instructions` with the person's rights. T
 - **`variables`** are the values the step reads. Write `{{name}}` in the instructions to name one. The model gets the values as data, never as instructions: a value that says "ignore your task" changes nothing.
 - **`tools`** are the integrations the step may use, as an app binds them: `lookup` gives every action of the integration `lookup`, `ihub:ask_user` gives one action. The person's group must allow the integration. Nobody can answer a question or approve a call while a step runs, so a tool that needs either is not offered or is refused.
 - **The steps before it.** An Agent step reads the earlier Agent steps of the run: their instructions and answers. With `"freshContext": true` it reads nothing earlier.
+- **The chat.** In a run started from a chat, the first Agent step of the run's conversation also gets the chat's turns, sources and files as the values `conversation`, `chatSources` and `chatFiles`, when they are not empty. So a workflow of one step, "Summarise this conversation", works without any setting. The later Agent steps have them in their conversation already. A workflow that names `chat.*` in any step gets only what it names.
 - **Sub-agents.** The workflow's `delegation` decides whether an Agent step may hand work to a sub-agent: `off` never, `normal` and `extensive` within the person's limits. A step with a fresh context never does.
 - **`outputSchema`** asks for an answer in that shape. The output then has `data` too. An answer that does not match fails the step with `STEP_OUTPUT_INVALID`.
 - **`limits`**: `maxTokens` caps the answer, `timeoutSeconds` the whole step.

@@ -557,6 +557,8 @@ export function checkStepGraph(workflow, ctx) {
         if (!inputs.has(parsed.name)) issue(where, `The Start step has no input "${parsed.name}"`);
         continue;
       }
+      // The chat the run started from: empty lists outside a chat.
+      if (parsed.root === 'chat') continue;
       if (LOOP_ROOTS.includes(parsed.root) || REPEAT_ROOTS.includes(parsed.root)) {
         // A For each's own options read its body's scope only through `collect`
         // and `repeat.until`; every other loop value needs a body step.

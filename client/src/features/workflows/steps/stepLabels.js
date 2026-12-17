@@ -92,6 +92,15 @@ export function referenceLabel(t, reference, stepsById, language) {
       ? t('workflows.steps.ref.stepField', '{{step}} → {{field}}', { step: title, field: rest })
       : t('workflows.steps.ref.step', 'The result of {{step}}', { step: title });
   }
+  if (parts[0] === 'chat' && parts[1]) {
+    const part = t(`workflows.steps.ref.chat.${parts[1]}`, parts[1]);
+    return parts.length > 2
+      ? t('workflows.steps.ref.chatField', 'The chat → {{part}} → {{field}}', {
+          part,
+          field: parts.slice(2).join('.')
+        })
+      : t('workflows.steps.ref.chatPart', 'The chat → {{part}}', { part });
+  }
   if (parts[0] === 'item') {
     return parts.length > 1
       ? t('workflows.steps.ref.itemField', 'The item → {{field}}', {

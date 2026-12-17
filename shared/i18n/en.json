@@ -11852,7 +11852,14 @@
         "stepField": "{{step}} → {{field}}",
         "step": "The result of {{step}}",
         "itemField": "The item → {{field}}",
-        "item": "The item"
+        "item": "The item",
+        "chat": {
+          "messages": "Messages",
+          "sources": "Sources",
+          "artifacts": "Files"
+        },
+        "chatPart": "The chat → {{part}}",
+        "chatField": "The chat → {{part}} → {{field}}"
       }
     },
     "stepEditor": {
@@ -11899,7 +11906,8 @@
         "inputs": "Inputs of the workflow",
         "item": "This For each",
         "steps": "Results of earlier steps",
-        "stepOutput": "{{step}}: {{field}}"
+        "stepOutput": "{{step}}: {{field}}",
+        "chat": "The chat it starts from"
       },
       "outputs": {
         "text": "answer",

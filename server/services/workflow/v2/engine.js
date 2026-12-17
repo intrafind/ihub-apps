@@ -82,6 +82,7 @@ import {
 } from './forEach.js';
 import { STEP_STATUS, itemLabelOf, stepTitleOf } from './plan.js';
 import { resolveReference } from './references.js';
+import { chatRootOf } from './chatContext.js';
 import { evaluateCondition } from './conditions.js';
 import { answerOf, raiseQuestion, waitingQuestionsOf } from './questions.js';
 import {
@@ -215,7 +216,8 @@ function initialStepsOf(definition) {
 
 /**
  * What references of a top-level step can read: the workflow inputs (the
- * Start step's output) and the outputs of the finished steps.
+ * Start step's output), the outputs of the finished steps and the chat the
+ * run started from.
  */
 function scopeOf(definition, state, steps = state?.steps) {
   const outputs = {};
@@ -224,7 +226,7 @@ function scopeOf(definition, state, steps = state?.steps) {
   }
   const start = (definition.steps || []).find(step => step.kind === 'start');
   const input = start ? outputs[start.id]?.output : undefined;
-  return { input: input ?? startDataOf(state), steps: outputs };
+  return { input: input ?? startDataOf(state), steps: outputs, chat: chatRootOf(state?.data) };
 }
 
 /** The error of a step as it is stored and sent: a code and a message, nothing else. */
@@ -563,6 +565,7 @@ export class WorkflowEngineV2 {
       _workflowDefinition: _ignoredDefinition,
       _chatId: _claimedChat,
       _appId: _claimedApp,
+      _chat: _claimedChatContext,
       ...given
     } = initialData || {};
     // Files from a storage, a project or iFinder are read now, with the rights
@@ -571,6 +574,11 @@ export class WorkflowEngineV2 {
     const data = await resolveInputSources(workflow, given, options.user, {
       signal: options.signal
     });
+    // What the run reads of the chat it started from: read by the caller with
+    // the rights of the person who starts it, and kept for a resumed run.
+    if (options.chatContext && typeof options.chatContext === 'object') {
+      data._chat = chatRootOf({ _chat: options.chatContext });
+    }
     if (typeof options.chat?.chatId === 'string' && options.chat.chatId) {
       data._chatId = options.chat.chatId;
       if (typeof options.chat.appId === 'string' && options.chat.appId) {

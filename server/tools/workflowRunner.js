@@ -19,6 +19,7 @@ import { runnerAccess } from '../services/workflow/workflowAccess.js';
 import { PROJECT_INPUT_TYPE } from '../services/workflow/projectNodes.js';
 import { reservedProjectInputNames } from '../../shared/workflowProjectInputs.js';
 import { chatStartData } from '../services/workflow/v2/chatInputs.js';
+import { readChatContext } from '../services/workflow/v2/chatContext.js';
 import { isValidRunId } from '../services/loop/RunLog.js';
 import { getExecutionRegistry } from '../services/workflow/ExecutionRegistry.js';
 import {
@@ -387,6 +388,14 @@ export default async function workflowRunner(params = {}) {
     delete initialData._fileData;
   }
 
+  // A version 2 workflow reads the chat it starts from (`chat.*`): its turns,
+  // the sources its answers found and the files it created, read now with
+  // the rights of the person chatting.
+  const chatContext =
+    workflow.schemaVersion === 2 && chatId
+      ? await readChatContext({ chatId, user, history: _chatHistory })
+      : null;
+
   // 4. Start workflow
   // The engine the workflow is written for (startWorkflow.js); it is kept for
   // the cancel below and for the chat's stop.
@@ -399,6 +408,7 @@ export default async function workflowRunner(params = {}) {
     state = await startWorkflow(workflow, initialData, {
       user,
       checkpointOnNode: true,
+      ...(chatContext ? { chatContext } : {}),
       ...(isValidRunId(chatRunId) ? { executionId: chatRunId } : {}),
       ...(chatRefs ? { chat: chatRefs } : {})
     });
