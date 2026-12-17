@@ -273,7 +273,7 @@ notifications come in one page, so their `nextCursor` is `null`.
 
 **What to do:** replace the path prefix in your scripts. Nothing else changes in their requests.
 
-**If you do nothing:** calls to the old path return `404 NOT_FOUND`.
+**If you do nothing:** calls to the old path return `404`.
 **Learn more:** [Scheduled tasks → API](../../scheduled-tasks.md#api)
 
 

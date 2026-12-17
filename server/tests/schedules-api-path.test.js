@@ -4,8 +4,8 @@
 /**
  * The scheduled-work API lives at `/api/schedules` and `/api/admin/schedules`.
  * The old paths `/api/scheduled-tasks` and `/api/admin/scheduled-tasks` were
- * removed without a redirect: they answer 404 problem+json like any unknown API
- * path, and no server or client code still calls them (the grep gate below).
+ * removed without a redirect: they answer 404 like any unknown path on 5.8,
+ * and no server or client code still calls them (the grep gate below).
  */
 import fsSync from 'node:fs';
 import os from 'node:os';
@@ -23,7 +23,6 @@ process.env.CONTENTS_DIR = 'contents';
 
 const { default: registerRoutes, agentFilter } = await import('../routes/scheduledTasks.js');
 const { default: registerAdminRoutes } = await import('../routes/admin/scheduledTasks.js');
-const { default: apiNotFound } = await import('../middleware/apiNotFound.js');
 const { default: errorHandler } = await import('../middleware/errorHandler.js');
 const { SCHEDULES_API_PATH, ADMIN_SCHEDULES_API_PATH } =
   await import('../services/scheduler/tasks/paths.js');
@@ -49,7 +48,6 @@ function app() {
   server.use(express.json());
   registerRoutes(server);
   registerAdminRoutes(server);
-  server.use('/api/', apiNotFound);
   server.use(errorHandler);
   return server;
 }
@@ -80,7 +78,7 @@ describe('schedules API path', () => {
     }
   });
 
-  it('the old paths answer 404 problem+json', async () => {
+  it('the old paths answer 404', async () => {
     for (const [method, url] of [
       ['get', '/api/scheduled-tasks'],
       ['post', '/api/scheduled-tasks'],
@@ -90,9 +88,7 @@ describe('schedules API path', () => {
       ['get', '/api/admin/scheduled-tasks'],
       ['put', '/api/admin/scheduled-tasks/settings']
     ]) {
-      const res = await request(app())[method](url).expect(404);
-      assert.match(res.headers['content-type'], /^application\/problem\+json/, url);
-      assert.equal(res.body.code, 'NOT_FOUND', url);
+      await request(app())[method](url).expect(404);
     }
   });
 });

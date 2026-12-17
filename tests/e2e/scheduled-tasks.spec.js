@@ -124,10 +124,9 @@ test.describe('Scheduled tasks', () => {
     ).toBeVisible();
   });
 
-  test('the old API path answers 404 problem+json', async ({ page }) => {
+  test('the old API path answers 404', async ({ page }) => {
     const response = await page.request.get('/api/scheduled-tasks');
     expect(response.status()).toBe(404);
-    expect(response.headers()['content-type']).toMatch(/^application\/problem\+json/);
   });
 
   test('refuses a schedule below the minimum interval', async ({ page }) => {
