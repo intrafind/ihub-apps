@@ -29,8 +29,10 @@ export function statusCounts(assignment) {
  * @param {Object} props
  * @param {(request: Object) => void} props.requestConfirm - From `useConfirmAction`.
  * @param {() => void} [props.onChanged] - After a change, to reload the list of all tasks.
+ * @param {number} [props.reloadKey] - Changes when the page reloaded its tasks (a copy may
+ *   have been paused or deleted there), to reload this list too.
  */
-export default function AssignedSchedulesSection({ requestConfirm, onChanged }) {
+export default function AssignedSchedulesSection({ requestConfirm, onChanged, reloadKey }) {
   const { t, i18n } = useTranslation();
   const language = i18n.language;
   const [items, setItems] = useState(null);
@@ -50,7 +52,7 @@ export default function AssignedSchedulesSection({ requestConfirm, onChanged }) 
 
   useEffect(() => {
     load();
-  }, [load]);
+  }, [load, reloadKey]);
 
   async function act(assignment, action) {
     setBusy(assignment.id);
