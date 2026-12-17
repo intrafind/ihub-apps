@@ -10,7 +10,7 @@ import AdminLoadGate from '../components/AdminLoadGate';
 import { useAdminConfigLoad } from '../hooks/useAdminConfigLoad';
 import Switch from '../../../shared/components/Switch';
 import { usePlatformConfig } from '../../../shared/contexts/PlatformConfigContext';
-import { getBasePath } from '../../../utils/runtimeBasePath.js';
+import { getServerUrl } from '../../../utils/runtimeBasePath.js';
 import OAuthTabsHeader from '../components/OAuthTabsHeader';
 import AdminSaveBar from '../components/AdminSaveBar';
 import UnsavedChangesDialog from '../components/UnsavedChangesDialog';
@@ -123,12 +123,6 @@ function AdminOAuthServerPage() {
 
   const updateOAuthConfig = useCallback((field, value) => {
     setOauthConfig(prev => ({ ...prev, [field]: value }));
-  }, []);
-
-  const getServerBaseUrl = useCallback(() => {
-    const basePath = getBasePath();
-    const origin = window.location.origin;
-    return basePath ? `${origin}${basePath}` : origin;
   }, []);
 
   const copyToClipboard = useCallback(
@@ -380,7 +374,7 @@ function AdminOAuthServerPage() {
                       </p>
                     </div>
                     <a
-                      href={`${getServerBaseUrl()}/api/admin/oauth/public-key/pem`}
+                      href={`${getServerUrl()}/api/admin/oauth/public-key/pem`}
                       download="jwt-public-key.pem"
                       className="ml-3 shrink-0 inline-flex items-center px-3 py-2 border border-gray-300 dark:border-gray-600 text-sm font-medium rounded-sm text-gray-700 dark:text-gray-200 bg-white dark:bg-gray-700 hover:bg-gray-50 dark:hover:bg-gray-600 focus:outline-hidden focus:ring-2 focus:ring-offset-2 focus:ring-action-ring"
                     >
@@ -401,7 +395,7 @@ function AdminOAuthServerPage() {
                       </p>
                     </div>
                     <a
-                      href={`${getServerBaseUrl()}/api/admin/oauth/public-key/base64`}
+                      href={`${getServerUrl()}/api/admin/oauth/public-key/base64`}
                       download="jwt-public-key-base64.txt"
                       className="ml-3 shrink-0 inline-flex items-center px-3 py-2 border border-gray-300 dark:border-gray-600 text-sm font-medium rounded-sm text-gray-700 dark:text-gray-200 bg-white dark:bg-gray-700 hover:bg-gray-50 dark:hover:bg-gray-600 focus:outline-hidden focus:ring-2 focus:ring-offset-2 focus:ring-action-ring"
                     >
@@ -448,7 +442,7 @@ function AdminOAuthServerPage() {
                     path: '/api/oauth/userinfo'
                   }
                 ].map(endpoint => {
-                  const url = `${getServerBaseUrl()}${endpoint.path}`;
+                  const url = `${getServerUrl()}${endpoint.path}`;
                   return (
                     <div
                       key={endpoint.path}

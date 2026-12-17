@@ -46,6 +46,7 @@ import {
 import ItemProvenance from '../../projects/components/ItemProvenance';
 import { apiErrorMessage } from '../../../utils/apiErrorMessage';
 import { useArtifactViewer } from '../contexts/ArtifactViewerContext';
+import { usePortalContainer } from '../../../shared/contexts/PortalContainerContext';
 
 // Loaded on demand: the preview pulls in pdf.js, which is a deliberately
 // on-demand bundle chunk. Importing it statically here would put pdf.js in
@@ -545,7 +546,8 @@ function returnFocus(messageKey) {
 }
 
 /**
- * The sources panel. Rendered into `document.body`: fixed to the right edge
+ * The sources panel. Rendered into the portal container
+ * (`document.body`, or `<ihub-app>` in a host page): fixed to the right edge
  * from `md` up, a bottom sheet with a scrim below it.
  *
  * The side panel is not modal: the answer stays usable next to it, and its
@@ -567,6 +569,7 @@ function SourcesPanel({
   highlight,
   onOpenInApp
 }) {
+  const portalContainer = usePortalContainer();
   const { t, i18n } = useTranslation();
   const titleId = useId();
   const panelRef = useRef(null);
@@ -864,7 +867,7 @@ function SourcesPanel({
         }}
       />
     </>,
-    document.body
+    portalContainer
   );
 }
 

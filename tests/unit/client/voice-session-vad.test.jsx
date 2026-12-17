@@ -18,10 +18,18 @@ jest.mock('../../../client/src/utils/runtimeBasePath', () => ({
 
 import {
   VAD_DEFAULTS,
+  createSileroVad,
   createVadController,
   vadThresholds
 } from '../../../client/src/features/voice/utils/voiceSession/vad';
-import { getVadAssetBaseUrl } from '../../../client/src/features/voice/utils/voiceSession/vadAssets';
+import {
+  getVadAssetBaseUrl,
+  getVadAssetUrls
+} from '../../../client/src/features/voice/utils/voiceSession/vadAssets';
+import { setPackageAssets } from '../../../client/src/utils/packageAssets';
+
+const mockMicVadNew = jest.fn();
+jest.mock('@ricky0123/vad-web', () => ({ MicVAD: { new: (...args) => mockMicVadNew(...args) } }));
 import { VAD_ASSETS, VAD_ASSET_DIR } from '../../../client/vite-plugins/vad-asset-files';
 
 /** A detector the test drives by hand. */
@@ -386,5 +394,78 @@ describe('self-hosted VAD assets', () => {
       expect(dependencies['@ricky0123/vad-web']).toMatch(/^\d+\.\d+\.\d+$/);
       expect(dependencies['onnxruntime-web']).toMatch(/^\d+\.\d+\.\d+$/);
     });
+  });
+});
+
+describe('the files of the npm package <ihub-app>', () => {
+  const PACKAGE_FILES = {
+    'vad/vad.worklet.bundle.min.js': 'https://portal.example.com/static/w1.js',
+    'vad/silero_vad_v5.onnx': 'https://portal.example.com/static/m2.onnx',
+    'vad/ort-wasm-simd-threaded.mjs': 'https://portal.example.com/static/o3.mjs',
+    'vad/ort-wasm-simd-threaded.wasm': 'https://portal.example.com/static/o4.wasm'
+  };
+  const URLS = {
+    worklet: 'https://portal.example.com/static/w1.js',
+    model: 'https://portal.example.com/static/m2.onnx',
+    ortLoader: 'https://portal.example.com/static/o3.mjs',
+    ortWasm: 'https://portal.example.com/static/o4.wasm'
+  };
+
+  function fakeMicVad() {
+    mockMicVadNew.mockImplementation(async options => {
+      const ort = { env: { wasm: { wasmPaths: options.onnxWASMBasePath } } };
+      options.ortConfig(ort);
+      const micVad = { options: { ...options }, ort, start: jest.fn(async () => {}) };
+      micVad.modelUrl = `${options.baseAssetPath}silero_vad_v5.onnx`;
+      micVad.start.mockImplementation(async () => {
+        micVad.workletUrl = `${micVad.options.baseAssetPath}vad.worklet.bundle.min.js`;
+      });
+      return micVad;
+    });
+  }
+
+  afterEach(() => {
+    setPackageAssets(null);
+    mockMicVadNew.mockReset();
+  });
+
+  test("on iHub's own page there are none: the files share vad/", () => {
+    expect(getVadAssetUrls()).toBeNull();
+  });
+
+  test('in the package each file has its own URL in the host build', () => {
+    setPackageAssets(PACKAGE_FILES);
+    expect(getVadAssetUrls()).toEqual(URLS);
+  });
+
+  test('the detector loads each file from its own URL; the name the library appends is a fragment', async () => {
+    fakeMicVad();
+    await createSileroVad({ stream: {}, audioContext: {}, assetUrls: URLS });
+
+    const [options] = mockMicVadNew.mock.calls[0];
+    const micVad = await mockMicVadNew.mock.results[0].value;
+    expect(options.startOnLoad).toBe(false);
+    expect(new URL(micVad.modelUrl).href.split('#')[0]).toBe(URLS.model);
+    expect(micVad.start).toHaveBeenCalledTimes(1);
+    expect(micVad.workletUrl.split('#')[0]).toBe(URLS.worklet);
+    expect(micVad.ort.env.wasm.wasmPaths).toEqual({ mjs: URLS.ortLoader, wasm: URLS.ortWasm });
+  });
+
+  test('without them the library gets the vad/ folder and starts on its own', async () => {
+    fakeMicVad();
+    await createSileroVad({
+      stream: {},
+      audioContext: {},
+      assetBaseUrl: 'https://ihub.example.com/vad/',
+      assetUrls: null
+    });
+
+    const [options] = mockMicVadNew.mock.calls[0];
+    const micVad = await mockMicVadNew.mock.results[0].value;
+    expect(options.baseAssetPath).toBe('https://ihub.example.com/vad/');
+    expect(options.onnxWASMBasePath).toBe('https://ihub.example.com/vad/');
+    expect(options.startOnLoad).toBeUndefined();
+    expect(micVad.start).not.toHaveBeenCalled();
+    expect(micVad.ort.env.wasm.wasmPaths).toBe('https://ihub.example.com/vad/');
   });
 });

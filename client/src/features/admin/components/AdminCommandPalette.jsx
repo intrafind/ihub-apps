@@ -55,6 +55,7 @@ const ADMIN_PAGES = [
   { labelKey: 'admin.nav.features', label: 'Features', href: '/admin/features' },
   { labelKey: 'admin.nav.security', label: 'Security', href: '/admin/security' },
   { labelKey: 'admin.nav.artifacts', label: 'Artifacts', href: '/admin/artifacts' },
+  { labelKey: 'admin.nav.limits', label: 'Limits & retention', href: '/admin/limits' },
   { labelKey: 'admin.nav.euAiAct', label: 'EU AI Act', href: '/admin/eu-ai-act' },
   { labelKey: 'admin.nav.backup', label: 'Backup & Restore', href: '/admin/backup' },
   { labelKey: 'admin.nav.updates', label: 'Updates', href: '/admin/updates' },

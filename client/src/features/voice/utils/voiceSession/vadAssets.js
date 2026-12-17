@@ -2,6 +2,15 @@
 // SPDX-License-Identifier: LicenseRef-iHub-Apps
 
 import { buildAssetUrl } from '../../../../utils/runtimeBasePath';
+import { getPackageAssetUrl } from '../../../../utils/packageAssets';
+
+/** The voice activity detector's files, by their names under `vad/`. */
+export const VAD_FILES = Object.freeze({
+  worklet: 'vad.worklet.bundle.min.js',
+  model: 'silero_vad_v5.onnx',
+  ortLoader: 'ort-wasm-simd-threaded.mjs',
+  ortWasm: 'ort-wasm-simd-threaded.wasm'
+});
 
 /**
  * Where the voice activity detector's files are served from: `<base>/vad/`.
@@ -24,4 +33,23 @@ export function getVadAssetBaseUrl() {
   } catch {
     return path;
   }
+}
+
+/**
+ * The URL of each of the detector's files when the app runs from the npm
+ * package `<ihub-app>`: the host's bundler has emitted them under names of its
+ * own, so they share no folder (src/embed/packageAssets.js). Absolute, like
+ * getVadAssetBaseUrl.
+ *
+ * @returns {{ worklet: string, model: string, ortLoader: string, ortWasm: string } | null}
+ *   null on iHub's own page, where `vad/` holds them all.
+ */
+export function getVadAssetUrls() {
+  const urls = {};
+  for (const [key, name] of Object.entries(VAD_FILES)) {
+    const url = getPackageAssetUrl(`vad/${name}`);
+    if (!url) return null;
+    urls[key] = new URL(url, window.location.href).href;
+  }
+  return urls;
 }

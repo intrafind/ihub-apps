@@ -28,6 +28,7 @@ jest.mock('../../../client/src/shared/contexts/PlatformConfigContext', () => ({
 }));
 jest.mock('../../../client/src/utils/runtimeBasePath', () => ({
   getBasePath: () => '',
+  getServerUrl: () => 'http://localhost',
   buildPath: path => path
 }));
 jest.mock('../../../client/src/shared/components/MonacoJsonEditor', () => ({

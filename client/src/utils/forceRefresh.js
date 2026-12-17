@@ -22,6 +22,7 @@
 
 import { fetchUIConfig } from '../api';
 import { clearSessionStorageKeepingEmbed } from './embedMode';
+import { isElementEmbed } from './elementEmbed';
 
 const REFRESH_SALT_KEY = 'ihub-refresh-salt';
 const DISCLAIMER_KEY = 'ihub-disclaimer-acknowledged';
@@ -194,6 +195,10 @@ export const performForceRefresh = async () => {
  * This should be called early in the application startup.
  */
 export const initializeForceRefresh = async () => {
+  // <ihub-app>: the storage and the page are the host's, so neither is cleared or
+  // reloaded. The host's next load brings the new version.
+  if (isElementEmbed()) return;
+
   // Strip any leftover ?_refresh=... from a previous reload so the URL stays
   // clean and a manual reload doesn't carry it forward.
   stripRefreshParamFromUrl();

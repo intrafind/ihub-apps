@@ -27,6 +27,7 @@ jest.mock('../../../client/src/api/adminApi', () => ({
   getAdminApiErrorMessage: err => err?.message || 'error'
 }));
 jest.mock('../../../client/src/utils/runtimeBasePath', () => ({
+  buildAppHref: path => path,
   buildPath: path => path
 }));
 jest.mock('../../../client/src/shared/components/Icon', () => ({
