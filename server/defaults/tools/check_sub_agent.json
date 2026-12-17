@@ -1,0 +1,27 @@
+{
+  "id": "check_sub_agent",
+  "name": {
+    "en": "Check sub-agent",
+    "de": "Sub-Agenten prüfen"
+  },
+  "description": {
+    "en": "Check where one sub-agent of this chat stands, by the id list_sub_agents returned: its state, how long it has been working, and the name of its stored report once it ended. A sub-agent in the background brings its report back to this chat by itself: do not check it again and again.",
+    "de": "Prüfen, wo ein Sub-Agent dieses Chats steht, mit der ID, die list_sub_agents zurückgegeben hat: Status, wie lange er schon arbeitet, und den Namen seines gespeicherten Berichts, sobald er geendet hat. Ein Sub-Agent im Hintergrund bringt seinen Bericht von selbst in diesen Chat zurück: Ihn nicht immer wieder prüfen."
+  },
+  "sideEffect": "read",
+  "dataFlow": "internal",
+  "enabled": true,
+  "parameters": {
+    "type": "object",
+    "properties": {
+      "id": {
+        "type": "string",
+        "description": {
+          "en": "The id of the sub-agent",
+          "de": "Die ID des Sub-Agenten"
+        }
+      }
+    },
+    "required": ["id"]
+  }
+}

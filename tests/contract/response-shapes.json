@@ -1056,6 +1056,9 @@
         "spillThresholdBytes": "number"
       },
       "runs": {
+        "subAgents": {
+          "background": "boolean"
+        },
         "unattended": {
           "maxConcurrent": "number",
           "maxConcurrentPerUser": "number"
@@ -1559,6 +1562,13 @@
           "preview?": "boolean"
         }
       ]
+    }
+  },
+  "GET /api/admin/follow-ups": {
+    "status": 200,
+    "shape": {
+      "items": [],
+      "nextCursor": "null"
     }
   },
   "GET /api/admin/groups": {
@@ -3102,7 +3112,7 @@
   "GET /api/admin/runs/:runId/evidence/content/:sha256": {
     "skipped": "its parent list has no entry in the seed"
   },
-  "GET /api/admin/scheduled-tasks": {
+  "GET /api/admin/schedules": {
     "status": 200,
     "shape": {
       "items": [
@@ -3148,10 +3158,13 @@
           "websearchEnabled": "null"
         }
       ],
+      "nextCursor": "null",
       "scheduler": {
         "owner": "boolean",
         "sources": {
+          "follow-ups": "array",
           "scheduled-tasks": "object",
+          "sub-agent-reports": "array",
           "workflow-triggers": []
         }
       },
@@ -3181,7 +3194,7 @@
       }
     }
   },
-  "GET /api/admin/scheduled-tasks/:taskId": {
+  "GET /api/admin/schedules/:taskId": {
     "status": 200,
     "shape": {
       "activeRun": "null",
@@ -3239,7 +3252,7 @@
       "websearchEnabled": "null"
     }
   },
-  "GET /api/admin/scheduled-tasks/:taskId/memory": {
+  "GET /api/admin/schedules/:taskId/memory": {
     "status": 200,
     "shape": {
       "chars": "number",
@@ -3250,7 +3263,7 @@
       "version": "number"
     }
   },
-  "GET /api/admin/scheduled-tasks/:taskId/runs": {
+  "GET /api/admin/schedules/:taskId/runs": {
     "status": 200,
     "shape": {
       "items": [],
@@ -3416,6 +3429,7 @@
           "cloudStorage": "object",
           "defaultLanguage": "object",
           "embedAuth": "object",
+          "followUps": "object",
           "ldapAuth": "object",
           "llm": "object",
           "localAuth": "object",
@@ -4824,6 +4838,9 @@
       "nextCursor": "null"
     }
   },
+  "GET /api/chats/:chatId/events": {
+    "skipped": "streams"
+  },
   "GET /api/chats/:chatId/evidence/:messageId": {
     "skipped": "its parent path is not a readable list"
   },
@@ -5115,6 +5132,7 @@
         }
       },
       "artifacts": {
+        "enabled": "boolean",
         "libraryKit": {
           "enabled": "boolean"
         },
@@ -6600,7 +6618,7 @@
   "GET /api/runs/:runId/plan": {
     "skipped": "its parent list has no entry in the seed"
   },
-  "GET /api/scheduled-tasks": {
+  "GET /api/schedules": {
     "status": 200,
     "shape": {
       "canCreate": "boolean",
@@ -6655,10 +6673,11 @@
         "minIntervalMinutes": "number",
         "runRetentionDays": "number",
         "staggerMinutes": "number"
-      }
+      },
+      "nextCursor": "null"
     }
   },
-  "GET /api/scheduled-tasks/:taskId": {
+  "GET /api/schedules/:taskId": {
     "status": 200,
     "shape": {
       "activeRun": "null",
@@ -6713,16 +6732,17 @@
       "websearchEnabled": "null"
     }
   },
-  "GET /api/scheduled-tasks/:taskId/files": {
+  "GET /api/schedules/:taskId/files": {
     "status": 200,
     "shape": {
-      "items": []
+      "items": [],
+      "nextCursor": "null"
     }
   },
-  "GET /api/scheduled-tasks/:taskId/files/:fileId": {
+  "GET /api/schedules/:taskId/files/:fileId": {
     "skipped": "its parent list has no entry in the seed"
   },
-  "GET /api/scheduled-tasks/:taskId/memory": {
+  "GET /api/schedules/:taskId/memory": {
     "status": 200,
     "shape": {
       "body": "string",
@@ -6735,23 +6755,24 @@
       "version": "number"
     }
   },
-  "GET /api/scheduled-tasks/:taskId/runs": {
+  "GET /api/schedules/:taskId/runs": {
     "status": 200,
     "shape": {
       "items": [],
       "nextCursor": "null"
     }
   },
-  "GET /api/scheduled-tasks/:taskId/runs/:runId": {
+  "GET /api/schedules/:taskId/runs/:runId": {
     "skipped": "its parent list has no entry in the seed"
   },
-  "GET /api/scheduled-tasks/_apps/:appId/tools": {
+  "GET /api/schedules/_apps/:appId/tools": {
     "skipped": "its parent path is not a readable list"
   },
-  "GET /api/scheduled-tasks/_notifications": {
+  "GET /api/schedules/_notifications": {
     "status": 200,
     "shape": {
-      "items": []
+      "items": [],
+      "nextCursor": "null"
     }
   },
   "GET /api/setup/status": {
@@ -6911,6 +6932,17 @@
   },
   "GET /api/translations/:lang": {
     "skipped": "its parent path is not a readable list"
+  },
+  "GET /api/upcoming-runs": {
+    "status": 403,
+    "shape": {
+      "code": "string",
+      "detail": "string",
+      "requestId": "string",
+      "status": "number",
+      "title": "string",
+      "type": "string"
+    }
   },
   "GET /api/usage/me": {
     "status": 200,

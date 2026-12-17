@@ -121,7 +121,7 @@ export const RUN_LIMIT_FIELDS = Object.freeze(
       range: [1, 10],
       scope: 'chat',
       group: false,
-      enforced: false
+      enforced: true
     },
     {
       key: 'maxWakesPerChatPerHour',
@@ -130,7 +130,7 @@ export const RUN_LIMIT_FIELDS = Object.freeze(
       range: [0, 100],
       scope: 'chat',
       group: false,
-      enforced: false
+      enforced: true
     },
     {
       key: 'interactive.maxWallClockMinutes',
@@ -249,7 +249,7 @@ export const RUN_LIMIT_FIELDS = Object.freeze(
       default: false,
       scope: 'installation',
       group: false,
-      enforced: false
+      enforced: true
     }
   ].map(field => Object.freeze(field))
 );

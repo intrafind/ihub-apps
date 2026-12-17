@@ -199,3 +199,14 @@ export const fetchMyActivity = async (options = {}) => {
     false
   );
 };
+
+/**
+ * The caller's work that has not started yet (`GET /api/upcoming-runs`): the
+ * follow-ups that wait and the next run of each active scheduled task within
+ * a day, the earliest due first.
+ *
+ * @returns {Promise<{items: Array<{kind: 'followup'|'task', id: string, dueAt: string,
+ *   title: string, chatId?: string, appId?: string, taskId?: string}>}>} the response body
+ */
+export const fetchUpcomingRuns = async () =>
+  handleApiResponse(() => apiClient.get('/upcoming-runs'), null, null, false);

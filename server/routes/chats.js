@@ -57,14 +57,21 @@ import { resolveChatOwner } from '../services/chat/chatOwner.js';
 import { getChatRepository, MAX_TITLE_LENGTH } from '../services/chat/ChatRepository.js';
 import { chatModelOf, scheduleChatTitle } from '../services/chat/chatTitles.js';
 import { getArtifactRepository } from '../services/artifacts/ArtifactRepository.js';
-import { servedMediaType } from '../services/artifacts/artifactPolicy.js';
+import { artifactPolicy, servedMediaType } from '../services/artifacts/artifactPolicy.js';
+import { saveViewFile } from '../services/mcp/mcpAppFiles.js';
+import { resolveMcpApp } from './mcpAppRoutes.js';
+import { recordUpload } from '../telemetry/metrics.js';
+import { userLogFields } from '../telemetry/identity.js';
+import { z } from 'zod';
+import { zSafeId } from '../validators/common.js';
 import { setUserFileContentType } from '../utils/activeContentHeaders.js';
 import { sendArtifactsZip } from '../services/artifacts/artifactZip.js';
 import { providerMarkingOfArtifact } from '../services/provenance/artifactProvenance.js';
 import { requireEuAiActEnabled } from '../services/euAiAct/conformity.js';
 import { ServiceError } from '../utils/ServiceError.js';
 import { limitFrom } from '../utils/pagination.js';
-import { delegatesOfChat } from '../services/delegation/chatDelegates.js';
+import { backgroundMaxRunMs, delegatesOfChat } from '../services/delegation/chatDelegates.js';
+import { isBackgroundRunning, stopBackground } from '../services/delegation/background.js';
 import { chatFilePolicy } from '../services/chatFiles/chatFilePolicy.js';
 import { withUserFileLimit } from '../services/quota/quotaService.js';
 import {
@@ -101,6 +108,7 @@ import { publicChatView } from '../services/chat/chatToolApproval.js';
 import { sendCreated, segment } from '../utils/created.js';
 import { clientMessages } from '../services/loop/clientProjection.js';
 import { chatPendingView } from '../services/chat/chatSteering.js';
+import { cancelChatEvent, eventsOfChat } from '../services/chat/chatEvents.js';
 import { chatAuthRequired } from '../middleware/authRequired.js';
 import { aiAcknowledgementRequired } from '../middleware/aiAcknowledgementRequired.js';
 import validate from '../validators/validate.js';
@@ -119,6 +127,31 @@ import config from '../config.js';
 import logger from '../utils/logger.js';
 
 const COMPONENT = 'ChatRoutes';
+
+/**
+ * `POST /api/chats/{chatId}/artifacts`: a file an MCP App view saved. `source`
+ * names the view (the app, the tool and the call that rendered it); `content`
+ * is the item of its `ui/download-file` request, an MCP embedded resource.
+ */
+const viewFileBodySchema = z.object({
+  source: z.object({
+    type: z.literal('mcp-app'),
+    appId: zSafeId.min(1).max(128),
+    toolId: zSafeId.min(1).max(200),
+    callId: z.string().min(1).max(200)
+  }),
+  content: z.object({
+    type: z.string().min(1).max(40),
+    resource: z
+      .object({
+        uri: z.string().max(2048),
+        mimeType: z.string().max(200).optional(),
+        text: z.string().optional(),
+        blob: z.string().optional()
+      })
+      .optional()
+  })
+});
 
 /**
  * `POST /api/chats/{chatId}/messages` as a turn request (`TurnRequest` of
@@ -629,7 +662,8 @@ export default function registerChatRoutes(app, deps = {}) {
 
   // The sub-agents this chat started (`delegate`), newest first: their task,
   // state, report and open questions, read from their hidden chats. Authorized
-  // like the chat itself. `{ items, nextCursor }` with `limit` and `cursor`.
+  // like the chat itself. `{ items, nextCursor }` with `limit` and `cursor`. A
+  // background sub-agent that runs offers `actions: ['cancel']` to the owner.
   app.get(buildServerPath('/api/chats/:chatId/delegates'), authRequired, async (req, res) => {
     const { chatId } = req.params;
     assertValidId(chatId, 'chat');
@@ -638,9 +672,160 @@ export default function registerChatRoutes(app, deps = {}) {
     if (!access) throw notFound('Chat');
     const limit = limitFrom(req.query.limit, { fallback: 50, max: 100 });
     res.json(
-      await delegatesOfChat(access.chat, { repository, runLog, limit, cursor: req.query.cursor })
+      await delegatesOfChat(access.chat, {
+        repository,
+        runLog,
+        limit,
+        cursor: req.query.cursor,
+        owner: access.nonOwner !== true,
+        isRunning: isBackgroundRunning,
+        maxRunMs: backgroundMaxRunMs(req.user)
+      })
     );
   });
+
+  /**
+   * @swagger
+   * /api/chats/{chatId}/delegates/{runId}/_cancel:
+   *   post:
+   *     summary: Stop a sub-agent that works in the background
+   *     description: >-
+   *       Stops a sub-agent of the chat that continues in the background after the answer that
+   *       started it. It brings no report back. Only the chat's owner may stop it.
+   *     tags:
+   *       - Chats
+   *     parameters:
+   *       - in: path
+   *         name: chatId
+   *         required: true
+   *         schema:
+   *           type: string
+   *       - in: path
+   *         name: runId
+   *         required: true
+   *         schema:
+   *           type: string
+   *     responses:
+   *       204:
+   *         description: Stopped
+   *       404:
+   *         description: Chat not found, or no sub-agent of the chat works in the background under this id
+   */
+  app.post(
+    buildServerPath('/api/chats/:chatId/delegates/:runId/_cancel'),
+    authRequired,
+    async (req, res) => {
+      const { chatId, runId } = req.params;
+      assertValidId(chatId, 'chat');
+      assertValidId(runId, 'run');
+      const repository = requireRepository();
+      const access = await loadOwnedChat(chatId, req.user, repository, 'write');
+      if (!access || access.nonOwner) throw notFound('Chat');
+      if (!(await stopBackground(chatId, runId))) throw notFound('Sub-agent');
+      res.status(204).end();
+    }
+  );
+
+  /**
+   * @swagger
+   * /api/chats/{chatId}/events:
+   *   get:
+   *     summary: List the events that wait for a chat
+   *     description: >-
+   *       The events of the chat, oldest first: the messages its owner sent into a running
+   *       answer, the follow-ups the chat scheduled and the notices it sent. They are stored,
+   *       so a restart of the server does not lose them. Authorized like the chat itself; a
+   *       waiting follow-up offers `actions: ['cancel']` to the chat's owner only.
+   *     tags:
+   *       - Chats
+   *     parameters:
+   *       - in: path
+   *         name: chatId
+   *         required: true
+   *         schema:
+   *           type: string
+   *       - in: query
+   *         name: state
+   *         schema:
+   *           type: string
+   *           enum: [pending, claimed, consumed, cancelled]
+   *       - in: query
+   *         name: limit
+   *         schema:
+   *           type: integer
+   *       - in: query
+   *         name: cursor
+   *         schema:
+   *           type: string
+   *     responses:
+   *       200:
+   *         description: '`{ items, nextCursor }`'
+   *       400:
+   *         description: Unknown state
+   *       404:
+   *         description: Chat not found
+   */
+  app.get(buildServerPath('/api/chats/:chatId/events'), authRequired, async (req, res) => {
+    const { chatId } = req.params;
+    assertValidId(chatId, 'chat');
+    const repository = requireRepository();
+    const access = await loadOwnedChat(chatId, req.user, repository, 'read');
+    if (!access) throw notFound('Chat');
+    const state = typeof req.query.state === 'string' ? req.query.state : undefined;
+    const limit = limitFrom(req.query.limit, { fallback: 50, max: 200 });
+    res.json(
+      await eventsOfChat(chatId, {
+        state,
+        limit,
+        cursor: req.query.cursor,
+        owner: access.nonOwner !== true
+      })
+    );
+  });
+
+  /**
+   * @swagger
+   * /api/chats/{chatId}/events/{eventId}:
+   *   delete:
+   *     summary: Cancel an event that waits for a chat
+   *     description: >-
+   *       Removes a message the owner sent into a running answer before the answer reads it.
+   *       Of a removal and a read exactly one wins. Only the chat's owner may cancel.
+   *     tags:
+   *       - Chats
+   *     parameters:
+   *       - in: path
+   *         name: chatId
+   *         required: true
+   *         schema:
+   *           type: string
+   *       - in: path
+   *         name: eventId
+   *         required: true
+   *         schema:
+   *           type: string
+   *     responses:
+   *       204:
+   *         description: Cancelled; it will not be read
+   *       404:
+   *         description: Chat or event not found
+   *       409:
+   *         description: '`STEER_ALREADY_APPLIED`: the answer already read it or sent it as the next turn'
+   */
+  app.delete(
+    buildServerPath('/api/chats/:chatId/events/:eventId'),
+    authRequired,
+    async (req, res) => {
+      const { chatId, eventId } = req.params;
+      assertValidId(chatId, 'chat');
+      assertValidId(eventId, 'event');
+      const repository = requireRepository();
+      const access = await loadOwnedChat(chatId, req.user, repository, 'write');
+      if (!access || access.nonOwner) throw notFound('Chat');
+      await cancelChatEvent(chatId, eventId);
+      res.status(204).end();
+    }
+  );
 
   // Several artifacts as one ZIP: `{ artifactIds?: string[] }`, every one of
   // the chat's when omitted. A POST because the selection can be long; it
@@ -663,6 +848,55 @@ export default function registerChatRoutes(app, deps = {}) {
       archiveName: zipNameFor(access.chat)
     });
   });
+
+  // A file an MCP App view in this chat saved (`ui/download-file`): stored as an
+  // artifact of the answer that rendered the view. Only the chat's owner, only
+  // for a view of a tool the app still offers. Answers `201` with the
+  // descriptor and the artifact's URL.
+  app.post(
+    buildServerPath('/api/chats/:chatId/artifacts'),
+    authRequired,
+    validate({ body: viewFileBodySchema }),
+    async (req, res) => {
+      const { chatId } = req.params;
+      assertValidId(chatId, 'chat');
+      const repository = requireRepository();
+      const access = await loadOwnedChat(chatId, req.user, repository, 'write');
+      if (!access || access.nonOwner) throw notFound('Chat');
+      const { appId, toolId, callId } = req.body.source;
+      // The grant that counts is the chat's own app: another app offering the
+      // same tool does not let a view write into this chat.
+      if (access.chat.appId && access.chat.appId !== appId) throw notFound('MCP App view');
+      const { tool, serverId, user } = await resolveMcpApp(req, appId, toolId);
+      const toolName = tool._mcp.originalName;
+      const descriptor = await saveViewFile({
+        repository,
+        chatId,
+        view: { callId, toolId },
+        tool: { serverId, toolName },
+        content: req.body.content,
+        policy: artifactPolicy(),
+        count: (outcome, bytes) => recordUpload('mcp_app_view', outcome, bytes)
+      });
+      // The specification asks hosts to log what a view does; ids and the
+      // type only, never the file's name or content.
+      logger.info('MCP App view saved a file', {
+        component: 'McpApps',
+        appId,
+        viaToolId: toolId,
+        serverId,
+        kind: descriptor.kind,
+        mimeType: descriptor.mimeType,
+        bytes: descriptor.bytes,
+        ...userLogFields(user.id)
+      });
+      return sendCreated(
+        res,
+        `/api/chats/${segment(chatId)}/artifacts/${segment(descriptor.id)}`,
+        descriptor
+      );
+    }
+  );
 
   app.get(
     buildServerPath('/api/chats/:chatId/artifacts/:artifactId'),
