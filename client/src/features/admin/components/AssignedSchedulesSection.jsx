@@ -6,6 +6,7 @@ import { Link } from 'react-router-dom';
 import { useTranslation } from 'react-i18next';
 import { makeAdminApiCall, getAdminApiErrorMessage } from '../../../api/adminApi';
 import { formatDateTime } from '../../tasks/utils/taskFormat';
+import { useAnnounce } from '../../../shared/announce/AnnouncerProvider';
 import {
   ADMIN_SCHEDULE_ASSIGNMENTS_PATH,
   assignmentEditPath
@@ -37,6 +38,7 @@ export default function AssignedSchedulesSection({ requestConfirm, onChanged }) 
   const [items, setItems] = useState(null);
   const [error, setError] = useState(null);
   const [busy, setBusy] = useState(null);
+  const announce = useAnnounce();
 
   const load = useCallback(async () => {
     try {
@@ -62,7 +64,9 @@ export default function AssignedSchedulesSection({ requestConfirm, onChanged }) 
       await load();
       onChanged?.();
     } catch (err) {
-      setError(getAdminApiErrorMessage(err));
+      const text = getAdminApiErrorMessage(err);
+      setError(text);
+      announce(text);
     } finally {
       setBusy(null);
     }
@@ -121,11 +125,7 @@ export default function AssignedSchedulesSection({ requestConfirm, onChanged }) 
           {t('admin.scheduledTasks.assigned.new', 'Set up a task for users')}
         </Link>
       </div>
-      {error && (
-        <p role="alert" className="mt-3 text-sm text-red-600 dark:text-red-400">
-          {error}
-        </p>
-      )}
+      {error && <p className="mt-3 text-sm text-red-600 dark:text-red-400">{error}</p>}
       {!items ? (
         <p className="mt-4 text-sm text-gray-500">{t('common.loading', 'Loading…')}</p>
       ) : items.length === 0 ? (
