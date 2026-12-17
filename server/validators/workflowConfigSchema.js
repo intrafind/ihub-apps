@@ -14,6 +14,7 @@ import {
   MAX_STEPS,
   SCHEMA_STEP_KINDS,
   checkStepGraph,
+  layoutSchemaV2,
   resultsSchemaV2,
   stepSchemaV2
 } from './workflowStepSchemaV2.js';
@@ -618,28 +619,28 @@ const baseWorkflowConfigSchema = z.object({
           /** IANA timezone for schedule evaluation (e.g., "Europe/Berlin") */
           timezone: z.string().optional(),
           /**
-           * Shared HMAC-SHA256 secret for webhook authentication.
-           * REQUIRED for webhook triggers -- otherwise anyone who can reach
-           * the server could fire the workflow. Minimum 16 characters.
+           * Shared HMAC-SHA256 secret for webhook authentication, at least
+           * 16 characters. Minted by the server and shown once
+           * (`…/triggers/{triggerId}/_new-secret`); a save without one keeps
+           * the stored secret. A webhook without a secret refuses every call,
+           * so nobody who can reach the server can fire the workflow.
            */
           secret: z.string().min(16).optional(),
           /** URL path suffix for webhook triggers */
           path: z.string().optional(),
           /** Default initial data passed to the workflow on trigger */
-          initialData: z.record(z.any()).optional()
+          initialData: z.record(z.any()).optional(),
+          /**
+           * Whom a run of this trigger acts as: a snapshot of the admin who
+           * last set it, stamped by the server on save. A trigger without one
+           * (set before triggers had owners) runs as the `system` principal.
+           */
+          owner: z.any().optional()
         })
         .refine(t => t.type !== 'schedule' || (typeof t.cron === 'string' && t.cron.length > 0), {
           message: 'Schedule triggers require a cron expression',
           path: ['cron']
         })
-        .refine(
-          t => t.type !== 'webhook' || (typeof t.secret === 'string' && t.secret.length >= 16),
-          {
-            message:
-              'Webhook triggers require a secret of at least 16 characters for HMAC authentication',
-            path: ['secret']
-          }
-        )
     )
     .optional()
 });
@@ -660,7 +661,9 @@ const v2WorkflowConfigSchema = baseWorkflowConfigSchema
     /** The results the workflow returns, each bound to a step output. */
     results: resultsSchemaV2.optional(),
     /** How much the workflow's Agent steps may hand to sub-agents, as for apps and agents. */
-    delegation: z.enum(DELEGATION_LEVELS).optional().prefault(DEFAULT_DELEGATION_LEVEL)
+    delegation: z.enum(DELEGATION_LEVELS).optional().prefault(DEFAULT_DELEGATION_LEVEL),
+    /** Where the flow editor draws each step; the engine ignores it. */
+    layout: layoutSchemaV2.optional()
   })
   .strict()
   .superRefine(checkStepGraph);
@@ -671,7 +674,8 @@ export const knownWorkflowKeys = [
   'schemaVersion',
   'steps',
   'results',
-  'delegation'
+  'delegation',
+  'layout'
 ];
 
 // ============================================================================

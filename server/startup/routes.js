@@ -13,6 +13,7 @@ import registerMcpOAuthRoutes from '../routes/mcpOAuth.js';
 import registerIntegrationOAuthCallback from '../routes/integrations/oauthCallback.js';
 import registerSkillRoutes from '../routes/skillRoutes.js';
 import registerUserSkillRoutes from '../routes/userSkillRoutes.js';
+import registerUserWorkflowRoutes from '../routes/userWorkflowRoutes.js';
 import registerExportRoutes from '../routes/exports.js';
 import registerPageRoutes from '../routes/pageRoutes.js';
 import registerRendererRoutes from '../routes/rendererRoutes.js';
@@ -46,6 +47,8 @@ import { startProvenanceRetentionSweep } from '../services/provenance/provenance
 import { startWebsiteCorpusRetentionSweep } from '../services/websiteCorpus/corpusRetention.js';
 import { startWorkflowStateRetention } from '../services/workflow/workflowRetention.js';
 import { registerCheckpointResume } from '../services/workflow/checkpointResume.js';
+import { registerStepAnswers } from '../services/workflow/v2/questions.js';
+import { getWorkflowEngineV2 } from '../services/workflow/v2/engine.js';
 import { registerChatClarificationLifecycle } from '../services/chat/chatClarificationLifecycle.js';
 import { retryUserCleanupsAtBoot } from '../services/userDeletion.js';
 import interactionService from '../services/loop/InteractionService.js';
@@ -125,6 +128,7 @@ const ROUTE_STEPS = [
   app => registerShortLinkRoutes(app),
   app => registerSwaggerRoutes(app),
   app => registerWorkflowRoutes(app, { getLocalizedError }),
+  app => registerUserWorkflowRoutes(app),
   app => registerTriggerRoutes(app),
   app => registerRunRoutes(app),
   (app, { DEFAULT_TIMEOUT }) =>
@@ -136,6 +140,9 @@ const ROUTE_STEPS = [
   // An answered workflow checkpoint resumes its execution (one answer endpoint);
   // overdue interactions expire on a sweep (an expired checkpoint fails its run).
   () => registerCheckpointResume(),
+  // An answered question of an Ask a person step continues its execution on
+  // the new engine.
+  () => registerStepAnswers(interactionService, getWorkflowEngineV2),
   // A chat clarification that is settled (answered, superseded or expired)
   // ends the run its question paused.
   () => registerChatClarificationLifecycle(),

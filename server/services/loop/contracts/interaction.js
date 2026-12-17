@@ -34,7 +34,9 @@ export const interactionOptionSchema = z.object({
   label: z.string(),
   description: z.string().optional(),
   /** Visual hint used by HumanCheckpoint ('primary' | 'danger' | 'secondary' …). */
-  style: z.string().optional()
+  style: z.string().optional(),
+  /** The person confirms this choice before it is sent (an Ask a person option the author marked). */
+  confirm: z.boolean().optional()
 });
 
 /** Input widget types (client vocabulary; ask_user's server names are mapped onto these). */
@@ -137,6 +139,20 @@ export const interactionSourceSchema = z.object({
   profileId: z.string().optional(),
   /** Legacy checkpoint id for the workflow `human` node bridge. */
   checkpointId: z.string().optional(),
+  /**
+   * The step of a new-engine workflow that asks (Ask a person,
+   * `services/workflow/v2/questions.js`): the step, and inside a For each the
+   * loop, the item (from 0) and the round. Answered through the one answer
+   * endpoint; the answer continues the execution. Never a legacy checkpoint.
+   */
+  workflowStep: z
+    .object({
+      stepId: z.string().max(64),
+      loopId: z.string().max(64).optional(),
+      index: z.number().int().min(0).optional(),
+      round: z.number().int().min(1).optional()
+    })
+    .optional(),
   /**
    * A tool approval raised for an MCP App view's own `tools/call` (#2945): the
    * view's app and rendering tool, so only that view's host may answer it, and

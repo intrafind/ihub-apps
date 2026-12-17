@@ -25,6 +25,7 @@ import {
 import ConfirmDialog from '../../../shared/components/ConfirmDialog';
 import StatusBadge from '../../workflows/components/StatusBadge';
 import AdminLoadError from '../components/AdminLoadError';
+import LegacyChip from '../../workflows/components/LegacyChip';
 
 /**
  * Auto-refresh polling interval in milliseconds (5 seconds)
@@ -263,7 +264,7 @@ function AdminWorkflowExecutionsPage() {
    * @param {string} executionId - The execution ID to inspect
    */
   const handleInspect = executionId => {
-    navigate(`/workflows/executions/${executionId}`);
+    navigate(`/workflows/runs/${executionId}`);
   };
 
   /**
@@ -526,8 +527,9 @@ function AdminWorkflowExecutionsPage() {
                             </code>
                           </td>
                           <td className="px-4 py-3 whitespace-nowrap">
-                            <div className="text-sm font-medium text-gray-900 dark:text-white">
+                            <div className="flex items-center gap-2 text-sm font-medium text-gray-900 dark:text-white">
                               {resolveWorkflowName(execution.workflowName)}
+                              {execution.legacy && <LegacyChip t={t} />}
                             </div>
                             <div
                               className="text-xs text-gray-500 dark:text-gray-400 max-w-40 truncate"

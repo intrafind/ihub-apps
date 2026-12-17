@@ -440,7 +440,7 @@ tasks, such as limiting an app to one department, see
 - Which apps, prompts, and models are accessible
 - Which integrations the members may use (**Integrations** section; `permissions.integrations`; see [Who may use an integration](integrations.md#who-may-use-an-integration))
 - Whether admin access is granted (`adminAccess: true`)
-- Feature permissions such as `scheduledTasks`, `projects` (create user projects) and `projectSharing` (add members to a project)
+- Feature permissions such as `scheduledTasks`, `projects` (create user projects), `projectSharing` (add members to a project) and **Personal workflows that run by themselves** (`userWorkflowTriggers`: owners may give their personal workflows a schedule or a webhook)
 - External group mappings (for OIDC/LDAP — maps an external group name to this internal group)
 
 **Group access from the content side:** Every app, prompt, skill and workflow edit page has a **Group access** card showing the same permission lists per group, as a search-and-add list rather than a long list of every group: groups that already have access appear as chips, and a search box finds the rest by name — the same pattern used to add apps, models or prompts to a group elsewhere in the admin area. Picking a group in the search results adds the item to that group's list in `groups.json`; removing its chip takes it off. Each change is saved immediately and recorded in the change history and audit log like an edit of the group itself. A group that holds a wildcard (`"*"`) for the type is shown as a locked chip, because a single item cannot be withdrawn from a wildcard — replace the wildcard with an explicit list in the group editor instead.
@@ -505,9 +505,13 @@ requests per hour, apart from the 30 drafts.
 
 See [Scheduled Tasks](scheduled-tasks.md).
 
+## Workflows That Run by Themselves
+
+**AI Workspace → Workflows** lists under **Runs by themselves** every schedule and webhook of every workflow, personal ones included: whom each runs as, its next run, its last outcome and whether it is paused and why. **Pause** stops a trigger until you select **Resume**. Schedules and webhooks are set under **When it runs** in the workflow editor. See [Workflows → When a workflow runs by itself](workflows.md#when-a-workflow-runs-by-itself).
+
 ## Runs
 
-**Observability → Runs** (`/admin/runs`) lists every run on the server that waits to start, runs, waits for an answer or has ended: the runs of scheduled tasks, and the answers of stored chats while `platform.runs.chatJobs` is on (the default). Each row shows whom the run runs as, its chat or task, its kind, its state, when it started, how long it took or runs so far, and its last sign of life; never what was written. Each page of the list is sorted newest first, but the pages are not in time order: filter (kind, state, user ID, only runs that need attention) and go through every page to find a run. The filters are kept in the address.
+**Observability → Runs** (`/admin/runs`) lists every run on the server that waits to start, runs, waits for an answer or has ended: workflow runs, the runs of scheduled tasks, and the answers of stored chats while `platform.runs.chatJobs` is on (the default). Each row shows whom the run runs as, its chat or task, its kind, its state, when it started, how long it took or runs so far, and its last sign of life; never what was written. Each page of the list is sorted newest first, but the pages are not in time order: filter (kind, state, user ID, only runs that need attention, only runs that failed or are stuck) and go through every page to find a run. The filters are kept in the address.
 
 **Show details** opens a panel that says, in plain words, which server process picked the run up, until when it is reserved for it, how often it was started, whom it runs as and its model. **Stop run…** stops a run after a confirmation. The **Unattended runs** card pauses the runs of scheduled tasks before an upgrade or during an incident, with a drain time for the runs that are running, and resumes them; both ask first, and the pause stays on after a restart. Every stop, pause and resume is in the audit log.
 

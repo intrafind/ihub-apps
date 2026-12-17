@@ -35,6 +35,7 @@
   - [Projects: Data Protection Statement](projects-data-protection.md)
 - [Workflows](workflows.md)
   - [Workflow steps (preview)](workflow-steps.md)
+- [Personal workflows](personal-workflows.md)
 - [Agent Factory (Removed)](agents.md)
 - [Scheduled](scheduled-tasks.md)
 - [Background Runs](background-runs.md)

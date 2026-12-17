@@ -7,13 +7,19 @@ import { answerInteraction } from '../../../api';
 import { buildApiUrl } from '../../../utils/runtimeBasePath';
 import useFeatureFlags from '../../../shared/hooks/useFeatureFlags';
 import useRunStream from '../../../shared/hooks/useRunStream';
+import { refreshShownActivity } from '../../activity/hooks/useMyActivity';
 import { RUN_EVENTS, getRuns } from '../../../../../shared/run/runReducer.js';
 import { projectWorkflowState, isActiveWorkflowStatus } from '../workflowRunProjection';
 
 /** Delay before reconnecting after the stream dropped while the execution is still active. */
 const RECONNECT_DELAY_MS = 3000;
+/** Delay before reading the state again when a run waits for a question the page has not seen. */
+const MISSING_QUESTION_REFETCH_MS = 500;
+
 /** Delay before refetching the REST state after the root run completed (server has the full state). */
 const REFETCH_AFTER_COMPLETE_MS = 500;
+/** How often a state that is older than the stream's end is asked for again. */
+const STALE_STATE_RETRIES = 5;
 
 /**
  * Hook for managing a single workflow execution (or agent run).
@@ -89,7 +95,13 @@ function useWorkflowExecution(executionId, options = {}) {
     }, RECONNECT_DELAY_MS);
   }, []);
 
+  // Set once the stream reported the run's end; a state the server sends
+  // afterwards that still calls the run active is older than that end.
+  const runEndedRef = useRef(false);
+  const staleRetriesRef = useRef(0);
+
   const handleRunEnd = useCallback(envelope => {
+    runEndedRef.current = true;
     // Refetch state after completion to ensure all data is loaded (the stream
     // payload may be truncated; the server has the full state).
     if (envelope?.data?.status === 'completed') {
@@ -147,6 +159,19 @@ function useWorkflowExecution(executionId, options = {}) {
     try {
       const response = await apiClient.get(`/${stateEndpoint}/${executionId}`);
       if (!mountedRef.current) return;
+      if (runEndedRef.current && isActiveWorkflowStatus(response.data?.status)) {
+        // The server has not saved the end yet. Keep what the stream showed
+        // (the stream is closed, so nothing would correct an older state) and
+        // ask again.
+        if (staleRetriesRef.current < STALE_STATE_RETRIES) {
+          staleRetriesRef.current += 1;
+          setTimeout(() => {
+            if (mountedRef.current) fetchStateRef.current?.();
+          }, REFETCH_AFTER_COMPLETE_MS * 2);
+        }
+        return;
+      }
+      staleRetriesRef.current = 0;
       setBaseState(response.data);
       reset({ keepConnection: true, keepSeq: true });
     } catch (err) {
@@ -272,8 +297,10 @@ function useWorkflowExecution(executionId, options = {}) {
     [executionId, stateEndpoint, cancelEndpoint, isFeatureEnabled, push]
   );
 
-  // Initial fetch
+  // Initial fetch (a new execution starts without a known end)
   useEffect(() => {
+    runEndedRef.current = false;
+    staleRetriesRef.current = 0;
     fetchState();
   }, [fetchState]);
 
@@ -305,6 +332,33 @@ function useWorkflowExecution(executionId, options = {}) {
       }
     };
   }, [shouldStream, connectSSE, disconnect]);
+
+  // A run that waits for an answer the page does not know: the question came
+  // before the stream was connected (the page loaded while the run was getting
+  // there). Read the state again, once per pause, so the question shows.
+  const missingQuestion =
+    !!state && state.status === 'paused' && !state.pendingCheckpoint
+      ? state.updatedAt || 'paused'
+      : null;
+  const askedForQuestionRef = useRef(null);
+  useEffect(() => {
+    if (!missingQuestion || askedForQuestionRef.current === missingQuestion) return undefined;
+    askedForQuestionRef.current = missingQuestion;
+    const timer = setTimeout(() => {
+      if (mountedRef.current) fetchStateRef.current?.();
+    }, MISSING_QUESTION_REFETCH_MS);
+    return () => clearTimeout(timer);
+  }, [missingQuestion]);
+
+  // A question that appears or goes away changes what waits for the person:
+  // the sidebar's Activity count follows at once, not at its next poll.
+  const questionId = state?.pendingCheckpoint?.id ?? null;
+  const shownQuestionRef = useRef(null);
+  useEffect(() => {
+    if (shownQuestionRef.current === questionId) return;
+    shownQuestionRef.current = questionId;
+    refreshShownActivity();
+  }, [questionId]);
 
   return {
     state,

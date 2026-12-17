@@ -6,7 +6,7 @@ import { defineWalkthrough } from './kit.js';
 
 /**
  * Start a version 2 workflow from the Workflows page and follow its run: the
- * card counts the workflow's steps, the start dialog asks for the inputs its
+ * card says what the workflow needs, the start dialog asks for the inputs its
  * Start step declares, and the run's page lists each step with its status and
  * the result the run wrote. My Executions lists the run.
  *
@@ -79,17 +79,24 @@ defineWalkthrough({
     await request.delete(`/api/workflows/${WORKFLOW_ID}`);
     expect((await request.post('/api/workflows', { data: WORKFLOW })).status(), 'save').toBe(201);
 
-    // 1 · The Workflows page: the card names the workflow and counts its steps.
+    // 1 · The Workflows page: the card names the workflow and what it needs.
     await page.goto('/workflows');
     const de = look.language === 'de';
     const title = de ? WORKFLOW.name.de : WORKFLOW.name.en;
     // The card: the nearest box around the workflow's heading that holds its start button.
+    const cardName = title;
+    // The card in All workflows: its name is the button that starts it.
     const card = page
-      .getByRole('heading', { name: title, exact: true })
-      .locator('xpath=ancestor::div[contains(@class, "shadow-md")][1]');
+      .getByTestId('workflows-group-all')
+      .getByTestId('workflow-card')
+      .filter({ has: page.getByRole('button', { name: cardName, exact: true }) });
     await expect(card).toBeVisible();
     await card.scrollIntoViewIfNeeded();
-    await expect(card.getByText(t('workflows.startModal.aboutSteps', { count: 2 }))).toBeVisible();
+    await expect(
+      card.getByText(
+        t('workflows.card.needs', { inputs: de ? 'Thema, Zielgruppe' : 'Topic, Audience' })
+      )
+    ).toBeVisible();
     await d.step(1, 'Find the workflow on the Workflows page');
     await d.point(card);
     await d.pause();
@@ -97,12 +104,12 @@ defineWalkthrough({
       slug: '01-workflows-page',
       title: 'The workflow on the Workflows page',
       description:
-        'Workflows lists the workflows you may run. The card of Team brief says what it does and that it has two steps.'
+        'Workflows lists the workflows you may run. The card of Team brief says what it does and what it needs to start: a topic and an audience. Selecting the card starts it.'
     });
 
     // 2 · The start dialog asks for the inputs of the Start step.
     await d.step(2, 'Start it and fill in what it asks for');
-    await d.click(card.getByRole('button', { name: t('workflows.start') }));
+    await d.click(card.getByRole('button', { name: cardName, exact: true }));
     const dialog = page.getByRole('dialog');
     await expect(dialog).toBeVisible();
     const topic = dialog.getByLabel(de ? 'Thema' : 'Topic');
@@ -116,40 +123,60 @@ defineWalkthrough({
         'The start dialog asks for the inputs of the workflow: a topic, which is required, and an audience, which is Team when you leave it empty.'
     });
 
-    // 3 · The run's page: each step with its status, and the result.
+    // 3 · The run's page: the result first, the steps folded to one line.
     await d.click(dialog.getByRole('button', { name: t('workflows.startModal.start') }));
-    await expect(page).toHaveURL(/\/workflows\/executions\/[^/]+$/);
-    const plan = page.getByRole('region', { name: t('workflows.plan.title') });
-    await expect(plan).toBeVisible();
-    await expect(plan.getByText(t('workflows.plan.status.completed'))).toHaveCount(2);
-    // The header follows the run to its end.
+    await expect(page).toHaveURL(/\/workflows\/runs\/[^/]+$/);
+    // The header says the state once, and follows the run to its end.
     await expect(
-      page.getByText(t('workflows.statusLabel.completed'), { exact: true }).first()
-    ).toBeVisible({
-      timeout: 15_000
+      page
+        .getByTestId('run-state-badge')
+        .filter({ hasText: t('runState.done') })
+        .first()
+    ).toBeVisible({ timeout: 15_000 });
+    const result = page.getByTestId('run-result');
+    await expect(result.getByRole('heading', { name: 'Brief', exact: true })).toBeVisible();
+    await expect(result.getByRole('button', { name: t('workflows.result.ask') })).toBeVisible();
+    // Nothing above the result but the header: no status card, no "Workflow Output".
+    await expect(page.getByText(t('workflows.outputTitle'), { exact: true })).toHaveCount(0);
+    const plan = page.getByRole('region', { name: t('workflows.plan.title') });
+    await expect(plan.getByTestId('run-plan-summary')).toHaveText(
+      t('workflows.plan.stepsDone', { done: 2, total: 2 })
+    );
+    await d.step(3, 'The result comes first');
+    await d.point(result);
+    await d.pause();
+    await d.shot({
+      slug: '03-run',
+      title: 'The result first',
+      description:
+        'A finished run opens on its result: the brief, with Open, Copy, Download and Ask about this result. The header says Done once, with the start time and how long it took. The steps fold to one line.'
     });
-    await d.step(3, 'Follow the run step by step');
+
+    // 3b · The steps open on a click.
+    const toggle = plan.getByRole('button', { name: t('workflows.plan.title'), exact: true });
+    if ((await toggle.getAttribute('aria-expanded')) === 'false') await d.click(toggle);
+    await expect(plan.getByText(t('workflows.plan.status.completed'), { exact: true })).toHaveCount(
+      2
+    );
+    await plan.evaluate(element => element.scrollIntoView({ block: 'center' }));
     await d.point(plan);
     await d.pause();
-    await d.shot(
-      {
-        slug: '03-run',
-        title: 'The run and its steps',
-        description:
-          'The run opens on its own page. Under Steps each step shows its status: Start and Write the brief are done. The page shows what the run wrote.'
-      },
-      { fullPage: true }
-    );
+    await d.shot({
+      slug: '04-steps',
+      title: 'The steps, when you want them',
+      description:
+        'Steps opens to show each step with its status: Start and Write the brief are done. What you gave and the technical details fold the same way.'
+    });
 
     // 4 · My Executions lists the run.
     await d.step(4, 'Find the run again under My Executions');
     await page.goto('/workflows');
-    await d.click(page.getByRole('button', { name: t('workflows.tabs.myExecutions') }));
+    await d.click(page.getByRole('link', { name: t('workflows.tabs.myExecutions') }));
     const row = page.getByText(title).first();
     await expect(row).toBeVisible();
     await d.pause();
     await d.shot({
-      slug: '04-my-executions',
+      slug: '05-my-executions',
       title: 'The run under My Executions',
       description:
         'My Executions lists your runs, newest first, with their status. Open one to see its steps again.'

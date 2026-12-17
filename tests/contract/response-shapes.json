@@ -1249,6 +1249,27 @@
           "restrictToGroups": []
         }
       },
+      "userWorkflows": {
+        "capabilities": {
+          "integrations": [],
+          "modelChoice": "boolean",
+          "webSearch": "boolean"
+        },
+        "limits": {
+          "maxVersions": "number",
+          "maxWorkflowsPerUser": "number",
+          "ownerSnapshotMaxAgeDays": "number"
+        },
+        "sharing": {
+          "allowEveryone": "boolean",
+          "allowGroups": "boolean",
+          "allowUsers": "boolean"
+        },
+        "triggers": {
+          "minIntervalMinutes": "number",
+          "webhookRunsPerHour": "number"
+        }
+      },
       "workflowState": {
         "cleanupEnabled": "boolean",
         "retentionDays": "number"
@@ -2169,6 +2190,29 @@
       "count": "number",
       "definitions": [],
       "installations": []
+    }
+  },
+  "GET /api/admin/legacy-workflows": {
+    "status": 200,
+    "shape": {
+      "items": [
+        {
+          "enabled": "boolean",
+          "file": "string",
+          "format": "string",
+          "id": "string",
+          "name": "object",
+          "nodeTypes": "array",
+          "origin": "string",
+          "references": "object"
+        }
+      ],
+      "nextCursor": "null",
+      "totals": {
+        "broken": "number",
+        "legacy": "number",
+        "steps": "number"
+      }
     }
   },
   "GET /api/admin/llm-timeouts": {
@@ -3459,6 +3503,7 @@
           "userApps": "object",
           "userPrompts": "object",
           "userSkills": "object",
+          "userWorkflows": "object",
           "webSearch": "object",
           "workflowState": "object"
         },
@@ -4385,6 +4430,19 @@
       "openCount": "number"
     }
   },
+  "GET /api/admin/workflow-health": {
+    "status": 200,
+    "shape": {
+      "days": "number",
+      "items": []
+    }
+  },
+  "GET /api/admin/workflow-triggers": {
+    "status": 200,
+    "shape": {
+      "items": []
+    }
+  },
   "GET /api/admin/workflows": {
     "status": 200,
     "shape": [
@@ -4410,20 +4468,27 @@
           "observability?": "string",
           "persistence?": "string"
         },
+        "delegation?": "string",
         "description": {
           "de?": "string",
           "en": "string"
         },
-        "edges": ["object"],
+        "edges?": ["object"],
         "enabled": "boolean",
         "id": "string",
+        "legacy": "boolean",
         "name": {
           "de?": "string",
           "en": "string"
         },
-        "nodes": ["object"],
+        "nodes?": ["object"],
         "projects?": ["object"],
+        "results?": {
+          "report": "string"
+        },
+        "schemaVersion?": "number",
         "status?": "string",
+        "steps?": ["object"],
         "version": "string"
       }
     ]
@@ -4706,6 +4771,9 @@
           "skills": "object",
           "userAppSharing": "boolean",
           "userApps": "boolean",
+          "userWorkflowSharing": "boolean",
+          "userWorkflowTriggers": "boolean",
+          "userWorkflows": "boolean",
           "workflows": "object"
         },
         "username": "string"
@@ -4740,6 +4808,9 @@
           "skills": "object",
           "userAppSharing": "boolean",
           "userApps": "boolean",
+          "userWorkflowSharing": "boolean",
+          "userWorkflowTriggers": "boolean",
+          "userWorkflows": "boolean",
           "workflows": "object"
         },
         "username": "string"
@@ -6585,14 +6656,14 @@
     }
   },
   "GET /api/runs": {
-    "status": 403,
+    "status": 200,
     "shape": {
-      "code": "string",
-      "detail": "string",
-      "requestId": "string",
-      "status": "number",
-      "title": "string",
-      "type": "string"
+      "counts": {
+        "needsYou": "number",
+        "running": "number"
+      },
+      "items": [],
+      "nextCursor": "null"
     }
   },
   "GET /api/runs/:runId": {
@@ -6929,14 +7000,9 @@
     "skipped": "its parent path is not a readable list"
   },
   "GET /api/upcoming-runs": {
-    "status": 403,
+    "status": 200,
     "shape": {
-      "code": "string",
-      "detail": "string",
-      "requestId": "string",
-      "status": "number",
-      "title": "string",
-      "type": "string"
+      "items": []
     }
   },
   "GET /api/usage/me": {
@@ -7113,6 +7179,48 @@
       "users": []
     }
   },
+  "GET /api/user-workflows": {
+    "status": 403,
+    "shape": {
+      "code": "string",
+      "detail": "string",
+      "requestId": "string",
+      "status": "number",
+      "title": "string",
+      "type": "string"
+    }
+  },
+  "GET /api/user-workflows/:workflowId": {
+    "skipped": "its parent list has no entry in the seed"
+  },
+  "GET /api/user-workflows/:workflowId/triggers": {
+    "skipped": "its parent list has no entry in the seed"
+  },
+  "GET /api/user-workflows/:workflowId/versions": {
+    "skipped": "its parent list has no entry in the seed"
+  },
+  "GET /api/user-workflows/settings": {
+    "status": 403,
+    "shape": {
+      "code": "string",
+      "detail": "string",
+      "requestId": "string",
+      "status": "number",
+      "title": "string",
+      "type": "string"
+    }
+  },
+  "GET /api/user-workflows/share-targets": {
+    "status": 403,
+    "shape": {
+      "code": "string",
+      "detail": "string",
+      "requestId": "string",
+      "status": "number",
+      "title": "string",
+      "type": "string"
+    }
+  },
   "GET /api/users/lookup": {
     "status": 200,
     "shape": {
@@ -7139,14 +7247,18 @@
           "canvas?": "object",
           "chatIntegration?": "object",
           "config?": "object",
+          "delegation?": "string",
           "description": "object",
-          "edges": "array",
+          "edges?": "array",
           "enabled": "boolean",
           "id": "string",
           "name": "object",
-          "nodes": "array",
+          "nodes?": "array",
           "projects?": "array",
+          "results?": "object",
+          "schemaVersion?": "number",
           "status?": "string",
+          "steps?": "array",
           "version": "string"
         }
       ]

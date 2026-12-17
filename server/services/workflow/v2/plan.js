@@ -63,6 +63,146 @@ export function stepTitleOf(step, language = 'en') {
   );
 }
 
+/** The longest label of an item that a run keeps for its failed-items list. */
+export const MAX_ITEM_LABEL_CHARS = 120;
+
+/** The fields that name an item, in the order they are tried. */
+const ITEM_LABEL_FIELDS = ['title', 'name', 'fileName', 'filename', 'label', 'id', 'url'];
+
+/**
+ * A short label of an item for the failed-items list of the run view: the
+ * item itself when it is a short text or a number, else its first naming
+ * field. `null` when nothing names it; the view then shows its number only.
+ *
+ * @param {unknown} item
+ * @returns {string|null}
+ */
+export function itemLabelOf(item) {
+  const cut = text => {
+    const flat = String(text).replace(/\s+/g, ' ').trim();
+    if (!flat) return null;
+    return flat.length > MAX_ITEM_LABEL_CHARS
+      ? `${flat.slice(0, MAX_ITEM_LABEL_CHARS - 1)}…`
+      : flat;
+  };
+  if (typeof item === 'string') return cut(item);
+  if (typeof item === 'number' && Number.isFinite(item)) return String(item);
+  if (!item || typeof item !== 'object' || Array.isArray(item)) return null;
+  for (const field of ITEM_LABEL_FIELDS) {
+    const value = item[field];
+    if (typeof value === 'string' || (typeof value === 'number' && Number.isFinite(value))) {
+      const label = cut(value);
+      if (label) return label;
+    }
+  }
+  return null;
+}
+
+/** The most failed items a plan lists; the rest are counted in `failedItemsMore`. */
+export const MAX_PLAN_FAILED_ITEMS = 100;
+
+/** The statuses of a For each item (`forEach.js`, `ITEM_STATUS`). */
+const ITEM_FAILED = 'failed';
+const ITEM_SETTLED = new Set(['completed', ITEM_FAILED]);
+
+/** One failed item of the plan. */
+function failedItemOf({ number, label, step, error }, stepsById, language) {
+  const at = stepsById.get(step);
+  return {
+    number,
+    label: typeof label === 'string' ? label : null,
+    step: step ?? null,
+    stepTitle: at ? stepTitleOf(at, language) : null,
+    code: error?.code ?? null,
+    message: typeof error?.message === 'string' ? error.message.slice(0, 500) : null
+  };
+}
+
+/** The progress of a For each that ended, from its output (`loopOutputOf`). */
+function endedLoopProgressOf(output, stepsById, language) {
+  const count = output?.count;
+  if (!count || typeof count.total !== 'number') return null;
+  const skipped = count.skipped || 0;
+  const failed = (Array.isArray(output.failed) ? output.failed : []).map(entry =>
+    failedItemOf(
+      {
+        number: entry.index + 1,
+        label: itemLabelOf(entry.item),
+        step: entry.step,
+        error: entry.error
+      },
+      stepsById,
+      language
+    )
+  );
+  return {
+    progress: {
+      total: count.total - skipped,
+      done: count.processed ?? 0,
+      failed: count.failed ?? failed.length,
+      running: 0,
+      waiting: 0,
+      skipped
+    },
+    failedItems: failed.slice(0, MAX_PLAN_FAILED_ITEMS),
+    failedItemsMore: Math.max(0, failed.length - MAX_PLAN_FAILED_ITEMS)
+  };
+}
+
+/**
+ * The progress of a For each from its step entry: how many items there are,
+ * how many finished, failed, run or wait, how many its `limit` left out, and
+ * the items that failed, each with its number from 1, the label the engine
+ * kept, the body step it failed at and that step's error. `null` before the
+ * For each listed its items.
+ *
+ * @param {Object|undefined} entry - The For each's step entry.
+ * @param {Map<string, Object>} stepsById - The definition's steps.
+ * @param {string} language
+ * @returns {Object|null}
+ */
+export function loopProgressOf(entry, stepsById, language = 'en') {
+  if (!entry) return null;
+  // A finished For each keeps its output only: the counts and failures are there.
+  if (typeof entry.total !== 'number')
+    return entry.output ? endedLoopProgressOf(entry.output, stepsById, language) : null;
+  const counts = { total: entry.total, done: 0, failed: 0, running: 0, waiting: 0 };
+  const failed = [];
+  for (const [key, item] of Object.entries(entry.items || {})) {
+    const status = item?.status;
+    if (ITEM_SETTLED.has(status)) counts.done += 1;
+    if (status === ITEM_FAILED) {
+      counts.failed += 1;
+      failed.push(
+        failedItemOf(
+          { number: Number(key) + 1, label: item.label, step: item.step, error: item.error },
+          stepsById,
+          language
+        )
+      );
+    } else if (status === 'running') counts.running += 1;
+    else if (status === 'waiting') counts.waiting += 1;
+  }
+  failed.sort((a, b) => a.number - b.number);
+  return {
+    progress: { ...counts, skipped: typeof entry.cut === 'number' ? entry.cut : 0 },
+    failedItems: failed.slice(0, MAX_PLAN_FAILED_ITEMS),
+    failedItemsMore: Math.max(0, failed.length - MAX_PLAN_FAILED_ITEMS)
+  };
+}
+
+/**
+ * Whether a step shows in a chat's list of workflow steps: every step but the
+ * Start, which only takes the inputs. The chat shows what the server says
+ * (`chatVisible`); it never decides by the kind of a step.
+ *
+ * @param {Object} step
+ * @returns {boolean}
+ */
+export function isChatVisibleStep(step) {
+  return step?.kind !== 'start';
+}
+
 /**
  * The plan of an execution.
  *
@@ -76,17 +216,27 @@ export function planOf(record, state, { language = 'en' } = {}) {
   const steps = record.definition?.steps || [];
   const branchOf = branchMapOf(steps);
   const known = new Set(steps.map(step => step.id));
+  const stepsById = new Map(steps.map(step => [step.id, step]));
   return {
     revision: record.revision,
     definitionHash: record.definitionHash,
     locked: record.source?.locked !== false,
-    steps: steps.map(step => ({
-      id: step.id,
-      kind: step.kind,
-      title: stepTitleOf(step, language),
-      status: state?.steps?.[step.id]?.status || STEP_STATUS.PENDING,
-      parent: step.parent ?? null,
-      after: [...dependenciesOfStep(step, branchOf)].filter(id => known.has(id))
-    }))
+    steps: steps.map(step => {
+      const loop =
+        step.kind === 'for-each'
+          ? loopProgressOf(state?.steps?.[step.id], stepsById, language)
+          : null;
+      return {
+        id: step.id,
+        kind: step.kind,
+        title: stepTitleOf(step, language),
+        // A body step runs once per item: it shows the status of its For each.
+        status: state?.steps?.[step.parent ?? step.id]?.status || STEP_STATUS.PENDING,
+        parent: step.parent ?? null,
+        after: [...dependenciesOfStep(step, branchOf)].filter(id => known.has(id)),
+        chatVisible: isChatVisibleStep(step),
+        ...(loop || {})
+      };
+    })
   };
 }

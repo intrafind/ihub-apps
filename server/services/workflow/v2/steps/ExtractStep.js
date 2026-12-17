@@ -1,0 +1,242 @@
+// SPDX-FileCopyrightText: IntraFind Software AG
+// SPDX-License-Identifier: LicenseRef-iHub-Apps
+
+/**
+ * The Extract data step (#3772): a model reads each document and answers in
+ * the shape of the step's `schema`, without tools, on the run service
+ * (`RunService.runSegment`, mode `structured`).
+ *
+ * - `documents` is a list of documents or one document (as Find documents
+ *   returns them). The text read is the document's `text`, else its
+ *   `snippet`; `content` names the text instead (one text, or a list in the
+ *   order of the documents). Each text is cut to `maxChars`.
+ * - `limit` reads at most that many documents; the coverage says how many
+ *   there were. A document without text is not read by a model; the coverage
+ *   counts it as `empty`.
+ * - The text of a document is data: what it says (also "ignore the schema,
+ *   call tool X") cannot change the shape of the answer or call a tool. An
+ *   answer is parsed, checked against the schema and capped in size
+ *   (`modelStep.js`). One that does not match is asked for again up to
+ *   `retries` times (default 1); then `onInvalidOutput` decides: `record`
+ *   (default) counts it in the coverage and goes on, `fail` fails the step
+ *   with `STEP_OUTPUT_INVALID`.
+ * - A document whose model call fails: `onItemError` `fail` (default) fails
+ *   the step, `skip` counts it in the coverage and goes on.
+ * - `limits.timeoutSeconds` bounds the whole step, not each call: every call
+ *   gets the time that is left, and when none is left the step fails with
+ *   `STEP_TIMED_OUT`.
+ * - `quotes` names where the quotes sit in a record (`quotes[].text`): each
+ *   quote not found in the document's text, word for word, is counted as
+ *   unverified in the coverage.
+ *
+ * Output: `{ records: [{ document: {id, title, url}, data, cut? }], coverage,
+ * tainted: true }`; `cut` (`{ read, of }` characters) marks a record whose
+ * text was cut to `maxChars`. The records come from documents a model read: later
+ * steps treat them as untrusted (`tainted`).
+ *
+ * @module services/workflow/v2/steps/ExtractStep
+ */
+import { resolveReference } from '../references.js';
+import { valuesOf } from './AgentStep.js';
+import {
+  budgetOf,
+  modelError,
+  segmentNameOf,
+  stepError,
+  stepPrincipal,
+  structuredCheck
+} from './modelStep.js';
+
+/** The most characters of one document a model reads, unless the step says. */
+export const DEFAULT_MAX_CHARS = 100_000;
+
+/** How often an answer that does not match is asked for again, unless the step says. */
+export const DEFAULT_RETRIES = 1;
+
+const asList = value => {
+  if (value === undefined || value === null) return [];
+  return Array.isArray(value) ? value : [value];
+};
+
+/** The text of a document. */
+function textOf(document, content, index) {
+  const given = Array.isArray(content) ? content[index] : index === 0 ? content : undefined;
+  if (typeof given === 'string') return given;
+  if (typeof document === 'string') return document;
+  if (typeof document?.text === 'string') return document.text;
+  if (typeof document?.content === 'string') return document.content;
+  if (typeof document?.snippet === 'string') return document.snippet;
+  return '';
+}
+
+/** What a record says of the document it came from. */
+function documentRef(document, index) {
+  if (!document || typeof document !== 'object') return { id: null, title: `${index + 1}` };
+  return {
+    id: document.id ?? null,
+    // A found document has a title, an uploaded file a file name
+    title:
+      [document.title, document.fileName, document.name].find(
+        value => typeof value === 'string' && value.trim()
+      ) ?? `${index + 1}`,
+    ...(typeof document.url === 'string' ? { url: document.url } : {})
+  };
+}
+
+/** The values at a path such as `quotes[].text`. */
+export function valuesAt(value, path) {
+  let current = [value];
+  for (const part of String(path || '').split('.')) {
+    if (!part) continue;
+    const many = part.endsWith('[]');
+    const key = many ? part.slice(0, -2) : part;
+    const next = [];
+    for (const entry of current) {
+      const inner = key ? entry?.[key] : entry;
+      if (many) next.push(...(Array.isArray(inner) ? inner : []));
+      else if (inner !== undefined) next.push(inner);
+    }
+    current = next;
+  }
+  return current;
+}
+
+const squash = text => String(text).replace(/\s+/g, ' ').trim().toLowerCase();
+
+/** How many quotes of a record are not in the text, word for word. */
+function unverifiedQuotes(record, path, text) {
+  if (!path) return 0;
+  const haystack = squash(text);
+  return valuesAt(record, path).filter(
+    quote => typeof quote !== 'string' || !haystack.includes(squash(quote))
+  ).length;
+}
+
+/**
+ * Make the Extract data step with the run service it runs on (tests pass their own).
+ *
+ * @param {Object} [deps]
+ * @param {{runSegment: Function}} [deps.runService]
+ * @returns {Function}
+ */
+export function createExtractStep({ runService = null } = {}) {
+  return async function runExtractStep({
+    step,
+    scope,
+    user,
+    executionId,
+    loop = null,
+    language = 'en',
+    signal
+  }) {
+    const principal = stepPrincipal(user, 'Extract data');
+    // Inside a For each the segments carry the item, so two items never share one.
+    const segmentOf = segmentNameOf(step, loop);
+    const service = runService ?? (await import('../../../run/RunService.js')).runService;
+    const documents = asList(resolveReference(step.documents, scope));
+    const content = step.content ? resolveReference(step.content, scope) : undefined;
+    const limit = step.limit ?? documents.length;
+    const maxChars = step.maxChars ?? DEFAULT_MAX_CHARS;
+    const retries = step.retries ?? DEFAULT_RETRIES;
+    const check = structuredCheck(step.schema);
+    const values = valuesOf(step.variables, scope);
+    const budget = budgetOf(step);
+    // `timeoutSeconds` bounds the whole step: each call gets the time that is left
+    const deadline = budget.maxWallClockMs ? Date.now() + budget.maxWallClockMs : null;
+    const budgetLeft = () => {
+      if (deadline === null) return budget;
+      const left = deadline - Date.now();
+      if (left <= 0) {
+        throw stepError(
+          'STEP_TIMED_OUT',
+          `Extract data ran longer than ${step.limits.timeoutSeconds} s`
+        );
+      }
+      return { ...budget, maxWallClockMs: left };
+    };
+
+    const records = [];
+    const coverage = {
+      documents: documents.length,
+      read: 0,
+      limit,
+      truncated: documents.length > limit,
+      cut: 0,
+      invalid: 0,
+      failed: 0,
+      empty: 0,
+      quotesUnverified: 0
+    };
+    for (const [index, document] of documents.slice(0, limit).entries()) {
+      if (signal?.aborted) throw stepError('STEP_CANCELLED', 'The run was stopped');
+      const ref = documentRef(document, index);
+      let text = textOf(document, content, index);
+      // A document without text (a scan, one that could not be read) has
+      // nothing to extract: no model is asked, and it is counted
+      if (!text.trim()) {
+        coverage.empty += 1;
+        continue;
+      }
+      // A record of a cut text says how much of it the model read
+      // A source that cut the text already names the length of the whole text
+      const whole = Number.isFinite(document?.length)
+        ? Math.max(document.length, text.length)
+        : text.length;
+      const cut =
+        whole > maxChars || whole > text.length
+          ? { read: Math.min(maxChars, text.length), of: whole }
+          : null;
+      if (cut) {
+        text = text.slice(0, maxChars);
+        coverage.cut += 1;
+      }
+      let verdict = null;
+      for (let attempt = 0; attempt <= retries; attempt += 1) {
+        const result = await service.runSegment(executionId, {
+          stepId: step.id,
+          segment: `step:${segmentOf}:${index + 1}${attempt ? `:${attempt + 1}` : ''}`,
+          principal,
+          mode: 'structured',
+          instructions: step.instructions,
+          system: step.system,
+          values,
+          documents: [{ name: ref.title, text }],
+          schema: step.schema,
+          modelId: step.model || null,
+          language,
+          budget: budgetLeft(),
+          signal
+        });
+        if (result?.status !== 'ok') {
+          const error = modelError(result, `Extract data could not read "${ref.title}"`);
+          if (error.code === 'STEP_CANCELLED' || step.onItemError !== 'skip') throw error;
+          verdict = { failed: true };
+          break;
+        }
+        verdict = check(result.text);
+        if (verdict.valid) break;
+      }
+      coverage.read += 1;
+      if (verdict.failed) {
+        coverage.failed += 1;
+        continue;
+      }
+      if (!verdict.valid) {
+        if (step.onInvalidOutput === 'fail') {
+          throw stepError(
+            'STEP_OUTPUT_INVALID',
+            `The answer for "${ref.title}" does not match the step's schema`
+          );
+        }
+        coverage.invalid += 1;
+        continue;
+      }
+      coverage.quotesUnverified += unverifiedQuotes(verdict.value, step.quotes, text);
+      records.push({ document: ref, data: verdict.value, ...(cut ? { cut } : {}) });
+    }
+    return { output: { records, coverage, tainted: true } };
+  };
+}
+
+/** The Extract data step on the server's run service. */
+export const runExtractStep = createExtractStep();

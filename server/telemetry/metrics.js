@@ -117,6 +117,14 @@ const ALLOWED_METRIC_LABELS = new Set([
   'ihub.item.outcome',
   'ihub.item.count_bucket',
   'ihub.item.unreadable_reason',
+  // where a workflow's file input read its files: closed sets, see WORKFLOW_INPUT_SOURCE_KINDS
+  'ihub.workflow.input_source',
+  'ihub.workflow.input_outcome',
+  // what started a workflow run without a person, and what came of it: closed sets,
+  // see WORKFLOW_TRIGGER_KINDS / WORKFLOW_TRIGGER_OUTCOMES / WEBHOOK_REJECTION_REASONS
+  'ihub.workflow.trigger_kind',
+  'ihub.workflow.trigger_outcome',
+  'ihub.workflow.webhook_rejection',
   // the look of the UI (#4221): closed sets, see UI_LOOKS / UI_THEME_SOURCES
   'ui.look',
   'ui.theme_source'
@@ -246,6 +254,9 @@ let ifinderProfileConfigFallbacksCounter = null;
 let ifinderAddedFiltersCounter = null;
 let projectItemsLinkedCounter = null;
 let projectItemsUnreadableCounter = null;
+let workflowInputSourcesCounter = null;
+let workflowTriggerFiresCounter = null;
+let workflowWebhookRejectionsCounter = null;
 
 /**
  * Initialize metrics from a meter source. Accepts anything with a
@@ -1588,6 +1599,21 @@ function initializeOperationsInstruments(meter) {
       'Reads of linked project items that could not be served, by kind and reason (per process: sum across workers)',
     unit: '{item}'
   });
+  workflowInputSourcesCounter = meter.createCounter('ihub.workflow.input_sources', {
+    description:
+      'Files of workflow file inputs read from a source at the start of a run, by source and outcome (per process: sum across workers)',
+    unit: '{source}'
+  });
+  workflowTriggerFiresCounter = meter.createCounter('ihub.workflow.trigger.fires', {
+    description:
+      'Workflow triggers that came due or were called, by kind and outcome (per process: sum across workers)',
+    unit: '{fire}'
+  });
+  workflowWebhookRejectionsCounter = meter.createCounter('ihub.workflow.webhook.rejections', {
+    description:
+      'Calls of a workflow webhook that started nothing, by reason (per process: sum across workers)',
+    unit: '{request}'
+  });
 }
 
 function safely(name, fn) {
@@ -2209,6 +2235,46 @@ export function recordProjectItemUnreadable(kind, reason) {
   );
 }
 
+// ---- Workflow file input sources (69q) --------------------------------------
+
+/** Where a file input's files come from (`ihub.workflow.input_source`); else `other`. */
+export const WORKFLOW_INPUT_SOURCE_KINDS = Object.freeze([
+  'nextcloud',
+  'office365',
+  'google-drive',
+  'ifinder-document',
+  'project-item',
+  'project',
+  'other'
+]);
+const WORKFLOW_INPUT_SOURCE_SET = new Set(WORKFLOW_INPUT_SOURCE_KINDS);
+
+/** What became of one reference (`ihub.workflow.input_outcome`); else `failed`. */
+export const WORKFLOW_INPUT_OUTCOMES = Object.freeze([
+  'read',
+  'forbidden',
+  'gone',
+  'invalid',
+  'failed'
+]);
+const WORKFLOW_INPUT_OUTCOME_SET = new Set(WORKFLOW_INPUT_OUTCOMES);
+
+/**
+ * One reference of a workflow's file input read at the start of a run
+ * (`ihub.workflow.input_sources`). No name, id, query or user: kind and outcome only.
+ *
+ * @param {{kind: string, outcome: string}} params
+ */
+export function recordWorkflowInputSource({ kind, outcome } = {}) {
+  if (!workflowInputSourcesCounter) return;
+  safely('workflow input source', () =>
+    workflowInputSourcesCounter.add(1, {
+      'ihub.workflow.input_source': inSet(kind, WORKFLOW_INPUT_SOURCE_SET),
+      'ihub.workflow.input_outcome': inSet(outcome, WORKFLOW_INPUT_OUTCOME_SET, 'failed')
+    })
+  );
+}
+
 /** Forget the dependency states (tests only). */
 export function resetDependencyStatesForTests() {
   dependencyStates.clear();
@@ -2269,4 +2335,66 @@ function attachUiThemeObserver() {
       });
     }
   });
+}
+
+/** What started a run without a person (`ihub.workflow.trigger_kind`); else `other`. */
+export const WORKFLOW_TRIGGER_KINDS = Object.freeze(['schedule', 'webhook', 'other']);
+const WORKFLOW_TRIGGER_KIND_SET = new Set(WORKFLOW_TRIGGER_KINDS);
+
+/**
+ * What came of a trigger (`ihub.workflow.trigger_outcome`); else `failed`.
+ * `started`: a run started; `held`: unattended runs are paused by an admin;
+ * `paused`: the trigger itself is paused (by an admin, or because its owner
+ * may no longer run the workflow); `skipped`: nothing to start (the workflow
+ * or the trigger is gone); `failed`: the start failed.
+ */
+export const WORKFLOW_TRIGGER_OUTCOMES = Object.freeze([
+  'started',
+  'held',
+  'paused',
+  'skipped',
+  'failed'
+]);
+const WORKFLOW_TRIGGER_OUTCOME_SET = new Set(WORKFLOW_TRIGGER_OUTCOMES);
+
+/** Why a webhook call started nothing (`ihub.workflow.webhook_rejection`); else `other`. */
+export const WEBHOOK_REJECTION_REASONS = Object.freeze([
+  'not_found',
+  'no_secret',
+  'bad_signature',
+  'bad_body',
+  'rate_limited',
+  'paused',
+  'other'
+]);
+const WEBHOOK_REJECTION_SET = new Set(WEBHOOK_REJECTION_REASONS);
+
+/**
+ * One trigger of a workflow that came due or was called
+ * (`ihub.workflow.trigger.fires`). Kind and outcome only: no workflow, trigger or owner.
+ *
+ * @param {{kind: string, outcome: string}} fire
+ */
+export function recordWorkflowTriggerFire({ kind, outcome } = {}) {
+  if (!workflowTriggerFiresCounter) return;
+  safely('workflow trigger fire', () =>
+    workflowTriggerFiresCounter.add(1, {
+      'ihub.workflow.trigger_kind': inSet(kind, WORKFLOW_TRIGGER_KIND_SET),
+      'ihub.workflow.trigger_outcome': inSet(outcome, WORKFLOW_TRIGGER_OUTCOME_SET, 'failed')
+    })
+  );
+}
+
+/**
+ * One call of a workflow webhook that started nothing (`ihub.workflow.webhook.rejections`).
+ *
+ * @param {string} reason - One of {@link WEBHOOK_REJECTION_REASONS}.
+ */
+export function recordWorkflowWebhookRejection(reason) {
+  if (!workflowWebhookRejectionsCounter) return;
+  safely('workflow webhook rejection', () =>
+    workflowWebhookRejectionsCounter.add(1, {
+      'ihub.workflow.webhook_rejection': inSet(reason, WEBHOOK_REJECTION_SET)
+    })
+  );
 }

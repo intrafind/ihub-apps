@@ -60,6 +60,11 @@ export const RUNTIME_ERASURE_TABLE = Object.freeze({
   'user-app-shares': { filedUnder: 'user', step: 'userApps' },
   // Filed under the app id, and the kept states of a deleted app under `deleted:<owner>`.
   'user-app-revisions': { filedUnder: 'user', step: 'userApps' },
+  'user-workflows': { filedUnder: 'user', step: 'userWorkflows' },
+  'user-workflow-versions': { filedUnder: 'user-workflows', step: 'userWorkflows' },
+  'user-workflow-shares': { filedUnder: 'user', step: 'userWorkflows' },
+  // Filed under the trigger's owner; a trigger set before triggers had owners under `system`.
+  'workflow-triggers': { filedUnder: 'user', step: 'userWorkflows' },
   // Keyed by chat scope; a chat's artifacts go with the chat.
   artifacts: { filedUnder: 'chats', step: 'chats' },
   // Keyed by the hash of an AI output and filed under nobody, but a record

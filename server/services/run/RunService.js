@@ -76,6 +76,7 @@ import {
   MAX_RUN_DEPTH,
   RunContextError,
   childRunContext,
+  createRunContext,
   frameDelimiterOf,
   isRunContext,
   withToolGrant
@@ -83,6 +84,8 @@ import {
 import { build as buildSeams } from './seamProfiles.js';
 import { assembleFromApp } from './assemble/fromApp.js';
 import { assembleFromBrief } from './assemble/fromBrief.js';
+import { STEP_APP_ID, STEP_MODES, assembleFromStep, isStepApp } from './assemble/fromStep.js';
+import { StepHost } from './hosts/StepHost.js';
 import { newFrameDelimiter } from './assemble/dataFrame.js';
 import { auditRefusal } from './runAudit.js';
 import { endTurnSpan, startTurnSpan } from '../../telemetry/traces.js';
@@ -515,7 +518,9 @@ export class RunService {
   async _runTraced(spec, host) {
     // A sub-agent's id is derived from its parent's call (`delegation/childRun.js`).
     const runId =
-      spec?.kind === 'brief' && isValidRunId(spec.runId) ? spec.runId : newRunId('subagent');
+      (spec?.kind === 'brief' || spec?.kind === 'step') && isValidRunId(spec.runId)
+        ? spec.runId
+        : newRunId('subagent');
     // Nobody answers a headless run; a sub-agent's questions go to its parent's chat.
     const answeredBy =
       host?.interactions === 'none' || (host?.interactions === 'parent' && spec?.kind === 'brief');
@@ -528,7 +533,9 @@ export class RunService {
         message: 'The run has no host it can run on'
       });
     }
-    const known = spec?.kind === 'app' || (spec?.kind === 'brief' && spec.assembled?.ok === true);
+    const known =
+      spec?.kind === 'app' ||
+      ((spec?.kind === 'brief' || spec?.kind === 'step') && spec.assembled?.ok === true);
     if (!known || typeof spec.appId !== 'string' || !spec.appId) {
       return this._refuse({
         host,
@@ -547,7 +554,13 @@ export class RunService {
         message: 'The run has no context with a resolved principal'
       });
     }
-    if (!canUserAccessResource(spec.context.principal, 'apps', spec.appId)) {
+    // A step runs as the step app, not as an app of the configuration: the
+    // workflow it belongs to was checked when the person started it.
+    // A sub-agent of a step runs as the step app too.
+    const stepApp =
+      spec.appId === STEP_APP_ID &&
+      (spec.kind === 'step' || (spec.kind === 'brief' && spec.stepApp === true));
+    if (!stepApp && !canUserAccessResource(spec.context.principal, 'apps', spec.appId)) {
       return this._refuse({
         host,
         runId,
@@ -589,7 +602,7 @@ export class RunService {
     // A sub-agent's run was assembled by `spawnChild`, before its context
     // could name the tools it may call.
     const assembled =
-      spec.kind === 'brief'
+      spec.kind === 'brief' || spec.kind === 'step'
         ? spec.assembled
         : await assembleFromApp({
             chatService: svc,
@@ -632,15 +645,20 @@ export class RunService {
         : grant.ids;
     const run = withToolGrant(context, granted, { runId });
 
-    await svc._startLedgerRun({
-      runId,
-      kind: 'subagent',
-      user: principal,
-      refs: { chatId, appId: app.id, ...(parentRunId ? { executionId: parentRunId } : {}) },
-      model,
-      language,
-      parentRunId: parentRunId && isValidRunId(parentRunId) ? parentRunId : undefined
-    });
+    // A segment is part of the controlling run, whose ledger run is open:
+    // its events go there, and it starts and ends no run of its own.
+    const segment = spec.kind === 'step' ? spec.segment || null : null;
+    if (!segment) {
+      await svc._startLedgerRun({
+        runId,
+        kind: 'subagent',
+        user: principal,
+        refs: { chatId, appId: app.id, ...(parentRunId ? { executionId: parentRunId } : {}) },
+        model,
+        language,
+        parentRunId: parentRunId && isValidRunId(parentRunId) ? parentRunId : undefined
+      });
+    }
 
     // The caller of the run (`mcp`, `a2a`), for the runner's log and the audit
     // entry of a refused tool call.
@@ -680,6 +698,7 @@ export class RunService {
         svc.agentLoop.run({
           runId,
           kind: 'subagent',
+          ...(segment ? { segment, purpose: 'workflow-step' } : {}),
           model,
           messages: llmMessages,
           tools: markInteractiveTools(tools),
@@ -738,13 +757,15 @@ export class RunService {
     ).finally(release);
 
     if (result.status === 'error' || result.status === 'aborted') {
-      svc._endLedgerRun(runId, {
-        status: result.status,
-        finishReason: result.finishReason,
-        usage: result.usage,
-        error: result.error,
-        startedAt
-      });
+      if (!segment) {
+        svc._endLedgerRun(runId, {
+          status: result.status,
+          finishReason: result.finishReason,
+          usage: result.usage,
+          error: result.error,
+          startedAt
+        });
+      }
       const failed = host.failed({
         runId,
         error: {
@@ -765,14 +786,150 @@ export class RunService {
       marking: result.marking?.text,
       user: principal
     });
-    svc._endLedgerRun(runId, {
-      status: result.status,
-      finishReason: result.finishReason,
-      usage: result.usage,
-      provenance,
-      startedAt
-    });
+    if (!segment) {
+      svc._endLedgerRun(runId, {
+        status: result.status,
+        finishReason: result.finishReason,
+        usage: result.usage,
+        provenance,
+        startedAt
+      });
+    }
     return host.completed({ runId, result, model, provenance });
+  }
+
+  /**
+   * Run the model work of a workflow step on the controlling run of its
+   * execution (#3772): the only way a step reaches a model or a tool.
+   *
+   * - `segment` (an Agent step): a segment of the controlling run. Its events
+   *   go to that run's ledger under the segment id, and it reads the earlier
+   *   segments the caller hands over (`transcript`). It may delegate within
+   *   the workflow's level (`delegation`; `off` offers no `delegate`).
+   * - `fresh` (an Agent step with a fresh context): a sub-agent of the
+   *   controlling run, a run of its own with that run as parent. It reads
+   *   nothing earlier and starts no sub-agent of its own.
+   * - `structured` (Extract, the judge of Find documents): one answer without
+   *   tools in the shape of `schema`, as a segment.
+   *
+   * The step acts for `principal`, with its permissions: the model is one
+   * the principal may use, the tools are the step's that the principal may
+   * use. A principal without resolved permissions is refused
+   * (`RUN_CONTEXT_INVALID`). The step's own budget governs it (`budget`).
+   *
+   * @param {string} controllerRunId - The execution id.
+   * @param {Object} params
+   * @param {string} params.stepId
+   * @param {Object} params.principal
+   * @param {string} [params.mode='segment'] - {@link STEP_MODES}
+   * @param {string} params.instructions
+   * @param {string} [params.system]
+   * @param {Array<{instructions: string, text: string}>} [params.transcript]
+   * @param {Object} [params.values] - Named values, framed as data.
+   * @param {Array<{name: string, text: string}>} [params.documents] - Texts, framed as data.
+   * @param {Object|null} [params.schema] - The answer's shape.
+   * @param {string[]} [params.tools]
+   * @param {string|null} [params.modelId]
+   * @param {string} [params.delegation='normal']
+   * @param {string} [params.segment] - The segment id (default `step:{stepId}`).
+   * @param {string} [params.language='en']
+   * @param {Object} [params.budget] - `{ maxToolRounds, maxWallClockMs, maxTokensPerRun, timeoutMs, maxTokens }`
+   * @param {AbortSignal} [params.signal]
+   * @param {Object} [host] - Default a {@link StepHost}.
+   * @returns {Promise<Object>} What the host makes of it: `{ status, text, sources, usage, … }`
+   */
+  async runSegment(
+    controllerRunId,
+    {
+      stepId,
+      principal,
+      mode = STEP_MODES.SEGMENT,
+      instructions,
+      system,
+      transcript = [],
+      values = {},
+      documents = [],
+      schema = null,
+      tools = [],
+      modelId = null,
+      delegation = 'normal',
+      segment,
+      language = 'en',
+      budget = {},
+      signal
+    } = {},
+    host = new StepHost()
+  ) {
+    const fresh = mode === STEP_MODES.FRESH;
+    const runId = fresh ? newRunId('subagent') : controllerRunId;
+    const spec = {
+      kind: 'step',
+      appId: STEP_APP_ID,
+      runId,
+      chatId: `workflow:${controllerRunId}`,
+      caller: 'workflow'
+    };
+    if (!isValidRunId(controllerRunId) || !Object.values(STEP_MODES).includes(mode)) {
+      return this._refuse({
+        host,
+        runId,
+        spec,
+        code: RUN_REFUSAL_CODES.SPEC_INVALID,
+        message: 'The step names no run or no way to run'
+      });
+    }
+    let context;
+    try {
+      context = createRunContext({
+        principal,
+        runId,
+        ...(fresh ? { parentRunId: controllerRunId, depth: 1 } : {}),
+        budget
+      });
+    } catch (error) {
+      if (!(error instanceof RunContextError)) throw error;
+      return this._refuse({
+        host,
+        runId,
+        spec,
+        code: RUN_REFUSAL_CODES.CONTEXT_INVALID,
+        message: 'The step has no principal with resolved permissions'
+      });
+    }
+    const svc = await this.chatServiceOf();
+    const delimiter = newFrameDelimiter();
+    const assembled = await assembleFromStep({
+      chatService: svc,
+      principal: context.principal,
+      mode,
+      instructions,
+      system,
+      transcript,
+      values,
+      documents,
+      schema,
+      tools,
+      modelId,
+      delegation: fresh ? 'off' : delegation,
+      maxTokens: budget.maxTokens,
+      language,
+      chatId: spec.chatId,
+      delimiter
+    });
+    if (!assembled.ok) return host.failed({ runId, error: assembled.error });
+    // The frames of the step's messages use the delimiter they were framed with.
+    frameDelimiterOf(context, () => delimiter);
+    return this.run(
+      Object.freeze({
+        ...spec,
+        context,
+        assembled,
+        language,
+        signal,
+        ...(fresh ? {} : { segment: segment || `step:${stepId}` })
+      }),
+      host
+    );
   }
 
   /**
@@ -823,7 +980,14 @@ export class RunService {
     },
     host
   ) {
-    const spec = { kind: 'brief', appId: app?.id, runId, chatId, caller: 'subagent' };
+    const spec = {
+      kind: 'brief',
+      appId: app?.id,
+      runId,
+      chatId,
+      caller: 'subagent',
+      ...(isStepApp(app) ? { stepApp: true } : {})
+    };
     if (!isRunContext(parent)) {
       return this._refuse({
         host,

@@ -619,6 +619,10 @@ export default function AppSidebar({
   const isOnTasks = location.pathname.startsWith(SCHEDULED_PATH);
   const isOnProjects = location.pathname.startsWith('/projects');
   const isOnActivity = location.pathname.startsWith('/activity');
+  // Workflows: one entry with no count (Activity counts what waits).
+  const workflowsEnabled = featureFlags.isEnabled('workflows', true);
+  const isOnWorkflows = location.pathname.startsWith('/workflows');
+  const workflowsLabel = t('sidebar.workflows', 'Workflows');
   const activityLabel = t('sidebar.activity', 'Activity');
   const needsYouCount = activityCounts?.needsYou ?? 0;
   const runningCount = activityCounts?.running ?? 0;
@@ -657,12 +661,14 @@ export default function AppSidebar({
     return links.filter(link => {
       if (!link?.url) return false;
       if (link.url === '/' || link.url === '/apps') return false;
+      // The Workflows entry has its own place in the sidebar.
+      if (link.url === '/workflows' && workflowsEnabled) return false;
       if (link.url.startsWith('/prompts') && !promptsEnabled) return false;
       const featureId = FEATURE_ROUTES[link.url];
       if (featureId && !featureFlags.isEnabled(featureId, true)) return false;
       return canAccessLink(link, { uiConfig, isAuthenticated, user });
     });
-  }, [uiConfig, featureFlags, isAuthenticated, user, promptsEnabled]);
+  }, [uiConfig, featureFlags, isAuthenticated, user, promptsEnabled, workflowsEnabled]);
 
   const logoSrc = uiConfig?.header?.logo?.url ? buildAssetUrl(uiConfig.header.logo.url) : null;
   const logoAlt =
@@ -785,6 +791,19 @@ export default function AppSidebar({
         >
           <Icon name="home" size="md" />
         </Link>
+
+        {workflowsEnabled && (
+          <Link
+            to="/workflows"
+            title={workflowsLabel}
+            aria-label={workflowsLabel}
+            aria-current={isOnWorkflows ? 'page' : undefined}
+            className={railItemClass(isOnWorkflows)}
+            data-testid="sidebar-workflows-rail"
+          >
+            <Icon name="workflow" size="md" />
+          </Link>
+        )}
 
         {/* Collapsing must not lose the history: the rail carries the same
             "All chats" destination the expanded Recents section ends with, and
@@ -1045,6 +1064,16 @@ export default function AppSidebar({
             onClick={onMobileClose}
             active={isOnApps}
           />
+          {workflowsEnabled && (
+            <NavItem
+              icon="workflow"
+              label={workflowsLabel}
+              to="/workflows"
+              onClick={onMobileClose}
+              active={isOnWorkflows}
+              testId="sidebar-workflows"
+            />
+          )}
           {tasksEnabled && (
             <NavItem
               icon="calendar"

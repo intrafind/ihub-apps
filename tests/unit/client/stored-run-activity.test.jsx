@@ -246,7 +246,7 @@ describe('a finished workflow in the chat', () => {
     expect(screen.getByText('Stellungnahmen-Prüfung')).toBeInTheDocument();
     expect(screen.getByRole('link', { name: 'View execution details' })).toHaveAttribute(
       'href',
-      '/workflows/executions/wf-1'
+      '/workflows/runs/wf-1'
     );
   });
 });
@@ -265,7 +265,7 @@ describe('an interrupted workflow in the chat', () => {
     expect(screen.getByText('Review')).toBeInTheDocument();
     expect(screen.getByRole('link', { name: 'View execution details' })).toHaveAttribute(
       'href',
-      '/workflows/executions/wf-2'
+      '/workflows/runs/wf-2'
     );
   });
 });

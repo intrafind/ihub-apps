@@ -1,7 +1,7 @@
 // SPDX-FileCopyrightText: IntraFind Software AG
 // SPDX-License-Identifier: LicenseRef-iHub-Apps
 
-import { useState, useMemo, useEffect, useRef } from 'react';
+import { useState, useMemo, useEffect, useRef, useCallback } from 'react';
 import { useTranslation } from 'react-i18next';
 import { getLocalizedContent } from '../../../utils/localizeContent';
 import Icon from '../../../shared/components/Icon';
@@ -13,88 +13,144 @@ import ProjectInputField from './ProjectInputField';
 import { PROJECT_INPUT_TYPE } from '../utils/projectNodeConfig';
 import { useTechnicalDetailsToggle } from '../hooks/useTechnicalDetailsToggle';
 import { useAiAcknowledgement } from '../../../shared/hooks/useAiAcknowledgement';
-import useFocusTrap from '../../../shared/hooks/useFocusTrap';
+import Modal from '../../../shared/components/Modal';
+import WorkflowOutline from './WorkflowOutline';
 import {
+  AddFilesButton,
+  SearchField,
+  entryIcon,
+  entryKey,
+  entryName,
+  sameEntry
+} from './WorkflowFileSources';
+import {
+  isStepWorkflow,
   missingFieldsOf,
   offersModelChoice,
   startDataOf,
   startFieldsOf,
-  startValuesOf,
-  stepCountOf
+  startValuesOf
 } from '../utils/workflowStart';
 
 /** The files of a file field's value: one file or a list. */
 const filesOf = value => (Array.isArray(value) ? value : value ? [value] : []);
 
 /**
- * A file or image field: a button that opens the file dialog, and the files
- * chosen, each with a button that removes it. The uploader reads the files;
- * it shows nothing of its own.
+ * A file or image field: "Add files" uploads from this device or, where the
+ * user has them, takes files from a connected storage, a project or iFinder.
+ * The files chosen show below, each with a button that removes it. A project
+ * file or an iFinder document is a reference: the run reads it when it starts,
+ * with the rights of the person who starts it.
+ *
+ * The uploader reads uploaded files and shows nothing of its own; it is
+ * remounted after each upload, so it hands over only the new files and this
+ * field keeps the list.
  */
-function FileField({ variable, value, onChange, disabled }) {
+function FileField({ variable, value, onChange, disabled, label, workflowId, references }) {
   const { t } = useTranslation();
   const openDialogRef = useRef(null);
+  const [uploadRound, setUploadRound] = useState(0);
   const files = filesOf(value);
   const multiple = variable.multiple || false;
   const remove = index => {
     const rest = files.filter((_file, i) => i !== index);
     onChange(variable.name, multiple ? (rest.length ? rest : undefined) : undefined);
   };
+  const add = useCallback(
+    added => {
+      const list = filesOf(added);
+      if (list.length === 0) return;
+      if (!multiple) {
+        onChange(variable.name, list[list.length - 1]);
+        return;
+      }
+      const fresh = list.filter(entry => !files.some(file => sameEntry(file, entry)));
+      if (fresh.length > 0) onChange(variable.name, [...files, ...fresh]);
+    },
+    [files, multiple, onChange, variable.name]
+  );
+  const uploadConfig = {
+    imageUpload: {
+      enabled: variable.type === 'image',
+      resizeImages: true,
+      maxResizeDimension: 1024,
+      supportedFormats: ['image/jpeg', 'image/png', 'image/webp'],
+      maxFileSizeMB: variable.maxSizeMB || 10
+    },
+    fileUpload: {
+      enabled: variable.type === 'file',
+      maxFileSizeMB: variable.maxSizeMB || 5,
+      supportedFormats: variable.accept || [
+        'application/pdf',
+        'text/plain',
+        'text/markdown',
+        'application/vnd.openxmlformats-officedocument.wordprocessingml.document',
+        'application/vnd.ms-outlook'
+      ]
+    },
+    allowMultiple: multiple
+  };
   return (
     <UnifiedUploader
-      onFileSelect={fileData => onChange(variable.name, fileData)}
-      disabled={disabled}
-      fileData={value}
-      openDialogRef={openDialogRef}
-      config={{
-        imageUpload: {
-          enabled: variable.type === 'image',
-          resizeImages: true,
-          maxResizeDimension: 1024,
-          supportedFormats: ['image/jpeg', 'image/png', 'image/webp'],
-          maxFileSizeMB: variable.maxSizeMB || 10
-        },
-        fileUpload: {
-          enabled: variable.type === 'file',
-          maxFileSizeMB: variable.maxSizeMB || 5,
-          supportedFormats: variable.accept || [
-            'application/pdf',
-            'text/plain',
-            'text/markdown',
-            'application/vnd.openxmlformats-officedocument.wordprocessingml.document',
-            'application/vnd.ms-outlook'
-          ]
-        },
-        allowMultiple: multiple
+      key={uploadRound}
+      onFileSelect={fileData => {
+        add(fileData);
+        setUploadRound(round => round + 1);
       }}
+      disabled={disabled}
+      fileData={null}
+      openDialogRef={openDialogRef}
+      config={uploadConfig}
     >
       <div className="flex flex-col gap-2">
-        <button
-          type="button"
-          id={`workflow-input-${variable.name}`}
-          onClick={() => openDialogRef.current?.()}
-          disabled={disabled}
-          className="self-start inline-flex items-center gap-2 px-3 py-2 text-sm font-medium border border-button-secondary-border rounded-lg bg-button-secondary hover:bg-button-secondary-hover text-button-secondary-fg focus:outline-hidden focus:ring-2 focus:ring-focus"
-        >
-          <Icon name="paper-clip" className="w-4 h-4" aria-hidden="true" />
-          {multiple
-            ? t('workflows.startModal.chooseFiles', 'Choose files')
-            : t('workflows.startModal.chooseFile', 'Choose a file')}
-        </button>
+        {variable.type === 'file' ? (
+          <AddFilesButton
+            inputName={variable.name}
+            label={label}
+            workflowId={workflowId}
+            multiple={multiple}
+            disabled={disabled}
+            entries={files}
+            onUpload={() => openDialogRef.current?.()}
+            onAdd={add}
+            uploadConfig={uploadConfig}
+            references={references}
+          />
+        ) : (
+          <button
+            type="button"
+            id={`workflow-input-${variable.name}`}
+            onClick={() => openDialogRef.current?.()}
+            disabled={disabled}
+            className="self-start inline-flex items-center gap-2 px-3 py-2 text-sm font-medium border border-button-secondary-border rounded-lg bg-button-secondary hover:bg-button-secondary-hover text-button-secondary-fg focus:outline-hidden focus:ring-2 focus:ring-focus"
+          >
+            <Icon name="paper-clip" className="w-4 h-4" aria-hidden="true" />
+            {multiple
+              ? t('workflows.startModal.chooseFiles', 'Choose files')
+              : t('workflows.startModal.chooseFile', 'Choose a file')}
+          </button>
+        )}
         {files.length > 0 && (
-          <ul className="flex flex-col gap-1">
+          <ul className="flex flex-col gap-1" data-testid={`workflow-files-${variable.name}`}>
             {files.map((file, index) => (
               <li
-                key={file.fileName}
+                key={entryKey(file)}
                 className="flex items-center justify-between gap-2 px-3 py-1.5 text-sm bg-surface-inset border border-line rounded-md"
               >
-                <span className="truncate text-fg-secondary-strong">{file.fileName}</span>
+                <span className="flex min-w-0 items-center gap-2">
+                  <Icon
+                    name={entryIcon(file)}
+                    className="w-4 h-4 flex-none text-fg-muted"
+                    aria-hidden="true"
+                  />
+                  <span className="truncate text-fg-secondary-strong">{entryName(file)}</span>
+                </span>
                 <button
                   type="button"
                   onClick={() => remove(index)}
                   disabled={disabled}
                   aria-label={t('workflows.startModal.removeFile', 'Remove {{name}}', {
-                    name: file.fileName
+                    name: entryName(file)
                   })}
                   className="text-fg-muted hover:text-danger rounded-sm focus:outline-hidden focus:ring-2 focus:ring-focus"
                 >
@@ -112,7 +168,17 @@ function FileField({ variable, value, onChange, disabled }) {
 /**
  * Renders a form field based on variable type
  */
-function FormField({ variable, value, onChange, disabled, language, error, fieldRef }) {
+function FormField({
+  variable,
+  value,
+  onChange,
+  disabled,
+  language,
+  error,
+  fieldRef,
+  workflowId,
+  references = true
+}) {
   const label = getLocalizedContent(variable.label, language) || variable.name;
   const description = getLocalizedContent(variable.description, language);
   const placeholder = getLocalizedContent(variable.placeholder, language) || '';
@@ -141,7 +207,24 @@ function FormField({ variable, value, onChange, disabled, language, error, field
       </label>
 
       {variable.type === 'file' || variable.type === 'image' ? (
-        <FileField variable={variable} value={value} onChange={onChange} disabled={disabled} />
+        <FileField
+          variable={variable}
+          value={value}
+          onChange={onChange}
+          disabled={disabled}
+          label={label}
+          workflowId={workflowId}
+          references={references}
+        />
+      ) : variable.type === 'search' ? (
+        <SearchField
+          variable={variable}
+          workflowId={workflowId}
+          value={value}
+          onChange={onChange}
+          disabled={disabled}
+          label={label}
+        />
       ) : variable.type === PROJECT_INPUT_TYPE ? (
         <ProjectInputField
           name={variable.name}
@@ -256,8 +339,11 @@ function FormField({ variable, value, onChange, disabled, language, error, field
  * @param {boolean} props.isOpen - Whether modal is open
  * @param {Function} props.onClose - Callback to close modal
  * @param {Function} props.onStarted - Callback when workflow is started (receives execution data)
+ * @param {(initialData: Object) => Promise<{data: Object}>} [props.startRequest] - Starts the
+ *   run; without it the admin workflow route `/workflows/{id}/execute` is called. A personal
+ *   workflow starts through `/user-workflows/{id}/executions`.
  */
-function StartWorkflowModal({ workflow, isOpen, onClose, onStarted }) {
+function StartWorkflowModal({ workflow, isOpen, onClose, onStarted, startRequest }) {
   const { t, i18n } = useTranslation();
   const acknowledgement = useAiAcknowledgement();
   const currentLanguage = i18n.language;
@@ -271,11 +357,7 @@ function StartWorkflowModal({ workflow, isOpen, onClose, onStarted }) {
   const [fieldErrors, setFieldErrors] = useState({});
   const [showAdvanced, setShowAdvanced] = useState(false);
   const fieldElementsRef = useRef({});
-  const dialogRef = useRef(null);
   const [showTechnical] = useTechnicalDetailsToggle();
-
-  // Focus moves into the dialog, stays there, and goes back to the Start button on close
-  useFocusTrap(dialogRef, { isActive: Boolean(isOpen && workflow), returnFocusOnDeactivate: true });
 
   // A checkbox starts as the run would take it, the default of its input: the
   // values are seeded each time the dialog opens for a workflow
@@ -389,12 +471,14 @@ function StartWorkflowModal({ workflow, isOpen, onClose, onStarted }) {
       const dataToSend = selectedModel ? { ...values, _modelOverride: selectedModel } : values;
 
       const start = () =>
-        apiClient.post(`/workflows/${workflow.id}/execute`, {
-          initialData: dataToSend,
-          options: {
-            checkpointOnNode: true
-          }
-        });
+        startRequest
+          ? startRequest(dataToSend)
+          : apiClient.post(`/workflows/${workflow.id}/execute`, {
+              initialData: dataToSend,
+              options: {
+                checkpointOnNode: true
+              }
+            });
       // The AI-use notice has to be confirmed before an LLM run starts (#3326).
       const response = acknowledgement
         ? await acknowledgement.runWithAcknowledgement(start)
@@ -425,248 +509,230 @@ function StartWorkflowModal({ workflow, isOpen, onClose, onStarted }) {
     }
   };
 
-  const stepCount = stepCountOf(workflow);
-
   return (
-    <div className="fixed inset-0 z-50 overflow-y-auto">
-      {/* Backdrop */}
-      <div
-        aria-hidden="true"
-        className="fixed inset-0 bg-black/50 transition-opacity"
-        onClick={handleClose}
-      />
-
-      {/* Modal */}
-      <div className="flex min-h-full items-center justify-center p-4">
-        <div
-          ref={dialogRef}
-          role="dialog"
-          aria-modal="true"
-          aria-labelledby="start-workflow-title"
-          className="relative bg-white dark:bg-gray-800 rounded-lg shadow-xl max-w-lg w-full max-h-[90vh] overflow-hidden flex flex-col"
-        >
-          {/* Header */}
-          <div className="flex items-center justify-between p-4 border-b border-gray-200 dark:border-gray-700">
-            <div className="flex items-center gap-3">
-              <div className="w-10 h-10 bg-indigo-100 dark:bg-indigo-900 rounded-full flex items-center justify-center">
-                <Icon name="play" className="w-5 h-5 text-indigo-600 dark:text-indigo-400" />
-              </div>
-              <div>
-                <h2
-                  id="start-workflow-title"
-                  className="text-lg font-semibold text-gray-900 dark:text-white"
-                >
-                  {t('workflows.startModal.title', 'Start Workflow')}
-                </h2>
-                <p className="text-sm text-gray-500 dark:text-gray-400">{name}</p>
-              </div>
-            </div>
-            <button
-              onClick={handleClose}
-              disabled={submitting}
-              className="text-gray-500 hover:text-gray-500 dark:hover:text-gray-300 transition-colors focus:outline-hidden focus:ring-2 focus:ring-indigo-500 rounded-sm"
-              aria-label={t('common.close', 'Close')}
-            >
-              <Icon name="x" className="w-6 h-6" aria-hidden="true" />
-            </button>
-          </div>
-
-          {/* Body - scrollable */}
-          <div className="p-4 overflow-y-auto flex-1">
-            {/* About this workflow */}
-            <div className="mb-4 p-3 bg-gray-50 dark:bg-gray-900/30 border border-gray-200 dark:border-gray-700 rounded-lg">
-              <h3 className="text-xs font-semibold uppercase tracking-wide text-gray-500 dark:text-gray-400 mb-1">
-                {t('workflows.startModal.aboutTitle', 'About this workflow')}
-              </h3>
-              {description ? (
-                <p className="text-sm text-gray-700 dark:text-gray-200">{description}</p>
-              ) : (
-                <p className="text-sm text-gray-500 italic">
-                  {t('workflows.noDescription', 'No description provided.')}
-                </p>
-              )}
-              <div className="mt-2 text-xs text-gray-500 dark:text-gray-400 flex items-center gap-3 flex-wrap">
-                <span className="inline-flex items-center gap-1">
-                  <Icon name="cube" className="w-3.5 h-3.5" aria-hidden="true" />
-                  {stepCount === 1
-                    ? t('workflows.startModal.aboutSteps_one', '{{count}} step', {
-                        count: stepCount
-                      })
-                    : t('workflows.startModal.aboutSteps', '{{count}} steps', {
-                        count: stepCount
-                      })}
-                </span>
-                {workflow.version && <span>v{workflow.version}</span>}
-              </div>
-            </div>
-
-            {/* Model selector - show only if workflow has agent nodes */}
-            {hasAgentNodes && (
-              <div className="mb-4">
-                <label className="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-2">
-                  <Icon name="cpu-chip" className="w-4 h-4 inline mr-1" />
-                  {t('workflows.startModal.model', 'Model')}
-                </label>
-                {loadingModels ? (
-                  <div className="flex items-center gap-2 text-sm text-gray-500">
-                    <LoadingSpinner size="sm" />
-                    {t('workflows.startModal.loadingModels', 'Loading models...')}
-                  </div>
-                ) : (
-                  <select
-                    value={selectedModel}
-                    onChange={e => setSelectedModel(e.target.value)}
-                    disabled={submitting}
-                    className="w-full px-3 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-indigo-500 focus:border-indigo-500 dark:bg-gray-700 dark:border-gray-600 dark:text-white"
-                  >
-                    <option value="">
-                      {t('workflows.startModal.defaultModel', 'Use workflow default')}
-                    </option>
-                    {allowedModels.map(model => (
-                      <option key={model.id} value={model.id}>
-                        {getLocalizedContent(model.name, currentLanguage) || model.id}
-                        {model.default ? ` (${t('common.default', 'Default')})` : ''}
-                      </option>
-                    ))}
-                  </select>
-                )}
-                <p className="text-xs text-gray-500 dark:text-gray-400 mt-1">
-                  {t(
-                    'workflows.startModal.modelHelp',
-                    'Select which AI model to use for this workflow'
-                  )}
-                </p>
-              </div>
-            )}
-
-            {/* Dynamic form fields */}
-            {inputVariables.length > 0 ? (
-              <div className="mb-4">
-                <h3 className="text-sm font-medium text-gray-700 dark:text-gray-300 mb-3">
-                  {t('workflows.startModal.inputFields', 'Input')}
-                </h3>
-                {inputVariables.map(variable => (
-                  <FormField
-                    key={variable.name}
-                    variable={variable}
-                    value={initialData[variable.name]}
-                    onChange={handleFieldChange}
-                    disabled={submitting}
-                    language={currentLanguage}
-                    error={fieldErrors[variable.name]}
-                    fieldRef={node => {
-                      fieldElementsRef.current[variable.name] = node;
-                    }}
-                  />
-                ))}
-              </div>
-            ) : (
-              // No input variables - show simple message input or just info
-              <div className="mb-4">
-                <label className="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-2">
-                  {t('workflows.startModal.message', 'Message (optional)')}
-                </label>
-                {/* Sent as `input`, the name a chat message has too, so a step
-                    reads it as {{input}} however the run was started (AX-B12). */}
-                <textarea
-                  value={initialData.input || ''}
-                  onChange={e => handleFieldChange('input', e.target.value)}
-                  disabled={submitting}
-                  rows={3}
-                  placeholder={t(
-                    'workflows.startModal.messagePlaceholder',
-                    'Enter your message or leave empty to start with defaults...'
-                  )}
-                  className="w-full px-3 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-indigo-500 focus:border-indigo-500 dark:bg-gray-700 dark:border-gray-600 dark:text-white"
-                />
-              </div>
-            )}
-
-            {/* Advanced: Raw JSON (only when technical details are on) */}
-            {showTechnical && (
-              <div className="mb-4">
-                <button
-                  type="button"
-                  onClick={() => setShowAdvanced(!showAdvanced)}
-                  className="flex items-center gap-2 text-sm text-gray-500 dark:text-gray-400 hover:text-gray-700 dark:hover:text-gray-300"
-                >
-                  <Icon
-                    name={showAdvanced ? 'chevron-down' : 'chevron-right'}
-                    className="w-4 h-4"
-                    aria-hidden="true"
-                  />
-                  {t('workflows.startModal.advanced', 'Advanced: Raw JSON')}
-                </button>
-
-                {showAdvanced && (
-                  <div className="mt-2">
-                    <textarea
-                      value={JSON.stringify(initialData, null, 2)}
-                      onChange={e => {
-                        try {
-                          setInitialData(JSON.parse(e.target.value));
-                          setError(null);
-                        } catch {
-                          // Allow typing even if JSON is invalid temporarily
-                        }
-                      }}
-                      disabled={submitting}
-                      rows={6}
-                      placeholder='{"key": "value"}'
-                      className="w-full px-3 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-indigo-500 focus:border-indigo-500 dark:bg-gray-700 dark:border-gray-600 dark:text-white font-mono text-sm"
-                    />
-                    <p className="text-xs text-gray-500 dark:text-gray-400 mt-1">
-                      {t(
-                        'workflows.startModal.advancedHelp',
-                        'Edit raw JSON data directly. Changes here override form fields.'
-                      )}
-                    </p>
-                  </div>
-                )}
-              </div>
-            )}
-
-            {/* Error message (validation-level / general) */}
-            {error && (
-              <div
-                role="alert"
-                className="p-3 bg-red-100 border border-red-300 rounded-lg text-red-700 text-sm mb-4"
-              >
-                {error}
-              </div>
-            )}
-          </div>
-
-          {/* Footer */}
-          <div className="flex items-center justify-end gap-3 p-4 border-t border-gray-200 dark:border-gray-700">
-            <button
-              onClick={handleClose}
-              disabled={submitting}
-              className="px-4 py-2 text-gray-700 dark:text-gray-300 bg-gray-100 dark:bg-gray-700 hover:bg-gray-200 dark:hover:bg-gray-600 rounded-lg font-medium transition-colors"
-            >
-              {t('common.cancel', 'Cancel')}
-            </button>
-            <button
-              onClick={handleStart}
-              disabled={submitting}
-              className="px-4 py-2 bg-indigo-600 hover:bg-indigo-700 text-white rounded-lg font-medium transition-colors flex items-center gap-2"
-            >
-              {submitting ? (
-                <>
-                  <LoadingSpinner size="sm" />
-                  {t('workflows.startModal.starting', 'Starting...')}
-                </>
-              ) : (
-                <>
-                  <Icon name="play" className="w-4 h-4" />
-                  {t('workflows.startModal.start', 'Start Workflow')}
-                </>
-              )}
-            </button>
+    <Modal
+      isOpen
+      onClose={handleClose}
+      labelledBy="start-workflow-title"
+      closeOnBackdropClick={!submitting}
+      surfaceClassName="bg-surface"
+    >
+      {/* Header: the workflow's name */}
+      <div className="flex items-start justify-between gap-3 p-4 border-b border-line">
+        <div className="flex min-w-0 items-center gap-3">
+          <span
+            className="flex h-10 w-10 flex-none items-center justify-center rounded-lg text-white"
+            style={{ backgroundColor: workflow.color || '#4f46e5' }}
+            aria-hidden="true"
+          >
+            <Icon name={workflow.icon || 'workflow'} size="md" />
+          </span>
+          <div className="min-w-0">
+            <p className="text-xs font-medium text-fg-muted">
+              {t('workflows.startModal.title', 'Start Workflow')}
+            </p>
+            <h2 id="start-workflow-title" className="text-lg font-semibold text-fg">
+              {name}
+            </h2>
           </div>
         </div>
+        <button
+          type="button"
+          onClick={handleClose}
+          disabled={submitting}
+          className="flex-none rounded-sm text-fg-muted hover:text-fg focus:outline-hidden focus:ring-2 focus:ring-focus"
+          aria-label={t('common.close', 'Close')}
+        >
+          <Icon name="x" className="w-6 h-6" aria-hidden="true" />
+        </button>
       </div>
-    </div>
+
+      {/* Body - scrollable */}
+      <div className="p-4 overflow-y-auto flex-1">
+        {/* Dynamic form fields */}
+        {inputVariables.length > 0 ? (
+          <div className="mb-4">
+            <h3 className="text-sm font-medium text-gray-700 dark:text-gray-300 mb-3">
+              {t('workflows.startModal.inputFields', 'Input')}
+            </h3>
+            {inputVariables.map(variable => (
+              <FormField
+                key={variable.name}
+                variable={variable}
+                value={initialData[variable.name]}
+                onChange={handleFieldChange}
+                disabled={submitting}
+                language={currentLanguage}
+                workflowId={workflow.id}
+                references={isStepWorkflow(workflow)}
+                error={fieldErrors[variable.name]}
+                fieldRef={node => {
+                  fieldElementsRef.current[variable.name] = node;
+                }}
+              />
+            ))}
+          </div>
+        ) : (
+          // No input variables - show simple message input or just info
+          <div className="mb-4">
+            <label className="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-2">
+              {t('workflows.startModal.message', 'Message (optional)')}
+            </label>
+            {/* Sent as `input`, the name a chat message has too, so a step
+                    reads it as {{input}} however the run was started (AX-B12). */}
+            <textarea
+              value={initialData.input || ''}
+              onChange={e => handleFieldChange('input', e.target.value)}
+              disabled={submitting}
+              rows={3}
+              placeholder={t(
+                'workflows.startModal.messagePlaceholder',
+                'Enter your message or leave empty to start with defaults...'
+              )}
+              className="w-full px-3 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-indigo-500 focus:border-indigo-500 dark:bg-gray-700 dark:border-gray-600 dark:text-white"
+            />
+          </div>
+        )}
+
+        {/* Model selector - show only if workflow has agent nodes */}
+        {hasAgentNodes && (
+          <div className="mb-4">
+            <label className="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-2">
+              <Icon name="cpu-chip" className="w-4 h-4 inline mr-1" />
+              {t('workflows.startModal.model', 'Model')}
+            </label>
+            {loadingModels ? (
+              <div className="flex items-center gap-2 text-sm text-gray-500">
+                <LoadingSpinner size="sm" />
+                {t('workflows.startModal.loadingModels', 'Loading models...')}
+              </div>
+            ) : (
+              <select
+                value={selectedModel}
+                onChange={e => setSelectedModel(e.target.value)}
+                disabled={submitting}
+                className="w-full px-3 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-indigo-500 focus:border-indigo-500 dark:bg-gray-700 dark:border-gray-600 dark:text-white"
+              >
+                <option value="">
+                  {t('workflows.startModal.defaultModel', 'Use workflow default')}
+                </option>
+                {allowedModels.map(model => (
+                  <option key={model.id} value={model.id}>
+                    {getLocalizedContent(model.name, currentLanguage) || model.id}
+                    {model.default ? ` (${t('common.default', 'Default')})` : ''}
+                  </option>
+                ))}
+              </select>
+            )}
+            <p className="text-xs text-gray-500 dark:text-gray-400 mt-1">
+              {t(
+                'workflows.startModal.modelHelp',
+                'Select which AI model to use for this workflow'
+              )}
+            </p>
+          </div>
+        )}
+
+        {/* About: what it does and, for a version 2 workflow, its steps */}
+        {(description || (workflow.schemaVersion === 2 && Array.isArray(workflow.steps))) && (
+          <div className="mb-4 rounded-lg border border-line p-3">
+            {description && <p className="text-sm text-fg-muted">{description}</p>}
+            {workflow.schemaVersion === 2 && Array.isArray(workflow.steps) && (
+              <details className={description ? 'mt-2' : ''} data-testid="start-dialog-outline">
+                <summary className="cursor-pointer text-xs font-medium text-link">
+                  {t('workflows.outline.show', 'Show the steps')}
+                </summary>
+                <div className="mt-2">
+                  <WorkflowOutline workflow={workflow} hideTechnical={!showTechnical} />
+                </div>
+              </details>
+            )}
+          </div>
+        )}
+
+        {/* Advanced: Raw JSON (only when technical details are on) */}
+        {showTechnical && (
+          <div className="mb-4">
+            <button
+              type="button"
+              onClick={() => setShowAdvanced(!showAdvanced)}
+              className="flex items-center gap-2 text-sm text-gray-500 dark:text-gray-400 hover:text-gray-700 dark:hover:text-gray-300"
+            >
+              <Icon
+                name={showAdvanced ? 'chevron-down' : 'chevron-right'}
+                className="w-4 h-4"
+                aria-hidden="true"
+              />
+              {t('workflows.startModal.advanced', 'Advanced: Raw JSON')}
+            </button>
+
+            {showAdvanced && (
+              <div className="mt-2">
+                <textarea
+                  value={JSON.stringify(initialData, null, 2)}
+                  onChange={e => {
+                    try {
+                      setInitialData(JSON.parse(e.target.value));
+                      setError(null);
+                    } catch {
+                      // Allow typing even if JSON is invalid temporarily
+                    }
+                  }}
+                  disabled={submitting}
+                  rows={6}
+                  placeholder='{"key": "value"}'
+                  className="w-full px-3 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-indigo-500 focus:border-indigo-500 dark:bg-gray-700 dark:border-gray-600 dark:text-white font-mono text-sm"
+                />
+                <p className="text-xs text-gray-500 dark:text-gray-400 mt-1">
+                  {t(
+                    'workflows.startModal.advancedHelp',
+                    'Edit raw JSON data directly. Changes here override form fields.'
+                  )}
+                </p>
+              </div>
+            )}
+          </div>
+        )}
+
+        {/* Error message (validation-level / general) */}
+        {error && (
+          <div
+            role="alert"
+            className="p-3 bg-red-100 border border-red-300 rounded-lg text-red-700 text-sm mb-4"
+          >
+            {error}
+          </div>
+        )}
+      </div>
+
+      {/* Footer */}
+      <div className="flex items-center justify-end gap-3 p-4 border-t border-gray-200 dark:border-gray-700">
+        <button
+          onClick={handleClose}
+          disabled={submitting}
+          className="px-4 py-2 text-gray-700 dark:text-gray-300 bg-gray-100 dark:bg-gray-700 hover:bg-gray-200 dark:hover:bg-gray-600 rounded-lg font-medium transition-colors"
+        >
+          {t('common.cancel', 'Cancel')}
+        </button>
+        <button
+          onClick={handleStart}
+          disabled={submitting}
+          className="px-4 py-2 bg-indigo-600 hover:bg-indigo-700 text-white rounded-lg font-medium transition-colors flex items-center gap-2"
+        >
+          {submitting ? (
+            <>
+              <LoadingSpinner size="sm" />
+              {t('workflows.startModal.starting', 'Starting...')}
+            </>
+          ) : (
+            <>
+              <Icon name="play" className="w-4 h-4" />
+              {t('workflows.startModal.start', 'Start Workflow')}
+            </>
+          )}
+        </button>
+      </div>
+    </Modal>
   );
 }
 

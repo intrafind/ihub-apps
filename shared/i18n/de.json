@@ -4326,6 +4326,15 @@
           "headerValue": "Header-Wert"
         },
         "namePlaceholder": "Meine Registry"
+      },
+      "workflowUses": {
+        "title": "Was dieser Workflow nutzt",
+        "legacy": "Dieser Workflow nutzt die alten Knotentypen. Er läuft vorerst und läuft nicht mehr, sobald die alte Workflow-Engine entfernt wird.",
+        "actions": "Aktionen und Werkzeuge",
+        "sources": "Sucht in",
+        "results": "Schreibt Ergebnisse",
+        "nodeTypes": "Alte Knotentypen",
+        "noGrant": "Die Installation gewährt keine Integration. Eine Aktion einer hier nicht installierten Integration schlägt fehl, wenn ihr Schritt läuft."
       }
     },
     "apps": {
@@ -7167,7 +7176,13 @@
         "addSelected": "{{count}} ausgewählte hinzufügen",
         "saveFirst": "Speichern Sie zuerst die Gruppe, danach können Sie hier ihre Mitglieder hinzufügen."
       },
-      "clone": "Klonen"
+      "clone": "Klonen",
+      "userWorkflows": "Persönliche Workflows",
+      "userWorkflowsHint": "Mitglieder dürfen eigene Schritt-für-Schritt-Workflows erstellen und ausführen.",
+      "userWorkflowSharing": "Persönliche Workflows teilen",
+      "userWorkflowSharingHint": "Mitglieder dürfen ihre eigenen Workflows mit anderen Benutzern oder Gruppen teilen.",
+      "userWorkflowTriggers": "Persönliche Workflows, die von selbst laufen",
+      "userWorkflowTriggersHint": "Mitglieder dürfen ihre eigenen Workflows nach Zeitplan oder auf Aufruf eines anderen Systems laufen lassen. Die Läufe handeln als das Mitglied."
     },
     "contentAccess": {
       "title": "Gruppenzugriff",
@@ -8107,11 +8122,13 @@
         "userPlaceholder": "Benutzer-ID",
         "user": "Nur Läufe des Benutzers mit dieser ID",
         "needsAttention": "Nur Läufe, die eine Aktion erfordern",
-        "clear": "Filter zurücksetzen"
+        "clear": "Filter zurücksetzen",
+        "failedOrStuck": "Nur fehlgeschlagene oder hängende Läufe",
+        "workflow": "Nur Läufe des Workflows {{id}}"
       },
       "columns": {
         "user": "Benutzer",
-        "target": "Chat oder Aufgabe",
+        "target": "Chat, Aufgabe oder Workflow",
         "kind": "Art",
         "state": "Zustand",
         "started": "Gestartet",
@@ -8146,10 +8163,12 @@
         "reservedUntil": "Reserviert bis",
         "reservedUntilHint": "Zeigt sein Serverprozess bis dahin kein Lebenszeichen, übernimmt ein anderer den Lauf.",
         "notReserved": "Nicht reserviert: Der Lauf läuft nicht.",
-        "timesStarted": "Anzahl Starts"
+        "timesStarted": "Anzahl Starts",
+        "whatWentWrong": "Was schiefging",
+        "workflow": "Workflow"
       },
       "title": "Läufe",
-      "intro": "Jeder Lauf auf dem Server, der auf seinen Start wartet, läuft, auf eine Antwort wartet oder beendet ist: die Läufe geplanter Aufgaben und Chat-Antworten, die auf dem Server weiterlaufen. Angezeigt wird nur, was einen Lauf beschreibt, nie, was geschrieben wurde.",
+      "intro": "Jeder Lauf auf dem Server, der auf seinen Start wartet, läuft, auf eine Antwort wartet oder beendet ist: Workflow-Läufe, die Läufe geplanter Aufgaben und Chat-Antworten, die auf dem Server weiterlaufen. Angezeigt wird nur, was einen Lauf beschreibt, nie, was geschrieben wurde.",
       "legacyIntro": "Workflow-Läufe der alten Engine sind hier nicht aufgeführt.",
       "legacyLink": "Workflow-Ausführungen (alte Engine)",
       "refresh": "Aktualisieren",
@@ -8166,7 +8185,8 @@
       "emptyMore": "Es folgen weitere Läufe: Der Server sieht pro Seite nur eine begrenzte Zahl von Läufen durch. Verwenden Sie „Nächste Seite“.",
       "kinds": {
         "chat": "Chat-Antwort",
-        "scheduled": "Geplante Aufgabe"
+        "scheduled": "Geplante Aufgabe",
+        "workflow": "Workflow"
       },
       "endReasons": {
         "DONE": "Er wurde abgeschlossen",
@@ -8182,6 +8202,15 @@
       },
       "principal": {
         "anonymous": "Anonymer Besucher ({{id}})"
+      },
+      "failure": {
+        "input": "Eine Datei, ein Projekt oder eine Suche konnte nicht gelesen werden",
+        "model": "Das KI-Modell ist fehlgeschlagen oder hat abgelehnt",
+        "tool": "Ein Werkzeug oder ein verbundenes System ist fehlgeschlagen",
+        "limit": "Ein Limit oder ein Zeitlimit wurde erreicht",
+        "server": "Der Server hat den Lauf beendet oder verloren",
+        "needs_attention": "Ein Schritt hat vielleicht gewirkt, bevor der Server anhielt",
+        "step": "Ein Schritt ist fehlgeschlagen"
       }
     },
     "runLimits": {
@@ -8414,7 +8443,8 @@
         "name": "Name",
         "version": "Version",
         "nodes": "Knoten",
-        "status": "Status"
+        "status": "Status",
+        "health": "Letzte 30 Tage"
       },
       "invalidJson": "Bitte beheben Sie die JSON-Fehler vor dem Speichern",
       "idRequired": "Die Workflow-ID ist erforderlich",
@@ -8462,7 +8492,43 @@
       "uploadConfigTitle": "Workflow-Konfiguration hochladen",
       "downloadError": "Die Konfiguration konnte nicht heruntergeladen werden: {{error}}",
       "uploadExists": "Ein Workflow mit der ID „{{id}}“ existiert bereits",
-      "uploadError": "Die Konfiguration konnte nicht hochgeladen werden: {{error}}"
+      "uploadError": "Die Konfiguration konnte nicht hochgeladen werden: {{error}}",
+      "legacy": {
+        "chip": "Alt-Workflow",
+        "chipTitle": "Nutzt die alten Knotentypen und läuft nicht mehr, sobald die alte Workflow-Engine entfernt wird",
+        "title_one": "{{count}} Workflow nutzt die alten Knotentypen",
+        "title_other": "{{count}} Workflows nutzen die alten Knotentypen",
+        "body": "Sie laufen vorerst wie bisher. Ein späteres Release entfernt die alte Workflow-Engine, danach laufen sie nicht mehr. Bauen Sie jeden davor mit Schritten neu auf.",
+        "learnMore": "So stellen Sie einen Workflow um",
+        "show": "Anzeigen, was sie nutzt",
+        "hide": "Liste ausblenden",
+        "colWorkflow": "Workflow",
+        "colOrigin": "Herkunft",
+        "colNodeTypes": "Alte Knotentypen",
+        "colReferences": "Gestartet durch oder genutzt in",
+        "originDefault": "Mit iHub ausgeliefert",
+        "originMarketplace": "Aus dem Marktplatz",
+        "originCustom": "Hier erstellt",
+        "schedules_one": "{{count}} Zeitplan",
+        "schedules_other": "{{count}} Zeitpläne",
+        "webhooks_one": "{{count}} Webhook",
+        "webhooks_other": "{{count}} Webhooks",
+        "chatTool": "Chat-Apps als Werkzeug angeboten",
+        "appTool": "Werkzeug und @-Erwähnung in der App {{id}}",
+        "appListed": "In der App {{id}} eingetragen, nicht aktiv: die Chat-Integration ist aus",
+        "appMention": "In der App {{id}} erwähnbar",
+        "nothingPoints": "Nur von Hand gestartet",
+        "broken": "Kann nicht laufen: Die Datei ist kein gültiger Workflow."
+      },
+      "openStepEditor": "Schritte bearbeiten",
+      "health": {
+        "none": "Keine Läufe",
+        "runs_one": "{{count}} Lauf",
+        "runs_other": "{{count}} Läufe",
+        "failed": "{{count}} fehlgeschlagen ({{percent}} %)",
+        "median": "Median {{duration}}",
+        "lastFailure": "Zuletzt: {{reason}}"
+      }
     },
     "projects": {
       "knowledgeModes": {
@@ -10690,6 +10756,50 @@
     },
     "restoreDeleted": {
       "action": "Aus dem Verlauf wiederherstellen"
+    },
+    "workflowTriggers": {
+      "title": "Läuft von selbst",
+      "subtitle": "Zeitpläne und Webhooks aller Workflows, auch der persönlichen. Jeder Lauf handelt als die angezeigte Person. Ein angehaltener Auslöser startet nichts, bis Sie ihn fortsetzen.",
+      "loadError": "Die Auslöser konnten nicht geladen werden",
+      "pausedAnnounce": "Auslöser angehalten",
+      "resumedAnnounce": "Auslöser fortgesetzt",
+      "actionError": "Die Änderung ist fehlgeschlagen",
+      "table": {
+        "workflow": "Workflow",
+        "kind": "Läuft",
+        "owner": "Läuft als",
+        "nextRun": "Nächster Lauf",
+        "last": "Zuletzt",
+        "status": "Status"
+      },
+      "personal": "Persönlicher Workflow",
+      "file": "Workflow-Datei",
+      "webhook": "Wenn ein anderes System ihn aufruft",
+      "noSecret": "Kein Geheimnis: Jeder Aufruf wird abgelehnt",
+      "schedule": "Nach Zeitplan",
+      "system": "System (bis der Workflow erneut gespeichert wird)",
+      "never": "Noch nicht",
+      "workflowDisabled": "Workflow deaktiviert",
+      "active": "Aktiv",
+      "pause": "Anhalten",
+      "resume": "Fortsetzen",
+      "empty": "Noch kein Workflow läuft von selbst",
+      "emptyDescription": "Fügen Sie im Workflow-Editor unter „Wann er läuft“ einen Zeitplan oder Webhook hinzu.",
+      "paused": {
+        "admin": "Von der Administration angehalten",
+        "owner_inactive": "Angehalten: Die Person, als die er läuft, ist inaktiv",
+        "owner_no_access": "Angehalten: Die Person, als die er läuft, hat keinen Zugriff mehr",
+        "not_allowed": "Angehalten: Die Person, als die er läuft, darf keine Auslöser nutzen",
+        "too_often": "Angehalten: läuft öfter als erlaubt",
+        "changed_by_editor": "Pausiert: Schritte von jemand anderem geändert"
+      },
+      "outcome": {
+        "started": "Gestartet",
+        "held": "Zurückgehalten",
+        "paused": "Nicht gestartet: angehalten",
+        "skipped": "Nichts zu starten",
+        "failed": "Konnte nicht starten"
+      }
     }
   },
   "cloudStorage": {
@@ -11146,7 +11256,11 @@
     "failed": "Fehlgeschlagen",
     "cancelled": "Abgebrochen",
     "viewExecution": "Ausführungsdetails anzeigen",
-    "waitingForInput": "Wartet auf Ihre Eingabe"
+    "waitingForInput": "Wartet auf Ihre Eingabe",
+    "stepCount_one": "{{count}} Schritt",
+    "stepCount_other": "{{count}} Schritte",
+    "statusVia": "{{status}} über",
+    "fallbackName": "Workflow"
   },
   "workflows": {
     "title": "Workflows",
@@ -11180,7 +11294,8 @@
     "resuming": "Wird fortgesetzt…",
     "tabs": {
       "available": "Verfügbare Workflows",
-      "myExecutions": "Meine Ausführungen"
+      "myExecutions": "Meine Ausführungen",
+      "mine": "Meine Workflows"
     },
     "elapsedShort": "{{minutes}} Min. {{seconds}} Sek.",
     "elapsedSeconds": "{{seconds}} Sek.",
@@ -11188,7 +11303,7 @@
     "stepCounterApproxTooltip": "Die Gesamtschrittzahl ist ungefähr. Workflows können Schleifen, Verzweigungen oder übersprungene Schritte enthalten.",
     "documentTitle": {
       "running": "● Läuft: {{name}}",
-      "paused": "⏸ {{name}}",
+      "paused": "◔ {{name}}",
       "completed": "✓ {{name}}",
       "failed": "⚠ {{name}}",
       "cancelled": "✕ {{name}}"
@@ -11226,7 +11341,14 @@
       "submitting": "Wird gesendet...",
       "submit": "Antwort senden",
       "skip": "Diese Frage überspringen",
-      "expiresAt": "Läuft ab"
+      "expiresAt": "Läuft ab",
+      "needed": "Ihre Antwort wird gebraucht",
+      "holding": "„{{answer}}“ wird in 5 Sekunden gesendet. Mit Rückgängig ändern Sie die Antwort.",
+      "sending": "„{{answer}}“ wird gesendet …",
+      "undo": "Rückgängig",
+      "undone": "Nicht gesendet. Wählen Sie erneut.",
+      "arrived": "Ihre Antwort wird gebraucht: {{question}}",
+      "skipHint": "Der Lauf geht ohne Antwort weiter."
     },
     "startModal": {
       "aboutTitle": "Über diesen Workflow",
@@ -11258,6 +11380,40 @@
       "starting": "Wird gestartet...",
       "start": "Workflow starten"
     },
+    "fileSources": {
+      "add": "Dateien hinzufügen",
+      "upload": "Von diesem Gerät hochladen",
+      "cloud": "Aus {{name}}",
+      "fromProject": "Aus einem Projekt…",
+      "fromIFinder": "Aus iFinder…",
+      "ifinderTitle": "Dokumente aus iFinder für „{{name}}“",
+      "project": {
+        "title": "Dateien aus einem Projekt",
+        "hint": "Der Lauf liest die Dokumente, wenn er startet, mit den Rechten der Person, die ihn startet.",
+        "pick": "Projekt",
+        "choose": "Projekt wählen",
+        "what": "Was der Workflow liest",
+        "whole": "Das ganze Projekt",
+        "wholeHint": "Jedes Dokument, das es beim Start des Laufs enthält.",
+        "some": "Einige seiner Dokumente",
+        "empty": "Dieses Projekt enthält noch keine Dokumente.",
+        "loadFailed": "Das Projekt konnte nicht geladen werden.",
+        "add": "Hinzufügen",
+        "addCount_one": "{{count}} Dokument hinzufügen",
+        "addCount_other": "{{count}} Dokumente hinzufügen"
+      }
+    },
+    "searchInput": {
+      "pick": "Suche in iFinder wählen",
+      "change": "Suche ändern",
+      "remove": "Suche {{name}} entfernen",
+      "allDocuments": "Alle Dokumente des Suchprofils",
+      "filters_one": "{{count}} Filter",
+      "filters_other": "{{count}} Filter",
+      "unavailable": "iFinder steht Ihnen nicht zur Verfügung, daher kann keine Suche gewählt werden.",
+      "hint": "Der Workflow geht jedes Dokument durch, das diese Suche findet, mit Ihren Rechten.",
+      "title": "Suche für „{{name}}“ wählen"
+    },
     "emptyState": {
       "available": {
         "title": "Noch keine Workflows verfügbar",
@@ -11268,7 +11424,7 @@
         "title": "Sie haben noch keinen Workflow ausgeführt",
         "body": "Wählen Sie einen Workflow aus dem Tab „Verfügbar“, um zu starten.",
         "cta": "Workflows durchsuchen",
-        "filteredTitle": "Keine {{status}} Ausführungen",
+        "filteredTitle": "Keine Läufe für diesen Filter",
         "filteredBody": "Versuchen Sie einen anderen Filter."
       }
     },
@@ -11306,12 +11462,15 @@
       "status": {
         "pending": "Nicht gestartet",
         "running": "Läuft",
-        "waiting": "Wartet",
+        "waiting": "Wartet auf Antwort",
         "completed": "Fertig",
         "failed": "Fehlgeschlagen",
         "skipped": "Übersprungen",
         "unknown": "Ergebnis unbekannt"
-      }
+      },
+      "stepsDone": "{{done}} von {{total}} Schritten erledigt",
+      "itemsFailed_one": "{{count}} Eintrag fehlgeschlagen",
+      "itemsFailed_other": "{{count}} Einträge fehlgeschlagen"
     },
     "checkpointNeedsInput": "Dieser Workflow benötigt Ihre Eingabe",
     "live": "Live",
@@ -11504,10 +11663,12 @@
         "noOptions": "Fügen Sie mindestens eine Option hinzu. Ohne Option kann niemand diesen Schritt beantworten, und der Lauf wartet, bis er abgebrochen wird."
       },
       "deleteNodeTitle": "Knoten „{{name}}“ löschen?",
-      "deleteNodeConsequence": "Der Knoten, die darin verschachtelten Schritte und ihre Verbindungen werden entfernt. Der Workflow behält seine gespeicherte Fassung, bis Sie speichern."
+      "deleteNodeConsequence": "Der Knoten, die darin verschachtelten Schritte und ihre Verbindungen werden entfernt. Der Workflow behält seine gespeicherte Fassung, bis Sie speichern.",
+      "legacyNoteTitle": "Älterer Workflow",
+      "legacyNoteText": "Sie können die Schritte dieses Workflows ändern und entfernen, aber keine neuen hinzufügen. Bauen Sie neue Workflows aus den neuen Schritten: Admin → Workflows → Neuer Workflow."
     },
     "checkpointAwaiting": "Wartet auf Ihre Eingabe",
-    "join": "Beitreten",
+    "join": "Verfolgen",
     "view": "Anzeigen",
     "progress": {
       "parameters": "Parameter",
@@ -11528,14 +11689,25 @@
     "startError": "Der Workflow konnte nicht gestartet werden",
     "noDescription": "Keine Beschreibung vorhanden.",
     "card": {
-      "edit": "Workflow bearbeiten"
+      "edit": "Workflow bearbeiten",
+      "needs": "Braucht: {{inputs}}"
+    },
+    "list": {
+      "search": "Workflows durchsuchen",
+      "searchPlaceholder": "Workflows durchsuchen",
+      "favorites": "Favoriten",
+      "recent": "Zuletzt verwendet",
+      "all": "Alle Workflows",
+      "matches_one": "{{count}} Workflow gefunden",
+      "matches": "{{count}} Workflows gefunden",
+      "noMatches": "Kein Workflow passt zu Ihrer Suche."
     },
     "start": "Workflow starten",
     "filter": {
       "all": "Alle",
       "running": "Läuft",
-      "paused": "Pausiert",
-      "completed": "Abgeschlossen",
+      "paused": "Wartet auf Sie",
+      "completed": "Erledigt",
       "failed": "Fehlgeschlagen"
     },
     "loadingExecutions": "Ausführungen werden geladen...",
@@ -11594,6 +11766,541 @@
       "rejected": "Abgelehnt",
       "failed": "Fehlgeschlagen",
       "cancelled": "Abgebrochen"
+    },
+    "outline": {
+      "label": "Schritte des Workflows",
+      "body": "Für jedes Element",
+      "show": "Schritte anzeigen"
+    },
+    "forEachRun": {
+      "done": "{{done}} von {{total}} erledigt",
+      "failed_one": "{{count}} fehlgeschlagen",
+      "failed_other": "{{count}} fehlgeschlagen",
+      "running_one": "{{count}} läuft",
+      "running_other": "{{count}} laufen",
+      "waiting_one": "{{count}} wartet",
+      "waiting_other": "{{count}} warten",
+      "skipped_one": "{{count}} durch das Limit ausgelassen",
+      "skipped_other": "{{count}} durch das Limit ausgelassen",
+      "label": "Elemente von {{title}}",
+      "showFailed_one": "Fehlgeschlagenes Element anzeigen",
+      "showFailed_other": "Fehlgeschlagene Elemente anzeigen ({{count}})",
+      "itemNamed": "Element {{number}}: {{label}}",
+      "item": "Element {{number}}",
+      "at": "bei „{{step}}“",
+      "more_one": "und {{count}} weiteres",
+      "more_other": "und {{count}} weitere"
+    },
+    "steps": {
+      "kinds": {
+        "start": "Start",
+        "agentStep": "Agentenschritt",
+        "findDocuments": "Dokumente finden",
+        "extract": "Daten extrahieren",
+        "forEach": "Für jedes Element",
+        "check": "Prüfen",
+        "askPerson": "Person fragen",
+        "branch": "Verzweigung",
+        "action": "Aktion",
+        "writeResult": "Ergebnis schreiben"
+      },
+      "options": {
+        "model": "Modell",
+        "inputs": "Fragt nach",
+        "tools": "Darf nutzen",
+        "outputSchema": "Liefert Daten",
+        "freshContext": "Läuft eigenständig",
+        "source": "Sucht in",
+        "queries": "Sucht nach",
+        "limit": "Höchstens",
+        "content": "Liest",
+        "refine": "Suchrunden",
+        "documents": "Liest",
+        "onItemError": "Wenn eines fehlschlägt",
+        "items": "Geht durch",
+        "parallel": "Gleichzeitig",
+        "retries": "Neue Versuche",
+        "collect": "Sammelt",
+        "repeat": "Runden je Element, höchstens",
+        "target": "Prüft",
+        "criteria": "Kriterien",
+        "rounds": "Überarbeitungen",
+        "answer": "Antwort",
+        "choices": "Auswahl",
+        "ifTrue": "Wenn ja",
+        "ifFalse": "Wenn nein",
+        "action": "Führt aus",
+        "onError": "Wenn es fehlschlägt",
+        "name": "Datei",
+        "format": "Format",
+        "search": "In der Suche"
+      },
+      "values": {
+        "yes": "Ja",
+        "onItemErrorSkip": "Vermerken und weitermachen",
+        "onItemErrorFail": "Workflow anhalten",
+        "contentFull": "Den ganzen Text",
+        "contentSnippet": "Einen Ausschnitt",
+        "answerChoice": "Eine Auswahl",
+        "answerConfirm": "Ja oder nein",
+        "answerText": "Freier Text",
+        "onErrorEmpty": "Ohne Ergebnis weitermachen"
+      },
+      "ref": {
+        "input": "Eingabe „{{name}}“",
+        "stepField": "{{step}} → {{field}}",
+        "step": "Das Ergebnis von {{step}}",
+        "itemField": "Das Element → {{field}}",
+        "item": "Das Element"
+      }
+    },
+    "stepEditor": {
+      "settings": "Workflow",
+      "steps": "Schritte",
+      "intro": "Die Schritte laufen von oben nach unten. Öffnen Sie einen Schritt, um ihn zu ändern.",
+      "noResult": "Dieser Workflow liefert noch kein Ergebnis. Fügen Sie am Ende einen Schritt „{{step}}“ hinzu, damit ein Lauf etwas zeigen und aufbewahren kann.",
+      "addStep": "Schritt hinzufügen",
+      "addInside": "Schritt in „{{step}}“ hinzufügen",
+      "forEachBody": "Für jeden Eintrag ausführen:",
+      "emptyBody": "Noch keine Schritte darin.",
+      "moveUp": "Nach oben",
+      "moveDown": "Nach unten",
+      "duplicate": "Duplizieren",
+      "remove": "Entfernen",
+      "removeRow": "Zeile {{number}} entfernen",
+      "actionsFor": "Aktionen für „{{step}}“",
+      "stepNumber": "Schritt {{number}}:",
+      "needs": "Fehlt noch: {{fields}}",
+      "options": "Optionen",
+      "jsonInvalid": "Noch kein JSON-Objekt. Der letzte gültige Wert bleibt erhalten.",
+      "addVariable": "Wert hinzufügen",
+      "addInput": "Eingabe hinzufügen",
+      "addQuery": "Suche hinzufügen",
+      "addCriterion": "Kriterium hinzufügen",
+      "addChoice": "Auswahl hinzufügen",
+      "announce": {
+        "added": "„{{step}}“ hinzugefügt",
+        "moved": "„{{step}}“ an Position {{position}} verschoben",
+        "duplicated": "„{{step}}“ kopiert",
+        "removed": "„{{step}}“ entfernt",
+        "connectionRemoved": "Damit ist die im Ablauf gezeichnete Verbindung „{{from}}“ → „{{to}}“ entfernt."
+      },
+      "refusals": {
+        "kindNotHere": "Ein Schritt „{{kind}}“ kann hier nicht hinzugefügt werden",
+        "cannotMove": "Dieser Schritt kann nicht verschoben werden",
+        "moveUses": "„{{step}}“ verwendet das Ergebnis von „{{other}}“ und muss darunter bleiben",
+        "cannotRemove": "Der Start-Schritt bleibt",
+        "removeUsed": "„{{other}}“ verwendet das Ergebnis von „{{step}}“. Ändern Sie zuerst diesen Schritt.",
+        "cannotDuplicate": "Der Start-Schritt bleibt"
+      },
+      "picker": {
+        "choose": "Ergebnis eines Schritts verwenden…",
+        "inputs": "Eingaben des Workflows",
+        "item": "Dieses Für jeden",
+        "steps": "Ergebnisse früherer Schritte",
+        "stepOutput": "{{step}}: {{field}}"
+      },
+      "outputs": {
+        "text": "Antwort",
+        "documents": "Dokumente",
+        "records": "Datensätze",
+        "items": "Ergebnisse je Eintrag",
+        "verdict": "Urteil",
+        "value": "geprüftes Ergebnis",
+        "answer": "Antwort",
+        "result": "Ergebnis",
+        "artifact": "Datei"
+      },
+      "kindHelp": {
+        "agentStep": "Ein Modell bearbeitet eine Aufgabe, mit den Werkzeugen, die Sie erlauben.",
+        "findDocuments": "Durchsucht eine Quelle und gibt die gefundenen Dokumente zurück.",
+        "extract": "Liest jedes Dokument und entnimmt jedem dieselben Felder.",
+        "forEach": "Führt die Schritte darin einmal für jeden Eintrag einer Liste aus.",
+        "check": "Bewertet ein Ergebnis anhand von Kriterien und kann eine Überarbeitung anfordern.",
+        "askPerson": "Hält an und stellt der ausführenden Person eine Frage.",
+        "branch": "Führt je nach Bedingung die einen oder die anderen Schritte darunter aus.",
+        "action": "Ruft eine Aktion eines verbundenen Systems auf.",
+        "writeResult": "Schreibt das Ergebnis als Datei, aus einem Text mit Werten darin."
+      },
+      "fields": {
+        "title": "Titel",
+        "workflowName": "Name",
+        "workflowDescription": "Beschreibung",
+        "delegation": "Sub-Agenten",
+        "task": "Was der Schritt tut",
+        "extractInstructions": "Was aus jedem Dokument entnommen wird",
+        "checkInstructions": "Wie geprüft wird",
+        "system": "Rolle des Modells",
+        "model": "Modell",
+        "tools": "Erlaubte Werkzeuge, durch Kommas getrennt",
+        "freshContext": "Eigenständig mit neuem Kontext ausführen",
+        "outputSchema": "Form der zurückgegebenen Daten (JSON-Schema)",
+        "source": "Wo gesucht wird",
+        "queries": "Wonach gesucht wird",
+        "limitDocuments": "Höchstens so viele Dokumente",
+        "limitEntries": "Höchstens so viele Einträge",
+        "content": "Was von jedem Dokument gelesen wird",
+        "documents": "Zu lesende Dokumente",
+        "schema": "Form jedes Datensatzes (JSON-Schema)",
+        "quotes": "Wo die Zitate im Datensatz stehen",
+        "maxChars": "Höchstens so viele Zeichen lesen",
+        "onItemError": "Wenn ein Eintrag fehlschlägt",
+        "retries": "Erneute Versuche",
+        "items": "Durchgehen",
+        "parallel": "Gleichzeitig",
+        "target": "Was geprüft wird",
+        "criteria": "Kriterien",
+        "criterion": "Kriterium {{number}}",
+        "rounds": "Überarbeitungen nach einer nicht bestandenen Prüfung",
+        "question": "Frage",
+        "answer": "Antwort",
+        "choices": "Auswahlmöglichkeiten",
+        "choice": "Auswahl {{number}}",
+        "when": "Bedingung",
+        "whenValue": "Dieses Ergebnis",
+        "whenOperator": "Gilt, wenn es",
+        "whenCompared": "Vergleichswert",
+        "whenType": "Vergleichen als",
+        "ifTrue": "Wenn sie gilt, ausführen",
+        "ifFalse": "Sonst ausführen",
+        "action": "Aktion",
+        "onError": "Wenn sie fehlschlägt",
+        "name": "Dateiname",
+        "template": "Text des Ergebnisses",
+        "format": "Format",
+        "variables": "Verwendete Werte",
+        "variableName": "Name {{number}}",
+        "variableValue": "Wert {{number}}",
+        "inputs": "Was die startende Person ausfüllt",
+        "inputName": "Name {{number}}",
+        "inputLabel": "Beschriftung",
+        "inputType": "Typ",
+        "inputRequired": "Pflichtfeld",
+        "inputOptions": "Auswahlmöglichkeiten, eine pro Zeile",
+        "valueKind": "Eintrag {{number}}",
+        "value": "Wert",
+        "choiceConfirm": "Diese Auswahl bestätigen lassen",
+        "search": "In einer gewählten Suche"
+      },
+      "hints": {
+        "title": "Leer: der Name der Schrittart.",
+        "model": "Leer: das Standardmodell der Installation.",
+        "schema": "Die Felder, die jedes Dokument liefert, etwa eine Zusammenfassung und ein Datum.",
+        "quotes": "Etwa quotes[].text. Jedes Zitat wird mit dem Dokument abgeglichen.",
+        "items": "Die Schritte darin laufen einmal für jeden Eintrag dieser Liste.",
+        "action": "Eine Aktion eines verbundenen Systems, etwa jira.create-issue.",
+        "template": "Schreiben Sie den Text. Setzen Sie einen Wert in doppelte geschweifte Klammern, etwa {{example}}.",
+        "variables": "Jeder Wert bekommt einen Namen. Schreiben Sie den Namen in doppelten geschweiften Klammern in den Text, etwa {{example}}.",
+        "inputName": "Buchstaben und Ziffern. Schritte verwenden die Eingabe unter diesem Namen.",
+        "whenComplex": "Diese Bedingung verbindet mehrere Vergleiche und wird als JSON bearbeitet.",
+        "nameTaken": "Ein anderer Eintrag hat schon diesen Namen.",
+        "armEmpty": "Fügen Sie zuerst darunter die Schritte hinzu, zwischen denen diese Verzweigung wählt.",
+        "delegation": "Wie viel die Agentenschritte an Sub-Agenten übergeben dürfen.",
+        "search": "Eine Start-Eingabe vom Typ „iFinder-Suche“. Der Schritt geht jedes Dokument durch, das sie findet, bis zu „Höchstens so viele Dokumente“; die Suchen darunter laufen zusätzlich."
+      },
+      "fieldNames": {
+        "instructions": "Anweisungen",
+        "source": "Quelle",
+        "queries": "Suchen",
+        "documents": "Dokumente",
+        "schema": "Form jedes Datensatzes",
+        "items": "Liste",
+        "target": "Prüfgegenstand",
+        "criteria": "Kriterien",
+        "question": "Frage",
+        "when": "Bedingung",
+        "ifTrue": "auszuführende Schritte",
+        "action": "Aktion",
+        "name": "Dateiname",
+        "template": "Text"
+      },
+      "inputTypes": {
+        "text": "Text",
+        "lines": "Liste von Zeilen",
+        "number": "Zahl",
+        "boolean": "Ja oder nein",
+        "select": "Auswahl",
+        "files": "Dateien",
+        "search": "iFinder-Suche"
+      },
+      "valueKinds": {
+        "text": "Text",
+        "ref": "Ergebnis eines Schritts"
+      },
+      "operators": {
+        "exists": "vorhanden ist",
+        "equals": "gleich ist",
+        "notEquals": "ungleich ist",
+        "contains": "enthält",
+        "greater": "größer ist als",
+        "less": "kleiner ist als"
+      },
+      "comparedTypes": {
+        "text": "Text",
+        "number": "Zahl",
+        "boolean": "Ja oder nein",
+        "yes": "Ja",
+        "no": "Nein"
+      },
+      "contentValues": {
+        "none": "Nur Titel und Link"
+      },
+      "formats": {
+        "text": "Reiner Text"
+      },
+      "delegation": {
+        "off": "Keine",
+        "normal": "Normal",
+        "extensive": "Umfassend"
+      }
+    },
+    "flowEditor": {
+      "viewSwitch": "Schritte anzeigen als",
+      "viewList": "Liste",
+      "viewFlow": "Ablauf",
+      "intro": "Jedes Kästchen ist ein Schritt; ein Pfeil bedeutet, dass der untere Schritt nach dem oberen läuft. Wählen Sie einen Schritt, um ihn und die Schritte zu ändern, nach denen er läuft. Ein gestrichelter Pfeil bedeutet, dass der Schritt dieses Ergebnis verwendet.",
+      "canvas": "Schritte des Workflows als Ablauf",
+      "missing": "Braucht Angaben",
+      "armTrue": "Ja",
+      "armFalse": "Nein",
+      "runsAfter": "Läuft nach",
+      "runsAfterNone": "Vor diesem Schritt kommt nur Start.",
+      "usesResult": "(verwendet sein Ergebnis)",
+      "connection": "„{{to}}“ läuft nach „{{from}}“",
+      "announce": {
+        "connected": "„{{to}}“ läuft jetzt nach „{{from}}“",
+        "disconnected": "„{{to}}“ wartet nicht mehr auf „{{from}}“",
+        "disconnectedMany": "{{count}} Verbindungen entfernt"
+      },
+      "refusals": {
+        "cannotConnect": "Diese Schritte lassen sich nicht verbinden",
+        "startFirst": "Vor Start läuft nichts",
+        "afterStart": "Jeder Schritt läuft schon nach Start",
+        "sameFrame": "Ein Schritt in „Für jedes Element“ verbindet sich nur mit Schritten derselben Schleife",
+        "circle": "„{{step}}“ läuft schon nach „{{other}}“",
+        "startStays": "Jeder Schritt läuft nach Start",
+        "cannotDisconnect": "Diese Verbindung lässt sich nicht entfernen",
+        "readStays": "„{{step}}“ verwendet das Ergebnis von „{{other}}“. Ändern Sie das in seinem Formular.",
+        "armStays": "Ändern Sie die Zweige von „{{other}}“ in seinem Formular."
+      }
+    },
+    "personal": {
+      "new": "Neuer Workflow",
+      "copied": "Kopiert als {{name}}",
+      "deleted": "{{name}} gelöscht",
+      "confirmDelete": "Workflow „{{name}}“ löschen?",
+      "confirmDeleteBody": "Der Workflow und seine gespeicherten Versionen werden entfernt. Personen, mit denen er geteilt ist, verlieren ihn ebenfalls. Bisherige Ausführungen bleiben erhalten.",
+      "scope": {
+        "label": "Anzeigen",
+        "all": "Alle",
+        "mine": "Meine",
+        "shared": "Mit mir geteilt"
+      },
+      "empty": {
+        "title": "Noch keine eigenen Workflows",
+        "body": "Schreiben Sie die Schritte einer Aufgabe auf, die Sie öfter erledigen, etwa „Dokumente finden, jedes zusammenfassen, einen Bericht schreiben“, und führen Sie sie aus, wann immer Sie sie brauchen.",
+        "sharedTitle": "Noch nichts mit Ihnen geteilt",
+        "sharedBody": "Wenn jemand einen Workflow mit Ihnen teilt, erscheint er hier."
+      },
+      "card": {
+        "steps_one": "{{count}} Schritt",
+        "steps_other": "{{count}} Schritte",
+        "sharedBy": "Geteilt von {{name}}",
+        "sharedWith_one": "Geteilt mit {{count}}",
+        "sharedWith_other": "Geteilt mit {{count}}",
+        "private": "Nur Sie",
+        "suspended": "Pausiert: Der Eigentümer kann ihn nicht mehr teilen"
+      },
+      "actions": {
+        "more": "Weitere Aktionen für {{name}}",
+        "share": "Teilen",
+        "duplicate": "Kopie erstellen",
+        "delete": "Löschen",
+        "run": "Ausführen",
+        "runNamed": "{{name}} ausführen",
+        "edit": "Bearbeiten",
+        "editNamed": "{{name}} bearbeiten",
+        "view": "Schritte ansehen",
+        "viewNamed": "Schritte von {{name}} ansehen"
+      },
+      "share": {
+        "title": "Workflow teilen",
+        "private": "Nur Sie – dieser Workflow ist privat",
+        "help": "„Darf verwenden“ erlaubt, den Workflow auszuführen und zu kopieren. „Darf bearbeiten“ erlaubt zusätzlich, seine Schritte zu ändern."
+      },
+      "editor": {
+        "title": "Workflow",
+        "newName": "Mein Workflow",
+        "newHeading": "Neuer Workflow",
+        "back": "Zurück zu meinen Workflows",
+        "intro": "Fügen Sie die Schritte in der Reihenfolge hinzu, in der sie laufen sollen, und beschreiben Sie in eigenen Worten, was jeder tun soll. Jeder Schritt sieht die Ergebnisse der Schritte darüber.",
+        "readOnly": "Sie können diesen Workflow ausführen und seine Schritte ansehen. Erstellen Sie eine Kopie, um sie zu ändern.",
+        "stepsHeading": "Schritte",
+        "create": "Workflow erstellen",
+        "created": "Workflow erstellt",
+        "saved": "Workflow gespeichert"
+      },
+      "errors": {
+        "conflict": "Jemand anderes hat diesen Workflow inzwischen geändert. Öffnen Sie ihn erneut, um die neueste Version zu sehen.",
+        "limit": "Sie haben die maximale Anzahl an Workflows erreicht. Löschen Sie einen, um Platz zu schaffen.",
+        "generic": "Etwas ist schiefgelaufen. Bitte versuchen Sie es erneut."
+      }
+    },
+    "simpleSteps": {
+      "kinds": {
+        "start": "Start",
+        "find": "Dokumente finden",
+        "forEach": "Für jedes Ergebnis",
+        "assistant": "Assistent fragen",
+        "report": "Bericht schreiben"
+      },
+      "help": {
+        "find": "Sucht nach Dokumenten zu dem, was Sie beschreiben.",
+        "forEach": "Führt die Schritte darin für jedes Ergebnis des Schritts darüber einmal aus.",
+        "assistant": "Der Assistent tut, was Sie schreiben. Er sieht die Ergebnisse der Schritte darüber.",
+        "report": "Der Assistent schreibt aus allem darüber einen Bericht. Er ist das Ergebnis des Laufs."
+      },
+      "moreKinds": "Weitere Arten von Schritten",
+      "fields": {
+        "task": "Was soll der Assistent tun?",
+        "report": "Was soll der Bericht enthalten?",
+        "lookFor": "Wonach soll gesucht werden?",
+        "lookIn": "Wo soll er suchen?"
+      },
+      "hints": {
+        "lookFor": "Suchbegriffe, so wie Sie sie in die Suche eingeben würden.",
+        "forEachNothing": "Fügen Sie darüber einen Schritt hinzu, der Dokumente findet, oder eine Start-Eingabe, die eine Liste ist.",
+        "lookInSearch": "Er geht jedes Dokument der Suche durch, die beim Start gewählt wird, bis zu 1.000."
+      },
+      "reads": {
+        "input": "die Eingabe für „{{name}}“",
+        "entry": "den aktuellen Eintrag",
+        "step": "„{{name}}“",
+        "list": "Verwendet: {{list}}.",
+        "none": "Verwendet die Antworten der Schritte darüber, falls vorhanden."
+      },
+      "values": {
+        "lookForWords": "Nach Wörtern suchen",
+        "lookInSearch": "In der Suche „{{name}}“"
+      }
+    },
+    "describeStep": {
+      "label": "Nächsten Schritt beschreiben",
+      "hint": "Schreiben Sie, was als Nächstes passieren soll, zum Beispiel „Fasse jedes Dokument in drei Punkten zusammen“. Die Schritte werden unten hinzugefügt; prüfen Sie sie vor dem Speichern.",
+      "submit": "Diese Schritte hinzufügen",
+      "working": "Schritte werden hinzugefügt…",
+      "added_one": "1 Schritt hinzugefügt.",
+      "added_other": "{{count}} Schritte hinzugefügt.",
+      "newBadge": "Aus Ihrer Beschreibung hinzugefügt",
+      "errors": {
+        "invalid": "Der Assistent hat nicht mit Schritten geantwortet. Versuchen Sie es erneut oder beschreiben Sie den Schritt anders.",
+        "limit": "Sie haben in kurzer Zeit viele Schritte beschrieben. Warten Sie kurz und versuchen Sie es erneut."
+      }
+    },
+    "run": {
+      "startedAt": "Gestartet {{time}}",
+      "took": "Dauer {{duration}}",
+      "runningFor": "läuft seit {{duration}}",
+      "backToChat": "Zurück zum Chat",
+      "cancel": "Lauf abbrechen",
+      "more": "Weitere Aktionen für diesen Lauf",
+      "failed": "Der Lauf wurde mit einem Fehler beendet.",
+      "inputs": "Ihre Eingaben",
+      "technical": "Technische Details"
+    },
+    "result": {
+      "title": "Ergebnis",
+      "partialTitle": "Was der Lauf vor dem Abbruch geschrieben hat",
+      "open": "Öffnen",
+      "ask": "Fragen zu diesem Ergebnis",
+      "showAll": "Ganzes Ergebnis anzeigen",
+      "showLess": "Weniger anzeigen",
+      "files": "Dateien aus diesem Lauf",
+      "moreFiles": "Weitere Dateien aus diesem Lauf",
+      "openFile": "{{name}} öffnen",
+      "listCount": "{{title}} ({{count}})",
+      "missing": "In diesem Ergebnis fehlen {{failed}} von {{total}} Einträgen: Sie sind fehlgeschlagen.",
+      "none": "Dieser Lauf ist ohne anzeigbares Ergebnis beendet. Die Schritte stehen unten."
+    },
+    "myRuns": {
+      "download": "Ergebnis herunterladen",
+      "delete": "Löschen…",
+      "label": "{{label}}: {{value}}",
+      "startedAt": "Gestartet um {{time}}",
+      "more": "Weitere Aktionen für diesen Lauf von {{name}}",
+      "today": "Heute",
+      "yesterday": "Gestern",
+      "noDate": "Ohne Datum",
+      "needsYou": "Wartet auf Sie"
+    },
+    "triggers": {
+      "heading": "Wann er läuft",
+      "intro": "Alle, die ihn ausführen dürfen, starten ihn von Hand. Er kann auch von selbst laufen, nach Zeitplan oder wenn ein anderes System ihn aufruft. Dann läuft er als die Administratorin oder der Administrator, die den Auslöser gesetzt haben.",
+      "introPersonal": "Sie und die Personen, mit denen Sie ihn teilen, starten ihn von Hand. Er kann auch von selbst laufen, nach Zeitplan oder wenn ein anderes System ihn aufruft. Dann läuft er als Sie.",
+      "byHand": "Von Hand, über Workflows",
+      "kinds": {
+        "webhook": "Wenn ein anderes System ihn aufruft",
+        "schedule": "Nach Zeitplan"
+      },
+      "removeNamed": "{{kind}} entfernen",
+      "remove": "Entfernen",
+      "addSchedule": "Zeitplan hinzufügen",
+      "addWebhook": "Webhook hinzufügen",
+      "secretTitle": "Das Geheimnis dieses Webhooks",
+      "secretDescription": "Geben Sie es dem System, das den Webhook aufruft. Es signiert jeden Aufruf damit.",
+      "runsAs": "Läuft als {{name}}, mit deren Rechten.",
+      "runsAsNew": "Läuft als Sie, mit Ihren Rechten, sobald Sie den Workflow speichern.",
+      "runsAsYou": "Läuft als Sie, mit Ihren Rechten.",
+      "howOften": "Wie oft",
+      "day": "Tag",
+      "time": "Uhrzeit",
+      "cron": "Cron-Muster",
+      "cronHint": "Minute, Stunde, Tag im Monat, Monat, Wochentag.",
+      "timezone": "Zeitzone",
+      "minInterval": "Ein Zeitplan darf höchstens alle {{minutes}} Minuten laufen.",
+      "addressCopied": "Adresse kopiert",
+      "secretFailed": "Das Geheimnis konnte nicht erstellt werden.",
+      "address": "Adresse",
+      "copy": "Kopieren",
+      "addressAfterSave": "Die Adresse erscheint, sobald der Workflow gespeichert ist.",
+      "secretSet": "Ein Geheimnis ist gesetzt. Es wird nicht noch einmal angezeigt.",
+      "noSecret": "Noch kein Geheimnis: Jeder Aufruf wird abgelehnt, bis Sie eines erstellen.",
+      "newSecret": "Neues Geheimnis",
+      "createSecret": "Geheimnis erstellen",
+      "saveFirst": "Speichern Sie zuerst den Workflow.",
+      "webhookHint": "Das andere System sendet einen POST mit JSON-Inhalt an diese Adresse und signiert ihn: Der Header X-Hub-Signature-256 enthält sha256= und den HMAC-SHA256 des Inhalts mit dem Geheimnis. Der Inhalt wird zur Eingabe des Laufs.",
+      "notAllowed": "Sie dürfen Workflows nicht von selbst laufen lassen. Fragen Sie Ihre Administration, wenn Sie das brauchen.",
+      "presets": {
+        "hourly": "Jede Stunde",
+        "daily": "Jeden Tag",
+        "weekdays": "Jeden Werktag (Montag bis Freitag)",
+        "weekly": "Einmal pro Woche",
+        "custom": "Eigenes Muster (Cron)"
+      },
+      "weekdays": {
+        "1": "Montag",
+        "2": "Dienstag",
+        "3": "Mittwoch",
+        "4": "Donnerstag",
+        "5": "Freitag",
+        "6": "Samstag",
+        "0": "Sonntag"
+      },
+      "paused": {
+        "admin": "Von der Administration angehalten. Er startet nichts, bis die Administration ihn fortsetzt.",
+        "owner_inactive": "Angehalten: Die Person, als die er läuft, ist deaktiviert, gelöscht oder hat sich lange nicht angemeldet.",
+        "owner_no_access": "Angehalten: Die Person, als die er läuft, darf diesen Workflow oder seine Schritte nicht mehr nutzen.",
+        "not_allowed": "Angehalten: Die Person, als die er läuft, darf Workflows nicht mehr von selbst laufen lassen.",
+        "too_often": "Angehalten: Dieser Zeitplan läuft öfter, als Ihre Administration erlaubt.",
+        "changed_by_editor": "Pausiert: Jemand, mit dem Sie diesen Workflow geteilt haben, hat seine Schritte geändert. Prüfen Sie die Schritte und speichern Sie, damit er wieder läuft."
+      },
+      "outcome": {
+        "started": "Letzter Lauf gestartet {{when}}.",
+        "held": "Zuletzt {{when}}: zurückgehalten, weil die Administration unbeaufsichtigte Läufe angehalten hat.",
+        "paused": "Zuletzt {{when}}: nicht gestartet, weil der Auslöser angehalten ist.",
+        "skipped": "Zuletzt {{when}}: nichts zu starten.",
+        "failed": "Zuletzt {{when}}: Der Lauf konnte nicht starten."
+      }
     }
   },
   "documentTitle": {
@@ -11936,6 +12643,7 @@
     "prompts": "Prompts",
     "library": "Bibliothek",
     "browseApps": "Alle Apps durchsuchen",
+    "workflows": "Workflows",
     "apps": "Apps",
     "recents": "Letzte",
     "allApps": "Alle Apps",
@@ -11968,7 +12676,8 @@
       "project": "Projekt",
       "skill": "Skill",
       "prompt": "Prompt",
-      "task": "Geplante Aufgabe"
+      "task": "Geplante Aufgabe",
+      "workflow": "Workflow"
     },
     "activity": "Aktivität",
     "ifinderSearch": "Dokumentensuche"
@@ -14504,6 +15213,14 @@
     "QUOTA_USER_APP_OFFERS": "Zu viele offene Angebote.",
     "USER_APP_CAPABILITY_DENIED": "Die App kann das nicht nutzen. Entfernen Sie es und speichern Sie erneut.",
     "USER_APP_ACCESS_CHANGED": "Ihr Zugriff auf diese App hat sich geändert. Laden Sie die Seite neu.",
+    "USER_WORKFLOWS_NOT_ALLOWED": "Mit dieser Anmeldung können Sie keine persönlichen Workflows haben.",
+    "USER_WORKFLOWS_UNAVAILABLE": "Persönliche Workflows sind gerade nicht verfügbar. Versuchen Sie es später erneut.",
+    "QUOTA_USER_WORKFLOWS": "Sie haben die höchste Zahl an Workflows erreicht. Löschen Sie einen, um Platz zu schaffen.",
+    "USER_WORKFLOW_FORBIDDEN": "Das können Sie mit diesem Workflow nicht tun.",
+    "USER_WORKFLOW_STEP_NOT_ALLOWED": "Ein Schritt nutzt etwas, das ein persönlicher Workflow nicht nutzen kann.",
+    "USER_WORKFLOW_CAPABILITY_DENIED": "Ein Schritt nutzt etwas, das hier nicht verfügbar ist.",
+    "USER_WORKFLOW_ACCESS_CHANGED": "Ihr Zugriff auf diesen Workflow hat sich geändert. Laden Sie die Seite neu.",
+    "WORKFLOW_DRAFT_INVALID_ANSWER": "Der Assistent konnte aus der Beschreibung keine Schritte machen. Versuchen Sie es erneut oder beschreiben Sie es anders.",
     "OCR_UNAVAILABLE": "Die Texterkennung ist nicht verfügbar. Ein Administrator muss ein Texterkennungsmodell oder eine OCR-Integration einrichten.",
     "OCR_FAILED": "Der Text konnte nicht erkannt werden. Versuchen Sie es später erneut.",
     "OCR_NO_TEXT": "Im Bild oder auf den gescannten Seiten wurde kein Text gefunden.",
@@ -14516,7 +15233,11 @@
     "CURRENT_PASSWORD_INVALID": "Das aktuelle Passwort ist nicht korrekt.",
     "PASSWORD_TOO_SHORT": "Das neue Passwort muss mindestens {{minLength}} Zeichen haben.",
     "PASSWORD_TOO_LONG": "Das Passwort darf höchstens {{maxLength}} Zeichen haben.",
-    "PASSWORD_UNCHANGED": "Das neue Passwort muss sich vom aktuellen unterscheiden."
+    "PASSWORD_UNCHANGED": "Das neue Passwort muss sich vom aktuellen unterscheiden.",
+    "WORKFLOW_LEGACY_NODE_ADD": "Alte Schrittarten können nicht mehr hinzugefügt werden. Ändern oder entfernen Sie die vorhandenen Schritte oder bauen Sie einen neuen Workflow aus den neuen Schritten.",
+    "WORKFLOW_TRIGGER_NOT_ALLOWED": "Sie dürfen diesen Workflow nicht von selbst laufen lassen.",
+    "WORKFLOW_TRIGGER_TOO_OFTEN": "Dieser Zeitplan läuft zu oft. Wählen Sie mehr Zeit zwischen zwei Läufen.",
+    "WORKFLOW_TRIGGER_PAUSED": "Dieser Webhook ist angehalten."
   },
   "workspace": {
     "backTo": "Zurück zu {{name}}",
@@ -15395,6 +16116,56 @@
           "other": "Dieses Dokument konnte nicht angehängt werden."
         },
         "searchKept": "Suche angehängt. Der Chat sucht jetzt nur noch darin."
+      }
+    },
+    "workflow": {
+      "results": {
+        "noRoom": "Mehr Dokumente lassen sich nicht auf einmal hinzufügen",
+        "notSelectable": "Dieses Dokument kann nicht zu einem Workflow hinzugefügt werden.",
+        "keepSearch": "Diese Suche verwenden"
+      },
+      "selection": {
+        "review": "Prüfen und hinzufügen ({{count}})",
+        "addNow": "Jetzt hinzufügen",
+        "fastPathHint": "Strg+Eingabe fügt 1–3 Dokumente sofort hinzu",
+        "pageCapped": "{{selected}} von {{total}} ausgewählt; mehr lassen sich nicht auf einmal hinzufügen.",
+        "announceFull": "Mehr Dokumente lassen sich nicht auf einmal hinzufügen.",
+        "nudge": "Viele Dokumente? Verwenden Sie stattdessen diese Suche: Der Workflow liest beim Start, was sie findet.",
+        "discardTitle": "Dokumente hinzufügen",
+        "restoreNoRoom_one": "{{count}} Dokument ließ sich nicht mehr hinzufügen und wurde ausgelassen.",
+        "restoreNoRoom_other": "{{count}} Dokumente ließen sich nicht mehr hinzufügen und wurden ausgelassen."
+      },
+      "states": {
+        "noProfilesBody": "Bitten Sie Ihre Administration um Zugriff auf ein Suchprofil in iFinder. Bis dahin können Sie Dateien hochladen oder Dateien aus einem Projekt verwenden."
+      },
+      "review": {
+        "documentsHint": "Jedes Dokument wird beim Start des Laufs aus iFinder gelesen, mit den Rechten der Person, die ihn startet.",
+        "searchLink": "Stattdessen diese Suche verwenden",
+        "over": "Sie können noch {{room}} auf einmal hinzufügen. Sie haben {{count}} ausgewählt.",
+        "duplicates_one": "{{count}} ist bereits hinzugefügt und wird ausgelassen.",
+        "duplicates_other": "{{count}} sind bereits hinzugefügt und werden ausgelassen.",
+        "submitDocuments_one": "{{count}} Dokument hinzufügen",
+        "submitDocuments_other": "{{count}} Dokumente hinzufügen",
+        "search": "Diese Suche, die der Workflow liest",
+        "countFailed": "Die Dokumente konnten gerade nicht gezählt werden. Sie können die Suche trotzdem verwenden.",
+        "nameLabel": "Name im Workflow",
+        "nameHint": "Der Startdialog zeigt die Suche unter diesem Namen.",
+        "submitSearch": "Suche verwenden",
+        "saveFailed": "Die Suche konnte nicht hinzugefügt werden. Bitte versuchen Sie es erneut.",
+        "scopeHint": "Beim Start liest der Lauf die Dokumente, die diese Suche dann findet: mit diesen Wörtern, Filtern und diesem Suchprofil und mit den Rechten der Person, die ihn startet."
+      },
+      "outcome": {
+        "partial": "{{added}} von {{total}} hinzugefügt. {{failed}} konnten nicht hinzugefügt werden.",
+        "added_one": "{{count}} Dokument hinzugefügt.",
+        "added_other": "{{count}} Dokumente hinzugefügt.",
+        "reason": {
+          "QUOTA": "Diese Eingabe nimmt keine weiteren Dateien.",
+          "other": "Dieses Dokument konnte nicht hinzugefügt werden."
+        },
+        "searchKept": "Suche hinzugefügt. Der Lauf liest beim Start, was sie findet."
+      },
+      "editSearch": {
+        "save": "Diese Suche verwenden"
       }
     },
     "chatAttach": {

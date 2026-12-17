@@ -233,7 +233,9 @@ export const WORKFLOW_ERROR_CODES = Object.freeze({
   /** A workflow file in a format this server cannot run: an unknown version or step kind, or mixed. */
   WORKFLOW_FORMAT_UNSUPPORTED: 400,
   /** A version 2 run whose stored definition is gone: it cannot continue or show its plan. */
-  WORKFLOW_DEFINITION_MISSING: 409
+  WORKFLOW_DEFINITION_MISSING: 409,
+  /** A save that adds an old node type to a legacy workflow, or creates a legacy workflow. */
+  WORKFLOW_LEGACY_NODE_ADD: 400
 });
 
 /** Configuration backup and import (`server/routes/admin/backup.js`). */
@@ -554,6 +556,51 @@ export const USER_APP_ERROR_CODES = Object.freeze({
   USER_APP_ACCESS_CHANGED: 403
 });
 
+/**
+ * Codes of personal workflows (feature `userWorkflows`:
+ * `server/routes/userWorkflowRoutes.js`, `server/services/userWorkflows`).
+ */
+export const USER_WORKFLOW_ERROR_CODES = Object.freeze({
+  /** Anonymous callers, OAuth clients, agents and third-party apps never hold personal workflows. */
+  USER_WORKFLOWS_NOT_ALLOWED: 403,
+  /** The store of personal workflows cannot be reached. */
+  USER_WORKFLOWS_UNAVAILABLE: 503,
+  /** The caller owns as many workflows as `limits.maxWorkflowsPerUser` allows (`details.limit`). */
+  QUOTA_USER_WORKFLOWS: 409,
+  /** The caller's role does not cover the change. */
+  USER_WORKFLOW_FORBIDDEN: 403,
+  /**
+   * A step a personal workflow may never hold: iHub's own tools, an Action that is not an
+   * integration action, an integration without named actions, a setting only admins use
+   * (`details.problems`).
+   */
+  USER_WORKFLOW_STEP_NOT_ALLOWED: 400,
+  /**
+   * A step would use what the installation, the owner or the caller may not use
+   * (`details.denied`: `[{ capability, kind, reason, steps }]`). At a run start nothing runs.
+   */
+  USER_WORKFLOW_CAPABILITY_DENIED: 403,
+  /** The caller's access changed while the write waited for the lock. */
+  USER_WORKFLOW_ACCESS_CHANGED: 403,
+  /**
+   * The caller may not let a personal workflow run by itself (permission `userWorkflowTriggers`),
+   * or is not its owner: only the owner sets the triggers of a personal workflow.
+   */
+  WORKFLOW_TRIGGER_NOT_ALLOWED: 403,
+  /**
+   * A personal workflow's schedule runs more often than `userWorkflows.triggers.minIntervalMinutes`
+   * allows (`details.minIntervalMinutes`).
+   */
+  WORKFLOW_TRIGGER_TOO_OFTEN: 400,
+  /** A workflow's webhook is paused: by an admin, or because its owner may no longer run it. */
+  WORKFLOW_TRIGGER_PAUSED: 409,
+  /**
+   * The model's answer to `POST /api/user-workflows/_draft-steps` held no usable steps
+   * (`details.reason`: `not-json`, `truncated`, `no-steps`). Nothing changed; trying again may help.
+   */
+  WORKFLOW_DRAFT_INVALID_ANSWER: 502
+});
+
 /** Codes of a local user changing their own password (`POST /api/auth/user/_change-password`). */
 export const PASSWORD_CHANGE_ERROR_CODES = Object.freeze({
   /** `localAuth.allowPasswordChange` is off, or the session is not a local one. */
@@ -622,7 +669,8 @@ export const API_ERROR_CODES = Object.freeze({
   ...ADMIN_GUARD_ERROR_CODES,
   ...ACCESS_CHECK_ERROR_CODES,
   ...APP_GENERATOR_ERROR_CODES,
-  ...USER_APP_ERROR_CODES
+  ...USER_APP_ERROR_CODES,
+  ...USER_WORKFLOW_ERROR_CODES
 });
 
 /**

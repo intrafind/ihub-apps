@@ -20,10 +20,13 @@
  *
  * A Branch says which arm it took in its output: `{ arm: 'ifTrue' | 'ifFalse' }`.
  *
+ * A For each also depends on the top-level steps its body steps read or
+ * name in `after`: its items read them while it runs.
+ *
  * The engine runs the ready steps one at a time, in the order of the
- * definition. The steps inside a For each body are not scheduled here (For
- * each comes with a later pull request); the legacy `DAGScheduler.js` is not
- * used.
+ * definition. The steps inside a For each body run in the order of
+ * `forEach.js#bodyOf`, per item; {@link skippedAmong} skips them as here. The
+ * legacy `DAGScheduler.js` is not used.
  *
  * @module services/workflow/v2/scheduler
  */
@@ -47,6 +50,24 @@ function topLevelOf(definition) {
   return (definition?.steps || []).filter(step => step.parent === undefined);
 }
 
+/** The steps inside a For each, at any depth. */
+function bodyStepsOf(all, loopId) {
+  const out = [];
+  const parents = new Set([loopId]);
+  let grew = true;
+  while (grew) {
+    grew = false;
+    for (const step of all) {
+      if (parents.has(step.parent) && !out.includes(step)) {
+        out.push(step);
+        if (step.kind === 'for-each') parents.add(step.id);
+        grew = true;
+      }
+    }
+  }
+  return out;
+}
+
 /**
  * What each top-level step depends on, and how.
  *
@@ -57,9 +78,22 @@ function topLevelOf(definition) {
  */
 export function dependencyMapOf(definition) {
   const steps = topLevelOf(definition);
+  const start = steps.find(step => step.kind === 'start');
+  return dependencyMapAmong(steps, start?.id ?? null, definition?.steps || []);
+}
+
+/**
+ * What each step of a list (the top-level steps, or the body of a For each)
+ * depends on among the steps of that list.
+ *
+ * @param {Object[]} steps
+ * @param {string|null} [startId] - A step every other one comes after (the Start step).
+ * @param {Object[]} [allSteps] - Every step of the definition, to find the body of a For each.
+ * @returns {Map<string, {all: Set<string>, reads: Set<string>, branch: string|null}>}
+ */
+export function dependencyMapAmong(steps, startId = null, allSteps = steps) {
   const known = new Set(steps.map(step => step.id));
   const branchOf = branchMapOf(steps);
-  const start = steps.find(step => step.kind === 'start');
   const map = new Map();
   for (const step of steps) {
     const reads = new Set();
@@ -70,8 +104,24 @@ export function dependencyMapOf(definition) {
       }
     }
     const all = new Set([...dependenciesOfStep(step, branchOf)].filter(id => known.has(id)));
+    if (step.kind === 'for-each') {
+      // What the body reads from outside the loop must be there before the
+      // first item runs.
+      for (const bodyStep of bodyStepsOf(allSteps, step.id)) {
+        for (const { ref } of referencesOfStep(bodyStep)) {
+          const parsed = parseReference(ref);
+          if (parsed?.root === 'steps' && known.has(parsed.name) && parsed.name !== step.id) {
+            reads.add(parsed.name);
+            all.add(parsed.name);
+          }
+        }
+        for (const id of bodyStep.after || []) {
+          if (known.has(id) && id !== step.id) all.add(id);
+        }
+      }
+    }
     // The Start step checks the inputs: every other step comes after it.
-    if (start && step.id !== start.id) all.add(start.id);
+    if (startId && step.id !== startId) all.add(startId);
     map.set(step.id, { all, reads, branch: branchOf.get(step.id) ?? null });
   }
   return map;
@@ -92,16 +142,27 @@ function armOf(branch, stepId) {
  * @returns {string[]} Step ids, in the order of the definition.
  */
 export function skippedSteps(definition, steps = {}) {
-  const top = topLevelOf(definition);
-  const byId = new Map(top.map(step => [step.id, step]));
-  const deps = dependencyMapOf(definition);
+  return skippedAmong(topLevelOf(definition), steps, dependencyMapOf(definition));
+}
+
+/**
+ * {@link skippedSteps} among the steps of a list: the top-level steps, or the
+ * body of a For each with the entries of one item.
+ *
+ * @param {Object[]} list
+ * @param {Object<string, Object>} steps - The state entry of each step.
+ * @param {Map} [deps] - {@link dependencyMapAmong} of the list.
+ * @returns {string[]} Step ids, in the order of the list.
+ */
+export function skippedAmong(list, steps = {}, deps = dependencyMapAmong(list)) {
+  const byId = new Map(list.map(step => [step.id, step]));
   const status = id => steps[id]?.status ?? STEP_STATUS.PENDING;
   const skipped = new Set();
   const isSkipped = id => skipped.has(id) || status(id) === STEP_STATUS.SKIPPED;
   let changed = true;
   while (changed) {
     changed = false;
-    for (const step of top) {
+    for (const step of list) {
       if (skipped.has(step.id) || !isPending(steps[step.id])) continue;
       const { reads, branch } = deps.get(step.id);
       let skip = [...reads].some(isSkipped);
@@ -118,7 +179,7 @@ export function skippedSteps(definition, steps = {}) {
       }
     }
   }
-  return top.filter(step => skipped.has(step.id)).map(step => step.id);
+  return list.filter(step => skipped.has(step.id)).map(step => step.id);
 }
 
 /**

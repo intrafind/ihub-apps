@@ -57,6 +57,9 @@ function ChatCheckpoint({ executionId, checkpoint }) {
         key={checkpoint.id}
         checkpoint={checkpoint}
         displayData={checkpoint.displayData}
+        // The next question after the person's own answer takes focus; the first one
+        // does not, so it never pulls the person out of the composer.
+        takeFocus={respondedId !== null}
         onRespond={async ({ checkpointId, response, data, skipped = false }) => {
           await answerInteraction(
             executionId,

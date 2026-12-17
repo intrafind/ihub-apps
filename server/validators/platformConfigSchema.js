@@ -816,6 +816,64 @@ export const platformConfigSchema = z
       })
       .passthrough()
       .optional(),
+    // Personal workflows (feature `userWorkflows`): step-by-step workflows users
+    // build themselves. `maxWorkflowsPerUser` of zero means no limit;
+    // `capabilities.integrations` names each installation with the actions a
+    // personal workflow may call, never the installation `ihub`. Read through
+    // `services/userWorkflows/userWorkflowSettings.js`.
+    userWorkflows: z
+      .object({
+        limits: z
+          .object({
+            maxWorkflowsPerUser: z.number().int().prefault(20),
+            maxVersions: z.number().int().prefault(20),
+            ownerSnapshotMaxAgeDays: z.number().int().prefault(30)
+          })
+          .passthrough()
+          .prefault({}),
+        sharing: z
+          .object({
+            allowUsers: z.boolean().prefault(true),
+            allowGroups: z.boolean().prefault(true),
+            allowEveryone: z.boolean().prefault(false)
+          })
+          .passthrough()
+          .prefault({}),
+        capabilities: z
+          .object({
+            modelChoice: z.boolean().prefault(true),
+            webSearch: z.boolean().prefault(false),
+            integrations: z
+              .array(
+                z
+                  .object({
+                    id: z
+                      .string()
+                      .min(1)
+                      .refine(id => id !== 'ihub', {
+                        message: 'The installation "ihub" cannot be allowed for personal workflows'
+                      }),
+                    actions: z.array(z.string().min(1)).min(1)
+                  })
+                  .strict()
+              )
+              .prefault([])
+          })
+          .passthrough()
+          .prefault({}),
+        // When a personal workflow may run without a person (permission
+        // `userWorkflowTriggers`): the shortest time between two scheduled
+        // runs, and the runs one webhook may start in an hour.
+        triggers: z
+          .object({
+            minIntervalMinutes: z.number().int().min(1).prefault(60),
+            webhookRunsPerHour: z.number().int().min(0).prefault(20)
+          })
+          .passthrough()
+          .prefault({})
+      })
+      .passthrough()
+      .prefault({}),
     // Personal apps (feature `userApps`): apps users build themselves. The
     // parts `limits` and `sharing` follow `projects`; `maxAppsPerUser` of zero
     // means no limit and `ownerSnapshotMaxAgeDays` of zero never distrusts an

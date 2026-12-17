@@ -1211,7 +1211,7 @@ therefore shows what the live one showed, in the same components.
   pages read by the page reader included, as it can reach intranet hosts on the
   SSL whitelist.
 - **The workflow result links its execution.** A finished workflow in the chat
-  links to `/workflows/executions/:id`, which keeps every step and its output.
+  links to `/workflows/runs/:id`, which keeps every step and its output.
   In the other direction, a chat-launched execution records its chat on its
   ledger run (`refs.chatId`, `refs.appId`), so **My Executions** and the
   execution page link back to the chat.
@@ -1221,7 +1221,7 @@ The badge is what the server named on `run/ended` (see
 the rest of the message: answers stored before this existed have no `activity`
 and show no badge, because nothing recorded what they were based on.
 
-**Chat with Results** on a finished execution creates a stored chat the same
+**Ask about this result** on a finished run creates a stored chat the same
 way (`POST /api/workflows/executions/:executionId/chat/:appId`): the execution's
 input is the question, its output the answer, read from the execution rather
 than posted by the browser, with the workflow result attached. The chat has a

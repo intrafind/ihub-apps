@@ -188,6 +188,28 @@ export const RUNTIME_NAMESPACES = Object.freeze({
    */
   userAppRevisions: 'user-app-revisions',
   /**
+   * Personal workflows: step-by-step workflows users build themselves, one
+   * document per workflow, filed under the owner so "my workflows" is an
+   * index read. Admin workflows stay configuration under `contents/workflows`.
+   */
+  userWorkflows: 'user-workflows',
+  /** Saved revisions of a personal workflow, filed under the workflow id. */
+  userWorkflowVersions: 'user-workflow-versions',
+  /**
+   * Share markers of personal workflows, one per target, filed under the
+   * principal they reach, as for user skills.
+   */
+  userWorkflowShares: 'user-workflow-shares',
+  /**
+   * The triggers of workflows that run without a person — schedules and
+   * webhooks — one document per trigger, keyed `<workflowId>__<triggerId>`
+   * and filed under the trigger's owner (the person a run acts for). It holds
+   * the trigger's state (paused, last outcome, the webhook calls of the
+   * hour) and, for a personal workflow, what the scheduler needs to find its
+   * schedule without reading every personal workflow. Never a secret.
+   */
+  workflowTriggers: 'workflow-triggers',
+  /**
    * Artifacts — content a run produced that is worth keeping in its own
    * right. One document per artifact, keyed `<scopeType>__<scopeId>__<id>`.
    *

@@ -446,6 +446,17 @@ Workflows:
   `ihub.workflow.outcome` (`completed`, `failed`, `cancelled`, `paused` = waits for a human)
 - `ihub.workflow.node.duration` - per node attempt, by `ihub.workflow.node.type` and
   `ihub.workflow.outcome` (`ok`, `error`)
+- `ihub.workflow.input_sources` - files a run reads from elsewhere when it starts (a project, a
+  project document, an iFinder document, a connected storage), by `ihub.workflow.input_source`
+  (`project`, `project-item`, `ifinder-document`, `nextcloud`, `office365`, `google-drive`,
+  `other`) and `ihub.workflow.input_outcome` (`read`, `forbidden`, `gone`, `invalid`, `failed`)
+- `ihub.workflow.trigger.fires` - schedules and webhooks that tried to start a run, by
+  `ihub.workflow.trigger_kind` (`schedule`, `webhook`, `other`) and `ihub.workflow.trigger_outcome`
+  (`started`, `held` = unattended runs are paused, `paused` = the trigger is paused, `skipped`,
+  `failed`). No workflow, trigger or owner is a label.
+- `ihub.workflow.webhook.rejections` - webhook calls that started nothing, by
+  `ihub.workflow.webhook_rejection` (`not_found`, `no_secret`, `bad_signature`, `bad_body`,
+  `rate_limited`, `paused`, `other`)
 - `ihub.hitl.wait.duration` - how long a workflow waited for a human decision before it resumed
   (measured by the process that paused it; a restart in between loses the measurement)
 
