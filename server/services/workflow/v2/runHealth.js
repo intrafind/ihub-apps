@@ -90,15 +90,29 @@ function nameOf(summary) {
 }
 
 /**
+ * The execution registry writes `failed` and `cancelled` into a summary's
+ * status where the ledger writes `error` and `aborted` (the orphan sweeper, or
+ * a registry patch that lands after the ledger's end). Read both alike.
+ */
+const REGISTRY_STATUS_WORDS = Object.freeze({ failed: 'error', cancelled: 'aborted' });
+
+/** The summary with the ledger's word for its status. */
+export function ledgerWordsOf(summary) {
+  const word = REGISTRY_STATUS_WORDS[summary?.status];
+  return word ? { ...summary, status: word } : summary;
+}
+
+/**
  * The state of a run from its summary alone (no job), as `runStateOf` reads it.
  *
  * @param {Object} summary
  * @returns {Promise<Object>}
  */
 export function workflowRunStateOf(summary) {
-  return runStateOf(summary.runId, {
+  const read = ledgerWordsOf(summary);
+  return runStateOf(read.runId, {
     jobs: { isJobRunId: () => false, read: async () => null },
-    summaries: { get: async () => summary },
+    summaries: { get: async () => read },
     ended: Boolean(summary.endedAt)
   });
 }
@@ -204,7 +218,7 @@ export function workflowHealthOf(summaries, { now = Date.now(), days = HEALTH_DA
     }
     entry.runs += 1;
     const failed =
-      summary.status === 'error' ||
+      ledgerWordsOf(summary).status === 'error' ||
       summary.status === 'budget_exhausted' ||
       Boolean(summary.attention && !summary.attention.resolution);
     const ended = Date.parse(summary.endedAt || '');
