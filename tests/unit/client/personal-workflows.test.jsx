@@ -149,6 +149,16 @@ describe('userWorkflowErrorMessage', () => {
     expect(userWorkflowErrorMessage(withCode('QUOTA_USER_WORKFLOWS'), t)).toMatch(/maximum/);
     expect(userWorkflowErrorMessage(withCode('USER_WORKFLOW_FORBIDDEN', 'Nope'), t)).toBe('Nope');
   });
+
+  test('says too many descriptions only when the drafting budget refused', () => {
+    const limited = details => ({
+      response: { data: { code: 'RATE_LIMITED', detail: 'The model is busy', details } }
+    });
+    expect(userWorkflowErrorMessage(limited({ limiter: 'appRevise' }), t)).toMatch(
+      /described many steps/
+    );
+    expect(userWorkflowErrorMessage(limited(undefined), t)).toBe('The model is busy');
+  });
 });
 
 describe('UserWorkflowEditorPage for someone who may only run it', () => {

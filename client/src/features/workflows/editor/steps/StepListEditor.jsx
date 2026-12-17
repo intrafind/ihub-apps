@@ -151,6 +151,9 @@ export function AddStepMenu({ kinds = [], onAdd, label, id, choices = null, more
   );
 }
 
+/** No step marked as added from a description. */
+const EMPTY_SET = new Set();
+
 /**
  * The step list editor of a version 2 workflow (#3774): the steps as a
  * numbered list, read top to bottom like a to-do list, with Add step, Move
@@ -180,7 +183,11 @@ function StepListEditor({
   onDescribe = null,
   describeError = error => error?.message || ''
 }) {
-  const onChange = next => onWorkflowChange(simple ? wireSimpleSteps(next) : next);
+  // A change by hand ends the marks of the steps a description added.
+  const onChange = next => {
+    setDrafted(EMPTY_SET);
+    onWorkflowChange(simple ? wireSimpleSteps(next) : next);
+  };
   // In the simple view the references are the editor's own: a move or a removal
   // works on the workflow without them, and the change wires it again.
   const base = simple ? unwireSimpleSteps(workflow) : workflow;
@@ -197,7 +204,15 @@ function StepListEditor({
   const controlsRef = useRef(new Map());
   const steps = useMemo(() => workflow.steps || [], [workflow.steps]);
   // The steps a description added, marked until the next change by hand.
-  const [drafted, setDrafted] = useState(() => new Set());
+  const [drafted, setDrafted] = useState(() => EMPTY_SET);
+  // A description that answers after Discard or leaving the page changes nothing.
+  const mountedRef = useRef(true);
+  useEffect(() => {
+    mountedRef.current = true;
+    return () => {
+      mountedRef.current = false;
+    };
+  }, []);
   // The workflow as it is now, for a description that answers after the person changed it.
   const workflowRef = useRef(workflow);
   useEffect(() => {
@@ -206,6 +221,7 @@ function StepListEditor({
 
   const describe = async text => {
     const draft = await onDescribe(text);
+    if (!mountedRef.current) return { added: 0, note: '' };
     const { workflow: next, ids } = applyDraftSteps(
       workflowRef.current,
       draft.steps,
