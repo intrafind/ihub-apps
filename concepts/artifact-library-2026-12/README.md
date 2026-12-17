@@ -72,7 +72,7 @@ outside their chat, deduplication, quota under concurrency, feed repair, model-t
    from different directions: the PM from compliance, the researcher from PIM research (Jones,
    "Keeping Found Things Found": people cannot know at creation what they will need), the
    designer from "one verb is all a page can teach", the engineer from the storage model.
-4. **Keep is a copy into a new `library` scope, not a move.** Moving artifacts to an owner scope
+4. **Keep is a copy into a new `kept` scope, not a move.** Moving artifacts to an owner scope
    breaks share allow-lists, project-member reads and the chat delete cascade
    (`services/artifacts/artifactAccess.js`). A copy reuses the path "Copy to project" already uses,
    with the same authorization.
@@ -81,7 +81,7 @@ outside their chat, deduplication, quota under concurrency, feed repair, model-t
 6. **No new viewer.** The workspace pane is host-agnostic (`features/workspace/components/WorkspacePane.jsx`);
    the page hosts it. "Open in new tab" keeps using `ArtifactPage` at `/artifacts/:chatId/:artifactId`
    for a file of a chat. A kept file opens in a new tab at `/files?item=<itemId>&view=full`, which
-   reads the library copy, so it still opens after its chat is deleted (`ArtifactPage` reads through
+   reads the kept copy, so it still opens after its chat is deleted (`ArtifactPage` reads through
    the chat's API only, `client/src/features/chat/pages/ArtifactPage.jsx`).
 7. **Workflow deliverables must be stored server-side (#3919).** iHub 6 moves work into tasks and
    workflows. A page that only holds chat files misses the most valuable outputs.
@@ -154,9 +154,9 @@ this in the discussion: an empty page on day one is premortem reason 1.
   read, which costs a compare-and-set per view.
 - Researcher: whatever the rule, the page shows it.
 
-**Settled as a recommendation, owner decides (question 2):** `artifacts.library.retentionDays`,
+**Settled as a recommendation, owner decides (question 2):** `artifacts.kept.retentionDays`,
 measured from **when the file was kept**, default `0` (until deleted), admin-configurable. Erasure
-of a user deletes the library. Data-protection docs say which files outlive their chat and why.
+of a user deletes their kept copies. Data-protection docs say which files outlive their chat and why.
 This keeps the default simple and lets a data-protection officer set a limit without code.
 
 ### E. Deleting from the page
@@ -165,7 +165,7 @@ This keeps the default simple and lets a data-protection officer set a limit wit
 - Engineer: chat artifacts are immutable and named by the transcript; deleting one out of a chat
   is a new write path into the transcript.
 
-**Settled:** version 1 deletes **kept copies only** (`DELETE /api/library-items/{id}`). A file that
+**Settled:** version 1 deletes **kept copies only** (`DELETE /api/artifacts/{id}` on the kept copy). A file that
 is not kept goes away with its chat, as today. Deleting one generated file out of a chat is
 separate work.
 
@@ -234,7 +234,7 @@ Full wireframes, row anatomy, states and the accessibility plan are in
 - **Row:** name (the one link), kind, size, badges as text (**Kept**, **Shared**, later **v3**),
   the source (chat, scheduled task or workflow run, with "Chat deleted" when gone), time. Visible
   actions are only Download and ⋯; ⋯ holds Open chat, Keep, Share, Copy to project, Use in app.
-  Share of a kept file shares the library copy: the share route gains a library-item source
+  Share of a kept file shares the kept copy: the share route accepts the kept copy's artifact id
   (today it reads the chat's scope, `server/routes/chatShares.js`), so the link keeps working
   after the chat is gone. Until that source exists, Share is hidden on kept files whose chat is
   deleted.
@@ -277,8 +277,8 @@ Details, ADR and data model: [panel/04-software-engineer.md](panel/04-software-e
 
 ```
 artifacts/            chat__<chatId>__<id>, run__<runId>__<id>   (as today)
-                      library__<ownerScope>__<id>                (new scope: kept copies)
-library-items/        <ownerScope>__<invTime><rand>              (new: one per kept file, mutable)
+                      kept__<ownerScope>__<id>                   (new scope: kept copies)
+kept-artifacts/       <ownerScope>__<invTime><rand>              (new: one per kept copy, mutable)
 artifact-feed/        <ownerScope>__<invTime><rand>              (new: one per produced artifact)
 ```
 
@@ -287,7 +287,7 @@ artifact-feed/        <ownerScope>__<invTime><rand>              (new: one per p
 - An inverted time in the key makes a prefix walk return newest first on the filesystem, on S3
   (`ListObjectsV2`) and on PostgreSQL. The store cursor is the API cursor. No in-memory sort, no
   scan of all chats.
-- **Kept** (`library-items` + `library` scope): the copy is made with the existing
+- **Kept** (`kept-artifacts` + `kept` scope): the copy is made with the existing
   `readChatArtifact` authorization, so it works from one's own chat, as a project member, and
   through a share. Keeping the same source artifact twice returns the existing item. Identical
   bytes from different sources stay **separate items**, each with its own source and lineage;
@@ -314,10 +314,10 @@ artifact-feed/        <ownerScope>__<invTime><rand>              (new: one per p
 | Owner | Read, rename, delete | Read own scopes |
 | Project member, share recipient | May keep a copy of what they can read | Not listed |
 | Admin | No bypass; totals only | No |
-| Anonymous, guest, service principal | No library | No |
+| Anonymous, guest, service principal | No kept copies | No |
 
 Every refusal is `404`. A chat delete removes its artifacts and their feed entries, never kept
-copies. User deletion gets a `library` step in `server/services/userDeletion.js` and rows in
+copies. User deletion gets a `kept-artifacts` step in `server/services/userDeletion.js` and rows in
 `server/tests/namespaceErasure.table.js`. Quota per user: `maxUserBytes` (500 MB) and `maxItems`
 (2,000), both guesses to check against the largest customer; over the limit, Keep answers `413`
 with `code: "quota-exceeded"` and nothing is deleted silently. The quota is enforced through
@@ -332,19 +332,37 @@ one) or accepts that rare case, which the daily reconciliation then reports and 
 
 ### API (follows `docs/api-guidelines.md`)
 
+One resource for every artifact, whatever produced it or keeps it: `/api/artifacts`. A kept copy
+is an artifact in the `kept` scope, not a separate kind of thing, so it needs no noun of its own
+and no container such as a "library" (there is one personal shelf per person, and it holds only
+artifacts).
+
 | Method and path | Purpose |
 | --- | --- |
-| `GET /api/artifacts?limit&cursor&kind&appId&source&q` | Recent: what the caller's chats and runs produced, `{ items, nextCursor }` |
-| `GET /api/library-items?limit&cursor&kind&q` | Kept files, newest kept first |
-| `POST /api/library-items` | Keep: `{ source: { chatId, artifactId } \| { shareId, artifactId } \| { runId, artifactId } }`; `201` + `Location`, or `200` for a duplicate |
-| `GET /api/library-items/{itemId}` / `…/content` | Metadata / bytes |
-| `PATCH /api/library-items/{itemId}` | Rename (`If-Match`) |
-| `DELETE /api/library-items/{itemId}` | Delete the kept copy, `204` |
-| `POST /api/library-items/_zip` | Several kept files as one ZIP |
-| `GET /api/admin/artifacts/library-usage` | Totals only |
+| `GET /api/artifacts?limit&cursor&kept&kind&appId&source&q` | Every artifact the caller's chats and runs produced, plus their kept copies, newest first, `{ items, nextCursor }`. `kept=true` lists kept copies only (newest kept first) |
+| `GET /api/artifacts/{artifactId}` / `…/content` | Metadata / bytes of one artifact, in any scope the caller may read |
+| `POST /api/artifacts/{artifactId}/_keep` | Keep: creates the kept copy, `201` + `Location: /api/artifacts/{keptId}`; keeping the same artifact again returns the existing copy with `200` |
+| `PATCH /api/artifacts/{artifactId}` | Rename (`If-Match`); kept copies only, anything else `400` with `code: "artifact-immutable"` |
+| `DELETE /api/artifacts/{artifactId}` | Delete a kept copy, `204`; an artifact of a chat or run answers `404` (it goes with its scope) |
+| `POST /api/artifacts/_zip` | Several artifacts as one ZIP, any scopes the caller may read |
+| `GET /api/admin/artifacts/kept-usage` | Totals only |
 
-"Use in app" and "Copy to project" gain a `library-item` source type on their existing endpoints;
-no new actions. A row in Recent answers "is it kept?" from the server, never from a client guess.
+**The id is opaque and names its scope.** Today an artifact is addressable only under its chat
+(`/api/chats/:chatId/artifacts/:id`), and its storage id is unique only together with the scope.
+The API therefore hands out a server-minted id that encodes scope type, scope id and artifact id
+(base64url, versioned prefix). The route decodes it, authorizes **that scope** exactly as today
+(the chat, the run, the share, or the owner of a kept copy) and only then reads. A malformed or
+foreign id answers `404`, like every other refusal. No lookup index is needed, and later
+producers (workflow runs, sub-agents) become addressable the same way. The chat- and
+share-scoped routes stay unchanged.
+
+**Every item says whether it is kept.** An item carries `kept: true|false`; an artifact that has
+a kept copy carries `keptAs: { id }`. The page, the pane and the chat card read these fields and
+never guess.
+
+"Use in app" (`POST /api/chats/{chatId}/files`) and "Copy to project"
+(`POST /api/projects/{projectId}/items/_import`) gain one source shape, `{ artifactId }`, next to
+the existing `chat-artifact` shapes; no new actions.
 
 ### Producers
 
@@ -355,16 +373,16 @@ deliverables are stored in the `run` scope with the execution's owner as part of
 
 ### Model access (later slice)
 
-`library_search` and `library_read`, off unless an app enables them, for the owner's `user`
+`kept_artifacts_search` and `kept_artifacts_read`, off unless an app enables them, for the owner's `user`
 principal only, refused once a run is tainted (`server/services/run/chatTaint.js`), output wrapped as
 untrusted content. Reading a file kept from a share taints the run.
 
 The refusal has a limit, and the build must not claim more: text read **before** the run was
 tainted stays in the model's context, and today an attended run can carry it out through any
 outbound read tool the person approves (such as `read_url`). So before an app can enable these
-tools, the run and tool-dispatch layer must treat "has read from the library" like taint for
+tools, the run and tool-dispatch layer must treat "has read a kept file" like taint for
 outbound calls: every later call that can send data out needs the person's approval, also for the
-app's owner, and unattended runs get no library tools at all. That is a precondition of slice 8,
+app's owner, and unattended runs get no kept-file tools at all. That is a precondition of slice 8,
 with a security review.
 
 ### Observability
@@ -374,15 +392,15 @@ queries or users: `ihub.artifacts.expired` {`reason`: chat_age, chat_cap, run_ca
 `opened_recently`: yes, no}, where `opened_recently` comes from a last-opened day per artifact
 (slice 0: a tiny `artifact-opens` document keyed like the artifact, written by the bytes route at
 most once a day and deleted with the artifact; slice 4 moves it onto the feed entry),
-`ihub.artifacts.library.operations` {`operation`, `outcome`, `artifact.kind`},
-`ihub.artifacts.library.duration`, `ihub.artifacts.library.size` (`By`),
+`ihub.artifacts.kept.operations` {`operation`, `outcome`, `artifact.kind`},
+`ihub.artifacts.kept.duration`, `ihub.artifacts.kept.size` (`By`),
 `ihub.artifacts.feed.repairs` {`reason`}, `ihub.artifacts.unowned` {`producer`}, and a reopen
 counter bucketed by artifact age (`<1d`, `1–7d`, `8–30d`, `>30d`). Keep and delete write audit
 entries. New labels go into `ALLOWED_METRIC_LABELS` and `docs/telemetry.md`.
 
 ### Configuration
 
-Migration `V{next}__add_artifact_library_settings.js` adds `artifacts.library`
+Migration `V{next}__add_kept_artifact_settings.js` adds `artifacts.kept`
 (`enabled`, `maxUserBytes`, `maxItems`, `retentionDays`) and the same block in
 `server/defaults/config/platform.json`. Kept starts empty. The Recent backfill over existing
 artifacts runs as a background job with a marker, not as a migration, because migrations block
@@ -409,12 +427,12 @@ startup.
 | 0 | Baseline metrics (expired, reopen by age) | S | No |
 | 1 | Lineage fields agreed and added to `ArtifactRepository` (#3557) | S | No |
 | 2 | `ownerId` on `put`; all producers pass it; `unowned` metric | M | No |
-| 3 | `library` scope, `library-items`, API, quota, erasure step, migration, docs | L | API |
-| 4 | `artifact-feed`, `GET /api/artifacts`, repair on read, backfill job | L | API |
+| 3 | `kept` scope, `kept-artifacts`, `/api/artifacts` with opaque ids, `_keep`, quota, erasure step, migration, docs | L | API |
+| 4 | `artifact-feed` behind `GET /api/artifacts`, repair on read, backfill job | L | API |
 | 5 | `/files` page, Keep everywhere, expiry hint, delete-chat dialog, pane title, walkthrough, en/de, release note | M | **Yes: first release** |
-| 6 | `library-item` source for Use in app and Copy to project; composer **From your files…** | S | Yes |
+| 6 | `{ artifactId }` source for Use in app and Copy to project; composer **From your files…** | S | Yes |
 | 7 | "N files" chips on Activity and Scheduled; "Keep every result" per task | S | Yes |
-| 8 | `library_search` / `library_read` with taint rules | M | Yes |
+| 8 | `kept_artifacts_search` / `kept_artifacts_read` with taint rules | M | Yes |
 | 9 | Uploaded tab | S | Yes |
 | — | Workflow deliverables stored in `run` scope (#3919), in the iHub 6 run-service work | L | Yes |
 | later | Content search through the corpus worker, only if zero-result searches stay high | L | Yes |
@@ -455,9 +473,9 @@ would be to recover from.
 | 4 | **Nobody kept anything.** Keep was a menu item that people did not understand | PM, UI | Keep rate under 1% after two months | Keep at the moments of value (section 3F); a one-line explanation on the page; tree test of the words before building |
 | 5 | **It became a fourth place.** Users mixed it up with Projects, Activity, the Prompt Library or the company DMS, and asked for folders and group sharing | PM, UX, UI | Folder requests; first clicks on Projects in the tree test; Copy-to-project use unchanged | One rule of thumb in the UI and help; no folders or tags; Copy to project as the way to share; the label tested |
 | 6 | **Data-protection officers switched it off.** Kept files escaped chat retention | PM, Eng | Admins disabling Keep in pilots | Own retention setting, erasure step, audit entries, quota, data-protection doc before release |
-| 7 | **Storage grew without bound.** Every keep is a copy | Eng | `library.size` growing faster than users | Quota with a per-owner reservation from day one, shared payloads for identical bytes, admin usage totals |
+| 7 | **Storage grew without bound.** Every keep is a copy | Eng | `kept.size` growing faster than users | Quota with a per-owner reservation from day one, shared payloads for identical bytes, admin usage totals |
 | 8 | **The index drifted.** A producer forgot `ownerId`, crashes left dangling feed entries, and lists were wrong or slow | Eng, PM | `unowned` or `feed.repairs` above zero for a week; p95 list latency over 1 s | Repair on read, a rebuild job, a conformance test per producer, prefix walks only |
-| 9 | **The model tool leaked a file.** Injected content made the model read and send a private kept file | Eng | A security finding; tool calls in tainted runs | Tools come late, off by default, owner-only, audited; after a library read every outbound call needs approval, and unattended runs get no library tools |
+| 9 | **The model tool leaked a file.** Injected content made the model read and send a private kept file | Eng | A security finding; tool calls in tainted runs | Tools come late, off by default, owner-only, audited; after a kept-file read every outbound call needs approval, and unattended runs get no kept-file tools |
 | 10 | **Two places, two truths.** The chat card, the pane and the page disagreed about Kept or the version | UI, Eng | Walkthrough screens with different badges for one file | One server field and one client hook for Kept; lineage fields agreed once (slice 1) |
 
 Two lower risks the panel kept on watch: **search found nothing** because people remember the
