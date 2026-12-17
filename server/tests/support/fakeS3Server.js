@@ -51,12 +51,9 @@ const MAX_KEYS = 1000;
 const OBJECT_SUFFIX = '.obj';
 
 /** Escape text for an XML element. */
+const XML_ENTITIES = { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&apos;' };
 function xml(text) {
-  return String(text)
-    .replaceAll('&', '&amp;')
-    .replaceAll('<', '&lt;')
-    .replaceAll('>', '&gt;')
-    .replaceAll('"', '&quot;');
+  return String(text).replace(/[&<>"']/g, char => XML_ENTITIES[char]);
 }
 
 /** Object keys in the order S3 lists them: by UTF-8 bytes. */
@@ -272,6 +269,7 @@ export async function startFakeS3Server({
         : `<?xml version="1.0" encoding="UTF-8"?>\n<Error><Code>${xml(code)}</Code><Message>${xml(message)}</Message><RequestId>fake</RequestId></Error>`;
     res.writeHead(status, {
       'content-type': 'application/xml',
+      'x-content-type-options': 'nosniff',
       'content-length': Buffer.byteLength(body),
       'x-amz-request-id': 'fake'
     });
@@ -350,6 +348,7 @@ export async function startFakeS3Server({
     ].join('');
     res.writeHead(200, {
       'content-type': 'application/xml',
+      'x-content-type-options': 'nosniff',
       'content-length': Buffer.byteLength(body)
     });
     res.end(body);
@@ -411,7 +410,12 @@ export async function startFakeS3Server({
         method
       );
     }
-    const credential = /Credential=([^/,\s]+)\//.exec(authorization)?.[1];
+    // `Credential=<access key>/<date>/…`, read without a backtracking pattern.
+    const credentialStart = authorization.indexOf('Credential=');
+    const credential =
+      credentialStart < 0
+        ? undefined
+        : authorization.slice(credentialStart + 'Credential='.length).split('/')[0];
     if (accessKeyId !== null && credential !== accessKeyId) {
       return sendError(res, 403, 'InvalidAccessKeyId', 'The access key ID is not known', method);
     }
