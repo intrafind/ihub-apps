@@ -124,14 +124,22 @@ export const startUserWorkflow = async (workflowId, initialData = {}) =>
  * Drafts simple steps from what the caller describes in words. Nothing is
  * stored: the editor adds the steps unsaved.
  *
- * @param {{text: string, workflow: Object, parent?: string|null, language?: string}} request
+ * @param {{text: string, workflow: Object, workflowId?: string|null, parent?: string|null,
+ *   language?: string}} request - `workflowId`: the stored workflow it edits, if any.
  * @returns {Promise<{steps: Object[], note: string}>}
  */
-export const draftUserWorkflowSteps = async ({ text, workflow, parent = null, language }) =>
+export const draftUserWorkflowSteps = async ({
+  text,
+  workflow,
+  workflowId = null,
+  parent = null,
+  language
+}) =>
   call(() =>
     apiClient.post('/user-workflows/_draft-steps', {
       text,
       workflow: { steps: workflow?.steps || [] },
+      workflowId,
       parent,
       language
     })

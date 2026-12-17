@@ -51,9 +51,17 @@ export function userWorkflowErrorMessage(error, t) {
         'The assistant did not answer with steps. Try again, or describe the step in other words.'
       );
     case 'RATE_LIMITED':
-      return t(
-        'workflows.describeStep.errors.limit',
-        'You have described many steps in a short time. Wait a little and try again.'
+      // Only the drafting budget's own limit: a busy model or another limit says its own detail.
+      if (data?.details?.limiter === 'appRevise') {
+        return t(
+          'workflows.describeStep.errors.limit',
+          'You have described many steps in a short time. Wait a little and try again.'
+        );
+      }
+      return (
+        data?.detail ||
+        error?.message ||
+        t('workflows.personal.errors.generic', 'Something went wrong. Please try again.')
       );
     case 'VALIDATION_FAILED': {
       // Name the first field outside the steps; a step's own problems show on the step.
