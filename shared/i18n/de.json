@@ -8273,6 +8273,10 @@
         "pickUsers": "Wählen Sie mindestens einen Benutzer aus.",
         "usersHint": "Alles wird für jeden Benutzer einzeln geprüft: Ein Benutzer braucht die Berechtigung „Geplante Aufgaben“ und Zugriff auf die App. Wer sich über einen Identitätsanbieter anmeldet, hat nur die hier zugewiesenen Gruppen.",
         "removeHint": "Wird ein Benutzer entfernt, wird seine Kopie gelöscht; die Chats ihrer Läufe bleiben in seinem Verlauf.",
+        "toolsHelp": "Ein Lauf kann nur nutzen, was hier eingeschaltet ist. Zu Beginn gelten die Standards der App. Die Läufe jedes Benutzers nutzen seine eigenen Verbindungen; ein Lauf, der schreiben würde, fragt diesen Benutzer um Freigabe.",
+        "toolsFailed": "Die Werkzeuge der App konnten nicht geladen werden. Versuchen Sie es vor dem Speichern erneut.",
+        "filesHelp": "Referenzdokumente oder Vorlagen, die jeder Lauf lesen kann. Die Kopie jedes Benutzers erhält dieselben Dateien; wird eine entfernt, ist sie für alle entfernt.",
+        "someFilesFailed": "Die Aufgabe wurde eingerichtet, aber einige Dateien konnten nicht angehängt werden:",
         "notify": "Benutzer benachrichtigen",
         "memory": "Zwischen Läufen merken (jeder Benutzer hat eigene Notizen)",
         "create_one": "Für {{count}} Benutzer einrichten",
@@ -8287,7 +8291,8 @@
           "PERMISSION_DENIED": "Keine seiner Gruppen hat die Berechtigung „Geplante Aufgaben“",
           "APP_NOT_ACCESSIBLE": "Seine Gruppen geben ihm diese App nicht",
           "MODEL_NOT_ACCESSIBLE": "Seine Gruppen geben ihm dieses Modell nicht",
-          "TOOL_NOT_AVAILABLE": "Die App bietet ihm eines der Werkzeuge nicht an"
+          "TOOL_NOT_AVAILABLE": "Die App bietet ihm eines der Werkzeuge nicht an",
+          "INTEGRATION_SCOPE_NOT_ALLOWED": "Er darf dort nicht suchen, wo die Aufgabe sucht"
         }
       }
     },

@@ -3191,6 +3191,9 @@
   "GET /api/admin/schedule-assignments/:assignmentId": {
     "skipped": "its parent list has no entry in the seed"
   },
+  "GET /api/admin/schedule-assignments/:assignmentId/files": {
+    "skipped": "its parent list has no entry in the seed"
+  },
   "GET /api/admin/schedules": {
     "status": 200,
     "shape": {
