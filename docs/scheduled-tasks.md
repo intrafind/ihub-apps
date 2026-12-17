@@ -661,8 +661,14 @@ clears of a task's notes are logged as `scheduledTaskMemory`, without their cont
 
 An admin can set up a task for one user or for many: a daily summary for a team, a weekly report
 for every manager. Open **Admin → Scheduled Tasks → Set up for users → Set up a task for users**,
-pick the users, and fill in the name, app, instructions, schedule and notification like a task of
-your own. Each user gets a copy of their own.
+pick the users, and fill in the task like a task of your own: the name, app, model, the app's
+variables, instructions, tools and integrations, where integrations search, attached files,
+schedule, notes, notification and how long runs are kept. Each user gets a copy of their own.
+
+**Tools start from the app's defaults**, not from yours; **Reset to app defaults** brings them back.
+Each user's runs use that user's own connections, and a run that would write asks that user for
+approval. **Attached files** reach every user's copy: attach a file once and each copy gets it;
+remove it and it is gone from every copy. A user you add later gets the same files.
 
 ![Setting up a task for users: users, app, instructions and schedule](assets/screenshots/admin-schedule-assignment.png)
 
@@ -674,7 +680,8 @@ names the user and the reason:
 
 - the user does not exist or is deactivated;
 - none of the user's groups has the **Scheduled tasks** permission;
-- the user's groups do not give them the app, the model or a tool.
+- the user's groups do not give them the app, the model or a tool;
+- the user may not search where the task searches (an integration scope).
 
 You can pick users who have an account in iHub (**Admin → Users**). A user who signs in through an
 identity provider (OIDC, LDAP, proxy, …) has, until their next sign-in, only the groups assigned in
@@ -695,7 +702,8 @@ their history. **Pause for all** pauses every active copy; **Resume** resumes on
 administrator paused, never one its user paused. **Delete** removes every copy.
 
 Every change is written to the audit log with resource `scheduleAssignment` and the acting admin:
-create, update (how many users were updated, added and removed), `toggle` and delete. The single
+create, update (how many users were updated, added and removed), `toggle`, delete, and a file
+attached (`file-add`) or removed (`file-remove`). The single
 copies also appear in **All tasks**, marked **Set up by** with the admin's name.
 
 ## Workflow schedule triggers use the same scheduler
@@ -760,6 +768,8 @@ Tasks set up for users are under `/api/admin/schedule-assignments`:
 | `POST /`                                       | `{ userIds, name, instructions, appId, schedule, … }`: one task per user, `201` with `Location`; `400 INVALID_TASK` lists the problems in `details.issues`, each with `userId` |
 | `GET` · `PATCH` · `DELETE /:assignmentId`      | Read; change fields and, with `userIds`, the set of users (`{ assignment, added, removed, updated }`); delete every copy (`204`, `?deleteChats=1` removes the run chats too) |
 | `POST /:assignmentId/_pause` · `/_resume`      | Pause every active copy; resume the copies an admin paused |
+| `GET` · `POST /:assignmentId/files`            | List the files; attach one (multipart `file` or JSON `{ name, mimeType, text }`) to every copy under one id, `201`. When one copy cannot store it (a quota), no copy keeps it |
+| `DELETE /:assignmentId/files/:fileId`          | Remove a file from every copy, `204` |
 
 A copy carries `managed`: for its user the names of the admins who created and last changed it,
 for an admin also their ids and `assignmentId`. A task without it has no `managed` field.

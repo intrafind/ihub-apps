@@ -2,10 +2,15 @@
 // SPDX-License-Identifier: LicenseRef-iHub-Apps
 
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { useNavigate, useParams } from 'react-router-dom';
+import { useLocation, useNavigate, useParams } from 'react-router-dom';
 import { useTranslation } from 'react-i18next';
 import { makeAdminApiCall, getAdminApiErrorMessage } from '../../../api/adminApi';
-import { browserTimezone } from '../../../api';
+import {
+  browserTimezone,
+  fetchModels,
+  fetchScheduledTaskAppTools,
+  scheduleAssignmentFilesApi
+} from '../../../api';
 import { ADMIN_SCHEDULE_ASSIGNMENTS_PATH } from '../../../api/endpoints/schedules';
 import { getLocalizedContent } from '../../../utils/localizeContent';
 import { useAnnounce } from '../../../shared/announce/AnnouncerProvider';
@@ -15,10 +20,26 @@ import AdminSaveBar from '../components/AdminSaveBar';
 import UnsavedChangesDialog from '../components/UnsavedChangesDialog';
 import { useUnsavedChanges } from '../hooks/useUnsavedChanges';
 import ScheduleBuilder from '../../tasks/components/ScheduleBuilder';
+import TaskToolsSection from '../../tasks/components/TaskToolsSection';
+import TaskScopesSection from '../../tasks/components/TaskScopesSection';
+import TaskFilesSection, { taskFileErrorText } from '../../tasks/components/TaskFilesSection';
+import {
+  RunVariablesHelp,
+  TaskRunSettings,
+  TaskVariableFields,
+  retentionToTask
+} from '../../tasks/components/TaskFormParts';
+import { uploadErrorCode } from '../../chat/utils/chatFileUpload';
+import useIntegrationScopes from '../../chat/hooks/useIntegrationScopes';
+import {
+  initialToolSelection,
+  normalizeToolOptions,
+  selectionToTask
+} from '../../tasks/utils/taskTools';
 import { TaskStatusBadge } from '../../tasks/components/TaskBadges';
 import { useScheduledTaskLimits } from '../../tasks/hooks/useScheduledTasksConfig';
 import { formToSchedule, responseData, scheduleToForm } from '../../tasks/utils/taskFormat';
-import { ADMIN_SCHEDULED_TASKS_PAGE } from '../utils/scheduleAssignmentPaths';
+import { ADMIN_SCHEDULED_TASKS_PAGE, assignmentEditPath } from '../utils/scheduleAssignmentPaths';
 
 const input =
   'block w-full rounded-lg border border-line-control bg-control px-3 py-2 text-sm text-fg';
@@ -31,9 +52,29 @@ function emptyDraft() {
     description: '',
     instructions: '',
     appId: '',
+    modelId: '',
     variables: {},
+    integrationScopes: {},
     notify: 'always',
-    memory: { enabled: false }
+    memory: { enabled: false },
+    retention: { maxRuns: '', maxAgeDays: '' }
+  };
+}
+
+/**
+ * The tool options of an app as an administrator sets them up for others: a
+ * new task starts from the app's defaults, never the administrator's own, and
+ * the administrator's connections say nothing about a user's.
+ *
+ * @param {Object} response - `GET /api/schedules/_apps/:appId/tools`
+ * @returns {import('../../tasks/utils/taskTools').TaskToolOptions}
+ */
+export function adminToolOptions(response) {
+  const options = normalizeToolOptions(response);
+  return {
+    ...options,
+    defaults: { ...options.appDefaults, source: 'app' },
+    integrations: options.integrations.map(row => ({ ...row, connection: null }))
   };
 }
 
@@ -67,6 +108,10 @@ export function issueText(t, issue) {
     TOOL_NOT_AVAILABLE: t(
       'admin.scheduledTasks.assigned.issues.TOOL_NOT_AVAILABLE',
       'The app does not offer them one of the tools'
+    ),
+    INTEGRATION_SCOPE_NOT_ALLOWED: t(
+      'admin.scheduledTasks.assigned.issues.INTEGRATION_SCOPE_NOT_ALLOWED',
+      'They cannot search where the task searches'
     )
   };
   return known[issue?.code] || issue?.message || '';
@@ -79,7 +124,14 @@ export function issueText(t, issue) {
  * administrator changes it.
  */
 export default function AdminScheduleAssignmentEditPage() {
+  const { assignmentId } = useParams();
+  // A task just set up opens here under its id: a fresh form for it.
+  return <AssignmentForm key={assignmentId || 'new'} />;
+}
+
+function AssignmentForm() {
   const { t, i18n } = useTranslation();
+  const location = useLocation();
   const language = i18n.language;
   const navigate = useNavigate();
   const { assignmentId } = useParams();
@@ -98,16 +150,38 @@ export default function AdminScheduleAssignmentEditPage() {
   const [query, setQuery] = useState('');
   const [loading, setLoading] = useState(editing);
   const [saving, setSaving] = useState(false);
-  const [error, setError] = useState(null);
+  const [error, setError] = useState(() =>
+    location.state?.fileErrors?.length
+      ? `${t(
+          'admin.scheduledTasks.assigned.someFilesFailed',
+          'The task was set up, but some files could not be attached:'
+        )} ${location.state.fileErrors.join('; ')}`
+      : null
+  );
   const [issues, setIssues] = useState([]);
   // The form as loaded (or, for a new task, as first shown): the baseline of the
   // unsaved-changes guard and of Discard. Null until then, so it is never dirty early.
   const [baseline, setBaseline] = useState(null);
   const formRef = useRef(null);
   const announce = useAnnounce();
+  const [models, setModels] = useState([]);
+  // Files chosen while the task is set up; they go up once it exists.
+  const [stagedFiles, setStagedFiles] = useState([]);
+  // The app's tool options (plus the `appId` they belong to), the app whose
+  // options could not be loaded, and a counter "Retry" bumps.
+  const [toolOptions, setToolOptions] = useState(null);
+  const [toolsFailedFor, setToolsFailedFor] = useState(null);
+  const [toolsAttempt, setToolsAttempt] = useState(0);
+  const [toolSelection, setToolSelection] = useState({ enabledTools: [], websearchEnabled: false });
+  const [toolsLegacy, setToolsLegacy] = useState(false);
+  const [savedAppId, setSavedAppId] = useState(null);
+  // Where the tool selection starts once the app's options are loaded (see
+  // `initialToolSelection`): the saved task, or the app's defaults. Null while
+  // a saved task loads.
+  const toolSourceRef = useRef(editing ? null : { kind: 'new' });
   const current = useMemo(
-    () => ({ draft, scheduleForm, selected }),
-    [draft, scheduleForm, selected]
+    () => ({ draft, scheduleForm, selected, tools: toolSelection }),
+    [draft, scheduleForm, selected, toolSelection]
   );
   const { isDirty, blocker, markSaved } = useUnsavedChanges(baseline, current);
 
@@ -139,7 +213,8 @@ export default function AdminScheduleAssignmentEditPage() {
               prev ?? {
                 draft: { ...emptyDraft(), appId },
                 scheduleForm: initialSchedule,
-                selected: []
+                selected: [],
+                tools: null
               }
           );
         }
@@ -163,12 +238,26 @@ export default function AdminScheduleAssignmentEditPage() {
             description: a.description || '',
             instructions: a.instructions || '',
             appId: a.appId || '',
+            modelId: a.modelId || '',
             variables: a.variables || {},
+            integrationScopes: a.integrationScopes || {},
             notify: a.notify || 'always',
-            memory: { enabled: a.memory?.enabled === true }
+            memory: { enabled: a.memory?.enabled === true },
+            retention: {
+              maxRuns: a.retention?.maxRuns ?? '',
+              maxAgeDays: a.retention?.maxAgeDays ?? ''
+            }
           },
           scheduleForm: scheduleToForm(a.schedule, browserTimezone()),
-          selected: a.users.map(u => u.userId)
+          selected: a.users.map(u => u.userId),
+          tools: null
+        };
+        setSavedAppId(a.appId);
+        toolSourceRef.current = {
+          kind: 'task',
+          appId: a.appId,
+          enabledTools: a.enabledTools ?? null,
+          websearchEnabled: a.websearchEnabled ?? null
         };
         setDraft(loaded.draft);
         setScheduleForm(loaded.scheduleForm);
@@ -183,8 +272,61 @@ export default function AdminScheduleAssignmentEditPage() {
     };
   }, [editing, assignmentId]);
 
+  useEffect(() => {
+    let cancelled = false;
+    fetchModels()
+      .then(list => !cancelled && setModels(Array.isArray(list) ? list : []))
+      .catch(() => !cancelled && setModels([]));
+    return () => {
+      cancelled = true;
+    };
+  }, []);
+
+  useEffect(() => {
+    const source = toolSourceRef.current;
+    if (!draft.appId || !source) return undefined;
+    const start = !source.appId || source.appId === draft.appId ? source : { kind: 'new' };
+    let cancelled = false;
+    fetchScheduledTaskAppTools(draft.appId)
+      .then(result => {
+        if (cancelled) return;
+        const options = adminToolOptions(result);
+        const initial = initialToolSelection(options, start);
+        const tools = {
+          enabledTools: initial.enabledTools,
+          websearchEnabled: initial.websearchEnabled
+        };
+        toolSourceRef.current = { kind: 'new' };
+        setToolOptions({ ...options, appId: draft.appId });
+        setToolSelection(tools);
+        setToolsLegacy(initial.legacy);
+        // The selection the form starts with is part of its baseline.
+        setBaseline(prev =>
+          prev && prev.tools === null && prev.draft.appId === draft.appId
+            ? { ...prev, tools }
+            : prev
+        );
+      })
+      .catch(() => {
+        if (cancelled) return;
+        setToolOptions(null);
+        setToolsFailedFor(draft.appId);
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [draft.appId, loading, toolsAttempt]);
+
   function discard() {
     if (!baseline) return;
+    if (baseline.tools) {
+      toolSourceRef.current = {
+        kind: 'task',
+        appId: baseline.draft.appId,
+        ...baseline.tools
+      };
+      setToolSelection(baseline.tools);
+    }
     setDraft(baseline.draft);
     setScheduleForm(baseline.scheduleForm);
     setSelected(baseline.selected);
@@ -199,6 +341,33 @@ export default function AdminScheduleAssignmentEditPage() {
   }
 
   const app = useMemo(() => apps.find(a => a.id === draft.appId) || null, [apps, draft.appId]);
+  const appModels = useMemo(() => {
+    if (!app || app.disallowModelSelection) return [];
+    const allowed = Array.isArray(app.allowedModels) && app.allowedModels.length > 0;
+    return models.filter(model => !allowed || app.allowedModels.includes(model.id));
+  }, [app, models]);
+  const {
+    integrations: scopeIntegrations,
+    scopes: pickedScopes,
+    setScope
+  } = useIntegrationScopes({
+    app,
+    modelId: draft.modelId || undefined,
+    language,
+    selected: draft.integrationScopes,
+    onChange: integrationScopes => setField('integrationScopes', integrationScopes)
+  });
+
+  const currentToolOptions = toolOptions?.appId === draft.appId ? toolOptions : null;
+  const toolsFailed = !currentToolOptions && toolsFailedFor === draft.appId;
+  // A task is not set up without its tools; a saved one keeps its tools when
+  // they cannot be loaded, unless it moves to another app.
+  const keepsSavedTools = editing && draft.appId === savedAppId;
+  const toolsBlockSave = !currentToolOptions && !keepsSavedTools;
+  const retryTools = () => {
+    setToolsFailedFor(null);
+    setToolsAttempt(attempt => attempt + 1);
+  };
   const userName = useMemo(() => {
     const names = new Map();
     for (const u of users || []) names.set(u.id, u.name || u.username || u.id);
@@ -228,32 +397,88 @@ export default function AdminScheduleAssignmentEditPage() {
     setDraft(prev => ({ ...prev, [key]: value }));
   }
 
+  const setMemory = enabled =>
+    setDraft(prev => ({
+      ...prev,
+      memory: { enabled },
+      notify: !enabled && prev.notify === 'changes' ? 'always' : prev.notify
+    }));
+
+  function pickApp(appId) {
+    // Another app: its tools start from its defaults.
+    toolSourceRef.current = { kind: 'new' };
+    setToolsFailedFor(null);
+    setDraft(prev => ({ ...prev, appId, modelId: '', variables: {}, integrationScopes: {} }));
+  }
+
   async function save(event) {
     event.preventDefault();
     if (selected.length === 0) {
       fail(t('admin.scheduledTasks.assigned.pickUsers', 'Pick at least one user.'));
       return;
     }
+    if (toolsBlockSave) {
+      fail(
+        t(
+          'admin.scheduledTasks.assigned.toolsFailed',
+          "The app's tools could not be loaded. Try again before you save."
+        )
+      );
+      return;
+    }
     setSaving(true);
     setError(null);
     setIssues([]);
     const body = {
-      ...draft,
+      name: draft.name,
+      description: draft.description,
+      instructions: draft.instructions,
+      appId: draft.appId,
+      modelId: draft.modelId || null,
       variables: Object.keys(draft.variables || {}).length ? draft.variables : null,
+      // Always an explicit selection; without the app's options a saved task
+      // keeps what it has.
+      ...(currentToolOptions ? selectionToTask(currentToolOptions, toolSelection) : {}),
+      integrationScopes: scopeIntegrations.length > 0 ? pickedScopes : draft.integrationScopes,
+      notify: draft.notify,
+      memory: { enabled: draft.memory?.enabled === true },
+      retention: retentionToTask(draft.retention),
       schedule: formToSchedule(scheduleForm),
       userIds: selected,
       timezone: browserTimezone()
     };
     try {
+      let savedId = assignmentId;
       if (editing) {
         await makeAdminApiCall(
           `${ADMIN_SCHEDULE_ASSIGNMENTS_PATH}/${encodeURIComponent(assignmentId)}`,
           { method: 'PATCH', body }
         );
       } else {
-        await makeAdminApiCall(ADMIN_SCHEDULE_ASSIGNMENTS_PATH, { method: 'POST', body });
+        const response = await makeAdminApiCall(ADMIN_SCHEDULE_ASSIGNMENTS_PATH, {
+          method: 'POST',
+          body
+        });
+        savedId = response.data?.id;
       }
       markSaved();
+      // The files chosen for a new task go up now that it exists. One the
+      // server refuses leaves the task set up: the form opens on it, so the
+      // file can be attached again.
+      const failed = [];
+      if (!editing && savedId) {
+        for (const file of stagedFiles) {
+          try {
+            await scheduleAssignmentFilesApi.upload(savedId, file);
+          } catch (uploadError) {
+            failed.push(`${file.name}: ${taskFileErrorText(uploadErrorCode(uploadError), t)}`);
+          }
+        }
+      }
+      if (failed.length > 0) {
+        navigate(assignmentEditPath(savedId), { replace: true, state: { fileErrors: failed } });
+        return;
+      }
       navigate(ADMIN_SCHEDULED_TASKS_PAGE, {
         state: {
           notice: editing
@@ -321,7 +546,7 @@ export default function AdminScheduleAssignmentEditPage() {
           <p className="text-sm text-fg-muted">{t('common.loading', 'Loading…')}</p>
         ) : (
           <form ref={formRef} className="space-y-6" onSubmit={save}>
-            <ImplicitSubmit disabled={saving} />
+            <ImplicitSubmit disabled={saving || toolsBlockSave} />
             <section className={card}>
               <div className="flex items-center justify-between gap-3">
                 <h2 className="text-base font-semibold text-fg">
@@ -422,46 +647,61 @@ export default function AdminScheduleAssignmentEditPage() {
                   onChange={e => setField('description', e.target.value)}
                 />
               </div>
-              <div>
-                <label htmlFor="asg-app" className={label}>
-                  {t('scheduledTasks.fields.app', 'App')}
-                </label>
-                <select
-                  id="asg-app"
-                  className={input}
-                  value={draft.appId}
-                  onChange={e =>
-                    setDraft(prev => ({ ...prev, appId: e.target.value, variables: {} }))
-                  }
-                >
-                  {apps.map(a => (
-                    <option key={a.id} value={a.id}>
-                      {getLocalizedContent(a.name, language) || a.id}
-                    </option>
-                  ))}
-                </select>
-              </div>
-              {Array.isArray(app?.variables) &&
-                app.variables.map(variable => (
-                  <div key={variable.name}>
-                    <label htmlFor={`asg-var-${variable.name}`} className={label}>
-                      {getLocalizedContent(variable.label, language) || variable.name}
-                      {variable.required ? ' *' : ''}
+            </section>
+
+            <section className={card}>
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                <div>
+                  <label htmlFor="asg-app" className={label}>
+                    {t('scheduledTasks.fields.app', 'App')}
+                  </label>
+                  <select
+                    id="asg-app"
+                    className={input}
+                    value={draft.appId}
+                    onChange={e => pickApp(e.target.value)}
+                  >
+                    {!app && draft.appId && <option value={draft.appId}>{draft.appId}</option>}
+                    {apps.map(a => (
+                      <option key={a.id} value={a.id}>
+                        {getLocalizedContent(a.name, language) || a.id}
+                      </option>
+                    ))}
+                  </select>
+                </div>
+                {appModels.length > 0 && (
+                  <div>
+                    <label htmlFor="asg-model" className={label}>
+                      {t('scheduledTasks.fields.model', 'Model')}
                     </label>
-                    <input
-                      id={`asg-var-${variable.name}`}
+                    <select
+                      id="asg-model"
                       className={input}
-                      required={Boolean(variable.required)}
-                      value={draft.variables?.[variable.name] ?? ''}
-                      onChange={e =>
-                        setDraft(prev => ({
-                          ...prev,
-                          variables: { ...prev.variables, [variable.name]: e.target.value }
-                        }))
-                      }
-                    />
+                      value={draft.modelId}
+                      onChange={e => setField('modelId', e.target.value)}
+                    >
+                      <option value="">
+                        {t('scheduledTasks.fields.appDefaultModel', "App's default")}
+                      </option>
+                      {appModels.map(model => (
+                        <option key={model.id} value={model.id}>
+                          {getLocalizedContent(model.name, language) || model.id}
+                        </option>
+                      ))}
+                    </select>
                   </div>
-                ))}
+                )}
+              </div>
+              <TaskVariableFields
+                variables={app?.variables}
+                values={draft.variables}
+                onChange={(name, value) =>
+                  setDraft(prev => ({ ...prev, variables: { ...prev.variables, [name]: value } }))
+                }
+                idPrefix="asg"
+                inputClassName={input}
+                labelClassName={label}
+              />
               <div>
                 <label htmlFor="asg-instructions" className={label}>
                   {t('scheduledTasks.fields.instructions', 'Instructions')}
@@ -474,8 +714,78 @@ export default function AdminScheduleAssignmentEditPage() {
                   value={draft.instructions}
                   onChange={e => setField('instructions', e.target.value)}
                 />
+                <RunVariablesHelp
+                  onInsert={variable =>
+                    setDraft(prev => ({ ...prev, instructions: `${prev.instructions}${variable}` }))
+                  }
+                />
               </div>
             </section>
+
+            {!currentToolOptions && draft.appId && (
+              <div
+                className={
+                  toolsFailed
+                    ? 'flex flex-wrap items-center gap-3 rounded-lg border border-line bg-danger-subtle px-4 py-3 text-sm text-danger-strong'
+                    : 'text-sm text-fg-muted'
+                }
+              >
+                <p id="asg-tools-status" className={toolsFailed ? 'flex-1' : ''}>
+                  {toolsFailed
+                    ? t(
+                        'admin.scheduledTasks.assigned.toolsFailed',
+                        "The app's tools could not be loaded. Try again before you save."
+                      )
+                    : t('scheduledTasks.tools.loading', "Loading the app's tools…")}
+                </p>
+                {toolsFailed && (
+                  <button
+                    type="button"
+                    onClick={retryTools}
+                    className="rounded-lg border border-line-control bg-control px-3 py-1.5 text-sm font-medium text-fg"
+                  >
+                    {t('common.retry', 'Retry')}
+                  </button>
+                )}
+              </div>
+            )}
+
+            {currentToolOptions && (
+              <TaskToolsSection
+                key={currentToolOptions.appId}
+                options={currentToolOptions}
+                selection={toolSelection}
+                onChange={setToolSelection}
+                legacy={toolsLegacy}
+                startCollapsed={editing}
+                className={card}
+                description={t(
+                  'admin.scheduledTasks.assigned.toolsHelp',
+                  "A run can use only what is on here. It starts with the app's defaults. Each user's runs use their own connections; a run that would write asks that user for approval."
+                )}
+              />
+            )}
+
+            <TaskScopesSection
+              integrations={scopeIntegrations}
+              saved={draft.integrationScopes}
+              onChange={setScope}
+              className={card}
+              labelClassName={label}
+              inputClassName={input}
+            />
+
+            <TaskFilesSection
+              taskId={editing ? assignmentId : null}
+              staged={stagedFiles}
+              onStagedChange={setStagedFiles}
+              api={scheduleAssignmentFilesApi}
+              help={t(
+                'admin.scheduledTasks.assigned.filesHelp',
+                'Reference documents or templates every run can read. Every user’s copy gets the same files; removing one removes it for all.'
+              )}
+              className={card}
+            />
 
             <section className={card}>
               <h2 className="text-base font-semibold text-fg">
@@ -488,48 +798,21 @@ export default function AdminScheduleAssignmentEditPage() {
               />
             </section>
 
-            <section className={card}>
-              <div>
-                <label htmlFor="asg-notify" className={label}>
-                  {t('admin.scheduledTasks.assigned.notify', 'Tell the user')}
-                </label>
-                <select
-                  id="asg-notify"
-                  className={input}
-                  value={draft.notify}
-                  onChange={e => setField('notify', e.target.value)}
-                >
-                  {['always', 'failure', 'never', ...(draft.memory.enabled ? ['changes'] : [])].map(
-                    mode => (
-                      <option key={mode} value={mode}>
-                        {t(`scheduledTasks.notify.${mode}`, mode)}
-                      </option>
-                    )
-                  )}
-                </select>
-              </div>
-              {limits.memoryEnabled && (
-                <label className="inline-flex items-center gap-2 text-sm font-medium text-fg-secondary">
-                  <input
-                    type="checkbox"
-                    checked={draft.memory.enabled}
-                    onChange={e =>
-                      setDraft(prev => ({
-                        ...prev,
-                        memory: { enabled: e.target.checked },
-                        notify:
-                          !e.target.checked && prev.notify === 'changes' ? 'always' : prev.notify
-                      }))
-                    }
-                    className="rounded border-line-control accent-primary"
-                  />
-                  {t(
-                    'admin.scheduledTasks.assigned.memory',
-                    'Remember between runs (each user’s own notes)'
-                  )}
-                </label>
+            <TaskRunSettings
+              draft={draft}
+              onMemoryChange={setMemory}
+              onChange={patch => setDraft(prev => ({ ...prev, ...patch }))}
+              limits={limits}
+              idPrefix="asg"
+              notifyLabel={t('admin.scheduledTasks.assigned.notify', 'Tell the user')}
+              memoryLabel={t(
+                'admin.scheduledTasks.assigned.memory',
+                'Remember between runs (each user keeps their own notes)'
               )}
-            </section>
+              inputClassName={input}
+              labelClassName={label}
+              className={card}
+            />
           </form>
         )}
       </div>

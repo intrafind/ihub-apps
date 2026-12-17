@@ -56,7 +56,7 @@ defineWalkthrough({
       users.getByRole('listitem').filter({ hasText: 'Demo Administrator' }).getByRole('checkbox')
     );
     await page.locator('#asg-name').fill(NAME);
-    await page.locator('#asg-app').selectOption('chat');
+    await page.locator('#asg-app').selectOption('web-chat');
     await page
       .getByLabel(t('scheduledTasks.fields.instructions'))
       .fill('List what changed in our projects since {{last_run_at}}, in five bullet points.');
@@ -67,9 +67,39 @@ defineWalkthrough({
       description:
         'The admin picks the users and fills in the task like their own. Each user gets a copy that runs as them, with their permissions.'
     });
+
+    // 3 · The same choices as the user's own editor: tools and integrations,
+    // starting from the app's defaults, files, notes and how long runs stay.
+    const tools = page.getByRole('region', { name: t('scheduledTasks.fields.tools') });
+    await expect(
+      tools.getByRole('button', { name: t('scheduledTasks.tools.reset.toApp') })
+    ).toBeVisible();
+    await tools.scrollIntoViewIfNeeded();
+    await d.pause();
+    await d.shot({
+      slug: '02-tools',
+      title: 'Tools and integrations',
+      description:
+        "The admin picks what the runs may use, as a user does for their own task. It starts with the app's defaults; each user's runs use their own connections."
+    });
+    const files = page.getByTestId('task-files-section');
+    await page.getByTestId('task-files-input').setInputFiles({
+      name: 'style-guide.md',
+      mimeType: 'text/markdown',
+      buffer: Buffer.from('# Style guide\n\nShort bullet points, newest first.')
+    });
+    await expect(files.getByText('style-guide.md')).toBeVisible();
+    await files.scrollIntoViewIfNeeded();
+    await d.pause();
+    await d.shot({
+      slug: '03-files-and-runs',
+      title: 'Attached files',
+      description:
+        'The admin attaches reference files once; every user’s copy gets them when the task is set up.'
+    });
     await d.click(page.getByRole('button', { name: /Set up for 2|Für 2 Benutzer einrichten/ }));
 
-    // 3 · The list shows the task with its users.
+    // 4 · The list shows the task with its users.
     await expect(page).toHaveURL(/\/admin\/scheduled-tasks$/);
     const assigned = page.getByRole('region', { name: t('admin.scheduledTasks.assigned.title') });
     const row = assigned.getByRole('row').filter({ hasText: NAME });
@@ -78,13 +108,13 @@ defineWalkthrough({
     await row.scrollIntoViewIfNeeded();
     await d.pause();
     await d.shot({
-      slug: '02-assigned',
+      slug: '04-assigned',
       title: 'Set up for users',
       description:
         'The list shows the task, its users and their states, and who changed it last. Pause for all, Change and Delete act on every copy.'
     });
 
-    // 4 · The user sees the copy, who set it up, and cannot edit it.
+    // 5 · The user sees the copy, who set it up, and cannot edit it.
     await d.step(3, 'The user sees who set it up');
     await signInByApi(page.context(), USER);
     await page.goto('/scheduled');
@@ -93,13 +123,13 @@ defineWalkthrough({
     await expect(page.getByRole('link', { name: t('common.edit') })).toHaveCount(0);
     await d.pause();
     await d.shot({
-      slug: '03-users-view',
+      slug: '05-users-view',
       title: 'The user’s copy',
       description:
         'The user sees that an administrator set the task up. They can run, pause or delete it, but there is no Edit: only an administrator changes it.'
     });
 
-    // 5 · The admin changes it later, for every user at once.
+    // 6 · The admin changes it later, for every user at once.
     await d.step(4, 'Change it later for everyone');
     await signInByApi(page.context(), ADMIN);
     await page.goto('/admin/scheduled-tasks');
@@ -115,7 +145,7 @@ defineWalkthrough({
     );
     await d.pause();
     await d.shot({
-      slug: '04-change',
+      slug: '06-change',
       title: 'Change it later',
       description:
         'Change opens the same form with each user’s state. Saving updates every copy; each keeps its runs, notes and a pause its user chose.'

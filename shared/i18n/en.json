@@ -7565,6 +7565,10 @@
         "pickUsers": "Pick at least one user.",
         "usersHint": "Everything is checked as each user: a user needs the \"Scheduled tasks\" permission and access to the app. A user who signs in through an identity provider has the groups assigned here until their next sign-in.",
         "removeHint": "Removing a user deletes their copy; the chats of its runs stay in their history.",
+        "toolsHelp": "A run can use only what is on here. It starts with the app's defaults. Each user's runs use their own connections; a run that would write asks that user for approval.",
+        "toolsFailed": "The app's tools could not be loaded. Try again before you save.",
+        "filesHelp": "Reference documents or templates every run can read. Every user's copy gets the same files; removing one removes it for all.",
+        "someFilesFailed": "The task was set up, but some files could not be attached:",
         "notify": "Tell the user",
         "memory": "Remember between runs (each user keeps their own notes)",
         "create_one": "Set up for {{count}} user",
@@ -7579,7 +7583,8 @@
           "PERMISSION_DENIED": "None of their groups has the \"Scheduled tasks\" permission",
           "APP_NOT_ACCESSIBLE": "Their groups do not give them this app",
           "MODEL_NOT_ACCESSIBLE": "Their groups do not give them this model",
-          "TOOL_NOT_AVAILABLE": "The app does not offer them one of the tools"
+          "TOOL_NOT_AVAILABLE": "The app does not offer them one of the tools",
+          "INTEGRATION_SCOPE_NOT_ALLOWED": "They cannot search where the task searches"
         }
       }
     },
