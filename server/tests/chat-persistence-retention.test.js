@@ -26,7 +26,9 @@ import assert from 'node:assert/strict';
 import { FilesystemStorageProvider } from '../storage/providers/filesystem/index.js';
 import { ChatRepository } from '../services/chat/ChatRepository.js';
 import {
+  chatDeletesAt,
   ownerSweepPolicy,
+  retentionForUser,
   startChatRetentionSweep,
   sweepChats
 } from '../services/chat/chatRetention.js';
@@ -1466,5 +1468,71 @@ describe('sweepChats: periods that a group changes for its members', () => {
         await stop();
       }
     });
+  });
+});
+
+describe('what a person is shown about their own chats', () => {
+  const platform = { chats: { retentionDays: 90, maxChatsPerUser: 500 } };
+  const groups = {
+    legal: { name: 'Legal', retention: { keptChatsDays: 3650 } },
+    interns: { name: 'Interns', retention: { keptChatsDays: 30, maxChats: 50 } }
+  };
+  const users = {
+    'user-legal': { username: 'lena', groupSnapshot: { groups: ['legal'], at: '2026-12-01' } },
+    'user-intern': { username: 'ivo', internalGroups: ['interns'] }
+  };
+  const read = () => ({ users, metadata: {} });
+
+  it('takes the groups the sweep takes, from users.json', () => {
+    const options = { platform, groups, history: true, readUsers: read };
+    assert.equal(retentionForUser({ id: 'user-legal', groups: [] }, options).keptChatsDays, 3650);
+    const intern = retentionForUser({ id: 'user-intern', groups: ['legal'] }, options);
+    assert.deepEqual([intern.keptChatsDays, intern.maxChats], [30, 50]);
+    // No record: the sweep applies the installation values, and so does this.
+    assert.equal(
+      retentionForUser({ id: 'user-new', groups: ['legal'] }, options).keptChatsDays,
+      90
+    );
+    assert.equal(retentionForUser({ id: 'anonymous' }, options).keptChatsDays, 90);
+  });
+
+  it('falls back to the current sign-in while users.json cannot be read', () => {
+    const unreadable = () => ({ users: {}, metadata: { error: 'broken' } });
+    const resolved = retentionForUser(
+      { id: 'user-new', groups: ['legal'] },
+      { platform, groups, history: true, readUsers: unreadable }
+    );
+    assert.equal(resolved.keptChatsDays, 3650);
+  });
+
+  it('reads no users when no group sets retention', () => {
+    let reads = 0;
+    const resolved = retentionForUser(
+      { id: 'user-legal' },
+      { platform, groups: {}, history: false, readUsers: () => (reads++, read()) }
+    );
+    assert.equal(reads, 0);
+    assert.deepEqual(resolved, {
+      history: false,
+      keptChatsDays: 90,
+      maxChats: 500,
+      temporaryChatsHours: 24,
+      originalFilesDays: resolved.originalFilesDays
+    });
+  });
+
+  it('dates a kept chat by its last activity plus the kept period', () => {
+    const chat = { lastMessageAt: '2026-12-01T10:00:00.000Z', createdAt: '2026-11-01T00:00:00Z' };
+    const kept = { history: true, keptChatsDays: 30 };
+    assert.equal(chatDeletesAt(chat, kept), '2026-12-31T10:00:00.000Z');
+    assert.equal(
+      chatDeletesAt({ createdAt: '2026-11-01T00:00:00.000Z' }, kept),
+      '2026-12-01T00:00:00.000Z'
+    );
+    assert.equal(chatDeletesAt(chat, { history: true, keptChatsDays: 0 }), null);
+    assert.equal(chatDeletesAt(chat, { history: false, keptChatsDays: 30 }), null);
+    assert.equal(chatDeletesAt({ ...chat, temporary: true }, kept), null);
+    assert.equal(chatDeletesAt({ title: 'no time' }, kept), null);
+    assert.equal(chatDeletesAt(chat, null), null);
   });
 });
