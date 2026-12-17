@@ -418,6 +418,8 @@ export async function listAdminRuns(
         continue;
       }
       if (!job || !headMatches(job, filters)) continue;
+      // A new-engine workflow run is listed from its summary, with its workflow: not twice.
+      if (parts.workflows && job.head.kind === WORKFLOW_RUN_KIND) continue;
       const state = await runStateOf(runId, { jobs: { ...jobs, read: async () => job } });
       const item = adminRunItemOf(job, state, {
         entry: entries.get(runId) || null,
