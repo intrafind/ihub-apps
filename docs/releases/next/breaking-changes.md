@@ -240,6 +240,7 @@ details.
 | [Install Node.js 26](#server-ihub-needs-nodejs-26-or-later) | you run iHub from source with a Node.js you installed yourself |
 | [Stop all but one server on each contents directory](#a-second-server-on-the-same-contents-directory-refuses-to-start) | you run more than one server or container on one contents directory |
 | [Move scripts from `GET /api/runs` to `GET /api/admin/runs`](#the-admin-run-list-moves-to-apiadminruns) | a script lists runs with `GET /api/runs` or stops other users' runs through `human-events` |
+| [Move scripts from `/api/scheduled-tasks` to `/api/schedules`](#api-scheduled-tasks-move-to-apischedules) | a script or custom client calls `/api/scheduled-tasks` or `/api/admin/scheduled-tasks` |
 
 ### Recommended
 
@@ -255,6 +256,32 @@ details.
 | [Check your proxy URL patterns](#proxy-url-patterns-are-matched-without-the-query-string) | a proxy URL pattern matches text after `?` or `#`, or ends in `$` |
 | [Back up `contents/` and check the startup log](#apps-app-and-workflow-ids-with-uppercase-letters-become-lowercase) | an app or workflow ID has an uppercase letter, such as `MyApp` |
 | [Back up `contents/` and check the startup log](#models-model-ids-with-uppercase-letters-become-lowercase) | a model ID has an uppercase letter, such as `GPT-Custom` |
+
+## API: scheduled tasks move to /api/schedules
+
+**For:** developers · **Action:** change scripts that call the old path
+
+**Affects you if:** a script or custom client calls `/api/scheduled-tasks` or
+`/api/admin/scheduled-tasks`. The iHub pages already use the new path.
+
+The scheduled-tasks API has a new path. The resources, ids and error codes stay the same, and
+your tasks keep their schedules, notes, files and run history.
+
+| Old path | New path |
+| --- | --- |
+| `/api/scheduled-tasks/...` | `/api/schedules/...` |
+| `/api/admin/scheduled-tasks/...` | `/api/admin/schedules/...` |
+
+This covers every route, also `/api/scheduled-tasks/{_preview,_notifications,_apps}`,
+`/api/scheduled-tasks/_notifications/_mark-seen` and `/api/admin/scheduled-tasks/settings`.
+
+Every list now returns `{ items, nextCursor }`. The task list, the files of a task and the
+notifications come in one page, so their `nextCursor` is `null`.
+
+**What to do:** replace the path prefix in your scripts. Nothing else changes in their requests.
+
+**If you do nothing:** calls to the old path return `404 NOT_FOUND`.
+**Learn more:** [Scheduled tasks → API](../../scheduled-tasks.md#api)
 
 ## The Admin Run List Moves to /api/admin/runs
 
@@ -350,7 +377,7 @@ pause unattended runs, let them drain, upgrade, resume.
 **For:** admins · **Action:** recommended before upgrading
 
 **Affects you if:** an admin owns scheduled tasks that use workflows or projects (check **Admin →
-Scheduled Tasks** or `GET /api/admin/scheduled-tasks`).
+Scheduled Tasks** or `GET /api/admin/schedules`).
 
 A scheduled run now gets only the workflows its owner's groups grant, also when the owner is an
 admin. It loses the admin's compliance access to other people's projects: it reaches the projects
@@ -399,8 +426,8 @@ installations.
   `runs.unattended.maxConcurrentPerUser`. Migration V279 copies an admin's values one to one
   (a value already set under `runs.unattended` wins) and removes the old keys. The two fields
   are gone from **Admin → Scheduled Tasks → Limits**, and
-  `PUT /api/admin/scheduled-tasks/settings` answers `400` when a body still names them;
-  `GET /api/admin/scheduled-tasks` no longer returns them in `settings`. An environment override
+  `PUT /api/admin/schedules/settings` answers `400` when a body still names them;
+  `GET /api/admin/schedules` no longer returns them in `settings`. An environment override
   of an old key (`IHUB_PLATFORM__SCHEDULED_TASKS__MAX_CONCURRENT_RUNS…`) has no effect any more;
   use `IHUB_PLATFORM__RUNS__UNATTENDED__MAX_CONCURRENT` and `…__MAX_CONCURRENT_PER_USER`.
 - **Groups** can lower the per-user and per-run limits for their members with `runLimits` in

@@ -499,7 +499,7 @@ describe('Run now over the owner’s quota', () => {
       headers: {},
       user,
       ip: '127.0.0.1',
-      originalUrl: `/api/scheduled-tasks/${task.id}/_run`
+      originalUrl: `/api/schedules/${task.id}/_run`
     };
     await runHandler(handlers[handlers.length - 1], req, res);
     assert.equal(res.statusCode, 429);

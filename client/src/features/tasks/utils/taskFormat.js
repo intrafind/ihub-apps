@@ -5,7 +5,7 @@
  * Formatting and form helpers for scheduled tasks.
  *
  * The server owns the schedule semantics (validation, next runs, the sentence
- * describing it — see `POST /api/scheduled-tasks/_preview`); this module only
+ * describing it — see `POST /api/schedules/_preview`); this module only
  * converts between the form's flat state and the schedule object, and formats
  * times for display.
  */

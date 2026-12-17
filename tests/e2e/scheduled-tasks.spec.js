@@ -43,7 +43,7 @@ test.describe('Scheduled tasks', () => {
     // Remove what the test made, run chats included.
     while (created.length) {
       const id = created.pop();
-      await page.request.delete(`/api/scheduled-tasks/${id}?deleteChats=1`);
+      await page.request.delete(`/api/schedules/${id}?deleteChats=1`);
     }
   });
 
@@ -89,7 +89,7 @@ test.describe('Scheduled tasks', () => {
     // Opening the chat is what "seen" means: the task has no unread run left.
     await expect
       .poll(async () => {
-        const response = await page.request.get(`/api/scheduled-tasks/${taskId}`);
+        const response = await page.request.get(`/api/schedules/${taskId}`);
         return (await response.json()).unseenCount;
       })
       .toBe(0);
@@ -97,7 +97,7 @@ test.describe('Scheduled tasks', () => {
 
   test('refuses a schedule below the minimum interval', async ({ page }) => {
     // The preview is the form's live validation: it answers, and says why not.
-    const preview = await page.request.post('/api/scheduled-tasks/_preview', {
+    const preview = await page.request.post('/api/schedules/_preview', {
       data: { schedule: { type: 'interval', every: 1, unit: 'minutes' } }
     });
     expect(preview.ok()).toBeTruthy();
@@ -106,7 +106,7 @@ test.describe('Scheduled tasks', () => {
     expect(body.errors.map(error => error.code)).toContain('BELOW_MIN_INTERVAL');
 
     // Saving such a task is refused outright.
-    const create = await page.request.post('/api/scheduled-tasks', {
+    const create = await page.request.post('/api/schedules', {
       data: {
         name: 'Too often',
         appId: 'chat',
@@ -119,7 +119,7 @@ test.describe('Scheduled tasks', () => {
 
   test.describe('memory', () => {
     async function createTask(page, extra = {}) {
-      const response = await page.request.post('/api/scheduled-tasks', {
+      const response = await page.request.post('/api/schedules', {
         data: {
           name: `E2E memory ${Date.now()}`,
           appId: 'chat',
@@ -139,7 +139,7 @@ test.describe('Scheduled tasks', () => {
     }) => {
       const task = await createTask(page, { memory: { enabled: true } });
       expect(task.memory.enabled).toBe(true);
-      const url = `/api/scheduled-tasks/${task.id}/memory`;
+      const url = `/api/schedules/${task.id}/memory`;
 
       const empty = await (await page.request.get(url)).json();
       expect(empty).toMatchObject({ body: '', version: 0, enabled: true });
@@ -166,12 +166,12 @@ test.describe('Scheduled tasks', () => {
 
     test('shows an admin the size of the notes and never the notes', async ({ page }) => {
       const task = await createTask(page, { memory: { enabled: true } });
-      const put = await page.request.put(`/api/scheduled-tasks/${task.id}/memory`, {
+      const put = await page.request.put(`/api/schedules/${task.id}/memory`, {
         data: { content: 'private note', expectedVersion: 0 }
       });
       expect(put.ok()).toBeTruthy();
 
-      const response = await page.request.get(`/api/admin/scheduled-tasks/${task.id}/memory`);
+      const response = await page.request.get(`/api/admin/schedules/${task.id}/memory`);
       expect(response.ok()).toBeTruthy();
       const metadata = await response.json();
       // The server ends the notes with a newline, like a file.
@@ -181,7 +181,7 @@ test.describe('Scheduled tasks', () => {
     });
 
     test('refuses "only when something changed" for a task without memory', async ({ page }) => {
-      const response = await page.request.post('/api/scheduled-tasks', {
+      const response = await page.request.post('/api/schedules', {
         data: {
           name: 'No memory',
           appId: 'chat',

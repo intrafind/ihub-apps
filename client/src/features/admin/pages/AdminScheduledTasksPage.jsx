@@ -14,6 +14,7 @@ import AdminSaveBar from '../components/AdminSaveBar';
 import ImplicitSubmit from '../../../shared/components/ImplicitSubmit';
 import ConfirmDialog from '../../../shared/components/ConfirmDialog';
 import { useConfirmAction } from '../hooks/useConfirmAction';
+import { ADMIN_SCHEDULES_PATH } from '../../../api/endpoints/schedules';
 
 const input =
   'block w-full rounded-lg border border-admin-control-border dark:border-admin-control-border-dark bg-white dark:bg-gray-800 px-3 py-2 text-sm text-gray-900 dark:text-gray-100';
@@ -94,7 +95,7 @@ export default function AdminScheduledTasksPage() {
 
   const load = useCallback(async () => {
     try {
-      const response = await makeAdminApiCall('/admin/scheduled-tasks', {
+      const response = await makeAdminApiCall(ADMIN_SCHEDULES_PATH, {
         params: filter ? { status: filter } : {}
       });
       setData(response.data);
@@ -118,7 +119,7 @@ export default function AdminScheduledTasksPage() {
     try {
       const body = { enabled: settings.enabled, memoryEnabled: settings.memoryEnabled !== false };
       for (const [key] of NUMBER_SETTINGS) body[key] = Number(settings[key]);
-      const response = await makeAdminApiCall('/admin/scheduled-tasks/settings', {
+      const response = await makeAdminApiCall(`${ADMIN_SCHEDULES_PATH}/settings`, {
         method: 'PUT',
         body
       });
@@ -140,7 +141,7 @@ export default function AdminScheduledTasksPage() {
   async function setStatus(task, status) {
     setBusy(task.id);
     try {
-      await makeAdminApiCall(`/admin/scheduled-tasks/${encodeURIComponent(task.id)}`, {
+      await makeAdminApiCall(`${ADMIN_SCHEDULES_PATH}/${encodeURIComponent(task.id)}`, {
         method: 'PATCH',
         body: { status }
       });
@@ -173,7 +174,7 @@ export default function AdminScheduledTasksPage() {
       action: async () => {
         setBusy(task.id);
         try {
-          await makeAdminApiCall(`/admin/scheduled-tasks/${encodeURIComponent(task.id)}`, {
+          await makeAdminApiCall(`${ADMIN_SCHEDULES_PATH}/${encodeURIComponent(task.id)}`, {
             method: 'DELETE'
           });
           await load();
@@ -205,7 +206,7 @@ export default function AdminScheduledTasksPage() {
       action: async () => {
         setBusy(task.id);
         try {
-          await makeAdminApiCall(`/admin/scheduled-tasks/${encodeURIComponent(task.id)}/memory`, {
+          await makeAdminApiCall(`${ADMIN_SCHEDULES_PATH}/${encodeURIComponent(task.id)}/memory`, {
             method: 'DELETE'
           });
           await load();

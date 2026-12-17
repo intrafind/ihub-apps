@@ -83,7 +83,7 @@ let items;
 function mockServer() {
   makeAdminApiCall.mockImplementation(async (url, options = {}) => {
     const method = options.method || 'GET';
-    if (url === '/admin/scheduled-tasks' && method === 'GET') {
+    if (url === '/admin/schedules' && method === 'GET') {
       return {
         data: {
           status: {
@@ -97,12 +97,12 @@ function mockServer() {
         }
       };
     }
-    if (url === '/admin/scheduled-tasks/settings' && method === 'PUT') {
+    if (url === '/admin/schedules/settings' && method === 'PUT') {
       return {
         data: { settings: { ...SETTINGS, ...options.body }, changed: Object.keys(options.body) }
       };
     }
-    if (/^\/admin\/scheduled-tasks\/[^/]+\/memory$/.test(url) && method === 'DELETE') {
+    if (/^\/admin\/schedules\/[^/]+\/memory$/.test(url) && method === 'DELETE') {
       return { data: { version: 4 } };
     }
     throw new Error(`unexpected admin call ${method} ${url}`);
@@ -174,7 +174,7 @@ describe('AdminScheduledTasksPage: memory', () => {
     await renderPage();
     const listCalls = () =>
       makeAdminApiCall.mock.calls.filter(
-        ([url, options]) => url === '/admin/scheduled-tasks' && !options?.method
+        ([url, options]) => url === '/admin/schedules' && !options?.method
       );
     expect(listCalls()).toHaveLength(1);
 
@@ -190,7 +190,7 @@ describe('AdminScheduledTasksPage: memory', () => {
     });
     await flush();
 
-    expect(memoryCalls()).toEqual([['/admin/scheduled-tasks/a/memory', { method: 'DELETE' }]]);
+    expect(memoryCalls()).toEqual([['/admin/schedules/a/memory', { method: 'DELETE' }]]);
     expect(listCalls()).toHaveLength(2);
   });
 
@@ -244,7 +244,7 @@ describe('AdminScheduledTasksPage: memory', () => {
     await flush();
 
     const put = makeAdminApiCall.mock.calls.find(
-      ([url, options]) => url === '/admin/scheduled-tasks/settings' && options?.method === 'PUT'
+      ([url, options]) => url === '/admin/schedules/settings' && options?.method === 'PUT'
     );
     expect(put[1].body).toEqual(
       expect.objectContaining({
@@ -269,7 +269,7 @@ describe('AdminScheduledTasksPage: memory', () => {
     await flush();
 
     const put = makeAdminApiCall.mock.calls.find(
-      ([url, options]) => url === '/admin/scheduled-tasks/settings' && options?.method === 'PUT'
+      ([url, options]) => url === '/admin/schedules/settings' && options?.method === 'PUT'
     );
     expect(put[1].body.memoryEnabled).toBe(true);
     expect(put[1].body.memoryMaxChars).toBe(8000);
@@ -301,7 +301,7 @@ describe('AdminScheduledTasksPage: memory', () => {
     });
     await flush();
     const put = makeAdminApiCall.mock.calls.find(
-      ([url, options]) => url === '/admin/scheduled-tasks/settings' && options?.method === 'PUT'
+      ([url, options]) => url === '/admin/schedules/settings' && options?.method === 'PUT'
     );
     expect(Object.keys(put[1].body)).not.toContain('maxConcurrentRuns');
     expect(Object.keys(put[1].body)).not.toContain('maxConcurrentRunsPerUser');
