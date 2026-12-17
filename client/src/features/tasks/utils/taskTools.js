@@ -3,7 +3,7 @@
 
 /**
  * The tool selection of a scheduled task, on top of the server's tool options
- * (`GET /api/scheduled-tasks/_apps/:appId/tools`):
+ * (`GET /api/schedules/_apps/:appId/tools`):
  *
  * - `items`: every tool a task of the app may use, each with the integration
  *   row it belongs to (`integrationId`, null when always included);

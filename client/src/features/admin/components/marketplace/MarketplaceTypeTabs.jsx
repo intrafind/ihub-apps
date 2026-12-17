@@ -4,7 +4,18 @@
 import { useTranslation } from 'react-i18next';
 
 /** All supported marketplace item types in display order */
-const TYPES = ['all', 'app', 'model', 'prompt', 'skill', 'workflow', 'integration'];
+export const MARKETPLACE_TYPES = [
+  'all',
+  'app',
+  'model',
+  'prompt',
+  'skill',
+  'workflow',
+  'integration'
+];
+
+/** The types a content admin may install (the server refuses models and integrations) */
+export const CONTENT_ADMIN_MARKETPLACE_TYPES = ['all', 'app', 'prompt', 'skill', 'workflow'];
 
 /**
  * Horizontal tab bar for filtering marketplace items by type.
@@ -16,6 +27,7 @@ const TYPES = ['all', 'app', 'model', 'prompt', 'skill', 'workflow', 'integratio
  * @param {string} props.activeType - Currently selected type key ('all', 'app', etc.)
  * @param {Function} props.onChange - Called with the new type key when a tab is clicked
  * @param {Object} [props.counts] - Map of type key to item count for badge display
+ * @param {string[]} [props.types] - The tabs to show, in order; every type by default
  *
  * @example
  * <MarketplaceTypeTabs
@@ -24,12 +36,12 @@ const TYPES = ['all', 'app', 'model', 'prompt', 'skill', 'workflow', 'integratio
  *   counts={{ all: 42, app: 10, model: 5, prompt: 12, skill: 8, workflow: 7 }}
  * />
  */
-function MarketplaceTypeTabs({ activeType, onChange, counts = {} }) {
+function MarketplaceTypeTabs({ activeType, onChange, counts = {}, types = MARKETPLACE_TYPES }) {
   const { t } = useTranslation();
 
   return (
     <div className="flex gap-1 border-b border-gray-200 dark:border-gray-700 overflow-x-auto">
-      {TYPES.map(type => {
+      {types.map(type => {
         const count = counts[type] || 0;
         const isActive = activeType === type;
 

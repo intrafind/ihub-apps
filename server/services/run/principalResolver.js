@@ -247,4 +247,35 @@ export function scheduledRunContext(owner, { taskId, runId }) {
   };
 }
 
+/**
+ * The run context of a turn an event woke in a person's chat (a follow-up
+ * that came due): the chat's owner, already resolved for this run by the
+ * claim of its job, with the event's origin. Nobody watches the run
+ * (`unattended`), but its approvals are raised in the chat, where the owner
+ * answers them when they come back (`approvalRoute: 'person'`); the taint gate
+ * parks an external write of a tainted run there first.
+ *
+ * @param {Object} owner - the owner's resolved principal
+ * @param {Object} wake
+ * @param {string} wake.origin - the event's origin (`followup`)
+ * @param {number} wake.generation - the event's generation
+ * @param {boolean} [wake.taint=false] - the run starts tainted
+ * @returns {{ok: true, context: Readonly<Object>} | {ok: false, code: string, message: string}}
+ */
+export function wokenRunContext(owner, { origin, generation, taint = false }) {
+  const resolved = resolveRequestPrincipal(owner, { origin });
+  if (!resolved.ok) return resolved;
+  return {
+    ok: true,
+    context: createRunContext({
+      principal: resolved.principal,
+      principalType: resolved.principalType,
+      origin,
+      generation: Number.isInteger(generation) && generation > 0 ? generation : 1,
+      taint: taint === true,
+      approvalRoute: 'person'
+    })
+  };
+}
+
 export default resolvePrincipal;

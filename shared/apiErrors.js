@@ -347,6 +347,19 @@ export const CHAT_ERROR_CODES = Object.freeze({
    */
   STEER_ALREADY_APPLIED: 409,
   /**
+   * Follow-ups (#3197): the user has as many follow-ups waiting as `platform.followUps.maxPendingPerUser`
+   * allows, or the chain of follow-ups of a chat is as long as `maxChainLength` allows.
+   */
+  FOLLOWUP_LIMIT_REACHED: 429,
+  /** Follow-ups: the time is further ahead than `platform.followUps.maxDelayDays`, or sooner than `minDelayMinutes`. */
+  FOLLOWUP_TOO_FAR: 400,
+  /** Follow-ups: the time could not be read, or it is in the past. */
+  FOLLOWUP_TIME_INVALID: 400,
+  /** Follow-ups: there is no waiting follow-up with this id in this chat. */
+  FOLLOWUP_NOT_FOUND: 404,
+  /** Follow-ups: the follow-up already started or was cancelled; it can no longer be cancelled. */
+  FOLLOWUP_NOT_PENDING: 409,
+  /**
    * An admin paused unattended runs (`POST /api/admin/runs/_pause-unattended`): a legacy workflow's
    * webhook starts nothing until they are resumed. Send it again later.
    */

@@ -8,6 +8,8 @@
  * English fallback; the page translates and links.
  */
 
+import { scheduledTaskPath } from '../tasks/routes';
+
 /**
  * The text of a server-worded field: its key, its parameters, its English
  * fallback. Empty for no field.
@@ -37,7 +39,7 @@ export function targetPath(target) {
     const hash = target.runId ? `#run-${enc(target.runId)}` : '';
     return `/apps/${enc(target.appId)}/c/${enc(target.chatId)}${hash}`;
   }
-  if (target.type === 'task' && target.taskId) return `/tasks/${enc(target.taskId)}`;
+  if (target.type === 'task' && target.taskId) return scheduledTaskPath(target.taskId);
   if (target.type === 'workflow' && target.executionId) {
     return `/workflows/executions/${enc(target.executionId)}`;
   }

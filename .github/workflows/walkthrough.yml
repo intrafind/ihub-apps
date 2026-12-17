@@ -10,7 +10,13 @@
 # publishes the screens, the manifest and the video as the workflow artifact
 # `walkthrough-pr-<number>`, kept 30 days. Nothing is committed anywhere. The job
 # summary lists each journey's screens (title and what each shows) and the
-# video's chapters, for the "Screens and video" section of the PR body.
+# video's chapters, for the "Screens and video" section of the PR body. On a
+# pull request from this repository the same text goes into one comment on the
+# pull request, with the artifact's download link and the run: the workflow
+# writes it on the first run and updates it on every later push, so the latest
+# walkthrough is always one click away. A push that changes no journey leaves
+# the comment as it is. A pull request from a fork gets no comment, because its
+# token cannot write; its summary is still written.
 #
 # - pull_request (opened, synchronize, reopened): only the journeys the pull
 #   request adds or changes compared with its target branch. A change to the kit,
@@ -41,6 +47,8 @@ on:
 
 permissions:
   contents: read
+  # The comment with the walkthrough's links (step "Comment on the pull request").
+  pull-requests: write
 
 concurrency:
   group: walkthrough-${{ github.event.pull_request.number || github.run_id }}
@@ -169,7 +177,47 @@ jobs:
             --artifact-url "$ARTIFACT_URL" \
             --run-url "$RUN_URL" \
             --outcome "$OUTCOME" \
-            "${journeys[@]}" >> "$GITHUB_STEP_SUMMARY"
+            "${journeys[@]}" > "$RUNNER_TEMP/summary.md"
+          cat "$RUNNER_TEMP/summary.md" >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Comment on the pull request
+        # Only when a journey ran, and only on a pull request from this repository:
+        # a fork's token cannot write the comment.
+        if: >-
+          ${{ !cancelled() && github.event_name == 'pull_request'
+          && steps.select.outputs.count != '0'
+          && github.event.pull_request.head.repo.full_name == github.repository }}
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+          PR_NUMBER: ${{ github.event.pull_request.number }}
+        # One comment per pull request, found by the marker on its first line and
+        # updated in place, so a later push never adds a second one.
+        run: |
+          marker='<!-- walkthrough-comment -->'
+          {
+            printf '%s\n' "$marker"
+            # A comment holds at most 65,536 characters; the job summary keeps the whole text.
+            head -c 60000 "$RUNNER_TEMP/summary.md"
+          } > "$RUNNER_TEMP/comment.md"
+          jq -n --rawfile body "$RUNNER_TEMP/comment.md" '{body: $body}' > "$RUNNER_TEMP/comment.json"
+          existing=""
+          page=1
+          while :; do
+            batch="$(gh api "repos/$REPO/issues/$PR_NUMBER/comments?per_page=100&page=$page")"
+            found="$(jq -r --arg marker "$marker" \
+              '[.[] | select(.user.login == "github-actions[bot]" and (.body | startswith($marker)))][0].id // empty' <<<"$batch")"
+            if [ -n "$found" ]; then existing="$found"; break; fi
+            [ "$(jq length <<<"$batch")" -lt 100 ] && break
+            page=$((page + 1))
+          done
+          if [ -n "$existing" ]; then
+            gh api -X PATCH "repos/$REPO/issues/comments/$existing" --input "$RUNNER_TEMP/comment.json" > /dev/null
+            echo "Updated the walkthrough comment $existing."
+          else
+            gh api -X POST "repos/$REPO/issues/$PR_NUMBER/comments" --input "$RUNNER_TEMP/comment.json" > /dev/null
+            echo "Wrote the walkthrough comment."
+          fi
 
       - name: Fail when a journey did not run through
         if: steps.run.outcome == 'failure'
