@@ -95,6 +95,21 @@ describe('resolveRetention', () => {
     );
   });
 
+  it('never caps a group below the installation value of the same field', () => {
+    const cap = { chats: { ...platform.chats, groupRetentionMaxDays: 365 } };
+    const longDefault = { ...platform, ...cap, chats: { ...cap.chats, retentionDays: 1000 } };
+    const longer = resolveRetention({ groupIds: ['legal'], groups, platform: longDefault });
+    assert.deepEqual([longer.keptChatsDays.value, longer.keptChatsDays.capped], [1000, true]);
+    const forever = { ...platform, ...cap, chats: { ...cap.chats, retentionDays: 0 } };
+    const kept = resolveRetention({ groupIds: ['legal'], groups, platform: forever });
+    assert.deepEqual([kept.keptChatsDays.value, kept.keptChatsDays.capped], [3650, false]);
+    assert.equal(
+      resolveRetention({ groupIds: ['interns'], groups, platform: longDefault }).keptChatsDays
+        .value,
+      30
+    );
+  });
+
   it('ignores a value outside its range', () => {
     const wrong = { bad: { retention: { keptChatsDays: -5, temporaryChatsHours: 0 } } };
     const resolved = resolveRetention({ groupIds: ['bad'], groups: wrong, platform });

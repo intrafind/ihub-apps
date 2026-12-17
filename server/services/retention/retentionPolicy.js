@@ -191,12 +191,16 @@ export function resolveRetention({
       };
       continue;
     }
-    const shortened =
-      cap !== null &&
-      GROUP_RETENTION_FIELDS[field].capped &&
-      (best.value === 0 || best.value > cap);
+    // The cap never shortens a group below the installation value of the same
+    // field: a group set up to keep longer must not end up keeping less than
+    // everyone else. An installation 0 (forever) leaves the field uncapped.
+    const fieldCap =
+      cap === null || !GROUP_RETENTION_FIELDS[field].capped || installation[field] === 0
+        ? null
+        : Math.max(cap, installation[field]);
+    const shortened = fieldCap !== null && (best.value === 0 || best.value > fieldCap);
     result[field] = {
-      value: shortened ? cap : best.value,
+      value: shortened ? fieldCap : best.value,
       source: 'group',
       groupId: best.groupId,
       capped: shortened

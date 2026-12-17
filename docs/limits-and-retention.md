@@ -98,7 +98,9 @@ chats for a shorter time than the default, but only if that person is in no grou
 longer.
 
 **Longest a group may keep** (`chats.groupRetentionMaxDays`) caps the kept chats and original
-files that groups set, **Keep forever** included. It does not change the values on this page.
+files that groups set, **Keep forever** included. It does not change the values on this page,
+and a group always keeps at least as long as these values: if they keep longer than the cap, or
+forever, a group's members keep their chats that long too.
 
 The cleanup knows the groups a person had at their last sign-in from an identity provider, the
 groups an admin assigned by hand, and the current groups of local users. If none of these groups
