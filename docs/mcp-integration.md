@@ -677,7 +677,8 @@ An app binds them, all tools or some:
 Both servers can also be self-hosted (`jgraph/drawio-mcp` on Docker Hub, or
 `excalidraw/excalidraw-mcp` from source): install the generic **MCP server**
 definition with the internal URL and list the hostname in
-`security.allowedHosts`.
+`security.allowedHosts`. For draw.io, step by step, see
+[Self-hosted draw.io diagrams](drawio-self-hosted.md).
 
 #### Enabling and disabling
 

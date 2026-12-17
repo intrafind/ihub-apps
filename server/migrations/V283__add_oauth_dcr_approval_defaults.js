@@ -2,7 +2,7 @@
 // SPDX-License-Identifier: LicenseRef-iHub-Apps
 
 /**
- * Migration V282 — Add the approval settings for dynamic client registration
+ * Migration V283 — Add the approval settings for dynamic client registration
  *
  * `oauth.dcr.approvalMode` decides whether a client registered at
  * `/api/oauth/register` can be used at once (`auto`) or waits for an
@@ -19,7 +19,7 @@
  * configured there and the code defaults apply.
  */
 
-export const version = '282';
+export const version = '283';
 export const description = 'Add OAuth dynamic client registration approval defaults';
 
 export async function precondition(ctx) {

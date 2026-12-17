@@ -110,6 +110,9 @@ function AiAcknowledgementDialog({
   const policyUrl = notice?.policyUrl && isHttpUrl(notice.policyUrl) ? notice.policyUrl : '';
   const addressShown = Boolean(policyUrl) && (showPolicyAddress || policyBlocked);
   const slate = tone === 'slate';
+  const acceptLabel = hasPendingMessage
+    ? t('aiAcknowledgement.confirmAndSend', 'Accept and send')
+    : t('aiAcknowledgement.confirm', 'Accept');
   const pad = compact ? 'px-4' : 'px-6';
 
   const handlePolicyClick = async event => {
@@ -171,7 +174,7 @@ function AiAcknowledgementDialog({
             tabIndex={-1}
             className={`text-lg font-semibold text-balance ${slate ? 'text-slate-900 dark:text-white' : 'text-gray-900 dark:text-white'} focus:outline-hidden`}
           >
-            {t('aiAcknowledgement.title', 'Confirm your use of AI')}
+            {t('aiAcknowledgement.title', 'Notice: This platform uses AI')}
           </h2>
         </div>
 
@@ -255,6 +258,21 @@ function AiAcknowledgementDialog({
                 'aiAcknowledgement.cookieBlocked',
                 'Your browser blocks cookies in this frame, so the confirmation cannot be kept here. Open $t(product.nameShort) in its own tab to confirm.'
               )}
+            </p>
+          )}
+          {notice && !readOnly && !cookieBlocked && (
+            <p className={`mb-3 ${mutedColor}`}>
+              {enforce
+                ? t(
+                    'aiAcknowledgement.consentEnforced',
+                    'By clicking “{{button}}”, you confirm that you have read this notice. We store your confirmation. Without confirmation, you cannot use the AI features.',
+                    { button: acceptLabel }
+                  )
+                : t(
+                    'aiAcknowledgement.consent',
+                    'By clicking “{{button}}”, you confirm that you have read this notice. We store your confirmation.',
+                    { button: acceptLabel }
+                  )}
             </p>
           )}
           {anonymous && !readOnly && (
@@ -362,9 +380,9 @@ function AiAcknowledgementDialog({
                     ) : error ? (
                       t('aiAcknowledgement.retry', 'Try again')
                     ) : hasPendingMessage ? (
-                      t('aiAcknowledgement.confirmAndSend', 'Confirm and send')
+                      t('aiAcknowledgement.confirmAndSend', 'Accept and send')
                     ) : (
-                      t('aiAcknowledgement.confirm', 'I understand')
+                      t('aiAcknowledgement.confirm', 'Accept')
                     )}
                   </button>
                 )

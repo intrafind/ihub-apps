@@ -203,6 +203,25 @@ in a JSON body, not in the query string.
 **If you do nothing:** these calls return `404`.
 **Learn more:** [Projects → API](../../projects.md#api)
 
+## EU AI Act: the AI-use notice now uses iFinder's wording
+
+**For:** admins · **Action:** recommended, only if you kept the shipped notice text
+
+**Affects you if:** the text under **Admin → EU AI Act → AI acknowledgement** is still the text iHub
+shipped, in English or German.
+
+The AI-use notice users confirm before their first message now says the same as iFinder's notice.
+The dialog is titled **Notice: This platform uses AI**, lists four short rules, and ends with the
+confirmation sentence and an **Accept** button. The upgrade replaces the shipped text in each
+language you did not change. A text you wrote yourself is kept.
+
+**What to do:** read the new text under **Admin → EU AI Act → AI acknowledgement**, and adapt it if
+your organisation needs other wording.
+
+**If you do nothing:** users see the new wording. Confirmations already given stay valid, so nobody
+is asked again.
+**Learn more:** [EU AI Act → AI-use acknowledgement](../../ai-act.md#ai-use-acknowledgement)
+
 ## Server: log lines name the user by pseudonym, not by login
 
 **For:** admins · operators · **Action:** required after upgrading, only if you search logs by
@@ -270,6 +289,7 @@ details.
 | [Grant workflows and projects to the owners of scheduled tasks](#scheduled-tasks-unattended-runs-never-use-admin-rights) | an admin owns scheduled tasks that use workflows or projects |
 | [Raise the time limit for long answers; set the moved scheduled-run limits](#run-limits-move-to-platformruns-watched-answers-end-after-60-minutes) | answers take longer than an hour, or a script sets `scheduledTasks.maxConcurrentRuns` |
 | [Let scripts that post to the app chat handle `409 CHAT_BUSY`](#the-app-chat-post-waits-for-a-running-answer) | a script or custom client posts to `POST /api/apps/{appId}/chat/{chatId}` |
+| [Read the new AI-use notice text](#eu-ai-act-the-ai-use-notice-now-uses-ifinders-wording) | you kept the AI-use notice text iHub shipped |
 | [Check your proxy URL patterns](#proxy-url-patterns-are-matched-without-the-query-string) | a proxy URL pattern matches text after `?` or `#`, or ends in `$` |
 | [Back up `contents/` and check the startup log](#apps-app-and-workflow-ids-with-uppercase-letters-become-lowercase) | an app or workflow ID has an uppercase letter, such as `MyApp` |
 | [Back up `contents/` and check the startup log](#models-model-ids-with-uppercase-letters-become-lowercase) | a model ID has an uppercase letter, such as `GPT-Custom` |

@@ -2,29 +2,31 @@
 // SPDX-License-Identifier: LicenseRef-iHub-Apps
 
 /**
- * Migration V282 specs — dynamic client registration gets its approval
- * settings, with `auto` so that upgrades behave as before.
+ * Migration V282 specs — the shipped AI-use notice text becomes iFinder's
+ * wording; a text an admin changed is kept.
  */
 
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { up, precondition, version } from '../migrations/V282__add_oauth_dcr_approval_defaults.js';
+import {
+  up,
+  precondition,
+  version,
+  PREVIOUS_TEXT,
+  TEXT
+} from '../migrations/V282__ai_acknowledgement_ifinder_text.js';
+import { FALLBACK_TEXT } from '../services/aiAcknowledgement/aiAcknowledgementService.js';
 
 const PLATFORM = 'config/platform.json';
 
 function fakeCtx(files) {
   const logs = [];
-  let writes = 0;
   return {
     files,
     logs,
-    get writes() {
-      return writes;
-    },
     fileExists: async p => p in files,
     readJson: async p => JSON.parse(JSON.stringify(files[p])),
     writeJson: async (p, d) => {
-      writes += 1;
       files[p] = d;
     },
     log: m => logs.push(m),
@@ -41,43 +43,50 @@ test('precondition needs platform.json', async () => {
   assert.equal(await precondition(fakeCtx({ [PLATFORM]: {} })), true);
 });
 
-test('adds auto approval and the claude.ai host to an existing dcr section', async () => {
-  const ctx = fakeCtx({ [PLATFORM]: { oauth: { dcr: { enabled: true, maxClients: 50 } } } });
-
+test('the shipped text becomes the new one, the version stays', async () => {
+  const ctx = fakeCtx({
+    [PLATFORM]: {
+      aiAcknowledgement: { enabled: true, requiredVersion: 3, text: { ...PREVIOUS_TEXT } }
+    }
+  });
   await up(ctx);
-
-  assert.deepEqual(ctx.files[PLATFORM].oauth.dcr, {
+  assert.deepEqual(ctx.files[PLATFORM].aiAcknowledgement, {
     enabled: true,
-    maxClients: 50,
-    approvalMode: 'auto',
-    autoApproveRedirectHosts: ['claude.ai']
+    requiredVersion: 3,
+    text: { ...TEXT }
   });
 });
 
-test('keeps values an administrator already set', async () => {
-  const dcr = { enabled: true, approvalMode: 'approval', autoApproveRedirectHosts: [] };
-  const ctx = fakeCtx({ [PLATFORM]: { oauth: { dcr: { ...dcr } } } });
-
+test('a language an admin changed is kept, the other one still updated', async () => {
+  const ctx = fakeCtx({
+    [PLATFORM]: {
+      aiAcknowledgement: { text: { en: 'Our own notice.', de: PREVIOUS_TEXT.de, fr: 'Avis.' } }
+    }
+  });
   await up(ctx);
-
-  assert.deepEqual(ctx.files[PLATFORM].oauth.dcr, dcr);
-  assert.equal(ctx.writes, 0);
+  assert.deepEqual(ctx.files[PLATFORM].aiAcknowledgement.text, {
+    en: 'Our own notice.',
+    de: TEXT.de,
+    fr: 'Avis.'
+  });
 });
 
-test('leaves an installation without a dcr section alone', async () => {
-  for (const platform of [{}, { oauth: {} }, { oauth: { dcr: null } }]) {
+test('nothing is written without a shipped text', async () => {
+  for (const platform of [
+    {},
+    { aiAcknowledgement: {} },
+    { aiAcknowledgement: { text: { en: 'x' } } }
+  ]) {
     const ctx = fakeCtx({ [PLATFORM]: platform });
+    let written = false;
+    ctx.writeJson = async () => {
+      written = true;
+    };
     await up(ctx);
-    assert.deepEqual(ctx.files[PLATFORM], platform);
-    assert.equal(ctx.writes, 0);
+    assert.equal(written, false);
   }
 });
 
-test('running twice changes nothing the second time', async () => {
-  const ctx = fakeCtx({ [PLATFORM]: { oauth: { dcr: { enabled: false } } } });
-  await up(ctx);
-  const after = structuredClone(ctx.files[PLATFORM]);
-  await up(ctx);
-  assert.deepEqual(ctx.files[PLATFORM], after);
-  assert.equal(ctx.writes, 1);
+test('the built-in fallback is the same text', () => {
+  assert.deepEqual({ ...FALLBACK_TEXT }, { ...TEXT });
 });

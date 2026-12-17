@@ -9,9 +9,11 @@ import { openExternalUrl } from '../../utils/externalNavigation';
 import AiAcknowledgementContext from './aiAcknowledgementContextValue';
 import { useOptionalAuth } from './authContextValue';
 import { useUIConfig } from './UIConfigContext';
-import { isDisclaimerAcknowledged } from '../../utils/disclaimerAcknowledgement';
-
-const DISCLAIMER_CLOSED_EVENT = 'ihub-disclaimer-closed';
+import {
+  DISCLAIMER_CLOSED_EVENT,
+  DISCLAIMER_OPENED_EVENT,
+  isDisclaimerAcknowledged
+} from '../../utils/disclaimerAcknowledgement';
 const DISMISSED_KEY = 'ihub-ai-ack-dismissed';
 const CHANNEL_NAME = 'ihub-ai-ack';
 
@@ -121,11 +123,17 @@ export function AiAcknowledgementProvider({
   const anonymous = anonymousOverride ?? !auth?.isAuthenticated;
 
   // The disclaimer is global and shown on page load: the acknowledgement waits for it.
+  // For a signed-in user the popup asks the server first, so it reports what it decided.
   useEffect(() => {
     setDisclaimerOpen(disclaimerPending(uiConfig));
     const onClosed = () => setDisclaimerOpen(false);
+    const onOpened = () => setDisclaimerOpen(true);
     window.addEventListener(DISCLAIMER_CLOSED_EVENT, onClosed);
-    return () => window.removeEventListener(DISCLAIMER_CLOSED_EVENT, onClosed);
+    window.addEventListener(DISCLAIMER_OPENED_EVENT, onOpened);
+    return () => {
+      window.removeEventListener(DISCLAIMER_CLOSED_EVENT, onClosed);
+      window.removeEventListener(DISCLAIMER_OPENED_EVENT, onOpened);
+    };
   }, [uiConfig]);
 
   const load = useCallback(async () => {
