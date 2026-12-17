@@ -18,7 +18,7 @@ Limits are set at four levels. Each level can only **lower** the limit of the le
 | Level | Where | What it sets |
 | --- | --- | --- |
 | Model | Admin → Models → *model* → **Usage limits (per user)** (`usageLimits` in the model's JSON) | The most one user may use of this model. The global ceiling. |
-| Platform | Admin → Usage Reports → **Limits & quotas** → *Budget across all models* (`platform.json` → `usageLimits.allModels`) | The most one user may use across all models together. |
+| Platform | Admin → Platform → **Limits & retention** → *Usage* (`platform.json` → `usageLimits.allModels`) | The most one user may use across all models together. |
 | Group | Admin → Groups → *group* → **Usage limits** (`usageLimits` in `groups.json`) | Lower limits for the members, per model, across all models, and for file storage. The section shows only the limits that are set; **Add a limit** adds one (all models together, file storage, one model, or all other models) and **Remove** takes it away. |
 | User | Admin → Users → *user* → **Personal usage limits** (`usageLimits` in `users.json`) | Lower limits for one person. |
 
@@ -79,7 +79,7 @@ Every budget resets on a fixed calendar boundary that is the same for everyone. 
 - **Weekly** budgets reset on `weeklyOn` at `weeklyAt`.
 - **Monthly** budgets reset on the **1st of the month** at `monthlyAt`.
 
-Times are wall-clock times in `timezone`, an IANA name. When it is empty, the server's time zone is used. A reset at 00:00 stays at 00:00 across daylight-saving changes. Change the schedule under **Usage Reports → Limits & quotas → Reset schedule**, which also shows the next reset times. A new schedule applies at once: the current day, week and month start over, so usage already counted in them starts again from zero.
+Times are wall-clock times in `timezone`, an IANA name. When it is empty, the server's time zone is used. A reset at 00:00 stays at 00:00 across daylight-saving changes. Change the schedule under **Admin → Platform → Limits & retention → Usage**, which also shows the next reset times. A new schedule applies at once: the current day, week and month start over, so usage already counted in them starts again from zero.
 
 ## Enforcement
 
@@ -115,7 +115,7 @@ Every budget is drawn as a bar that is green, turns amber from 70 % and red from
 
 ## What administrators see
 
-**Usage Reports → Limits & quotas** (`/admin/usage?tab=limits`) starts with **Near a limit**: every user above 80 % of a budget, one row per budget with its bar and reset countdown, the soonest reset first — who will be refused next, and when that ends. Below it are the settings and three views:
+**Usage Reports → Limits & quotas** (`/admin/usage?tab=limits`) starts with **Near a limit**: every user above 80 % of a budget, one row per budget with its bar and reset countdown, the soonest reset first — who will be refused next, and when that ends. Below it are three views (the limits themselves are set under **Admin → Platform → Limits & retention**, see [Limits and Retention](limits-and-retention.md)):
 
 - **Users:**
   - Everyone known to iHub (users in `users.json` and everyone who has used a model), sorted by who is closest to a limit.
@@ -126,13 +126,14 @@ Every budget is drawn as a bar that is green, turns amber from 70 % and red from
 
 The user editor also shows the user's current usage, with a **Reset usage** button.
 
-**Run limits**, on the same tab, sets the time limit of an answer, its tool rounds, and how many scheduled runs execute at once and for how long. Each field shows its default; an empty field uses it. See [Run limits](#run-limits).
+**Admin → Platform → Limits & retention → Runs** sets the time limit of an answer, its tool rounds, and how many scheduled runs execute at once and for how long. Each field shows its default. See [Run limits](#run-limits).
 
 ## API
 
 | Endpoint | Who | Purpose |
 | --- | --- | --- |
 | `GET /api/usage/me` | signed-in user or guest | own budgets, usage per model and app, file storage, next resets |
+| `GET/PATCH /api/admin/limits` | admin | every installation-wide limit and retention period; see [Limits and Retention](limits-and-retention.md#api) |
 | `GET/PUT /api/admin/usage/limits/settings` | admin | platform budget and reset schedule |
 | `GET /api/admin/usage/limits/users` | admin | users with their budgets (`search`, `status`, `modelId`, `limit`, `cursor`; answers `{ items, nextCursor, total }`) |
 | `GET /api/admin/usage/limits/users/:userKey` | admin | one user in detail |
@@ -144,7 +145,7 @@ The user editor also shows the user's current usage, with a **Reset usage** butt
 
 ## Run limits
 
-Run limits say how long one answer may take and how many runs execute at once. They are kept in one block, `platform.json → runs`, and every run reads them when it starts, so a change applies to the next run without a restart. The time limits and the number of scheduled runs at once are edited under **Admin → Usage Reports → Limits & quotas → Run limits** (`/admin/usage?tab=limits`); the others are set in `platform.json`.
+Run limits say how long one answer may take and how many runs execute at once. They are kept in one block, `platform.json → runs`, and every run reads them when it starts, so a change applies to the next run without a restart. The time limits and the number of scheduled runs at once are edited under **Admin → Platform → Limits & retention → Runs** (`/admin/limits`); the others are set in `platform.json`.
 
 ### The time limit of an answer
 

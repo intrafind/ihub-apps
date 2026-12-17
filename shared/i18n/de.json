@@ -1430,13 +1430,14 @@
         "retentionDaysHelp": "Chats ohne Aktivität seit so vielen Tagen werden von der täglichen Bereinigung gelöscht. 0 bewahrt Chats unbegrenzt auf.",
         "temporaryRetentionHours": "Temporäre Chats (Stunden)",
         "temporaryRetentionHoursHelp": "Temporäre Chats – Inkognito-Chats, Chats anonymer Besucher und jeder Chat bei ausgeschaltetem Verlauf – werden so viele Stunden nach ihrer letzten Aktivität gelöscht, stündlich geprüft. Mindestens 1, höchstens 720 (30 Tage).",
-        "title": "Chatverlauf"
+        "title": "Chatverlauf",
+        "limitsMoved": "Wie lange Chats aufbewahrt werden, wie viele jede Person behält und wie lang ein Chat werden darf, legen Sie unter Limits & Aufbewahrung fest."
       },
-      "description": "Legen Sie fest, wie lange gespeicherte Chats und das Run-Ledger aufbewahrt werden, und prüfen Sie, was gespeichert ist.",
+      "description": "Chatverlauf, Teilen und das Laufprotokoll ein- oder ausschalten und prüfen, was gespeichert ist. Wie lange etwas aufbewahrt wird, legen Sie unter Limits & Aufbewahrung fest.",
       "ledger": {
         "advanced": "Erweitert",
         "cleanupEnabled": "Alte Läufe täglich löschen",
-        "cleanupEnabledHelp": "Wenn ausgeschaltet, bleiben Laufzusammenfassungen unabhängig von der Aufbewahrung unten erhalten. Die Ereignisse beendeter Chat- und API-Läufe werden in jedem Fall 15 Minuten nach dem Lauf gelöscht.",
+        "cleanupEnabledHelp": "Wenn ausgeschaltet, bleiben Laufzusammenfassungen unabhängig von der Aufbewahrung des Laufprotokolls unter Limits & Aufbewahrung erhalten. Die Ereignisse beendeter Chat- und API-Läufe werden in jedem Fall 15 Minuten nach dem Lauf gelöscht.",
         "description": "Ein anhängbares Ereignisprotokoll pro Lauf (Chats, Workflows, Agenten). Chats werden daraus wiederhergestellt, daher zeichnet es immer auf, wenn der Chatspeicher verfügbar ist. Es ist das Journal laufender Läufe: Die Ereignisse eines beendeten Chat- oder API-Laufs werden 15 Minuten nach seinem Ende gelöscht, sobald seine Antwort gespeichert ist; was der Lauf getan hat, bleibt im Nachweis. Workflow- und Agentenläufe behalten ihre Ereignisse.",
         "enabled": "Run-Ledger aufzeichnen",
         "enabledHelp": "Erfordert zusätzlich die Funktion „Run-Ledger“.",
@@ -1665,8 +1666,10 @@
           "integrationsLink": "Integrationen öffnen",
           "engineReady": "Bilder und gescannte Seiten gehen an {{name}}. Wie gut sie gelesen werden, bestimmen dessen eigene Einstellungen (Adresse, Sprachen).",
           "engineNotReady": "Diese Integration ist ausgeschaltet oder nicht mehr installiert, daher wird nichts erkannt: Bilder werden abgelehnt und gescannte PDFs wie bisher behandelt."
-        }
-      }
+        },
+        "limitsMoved": "Größenlimits für Dateien, Speicher pro Person und für den ganzen Server sowie wie lange Originaldateien aufbewahrt werden, legen Sie unter Limits & Aufbewahrung fest."
+      },
+      "openLimits": "Limits & Aufbewahrung öffnen"
     },
     "voiceInput": {
       "title": "Spracheingabe (Speech-to-Text)",
@@ -3878,7 +3881,8 @@
       "docs": "Dokumentation",
       "euAiAct": "EU-KI-Verordnung",
       "disclaimer": "Haftungsausschluss",
-      "artifacts": "Artefakte"
+      "artifacts": "Artefakte",
+      "limits": "Limits & Aufbewahrung"
     },
     "mcp": {
       "common": {
@@ -7495,7 +7499,9 @@
           "subtitle": "Benutzer über 80 % eines Budgets, das am frühesten zurückgesetzte zuerst.",
           "none": "Niemand liegt über 80 % eines Limits.",
           "more": "{{count}} weitere – in der Benutzerliste unten nach „Nahe am Limit“ filtern."
-        }
+        },
+        "setElsewhere": "Budgets, Zurücksetzungszeitplan und Laufzeitlimits legen Sie unter Limits & Aufbewahrung fest.",
+        "setElsewhereLink": "Limits & Aufbewahrung öffnen"
       },
       "tabs": {
         "limits": "Limits & Kontingente",
@@ -8057,8 +8063,8 @@
       },
       "memoryEnabledHint": "Aus: Läufe lesen und aktualisieren die Notizen einer Aufgabe nicht (die Notizen bleiben erhalten), und „Nur bei Änderungen“ benachrichtigt nach jedem Lauf.",
       "deleteConsequence": "Die Aufgabe wird nicht mehr ausgeführt, und ihr Besitzer kann sie und ihre Läufe nicht mehr sehen.",
-      "concurrencyMoved": "Wie viele Läufe gleichzeitig ausgeführt werden, legen Sie unter Nutzungsberichte → Limits & Kontingente → Grenzen für Läufe fest.",
-      "concurrencyMovedLink": "Grenzen für Läufe öffnen"
+      "concurrencyMoved": "Wie viele Läufe gleichzeitig ausgeführt werden und wie lange Laufprotokolle aufbewahrt werden, legen Sie unter Limits & Aufbewahrung fest.",
+      "concurrencyMovedLink": "Limits & Aufbewahrung öffnen"
     },
     "runs": {
       "stop": {
@@ -10691,6 +10697,145 @@
     },
     "restoreDeleted": {
       "action": "Aus dem Verlauf wiederherstellen"
+    },
+    "limits": {
+      "moreSettings_one": "{{count}} weitere Einstellung",
+      "moreSettings_other": "{{count}} weitere Einstellungen",
+      "title": "Limits & Aufbewahrung",
+      "description": "Standardwerte für alle: was eine Person nutzen und speichern darf, wie lange etwas aufbewahrt wird und wie lange Läufe dauern dürfen. Änderungen gelten ohne Neustart.",
+      "groupOverrides": "Gruppen, die diese Werte für ihre Mitglieder ändern:",
+      "noGroupOverrides": "Keine Gruppe ändert diese Werte. Eine Gruppe kann Token-Budgets, Dateispeicher und Laufzeitlimits für ihre Mitglieder auf ihrer eigenen Seite senken.",
+      "monitorHint": "Wer nahe an einem Limit ist, zeigen die Nutzungsberichte.",
+      "monitorLink": "Wer nahe an einem Limit ist",
+      "savedMessage": "{{category}} gespeichert. Gilt ab sofort.",
+      "resetsHint": "Alle Token-Budgets werden für alle zum selben Zeitpunkt zurückgesetzt, monatliche am 1. Ein neuer Zeitplan beginnt sofort neue Zeiträume.",
+      "changeThere": "Ändern",
+      "fixErrors": "Prüfen Sie die markierten Felder.",
+      "saveFailed": "Die Limits konnten nicht gespeichert werden.",
+      "usageModelsHint": "Jedes Modell kann auf seiner Seite ein eigenes Budget pro Person haben. Gruppen und Personen können Budgets nur senken.",
+      "more": "Mehr",
+      "discardTitle": "Änderungen verwerfen?",
+      "discardMessage": "Die Änderungen in diesem Editor sind noch nicht gespeichert.",
+      "discard": "Verwerfen",
+      "units": {
+        "days": "Tage",
+        "hours": "Stunden",
+        "minutes": "Minuten",
+        "tokens": "Tokens"
+      },
+      "value": {
+        "forever": "Unbegrenzt aufbewahren",
+        "withChat": "So lange wie der Chat",
+        "noLimit": "Kein Limit",
+        "off": "Aus",
+        "on": "An",
+        "days_one": "{{count}} Tag",
+        "days_other": "{{count}} Tage",
+        "hours_one": "{{count}} Stunde",
+        "hours_other": "{{count}} Stunden",
+        "minutes_one": "{{count}} Min.",
+        "minutes_other": "{{count}} Min.",
+        "tokens": "{{value}} Tokens",
+        "cleanupOff": "Bereinigung aus"
+      },
+      "mode": {
+        "deleteAfter": "Löschen nach",
+        "limitTo": "Begrenzen auf"
+      },
+      "range": "Von {{min}} bis {{max}}.",
+      "unit": "Einheit",
+      "default": "Standard: {{value}}.",
+      "errors": {
+        "required": "Geben Sie eine Zahl ein.",
+        "whole": "Geben Sie eine ganze Zahl ein.",
+        "rangeBytes": "Geben Sie eine Größe über 0 ein.",
+        "range": "Geben Sie eine Zahl von {{min}} bis {{max}} ein."
+      },
+      "categories": {
+        "usage": {
+          "title": "Nutzung",
+          "description": "Wie viele Tokens eine Person über alle Modelle nutzen darf und wann Budgets zurückgesetzt werden."
+        },
+        "storage": {
+          "title": "Speicher",
+          "description": "Wie viel eine Person, ein Chat und der ganze Server an hochgeladenen Dateien speichern dürfen."
+        },
+        "retention": {
+          "title": "Aufbewahrung",
+          "description": "Wie lange Chats, Dateien und Läufe aufbewahrt werden, bevor die tägliche Bereinigung sie löscht."
+        },
+        "runs": {
+          "title": "Läufe",
+          "description": "Wie lange eine Antwort dauern darf und wie viele geplante Läufe gleichzeitig laufen."
+        }
+      },
+      "blocks": {
+        "allModels": "Budget über alle Modelle (pro Person)",
+        "perUser": "Pro Person",
+        "perChat": "Pro Chat oder geplanter Aufgabe",
+        "api": "Dateien der Inferenz-API",
+        "server": "Ganzer Server",
+        "chats": "Chats",
+        "files": "Hochgeladene Dateien",
+        "runs": "Läufe und Projekte",
+        "records": "Protokolle",
+        "interactive": "Antworten, auf die jemand wartet",
+        "unattended": "Geplante Aufgaben"
+      },
+      "fields": {
+        "allModelsDay": "Pro Tag",
+        "allModelsWeek": "Pro Woche",
+        "allModelsMonth": "Pro Monat",
+        "maxUserBytes": "Dateien pro Person",
+        "maxUserBytesHint": "Alles, was eine Person in Chats, geplante Aufgaben und über die Inferenz-API hochgeladen hat.",
+        "evictOldestOriginals": "Wenn voll, zuerst die ältesten Originale entfernen",
+        "evictOldestOriginalsHint": "Ihr Text bleibt im Chat. Aus: Ein neuer Upload wird stattdessen abgelehnt.",
+        "maxChatBytes": "Dateien pro Chat",
+        "maxChatBytesHint": "Alle Dateien eines Chats oder einer geplanten Aufgabe zusammen.",
+        "maxChatFiles": "Anzahl Dateien pro Chat",
+        "maxFileBytes": "Größte Datei",
+        "maxFileBytesHint": "Ein größerer Upload wird abgelehnt.",
+        "maxMessagesPerChat": "Nachrichten pro Chat",
+        "maxMessagesPerChatHint": "Wird ein Chat länger, fallen seine ältesten Nachrichten weg.",
+        "maxApiFiles": "Anzahl Dateien pro Person",
+        "maxApiBytes": "Größe pro Person",
+        "maxServerBytes": "Alle hochgeladenen Dateien",
+        "maxServerBytesHint": "Alle hochgeladenen Dateien aller Personen zusammen.",
+        "keptChats": "Gespeicherte Chats",
+        "keptChatsHint": "Gezählt ab der letzten Nachricht des Chats.",
+        "maxChatsPerUser": "Chats pro Person",
+        "maxChatsPerUserHint": "Jede Person behält so viele zuletzt genutzte Chats; ältere werden gelöscht.",
+        "temporaryChats": "Temporäre Chats",
+        "temporaryChatsHint": "Inkognito-Chats, Chats von Gästen und jeder Chat, solange der Verlauf aus ist. Sie laufen immer ab, spätestens nach 30 Tagen.",
+        "originalFiles": "Originaldateien",
+        "originalFilesHint": "Danach bleibt nur der Text einer Chat-Datei, bis der Chat gelöscht wird. Dateien geplanter Aufgaben bleiben so lange wie die Aufgabe.",
+        "workflowRuns": "Abgeschlossene Workflow-Läufe",
+        "taskRuns": "Läufe geplanter Aufgaben",
+        "projects": "Projekte",
+        "projectsHint": "Gezählt ab der letzten Änderung eines persönlichen Projekts.",
+        "runLog": "Laufprotokoll",
+        "runLogHint": "Die schrittweise Aufzeichnung jedes Laufs.",
+        "auditLog": "Audit-Log",
+        "provenance": "Herkunftsnachweise",
+        "interactiveMaxWallClockMinutes": "Zeitlimit einer Antwort",
+        "interactiveMaxWallClockMinutesHint": "Beim Limit stoppt die Antwort wie mit „Antwort stoppen“ und behält, was sie geschrieben hat.",
+        "interactiveMaxToolRounds": "Tool-Runden pro Antwort",
+        "unattendedMaxConcurrent": "Läufe gleichzeitig",
+        "unattendedMaxConcurrentHint": "Weitere Läufe warten in der Warteschlange.",
+        "unattendedMaxConcurrentPerUser": "Läufe gleichzeitig pro Person",
+        "unattendedMaxWallClockMinutes": "Längster Lauf"
+      },
+      "cleanupOff": {
+        "turnsOn": "Die Bereinigung ist in dieser Installation ausgeschaltet, daher wird noch nichts gelöscht. Wenn Sie einen Zeitraum speichern, wird sie eingeschaltet.",
+        "elsewhere": "Die tägliche Bereinigung ist ausgeschaltet, daher wird nichts gelöscht.",
+        "turnOn": "Einschalten"
+      },
+      "setInFile": "in platform.json festgelegt",
+      "setInFileRestart": "in platform.json festgelegt, erfordert einen Neustart",
+      "resets": {
+        "timeRequired": "Geben Sie für jedes Zurücksetzen eine Uhrzeit ein.",
+        "partlySaved": "Budgets gespeichert. Der Zeitplan zum Zurücksetzen nicht: {{reason}}"
+      }
     }
   },
   "cloudStorage": {

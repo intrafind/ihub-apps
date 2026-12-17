@@ -24,7 +24,8 @@ const button =
 
 /**
  * The numeric limits, in the order the form shows them, with their bounds. How many runs execute
- * at once is a run limit (Usage Reports → Limits & quotas → Run limits), not one of these.
+ * at once and how long run records are kept are set on Limits & retention, not here: one editor
+ * per setting, so a stale tab here cannot write an older value back.
  */
 const NUMBER_SETTINGS = [
   ['maxTasksPerUser', 0, 10000],
@@ -33,7 +34,6 @@ const NUMBER_SETTINGS = [
   ['catchUpWindowHours', 0, 744],
   ['maxConsecutiveFailures', 0, 1000],
   ['approvalTimeoutHours', 1, 744],
-  ['runRetentionDays', 0, 3650],
   ['maxRunsPerTask', 0, 10000],
   ['maxRunChatsPerTask', 0, 10000],
   ['maxInstructionLength', 100, 100000],
@@ -370,15 +370,15 @@ export default function AdminScheduledTasksPage() {
             <p className="text-xs text-admin-fg-secondary dark:text-admin-fg-secondary-dark">
               {t(
                 'admin.scheduledTasks.concurrencyMoved',
-                'How many runs execute at once is set under Usage Reports → Limits & quotas → Run limits.'
+                'How many runs execute at once and how long run records are kept are set under Limits & retention.'
               )}{' '}
               <Link
-                to="/admin/usage?tab=limits"
+                to="/admin/limits"
                 className={
                   'font-medium text-indigo-700 underline hover:text-indigo-900 dark:text-indigo-300 dark:hover:text-indigo-200' /* palette-ok: admin link primary-700/300 with 900/200 hover, as the other admin links; no token */
                 }
               >
-                {t('admin.scheduledTasks.concurrencyMovedLink', 'Open run limits')}
+                {t('admin.scheduledTasks.concurrencyMovedLink', 'Open Limits & retention')}
               </Link>
             </p>
             <p className="text-xs text-gray-500">

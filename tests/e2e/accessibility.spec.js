@@ -397,6 +397,7 @@ const CLEAN_PAGES = [
   '/admin/features',
   '/admin/security',
   '/admin/artifacts',
+  '/admin/limits',
   '/admin/eu-ai-act',
   '/admin/updates',
   '/admin/advanced',
