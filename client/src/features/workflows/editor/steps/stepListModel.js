@@ -632,7 +632,12 @@ function isEmptyValue(value) {
  * @returns {string[]}
  */
 export function missingFieldsOf(step) {
-  return (REQUIRED_FIELDS[step?.kind] || []).filter(field => isEmptyValue(step[field]));
+  return (REQUIRED_FIELDS[step?.kind] || []).filter(
+    field =>
+      isEmptyValue(step[field]) &&
+      // A Find documents step in a picked search needs no words of its own.
+      !(step.kind === 'find-documents' && field === 'queries' && !isEmptyValue(step.search))
+  );
 }
 
 /**

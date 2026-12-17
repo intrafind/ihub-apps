@@ -1,7 +1,7 @@
 // SPDX-FileCopyrightText: IntraFind Software AG
 // SPDX-License-Identifier: LicenseRef-iHub-Apps
 
-import { useState, useMemo, useEffect, useRef } from 'react';
+import { useState, useMemo, useEffect, useRef, useCallback } from 'react';
 import { useTranslation } from 'react-i18next';
 import { getLocalizedContent } from '../../../utils/localizeContent';
 import Icon from '../../../shared/components/Icon';
@@ -16,6 +16,15 @@ import { useAiAcknowledgement } from '../../../shared/hooks/useAiAcknowledgement
 import Modal from '../../../shared/components/Modal';
 import WorkflowOutline from './WorkflowOutline';
 import {
+  AddFilesButton,
+  SearchField,
+  entryIcon,
+  entryKey,
+  entryName,
+  sameEntry
+} from './WorkflowFileSources';
+import {
+  isStepWorkflow,
   missingFieldsOf,
   offersModelChoice,
   startDataOf,
@@ -27,74 +36,121 @@ import {
 const filesOf = value => (Array.isArray(value) ? value : value ? [value] : []);
 
 /**
- * A file or image field: a button that opens the file dialog, and the files
- * chosen, each with a button that removes it. The uploader reads the files;
- * it shows nothing of its own.
+ * A file or image field: "Add files" uploads from this device or, where the
+ * user has them, takes files from a connected storage, a project or iFinder.
+ * The files chosen show below, each with a button that removes it. A project
+ * file or an iFinder document is a reference: the run reads it when it starts,
+ * with the rights of the person who starts it.
+ *
+ * The uploader reads uploaded files and shows nothing of its own; it is
+ * remounted after each upload, so it hands over only the new files and this
+ * field keeps the list.
  */
-function FileField({ variable, value, onChange, disabled }) {
+function FileField({ variable, value, onChange, disabled, label, workflowId, references }) {
   const { t } = useTranslation();
   const openDialogRef = useRef(null);
+  const [uploadRound, setUploadRound] = useState(0);
   const files = filesOf(value);
   const multiple = variable.multiple || false;
   const remove = index => {
     const rest = files.filter((_file, i) => i !== index);
     onChange(variable.name, multiple ? (rest.length ? rest : undefined) : undefined);
   };
+  const add = useCallback(
+    added => {
+      const list = filesOf(added);
+      if (list.length === 0) return;
+      if (!multiple) {
+        onChange(variable.name, list[list.length - 1]);
+        return;
+      }
+      const fresh = list.filter(entry => !files.some(file => sameEntry(file, entry)));
+      if (fresh.length > 0) onChange(variable.name, [...files, ...fresh]);
+    },
+    [files, multiple, onChange, variable.name]
+  );
+  const uploadConfig = {
+    imageUpload: {
+      enabled: variable.type === 'image',
+      resizeImages: true,
+      maxResizeDimension: 1024,
+      supportedFormats: ['image/jpeg', 'image/png', 'image/webp'],
+      maxFileSizeMB: variable.maxSizeMB || 10
+    },
+    fileUpload: {
+      enabled: variable.type === 'file',
+      maxFileSizeMB: variable.maxSizeMB || 5,
+      supportedFormats: variable.accept || [
+        'application/pdf',
+        'text/plain',
+        'text/markdown',
+        'application/vnd.openxmlformats-officedocument.wordprocessingml.document',
+        'application/vnd.ms-outlook'
+      ]
+    },
+    allowMultiple: multiple
+  };
   return (
     <UnifiedUploader
-      onFileSelect={fileData => onChange(variable.name, fileData)}
-      disabled={disabled}
-      fileData={value}
-      openDialogRef={openDialogRef}
-      config={{
-        imageUpload: {
-          enabled: variable.type === 'image',
-          resizeImages: true,
-          maxResizeDimension: 1024,
-          supportedFormats: ['image/jpeg', 'image/png', 'image/webp'],
-          maxFileSizeMB: variable.maxSizeMB || 10
-        },
-        fileUpload: {
-          enabled: variable.type === 'file',
-          maxFileSizeMB: variable.maxSizeMB || 5,
-          supportedFormats: variable.accept || [
-            'application/pdf',
-            'text/plain',
-            'text/markdown',
-            'application/vnd.openxmlformats-officedocument.wordprocessingml.document',
-            'application/vnd.ms-outlook'
-          ]
-        },
-        allowMultiple: multiple
+      key={uploadRound}
+      onFileSelect={fileData => {
+        add(fileData);
+        setUploadRound(round => round + 1);
       }}
+      disabled={disabled}
+      fileData={null}
+      openDialogRef={openDialogRef}
+      config={uploadConfig}
     >
       <div className="flex flex-col gap-2">
-        <button
-          type="button"
-          id={`workflow-input-${variable.name}`}
-          onClick={() => openDialogRef.current?.()}
-          disabled={disabled}
-          className="self-start inline-flex items-center gap-2 px-3 py-2 text-sm font-medium border border-button-secondary-border rounded-lg bg-button-secondary hover:bg-button-secondary-hover text-button-secondary-fg focus:outline-hidden focus:ring-2 focus:ring-focus"
-        >
-          <Icon name="paper-clip" className="w-4 h-4" aria-hidden="true" />
-          {multiple
-            ? t('workflows.startModal.chooseFiles', 'Choose files')
-            : t('workflows.startModal.chooseFile', 'Choose a file')}
-        </button>
+        {variable.type === 'file' ? (
+          <AddFilesButton
+            inputName={variable.name}
+            label={label}
+            workflowId={workflowId}
+            multiple={multiple}
+            disabled={disabled}
+            entries={files}
+            onUpload={() => openDialogRef.current?.()}
+            onAdd={add}
+            uploadConfig={uploadConfig}
+            references={references}
+          />
+        ) : (
+          <button
+            type="button"
+            id={`workflow-input-${variable.name}`}
+            onClick={() => openDialogRef.current?.()}
+            disabled={disabled}
+            className="self-start inline-flex items-center gap-2 px-3 py-2 text-sm font-medium border border-button-secondary-border rounded-lg bg-button-secondary hover:bg-button-secondary-hover text-button-secondary-fg focus:outline-hidden focus:ring-2 focus:ring-focus"
+          >
+            <Icon name="paper-clip" className="w-4 h-4" aria-hidden="true" />
+            {multiple
+              ? t('workflows.startModal.chooseFiles', 'Choose files')
+              : t('workflows.startModal.chooseFile', 'Choose a file')}
+          </button>
+        )}
         {files.length > 0 && (
-          <ul className="flex flex-col gap-1">
+          <ul className="flex flex-col gap-1" data-testid={`workflow-files-${variable.name}`}>
             {files.map((file, index) => (
               <li
-                key={file.fileName}
+                key={entryKey(file)}
                 className="flex items-center justify-between gap-2 px-3 py-1.5 text-sm bg-surface-inset border border-line rounded-md"
               >
-                <span className="truncate text-fg-secondary-strong">{file.fileName}</span>
+                <span className="flex min-w-0 items-center gap-2">
+                  <Icon
+                    name={entryIcon(file)}
+                    className="w-4 h-4 flex-none text-fg-muted"
+                    aria-hidden="true"
+                  />
+                  <span className="truncate text-fg-secondary-strong">{entryName(file)}</span>
+                </span>
                 <button
                   type="button"
                   onClick={() => remove(index)}
                   disabled={disabled}
                   aria-label={t('workflows.startModal.removeFile', 'Remove {{name}}', {
-                    name: file.fileName
+                    name: entryName(file)
                   })}
                   className="text-fg-muted hover:text-danger rounded-sm focus:outline-hidden focus:ring-2 focus:ring-focus"
                 >
@@ -112,7 +168,17 @@ function FileField({ variable, value, onChange, disabled }) {
 /**
  * Renders a form field based on variable type
  */
-function FormField({ variable, value, onChange, disabled, language, error, fieldRef }) {
+function FormField({
+  variable,
+  value,
+  onChange,
+  disabled,
+  language,
+  error,
+  fieldRef,
+  workflowId,
+  references = true
+}) {
   const label = getLocalizedContent(variable.label, language) || variable.name;
   const description = getLocalizedContent(variable.description, language);
   const placeholder = getLocalizedContent(variable.placeholder, language) || '';
@@ -141,7 +207,24 @@ function FormField({ variable, value, onChange, disabled, language, error, field
       </label>
 
       {variable.type === 'file' || variable.type === 'image' ? (
-        <FileField variable={variable} value={value} onChange={onChange} disabled={disabled} />
+        <FileField
+          variable={variable}
+          value={value}
+          onChange={onChange}
+          disabled={disabled}
+          label={label}
+          workflowId={workflowId}
+          references={references}
+        />
+      ) : variable.type === 'search' ? (
+        <SearchField
+          variable={variable}
+          workflowId={workflowId}
+          value={value}
+          onChange={onChange}
+          disabled={disabled}
+          label={label}
+        />
       ) : variable.type === PROJECT_INPUT_TYPE ? (
         <ProjectInputField
           name={variable.name}
@@ -480,6 +563,8 @@ function StartWorkflowModal({ workflow, isOpen, onClose, onStarted, startRequest
                 onChange={handleFieldChange}
                 disabled={submitting}
                 language={currentLanguage}
+                workflowId={workflow.id}
+                references={isStepWorkflow(workflow)}
                 error={fieldErrors[variable.name]}
                 fieldRef={node => {
                   fieldElementsRef.current[variable.name] = node;

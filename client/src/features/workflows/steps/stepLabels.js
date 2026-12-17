@@ -153,6 +153,11 @@ export function stepOptionsOf(t, step, stepsById, language) {
       break;
     case 'find-documents':
       lines.push(option(t, 'source', 'Searches in', step.source));
+      if (step.search) {
+        lines.push(
+          option(t, 'search', 'Within the search', valueLabel(t, step.search, stepsById, language))
+        );
+      }
       if (step.queries?.length) {
         lines.push(
           option(t, 'queries', 'Searches for', valueLabel(t, step.queries, stepsById, language))

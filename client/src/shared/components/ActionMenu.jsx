@@ -32,6 +32,8 @@ import Icon from './Icon';
  * @param {'top'|'bottom'} [props.placement='bottom'] - Where the menu opens
  * @param {Object} [props.buttonProps] - Extra attributes for the button (`data-toolbar-item`)
  * @param {string} [props.testId] - `data-testid` of the button; the menu gets `<testId>-menu`
+ * @param {React.ReactNode} [props.buttonContent] - What the button shows instead of the kebab
+ *   (an icon and a visible label); its accessible name is then that label, not `label`
  * @returns {JSX.Element|null}
  *
  * @example
@@ -47,7 +49,8 @@ export default function ActionMenu({
   align = 'end',
   placement = 'bottom',
   buttonProps = {},
-  testId = 'action-menu'
+  testId = 'action-menu',
+  buttonContent = null
 }) {
   const [open, setOpen] = useState(false);
   const [initialFocus, setInitialFocus] = useState('first');
@@ -148,8 +151,8 @@ export default function ActionMenu({
       <button
         ref={buttonRef}
         type="button"
-        aria-label={label}
-        title={label}
+        aria-label={buttonContent ? undefined : label}
+        title={buttonContent ? undefined : label}
         aria-haspopup="menu"
         aria-expanded={open}
         aria-controls={open ? menuId : undefined}
@@ -159,7 +162,7 @@ export default function ActionMenu({
         data-testid={testId}
         {...buttonProps}
       >
-        <Icon name="ellipsis-vertical" size="sm" />
+        {buttonContent || <Icon name="ellipsis-vertical" size="sm" />}
       </button>
       {open && (
         <div

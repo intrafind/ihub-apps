@@ -95,6 +95,7 @@ import { getStepStateStore } from './stepState.js';
 import { executorFor as defaultExecutorFor } from './steps/executors.js';
 import { isReadOnlyKind } from './steps/index.js';
 import { MAX_FOR_EACH_PARALLEL } from '../../../validators/workflowStepSchemaV2.js';
+import { resolveInputSources } from './inputSources.js';
 
 const COMPONENT = 'WorkflowEngineV2';
 
@@ -552,8 +553,14 @@ export class WorkflowEngineV2 {
       _workflowDefinition: _ignoredDefinition,
       _chatId: _claimedChat,
       _appId: _claimedApp,
-      ...data
+      ...given
     } = initialData || {};
+    // Files from a storage, a project or iFinder are read now, with the rights
+    // of the person who starts the run, and kept: a resumed run reads them again
+    // from its start data, never from their source.
+    const data = await resolveInputSources(workflow, given, options.user, {
+      signal: options.signal
+    });
     if (typeof options.chat?.chatId === 'string' && options.chat.chatId) {
       data._chatId = options.chat.chatId;
       if (typeof options.chat.appId === 'string' && options.chat.appId) {

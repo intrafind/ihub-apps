@@ -16,6 +16,13 @@
  *   The judge runs on the run service (`RunService.runSegment`, a structured
  *   answer without tools); the titles it reads are data.
  *
+ * - With `search` (a search the person picked, a Start input of type
+ *   `search`), the search's query runs first and every query runs inside the
+ *   search's profile and filters. The filters are compiled for the person the
+ *   run acts for, as a saved search of a project is (`resolveSavedSearchScope`),
+ *   so a filter never widens what they may see. Raise `limit` and set
+ *   `perQueryLimit: 'none'` to go through every document it finds.
+ *
  * Only the `ifinder` source exists so far. A user who may not see a document
  * never gets it: the source answers with that user's rights, and nothing here
  * widens them.
@@ -109,7 +116,7 @@ function documentOf(hit, query, content) {
  * @param {Object} params
  * @returns {Promise<{results: Object[], totalFound: number}>}
  */
-async function ifinderSearch({ query, user, chatId, profile, filters, from, size, signal }) {
+async function ifinderSearch({ query, user, chatId, profile, filters, sort, from, size, signal }) {
   const { default: iFinderService } = await import('../../../integrations/iFinderService.js');
   return iFinderService.search({
     query,
@@ -119,8 +126,37 @@ async function ifinderSearch({ query, user, chatId, profile, filters, from, size
     from,
     ...(profile ? { searchProfile: profile } : {}),
     ...(filters.length ? { filter: filters } : {}),
+    ...(sort?.length ? { sort } : {}),
     signal
   });
+}
+
+/**
+ * The profile, filters and order of a picked search, compiled for `user`.
+ * @returns {Promise<{searchProfile?: string, filter: string[], sort: string[]}>}
+ */
+async function ifinderSearchScope({ filters, sort, searchProfile, user, signal }) {
+  const { resolveSavedSearchScope } =
+    await import('../../../integrations/ifinder/savedSearchScope.js');
+  return resolveSavedSearchScope({ filters, sort, searchProfile, user, signal });
+}
+
+/** The query iFinder answers with every document of a profile and its filters. */
+const ALL_DOCUMENTS_QUERY = '*';
+
+/** A picked search as the step reads it, or null. */
+function pickedSearchOf(value) {
+  if (typeof value === 'string') return value.trim() ? { query: value.trim() } : null;
+  if (!value || typeof value !== 'object' || Array.isArray(value)) return null;
+  return {
+    query: typeof value.query === 'string' ? value.query.trim() : '',
+    searchProfile:
+      typeof value.searchProfile === 'string' && value.searchProfile.trim()
+        ? value.searchProfile.trim()
+        : null,
+    filters: Array.isArray(value.filters) ? value.filters : [],
+    sort: typeof value.sort === 'string' ? value.sort : undefined
+  };
 }
 
 /**
@@ -217,14 +253,14 @@ export async function modelJudge({
 
 /** The sources the step can search. */
 const SOURCES = Object.freeze({
-  ifinder: { search: ifinderSearch, content: ifinderContent }
+  ifinder: { search: ifinderSearch, content: ifinderContent, searchScope: ifinderSearchScope }
 });
 
 /**
  * Make the step with its source and its judge (tests pass their own).
  *
  * @param {Object} [deps]
- * @param {Object<string, {search: Function, content?: Function}>} [deps.sources]
+ * @param {Object<string, {search: Function, content?: Function, searchScope?: Function}>} [deps.sources]
  * @param {Function} [deps.judge] - `({prompt, round, queries, documents, model, user, executionId, stepId, language, signal}) => string[]`
  * @returns {Function} The executor of `find-documents`
  */
@@ -253,8 +289,38 @@ export function createFindDocumentsStep({ sources = SOURCES, judge = modelJudge 
       );
     }
     const profileValue = resolveValue(step.profile, scope);
-    const profile = typeof profileValue === 'string' && profileValue.trim() ? profileValue : null;
-    const filters = filtersOf(resolveValue(step.filters, scope));
+    let profile = typeof profileValue === 'string' && profileValue.trim() ? profileValue : null;
+    let filters = filtersOf(resolveValue(step.filters, scope));
+    let sort;
+    const picked =
+      step.search === undefined ? null : pickedSearchOf(resolveValue(step.search, scope));
+    if (step.search !== undefined && !picked) {
+      throw stepError('STEP_INPUT_MISSING', 'Find documents has no search to run in');
+    }
+    if (picked) {
+      profile = picked.searchProfile || profile;
+      // A profile the starter sent is checked against what they may use, also
+      // without filters or a sort.
+      if (picked.filters.length > 0 || picked.sort || picked.searchProfile) {
+        if (typeof source.searchScope !== 'function') {
+          throw stepError(
+            'STEP_SOURCE_NOT_AVAILABLE',
+            `The document source "${step.source}" cannot run a picked search`
+          );
+        }
+        const compiled = await source.searchScope({
+          filters: picked.filters,
+          sort: picked.sort,
+          searchProfile: profile || undefined,
+          user,
+          signal
+        });
+        if (compiled?.searchProfile) profile = compiled.searchProfile;
+        filters = [...new Set([...filters, ...(compiled?.filter || [])])];
+        if (compiled?.sort?.length) sort = compiled.sort;
+      }
+    }
+    const pickedQuery = picked ? picked.query || ALL_DOCUMENTS_QUERY : null;
     const limit = step.limit ?? DEFAULT_LIMIT;
     const perQueryLimit =
       step.perQueryLimit === 'none' ? Infinity : (step.perQueryLimit ?? DEFAULT_PER_QUERY_LIMIT);
@@ -281,8 +347,10 @@ export function createFindDocumentsStep({ sources = SOURCES, judge = modelJudge 
         let hits = 0;
         let total = null;
         let added = 0;
+        // The picked search is the work scope: every document of it, up to `limit`.
+        const cap = query === pickedQuery ? Infinity : perQueryLimit;
         for (;;) {
-          const want = Math.min(PAGE_SIZE, perQueryLimit - hits);
+          const want = Math.min(PAGE_SIZE, cap - hits);
           if (want <= 0) break;
           const page = await source.search({
             query,
@@ -290,6 +358,7 @@ export function createFindDocumentsStep({ sources = SOURCES, judge = modelJudge 
             chatId: executionId,
             profile,
             filters,
+            ...(sort ? { sort } : {}),
             from,
             size: want,
             signal
@@ -316,7 +385,10 @@ export function createFindDocumentsStep({ sources = SOURCES, judge = modelJudge 
       return ranNow;
     };
 
-    const first = queriesOf(resolveValue(step.queries, scope));
+    const first = [
+      ...(pickedQuery ? [pickedQuery] : []),
+      ...queriesOf(resolveValue(step.queries, scope))
+    ];
     if (first.length === 0) {
       throw stepError('STEP_INPUT_MISSING', 'Find documents has no query to run');
     }

@@ -114,7 +114,8 @@ const modelFields = {
 
 const startInputSchema = z
   .object({
-    type: z.enum(['text', 'number', 'boolean', 'select', 'files', 'lines']),
+    /** `search`: an iFinder search the person picks (query, filters, profile), for Find documents. */
+    type: z.enum(['text', 'number', 'boolean', 'select', 'files', 'lines', 'search']),
     label: localizedTextSchema.optional(),
     description: localizedTextSchema.optional(),
     required: z.boolean().optional(),
@@ -175,8 +176,13 @@ const findDocumentsStep = z
     /** Where to search, such as `ifinder`. */
     source: z.string().min(1).max(100),
     profile: valueSchema.optional(),
-    /** Concatenated and de-duplicated, in this order. */
-    queries: z.array(valueSchema).min(1).max(50),
+    /**
+     * An iFinder search to run in, usually a Start input of type `search`: its query runs
+     * first, and every query runs inside its profile and filters.
+     */
+    search: valueSchema.optional(),
+    /** Concatenated and de-duplicated, in this order. At least one, unless `search` is set. */
+    queries: z.array(valueSchema).max(50).optional(),
     filters: valueSchema.optional(),
     limit: z.number().int().min(1).max(10000).optional(),
     perQueryLimit: z.union([z.number().int().min(1).max(10000), z.literal('none')]).optional(),
@@ -419,7 +425,7 @@ export function referencesOfStep(step) {
       }
     }
   }
-  for (const field of ['profile', 'filters']) {
+  for (const field of ['profile', 'search', 'filters']) {
     if (step[field] !== undefined) add(refsInValue(step[field]), [field]);
   }
   if (Array.isArray(step.queries)) {
@@ -522,6 +528,14 @@ export function checkStepGraph(workflow, ctx) {
         // A body step runs once per item: only a step of the same body can wait for it.
         issue(at(['after']), `"${target}" is inside a For each; wait for the For each instead`);
       }
+    }
+
+    if (
+      step.kind === 'find-documents' &&
+      step.search === undefined &&
+      !(Array.isArray(step.queries) && step.queries.length > 0)
+    ) {
+      issue(at(['queries']), 'Find documents needs a search to run in or at least one query');
     }
 
     for (const { ref, path } of referencesOfStep(step)) {

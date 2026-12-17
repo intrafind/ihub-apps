@@ -11311,6 +11311,40 @@
       "starting": "Wird gestartet...",
       "start": "Workflow starten"
     },
+    "fileSources": {
+      "add": "Dateien hinzufügen",
+      "upload": "Von diesem Gerät hochladen",
+      "cloud": "Aus {{name}}",
+      "fromProject": "Aus einem Projekt…",
+      "fromIFinder": "Aus iFinder…",
+      "ifinderTitle": "Dokumente aus iFinder für „{{name}}“",
+      "project": {
+        "title": "Dateien aus einem Projekt",
+        "hint": "Der Lauf liest die Dokumente, wenn er startet, mit den Rechten der Person, die ihn startet.",
+        "pick": "Projekt",
+        "choose": "Projekt wählen",
+        "what": "Was der Workflow liest",
+        "whole": "Das ganze Projekt",
+        "wholeHint": "Jedes Dokument, das es beim Start des Laufs enthält.",
+        "some": "Einige seiner Dokumente",
+        "empty": "Dieses Projekt enthält noch keine Dokumente.",
+        "loadFailed": "Das Projekt konnte nicht geladen werden.",
+        "add": "Hinzufügen",
+        "addCount_one": "{{count}} Dokument hinzufügen",
+        "addCount_other": "{{count}} Dokumente hinzufügen"
+      }
+    },
+    "searchInput": {
+      "pick": "Suche in iFinder wählen",
+      "change": "Suche ändern",
+      "remove": "Suche {{name}} entfernen",
+      "allDocuments": "Alle Dokumente des Suchprofils",
+      "filters_one": "{{count}} Filter",
+      "filters_other": "{{count}} Filter",
+      "unavailable": "iFinder steht Ihnen nicht zur Verfügung, daher kann keine Suche gewählt werden.",
+      "hint": "Der Workflow geht jedes Dokument durch, das diese Suche findet, mit Ihren Rechten.",
+      "title": "Suche für „{{name}}“ wählen"
+    },
     "emptyState": {
       "available": {
         "title": "Noch keine Workflows verfügbar",
@@ -11729,7 +11763,8 @@
         "action": "Führt aus",
         "onError": "Wenn es fehlschlägt",
         "name": "Datei",
-        "format": "Format"
+        "format": "Format",
+        "search": "In der Suche"
       },
       "values": {
         "yes": "Ja",
@@ -11875,7 +11910,8 @@
         "inputOptions": "Auswahlmöglichkeiten, eine pro Zeile",
         "valueKind": "Eintrag {{number}}",
         "value": "Wert",
-        "choiceConfirm": "Diese Auswahl bestätigen lassen"
+        "choiceConfirm": "Diese Auswahl bestätigen lassen",
+        "search": "In einer gewählten Suche"
       },
       "hints": {
         "title": "Leer: der Name der Schrittart.",
@@ -11890,7 +11926,8 @@
         "whenComplex": "Diese Bedingung verbindet mehrere Vergleiche und wird als JSON bearbeitet.",
         "nameTaken": "Ein anderer Eintrag hat schon diesen Namen.",
         "armEmpty": "Fügen Sie zuerst darunter die Schritte hinzu, zwischen denen diese Verzweigung wählt.",
-        "delegation": "Wie viel die Agentenschritte an Sub-Agenten übergeben dürfen."
+        "delegation": "Wie viel die Agentenschritte an Sub-Agenten übergeben dürfen.",
+        "search": "Eine Start-Eingabe vom Typ „iFinder-Suche“. Der Schritt geht jedes Dokument durch, das sie findet, bis zu „Höchstens so viele Dokumente“; die Suchen darunter laufen zusätzlich."
       },
       "fieldNames": {
         "instructions": "Anweisungen",
@@ -11914,7 +11951,8 @@
         "number": "Zahl",
         "boolean": "Ja oder nein",
         "select": "Auswahl",
-        "files": "Dateien"
+        "files": "Dateien",
+        "search": "iFinder-Suche"
       },
       "valueKinds": {
         "text": "Text",
@@ -12057,11 +12095,13 @@
       "fields": {
         "task": "Was soll der Assistent tun?",
         "report": "Was soll der Bericht enthalten?",
-        "lookFor": "Wonach soll gesucht werden?"
+        "lookFor": "Wonach soll gesucht werden?",
+        "lookIn": "Wo soll er suchen?"
       },
       "hints": {
         "lookFor": "Suchbegriffe, so wie Sie sie in die Suche eingeben würden.",
-        "forEachNothing": "Fügen Sie darüber einen Schritt hinzu, der Dokumente findet, oder eine Start-Eingabe, die eine Liste ist."
+        "forEachNothing": "Fügen Sie darüber einen Schritt hinzu, der Dokumente findet, oder eine Start-Eingabe, die eine Liste ist.",
+        "lookInSearch": "Er geht jedes Dokument der Suche durch, die beim Start gewählt wird, bis zu 1.000."
       },
       "reads": {
         "input": "die Eingabe für „{{name}}“",
@@ -12069,6 +12109,10 @@
         "step": "„{{name}}“",
         "list": "Verwendet: {{list}}.",
         "none": "Verwendet die Antworten der Schritte darüber, falls vorhanden."
+      },
+      "values": {
+        "lookForWords": "Nach Wörtern suchen",
+        "lookInSearch": "In der Suche „{{name}}“"
       }
     },
     "describeStep": {
@@ -15920,6 +15964,56 @@
           "other": "Dieses Dokument konnte nicht angehängt werden."
         },
         "searchKept": "Suche angehängt. Der Chat sucht jetzt nur noch darin."
+      }
+    },
+    "workflow": {
+      "results": {
+        "noRoom": "Mehr Dokumente lassen sich nicht auf einmal hinzufügen",
+        "notSelectable": "Dieses Dokument kann nicht zu einem Workflow hinzugefügt werden.",
+        "keepSearch": "Diese Suche verwenden"
+      },
+      "selection": {
+        "review": "Prüfen und hinzufügen ({{count}})",
+        "addNow": "Jetzt hinzufügen",
+        "fastPathHint": "Strg+Eingabe fügt 1–3 Dokumente sofort hinzu",
+        "pageCapped": "{{selected}} von {{total}} ausgewählt; mehr lassen sich nicht auf einmal hinzufügen.",
+        "announceFull": "Mehr Dokumente lassen sich nicht auf einmal hinzufügen.",
+        "nudge": "Viele Dokumente? Verwenden Sie stattdessen diese Suche: Der Workflow liest beim Start, was sie findet.",
+        "discardTitle": "Dokumente hinzufügen",
+        "restoreNoRoom_one": "{{count}} Dokument ließ sich nicht mehr hinzufügen und wurde ausgelassen.",
+        "restoreNoRoom_other": "{{count}} Dokumente ließen sich nicht mehr hinzufügen und wurden ausgelassen."
+      },
+      "states": {
+        "noProfilesBody": "Bitten Sie Ihre Administration um Zugriff auf ein Suchprofil in iFinder. Bis dahin können Sie Dateien hochladen oder Dateien aus einem Projekt verwenden."
+      },
+      "review": {
+        "documentsHint": "Jedes Dokument wird beim Start des Laufs aus iFinder gelesen, mit den Rechten der Person, die ihn startet.",
+        "searchLink": "Stattdessen diese Suche verwenden",
+        "over": "Sie können noch {{room}} auf einmal hinzufügen. Sie haben {{count}} ausgewählt.",
+        "duplicates_one": "{{count}} ist bereits hinzugefügt und wird ausgelassen.",
+        "duplicates_other": "{{count}} sind bereits hinzugefügt und werden ausgelassen.",
+        "submitDocuments_one": "{{count}} Dokument hinzufügen",
+        "submitDocuments_other": "{{count}} Dokumente hinzufügen",
+        "search": "Diese Suche, die der Workflow liest",
+        "countFailed": "Die Dokumente konnten gerade nicht gezählt werden. Sie können die Suche trotzdem verwenden.",
+        "nameLabel": "Name im Workflow",
+        "nameHint": "Der Startdialog zeigt die Suche unter diesem Namen.",
+        "submitSearch": "Suche verwenden",
+        "saveFailed": "Die Suche konnte nicht hinzugefügt werden. Bitte versuchen Sie es erneut.",
+        "scopeHint": "Beim Start liest der Lauf die Dokumente, die diese Suche dann findet: mit diesen Wörtern, Filtern und diesem Suchprofil und mit den Rechten der Person, die ihn startet."
+      },
+      "outcome": {
+        "partial": "{{added}} von {{total}} hinzugefügt. {{failed}} konnten nicht hinzugefügt werden.",
+        "added_one": "{{count}} Dokument hinzugefügt.",
+        "added_other": "{{count}} Dokumente hinzugefügt.",
+        "reason": {
+          "QUOTA": "Diese Eingabe nimmt keine weiteren Dateien.",
+          "other": "Dieses Dokument konnte nicht hinzugefügt werden."
+        },
+        "searchKept": "Suche hinzugefügt. Der Lauf liest beim Start, was sie findet."
+      },
+      "editSearch": {
+        "save": "Diese Suche verwenden"
       }
     },
     "chatAttach": {

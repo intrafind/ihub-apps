@@ -100,9 +100,12 @@ function producer(name, ref, isList) {
 /** The Start inputs as values later steps read. */
 function inputProducers(steps) {
   const start = steps.find(step => step.kind === 'start');
-  return Object.entries(start?.inputs || {}).map(([name, input]) =>
-    producer(name, `input.${name}`, input?.type === 'lines' || input?.type === 'files')
-  );
+  // A picked search is read by Find documents, not handed to the assistant.
+  return Object.entries(start?.inputs || {})
+    .filter(([, input]) => input?.type !== 'search')
+    .map(([name, input]) =>
+      producer(name, `input.${name}`, input?.type === 'lines' || input?.type === 'files')
+    );
 }
 
 /** The value a step gives to the steps below it, or null. */
@@ -283,6 +286,15 @@ export function unwireSimpleSteps(workflow) {
   return { ...workflow, steps };
 }
 
+/** How many documents a simple Find documents step reads for search words. */
+export const SIMPLE_FIND_LIMIT = 20;
+
+/**
+ * How many documents it reads of a search picked at the start: the most a
+ * For each goes through, since the steps below go through all of them.
+ */
+export const PICKED_SEARCH_LIMIT = 1000;
+
 /**
  * Adds one simple step at the end of a list and wires the workflow.
  *
@@ -300,7 +312,7 @@ export function addSimpleStep(workflow, choice, parent = null) {
     next = {
       ...next,
       steps: next.steps.map(step =>
-        step.id === result.id ? { ...step, content: 'full', limit: 20 } : step
+        step.id === result.id ? { ...step, content: 'full', limit: SIMPLE_FIND_LIMIT } : step
       )
     };
   }

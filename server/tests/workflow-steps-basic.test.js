@@ -212,6 +212,121 @@ describe('Find documents', () => {
     });
   });
 
+  it('goes through every document of a picked search, inside its filters, compiled for the person', async () => {
+    const index = recordedIndex();
+    const scopes = [];
+    const run = createFindDocumentsStep({
+      sources: {
+        ifinder: {
+          search: index.search,
+          content: index.content,
+          searchScope: async ({ filters, sort, searchProfile, user }) => {
+            scopes.push({ filters, sort, searchProfile, user: user.id });
+            return { searchProfile: 'archive', filter: ['(type:"pdf")'], sort: ['date:desc'] };
+          }
+        }
+      }
+    });
+    const step = {
+      id: 'find',
+      kind: 'find-documents',
+      source: 'ifinder',
+      search: { ref: 'input.scope' },
+      limit: 10000,
+      perQueryLimit: 'none'
+    };
+    const picked = {
+      query: 'rivers',
+      searchProfile: 'archive',
+      filters: [{ facet: 'type', values: ['pdf'] }],
+      sort: '-date'
+    };
+    const result = await run({ step, scope: { input: { scope: picked } }, user: ADA });
+    // All 250 rivers, over three pages: the search is a scope, not a sample.
+    assert.equal(result.output.documents.length, 250);
+    assert.deepEqual(scopes, [
+      { filters: picked.filters, sort: '-date', searchProfile: 'archive', user: 'ada' }
+    ]);
+    assert.ok(index.calls.length >= 3);
+    assert.ok(
+      index.calls.every(
+        call =>
+          call.query === 'rivers' &&
+          call.profile === 'archive' &&
+          call.filters.includes('(type:"pdf")')
+      )
+    );
+  });
+
+  it('checks a picked profile for the person also without filters, and lifts the per-query cap', async () => {
+    const index = recordedIndex();
+    const scopes = [];
+    const run = createFindDocumentsStep({
+      sources: {
+        ifinder: {
+          search: index.search,
+          content: index.content,
+          searchScope: async ({ filters, searchProfile, user }) => {
+            scopes.push({ filters, searchProfile, user: user.id });
+            if (searchProfile === 'closed') {
+              throw Object.assign(new Error('not allowed'), {
+                code: 'INTEGRATION_SCOPE_NOT_ALLOWED'
+              });
+            }
+            return { searchProfile };
+          }
+        }
+      }
+    });
+    const step = {
+      id: 'find',
+      kind: 'find-documents',
+      source: 'ifinder',
+      search: { ref: 'input.scope' },
+      limit: 10000
+    };
+    await assert.rejects(
+      run({
+        step,
+        scope: { input: { scope: { query: 'rivers', searchProfile: 'closed', filters: [] } } },
+        user: ADA
+      })
+    );
+    assert.deepEqual(scopes, [{ filters: [], searchProfile: 'closed', user: 'ada' }]);
+    assert.equal(index.calls.length, 0, 'nothing is searched in a profile the person may not use');
+
+    // No per-query cap on the picked search: all 250, not the default 100.
+    const result = await run({
+      step,
+      scope: { input: { scope: { query: 'rivers', searchProfile: 'archive', filters: [] } } },
+      user: ADA
+    });
+    assert.equal(result.output.documents.length, 250);
+  });
+
+  it('runs every document of a search without words, and refuses a step with neither', async () => {
+    const { run, index } = findDocuments();
+    const step = {
+      id: 'find',
+      kind: 'find-documents',
+      source: 'ifinder',
+      search: { ref: 'input.scope' }
+    };
+    await run({ step, scope: { input: { scope: { query: '' } } }, user: ADA });
+    assert.equal(index.calls[0].query, '*');
+    await assert.rejects(run({ step, scope: { input: { scope: null } }, user: ADA }), {
+      code: 'STEP_INPUT_MISSING'
+    });
+    await assert.rejects(
+      run({
+        step: { id: 'find', kind: 'find-documents', source: 'ifinder' },
+        scope: {},
+        user: ADA
+      }),
+      { code: 'STEP_INPUT_MISSING' }
+    );
+  });
+
   it('pages through a result set larger than one page, in first-seen order', async () => {
     const { run, index } = findDocuments();
     const step = { ...FIND, queries: ['rivers', 'rivers-and-lakes'], perQueryLimit: 'none' };
@@ -350,6 +465,37 @@ describe('the judge of a refine round', () => {
 // --- Start ------------------------------------------------------------------
 
 describe('Start', () => {
+  it('keeps a picked iFinder search as a search, with only what Find documents reads', async () => {
+    const step = {
+      id: 'start',
+      kind: 'start',
+      inputs: { scope: { type: 'search', required: true } }
+    };
+    const picked = {
+      query: ' statements ',
+      searchProfile: 'archive',
+      filters: [{ facet: 'type', values: ['pdf'] }],
+      sort: '-date',
+      name: 'Statements 2026',
+      extra: 'dropped'
+    };
+    const { output } = await runStartStep({ step, startData: { scope: picked } });
+    assert.deepEqual(output.scope, {
+      query: 'statements',
+      searchProfile: 'archive',
+      filters: picked.filters,
+      sort: '-date',
+      name: 'Statements 2026'
+    });
+    assert.deepEqual((await runStartStep({ step, startData: { scope: 'rivers' } })).output.scope, {
+      query: 'rivers'
+    });
+    await assert.rejects(runStartStep({ step, startData: { scope: [1] } }), {
+      code: 'STEP_INPUT_INVALID'
+    });
+    await assert.rejects(runStartStep({ step, startData: {} }), { code: 'STEP_INPUT_MISSING' });
+  });
+
   const step = {
     id: 'start',
     kind: 'start',

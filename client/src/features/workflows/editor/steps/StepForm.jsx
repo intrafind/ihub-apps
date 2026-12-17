@@ -5,7 +5,12 @@ import { useEffect, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { stepTitle } from '../../steps/stepLabels';
 import { listOf } from './stepListModel';
-import { readsOfSimpleStep, simpleKindKey } from './simpleSteps';
+import {
+  PICKED_SEARCH_LIMIT,
+  SIMPLE_FIND_LIMIT,
+  readsOfSimpleStep,
+  simpleKindKey
+} from './simpleSteps';
 import StepResultPicker from './StepResultPicker';
 import {
   CheckboxField,
@@ -25,6 +30,12 @@ import {
  *
  * @module features/workflows/editor/steps/StepForm
  */
+
+/** The Start inputs of type `search`, as `[name, input]`. */
+function searchInputsOf(workflow) {
+  const start = (workflow?.steps || []).find(entry => entry.kind === 'start');
+  return Object.entries(start?.inputs || {}).filter(([, input]) => input?.type === 'search');
+}
 
 /** The text of a title in the reader's language; a plain string as it is. */
 function localText(value, language) {
@@ -205,7 +216,7 @@ function StartInputsField({ step, onChange }) {
   const entries = Object.entries(step.inputs || {});
   const write = rows =>
     onChange(setField(step, 'inputs', rows.length ? Object.fromEntries(rows) : undefined));
-  const types = ['text', 'lines', 'number', 'boolean', 'select', 'files'].map(type => [
+  const types = ['text', 'lines', 'number', 'boolean', 'select', 'files', 'search'].map(type => [
     type,
     t(`workflows.stepEditor.inputTypes.${type}`, type)
   ]);
@@ -667,18 +678,56 @@ function StepForm({ step, workflow, choices, onChange, simple = false, report = 
         );
       case 'find-documents': {
         const query = step.queries?.[0];
+        const searches = searchInputsOf(workflow);
+        const picked = typeof step.search?.ref === 'string' ? step.search.ref : '';
         return (
           <>
-            <TextField
-              label={t('workflows.simpleSteps.fields.lookFor', 'What should it look for?')}
-              hint={t(
-                'workflows.simpleSteps.hints.lookFor',
-                'Search words, as you would type them into the search.'
-              )}
-              required
-              value={typeof query === 'string' ? query : ''}
-              onChange={v => set('queries', [v, ...(step.queries || []).slice(1)])}
-            />
+            {(searches.length > 0 || picked) && (
+              <SelectField
+                label={t('workflows.simpleSteps.fields.lookIn', 'Where should it look?')}
+                hint={
+                  picked
+                    ? t(
+                        'workflows.simpleSteps.hints.lookInSearch',
+                        'It goes through every document of the search picked at the start, up to 1,000.'
+                      )
+                    : undefined
+                }
+                value={picked || 'words'}
+                options={[
+                  ['words', t('workflows.simpleSteps.values.lookForWords', 'Search for words')],
+                  ...searches.map(([name, input]) => [
+                    `input.${name}`,
+                    t('workflows.simpleSteps.values.lookInSearch', 'In the search “{{name}}”', {
+                      name: localText(input.label, language) || name
+                    })
+                  ])
+                ]}
+                onChange={v =>
+                  onChange(
+                    !v || v === 'words'
+                      ? setField(setField(step, 'search', undefined), 'limit', SIMPLE_FIND_LIMIT)
+                      : setField(
+                          setField(setField(step, 'search', { ref: v }), 'queries', undefined),
+                          'limit',
+                          PICKED_SEARCH_LIMIT
+                        )
+                  )
+                }
+              />
+            )}
+            {!picked && (
+              <TextField
+                label={t('workflows.simpleSteps.fields.lookFor', 'What should it look for?')}
+                hint={t(
+                  'workflows.simpleSteps.hints.lookFor',
+                  'Search words, as you would type them into the search.'
+                )}
+                required
+                value={typeof query === 'string' ? query : ''}
+                onChange={v => set('queries', [v, ...(step.queries || []).slice(1)])}
+              />
+            )}
             <Options>
               {number('limit', 'At most this many documents', 1, 10000, 'limitDocuments')}
               {text('source', 'Where to search')}
@@ -752,6 +801,18 @@ function StepForm({ step, workflow, choices, onChange, simple = false, report = 
         return (
           <>
             {text('source', 'Where to search', { required: true })}
+            {pick(
+              label('search', 'Within a picked search'),
+              // A reference is `{ ref }` here: a plain string would be a fixed query.
+              typeof step.search?.ref === 'string' ? step.search.ref : '',
+              v => set('search', v ? { ref: v } : undefined),
+              {
+                hint: hint(
+                  'search',
+                  'A Start input of type “iFinder search”. The step goes through every document it finds, up to “At most this many documents”; the searches below run as well.'
+                )
+              }
+            )}
             <ValueListField
               label={label('queries', 'What to search for')}
               items={step.queries || []}
