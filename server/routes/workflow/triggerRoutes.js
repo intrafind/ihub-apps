@@ -116,9 +116,9 @@ export function registerTriggerRoutes(app) {
       // A personal workflow's webhook starts at most the runs per hour an admin
       // allows. A call that starts no run gives its count back below, so a
       // sender retrying through a pause does not use up the hour.
-      const store = triggerManager.triggerStore();
+      const store = webhookRef.personal ? triggerManager.triggerStore() : null;
       let counted = null;
-      if (webhookRef.personal) {
+      if (store) {
         const limit = currentUserWorkflowSettings().triggers.webhookRunsPerHour;
         counted = await store.countWebhookCall(webhookRef.workflowId, webhookRef.triggerId, limit);
         if (!counted.allowed) {
@@ -137,7 +137,7 @@ export function registerTriggerRoutes(app) {
         type: 'webhook',
         initialData
       });
-      if (counted && !fired?.fired) {
+      if (store && counted && !fired?.fired) {
         await store.releaseWebhookCall(webhookRef.workflowId, webhookRef.triggerId);
       }
       // An admin paused unattended runs: nothing starts, and nothing is kept.
