@@ -4,6 +4,8 @@
 import { Suspense, useCallback, useMemo, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import lazyWithRetry from '../../../utils/lazyWithRetry';
+import { useOptionalAuth } from '../../../shared/contexts/authContextValue';
+import { usePlatformConfig } from '../../../shared/contexts/PlatformConfigContext';
 import { useProjectsAvailability } from '../../projects/hooks/useProjects';
 import { canCopyArtifactToProject } from '../../projects/utils/projectImport';
 import { openAppWithAttachment } from '../openAppWithAttachment';
@@ -36,7 +38,8 @@ const CopyToProjectDialog = lazyWithRetry(
  *   page that *is* that app start the new chat itself.
  * - **Use an answer in app**: the same picker and hand-over for an answer of the chat
  *   (`onUseAnswerInApp`); the server copies it as a Markdown file that names where it
- *   comes from (`answerAttachment`).
+ *   comes from (`answerAttachment`). Only for a signed-in user on an installation that
+ *   keeps chat files: the copy has no browser fallback, unlike a generated file.
  * - **Copy to project**: the project dialog, which then says how many documents
  *   were added, what was skipped and why, and links to the project. Offered only
  *   where user projects are on, for pictures only while projects
@@ -75,6 +78,14 @@ export default function useArtifactReuse({
   const chatId = owner?.chatId || null;
   const shareId = owner?.shareId || null;
   const active = Boolean(enabled && (chatId || shareId));
+  const auth = useOptionalAuth();
+  const { platformConfig } = usePlatformConfig();
+  const answersActive =
+    active &&
+    auth?.isAuthenticated === true &&
+    Boolean(auth?.user?.id) &&
+    auth.user.id !== 'anonymous' &&
+    platformConfig?.uploads?.enabled === true;
 
   const onUseInApp = useMemo(
     () =>
@@ -89,14 +100,14 @@ export default function useArtifactReuse({
 
   const onUseAnswerInApp = useMemo(
     () =>
-      active
+      answersActive
         ? message => {
             if (!canUseAnswerInApp(message)) return;
             const picked = answerAttachment({ chatId, shareId }, message);
             if (picked) setAttachment(picked);
           }
         : null,
-    [active, chatId, shareId]
+    [answersActive, chatId, shareId]
   );
 
   const onCopyToProject = useMemo(
