@@ -1,5 +1,22 @@
 # Breaking Changes — Unreleased
 
+## A suspended MCP client stays suspended when it registers again
+
+**For:** admins · **Action:** check, only if you suspended a dynamically registered client
+
+**Affects you if:** dynamic client registration is on and you suspended a client on
+**Admin → OAuth → Clients**, for example Claude or Cursor.
+
+Until now, the same software could register again and got a new, active client. Now it gets the
+suspended client back. Users who connect it see a page that says the client is blocked.
+
+**What to do:** check the suspended dynamic clients on **Admin → OAuth → Clients** (kind filter
+**All kinds**). Activate a client people should use again, or delete it to let the software register
+anew.
+
+**If you do nothing:** software whose only client you suspended can no longer connect.
+**Learn more:** [MCP integration → De-duplication](../../mcp-integration.md#de-duplication)
+
 ## Content admins manage only the apps and prompts their groups grant
 
 **For:** admins · **Action:** check, only if a content-admin group lists single apps or prompts

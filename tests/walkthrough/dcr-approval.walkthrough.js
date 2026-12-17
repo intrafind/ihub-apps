@@ -75,12 +75,17 @@ defineWalkthrough({
     await mode.selectOption('approval');
     const hosts = page.getByLabel(t('admin.mcp.gateway.dcrAutoApproveHosts'));
     await expect(hosts).toHaveValue('claude.ai');
+    // Typed key by key, as an admin does: the comma has to survive.
+    await hosts.click();
+    await hosts.press('End');
+    await hosts.pressSequentially(', *.example.com');
+    await expect(hosts).toHaveValue('claude.ai, *.example.com');
     await d.pause();
     await d.shot({
       slug: '01-require-approval',
       title: 'Approval for registered clients',
       description:
-        'New registered clients is set to Require approval. Clients whose redirect URIs are all on claude.ai are still approved automatically.'
+        'New registered clients is set to Require approval. Clients whose redirect URIs are all on claude.ai or a subdomain of example.com are still approved automatically.'
     });
     await d.click(page.getByRole('button', { name: t('admin.ui.save') }));
     await expect(page.getByText(t('admin.mcp.common.saved'))).toBeVisible();
