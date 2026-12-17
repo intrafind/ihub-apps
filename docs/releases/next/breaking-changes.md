@@ -7,14 +7,15 @@
 **Affects you if:** you install iHub fresh and sign in, or let a script sign in, as `admin` or
 `user` with the password older versions shipped. Existing installations keep their passwords.
 
-A new installation now gives the demo accounts `admin` and `user` random passwords on first start.
-It writes them to `demo-credentials.txt` in the contents folder, readable by the server's user
-only, and the startup log names the file. No password is shipped or shown on the login page any
-more. The admin area still warns while an older installation uses the old password.
+A new installation now gives the demo accounts `admin` and `user` random passwords on first start,
+so no two installations share one. While the login page lists the demo accounts, it shows these
+passwords. They are also in `demo-credentials.txt` in the contents folder, readable by the
+server's user only. No password is shipped any more. The admin area still warns while an older
+installation uses the old password.
 
-**What to do:** read the passwords from the file, sign in, change them under **Admin → Users** and
-delete the file. To choose them yourself, set `IHUB_DEMO_ADMIN_PASSWORD` and
-`IHUB_DEMO_USER_PASSWORD` before the first start.
+**What to do:** take the passwords from the login page or the file. Before others can reach iHub,
+change them under **Admin → Users** and turn off **Show Demo Accounts in Login Form**. To choose
+them yourself, set `IHUB_DEMO_ADMIN_PASSWORD` and `IHUB_DEMO_USER_PASSWORD` before the first start.
 
 **If you do nothing:** the old password does not sign in on a new installation.
 **Learn more:** [Getting started → Run the setup wizard](../../GETTING_STARTED.md#2-run-the-setup-wizard)

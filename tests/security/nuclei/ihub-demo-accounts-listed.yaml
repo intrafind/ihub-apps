@@ -1,12 +1,14 @@
 id: ihub-demo-accounts-listed
 
 info:
-  name: iHub Apps - Demo Accounts Listed on the Login Page
+  name: iHub Apps - Demo Accounts and Passwords Shown on the Login Page
   author: intrafind
-  severity: info
+  severity: high
   description: |
-    localAuth.showDemoAccounts is on (the default), so the login page names the demo
-    accounts (not their passwords). Turn it off for any installation others can reach.
+    localAuth.showDemoAccounts is on (the default), and the demo accounts still have the
+    password this installation generated or was given on first start, so the login page
+    shows it: anyone who can open it can sign in as admin. The passwords differ per
+    installation. Change them, or turn the list off, for any installation others can reach.
   remediation: Set localAuth.showDemoAccounts to false (Admin → Authentication).
   tags: ihub,misconfig
 
@@ -23,4 +25,4 @@ http:
       - type: regex
         part: body
         regex:
-          - '"showDemoAccounts"\s*:\s*true'
+          - '"demoAccounts"\s*:\s*\[\s*\{'

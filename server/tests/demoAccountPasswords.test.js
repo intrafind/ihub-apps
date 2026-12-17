@@ -15,7 +15,8 @@ import bcrypt from 'bcryptjs';
 import {
   DEMO_CREDENTIALS_FILE,
   ensureDemoAccountPasswords,
-  generateDemoPassword
+  generateDemoPassword,
+  getDemoCredentialsForLogin
 } from '../utils/demoAccountPasswords.js';
 
 const shippedUsersFile = path.join(
@@ -142,5 +143,57 @@ describe('demo account passwords on first start', () => {
   test('generates a different password every time', () => {
     const passwords = new Set(Array.from({ length: 50 }, generateDemoPassword));
     expect(passwords.size).toBe(50);
+  });
+});
+
+describe('demo account passwords on the login page', () => {
+  const shown = (env = {}) =>
+    readUsers().then(users =>
+      getDemoCredentialsForLogin({}, { contentsPath, env, usersConfig: { users } })
+    );
+
+  test('shows the generated passwords', async () => {
+    await run();
+    const file = await readCredentialsFile();
+    expect(await shown()).toEqual([
+      { username: 'admin', password: file.admin },
+      { username: 'user', password: file.user }
+    ]);
+  });
+
+  test('shows preset passwords', async () => {
+    const env = {
+      IHUB_DEMO_ADMIN_PASSWORD: 'preset-admin',
+      IHUB_DEMO_USER_PASSWORD: 'preset-user'
+    };
+    await run(env);
+    expect(await shown(env)).toEqual([
+      { username: 'admin', password: 'preset-admin' },
+      { username: 'user', password: 'preset-user' }
+    ]);
+  });
+
+  test('stops showing a password once it was changed', async () => {
+    await run();
+    const config = JSON.parse(await fs.readFile(usersFile, 'utf8'));
+    const admin = config.users.user_demo_admin;
+    admin.passwordHash = await bcrypt.hash(`${admin.id}:changed-by-admin`, 4);
+    await fs.writeFile(usersFile, JSON.stringify(config));
+    expect((await shown()).map(entry => entry.username)).toEqual(['user']);
+  });
+
+  test('shows nothing for an inactive account or a missing file', async () => {
+    await run();
+    const config = JSON.parse(await fs.readFile(usersFile, 'utf8'));
+    config.users.user_demo_user.active = false;
+    await fs.writeFile(usersFile, JSON.stringify(config));
+    expect((await shown()).map(entry => entry.username)).toEqual(['admin']);
+
+    await fs.rm(path.join(contentsPath, DEMO_CREDENTIALS_FILE));
+    expect(await shown()).toEqual([]);
+  });
+
+  test('shows nothing before a password was set', async () => {
+    expect(await shown()).toEqual([]);
   });
 });

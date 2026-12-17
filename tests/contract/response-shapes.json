@@ -4648,6 +4648,7 @@
         },
         "local": {
           "allowPasswordChange": "boolean",
+          "demoAccounts": "array",
           "enabled": "boolean",
           "showDemoAccounts": "boolean"
         },

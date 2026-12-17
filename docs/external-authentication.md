@@ -529,6 +529,8 @@ The system uses an enhanced bcryptjs hashing method that incorporates the user I
 - iHub ships them without a password. On first start it generates a random password for each and
   writes them to `contents/demo-credentials.txt`; the startup log names the file. To choose them
   yourself, set `IHUB_DEMO_ADMIN_PASSWORD` and `IHUB_DEMO_USER_PASSWORD` before the first start.
+- While `showDemoAccounts` is on, the login page shows both accounts with these passwords. A
+  password that was changed is no longer shown.
 
 ### 3. OIDC Mode
 
@@ -962,10 +964,10 @@ export JWT_SECRET=your-secure-secret-key
 
 3. Start application and use demo accounts:
    - Admin: `admin`, User: `user`
-   - On a new installation, their passwords are in `contents/demo-credentials.txt`, generated on
-     first start. A password you preset with `IHUB_DEMO_ADMIN_PASSWORD` or
-     `IHUB_DEMO_USER_PASSWORD` is not written there, and an existing installation keeps the
-     passwords its accounts already have.
+   - On a new installation, the login page shows their passwords, generated on first start and
+     also written to `contents/demo-credentials.txt`. A password you preset with
+     `IHUB_DEMO_ADMIN_PASSWORD` or `IHUB_DEMO_USER_PASSWORD` is shown but not written there. An
+     existing installation keeps the passwords its accounts already have.
 
 **Result**: Login required, different access levels per user group
 

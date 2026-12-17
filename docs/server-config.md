@@ -16,7 +16,7 @@ This section covers environment variables and options for running the iHub Apps 
 
 1. **First Startup Detection**: Server checks if the `CONTENTS_DIR` is empty or doesn't exist
 2. **Automatic Copy**: If empty, copies the entire default configuration from `server/defaults`
-3. **Demo passwords**: The demo accounts `admin` and `user` ship without a password. The server generates a random one for each and writes them to `contents/demo-credentials.txt` (readable by the server's user only); the log names the file. Sign in, change the passwords under **Admin → Users** and delete the file.
+3. **Demo passwords**: The demo accounts `admin` and `user` ship without a password. The server generates a random one for each and writes them to `contents/demo-credentials.txt` (readable by the server's user only); the log names the file. While `localAuth.showDemoAccounts` is on, the login page shows them too. Change the passwords under **Admin → Users** before others can reach iHub.
 4. **Ready to Use**: Server continues startup with the new configuration files
 5. **Subsequent Startups**: Setup is skipped when configuration already exists
 

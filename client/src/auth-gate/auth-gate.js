@@ -827,14 +827,22 @@
         card.appendChild(form);
 
         // Demo accounts
-        if (hasLocal && methods.local.showDemoAccounts && authMethod === 'local') {
+        // The server sends them only while they are listed, each with the
+        // password this installation generated or was given on first start.
+        var demoAccounts = (hasLocal && methods.local.demoAccounts) || [];
+        if (demoAccounts.length && methods.local.showDemoAccounts && authMethod === 'local') {
           var demo = createElement('div', 'ag-demo');
-          var d1 = document.createElement('div');
-          d1.textContent = t('demoAccounts');
-          demo.appendChild(d1);
-          var d2 = document.createElement('div');
-          d2.textContent = t('demoPasswords');
-          demo.appendChild(d2);
+          var heading = document.createElement('div');
+          heading.textContent = t('demoAccounts');
+          demo.appendChild(heading);
+          for (var i = 0; i < demoAccounts.length; i++) {
+            var line = document.createElement('div');
+            line.appendChild(document.createTextNode(demoAccounts[i].username + ' / '));
+            var secret = createElement('code', 'ag-demo-password');
+            secret.textContent = demoAccounts[i].password;
+            line.appendChild(secret);
+            demo.appendChild(line);
+          }
           card.appendChild(demo);
         }
 

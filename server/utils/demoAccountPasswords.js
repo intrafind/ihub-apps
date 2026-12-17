@@ -17,6 +17,10 @@
  * The log names the accounts and the file, never a password. An account that
  * has a password is never touched, so this runs on every start and acts once.
  *
+ * While the login page lists the demo accounts (`localAuth.showDemoAccounts`),
+ * it also shows these passwords ({@link getDemoCredentialsForLogin}), each only
+ * as long as it still signs in: once an admin changes it, it is no longer shown.
+ *
  * Like the rest of the initial setup it reads and writes the files directly:
  * it runs inside `prepareContents()`, before any storage provider exists.
  *
@@ -26,8 +30,10 @@ import crypto from 'node:crypto';
 import fs from 'node:fs/promises';
 import path from 'node:path';
 import bcrypt from 'bcryptjs';
+import { readFileSync } from 'node:fs';
 import { atomicWriteFile, atomicWriteJSON } from './atomicWrite.js';
-import { getContentsPath } from './contentsPath.js';
+import { getContentsPath, localUsersFile } from './contentsPath.js';
+import { loadUsers } from './userManager.js';
 import { getRootDir } from '../pathUtils.js';
 import logger from './logger.js';
 
@@ -74,7 +80,8 @@ function credentialsFileText(generated, now) {
     '',
     ...generated.map(({ username, password }) => `${username}: ${password}`),
     '',
-    'Sign in, change the passwords under Admin > Users, then delete this file.',
+    'While the login page lists the demo accounts, it shows these passwords too.',
+    'A password changed under Admin > Users is no longer shown.',
     ''
   ].join('\n');
 }
@@ -157,7 +164,7 @@ export async function ensureDemoAccountPasswords({
       component: 'Setup',
       accounts: result.generated,
       file: path.join(contentsPath, DEMO_CREDENTIALS_FILE),
-      hint: 'Sign in with them, change the passwords under Admin > Users, then delete the file'
+      hint: 'The login page shows them while it lists the demo accounts; change them under Admin > Users'
     });
   }
   if (result.preset.length) {
@@ -167,4 +174,83 @@ export async function ensureDemoAccountPasswords({
     });
   }
   return result;
+}
+
+/**
+ * The passwords in the credentials file, by username.
+ * @param {string} contentsPath
+ * @returns {Map<string, string>}
+ */
+function readCredentialsFile(contentsPath) {
+  const passwords = new Map();
+  let text;
+  try {
+    text = readFileSync(path.join(contentsPath, DEMO_CREDENTIALS_FILE), 'utf8');
+  } catch {
+    return passwords;
+  }
+  for (const line of text.split('\n')) {
+    const match = /^([A-Za-z0-9_.-]+): (\S+)$/.exec(line.trim());
+    if (match) passwords.set(match[1], match[2]);
+  }
+  return passwords;
+}
+
+/** Whether a password matches a stored hash, by account, hash and password. Bounded. */
+const matchCache = new Map();
+const MATCH_CACHE_LIMIT = 32;
+
+async function stillSignsIn(id, passwordHash, password, compare) {
+  const key = `${id}\0${passwordHash}\0${password}`;
+  if (matchCache.has(key)) return matchCache.get(key);
+  const matches = await compare(`${id}:${password}`, passwordHash);
+  if (matchCache.size >= MATCH_CACHE_LIMIT) matchCache.clear();
+  matchCache.set(key, matches);
+  return matches;
+}
+
+/**
+ * The demo accounts the login page may show with their password: the active
+ * demo accounts whose password is still the one generated on first start (in
+ * the credentials file) or preset by `IHUB_DEMO_*`. A password an admin has
+ * changed is not shown, nor is one that is no longer known.
+ *
+ * Checking a password costs a bcrypt comparison; the result is kept per stored
+ * hash, so a changed password is checked again.
+ *
+ * @param {object} [localAuthConfig] - `platform.localAuth`
+ * @param {object} [options]
+ * @param {string} [options.contentsPath] - The contents directory
+ * @param {Record<string, string|undefined>} [options.env] - Where preset passwords come from
+ * @param {object} [options.usersConfig] - The users file's content (tests pass their own)
+ * @param {(plain: string, hash: string) => Promise<boolean>} [options.compare]
+ * @returns {Promise<{username: string, password: string}[]>}
+ */
+export async function getDemoCredentialsForLogin(
+  localAuthConfig = {},
+  {
+    contentsPath = getContentsPath(),
+    env = process.env,
+    usersConfig,
+    compare = bcrypt.compare
+  } = {}
+) {
+  const users = (usersConfig || loadUsers(localUsersFile(localAuthConfig)))?.users || {};
+  const filePasswords = readCredentialsFile(contentsPath);
+  const shown = [];
+  for (const { id, username, envVar } of DEMO_ACCOUNTS) {
+    const user = users[id];
+    if (!user || user.active === false || typeof user.passwordHash !== 'string') continue;
+    const name = user.username || username;
+    const candidates = [filePasswords.get(name), env[envVar]].filter(
+      value => typeof value === 'string' && value
+    );
+    for (const password of candidates) {
+      if (await stillSignsIn(id, user.passwordHash, password, compare)) {
+        shown.push({ username: name, password });
+        break;
+      }
+    }
+  }
+  return shown;
 }

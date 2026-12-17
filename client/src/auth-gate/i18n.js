@@ -35,9 +35,7 @@ var __authGateI18n = (function () {
       sessionExpired: 'Your session has expired. Please sign in again.',
       signInFailed:
         'Sign-in did not complete. Please try again. If it keeps failing, contact your administrator.',
-      demoAccounts: 'Demo accounts: admin, user',
-      demoPasswords:
-        'Unless the operator set them, the server generated their passwords on first start. Find them in demo-credentials.txt in its contents folder.',
+      demoAccounts: 'Demo accounts for this installation:',
       close: 'Close',
       signInInProgress:
         'Finish signing in in the window that opened. This page continues on its own.',
@@ -79,9 +77,7 @@ var __authGateI18n = (function () {
       sessionExpired: 'Ihre Sitzung ist abgelaufen. Bitte melden Sie sich erneut an.',
       signInFailed:
         'Die Anmeldung wurde nicht abgeschlossen. Bitte versuchen Sie es erneut. Wenn sie weiterhin fehlschlägt, wenden Sie sich an Ihren Administrator.',
-      demoAccounts: 'Demo-Konten: admin, user',
-      demoPasswords:
-        'Sofern der Betreiber sie nicht festgelegt hat, hat der Server ihre Passwörter beim ersten Start erzeugt. Sie stehen in demo-credentials.txt in seinem contents-Ordner.',
+      demoAccounts: 'Demo-Konten dieser Installation:',
       close: 'Schließen',
       signInInProgress:
         'Schließen Sie die Anmeldung im geöffneten Fenster ab. Diese Seite wird danach automatisch fortgesetzt.',

@@ -14,7 +14,7 @@ The iHub Apps admin UI is the primary interface for managing your platform. This
 
 ## Accessing the Admin UI
 
-Navigate to `/admin` in your browser. You must be logged in as a user with admin permissions (member of the `admins` group, or of a group with `adminAccess: true`). On a fresh installation that is the demo account `admin`, with the password iHub generated on first start and wrote to `contents/demo-credentials.txt`. Change it before you open iHub to other people. While `admin` or `user` still has the password that older versions shipped with, every admin page shows a warning.
+Navigate to `/admin` in your browser. You must be logged in as a user with admin permissions (member of the `admins` group, or of a group with `adminAccess: true`). On a fresh installation that is the demo account `admin`, with the password iHub generated on first start. The login page shows it under the demo accounts, and it is also in `contents/demo-credentials.txt`. Change it before you open iHub to other people. While `admin` or `user` still has the password that older versions shipped with, every admin page shows a warning.
 
 ---
 
