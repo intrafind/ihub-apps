@@ -371,11 +371,14 @@ export const featureRegistry = [
       de: 'Aktivität'
     },
     description: {
-      en: 'An Activity entry in the sidebar opens a page where each signed-in person sees their own running and waiting work: what needs them (an approval, a question, a run that stopped and waits for their choice) and what is running, across chats and scheduled tasks. A row opens the chat or task where the person answers; a running row can be stopped. The number on the entry counts only what needs the person',
-      de: 'Ein Eintrag „Aktivität“ in der Seitenleiste öffnet eine Seite, auf der jede angemeldete Person ihre eigene laufende und wartende Arbeit sieht: was auf sie wartet (eine Freigabe, eine Frage, ein Lauf, der angehalten hat und auf ihre Entscheidung wartet) und was läuft, über Chats und geplante Aufgaben hinweg. Eine Zeile öffnet den Chat oder die Aufgabe, in der die Person antwortet; eine laufende Zeile kann gestoppt werden. Die Zahl am Eintrag zählt nur, was auf die Person wartet'
+      en: 'An Activity entry in the sidebar opens a page where each signed-in person sees their own running and waiting work: what needs them (an approval, a question, a run that stopped and waits for their choice) and what is running, across chats and scheduled tasks. A row opens the chat or task where the person answers; a running row can be stopped. The number on the entry counts only what needs the person. Until you set it, it is on wherever Workflows is on',
+      de: 'Ein Eintrag „Aktivität“ in der Seitenleiste öffnet eine Seite, auf der jede angemeldete Person ihre eigene laufende und wartende Arbeit sieht: was auf sie wartet (eine Freigabe, eine Frage, ein Lauf, der angehalten hat und auf ihre Entscheidung wartet) und was läuft, über Chats und geplante Aufgaben hinweg. Eine Zeile öffnet den Chat oder die Aufgabe, in der die Person antwortet; eine laufende Zeile kann gestoppt werden. Die Zahl am Eintrag zählt nur, was auf die Person wartet. Solange Sie es nicht festlegen, ist es überall dort an, wo Workflows an ist'
     },
     category: 'preview',
     default: false,
+    // Until an admin sets it, Activity is on wherever workflows are: a run that
+    // waits for a person's answer then shows in the sidebar's count.
+    defaultFrom: 'workflows',
     preview: true
   }
 ];
@@ -398,8 +401,21 @@ export const featureCategories = {
 export function resolveFeatures(featureConfig = {}) {
   return featureRegistry.map(f => ({
     ...f,
-    enabled: featureConfig[f.id] ?? f.default
+    enabled: isFeatureEnabled(f.id, featureConfig)
   }));
+}
+
+/**
+ * The state of a feature an admin has not set: its `default`, or, for an entry
+ * with `defaultFrom`, the state of the feature it follows.
+ *
+ * @param {Object} entry - A registry entry.
+ * @param {Object} featureConfig - Saved feature flags from features.json
+ * @returns {boolean}
+ */
+function defaultOf(entry, featureConfig) {
+  if (entry.defaultFrom) return isFeatureEnabled(entry.defaultFrom, featureConfig);
+  return entry.default;
 }
 
 /**
@@ -412,7 +428,7 @@ export function resolveFeatures(featureConfig = {}) {
 export function isFeatureEnabled(featureId, featureConfig = {}) {
   const entry = featureRegistry.find(f => f.id === featureId);
   if (!entry) return true; // Unknown features are enabled by default
-  return featureConfig[featureId] ?? entry.default;
+  return featureConfig[featureId] ?? defaultOf(entry, featureConfig);
 }
 
 /**

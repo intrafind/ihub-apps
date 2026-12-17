@@ -319,8 +319,10 @@ Details: [Prompts Library](prompts.md).
 
 ## Activity
 
-**Activity** in the sidebar shows what runs for you and what waits for you, across your chats and
-scheduled tasks. It is a preview feature: you see it once your administrator switched it on.
+**Activity** in the sidebar shows what runs for you and what waits for you, across your chats,
+scheduled tasks and workflow runs. It is a preview feature: you see it once your administrator
+switched it on. Wherever workflows are on, Activity is on too, unless your administrator turned it
+off.
 
 - **Needs you** lists what waits for you: an action to approve, a question to answer, or a run
   that stopped and needs your decision. Each row says why it waits and what you can do. The button

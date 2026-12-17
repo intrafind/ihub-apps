@@ -17,6 +17,10 @@ jest.mock('../../../client/src/api/client', () => ({
 }));
 jest.mock('../../../client/src/api', () => ({ answerInteraction: jest.fn() }));
 jest.mock('../../../client/src/utils/runtimeBasePath', () => ({ buildApiUrl: path => path }));
+const mockRefreshActivity = jest.fn();
+jest.mock('../../../client/src/features/activity/hooks/useMyActivity', () => ({
+  refreshShownActivity: () => mockRefreshActivity()
+}));
 const mockFlags = { isEnabled: () => true };
 jest.mock('../../../client/src/shared/hooks/useFeatureFlags', () => () => mockFlags);
 
@@ -24,6 +28,7 @@ const question = { id: 'cp-1', nodeId: 'ask', question: 'Keep the river?' };
 
 beforeEach(() => {
   mockGet.mockReset();
+  mockRefreshActivity.mockReset();
 });
 
 test('asks for the state again when the run is paused and its question is missing', async () => {
@@ -60,4 +65,24 @@ test('does not ask again for a paused run whose question is known', async () => 
   await waitFor(() => expect(result.current.state?.pendingCheckpoint).toEqual(question));
   await new Promise(resolve => setTimeout(resolve, 50));
   expect(mockGet).toHaveBeenCalledTimes(1);
+});
+
+test('asks the sidebar’s Activity count again when a question appears', async () => {
+  mockGet.mockResolvedValue({
+    data: { executionId: 'wf-1', status: 'paused', pendingCheckpoint: question }
+  });
+
+  const { result } = renderHook(() => useWorkflowExecution('wf-1'));
+
+  await waitFor(() => expect(result.current.state?.pendingCheckpoint).toEqual(question));
+  expect(mockRefreshActivity).toHaveBeenCalledTimes(1);
+});
+
+test('leaves the Activity count alone while no question is open', async () => {
+  mockGet.mockResolvedValue({ data: { executionId: 'wf-1', status: 'running' } });
+
+  const { result } = renderHook(() => useWorkflowExecution('wf-1'));
+
+  await waitFor(() => expect(result.current.loading).toBe(false));
+  expect(mockRefreshActivity).not.toHaveBeenCalled();
 });

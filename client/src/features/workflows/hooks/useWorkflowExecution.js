@@ -7,6 +7,7 @@ import { answerInteraction } from '../../../api';
 import { buildApiUrl } from '../../../utils/runtimeBasePath';
 import useFeatureFlags from '../../../shared/hooks/useFeatureFlags';
 import useRunStream from '../../../shared/hooks/useRunStream';
+import { refreshShownActivity } from '../../activity/hooks/useMyActivity';
 import { RUN_EVENTS, getRuns } from '../../../../../shared/run/runReducer.js';
 import { projectWorkflowState, isActiveWorkflowStatus } from '../workflowRunProjection';
 
@@ -348,6 +349,16 @@ function useWorkflowExecution(executionId, options = {}) {
     }, MISSING_QUESTION_REFETCH_MS);
     return () => clearTimeout(timer);
   }, [missingQuestion]);
+
+  // A question that appears or goes away changes what waits for the person:
+  // the sidebar's Activity count follows at once, not at its next poll.
+  const questionId = state?.pendingCheckpoint?.id ?? null;
+  const shownQuestionRef = useRef(null);
+  useEffect(() => {
+    if (shownQuestionRef.current === questionId) return;
+    shownQuestionRef.current = questionId;
+    refreshShownActivity();
+  }, [questionId]);
 
   return {
     state,

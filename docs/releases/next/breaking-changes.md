@@ -1,5 +1,23 @@
 # Breaking Changes — Unreleased
 
+## Activity Is On Wherever Workflows Are On
+
+**For:** admins · **Action:** none, unless you want Activity off
+
+**Affects you if:** **Admin → Features → Workflows** is on and you never set **Activity**
+(`features.activity`).
+
+**Activity** now follows **Workflows** until you set it yourself. Where workflows are on, users get
+the **Activity** entry in the sidebar, and its number counts a workflow run that waits for their
+answer. Before, Activity stayed off until you switched it on, so nothing in the sidebar pointed to a
+waiting question.
+
+**What to do:** nothing. To keep Activity off, switch it off in **Admin → Features → Activity**.
+Your choice there wins over the default.
+
+**If you do nothing:** users see **Activity** in the sidebar wherever workflows are on.
+**Learn more:** [User guide → Activity](../../user-guide.md#activity)
+
 ## Workflows on the Old Node Types Are Legacy and Will Be Removed
 
 **For:** admins · **Action:** required before a later release, only if you have legacy workflows

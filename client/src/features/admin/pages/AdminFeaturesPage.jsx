@@ -128,13 +128,17 @@ function AdminFeaturesPage() {
       setMessage('');
 
       if (Object.keys(dirtyFlags).length > 0) {
-        await makeAdminApiCall('/admin/features', {
+        const response = await makeAdminApiCall('/admin/features', {
           method: 'PUT',
           body: dirtyFlags
         });
         wrote = true;
         setDirtyFlags({});
-        setSavedFeatures(features);
+        // The server's list, not ours: a save can change a feature that follows
+        // another one (Activity follows Workflows until it is set).
+        const saved = Array.isArray(response?.data?.items) ? response.data.items : features;
+        setFeatures(saved);
+        setSavedFeatures(saved);
       }
 
       if (writeDraftModel) {
