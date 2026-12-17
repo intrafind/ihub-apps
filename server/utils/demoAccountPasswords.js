@@ -236,27 +236,24 @@ function readCredentialsFile(contentsPath) {
 }
 
 /**
- * Whether a password matches a stored hash, by account, hash and password.
- * Holds the comparison while it runs, so requests that arrive together share
- * one bcrypt run; the key is a digest, so no password is kept here. Bounded.
+ * Whether a password matches a stored hash, by account, stored hash and where
+ * the password came from (the file or the environment). Holds the comparison
+ * while it runs, so requests that arrive together share one bcrypt run; a
+ * different password from the same place is compared anew. Bounded.
  */
 const matchCache = new Map();
 const MATCH_CACHE_LIMIT = 32;
 
-function stillSignsIn(id, passwordHash, password, compare) {
-  const key = crypto
-    .createHash('sha256')
-    .update(`${id}\0${passwordHash}\0${password}`)
-    .digest('hex');
-  let pending = matchCache.get(key);
-  if (!pending) {
-    if (matchCache.size >= MATCH_CACHE_LIMIT) matchCache.clear();
-    pending = Promise.resolve(compare(`${id}:${password}`, passwordHash)).catch(error => {
-      matchCache.delete(key);
-      throw error;
-    });
-    matchCache.set(key, pending);
-  }
+function stillSignsIn(id, passwordHash, source, password, compare) {
+  const key = `${id}\0${source}\0${passwordHash}`;
+  const cached = matchCache.get(key);
+  if (cached && cached.password === password) return cached.pending;
+  if (!cached && matchCache.size >= MATCH_CACHE_LIMIT) matchCache.clear();
+  const pending = Promise.resolve(compare(`${id}:${password}`, passwordHash)).catch(error => {
+    if (matchCache.get(key)?.pending === pending) matchCache.delete(key);
+    throw error;
+  });
+  matchCache.set(key, { password, pending });
   return pending;
 }
 
@@ -293,11 +290,12 @@ export async function getDemoCredentialsForLogin(
   for (const { id, username, envVar } of DEMO_ACCOUNTS) {
     const user = users[id];
     if (!user || user.active === false || typeof user.passwordHash !== 'string') continue;
-    const candidates = [filePasswords.get(username), env[envVar]].filter(
-      value => typeof value === 'string' && value
-    );
-    for (const password of candidates) {
-      if (await stillSignsIn(id, user.passwordHash, password, compare)) {
+    const candidates = [
+      ['file', filePasswords.get(username)],
+      ['env', env[envVar]]
+    ].filter(([, value]) => typeof value === 'string' && value);
+    for (const [source, password] of candidates) {
+      if (await stillSignsIn(id, user.passwordHash, source, password, compare)) {
         shown.push({ username: user.username || username, password });
         break;
       }
