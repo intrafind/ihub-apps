@@ -5,6 +5,7 @@ import { useNavigate } from 'react-router-dom';
 import { useTranslation } from 'react-i18next';
 import Icon from '../../../shared/components/Icon';
 import { useCanCreateScheduledTasks, useScheduledTasksAvailable } from '../hooks/useScheduledTasks';
+import { NEW_SCHEDULED_TASK_PATH } from '../routes';
 
 function ScheduleThisButton({ content, appId, enabledTools, integrationScopes, websearchEnabled }) {
   const { t } = useTranslation();
@@ -13,7 +14,7 @@ function ScheduleThisButton({ content, appId, enabledTools, integrationScopes, w
     <button
       type="button"
       onClick={() =>
-        navigate('/tasks/new', {
+        navigate(NEW_SCHEDULED_TASK_PATH, {
           state: {
             draft: {
               name: String(content || '')

@@ -92,7 +92,13 @@ const ADMIN = {
   isContentAdmin: true,
   groups: ['admins']
 };
-const CONTENT_ADMIN = { id: 'carol', username: 'carol', isContentAdmin: true, groups: ['users'] };
+const CONTENT_ADMIN = {
+  id: 'carol',
+  username: 'carol',
+  isContentAdmin: true,
+  groups: ['users'],
+  permissions: { apps: new Set(['chat']) }
+};
 
 jest.unstable_mockModule('../services/config/ConfigStore.js', () => ({
   default: {
@@ -251,6 +257,12 @@ describe('the access check for a content admin', () => {
     expect(res.headers['content-type']).toMatch(/application\/problem\+json/);
     expect(res.body.code).toBe('ACCESS_CHECK_OUT_OF_SCOPE');
     expect(res.body.details).toEqual({ scope });
+  });
+
+  it('refuses an app their groups do not grant (#4339)', async () => {
+    const res = await check('/api/admin/access/apps/hr-helper/verdict?groupId=hr');
+    expect(res.status).toBe(403);
+    expect(res.body.code).toBe('FORBIDDEN');
   });
 
   it('still validates the request before the scope', async () => {

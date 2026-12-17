@@ -37,8 +37,10 @@ import {
   dropSteers,
   listPendingSteers,
   moveSteers,
+  pendingKindOf,
   settleSent
 } from '../loop/steering.js';
+import { claimSteerEvent, markSteerDone, pendingSteerEvents } from '../loop/steerQueue.js';
 import { SSE_V2_EVENTS } from '../../../shared/runEvents.js';
 import { appliedMessageDisplayOf } from '../../utils/toolDisplay.js';
 import logger from '../../utils/logger.js';
@@ -130,10 +132,12 @@ function dropReasonOf({ status, causeKind, chat, startsNextTurn }) {
  *
  * @typedef {Object} Leftover
  * @property {(status: string, causeKind?: string) => (chat: Object) => Object|null} takerFor
- * @property {(notTakenReason: string) => {runId: string, fromRunId: string,
- *   first: Object[], text: string}|null} finish - Settles what was taken: drops it, or
+ * @property {(notTakenReason: string) => Promise<{runId: string, fromRunId: string,
+ *   first: Object[], text: string}|null>} finish - Settles what was taken: drops it, or
  *   tells that the first messages are the question of the next turn and queues the rest
  *   for it; answers the next turn to start (its run, and the text of its question), or null.
+ *   A stored message is claimed `fire` for the next turn's run first: one a removal
+ *   claimed first is not part of the question (`steerQueue.js`).
  */
 
 /**
@@ -165,9 +169,16 @@ export function createLeftover({ runId, startsNextTurn = false }) {
         return state.claim;
       };
     },
-    finish(notTakenReason) {
+    async finish(notTakenReason) {
       if (finished) return null;
       finished = true;
+      if (notTakenReason === 'released' && !state.taken) {
+        // Put back for the next server process: nothing is told or dropped.
+        // A stored message stays pending and the run that continues reads it;
+        // one held in memory only is lost with this process, as before.
+        closeSteering(runId);
+        return null;
+      }
       if (!state.taken) {
         // The run no longer held the chat (a newer message replaced the
         // answer), or nothing stored it: what it did not read is dropped.
@@ -183,12 +194,56 @@ export function createLeftover({ runId, startsNextTurn = false }) {
       // messages are the next turn's question, the rest wait in its queue
       // (a steer is read at its first step), removable under this run's id.
       // A next turn that cannot start drops them again (`not_started`).
-      const { first, rest, text } = splitLeftover(state.entries);
+      const split = splitLeftover(state.entries);
+      const first = await firedFor(split.first, state.nextRunId);
       settleSent(runId, first, state.nextRunId);
-      moveSteers(runId, rest, state.nextRunId);
-      return { runId: state.nextRunId, fromRunId: runId, first, text };
+      moveSteers(runId, split.rest, state.nextRunId);
+      return {
+        runId: state.nextRunId,
+        fromRunId: runId,
+        first,
+        text: first.map(entry => entry.message).join('\n\n')
+      };
     }
   };
+}
+
+/**
+ * The messages of a next turn's question that are still its own: each stored
+ * one is claimed `fire` for the next turn's run and marked consumed; one a
+ * removal claimed first is left out (the removal told the stream). A message
+ * whose claim cannot be written is left out as well: it is not sent twice.
+ *
+ * @param {Object[]} entries - The first messages of the leftover.
+ * @param {string} nextRunId
+ * @returns {Promise<Object[]>}
+ */
+async function firedFor(entries, nextRunId) {
+  const kept = [];
+  for (const entry of entries) {
+    if (!entry.durable || !entry.chatId) {
+      kept.push(entry);
+      continue;
+    }
+    try {
+      const result = await claimSteerEvent(entry.chatId, entry.id, {
+        outcome: 'fire',
+        runId: nextRunId
+      });
+      if (result === null) kept.push(entry);
+      else if (result.won) {
+        kept.push(entry);
+        await markSteerDone(result.claim);
+      }
+    } catch (error) {
+      logger.warn('A message left for the next turn could not be claimed', {
+        component: COMPONENT,
+        runId: nextRunId,
+        error: error.code || error.message
+      });
+    }
+  }
+  return kept;
 }
 
 /**
@@ -236,7 +291,7 @@ export function splitLeftover(entries) {
 export async function chatPendingView(chat, { owner, features = configCache.getFeatures() }) {
   if (!isFeatureEnabled(STEERING_FEATURE, features)) return null;
   const runId = chat?.status === 'running' ? chat.activeRunId : null;
-  const items = runId ? await listPendingSteers(runId) : [];
+  const items = runId ? await pendingItemsOf(chat, runId) : [];
   const pending = items
     .filter(item => !item.chatId || item.chatId === chat.id)
     .map(item => ({
@@ -248,4 +303,38 @@ export async function chatPendingView(chat, { owner, features = configCache.getF
       actions: owner ? ['remove'] : []
     }));
   return { pending, maySteer: owner === true };
+}
+
+/**
+ * The messages that wait for a chat's running answer: the stored ones
+ * (`steerQueue.js`), which a restart does not lose, and any held in memory
+ * only (a message whose store write failed), oldest first.
+ *
+ * @param {Object} chat
+ * @param {string} runId - The chat's active run
+ * @returns {Promise<Array<{id: string, runId: string, kind: string, text: string,
+ *   chatId: string|null}>>}
+ */
+async function pendingItemsOf(chat, runId) {
+  let stored = null;
+  try {
+    stored = await pendingSteerEvents(chat.id);
+  } catch (error) {
+    logger.warn('Stored messages of a chat could not be listed', {
+      component: COMPONENT,
+      chatId: chat.id,
+      error: error.code || error.message
+    });
+  }
+  const live = await listPendingSteers(runId);
+  if (stored === null) return live;
+  const items = stored.map(event => ({
+    id: event.id,
+    runId: event.runId || runId,
+    kind: pendingKindOf(event.payload?.mode === 'afterwards' ? 'afterwards' : 'steer'),
+    text: typeof event.payload?.text === 'string' ? event.payload.text : '',
+    chatId: chat.id
+  }));
+  const known = new Set(items.map(item => item.id));
+  return [...items, ...live.filter(item => !known.has(item.id))];
 }

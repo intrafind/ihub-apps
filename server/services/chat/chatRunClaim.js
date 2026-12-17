@@ -8,7 +8,7 @@
  * A claim is a small document in `chat-run-claims`, keyed `<chatId>__<seq>`
  * (zero-padded) and filed under the chat's owner:
  *
- *     { v, chatId, seq, runId, workerId, origin, inMemory?, at, ended? }
+ *     { v, chatId, seq, runId, workerId, origin, inMemory?, eventKey?, at, ended? }
  *
  * It holds ids only, never message text. Whoever created the highest claim
  * may start a turn in the chat; nobody acts under a claim another process
@@ -35,6 +35,12 @@
  *   keeps the chat busy until it continues. The creating process knows which
  *   of its claims it still holds: one it let go of has ended for every reader
  *   in it, also when the write of the mark failed (the reader writes it).
+ * - **An event's claim.** A turn an event starts (a follow-up) claims the chat
+ *   with the event's key (`eventKey`): the claim belongs to the event, and
+ *   whoever completes the event acts under it, whatever run id the attempt
+ *   that runs has (`followups/followUpFire.js`). It ends when the event ended
+ *   cancelled, or when the event names the run that consumed it and that job
+ *   is final; until the event is claimed, it ends as a claim without a head.
  * - **Delete.** A chat's claims are deleted after the chat document (by its
  *   owner, by chat retention, by user deletion). A post reads the chat again
  *   after its create and removes a claim whose chat is gone.
@@ -121,16 +127,27 @@ export class ChatRunClaims {
    *   process of a worker id ended; default the run executor's answer
    * @param {(runId: string) => Promise<Object|null>} [options.readJob] - The job of a run id
    *   (`JobStore.read`); default the process-wide job store
+   * @param {(eventKey: string) => Promise<Object|null>} [options.readEventClaim] - The claim of
+   *   an event (`EventQueue.readClaim`); default the process-wide event queue
    * @param {() => number} [options.now]
    * @param {(point: string, info: Object) => (void|Promise<void>)} [options.pause] - Called at
    *   `chatClaim.afterList` (between the listing and the create) and `chatClaim.afterCreate`;
    *   tests stall a post there (`tests/helpers/stalledWriter.js`)
    */
-  constructor({ documents, workerId, groundOf, readJob, now = Date.now, pause } = {}) {
+  constructor({
+    documents,
+    workerId,
+    groundOf,
+    readJob,
+    readEventClaim,
+    now = Date.now,
+    pause
+  } = {}) {
     this._documents = documents || null;
     this._workerId = workerId || null;
     this._groundOf = groundOf || null;
     this._readJob = readJob || null;
+    this._readEventClaim = readEventClaim || null;
     this._now = now;
     this._pause = typeof pause === 'function' ? pause : null;
   }
@@ -165,6 +182,32 @@ export class ChatRunClaims {
     const { getJobStore, isJobRunId } = await import('../run/jobs/JobStore.js');
     if (!isJobRunId(runId)) return null;
     return getJobStore().read(runId);
+  }
+
+  async _eventClaim(eventKey) {
+    if (this._readEventClaim) return this._readEventClaim(eventKey);
+    const { getEventQueue } = await import('../run/events/EventQueue.js');
+    return getEventQueue().readClaim({ key: eventKey });
+  }
+
+  /**
+   * Whether the claim of a turn an event starts has ended, by what became of
+   * the event: null when the event has no claim yet (the claim then ends as
+   * one without a head).
+   *
+   * @returns {Promise<boolean|null>}
+   */
+  async _eventEnded(claim) {
+    const eventClaim = await this._eventClaim(claim.data.eventKey);
+    if (!eventClaim) return null;
+    if (eventClaim.outcome !== 'fire') return true;
+    if (eventClaim.endedAs?.state === 'cancelled') return true;
+    if (!eventClaim.done) return false;
+    const runId = eventClaim.doneRunId || eventClaim.runId;
+    const job = runId ? await this._job(runId) : null;
+    if (!job || job.headMissing) return false;
+    const { isFinalState } = await import('../run/jobs/lease.js');
+    return isFinalState(job.state);
   }
 
   /**
@@ -222,6 +265,24 @@ export class ChatRunClaims {
   async hasEnded(claim) {
     if (!claim?.data) return true;
     if (claim.data.ended) return true;
+    if (typeof claim.data.eventKey === 'string' && claim.data.eventKey) {
+      let ended;
+      try {
+        ended = await this._eventEnded(claim);
+      } catch (error) {
+        logger.warn('The event of a chat run claim could not be read', {
+          component: COMPONENT,
+          chatId: claim.data.chatId,
+          error: error.code || error.message
+        });
+        return false;
+      }
+      if (ended === true) {
+        await this._markEnded(claim, { reason: 'event-ended' });
+        return true;
+      }
+      if (ended === false) return false;
+    }
     let job = null;
     try {
       if (!claim.data.inMemory) job = await this._job(claim.data.runId);
@@ -306,10 +367,11 @@ export class ChatRunClaims {
    * @param {string} params.ownerId - The chat's owner (the claims are filed under it)
    * @param {string} [params.origin='person'] - What starts the turn
    * @param {boolean} [params.inMemory] - The turn runs as an in-memory job (no job head)
+   * @param {string} [params.eventKey] - The event that starts the turn: the claim is the event's
    * @returns {Promise<{ok: true, claim: {chatId: string, seq: number, runId: string, key: string}} |
    *   {ok: false, code: 'CHAT_BUSY', holder: Object|null}>}
    */
-  async claim({ chatId, runId, ownerId, origin = 'person', inMemory = false }) {
+  async claim({ chatId, runId, ownerId, origin = 'person', inMemory = false, eventKey = null }) {
     if (!isClaimableChatId(chatId)) throw new TypeError('A chat run claim needs a chat id');
     const workerId = await this.workerId();
     const claims = await this.list(chatId);
@@ -326,6 +388,7 @@ export class ChatRunClaims {
       workerId,
       origin,
       ...(inMemory ? { inMemory: true } : {}),
+      ...(typeof eventKey === 'string' && eventKey ? { eventKey } : {}),
       at: new Date(this._now()).toISOString()
     };
     // Live before its create: a reader in this process must never take it for
@@ -373,15 +436,19 @@ export class ChatRunClaims {
    * @param {string} runId
    * @param {Object} [options]
    * @param {string} [options.reason]
+   * @param {string} [options.eventKey] - Also end the claim of this event, whatever run it names
    * @returns {Promise<boolean>} Whether a claim of the run was found
    */
-  async end(chatId, runId, { reason = 'settled' } = {}) {
-    if (!isClaimableChatId(chatId) || !runId) return false;
+  async end(chatId, runId, { reason = 'settled', eventKey = null } = {}) {
+    if (!isClaimableChatId(chatId) || (!runId && !eventKey)) return false;
     // Let go of first: should the mark not be written, a reader in this
     // process still finds the claim ended (and writes the mark).
-    liveClaims.delete(liveKey(await this.workerId(), runId));
+    if (runId) liveClaims.delete(liveKey(await this.workerId(), runId));
     const claims = await this.list(chatId);
-    const own = claims.filter(claim => claim.data?.runId === runId);
+    const own = claims.filter(
+      claim =>
+        (runId && claim.data?.runId === runId) || (eventKey && claim.data?.eventKey === eventKey)
+    );
     for (const claim of own) await this._markEnded(claim, { reason });
     return own.length > 0;
   }
