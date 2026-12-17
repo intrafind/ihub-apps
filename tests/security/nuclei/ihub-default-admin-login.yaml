@@ -5,9 +5,10 @@ info:
   author: intrafind
   severity: critical
   description: |
-    A fresh install ships the local account admin / password123. If it still signs in,
-    anyone can take over the installation. Change the password or disable local
-    authentication (Admin → Users, Admin → Authentication).
+    Installations created by older versions shipped the local account admin with a password that
+    is public. If it still signs in, anyone can take over the installation. Change the
+    password or disable local authentication (Admin → Users, Admin → Authentication).
+    New installations generate their own passwords, so the DAST target must not match.
   remediation: Change the admin password, or disable local authentication when OIDC, LDAP or proxy auth is used.
   tags: ihub,default-login,misconfig
 

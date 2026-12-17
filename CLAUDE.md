@@ -27,7 +27,7 @@ Key files: `middleware/authRequired.js`, `utils/authorization.js`, `routes/auth.
 
 #### Default Local Admin (Dev/Testing)
 
-Fresh `contents/` ships `admin` / `password123` via `POST /api/auth/local/login` (sets `authToken` cookie, groups `admins`, `authenticated`). Use it for e2e tests against admin endpoints — anonymous users can never pass `adminAuth`'s hard `req.user.id !== 'anonymous'` check, even with `defaultGroups: ['admins']`.
+Fresh `contents/` has the demo account `admin` (no password is shipped: first start generates one into `contents/demo-credentials.txt`, or takes `IHUB_DEMO_ADMIN_PASSWORD`). Sign in via `POST /api/auth/local/login` (sets `authToken` cookie, groups `admins`, `authenticated`). Test servers preset it from `tests/config/demo-credentials.mjs`; use that for e2e tests against admin endpoints — anonymous users can never pass `adminAuth`'s hard `req.user.id !== 'anonymous'` check, even with `defaultGroups: ['admins']`.
 
 ### Config System
 

@@ -6,7 +6,6 @@
       "email": "admin@example.com",
       "name": "Demo Administrator",
       "active": true,
-      "passwordHash": "$2b$12$CNq/zTdIoQm34eFbjlMXYO0hBvHaXZNd8p2gYAT5FKISGDbQ8ipHm",
       "createdAt": "2025-07-19T00:00:00.000Z",
       "updatedAt": "2025-07-19T00:00:00.000Z",
       "internalGroups": ["admins"]
@@ -17,7 +16,6 @@
       "email": "user@example.com",
       "name": "Demo User",
       "active": true,
-      "passwordHash": "$2b$12$vIxSlOJ3nGH/nv2treLpLeBjimsCuHI3JlztLIc2Yv41VtZKCBhJG",
       "createdAt": "2025-07-19T00:00:00.000Z",
       "updatedAt": "2025-07-19T00:00:00.000Z",
       "internalGroups": ["users"]

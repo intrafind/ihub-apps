@@ -3086,7 +3086,7 @@
         "usersFile": "Pfad der Benutzerdatei",
         "jwtSecret": "JWT-Secret",
         "showDemoAccounts": "Demo-Konten im Anmeldeformular anzeigen",
-        "showDemoAccountsHelp": "Zeigt die Zugangsdaten der Demo-Konten im Anmeldeformular an (für Entwicklung und Tests)",
+        "showDemoAccountsHelp": "Zeigt die Demo-Konten admin und user mit ihren Passwörtern im Anmeldeformular an (für Entwicklung und Tests). Jede Installation erzeugt beim ersten Start eigene Passwörter, sofern IHUB_DEMO_ADMIN_PASSWORD und IHUB_DEMO_USER_PASSWORD sie nicht vorgeben. Ein geändertes Passwort wird nicht mehr angezeigt. Wer die Anmeldeseite öffnen kann, kann sich mit diesen Konten anmelden. Schalten Sie das daher für Installationen aus, die andere erreichen.",
         "lockout": "Konten nach wiederholt fehlgeschlagenen Anmeldungen sperren",
         "lockoutHelp": "Solange ein Konto gesperrt ist, wird die Anmeldung abgelehnt, ohne das Passwort zu prüfen",
         "lockoutMaxAttempts": "Fehlgeschlagene Anmeldungen bis zur Sperre",
@@ -4106,7 +4106,8 @@
       "dismiss": "Ausblenden"
     },
     "demoAccountsAlert": {
-      "message": "Die Anmeldeseite zeigt die Demo-Konten an, und {{accounts}} verwenden noch das mitgelieferte Passwort. Jeder, der die Anmeldeseite öffnet, kann sich damit anmelden. Deaktivieren Sie „Show Demo Accounts in Login Form“ oder ändern Sie die Passwörter.",
+      "message": "{{accounts}} verwenden noch das Passwort, das ältere Versionen mitgeliefert haben. Dieses Passwort ist öffentlich bekannt, jeder kann sich damit anmelden. Ändern Sie die Passwörter.",
+      "shown": "Die Anmeldeseite zeigt die Passwörter von {{accounts}}. Wer sie öffnen kann, kann sich also anmelden. Ändern Sie die Passwörter oder schalten Sie „Demo-Konten im Anmeldeformular anzeigen“ aus, bevor andere iHub erreichen.",
       "authSettings": "Authentifizierungseinstellungen",
       "users": "Benutzer",
       "dismiss": "Ausblenden"
@@ -4118,8 +4119,8 @@
       "disableHint": "Niemand wird mehr auf /setup weitergeleitet. Ein Admin kann /setup weiterhin direkt aufrufen.",
       "saved": "Onboarding-Einstellung gespeichert",
       "saveError": "Die Onboarding-Einstellung konnte nicht gespeichert werden",
-      "demoOk": "Kein Demo-Konto meldet sich mit dem mitgelieferten Passwort an.",
-      "demoWarn": "{{accounts}} melden sich noch mit dem mitgelieferten Passwort an. Ändern Sie die Passwörter, bevor Sie das Onboarding ausblenden.",
+      "demoOk": "Kein Demo-Konto hat ein öffentlich bekanntes Passwort oder eines, das die Anmeldeseite zeigt.",
+      "demoWarn": "Jeder kann sich als {{accounts}} anmelden: Sie haben das mitgelieferte Passwort, oder die Anmeldeseite zeigt ihres. Ändern Sie die Passwörter, bevor Sie das Onboarding ausblenden.",
       "demoWarnHidden": "{{accounts}} melden sich noch mit dem mitgelieferten Passwort an, die Anmeldeseite listet sie aber nicht auf.",
       "usersLink": "Benutzer",
       "stateHidden": "Für alle ausgeblendet",
@@ -11680,7 +11681,7 @@
       "skipLater": "Überspringen, später konfigurieren"
     },
     "skipConfirm": "Onboarding dauerhaft überspringen? Es wird dann niemandem mehr angezeigt. Sie können es unter Admin → Erweitert wieder einschalten.\n\nOK: nicht mehr anzeigen. Abbrechen: nur für diese Sitzung überspringen.",
-    "skipConfirmDemo": "Achtung: {{accounts}} melden sich noch mit dem mitgelieferten Passwort an.\n\n",
+    "skipConfirmDemo": "Achtung: Jeder kann sich als {{accounts}} anmelden. Sie haben das mitgelieferte Passwort, oder die Anmeldeseite zeigt ihres.\n\n",
     "step2Login": {
       "title": "Anmelden, um fortzufahren",
       "description": "Zur Ersteinrichtung ist ein Admin-Konto erforderlich.",

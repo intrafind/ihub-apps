@@ -2,11 +2,12 @@
 // SPDX-License-Identifier: LicenseRef-iHub-Apps
 
 import { test, expect } from '@playwright/test';
+import { DEMO_ADMIN } from '../config/demo-credentials.mjs';
 
 /**
  * End-to-end: a chat turn.
  *
- * Signs in as the default local admin (`admin` / `password123`) and chats in
+ * Signs in as the default local admin (`admin`, password from tests/config/demo-credentials.mjs) and chats in
  * the general Chat app. The model is the e2e stub that
  * `tests/config/e2e-server.mjs` registers: it answers
  * `E2E reply to: <message> (turn N)` and fails a message containing `e2e-fail`.
@@ -14,7 +15,7 @@ import { test, expect } from '@playwright/test';
  * have nothing to talk to.
  */
 
-const ADMIN = { username: 'admin', password: 'password123' };
+const ADMIN = DEMO_ADMIN;
 
 test.describe('Chat', () => {
   test.beforeEach(async ({ page }) => {
