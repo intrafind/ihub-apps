@@ -127,6 +127,13 @@ function historyDirFor(workflowId) {
 const workflowClients = new Map();
 startInactiveClientSweep(workflowClients, { component: 'WorkflowRoutes' });
 
+/** The internal end event of each final run status, for a stream that subscribed late. */
+const STREAM_END_EVENTS = Object.freeze({
+  completed: 'workflow.complete',
+  failed: 'workflow.failed',
+  cancelled: 'workflow.cancelled'
+});
+
 /**
  * Authorizes the requesting user against a specific execution instance.
  * `filterByPermissions` only checks whether the caller may access the
@@ -1805,6 +1812,21 @@ export default function registerWorkflowRoutes(app, deps = {}) {
 
       // Register event handler
       actionTracker.on('fire-sse', handleWorkflowEvent);
+
+      // A run that ended before this stream subscribed sent its end event to
+      // nobody: a client that read the run as running a moment earlier would
+      // wait for it forever. Read the state after subscribing and send the end
+      // once more; a second end frame of a run that ends right now is harmless.
+      const state = await workflowEngine.getState(executionId).catch(() => null);
+      const endEvent = STREAM_END_EVENTS[state?.status];
+      if (endEvent) {
+        handleWorkflowEvent({
+          event: endEvent,
+          executionId,
+          status: state.status,
+          ...(state.status === 'failed' ? { error: state.errors?.at(-1) } : {})
+        });
+      }
     }
   );
 
