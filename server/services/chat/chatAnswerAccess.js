@@ -212,7 +212,9 @@ export async function readChatAnswer(ref, user) {
     const shares = getChatShareRepository();
     const share = await shares.getShare(shareId);
     if (!share || share.target === 'artifact') throw notFound();
-    const access = await authorizeShareView(share, user);
+    // As for a shared file (`artifactAccess.js`): the viewer whose open used the share's last
+    // view may still copy from the page it is on, for the short grace after that open.
+    const access = await authorizeShareView(share, user, { purpose: 'artifact' });
     if (!access.ok) throw notFound();
     messages = (await shares.getSnapshot(shareId))?.messages || [];
     appId = share.appId;
