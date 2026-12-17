@@ -463,6 +463,13 @@ Users:
 Runs that wait to start or to continue (the run executor: scheduled runs, and chat turns while
 `platform.runs.chatJobs` is on, the default):
 
+- `ihub.chat_events` - counter of the events that wait for a chat (a message sent into a running
+  answer), by `ihub.chat_event.type` (`steer`, `followup`, `delegate.report`, `trigger`,
+  `handoff`, `notice`) and `ihub.chat_event.outcome`: `created` (stored), `apply` (read at a step), `fire`
+  (sent as the next turn), `cancel` (removed by its owner or by chat retention), `drop` (expired,
+  stopped or not taken), `lost` (a decision that came after another one) and `integrity` (a
+  stored record that does not verify; it is never applied). A steady `integrity` count means
+  records were edited outside iHub or the installation key was replaced.
 - `ihub.run_job.events` - counter by `ihub.run_job.event` (`admitted`, `refused` over the queue
   quota, `claimed`, `done`, `failed`, `cancelled`, `waiting`, `interrupted` = settled after the
   process that held the run ended, without continuing it, `recovered` = a claim that stopped
@@ -528,7 +535,10 @@ Security:
   `oauth_client_change`, `oauth_grant`, `oauth_revoke`, `tool_approval_denied`, `access_refused`
   (an app or tool call the run service, the tool runner or the MCP/A2A gateway refused),
   `bulk_export`, `share_created`, `job_integrity` (a stored run record that does not verify),
-  `integration_not_granted`, `cross_origin_refused`, `jira_attachment_address_refused`. Derived
+  `integration_not_granted`, `cross_origin_refused`, `jira_attachment_address_refused`,
+  `tool_parked` (a call of a tainted run nobody watches that the taint gate held: either waiting
+  for a person's approval, or refused because nobody could be asked; both audited as a failed
+  `execute` with the code `TOOL_PARKED`, the entry's `asked` saying which). Derived
   from the audit log entries (and the tool approval answer, and the refusal of a call);
   `integration_not_granted` counts a request of a user whose groups do not grant iFinder (the
   iFinder browser routes, adding or changing an iFinder project item, writing to a smart
@@ -660,7 +670,9 @@ iHub product counters & gauges:
 - `ihub.auth.events` - login / logout / token-validated / token-invalid /
   token-expired / token-issued / password-change counters labelled by `auth.provider`
 - `ihub.upload.requests` + `ihub.upload.size` - file upload counter and size
-  histogram, labelled by `upload.kind` and `upload.outcome`
+  histogram, labelled by `upload.kind` and `upload.outcome`; `upload.kind: mcp_app_view`
+  counts the files MCP App views save to a chat (`accepted`, or `rejected_mime`,
+  `rejected_size`, `rejected_link`, `rejected_empty`, `rejected_quota`, `rejected_other`)
 - `ihub.config.reload` + `ihub.config.reload.duration` - configuration cache
   reload counter and duration histogram, labelled by `config.file`
 - `ihub.magicprompt.usage` - magic-prompt invocation counter

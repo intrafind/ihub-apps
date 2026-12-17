@@ -48,7 +48,7 @@ After signing in you land on the start page.
   chats and apps.
 - **Activity** (when your administrator switched it on) — what runs for you and what waits for
   you. Its number counts what needs you. See [Activity](#activity).
-- **Browse all apps**, **Scheduled tasks** (with the number of unread runs), **Prompts** and the
+- **Browse all apps**, **Scheduled** (your scheduled tasks, with the number of unread runs), **Prompts** and the
   pages your administrator added (FAQ, documentation, …).
 - **Apps** — your shortcut list. Star an app to make it a favorite; favorites always come first,
   here and on the start page.
@@ -166,8 +166,8 @@ can keep typing:
 - While the answer waits for your answer to a question or an approval, the input asks you to
   answer it first. Attaching files, the model selector and voice input wait until the answer is
   finished.
-- A message that waits is held by the server that writes the answer; if that server restarts, it
-  is lost.
+- A message that waits is kept when the server restarts: the answer goes on and reads it, and a
+  message you sent after this answer is sent when the answer ends.
 
 Without the feature, the input is closed while an answer is written and one button stops it.
 
@@ -185,12 +185,17 @@ source.
 Hover a message to see its actions:
 
 - Your messages: **Edit** (change and resend), **Resend**, **Delete**, **Save as prompt** and
-  **Schedule this…** (turn the message into a [scheduled task](#scheduled-tasks)).
+  **Schedule this…** (turn the message into a [scheduled task](#scheduled)).
 - Answers: **Copy** (as text, Markdown or HTML), **Download**, **Open in Canvas** (edit a long text
   together with the model), **Read aloud** when your administrator enabled it, and feedback.
 - The newest answer always shows its toolbar, and on a touch screen every message does. The toolbar holds **Copy answer**, **Helpful** (thumbs up), **Not helpful** (thumbs
-  down), **Read aloud** and **More actions** (download, open in canvas, insert, delete). With the
-  keyboard the toolbar is one stop: **Tab** reaches it, **←** and **→** move inside it.
+  down), **Read aloud** and **More actions** (download, use in app, open in canvas, insert,
+  delete). With the keyboard the toolbar is one stop: **Tab** reaches it, **←** and **→** move
+  inside it.
+  - **Use in app…** hands the answer to another app. Pick the app: its new chat starts with the
+    answer attached as a Markdown file. Under the file name you see where it comes from: the app,
+    the chat and the time of the answer. The file repeats this at its top, so the other app's
+    model knows it too. Nothing is sent until you write your message.
   - **Helpful** records your feedback at once.
   - **Not helpful** asks *What went wrong?*. Add a comment if you like and choose **Send**.
     **Cancel** or **Esc** sends nothing.
@@ -332,18 +337,21 @@ off.
 - The number on the **Activity** entry in the sidebar counts only what needs you. A small sign
   shows that something runs.
 
+- **Scheduled** lists what has not started yet: the follow-ups that wait in your chats, and the
+  next run of each of your scheduled tasks in the next 24 hours. A row opens the chat or the task.
+
 The page updates itself every few seconds while it is open. You only ever see your own runs.
 
-## Scheduled tasks
+## Scheduled
 
-A scheduled task is a prompt that runs by itself, as you, in one of your apps — for example a
+The **Scheduled** page lists your scheduled tasks. A scheduled task is a prompt that runs by itself, as you, in one of your apps — for example a
 morning digest every weekday at 08:00, a weekly status report on Friday afternoon, or a reminder
 email on the last day of the month. Every run becomes its own chat, so the result is waiting for you
 and can be continued like any conversation.
 
-![Scheduled tasks](assets/screenshots/scheduled-tasks.png)
+![The Scheduled page](assets/screenshots/scheduled-tasks.png)
 
-**Create a task** with **New task** on the Scheduled tasks page, with **Schedule this…** on a
+**Create a task** with **New task** on the **Scheduled** page, with **Schedule this…** on a
 message you sent, or — in apps that offer it — by asking: "every weekday at 8, summarize my open
 tickets". The form asks for:
 
@@ -356,6 +364,8 @@ tickets". The form asks for:
   monthly (including "on the last day"), by cron expression, or only when you press **Run now**.
   The preview lists the next runs in your time zone.
 - **Notify me** — after every run, only when a run fails, or never.
+- **Notes** — when on, the task keeps notes between runs, so the next run knows what it already
+  reported.
 
 ![Creating a scheduled task](assets/screenshots/scheduled-task-new.png)
 
@@ -374,6 +384,19 @@ the run is skipped and the task paused, with the reason on the task page. Some t
 things (for example creating a ticket) may wait for your **Approve** before they run.
 
 Details: [Scheduled Tasks](scheduled-tasks.md).
+
+### Follow-ups in a chat
+
+A chat can come back to you once, later: ask "look again tomorrow at 9 whether the ticket was
+closed", and iHub answers in the same chat at 9, without you. It is a preview feature: you see it
+once your administrator switched it on, and only if you may use scheduled tasks.
+
+- A chip above the message field shows each follow-up that waits, for example
+  **Follow-up tomorrow 09:00**. Open it to see the exact time and the instruction iHub wrote for
+  itself. **×** cancels the follow-up.
+- Some follow-ups are cancelled when you write in the chat first. The chip says so.
+- The answer of a follow-up starts with a line such as **Follow-up you asked for at 12:30**.
+- The answer can send you a short notice, which you see once, with a link to the chat.
 
 ## Sharing
 

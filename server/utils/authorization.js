@@ -732,7 +732,8 @@ export function isAdmin(user) {
 }
 
 /**
- * Whether the request principal may edit content (apps, prompts, sources): a
+ * Whether the request principal may edit content (apps, prompts, projects,
+ * skills, workflows, marketplace installs of those): a
  * full administrator or a content admin (`contentAdmin`), under the same
  * principal rules as {@link isAdmin}. Decided in {@link enhanceUserWithPermissions}.
  *

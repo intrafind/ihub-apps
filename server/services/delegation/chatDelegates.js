@@ -13,6 +13,7 @@
 import { isDelegateChat } from '../chat/chatKinds.js';
 import logger from '../../utils/logger.js';
 import { nextOffsetCursor, offsetFromCursor } from '../../utils/pagination.js';
+import { minutesToMs, resolve as resolveRunLimits } from '../run/limits.js';
 
 /** Hidden chats read at once. */
 const READ_BATCH = 10;
@@ -22,6 +23,22 @@ const REPORT_MIME_TYPE = 'text/markdown';
 
 function textOrNull(value) {
   return typeof value === 'string' && value ? value : null;
+}
+
+/** Time a background sub-agent's report may take past its time limit. */
+const REPORT_GRACE_MS = 5 * 60_000;
+
+/**
+ * How long a background sub-agent of this user can run at most: its time limit
+ * and a little for its report. Past it, one that no process runs has ended,
+ * whatever its record says (a restart leaves `running` behind).
+ *
+ * @param {Object} principal - the user whose sub-agents are listed
+ * @returns {number|undefined} undefined when there is no time limit
+ */
+export function backgroundMaxRunMs(principal) {
+  const limitMs = minutesToMs(resolveRunLimits('subAgent', principal).maxWallClockMinutes);
+  return limitMs ? limitMs + REPORT_GRACE_MS : undefined;
 }
 
 /**
@@ -49,7 +66,8 @@ export function delegateItemOf(hidden) {
           mimeType: REPORT_MIME_TYPE
         }
       : null,
-    openQuestions: Number.isInteger(delegate.openQuestions) ? delegate.openQuestions : null
+    openQuestions: Number.isInteger(delegate.openQuestions) ? delegate.openQuestions : null,
+    background: delegate.background === true
   };
 }
 
@@ -57,15 +75,29 @@ export function delegateItemOf(hidden) {
  * Whether a sub-agent recorded as running still runs. A blocking sub-agent
  * never outlives the answer that started it, so it does not once its own run
  * or its parent's has ended: a restart, or a final record that could not be
- * written, leaves `running` behind.
+ * written, leaves `running` behind. A background sub-agent outlives its
+ * parent's answer: it runs while this process (or, in a cluster, another one)
+ * runs it, and never longer than its time limit allows.
  *
  * @param {Object} item - from {@link delegateItemOf}
  * @param {{hasEnded: (runId: string) => Promise<boolean>}} runLog
+ * @param {Object} [options]
+ * @param {(runId: string) => boolean} [options.isRunning] - runs in this process
+ * @param {number} [options.maxRunMs] - how long a background sub-agent can run at most
+ * @param {number} [options.now]
  * @returns {Promise<boolean>}
  */
-async function stillRuns(item, runLog) {
+async function stillRuns(item, runLog, { isRunning, maxRunMs, now = Date.now() } = {}) {
+  if (item.background) {
+    if (isRunning?.(item.runId)) return true;
+    const started = Date.parse(item.startedAt || '');
+    if (Number.isFinite(maxRunMs) && Number.isFinite(started) && now - started > maxRunMs) {
+      return false;
+    }
+  }
   if (!runLog?.hasEnded) return true;
-  for (const runId of [item.runId, item.parentRunId]) {
+  const runIds = item.background ? [item.runId] : [item.runId, item.parentRunId];
+  for (const runId of runIds) {
     if (!runId) continue;
     try {
       if (await runLog.hasEnded(runId)) return false;
@@ -85,11 +117,18 @@ async function stillRuns(item, runLog) {
  * is gone, or that is not a sub-agent chat of this one, is left out, so a page
  * can hold fewer items than `limit`.
  *
+ * A background sub-agent that runs offers `actions: ['cancel']` to the chat's
+ * owner (`owner`); every other item offers none.
+ *
  * @param {Object} chat - the parent chat, authorized by the caller
- * @param {{repository: Object, runLog?: Object, limit: number, cursor?: string}} deps
+ * @param {{repository: Object, runLog?: Object, limit: number, cursor?: string,
+ *   owner?: boolean, isRunning?: Function, maxRunMs?: number}} deps
  * @returns {Promise<{items: Object[], nextCursor: string|null}>}
  */
-export async function delegatesOfChat(chat, { repository, runLog = null, limit, cursor = null }) {
+export async function delegatesOfChat(
+  chat,
+  { repository, runLog = null, limit, cursor = null, owner = false, isRunning, maxRunMs }
+) {
   const all = Array.isArray(chat?.delegateChatIds) ? chat.delegateChatIds : [];
   const newestFirst = [...all].reverse();
   const offset = offsetFromCursor(cursor);
@@ -114,7 +153,10 @@ export async function delegatesOfChat(chat, { repository, runLog = null, limit, 
     }
   }
   for (const item of items) {
-    if (item.state === 'running' && !(await stillRuns(item, runLog))) item.state = 'stopped';
+    if (item.state === 'running' && !(await stillRuns(item, runLog, { isRunning, maxRunMs }))) {
+      item.state = 'stopped';
+    }
+    item.actions = owner && item.background && item.state === 'running' ? ['cancel'] : [];
   }
   items.sort((a, b) => String(b.startedAt || '').localeCompare(String(a.startedAt || '')));
   return { items, nextCursor: nextOffsetCursor({ offset, limit, total: newestFirst.length }) };
