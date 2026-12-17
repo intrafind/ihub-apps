@@ -29,7 +29,12 @@ import assert from 'node:assert/strict';
 import { FilesystemStorageProvider } from '../../../storage/providers/filesystem/index.js';
 import { ChatRepository } from '../../../services/chat/ChatRepository.js';
 import { settleAssistantTurn, settleUserTurn } from '../../../services/chat/chatMaterializer.js';
-import { answerMessageIdOf, answerRecordOf } from '../../../services/chat/chatAnswerClaim.js';
+import {
+  answerMessageIdOf,
+  answerRecordOf,
+  summaryOfAnswer
+} from '../../../services/chat/chatAnswerClaim.js';
+import { answerOfRecord } from '../../../services/run/jobs/resume.js';
 import { JobStore } from '../../../services/run/jobs/JobStore.js';
 import { createJobSeal } from '../../../services/run/jobs/jobSeal.js';
 import { Hold, HolderUnknownError, runWithHold } from '../../../services/run/jobs/fencing.js';
@@ -166,6 +171,27 @@ function answer(hold, { repository, chatId, runId, runLog, summary }) {
 
 const assistantMessagesOf = async (repository, chatId) =>
   (await repository.getMessages(chatId)).messages.filter(m => m.role === 'assistant');
+
+describe("a tainted run's answer record", () => {
+  it('carries the taint to the writer that stores it from the journal', () => {
+    const record = answerRecordOf({ content: 'Done.', tainted: true });
+    assert.equal(record.tainted, true);
+    const read = answerOfRecord({
+      seq: 4,
+      epoch: 1,
+      type: RUN_LOG_EVENTS.RUN_END,
+      data: { finishReason: 'stop', answer: record }
+    });
+    assert.equal(read.tainted, true);
+    assert.equal(summaryOfAnswer(read).tainted, true);
+  });
+
+  it('leaves a clean run clean', () => {
+    const record = answerRecordOf({ content: 'Done.' });
+    assert.equal('tainted' in record, false);
+    assert.equal('tainted' in summaryOfAnswer({ content: 'Done.' }), false);
+  });
+});
 
 describe('the chat lock sections of a holder that was taken over', () => {
   it('store nothing: no question patch, no answer, no answer claim', async () => {

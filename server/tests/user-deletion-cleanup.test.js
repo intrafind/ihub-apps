@@ -499,6 +499,7 @@ describe('the cleanup', () => {
       'workflowExecutions',
       'runJobs',
       'scheduledTasks',
+      'pendingEvents',
       'chats',
       'chatsSharedWithUser',
       'runs',
@@ -518,6 +519,7 @@ describe('the cleanup', () => {
       'shortLinks'
     ]);
     expect(names.indexOf('scheduledTasks')).toBeLessThan(names.indexOf('chats'));
+    expect(names.indexOf('pendingEvents')).toBeLessThan(names.indexOf('chats'));
   });
 
   it('stops everything that acts as the user before any content goes', () => {

@@ -49,6 +49,7 @@ import {
   WORKSPACE_PANE_EVENT,
   shouldAutoCollapseSidebar
 } from '../../features/workspace/utils/workspaceState';
+import { SCHEDULED_PATH } from '../../features/tasks/routes';
 
 const SIDEBAR_COLLAPSED_KEY = 'ihub_sidebar_collapsed';
 const FAVORITE_APPS_KEY = 'ihub_favorite_apps';
@@ -211,7 +212,9 @@ export default function AppSidebar({
   const tasksAvailable = useScheduledTasksAvailable();
   const canCreateTasks = useCanCreateScheduledTasks();
   const tasksEnabled = tasksAvailable && canCreateTasks;
-  const { count: unseenTaskRuns } = useScheduledTaskNotifications();
+  // Notices of follow-ups are toasted, not counted: the Tasks page does not list them.
+  const { items: taskNotifications } = useScheduledTaskNotifications();
+  const unseenTaskRuns = taskNotifications.filter(item => item.kind !== 'notice').length;
   // Activity (#3782): the viewer's running and waiting work. The badge counts
   // only what needs the viewer; a glyph shows that something runs.
   const activityEnabled = useActivityAvailable();
@@ -613,7 +616,7 @@ export default function AppSidebar({
 
   const isOnPrompts = location.pathname.startsWith('/prompts');
   const isOnChats = location.pathname.startsWith('/chats');
-  const isOnTasks = location.pathname.startsWith('/tasks');
+  const isOnTasks = location.pathname.startsWith(SCHEDULED_PATH);
   const isOnProjects = location.pathname.startsWith('/projects');
   const isOnActivity = location.pathname.startsWith('/activity');
   const activityLabel = t('sidebar.activity', 'Activity');
@@ -630,7 +633,7 @@ export default function AppSidebar({
   const isOnIFinderSearch = location.pathname === '/search';
   const ifinderSearchLabel = t('sidebar.ifinderSearch', 'Document search');
   const projectsLabel = t('sidebar.projects', 'Projects');
-  const tasksLabel = t('sidebar.tasks', 'Scheduled tasks');
+  const tasksLabel = t('sidebar.tasks', 'Scheduled');
   const unseenTasksLabel =
     unseenTaskRuns > 0
       ? t('sidebar.unseenBadge', '{{count}} new', { count: unseenTaskRuns })
@@ -806,7 +809,7 @@ export default function AppSidebar({
 
         {tasksEnabled && (
           <Link
-            to="/tasks"
+            to={SCHEDULED_PATH}
             title={tasksLabel}
             aria-label={unseenTasksLabel ? `${tasksLabel} (${unseenTasksLabel})` : tasksLabel}
             aria-current={isOnTasks ? 'page' : undefined}
@@ -1046,7 +1049,7 @@ export default function AppSidebar({
             <NavItem
               icon="calendar"
               label={tasksLabel}
-              to="/tasks"
+              to={SCHEDULED_PATH}
               onClick={onMobileClose}
               active={isOnTasks}
               badge={unseenTasksLabel}
