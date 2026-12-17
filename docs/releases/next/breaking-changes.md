@@ -1,5 +1,21 @@
 # Breaking Changes — Unreleased
 
+## New installations encrypt stored files
+
+**For:** operators · **Action:** check, only if you install iHub fresh
+
+**Affects you if:** you install iHub fresh. Existing installations keep their setting.
+
+A new installation now encrypts uploaded files, extracted text, artifacts and answer evidence on
+disk (`storage.encryption.enabled` is `true` in the shipped `platform.json`). They are encrypted
+with the master key in `contents/.encryption-key` or `TOKEN_ENCRYPTION_KEY`.
+
+**What to do:** back up the master key with the contents folder. To encrypt the files of an
+existing installation too, see the guide below.
+
+**If you do nothing:** a new installation whose master key is lost cannot read its stored files.
+**Learn more:** [Stored Files: S3 and Encryption](../../stored-files.md)
+
 ## A suspended MCP client stays suspended when it registers again
 
 **For:** admins · **Action:** check, only if you suspended a dynamically registered client

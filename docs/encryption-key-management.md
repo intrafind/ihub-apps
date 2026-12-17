@@ -12,6 +12,10 @@ iHub Apps uses encryption to securely store sensitive data like provider API key
 
 All sensitive data (API keys, OAuth tokens) is encrypted using **AES-256-GCM** encryption before being stored on disk. To ensure this encrypted data can be decrypted across server restarts, the encryption key must be persistent.
 
+The same master key also encrypts stored files (uploads, extracted text, artifacts) when
+`storage.encryption.enabled` is on, on local disk and in S3. Losing the key then means losing
+those files: see [Stored Files: S3 and Encryption](stored-files.md).
+
 ## Encryption Key Storage
 
 ### Priority Order

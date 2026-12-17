@@ -94,7 +94,9 @@ export function decryptPlatformSecrets(platformData) {
  *
  * The runtime cache holds the Azure Speech subscription key and the OTLP
  * exporter headers decrypted, and an admin save sends new values in plain
- * text, so a write would store them in plain text. This encrypts them; an environment variable placeholder
+ * text, so a write would store them in plain text. This encrypts them, and
+ * the S3 secret access key of the blob storage (`storage.blobs.s3`), which an
+ * operator writes into the file by hand; an environment variable placeholder
  * (`${NAME}`) and a value that is already encrypted stay as they are, so
  * calling it twice is harmless.
  *
@@ -110,7 +112,11 @@ export async function encryptPlatformSecrets(platformData) {
       ? Object.values(otlpHeaders).some(needsEncryption)
       : false;
   const keyNeedsEncryption = needsEncryption(key);
-  if (!keyNeedsEncryption && !headerNeedsEncryption) return platformData;
+  const s3Secret = platformData?.storage?.blobs?.s3?.secretAccessKey;
+  const s3SecretNeedsEncryption = needsEncryption(s3Secret);
+  if (!keyNeedsEncryption && !headerNeedsEncryption && !s3SecretNeedsEncryption) {
+    return platformData;
+  }
   // The file is also saved early in startup (migrations), before the server
   // has set the key up.
   if (!tokenStorageService.encryptionKey) await tokenStorageService.initializeEncryptionKey();
@@ -142,6 +148,23 @@ export async function encryptPlatformSecrets(platformData) {
                 needsEncryption(value) ? tokenStorageService.encryptString(value) : value
               ])
             )
+          }
+        }
+      }
+    };
+  }
+  if (s3SecretNeedsEncryption) {
+    // Never decrypted into the cache (see `decryptPlatformSecrets`): the
+    // storage bootstrap reads the raw file and opens the secret itself.
+    next = {
+      ...next,
+      storage: {
+        ...next.storage,
+        blobs: {
+          ...next.storage.blobs,
+          s3: {
+            ...next.storage.blobs.s3,
+            secretAccessKey: tokenStorageService.encryptString(s3Secret)
           }
         }
       }

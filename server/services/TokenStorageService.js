@@ -121,9 +121,14 @@ class TokenStorageService {
    * Priority:
    * 1. Use TOKEN_ENCRYPTION_KEY from environment if set
    * 2. Use persisted key from disk if exists
-   * 3. Generate new key and persist it
+   * 3. Generate new key and persist it (unless `create` is false)
+   *
+   * @param {Object} [options]
+   * @param {boolean} [options.create=true] - Generate and save a key when
+   *   there is none. False for a check that must change nothing
+   *   (`npm run storage:check`): the key then stays uninitialized.
    */
-  async initializeEncryptionKey() {
+  async initializeEncryptionKey({ create = true } = {}) {
     // Priority 1: Environment variable (allows override)
     if (process.env.TOKEN_ENCRYPTION_KEY) {
       // Hex is case-insensitive; normalize so the same key always compares equal.
@@ -175,6 +180,8 @@ class TokenStorageService {
       }
       // File doesn't exist or error reading, will generate new key
     }
+
+    if (!create) return;
 
     // Priority 3: Generate new key and persist it
     this.encryptionKey = crypto.randomBytes(32).toString('hex');

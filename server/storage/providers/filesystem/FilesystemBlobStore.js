@@ -196,6 +196,35 @@ export class FilesystemBlobStore extends BlobStore {
   }
 
   /**
+   * The first bytes of one blob, without reading the rest. What the
+   * encrypting blob store and the conversion look at to tell an encrypted
+   * blob from a plaintext one while the store holds both.
+   *
+   * @param {string} ns - Namespace.
+   * @param {string} key - Key within the namespace.
+   * @param {number} length - How many bytes to read at most.
+   * @returns {Promise<Buffer|null>} Up to `length` bytes, or null when there is no blob.
+   */
+  async readHead(ns, key, length) {
+    const file = this._path(ns, key);
+    let handle;
+    try {
+      handle = await fs.open(file, 'r');
+      const buffer = Buffer.alloc(length);
+      const { bytesRead } = await handle.read(buffer, 0, length, 0);
+      return buffer.subarray(0, bytesRead);
+    } catch (error) {
+      if (error.code === 'ENOENT') return null;
+      throw new StorageError(`Failed to read blob ${ns}/${key}`, {
+        code: 'IO_ERROR',
+        cause: error
+      });
+    } finally {
+      await handle?.close();
+    }
+  }
+
+  /**
    * @inheritdoc
    *
    * The blob is first renamed aside, then unlinked: of two concurrent

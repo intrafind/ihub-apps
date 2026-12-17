@@ -1,5 +1,21 @@
 # Features — Unreleased
 
+## Keep Stored Files in S3, Encrypted
+
+**For:** operators · **Available:** when you configure it
+
+iHub can now keep uploaded files, extracted text, artifacts and answer evidence in an S3 bucket
+instead of on local disk. Any S3-compatible service works, such as AWS S3, MinIO or Ceph. Set
+`storage.blobs.provider` to `s3` in `platform.json` and restart.
+
+- With `storage.encryption.enabled`, every stored file is encrypted before it is written, on local
+  disk and in the bucket, with the installation's master key.
+- `npm run storage:check` checks the settings before a restart and names what is wrong.
+- `npm run storage:copy-blobs` copies the files already on disk into the bucket.
+- `npm run storage:encrypt` encrypts files that were stored before encryption was on.
+
+**Learn more:** [Stored Files: S3 and Encryption](../../stored-files.md)
+
 ## Approve Dynamically Registered MCP Clients
 
 **For:** admins · **Available:** when you switch it on under **Admin → MCP gateway → Client identification**

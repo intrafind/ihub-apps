@@ -39,7 +39,10 @@ respect three hard rules and accept four degradations.
 1. **Sticky load balancer by client.** Chat streams (SSE) must always come
    back to the same host that started them.
 2. **Shared `contents/` volume.** Every host mounts the **same**
-   `contents/` directory (NFS, EFS, CIFS, S3-FUSE, …).
+   `contents/` directory (NFS, EFS, CIFS, S3-FUSE, …). Uploaded files,
+   extracted text and artifacts can live in an S3 bucket instead
+   ([Stored Files: S3 and Encryption](stored-files.md)); the rest of
+   `contents/` still has to be shared.
 3. **Identical secrets and config.** Same encryption key, same JWT/token
    secret, same `platform.json`, same OIDC client credentials on every host.
 

@@ -625,6 +625,9 @@
     "filesystem": {
       "dataDir": "data",
       "flushIntervalMs": 2000
+    },
+    "encryption": {
+      "enabled": true
     }
   },
   "update": {

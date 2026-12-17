@@ -467,6 +467,31 @@ export const BLOB_NAMESPACES = Object.freeze({
 });
 
 /**
+ * Blob namespace a blob backend keeps for itself: the key check object of the
+ * encrypting blob store (`_ihub/keycheck`) and the objects a start-up or
+ * health probe writes and removes (`_ihub/probe-<uuid>`). No feature stores
+ * blobs here, and a copy between backends leaves it out.
+ */
+export const INTERNAL_BLOB_NAMESPACE = '_ihub';
+
+/**
+ * Every namespace a feature writes blobs to: the `BLOB_NAMESPACES` plus the
+ * two whose blobs share the name of their documents (`artifacts`,
+ * `website-corpora`, declared in `RUNTIME_NAMESPACES`). A tool that walks all
+ * blobs reads this list: the copy between backends, the conversion to
+ * encrypted blobs, the start-up check for blobs left on the previous backend.
+ * A blob store itself accepts any valid namespace and never consults it, so a
+ * feature that adds a blob namespace adds it here too.
+ *
+ * @type {ReadonlyArray<string>}
+ */
+export const STORED_BLOB_NAMESPACES = Object.freeze([
+  ...Object.values(BLOB_NAMESPACES),
+  RUNTIME_NAMESPACES.artifacts,
+  RUNTIME_NAMESPACES.websiteCorpora
+]);
+
+/**
  * Namespaces whose listings are by the first N `__`-separated segments of the
  * key, and N for each. Applies to the documents and the blobs of a namespace
  * of that name alike.

@@ -1,0 +1,218 @@
+// SPDX-FileCopyrightText: IntraFind Software AG
+// SPDX-License-Identifier: LicenseRef-iHub-Apps
+
+/**
+ * `npm run storage:encrypt` (server/storage/commands/encryptBlobs.js): the
+ * conversion of blobs stored before storage encryption was switched on, on
+ * local disk and in a bucket of the in-repo fake S3 server.
+ *
+ * A dry run writes nothing; a run leaves only envelopes behind and records
+ * its completion (the state record on local disk, the key check object in the
+ * bucket); a second run encrypts nothing; the server then reads the blobs and
+ * refuses plaintext.
+ */
+import crypto from 'node:crypto';
+import fs from 'node:fs/promises';
+import fsSync from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
+import { after, before, describe, it } from 'node:test';
+import assert from 'node:assert/strict';
+
+const scratch = fsSync.mkdtempSync(path.join(os.tmpdir(), 'ihub-storage-encrypt-'));
+process.env.CONTENTS_DIR = path.join(scratch, 'contents');
+process.env.TOKEN_ENCRYPTION_KEY = 'e5'.repeat(32);
+fsSync.mkdirSync(path.join(scratch, 'contents', 'config'), { recursive: true });
+
+const keyModule = await import('../crypto/KeyProvider.js');
+const { isBlobEnvelope } = await import('../storage/EncryptingBlobStore.js');
+const { composeBlobBackend, resolveBlobStorageConfig, atRestStateOf, probeBlobStorage } =
+  await import('../storage/index.js');
+const { FilesystemStorageProvider } =
+  await import('../storage/providers/filesystem/FilesystemStorageProvider.js');
+const { FilesystemBlobStore } =
+  await import('../storage/providers/filesystem/FilesystemBlobStore.js');
+const { readAtRestState } = await import('../storage/atRest/state.js');
+const { formatEncryptBlobs, main, runEncryptBlobs } =
+  await import('../storage/commands/encryptBlobs.js');
+const { startFakeS3Server } = await import('./support/fakeS3Server.js');
+
+const ACCESS_KEY_ID = 'AKIDSTORAGEENCRYPT';
+const SECRET_ACCESS_KEY = 'storage-encrypt-test-secret';
+const BUCKET = 'ihub-test';
+
+let s3;
+let caseNumber = 0;
+
+before(async () => {
+  s3 = await startFakeS3Server({ buckets: [BUCKET], accessKeyId: ACCESS_KEY_ID });
+  await keyModule.ensureMasterKey();
+});
+
+after(async () => {
+  await s3.close();
+  await fs.rm(scratch, { recursive: true, force: true });
+});
+
+const SEED = [
+  ['chat-files', 'chat__a__f1.txt', 'the first file'],
+  ['chat-files', 'chat__a__f2.bin', crypto.randomBytes(3000)],
+  ['artifacts', 'chat__a__art1', 'an artifact payload']
+];
+
+function installation({ blobsProvider = 'default', encryption = true } = {}) {
+  caseNumber += 1;
+  const prefix = `case${caseNumber}`;
+  const baseDir = path.join(scratch, prefix, 'data');
+  return {
+    prefix,
+    baseDir,
+    local: new FilesystemBlobStore(baseDir),
+    platformConfig: {
+      storage: {
+        provider: 'filesystem',
+        filesystem: { baseDir },
+        encryption: { enabled: encryption },
+        blobs: {
+          provider: blobsProvider,
+          s3: {
+            endpoint: s3.endpoint,
+            bucket: BUCKET,
+            prefix,
+            accessKeyId: ACCESS_KEY_ID,
+            secretAccessKey: SECRET_ACCESS_KEY,
+            maxAttempts: 1
+          }
+        }
+      }
+    }
+  };
+}
+
+describe('storage:encrypt on local disk', () => {
+  it('refuses to run while storage encryption is off', async () => {
+    const setup = installation({ encryption: false });
+    const report = await runEncryptBlobs({ platformConfig: setup.platformConfig, env: {} });
+    assert.equal(report.status, 'error');
+    assert.equal(report.error.code, 'STORAGE_ENCRYPTION_OFF');
+    assert.match(formatEncryptBlobs(report), /Nothing was encrypted/);
+  });
+
+  it('counts in a dry run, encrypts in a run, records completion, and is idempotent', async () => {
+    const setup = installation();
+    for (const [ns, key, data] of SEED) await setup.local.put(ns, key, data);
+
+    const dry = await runEncryptBlobs({
+      platformConfig: setup.platformConfig,
+      env: {},
+      dryRun: true
+    });
+    assert.equal(dry.status, 'ok');
+    assert.equal(dry.totals.encrypted, 3);
+    assert.equal(dry.totals.remaining, 3);
+    assert.equal(dry.recorded, false);
+    assert.equal(await readAtRestState(setup.baseDir), null);
+    for (const [ns, key, data] of SEED) {
+      assert.deepEqual((await setup.local.get(ns, key)).data, Buffer.from(data));
+    }
+    assert.match(formatEncryptBlobs(dry), /3 blob\(s\) .* would be encrypted/);
+
+    const run = await runEncryptBlobs({ platformConfig: setup.platformConfig, env: {} });
+    assert.equal(run.status, 'ok', JSON.stringify(run.error));
+    assert.equal(run.totals.encrypted, 3);
+    assert.equal(run.totals.remaining, 0);
+    assert.equal(run.recorded, true);
+    for (const [ns, key] of SEED) {
+      const stored = (await setup.local.get(ns, key)).data;
+      assert.ok(isBlobEnvelope(stored, stored.length), `${ns}/${key} is encrypted`);
+    }
+    const state = await readAtRestState(setup.baseDir);
+    assert.equal(state.state, 'complete');
+    assert.equal(state.facets.blobs, 1);
+    assert.match(formatEncryptBlobs(run), /Result: complete\. 3 encrypted/);
+
+    const again = await runEncryptBlobs({ platformConfig: setup.platformConfig, env: {} });
+    assert.equal(again.status, 'ok');
+    assert.equal(again.totals.encrypted, 0);
+    assert.equal(again.totals.alreadyEncrypted, 3);
+  });
+
+  it('leaves a store the server reads, and that refuses plaintext from then on', async () => {
+    const setup = installation();
+    for (const [ns, key, data] of SEED) await setup.local.put(ns, key, data);
+    assert.equal(
+      (await runEncryptBlobs({ platformConfig: setup.platformConfig, env: {} })).status,
+      'ok'
+    );
+
+    const base = new FilesystemStorageProvider({
+      baseDir: setup.baseDir,
+      flushIntervalMs: 25,
+      fenceSweepIntervalMs: 0
+    });
+    const atRestState = await atRestStateOf(base);
+    const blobs = resolveBlobStorageConfig(setup.platformConfig, {}, { atRestState });
+    assert.equal(blobs.encryption.plaintextReads, 'reject');
+    const provider = composeBlobBackend(base, blobs, { env: {}, atRestState });
+    await provider.initialize();
+    try {
+      for (const [ns, key, data] of SEED) {
+        assert.deepEqual((await provider.blobs.get(ns, key)).data, Buffer.from(data));
+      }
+      // A plaintext file placed behind the server's back is refused.
+      await setup.local.put('chat-files', 'chat__a__planted', 'planted');
+      await assert.rejects(provider.blobs.get('chat-files', 'chat__a__planted'), {
+        code: 'CORRUPT_BLOB'
+      });
+    } finally {
+      await provider.shutdown();
+    }
+  });
+});
+
+describe('storage:encrypt on S3', () => {
+  it('encrypts plaintext objects, writes the key check object, and the bucket then passes the check', async () => {
+    const setup = installation({ blobsProvider: 's3' });
+    for (const [ns, key, data] of SEED) {
+      s3.rawPut(BUCKET, `${setup.prefix}/default/${ns}/${key}`, data);
+    }
+
+    const refused = await probeBlobStorage({ platformConfig: setup.platformConfig, env: {} });
+    assert.equal(refused.status, 'error');
+    assert.equal(refused.error.code, 'REMOTE_BLOBS_PLAINTEXT');
+
+    const dry = await runEncryptBlobs({
+      platformConfig: setup.platformConfig,
+      env: {},
+      dryRun: true
+    });
+    assert.equal(dry.status, 'ok', JSON.stringify(dry.error));
+    assert.equal(dry.totals.encrypted, 3);
+    assert.ok(!s3.rawObjects(BUCKET, `${setup.prefix}/`).some(o => o.key.includes('_ihub')));
+
+    const run = await runEncryptBlobs({ platformConfig: setup.platformConfig, env: {} });
+    assert.equal(run.status, 'ok', JSON.stringify(run.error));
+    assert.equal(run.totals.encrypted, 3);
+    assert.equal(run.recorded, true);
+    assert.equal(run.location.bucket, BUCKET);
+    for (const [ns, key] of SEED) {
+      const stored = s3.rawGet(BUCKET, `${setup.prefix}/default/${ns}/${key}`);
+      assert.ok(isBlobEnvelope(stored, stored.length), `${ns}/${key} is encrypted`);
+    }
+    assert.ok(
+      s3
+        .rawObjects(BUCKET, `${setup.prefix}/`)
+        .some(o => o.key === `${setup.prefix}/default/_ihub/keycheck`)
+    );
+
+    const checked = await probeBlobStorage({ platformConfig: setup.platformConfig, env: {} });
+    assert.equal(checked.status, 'ok', JSON.stringify(checked.error));
+  });
+
+  it('exits with 2 for an unknown argument', async () => {
+    let printed = '';
+    const code = await main(['--everything'], { out: text => (printed += text), env: {} });
+    assert.equal(code, 2);
+    assert.match(printed, /Unknown argument: --everything/);
+  });
+});
