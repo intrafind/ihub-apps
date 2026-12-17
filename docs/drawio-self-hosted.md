@@ -13,6 +13,8 @@ screen and save to the chat. The diagram text never goes to `mcp.draw.io`.
 
 By default, iHub's **draw.io** integration uses the public server at `https://mcp.draw.io/mcp`.
 Use this page when diagrams must stay inside your network, or when iHub cannot reach the internet.
+The page covers the draw.io part only. The chat model also sees the diagram, so for full data
+residency the app must use a model that runs in your network too.
 For the general rules of MCP servers and their views, see
 [MCP Integration](mcp-integration.md#mcp-apps--interactive-views).
 
@@ -36,7 +38,7 @@ The parts talk to each other like this:
 
 ## Before you start
 
-- iHub 5.6 or later. Saving diagrams as files in the chat needs 5.8 or later (see
+- iHub 5.7.1 or later, for the integration catalog under **Admin → Integrations**. Saving diagrams as files in the chat needs 5.8 or later (see
   [Save diagrams to the chat](#save-diagrams-to-the-chat)).
 - Docker, or another container runtime, on a host that the iHub server can reach.
 - A host name for the MCP server, for example `drawio-mcp.example.internal`.
@@ -49,10 +51,12 @@ The parts talk to each other like this:
 The image `jgraph/drawio-mcp` on Docker Hub runs the same server as `mcp.draw.io`. It stores
 nothing and needs no volume. Its MCP endpoint is `/mcp` and its health check is `/health`.
 
-Create a token that iHub sends with every request:
+Create a token that iHub sends with every request. Only the container's user, uid 1000, may read
+the file:
 
 ```bash
-openssl rand -hex 32 > drawio-mcp-token
+(umask 077 && openssl rand -hex 32 > drawio-mcp-token)
+sudo chown 1000 drawio-mcp-token
 ```
 
 Start the server with Docker Compose:
@@ -77,7 +81,7 @@ services:
 
 secrets:
   drawio_mcp_token:
-    file: ./drawio-mcp-token   # readable by the container user, uid 1000
+    file: ./drawio-mcp-token
 ```
 
 `ports: "3001:3001"` makes the server reachable on every interface of the Docker host. Docker's
@@ -107,7 +111,8 @@ At startup, the container log shows whether authentication is on and which hosts
 
 **HTTPS.** The image speaks plain HTTP. For HTTPS, put a reverse proxy in front of it that ends
 TLS. The proxy must pass `Authorization` and must not buffer the response, because MCP streams
-its answers. The rest of this page uses `https://drawio-mcp.example.internal/mcp`.
+its answers. Run the proxy on the same host as the container, or on a private network
+segment, because the token travels unencrypted between the proxy and the container. The rest of this page uses `https://drawio-mcp.example.internal/mcp`.
 
 ## Step 2: Let iHub reach the server
 
@@ -147,7 +152,8 @@ cannot be changed. For your own server, install the generic **MCP server** integ
      instead of the diagram.
 4. **3 · Sign-in**: choose **Service account**. Set **How the token is sent** to `Authorization: Bearer <token>`, and paste
    the token from Step 1. iHub stores it encrypted under **Admin → Credentials**.
-5. **4 · Who may use it**: choose the groups that may use draw.io.
+5. **4 · Who may use it**: this step shows which groups may use the installation. To grant
+   access, edit the groups under **Admin → Groups** after the installation.
 6. Select **Test connection**. The result lists the tools `create_diagram`, `search_shapes`,
    `get_drawio_reference` and `create_semantic_diagram`. `create_diagram` is marked as a tool that
    renders a view.
