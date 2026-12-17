@@ -21,6 +21,9 @@ jest.unstable_mockModule('../utils/sseChannel.js', () => ({
 jest.unstable_mockModule('../middleware/adminAuth.js', () => ({
   adminAuth: (req, res, next) => next()
 }));
+jest.unstable_mockModule('../middleware/contentAdminAuth.js', () => ({
+  contentAdminAuth: (req, res, next) => next()
+}));
 jest.unstable_mockModule('../utils/logger.js', () => ({
   default: { info: () => {}, warn: () => {}, error: () => {}, debug: () => {} }
 }));
@@ -43,6 +46,11 @@ configStore.writeJson = async (relPath, data) => {
 
 const app = express();
 app.use(express.json());
+// The workflow routes check who may manage a workflow, so the request comes from an admin.
+app.use((req, res, next) => {
+  req.user = { id: 'admin', groups: ['admins'], isAdmin: true, isContentAdmin: true };
+  next();
+});
 registerWorkflowRoutes(app, { workflowEngine: {} });
 app.use(errorHandler);
 
