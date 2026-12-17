@@ -123,12 +123,15 @@ defineWalkthrough({
       { timeout: 30_000 }
     );
     await expect(visible(page.getByText(NAME))).toBeVisible();
+    // The message shows the workflow by its name, not by its id.
+    await expect(visible(page.getByText(`@${NAME}`, { exact: true }))).toBeVisible();
+    await expect(page.getByText(`@${workflowId}`)).toHaveCount(0);
     await d.pause();
     await d.shot({
       slug: '02-summary',
       title: 'The step read the chat',
       description:
-        'The answer comes from the workflow. Its step got the question and the answer above the mention as data, without any setting. The test model repeats what it got, so you see the conversation it read.'
+        'Your message shows the workflow by its name. The answer comes from the workflow: its step got the question and the answer above the mention as data, without any setting. The test model repeats what it got, so you see the conversation it read.'
     });
   }
 });

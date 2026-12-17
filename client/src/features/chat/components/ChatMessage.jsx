@@ -33,6 +33,7 @@ import { settleActivity } from '../settleActivity.js';
 import { withStoredSkills } from '../../../../../shared/run/toolActivity.js';
 import { useGracedActivity } from '../hooks/useGracedActivity';
 import WorkflowStepIndicator from './WorkflowStepIndicator';
+import usePersonalWorkflowNames from '../hooks/usePersonalWorkflowNames';
 import HumanCheckpoint from '../../workflows/components/HumanCheckpoint';
 import useFeatureFlags from '../../../shared/hooks/useFeatureFlags';
 import ReadAloudButton from '../../voice/components/ReadAloudButton';
@@ -244,6 +245,10 @@ function ChatMessage({
 
   const isUser = message.role === 'user';
   const isError = message.error === true;
+  // A personal workflow the person mentioned shows by its name, not its id.
+  const withMentionNames = usePersonalWorkflowNames(
+    isUser && typeof message.content === 'string' ? message.content : null
+  );
   // What the turn is doing (searches, files being written, "Waiting for the
   // model…"), without the rows still in their grace period (#3534).
   // A turn the user stopped (or that failed in transport) never delivers the
@@ -980,7 +985,9 @@ function ChatMessage({
     // drawn above the bubble), shown as typed: the first line keeps its leading
     // indentation, trailing whitespace goes.
     const userText =
-      isUser && typeof contentToRender === 'string' ? contentToRender.trimEnd() : null;
+      isUser && typeof contentToRender === 'string'
+        ? withMentionNames(contentToRender).trimEnd()
+        : null;
 
     return (
       <div
