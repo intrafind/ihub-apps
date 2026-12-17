@@ -18,6 +18,7 @@ import { engineForWorkflow, startWorkflow } from '../services/workflow/startWork
 import { runnerAccess } from '../services/workflow/workflowAccess.js';
 import { PROJECT_INPUT_TYPE } from '../services/workflow/projectNodes.js';
 import { reservedProjectInputNames } from '../../shared/workflowProjectInputs.js';
+import { chatStartData } from '../services/workflow/v2/chatInputs.js';
 import { isValidRunId } from '../services/loop/RunLog.js';
 import { getExecutionRegistry } from '../services/workflow/ExecutionRegistry.js';
 import {
@@ -363,6 +364,16 @@ export default async function workflowRunner(params = {}) {
     if (!mappedToVar) {
       initialData._fileData = _fileData;
     }
+  }
+
+  // A version 2 workflow declares its inputs on the Start step: the model's
+  // values, the message and the attached files fill them (`chatInputs.js`).
+  if (workflow.schemaVersion === 2) {
+    Object.assign(
+      initialData,
+      chatStartData({ workflow, input, values: extraInputVars, files: _fileData })
+    );
+    delete initialData._fileData;
   }
 
   // 4. Start workflow
