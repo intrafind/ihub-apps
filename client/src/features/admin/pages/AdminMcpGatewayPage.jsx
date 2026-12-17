@@ -402,13 +402,10 @@ function AdminMcpGatewayPage() {
               />
               {dcrEnabled && (
                 <div className="py-3">
-                  <label
-                    htmlFor="dcr-approval-mode"
-                    className="block text-sm font-medium text-gray-900 dark:text-gray-100"
-                  >
+                  <label htmlFor="dcr-approval-mode" className="block text-sm font-medium text-fg">
                     {t('admin.mcp.gateway.dcrApprovalMode', 'New registered clients')}
                   </label>
-                  <p className="text-xs text-gray-500 dark:text-gray-400 mt-0.5 mb-2">
+                  <p className="text-xs text-fg-muted mt-0.5 mb-2">
                     {t(
                       'admin.mcp.gateway.dcrApprovalModeDesc',
                       'Anyone who can reach this server can register a client. If you require approval, a new client waits until you approve it under OAuth → Clients. Users who try to connect it are told to ask an administrator. Clients that are already registered keep working.'
@@ -418,7 +415,7 @@ function AdminMcpGatewayPage() {
                     id="dcr-approval-mode"
                     value={dcrApprovalMode}
                     onChange={e => setDcr({ approvalMode: e.target.value })}
-                    className="w-full rounded-md border-admin-control-border dark:border-admin-control-border-dark bg-white dark:bg-gray-700 text-gray-900 dark:text-gray-100"
+                    className="w-full rounded-md border-admin-control-border dark:border-admin-control-border-dark bg-control text-fg"
                   >
                     <option value="auto">
                       {t('admin.mcp.gateway.dcrApprovalAuto', 'Approve automatically')}
@@ -433,14 +430,14 @@ function AdminMcpGatewayPage() {
                 <div className="py-3">
                   <label
                     htmlFor="dcr-auto-approve-hosts"
-                    className="block text-sm font-medium text-gray-900 dark:text-gray-100"
+                    className="block text-sm font-medium text-fg"
                   >
                     {t(
                       'admin.mcp.gateway.dcrAutoApproveHosts',
                       'Approve automatically for these hosts'
                     )}
                   </label>
-                  <p className="text-xs text-gray-500 dark:text-gray-400 mt-0.5 mb-2">
+                  <p className="text-xs text-fg-muted mt-0.5 mb-2">
                     {t(
                       'admin.mcp.gateway.dcrAutoApproveHostsDesc',
                       'Comma-separated hostnames. A client skips the wait when all of its redirect URIs are HTTPS addresses on these hosts. Supports *.example.com for subdomains. The client name is never used, because anyone can choose it. Clients that send users back to localhost or to an app address always wait for you.'
@@ -459,7 +456,7 @@ function AdminMcpGatewayPage() {
                           .filter(Boolean)
                       })
                     }
-                    className="w-full rounded-md border-admin-control-border dark:border-admin-control-border-dark bg-white dark:bg-gray-700 text-gray-900 dark:text-gray-100"
+                    className="w-full rounded-md border-admin-control-border dark:border-admin-control-border-dark bg-control text-fg"
                   />
                 </div>
               )}

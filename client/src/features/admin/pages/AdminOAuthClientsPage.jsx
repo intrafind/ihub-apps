@@ -817,7 +817,7 @@ function AdminOAuthClientsPage() {
                             {client.name}
                           </h3>
                           {isPendingDynamic(client) ? (
-                            <span className="inline-flex items-center px-2.5 py-0.5 rounded-full text-xs font-medium bg-amber-100 dark:bg-amber-900/50 text-amber-800 dark:text-amber-300">
+                            <span className="inline-flex items-center px-2.5 py-0.5 rounded-full text-xs font-medium bg-warning-subtle text-warning">
                               {t('admin.auth.oauth.cimd.pending', 'Waiting for approval')}
                             </span>
                           ) : (
@@ -931,7 +931,7 @@ function AdminOAuthClientsPage() {
                         {isPendingDynamic(client) && (
                           <button
                             onClick={() => handleApproveDynamicClient(client)}
-                            className="inline-flex items-center px-3 py-2 border border-green-300 dark:border-green-700 shadow-xs text-sm leading-4 font-medium rounded-md text-green-700 dark:text-green-400 bg-white dark:bg-gray-700 hover:bg-green-50 dark:hover:bg-green-900/50 focus:outline-hidden focus:ring-2 focus:ring-offset-2 focus:ring-green-500"
+                            className="inline-flex items-center px-3 py-2 border border-line shadow-xs text-sm leading-4 font-medium rounded-md text-success bg-control hover:bg-success-subtle focus:outline-hidden focus:ring-2 focus:ring-offset-2 focus:ring-focus"
                           >
                             {t('admin.auth.oauth.cimd.approve', 'Approve')}
                           </button>
@@ -957,23 +957,21 @@ function AdminOAuthClientsPage() {
                         >
                           <Icon name="refresh" size="sm" />
                         </button>
-                        {!isPendingDynamic(client) && (
-                          <button
-                            onClick={() => handleToggleClientStatus(client)}
-                            className={`inline-flex items-center px-3 py-2 border shadow-xs text-sm leading-4 font-medium rounded-md focus:outline-hidden focus:ring-2 focus:ring-offset-2 ${
-                              client.active
-                                ? 'border-red-300 dark:border-red-700 text-red-700 dark:text-red-400 bg-white dark:bg-gray-700 hover:bg-red-50 dark:hover:bg-red-900/50 focus:ring-red-500'
-                                : 'border-green-300 dark:border-green-700 text-green-700 dark:text-green-400 bg-white dark:bg-gray-700 hover:bg-green-50 dark:hover:bg-green-900/50 focus:ring-green-500'
-                            }`}
-                            title={
-                              client.active
-                                ? t('common.disable', 'Disable')
-                                : t('common.enable', 'Enable')
-                            }
-                          >
-                            <Icon name={client.active ? 'eye-slash' : 'eye'} size="sm" />
-                          </button>
-                        )}
+                        <button
+                          onClick={() => handleToggleClientStatus(client)}
+                          className={`inline-flex items-center px-3 py-2 border shadow-xs text-sm leading-4 font-medium rounded-md focus:outline-hidden focus:ring-2 focus:ring-offset-2 ${
+                            client.active
+                              ? 'border-red-300 dark:border-red-700 text-red-700 dark:text-red-400 bg-white dark:bg-gray-700 hover:bg-red-50 dark:hover:bg-red-900/50 focus:ring-red-500'
+                              : 'border-green-300 dark:border-green-700 text-green-700 dark:text-green-400 bg-white dark:bg-gray-700 hover:bg-green-50 dark:hover:bg-green-900/50 focus:ring-green-500'
+                          }`}
+                          title={
+                            client.active
+                              ? t('common.disable', 'Disable')
+                              : t('common.enable', 'Enable')
+                          }
+                        >
+                          <Icon name={client.active ? 'eye-slash' : 'eye'} size="sm" />
+                        </button>
                         <button
                           onClick={() => handleDeleteClient(client.clientId)}
                           className="inline-flex items-center px-3 py-2 border border-red-300 dark:border-red-700 shadow-xs text-sm leading-4 font-medium rounded-md text-red-700 dark:text-red-400 bg-white dark:bg-gray-700 hover:bg-red-50 dark:hover:bg-red-900/50 focus:outline-hidden focus:ring-2 focus:ring-offset-2 focus:ring-red-500"
