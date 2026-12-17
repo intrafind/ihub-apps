@@ -318,10 +318,11 @@ describe('the new engine without steps', () => {
   });
 
   it('keeps the owner of an execution from the start, not from the start data', async () => {
-    await withStore(async ({ stateManager, definitions }) => {
+    await withStore(async ({ stateManager, definitions, stepStates }) => {
       const engine = new WorkflowEngineV2({
         stateManager,
         definitions,
+        stepStates,
         ...recorders().deps,
         defer: () => {}
       });
@@ -500,11 +501,12 @@ describe('the new engine without steps', () => {
   });
 
   it('reports a delete the storage refused and keeps the state', async () => {
-    await withStore(async ({ repository, stateManager, definitions }) => {
+    await withStore(async ({ repository, stateManager, definitions, stepStates }) => {
       let finish = null;
       const engine = new WorkflowEngineV2({
         stateManager,
         definitions,
+        stepStates,
         ...recorders().deps,
         defer: fn => (finish = fn)
       });
