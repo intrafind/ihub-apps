@@ -1,13 +1,18 @@
 // SPDX-FileCopyrightText: IntraFind Software AG
 // SPDX-License-Identifier: LicenseRef-iHub-Apps
 
-import { useEffect, useMemo, useState } from 'react';
-import { Link, useNavigate, useParams } from 'react-router-dom';
+import { useEffect, useMemo, useRef, useState } from 'react';
+import { useNavigate, useParams } from 'react-router-dom';
 import { useTranslation } from 'react-i18next';
 import { makeAdminApiCall, getAdminApiErrorMessage } from '../../../api/adminApi';
 import { browserTimezone } from '../../../api';
 import { getLocalizedContent } from '../../../utils/localizeContent';
+import { useAnnounce } from '../../../shared/announce/AnnouncerProvider';
+import ImplicitSubmit from '../../../shared/components/ImplicitSubmit';
 import AdminBreadcrumb from '../components/AdminBreadcrumb';
+import AdminSaveBar from '../components/AdminSaveBar';
+import UnsavedChangesDialog from '../components/UnsavedChangesDialog';
+import { useUnsavedChanges } from '../hooks/useUnsavedChanges';
 import ScheduleBuilder from '../../tasks/components/ScheduleBuilder';
 import { TaskStatusBadge } from '../../tasks/components/TaskBadges';
 import { useScheduledTaskLimits } from '../../tasks/hooks/useScheduledTasksConfig';
@@ -84,9 +89,10 @@ export default function AdminScheduleAssignmentEditPage() {
   const limits = useScheduledTaskLimits();
 
   const [draft, setDraft] = useState(emptyDraft);
-  const [scheduleForm, setScheduleForm] = useState(() =>
+  const [initialSchedule] = useState(() =>
     scheduleToForm({ type: 'daily', time: '08:00', timezone: browserTimezone() }, browserTimezone())
   );
+  const [scheduleForm, setScheduleForm] = useState(initialSchedule);
   const [selected, setSelected] = useState([]);
   const [members, setMembers] = useState([]);
   const [users, setUsers] = useState(null);
@@ -96,6 +102,16 @@ export default function AdminScheduleAssignmentEditPage() {
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState(null);
   const [issues, setIssues] = useState([]);
+  // The form as loaded (or, for a new task, as first shown): the baseline of the
+  // unsaved-changes guard and of Discard. Null until then, so it is never dirty early.
+  const [baseline, setBaseline] = useState(null);
+  const formRef = useRef(null);
+  const announce = useAnnounce();
+  const current = useMemo(
+    () => ({ draft, scheduleForm, selected }),
+    [draft, scheduleForm, selected]
+  );
+  const { isDirty, blocker, markSaved } = useUnsavedChanges(baseline, current);
 
   useEffect(() => {
     let cancelled = false;
@@ -116,12 +132,25 @@ export default function AdminScheduleAssignmentEditPage() {
           app => app.enabled !== false && app.ownership !== 'user'
         );
         setApps(items);
+        // A new task starts with the first app; that form is its baseline.
+        if (!editing && items.length > 0) {
+          const appId = items[0].id;
+          setDraft(prev => (prev.appId ? prev : { ...prev, appId }));
+          setBaseline(
+            prev =>
+              prev ?? {
+                draft: { ...emptyDraft(), appId },
+                scheduleForm: initialSchedule,
+                selected: []
+              }
+          );
+        }
       })
       .catch(err => !cancelled && setError(getAdminApiErrorMessage(err)));
     return () => {
       cancelled = true;
     };
-  }, []);
+  }, [editing, initialSchedule]);
 
   useEffect(() => {
     if (!editing) return undefined;
@@ -130,18 +159,24 @@ export default function AdminScheduleAssignmentEditPage() {
       .then(response => {
         if (cancelled) return;
         const a = response.data;
-        setDraft({
-          name: a.name || '',
-          description: a.description || '',
-          instructions: a.instructions || '',
-          appId: a.appId || '',
-          variables: a.variables || {},
-          notify: a.notify || 'always',
-          memory: { enabled: a.memory?.enabled === true }
-        });
-        setScheduleForm(scheduleToForm(a.schedule, browserTimezone()));
-        setSelected(a.users.map(u => u.userId));
+        const loaded = {
+          draft: {
+            name: a.name || '',
+            description: a.description || '',
+            instructions: a.instructions || '',
+            appId: a.appId || '',
+            variables: a.variables || {},
+            notify: a.notify || 'always',
+            memory: { enabled: a.memory?.enabled === true }
+          },
+          scheduleForm: scheduleToForm(a.schedule, browserTimezone()),
+          selected: a.users.map(u => u.userId)
+        };
+        setDraft(loaded.draft);
+        setScheduleForm(loaded.scheduleForm);
+        setSelected(loaded.selected);
         setMembers(a.users);
+        setBaseline(loaded);
       })
       .catch(err => !cancelled && setError(getAdminApiErrorMessage(err)))
       .finally(() => !cancelled && setLoading(false));
@@ -150,9 +185,20 @@ export default function AdminScheduleAssignmentEditPage() {
     };
   }, [editing, assignmentId]);
 
-  useEffect(() => {
-    if (!draft.appId && apps.length > 0) setDraft(prev => ({ ...prev, appId: apps[0].id }));
-  }, [apps, draft.appId]);
+  function discard() {
+    if (!baseline) return;
+    setDraft(baseline.draft);
+    setScheduleForm(baseline.scheduleForm);
+    setSelected(baseline.selected);
+    setError(null);
+    setIssues([]);
+  }
+
+  function fail(text, list = []) {
+    setIssues(list);
+    setError(text);
+    announce(text);
+  }
 
   const app = useMemo(() => apps.find(a => a.id === draft.appId) || null, [apps, draft.appId]);
   const userName = useMemo(() => {
@@ -186,6 +232,10 @@ export default function AdminScheduleAssignmentEditPage() {
 
   async function save(event) {
     event.preventDefault();
+    if (selected.length === 0) {
+      fail(t('admin.scheduledTasks.assigned.pickUsers', 'Pick at least one user.'));
+      return;
+    }
     setSaving(true);
     setError(null);
     setIssues([]);
@@ -205,6 +255,7 @@ export default function AdminScheduleAssignmentEditPage() {
       } else {
         await makeAdminApiCall(ADMIN_SCHEDULE_ASSIGNMENTS_PATH, { method: 'POST', body });
       }
+      markSaved();
       navigate(ADMIN_SCHEDULED_TASKS_PAGE, {
         state: {
           notice: editing
@@ -219,8 +270,7 @@ export default function AdminScheduleAssignmentEditPage() {
     } catch (err) {
       const data = responseData(err);
       const list = data?.details?.issues || err?.details?.issues;
-      if (Array.isArray(list) && list.length > 0) setIssues(list);
-      setError(getAdminApiErrorMessage(err));
+      fail(getAdminApiErrorMessage(err), Array.isArray(list) ? list : []);
     } finally {
       setSaving(false);
     }
@@ -254,10 +304,7 @@ export default function AdminScheduleAssignmentEditPage() {
         </div>
 
         {error && (
-          <div
-            role="alert"
-            className="rounded-lg border border-line bg-danger-subtle px-4 py-3 text-sm text-danger-strong"
-          >
+          <div className="rounded-lg border border-line bg-danger-subtle px-4 py-3 text-sm text-danger-strong">
             <p>{error}</p>
             {issues.length > 0 && (
               <ul className="mt-2 list-disc pl-5 space-y-1">
@@ -275,13 +322,14 @@ export default function AdminScheduleAssignmentEditPage() {
         {loading ? (
           <p className="text-sm text-fg-muted">{t('common.loading', 'Loading…')}</p>
         ) : (
-          <form className="space-y-6" onSubmit={save}>
+          <form ref={formRef} className="space-y-6" onSubmit={save}>
+            <ImplicitSubmit disabled={saving} />
             <section className={card}>
               <div className="flex items-center justify-between gap-3">
                 <h2 className="text-base font-semibold text-fg">
                   {t('admin.scheduledTasks.assigned.users', 'Users')}
                 </h2>
-                <span className="text-sm text-fg-tertiary" aria-live="polite">
+                <span className="text-sm text-fg-tertiary">
                   {t('admin.scheduledTasks.assigned.selectedCount', '{{count}} selected', {
                     count: selected.length
                   })}
@@ -484,31 +532,23 @@ export default function AdminScheduleAssignmentEditPage() {
                 </label>
               )}
             </section>
-
-            <div className="flex items-center justify-end gap-3">
-              <Link
-                to={ADMIN_SCHEDULED_TASKS_PAGE}
-                className="px-4 py-2 rounded-lg text-sm font-medium text-fg-secondary hover:bg-sunken-hover"
-              >
-                {t('common.cancel', 'Cancel')}
-              </Link>
-              <button
-                type="submit"
-                disabled={saving || selected.length === 0 || !draft.appId}
-                className="px-4 py-2 rounded-lg text-sm font-medium bg-primary text-on-primary hover:bg-primary-hover disabled:opacity-60"
-              >
-                {saving
-                  ? t('common.saving', 'Saving…')
-                  : editing
-                    ? t('common.save', 'Save')
-                    : t('admin.scheduledTasks.assigned.create', 'Set up for {{count}} users', {
-                        count: selected.length
-                      })}
-              </button>
-            </div>
           </form>
         )}
       </div>
+      <AdminSaveBar
+        dirty={isDirty}
+        saving={saving}
+        onSave={() => formRef.current?.requestSubmit()}
+        onDiscard={discard}
+        saveLabel={
+          editing
+            ? t('common.save', 'Save')
+            : t('admin.scheduledTasks.assigned.create', 'Set up for {{count}} users', {
+                count: selected.length
+              })
+        }
+      />
+      <UnsavedChangesDialog blocker={blocker} />
     </div>
   );
 }

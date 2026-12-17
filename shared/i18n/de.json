@@ -8270,6 +8270,7 @@
         "selectedCount": "{{count}} ausgewählt",
         "searchUsers": "Benutzer suchen",
         "noUsers": "Keine passenden Benutzer.",
+        "pickUsers": "Wählen Sie mindestens einen Benutzer aus.",
         "usersHint": "Alles wird für jeden Benutzer einzeln geprüft: Ein Benutzer braucht die Berechtigung „Geplante Aufgaben“ und Zugriff auf die App. Wer sich über einen Identitätsanbieter anmeldet, hat nur die hier zugewiesenen Gruppen.",
         "removeHint": "Wird ein Benutzer entfernt, wird seine Kopie gelöscht; die Chats ihrer Läufe bleiben in seinem Verlauf.",
         "notify": "Benutzer benachrichtigen",
