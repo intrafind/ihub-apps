@@ -767,7 +767,8 @@ A run that a trigger starts acts as the trigger's owner, with that person's righ
 their **My runs**:
 
 - In a workflow file, the owner is the admin who last saved the trigger. An unchanged trigger keeps
-  its owner when someone else saves the workflow. Each sign-in or request of the owner keeps their
+  its owner when another full admin saves the workflow. When a content admin saves it, they become
+  the owner of every trigger, so the steps they changed run with their own rights. Each sign-in or request of the owner keeps their
   groups current on the trigger, so a trigger keeps running while its owner keeps using iHub.
 - In a personal workflow, the owner is the workflow's owner. Only the owner sets its triggers, and
   only if a group grants **Personal workflows that run by themselves**
@@ -801,6 +802,11 @@ time, and a change applies without a restart. A slot missed while the server was
 not caught up. A personal webhook starts at most `triggers.webhookRunsPerHour` runs per hour and then
 returns `429` with `Retry-After`, the seconds until the hour is over. A call that starts no run (for
 example `503` while unattended runs are paused) does not count.
+
+Every webhook call, personal or not, also counts against the general API limit per address
+(**Admin → Security → Rate limits**, `rateLimit.publicApi`), because it comes without a sign-in.
+Top-level keys of the body that start with `_` are dropped before the run starts: the engine keeps
+its own fields under such names.
 
 ## Ask a Person steps
 

@@ -51,7 +51,9 @@ const { adminTriggersToStore, triggerView, withTriggerViews, triggerChanges } =
   await import('../services/workflow/triggers/workflowTriggers.js');
 const { sealTriggerOwner, setOwnerSealKeyForTests } =
   await import('../services/workflow/triggers/ownerSeal.js');
-const { forgetAdminTriggerOwner } = await import('../services/workflow/triggers/adminTriggers.js');
+const { forgetAdminTriggerOwner, syncSavedTriggers } =
+  await import('../services/workflow/triggers/adminTriggers.js');
+const { withoutReservedKeys } = await import('../routes/workflow/triggerRoutes.js');
 const { getUserWorkflowRepository } =
   await import('../services/userWorkflows/UserWorkflowRepository.js');
 const { triggerRowOf } = await import('../routes/admin/workflowTriggers.js');
@@ -310,6 +312,21 @@ describe('the triggers of a personal workflow', () => {
     assert.equal(schedule.ownerId, ADA.id);
   });
 
+  it('two saves at once leave the scheduler with the triggers written last', async () => {
+    const mine = await create(ADA);
+    const seven = { ...DAILY, cron: '0 7 * * *' };
+    const nine = { ...DAILY, cron: '0 9 * * *' };
+    const [first, second] = await Promise.all([
+      setTriggers(ADA, mine.id, [seven]),
+      setTriggers(ADA, mine.id, [nine])
+    ]);
+    assert.equal(first.statusCode, 200);
+    assert.equal(second.statusCode, 200);
+    const stored = (await getUserWorkflowRepository().get(mine.id)).triggers;
+    const states = await getWorkflowTriggerStore().list({ workflowId: mine.id });
+    assert.equal(states.find(state => state.triggerId === 'daily').cron, stored[0].cron);
+  });
+
   it('refuses a caller without the permission, and anyone but the owner', async () => {
     const mine = await create(ADA);
     setGroups({ triggers: false });
@@ -539,6 +556,29 @@ describe('the triggers of an admin workflow', () => {
     );
   });
 
+  it('make a content admin who saves the owner of every trigger, also an unchanged one', () => {
+    const oldAdmin = { userId: 'old-admin', capturedAt: '2026-01-01T00:00:00.000Z' };
+    const editor = {
+      id: 'user-editor',
+      name: 'Editor',
+      isAdmin: false,
+      isContentAdmin: true,
+      groups: ['content-admins'],
+      authMode: 'local'
+    };
+    const stored = [
+      { id: 'hook', type: 'webhook', secret: 'a'.repeat(32), owner: sealed(oldAdmin, 'hook') }
+    ];
+    const [saved] = adminTriggersToStore(
+      [{ id: 'hook', type: 'webhook', hasSecret: true }],
+      stored,
+      editor,
+      'report'
+    );
+    assert.equal(saved.owner.userId, editor.id, 'the steps the editor changed run as the editor');
+    assert.equal(saved.secret, 'a'.repeat(32), 'the secret stays');
+  });
+
   it('take a new snapshot of the same admin on a save, and trust no unsealed owner', () => {
     const before = sealed(
       { userId: ROOT.id, name: ROOT.name, groups: [], capturedAt: '2026-01-01T00:00:00.000Z' },
@@ -743,5 +783,44 @@ describe('the triggers of an admin workflow', () => {
       personal: false
     });
     assert.equal(paused.nextRun, null, 'a paused trigger has no next run');
+  });
+});
+
+describe('bringing the trigger store in step after a save', () => {
+  it('tries a failed write again, and says when it still fails', async () => {
+    let calls = 0;
+    const flaky = {
+      syncWorkflow: async () => {
+        calls += 1;
+        if (calls < 3) throw new Error('storage busy');
+      }
+    };
+    const workflow = { id: 'report', triggers: [] };
+    assert.equal(
+      await syncSavedTriggers(workflow, { personal: false, ownerOf: () => null, store: flaky }),
+      true
+    );
+    assert.equal(calls, 3);
+    const broken = {
+      syncWorkflow: async () => {
+        throw new Error('storage down');
+      }
+    };
+    assert.equal(
+      await syncSavedTriggers(workflow, { personal: false, ownerOf: () => null, store: broken }),
+      false
+    );
+  });
+});
+
+describe('the body of a webhook', () => {
+  it('loses its top-level keys that start with _, which the engine keeps for itself', () => {
+    assert.deepEqual(
+      withoutReservedKeys({ topic: 'x', _workflowDefinition: {}, _workflow: { startedBy: 'a' } }),
+      { topic: 'x' }
+    );
+    assert.deepEqual(withoutReservedKeys({ nested: { _kept: 1 } }), { nested: { _kept: 1 } });
+    assert.deepEqual(withoutReservedKeys([1, 2]), [1, 2]);
+    assert.equal(withoutReservedKeys('text'), 'text');
   });
 });

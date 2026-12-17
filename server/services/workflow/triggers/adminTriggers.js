@@ -59,6 +59,40 @@ export function prepareAdminTriggers(req, workflow, storedTriggers) {
   };
 }
 
+/** How often the trigger store is written before a failed sync is left to the next save. */
+const SYNC_ATTEMPTS = 3;
+
+/**
+ * Bring the trigger store in step with the triggers of a saved workflow. A
+ * failed write is tried again a few times; one that still fails is logged and
+ * leaves the store as it was until the workflow is saved again. Never throws.
+ *
+ * @param {Object} workflow - The workflow as written: `{ id, triggers }`.
+ * @param {Object} options
+ * @param {boolean} options.personal
+ * @param {(trigger: Object) => {id: string, name?: string}|null} options.ownerOf
+ * @param {Object} [options.store] - The trigger store, for tests.
+ * @returns {Promise<boolean>} Whether the store is in step.
+ */
+export async function syncSavedTriggers(workflow, { personal, ownerOf, store } = {}) {
+  const target = store || getTriggerManager().triggerStore();
+  for (let attempt = 1; ; attempt += 1) {
+    try {
+      await target.syncWorkflow(workflow, { personal, ownerOf });
+      return true;
+    } catch (error) {
+      if (attempt < SYNC_ATTEMPTS) continue;
+      logger.warn('The triggers of a saved workflow could not be recorded', {
+        component: COMPONENT,
+        workflowId: workflow.id,
+        attempts: attempt,
+        error: error.message
+      });
+      return false;
+    }
+  }
+}
+
 /**
  * Record the triggers of a saved workflow: the trigger store, the webhook
  * lookup and one audit entry per trigger created, changed or removed.
@@ -70,23 +104,22 @@ export function prepareAdminTriggers(req, workflow, storedTriggers) {
  * @param {boolean} options.personal
  * @param {(trigger: Object) => {id: string, name?: string}|null} [options.ownerOf]
  * @param {Object} [options.store] - The trigger store, for tests.
+ * @param {boolean} [options.synced] - The store was brought in step already,
+ *   under the workflow's lock (`syncSavedTriggers`).
  */
 export async function recordSavedTriggers(
   req,
   workflow,
   before,
-  { personal, ownerOf = trigger => ownerRefOf(trustedOwnerOf(workflow.id, trigger)), store } = {}
+  {
+    personal,
+    ownerOf = trigger => ownerRefOf(trustedOwnerOf(workflow.id, trigger)),
+    store,
+    synced = false
+  } = {}
 ) {
   const manager = getTriggerManager();
-  try {
-    await (store || manager.triggerStore()).syncWorkflow(workflow, { personal, ownerOf });
-  } catch (error) {
-    logger.warn('The triggers of a saved workflow could not be recorded', {
-      component: COMPONENT,
-      workflowId: workflow.id,
-      error: error.message
-    });
-  }
+  if (!synced) await syncSavedTriggers(workflow, { personal, ownerOf, store });
   if (!personal) manager.registerWorkflowTriggers(workflow);
   const { created, changed, removed } = triggerChanges(before, workflow.triggers);
   const entries = [
