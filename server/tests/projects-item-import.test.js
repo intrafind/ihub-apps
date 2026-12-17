@@ -877,6 +877,30 @@ describe('Use in app: copying into a chat as a file', () => {
       assert.equal(file.meta.answer.shared, true);
       assert.equal(JSON.stringify(file).includes(chatId), false, 'no trace of the owner’s chat');
     });
+
+    it('lets the viewer who used a share’s last view copy an answer from the page they are on', async () => {
+      const chatId = await seedChat(ADA);
+      await seedExchange(chatId);
+      const { messages } = await getChatRepository().getMessages(chatId);
+      const shares = getChatShareRepository();
+      const share = await shares.createShare({
+        chatId,
+        ownerId: ADA.id,
+        identityMode: 'default',
+        mode: 'authenticated',
+        appId: 'analysis',
+        title: 'An analysis',
+        messages,
+        maxViews: 1
+      });
+      const { counted } = await shares.recordView(share.id, GRACE.id);
+      assert.equal(counted, true);
+      const { file } = await useInApp(GRACE, {
+        kind: 'chat-answer',
+        ref: { shareId: share.id, messageId: 'a-1' }
+      });
+      assert.deepEqual(file.source.ref, { shareId: share.id, messageId: 'a-1' });
+    });
   });
 
   it('refuses an image: chats take documents as files', async () => {
