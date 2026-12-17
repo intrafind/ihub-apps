@@ -7491,7 +7491,7 @@
         "chats": "The chat history is available",
         "platform": "Scheduled tasks are enabled below"
       },
-      "intro": "Tasks users saved to run by themselves. Who may create them is the \"Scheduled tasks\" permission of a group.",
+      "intro": "Tasks that run by themselves: the ones users saved, and the ones you set up for users. Who may have them is the \"Scheduled tasks\" permission of a group.",
       "running": "Scheduled tasks are running",
       "notRunning": "Scheduled tasks are not running",
       "openFeatures": "Turn it on under Features",
@@ -7540,7 +7540,47 @@
       "memoryEnabledHint": "Off: runs neither read nor update the notes of a task (the notes are kept), and \"Only when something changed\" notifies after every run.",
       "deleteConsequence": "The task stops running and its owner can no longer see it or its runs.",
       "concurrencyMoved": "How many runs execute at once is set under Usage Reports → Limits & quotas → Run limits.",
-      "concurrencyMovedLink": "Open run limits"
+      "concurrencyMovedLink": "Open run limits",
+      "assigned": {
+        "title": "Set up for users",
+        "sectionIntro": "Tasks you give to one or many users. Each runs as its user, never as you.",
+        "new": "Set up a task for users",
+        "none": "No task is set up for users yet.",
+        "users": "Users",
+        "changed": "Last changed",
+        "andMore": "+{{count}} more",
+        "edit": "Change",
+        "editNamed": "Change \"{{name}}\"",
+        "pauseAll": "Pause for all",
+        "confirmDelete": "Delete \"{{name}}\" for every user?",
+        "deleteConsequence_one": "The task stops for {{count}} user and disappears from their Scheduled page. The chats of past runs stay in their history.",
+        "deleteConsequence_other": "The task stops for all {{count}} users and disappears from their Scheduled page. The chats of past runs stay in their history.",
+        "setUpBy": "Set up by {{name}}",
+        "editTitle": "Change a task set up for users",
+        "newTitle": "Set up a task for users",
+        "intro": "Each user gets a copy of their own. It runs as that user, with their permissions, and its results appear on their Scheduled page. Users can run, pause or delete their copy, but only an administrator can change it.",
+        "selectedCount": "{{count}} selected",
+        "searchUsers": "Search users",
+        "noUsers": "No users match.",
+        "usersHint": "Everything is checked as each user: a user needs the \"Scheduled tasks\" permission and access to the app. A user who signs in through an identity provider has the groups assigned here until their next sign-in.",
+        "removeHint": "Removing a user deletes their copy; the chats of its runs stay in their history.",
+        "notify": "Tell the user",
+        "memory": "Remember between runs (each user keeps their own notes)",
+        "create_one": "Set up for {{count}} user",
+        "create_other": "Set up for {{count}} users",
+        "savedNotice_one": "Saved for {{count}} user",
+        "savedNotice_other": "Saved for {{count}} users",
+        "createdNotice_one": "Set up for {{count}} user",
+        "createdNotice_other": "Set up for {{count}} users",
+        "issues": {
+          "USER_NOT_FOUND": "No such user",
+          "USER_INACTIVE": "The account is deactivated",
+          "PERMISSION_DENIED": "None of their groups has the \"Scheduled tasks\" permission",
+          "APP_NOT_ACCESSIBLE": "Their groups do not give them this app",
+          "MODEL_NOT_ACCESSIBLE": "Their groups do not give them this model",
+          "TOOL_NOT_AVAILABLE": "The app does not offer them one of the tools"
+        }
+      }
     },
     "runs": {
       "stop": {
@@ -13198,6 +13238,10 @@
       "loadFailed": "The app's tools could not be loaded. Try again before you create the task.",
       "loadFailedEdit": "The app's tools could not be loaded. Try again to see or change them; if you save now, the task keeps its tools.",
       "loadFailedMoved": "The app's tools could not be loaded. Try again before you save the task."
+    },
+    "managed": {
+      "badge": "Set up by an administrator",
+      "notice": "{{name}} set up this task for you. It runs as you, with your permissions, and its results are yours. You can run, pause or delete it; only an administrator can change it."
     }
   },
   "memoryEditor": {
