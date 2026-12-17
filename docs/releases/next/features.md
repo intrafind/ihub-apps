@@ -12,6 +12,8 @@ clients** to **Require approval**, and a new client waits until you approve it.
 - A user who connects a waiting client is asked to contact an administrator. No token is issued.
 - **Approve automatically for these hosts** lets known software through: a client is approved
   when all its redirect URIs are HTTPS addresses on a listed host. It ships with `claude.ai`.
+- A client you suspend stays suspended. If the same software registers again, it gets the
+  suspended client back, and its users see that it is blocked.
 - The default stays **Approve automatically**, so nothing changes until you switch it.
 
 **Learn more:** [MCP integration → Administrator approval](../../mcp-integration.md#administrator-approval)

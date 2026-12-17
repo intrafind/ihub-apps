@@ -180,7 +180,9 @@ export default function registerOAuthRegisterRoutes(app) {
           action: 'create',
           resource: 'oauthClient',
           resourceId: existing.clientId,
-          summary: `Dynamic client registration de-duplicated onto "${existing.name}"`,
+          summary: `Dynamic client registration de-duplicated onto "${existing.name}"${
+            existing.active === false && !isDcrClientPending(existing) ? ' (suspended)' : ''
+          }`,
           source: 'api',
           actor: { id: 'dcr', username: 'dcr', groups: [], authenticated: false }
         });

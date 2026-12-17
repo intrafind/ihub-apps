@@ -845,9 +845,15 @@ async function checkClientCredentials(client, clientId, clientSecret, clientsFil
  * de-duplicated, so the caller filters on that before asking; confidential
  * registrations mint a secret and must stay distinct records.
  *
- * Active clients match, and so do clients waiting for approval: a pending
- * client must not gain a second pending row every time it retries. A client
- * an administrator suspended does not match and is never handed out again.
+ * Every record matches, whatever its state. A client waiting for approval must
+ * not gain a second waiting row each time it retries, and a client an
+ * administrator suspended must stay suspended: registering the same software
+ * again hands back the suspended id, not a fresh, active one.
+ *
+ * Installations from before this rule can hold several records with one
+ * fingerprint (a suspended one and the active one that replaced it). The
+ * active one wins, then a waiting one, so nobody connected through the
+ * replacement is cut off by an upgrade.
  *
  * @param {Object} clientsConfig - OAuth clients configuration
  * @param {string} fingerprint - Fingerprint from `computeClientFingerprint`
@@ -855,17 +861,12 @@ async function checkClientCredentials(client, clientId, clientSecret, clientsFil
  */
 export function findDcrClientByFingerprint(clientsConfig, fingerprint) {
   if (!fingerprint) return null;
-  const clients = clientsConfig.clients || {};
-  for (const client of Object.values(clients)) {
-    if (
-      (client?.active === true || client?.approvalState === 'pending') &&
-      client?.metadata?.dcr === true &&
-      client?.metadata?.fingerprint === fingerprint
-    ) {
-      return { ...client };
-    }
-  }
-  return null;
+  const matches = Object.values(clientsConfig.clients || {}).filter(
+    client => client?.metadata?.dcr === true && client?.metadata?.fingerprint === fingerprint
+  );
+  const rank = client => (client.active === true ? 0 : client.approvalState === 'pending' ? 1 : 2);
+  const best = matches.sort((a, b) => rank(a) - rank(b))[0];
+  return best ? { ...best } : null;
 }
 
 /**

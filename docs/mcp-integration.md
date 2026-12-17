@@ -1383,14 +1383,20 @@ cap on _users_: the 101st person to connect is told
 
 A registration with `token_endpoint_auth_method: "none"` is therefore
 fingerprinted over its `redirect_uris`, `client_name`, `software_id`,
-`grant_types` and `scope`. If an active or waiting dynamic client with
-the same fingerprint exists, the endpoint answers `201` with that client's
+`grant_types` and `scope`. If a dynamic client with the same fingerprint
+exists, whether active, waiting or suspended, the endpoint answers `201` with that client's
 `client_id` and its original `client_id_issued_at`, and only bumps
 `metadata.registrationCount` / `metadata.lastRegisteredAt`. The
 `client_id` of a public client is not a credential — it is useless to
 anyone who does not also control the registered redirect URI and complete
 PKCE — which is what makes sharing it between registrations of the same
 software safe.
+
+A suspended client therefore stays suspended: the same software gets its
+suspended `client_id` back, and a user who tries to connect it sees a page
+that says the client is blocked. Software that registers with different
+metadata is a new client; to hold back unknown clients, require
+[administrator approval](#administrator-approval).
 
 Confidential registrations mint a secret and are never merged; each gets
 its own record. `maxClients` now counts distinct records, and a repeat

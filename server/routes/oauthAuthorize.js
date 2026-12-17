@@ -677,6 +677,20 @@ export default function registerOAuthAuthorizeRoutes(app) {
       }
 
       if (!client.active) {
+        // A dynamically registered client has no administrator who handed out
+        // its id, so the person in front of the browser is told plainly that
+        // it was stopped and whom to ask, rather than shown a bare error.
+        if (client.metadata?.dcr === true) {
+          logger.info('[OAuth Authorize] Suspended dynamically registered client refused', {
+            component: 'OAuthAuthorize',
+            clientId: client_id
+          });
+          res.setHeader('Content-Type', 'text/html; charset=utf-8');
+          res.setHeader('Cache-Control', 'no-store');
+          return res
+            .status(403)
+            .send(renderClientBlockedPage({ name: client.name, lang: requestLang(req) }));
+        }
         return res.status(400).send('access_denied: client is suspended');
       }
 
