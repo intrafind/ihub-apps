@@ -602,7 +602,8 @@ export default function ArtifactViewerHost({
       shareArtifact: onShare || null,
       openArtifactInApp: onUseInApp || null,
       copyArtifactToProject: onCopyToProject || null,
-      imageTextRecognition
+      imageTextRecognition,
+      filesChanged: lists.reloadGenerated
     }),
     [
       openArtifact,
@@ -614,7 +615,8 @@ export default function ArtifactViewerHost({
       onShare,
       onUseInApp,
       onCopyToProject,
-      imageTextRecognition
+      imageTextRecognition,
+      lists.reloadGenerated
     ]
   );
 

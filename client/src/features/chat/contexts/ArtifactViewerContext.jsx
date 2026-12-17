@@ -29,6 +29,8 @@ import { createContext, useContext } from 'react';
  * - `imageTextRecognition` — `{ apps, projects }` (`useImageTextRecognition`):
  *   whether a picture may be used in an app or copied to a project because the
  *   server recognizes its text (#3986). Absent: neither.
+ * - `filesChanged()` — a file was added to the chat outside a running answer (an
+ *   MCP App view saved one): the Files index reads the list again.
  *
  * @type {import('react').Context<Object|null>}
  */
@@ -41,7 +43,7 @@ export default ArtifactViewerContext;
  *   openSource?: Function, sourcesInPane?: boolean, activeId?: string|null,
  *   shareArtifact?: Function|null, openArtifactInApp?: Function|null,
  *   copyArtifactToProject?: Function|null,
- *   imageTextRecognition?: {apps: boolean, projects: boolean} }|null}
+ *   imageTextRecognition?: {apps: boolean, projects: boolean}, filesChanged?: Function }|null}
  */
 export function useArtifactViewer() {
   return useContext(ArtifactViewerContext);

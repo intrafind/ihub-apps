@@ -75,7 +75,7 @@ describe('a scheduled run whose server is killed', () => {
     CASE,
     async () => {
       const api = await stack.api();
-      const created = await api.post('/api/scheduled-tasks', {
+      const created = await api.post('/api/schedules', {
         name: 'Counter',
         instructions: `e2e-tool:${COUNTER_WRITE}:{"key":"scheduled"}`,
         appId: TOOLS_APP,
@@ -85,7 +85,7 @@ describe('a scheduled run whose server is killed', () => {
       });
       assert.equal(created.status, 201, JSON.stringify(created.body));
       const taskId = created.body.id;
-      const started = await api.post(`/api/scheduled-tasks/${taskId}/_run`, {});
+      const started = await api.post(`/api/schedules/${taskId}/_run`, {});
       assert.equal(started.status, 202, JSON.stringify(started.body));
       const runId = started.body.id;
 
@@ -97,7 +97,7 @@ describe('a scheduled run whose server is killed', () => {
       let run = null;
       await until(
         async () => {
-          const response = await again.get(`/api/scheduled-tasks/${taskId}/runs/${runId}`);
+          const response = await again.get(`/api/schedules/${taskId}/runs/${runId}`);
           run = response.body?.run || response.body;
           return run?.status === 'failed';
         },
@@ -109,7 +109,7 @@ describe('a scheduled run whose server is killed', () => {
       let task = null;
       await until(
         async () => {
-          task = (await again.get(`/api/scheduled-tasks/${taskId}`)).body;
+          task = (await again.get(`/api/schedules/${taskId}`)).body;
           return (task?.activeRun ?? null) === null && finalEpoch(stack, `${taskId}.${runId}`);
         },
         { what: 'the task and the stored run to end', detail: () => JSON.stringify(task) }
@@ -239,7 +239,7 @@ describe('a scheduled run whose worker is killed, with two workers', () => {
 
   test('another worker picks it up and does not repeat the write', CASE, async () => {
     const api = await stack.api();
-    const created = await api.post('/api/scheduled-tasks', {
+    const created = await api.post('/api/schedules', {
       name: 'Counter',
       instructions: `e2e-tool:${COUNTER_WRITE}:{"key":"two-workers"}`,
       appId: TOOLS_APP,
@@ -249,7 +249,7 @@ describe('a scheduled run whose worker is killed, with two workers', () => {
     });
     assert.equal(created.status, 201, JSON.stringify(created.body));
     const taskId = created.body.id;
-    const started = await api.post(`/api/scheduled-tasks/${taskId}/_run`, {});
+    const started = await api.post(`/api/schedules/${taskId}/_run`, {});
     assert.equal(started.status, 202, JSON.stringify(started.body));
     const runId = started.body.id;
 
@@ -261,7 +261,7 @@ describe('a scheduled run whose worker is killed, with two workers', () => {
     let run = null;
     await until(
       async () => {
-        const response = await api.get(`/api/scheduled-tasks/${taskId}/runs/${runId}`);
+        const response = await api.get(`/api/schedules/${taskId}/runs/${runId}`);
         run = response.body?.run || response.body;
         return run?.status === 'failed';
       },

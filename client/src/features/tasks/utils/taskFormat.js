@@ -5,7 +5,7 @@
  * Formatting and form helpers for scheduled tasks.
  *
  * The server owns the schedule semantics (validation, next runs, the sentence
- * describing it — see `POST /api/scheduled-tasks/_preview`); this module only
+ * describing it — see `POST /api/schedules/_preview`); this module only
  * converts between the form's flat state and the schedule object, and formats
  * times for display.
  */
@@ -236,17 +236,6 @@ export const TASK_STATUS_CLASSES = {
   disabled: 'bg-red-100 text-red-800 dark:bg-red-900/30 dark:text-red-300'
 };
 
-/** Tailwind classes of a run status. */
-export const RUN_STATUS_CLASSES = {
-  queued: 'bg-gray-100 text-gray-700 dark:bg-gray-700 dark:text-gray-300',
-  running: 'bg-blue-100 text-blue-800 dark:bg-blue-900/30 dark:text-blue-300',
-  awaiting_approval: 'bg-amber-100 text-amber-800 dark:bg-amber-900/30 dark:text-amber-300',
-  succeeded: 'bg-green-100 text-green-800 dark:bg-green-900/30 dark:text-green-300',
-  failed: 'bg-red-100 text-red-800 dark:bg-red-900/30 dark:text-red-300',
-  skipped: 'bg-gray-100 text-gray-600 dark:bg-gray-800 dark:text-gray-400',
-  cancelled: 'bg-yellow-100 text-yellow-800 dark:bg-yellow-900/30 dark:text-yellow-300'
-};
-
 /** Whether a run is still going. */
 export function isRunActive(status) {
   return status === 'queued' || status === 'running' || status === 'awaiting_approval';
@@ -328,7 +317,7 @@ function translatedReason(t, reason) {
  * that stopped (a run continued after a restart keeps its id, a later run is
  * appended). Null for a task run that needs nothing.
  *
- * @param {Object|null|undefined} run - A task run as `GET /api/tasks/{taskId}/runs` lists it
+ * @param {Object|null|undefined} run - A task run as `GET /api/schedules/{taskId}/runs` lists it
  * @returns {string|null}
  */
 export function attentionRunIdOf(run) {

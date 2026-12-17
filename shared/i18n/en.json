@@ -7,17 +7,20 @@
     "retry": "Try again",
     "sections": {
       "needsYou": "Needs you",
-      "running": "Running"
+      "running": "Running",
+      "scheduled": "Scheduled"
     },
     "empty": {
       "needsYou": "Nothing needs you.",
       "running": "Nothing is running.",
-      "all": "Nothing is running. Answers that go on without you and your scheduled tasks appear here while they run."
+      "all": "Nothing is running. Answers that go on without you and your scheduled tasks appear here while they run.",
+      "scheduled": "Nothing is scheduled for the next 24 hours."
     },
     "kinds": {
       "chat": "Chat answer",
       "scheduled": "Scheduled task",
-      "workflow": "Workflow"
+      "workflow": "Workflow",
+      "followUp": "Follow-up"
     },
     "untitled": {
       "chat": "Untitled chat",
@@ -30,7 +33,9 @@
       "review": "Waits for your review before it goes on.",
       "message": "Has a message for you.",
       "needsAttention": "It stopped and waits for you to decide what happens next.",
-      "stalled": "The server process that runs it shows no progress. Another one takes it over by itself, or you can stop it."
+      "stalled": "The server process that runs it shows no progress. Another one takes it over by itself, or you can stop it.",
+      "parkedWrite": "This run read content from outside and nobody was present.",
+      "taintedWake": "This chat read content from outside, and a follow-up runs later without you."
     },
     "expected": {
       "approval": "Open it to approve or decline the action.",
@@ -38,7 +43,8 @@
       "review": "Open it to review the result.",
       "message": "Open it to read the message.",
       "needsAttention": "Open it to see what happened and choose.",
-      "noTarget": "Its chat is no longer available, so it cannot be answered here. Stop it if it should not go on."
+      "noTarget": "Its chat is no longer available, so it cannot be answered here. Stop it if it should not go on.",
+      "parkedWrite": "Open it to check the action before it sends anything, and approve or decline it."
     },
     "actions": {
       "openApproval": "Open the approval",
@@ -73,7 +79,8 @@
       "running_other": "{{count}} running"
     },
     "subAgents_one": "{{count}} sub-agent working",
-    "subAgents_other": "{{count}} sub-agents working"
+    "subAgents_other": "{{count}} sub-agents working",
+    "allScheduled": "All scheduled tasks"
   },
   "product": {
     "name": "$t(product.nameShort) $t(product.nameAdditive)",
@@ -852,7 +859,32 @@
       "stopWith_one": "Stop answer and {{count}} sub-agent",
       "stopWith_other": "Stop answer and {{count}} sub-agents",
       "stopped_one": "Stopping the answer and {{count}} sub-agent.",
-      "stopped_other": "Stopping the answer and {{count}} sub-agents."
+      "stopped_other": "Stopping the answer and {{count}} sub-agents.",
+      "background": "Continues in the background",
+      "backgroundChip": "Sub-agent: {{title}}",
+      "backgroundRunning_one": "running {{count}} min",
+      "backgroundRunning_other": "running {{count}} min",
+      "stop": "Stop",
+      "stopNamed": "Stop sub-agent {{title}}",
+      "backgroundList": "Sub-agents working in the background",
+      "backgroundShowAll": "{{count}} sub-agents · Show all"
+    },
+    "followUp": {
+      "chip": "Follow-up {{when}}",
+      "today": "today {{time}}",
+      "tomorrow": "tomorrow {{time}}",
+      "cancelNamed": "Cancel follow-up {{when}}",
+      "writtenBy": "Written by $t(product.nameShort)",
+      "cancelsOnMessage": "Cancels if you write first",
+      "listLabel": "Follow-ups in this chat",
+      "showAll": "{{count}} follow-ups · Show all",
+      "showLess": "Show less"
+    },
+    "wake": {
+      "followUp": "Follow-up you asked for at {{time}}",
+      "other": "Started by itself, without a new message",
+      "subAgent_one": "Started because a sub-agent finished",
+      "subAgent_other": "Started because {{count}} sub-agents finished"
     }
   },
   "auth": {
@@ -3611,7 +3643,8 @@
       "noRegistries": {
         "title": "No registries configured",
         "description": "Add a marketplace registry to discover and install content.",
-        "cta": "Add Registry"
+        "cta": "Add Registry",
+        "askAdmin": "Ask an administrator to add a registry."
       },
       "types": {
         "all": "All",
@@ -6489,8 +6522,8 @@
       "projectsHint": "Allow members to create projects of their own: documents, instructions and chats (needs the User Projects feature). Inherited by groups that inherit this one.",
       "projectSharing": "Project sharing",
       "projectSharingHint": "Allow members to add other users, groups or everyone to the projects they own or edit.",
-      "contentAdmin": "Content Admin (Apps, Prompts, Projects)",
-      "contentAdminHint": "Allow members to manage Apps, Prompts, and Projects without full admin access",
+      "contentAdmin": "Content Admin (Apps, Prompts, Skills, Workflows, Projects)",
+      "contentAdminHint": "Allow members to manage apps, prompts, skills, workflows and projects, and to install them from the marketplace, without full admin access",
       "integrations": {
         "title": "Integrations",
         "help": "Which installed integrations members may use. An app that binds an integration offers it only to members of a group that grants it. Groups that inherit this one get the same.",
@@ -7489,7 +7522,7 @@
         "status": "Status",
         "lastRun": "Last run",
         "failures": "Failures",
-        "memory": "Memory"
+        "memory": "Notes"
       },
       "runs": "Runs",
       "disable": "Disable",
@@ -7505,15 +7538,15 @@
         "maxRunChatsPerTask": "Run chats kept per task",
         "maxInstructionLength": "Longest instructions (characters)",
         "maxRunMinutes": "Longest run (minutes)",
-        "memoryEnabled": "Allow memory between runs",
+        "memoryEnabled": "Allow notes between runs",
         "memoryMaxChars": "Longest notes (characters)",
         "maxHistoryReadChars": "Longest earlier answer a run may read (characters)",
         "maxRunsPerTask": "Keep at most this many runs per task"
       },
       "memory": {
         "summary": "{{chars}} chars · v{{version}} · {{updatedAt}}",
-        "clear": "Clear memory",
-        "clearTitle": "Clear the memory of \"{{name}}\"?",
+        "clear": "Clear notes",
+        "clearTitle": "Clear the notes of \"{{name}}\"?",
         "clearAction": "Clear notes",
         "clearConsequence": "Its owner, {{owner}}, loses the notes this task has written so far."
       },
@@ -10663,7 +10696,8 @@
     },
     "copyAnswer": "Copy answer",
     "copyOptions": "More copy options",
-    "moreActions": "More actions"
+    "moreActions": "More actions",
+    "useInApp": "Use in app…"
   },
   "serverErrors": {
     "appNotFound": "Application not found",
@@ -11991,7 +12025,7 @@
     "prompts": "Prompts",
     "apps": "Apps",
     "chats": "Chats",
-    "tasks": "Scheduled tasks",
+    "tasks": "Scheduled",
     "projects": "Projects"
   },
   "darkMode": {
@@ -12347,7 +12381,7 @@
     "noChatsMatch": "No chats match",
     "chatsUnavailable": "Chats could not be loaded",
     "unseenBadge": "{{count}} new",
-    "tasks": "Scheduled tasks",
+    "tasks": "Scheduled",
     "projects": "Projects",
     "create": {
       "label": "Create",
@@ -12670,7 +12704,16 @@
     "unsupportedSurface": "Interactive views are not available in this window.",
     "exitFullscreen": "Exit full screen",
     "frameTitle": "Interactive view: {{name}}",
-    "readOnly": "Interactive view “{{name}}” — open the chat to use it."
+    "readOnly": "Interactive view “{{name}}” — open the chat to use it.",
+    "saveFiles": {
+      "label": "Save files from the view",
+      "question_one": "The view wants to save a file to this chat. You can then download it or use it in another app.",
+      "question_other": "The view wants to save {{count}} files to this chat. You can then download them or use them in another app.",
+      "failed": "Could not save: {{error}}",
+      "save": "Save to chat",
+      "saved": "Saved to this chat:",
+      "open": "Open {{name}}"
+    }
   },
   "shareDialog": {
     "title": "Share",
@@ -13345,7 +13388,7 @@
       "variables": "App variables"
     },
     "noTools": "None",
-    "title": "Scheduled tasks",
+    "title": "Scheduled",
     "subtitle": "Prompts that run by themselves, as you. Every run becomes its own chat.",
     "limitReached": "You have reached the limit of {{limit}} tasks",
     "newTask": "New task",
@@ -13356,7 +13399,7 @@
     "lastRun": "Last run",
     "pause": "Pause",
     "resume": "Resume",
-    "backToTasks": "Scheduled tasks",
+    "backToTasks": "Scheduled",
     "editTitle": "Edit scheduled task",
     "newTitle": "New scheduled task",
     "editorIntro": "The instructions are sent to the app on every run, as you, with the tools and integrations you pick. Each run becomes its own chat.",
@@ -13381,7 +13424,7 @@
     "revoke": "Revoke",
     "noAllowedActions": "Nothing yet.",
     "runHistory": "Run history",
-    "succeededHint": "\"Succeeded\" means the run finished without an error — open its chat to see whether it did what you wanted.",
+    "succeededHint": "\"Done\" means the run finished without an error — open its chat to see whether it did what you wanted.",
     "noRuns": "No runs yet.",
     "runs": {
       "status": "Status",
@@ -13393,10 +13436,10 @@
       "notesUsed": "Used notes v{{version}}",
       "notesUsedHint": "This run started with version {{version}} of the notes of this task.",
       "noChanges": "No changes",
-      "memoryUpdated": "Memory updated",
-      "memoryTooLong": "Memory full",
+      "memoryUpdated": "Notes updated",
+      "memoryTooLong": "Notes full",
       "memoryTooLongHint": "The new notes were over the size limit, so the previous notes were kept.",
-      "memoryFailed": "Memory not updated",
+      "memoryFailed": "Notes not updated",
       "memoryFailedHint": "The notes could not be updated after this run, so the previous notes were kept.",
       "delete": "Delete",
       "deleteTitle": "Delete runs?",
@@ -13465,19 +13508,20 @@
       "TOOL_NOT_AVAILABLE": "The app no longer offers a tool this task uses"
     },
     "memory": {
-      "title": "Memory",
+      "title": "Notes",
       "label": "Remember between runs",
       "help": "The task keeps notes and updates them after each run, so the next run knows what was already reported. You can read and edit the notes on the task page. A run can also look at earlier runs.",
-      "platformOff": "An administrator has switched memory off for all tasks. Your setting is kept but has no effect for now.",
+      "platformOff": "An administrator has switched notes off for all tasks. Your setting is kept but has no effect for now.",
       "notifyNeedsMemory": "\"Only when something changed\" needs \"Remember between runs\".",
       "on": "On",
       "off": "Off",
       "cardIntro": "Notes this task keeps between runs. A run reads them at the start and updates them when it is done.",
-      "offNotice": "Memory is off; these notes are kept but not used.",
-      "platformOffNotice": "Memory is switched off for the whole platform; these notes are kept but not used.",
+      "offNotice": "Notes are off; these notes are kept but not used.",
+      "platformOffNotice": "Notes are switched off for the whole platform; these notes are kept but not used.",
       "readOnlyNotice": "You are not allowed to edit scheduled tasks, so these notes are read-only.",
-      "clearHint": "If you changed what the task does, consider clearing its memory.",
+      "clearHint": "If you changed what the task does, consider clearing its notes.",
       "tooLong": "The notes are too long ({{chars}} of {{max}} characters). Shorten them and save again.",
+      "versionConflict": "Conflict: the notes were changed elsewhere. Reload to see the latest.",
       "error": "The notes could not be saved"
     },
     "retention": {
@@ -14774,6 +14818,11 @@
     "JOURNAL_NOT_KEPT": "The events of this run are no longer kept. Read its evidence record instead.",
     "RUN_STEER_FORBIDDEN": "Only the person this answer is written for can send a message while it is being written.",
     "STEER_ALREADY_APPLIED": "$t(product.nameShort) has already read or sent this message, so it can no longer be removed.",
+    "FOLLOWUP_LIMIT_REACHED": "You have reached the maximum number of follow-ups.",
+    "FOLLOWUP_TOO_FAR": "This time is outside the range a follow-up can be scheduled for.",
+    "FOLLOWUP_TIME_INVALID": "The time of the follow-up could not be read, or it is in the past.",
+    "FOLLOWUP_NOT_FOUND": "The follow-up was not found.",
+    "FOLLOWUP_NOT_PENDING": "The follow-up has already started or was cancelled.",
     "UNATTENDED_RUNS_PAUSED": "An administrator has paused unattended runs. Send the request again later.",
     "MCP_AUTH_REFRESH_FAILED": "The sign-in to the MCP server could not be refreshed. Try again in a moment.",
     "APPROVAL_REQUIRED_NO_USER": "This call needs a person's approval, and this client cannot ask for it.",
@@ -15348,6 +15397,7 @@
   "useInApp": {
     "title": "Use in app",
     "subtitle": "A new chat of the app you pick starts with a copy of “{{name}}” attached.",
+    "subtitleAnswer": "A new chat of the app you pick starts with this answer attached as a file. The file says which app and chat it comes from.",
     "search": "Search apps",
     "loading": "Loading apps…",
     "loadFailed": "The apps could not be loaded. Please try again.",
@@ -15381,6 +15431,11 @@
     "pageDone": "Done",
     "pageSent": "{{server}} was told you are done.",
     "pageUnsafe": "$t(product.nameShort) does not open this address."
+  },
+  "answerOrigin": {
+    "fromApp": "Answer from {{app}}",
+    "fromChat": "Answer from a chat",
+    "shared": "shared with you"
   },
   "textRecognition": {
     "recognized": "Text recognized",

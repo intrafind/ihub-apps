@@ -18,6 +18,7 @@ import {
 import { projectCreation } from '../../features/projects/utils/projectView';
 import { useUserWorkflowSettings } from '../../features/workflows/hooks/useUserWorkflows';
 import { CREATE_INTENT } from '../../utils/createIntent';
+import { NEW_SCHEDULED_TASK_PATH } from '../../features/tasks/routes';
 
 /**
  * The things the signed-in viewer may create from the sidebar's "Create" menu,
@@ -36,7 +37,7 @@ import { CREATE_INTENT } from '../../utils/createIntent';
  * - **Workflow**: the "New workflow" button of the My workflows tab (`workflows`
  *   and `userWorkflows` on, signed in, `canCreate` from
  *   `/api/user-workflows/settings`) → `/workflows/mine/new`.
- * - **Scheduled task**: the tasks page (`scheduledTasks` on, the permission) → `/tasks/new`.
+ * - **Scheduled task**: the tasks page (`scheduledTasks` on, the permission) → `/scheduled/new`.
  *
  * Agents have no create flow for users (only admin pages), so they are not entries.
  *
@@ -114,7 +115,7 @@ export default function useCreateEntries() {
       id: 'task',
       icon: 'calendar',
       label: t('sidebar.create.task', 'Scheduled task'),
-      to: '/tasks/new'
+      to: NEW_SCHEDULED_TASK_PATH
     }
   ].filter(Boolean);
 }

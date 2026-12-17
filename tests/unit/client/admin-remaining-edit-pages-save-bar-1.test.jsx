@@ -182,7 +182,7 @@ describe('scheduled tasks settings save bar', () => {
 
   function mockServer({ failPut = false } = {}) {
     makeAdminApiCall.mockImplementation(async (url, options = {}) => {
-      if (url === '/admin/scheduled-tasks/settings' && options.method === 'PUT') {
+      if (url === '/admin/schedules/settings' && options.method === 'PUT') {
         if (failPut) throw new Error('Storage unavailable');
         return { data: { settings: { ...SETTINGS, ...options.body }, changed: ['x'] } };
       }

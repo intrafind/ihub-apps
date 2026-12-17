@@ -332,6 +332,31 @@
       "pr": "workflow-run-view",
       "signedBy": null,
       "signedOn": null
+    },
+    {
+      "id": "chat-tainted-at",
+      "title": "A chat records when a run that read outside content wrote its answer into it",
+      "state": "proposed",
+      "decision": "Proposed: accept as an added field (#3785, taint-gate). A run that called a tool whose result is untrusted input (here the integration tool lookup, an external tool) is tainted, and when it stores its answer the chat records taintedAt once. A later run in that chat that nobody watches (a follow-up, a wake) starts tainted, so the taint gate holds its external writes. Nothing else of the stored chat, the answer, the events or what the model is sent changes; a run a person started is governed by its approval mode as before. The field is never cleared.",
+      "goldens": [
+        "chat/approval-approve.json",
+        "chat/approval-approve-post-stream.json",
+        "chat/approval-pause-continue.json",
+        "chat/approval-pause-continue-post-stream.json",
+        "chat/compaction.json",
+        "chat/compaction-post-stream.json",
+        "chat/connect-resume.json",
+        "chat/connect-resume-post-stream.json",
+        "chat/one-tool.json",
+        "chat/one-tool-post-stream.json",
+        "chat/two-tools.json",
+        "chat/two-tools-post-stream.json",
+        "scheduled-task/tool.json"
+      ],
+      "parts": ["storedMessage"],
+      "pr": "taint-gate",
+      "signedBy": null,
+      "signedOn": null
     }
   ]
 }

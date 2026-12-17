@@ -30,11 +30,20 @@
       },
       "files": {
         "type": "array",
-        "items": { "type": "string" },
+        "items": {
+          "type": "string"
+        },
         "maxItems": 5,
         "description": {
           "en": "Ids of files of this chat (file_…, from chat_files_list) whose text the sub-agent gets with the task",
           "de": "IDs von Dateien dieses Chats (file_…, aus chat_files_list), deren Text der Sub-Agent mit der Aufgabe erhält"
+        }
+      },
+      "background": {
+        "type": "boolean",
+        "description": {
+          "en": "true: the sub-agent continues in the background after your answer, and its report comes back to this chat later, when you continue. Only for long research the user does not need to wait for. Leave it out to wait for the report now.",
+          "de": "true: Der Sub-Agent arbeitet nach Ihrer Antwort im Hintergrund weiter, und sein Bericht kommt später in diesen Chat zurück, wenn Sie weitermachen. Nur für lange Recherchen, auf die der Nutzer nicht warten muss. Weglassen, um jetzt auf den Bericht zu warten."
         }
       }
     },
