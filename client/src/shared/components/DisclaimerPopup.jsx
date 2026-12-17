@@ -10,6 +10,7 @@ import {
   DISCLAIMER_OPENED_EVENT,
   acknowledgeDisclaimer,
   isDisclaimerAcknowledged,
+  rememberPendingAcknowledgement,
   resolveSignedInAcknowledgement,
   versionOf
 } from '../../utils/disclaimerAcknowledgement';
@@ -100,7 +101,7 @@ function DisclaimerPopup({ disclaimer, currentLanguage }) {
     };
     if (userId) {
       // A signed-in user's acceptance is kept with their account.
-      resolveSignedInAcknowledgement(disclaimer, serverApi).then(decide);
+      resolveSignedInAcknowledgement(disclaimer, { ...serverApi, userId }).then(decide);
     } else {
       decide(isDisclaimerAcknowledged(disclaimer));
     }
@@ -117,7 +118,8 @@ function DisclaimerPopup({ disclaimer, currentLanguage }) {
         version: versionOf(disclaimer),
         ...(currentLanguage ? { language: String(currentLanguage).split('-')[0] } : {})
       }).catch(() => {
-        /* this browser still remembers it; another device asks again */
+        // Sent again on this user's next page load here; another device asks again.
+        rememberPendingAcknowledgement(userId, disclaimer);
       });
     }
     window.dispatchEvent(new Event(DISCLAIMER_CLOSED_EVENT));
