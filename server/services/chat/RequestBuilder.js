@@ -420,6 +420,7 @@ class RequestBuilder {
     outputFormat,
     language,
     bypassAppPrompts = false,
+    systemPromptOverride = null,
     thinkingEnabled,
     thinkingLevel,
     thinkingThoughts,
@@ -665,6 +666,14 @@ class RequestBuilder {
       // system prompt carries them and the skill tools need to know them.
       // A skill that cannot be loaded never fails the turn: it runs without.
       let preparedSkills = { skills: [], text: '' };
+      // A sub-agent (`systemPromptOverride`) gets the app's prompt replaced
+      // by its own, and keeps what the platform adds around it: the date, the
+      // skills it may activate, the app's projects and the web search notes.
+      // No app answer format: a sub-agent answers with its report.
+      const overridesPrompt = typeof systemPromptOverride === 'string' && !bypassAppPrompts;
+      const promptApp = overridesPrompt
+        ? { ...app, system: systemPromptOverride, outputSchema: undefined }
+        : app;
       if (!bypassAppPrompts) {
         try {
           preparedSkills = await prepareActiveSkills({
@@ -717,11 +726,11 @@ class RequestBuilder {
 
       let llmMessages = await processMessageTemplates(
         promptMessages,
-        bypassAppPrompts ? null : app,
+        bypassAppPrompts ? null : promptApp,
         style,
         outputFormat,
         language,
-        app.outputSchema,
+        promptApp.outputSchema,
         user,
         chatId,
         modelName,
@@ -856,7 +865,7 @@ class RequestBuilder {
         if (isVoiceTurn({ voiceMode, platform, features: configCache.getFeatures() })) {
           // Not on top of a JSON answer: "answer conversationally" would fight
           // the schema the app asks for.
-          if (!app.outputSchema && outputFormat !== 'json') {
+          if (!promptApp.outputSchema && outputFormat !== 'json') {
             appendVoiceInstruction(llmMessages, resolveVoiceInstruction({ platform, language }));
           }
           effectiveThinkingLevel =
@@ -922,7 +931,7 @@ class RequestBuilder {
           apiKey: apiKeyResult.apiKey,
           maxTokens: finalTokens,
           responseFormat: outputFormat,
-          responseSchema: app.outputSchema,
+          responseSchema: promptApp.outputSchema,
           llmOptions,
           userFileData,
           integrationScopes: integrationScopes || {},

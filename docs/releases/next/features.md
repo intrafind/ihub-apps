@@ -45,6 +45,8 @@ read tools and writes a report; the answer uses the reports.
   steps; **Report** opens its report beside the chat, and the row says how many questions it left
   open.
 - A sub-agent can ask you a question or ask you to approve a call, on a card under the answer.
+- A sub-agent knows the current date, searches the web when the chat has web search on, and can use
+  the app's skills.
 - **Stop answer and 2 sub-agents** stops the answer and its sub-agents together.
 - The **Activity** page lists the sub-agents that work under their answer.
 - An admin sets per app how many sub-agents it may start (**Delegation to sub-agents**).

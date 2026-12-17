@@ -27,6 +27,13 @@ reports.
   and the text of up to five files of the chat that the model names. A file you cannot read is
   refused.
 - It uses the model of the chat.
+- It searches the web when the chat has web search on, with the same search and page reader.
+- It can use the skills of the app: it sees the list of skills you may use and loads one when the
+  task needs it.
+- It follows its own instructions instead of the app's prompt, so it always ends with a report. It
+  still gets what iHub adds to every app: the current date, the context an admin sets for all apps
+  ([`globalPromptVariables.context`](platform.md#globalpromptvariables)), and the app's linked
+  knowledge.
 
 ## Turn it on
 
