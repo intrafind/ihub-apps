@@ -23,6 +23,21 @@ export function stepError(code, message) {
 }
 
 /**
+ * The segment name of a step: its id, and inside a For each the loop, the
+ * item's number and the round after the first, so two items or rounds never
+ * share one.
+ *
+ * @param {Object} step
+ * @param {{id: string, index: number, round?: number}|null} loop
+ * @returns {string}
+ */
+export function segmentNameOf(step, loop) {
+  if (!loop) return step.id;
+  const round = loop.round > 1 ? `:r${loop.round}` : '';
+  return `${loop.id}:${loop.index + 1}${round}:${step.id}`;
+}
+
+/**
  * The person a step acts for. A step that calls a model does so with that
  * person's rights: a run without one (a schedule) cannot run it yet.
  *

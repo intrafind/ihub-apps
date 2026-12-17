@@ -1,0 +1,171 @@
+// SPDX-FileCopyrightText: IntraFind Software AG
+// SPDX-License-Identifier: LicenseRef-iHub-Apps
+
+import { expect } from '@playwright/test';
+import { defineWalkthrough } from './kit.js';
+
+/**
+ * A version 2 workflow asks the person who runs it: a For each goes through
+ * a list of rivers, and for the second one an Ask a person step asks whether
+ * to keep it. The question appears on the run's page for item 2; the answer
+ * continues the run at item 2, and the report lists every river once.
+ *
+ * The workflow is saved through the admin API (the editor for version 2
+ * workflows comes in a later pull request). It calls no model. The cleanup
+ * deletes the workflow and switches the feature back off.
+ */
+
+const WORKFLOW_ID = 'walkthrough-river-list';
+
+const WORKFLOW = {
+  id: WORKFLOW_ID,
+  name: { en: 'River list', de: 'Flussliste' },
+  description: {
+    en: 'Goes through a list of rivers and asks you about the second one.',
+    de: 'Geht eine Liste von Flüssen durch und fragt Sie beim zweiten nach.'
+  },
+  version: '1.0.0',
+  enabled: true,
+  schemaVersion: 2,
+  steps: [
+    {
+      id: 'start',
+      kind: 'start',
+      inputs: {
+        rivers: {
+          type: 'lines',
+          required: true,
+          label: { en: 'Rivers', de: 'Flüsse' },
+          description: { en: 'One river per line', de: 'Ein Fluss pro Zeile' }
+        }
+      }
+    },
+    {
+      id: 'each',
+      kind: 'for-each',
+      title: { en: 'Each river', de: 'Jeder Fluss' },
+      items: 'input.rivers',
+      collect: 'steps.note.output.artifact.text'
+    },
+    {
+      id: 'second',
+      kind: 'branch',
+      parent: 'each',
+      title: { en: 'The second river?', de: 'Der zweite Fluss?' },
+      when: { equals: [{ ref: 'number' }, 2] },
+      ifTrue: ['confirm']
+    },
+    {
+      id: 'confirm',
+      kind: 'ask-person',
+      parent: 'each',
+      title: { en: 'Keep the river?', de: 'Fluss behalten?' },
+      question: 'Keep "{{river}}" in the list?',
+      variables: { river: { ref: 'item' } },
+      answer: 'choice',
+      options: [
+        { value: 'keep', label: { en: 'Keep', de: 'Behalten' } },
+        { value: 'mark', label: { en: 'Mark as checked', de: 'Als geprüft markieren' } }
+      ]
+    },
+    {
+      id: 'note',
+      kind: 'write-result',
+      parent: 'each',
+      title: { en: 'Note the river', de: 'Fluss notieren' },
+      name: 'river.md',
+      template: '{{river}}',
+      variables: { river: 'item' },
+      after: ['second', 'confirm']
+    },
+    {
+      id: 'report',
+      kind: 'write-result',
+      title: { en: 'Write the list', de: 'Liste schreiben' },
+      name: 'rivers.md',
+      template: '# Rivers\n\n{{#each rivers}}- {{this}}\n{{/each}}',
+      variables: { rivers: 'steps.each.output.items' }
+    }
+  ],
+  results: { list: 'steps.report.output.artifact.text' }
+};
+
+const RIVERS = ['Rhine', 'Danube', 'Elbe'];
+
+defineWalkthrough({
+  name: 'workflow-ask-a-person',
+  title: 'Answer a question of a running workflow',
+  looks: ['de'],
+  cleanup: async ({ request }) => {
+    const removed = await request.delete(`/api/workflows/${WORKFLOW_ID}`);
+    if (removed.status() === 401) return;
+    await request.put('/api/admin/features', { data: { workflows: false } });
+  },
+  journey: async ({ page, d, t, look }) => {
+    await page.addInitScript(() => window.sessionStorage.setItem('setup_skipped', '1'));
+    const request = page.request;
+    expect(
+      (await request.put('/api/admin/features', { data: { workflows: true } })).ok(),
+      'switch on workflows'
+    ).toBe(true);
+    await request.delete(`/api/workflows/${WORKFLOW_ID}`);
+    expect((await request.post('/api/workflows', { data: WORKFLOW })).status(), 'save').toBe(201);
+    const de = look.language === 'de';
+
+    // 1 · Start the workflow with three rivers.
+    await page.goto('/workflows');
+    const title = de ? WORKFLOW.name.de : WORKFLOW.name.en;
+    const card = page
+      .getByRole('heading', { name: title, exact: true })
+      .locator('xpath=ancestor::div[contains(@class, "shadow-md")][1]');
+    await expect(card).toBeVisible();
+    await d.click(card.getByRole('button', { name: t('workflows.start') }));
+    const dialog = page.getByRole('dialog');
+    await expect(dialog).toBeVisible();
+    await d.type(dialog.getByLabel(de ? 'Flüsse' : 'Rivers'), RIVERS.join('\n'));
+    await d.step(1, 'Start the workflow with a list');
+    await d.pause();
+    await d.shot({
+      slug: '01-start',
+      title: 'Start with a list of rivers',
+      description:
+        'The start dialog asks for the rivers, one per line. The workflow goes through them one by one.'
+    });
+
+    // 2 · The question for item 2 on the run's page.
+    await d.click(dialog.getByRole('button', { name: t('workflows.startModal.start') }));
+    await expect(page).toHaveURL(/\/workflows\/executions\/[^/]+$/);
+    const question = page.getByText('Keep "Danube" in the list?');
+    await expect(question).toBeVisible({ timeout: 15_000 });
+    // The heading names the item that asks, in the run's language.
+    await expect(page.getByRole('heading', { name: /\(\D+ 2 \D+ 3\)$/ })).toBeVisible();
+    await d.step(2, 'The run asks about the second river');
+    await d.point(question);
+    await d.pause();
+    await d.shot({
+      slug: '02-question',
+      title: 'The question for item 2',
+      description:
+        'The run stops at the second river and asks you. The heading says which item asks. The other rivers do not wait for the answer.'
+    });
+
+    // 3 · Answer: the run goes on at item 2 and ends.
+    await d.click(page.getByRole('button', { name: /^(Keep|Behalten)$/ }));
+    await d.click(page.getByRole('button', { name: t('workflows.checkpoint.submit') }));
+    await expect(
+      page.getByText(t('workflows.statusLabel.completed'), { exact: true }).first()
+    ).toBeVisible({ timeout: 15_000 });
+    await expect(page.getByText(t('workflows.plan.status.completed'))).toHaveCount(3);
+    await d.step(3, 'Answer, and the run finishes the list');
+    await d.pause();
+    await d.shot(
+      {
+        slug: '03-done',
+        title: 'The run after the answer',
+        description:
+          'Your answer continues the run at the second river, and the run finishes. Every step is done; no river was gone through twice.'
+      },
+      { fullPage: true }
+    );
+  }
+});

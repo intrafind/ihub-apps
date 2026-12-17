@@ -35,6 +35,8 @@ import {
 } from '../../services/workflow/startWorkflow.js';
 import { isV2State } from '../../services/workflow/v2/engine.js';
 import { getDefinitionStore } from '../../services/workflow/v2/DefinitionStore.js';
+import { pendingQuestionOf } from '../../services/workflow/v2/questions.js';
+import interactionService from '../../services/loop/InteractionService.js';
 import { getExecutionRegistry } from '../../services/workflow/ExecutionRegistry.js';
 import { isSchedulerOwner } from '../../services/workflow/triggers/schedulerLock.js';
 import {
@@ -1063,12 +1065,17 @@ export default function registerWorkflowRoutes(app, deps = {}) {
       // Determine if execution can be reconnected (streaming)
       const canReconnect = state.status === 'running' || state.status === 'paused';
 
-      // Get pending human checkpoint if any
-      const pendingCheckpoint = state.data?.pendingCheckpoint || null;
-
       // Get workflow name if available: a version 2 run names it in the
       // definition it started with, a legacy run in its start data.
       const v2 = isV2State(state);
+
+      // The pending human checkpoint: a legacy run keeps it in its data; a
+      // version 2 run shows the open question of an Ask a person step.
+      const pendingCheckpoint = v2
+        ? state.status === 'paused' || state.status === 'running'
+          ? await pendingQuestionOf(state, interactionService).catch(() => null)
+          : null
+        : state.data?.pendingCheckpoint || null;
       const v2Definition = v2
         ? await getDefinitionStore()
             .get(executionId)

@@ -38,7 +38,14 @@
  */
 import { resolveReference } from '../references.js';
 import { valuesOf } from './AgentStep.js';
-import { budgetOf, modelError, stepError, stepPrincipal, structuredCheck } from './modelStep.js';
+import {
+  budgetOf,
+  modelError,
+  segmentNameOf,
+  stepError,
+  stepPrincipal,
+  structuredCheck
+} from './modelStep.js';
 
 /** The most characters of one document a model reads, unless the step says. */
 export const DEFAULT_MAX_CHARS = 100_000;
@@ -124,7 +131,7 @@ export function createExtractStep({ runService = null } = {}) {
   }) {
     const principal = stepPrincipal(user, 'Extract data');
     // Inside a For each the segments carry the item, so two items never share one.
-    const segmentOf = loop ? `${loop.id}:${loop.index + 1}:${step.id}` : step.id;
+    const segmentOf = segmentNameOf(step, loop);
     const service = runService ?? (await import('../../../run/RunService.js')).runService;
     const documents = asList(resolveReference(step.documents, scope));
     const content = step.content ? resolveReference(step.content, scope) : undefined;

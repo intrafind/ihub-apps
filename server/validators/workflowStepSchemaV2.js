@@ -252,7 +252,22 @@ const checkStep = z
         ])
       )
       .min(1)
-      .max(30),
+      .max(30)
+      .superRefine((criteria, ctx) => {
+        // A criterion without an id is c1, c2, … by its place; every id once.
+        const seen = new Set();
+        criteria.forEach((entry, index) => {
+          const id = typeof entry === 'string' ? `c${index + 1}` : entry.id;
+          if (seen.has(id)) {
+            ctx.addIssue({
+              code: 'custom',
+              path: [index],
+              message: `The criterion id "${id}" is used twice (a criterion without an id is c${index + 1})`
+            });
+          }
+          seen.add(id);
+        });
+      }),
     instructions: z.string().min(1).max(100000).optional(),
     /** How often the step that produced the target revises after a failed grading. */
     rounds: z.number().int().min(0).max(MAX_CHECK_ROUNDS).optional()
@@ -518,8 +533,12 @@ export function checkStepGraph(workflow, ctx) {
         continue;
       }
       if (target.parent !== undefined) {
+        // A For each reads its own body in `collect` and in `repeat.until`
+        // (after each round, for each item).
         const readsOwnBody =
-          step.kind === 'for-each' && target.parent === step.id && path[0] === 'collect';
+          step.kind === 'for-each' &&
+          target.parent === step.id &&
+          (path[0] === 'collect' || path[0] === 'repeat');
         const sameBody = step.parent === target.parent;
         if (!readsOwnBody && !sameBody) {
           issue(where, `"${ref}" is inside a For each; read the For each's output instead`);
