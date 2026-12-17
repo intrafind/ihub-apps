@@ -6619,14 +6619,14 @@
     }
   },
   "GET /api/runs": {
-    "status": 403,
+    "status": 200,
     "shape": {
-      "code": "string",
-      "detail": "string",
-      "requestId": "string",
-      "status": "number",
-      "title": "string",
-      "type": "string"
+      "counts": {
+        "needsYou": "number",
+        "running": "number"
+      },
+      "items": [],
+      "nextCursor": "null"
     }
   },
   "GET /api/runs/:runId": {
