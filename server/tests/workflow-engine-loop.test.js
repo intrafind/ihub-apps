@@ -100,7 +100,7 @@ async function withStorage(fn) {
  * call over the same storage is the process after a restart: nothing in
  * memory is shared.
  */
-function processOver(provider, { executors = {}, jobs = async () => null } = {}) {
+function processOver(provider, { executors = {}, jobs = async () => null, ledgerOf } = {}) {
   const events = [];
   const ledger = [];
   const evidence = [];
@@ -118,7 +118,7 @@ function processOver(provider, { executors = {}, jobs = async () => null } = {})
     stepStates,
     jobs,
     events: { emit: (_channel, payload) => events.push(payload) },
-    ledger: {
+    ledger: ledgerOf?.(ledger) ?? {
       startRun: async run => ledger.push({ op: 'start', run }),
       endRun: (runId, end) => ledger.push({ op: 'end', runId, end }),
       append: (runId, type) => ledger.push({ op: 'append', runId, type })
@@ -515,6 +515,108 @@ describe('the new engine runs a version 2 workflow', () => {
       await assert.rejects(definitions.get(started.executionId), {
         code: 'WORKFLOW_DEFINITION_MISSING'
       });
+    });
+  });
+});
+
+/** Wait until the engine announced that `stepId` started. */
+async function untilStepStarted(events, stepId) {
+  while (!events.some(event => event.nodeId === stepId)) {
+    await new Promise(resolve => setImmediate(resolve));
+  }
+}
+
+/** A Write result that waits for `gate` before it writes. */
+function gatedWriter(gate) {
+  return async params => {
+    await gate;
+    return executorFor('write-result')(params);
+  };
+}
+
+describe('the end of a run counts only once it is stored', () => {
+  it('a cancel whose write fails leaves the run open, and a second cancel stores it', async () => {
+    await withStorage(async provider => {
+      let release;
+      const gate = new Promise(resolve => (release = resolve));
+      const { engine, repository, events } = processOver(provider, {
+        executors: { 'write-result': gatedWriter(gate) }
+      });
+      const started = await engine.start(TWO_STEPS, { topic: 'Ice' }, { user: USER });
+      const id = started.executionId;
+      await untilStepStarted(events, 'report');
+
+      const write = repository.write.bind(repository);
+      let failures = 1;
+      repository.write = async (executionId, state, opts) => {
+        if (state.status === WorkflowStatus.CANCELLED && failures-- > 0) {
+          throw new Error('storage unavailable');
+        }
+        return write(executionId, state, opts);
+      };
+      await assert.rejects(engine.cancel(id, 'user_cancelled'), /storage unavailable/);
+      assert.equal((await engine.getState(id)).status, WorkflowStatus.RUNNING);
+      assert.equal((await repository.read(id)).status, WorkflowStatus.RUNNING);
+      assert.ok(!events.some(event => event.event === 'workflow.cancelled'));
+
+      const cancelled = await engine.cancel(id, 'user_cancelled');
+      assert.equal(cancelled.status, WorkflowStatus.CANCELLED);
+      release();
+      await engine.settled(id);
+      assert.equal((await repository.read(id)).status, WorkflowStatus.CANCELLED);
+      assert.equal(events.filter(event => event.event === 'workflow.cancelled').length, 1);
+    });
+  });
+
+  it('a run whose stored state was deleted meanwhile does not write it back', async () => {
+    await withStorage(async provider => {
+      let release;
+      const gate = new Promise(resolve => (release = resolve));
+      const { engine, repository, events } = processOver(provider, {
+        executors: { 'write-result': gatedWriter(gate) }
+      });
+      const started = await engine.start(TWO_STEPS, { topic: 'Gone' }, { user: USER });
+      const id = started.executionId;
+      await untilStepStarted(events, 'report');
+      // The user deletion removed the state while this worker ran the step.
+      await repository.remove(id);
+      release();
+      await engine.settled(id);
+      assert.equal(await repository.read(id), null);
+      assert.ok(!events.some(event => event.event === 'workflow.complete'));
+    });
+  });
+
+  it('a cancel on a worker that does not own the run hands its end to the owner', async () => {
+    await withStorage(async provider => {
+      let release;
+      const gate = new Promise(resolve => (release = resolve));
+      const recovered = [];
+      const { engine, events, ledger } = processOver(provider, {
+        executors: { 'write-result': gatedWriter(gate) },
+        ledgerOf: ledger => ({
+          isEnabled: () => true,
+          ownsRun: () => false,
+          startRun: async run => ledger.push({ op: 'start', run }),
+          endRun: (runId, end) => ledger.push({ op: 'end', runId, end }),
+          append: (runId, type) => ledger.push({ op: 'append', runId, type }),
+          appendRecovered: async (runId, type, data) => recovered.push({ runId, type, data })
+        })
+      });
+      const started = await engine.start(TWO_STEPS, { topic: 'Far' }, { user: USER });
+      const id = started.executionId;
+      await untilStepStarted(events, 'report');
+      await engine.cancel(id, 'user_cancelled');
+      release();
+      await engine.settled(id);
+      assert.ok(!ledger.some(entry => entry.op === 'end'), 'no end written from here');
+      assert.deepEqual(recovered, [
+        {
+          runId: id,
+          type: 'run/end',
+          data: { status: 'aborted', finishReason: 'cancelled' }
+        }
+      ]);
     });
   });
 });
