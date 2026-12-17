@@ -234,6 +234,17 @@ export const isSharedChatPath = (
   return relative.startsWith('/share/');
 };
 
+/**
+ * The address of a page of the app, for a plain link or a page navigation
+ * (inside the router, use `<Link>` or `navigate`). In `<ihub-app>` the route is
+ * in the hash of the host's page, so the link never leaves that page.
+ *
+ * @param {string} route - App route, such as `/apps/translator`
+ * @returns {string}
+ */
+export const buildAppHref = route =>
+  isElementEmbed() ? `${window.location.href.split('#')[0]}#${route}` : buildPath(route);
+
 export const buildPath = path => {
   const basePath = getBasePath();
 

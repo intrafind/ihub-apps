@@ -66,6 +66,57 @@ describe('the sign-in methods', () => {
   });
 });
 
+describe('a shared chat opened in a host page', () => {
+  afterEach(() => window.history.replaceState(null, '', '/'));
+
+  test.each([
+    ['#/share/abc', false],
+    ['#/apps/translator', true]
+  ])('%s asks for a sign-in: %s', async (hash, asks) => {
+    window.history.replaceState(null, '', `/portal${hash}`);
+    const root = await runGate({ local: { enabled: true } }, { element: true });
+    expect(root.querySelector('input[type="password"]') !== null).toBe(asks);
+  });
+});
+
+describe('when the host page adds the element again', () => {
+  const LOCAL = { local: { enabled: true } };
+  const answer = data => {
+    global.fetch = jest.fn(async () => ({ ok: true, json: async () => data }));
+  };
+  const hidden = root => {
+    root.className = 'ag-hidden';
+    root.textContent = '';
+  };
+
+  test('the sign-in shows if the session has ended', async () => {
+    const root = await runGate(LOCAL, { element: true });
+    hidden(root);
+    window.__authGate.recheck();
+    await settle();
+    await settle();
+    expect(window.__authGate.isVisible()).toBe(true);
+    expect(root.querySelector('input[type="password"]')).not.toBeNull();
+  });
+
+  test('it stays hidden while the session is valid', async () => {
+    const root = await runGate(LOCAL, { element: true });
+    hidden(root);
+    answer({ ...status(LOCAL), authenticated: true });
+    window.__authGate.recheck();
+    await settle();
+    expect(window.__authGate.isVisible()).toBe(false);
+  });
+
+  test('a form that is already shown keeps what was typed', async () => {
+    const root = await runGate(LOCAL, { element: true });
+    const input = root.querySelector('input[type="password"]');
+    window.__authGate.recheck();
+    await settle();
+    expect(root.querySelector('input[type="password"]')).toBe(input);
+  });
+});
+
 test('the sign-in form moves to a new element when the first one was removed', () => {
   jest.doMock('../../../client/src/auth-gate/auth-gate.css?inline', () => '', { virtual: true });
   jest.doMock('../../../client/src/auth-gate/i18n.js?raw', () => '', { virtual: true });
@@ -78,10 +129,12 @@ test('the sign-in form moves to a new element when the first one was removed', (
   const form = document.createElement('form');
   first.querySelector('#auth-gate-root').append(form);
 
+  window.__authGate = { recheck: jest.fn() };
   first.remove();
   document.body.append(second);
   startAuthGate(second, 'https://ihub.example.com');
 
   expect(second.querySelector('#auth-gate-root form')).toBe(form);
   expect(document.querySelectorAll('#auth-gate-root')).toHaveLength(1);
+  expect(window.__authGate.recheck).toHaveBeenCalledTimes(1);
 });

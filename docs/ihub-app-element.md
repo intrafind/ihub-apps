@@ -54,6 +54,8 @@ The server provides two forms of the same UI. Use one of them:
 | `/packages/ihub-app/umd/bundle.js`     | `<script src="…" defer></script>`                    |
 | `/packages/ihub-app/es/ihub-app.js`    | `<script type="module" src="…"></script>` or `import` |
 
+- If you run iHub from a source checkout with `npm run dev`, build the files first: `npm run build:umd`
+  for `bundle.js`, `npm run build:es` for the ES module. Without this, the addresses return 404.
 - The UI always has the version of the iHub server. An upgrade of the server also upgrades the pages
   that use it.
 - The browser loads only the parts that the opened page needs. There is no stylesheet to add.

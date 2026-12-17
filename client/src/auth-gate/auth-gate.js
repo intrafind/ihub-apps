@@ -62,6 +62,7 @@
   window.__authGate = {
     show: showGate,
     hide: hideGate,
+    recheck: recheckSession,
     isVisible: function () {
       var root = document.getElementById(ROOT_ID);
       return root && !root.classList.contains('ag-hidden');
@@ -220,10 +221,36 @@
    * to the deployment base path.
    */
   function isSharedChatPath() {
+    // In <ihub-app> the app's route is in the hash; the path is the host page's.
+    if (window.__AUTH_GATE_ELEMENT__) return window.location.hash.indexOf('#/share/') === 0;
     var base = window.__BASE_PATH__ || '';
     var pathname = window.location.pathname || '';
     var relative = base && pathname.indexOf(base) === 0 ? pathname.slice(base.length) : pathname;
     return relative.indexOf('/share/') === 0;
+  }
+
+  /**
+   * For <ihub-app>, when the host page adds the element again: the session may
+   * have ended, or the new route may need no sign-in, since the gate decided.
+   * A failed request changes nothing; the app reports it.
+   */
+  function recheckSession() {
+    fetchAuthStatus().then(
+      function (data) {
+        authConfig = data;
+        gateUI = data.gateUI || null;
+        var methods = data.authMethods || {};
+        var mayOpen =
+          data.authenticated ||
+          isSharedChatPath() ||
+          (data.anonymousAuth && data.anonymousAuth.enabled) ||
+          (methods.proxy && methods.proxy.enabled);
+        var visible = window.__authGate.isVisible();
+        if (mayOpen && visible) hideGate();
+        if (!mayOpen && !visible) showGate();
+      },
+      function () {}
+    );
   }
 
   function fetchAuthStatus() {

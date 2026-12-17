@@ -28,7 +28,10 @@ export function startAuthGate(element, serverUrl) {
   if (gateRoot) {
     // The element that held it was removed: the sign-in form, or the hidden
     // root of a finished sign-in, moves to this one.
-    if (!gateRoot.isConnected) element.prepend(gateRoot);
+    if (!gateRoot.isConnected) {
+      element.prepend(gateRoot);
+      window.__authGate?.recheck();
+    }
     return;
   }
   gateRoot = document.createElement('div');

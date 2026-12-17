@@ -4,7 +4,7 @@
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import Icon from '../../../shared/components/Icon';
-import { buildPath } from '../../../utils/runtimeBasePath';
+import { buildAppHref } from '../../../utils/runtimeBasePath';
 import { fetchAppDetails } from '../../../api';
 import AppChat from '../../apps/pages/AppChat';
 import ChatDiagnosticsContext from '../../chat/contexts/ChatDiagnosticsContext';
@@ -304,7 +304,7 @@ function AppTestPanel({
               <Icon name="refresh" className="h-4 w-4" />
             </button>
             <a
-              href={buildPath(`/apps/${encodeURIComponent(appId)}`)}
+              href={buildAppHref(`/apps/${encodeURIComponent(appId)}`)}
               target="_blank"
               rel="noopener noreferrer"
               className={iconButton}
