@@ -1,0 +1,27 @@
+{
+  "id": "notify_user",
+  "name": {
+    "en": "Notify the user",
+    "de": "Nutzer benachrichtigen"
+  },
+  "description": {
+    "en": "Tell the user something in a short notice that links to this chat. Only in a run a follow-up woke, when nobody is watching. Use it only when the user asked to be told, or when the result needs them soon. Plain text, no links. Do not repeat your answer: the notice points to it.",
+    "de": "Dem Nutzer etwas in einer kurzen Benachrichtigung mitteilen, die auf diesen Chat verweist. Nur in einem Lauf, den eine Wiedervorlage geweckt hat, wenn niemand zusieht. Nur verwenden, wenn der Nutzer benachrichtigt werden wollte oder das Ergebnis ihn bald braucht. Nur Text, keine Links. Die Antwort nicht wiederholen: die Benachrichtigung verweist darauf."
+  },
+  "sideEffect": "write",
+  "dataFlow": "internal",
+  "enabled": true,
+  "parameters": {
+    "type": "object",
+    "properties": {
+      "message": {
+        "type": "string",
+        "description": {
+          "en": "The notice, at most 300 characters of plain text",
+          "de": "Die Benachrichtigung, höchstens 300 Zeichen reiner Text"
+        }
+      }
+    },
+    "required": ["message"]
+  }
+}

@@ -43,8 +43,15 @@
  * workflow answer (`services/workflow/questionPause.js`) carries `_steer` but
  * never `_steerId`, so it is never reported as a message the person sent.
  *
- * The queue is in memory: a restart of the worker loses what it holds, and
- * the chat read model then lists nothing (#3197 makes it durable).
+ * The queue is in memory, on the worker that runs the answer. A message of a
+ * stored chat is also an event of the chat (`steerQueue.js`,
+ * `run/events/EventQueue.js`), and what becomes of it is decided there once:
+ * the loop claims it before it reads it ({@link takeSteersDurably}), a removal
+ * claims it before it removes it ({@link cancelSteer}), and a drop claims it
+ * too. A restart or a takeover loses nothing: the run that continues finds
+ * the pending messages of its chat there, and a message its run claimed but
+ * never put on its ledger. A message of a run without a stored chat is held
+ * in memory only.
  *
  * The frames the person's client is sent (`steer/queued`, `steer/dropped`)
  * are emitted here, on the chat stream of the run, by the worker that holds
@@ -62,6 +69,7 @@ import { STEER_MARKER, neutraliseSteerMarker } from '../../../shared/steerMarker
 import logger from '../../utils/logger.js';
 import { personEnvelope } from '../run/events/envelope.js';
 import { personMessage } from '../run/assemble/dataFrame.js';
+import { claimSteerEvent, claimSteerEventLater, storedSteersFor } from './steerQueue.js';
 
 export { STEER_MARKER };
 
@@ -101,6 +109,7 @@ const SWEEP_ABOVE = 1000;
  * @property {'person'} origin - Who wrote it: always a person ({@link enqueueSteer}).
  * @property {string|null} [originRunId] - The run it was sent to, when it moved to the
  *   next turn's run since ({@link moveSteers}): the run the caller removes it under.
+ * @property {boolean} [durable] - Stored as an event of its chat (`steerQueue.js`).
  * @property {number} expiresAt
  */
 
@@ -171,6 +180,10 @@ function tell(runId, entry, type, data) {
  */
 function drop(runId, entry, reason, now) {
   settle(runId, entry.id, reason === 'removed' ? 'removed' : 'dropped', now);
+  // A removal claimed the stored message before it got here.
+  if (entry.durable && entry.chatId && reason !== 'removed') {
+    claimSteerEventLater(entry.chatId, entry.id, { outcome: 'drop', by: `steering:${reason}` });
+  }
   tell(runId, entry, SSE_V2_EVENTS.STEER_DROPPED, { reason });
 }
 
@@ -232,13 +245,18 @@ function isClosed(runId, now) {
  * @param {string|null} [steer.originRunId] - see {@link QueuedSteer}
  * @param {string} steer.origin - who wrote it, as the route set it; anything but `person`,
  *   a missing origin included, queues nothing (only a person steers)
+ * @param {boolean} [steer.durable] - stored as an event of its chat (`steerQueue.js`)
+ * @param {number} [steer.expiresAt] - when it expires; default from now by its mode
  * @param {Object} [options]
  * @param {number} [options.now]
- * @returns {boolean} whether the message was queued: false for a blank one, an
- *   id already used for this run, a run whose answer has ended, or one that a
- *   person did not send
+ * @param {boolean} [options.quiet] - tell the stream nothing: a stored message found
+ *   again after a restart was told when it was sent
+ * @returns {boolean} whether the message is queued: false for a blank one, a run
+ *   whose answer has ended, one that a person did not send, or an id of this run
+ *   that was removed or dropped. An id that is queued already, or was read, is
+ *   queued (the same message, found in the store before the relay brought it).
  */
-export function enqueueSteer(runId, steer = {}, { now = Date.now() } = {}) {
+export function enqueueSteer(runId, steer = {}, { now = Date.now(), quiet = false } = {}) {
   const message = typeof steer.message === 'string' ? steer.message.trim() : '';
   if (typeof runId !== 'string' || !runId || !message) return false;
   if (steer.origin !== 'person') return false;
@@ -247,7 +265,13 @@ export function enqueueSteer(runId, steer = {}, { now = Date.now() } = {}) {
   const live = pruneExpired(runId, now);
   const mode = steer.mode === 'afterwards' ? 'afterwards' : 'steer';
   const id = typeof steer.id === 'string' && steer.id ? steer.id : newSteerId();
-  if (live.some(entry => entry.id === id) || settled.has(settledKey(runId, id))) return false;
+  const known = live.find(entry => entry.id === id);
+  if (known) {
+    if (!quiet) tell(runId, known, SSE_V2_EVENTS.STEER_QUEUED, { at: known.at });
+    return true;
+  }
+  const outcome = settled.get(settledKey(runId, id))?.outcome;
+  if (outcome) return ['applied', 'sent', 'taken', 'moved'].includes(outcome);
   const entry = {
     id,
     mode,
@@ -259,13 +283,23 @@ export function enqueueSteer(runId, steer = {}, { now = Date.now() } = {}) {
     ...(typeof steer.originRunId === 'string' && steer.originRunId
       ? { originRunId: steer.originRunId }
       : {}),
-    expiresAt: now + (mode === 'afterwards' ? SEND_AFTER_TTL_MS : STEER_TTL_MS)
+    ...(steer.durable === true ? { durable: true } : {}),
+    expiresAt: Number.isFinite(steer.expiresAt) ? steer.expiresAt : now + ttlOf(mode)
   };
+  if (entry.expiresAt <= now) {
+    drop(runId, entry, 'expired', now);
+    return false;
+  }
   live.push(entry);
   while (live.length > MAX_QUEUED_STEERS) drop(runId, live.shift(), 'queue_full', now);
   queues.set(runId, live);
-  tell(runId, entry, SSE_V2_EVENTS.STEER_QUEUED, { at: entry.at });
+  if (!quiet) tell(runId, entry, SSE_V2_EVENTS.STEER_QUEUED, { at: entry.at });
   return true;
+}
+
+/** How long a message of a mode waits. */
+function ttlOf(mode) {
+  return mode === 'afterwards' ? SEND_AFTER_TTL_MS : STEER_TTL_MS;
 }
 
 /**
@@ -286,7 +320,122 @@ export function takeSteers(runId, { now = Date.now() } = {}) {
   if (kept.length > 0) queues.set(runId, kept);
   else queues.delete(runId);
   for (const entry of taken) settle(runId, entry.id, 'applied', now);
-  return taken.map(({ id, message, by, at, origin }) => ({ id, message, by, at, origin }));
+  return taken.map(({ id, message, by, at, origin, chatId, durable }) => ({
+    id,
+    message,
+    by,
+    at,
+    origin,
+    chatId,
+    ...(durable ? { durable: true } : {})
+  }));
+}
+
+/**
+ * The messages a step of a run reads: {@link takeSteers}, with what is stored
+ * for the run's chat (`steerQueue.js`). First what the store holds and the
+ * queue in memory does not is queued again (a restart or a takeover lost it,
+ * or the relay to this worker did): every message still pending, and one this
+ * run claimed whose read is not on its ledger. Then each stored message is
+ * claimed `apply` for the run; one a removal claimed first is not read.
+ *
+ * The caller puts each message it got on the run's ledger, then calls
+ * `steerQueue.markSteerDone(steer.claim)`.
+ *
+ * @param {string} runId
+ * @param {Object} [options]
+ * @param {string|null} [options.chatId] - The run's chat; without one, only the queue in memory
+ * @param {() => Promise<Set<string>>} [options.readIds] - The message ids on the run's
+ *   ledger (`message/user` with `steerId`); asked only when a claim of this run lacks `done`
+ * @param {number} [options.now]
+ * @returns {Promise<Array<{id: string, message: string, by: string|null, at: string,
+ *   origin: 'person', claim?: Object}>>}
+ */
+export async function takeSteersDurably(
+  runId,
+  { chatId = null, readIds = async () => new Set(), now = Date.now() } = {}
+) {
+  if (!runId) return [];
+  if (chatId) {
+    try {
+      await queueStored(runId, chatId, { readIds, now });
+    } catch (error) {
+      logger.warn('Stored messages of a chat could not be read', {
+        component: 'steering',
+        runId,
+        error: error.code || error.message
+      });
+    }
+  }
+  const out = [];
+  for (const steer of takeSteers(runId, { now })) {
+    if (!steer.durable || !steer.chatId) {
+      out.push(steer);
+      continue;
+    }
+    let result = null;
+    try {
+      result = await claimSteerEvent(steer.chatId, steer.id, { outcome: 'apply', runId });
+    } catch (error) {
+      // Not read now: what becomes of it could not be decided, and a removal
+      // may have won. It goes back in the queue, so the next step claims it
+      // again (and reads it only when that claim holds).
+      logger.warn('A message could not be claimed for its run; it is tried again', {
+        component: 'steering',
+        runId,
+        error: error.code || error.message
+      });
+      requeueUnclaimed(runId, steer, now);
+      continue;
+    }
+    if (result === null) {
+      out.push(steer);
+      continue;
+    }
+    const { claim } = result;
+    const ours = claim?.outcome === 'apply' && claim.runId === runId && !claim.done;
+    if (result.won || ours) out.push({ ...steer, claim });
+  }
+  return out;
+}
+
+/**
+ * Put a message back whose claim failed: {@link takeSteers} settled it as read,
+ * which it was not.
+ */
+function requeueUnclaimed(runId, steer, now) {
+  settled.delete(settledKey(runId, steer.id));
+  enqueueSteer(runId, { ...steer, mode: 'steer' }, { now, quiet: true });
+}
+
+/**
+ * Queue again what the store holds for a run's chat and the queue in memory
+ * does not (see {@link takeSteersDurably}).
+ */
+async function queueStored(runId, chatId, { readIds, now }) {
+  const { pending, resumed } = await storedSteersFor(chatId, runId, { readIds });
+  for (const { event } of [...resumed, ...pending]) {
+    const mode = event.payload?.mode === 'afterwards' ? 'afterwards' : 'steer';
+    // A message this run claimed is read at its next step, whatever its mode was.
+    const claimed = resumed.some(entry => entry.event === event);
+    const createdAt = Date.parse(event.createdAt);
+    enqueueSteer(
+      runId,
+      {
+        id: event.id,
+        mode: claimed ? 'steer' : mode,
+        message: event.payload?.text,
+        by: event.by,
+        at: event.createdAt,
+        chatId,
+        origin: event.origin,
+        durable: true,
+        ...(event.runId && event.runId !== runId ? { originRunId: event.runId } : {}),
+        expiresAt: claimed || !Number.isFinite(createdAt) ? undefined : createdAt + ttlOf(mode)
+      },
+      { now, quiet: true }
+    );
+  }
 }
 
 /**
@@ -529,8 +678,12 @@ export async function steerRun(runId, steer, { runLog = defaultRunLog, bus = def
 export async function cancelSteer(
   runId,
   id,
-  { by, runLog = defaultRunLog, bus = defaultBus } = {}
+  { by, chatId = null, runLog = defaultRunLog, bus = defaultBus } = {}
 ) {
+  if (chatId) {
+    const stored = await cancelStoredSteer(runId, id, { by, chatId, runLog, bus });
+    if (stored !== null) return stored;
+  }
   const local = cancelQueuedSteer(runId, id, { by });
   if (local !== 'unknown') return local;
   if (runLog.getRunMeta(runId)?.owned) return 'unknown';
@@ -538,6 +691,49 @@ export async function cancelSteer(
   const reply = await bus.request(STEER_CANCEL_CHANNEL, { runId, id, by }, routeOf(runId));
   if (!reply) return 'unavailable';
   return ['removed', 'applied', 'unavailable'].includes(reply.result) ? reply.result : 'unknown';
+}
+
+/**
+ * Remove a message stored as an event of its chat: the removal claims it
+ * `cancel` first, so of a removal and a read exactly one wins, whichever
+ * worker holds the run and whether or not one does. Then it is taken out of
+ * the queue in memory wherever that is; a worker that never gets the removal
+ * loses the claim when it comes to read it.
+ *
+ * @returns {Promise<'removed'|'applied'|'unknown'|null>} null when no stored message has
+ *   this id (one held in memory only)
+ */
+async function cancelStoredSteer(runId, id, { by, chatId, runLog, bus }) {
+  // Only the sender removes it: a message somebody else sent is unknown.
+  const result = await claimSteerEvent(
+    chatId,
+    id,
+    { outcome: 'cancel', by: by ?? null },
+    { accept: event => by === undefined || event.by === by }
+  );
+  if (result === null) return null;
+  if (result.refused) return 'unknown';
+  if (!result.won) {
+    const outcome = result.claim?.outcome;
+    if (outcome === 'apply' || outcome === 'fire') return 'applied';
+    // Removed before: the same answer again.
+    if (outcome === 'cancel') return 'removed';
+    return 'unknown';
+  }
+  const entry = {
+    id,
+    mode: result.event.payload?.mode,
+    message: result.event.payload?.text,
+    chatId
+  };
+  let removed = cancelQueuedSteer(runId, id, { by }) === 'removed';
+  if (!removed && !runLog.getRunMeta(runId)?.owned && bus.hasRemote(RUN_PRESENCE_KIND, runId)) {
+    const reply = await bus.request(STEER_CANCEL_CHANNEL, { runId, id, by }, routeOf(runId));
+    removed = reply?.result === 'removed';
+  }
+  // Nobody held it in memory (a restart, or the queue of another run): told here.
+  if (!removed) tell(runId, entry, SSE_V2_EVENTS.STEER_DROPPED, { reason: 'removed' });
+  return 'removed';
 }
 
 /**

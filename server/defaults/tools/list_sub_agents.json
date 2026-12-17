@@ -1,0 +1,18 @@
+{
+  "id": "list_sub_agents",
+  "name": {
+    "en": "List sub-agents",
+    "de": "Sub-Agenten auflisten"
+  },
+  "description": {
+    "en": "List the sub-agents this chat started, newest first: the id, the task, the state, whether it works in the background, when it started and ended, and the name of its stored report.",
+    "de": "Die Sub-Agenten auflisten, die dieser Chat gestartet hat, die neuesten zuerst: ID, Aufgabe, Status, ob er im Hintergrund arbeitet, wann er begonnen und geendet hat und den Namen seines gespeicherten Berichts."
+  },
+  "sideEffect": "read",
+  "dataFlow": "internal",
+  "enabled": true,
+  "parameters": {
+    "type": "object",
+    "properties": {}
+  }
+}

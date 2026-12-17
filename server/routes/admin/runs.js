@@ -47,6 +47,7 @@ import {
   HEARTBEATS_PER_TAKEOVER
 } from '../../services/run/jobs/RunExecutor.js';
 import { runLimitSettings } from '../../services/run/limits.js';
+import { listPendingFollowUps } from '../../services/followups/followUpAdmin.js';
 import {
   pauseUnattended,
   readUnattendedPause,
@@ -446,6 +447,47 @@ export default function registerAdminRunRoutes(app) {
       });
     }
     res.json({ ...page, unattendedPause });
+  });
+
+  /**
+   * @swagger
+   * /api/admin/follow-ups:
+   *   get:
+   *     summary: List the follow-ups that have not run yet
+   *     description: |
+   *       Every follow-up a chat scheduled that waits for its time (`scheduled`) or is being
+   *       started (`starting`), the earliest due first. A follow-up that ran or was cancelled
+   *       is not listed: its run is in `GET /api/admin/runs` (origin `followup`). Metadata
+   *       only: the chat, the owner, when it is due, its generation, and whether it was
+   *       scheduled in a run that read content from outside (`tainted`). Never the prompt.
+   *     tags: [Admin - Runs]
+   *     security:
+   *       - bearerAuth: []
+   *       - sessionAuth: []
+   *     parameters:
+   *       - { in: query, name: state, schema: { type: string, enum: [scheduled, starting] } }
+   *       - { in: query, name: user, schema: { type: string }, description: The id of the owner }
+   *       - { in: query, name: limit, schema: { type: integer, minimum: 1, maximum: 200, default: 50 } }
+   *       - { in: query, name: cursor, schema: { type: string } }
+   *     responses:
+   *       200:
+   *         description: '`{ items, nextCursor }`'
+   *       400:
+   *         description: '`VALIDATION_FAILED` (a filter), `INVALID_CURSOR`'
+   *       403:
+   *         description: Admin access required
+   */
+  app.get(buildServerPath('/api/admin/follow-ups'), adminAuth, async (req, res) => {
+    const limit = limitFrom(req.query.limit, { fallback: 50, max: 200 });
+    const state = req.query.state === undefined || req.query.state === '' ? null : req.query.state;
+    res.json(
+      await listPendingFollowUps({
+        state: typeof state === 'string' || state === null ? state : String(state),
+        user: nameOf(req.query.user, 'user'),
+        limit,
+        cursor: req.query.cursor
+      })
+    );
   });
 
   /**

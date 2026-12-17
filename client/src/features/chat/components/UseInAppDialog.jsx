@@ -10,7 +10,7 @@ import { usePlatformConfig } from '../../../shared/contexts/platformConfigContex
 import { getLocalizedContent } from '../../../utils/localizeContent';
 import { createFavoriteItemHelpers } from '../../../utils/favoriteItems';
 import { getRecentAppIds } from '../../../utils/recentApps';
-import { appsAcceptingFile } from '../utils/useInApp';
+import { CHAT_ANSWER_SOURCE, appsAcceptingFile } from '../utils/useInApp';
 
 const { isFavorite } = createFavoriteItemHelpers('ihub_favorite_apps');
 
@@ -38,7 +38,7 @@ function sortApps(apps, language) {
 
 /**
  * "Use in app…": pick the app whose new chat gets a file — a generated file of
- * a chat or a project document — as an attachment.
+ * a chat, an answer of a chat or a project document — as an attachment.
  *
  * Only apps that can take the file are listed: chat apps the user can use
  * (personal apps included) whose uploads are on and accept the file's type,
@@ -94,11 +94,16 @@ export default function UseInAppDialog({ isOpen, onClose, attachment, onSelect }
             {t('useInApp.title', 'Use in app')}
           </h2>
           <p className="mt-1 text-sm text-gray-500 dark:text-gray-400">
-            {t(
-              'useInApp.subtitle',
-              'A new chat of the app you pick starts with a copy of “{{name}}” attached.',
-              { name: attachment.name }
-            )}
+            {attachment.source?.kind === CHAT_ANSWER_SOURCE
+              ? t(
+                  'useInApp.subtitleAnswer',
+                  'A new chat of the app you pick starts with this answer attached as a file. The file says which app and chat it comes from.'
+                )
+              : t(
+                  'useInApp.subtitle',
+                  'A new chat of the app you pick starts with a copy of “{{name}}” attached.',
+                  { name: attachment.name }
+                )}
           </p>
         </div>
         <button

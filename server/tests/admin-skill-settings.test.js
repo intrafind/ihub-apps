@@ -32,7 +32,7 @@ const { normalizeSkillOverrides, applySkillOverrides } =
   await import('../services/skills/skillOverrides.js');
 
 const OVERRIDES_FILE = path.join(contentsDir, 'config', 'skills.json');
-const ADMIN = { id: 'root', name: 'Root', isAdmin: true, groups: ['admins'] };
+const ADMIN = { id: 'root', name: 'Root', isAdmin: true, isContentAdmin: true, groups: ['admins'] };
 
 function captureRoutes(register) {
   const routes = [];

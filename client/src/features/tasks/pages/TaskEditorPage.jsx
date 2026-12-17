@@ -26,6 +26,7 @@ import useIntegrationScopes from '../../chat/hooks/useIntegrationScopes';
 import { useScheduledTaskLimits } from '../hooks/useScheduledTasksConfig';
 import { errorMessage, fieldErrors, formToSchedule, scheduleToForm } from '../utils/taskFormat';
 import { initialToolSelection, normalizeToolOptions, selectionToTask } from '../utils/taskTools';
+import { SCHEDULED_PATH, scheduledTaskEditPath, scheduledTaskPath } from '../routes';
 
 export { chatToolsToTask } from '../utils/taskTools';
 
@@ -340,10 +341,10 @@ export default function TaskEditorPage() {
         }
       }
       if (failed.length > 0) {
-        navigate(`/tasks/${saved.id}/edit`, { replace: true, state: { fileErrors: failed } });
+        navigate(scheduledTaskEditPath(saved.id), { replace: true, state: { fileErrors: failed } });
         return;
       }
-      navigate(`/tasks/${saved.id}`, { replace: true });
+      navigate(scheduledTaskPath(saved.id), { replace: true });
     } catch (err) {
       setErrors(fieldErrors(err));
       setError(errorMessage(err, t('scheduledTasks.errors.save', 'The task could not be saved')));
@@ -367,10 +368,10 @@ export default function TaskEditorPage() {
       <form className="max-w-3xl mx-auto space-y-6" onSubmit={handleSubmit} noValidate>
         <div>
           <Link
-            to={editing ? `/tasks/${taskId}` : '/tasks'}
+            to={editing ? scheduledTaskPath(taskId) : SCHEDULED_PATH}
             className="text-sm text-indigo-600 dark:text-indigo-400 hover:underline"
           >
-            ← {t('scheduledTasks.backToTasks', 'Scheduled tasks')}
+            ← {t('scheduledTasks.backToTasks', 'Scheduled')}
           </Link>
           <h1 className="mt-2 text-2xl font-semibold text-gray-900 dark:text-gray-100">
             {editing
@@ -697,7 +698,7 @@ export default function TaskEditorPage() {
               <p className="mt-1 text-xs text-amber-700 dark:text-amber-300">
                 {t(
                   'scheduledTasks.memory.platformOff',
-                  'An administrator has switched memory off for all tasks. Your setting is kept but has no effect for now.'
+                  'An administrator has switched notes off for all tasks. Your setting is kept but has no effect for now.'
                 )}
               </p>
             )}
@@ -799,7 +800,7 @@ export default function TaskEditorPage() {
 
         <div className="flex items-center justify-end gap-3">
           <Link
-            to={editing ? `/tasks/${taskId}` : '/tasks'}
+            to={editing ? scheduledTaskPath(taskId) : SCHEDULED_PATH}
             className="px-4 py-2 rounded-lg text-sm font-medium text-gray-700 dark:text-gray-300 hover:bg-gray-100 dark:hover:bg-gray-800"
           >
             {t('common.cancel', 'Cancel')}
