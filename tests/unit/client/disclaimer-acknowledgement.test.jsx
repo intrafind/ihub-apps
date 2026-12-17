@@ -3,10 +3,12 @@
 
 import {
   DISCLAIMER_STORAGE_KEY,
+  DISCLAIMER_PENDING_KEY,
   DISCLAIMER_SYNCED_KEY,
   acknowledgeDisclaimer,
   isDisclaimerAcknowledged,
   nextDisclaimerVersion,
+  rememberPendingAcknowledgement,
   resolveSignedInAcknowledgement
 } from '../../../client/src/utils/disclaimerAcknowledgement';
 
@@ -80,6 +82,31 @@ describe('resolveSignedInAcknowledgement', () => {
     const next = server(stored(false));
     expect(await resolveSignedInAcknowledgement(disclaimer, next)).toBe(false);
     expect(next.acknowledge).not.toHaveBeenCalled();
+  });
+
+  it('sends an acceptance again that the server did not take, for the same user only', async () => {
+    rememberPendingAcknowledgement('alice', disclaimer);
+    acknowledgeDisclaimer(disclaimer);
+    window.localStorage.setItem(DISCLAIMER_SYNCED_KEY, '1');
+
+    // Someone else signs in here first: asked, nothing sent for them.
+    const bob = server(stored(false));
+    expect(await resolveSignedInAcknowledgement(disclaimer, { ...bob, userId: 'bob' })).toBe(false);
+    expect(bob.acknowledge).not.toHaveBeenCalled();
+
+    // The server fails again: still not asked, still pending.
+    const down = server(stored(false), jest.fn().mockRejectedValue(new Error('503')));
+    expect(await resolveSignedInAcknowledgement(disclaimer, { ...down, userId: 'alice' })).toBe(
+      true
+    );
+    expect(window.localStorage.getItem(DISCLAIMER_PENDING_KEY)).toBe('alice:1.0');
+
+    const alice = server(stored(false));
+    expect(await resolveSignedInAcknowledgement(disclaimer, { ...alice, userId: 'alice' })).toBe(
+      true
+    );
+    expect(alice.acknowledge).toHaveBeenCalledWith({ version: '1.0' });
+    expect(window.localStorage.getItem(DISCLAIMER_PENDING_KEY)).toBeNull();
   });
 
   it('does not hand over an acceptance of an older version', async () => {

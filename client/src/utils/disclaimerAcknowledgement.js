@@ -26,6 +26,13 @@ export const DISCLAIMER_STORAGE_KEY = 'ihub-disclaimer-acknowledged';
  */
 export const DISCLAIMER_SYNCED_KEY = 'ihub-disclaimer-synced';
 
+/**
+ * `<userId>:<version>` of an acceptance the server did not take (the request
+ * failed). Sent again the next time that user loads a page here, so they are not
+ * asked again in the browser where they accepted it.
+ */
+export const DISCLAIMER_PENDING_KEY = 'ihub-disclaimer-pending';
+
 /** Fired when the popup opens; `ihub-disclaimer-closed` when it closes or is not needed. */
 export const DISCLAIMER_OPENED_EVENT = 'ihub-disclaimer-opened';
 export const DISCLAIMER_CLOSED_EVENT = 'ihub-disclaimer-closed';
@@ -82,6 +89,23 @@ function writeLocal(key, value) {
   }
 }
 
+function removeLocal(key) {
+  try {
+    window.localStorage.removeItem(key);
+  } catch {
+    /* storage can be blocked */
+  }
+}
+
+function pendingValue(userId, version) {
+  return `${userId}:${version}`;
+}
+
+/** Remember an acceptance by `userId` that could not be sent to the server, to send it later. */
+export function rememberPendingAcknowledgement(userId, disclaimer) {
+  if (userId) writeLocal(DISCLAIMER_PENDING_KEY, pendingValue(userId, versionOf(disclaimer)));
+}
+
 /**
  * Decide, for a signed-in user, whether the disclaimer counts as accepted, by
  * the server's record, and keep the server and this browser in step.
@@ -89,6 +113,8 @@ function writeLocal(key, value) {
  * - The server has the current version: accepted; this browser remembers it too.
  * - This browser accepted before the server kept acceptances (first signed-in
  *   visit here since): handed to the server once, accepted.
+ * - This user accepted here, but the server did not take it (a pending
+ *   acceptance, see `rememberPendingAcknowledgement`): sent again, accepted.
  * - Otherwise: not accepted, whatever this browser remembers (another person may
  *   have accepted it here).
  * - The server cannot say (request failed, no storage, another version in its
@@ -98,9 +124,13 @@ function writeLocal(key, value) {
  * @param {Object} api
  * @param {() => Promise<Object>} api.fetchState - `GET /disclaimer/acknowledgements/me`
  * @param {(body: {version: string}) => Promise<*>} api.acknowledge - its `POST`
+ * @param {string} [api.userId] - the signed-in user, to match a pending acceptance
  * @returns {Promise<boolean>} `true` when nothing has to be shown
  */
-export async function resolveSignedInAcknowledgement(disclaimer, { fetchState, acknowledge }) {
+export async function resolveSignedInAcknowledgement(
+  disclaimer,
+  { fetchState, acknowledge, userId }
+) {
   const local = isDisclaimerAcknowledged(disclaimer);
   const version = versionOf(disclaimer);
   // What this browser actually remembers; `local` is also true when storage is blocked.
@@ -114,16 +144,21 @@ export async function resolveSignedInAcknowledgement(disclaimer, { fetchState, a
   }
   if (!state?.enabled || !state.stored || state.version !== version) return local;
   const legacy = rememberedCurrent && readLocal(DISCLAIMER_SYNCED_KEY) !== '1';
+  const pending =
+    Boolean(userId) && readLocal(DISCLAIMER_PENDING_KEY) === pendingValue(userId, version);
   writeLocal(DISCLAIMER_SYNCED_KEY, '1');
   if (state.acknowledged) {
+    if (pending) removeLocal(DISCLAIMER_PENDING_KEY);
     writeLocal(DISCLAIMER_STORAGE_KEY, version);
     return true;
   }
-  if (legacy) {
+  if (legacy || pending) {
     try {
       await acknowledge({ version });
+      if (pending) removeLocal(DISCLAIMER_PENDING_KEY);
     } catch {
-      /* asked again on another device; not here, where it was accepted */
+      // Asked again on another device; not here, where it was accepted.
+      if (userId) rememberPendingAcknowledgement(userId, disclaimer);
     }
     return true;
   }
