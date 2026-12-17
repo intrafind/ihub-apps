@@ -29,6 +29,8 @@ var __authGateI18n = (function () {
       or: 'or',
       noAuthMethods: 'No authentication methods are currently enabled.',
       contactAdmin: 'Please contact your administrator.',
+      signInOnServer:
+        'You cannot sign in here. Sign in on the iHub page in another tab, then reload this page.',
       loading: 'Loading...',
       retry: 'Retry',
       serverError: 'Unable to connect to the server.',
@@ -73,6 +75,8 @@ var __authGateI18n = (function () {
       or: 'oder',
       noAuthMethods: 'Derzeit sind keine Authentifizierungsmethoden aktiviert.',
       contactAdmin: 'Bitte kontaktieren Sie Ihren Administrator.',
+      signInOnServer:
+        'Hier ist keine Anmeldung möglich. Melden Sie sich in einem anderen Tab auf der iHub-Seite an und laden Sie diese Seite dann neu.',
       loading: 'Laden...',
       retry: 'Erneut versuchen',
       serverError: 'Verbindung zum Server konnte nicht hergestellt werden.',
