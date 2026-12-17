@@ -68,6 +68,7 @@ import registerAdminChatHistoryRoutes from './admin/chatHistory.js';
 import registerAdminEvidenceRoutes from './admin/evidence.js';
 import registerAdminRunRoutes from './admin/runs.js';
 import registerAdminScheduledTaskRoutes from './admin/scheduledTasks.js';
+import registerAdminScheduleAssignmentRoutes from './admin/scheduleAssignments.js';
 import registerAdminChangelogRoutes from './admin/changelog.js';
 import registerAdminDocsRoutes from './admin/docs.js';
 import registerAdminChangesRoutes from './admin/changes.js';
@@ -147,6 +148,7 @@ export default async function registerAdminRoutes(app) {
   registerAdminEvidenceRoutes(app);
   registerAdminRunRoutes(app);
   registerAdminScheduledTaskRoutes(app);
+  registerAdminScheduleAssignmentRoutes(app);
   registerAdminChangelogRoutes(app);
   registerAdminDocsRoutes(app);
   registerAdminChangesRoutes(app);

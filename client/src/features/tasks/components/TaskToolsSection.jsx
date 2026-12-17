@@ -252,6 +252,8 @@ function ToolRow({
  * @param {boolean} [props.startCollapsed=false] - Start with the chip summary.
  * @param {string} [props.error] - A validation message for the tools.
  * @param {string} [props.className] - Classes of the section card.
+ * @param {string} [props.description] - Replaces the text under the title (an
+ *   administrator sets the tools up for other users).
  * @returns {JSX.Element|null}
  *
  * @example
@@ -264,7 +266,8 @@ export default function TaskToolsSection({
   legacy = false,
   startCollapsed = false,
   error,
-  className = ''
+  className = '',
+  description
 }) {
   const { t } = useTranslation();
   const announce = useAnnounce();
@@ -476,10 +479,11 @@ export default function TaskToolsSection({
           </h2>
           {!collapsed && (
             <p className="text-sm text-gray-600 dark:text-gray-400">
-              {t(
-                'scheduledTasks.tools.description',
-                'A run can use only what is on here. It starts with your defaults for this app; you can switch on anything the app offers.'
-              )}
+              {description ||
+                t(
+                  'scheduledTasks.tools.description',
+                  'A run can use only what is on here. It starts with your defaults for this app; you can switch on anything the app offers.'
+                )}
             </p>
           )}
           {rows.length > 0 && (

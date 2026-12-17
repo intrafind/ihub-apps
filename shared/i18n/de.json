@@ -8027,7 +8027,7 @@
         "feature": "Die Funktion „Geplante Aufgaben“ ist eingeschaltet",
         "platform": "Geplante Aufgaben sind unten aktiviert"
       },
-      "intro": "Aufgaben, die Benutzer gespeichert haben, damit sie von selbst laufen. Wer sie anlegen darf, legt die Berechtigung „Geplante Aufgaben“ einer Gruppe fest.",
+      "intro": "Aufgaben, die von selbst laufen: die von Benutzern gespeicherten und die, die Sie für Benutzer einrichten. Wer sie haben darf, legt die Berechtigung „Geplante Aufgaben“ einer Gruppe fest.",
       "limits": "Grenzen",
       "none": "Keine geplanten Aufgaben.",
       "notRunning": "Geplante Aufgaben laufen nicht",
@@ -8064,7 +8064,53 @@
       "memoryEnabledHint": "Aus: Läufe lesen und aktualisieren die Notizen einer Aufgabe nicht (die Notizen bleiben erhalten), und „Nur bei Änderungen“ benachrichtigt nach jedem Lauf.",
       "deleteConsequence": "Die Aufgabe wird nicht mehr ausgeführt, und ihr Besitzer kann sie und ihre Läufe nicht mehr sehen.",
       "concurrencyMoved": "Wie viele Läufe gleichzeitig ausgeführt werden und wie lange Laufprotokolle aufbewahrt werden, legen Sie unter Limits & Aufbewahrung fest.",
-      "concurrencyMovedLink": "Limits & Aufbewahrung öffnen"
+      "concurrencyMovedLink": "Limits & Aufbewahrung öffnen",
+      "assigned": {
+        "title": "Für Benutzer eingerichtet",
+        "sectionIntro": "Aufgaben, die Sie einem oder vielen Benutzern geben. Jede läuft als ihr Benutzer, nie als Sie.",
+        "new": "Aufgabe für Benutzer einrichten",
+        "none": "Noch keine Aufgabe für Benutzer eingerichtet.",
+        "users": "Benutzer",
+        "changed": "Zuletzt geändert",
+        "andMore": "+{{count}} weitere",
+        "edit": "Ändern",
+        "editNamed": "„{{name}}“ ändern",
+        "pauseAll": "Für alle pausieren",
+        "confirmDelete": "„{{name}}“ für alle Benutzer löschen?",
+        "deleteConsequence_one": "Die Aufgabe endet für {{count}} Benutzer und verschwindet von seiner Seite „Geplant“. Die Chats früherer Läufe bleiben in seinem Verlauf.",
+        "deleteConsequence_other": "Die Aufgabe endet für alle {{count}} Benutzer und verschwindet von ihrer Seite „Geplant“. Die Chats früherer Läufe bleiben in ihrem Verlauf.",
+        "setUpBy": "Eingerichtet von {{name}}",
+        "editTitle": "Für Benutzer eingerichtete Aufgabe ändern",
+        "newTitle": "Aufgabe für Benutzer einrichten",
+        "intro": "Jeder Benutzer erhält eine eigene Kopie. Sie läuft als dieser Benutzer, mit seinen Berechtigungen, und ihre Ergebnisse erscheinen auf seiner Seite „Geplant“. Benutzer können ihre Kopie ausführen, pausieren oder löschen, aber nur ein Administrator kann sie ändern.",
+        "selectedCount": "{{count}} ausgewählt",
+        "searchUsers": "Benutzer suchen",
+        "noUsers": "Keine passenden Benutzer.",
+        "pickUsers": "Wählen Sie mindestens einen Benutzer aus.",
+        "usersHint": "Alles wird für jeden Benutzer einzeln geprüft: Ein Benutzer braucht die Berechtigung „Geplante Aufgaben“ und Zugriff auf die App. Wer sich über einen Identitätsanbieter anmeldet, hat bis zur nächsten Anmeldung die hier zugewiesenen Gruppen.",
+        "removeHint": "Wird ein Benutzer entfernt, wird seine Kopie gelöscht; die Chats ihrer Läufe bleiben in seinem Verlauf.",
+        "toolsHelp": "Ein Lauf kann nur nutzen, was hier eingeschaltet ist. Zu Beginn gelten die Standards der App. Die Läufe jedes Benutzers nutzen seine eigenen Verbindungen; ein Lauf, der schreiben würde, fragt diesen Benutzer um Freigabe.",
+        "toolsFailed": "Die Werkzeuge der App konnten nicht geladen werden. Versuchen Sie es vor dem Speichern erneut.",
+        "filesHelp": "Referenzdokumente oder Vorlagen, die jeder Lauf lesen kann. Die Kopie jedes Benutzers erhält dieselben Dateien; wird eine entfernt, ist sie für alle entfernt.",
+        "someFilesFailed": "Die Aufgabe wurde eingerichtet, aber einige Dateien konnten nicht angehängt werden:",
+        "notify": "Benutzer benachrichtigen",
+        "memory": "Zwischen Läufen merken (jeder Benutzer hat eigene Notizen)",
+        "create_one": "Für {{count}} Benutzer einrichten",
+        "create_other": "Für {{count}} Benutzer einrichten",
+        "savedNotice_one": "Für {{count}} Benutzer gespeichert",
+        "savedNotice_other": "Für {{count}} Benutzer gespeichert",
+        "createdNotice_one": "Für {{count}} Benutzer eingerichtet",
+        "createdNotice_other": "Für {{count}} Benutzer eingerichtet",
+        "issues": {
+          "USER_NOT_FOUND": "Benutzer nicht gefunden",
+          "USER_INACTIVE": "Das Konto ist deaktiviert",
+          "PERMISSION_DENIED": "Keine seiner Gruppen hat die Berechtigung „Geplante Aufgaben“",
+          "APP_NOT_ACCESSIBLE": "Seine Gruppen geben ihm diese App nicht",
+          "MODEL_NOT_ACCESSIBLE": "Seine Gruppen geben ihm dieses Modell nicht",
+          "TOOL_NOT_AVAILABLE": "Die App bietet ihm eines der Werkzeuge nicht an",
+          "INTEGRATION_SCOPE_NOT_ALLOWED": "Er darf dort nicht suchen, wo die Aufgabe sucht"
+        }
+      }
     },
     "runs": {
       "stop": {
@@ -13343,6 +13389,10 @@
       "loadFailed": "Die Tools der App konnten nicht geladen werden. Versuchen Sie es erneut, bevor Sie die Aufgabe anlegen.",
       "loadFailedEdit": "Die Tools der App konnten nicht geladen werden. Versuchen Sie es erneut, um sie zu sehen oder zu ändern; wenn Sie jetzt speichern, behält die Aufgabe ihre Tools.",
       "loadFailedMoved": "Die Tools der App konnten nicht geladen werden. Versuchen Sie es erneut, bevor Sie die Aufgabe speichern."
+    },
+    "managed": {
+      "badge": "Von einem Administrator eingerichtet",
+      "notice": "{{name}} hat diese Aufgabe für Sie eingerichtet. Sie läuft als Sie, mit Ihren Berechtigungen, und ihre Ergebnisse gehören Ihnen. Sie können sie ausführen, pausieren oder löschen; nur ein Administrator kann sie ändern."
     }
   },
   "memoryEditor": {
@@ -14327,6 +14377,8 @@
     "INTERACTIVE_USER_REQUIRED": "Geplante Aufgaben erfordern eine angemeldete Person, kein Token und keinen Agenten.",
     "PERMISSION_DENIED": "Das dürfen Sie nicht.",
     "TASK_NOT_FOUND": "Die geplante Aufgabe wurde nicht gefunden.",
+    "TASK_MANAGED": "Ein Administrator hat diese Aufgabe für Sie eingerichtet. Nur ein Administrator kann sie ändern.",
+    "ASSIGNMENT_NOT_FOUND": "Die für Benutzer eingerichtete Aufgabe wurde nicht gefunden.",
     "RUN_NOT_FOUND": "Der Lauf wurde nicht gefunden.",
     "TASK_LIMIT_REACHED": "Sie haben die maximale Anzahl geplanter Aufgaben erreicht.",
     "TASK_DISABLED": "Diese Aufgabe ist deaktiviert und kann nicht ausgeführt werden.",

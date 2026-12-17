@@ -392,6 +392,14 @@ export async function updateScheduledTask(params = {}) {
     if (status !== undefined && status !== 'active' && status !== 'paused') {
       return refuse('INVALID_STATUS', 'status must be active or paused');
     }
+    // A task an administrator set up for the user: they may pause or resume
+    // it, but only an administrator changes what it does or when.
+    const managedRefusal = () =>
+      refuse(
+        'TASK_MANAGED',
+        'An administrator set this task up for the user, so only an administrator can change it. ' +
+          'The user can still run, pause, resume or delete it.'
+      );
 
     if (inRun) {
       if (status === 'active') {
@@ -405,6 +413,14 @@ export async function updateScheduledTask(params = {}) {
         );
       }
       let task = current;
+      if (changes.schedule && current.managed) {
+        // Pause anyway when asked: the user's task may stop itself.
+        if (status === 'paused') {
+          await tasks.setTaskStatus(user, taskId, 'paused');
+          audit(user, 'toggle', taskId, 'Paused a scheduled task from its own run');
+        }
+        return managedRefusal();
+      }
       if (changes.schedule) {
         task = tasks.toPublicTask(
           await tasks.updateTask(user, taskId, changes, {
@@ -451,6 +467,7 @@ export async function updateScheduledTask(params = {}) {
     }
 
     // A change to what the task does, when, or with which tools: proposed.
+    if (current.managed) return managedRefusal();
     tasks.assertPrincipal(user);
     const previous = await getScheduledTaskRepository().getTask(taskId);
     // Another app: the task's tools are of the old one, so it starts again like
