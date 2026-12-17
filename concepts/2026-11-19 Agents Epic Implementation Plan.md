@@ -258,7 +258,24 @@ Where two workers must not both win (who runs a job, which run a chat has, which
 | 66 | `workflow-check-branch-ask` | feat(workflows): Check, Branch, Ask a person and repeat mode | F | #3774, #3788 | L | `workflows` | none |
 | 67 | `legacy-workflow-notice` | feat(workflows): legacy inventory, removal notice and marketplace version gate | F | #3784, #3782 | M | none (admin information) | none |
 | 68 | `workflow-run-view` | feat(workflows): outline and run view for the new steps | F | #3774 | L | `workflows` | none |
-| 69 | `workflow-step-editor` | feat(workflows): editor for the ten steps | F | #3774, #3784 | L | `workflows` | none |
+| 69 | `workflow-step-editor` | feat(workflows): step list editor for the ten steps | F | #3774, #3784 | L | `workflows` | none |
+| 69a | `workflow-flow-editor` | feat(workflows): visual flow editor for the ten steps, for admins | F | #3774, #3784 | L | `workflows` | none |
+| 69b | `personal-workflows` | feat(workflows): personal workflows that users build, share and run | F | #3774, #3780 | L | `workflows`, new `userWorkflows` | one: the `userWorkflows` and `userWorkflowSharing` permissions on the default groups, as for personal apps (number above main's highest) |
+| 69c | `simple-workflow-steps` | feat(workflows): personal workflow steps without references or templates | F | #3774, #3780 | M | `workflows`, `userWorkflows` | none |
+| 69d | `describe-a-step` | feat(workflows): add a workflow step by describing it in plain words | F | #3774, #3780 | M | `workflows`, `userWorkflows` | none |
+| 69e | `workflow-from-chat` | feat(workflows): build a personal workflow in a conversation | F | #3774, #3780 | M | `workflows`, `userWorkflows` | none |
+| 69f | `workflow-chat-inputs` | fix(workflows): fill a new workflow's Start inputs when it runs from a chat | F | #3774 | S | `workflows` | none |
+| 69g | `personal-workflows-in-chat` | feat(workflows): start a personal workflow from a chat | F | #3774, #3780 | M | `workflows`, `userWorkflows` | none |
+| 69h | `workflow-chat-context` | feat(workflows): a workflow started from a chat reads the chat; projects as input | F | #3774 | M | `workflows` | none |
+| 69i | `workflow-result-artifacts` | feat(workflows): workflow results are saved as artifacts | F | #3774 | M | `workflows` | none |
+| 69k | `workflow-result-first` | feat(workflows): a finished run opens on its result | F | #3774 | M | `workflows` | none |
+| 69l | `workflow-needs-your-answer` | feat(workflows): a run that waits for you says so, and one click answers | F | #3774 | M | `workflows` | none |
+| 69j | `workflow-findable` | feat(workflows): find and start workflows from the sidebar | F | #3774 | M | `workflows` | none |
+| 69m | `workflow-admin-run-health` | feat(admin): workflow runs in Admin → Runs, with health per workflow | F | #3774, #3772 | M | `workflows` | none |
+| 69n | `workflow-my-runs` | feat(workflows): My runs grouped, with what needs you on top | F | #3774 | S | `workflows` | none |
+| 69o | `activity-with-workflows` | feat(activity): Activity is on wherever Workflows is on; a run's question shows at once | F | #3774 | S | `activity` follows `workflows` until set | none |
+| 69p | `workflow-triggers` | feat(workflows): when a workflow runs: schedule and webhook in the editors, runs owned by the workflow's owner | F | #3774, #3780 | L | `workflows`, `userWorkflows`, new `userWorkflowTriggers` | one: trigger limits on the default platform config and the `userWorkflowTriggers` permission (number above main's highest) |
+| 69q | `workflow-file-sources` | feat(workflows): file inputs take files from storage, projects and iFinder; a new iFinder search input scopes Find documents | F | #3774 | M | `workflows` | none |
 | 70 | `rebuilt-corpus-analysis` | feat(workflows): corpus analysis rebuilt on the new steps | F | #3774 | M | `workflows` | V264 `add_rebuilt_corpus_analysis` |
 | 71 | `rebuilt-iterative-research` | feat(workflows): iterative research with review rebuilt on the new steps | F | #3774 | M | `workflows` | V265 `add_rebuilt_iterative_research` |
 | 72 | `default-workflows-disposition` | feat(workflows): approval example rebuilt; disposition of every other default and marketplace workflow | F | #3774, #3784 | M | `workflows` | V266 `add_rebuilt_approval_example` |
@@ -1649,6 +1666,8 @@ Issues: #3788, #3784. Size: M. Stacks on: PR 56.
 
 Issues: #3774, #3784. Size: M. Stacks on: PR 57.
 
+Changed on 2026-12-16: every step also takes an optional `after` list of step ids, which orders it without reading anything. The editors of PR 69 and PR 69a write it; the schema checks the names and refuses a circle.
+
 - **Scope.** `server/validators/workflowStepSchemaV2.js`, imported by `workflowConfigSchema.js`: a Zod discriminated union over Start, Agent step, Find documents, Extract data, For each, Check, Ask a person, Branch, Action, Write result. No credential fields; model and limits per step; a For each body is stored as flat child steps with `parent`; no edges and no `assign` are stored, the order follows from references. A file without `schemaVersion` is legacy and the two kinds cannot be mixed. Step registry `server/services/workflow/v2/steps/index.js`, separate from `executors/index.js`. Reference resolver (`steps.<id>.output...`), a comparison grammar for conditions (no raw expressions), named results. A definition with an unknown step kind is refused at load and at install with `WORKFLOW_FORMAT_UNSUPPORTED` (400). A version 2 workflow has a top-level `delegation: 'off' | 'normal' | 'extensive'` (default `normal`), as apps and agents have. Legacy files stay fully editable, old node types included, until the step editor exists; PR 69 carries the rule that no old node type can be added.
 - **Out of scope.** Step executors; the editor.
 - **Files.** server/validators/workflowStepSchemaV2.js, workflowConfigSchema.js; server/services/workflow/v2/steps/index.js, references.js, conditions.js; shared/apiErrors.js
@@ -1692,6 +1711,8 @@ Issues: #3788. Size: L. Stacks on: PR 58.
 **feat(workflows): derived step order and durable step start**
 
 Issues: #3788, #3777. Size: L. Stacks on: PR 59. Closes: #3777.
+
+Changed on 2026-12-16: a step also waits for each step in its `after` list. A step named there is never read, so a step after a skipped one still runs. Tested with two steps that read nothing of each other.
 
 - **Scope.** #3788 PRs 3 and 4. New scheduler in `v2/`: `readySteps`, `skipped`, dependencies derived from references (`DAGScheduler.js` untouched). Durable step start: checkpoint and flush before a write step, then `assertHolder` (PR 28), then the step, in that order, `readOnly` per step kind, `needs[]`, and the 'run again' choice for a step under the rule of the run executor, keyed by the id of the controlling run and the call id of the step. A new-engine execution is created as a job (recipe with `executionId`) and restarts through the executor. The engine keeps its step state per epoch of that job (key `<executionId>__<epoch>`, section 2.8): a holder writes only the document of its epoch and a new holder starts from a copy of the one before, so a stale holder cannot turn a finished step back into an unfinished one. Kill points for steps are added to the inventory.
 - **Out of scope.** For each; Check rounds.
@@ -1885,31 +1906,294 @@ Issues: #3774. Size: L. Stacks on: PR 67.
 
 #### PR 69: `workflow-step-editor`
 
-**feat(workflows): editor for the ten steps**
+**feat(workflows): step list editor for the ten steps**
 
 Issues: #3774, #3784. Size: L. Stacks on: PR 68.
 
-- **Scope.** Step forms per kind, `StepResultPicker` (no typed reference), `ForEachStepsList` as a keyboard list for nesting. The canvas stays; a legacy workflow keeps its old forms, but no old node can be added and the two kinds cannot be mixed. The editor and the model-facing schema offer exactly the ten steps. A workflow can be built, connected and nested by keyboard alone, without JSON editing. A manual NVDA pass is a release gate. From this PR on no old node type can be added: the palette offers only the ten steps, and the admin save route refuses a legacy file whose set of old-type nodes grew compared with the stored file (`WORKFLOW_LEGACY_NODE_ADD`, 400); editing and removing existing legacy nodes stays possible. The editor has the `delegation` field of the workflow.
-- **Out of scope.** An outline-first editor; a graph editor for model-written plans.
-- **Files.** client/src/features/workflows/editor/**; shared/i18n ; the admin workflow save route; shared/apiErrors.js; docs/architecture.md
+Changed on 2026-12-15 (decision 55): a version 2 workflow gets two editors on the same definition. The step list of this PR serves admins and, from PR 69b, users; the visual flow editor of PR 69a serves admins.
+
+- **Scope.** A version 2 workflow is edited as a numbered list of steps, read top to bottom like a to-do list: "Find documents", "For each document: Extract data", "Write result". Add step (the ten kinds, each with a one-line description), Move up/down, Remove, Duplicate; a step opens its form in place. The editor writes `after` so that each step waits for the step above it: the list order is the run order, also for two steps that read nothing of each other. The body of a For each is an indented list with the same buttons. Step forms per kind with a collapsed "Options" section; `StepResultPicker` ("Use result of step…", no typed reference); `DualModeEditor` for the Extract schema; the workflow's `delegation` field. The editor and the model-facing schema offer exactly the ten steps. A workflow can be built, reordered and nested by keyboard alone, without JSON editing. A manual NVDA pass is a release gate. The step forms, the picker and the validation are shared components that the flow editor of PR 69a uses too. A legacy workflow keeps the old canvas and its old forms, but no old node can be added and the two kinds cannot be mixed. From this PR on the admin save route refuses a legacy file whose set of old-type nodes grew compared with the stored file (`WORKFLOW_LEGACY_NODE_ADD`, 400); editing and removing existing legacy nodes stays possible. The editor component takes the save and load functions as props, so PR 69b mounts it for personal workflows without a copy.
+- **Out of scope.** The visual flow editor (PR 69a); steps that run side by side (a For each with parallelism covers the common case); a graph editor for model-written plans; building a workflow in a chat.
+- **Files.** client/src/features/workflows/editor/** (new `StepListEditor.jsx`, `StepForms/*`, `StepResultPicker.jsx`); shared/i18n ; the admin workflow save route; shared/apiErrors.js; docs/architecture.md
 - **Flags.** `workflows`
 - **Migrations.** none
-- **Behaviour change.** Admins can build workflows from the ten steps. Old node types can no longer be added to a legacy workflow.
+- **Behaviour change.** Admins build workflows as a list of steps. Old node types can no longer be added to a legacy workflow.
 - **Acceptance.**
   - The editor offers exactly the ten steps; an old node type cannot be added.
-  - A three-step workflow is built, connected and nested by keyboard alone and runs.
+  - A three-step workflow (Find documents, For each with Extract data, Write result) is built and reordered by keyboard alone and runs; the steps run in list order.
+  - Moving a step above a step whose result it uses is refused with a readable message.
   - Every label exists in en and de; the editor passes axe.
   - A save through the admin API that adds an old node to a legacy workflow answers 400; a save that edits or removes one succeeds.
-- **Tests.** Client unit tests; tests/e2e-agents/workflow-editor.spec.js; a11y.
-- **Docs and release entry.** docs/workflows.md rewritten for the new steps; docs/architecture.md 'Node Types'; screenshots. The breaking entry of PR 67 gains the sentence that old node types can no longer be added. Release entry: the 'Ten Steps' entry is completed.
+- **Tests.** Client unit tests; tests/e2e-agents/workflow-editor.spec.js; a11y; walkthrough `tests/walkthrough/build-workflow.walkthrough.js` (build, run, read the result).
+- **Docs and release entry.** docs/workflows.md rewritten for the new steps and the step list; docs/architecture.md 'Node Types'; screenshots. The breaking entry of PR 67 gains the sentence that old node types can no longer be added. Release entry: the 'Ten Steps' entry is completed.
 - **End-to-end check.** workflow-editor.spec.js: build a three-step workflow by keyboard and run it against the stub.
 - **Risk.** The editor PR grows too large. Guard: the run view shipped first; split by step family if it passes 1,500 lines.
+
+#### PR 69a: `workflow-flow-editor`
+
+**feat(workflows): visual flow editor for the ten steps, for admins**
+
+Issues: #3774, #3784. Size: L. Stacks on: PR 69.
+
+- **Scope.** The canvas edits version 2 workflows too, for admins, on the same definition as the step list: a **List / Flow** switch on the admin workflow page changes the view, never the workflow. Each step is a node; a connection is an order: the editor draws one for every step a step reads or waits for (`after`), and drawing or removing a connection writes or removes `after` (a read cannot be removed on the canvas, only in the step's form). A For each is a frame with its body steps inside; a body step can connect only within its frame. A Branch shows its two arms as labelled connections. The node panel opens the shared step forms of PR 69, so a step is edited the same way in both views. Node positions are kept in a top-level `layout` field of the workflow (`{ <stepId>: { x, y } }`, read by the editor only; the engine and the plan ignore it; the schema of PR 58 gains it as optional and capped); a workflow without `layout` is laid out automatically top to bottom. The palette offers the ten steps only. Keyboard: every node and connection is reachable and editable without a mouse (move by arrow keys, connect through a "Runs after" menu), WCAG 2.5.7.
+- **Rules between the views.** The list shows the steps in definition order, which is always a valid run order: the save of either view puts the steps in dependency order (definition order breaks ties). A workflow built on the canvas with steps that do not depend on each other shows in the list in that order; the steps still run one at a time. A move in the list that breaks a connection drawn on the canvas asks first ("This removes the connection Check → Write result").
+- **Out of scope.** Users on the canvas (personal workflows use the list); steps that run side by side; a graph editor for model-written plans.
+- **Files.** client/src/features/workflows/editor/** (`FlowEditor.jsx`, node and connection components reused from the legacy canvas); server/validators/workflowStepSchemaV2.js (`layout`); shared/i18n; docs/workflows.md
+- **Flags.** `workflows`
+- **Migrations.** none (`layout` is optional)
+- **Behaviour change.** Admins choose between the step list and the flow editor for a version 2 workflow.
+- **Acceptance.**
+  - A workflow built in the list opens on the canvas with one connection per dependency, and back in the list unchanged.
+  - Drawing a connection on the canvas writes `after`; the list shows the new order; the run follows it.
+  - A For each frame holds its body; a connection out of the frame from a body step is refused.
+  - A three-step workflow is built on the canvas by keyboard alone; the editor passes axe.
+  - The engine ignores `layout`: a run of the same workflow with and without it makes the same calls on the stub.
+- **Tests.** Client unit tests for the mapping definition ↔ nodes and connections; tests/e2e-agents/workflow-flow-editor.spec.js; a11y; walkthrough `tests/walkthrough/build-workflow-flow.walkthrough.js`.
+- **Docs and release entry.** docs/workflows.md 'Two views of a workflow'; screenshots. Release entry: the 'Ten Steps' entry names both editors.
+- **End-to-end check.** workflow-flow-editor.spec.js: build on the canvas, switch to the list, run against the stub.
+- **Risk.** Two editors drift apart. Guard: both use the same step forms and the same save; the mapping tests run on every workflow file in `server/defaults/` and the marketplace fixtures.
+
+#### PR 69b: `personal-workflows`
+
+**feat(workflows): personal workflows that users build, share and run**
+
+Issues: #3774, #3780. Size: L. Stacks on: PR 69a.
+
+- **Scope.** Users build version 2 workflows of their own with the step list editor of PR 69 (the flow editor of PR 69a stays for admins), the way they build personal apps (`docs/personal-apps.md`), and reuse its rules rather than new ones:
+  - **Who.** Feature `userWorkflows` (off by default, under the `workflows` preview) and the group permission `userWorkflows`; signed-in accounts of their own only (no anonymous, OAuth client, agent or third-party app). 20 workflows per person unless an admin changes the limit.
+  - **Store.** A `user-workflows` namespace keyed by owner and id (`uwf_…`), written with `ownerId`, versioned like personal apps; listed in the user deletion steps and the namespace erasure table.
+  - **What a step may use.** The rule of four of personal apps: the step asks for it, the installation allows it for personal workflows (Admin → Features → Personal workflows: models, integrations and their actions, web search), the owner may use it and the person running may use it. Checked at save and again at every run start; a step whose capability is gone fails with a readable message. Action calls only integration actions; the free URL stays admin-only. A personal workflow never gives anyone access to a project or document source.
+  - **Sharing.** Permission `userWorkflowSharing` and the roles of personal apps (Owner, Can edit, Can use). A shared workflow runs as the person who starts it, within the owner's ceiling; its write Actions and Ask a person follow the approval rules of a shared personal app (every write asks).
+  - **Where.** The workflows page gets "My workflows" and "Shared with me" and a **New workflow** entry in the Create menu; the start dialog of PR 60b starts them; runs show on the person's own runs list.
+  - **Limits.** The run limits and quotas of the owner (#3781) apply; For each parallelism counts against the per-user budget.
+- **Out of scope.** Schedules and triggers for personal workflows (a trigger has no owner principal yet); publishing a personal workflow as a company workflow; steps without references (PR 69c); adding a step by describing it (PR 69d); building a workflow in a chat (PR 69e).
+- **Files.** server/services/userWorkflows/** (repository, service, access, resolution, cleanup, modelled on `server/services/userApps/`); server/routes/userWorkflowRoutes.js; server/featureRegistry.js; shared/apiErrors.js; client/src/features/workflows/** (list, editor mount, share dialog reused from personal apps); shared/i18n; docs/personal-workflows.md (new, in docs/SUMMARY.md)
+- **Flags.** `workflows`, `userWorkflows`
+- **Migrations.** One, numbered above main's highest at the time: `userWorkflows` and `userWorkflowSharing` on the default groups as `userApps` and `userAppSharing` are set today; the same change in `server/defaults/`.
+- **Behaviour change.** With the feature on, users with the permission build and run their own step-by-step workflows and share them.
+- **Acceptance.**
+  - A user builds "Find documents, For each document an Agent step, Write result" in the step list, runs it and reads the report; another user it is shared with as Can use runs it but cannot change it.
+  - A step that uses an integration the person running may not use fails at the run start with a readable message; nothing runs.
+  - A personal workflow cannot hold a free URL Action (400) and cannot reach a project the person running may not use.
+  - Deleting the owner removes their workflows and the shares; the erasure coverage test lists the namespace.
+  - Every route passes the route inventory and `authorizeRun` intents; anonymous and OAuth-client callers get 403.
+- **Tests.** Service and route tests per rule above; cross-user authorization matrix entries; client unit tests; e2e `tests/e2e-agents/personal-workflow.spec.js`; walkthrough `tests/walkthrough/personal-workflow.walkthrough.js` (create, run, share).
+- **Docs and release entry.** docs/personal-workflows.md (users and admins), docs/workflows.md links it. Release entry: 'Personal workflows' feature entry, users and admins.
+- **End-to-end check.** personal-workflow.spec.js: a user builds and runs a three-step workflow against the stub and shares it; the second user runs it.
+- **Risk.** The PR grows too large. Guard: split into store and routes (server) and the pages (client) if it passes 1,500 lines.
+
+#### PR 69c: `simple-workflow-steps`
+
+**feat(workflows): personal workflow steps without references or templates**
+
+Issues: #3774, #3780. Size: M. Stacks on: PR 69f (built after it).
+
+Added on 2026-12-16 (decision 56): the product owner found the step list of PR 69b still too technical for users, because a step needs a template with `{{name}}` and a variable that points at another step's result. Users click steps together in plain words, and the editor does the wiring.
+
+- **Scope.** The personal workflow editor shows each step as one plain instruction, never a reference, template or variable:
+  - **The user's steps.** Five, each a sentence: "Ask for something when it starts" (Start input: a question and whether the answer is one line, text or a list), "Find documents" (what to look for, in words; the sources the person may use), "For each …, do this" (the steps inside run once per entry), "Ask the assistant" (an instruction; an Agent step), "Write a report" (what the report should hold; an Agent step whose answer is saved as the run's result). Extract, Check, Branch, Ask a person and Action stay in a "More steps" group that shows their full forms.
+  - **Automatic wiring.** The editor writes the references, never the user. On every change it recomputes them from the list order: a For each runs over the nearest list above it (a Find documents result or a Start input of type list); a step inside a For each reads the current entry; an "Ask the assistant" or "Write a report" step reads every result above it that is not already in its conversation (Find documents, For each, Start inputs), as named values that the model gets as data. No template is needed: values are framed as data (`RunService.runSegment` `values`). A For each with nothing above to run over shows "Add a step above that finds or asks for a list".
+  - **Stored as today.** The stored workflow is the same version 2 definition (no schema change): the wiring is ordinary `items` and `variables`, so the engine, the run view and the admin editors read it unchanged. A step the user opened under "More steps" keeps its own wiring; the editor does not rewrite a reference a person chose.
+  - **Admins.** The admin step list and flow editor keep the full forms. A personal workflow opened by an admin shows the simple steps too, with "Show details" for the full form.
+- **Out of scope.** Adding a step by describing it (PR 69d); building a workflow in a chat (PR 69e); templates for Write result in the simple view.
+- **Files.** client/src/features/workflows/editor/simple/** (step cards, the wiring function `wireSimpleSteps(steps)`); client/src/features/workflows/pages/UserWorkflowEditorPage.jsx; shared/i18n; docs/personal-workflows.md
+- **Flags.** `workflows`, `userWorkflows`
+- **Migrations.** None.
+- **Behaviour change.** Users build personal workflows from plain instructions; workflows saved by PR 69b open unchanged, their wired steps shown under "More steps" where the wiring is their own.
+- **Acceptance.**
+  - A user builds "Find documents about X; For each document: Ask the assistant to summarise it; Write a report of the summaries" without typing a name, a `{{…}}` or choosing a result, and the run's report holds a summary per document.
+  - Moving, removing or duplicating a step rewires the steps below it; a For each with nothing to run over is flagged before saving.
+  - `wireSimpleSteps` is a pure function with unit tests for each step and every move.
+- **Tests.** Unit tests of the wiring; client tests of the cards; the e2e of PR 69b rebuilt without a template; walkthrough `personal-workflow.walkthrough.js` rebuilt with the simple steps.
+- **Docs and release entry.** docs/personal-workflows.md rewritten around the simple steps. The 'Personal workflows' release entry, not a new one (it has not shipped).
+- **End-to-end check.** The three-step workflow above runs against the stub and its report names each document.
+- **Risk.** Automatic reading of every result makes long workflows send too much to the model. Guard: a step reads the results of the steps above it only, the For each output is the per-entry answers, and the run limits of the owner apply.
+
+#### PR 69d: `describe-a-step`
+
+**feat(workflows): add a workflow step by describing it in plain words**
+
+Issues: #3774, #3780. Size: M. Stacks on: PR 69c.
+
+Added on 2026-12-16 (decision 56).
+
+- **Scope.** Below the step list a box "Describe the next step" ("then summarise each document in three bullets"). The text, the workflow as it stands and where the step goes are sent to `POST /api/user-workflows/_draft-steps`; a model turns it into one or more of the user's five steps (a For each with steps inside counts as one), and the editor inserts them unsaved and wires them (PR 69c). The person sees the new steps highlighted and can change or remove them; nothing is saved until Save. The route returns `{ steps, note }` (`note`: one sentence when the model could not do everything asked); it refuses with `400 VALIDATION_FAILED` when the answer does not match the step schema after one retry. The model is the installation's default model allowed for personal workflows; the call goes through `LLMClient` with structured output, counts against the person's run quota and carries the steps' rule of four (a step the person may not use is not offered to the model). The same box sits in each step's menu as "Change this step in words".
+- **Out of scope.** Building a whole workflow (PR 69e); admin workflows.
+- **Files.** server/routes/userWorkflowRoutes.js (the `_draft-steps` action); server/services/userWorkflows/stepDrafter.js; shared/apiErrors.js; client/src/features/workflows/editor/simple/DescribeStep.jsx; shared/i18n; docs/personal-workflows.md; tests
+- **Flags.** `workflows`, `userWorkflows`
+- **Migrations.** None.
+- **Behaviour change.** Users add or change a step by writing what it should do.
+- **Acceptance.**
+  - "For each document, write a short summary" after a Find documents step adds a For each with an Ask the assistant step inside, wired to the documents.
+  - A description that asks for a capability the person may not use gets steps without it and a note saying so.
+  - The route passes the route inventory; anonymous callers get 403; nothing of the description is logged or put on a span.
+- **Tests.** Route and drafter tests on the scripted model; client tests; walkthrough step "Describe the next step".
+- **Docs and release entry.** docs/personal-workflows.md. Part of the 'Personal workflows' release entry.
+- **End-to-end check.** On the stub, describing two steps adds them and the run uses them.
+- **Risk.** The model writes steps that look right and do something else. Guard: the new steps are shown in plain words and highlighted before anything is saved.
+
+#### PR 69e: `workflow-from-chat`
+
+**feat(workflows): build a personal workflow in a conversation**
+
+Issues: #3774, #3780. Size: M. Stacks on: PR 69d.
+
+Added on 2026-12-16 (decision 56).
+
+- **Scope.** **New workflow** opens with a conversation beside the step list: "What should the workflow do?". Each message goes with the conversation and the workflow so far to `POST /api/user-workflows/_draft`, which returns the revised workflow (name, description, the user's five steps) and a short reply that may ask a question back ("Which documents: all, or one project?"). The list beside it updates after each answer and shows what changed; the person can edit the list by hand between messages, and the next message starts from their edits. Nothing is saved until **Create workflow**. "Start with an empty list" skips the conversation. The model, quota, rule of four and validation are those of PR 69d.
+- **Out of scope.** Building a workflow from the ordinary chat page (a later tool that hands over to this editor); admin workflows; running the draft before saving.
+- **Files.** server/routes/userWorkflowRoutes.js (the `_draft` action); server/services/userWorkflows/workflowDrafter.js; client/src/features/workflows/editor/simple/WorkflowConversation.jsx; UserWorkflowEditorPage.jsx; shared/i18n; docs/personal-workflows.md; tests
+- **Flags.** `workflows`, `userWorkflows`
+- **Migrations.** None.
+- **Behaviour change.** Users can describe a workflow in a conversation and get the steps built for them.
+- **Acceptance.**
+  - "Find all documents about our supplier contracts, summarise each one and write me a report of the risks" gives a three-step workflow that saves and runs.
+  - A follow-up message ("also list the contract end dates") changes the steps, keeping the person's own edits.
+  - The conversation, the list and the save bar work by keyboard alone; new steps are announced with `useAnnounce()`.
+- **Tests.** Route and drafter tests on the scripted model; client tests; walkthrough `personal-workflow-from-chat.walkthrough.js`; e2e on the stub.
+- **Docs and release entry.** docs/personal-workflows.md. Part of the 'Personal workflows' release entry.
+- **End-to-end check.** On the stub, a two-message conversation builds a workflow that saves and runs.
+- **Risk.** The conversation promises steps the engine cannot do. Guard: the drafter is limited to the five steps and the reply names what it could not build.
+
+#### PR 69f: `workflow-chat-inputs`
+
+**fix(workflows): fill a new workflow's Start inputs when it runs from a chat**
+
+Issues: #3774. Size: S. Stacks on: PR 69b.
+
+Added on 2026-12-16 (decision 57). Found while answering the product owner: the chat tool and the chat runner read inputs from the legacy start node only, so a version 2 workflow got no tool parameters, the message filled nothing, attached files never arrived, and a required input failed the start.
+
+- **Scope.** `server/services/workflow/v2/chatInputs.js`: the tool lists every Start input but files, typed as declared; the message fills the first text input left empty (a required one first); the attached files fill the first `files` input. `appTools.js` and `workflowRunner.js` use it for version 2 workflows.
+- **Acceptance.** Both rebuilt law consultation workflows start from a plain `@mention`, the upload one with the attached file.
+- **Tests.** `server/tests/workflow-chat-inputs.test.js`.
+
+#### PR 69g: `personal-workflows-in-chat`
+
+**feat(workflows): start a personal workflow from a chat**
+
+Issues: #3774, #3780. Size: M. Stacks on: PR 69e, so it has the simple steps of PR 69c.
+
+Added on 2026-12-16 (decision 57).
+
+- **Scope.** The person's own and shared personal workflows appear in the chat composer's `@` list of every app that allows workflows, under "My workflows", and an `@mention` starts one with the inputs of PR 69f. The runner loads a `uwf_…` id from the person's store (`UserWorkflowService`), checks the rule of four of PR 69b at the start, and runs it as the person who chats. The model does not get personal workflows as tools (only a mention starts one), so an app's tool list stays the admin's.
+- **Out of scope.** Personal workflows as model tools; personal workflows in the API and MCP.
+- **Acceptance.** A user mentions their own workflow and one shared with them as Can use; both run and answer in the chat. A workflow shared as Can use to someone who lacks a capability it needs is refused with a readable message.
+- **Tests.** Mention service tests; e2e `tests/e2e-agents/personal-workflow-chat.spec.js`; walkthrough step in `personal-workflow.walkthrough.js`.
+
+#### PR 69h: `workflow-chat-context`
+
+**feat(workflows): a workflow started from a chat reads the chat; projects as input**
+
+Issues: #3774. Size: M. Stacks on: PR 69g.
+
+Added on 2026-12-16 (decision 57).
+
+- **Scope.**
+  - **The chat.** A run started from a chat gets the chat as a reference root `chat`: `chat.messages` (the turns before the mention, text only, capped), `chat.sources` (the sources the chat's answers cited) and `chat.artifacts` (the descriptors of the chat's artifacts; a step that reads one gets its text). In the simple editor of PR 69c an "Ask the assistant" step reads them automatically when the run came from a chat; in the full forms they are picks of `StepResultPicker` ("The chat → messages"). Outside a chat the root is empty, not an error. The chat is read with the rights of the person who started the run, at the start, and stored with the run so a resumed run reads the same.
+  - **Projects.** A Start input of type `project` (the person picks one of their projects; from a chat, the chat's project) and a Find documents source `project` that searches the project's files with the rights of the person running.
+  - **iFinder and uploads** stay as they are: the `ifinder` source and `files` inputs.
+- **Out of scope.** Writing back into the chat other than the answer and the artifacts of PR 69i.
+- **Acceptance.** "@Summarise this conversation" built from one Ask the assistant step summarises the turns above it; a Find documents step over a project the person may not open fails at the start with a readable message.
+- **Tests.** Reference and step tests; route tests for the project check; e2e on the stub.
+
+#### PR 69i: `workflow-result-artifacts`
+
+**feat(workflows): workflow results are saved as artifacts**
+
+Issues: #3774. Size: M. Stacks on: PR 69h.
+
+Added on 2026-12-16 (decision 57).
+
+- **Scope.** Every result of a finished run (a Write result file or a report answer of PR 69c) is saved in the artifact store (`ArtifactRepository`) under the run's scope. The run page lists them with Open and Download. A run started from a chat also attaches them to its answer message, so they show and open in the chat like any other artifact and later turns can read them. Deleting the run, or the chat, deletes them with it.
+- **Out of scope.** Editing an artifact; versions of one artifact across runs.
+- **Acceptance.** A run's report is downloadable from the run page; from a chat the report shows as an artifact of the answer; the deletion sweep removes both.
+- **Tests.** Engine and repository tests; client tests; walkthrough steps in `workflow-run-view` and the chat journey.
+
+#### PR 69k: `workflow-result-first`
+
+**feat(workflows): a finished run opens on its result**
+
+Issues: #3774. Size: M. Stacks on: PR 69d (built first: decision 58).
+
+Added on 2026-12-16 (decision 58).
+
+- **Scope.** The run page shows the result of a finished run first, under the header: a version 2 run its named results (`run.results`), a legacy run its end-step answer; never its inputs. The card has Open, Copy (formatted), Download (Markdown, Word, PDF) and Ask about this result. Other files are tiles. Items of a For each that failed are named in the card and in what Copy and Download give. The state shows once, through `RunStateBadge` with a `workflowRun` status table; the status card, the stat tiles and "Download JSON" move under technical details; steps and inputs fold to one line; the header has one main action and a menu.
+- **Out of scope.** Results as stored artifacts (69i); the question card (69l).
+- **Acceptance.** A finished run's report is the first block on the page, in English and German, at desktop and phone size; a run with failed items says so in the card; a run with no results says so and leaves the steps open.
+- **Tests.** Client tests of the results, the card and the folded steps; the run-page walkthroughs updated.
+
+#### PR 69l: `workflow-needs-your-answer`
+
+**feat(workflows): a run that waits for you says so, and one click answers**
+
+Issues: #3774. Size: M. Stacks on: PR 69k.
+
+- **Scope.** The question card reads "Your answer is needed" in the neutral look. A plain single choice answers in one click, held 5 seconds with Undo and sent at once when the page is left; buttons ignore clicks for 400 ms after a new question; an option marked "ask to confirm" asks first. Focus moves on page load and after one's own answer; otherwise `useAnnounce()`. The answered state comes from the server on the run page and in the chat. "Waiting for an answer" replaces "Paused" in every workflow screen; German string fixes. Activity is on whenever workflows are on (a changed default, with a release-note entry).
+- **Acceptance.** One click answers a plain choice; Undo within 5 seconds sends nothing; a flagged option never sends on one click; a double click answers one item.
+- **Tests.** Client tests of the hold, the guard and focus; an axe check; the ask-a-person walkthrough.
+
+#### PR 69j: `workflow-findable`
+
+**feat(workflows): find and start workflows from the sidebar**
+
+Issues: #3774. Size: M. Stacks on: PR 69l.
+
+- **Scope.** A Workflows sidebar entry with no count; tabs as addresses (`/workflows`, `/workflows/mine`, `/workflows/runs`), runs at `/workflows/runs/:id` with a redirect from `/workflows/executions/:id`; quiet cards on `AppCard` with "Needs:" from the Start inputs, the whole card starting; search, favourites and Recently used; the start dialog on the shared `Modal`, inputs first, technical outline rows hidden; the editor warns when a workflow gives no result.
+- **Acceptance.** A user reaches a workflow from the sidebar and finds a run again by its address; Back returns to the tab they came from; the cards fit 390 px.
+
+#### PR 69m: `workflow-admin-run-health`
+
+**feat(admin): workflow runs in Admin → Runs, with health per workflow**
+
+Issues: #3774, #3772. Size: M. Stacks on: PR 69j.
+
+- **Scope.** Admin → Runs lists version 2 workflow runs as the kind "Workflow" with the same table, badge and drawer; a "Failed or stuck" filter; per workflow in the admin list: runs in 30 days, share failed, median duration and the category of the last failure, from run summaries (no ids as metric labels). The link to the executions page stays for older runs.
+
+#### PR 69n: `workflow-my-runs`
+
+**feat(workflows): My runs grouped, with what needs you on top**
+
+Issues: #3774. Size: S. Stacks on: PR 69m.
+
+- **Scope.** My runs as rows grouped by day, "Needs you" on top from the Activity endpoint, labelled by the workflow and an input's value with its label (falling back to the time), Download, Archive and Delete in the menu, the whole row a link; filters All, Waiting for you, Running, Done, Failed.
+
+#### PR 69o: `activity-with-workflows`
+
+**feat(activity): Activity is on wherever Workflows is on; a run's question shows at once**
+
+Issues: #3774. Size: S. Stacks on: PR 69j.
+
+- **Scope.** The `activity` feature takes its default from `workflows` until an admin sets it (a breaking change: a changed default). When a run starts waiting for an answer, the Activity badge refreshes at once instead of at the next poll.
+
+#### PR 69p: `workflow-triggers`
+
+**feat(workflows): when a workflow runs: schedule and webhook in the editors, runs owned by the workflow's owner**
+
+Issues: #3774, #3780. Size: L. Stacks on: PR 69n. Agreed with slice E before work starts, because it touches schedule registration.
+
+- **Scope.** A "When it runs" section in the step list editor and the flow editor: by hand (always), on a schedule (presets plus cron, time zone), from a webhook (address and secret to copy, secret regenerated on request, shown once). Personal workflows get triggers too: they are normal workflows that a user created.
+- **Ownership.** A triggered run belongs to the workflow's owner (admin workflows: the admin who set the trigger, shown in the section) and runs with the owner's permissions, never as `system`. It appears in the owner's My runs and Activity; a question it asks goes to the owner.
+- **Loading.** Triggers of personal workflows are registered from the user workflow store as well as from admin files, and re-registered on save, share change and delete.
+- **Guard rails.** Admins set the shortest schedule interval and a cap on webhook runs per hour for personal triggers; the `userWorkflowTriggers` permission decides who may set them. A trigger pauses when its owner loses access to the workflow or is disabled, and says why in the editor.
+- **Admin overview.** Admin → Workflows lists every active trigger with owner, kind, next run and last outcome, and can pause any of them.
+- **Observability.** Trigger fires counted by kind and outcome (`ihub.workflow.trigger.fires`), webhook rejections by reason; an audit entry when a trigger is created, changed, paused or its secret regenerated.
+
+#### PR 69q: `workflow-file-sources`
+
+**feat(workflows): file inputs take files from storage, projects and iFinder; a new iFinder search input scopes Find documents**
+
+Issues: #3774. Size: M. Stacks on: PR 69o. Asked for on 2026-12-17.
+
+- **Files.** A Start input of type `files` gets "Add files" with the sources where they are on: Upload, connected storage (read in the browser, as a chat's), a project (some documents or the whole project), iFinder documents picked one by one in the iFinder browser. Project and iFinder picks go as references, read by the engine when the run starts with the rights of the person who starts it (`inputSources.js`), and kept in the start data: a resumed run never reads them again.
+- **A search is not documents.** A new Start input type `search` ("iFinder search"): the start dialog opens the iFinder browser in search mode and keeps the query, filters, sort and profile. A Find documents step takes it as `search` (a reference to that input): it runs the search's query, and its own queries, inside the search's profile and filters, compiled for the reader (`resolveSavedSearchScope`), and pages through every hit up to its limits (`perQueryLimit: none` for all). A For each after it goes through all of them. The simple editor's Find documents offers "in the search picked at the start".
+- **Chips.** What was picked shows as chips in the start dialog (source icon, name, remove), also in German and on a phone.
+- **Observability.** References read counted by source and outcome (`ihub.workflow.input_sources`); no names, ids or queries as labels.
 
 #### PR 70: `rebuilt-corpus-analysis`
 
 **feat(workflows): corpus analysis rebuilt on the new steps**
 
-Issues: #3774. Size: M. Stacks on: PR 69.
+Issues: #3774. Size: M. Stacks on: PR 69i.
 
 - **Scope.** One new default workflow `corpus-analysis` (`schemaVersion: 2`) replaces four legacy files for new use: `corpus-analysis-direct`, `corpus-analysis-direct-v2`, `corpus-analysis-decomposed` and `corpus-analysis-decomposed-v2`. Steps: Start, Find documents with refine rounds (replaces `query-plan` and `corpus-search`), For each over the found documents with Extract data (replaces `structured-record` and the `transform` mapping), Check (replaces `quote-validator`), Agent step for the synthesis, Write result (replaces `template-render`). The 'direct' variant is the same workflow with the parallelism and the number of refine rounds as inputs, not a second file. V264 adds the file to existing installations and changes no existing file; the four legacy files stay and carry the legacy label. CI runs the workflow on a scripted model with the recorded iFinder result set of PR 4.
 - **Out of scope.** Deleting the legacy files; a comparison on real documents.
@@ -2267,6 +2551,10 @@ Implementation proceeds on the assumed answer. A question marked blocking stops 
 | 52 | Until takeover with fencing exists (PR 28), a worker acts on the job of another holder only after the confirmed end of that process: the exit the cluster primary saw, or an earlier server start whose process is gone. One server per contents directory is enforced on one host by a create-only boot record. A holder that is alive and silent keeps its job and its pool slot until PR 28. | A standing heartbeat does not prove that a process ended. Settling a stalled holder lets it perform effects after its run was shown as failed and lets a second run start on its slot. A killed worker is still handled promptly, because the primary sees its exit. | panel chair after the review of pull request 1 | job-store, run-executor-scheduled, resume-after-restart, worker-takeover |
 | 53 | The boot check probes a pid only inside its own PID namespace and observes the record in every other case; an operator can override a refusal for one start with `IHUB_FORCE_BOOT=1`, which is logged, audited and recorded. | Containers on one host share a hostname and each server is pid 1, so a probe across namespaces lets a second server start; a check that can refuse a start wrongly needs a way out that leaves a trace. | panel chair after the review of pull request 1 | run-executor-scheduled |
 | 54 | A stored chat has one run at a time by a claim by create per chat; `chat.activeRunId` is a display field. A post that finds the chat busy, or loses the create, answers `CHAT_BUSY` and is never queued behind the claim by the server on its own. | The chat lock is advisory, and two runs in one chat write one transcript; queueing is the user's choice through `onBusy`. | panel chair after the review of pull request 1 | chat-jobs-route, chat-jobs-busy-client, chat-event-queue, background-sub-agents |
+| 55 | A version 2 workflow has two editors on one definition: a step list for admins and users (PR 69) and a visual flow editor for admins (new PR 69a). Users build, share and run personal workflows with the list (new PR 69b). In the list, the list order is the run order: the editor writes `after` to the step above; on the canvas a connection writes `after`. | The product owner's goal for the new engine is simple, sequential workflows that users build themselves, like personal apps: "find all documents, for each document do x, write me a report". Admins keep a visual editor for larger workflows. The stored workflow is already a list without edges, so both views edit the same file, and personal apps already settle owners, sharing, ceilings and deletion. | product owner, 2026-12-15 | workflow-step-editor, workflow-flow-editor, personal-workflows, rebuilt-corpus-analysis |
+| 56 | Users build personal workflows three ways, all without references or templates: by clicking plain steps that the editor wires itself (PR 69c), by describing a step in words (PR 69d), and in a conversation (PR 69e). The stored definition does not change. | The product owner found the step list of PR 69b too technical: "I can't see a normal user writing the script". The engine already frames a step's values as data, so the wiring can be written by the editor from the list order. | product owner, 2026-12-16 | simple-workflow-steps, describe-a-step, workflow-from-chat |
+| 57 | A workflow is part of the chat: the new workflows start from a chat with their inputs filled (PR 69f), personal workflows start by `@mention` (PR 69g), a run started from a chat reads its messages, sources and artifacts, and projects are an input (PR 69h), and results are saved as artifacts, in the chat when started there (PR 69i). | The product owner: workflow results should be stored as artifacts, and a workflow should access details from the chat. | product owner, 2026-12-16 | workflow-chat-inputs, personal-workflows-in-chat, workflow-chat-context, workflow-result-artifacts |
+| 58 | The workflow screens are rebuilt around the result and around the moment a run needs its person: result first (PR 69k), one-click answers with a 5-second Undo and one status vocabulary (PR 69l), a sidebar entry and addressable tabs (PR 69j), admin run health (PR 69m) and My runs (PR 69n). Built in that order, 69k and 69l first. The sidebar entry carries no count: Activity counts what waits. | A product, UX research and UI design review found the result buried, the status said five times, questions two clicks away and no way to find the page; an independent critique and a premortem changed the one-click answer, the badge and the results. | product owner, 2026-12-16 | workflow-result-first, workflow-needs-your-answer, workflow-findable, workflow-admin-run-health, workflow-my-runs |
 
 ## 8. Resolved disagreements
 
