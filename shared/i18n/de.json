@@ -12312,7 +12312,16 @@
     "unsupportedSurface": "Interaktive Ansichten sind in diesem Fenster nicht verfügbar.",
     "exitFullscreen": "Vollbild beenden",
     "frameTitle": "Interaktive Ansicht: {{name}}",
-    "readOnly": "Interaktive Ansicht „{{name}}“ – öffnen Sie den Chat, um sie zu verwenden."
+    "readOnly": "Interaktive Ansicht „{{name}}“ – öffnen Sie den Chat, um sie zu verwenden.",
+    "saveFiles": {
+      "label": "Dateien aus der Ansicht speichern",
+      "question_one": "Die Ansicht möchte eine Datei in diesem Chat speichern. Danach können Sie sie herunterladen oder in einer anderen App verwenden.",
+      "question_other": "Die Ansicht möchte {{count}} Dateien in diesem Chat speichern. Danach können Sie sie herunterladen oder in einer anderen App verwenden.",
+      "failed": "Speichern fehlgeschlagen: {{error}}",
+      "save": "Im Chat speichern",
+      "saved": "In diesem Chat gespeichert:",
+      "open": "{{name}} öffnen"
+    }
   },
   "shareDialog": {
     "title": "Teilen",
