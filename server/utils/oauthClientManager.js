@@ -864,8 +864,10 @@ export function findDcrClientByFingerprint(clientsConfig, fingerprint) {
   const matches = Object.values(clientsConfig.clients || {}).filter(
     client => client?.metadata?.dcr === true && client?.metadata?.fingerprint === fingerprint
   );
-  const rank = client => (client.active === true ? 0 : client.approvalState === 'pending' ? 1 : 2);
-  const best = matches.sort((a, b) => rank(a) - rank(b))[0];
+  const best =
+    matches.find(client => client.active === true) ||
+    matches.find(client => client.approvalState === 'pending') ||
+    matches[0];
   return best ? { ...best } : null;
 }
 
