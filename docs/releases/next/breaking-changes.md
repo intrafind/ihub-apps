@@ -9,9 +9,10 @@
 
 A new installation now gives the demo accounts `admin` and `user` random passwords on first start,
 so no two installations share one. While the login page lists the demo accounts, it shows these
-passwords. They are also in `demo-credentials.txt` in the contents folder, readable by the
-server's user only. No password is shipped any more. The admin area still warns while an older
-installation uses the old password.
+passwords, and the admin area warns that it does. They are also in `demo-credentials.txt` in the
+contents folder, readable by the server's user only (on Windows, by whoever may read that
+folder). No password is shipped any more. The admin area still warns while an older installation
+uses the old password.
 
 **What to do:** take the passwords from the login page or the file. Before others can reach iHub,
 change them under **Admin → Users** and turn off **Show Demo Accounts in Login Form**. To choose

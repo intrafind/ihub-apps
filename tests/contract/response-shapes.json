@@ -362,6 +362,7 @@
     "shape": {
       "accounts": [],
       "showDemoAccounts": "boolean",
+      "shownAccounts": ["string"],
       "warn": "boolean"
     }
   },

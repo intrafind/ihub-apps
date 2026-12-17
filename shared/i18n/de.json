@@ -4107,6 +4107,7 @@
     },
     "demoAccountsAlert": {
       "message": "{{accounts}} verwenden noch das Passwort, das ältere Versionen mitgeliefert haben. Dieses Passwort ist öffentlich bekannt, jeder kann sich damit anmelden. Ändern Sie die Passwörter.",
+      "shown": "Die Anmeldeseite zeigt die Passwörter von {{accounts}}. Wer sie öffnen kann, kann sich also anmelden. Ändern Sie die Passwörter oder schalten Sie „Demo-Konten im Anmeldeformular anzeigen“ aus, bevor andere iHub erreichen.",
       "authSettings": "Authentifizierungseinstellungen",
       "users": "Benutzer",
       "dismiss": "Ausblenden"

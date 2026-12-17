@@ -53,6 +53,15 @@ beforeEach(() => {
   sessionStorage.clear();
 });
 
+test('warns when the login page shows the passwords of this installation', async () => {
+  respond({ showDemoAccounts: true, accounts: [], shownAccounts: ['admin', 'user'], warn: true });
+  renderAlert();
+
+  expect(await screen.findByRole('alert')).toHaveTextContent(
+    'The login page shows the passwords of admin, user, so anyone who can open it can sign in.'
+  );
+});
+
 test('names the demo accounts that still have the shipped password and links to the fixes', async () => {
   respond({ showDemoAccounts: true, accounts: ['admin', 'user'], warn: true });
   renderAlert();

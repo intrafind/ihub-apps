@@ -3590,6 +3590,7 @@
     },
     "demoAccountsAlert": {
       "message": "{{accounts}} still use the password that older versions shipped with. That password is public, so anyone can sign in with it. Change their passwords.",
+      "shown": "The login page shows the passwords of {{accounts}}, so anyone who can open it can sign in. Change their passwords, or turn off Show Demo Accounts in Login Form, before others can reach iHub.",
       "authSettings": "Authentication settings",
       "users": "Users",
       "dismiss": "Dismiss"

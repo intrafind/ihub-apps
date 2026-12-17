@@ -21,6 +21,7 @@
 import crypto from 'node:crypto';
 import { loadUsers } from './userManager.js';
 import { localUsersFile } from './contentsPath.js';
+import { getDemoCredentialsForLogin } from './demoAccountPasswords.js';
 
 /**
  * SHA-256 fingerprints of the password hashes older versions of server/defaults
@@ -66,20 +67,38 @@ export function demoAccountsWithShippedPassword(
 }
 
 /**
- * Whether the admin should be warned: local sign-in is on and at least one
- * demo account still has the shipped password. `showDemoAccounts` says whether
- * the login page lists the demo accounts (on unless set to false).
+ * Whether the admin should be warned, while local sign-in is on:
+ *
+ * - `accounts`: demo accounts that still have the password older versions
+ *   shipped (public, the same on every installation);
+ * - `shownAccounts`: demo accounts whose password the login page shows,
+ *   because `showDemoAccounts` lists them (on unless set to false) and their
+ *   password is still the one this installation generated or was given.
+ *
+ * Either way anyone who can open the login page can sign in with them.
  *
  * @param {object} [localAuthConfig] - `platform.localAuth`
  * @param {Record<string, string>} [fingerprints] - By account id (tests pass their own)
- * @returns {Promise<{showDemoAccounts: boolean, accounts: string[], warn: boolean}>}
+ * @param {object} [options]
+ * @param {(config: object) => Promise<{username: string}[]>} [options.loginCredentials]
+ *   - What the login page shows (tests pass their own)
+ * @returns {Promise<{showDemoAccounts: boolean, accounts: string[], shownAccounts: string[], warn: boolean}>}
  */
 export async function getDemoAccountStatus(
   localAuthConfig = {},
-  fingerprints = LEGACY_DEMO_HASH_FINGERPRINTS
+  fingerprints = LEGACY_DEMO_HASH_FINGERPRINTS,
+  { loginCredentials = getDemoCredentialsForLogin } = {}
 ) {
   const enabled = localAuthConfig.enabled === true;
   const showDemoAccounts = enabled && localAuthConfig.showDemoAccounts !== false;
   const accounts = demoAccountsWithShippedPassword(localAuthConfig, fingerprints);
-  return { showDemoAccounts, accounts, warn: enabled && accounts.length > 0 };
+  const shownAccounts = showDemoAccounts
+    ? (await loginCredentials(localAuthConfig)).map(({ username }) => username)
+    : [];
+  return {
+    showDemoAccounts,
+    accounts,
+    shownAccounts,
+    warn: enabled && (accounts.length > 0 || shownAccounts.length > 0)
+  };
 }

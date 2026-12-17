@@ -29,7 +29,12 @@ const LEGACY_HASHES = { user_demo_admin: 'legacy-admin-hash', user_demo_user: 'l
 const FINGERPRINTS = Object.fromEntries(
   Object.entries(LEGACY_HASHES).map(([id, hash]) => [id, passwordHashFingerprint(hash)])
 );
-const status = config => getDemoAccountStatus(config, FINGERPRINTS);
+/** What the login page shows: nothing, unless a test says otherwise. */
+let shownOnLoginPage = [];
+const status = config =>
+  getDemoAccountStatus(config, FINGERPRINTS, {
+    loginCredentials: async () => shownOnLoginPage
+  });
 
 const shippedUsersFile = path.join(
   path.dirname(fileURLToPath(import.meta.url)),
@@ -43,6 +48,7 @@ let testDir;
 let usersFile;
 
 beforeEach(async () => {
+  shownOnLoginPage = [];
   testDir = await fs.mkdtemp(path.join(os.tmpdir(), 'demo-accounts-test-'));
   usersFile = path.join(testDir, 'users.json');
 });
@@ -71,6 +77,7 @@ describe('demo account warning', () => {
     expect(await status(localAuth({ showDemoAccounts: true }))).toEqual({
       showDemoAccounts: true,
       accounts: ['admin', 'user'],
+      shownAccounts: [],
       warn: true
     });
   });
@@ -88,6 +95,7 @@ describe('demo account warning', () => {
     expect(await status(localAuth({ showDemoAccounts: false }))).toEqual({
       showDemoAccounts: false,
       accounts: ['admin', 'user'],
+      shownAccounts: [],
       warn: true
     });
   });
@@ -106,6 +114,7 @@ describe('demo account warning', () => {
     expect(await status(localAuth({ showDemoAccounts: true }))).toEqual({
       showDemoAccounts: true,
       accounts: [],
+      shownAccounts: [],
       warn: false
     });
   });
@@ -114,6 +123,23 @@ describe('demo account warning', () => {
     const shipped = JSON.parse(await fs.readFile(shippedUsersFile, 'utf8'));
     await fs.writeFile(usersFile, JSON.stringify(shipped));
     expect((await status(localAuth())).warn).toBe(false);
+  });
+
+  test('warns while the login page shows the passwords of this installation', async () => {
+    const shipped = JSON.parse(await fs.readFile(shippedUsersFile, 'utf8'));
+    await fs.writeFile(usersFile, JSON.stringify(shipped));
+    shownOnLoginPage = [{ username: 'admin', password: 'generated' }];
+    expect(await status(localAuth())).toEqual({
+      showDemoAccounts: true,
+      accounts: [],
+      shownAccounts: ['admin'],
+      warn: true
+    });
+    // Not listed on the login page: nothing is shown, nothing to warn about.
+    expect(await status(localAuth({ showDemoAccounts: false }))).toMatchObject({
+      shownAccounts: [],
+      warn: false
+    });
   });
 
   test('names only the accounts that still have the shipped password', async () => {

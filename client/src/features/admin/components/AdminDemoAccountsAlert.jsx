@@ -126,11 +126,17 @@ export default function AdminDemoAccountsAlert({
       >
         <ExclamationTriangleIcon className="w-5 h-5 shrink-0" aria-hidden="true" />
         <p className="text-sm min-w-0 flex-[1_1_16rem]">
-          {t(
-            'admin.demoAccountsAlert.message',
-            '{{accounts}} still use the password that older versions shipped with. That password is public, so anyone can sign in with it. Change their passwords.',
-            { accounts: status.accounts.join(', ') }
-          )}
+          {status.accounts.length > 0
+            ? t(
+                'admin.demoAccountsAlert.message',
+                '{{accounts}} still use the password that older versions shipped with. That password is public, so anyone can sign in with it. Change their passwords.',
+                { accounts: status.accounts.join(', ') }
+              )
+            : t(
+                'admin.demoAccountsAlert.shown',
+                'The login page shows the passwords of {{accounts}}, so anyone who can open it can sign in. Change their passwords, or turn off Show Demo Accounts in Login Form, before others can reach iHub.',
+                { accounts: (status.shownAccounts || []).join(', ') }
+              )}
         </p>
         {authLinkVisible && (
           <Link

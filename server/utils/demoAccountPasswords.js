@@ -11,11 +11,14 @@
  *
  * - the value of `IHUB_DEMO_ADMIN_PASSWORD` / `IHUB_DEMO_USER_PASSWORD` when
  *   the operator set it (Docker, CI and test servers), or
- * - a random one, written to `contents/demo-credentials.txt` (readable by the
- *   server's own user only), so the operator can sign in the first time.
+ * - a random one, written to `contents/demo-credentials.txt` (mode 0600: the
+ *   server's own user only; Windows ignores it and applies the folder's ACL),
+ *   so the operator can sign in the first time.
  *
  * The log names the accounts and the file, never a password. An account that
- * has a password is never touched, so this runs on every start and acts once.
+ * has a password, or is deactivated, is never touched, so this runs on every
+ * start and acts once. An admin who removes a password by hand gets a new one
+ * on the next start.
  *
  * While the login page lists the demo accounts (`localAuth.showDemoAccounts`),
  * it also shows these passwords ({@link getDemoCredentialsForLogin}), each only
@@ -30,11 +33,13 @@ import crypto from 'node:crypto';
 import fs from 'node:fs/promises';
 import path from 'node:path';
 import bcrypt from 'bcryptjs';
-import { readFileSync } from 'node:fs';
+import { readFileSync, statSync } from 'node:fs';
 import { atomicWriteFile, atomicWriteJSON } from './atomicWrite.js';
 import { getContentsPath, localUsersFile } from './contentsPath.js';
 import { loadUsers } from './userManager.js';
 import { getRootDir } from '../pathUtils.js';
+import { applyIhubEnvOverrides } from './configOverrides.js';
+import { resolveEnvVarsInObject } from './envVars.js';
 import logger from './logger.js';
 
 /** The demo accounts server/defaults ships, and the variable that presets each password. */
@@ -68,17 +73,20 @@ async function readJson(file) {
 }
 
 /**
- * The text of the credentials file.
- * @param {{username: string, password: string}[]} generated
+ * The text of the credentials file. Each line names the account by the
+ * username it ships with, which stays the key when an admin renames it.
+ * @param {Map<string, string>} passwords - By shipped username
  * @param {string} now - ISO time
  * @returns {string}
  */
-function credentialsFileText(generated, now) {
+function credentialsFileText(passwords, now) {
   return [
     'iHub Apps generated these passwords for the demo accounts on first start.',
-    `Created: ${now}`,
+    `Updated: ${now}`,
     '',
-    ...generated.map(({ username, password }) => `${username}: ${password}`),
+    ...DEMO_ACCOUNTS.filter(({ username }) => passwords.has(username)).map(
+      ({ username }) => `${username}: ${passwords.get(username)}`
+    ),
     '',
     'While the login page lists the demo accounts, it shows these passwords too.',
     'A password changed under Admin > Users is no longer shown.',
@@ -109,7 +117,12 @@ export async function ensureDemoAccountPasswords({
 } = {}) {
   // The file local sign-in reads (contentsPath.localUsersFile): the configured
   // `localAuth.usersFile`, relative to the installation root, or the default.
-  const platform = await readJson(path.join(contentsPath, 'config', 'platform.json'));
+  // Resolved as the config cache resolves it: `${VAR}` placeholders and the
+  // IHUB_PLATFORM__* overrides, which this start runs before.
+  const rawPlatform = await readJson(path.join(contentsPath, 'config', 'platform.json'));
+  const platform = rawPlatform
+    ? applyIhubEnvOverrides('config/platform.json', resolveEnvVarsInObject(rawPlatform))
+    : null;
   const configured = platform?.localAuth?.usersFile;
   const usersFile =
     typeof configured === 'string' && configured
@@ -124,7 +137,8 @@ export async function ensureDemoAccountPasswords({
   const generated = [];
   for (const { id, username, envVar } of DEMO_ACCOUNTS) {
     const user = users[id];
-    if (!user || user.passwordHash) continue;
+    // A deactivated account stays without a password: nobody signs in with it.
+    if (!user || user.passwordHash || user.active === false) continue;
 
     const presetPassword = typeof env[envVar] === 'string' ? env[envVar] : '';
     const password = presetPassword || generateDemoPassword();
@@ -135,16 +149,22 @@ export async function ensureDemoAccountPasswords({
     if (presetPassword) {
       result.preset.push(user.username || username);
     } else {
-      generated.push({ username: user.username || username, password });
+      generated.push({ username, password });
       result.generated.push(user.username || username);
     }
   }
   if (!result.generated.length && !result.preset.length) return result;
 
   // The file first: a password that only the hash knows would lock the operator out.
+  // Entries of the other account are kept, so a start that sets only one
+  // password does not lose the other.
+  const credentialsFile = path.join(contentsPath, DEMO_CREDENTIALS_FILE);
+  let previousText = null;
   if (generated.length) {
-    const credentialsFile = path.join(contentsPath, DEMO_CREDENTIALS_FILE);
-    await atomicWriteFile(credentialsFile, credentialsFileText(generated, now), {
+    previousText = await fs.readFile(credentialsFile, 'utf8').catch(() => null);
+    const passwords = parseCredentials(previousText || '');
+    for (const { username, password } of generated) passwords.set(username, password);
+    await atomicWriteFile(credentialsFile, credentialsFileText(passwords, now), {
       encoding: 'utf8',
       mode: 0o600
     });
@@ -154,7 +174,8 @@ export async function ensureDemoAccountPasswords({
   } catch (error) {
     // Without the hashes the file would list passwords that do not sign in.
     if (generated.length) {
-      await fs.rm(path.join(contentsPath, DEMO_CREDENTIALS_FILE), { force: true });
+      if (previousText === null) await fs.rm(credentialsFile, { force: true });
+      else await atomicWriteFile(credentialsFile, previousText, { encoding: 'utf8', mode: 0o600 });
     }
     throw error;
   }
@@ -177,46 +198,77 @@ export async function ensureDemoAccountPasswords({
 }
 
 /**
- * The passwords in the credentials file, by username.
- * @param {string} contentsPath
+ * The passwords a credentials file text lists, by shipped username.
+ * @param {string} text
  * @returns {Map<string, string>}
  */
-function readCredentialsFile(contentsPath) {
+function parseCredentials(text) {
+  const known = new Set(DEMO_ACCOUNTS.map(({ username }) => username));
   const passwords = new Map();
-  let text;
-  try {
-    text = readFileSync(path.join(contentsPath, DEMO_CREDENTIALS_FILE), 'utf8');
-  } catch {
-    return passwords;
-  }
   for (const line of text.split('\n')) {
-    const match = /^([A-Za-z0-9_.-]+): (\S+)$/.exec(line.trim());
-    if (match) passwords.set(match[1], match[2]);
+    const match = /^([^:\s]+): (\S+)$/.exec(line.trim());
+    if (match && known.has(match[1])) passwords.set(match[1], match[2]);
   }
   return passwords;
 }
 
-/** Whether a password matches a stored hash, by account, hash and password. Bounded. */
+/** The credentials file, read again only when it changed. */
+let fileCache = { file: null, mtimeMs: null, passwords: new Map() };
+
+function readCredentialsFile(contentsPath) {
+  const file = path.join(contentsPath, DEMO_CREDENTIALS_FILE);
+  let mtimeMs;
+  try {
+    mtimeMs = statSync(file).mtimeMs;
+  } catch {
+    return new Map();
+  }
+  if (fileCache.file !== file || fileCache.mtimeMs !== mtimeMs) {
+    let text = '';
+    try {
+      text = readFileSync(file, 'utf8');
+    } catch {
+      return new Map();
+    }
+    fileCache = { file, mtimeMs, passwords: parseCredentials(text) };
+  }
+  return fileCache.passwords;
+}
+
+/**
+ * Whether a password matches a stored hash, by account, hash and password.
+ * Holds the comparison while it runs, so requests that arrive together share
+ * one bcrypt run; the key is a digest, so no password is kept here. Bounded.
+ */
 const matchCache = new Map();
 const MATCH_CACHE_LIMIT = 32;
 
-async function stillSignsIn(id, passwordHash, password, compare) {
-  const key = `${id}\0${passwordHash}\0${password}`;
-  if (matchCache.has(key)) return matchCache.get(key);
-  const matches = await compare(`${id}:${password}`, passwordHash);
-  if (matchCache.size >= MATCH_CACHE_LIMIT) matchCache.clear();
-  matchCache.set(key, matches);
-  return matches;
+function stillSignsIn(id, passwordHash, password, compare) {
+  const key = crypto
+    .createHash('sha256')
+    .update(`${id}\0${passwordHash}\0${password}`)
+    .digest('hex');
+  let pending = matchCache.get(key);
+  if (!pending) {
+    if (matchCache.size >= MATCH_CACHE_LIMIT) matchCache.clear();
+    pending = Promise.resolve(compare(`${id}:${password}`, passwordHash)).catch(error => {
+      matchCache.delete(key);
+      throw error;
+    });
+    matchCache.set(key, pending);
+  }
+  return pending;
 }
 
 /**
  * The demo accounts the login page may show with their password: the active
  * demo accounts whose password is still the one generated on first start (in
  * the credentials file) or preset by `IHUB_DEMO_*`. A password an admin has
- * changed is not shown, nor is one that is no longer known.
+ * changed is not shown, nor is one that is no longer known. An account an
+ * admin renamed is shown under its new name.
  *
  * Checking a password costs a bcrypt comparison; the result is kept per stored
- * hash, so a changed password is checked again.
+ * hash, so only a changed password is checked again.
  *
  * @param {object} [localAuthConfig] - `platform.localAuth`
  * @param {object} [options]
@@ -241,13 +293,12 @@ export async function getDemoCredentialsForLogin(
   for (const { id, username, envVar } of DEMO_ACCOUNTS) {
     const user = users[id];
     if (!user || user.active === false || typeof user.passwordHash !== 'string') continue;
-    const name = user.username || username;
-    const candidates = [filePasswords.get(name), env[envVar]].filter(
+    const candidates = [filePasswords.get(username), env[envVar]].filter(
       value => typeof value === 'string' && value
     );
     for (const password of candidates) {
       if (await stillSignsIn(id, user.passwordHash, password, compare)) {
-        shown.push({ username: name, password });
+        shown.push({ username: user.username || username, password });
         break;
       }
     }

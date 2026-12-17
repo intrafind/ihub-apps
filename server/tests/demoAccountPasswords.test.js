@@ -59,6 +59,32 @@ async function readCredentialsFile() {
 const signsIn = (user, password) => bcrypt.compare(`${user.id}:${password}`, user.passwordHash);
 
 describe('demo account passwords on first start', () => {
+  test('gives a deactivated demo account no password', async () => {
+    const config = JSON.parse(await fs.readFile(usersFile, 'utf8'));
+    config.users.user_demo_user.active = false;
+    await fs.writeFile(usersFile, JSON.stringify(config));
+    expect(await run()).toEqual({ generated: ['admin'], preset: [] });
+    expect((await readUsers()).user_demo_user.passwordHash).toBeUndefined();
+  });
+
+  test('provisions the users file an IHUB_PLATFORM__ override names', async () => {
+    const customFile = path.join(contentsPath, 'custom-users.json');
+    await fs.copyFile(shippedUsersFile, customFile);
+    await fs.writeFile(
+      path.join(contentsPath, 'config', 'platform.json'),
+      JSON.stringify({ localAuth: { enabled: true } })
+    );
+    process.env.IHUB_PLATFORM__LOCAL_AUTH__USERS_FILE = customFile;
+    try {
+      await run();
+    } finally {
+      delete process.env.IHUB_PLATFORM__LOCAL_AUTH__USERS_FILE;
+    }
+    const custom = JSON.parse(await fs.readFile(customFile, 'utf8')).users;
+    expect(custom.user_demo_admin.passwordHash).toEqual(expect.any(String));
+    expect((await readUsers()).user_demo_admin.passwordHash).toBeUndefined();
+  });
+
   test('generates a random password for each demo account and writes it to the file', async () => {
     expect(await run()).toEqual({ generated: ['admin', 'user'], preset: [] });
 
@@ -191,6 +217,43 @@ describe('demo account passwords on the login page', () => {
 
     await fs.rm(path.join(contentsPath, DEMO_CREDENTIALS_FILE));
     expect(await shown()).toEqual([]);
+  });
+
+  test('keeps the other account in the file when only one gets a new password', async () => {
+    await run();
+    const before = await readCredentialsFile();
+    const config = JSON.parse(await fs.readFile(usersFile, 'utf8'));
+    delete config.users.user_demo_user.passwordHash;
+    await fs.writeFile(usersFile, JSON.stringify(config));
+    await run();
+    const after = await readCredentialsFile();
+    expect(after.admin).toBe(before.admin);
+    expect(after.user).not.toBe(before.user);
+    expect((await shown()).map(entry => entry.password)).toEqual([after.admin, after.user]);
+  });
+
+  test('shows a renamed account under its new name', async () => {
+    await run();
+    const file = await readCredentialsFile();
+    const config = JSON.parse(await fs.readFile(usersFile, 'utf8'));
+    config.users.user_demo_admin.username = 'root';
+    await fs.writeFile(usersFile, JSON.stringify(config));
+    expect(await shown()).toContainEqual({ username: 'root', password: file.admin });
+  });
+
+  test('runs one comparison for requests that arrive together', async () => {
+    await run();
+    const users = await readUsers();
+    let comparisons = 0;
+    const compare = async (plain, hash) => {
+      comparisons += 1;
+      return bcrypt.compare(plain, hash);
+    };
+    const ask = () =>
+      getDemoCredentialsForLogin({}, { contentsPath, env: {}, usersConfig: { users }, compare });
+    const answers = await Promise.all([ask(), ask(), ask(), ask()]);
+    expect(answers.every(answer => answer.length === 2)).toBe(true);
+    expect(comparisons).toBe(2);
   });
 
   test('shows nothing before a password was set', async () => {
