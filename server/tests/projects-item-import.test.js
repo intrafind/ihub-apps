@@ -29,7 +29,7 @@ import {
   LocalFileKeyProvider,
   _resetKeyProvider,
   registerKeyProvider
-} from '../services/projects/crypto/KeyProvider.js';
+} from '../crypto/KeyProvider.js';
 import { bootstrapProjects, shutdownProjects } from '../services/projects/bootstrap.js';
 import { getProjectRepository } from '../services/projects/ProjectRepository.js';
 import { readOriginal, readText } from '../services/projects/ItemTextStore.js';
