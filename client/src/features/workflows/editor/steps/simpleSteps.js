@@ -100,9 +100,12 @@ function producer(name, ref, isList) {
 /** The Start inputs as values later steps read. */
 function inputProducers(steps) {
   const start = steps.find(step => step.kind === 'start');
-  return Object.entries(start?.inputs || {}).map(([name, input]) =>
-    producer(name, `input.${name}`, input?.type === 'lines' || input?.type === 'files')
-  );
+  // A picked search is read by Find documents, not handed to the assistant.
+  return Object.entries(start?.inputs || {})
+    .filter(([, input]) => input?.type !== 'search')
+    .map(([name, input]) =>
+      producer(name, `input.${name}`, input?.type === 'lines' || input?.type === 'files')
+    );
 }
 
 /** The value a step gives to the steps below it, or null. */

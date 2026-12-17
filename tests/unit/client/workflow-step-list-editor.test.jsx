@@ -25,7 +25,7 @@ import {
   stepIdOfPointer
 } from '../../../client/src/features/workflows/editor/steps/stepListModel';
 import { STEP_KINDS, kindKeyOf } from '../../../client/src/features/workflows/steps/stepLabels';
-import {
+import StepForm, {
   freeName,
   withLocalText
 } from '../../../client/src/features/workflows/editor/steps/StepForm';
@@ -258,6 +258,13 @@ describe('the step list model', () => {
     expect(
       missingFieldsOf({ kind: 'extract', documents: '', instructions: 'x', schema: {} })
     ).toEqual(['documents', 'schema']);
+    // A Find documents step in a picked search needs no words of its own
+    expect(missingFieldsOf({ kind: 'find-documents', source: 'ifinder', queries: [''] })).toEqual([
+      'queries'
+    ]);
+    expect(
+      missingFieldsOf({ kind: 'find-documents', source: 'ifinder', search: { ref: 'input.scope' } })
+    ).toEqual([]);
     expect(stepIdOfPointer('/steps/2/items', threeSteps().steps)).toBe('each');
     expect(stepIdOfPointer('/results/report', threeSteps().steps)).toBeNull();
   });
@@ -558,5 +565,79 @@ describe('steps added from a description', () => {
     await answer(draft);
     await Promise.resolve();
     expect(onChange).not.toHaveBeenCalled();
+  });
+});
+
+describe('a Find documents step in the search picked at the start', () => {
+  const withSearchInput = () =>
+    normalizeStepWorkflow({
+      id: 'mine',
+      version: '1.0.0',
+      schemaVersion: 2,
+      name: { en: 'Leases' },
+      steps: [
+        {
+          id: 'start',
+          kind: 'start',
+          inputs: { scope: { type: 'search', label: { en: 'Which leases' } } }
+        },
+        {
+          id: 'find',
+          kind: 'find-documents',
+          after: ['start'],
+          source: 'ifinder',
+          queries: ['lease']
+        }
+      ]
+    });
+
+  function SimpleForm({ initial, onChange }) {
+    const [step, setStep] = useState(initial.steps[1]);
+    return (
+      <StepForm
+        simple
+        step={step}
+        workflow={{ ...initial, steps: [initial.steps[0], step] }}
+        choices={referencesFor(initial, 'find')}
+        onChange={next => {
+          setStep(next);
+          onChange(next);
+        }}
+      />
+    );
+  }
+
+  it('lets the simple view switch from search words to the picked search and back', () => {
+    let latest;
+    render(<SimpleForm initial={withSearchInput()} onChange={next => (latest = next)} />);
+    const where = screen.getByLabelText('Where should it look?');
+    expect(where).toHaveValue('words');
+    expect(screen.getByLabelText(/What should it look for\?/)).toHaveValue('lease');
+
+    fireEvent.change(where, { target: { value: 'input.scope' } });
+    expect(latest.search).toEqual({ ref: 'input.scope' });
+    expect(latest.queries).toBeUndefined();
+    expect(screen.queryByLabelText(/What should it look for\?/)).not.toBeInTheDocument();
+    expect(
+      screen.getByText('It goes through every document of the search picked at the start.')
+    ).toBeInTheDocument();
+    expect(
+      screen.getByRole('option', { name: 'In the search “Which leases”' })
+    ).toBeInTheDocument();
+
+    fireEvent.change(where, { target: { value: 'words' } });
+    expect(latest.search).toBeUndefined();
+  });
+
+  it('offers no choice when the workflow asks for no search', () => {
+    const plain = withSearchInput();
+    plain.steps[0] = { id: 'start', kind: 'start' };
+    render(<SimpleForm initial={plain} onChange={() => {}} />);
+    expect(screen.queryByLabelText('Where should it look?')).not.toBeInTheDocument();
+  });
+
+  it('offers the input type "iFinder search", in en and de', () => {
+    expect(en.workflows.stepEditor.inputTypes.search).toBe('iFinder search');
+    expect(de.workflows.stepEditor.inputTypes.search).toBeTruthy();
   });
 });

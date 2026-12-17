@@ -1,5 +1,19 @@
 # Features — Unreleased
 
+## Workflows Take Files from Projects and iFinder, and Work Through a Search (Preview)
+
+**For:** users · **Available:** with **Admin → Features → Workflows** switched on
+
+A workflow now takes its documents from where they are, as a chat does.
+
+- **Add files** in the start dialog uploads from your device or takes files from a connected storage, a project or iFinder.
+- From a project, take the whole project or some of its documents.
+- A workflow can ask for an **iFinder search** instead of documents. Its **Find documents** step then goes through every document of that search, with your rights.
+
+![The start dialog with a picked search and two project documents](../../assets/screenshots/releases/workflow-file-sources.png)
+
+**Learn more:** [Workflows → Finding and starting a workflow](../../workflows.md#finding-and-starting-a-workflow)
+
 ## Workflows Are Built from Ten Steps (Preview)
 
 **For:** admins · **Available:** with **Admin → Features → Workflows** switched on

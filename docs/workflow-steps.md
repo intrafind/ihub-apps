@@ -97,9 +97,9 @@ Conditions nest at most eight levels deep.
 
 | Step | `kind` | Returns | Settings |
 | --- | --- | --- | --- |
-| Start | `start` | the workflow inputs | `inputs`: each with `type` (`text`, `number`, `boolean`, `select`, `files`, `lines`), `required`, `default`, `options`, `accept`, `maxSizeMB`, `maxFiles` |
+| Start | `start` | the workflow inputs | `inputs`: each with `type` (`text`, `number`, `boolean`, `select`, `files`, `lines`, `search`), `required`, `default`, `options`, `accept`, `maxSizeMB`, `maxFiles` |
 | Agent step | `agent-step` | `text`; `data` with an `outputSchema`; `sources`, `artifacts` | `instructions`, `system`, `variables`, `outputSchema`, `tools`, `freshContext` |
-| Find documents | `find-documents` | `documents` in first-seen order, `coverage` | `source`, `profile`, `queries`, `filters`, `limit`, `perQueryLimit`, `content`, `refine` (`maxRounds` up to 5, `judge`) |
+| Find documents | `find-documents` | `documents` in first-seen order, `coverage` | `source`, `search`, `profile`, `queries`, `filters`, `limit`, `perQueryLimit`, `content`, `refine` (`maxRounds` up to 5, `judge`) |
 | Extract data | `extract` | `records`, `coverage` | `documents`, `content`, `instructions`, `system`, `variables`, `schema`, `quotes`, `maxChars`, `limit`, `onItemError`, `onInvalidOutput`, `retries` |
 | For each | `for-each` | `items` in input order, `failed`, `count`; in repeat mode `rounds` (per item) | `items`, `limit`, `parallel` (up to 8), `onItemError`, `retries`, `collect`, `repeat` (`maxRounds`, `until`) |
 | Check | `check` | `verdict`, `criteria`, `value`, `revised`, `rounds` | `target`, `criteria`, `instructions`, `rounds` (0 to 2) |
@@ -118,7 +118,19 @@ The output holds each declared input in its type. Nothing else from the start da
 - `boolean` takes `true`, `false`, or the texts `"true"` and `"false"`.
 - `select` takes one of its `options`. The text `"2"` picks the option `2`.
 - `lines` is a list of non-empty lines. A text is split at its line breaks.
-- `files` is always a list, with at most `maxFiles` entries.
+- `files` is always a list, with at most `maxFiles` entries. An entry is an uploaded file, or a reference to a file elsewhere (see below).
+- `search` takes an iFinder search: `query`, `searchProfile`, `filters`, `sort` and `name`. A text is taken as the `query`. Find documents reads it through its `search` setting.
+
+A `files` entry can point to a file instead of holding it: `{ "source": { "kind", "ref" }, "name" }`. The run reads each one when it starts, with the rights of the person it acts for, and the steps get its text as if it had been uploaded.
+
+| `kind` | `ref` | What the run reads |
+| --- | --- | --- |
+| `project` | `projectId` | every ready document of the project |
+| `project-item` | `projectId`, `itemId` | one document of a project |
+| `ifinder-document` | `documentId`, `searchProfile` | one iFinder document |
+| `nextcloud`, `office365`, `google-drive` | the storage's file reference | one file of a connected storage |
+
+A reference the person may not read fails the run with `SOURCE_FORBIDDEN`, one that is gone with `SOURCE_GONE`. The error names the input, never the document. A run without a signed-in person cannot read references.
 
 An empty value takes the `default`. A required input without a value fails the run with `STEP_INPUT_MISSING`. A value of the wrong type fails it with `STEP_INPUT_INVALID`.
 
@@ -139,6 +151,7 @@ The output is `text`, `sources`, and `data` with an `outputSchema`. A run withou
 
 Find documents searches iFinder (`"source": "ifinder"`) with the rights of the person the run acts for. Nobody gets a document they may not open in iFinder. A run without a signed-in person, such as one started by a schedule, fails with `STEP_NEEDS_SIGNED_IN_USER`.
 
+- **`search`** is a search the person picked at the start: a reference to a Start input of type `search`, such as `{ "ref": "input.leases" }`. The step goes through every document that search finds, up to `limit`: its words run first (all documents of the profile when it has none), with its search profile, filters and order. The step's own `queries` run after it. The filters are checked against the person's rights, as in iFinder.
 - **`queries`** run in their order. Each query takes up to `perQueryLimit` hits (default 100, `"none"` for all of them). The step pages through the hits.
 - **`limit`** caps the documents over all queries (default 500).
 - **`documents`** lists each document once, in the order it was first found: `id`, `title`, `query` (the query that found it), `url`, and `snippet` (with `content: "snippet"`, the default) or `text` (with `content: "full"`).

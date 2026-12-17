@@ -74,7 +74,8 @@ const FIELD_TYPE = {
   boolean: 'boolean',
   select: 'select',
   files: 'file',
-  lines: 'textarea'
+  lines: 'textarea',
+  search: 'search'
 };
 
 /**

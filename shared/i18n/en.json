@@ -11278,6 +11278,40 @@
       "starting": "Starting...",
       "start": "Start Workflow"
     },
+    "fileSources": {
+      "add": "Add files",
+      "upload": "Upload from this device",
+      "cloud": "From {{name}}",
+      "fromProject": "From a project…",
+      "fromIFinder": "From iFinder…",
+      "ifinderTitle": "Documents from iFinder for “{{name}}”",
+      "project": {
+        "title": "Files from a project",
+        "hint": "The run reads the documents when it starts, with the rights of the person who starts it.",
+        "pick": "Project",
+        "choose": "Choose a project",
+        "what": "What the workflow reads",
+        "whole": "The whole project",
+        "wholeHint": "Every document it holds when the run starts.",
+        "some": "Some of its documents",
+        "empty": "This project holds no documents yet.",
+        "loadFailed": "The project could not be loaded.",
+        "add": "Add",
+        "addCount_one": "Add {{count}} document",
+        "addCount_other": "Add {{count}} documents"
+      }
+    },
+    "searchInput": {
+      "pick": "Pick a search in iFinder",
+      "change": "Change the search",
+      "remove": "Remove the search {{name}}",
+      "allDocuments": "All documents of the search profile",
+      "filters_one": "{{count}} filter",
+      "filters_other": "{{count}} filters",
+      "unavailable": "iFinder is not available to you, so no search can be picked.",
+      "hint": "The workflow goes through every document this search finds, with your rights.",
+      "title": "Pick a search for “{{name}}”"
+    },
     "emptyState": {
       "available": {
         "title": "No workflows available yet",
@@ -11696,7 +11730,8 @@
         "action": "Does",
         "onError": "If it fails",
         "name": "File",
-        "format": "Format"
+        "format": "Format",
+        "search": "Within the search"
       },
       "values": {
         "yes": "Yes",
@@ -11842,7 +11877,8 @@
         "inputOptions": "Choices, one per line",
         "valueKind": "Entry {{number}}",
         "value": "Value",
-        "choiceConfirm": "Ask the person to confirm this choice"
+        "choiceConfirm": "Ask the person to confirm this choice",
+        "search": "Within a picked search"
       },
       "hints": {
         "title": "Empty: the name of the kind.",
@@ -11857,7 +11893,8 @@
         "whenComplex": "This condition combines several comparisons and is edited as JSON.",
         "nameTaken": "Another entry already has this name.",
         "armEmpty": "Add the steps this Branch chooses between below it first.",
-        "delegation": "How much the Agent steps may hand to sub-agents."
+        "delegation": "How much the Agent steps may hand to sub-agents.",
+        "search": "A Start input of type “iFinder search”. The step goes through every document it finds; the searches below run as well."
       },
       "fieldNames": {
         "instructions": "instructions",
@@ -11881,7 +11918,8 @@
         "number": "Number",
         "boolean": "Yes or no",
         "select": "Choice",
-        "files": "Files"
+        "files": "Files",
+        "search": "iFinder search"
       },
       "valueKinds": {
         "text": "Text",
@@ -12024,11 +12062,13 @@
       "fields": {
         "task": "What should the assistant do?",
         "report": "What should the report contain?",
-        "lookFor": "What should it look for?"
+        "lookFor": "What should it look for?",
+        "lookIn": "Where should it look?"
       },
       "hints": {
         "lookFor": "Search words, as you would type them into the search.",
-        "forEachNothing": "Add a step above it that finds documents, or a Start input that is a list."
+        "forEachNothing": "Add a step above it that finds documents, or a Start input that is a list.",
+        "lookInSearch": "It goes through every document of the search picked at the start."
       },
       "reads": {
         "input": "what is entered for “{{name}}”",
@@ -12036,6 +12076,10 @@
         "step": "“{{name}}”",
         "list": "Uses: {{list}}.",
         "none": "Uses the answers of the steps above, if any."
+      },
+      "values": {
+        "lookForWords": "Search for words",
+        "lookInSearch": "In the search “{{name}}”"
       }
     },
     "describeStep": {
@@ -15866,6 +15910,56 @@
           "other": "This document could not be attached."
         },
         "searchKept": "Search attached. The chat now searches only inside it."
+      }
+    },
+    "workflow": {
+      "results": {
+        "noRoom": "No more documents can be added at once",
+        "notSelectable": "This document cannot be added to a workflow.",
+        "keepSearch": "Use this search"
+      },
+      "selection": {
+        "review": "Review and add ({{count}})",
+        "addNow": "Add now",
+        "fastPathHint": "Ctrl+Enter adds 1–3 documents right away",
+        "pageCapped": "Selected {{selected}} of {{total}}; no more can be added at once.",
+        "announceFull": "No more documents can be added at once.",
+        "nudge": "Adding many documents? Use this search instead: the workflow reads what it finds when it starts.",
+        "discardTitle": "Add documents",
+        "restoreNoRoom_one": "{{count}} document could not be added at once and was left out.",
+        "restoreNoRoom_other": "{{count}} documents could not be added at once and were left out."
+      },
+      "states": {
+        "noProfilesBody": "Ask your administrator for access to a search profile in iFinder. Until then you can upload files or use files from a project."
+      },
+      "review": {
+        "documentsHint": "Each document is read from iFinder with the rights of the person who starts the run, when the run starts.",
+        "searchLink": "Use this search instead",
+        "over": "You can add {{room}} more at once. You selected {{count}}.",
+        "duplicates_one": "{{count}} is already added and is left out.",
+        "duplicates_other": "{{count}} are already added and are left out.",
+        "submitDocuments_one": "Add {{count}} document",
+        "submitDocuments_other": "Add {{count}} documents",
+        "search": "This search, for the workflow to read",
+        "countFailed": "The documents could not be counted right now. You can still use the search.",
+        "nameLabel": "Name in the workflow",
+        "nameHint": "The start dialog shows the search under this name.",
+        "submitSearch": "Use this search",
+        "saveFailed": "The search could not be added. Please try again.",
+        "scopeHint": "When the run starts, it reads the documents this search finds then: these words, filters and search profile, with the rights of the person who starts it."
+      },
+      "outcome": {
+        "partial": "{{added}} of {{total}} added. {{failed}} could not be added.",
+        "added_one": "{{count}} document added.",
+        "added_other": "{{count}} documents added.",
+        "reason": {
+          "QUOTA": "This input takes no more files.",
+          "other": "This document could not be added."
+        },
+        "searchKept": "Search added. The run reads what it finds when it starts."
+      },
+      "editSearch": {
+        "save": "Use this search"
       }
     },
     "chatAttach": {

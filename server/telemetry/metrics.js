@@ -114,6 +114,9 @@ const ALLOWED_METRIC_LABELS = new Set([
   'ihub.item.outcome',
   'ihub.item.count_bucket',
   'ihub.item.unreadable_reason',
+  // where a workflow's file input read its files: closed sets, see WORKFLOW_INPUT_SOURCE_KINDS
+  'ihub.workflow.input_source',
+  'ihub.workflow.input_outcome',
   // the look of the UI (#4221): closed sets, see UI_LOOKS / UI_THEME_SOURCES
   'ui.look',
   'ui.theme_source'
@@ -242,6 +245,7 @@ let ifinderProfileConfigFallbacksCounter = null;
 let ifinderAddedFiltersCounter = null;
 let projectItemsLinkedCounter = null;
 let projectItemsUnreadableCounter = null;
+let workflowInputSourcesCounter = null;
 
 /**
  * Initialize metrics from a meter source. Accepts anything with a
@@ -1576,6 +1580,11 @@ function initializeOperationsInstruments(meter) {
       'Reads of linked project items that could not be served, by kind and reason (per process: sum across workers)',
     unit: '{item}'
   });
+  workflowInputSourcesCounter = meter.createCounter('ihub.workflow.input_sources', {
+    description:
+      'Files of workflow file inputs read from a source at the start of a run, by source and outcome (per process: sum across workers)',
+    unit: '{source}'
+  });
 }
 
 function safely(name, fn) {
@@ -2152,6 +2161,46 @@ export function recordProjectItemUnreadable(kind, reason) {
     projectItemsUnreadableCounter.add(1, {
       'ihub.item.kind': itemKindLabel(kind),
       'ihub.item.unreadable_reason': inSet(reason, ITEM_UNREADABLE_SET, 'failed')
+    })
+  );
+}
+
+// ---- Workflow file input sources (69q) --------------------------------------
+
+/** Where a file input's files come from (`ihub.workflow.input_source`); else `other`. */
+export const WORKFLOW_INPUT_SOURCE_KINDS = Object.freeze([
+  'nextcloud',
+  'office365',
+  'google-drive',
+  'ifinder-document',
+  'project-item',
+  'project',
+  'other'
+]);
+const WORKFLOW_INPUT_SOURCE_SET = new Set(WORKFLOW_INPUT_SOURCE_KINDS);
+
+/** What became of one reference (`ihub.workflow.input_outcome`); else `failed`. */
+export const WORKFLOW_INPUT_OUTCOMES = Object.freeze([
+  'read',
+  'forbidden',
+  'gone',
+  'invalid',
+  'failed'
+]);
+const WORKFLOW_INPUT_OUTCOME_SET = new Set(WORKFLOW_INPUT_OUTCOMES);
+
+/**
+ * One reference of a workflow's file input read at the start of a run
+ * (`ihub.workflow.input_sources`). No name, id, query or user: kind and outcome only.
+ *
+ * @param {{kind: string, outcome: string}} params
+ */
+export function recordWorkflowInputSource({ kind, outcome } = {}) {
+  if (!workflowInputSourcesCounter) return;
+  safely('workflow input source', () =>
+    workflowInputSourcesCounter.add(1, {
+      'ihub.workflow.input_source': inSet(kind, WORKFLOW_INPUT_SOURCE_SET),
+      'ihub.workflow.input_outcome': inSet(outcome, WORKFLOW_INPUT_OUTCOME_SET, 'failed')
     })
   );
 }

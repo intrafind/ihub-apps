@@ -15,6 +15,8 @@
  * - `select`: one of its options; `"2"` picks the option `2`.
  * - `files`: always a list, at most `maxFiles` long.
  * - `lines`: a list of non-empty trimmed lines; a text is split at line breaks.
+ * - `search`: an iFinder search, `{query, searchProfile?, filters?, sort?, name?}`; a text is
+ *   its query. Its filters are compiled for the reader when Find documents runs it.
  *
  * @module services/workflow/v2/steps/StartStep
  */
@@ -73,9 +75,36 @@ function typed(name, input, value) {
         .map(line => String(line).trim())
         .filter(Boolean);
     }
+    case 'search':
+      return searchValueOf(value, invalid);
     default:
       return value;
   }
+}
+
+/** The most filters a picked search keeps, as the iFinder browser's schema. */
+const MAX_SEARCH_FILTERS = 20;
+
+/** A picked search with only what Find documents reads. */
+function searchValueOf(value, invalid) {
+  if (typeof value === 'string') return { query: value.trim() };
+  if (!value || typeof value !== 'object' || Array.isArray(value)) throw invalid('a search');
+  const search = { query: typeof value.query === 'string' ? value.query.trim() : '' };
+  if (value.query !== undefined && typeof value.query !== 'string') throw invalid('a search');
+  if (typeof value.searchProfile === 'string' && value.searchProfile.trim()) {
+    search.searchProfile = value.searchProfile.trim().slice(0, 200);
+  }
+  if (value.filters !== undefined) {
+    if (!Array.isArray(value.filters) || value.filters.length > MAX_SEARCH_FILTERS) {
+      throw invalid('a search with at most 20 filters');
+    }
+    if (value.filters.length > 0) search.filters = value.filters;
+  }
+  if (typeof value.sort === 'string' && value.sort) search.sort = value.sort.slice(0, 100);
+  if (typeof value.name === 'string' && value.name.trim()) {
+    search.name = value.name.trim().slice(0, 200);
+  }
+  return search;
 }
 
 /**

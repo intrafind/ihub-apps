@@ -107,6 +107,30 @@ describe('simple workflow steps', () => {
     expect(Object.keys(byId(next, note).variables)).toEqual(['entry', 'tone']);
   });
 
+  it('hands a picked search to Find documents, not to the assistant', () => {
+    let workflow = starter();
+    workflow = updateStep(workflow, 'start', {
+      id: 'start',
+      kind: 'start',
+      inputs: { scope: { type: 'search' }, tone: { type: 'text' } }
+    });
+    let find;
+    ({ workflow, id: find } = add(workflow, 'find'));
+    workflow = updateStep(workflow, find, {
+      ...byId(workflow, find),
+      search: { ref: 'input.scope' }
+    });
+    let report;
+    ({ workflow, id: report } = add(workflow, 'report'));
+    workflow = updateStep(workflow, report, { ...byId(workflow, report), instructions: 'Sum up.' });
+    workflow = wireSimpleSteps(workflow);
+    expect(Object.keys(byId(workflow, report).variables)).not.toContain('scope');
+    const { queries, ...withoutWords } = byId(workflow, find);
+    expect(queries).toBeDefined();
+    const parsed = workflowConfigSchema.safeParse(updateStep(workflow, find, withoutWords));
+    expect(parsed.error?.issues ?? []).toEqual([]);
+  });
+
   it('makes the copy of a report a report too', () => {
     const { workflow, report } = contractWorkflow();
     const { workflow: next, id: copy } = duplicateSimpleStep(workflow, report);
