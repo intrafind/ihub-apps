@@ -273,6 +273,8 @@ Where two workers must not both win (who runs a job, which run a chat has, which
 | 69j | `workflow-findable` | feat(workflows): find and start workflows from the sidebar | F | #3774 | M | `workflows` | none |
 | 69m | `workflow-admin-run-health` | feat(admin): workflow runs in Admin → Runs, with health per workflow | F | #3774, #3772 | M | `workflows` | none |
 | 69n | `workflow-my-runs` | feat(workflows): My runs grouped, with what needs you on top | F | #3774 | S | `workflows` | none |
+| 69o | `activity-with-workflows` | feat(activity): Activity is on wherever Workflows is on; a run's question shows at once | F | #3774 | S | `activity` follows `workflows` until set | none |
+| 69p | `workflow-triggers` | feat(workflows): when a workflow runs: schedule and webhook in the editors, runs owned by the workflow's owner | F | #3774, #3780 | L | `workflows`, `userWorkflows`, new `userWorkflowTriggers` | one: trigger limits on the default platform config and the `userWorkflowTriggers` permission (number above main's highest) |
 | 70 | `rebuilt-corpus-analysis` | feat(workflows): corpus analysis rebuilt on the new steps | F | #3774 | M | `workflows` | V264 `add_rebuilt_corpus_analysis` |
 | 71 | `rebuilt-iterative-research` | feat(workflows): iterative research with review rebuilt on the new steps | F | #3774 | M | `workflows` | V265 `add_rebuilt_iterative_research` |
 | 72 | `default-workflows-disposition` | feat(workflows): approval example rebuilt; disposition of every other default and marketplace workflow | F | #3774, #3784 | M | `workflows` | V266 `add_rebuilt_approval_example` |
@@ -2153,6 +2155,27 @@ Issues: #3774, #3772. Size: M. Stacks on: PR 69j.
 Issues: #3774. Size: S. Stacks on: PR 69m.
 
 - **Scope.** My runs as rows grouped by day, "Needs you" on top from the Activity endpoint, labelled by the workflow and an input's value with its label (falling back to the time), Download, Archive and Delete in the menu, the whole row a link; filters All, Waiting for you, Running, Done, Failed.
+
+#### PR 69o: `activity-with-workflows`
+
+**feat(activity): Activity is on wherever Workflows is on; a run's question shows at once**
+
+Issues: #3774. Size: S. Stacks on: PR 69j.
+
+- **Scope.** The `activity` feature takes its default from `workflows` until an admin sets it (a breaking change: a changed default). When a run starts waiting for an answer, the Activity badge refreshes at once instead of at the next poll.
+
+#### PR 69p: `workflow-triggers`
+
+**feat(workflows): when a workflow runs: schedule and webhook in the editors, runs owned by the workflow's owner**
+
+Issues: #3774, #3780. Size: L. Stacks on: PR 69n. Agreed with slice E before work starts, because it touches schedule registration.
+
+- **Scope.** A "When it runs" section in the step list editor and the flow editor: by hand (always), on a schedule (presets plus cron, time zone), from a webhook (address and secret to copy, secret regenerated on request, shown once). Personal workflows get triggers too: they are normal workflows that a user created.
+- **Ownership.** A triggered run belongs to the workflow's owner (admin workflows: the admin who set the trigger, shown in the section) and runs with the owner's permissions, never as `system`. It appears in the owner's My runs and Activity; a question it asks goes to the owner.
+- **Loading.** Triggers of personal workflows are registered from the user workflow store as well as from admin files, and re-registered on save, share change and delete.
+- **Guard rails.** Admins set the shortest schedule interval and a cap on webhook runs per hour for personal triggers; the `userWorkflowTriggers` permission decides who may set them. A trigger pauses when its owner loses access to the workflow or is disabled, and says why in the editor.
+- **Admin overview.** Admin → Workflows lists every active trigger with owner, kind, next run and last outcome, and can pause any of them.
+- **Observability.** Trigger fires counted by kind and outcome (`ihub.workflow.trigger.fires`), webhook rejections by reason; an audit entry when a trigger is created, changed, paused or its secret regenerated.
 
 #### PR 70: `rebuilt-corpus-analysis`
 
