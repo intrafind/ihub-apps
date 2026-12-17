@@ -6,11 +6,14 @@
  * as `<ihub-app api-base="…">` for host pages that talk to an iHub server
  * elsewhere. Entry: src/embed/index.js.
  *
- *   npm run build:embed        (from the repository root)
+ *   npm run build:es           (from the repository root)
+ *
+ * For a page without a bundler there is
+ * vite.embed.umd.config.js, which puts a loader script next to this build.
  *
  * The main build (vite.config.js) with a JavaScript entry instead of the HTML
  * pages:
- * - `dist/ihub-app.js` has a fixed name, the package's main module; the app
+ * - `es/ihub-app.js` has a fixed name, the package's main module; the app
  *   itself is a lazy chunk under `assets/`, loaded when the first element
  *   connects.
  * - Consumable by the host's bundler (vite-plugin-bundler-friendly.js): a host
@@ -56,7 +59,7 @@ export default defineConfig({
     // Every file a file of its own: whether to inline small ones is the host's
     // bundler's decision.
     assetsInlineLimit: 0,
-    outDir: resolve(__dirname, '../packages/ihub-app/dist'),
+    outDir: resolve(__dirname, '../packages/ihub-app/es'),
     emptyOutDir: true,
     rollupOptions: {
       ...baseConfig.build.rollupOptions,

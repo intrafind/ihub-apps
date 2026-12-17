@@ -22,4 +22,6 @@ import('@intrafind/ihub-app');
 
 Documentation, setup and limits: `docs/ihub-app-element.md` in the iHub Apps repository.
 
-Built from the iHub Apps repository with `npm run build:embed`; do not edit `dist/`.
+Built from the iHub Apps repository with `npm run build:es`; do not edit `es/`.
+For a page without a bundler, `npm run build:umd` writes `umd/`: the script `bundle.js` and the
+folder `app/` that it loads (not part of the npm package).

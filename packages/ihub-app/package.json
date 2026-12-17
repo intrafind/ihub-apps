@@ -7,10 +7,10 @@
   "license": "SEE LICENSE IN LICENSE",
   "author": "IntraFind Software AG",
   "exports": {
-    ".": "./dist/ihub-app.js"
+    ".": "./es/ihub-app.js"
   },
   "files": [
-    "dist",
+    "es",
     "README.md"
   ],
   "sideEffects": true

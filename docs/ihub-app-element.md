@@ -32,8 +32,41 @@ useEffect(() => {
 return <ihub-app api-base="https://ihub.example.com" style={{ display: 'block', height: '100vh' }} />;
 ```
 
+For a page without a bundler, see [Use it without a bundler](#use-it-without-a-bundler).
+
 > **Status:** early. The package is built and can be packed (`npm pack`), but it is not published to
 > a registry yet. See [Limits](#limits) before using it beyond a test.
+
+## Use it without a bundler
+
+Every iHub server provides the UI for other pages. Add one script from your iHub server to the page:
+
+```html
+<script src="https://ihub.example.com/packages/ihub-app/umd/bundle.js" defer></script>
+
+<ihub-app api-base="https://ihub.example.com" style="display:block;height:100vh"></ihub-app>
+```
+
+The server provides two forms of the same UI. Use one of them:
+
+| Address on the iHub server             | How the page loads it                                |
+| -------------------------------------- | ---------------------------------------------------- |
+| `/packages/ihub-app/umd/bundle.js`     | `<script src="…" defer></script>`                    |
+| `/packages/ihub-app/es/ihub-app.js`    | `<script type="module" src="…"></script>` or `import` |
+
+- The UI always has the version of the iHub server. An upgrade of the server also upgrades the pages
+  that use it.
+- The browser loads only the parts that the opened page needs. There is no stylesheet to add.
+- Allow the page's origin under **Admin → CORS**. This applies to the API and to these files.
+- If the page uses `https`, the iHub server must too.
+- `bundle.js` sets `window.IhubApp.ready`, a promise. It is fulfilled when `<ihub-app>` is ready to
+  use, and rejected when iHub could not be loaded.
+
+To serve the files from another web server, run `npm run build:umd` or `npm run build:es` and copy
+the whole folder `packages/ihub-app/umd/` or `packages/ihub-app/es/`. The folder can have any path.
+On an update, replace the whole folder: files in `assets/` have a new name when they change.
+
+The [server setup](#set-up-the-ihub-server) and the [limits](#limits) are the same for every form.
 
 ## Attributes
 
@@ -89,7 +122,7 @@ on the iHub server's own page first; the session then applies to the element too
   `new URL('./…', import.meta.url)`, which webpack, Vite and Next.js follow and emit into the host's
   build output under its own public path. The SVG logos are inlined as `data:` URLs instead:
   Create React App turns every SVG a script references into a React component. The CSS is injected by the chunks that use it, so it
-  arrives with them. A page without a bundler can serve the package's `dist` folder as it is.
+  arrives with them. A page without a bundler can serve the package's `es` folder as it is.
 - From the iHub server come only the API, the theme stylesheet and uploaded files (`/uploads/…`,
   such as a logo an admin uploaded).
 - The package build checks its output (`client/vite-plugins/vite-plugin-bundler-friendly.js`) and
@@ -127,4 +160,6 @@ on the iHub server's own page first; the session then applies to the element too
   forbids inline scripts cannot show it.
 
 Source: `client/src/embed/` (entry and app start), `client/src/IhubAppElement.js` (the element),
-`client/vite.embed.config.js` (the package build).
+`client/vite.embed.config.js` (the package build, `npm run build:es`),
+`client/vite.embed.umd.config.js` (the build for pages without a
+bundler, `npm run build:umd`).
