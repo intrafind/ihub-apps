@@ -37,3 +37,31 @@ export const acknowledgeAi = async body =>
     null,
     false
   );
+
+/**
+ * The current disclaimer version and whether the signed-in user accepted it.
+ * `stored` is false for anonymous visitors (their browser remembers it).
+ */
+export const fetchMyDisclaimerAcknowledgement = async () =>
+  handleApiResponse(
+    () =>
+      apiClient.get('/disclaimer/acknowledgements/me', {
+        _suppressAuthExpired: true
+      }),
+    null,
+    null,
+    false
+  );
+
+/**
+ * Keep the signed-in user's acceptance of the disclaimer with their account.
+ *
+ * @param {{version: string, language?: string}} body
+ */
+export const acknowledgeDisclaimerOnServer = async body =>
+  handleApiResponse(
+    () => apiClient.post('/disclaimer/acknowledgements/me', body),
+    null,
+    null,
+    false
+  );

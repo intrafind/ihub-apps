@@ -79,3 +79,23 @@ task form.
 
 **If you do nothing:** saved tasks keep running with the tools they were saved with.
 **Learn more:** [Scheduled tasks](../../scheduled-tasks.md#tools-and-web-search)
+
+## EU AI Act: the AI-use notice now uses iFinder's wording
+
+**For:** admins · **Action:** recommended, only if you kept the shipped notice text
+
+**Affects you if:** the text under **Admin → EU AI Act → AI acknowledgement** is still the text iHub
+shipped, in English or German.
+
+The AI-use notice users confirm before their first message now says the same as iFinder's notice.
+The dialog is titled **Notice: This platform uses AI**, lists four short rules, and ends with the
+confirmation sentence and an **Accept** button. The upgrade replaces the shipped text in each
+language you did not change. A text you wrote yourself is kept.
+
+**What to do:** read the new text under **Admin → EU AI Act → AI acknowledgement**, and adapt it if
+your organisation needs other wording.
+
+**If you do nothing:** users see the new wording. Confirmations already given stay valid, so nobody
+is asked again.
+**Learn more:** [EU AI Act → AI-use acknowledgement](../../ai-act.md#ai-use-acknowledgement)
+

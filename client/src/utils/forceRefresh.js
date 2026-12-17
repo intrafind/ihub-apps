@@ -25,6 +25,8 @@ import { clearSessionStorageKeepingEmbed } from './embedMode';
 
 const REFRESH_SALT_KEY = 'ihub-refresh-salt';
 const DISCLAIMER_KEY = 'ihub-disclaimer-acknowledged';
+const DISCLAIMER_SYNCED_KEY = 'ihub-disclaimer-synced';
+const DISCLAIMER_PENDING_KEY = 'ihub-disclaimer-pending';
 const REFRESH_ATTEMPT_KEY = 'ihub-refresh-attempt';
 const REFRESH_PARAM = '_refresh';
 const MAX_REFRESH_ATTEMPTS = 2;
@@ -138,6 +140,8 @@ export const performForceRefresh = async () => {
 
     // Preserve disclaimer acceptance
     const disclaimerAcknowledged = localStorage.getItem(DISCLAIMER_KEY);
+    const disclaimerSynced = localStorage.getItem(DISCLAIMER_SYNCED_KEY);
+    const disclaimerPending = localStorage.getItem(DISCLAIMER_PENDING_KEY);
 
     // Clear all localStorage / sessionStorage, then restore the keys we need
     // to survive a refresh. We restore the attempt counter so a follow-up
@@ -148,6 +152,12 @@ export const performForceRefresh = async () => {
     clearSessionStorageKeepingEmbed();
     if (disclaimerAcknowledged) {
       localStorage.setItem(DISCLAIMER_KEY, disclaimerAcknowledged);
+    }
+    if (disclaimerPending) {
+      localStorage.setItem(DISCLAIMER_PENDING_KEY, disclaimerPending);
+    }
+    if (disclaimerSynced) {
+      localStorage.setItem(DISCLAIMER_SYNCED_KEY, disclaimerSynced);
     }
     if (attemptCounter) {
       sessionStorage.setItem(REFRESH_ATTEMPT_KEY, attemptCounter);
