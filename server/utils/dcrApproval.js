@@ -66,11 +66,38 @@ function isLoopbackHost(hostname) {
   return (
     host === 'localhost' ||
     host.endsWith('.localhost') ||
-    /^127\.\d{1,3}\.\d{1,3}\.\d{1,3}$/.test(host) ||
+    isLoopbackIPv4(host) ||
     host === '::1' ||
-    host === '0.0.0.0' ||
-    host.startsWith('::ffff:127.')
+    host === '::' ||
+    isLoopbackIPv4(ipv4MappedAddress(host))
   );
+}
+
+/** 127.0.0.0/8 or 0.0.0.0. */
+function isLoopbackIPv4(host) {
+  return (
+    typeof host === 'string' &&
+    (/^127\.\d{1,3}\.\d{1,3}\.\d{1,3}$/.test(host) || host === '0.0.0.0')
+  );
+}
+
+/**
+ * The IPv4 address inside an IPv4-mapped IPv6 address, in dotted form. The URL
+ * parser writes `[::ffff:127.0.0.1]` as `[::ffff:7f00:1]`, so both forms are read.
+ *
+ * @param {string} host - Lower-case host without brackets
+ * @returns {string|null} Dotted IPv4 address, or null when the host is not one
+ */
+function ipv4MappedAddress(host) {
+  const match = /^(?:0{0,4}:){1,5}ffff:(.+)$/.exec(host);
+  if (!match) return null;
+  const rest = match[1];
+  if (/^\d{1,3}(\.\d{1,3}){3}$/.test(rest)) return rest;
+  const hex = /^([0-9a-f]{1,4}):([0-9a-f]{1,4})$/.exec(rest);
+  if (!hex) return null;
+  const high = parseInt(hex[1], 16);
+  const low = parseInt(hex[2], 16);
+  return [high >> 8, high & 0xff, low >> 8, low & 0xff].join('.');
 }
 
 /**

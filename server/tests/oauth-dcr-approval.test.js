@@ -136,12 +136,26 @@ describe('DCR approval policy', () => {
       'https://app.localhost/cb',
       'https://127.0.0.1:8443/cb',
       'https://[::1]/cb',
-      'https://0.0.0.0/cb'
+      'https://0.0.0.0/cb',
+      'https://[::ffff:127.0.0.1]/cb',
+      'https://[0:0:0:0:0:ffff:7f00:1]/cb',
+      'https://[::]/cb'
     ]) {
       expect(
         redirectUrisMatchHosts(
           [uri],
-          ['localhost', '*.localhost', '127.0.0.1', '[::1]', '::1', '0.0.0.0']
+          [
+            'localhost',
+            '*.localhost',
+            '127.0.0.1',
+            '[::1]',
+            '::1',
+            '0.0.0.0',
+            '::ffff:7f00:1',
+            '[::ffff:7f00:1]',
+            '::',
+            '[::]'
+          ]
         )
       ).toBe(false);
     }
