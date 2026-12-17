@@ -106,6 +106,10 @@ The cleanup knows the groups a person had at their last sign-in from an identity
 groups an admin assigned by hand, and the current groups of local users. If none of these groups
 sets a value, the values on this page apply. This is the case for guests, and for people who
 signed in with an identity provider but not since the update and have no group assigned by hand.
+
+Groups from an identity provider are updated only when the person signs in. If you add someone
+to a group that keeps longer, or change a group mapping, the new period applies to them after their
+next sign-in. Until then, the cleanup uses the groups from their last sign-in.
 If the user list cannot be read, the cleanup deletes nothing until it can. When a group is deleted,
 it is also removed from what the cleanup knows, so a new group with the same ID does not apply to
 the old members.
