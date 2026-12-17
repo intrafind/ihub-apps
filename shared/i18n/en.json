@@ -6662,7 +6662,25 @@
         "addSelected": "Add {{count}} selected",
         "saveFirst": "Save the group first, then add its members here."
       },
-      "clone": "Clone"
+      "clone": "Clone",
+      "retention": {
+        "title": "Retention",
+        "intro": "How long the members' chats and files are kept. If a person is in several groups, the group that keeps longest counts.",
+        "defaultsLink": "Change the defaults",
+        "default": "Default",
+        "defaultWith": "Default ({{value}})",
+        "keptChats": "Kept chats",
+        "keptChatsHint": "Counted from the last message of a chat.",
+        "maxChats": "Chats per person",
+        "maxChatsHint": "Each member keeps this many most recent chats.",
+        "temporaryChats": "Temporary chats",
+        "temporaryChatsHint": "Incognito chats and chats while the history is off. At most 30 days.",
+        "originalFiles": "Original files",
+        "originalFilesHint": "Afterwards only the text of a chat file stays.",
+        "chatsUnit": "chats",
+        "capNote": "This installation allows at most {{value}}.",
+        "fixErrors": "Enter a number for each retention value you set, or choose Default."
+      }
     },
     "contentAccess": {
       "title": "Group access",
@@ -10240,7 +10258,7 @@
       "title": "Limits & retention",
       "description": "Defaults for everyone: what one person may use and store, how long things are kept, and how long runs may take. Changes apply without a restart.",
       "groupOverrides": "Groups that change these for their members:",
-      "noGroupOverrides": "No group changes these. A group can lower token budgets, file storage and run limits for its members on its own page.",
+      "noGroupOverrides": "No group changes these. On its own page, a group can lower token budgets, file storage and run limits, and change retention, for its members.",
       "monitorHint": "Who is close to a limit is shown under Usage Reports.",
       "monitorLink": "See who is near a limit",
       "savedMessage": "{{category}} saved. It applies right away.",
@@ -10316,7 +10334,8 @@
         "runs": "Runs and projects",
         "records": "Records",
         "interactive": "Answers people wait for",
-        "unattended": "Scheduled tasks"
+        "unattended": "Scheduled tasks",
+        "groups": "Groups"
       },
       "fields": {
         "allModelsDay": "Per day",
@@ -10359,7 +10378,9 @@
         "unattendedMaxConcurrent": "Runs at the same time",
         "unattendedMaxConcurrentHint": "Runs beyond this wait in the queue.",
         "unattendedMaxConcurrentPerUser": "Runs at the same time per person",
-        "unattendedMaxWallClockMinutes": "Longest run"
+        "unattendedMaxWallClockMinutes": "Longest run",
+        "groupMax": "Longest a group may keep",
+        "groupMaxHint": "A group can keep its members' chats and original files longer than the values above, up to this. No limit: also forever."
       },
       "cleanupOff": {
         "turnsOn": "Cleanup is off on this installation, so nothing is deleted yet. Saving a period turns it on.",

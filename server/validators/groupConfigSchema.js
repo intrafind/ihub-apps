@@ -4,6 +4,7 @@
 import { z } from 'zod';
 import { usageLimitsSchema, zSafeId } from './common.js';
 import { groupRunLimitsSchema } from './runLimitsSchema.js';
+import { groupRetentionSchema } from './groupRetentionSchema.js';
 
 export const groupConfigSchema = z
   .object({
@@ -46,6 +47,8 @@ export const groupConfigSchema = z
     usageLimits: usageLimitsSchema.optional(),
     // Run limits the members get below `platform.runs` (services/run/limits.js).
     runLimits: groupRunLimitsSchema.optional(),
+    // How long the members' chats and files are kept (services/retention/retentionPolicy.js).
+    retention: groupRetentionSchema.optional(),
     enabled: z.boolean().prefault(true)
   })
   .passthrough();

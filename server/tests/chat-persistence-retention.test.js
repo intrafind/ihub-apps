@@ -25,7 +25,11 @@ import { describe, it } from 'node:test';
 import assert from 'node:assert/strict';
 import { FilesystemStorageProvider } from '../storage/providers/filesystem/index.js';
 import { ChatRepository } from '../services/chat/ChatRepository.js';
-import { startChatRetentionSweep, sweepChats } from '../services/chat/chatRetention.js';
+import {
+  ownerSweepPolicy,
+  startChatRetentionSweep,
+  sweepChats
+} from '../services/chat/chatRetention.js';
 import { ChatEvidenceRepository, sha256Hex } from '../services/chat/ChatEvidenceRepository.js';
 import {
   CHAT_RUN_CLAIMS_NAMESPACE,
@@ -1319,6 +1323,148 @@ describe('sweepChats: the evidence of a removed chat', () => {
       assert.ok(await evidence.getRecord('run', 'run-1'), 'rule off keeps it');
       await sweepChats({ repository, retentionDays: 30, maxChatsPerUser: 0, now: later });
       assert.equal(await evidence.getRecord('run', 'run-1'), null);
+    });
+  });
+});
+
+describe('sweepChats: periods that a group changes for its members', () => {
+  it('deletes nothing while the groups of the owners cannot be read', async () => {
+    await withRepository(async ({ repository }) => {
+      await storeChat(repository, { chatId: 'chat-kept-by-group', ownerId: OWNER, ageDays: 200 });
+      let asked = 0;
+      const unreadable = async () => {
+        asked += 1;
+        throw new Error('users.json unreadable');
+      };
+      await assert.rejects(ownerSweepPolicy({}, { getOwnerRetention: unreadable }));
+      const stop = startChatRetentionSweep({
+        repository,
+        getFeatures: () => ({ chatPersistence: true }),
+        storageReady: () => true,
+        getPlatformConfig: () => ({ chats: { enabled: true, retentionDays: 90 } }),
+        getOwnerRetention: unreadable,
+        intervalMs: 60_000
+      });
+      try {
+        await waitFor(async () => asked >= 2, 'the sweep to ask for the groups');
+        await new Promise(resolve => setTimeout(resolve, 50));
+        assert.ok(await repository.getChat('chat-kept-by-group'), 'not deleted at 90 days');
+      } finally {
+        await stop();
+      }
+    });
+  });
+
+  it('judges each owner by their own period, and the installation one for the rest', async () => {
+    await withRepository(async ({ repository }) => {
+      // OWNER is in a group that keeps chats for 400 days, OTHER_OWNER in one that keeps 10.
+      await storeChat(repository, { chatId: 'chat-mine-old', ownerId: OWNER, ageDays: 200 });
+      await storeChat(repository, { chatId: 'chat-theirs-old', ownerId: OTHER_OWNER, ageDays: 20 });
+      await storeChat(repository, { chatId: 'chat-theirs-new', ownerId: OTHER_OWNER, ageDays: 5 });
+      await storeChat(repository, { chatId: 'chat-third-old', ownerId: 'user-3', ageDays: 100 });
+      const periods = { [OWNER]: { retentionDays: 400 }, [OTHER_OWNER]: { retentionDays: 10 } };
+
+      const result = await sweepChats({
+        repository,
+        retentionDays: 90,
+        maxChatsPerUser: 0,
+        deleteRun: recordingCascade().deleteRun,
+        policyFor: ownerId => periods[ownerId] || null
+      });
+
+      assert.equal(result.removed, 2);
+      assert.deepEqual(await survivingIds(repository, OWNER), ['chat-mine-old']);
+      assert.deepEqual(await survivingIds(repository, OTHER_OWNER), ['chat-theirs-new']);
+      assert.deepEqual(await survivingIds(repository, 'user-3'), []);
+    });
+  });
+
+  it('keeps a member forever when the group says so, while the installation deletes', async () => {
+    await withRepository(async ({ repository }) => {
+      await storeChat(repository, { chatId: 'chat-archive', ownerId: OWNER, ageDays: 3000 });
+      await sweepChats({
+        repository,
+        retentionDays: 90,
+        maxChatsPerUser: 0,
+        deleteRun: recordingCascade().deleteRun,
+        policyFor: () => ({ retentionDays: 0 })
+      });
+      assert.deepEqual(await survivingIds(repository, OWNER), ['chat-archive']);
+    });
+  });
+
+  it('applies each owner their own cap on the number of chats', async () => {
+    await withRepository(async ({ repository }) => {
+      for (let index = 0; index < 4; index += 1) {
+        await storeChat(repository, {
+          chatId: `chat-mine-${index}`,
+          ownerId: OWNER,
+          ageDays: index
+        });
+        await storeChat(repository, {
+          chatId: `chat-theirs-${index}`,
+          ownerId: OTHER_OWNER,
+          ageDays: index
+        });
+      }
+      await sweepChats({
+        repository,
+        retentionDays: 0,
+        maxChatsPerUser: 3,
+        deleteRun: recordingCascade().deleteRun,
+        policyFor: ownerId => (ownerId === OWNER ? { maxChatsPerUser: 1 } : null)
+      });
+      assert.deepEqual(await survivingIds(repository, OWNER), ['chat-mine-0']);
+      assert.equal((await survivingIds(repository, OTHER_OWNER)).length, 3);
+    });
+  });
+
+  it('scans for a group rule even while the installation rules are all off', async () => {
+    await withRepository(async ({ repository }) => {
+      await storeChat(repository, { chatId: 'chat-old', ownerId: OWNER, ageDays: 60 });
+      await sweepChats({
+        repository,
+        retentionDays: 0,
+        maxChatsPerUser: 0,
+        temporaryRetentionHours: 0,
+        deleteRun: recordingCascade().deleteRun,
+        policyFor: () => ({ retentionDays: 30 })
+      });
+      assert.deepEqual(await survivingIds(repository, OWNER), []);
+    });
+  });
+
+  it('the scheduled sweep resolves owners from their groups', async () => {
+    await withRepository(async ({ repository }) => {
+      await storeChat(repository, { chatId: 'chat-legal', ownerId: OWNER, ageDays: 200 });
+      await storeChat(repository, { chatId: 'chat-other', ownerId: OTHER_OWNER, ageDays: 200 });
+      const seen = [];
+      const stop = startChatRetentionSweep({
+        repository,
+        getFeatures: () => ({ chatPersistence: true }),
+        storageReady: () => true,
+        getPlatformConfig: () => ({ chats: { retentionDays: 90, maxChatsPerUser: 0 } }),
+        getOwnerRetention: platform => {
+          seen.push(platform.chats.retentionDays);
+          return ownerId => ({
+            keptChatsDays: { value: ownerId === OWNER ? 3650 : 90 },
+            maxChats: { value: 0 },
+            temporaryChatsHours: { value: 24 },
+            originalFilesDays: { value: 14 }
+          });
+        },
+        intervalMs: 60_000
+      });
+      try {
+        await waitFor(
+          async () => (await repository.getChat('chat-other')) === null,
+          'the sweep to remove the chat of the owner without a longer period'
+        );
+        assert.ok(await repository.getChat('chat-legal'));
+        assert.deepEqual(seen, [90]);
+      } finally {
+        await stop();
+      }
     });
   });
 });
