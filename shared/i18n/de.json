@@ -14098,6 +14098,8 @@
     "INTERACTIVE_USER_REQUIRED": "Geplante Aufgaben erfordern eine angemeldete Person, kein Token und keinen Agenten.",
     "PERMISSION_DENIED": "Das dürfen Sie nicht.",
     "TASK_NOT_FOUND": "Die geplante Aufgabe wurde nicht gefunden.",
+    "TASK_MANAGED": "Ein Administrator hat diese Aufgabe für Sie eingerichtet. Nur ein Administrator kann sie ändern.",
+    "ASSIGNMENT_NOT_FOUND": "Die für Benutzer eingerichtete Aufgabe wurde nicht gefunden.",
     "RUN_NOT_FOUND": "Der Lauf wurde nicht gefunden.",
     "TASK_LIMIT_REACHED": "Sie haben die maximale Anzahl geplanter Aufgaben erreicht.",
     "TASK_DISABLED": "Diese Aufgabe ist deaktiviert und kann nicht ausgeführt werden.",
