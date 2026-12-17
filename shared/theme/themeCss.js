@@ -390,12 +390,15 @@ function renderRule(selector, declarations) {
  * @param {'intrafind'|'classic'} [options.look] - The look the page shows
  *   (`resolveLook(theme)` in shared/looks.js); the derived shares are sized
  *   for it. Missing or unknown means the default look, IntraFind.
+ * @param {string} [options.element] - Tag name of the element that gets the
+ *   variables instead of `<html>`: `ihub-app` in a host page, where the token
+ *   defaults are on the element too and would hide values inherited from `<html>`
  * @returns {string} The CSS; only a comment when nothing is customised
  * @example
  * generateThemeCSS({ primaryColor: '#e30613' }, { look: 'intrafind' });
  * // html:root { --ih-primary: #e30613; --ih-primary-dark: color-mix(…); --if-primary-50: … }
  */
-export function generateThemeCSS(theme, { look = FALLBACK_LOOK } = {}) {
+export function generateThemeCSS(theme, { look = FALLBACK_LOOK, element } = {}) {
   if (!theme || typeof theme !== 'object') {
     return getDefaultThemeCSS();
   }
@@ -403,19 +406,26 @@ export function generateThemeCSS(theme, { look = FALLBACK_LOOK } = {}) {
   const imported = importedThemeLayers(theme);
   const toDeclarations = tokens =>
     Object.entries(tokens).map(([name, value]) => [name, sanitizeCSSValue(value)]);
+  const target = selector => (element ? `${selector} ${element}` : selector);
 
   const lines = [
-    ...renderRule(THEME_SELECTORS.light, [
+    ...renderRule(target(THEME_SELECTORS.light), [
       ...buildThemeDeclarations('light', theme, theme, look, imported.themeValues),
       ...toDeclarations(imported.allModes)
     ]),
-    ...renderRule(IMPORTED_LIGHT_SELECTOR, toDeclarations(imported.light)),
+    ...renderRule(target(IMPORTED_LIGHT_SELECTOR), toDeclarations(imported.light)),
     ...renderRule(
-      THEME_SELECTORS.dark,
+      target(THEME_SELECTORS.dark),
       buildThemeDeclarations('dark', darkMode, theme, look, imported.themeValues)
     ),
-    ...renderRule(CSS_VARIABLE_SELECTORS.light, buildCssVariableDeclarations(theme.cssVariables)),
-    ...renderRule(CSS_VARIABLE_SELECTORS.dark, buildCssVariableDeclarations(darkMode.cssVariables))
+    ...renderRule(
+      target(CSS_VARIABLE_SELECTORS.light),
+      buildCssVariableDeclarations(theme.cssVariables)
+    ),
+    ...renderRule(
+      target(CSS_VARIABLE_SELECTORS.dark),
+      buildCssVariableDeclarations(darkMode.cssVariables)
+    )
   ];
 
   if (lines.length === 0) return getDefaultThemeCSS();

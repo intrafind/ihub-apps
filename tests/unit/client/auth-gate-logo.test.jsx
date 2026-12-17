@@ -51,6 +51,28 @@ test.each([
   expect(await renderGate(logoUrl)).toBe(expected);
 });
 
+describe('in <ihub-app>, whose own files are part of the host build', () => {
+  const PACKAGE_FILES = {
+    'icons/apps-svg-logo.svg': 'https://portal.example.com/static/a1.svg',
+    'logo.svg': 'https://portal.example.com/static/b2.svg'
+  };
+
+  beforeEach(() => {
+    window.__IHUB_PACKAGE_ASSET_URL__ = asset => PACKAGE_FILES[asset.replace(/^\/+/, '')] ?? null;
+  });
+  afterEach(() => {
+    delete window.__IHUB_PACKAGE_ASSET_URL__;
+  });
+
+  test.each([
+    [null, 'https://portal.example.com/static/a1.svg'],
+    ['/logo.svg', 'https://portal.example.com/static/b2.svg'],
+    ['/uploads/assets/logo.png', '/ihub/uploads/assets/logo.png']
+  ])('logo %s is shown from %s', async (logoUrl, expected) => {
+    expect(await renderGate(logoUrl)).toBe(expected);
+  });
+});
+
 test('at the root the logo path is used as it is', async () => {
   expect(await renderGate('/uploads/assets/logo.png', '')).toBe('/uploads/assets/logo.png');
 });

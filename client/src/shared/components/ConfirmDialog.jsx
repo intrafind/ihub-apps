@@ -11,6 +11,7 @@ import useOverlayStack from '../hooks/useOverlayStack';
 import { ExclamationTriangleIcon } from '@heroicons/react/24/outline';
 import Button from './Button';
 import { writeClipboardText } from '../utils/clipboard';
+import { usePortalContainer } from '../contexts/PortalContainerContext';
 
 const DANGER_CALLOUT_CLASS =
   'rounded-md border border-red-200 dark:border-red-800 bg-red-50 dark:bg-red-900/30 p-3 text-sm text-red-800 dark:text-red-200';
@@ -27,7 +28,8 @@ const TOKEN_INPUT_CLASS =
  *   - closes on backdrop click and Escape — Escape only when it is the
  *     topmost overlay (shared overlay stack), so a confirmation opened over a
  *     modal never closes the modal too;
- *   - renders into `document.body`, so a sticky or scrolling ancestor can
+ *   - renders into the portal container (`document.body`, or `<ihub-app>`
+ *     in a host page), so a sticky or scrolling ancestor can
  *     neither clip it nor paint over it;
  *   - gets unique element ids per instance (`useId`), so two open dialogs
  *     never share an accessible name.
@@ -114,6 +116,7 @@ function ConfirmDialogPanel({
   onConfirm,
   onDeny
 }) {
+  const portalContainer = usePortalContainer();
   const { t } = useTranslation();
   const containerRef = useRef(null);
   const denyButtonRef = useRef(null);
@@ -324,7 +327,7 @@ function ConfirmDialogPanel({
         </div>
       </div>
     </div>,
-    document.body
+    portalContainer
   );
 }
 

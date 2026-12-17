@@ -5,7 +5,7 @@ import { useState } from 'react';
 import Icon from '../../../../shared/components/Icon';
 import { CredentialRefSelect } from '../OpenApiToolEditor';
 import GroupMultiSelect from '../GroupMultiSelect';
-import { getBasePath } from '../../../../utils/runtimeBasePath';
+import { getServerUrl } from '../../../../utils/runtimeBasePath';
 import { CHECKBOX_CLASS, INPUT_CLASS } from '../formStyles';
 
 // OIDC Provider Templates
@@ -84,7 +84,7 @@ function OidcProvidersSection({ config, onChange, t, availableGroups = [] }) {
   // The exact post_logout_redirect_uri the server will send when a provider has
   // no explicit postLogoutRedirectURL - see GET /api/auth/oidc-logout. Shown so
   // an admin can copy it straight into the provider's allow-list.
-  const postLogoutRedirectUri = `${window.location.origin}${getBasePath()}/?logout=true`;
+  const postLogoutRedirectUri = `${getServerUrl()}/?logout=true`;
   const [showProviderModal, setShowProviderModal] = useState(false);
 
   const updateNestedConfig = (section, field, value) => {
@@ -380,7 +380,7 @@ function OidcProvidersSection({ config, onChange, t, availableGroups = [] }) {
                         'Register {{url}} as a valid post-logout redirect URI at your provider, or logout will fail with an error there. Providers that accept wildcards (e.g. Keycloak) can use {{wildcard}} instead.'
                       )
                         .replace('{{url}}', provider.postLogoutRedirectURL || postLogoutRedirectUri)
-                        .replace('{{wildcard}}', `${window.location.origin}${getBasePath()}/*`)}
+                        .replace('{{wildcard}}', `${getServerUrl()}/*`)}
                     </p>
                   )}
                 </div>

@@ -25,6 +25,7 @@
  */
 
 import { buildApiUrl, buildAssetUrl } from '../../utils/runtimeBasePath';
+import { isElementEmbed } from '../../utils/elementEmbed';
 import { applyLookFromUiConfig, applyLookToDocument, getStoredLook } from '../../utils/look';
 
 /** Id of the `<link>` that loads `/api/theme.css`. */
@@ -34,13 +35,17 @@ export const THEME_STYLESHEET_ID = 'ih-theme-css';
 export const CUSTOM_STYLES_ID = 'admin-custom-styles';
 
 /**
- * The URL of the theme stylesheet.
+ * The URL of the theme stylesheet. In a host page (`<ihub-app>`) the variables
+ * are set on the element, where the package's scoped CSS sets their defaults.
  * @param {string|number} [version] - Cache buster; changes when the theme changes
  * @returns {string}
  */
 export function themeStylesheetUrl(version) {
-  const url = buildApiUrl('theme.css');
-  return version === undefined ? url : `${url}?v=${encodeURIComponent(String(version))}`;
+  const params = new URLSearchParams();
+  if (isElementEmbed()) params.set('scope', 'element');
+  if (version !== undefined) params.set('v', String(version));
+  const query = params.toString();
+  return `${buildApiUrl('theme.css')}${query && `?${query}`}`;
 }
 
 /**

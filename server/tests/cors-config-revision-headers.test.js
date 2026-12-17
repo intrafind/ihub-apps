@@ -58,6 +58,29 @@ describe.each([
     expect(allowed(res)).toContain('if-match');
   });
 
+  test('a preflight allows If-None-Match, the ETag revalidation of cached lists', async () => {
+    const res = await request(createTestApp(cors))
+      .options('/api/probe')
+      .set('Origin', ORIGIN)
+      .set('Access-Control-Request-Method', 'GET')
+      .set('Access-Control-Request-Headers', 'if-none-match');
+    expect(res.status).toBeLessThan(300);
+    expect(allowed(res)).toContain('if-none-match');
+  });
+
+  test('a response exposes the other headers the client reads', async () => {
+    const res = await request(createTestApp(cors)).get('/api/probe').set('Origin', ORIGIN);
+    expect(exposed(res)).toEqual(
+      expect.arrayContaining([
+        'retry-after',
+        'x-item-chars',
+        'x-item-truncated',
+        'x-audio-sample-rate',
+        'x-speech-language'
+      ])
+    );
+  });
+
   test('a preflight allows the W3C trace context headers', async () => {
     const res = await preflight(createTestApp(cors));
     expect(allowed(res)).toEqual(expect.arrayContaining(['traceparent', 'tracestate']));
