@@ -60,6 +60,7 @@
 
 - [Integrations](integrations.md)
 - [MCP Integration](mcp-integration.md)
+  - [Self-hosted draw.io diagrams](drawio-self-hosted.md)
 - [Remote A2A Agents as Tools](a2a-agents.md)
 - [Web Tools](web-tools.md)
 - [Website Corpus](website-corpus.md)
