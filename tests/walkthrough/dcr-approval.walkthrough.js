@@ -87,8 +87,15 @@ defineWalkthrough({
       description:
         'New registered clients is set to Require approval. Clients whose redirect URIs are all on claude.ai or a subdomain of example.com are still approved automatically.'
     });
+    // Register only once the server has stored the setting, not when a message shows.
+    const stored = page.waitForResponse(
+      r => r.url().includes('/api/admin/configs/platform') && r.request().method() !== 'GET'
+    );
     await d.click(page.getByRole('button', { name: t('admin.ui.save') }));
-    await expect(page.getByText(t('admin.mcp.common.saved'))).toBeVisible();
+    expect((await stored).ok(), 'save the gateway settings').toBe(true);
+    await expect(page.getByText(t('admin.mcp.common.saved'), { exact: true })).toBeVisible();
+    const saved = await (await page.request.get('/api/admin/configs/platform')).json();
+    expect(saved?.oauth?.dcr?.approvalMode, 'approval mode stored').toBe('approval');
 
     // Two MCP clients register themselves, as they do when a user adds the connector.
     const ids = [];
