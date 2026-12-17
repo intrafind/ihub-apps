@@ -450,7 +450,7 @@ export function effectiveValue(field, raw) {
     const described = describeValue(field, raw);
     return described.mode === 'default' ? { mode: 'set', value: field.default } : described;
   }
-  if (field.default === null || field.default === undefined) {
+  if (field.default == null) {
     return field.none ? { mode: 'none', value: null } : { mode: 'set', value: null };
   }
   return describeValue(field, field.default);

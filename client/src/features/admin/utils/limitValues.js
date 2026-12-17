@@ -159,7 +159,7 @@ export function formatLimit(item, value, t, locale) {
       ? t('admin.limits.value.off', 'Off')
       : t('admin.limits.value.on', 'On');
   }
-  if (value.mode === 'none' || value.value === null || value.value === undefined) {
+  if (value.mode === 'none' || value.value == null) {
     if (item.none === 'forever') return t('admin.limits.value.forever', 'Keep forever');
     if (item.none === 'withChat') return t('admin.limits.value.withChat', 'As long as the chat');
     return t('admin.limits.value.noLimit', 'No limit');
