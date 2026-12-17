@@ -1,5 +1,22 @@
 # Breaking Changes — Unreleased
 
+## A suspended MCP client stays suspended when it registers again
+
+**For:** admins · **Action:** check, only if you suspended a dynamically registered client
+
+**Affects you if:** dynamic client registration is on and you suspended a client on
+**Admin → OAuth → Clients**, for example Claude or Cursor.
+
+Until now, the same software could register again and got a new, active client. Now it gets the
+suspended client back. Users who connect it see a page that says the client is blocked.
+
+**What to do:** check the suspended dynamic clients on **Admin → OAuth → Clients** (kind filter
+**All kinds**). Activate a client people should use again, or delete it to let the software register
+anew.
+
+**If you do nothing:** software whose only client you suspended can no longer connect.
+**Learn more:** [MCP integration → De-duplication](../../mcp-integration.md#de-duplication)
+
 ## New installations generate the demo account passwords
 
 **For:** operators · **Action:** check, only if you script the first sign-in of a new installation
@@ -282,6 +299,7 @@ details.
 | [Move scripts from `GET /api/runs` to `GET /api/admin/runs`](#the-admin-run-list-moves-to-apiadminruns) | a script lists runs with `GET /api/runs` or stops other users' runs through `human-events` |
 | [Move scripts from `/api/scheduled-tasks` to `/api/schedules`](#api-scheduled-tasks-move-to-apischedules) | a script or custom client calls `/api/scheduled-tasks` or `/api/admin/scheduled-tasks` |
 | [Use the generated or preset demo passwords](#new-installations-generate-the-demo-account-passwords) | a script signs in to a new installation as `admin` or `user` with the old shipped password |
+| [Activate or delete suspended dynamic MCP clients](#a-suspended-mcp-client-stays-suspended-when-it-registers-again) | you suspended a dynamically registered client, such as Claude or Cursor, on **Admin → OAuth → Clients** |
 
 ### Recommended
 

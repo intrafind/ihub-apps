@@ -163,7 +163,9 @@
     "consentMemoryDays": 90,
     "dcr": {
       "enabled": false,
-      "maxClients": 100
+      "maxClients": 100,
+      "approvalMode": "auto",
+      "autoApproveRedirectHosts": ["claude.ai"]
     },
     "cimd": {
       "enabled": false,

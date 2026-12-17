@@ -38,6 +38,43 @@ function Toggle({ checked, onChange, label, description }) {
   );
 }
 
+/** Split a comma-separated host list into its entries. */
+const parseHosts = text =>
+  text
+    .split(',')
+    .map(host => host.trim())
+    .filter(Boolean);
+
+/**
+ * A comma-separated host list. The field keeps what the admin types, so a
+ * trailing comma survives until the next host is typed; the parsed list is
+ * what the configuration receives. When the list changes from outside (load,
+ * discard), the text follows it.
+ */
+function HostListInput({ id, value, onChange, placeholder }) {
+  const [text, setText] = useState(() => value.join(', '));
+  // Compared by content: callers pass a fresh [] when nothing is configured.
+  const key = value.join(',');
+  const [lastKey, setLastKey] = useState(key);
+  if (key !== lastKey) {
+    setLastKey(key);
+    if (parseHosts(text).join(',') !== key) setText(value.join(', '));
+  }
+  return (
+    <input
+      id={id}
+      type="text"
+      placeholder={placeholder}
+      value={text}
+      onChange={e => {
+        setText(e.target.value);
+        onChange(parseHosts(e.target.value));
+      }}
+      className="w-full rounded-md border-admin-control-border dark:border-admin-control-border-dark bg-control text-fg"
+    />
+  );
+}
+
 function AdminMcpGatewayPage() {
   const { t } = useTranslation();
   const [platform, setPlatform] = useState(null);
@@ -84,6 +121,12 @@ function AdminMcpGatewayPage() {
     ? oauth.cimd.blockedClientHosts
     : [];
   const cimdApprovalMode = oauth.cimd?.approvalMode === 'auto' ? 'auto' : 'approval';
+  // Dynamic registration ships with `auto`: unlike CIMD it predates the gate,
+  // and switching it on must not stop the clients people already use.
+  const dcrApprovalMode = oauth.dcr?.approvalMode === 'approval' ? 'approval' : 'auto';
+  const dcrAutoApproveHosts = Array.isArray(oauth.dcr?.autoApproveRedirectHosts)
+    ? oauth.dcr.autoApproveRedirectHosts
+    : [];
 
   const update = patch => {
     setPlatform(prev => ({
@@ -121,14 +164,14 @@ function AdminMcpGatewayPage() {
     });
   };
 
-  const setDcr = enabled => {
+  const setDcr = patch => {
     setPlatform(prev => {
       const prevOauth = prev?.oauth || {};
       return {
         ...prev,
         oauth: {
           ...prevOauth,
-          dcr: { ...prevOauth.dcr, enabled }
+          dcr: { ...prevOauth.dcr, ...patch }
         }
       };
     });
@@ -302,20 +345,11 @@ function AdminMcpGatewayPage() {
                       'Comma-separated hostnames whose metadata documents are accepted. Supports *.example.com for subdomains. An empty list accepts nobody; "*" accepts any HTTPS client and is not recommended.'
                     )}
                   </p>
-                  <input
+                  <HostListInput
                     id="cimd-hosts"
-                    type="text"
                     placeholder="claude.ai"
-                    value={cimdHosts.join(', ')}
-                    onChange={e =>
-                      setCimd({
-                        allowedClientHosts: e.target.value
-                          .split(',')
-                          .map(host => host.trim())
-                          .filter(Boolean)
-                      })
-                    }
-                    className="w-full rounded-md border-admin-control-border dark:border-admin-control-border-dark bg-white dark:bg-gray-700 text-gray-900 dark:text-gray-100"
+                    value={cimdHosts}
+                    onChange={hosts => setCimd({ allowedClientHosts: hosts })}
                   />
                 </div>
               )}
@@ -333,20 +367,11 @@ function AdminMcpGatewayPage() {
                       'Comma-separated hostnames that are refused even while they are trusted above, checked before any request leaves this server. Use it to cut off a vendor without editing the trusted list you want to keep. Blocking an individual client is done per client under OAuth → Clients.'
                     )}
                   </p>
-                  <input
+                  <HostListInput
                     id="cimd-blocked-hosts"
-                    type="text"
                     placeholder="example.com"
-                    value={cimdBlockedHosts.join(', ')}
-                    onChange={e =>
-                      setCimd({
-                        blockedClientHosts: e.target.value
-                          .split(',')
-                          .map(host => host.trim())
-                          .filter(Boolean)
-                      })
-                    }
-                    className="w-full rounded-md border-admin-control-border dark:border-admin-control-border-dark bg-white dark:bg-gray-700 text-gray-900 dark:text-gray-100"
+                    value={cimdBlockedHosts}
+                    onChange={hosts => setCimd({ blockedClientHosts: hosts })}
                   />
                 </div>
               )}
@@ -384,7 +409,7 @@ function AdminMcpGatewayPage() {
               )}
               <Toggle
                 checked={dcrEnabled}
-                onChange={setDcr}
+                onChange={enabled => setDcr({ enabled })}
                 label={t(
                   'admin.mcp.gateway.dcrToggle',
                   'Dynamic client registration (legacy fallback)'
@@ -394,6 +419,57 @@ function AdminMcpGatewayPage() {
                   'Lets MCP clients register their OAuth client at /api/oauth/register (RFC 7591). Identical public registrations are de-duplicated onto one record, and registered clients always go through user sign-in and consent with identity + mcp:* scopes only.'
                 )}
               />
+              {dcrEnabled && (
+                <div className="py-3">
+                  <label htmlFor="dcr-approval-mode" className="block text-sm font-medium text-fg">
+                    {t('admin.mcp.gateway.dcrApprovalMode', 'New registered clients')}
+                  </label>
+                  <p className="text-xs text-fg-muted mt-0.5 mb-2">
+                    {t(
+                      'admin.mcp.gateway.dcrApprovalModeDesc',
+                      'Anyone who can reach this server can register a client. If you require approval, a new client waits until you approve it under OAuth → Clients. Users who try to connect it are told to ask an administrator. Clients that are already registered keep working.'
+                    )}
+                  </p>
+                  <select
+                    id="dcr-approval-mode"
+                    value={dcrApprovalMode}
+                    onChange={e => setDcr({ approvalMode: e.target.value })}
+                    className="w-full rounded-md border-admin-control-border dark:border-admin-control-border-dark bg-control text-fg"
+                  >
+                    <option value="auto">
+                      {t('admin.mcp.gateway.dcrApprovalAuto', 'Approve automatically')}
+                    </option>
+                    <option value="approval">
+                      {t('admin.mcp.gateway.dcrApprovalRequired', 'Require approval')}
+                    </option>
+                  </select>
+                </div>
+              )}
+              {dcrEnabled && dcrApprovalMode === 'approval' && (
+                <div className="py-3">
+                  <label
+                    htmlFor="dcr-auto-approve-hosts"
+                    className="block text-sm font-medium text-fg"
+                  >
+                    {t(
+                      'admin.mcp.gateway.dcrAutoApproveHosts',
+                      'Approve automatically for these hosts'
+                    )}
+                  </label>
+                  <p className="text-xs text-fg-muted mt-0.5 mb-2">
+                    {t(
+                      'admin.mcp.gateway.dcrAutoApproveHostsDesc',
+                      'Comma-separated hostnames. A client skips the wait when all of its redirect URIs are HTTPS addresses on these hosts. Supports *.example.com for subdomains. The client name is never used, because anyone can choose it. Clients that send users back to localhost or to an app address always wait for you.'
+                    )}
+                  </p>
+                  <HostListInput
+                    id="dcr-auto-approve-hosts"
+                    placeholder="claude.ai"
+                    value={dcrAutoApproveHosts}
+                    onChange={hosts => setDcr({ autoApproveRedirectHosts: hosts })}
+                  />
+                </div>
+              )}
             </div>
           </section>
 

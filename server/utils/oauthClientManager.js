@@ -15,6 +15,7 @@ import logger from './logger.js';
 import { systemActorFields, userLogFields } from '../telemetry/identity.js';
 import { locateConfigFile } from './configFileLocation.js';
 import { clientIdHost, isClientIdUrl } from './clientIdMetadata.js';
+import { initialDcrApprovalState } from './dcrApproval.js';
 
 /**
  * Where an OAuth clients file lives, as both a cache key and an absolute path.
@@ -378,7 +379,11 @@ export async function createOAuthClient(clientData, clientsFilePath, createdBy) 
     //   any group is acceptable.
     allowedGroups: clientData.allowedGroups || [],
     tokenExpirationMinutes: clientData.tokenExpirationMinutes || 60,
-    active: true,
+    // A dynamically registered client that waits for an administrator is
+    // stored inactive and `pending`; every request path already refuses an
+    // inactive client, so nothing can connect through it until it is approved.
+    active: clientData.active !== false,
+    ...(clientData.approvalState ? { approvalState: clientData.approvalState } : {}),
     createdAt: now,
     createdBy: createdBy || 'system',
     lastUsed: null,
@@ -479,11 +484,17 @@ export async function updateOAuthClient(clientId, updates, clientsFilePath, upda
   ];
 
   let client;
+  let approved = false;
   await updateOAuthClients(clientsFilePath, clientsConfig => {
+    // The store can run this again after a conflicting write; only the attempt
+    // that is stored may report an approval.
+    approved = false;
     client = ownClient(clientsConfig, clientId);
     if (!client) {
       throw new ServiceError('NOT_FOUND', `OAuth client not found: ${clientId}`);
     }
+
+    const wasPending = client.metadata?.dcr === true && client.approvalState === 'pending';
 
     for (const key of allowedUpdates) {
       if (updates[key] !== undefined) {
@@ -491,7 +502,22 @@ export async function updateOAuthClient(clientId, updates, clientsFilePath, upda
       }
     }
 
-    client.updatedAt = new Date().toISOString();
+    const now = new Date().toISOString();
+
+    // Activating a dynamically registered client that waits for approval *is*
+    // the approval: there is one switch, and an administrator who turns it on
+    // has decided. Recorded so the list can say who approved it and when.
+    if (wasPending && updates.active === true) {
+      client.approvalState = 'approved';
+      client.metadata = {
+        ...client.metadata,
+        approvedBy: updatedBy || 'system',
+        approvedAt: now
+      };
+      approved = true;
+    }
+
+    client.updatedAt = now;
     client.updatedBy = updatedBy || 'system';
   });
 
@@ -500,13 +526,14 @@ export async function updateOAuthClient(clientId, updates, clientsFilePath, upda
     component: 'OAuthClientManager',
     clientId,
     changes: Object.keys(updates).join(','),
+    ...(approved ? { approved: true } : {}),
     ...systemActorFields(updatedBy)
   });
 
-  // Return without secret
-
+  // Return without secret. `approved` tells the caller that this update was
+  // the approval, so the audit entry can say so.
   const { clientSecret, ...clientWithoutSecret } = client;
-  return clientWithoutSecret;
+  return approved ? { ...clientWithoutSecret, approved: true } : clientWithoutSecret;
 }
 
 /**
@@ -816,11 +843,21 @@ async function checkClientCredentials(client, clientId, clientSecret, clientsFil
 }
 
 /**
- * Find an active, dynamically registered client by its metadata fingerprint.
+ * Find a dynamically registered client by its metadata fingerprint.
  *
  * Only public (`token_endpoint_auth_method: "none"`) registrations are ever
  * de-duplicated, so the caller filters on that before asking; confidential
  * registrations mint a secret and must stay distinct records.
+ *
+ * Every record matches, whatever its state. A client waiting for approval must
+ * not gain a second waiting row each time it retries, and a client an
+ * administrator suspended must stay suspended: registering the same software
+ * again hands back the suspended id, not a fresh, active one.
+ *
+ * Installations from before this rule can hold several records with one
+ * fingerprint (a suspended one and the active one that replaced it). The
+ * active one wins, then a waiting one, so nobody connected through the
+ * replacement is cut off by an upgrade.
  *
  * @param {Object} clientsConfig - OAuth clients configuration
  * @param {string} fingerprint - Fingerprint from `computeClientFingerprint`
@@ -828,17 +865,14 @@ async function checkClientCredentials(client, clientId, clientSecret, clientsFil
  */
 export function findDcrClientByFingerprint(clientsConfig, fingerprint) {
   if (!fingerprint) return null;
-  const clients = clientsConfig.clients || {};
-  for (const client of Object.values(clients)) {
-    if (
-      client?.active === true &&
-      client?.metadata?.dcr === true &&
-      client?.metadata?.fingerprint === fingerprint
-    ) {
-      return { ...client };
-    }
-  }
-  return null;
+  const matches = Object.values(clientsConfig.clients || {}).filter(
+    client => client?.metadata?.dcr === true && client?.metadata?.fingerprint === fingerprint
+  );
+  const best =
+    matches.find(client => client.active === true) ||
+    matches.find(client => client.approvalState === 'pending') ||
+    matches[0];
+  return best ? { ...best } : null;
 }
 
 /**
@@ -874,6 +908,51 @@ export async function recordDcrReRegistration(clientId, clientsFilePath) {
     });
     // Non-critical: the registration response is already correct without it.
   }
+}
+
+/**
+ * Approve a waiting dynamic client when the registration policy no longer asks
+ * for approval (the mode is `auto`, or all its redirect hosts are listed).
+ *
+ * The decision is made on the stored record inside the write, not on a copy
+ * read earlier: a client an administrator approved and then suspended in the
+ * meantime is no longer pending and stays suspended, and changed redirect URIs
+ * are checked as stored.
+ *
+ * @param {string} clientId - Client ID of the repeat registration
+ * @param {Object} dcrConfig - `platform.oauth.dcr`
+ * @param {string} clientsFilePath - Path to oauth-clients.json file
+ * @returns {Promise<boolean>} True when this call approved the client
+ */
+export async function approvePendingDcrClientByPolicy(clientId, dcrConfig, clientsFilePath) {
+  let approved = false;
+  await updateOAuthClients(clientsFilePath, clientsConfig => {
+    approved = false;
+    const client = ownClient(clientsConfig, clientId);
+    if (!client || client.metadata?.dcr !== true || client.approvalState !== 'pending') {
+      return false;
+    }
+    if (initialDcrApprovalState(client.redirectUris || [], dcrConfig) !== 'auto') return false;
+
+    const now = new Date().toISOString();
+    client.active = true;
+    client.approvalState = 'approved';
+    client.metadata = { ...client.metadata, approvedBy: 'dcr', approvedAt: now };
+    client.updatedAt = now;
+    client.updatedBy = 'dcr';
+    approved = true;
+  });
+
+  if (approved) {
+    logger.info('[OAuth] Client updated', {
+      component: 'OAuthClientManager',
+      clientId,
+      changes: 'active',
+      approved: true,
+      ...systemActorFields('dcr')
+    });
+  }
+  return approved;
 }
 
 /**

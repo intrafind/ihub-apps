@@ -2926,7 +2926,8 @@
         "editSubtitle": "Konfigurieren Sie Zugangsdaten und Berechtigungen des Clients für den externen API-Zugriff",
         "tokenExpirationHelp": "Standard: 60 Minuten, Maximum: 1440 Minuten (24 Stunden)",
         "getStarted": "Legen Sie zunächst einen neuen OAuth-Client an.",
-        "tokenError": "Das Token konnte nicht erzeugt werden: {{error}}"
+        "tokenError": "Das Token konnte nicht erzeugt werden: {{error}}",
+        "approvedAt": "Freigegeben"
       },
       "ldap": {
         "title": "LDAP-Authentifizierungseinstellungen",
@@ -3948,7 +3949,13 @@
         "endpointLabel": "Endpunkt:",
         "transportStateless": "Zustandsloser Modus",
         "transportStatelessDesc": "Jede Streamable-HTTP-Anfrage einzeln verarbeiten, statt MCP-Sitzungen im Speicher zu halten. Aktivieren Sie dies, wenn $t(product.nameShort) hinter einem Load Balancer läuft, der Anfragen auf mehrere Pods verteilt, sodass eine auf einem Pod geöffnete Sitzung dem nächsten unbekannt ist. Nachteil: kein vom Server ausgehender SSE-Stream.",
-        "connectionHint": "Authentifizieren Sie sich mit einem OAuth-Client (siehe /admin/oauth/clients), der die passenden mcp:*-Scopes gewährt."
+        "connectionHint": "Authentifizieren Sie sich mit einem OAuth-Client (siehe /admin/oauth/clients), der die passenden mcp:*-Scopes gewährt.",
+        "dcrApprovalMode": "Neu registrierte Clients",
+        "dcrApprovalModeDesc": "Jeder, der diesen Server erreicht, kann einen Client registrieren. Wenn Sie eine Freigabe verlangen, wartet ein neuer Client, bis Sie ihn unter OAuth → Clients freigeben. Benutzer, die ihn verbinden wollen, werden gebeten, sich an die Administration zu wenden. Bereits registrierte Clients funktionieren weiter.",
+        "dcrApprovalAuto": "Automatisch freigeben",
+        "dcrApprovalRequired": "Freigabe erforderlich",
+        "dcrAutoApproveHosts": "Für diese Hosts automatisch freigeben",
+        "dcrAutoApproveHostsDesc": "Kommagetrennte Hostnamen. Ein Client muss nicht warten, wenn alle seine Weiterleitungs-URIs HTTPS-Adressen auf diesen Hosts sind. *.example.com steht für Subdomains. Der Client-Name zählt nie, weil ihn jeder frei wählen kann. Clients, die Benutzer an localhost oder an eine App-Adresse zurückleiten, warten immer auf Sie."
       }
     },
     "telemetry": {

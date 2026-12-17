@@ -163,6 +163,7 @@ const {
   isUserAllowedByGroups
 } = await import('../utils/oauthClientPolicy.js');
 const {
+  createOAuthClient,
   upsertCimdClientPolicy,
   findCimdClientPolicy,
   listCimdClientPolicies,
@@ -1239,5 +1240,60 @@ describe('the REST surface (jwtAuth)', () => {
     const res = await call();
 
     expect(res.body.user).not.toBe('alice');
+  });
+});
+
+// Dynamically registered clients share the authorize route with CIMD clients,
+// and get the same pages: one for waiting, one for stopped.
+describe('dynamically registered clients at the authorize page', () => {
+  function buildApp() {
+    const app = express();
+    app.use(testRateLimiter);
+    registerOAuthAuthorizeRoutes(app);
+    return app;
+  }
+
+  async function registerDcr({ active, approvalState }) {
+    return createOAuthClient(
+      {
+        name: 'Desktop MCP Client',
+        clientType: 'public',
+        grantTypes: ['authorization_code', 'refresh_token'],
+        redirectUris: ['http://localhost/callback'],
+        scopes: ['openid'],
+        consentRequired: true,
+        active,
+        approvalState,
+        metadata: { dcr: true }
+      },
+      CLIENTS_FILE,
+      'dcr'
+    );
+  }
+
+  const authorizeUrl = clientId =>
+    `/api/oauth/authorize?response_type=code&client_id=${encodeURIComponent(clientId)}` +
+    `&redirect_uri=${encodeURIComponent('http://localhost/callback')}` +
+    '&code_challenge=abc&code_challenge_method=S256';
+
+  beforeEach(resetClientStore);
+
+  test('a waiting client gets the approval page, named', async () => {
+    const client = await registerDcr({ active: false, approvalState: 'pending' });
+
+    const res = await request(buildApp()).get(authorizeUrl(client.clientId));
+
+    expect(res.status).toBe(403);
+    expect(res.text).toContain('Desktop MCP Client needs to be approved');
+  });
+
+  test('a suspended client gets the blocked page, not a bare error', async () => {
+    const client = await registerDcr({ active: false, approvalState: 'approved' });
+
+    const res = await request(buildApp()).get(authorizeUrl(client.clientId));
+
+    expect(res.status).toBe(403);
+    expect(res.headers['content-type']).toMatch(/text\/html/);
+    expect(res.text).toContain('Desktop MCP Client is blocked');
   });
 });
