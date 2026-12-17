@@ -187,8 +187,30 @@ function toDescriptor(id, data) {
     ...(typeof data.sha256 === 'string' && data.sha256 ? { sha256: data.sha256 } : {}),
     ...(typeof data.name === 'string' && data.name ? { name: data.name } : {}),
     ...(typeof data.runId === 'string' && data.runId ? { runId: data.runId } : {}),
+    ...(artifactOrigin(data.origin) ? { origin: artifactOrigin(data.origin) } : {}),
     ...(typeof data.createdAt === 'string' ? { createdAt: data.createdAt } : {})
   };
+}
+
+/** Longest id an artifact's origin names. */
+const MAX_ORIGIN_ID_CHARS = 200;
+
+/**
+ * Where an artifact came from when a run did not make it: an MCP App view that
+ * saved it (`{ type: 'mcp-app', integration, tool }`). Ids only, never content;
+ * anything else is no origin.
+ *
+ * @param {unknown} origin
+ * @returns {{type: 'mcp-app', integration: string, tool: string}|null}
+ */
+export function artifactOrigin(origin) {
+  if (!origin || typeof origin !== 'object' || origin.type !== 'mcp-app') return null;
+  const id = value =>
+    typeof value === 'string' && value ? value.slice(0, MAX_ORIGIN_ID_CHARS) : null;
+  const integration = id(origin.integration);
+  const tool = id(origin.tool);
+  if (!integration || !tool) return null;
+  return { type: 'mcp-app', integration, tool };
 }
 
 /**
@@ -254,10 +276,12 @@ export class ArtifactRepository {
    * @param {string} [artifact.name] - Display name, when the producer gave one.
    * @param {string} [artifact.runId] - Run that produced it, for forensics and
    *   for joining an artifact back to what made it.
+   * @param {Object} [artifact.origin] - What made it when no run did (see
+   *   {@link artifactOrigin}): an MCP App view that saved it.
    * @returns {Promise<Object|null>} The descriptor to record, or null when
    *   nothing was stored — storage down, scope unusable, policy off.
    */
-  async put(scope, { kind, mimeType, data, name, runId } = {}) {
+  async put(scope, { kind, mimeType, data, name, runId, origin } = {}) {
     const target = this._scope(scope, 'put');
     if (!target) return null;
     const payload = toPayload(data);
@@ -303,6 +327,7 @@ export class ArtifactRepository {
       sha256: ref.sha256,
       ...(label ? { name: label } : {}),
       ...(typeof runId === 'string' && runId ? { runId } : {}),
+      ...(artifactOrigin(origin) ? { origin: artifactOrigin(origin) } : {}),
       createdAt: nextCreatedAt()
     };
     try {
