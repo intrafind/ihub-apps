@@ -227,4 +227,21 @@ describe('HumanCheckpoint — one-click choice', () => {
     render(<HumanCheckpoint checkpoint={choice()} onRespond={jest.fn()} />);
     expect(screen.getByRole('heading', { name: 'Your answer is needed' })).not.toHaveFocus();
   });
+
+  test('takes focus when asked to after it appeared, as on the run page', () => {
+    const { rerender } = render(<HumanCheckpoint checkpoint={choice()} onRespond={jest.fn()} />);
+    const heading = screen.getByRole('heading', { name: 'Your answer is needed' });
+    expect(heading).not.toHaveFocus();
+    rerender(<HumanCheckpoint checkpoint={choice()} onRespond={jest.fn()} takeFocus />);
+    expect(heading).toHaveFocus();
+  });
+
+  test('puts the focus on Undo while an answer is held, and back on the choice after Undo', async () => {
+    render(<HumanCheckpoint checkpoint={choice()} onRespond={jest.fn().mockResolvedValue()} />);
+    ready();
+    await user().click(screen.getByRole('button', { name: 'Drop' }));
+    expect(screen.getByRole('button', { name: 'Undo' })).toHaveFocus();
+    await user().keyboard('{Enter}');
+    expect(screen.getByRole('button', { name: 'Drop' })).toHaveFocus();
+  });
 });
