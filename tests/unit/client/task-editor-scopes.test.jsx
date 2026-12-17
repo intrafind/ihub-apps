@@ -131,9 +131,9 @@ async function renderEditor(entry) {
   render(
     <MemoryRouter initialEntries={[entry]}>
       <Routes>
-        <Route path="/tasks/new" element={<TaskEditorPage />} />
-        <Route path="/tasks/:taskId/edit" element={<TaskEditorPage />} />
-        <Route path="/tasks/:taskId" element={<p>Task page</p>} />
+        <Route path="/scheduled/new" element={<TaskEditorPage />} />
+        <Route path="/scheduled/:taskId/edit" element={<TaskEditorPage />} />
+        <Route path="/scheduled/:taskId" element={<p>Task page</p>} />
       </Routes>
     </MemoryRouter>
   );
@@ -162,7 +162,7 @@ describe('TaskEditorPage: where the task searches', () => {
 
   it('keeps the scope of the chat the task was scheduled from', async () => {
     await renderEditor({
-      pathname: '/tasks/new',
+      pathname: '/scheduled/new',
       state: {
         draft: {
           name: 'Contracts digest',
@@ -183,14 +183,14 @@ describe('TaskEditorPage: where the task searches', () => {
   });
 
   it('offers company apps only: a scheduled task cannot run a personal app', async () => {
-    await renderEditor('/tasks/new');
+    await renderEditor('/scheduled/new');
     const options = [...document.querySelectorAll('option')].map(option => option.textContent);
     expect(options).toContain('iFinder Search');
     expect(options).not.toContain('Job ad writer');
   });
 
   it('shows and changes the scope of a saved task', async () => {
-    await renderEditor('/tasks/st-1/edit');
+    await renderEditor('/scheduled/st-1/edit');
     expect(scopeSelect()).toHaveValue('contracts');
     fireEvent.change(scopeSelect(), { target: { value: 'standard' } });
     await submit('Save');
@@ -202,7 +202,7 @@ describe('TaskEditorPage: where the task searches', () => {
 
   it('names a saved scope the user lost; the picker shows the default instead', async () => {
     fetchScheduledTask.mockResolvedValue({ ...TASK, integrationScopes: { ifinder: 'board' } });
-    await renderEditor('/tasks/st-1/edit');
+    await renderEditor('/scheduled/st-1/edit');
     expect(screen.getByRole('alert')).toHaveTextContent('“board” is no longer available to you');
     expect(scopeSelect()).toHaveValue('standard');
   });
@@ -219,7 +219,7 @@ describe('TaskEditorPage: where the task searches', () => {
         ]
       }
     });
-    await renderEditor('/tasks/st-1/edit');
+    await renderEditor('/scheduled/st-1/edit');
     await submit('Save');
     expect(
       screen.getAllByText('The iFinder search profile "contracts" is not available to you.').length
@@ -228,7 +228,7 @@ describe('TaskEditorPage: where the task searches', () => {
 
   it('sends the saved scopes as they are when the list cannot be loaded', async () => {
     fetchIntegrationScopes.mockRejectedValue(new Error('offline'));
-    await renderEditor('/tasks/st-1/edit');
+    await renderEditor('/scheduled/st-1/edit');
     expect(screen.queryByLabelText('iFinder: Search in')).not.toBeInTheDocument();
     await submit('Save');
     expect(updateScheduledTask).toHaveBeenCalledWith(
@@ -241,7 +241,7 @@ describe('TaskEditorPage: where the task searches', () => {
     fetchIntegrationScopes.mockResolvedValue({
       items: [{ ...IFINDER, fixed: true, scopes: [IFINDER.scopes[1]], defaultScope: 'contracts' }]
     });
-    await renderEditor('/tasks/st-1/edit');
+    await renderEditor('/scheduled/st-1/edit');
     expect(scopeSelect()).toBeDisabled();
     expect(screen.getByText('Set by the app; it cannot be changed.')).toBeInTheDocument();
   });
@@ -268,7 +268,7 @@ describe('ScheduleThisAction', () => {
               />
             }
           />
-          <Route path="/tasks/new" element={<Draft />} />
+          <Route path="/scheduled/new" element={<Draft />} />
         </Routes>
       </MemoryRouter>
     );

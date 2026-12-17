@@ -7509,7 +7509,7 @@
         "status": "Status",
         "lastRun": "Last run",
         "failures": "Failures",
-        "memory": "Memory"
+        "memory": "Notes"
       },
       "runs": "Runs",
       "disable": "Disable",
@@ -7525,15 +7525,15 @@
         "maxRunChatsPerTask": "Run chats kept per task",
         "maxInstructionLength": "Longest instructions (characters)",
         "maxRunMinutes": "Longest run (minutes)",
-        "memoryEnabled": "Allow memory between runs",
+        "memoryEnabled": "Allow notes between runs",
         "memoryMaxChars": "Longest notes (characters)",
         "maxHistoryReadChars": "Longest earlier answer a run may read (characters)",
         "maxRunsPerTask": "Keep at most this many runs per task"
       },
       "memory": {
         "summary": "{{chars}} chars · v{{version}} · {{updatedAt}}",
-        "clear": "Clear memory",
-        "clearTitle": "Clear the memory of \"{{name}}\"?",
+        "clear": "Clear notes",
+        "clearTitle": "Clear the notes of \"{{name}}\"?",
         "clearAction": "Clear notes",
         "clearConsequence": "Its owner, {{owner}}, loses the notes this task has written so far."
       },
@@ -10655,7 +10655,8 @@
     },
     "copyAnswer": "Copy answer",
     "copyOptions": "More copy options",
-    "moreActions": "More actions"
+    "moreActions": "More actions",
+    "useInApp": "Use in app…"
   },
   "serverErrors": {
     "appNotFound": "Application not found",
@@ -11575,7 +11576,7 @@
     "prompts": "Prompts",
     "apps": "Apps",
     "chats": "Chats",
-    "tasks": "Scheduled tasks",
+    "tasks": "Scheduled",
     "projects": "Projects"
   },
   "darkMode": {
@@ -11931,7 +11932,7 @@
     "noChatsMatch": "No chats match",
     "chatsUnavailable": "Chats could not be loaded",
     "unseenBadge": "{{count}} new",
-    "tasks": "Scheduled tasks",
+    "tasks": "Scheduled",
     "projects": "Projects",
     "create": {
       "label": "Create",
@@ -12253,7 +12254,16 @@
     "unsupportedSurface": "Interactive views are not available in this window.",
     "exitFullscreen": "Exit full screen",
     "frameTitle": "Interactive view: {{name}}",
-    "readOnly": "Interactive view “{{name}}” — open the chat to use it."
+    "readOnly": "Interactive view “{{name}}” — open the chat to use it.",
+    "saveFiles": {
+      "label": "Save files from the view",
+      "question_one": "The view wants to save a file to this chat. You can then download it or use it in another app.",
+      "question_other": "The view wants to save {{count}} files to this chat. You can then download them or use them in another app.",
+      "failed": "Could not save: {{error}}",
+      "save": "Save to chat",
+      "saved": "Saved to this chat:",
+      "open": "Open {{name}}"
+    }
   },
   "shareDialog": {
     "title": "Share",
@@ -12928,7 +12938,7 @@
       "variables": "App variables"
     },
     "noTools": "None",
-    "title": "Scheduled tasks",
+    "title": "Scheduled",
     "subtitle": "Prompts that run by themselves, as you. Every run becomes its own chat.",
     "limitReached": "You have reached the limit of {{limit}} tasks",
     "newTask": "New task",
@@ -12939,7 +12949,7 @@
     "lastRun": "Last run",
     "pause": "Pause",
     "resume": "Resume",
-    "backToTasks": "Scheduled tasks",
+    "backToTasks": "Scheduled",
     "editTitle": "Edit scheduled task",
     "newTitle": "New scheduled task",
     "editorIntro": "The instructions are sent to the app on every run, as you, with the tools and integrations you pick. Each run becomes its own chat.",
@@ -12964,7 +12974,7 @@
     "revoke": "Revoke",
     "noAllowedActions": "Nothing yet.",
     "runHistory": "Run history",
-    "succeededHint": "\"Succeeded\" means the run finished without an error — open its chat to see whether it did what you wanted.",
+    "succeededHint": "\"Done\" means the run finished without an error — open its chat to see whether it did what you wanted.",
     "noRuns": "No runs yet.",
     "runs": {
       "status": "Status",
@@ -12976,10 +12986,10 @@
       "notesUsed": "Used notes v{{version}}",
       "notesUsedHint": "This run started with version {{version}} of the notes of this task.",
       "noChanges": "No changes",
-      "memoryUpdated": "Memory updated",
-      "memoryTooLong": "Memory full",
+      "memoryUpdated": "Notes updated",
+      "memoryTooLong": "Notes full",
       "memoryTooLongHint": "The new notes were over the size limit, so the previous notes were kept.",
-      "memoryFailed": "Memory not updated",
+      "memoryFailed": "Notes not updated",
       "memoryFailedHint": "The notes could not be updated after this run, so the previous notes were kept.",
       "delete": "Delete",
       "deleteTitle": "Delete runs?",
@@ -13048,19 +13058,20 @@
       "TOOL_NOT_AVAILABLE": "The app no longer offers a tool this task uses"
     },
     "memory": {
-      "title": "Memory",
+      "title": "Notes",
       "label": "Remember between runs",
       "help": "The task keeps notes and updates them after each run, so the next run knows what was already reported. You can read and edit the notes on the task page. A run can also look at earlier runs.",
-      "platformOff": "An administrator has switched memory off for all tasks. Your setting is kept but has no effect for now.",
+      "platformOff": "An administrator has switched notes off for all tasks. Your setting is kept but has no effect for now.",
       "notifyNeedsMemory": "\"Only when something changed\" needs \"Remember between runs\".",
       "on": "On",
       "off": "Off",
       "cardIntro": "Notes this task keeps between runs. A run reads them at the start and updates them when it is done.",
-      "offNotice": "Memory is off; these notes are kept but not used.",
-      "platformOffNotice": "Memory is switched off for the whole platform; these notes are kept but not used.",
+      "offNotice": "Notes are off; these notes are kept but not used.",
+      "platformOffNotice": "Notes are switched off for the whole platform; these notes are kept but not used.",
       "readOnlyNotice": "You are not allowed to edit scheduled tasks, so these notes are read-only.",
-      "clearHint": "If you changed what the task does, consider clearing its memory.",
+      "clearHint": "If you changed what the task does, consider clearing its notes.",
       "tooLong": "The notes are too long ({{chars}} of {{max}} characters). Shorten them and save again.",
+      "versionConflict": "Conflict: the notes were changed elsewhere. Reload to see the latest.",
       "error": "The notes could not be saved"
     },
     "retention": {
@@ -14926,6 +14937,7 @@
   "useInApp": {
     "title": "Use in app",
     "subtitle": "A new chat of the app you pick starts with a copy of “{{name}}” attached.",
+    "subtitleAnswer": "A new chat of the app you pick starts with this answer attached as a file. The file says which app and chat it comes from.",
     "search": "Search apps",
     "loading": "Loading apps…",
     "loadFailed": "The apps could not be loaded. Please try again.",
@@ -14959,6 +14971,11 @@
     "pageDone": "Done",
     "pageSent": "{{server}} was told you are done.",
     "pageUnsafe": "$t(product.nameShort) does not open this address."
+  },
+  "answerOrigin": {
+    "fromApp": "Answer from {{app}}",
+    "fromChat": "Answer from a chat",
+    "shared": "shared with you"
   },
   "textRecognition": {
     "recognized": "Text recognized",

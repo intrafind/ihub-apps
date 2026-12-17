@@ -92,7 +92,7 @@ async function call(routes, method, suffix, { params = {}, body = {}, query = {}
     headers: {},
     user,
     ip: '127.0.0.1',
-    originalUrl: url || '/api/scheduled-tasks'
+    originalUrl: url || '/api/schedules'
   };
   const res = makeResponse();
   await runHandler(handlers[handlers.length - 1], req, res);
@@ -104,14 +104,14 @@ const owner = (method, user, taskId, body) =>
     params: { taskId },
     body,
     user,
-    url: `/api/scheduled-tasks/${taskId}/memory`
+    url: `/api/schedules/${taskId}/memory`
   });
 
 const admin = (method, taskId) =>
   call(adminRoutes, method, '/:taskId/memory', {
     params: { taskId },
     user: { id: 'admin', username: 'admin', groups: ['admins'] },
-    url: `/api/admin/scheduled-tasks/${taskId}/memory`
+    url: `/api/admin/schedules/${taskId}/memory`
   });
 
 const ada = () => principal({ id: 'user-ada', name: 'Ada' });
@@ -133,7 +133,7 @@ describe('the guards', () => {
   it('put the memory routes behind the same sign-in check as the other task routes', () => {
     const memory = route(ownerRoutes, 'get', '/:taskId/memory').handlers;
     const plain = ownerRoutes.find(
-      entry => entry.method === 'get' && entry.routePath.endsWith('/scheduled-tasks/:taskId')
+      entry => entry.method === 'get' && entry.routePath.endsWith('/schedules/:taskId')
     ).handlers;
     assert.equal(memory[0], plain[0], 'feature check');
     assert.equal(memory[1], plain[1], 'authenticated users only');
@@ -146,7 +146,7 @@ describe('the guards', () => {
 
   it('put the admin memory routes behind admin authentication', () => {
     const list = adminRoutes.find(
-      entry => entry.method === 'get' && entry.routePath.endsWith('/admin/scheduled-tasks')
+      entry => entry.method === 'get' && entry.routePath.endsWith('/admin/schedules')
     ).handlers[0];
     for (const method of ['get', 'delete']) {
       assert.equal(route(adminRoutes, method, '/:taskId/memory').handlers[0], list);
@@ -154,7 +154,7 @@ describe('the guards', () => {
   });
 });
 
-describe('GET /scheduled-tasks/:taskId/memory', () => {
+describe('GET /schedules/:taskId/memory', () => {
   it('answers with empty notes for a task that never wrote any', async () => {
     const task = await newTask();
     const res = await owner('get', ada(), task.id);
@@ -209,7 +209,7 @@ describe('GET /scheduled-tasks/:taskId/memory', () => {
   });
 });
 
-describe('PUT /scheduled-tasks/:taskId/memory', () => {
+describe('PUT /schedules/:taskId/memory', () => {
   it('writes the notes as the owner and returns the new version', async () => {
     const task = await newTask();
     const res = await owner('put', ada(), task.id, {
@@ -312,7 +312,7 @@ describe('PUT /scheduled-tasks/:taskId/memory', () => {
   });
 });
 
-describe('DELETE /scheduled-tasks/:taskId/memory', () => {
+describe('DELETE /schedules/:taskId/memory', () => {
   it('clears the notes and counts the version up', async () => {
     const task = await newTask();
     await owner('put', ada(), task.id, { content: 'notes' });
@@ -397,9 +397,9 @@ describe('the admin memory routes', () => {
   it('are the only place an admin could learn about notes: the task list has a summary only', async () => {
     const task = await newTask();
     await owner('put', ada(), task.id, { content: 'confidential details' });
-    const list = await call(adminRoutes, 'get', '/admin/scheduled-tasks', {
+    const list = await call(adminRoutes, 'get', '/admin/schedules', {
       user: { id: 'admin', groups: ['admins'] },
-      url: '/api/admin/scheduled-tasks'
+      url: '/api/admin/schedules'
     });
     assert.equal(list.statusCode, 200);
     const item = list.body.items.find(entry => entry.id === task.id);
@@ -435,7 +435,7 @@ describe('the audit log', () => {
 });
 
 describe('the settings an admin can change', () => {
-  const settingsRoute = () => route(adminRoutes, 'put', '/admin/scheduled-tasks/settings');
+  const settingsRoute = () => route(adminRoutes, 'put', '/admin/schedules/settings');
 
   async function put(body) {
     const res = makeResponse();
@@ -446,7 +446,7 @@ describe('the settings an admin can change', () => {
       headers: {},
       ip: '127.0.0.1',
       user: { id: 'admin', groups: ['admins'] },
-      originalUrl: '/api/admin/scheduled-tasks/settings'
+      originalUrl: '/api/admin/schedules/settings'
     };
     const handlers = settingsRoute().handlers;
     await runHandler(handlers[handlers.length - 1], req, res);

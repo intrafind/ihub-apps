@@ -35,7 +35,7 @@
   - [Projects: Data Protection Statement](projects-data-protection.md)
 - [Workflows](workflows.md)
 - [Agent Factory (Removed)](agents.md)
-- [Scheduled Tasks](scheduled-tasks.md)
+- [Scheduled](scheduled-tasks.md)
 - [Background Runs](background-runs.md)
 - [Tool Calling](tool-calling.md)
   - [Tool Approval](tool-approval.md)

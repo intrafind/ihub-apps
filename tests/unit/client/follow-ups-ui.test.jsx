@@ -145,7 +145,7 @@ describe('the section Scheduled of the Activity page', () => {
     expect(screen.getByRole('heading', { name: /Scheduled/ })).toBeInTheDocument();
     expect(screen.getByRole('link', { name: 'Morning digest' })).toHaveAttribute(
       'href',
-      '/tasks/t1'
+      '/scheduled/t1'
     );
     expect(screen.getByRole('link', { name: 'Untitled chat' })).toHaveAttribute(
       'href',
@@ -153,7 +153,7 @@ describe('the section Scheduled of the Activity page', () => {
     );
     expect(screen.getByRole('link', { name: 'All scheduled tasks' })).toHaveAttribute(
       'href',
-      '/tasks'
+      '/scheduled'
     );
   });
 

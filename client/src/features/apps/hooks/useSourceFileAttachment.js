@@ -14,6 +14,7 @@ import { fileTypeOf } from '../../upload/utils/uploadFormats';
 import { modelTakesFileKind } from '../../../shared/utils/modelInputCapabilities';
 import { withStoredFile } from '../../chat/utils/chatFileUpload';
 import { CHAT_ARTIFACT_SOURCE } from '../../chat/utils/useInApp';
+import { answerOriginOf } from '../../upload/utils/answerOrigin';
 
 /** The id under which this hook reports itself as busy to the composer. */
 const BUSY_ID = 'source-file-attachment';
@@ -220,7 +221,9 @@ export default function useSourceFileAttachment({
               chatId: startedChatId,
               fileName: descriptor.name || attachment.name,
               fileSize: descriptor.originalBytes || descriptor.bytes || attachment.bytes || 0,
-              fileType: descriptor.mimeType || type || 'application/octet-stream'
+              fileType: descriptor.mimeType || type || 'application/octet-stream',
+              // An answer of another chat: where it comes from, for the chip and the sent card
+              ...(answerOriginOf(descriptor) ? { answerOrigin: answerOriginOf(descriptor) } : {})
             },
             descriptor
           )

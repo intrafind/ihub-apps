@@ -1,5 +1,36 @@
 # Features — Unreleased
 
+## Use an Answer in Another App
+
+**For:** users · **Available:** on by default
+
+You can now hand a chat answer to another app and continue your work there. Under the answer, open
+**More actions** and choose **Use in app…**, then pick the app.
+
+- The app's new chat starts with the answer attached as a Markdown file.
+- Under the file name you see where it comes from: the app, the chat and the time of the answer.
+  The message you send keeps this line.
+- The file repeats its origin at the top, so the other app's model knows it too.
+- It works for your own chats and for chats shared with you.
+
+**Learn more:** [User guide → Messages](../../user-guide.md)
+
+## Save Files from Interactive Views to the Chat
+
+**For:** users · **Available:** in apps with an MCP App view, such as **draw.io Diagrams**
+
+An interactive view in a chat can now save what it made as a file of the chat. In the draw.io
+view, **Export** offers the diagram as a `.drawio` file, a PNG or an SVG. Before anything is saved,
+you confirm under the view.
+
+- The file is stored with the answer, like the files an answer generates: it is listed under
+  **Files**, you can download it, and **Use in app…** opens it in another app.
+- It goes with the answer: deleting the answer or the chat deletes it. A link you shared
+  keeps the file until you delete the chat.
+- Only files go in, never links. Each file is kept with the integration and the tool that made it.
+
+**Learn more:** [MCP Apps → Saving files](../../mcp-integration.md#saving-files)
+
 ## A Chat Can Come Back to You Later (Preview)
 
 **For:** users · admins · **Available:** when an admin switches on **Admin → Features → Follow-ups in a chat**
@@ -19,6 +50,22 @@ ticket was closed" gets an answer in the same chat at 9, without you.
   `GET /api/admin/follow-ups`.
 
 **Learn more:** [Follow-ups in a chat](../../scheduled-tasks.md#follow-ups-in-a-chat)
+
+## Scheduled Tasks Are Now Called Scheduled
+
+**For:** users · **Available:** on by default, where scheduled tasks are switched on
+
+The sidebar entry and the page of your scheduled tasks are now called **Scheduled**
+(German: **Geplant**). The page lives at `/scheduled`. Old links and bookmarks to `/tasks` still open
+the same page.
+
+- The notes a task keeps between runs are now called **Notes** on the task page, no longer
+  **Memory**.
+- The state of a run looks the same as everywhere else in iHub, for example **Done** or
+  **Waiting for an answer**.
+- Your tasks, their schedules and their runs do not change.
+
+**Learn more:** [Scheduled](../../scheduled-tasks.md)
 
 ## Make a Skill Available in All Apps
 

@@ -268,7 +268,7 @@ export default function registerRunRoutes(app, deps = {}) {
    *       (`{ id: 'open' | 'stop' | 'retry', labelKey, text }`; a `stop` also has `via`, where
    *       the stop is sent: `{ type: 'run', runId }` for `POST /api/runs/{runId}/human-events`,
    *       `{ type: 'task_run', taskId, taskRunId }` for
-   *       `POST /api/scheduled-tasks/{taskId}/runs/{taskRunId}/_cancel`) and `childCount`, the
+   *       `POST /api/schedules/{taskId}/runs/{taskRunId}/_cancel`) and `childCount`, the
    *       runs it started that have not ended. A row never carries message text or tool arguments.
    *       Behind the feature `activity`.
    *     tags: [Runs]

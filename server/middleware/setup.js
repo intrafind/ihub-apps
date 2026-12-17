@@ -563,7 +563,7 @@ export function setupMiddleware(app, platformConfig = {}) {
   // userKeyOptions in ./rateLimiting.js.
   app.use(buildApiPath('/apps'), rateLimiters.publicApiLimiter);
   app.use(buildApiPath('/chats'), rateLimiters.publicApiLimiter);
-  app.use(buildApiPath('/scheduled-tasks'), rateLimiters.publicApiLimiter);
+  app.use(buildApiPath('/schedules'), rateLimiters.publicApiLimiter);
   // Share links open without a sign-in in `public` mode, so they get the
   // general limiter like every other unauthenticated read; the recipient
   // lookup sits under /users.

@@ -29,6 +29,9 @@ import {
 /** Source kind of a generated file of a chat (server: `chatFiles/fileSources.js`). */
 export const CHAT_ARTIFACT_SOURCE = 'chat-artifact';
 
+/** Source kind of an answer of a chat, handed over as a Markdown file (`chatAnswerAccess.js`). */
+export const CHAT_ANSWER_SOURCE = 'chat-answer';
+
 /** Source kind of a document of a project. */
 export const PROJECT_ITEM_SOURCE = 'project-item';
 
@@ -114,6 +117,54 @@ export function artifactAttachment(owner, artifact, displayName) {
     name: displayName || artifact.name || artifact.id,
     mimeType: artifact.mimeType || '',
     ...(Number.isFinite(artifact.bytes) ? { bytes: artifact.bytes } : {})
+  };
+}
+
+/**
+ * Whether an answer may be offered to "Use in app": a finished answer with text,
+ * not an error and not one still being written.
+ *
+ * @param {{role?: string, content?: unknown, loading?: boolean, error?: unknown}|null|undefined} message
+ * @returns {boolean}
+ */
+export function canUseAnswerInApp(message) {
+  return (
+    Boolean(message) &&
+    message.role === 'assistant' &&
+    message.loading !== true &&
+    !message.error &&
+    typeof message.content === 'string' &&
+    message.content.trim().length > 0
+  );
+}
+
+/**
+ * The attachment of an answer of a chat: the server turns it into a Markdown
+ * file that names the app, the chat and the time it comes from.
+ *
+ * The answer is named by its stored id once the chat was reloaded
+ * (`serverId`), else by the id the browser gave it, which is the exchange id
+ * the server filed its question under.
+ *
+ * @param {{chatId?: string, shareId?: string}} owner - Where the answer lives.
+ * @param {{id?: string, serverId?: string, content?: string}} message
+ * @param {string} [displayName] - The name the composer shows until the server answers.
+ * @returns {SourceAttachment|null} `null` without an owner or a message id.
+ */
+export function answerAttachment(owner, message, displayName) {
+  const messageId = message?.serverId || message?.id;
+  if (!messageId) return null;
+  let ref = null;
+  if (owner?.shareId) ref = { shareId: owner.shareId, messageId };
+  else if (owner?.chatId) ref = { chatId: owner.chatId, messageId };
+  if (!ref) return null;
+  return {
+    source: { kind: CHAT_ANSWER_SOURCE, ref },
+    name: displayName || 'Chat answer.md',
+    mimeType: 'text/markdown',
+    ...(typeof message.content === 'string'
+      ? { bytes: new TextEncoder().encode(message.content).length }
+      : {})
   };
 }
 

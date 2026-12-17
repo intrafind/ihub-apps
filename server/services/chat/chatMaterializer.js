@@ -19,6 +19,7 @@
  */
 import { taintPatchOf } from '../run/chatTaint.js';
 import { boundStoredViews } from '../mcp/mcpApps.js';
+import { attachmentAnswerOrigin } from './answerOrigin.js';
 import { boundStoredSources } from './chatSources.js';
 import { boundStoredProposals } from '../scheduler/tasks/proposals.js';
 import { generatedFileKind, generatedFilesOf } from '../../../shared/generatedFiles.js';
@@ -122,7 +123,11 @@ export function normalizeAttachments(attachments) {
         ...(entry.pageImageCount > 0 ? { pageImageCount: entry.pageImageCount } : {}),
         ...(entry.truncated === true ? { truncated: true } : {}),
         // A stored picture a regenerated turn did not send to the model again
-        ...(entry.sentToModel === false ? { sentToModel: false } : {})
+        ...(entry.sentToModel === false ? { sentToModel: false } : {}),
+        // An answer of another chat: where it comes from (`answerOrigin.js`)
+        ...(attachmentAnswerOrigin(entry.answer)
+          ? { answer: attachmentAnswerOrigin(entry.answer) }
+          : {})
       };
     });
 }
