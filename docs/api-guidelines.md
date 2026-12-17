@@ -22,7 +22,7 @@ and does not break a caller outside this repository. Nobody rewrites the API in 
 
 ## 1. Resources and URLs
 
-- **Plural nouns, kebab-case:** `/api/scheduled-tasks/{taskId}/runs`. No verbs, no trailing slash, no empty segments.
+- **Plural nouns, kebab-case:** `/api/schedules/{taskId}/runs`. No verbs, no trailing slash, no empty segments.
 - **Sub-resources by path** for containment, at most two levels deep: `/conversations/{conversationId}/items/{itemId}`.
   Deeper than that, address the inner resource directly.
 - **Path and query parameters are camelCase:** `providerId`, `appId`, `taskId`.
@@ -39,15 +39,15 @@ with an underscore, so they can never collide with an ID, and every client can t
 resource:
 
 ```
-POST /api/scheduled-tasks/{taskId}/_duplicate
-POST /api/scheduled-tasks/{taskId}/runs/{runId}/_cancel
-POST /api/scheduled-tasks/_preview
+POST /api/schedules/{taskId}/_duplicate
+POST /api/schedules/{taskId}/runs/{runId}/_cancel
+POST /api/schedules/_preview
 POST /api/api-keys/{keyId}/_rotate
-GET  /api/scheduled-tasks/_notifications          (a virtual collection, same prefix)
+GET  /api/schedules/_notifications          (a virtual collection, same prefix)
 ```
 
 - Actions are `POST` (state change) or `GET` (read-only virtual collection, such as `_notifications`).
-- Use the prefix only when no resource models the operation. Prefer `POST /scheduled-tasks/{id}/runs` (create a
+- Use the prefix only when no resource models the operation. Prefer `POST /schedules/{id}/runs` (create a
   run) to `/_run`; prefer `DELETE` with a filter to `POST /runs/delete`.
 - Name the action with a verb in the imperative: `_cancel`, `_rotate`, `_disconnect`, `_duplicate`.
 - An action returns what its result is: the changed resource (`200`), a new resource (`201` + `Location`), or

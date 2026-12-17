@@ -13,6 +13,7 @@ import AppsList from './features/apps/pages/AppsList';
 import StartPage from './features/apps/pages/StartPage';
 import PromptsList from './features/prompts/pages/PromptsList';
 import AppRouterWrapper from './features/apps/components/AppRouterWrapper';
+import LegacyTasksRedirect from './features/tasks/components/LegacyTasksRedirect';
 const ChatHistoryPage = lazyWithRetry(() => import('./features/chat/pages/ChatHistoryPage'));
 const SharedChatPage = lazyWithRetry(() => import('./features/chat/pages/SharedChatPage'));
 const ArtifactPage = lazyWithRetry(() => import('./features/chat/pages/ArtifactPage'));
@@ -520,17 +521,22 @@ function App() {
           {/* Chat history preview — the element gates on the feature flag (see
               ChatHistoryRoute); the route itself is always registered. */}
           <Route path="chats" element={<ChatHistoryRoute />} />
-          {/* Scheduled tasks — gated in the element (see ScheduledTasksRoute). */}
-          <Route path="tasks" element={<ScheduledTasksRoute component={TasksPage} />} />
-          <Route path="tasks/new" element={<ScheduledTasksRoute component={TaskEditorPage} />} />
+          {/* Scheduled — gated in the element (see ScheduledTasksRoute). */}
+          <Route path="scheduled" element={<ScheduledTasksRoute component={TasksPage} />} />
           <Route
-            path="tasks/:taskId"
+            path="scheduled/new"
+            element={<ScheduledTasksRoute component={TaskEditorPage} />}
+          />
+          <Route
+            path="scheduled/:taskId"
             element={<ScheduledTasksRoute component={TaskDetailPage} />}
           />
           <Route
-            path="tasks/:taskId/edit"
+            path="scheduled/:taskId/edit"
             element={<ScheduledTasksRoute component={TaskEditorPage} />}
           />
+          {/* The pages lived under /tasks; old links and bookmarks redirect. */}
+          <Route path="tasks/*" element={<LegacyTasksRedirect />} />
           {/* User projects — gated in the element (see ProjectsRoute). */}
           <Route path="projects" element={<ProjectsRoute component={ProjectsPage} />} />
           <Route path="projects/:projectId" element={<ProjectsRoute component={ProjectPage} />} />

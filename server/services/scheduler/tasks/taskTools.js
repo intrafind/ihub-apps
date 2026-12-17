@@ -296,7 +296,7 @@ function effectiveWebSearch(fields, webSearch, appDefault) {
  * @param {string[]} [params.select] - A chat's references: each tool says whether they select it
  * @param {Object} [params.deps] - Test seams: `offeredToolsOf`, `pickerRowsForApp`,
  *   `isBoundToolEnabled`, `userDefault`, `webSearchToolIds`
- * @returns {Promise<Object>} See `GET /api/scheduled-tasks/_apps/{appId}/tools`
+ * @returns {Promise<Object>} See `GET /api/schedules/_apps/{appId}/tools`
  */
 export async function taskToolOptions({ app, user, language = 'en', select, deps = {} }) {
   const layout = await toolLayout({ app, user, language, deps });

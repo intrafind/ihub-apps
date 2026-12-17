@@ -295,7 +295,7 @@ describe('ScheduledTaskNotifier through the ToastHost', () => {
     expect(within(toasts[1]).queryByRole('link', { name: 'Open chat' })).toBeNull();
     expect(within(toasts[1]).getByRole('link', { name: 'Open task' })).toHaveAttribute(
       'href',
-      '/tasks/task-r2'
+      '/scheduled/task-r2'
     );
     act(() => {
       jest.advanceTimersByTime(TOAST_MS + 100);
@@ -368,7 +368,7 @@ describe('ScheduledTaskNotifier through the ToastHost', () => {
         <ScheduledTaskNotifier />
       </Page>
     );
-    for (const path of ['/chats', '/apps', '/tasks', '/apps']) act(() => navigate(path));
+    for (const path of ['/chats', '/apps', '/scheduled', '/apps']) act(() => navigate(path));
     expect(JSON.parse(localStorage.getItem('ihub.scheduledTasks.toastedRuns'))).toEqual([
       'old-1',
       'old-2',
@@ -379,7 +379,7 @@ describe('ScheduledTaskNotifier through the ToastHost', () => {
   test('once per run and browser, and not on the Tasks page', () => {
     mockNotifications.items = [run('r1', 'failed')];
     const { unmount } = render(
-      <Page path="/tasks">
+      <Page path="/scheduled">
         <ScheduledTaskNotifier />
       </Page>
     );

@@ -95,13 +95,13 @@ async function flush() {
   });
 }
 
-async function renderEditor(path = '/tasks/new') {
+async function renderEditor(path = '/scheduled/new') {
   render(
     <MemoryRouter initialEntries={[path]}>
       <Routes>
-        <Route path="/tasks/new" element={<TaskEditorPage />} />
-        <Route path="/tasks/:taskId/edit" element={<TaskEditorPage />} />
-        <Route path="/tasks/:taskId" element={<p>Task page</p>} />
+        <Route path="/scheduled/new" element={<TaskEditorPage />} />
+        <Route path="/scheduled/:taskId/edit" element={<TaskEditorPage />} />
+        <Route path="/scheduled/:taskId" element={<p>Task page</p>} />
       </Routes>
     </MemoryRouter>
   );
@@ -153,7 +153,7 @@ describe('TaskEditorPage: remember between runs', () => {
   });
 
   it('maps the memory setting of a task being edited and sends it back on save', async () => {
-    await renderEditor('/tasks/st-1/edit');
+    await renderEditor('/scheduled/st-1/edit');
     expect(memoryToggle()).toBeChecked();
 
     await submit('Save');
@@ -164,7 +164,7 @@ describe('TaskEditorPage: remember between runs', () => {
   });
 
   it('sends memory off when it is unticked while editing', async () => {
-    await renderEditor('/tasks/st-1/edit');
+    await renderEditor('/scheduled/st-1/edit');
     fireEvent.click(memoryToggle());
 
     await submit('Save');
@@ -178,7 +178,7 @@ describe('TaskEditorPage: remember between runs', () => {
     const { memory, ...legacy } = TASK;
     expect(memory).toBeDefined();
     fetchScheduledTask.mockResolvedValue(legacy);
-    await renderEditor('/tasks/st-1/edit');
+    await renderEditor('/scheduled/st-1/edit');
     expect(memoryToggle()).not.toBeChecked();
 
     await submit('Save');
@@ -217,7 +217,7 @@ describe('TaskEditorPage: remember between runs', () => {
 
   it('switches notify back to "After every run" when memory is turned off under it', async () => {
     fetchScheduledTask.mockResolvedValue({ ...TASK, notify: 'changes' });
-    await renderEditor('/tasks/st-1/edit');
+    await renderEditor('/scheduled/st-1/edit');
     expect(notifySelect()).toHaveValue('changes');
 
     fireEvent.click(memoryToggle());
@@ -232,7 +232,7 @@ describe('TaskEditorPage: remember between runs', () => {
 
   it('keeps other notify choices when memory is turned off', async () => {
     fetchScheduledTask.mockResolvedValue({ ...TASK, notify: 'failure' });
-    await renderEditor('/tasks/st-1/edit');
+    await renderEditor('/scheduled/st-1/edit');
     fireEvent.click(memoryToggle());
     expect(notifySelect()).toHaveValue('failure');
   });
@@ -260,7 +260,7 @@ describe('TaskEditorPage: remember between runs', () => {
       }
     });
     updateScheduledTask.mockRejectedValue(refusal);
-    await renderEditor('/tasks/st-1/edit');
+    await renderEditor('/scheduled/st-1/edit');
 
     await submit('Save');
     expect(
@@ -271,9 +271,9 @@ describe('TaskEditorPage: remember between runs', () => {
 
   it('disables the setting, with a reason, when memory is switched off for the platform', async () => {
     useScheduledTaskLimits.mockReturnValue({ ...LIMITS, memoryEnabled: false });
-    await renderEditor('/tasks/st-1/edit');
+    await renderEditor('/scheduled/st-1/edit');
     expect(memoryToggle()).toBeDisabled();
-    expect(screen.getByText(/switched memory off for all tasks/)).toBeInTheDocument();
+    expect(screen.getByText(/switched notes off for all tasks/)).toBeInTheDocument();
 
     // The task's own setting is kept, not silently dropped by saving.
     expect(memoryToggle()).toBeChecked();
@@ -289,7 +289,7 @@ describe('TaskEditorPage: remember between runs', () => {
       <MemoryRouter
         initialEntries={[
           {
-            pathname: '/tasks/new',
+            pathname: '/scheduled/new',
             state: {
               draft: {
                 name: 'Weekly digest',
@@ -305,8 +305,8 @@ describe('TaskEditorPage: remember between runs', () => {
         ]}
       >
         <Routes>
-          <Route path="/tasks/new" element={<TaskEditorPage />} />
-          <Route path="/tasks/:taskId" element={<p>Task page</p>} />
+          <Route path="/scheduled/new" element={<TaskEditorPage />} />
+          <Route path="/scheduled/:taskId" element={<p>Task page</p>} />
         </Routes>
       </MemoryRouter>
     );

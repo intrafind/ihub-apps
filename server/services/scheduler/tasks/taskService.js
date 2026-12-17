@@ -571,6 +571,20 @@ export function toPublicTask(task, { language = 'en', settings, admin = false, n
 // ── user operations ─────────────────────────────────────────────────────────
 
 /**
+ * Whether a task passes the `agentId` list filter. The filter is reserved for
+ * schedules that run as an agent; no task carries an agent yet, so any agent
+ * id matches nothing. Without the filter every task matches.
+ *
+ * @param {Object} task
+ * @param {string} [agentId]
+ * @returns {boolean}
+ */
+function matchesAgent(task, agentId) {
+  if (agentId === undefined) return true;
+  return typeof task.agentId === 'string' && task.agentId === agentId;
+}
+
+/**
  * The caller's tasks, newest first.
  *
  * @param {Object} user
@@ -578,10 +592,12 @@ export function toPublicTask(task, { language = 'en', settings, admin = false, n
  * @param {string} [options.language]
  * @returns {Promise<Object[]>}
  */
-export async function listTasks(user, { language = 'en' } = {}) {
+export async function listTasks(user, { language = 'en', agentId } = {}) {
   const { settings } = assertAvailable();
   const { id: ownerId } = await ownerIdentity(user);
-  const tasks = await getScheduledTaskRepository().listTasksByOwner(ownerId);
+  const tasks = (await getScheduledTaskRepository().listTasksByOwner(ownerId)).filter(task =>
+    matchesAgent(task, agentId)
+  );
   tasks.sort((a, b) => String(b.createdAt).localeCompare(String(a.createdAt)));
   return tasks.map(task => toPublicTask(task, { language, settings }));
 }
@@ -884,7 +900,7 @@ export async function deleteTask(user, taskId, { deleteChats = false } = {}) {
   const cause = await userAbortCause('task_deleted', user, {
     mode: task.owner?.identityMode,
     ownerId: task.ownerId,
-    via: 'DELETE /api/scheduled-tasks/:taskId',
+    via: 'DELETE /api/schedules/:taskId',
     related: { taskId, runId: task.activeRun?.id }
   });
   return removeTask(task, { deleteChats, cause });
@@ -1008,7 +1024,7 @@ export async function cancelRun(user, taskId, runId) {
     await userAbortCause('task_run_cancelled', user, {
       mode: task.owner?.identityMode,
       ownerId: task.ownerId,
-      via: 'POST /api/scheduled-tasks/:taskId/runs/:runId/_cancel',
+      via: 'POST /api/schedules/:taskId/runs/:runId/_cancel',
       related: { taskId, runId }
     })
   );
@@ -1550,12 +1566,13 @@ export function previewTaskSchedule(input, { language = 'en', timezone, count = 
  * @param {string} [options.language]
  * @returns {Promise<Object[]>}
  */
-export async function adminListTasks({ status, language = 'en' } = {}) {
+export async function adminListTasks({ status, agentId, language = 'en' } = {}) {
   const { settings } = currentPolicy();
   const repository = getScheduledTaskRepository();
   const out = [];
   for await (const task of repository.scanTasks()) {
     if (status && task.status !== status) continue;
+    if (!matchesAgent(task, agentId)) continue;
     out.push(toPublicTask(task, { language, settings, admin: true }));
   }
   out.sort((a, b) => String(b.updatedAt).localeCompare(String(a.updatedAt)));
