@@ -1,4 +1,3 @@
-import { scheduledTaskPath } from '../tasks/routes';
 // SPDX-FileCopyrightText: IntraFind Software AG
 // SPDX-License-Identifier: LicenseRef-iHub-Apps
 
@@ -8,6 +7,8 @@ import { scheduledTaskPath } from '../tasks/routes';
  * action: the server decides them and words them as a key, parameters and an
  * English fallback; the page translates and links.
  */
+
+import { scheduledTaskPath } from '../tasks/routes';
 
 /**
  * The text of a server-worded field: its key, its parameters, its English

@@ -13061,6 +13061,7 @@
       "readOnlyNotice": "You are not allowed to edit scheduled tasks, so these notes are read-only.",
       "clearHint": "If you changed what the task does, consider clearing its notes.",
       "tooLong": "The notes are too long ({{chars}} of {{max}} characters). Shorten them and save again.",
+      "versionConflict": "Conflict: the notes were changed elsewhere. Reload to see the latest.",
       "error": "The notes could not be saved"
     },
     "retention": {

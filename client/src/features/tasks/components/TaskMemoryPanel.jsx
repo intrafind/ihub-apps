@@ -120,6 +120,11 @@ export default function TaskMemoryPanel({ task, readOnly = false, onChanged }) {
         maxChars={info?.maxChars ?? limits.memoryMaxChars}
         notice={notice}
         heightClassName="h-64"
+        label={t('scheduledTasks.memory.title', 'Notes')}
+        conflictMessage={t(
+          'scheduledTasks.memory.versionConflict',
+          'Conflict: the notes were changed elsewhere. Reload to see the latest.'
+        )}
       />
     </>
   );

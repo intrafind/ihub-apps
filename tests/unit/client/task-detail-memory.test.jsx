@@ -145,7 +145,7 @@ async function renderPage() {
   await flush();
 }
 
-const notes = () => screen.getByRole('textbox', { name: 'Memory notes' });
+const notes = () => screen.getByRole('textbox', { name: 'Notes' });
 const memoryCard = () => screen.getByRole('heading', { name: 'Notes' }).closest('section');
 
 describe('TaskDetailPage: memory', () => {
@@ -235,7 +235,7 @@ describe('TaskDetailPage: memory', () => {
     await flush();
 
     expect(within(memoryCard()).getByRole('alert')).toHaveTextContent(
-      /Conflict: memory was modified elsewhere/
+      /Conflict: the notes were changed elsewhere/
     );
     expect(notes()).toHaveValue('my edit');
   });

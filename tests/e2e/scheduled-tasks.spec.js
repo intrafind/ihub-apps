@@ -234,14 +234,14 @@ test.describe('Scheduled tasks', () => {
       const task = await createTask(page, { memory: { enabled: true } });
       await page.goto(`/scheduled/${task.id}`);
 
-      const notes = page.getByRole('textbox', { name: 'Memory notes' });
+      const notes = page.getByRole('textbox', { name: 'Notes' });
       await expect(notes).toBeVisible();
       await notes.fill('- watermark: 2026-10-08');
       await page.getByRole('button', { name: 'Save' }).click();
       await expect(page.getByTestId('memory-version')).toContainText('Version 1');
 
       await page.reload();
-      await expect(page.getByRole('textbox', { name: 'Memory notes' })).toHaveValue(
+      await expect(page.getByRole('textbox', { name: 'Notes' })).toHaveValue(
         '- watermark: 2026-10-08\n'
       );
     });

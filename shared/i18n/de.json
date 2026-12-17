@@ -13060,6 +13060,7 @@
       "readOnlyNotice": "Sie dürfen geplante Aufgaben nicht bearbeiten, daher sind diese Notizen schreibgeschützt.",
       "clearHint": "Wenn Sie geändert haben, was die Aufgabe tut, sollten Sie ihre Notizen leeren.",
       "tooLong": "Die Notizen sind zu lang ({{chars}} von {{max}} Zeichen). Kürzen Sie sie und speichern Sie erneut.",
+      "versionConflict": "Konflikt: Die Notizen wurden an anderer Stelle geändert. Neu laden, um den aktuellen Stand zu sehen.",
       "error": "Die Notizen konnten nicht gespeichert werden"
     },
     "retention": {
