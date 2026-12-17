@@ -69,6 +69,11 @@ jest.mock('../../../client/src/shared/contexts/PlatformConfigContext', () => ({
 }));
 jest.mock('../../../client/src/api', () => ({
   fetchScheduledTaskFiles: jest.fn(async () => ({ items: [] })),
+  scheduledTaskFilesApi: {
+    list: async () => ({ items: [] }),
+    upload: async () => ({ file: { id: 'file_1' } }),
+    remove: async () => undefined
+  },
   uploadScheduledTaskFile: jest.fn(async () => ({ file: { id: 'file_1' } })),
   deleteScheduledTaskFile: jest.fn(async () => ({ deleted: true })),
   browserTimezone: () => 'Europe/Berlin',

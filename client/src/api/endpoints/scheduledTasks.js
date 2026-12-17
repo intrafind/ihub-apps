@@ -190,3 +190,24 @@ export const fetchScheduledTaskFiles = taskId => taskFiles.list(taskId);
 export const fetchScheduledTaskFileText = (taskId, fileId) => taskFiles.text(taskId, fileId);
 export const fetchScheduledTaskFileBlob = (taskId, fileId) => taskFiles.blob(taskId, fileId);
 export const deleteScheduledTaskFile = (taskId, fileId) => taskFiles.remove(taskId, fileId);
+
+/**
+ * Files of a task an administrator set up for users
+ * (`/api/admin/schedule-assignments/:assignmentId/files`): one upload reaches
+ * every user's copy. The same shape as {@link scheduledTaskFilesApi}, for
+ * `TaskFilesSection`'s `api`.
+ */
+const assignmentFiles = createFileApi('/admin/schedule-assignments');
+
+/** The files of a user's own task, for `TaskFilesSection`'s `api`. */
+export const scheduledTaskFilesApi = Object.freeze({
+  list: taskId => taskFiles.list(taskId),
+  upload: (taskId, file) => taskFiles.upload(taskId, file),
+  remove: (taskId, fileId) => taskFiles.remove(taskId, fileId)
+});
+
+export const scheduleAssignmentFilesApi = Object.freeze({
+  list: assignmentId => assignmentFiles.list(assignmentId),
+  upload: (assignmentId, file) => assignmentFiles.upload(assignmentId, file),
+  remove: (assignmentId, fileId) => assignmentFiles.remove(assignmentId, fileId)
+});

@@ -119,6 +119,67 @@ export async function deleteTaskFiles(taskId, repository = null) {
 }
 
 /**
+ * Copy one stored file from a task to another. Throws when it cannot be
+ * stored (a quota, the store down).
+ *
+ * @param {import('./ChatFileRepository.js').ChatFileRepository} repo
+ * @param {{type: 'task', id: string}} from
+ * @param {{type: 'task', id: string}} to
+ * @param {Object} item - The file's descriptor in `from`.
+ * @param {Object} options
+ * @param {string|null} options.ownerId
+ * @param {boolean} [options.keepId=false] - Store it under the same file id.
+ * @returns {Promise<Object|null>} The stored descriptor.
+ */
+async function copyOne(repo, from, to, item, { ownerId, keepId = false }) {
+  const text = await repo.getText(from, item.id);
+  if (!text) return null;
+  const original = item.hasOriginal ? await repo.getOriginal(from, item.id) : null;
+  return repo.put(to, {
+    ...(keepId ? { id: item.id } : {}),
+    ownerId,
+    name: item.name,
+    mimeType: item.mimeType,
+    formatLabel: item.formatLabel,
+    text: text.text,
+    pageImages: text.pageImages || null,
+    pages: item.pages,
+    truncated: item.truncated === true,
+    originalBuffer: original && !original.discarded ? original.data : null,
+    origin: item.origin,
+    storageMode: item.storageMode,
+    ...(item.source ? { source: item.source } : {}),
+    ...(item.meta ? { meta: item.meta } : {})
+  });
+}
+
+/**
+ * Copy one file of a task to another task under the same file id: the tasks an
+ * administrator set up for several users share their files this way. Throws
+ * when the file cannot be stored, so the caller can undo the copies made.
+ *
+ * @param {string} fromTaskId
+ * @param {string} toTaskId
+ * @param {string} fileId
+ * @param {Object} [options]
+ * @param {string|null} [options.ownerId]
+ * @param {import('./ChatFileRepository.js').ChatFileRepository} [options.repository]
+ * @returns {Promise<Object|null>} The copy, or null when the source file is gone.
+ */
+export async function copyTaskFile(
+  fromTaskId,
+  toTaskId,
+  fileId,
+  { ownerId = null, repository = null } = {}
+) {
+  const repo = repository || getChatFileRepository();
+  const from = taskFileScope(fromTaskId);
+  const item = await repo.getDescriptor(from, fileId);
+  if (!item) return null;
+  return copyOne(repo, from, taskFileScope(toTaskId), item, { ownerId, keepId: true });
+}
+
+/**
  * Copy a task's files to another task (task duplicated). Each copy is a new
  * file with its own blobs; one that cannot be copied (a quota) is skipped.
  *
@@ -126,14 +187,17 @@ export async function deleteTaskFiles(taskId, repository = null) {
  * @param {string} toTaskId
  * @param {Object} [options]
  * @param {string|null} [options.ownerId]
+ * @param {boolean} [options.keepIds=false] - Keep the file ids (tasks set up for
+ *   several users share their files under the same ids).
  * @param {import('./ChatFileRepository.js').ChatFileRepository} [options.repository]
  * @returns {Promise<number>} Files copied.
  */
 export async function copyTaskFiles(
   fromTaskId,
   toTaskId,
-  { ownerId = null, repository = null } = {}
+  { ownerId = null, keepIds = false, repository = null } = {}
 ) {
+  const keepId = keepIds;
   const repo = repository || getChatFileRepository();
   if (!fromTaskId || !toTaskId || !repo?.isAvailable?.()) return 0;
   const from = taskFileScope(fromTaskId);
@@ -142,24 +206,7 @@ export async function copyTaskFiles(
   try {
     for (const item of (await repo.list(from)).reverse()) {
       try {
-        const text = await repo.getText(from, item.id);
-        if (!text) continue;
-        const original = item.hasOriginal ? await repo.getOriginal(from, item.id) : null;
-        const stored = await repo.put(to, {
-          ownerId,
-          name: item.name,
-          mimeType: item.mimeType,
-          formatLabel: item.formatLabel,
-          text: text.text,
-          pageImages: text.pageImages || null,
-          pages: item.pages,
-          truncated: item.truncated === true,
-          originalBuffer: original && !original.discarded ? original.data : null,
-          origin: item.origin,
-          storageMode: item.storageMode,
-          ...(item.source ? { source: item.source } : {}),
-          ...(item.meta ? { meta: item.meta } : {})
-        });
+        const stored = await copyOne(repo, from, to, item, { ownerId, keepId });
         if (stored) copied += 1;
       } catch (error) {
         logger.warn('A task file could not be copied to the duplicated task', {

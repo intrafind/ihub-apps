@@ -182,6 +182,19 @@ describe('createAssignment', () => {
     }
   });
 
+  it('checks the integration scopes the admin chose, as each user', async () => {
+    await assert.rejects(create(['user-ada'], { integrationScopes: 'contracts' }), error => {
+      assert.equal(error.code, 'INVALID_TASK');
+      const issue = error.details.issues.find(i => i.field === 'integrationScopes');
+      assert.equal(issue?.code, 'INVALID');
+      assert.equal(issue.userId, 'user-ada');
+      return true;
+    });
+    const assignment = await create(['user-ada'], { integrationScopes: {} });
+    const task = await getScheduledTaskRepository().getTask(assignment.users[0].taskId);
+    assert.equal(task.integrationScopes, null);
+  });
+
   it('refuses a list without users or with a malformed id', async () => {
     await assert.rejects(create([]), { code: 'INVALID_BODY' });
     await assert.rejects(create(['__proto__']), { code: 'INVALID_BODY' });
