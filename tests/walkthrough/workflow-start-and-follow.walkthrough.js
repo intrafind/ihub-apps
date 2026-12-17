@@ -1,0 +1,158 @@
+// SPDX-FileCopyrightText: IntraFind Software AG
+// SPDX-License-Identifier: LicenseRef-iHub-Apps
+
+import { expect } from '@playwright/test';
+import { defineWalkthrough } from './kit.js';
+
+/**
+ * Start a version 2 workflow from the Workflows page and follow its run: the
+ * card counts the workflow's steps, the start dialog asks for the inputs its
+ * Start step declares, and the run's page lists each step with its status and
+ * the result the run wrote. My Executions lists the run.
+ *
+ * The workflow is saved through the admin API: the editor for version 2
+ * workflows comes in a later pull request, with its own journey. The cleanup
+ * deletes the workflow and switches the feature back off.
+ */
+
+const WORKFLOW_ID = 'walkthrough-team-brief';
+
+const WORKFLOW = {
+  id: WORKFLOW_ID,
+  name: { en: 'Team brief', de: 'Team-Kurzbericht' },
+  description: {
+    en: 'Writes a short brief on a topic for your team.',
+    de: 'Schreibt einen kurzen Bericht zu einem Thema für Ihr Team.'
+  },
+  version: '1.0.0',
+  enabled: true,
+  schemaVersion: 2,
+  steps: [
+    {
+      id: 'start',
+      kind: 'start',
+      inputs: {
+        topic: {
+          type: 'text',
+          required: true,
+          label: { en: 'Topic', de: 'Thema' },
+          description: { en: 'What the brief is about', de: 'Worum es im Bericht geht' }
+        },
+        audience: {
+          type: 'select',
+          options: ['Team', 'Management', 'Customers'],
+          default: 'Team',
+          label: { en: 'Audience', de: 'Zielgruppe' }
+        }
+      }
+    },
+    {
+      id: 'brief',
+      kind: 'write-result',
+      title: { en: 'Write the brief', de: 'Bericht schreiben' },
+      name: 'brief.md',
+      template: '# {{topic}}\n\nFor: {{audience}}',
+      variables: { topic: 'input.topic', audience: 'input.audience' }
+    }
+  ],
+  results: { brief: 'steps.brief.output.artifact.text' }
+};
+
+const TOPIC = 'Rivers of Europe';
+
+defineWalkthrough({
+  name: 'workflow-start-and-follow',
+  title: 'Start a workflow and follow its run',
+  looks: ['de', 'phone'],
+  cleanup: async ({ request }) => {
+    const removed = await request.delete(`/api/workflows/${WORKFLOW_ID}`);
+    if (removed.status() === 401) return;
+    await request.put('/api/admin/features', { data: { workflows: false } });
+  },
+  journey: async ({ page, d, t, look }) => {
+    await page.addInitScript(() => window.sessionStorage.setItem('setup_skipped', '1'));
+    const request = page.request;
+    expect(
+      (await request.put('/api/admin/features', { data: { workflows: true } })).ok(),
+      'switch on workflows'
+    ).toBe(true);
+    await request.delete(`/api/workflows/${WORKFLOW_ID}`);
+    expect((await request.post('/api/workflows', { data: WORKFLOW })).status(), 'save').toBe(201);
+
+    // 1 · The Workflows page: the card names the workflow and counts its steps.
+    await page.goto('/workflows');
+    const de = look.language === 'de';
+    const title = de ? WORKFLOW.name.de : WORKFLOW.name.en;
+    // The card: the nearest box around the workflow's heading that holds its start button.
+    const card = page
+      .getByRole('heading', { name: title, exact: true })
+      .locator('xpath=ancestor::div[contains(@class, "shadow-md")][1]');
+    await expect(card).toBeVisible();
+    await card.scrollIntoViewIfNeeded();
+    await expect(card.getByText(t('workflows.startModal.aboutSteps', { count: 2 }))).toBeVisible();
+    await d.step(1, 'Find the workflow on the Workflows page');
+    await d.point(card);
+    await d.pause();
+    await d.shot({
+      slug: '01-workflows-page',
+      title: 'The workflow on the Workflows page',
+      description:
+        'Workflows lists the workflows you may run. The card of Team brief says what it does and that it has two steps.'
+    });
+
+    // 2 · The start dialog asks for the inputs of the Start step.
+    await d.step(2, 'Start it and fill in what it asks for');
+    await d.click(card.getByRole('button', { name: t('workflows.start') }));
+    const dialog = page.getByRole('dialog');
+    await expect(dialog).toBeVisible();
+    const topic = dialog.getByLabel(de ? 'Thema' : 'Topic');
+    await d.type(topic, TOPIC);
+    await expect(dialog.getByLabel(de ? 'Zielgruppe' : 'Audience')).toBeVisible();
+    await d.pause();
+    await d.shot({
+      slug: '02-start-dialog',
+      title: 'What the workflow asks for',
+      description:
+        'The start dialog asks for the inputs of the workflow: a topic, which is required, and an audience, which is Team when you leave it empty.'
+    });
+
+    // 3 · The run's page: each step with its status, and the result.
+    await d.click(dialog.getByRole('button', { name: t('workflows.startModal.start') }));
+    await expect(page).toHaveURL(/\/workflows\/executions\/[^/]+$/);
+    const plan = page.getByRole('region', { name: t('workflows.plan.title') });
+    await expect(plan).toBeVisible();
+    await expect(plan.getByText(t('workflows.plan.status.completed'))).toHaveCount(2);
+    // The header follows the run to its end.
+    await expect(
+      page.getByText(t('workflows.statusLabel.completed'), { exact: true }).first()
+    ).toBeVisible({
+      timeout: 15_000
+    });
+    await d.step(3, 'Follow the run step by step');
+    await d.point(plan);
+    await d.pause();
+    await d.shot(
+      {
+        slug: '03-run',
+        title: 'The run and its steps',
+        description:
+          'The run opens on its own page. Under Steps each step shows its status: Start and Write the brief are done. The page shows what the run wrote.'
+      },
+      { fullPage: true }
+    );
+
+    // 4 · My Executions lists the run.
+    await d.step(4, 'Find the run again under My Executions');
+    await page.goto('/workflows');
+    await d.click(page.getByRole('button', { name: t('workflows.tabs.myExecutions') }));
+    const row = page.getByText(title).first();
+    await expect(row).toBeVisible();
+    await d.pause();
+    await d.shot({
+      slug: '04-my-executions',
+      title: 'The run under My Executions',
+      description:
+        'My Executions lists your runs, newest first, with their status. Open one to see its steps again.'
+    });
+  }
+});

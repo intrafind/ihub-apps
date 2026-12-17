@@ -30,6 +30,7 @@ Two workflow engines run side by side while the new workflow steps are built. Th
 - The choice comes only from the saved file. Nothing in a start request and nothing a model writes can move a run to the other engine.
 - Every later action on a run (cancel, restart, delete, recovery after a server restart) goes to the engine that started it. The execution record says which one in `engine` (`legacy` or `v2`).
 - Both engines keep their runs in the same place, so **My Executions**, the execution page and [retention](#execution-records-and-retention) treat them alike.
+- On the **Workflows** page, a version 2 workflow is started like any other: **Start workflow** asks for the inputs its **Start** step declares. An input with a default can be left empty. The run's page shows its progress under **Steps**.
 
 
 ### The definition a run executes

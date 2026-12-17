@@ -13,6 +13,101 @@ import ProjectInputField from './ProjectInputField';
 import { PROJECT_INPUT_TYPE } from '../utils/projectNodeConfig';
 import { useTechnicalDetailsToggle } from '../hooks/useTechnicalDetailsToggle';
 import { useAiAcknowledgement } from '../../../shared/hooks/useAiAcknowledgement';
+import useFocusTrap from '../../../shared/hooks/useFocusTrap';
+import {
+  missingFieldsOf,
+  offersModelChoice,
+  startDataOf,
+  startFieldsOf,
+  startValuesOf,
+  stepCountOf
+} from '../utils/workflowStart';
+
+/** The files of a file field's value: one file or a list. */
+const filesOf = value => (Array.isArray(value) ? value : value ? [value] : []);
+
+/**
+ * A file or image field: a button that opens the file dialog, and the files
+ * chosen, each with a button that removes it. The uploader reads the files;
+ * it shows nothing of its own.
+ */
+function FileField({ variable, value, onChange, disabled }) {
+  const { t } = useTranslation();
+  const openDialogRef = useRef(null);
+  const files = filesOf(value);
+  const multiple = variable.multiple || false;
+  const remove = index => {
+    const rest = files.filter((_file, i) => i !== index);
+    onChange(variable.name, multiple ? (rest.length ? rest : undefined) : undefined);
+  };
+  return (
+    <UnifiedUploader
+      onFileSelect={fileData => onChange(variable.name, fileData)}
+      disabled={disabled}
+      fileData={value}
+      openDialogRef={openDialogRef}
+      config={{
+        imageUpload: {
+          enabled: variable.type === 'image',
+          resizeImages: true,
+          maxResizeDimension: 1024,
+          supportedFormats: ['image/jpeg', 'image/png', 'image/webp'],
+          maxFileSizeMB: variable.maxSizeMB || 10
+        },
+        fileUpload: {
+          enabled: variable.type === 'file',
+          maxFileSizeMB: variable.maxSizeMB || 5,
+          supportedFormats: variable.accept || [
+            'application/pdf',
+            'text/plain',
+            'text/markdown',
+            'application/vnd.openxmlformats-officedocument.wordprocessingml.document',
+            'application/vnd.ms-outlook'
+          ]
+        },
+        allowMultiple: multiple
+      }}
+    >
+      <div className="flex flex-col gap-2">
+        <button
+          type="button"
+          id={`workflow-input-${variable.name}`}
+          onClick={() => openDialogRef.current?.()}
+          disabled={disabled}
+          className="self-start inline-flex items-center gap-2 px-3 py-2 text-sm font-medium border border-button-secondary-border rounded-lg bg-button-secondary hover:bg-button-secondary-hover text-button-secondary-fg focus:outline-hidden focus:ring-2 focus:ring-focus"
+        >
+          <Icon name="paper-clip" className="w-4 h-4" aria-hidden="true" />
+          {multiple
+            ? t('workflows.startModal.chooseFiles', 'Choose files')
+            : t('workflows.startModal.chooseFile', 'Choose a file')}
+        </button>
+        {files.length > 0 && (
+          <ul className="flex flex-col gap-1">
+            {files.map((file, index) => (
+              <li
+                key={file.fileName}
+                className="flex items-center justify-between gap-2 px-3 py-1.5 text-sm bg-surface-inset border border-line rounded-md"
+              >
+                <span className="truncate text-fg-secondary-strong">{file.fileName}</span>
+                <button
+                  type="button"
+                  onClick={() => remove(index)}
+                  disabled={disabled}
+                  aria-label={t('workflows.startModal.removeFile', 'Remove {{name}}', {
+                    name: file.fileName
+                  })}
+                  className="text-fg-muted hover:text-danger rounded-sm focus:outline-hidden focus:ring-2 focus:ring-focus"
+                >
+                  <Icon name="x" className="w-4 h-4" aria-hidden="true" />
+                </button>
+              </li>
+            ))}
+          </ul>
+        )}
+      </div>
+    </UnifiedUploader>
+  );
+}
 
 /**
  * Renders a form field based on variable type
@@ -27,10 +122,16 @@ function FormField({ variable, value, onChange, disabled, language, error, field
   }`;
 
   const errorId = error ? `field-error-${variable.name}` : undefined;
+  // The id that ties the label to its control, for every control that is a form element
+  const inputId = `workflow-input-${variable.name}`;
+  const labelled = variable.type !== PROJECT_INPUT_TYPE;
 
   return (
     <div className="mb-4" ref={fieldRef}>
-      <label className="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-1">
+      <label
+        htmlFor={labelled ? inputId : undefined}
+        className="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-1"
+      >
         {label}
         {variable.required && (
           <span className="text-red-500 ml-1" aria-hidden="true">
@@ -40,32 +141,7 @@ function FormField({ variable, value, onChange, disabled, language, error, field
       </label>
 
       {variable.type === 'file' || variable.type === 'image' ? (
-        <UnifiedUploader
-          onFileSelect={fileData => onChange(variable.name, fileData)}
-          disabled={disabled}
-          fileData={value}
-          config={{
-            imageUpload: {
-              enabled: variable.type === 'image',
-              resizeImages: true,
-              maxResizeDimension: 1024,
-              supportedFormats: ['image/jpeg', 'image/png', 'image/webp'],
-              maxFileSizeMB: variable.maxSizeMB || 10
-            },
-            fileUpload: {
-              enabled: variable.type === 'file',
-              maxFileSizeMB: variable.maxSizeMB || 5,
-              supportedFormats: variable.accept || [
-                'application/pdf',
-                'text/plain',
-                'text/markdown',
-                'application/vnd.openxmlformats-officedocument.wordprocessingml.document',
-                'application/vnd.ms-outlook'
-              ]
-            },
-            allowMultiple: variable.multiple || false
-          }}
-        />
+        <FileField variable={variable} value={value} onChange={onChange} disabled={disabled} />
       ) : variable.type === PROJECT_INPUT_TYPE ? (
         <ProjectInputField
           name={variable.name}
@@ -79,6 +155,8 @@ function FormField({ variable, value, onChange, disabled, language, error, field
       ) : variable.type === 'select' && variable.options ? (
         <select
           value={value || ''}
+          id={inputId}
+          aria-describedby={errorId}
           onChange={e => onChange(variable.name, e.target.value)}
           disabled={disabled}
           className={baseInputClasses}
@@ -93,6 +171,8 @@ function FormField({ variable, value, onChange, disabled, language, error, field
       ) : variable.type === 'textarea' ? (
         <textarea
           value={value || ''}
+          id={inputId}
+          aria-describedby={errorId}
           onChange={e => onChange(variable.name, e.target.value)}
           disabled={disabled}
           placeholder={placeholder}
@@ -103,6 +183,8 @@ function FormField({ variable, value, onChange, disabled, language, error, field
         <input
           type="number"
           value={value || ''}
+          id={inputId}
+          aria-describedby={errorId}
           onChange={e => onChange(variable.name, e.target.value ? Number(e.target.value) : '')}
           disabled={disabled}
           placeholder={placeholder}
@@ -115,6 +197,8 @@ function FormField({ variable, value, onChange, disabled, language, error, field
         <input
           type="date"
           value={value || ''}
+          id={inputId}
+          aria-describedby={errorId}
           onChange={e => onChange(variable.name, e.target.value)}
           disabled={disabled}
           className={baseInputClasses}
@@ -124,6 +208,8 @@ function FormField({ variable, value, onChange, disabled, language, error, field
           <input
             type="checkbox"
             checked={value || false}
+            id={inputId}
+            aria-describedby={errorId}
             onChange={e => onChange(variable.name, e.target.checked)}
             disabled={disabled}
             className="w-4 h-4 text-indigo-600 border-gray-300 rounded-sm focus:ring-indigo-500"
@@ -135,6 +221,8 @@ function FormField({ variable, value, onChange, disabled, language, error, field
         <input
           type="text"
           value={value || ''}
+          id={inputId}
+          aria-describedby={errorId}
           onChange={e => onChange(variable.name, e.target.value)}
           disabled={disabled}
           placeholder={placeholder}
@@ -183,20 +271,26 @@ function StartWorkflowModal({ workflow, isOpen, onClose, onStarted }) {
   const [fieldErrors, setFieldErrors] = useState({});
   const [showAdvanced, setShowAdvanced] = useState(false);
   const fieldElementsRef = useRef({});
+  const dialogRef = useRef(null);
   const [showTechnical] = useTechnicalDetailsToggle();
 
-  // Extract input variables from start node config
-  const inputVariables = useMemo(() => {
-    if (!workflow?.nodes) return [];
-    const startNode = workflow.nodes.find(n => n.type === 'start');
-    return startNode?.config?.inputVariables || [];
-  }, [workflow]);
+  // Focus moves into the dialog, stays there, and goes back to the Start button on close
+  useFocusTrap(dialogRef, { isActive: Boolean(isOpen && workflow), returnFocusOnDeactivate: true });
 
-  // Check if workflow has prompt nodes (needs model selection)
-  const hasAgentNodes = useMemo(() => {
-    if (!workflow?.nodes) return false;
-    return workflow.nodes.some(n => n.type === 'prompt');
-  }, [workflow]);
+  // A checkbox starts as the run would take it, the default of its input: the
+  // values are seeded each time the dialog opens for a workflow
+  const openFor = isOpen ? workflow : null;
+  const [seededFor, setSeededFor] = useState(null);
+  if (openFor !== seededFor) {
+    setSeededFor(openFor);
+    if (openFor) setInitialData(startValuesOf(openFor));
+  }
+
+  // The fields of the start node (legacy) or of the Start step (version 2)
+  const inputVariables = useMemo(() => startFieldsOf(workflow), [workflow]);
+
+  // Only a legacy workflow with prompt nodes reads a chosen model
+  const hasAgentNodes = useMemo(() => offersModelChoice(workflow), [workflow]);
 
   // Get allowed models from workflow config or use all available
   const allowedModels = useMemo(() => {
@@ -237,13 +331,11 @@ function StartWorkflowModal({ workflow, isOpen, onClose, onStarted }) {
   }, [isOpen, hasAgentNodes, availableModels.length, workflow?.preferredModel]);
 
   // Check if any required fields are missing
-  const missingRequired = useMemo(() => {
-    return inputVariables
-      .filter(v => v.required)
-      .filter(
-        v => !initialData[v.name] && initialData[v.name] !== 0 && initialData[v.name] !== false
-      );
-  }, [inputVariables, initialData]);
+  // judged on the data as it is sent: a blank text or blank lines count as missing
+  const missingRequired = useMemo(
+    () => missingFieldsOf(inputVariables, startDataOf(workflow, initialData)),
+    [inputVariables, workflow, initialData]
+  );
 
   if (!isOpen || !workflow) return null;
 
@@ -293,9 +385,8 @@ function StartWorkflowModal({ workflow, isOpen, onClose, onStarted }) {
 
     try {
       // Include model selection in initial data if selected
-      const dataToSend = selectedModel
-        ? { ...initialData, _modelOverride: selectedModel }
-        : initialData;
+      const values = startDataOf(workflow, initialData);
+      const dataToSend = selectedModel ? { ...values, _modelOverride: selectedModel } : values;
 
       const start = () =>
         apiClient.post(`/workflows/${workflow.id}/execute`, {
@@ -334,7 +425,7 @@ function StartWorkflowModal({ workflow, isOpen, onClose, onStarted }) {
     }
   };
 
-  const stepCount = workflow.nodes?.length || 0;
+  const stepCount = stepCountOf(workflow);
 
   return (
     <div className="fixed inset-0 z-50 overflow-y-auto">
@@ -347,7 +438,13 @@ function StartWorkflowModal({ workflow, isOpen, onClose, onStarted }) {
 
       {/* Modal */}
       <div className="flex min-h-full items-center justify-center p-4">
-        <div className="relative bg-white dark:bg-gray-800 rounded-lg shadow-xl max-w-lg w-full max-h-[90vh] overflow-hidden flex flex-col">
+        <div
+          ref={dialogRef}
+          role="dialog"
+          aria-modal="true"
+          aria-labelledby="start-workflow-title"
+          className="relative bg-white dark:bg-gray-800 rounded-lg shadow-xl max-w-lg w-full max-h-[90vh] overflow-hidden flex flex-col"
+        >
           {/* Header */}
           <div className="flex items-center justify-between p-4 border-b border-gray-200 dark:border-gray-700">
             <div className="flex items-center gap-3">
@@ -355,7 +452,10 @@ function StartWorkflowModal({ workflow, isOpen, onClose, onStarted }) {
                 <Icon name="play" className="w-5 h-5 text-indigo-600 dark:text-indigo-400" />
               </div>
               <div>
-                <h2 className="text-lg font-semibold text-gray-900 dark:text-white">
+                <h2
+                  id="start-workflow-title"
+                  className="text-lg font-semibold text-gray-900 dark:text-white"
+                >
                   {t('workflows.startModal.title', 'Start Workflow')}
                 </h2>
                 <p className="text-sm text-gray-500 dark:text-gray-400">{name}</p>

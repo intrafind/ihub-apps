@@ -11234,6 +11234,9 @@
       "aboutSteps": "{{count}} steps",
       "aboutSteps_one": "{{count}} step",
       "fieldRequired": "This field is required",
+      "chooseFiles": "Choose files",
+      "chooseFile": "Choose a file",
+      "removeFile": "Remove {{name}}",
       "project": {
         "choose": "Select a project…",
         "loading": "Loading projects...",
@@ -11582,7 +11585,17 @@
     "outputTitle": "Workflow Output",
     "downloadAllJson": "Download all output as JSON",
     "downloadJson": "Download JSON",
-    "loading": "Loading workflows..."
+    "loading": "Loading workflows...",
+    "statusLabel": {
+      "pending": "Pending",
+      "running": "Running",
+      "paused": "Paused",
+      "completed": "Completed",
+      "approved": "Approved",
+      "rejected": "Rejected",
+      "failed": "Failed",
+      "cancelled": "Cancelled"
+    }
   },
   "documentTitle": {
     "admin": "Admin",
