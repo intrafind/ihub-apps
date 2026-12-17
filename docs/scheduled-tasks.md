@@ -95,7 +95,7 @@ due). `runs.maxWaitingPerUser` (50) caps the runs of one owner that wait for an
 approval: a run that would be one more ends as failed (`TOO_MANY_WAITING`) instead of
 waiting, and the owner's groups can lower it. `runs.principalMaxAgeDays` (30) pauses the tasks of an owner who has not been
 seen for that long; see [Owners who stay away](#owners-who-stay-away). They are
-edited under Admin → Usage Reports → Limits & quotas → Run limits or in
+edited under Admin → Platform → Limits & retention → Runs or in
 `platform.json`; see [Run limits](usage-limits.md#run-limits). Migration V279 moved
 the former `scheduledTasks.maxConcurrentRuns` and `maxConcurrentRunsPerUser` there.
 

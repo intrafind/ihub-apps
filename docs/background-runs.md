@@ -88,8 +88,8 @@ upgrade.
 ## Limits
 
 The keys are in `platform.json → runs`. Only `interactive.maxWallClockMinutes` and the
-`unattended.*` places are also in the admin, under **Admin → Usage Reports → Limits & quotas → Run
-limits**; the others are set in `platform.json` only. The full table with ranges is in
+`unattended.*` places are also in the admin, under **Admin → Platform → Limits & retention →
+Runs**; the others are set in `platform.json` only. The full table with ranges is in
 [Usage Limits](usage-limits.md#all-run-limits).
 
 | Key | Default | Where it is set | What it does here |
