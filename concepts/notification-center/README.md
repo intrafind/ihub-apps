@@ -182,6 +182,13 @@ What iFinder 6.9 offers today (Utilities service, library `if-notifications`, pr
 | One notification per event | create always assigns a new id | no idempotency key |
 | Retention | targeted: deleted after expiry, 90 days at most | fits |
 
+How iFinder's own services write: they share the Java library `if-notifications`
+(`ifinder/notifications`). The Utilities service hosts it and serves the HTTP API; ragtime imports
+the same library and calls `NotificationService` in-process. The library writes straight to two
+OpenSearch indexes, `index-notifications` and `index-notification-states`. iHub could in theory
+write those indexes too, but it would be a second implementation of a document format that only
+the library migrates and validates, so an HTTP API is the safer way.
+
 So iFinder can be the store once it gains, on the iFinder side: (1) a service API to publish
 `TARGETED` notifications for a user, with its own admin feature, separate from `fa_notifications`
 so a broadcast admin still cannot read private ones (TCC-1819); (2) an idempotency key on create;
@@ -196,10 +203,13 @@ German and English at write time), and keeps its per-task preferences locally. W
 background runs use a service credential, reads use the user's iFinder token. If iFinder is down,
 `notify()` queues the write in the local store and replays it; the list shows what it has.
 
-The legacy **global news** of iFinder (Administration API `/v0/global-news`, stored in the
-Configstore, shown in the searchbar result list by search profile, "hidden" state kept in the
-browser) is not used: it has no per-user state and no public API. We ask the iFinder Core team
-whether global news moves into the notification center. **Curated recommendations**
+The older **global news** of iFinder live in the iFinder webapp: admins manage them through the
+Administration API (`/v0/global-news`, stored in the Configstore), and the searchbar reads them from
+`GET /api/v2/news/items?appLanguage=…&profileId=…` and shows them in the result list per search
+profile. Which ones a person hid is kept in the searchbar's user state, not on the server. iHub can
+read them with the user's token and a search profile, but cannot share the hidden state with
+iFinder, so iHub would keep its own. We prefer the notification center for both products and ask
+the iFinder Core team whether global news move into it. **Curated recommendations**
 (`/v1/search-profiles/{id}/recommendations/_search`) are best bets matched to a search query; they
 are not notifications and stay out of this concept.
 
