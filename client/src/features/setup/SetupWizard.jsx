@@ -269,8 +269,12 @@ export default function SetupWizard() {
           credentials: 'include'
         });
         const status = response.ok ? await response.json() : null;
-        if (status?.accounts?.length) {
-          warning = t('setup.skipConfirmDemo', { accounts: status.accounts.join(', ') });
+        // Accounts with the old shipped password or a password the login page shows.
+        const exposed = [
+          ...new Set([...(status?.accounts || []), ...(status?.shownAccounts || [])])
+        ];
+        if (exposed.length) {
+          warning = t('setup.skipConfirmDemo', { accounts: exposed.join(', ') });
         }
       } catch {
         // Best effort: without an answer there is nothing to warn about.

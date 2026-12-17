@@ -70,8 +70,10 @@ export default function AdminDemoAccountsAlert({
 
   if (inline) {
     if (!enabled || !status) return null;
-    const accounts = status.accounts.join(', ');
-    const warn = status.accounts.length > 0;
+    // The old shipped password, or a password the login page shows: anyone can sign in.
+    const exposed = [...new Set([...status.accounts, ...(status.shownAccounts || [])])];
+    const accounts = exposed.join(', ');
+    const warn = exposed.length > 0;
     return (
       <div
         role={warn ? 'alert' : 'status'}
@@ -87,7 +89,7 @@ export default function AdminDemoAccountsAlert({
             ? status.showDemoAccounts
               ? t(
                   'admin.onboarding.demoWarn',
-                  '{{accounts}} still sign in with the shipped password. Change their passwords before you hide the onboarding.',
+                  'Anyone can sign in as {{accounts}}: they use the shipped password, or the login page shows theirs. Change their passwords before you hide the onboarding.',
                   { accounts }
                 )
               : t(
@@ -95,7 +97,10 @@ export default function AdminDemoAccountsAlert({
                   '{{accounts}} still sign in with the shipped password, but the login page does not list them.',
                   { accounts }
                 )
-            : t('admin.onboarding.demoOk', 'No demo account signs in with the shipped password.')}
+            : t(
+                'admin.onboarding.demoOk',
+                'No demo account has a public password or one the login page shows.'
+              )}
         </p>
         {warn && usersLinkVisible && (
           <Link

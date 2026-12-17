@@ -474,7 +474,16 @@ export async function performInitialSetup() {
     if (createdFromDefaults) await importEnvironmentOnFirstStart();
 
     // The demo accounts ship without a password; a new installation gets its own.
-    await ensureDemoAccountPasswords();
+    // A users file that cannot be written (a read-only mount) leaves them
+    // without one: nobody can sign in with them, and the start goes on.
+    try {
+      await ensureDemoAccountPasswords();
+    } catch (error) {
+      logger.error('Could not set passwords for the demo accounts', {
+        component: 'Setup',
+        error: error.code || error.name
+      });
+    }
 
     if (filesCopied) {
       logger.info('Initial setup completed - missing default files have been copied', {

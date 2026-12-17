@@ -4119,8 +4119,8 @@
       "disableHint": "Niemand wird mehr auf /setup weitergeleitet. Ein Admin kann /setup weiterhin direkt aufrufen.",
       "saved": "Onboarding-Einstellung gespeichert",
       "saveError": "Die Onboarding-Einstellung konnte nicht gespeichert werden",
-      "demoOk": "Kein Demo-Konto meldet sich mit dem mitgelieferten Passwort an.",
-      "demoWarn": "{{accounts}} melden sich noch mit dem mitgelieferten Passwort an. Ändern Sie die Passwörter, bevor Sie das Onboarding ausblenden.",
+      "demoOk": "Kein Demo-Konto hat ein öffentlich bekanntes Passwort oder eines, das die Anmeldeseite zeigt.",
+      "demoWarn": "Jeder kann sich als {{accounts}} anmelden: Sie haben das mitgelieferte Passwort, oder die Anmeldeseite zeigt ihres. Ändern Sie die Passwörter, bevor Sie das Onboarding ausblenden.",
       "demoWarnHidden": "{{accounts}} melden sich noch mit dem mitgelieferten Passwort an, die Anmeldeseite listet sie aber nicht auf.",
       "usersLink": "Benutzer",
       "stateHidden": "Für alle ausgeblendet",
@@ -11681,7 +11681,7 @@
       "skipLater": "Überspringen, später konfigurieren"
     },
     "skipConfirm": "Onboarding dauerhaft überspringen? Es wird dann niemandem mehr angezeigt. Sie können es unter Admin → Erweitert wieder einschalten.\n\nOK: nicht mehr anzeigen. Abbrechen: nur für diese Sitzung überspringen.",
-    "skipConfirmDemo": "Achtung: {{accounts}} melden sich noch mit dem mitgelieferten Passwort an.\n\n",
+    "skipConfirmDemo": "Achtung: Jeder kann sich als {{accounts}} anmelden. Sie haben das mitgelieferte Passwort, oder die Anmeldeseite zeigt ihres.\n\n",
     "step2Login": {
       "title": "Anmelden, um fortzufahren",
       "description": "Zur Ersteinrichtung ist ein Admin-Konto erforderlich.",

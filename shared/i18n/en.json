@@ -3602,8 +3602,8 @@
       "disableHint": "Nobody is redirected to /setup any more. An admin can still open /setup directly.",
       "saved": "Onboarding setting saved",
       "saveError": "Failed to save the onboarding setting",
-      "demoOk": "No demo account signs in with the shipped password.",
-      "demoWarn": "{{accounts}} still sign in with the shipped password. Change their passwords before you hide the onboarding.",
+      "demoOk": "No demo account has a public password or one the login page shows.",
+      "demoWarn": "Anyone can sign in as {{accounts}}: they use the shipped password, or the login page shows theirs. Change their passwords before you hide the onboarding.",
       "demoWarnHidden": "{{accounts}} still sign in with the shipped password, but the login page does not list them.",
       "usersLink": "Users",
       "stateHidden": "Hidden for everyone",
@@ -11682,7 +11682,7 @@
       "skipLater": "Skip, I'll configure later"
     },
     "skipConfirm": "Skip the onboarding for good? It will not be shown again to anyone. You can turn it back on under Admin → Advanced.\n\nOK: don't show it again. Cancel: skip for this session only.",
-    "skipConfirmDemo": "Warning: {{accounts}} still sign in with the shipped password.\n\n",
+    "skipConfirmDemo": "Warning: anyone can sign in as {{accounts}}. They use the shipped password, or the login page shows theirs.\n\n",
     "step2Login": {
       "title": "Sign in to continue",
       "description": "An admin account is required to complete the initial setup.",
