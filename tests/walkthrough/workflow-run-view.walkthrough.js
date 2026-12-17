@@ -141,9 +141,18 @@ defineWalkthrough({
     await d.click(dialog.getByRole('button', { name: t('workflows.startModal.start') }));
     await expect(page).toHaveURL(/\/workflows\/executions\/[^/]+$/);
     await expect(
-      page.getByText(t('workflows.statusLabel.completed'), { exact: true }).first()
+      page
+        .getByTestId('run-state-badge')
+        .filter({ hasText: t('runState.done') })
+        .first()
     ).toBeVisible({ timeout: 15_000 });
     const plan = page.getByRole('region', { name: t('workflows.plan.title') });
+    // A finished run shows its result first and folds its steps: open them.
+    // Watched to its end, the steps stay open; opened later, they are one line.
+    const stepsToggle = plan.getByRole('button', { name: t('workflows.plan.title'), exact: true });
+    // The steps fold once the result is there: wait for it, so the fold does not close them again.
+    await expect(page.getByTestId('run-result')).toBeVisible();
+    if ((await stepsToggle.getAttribute('aria-expanded')) === 'false') await d.click(stepsToggle);
     const row = plan.getByTestId('for-each-row-each');
     await expect(row.getByRole('progressbar')).toHaveAttribute('aria-valuenow', '4');
     await expect(row).toContainText(t('workflows.forEachRun.done', { done: 4, total: 4 }));

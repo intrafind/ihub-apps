@@ -125,10 +125,19 @@ defineWalkthrough({
     await d.click(dialog.getByRole('button', { name: t('workflows.startModal.start') }));
     await expect(page).toHaveURL(/\/workflows\/executions\/[^/]+$/);
     await expect(
-      page.getByText(t('workflows.statusLabel.completed'), { exact: true }).first()
+      page
+        .getByTestId('run-state-badge')
+        .filter({ hasText: t('runState.done') })
+        .first()
     ).toBeVisible({ timeout: 15_000 });
     const plan = page.getByRole('region', { name: t('workflows.plan.title') });
     await expect(plan).toBeVisible();
+    // A finished run shows its result first and folds its steps: open them.
+    // Watched to its end, the steps stay open; opened later, they are one line.
+    const stepsToggle = plan.getByRole('button', { name: t('workflows.plan.title'), exact: true });
+    // The steps fold once the result is there: wait for it, so the fold does not close them again.
+    await expect(page.getByTestId('run-result')).toBeVisible();
+    if ((await stepsToggle.getAttribute('aria-expanded')) === 'false') await d.click(stepsToggle);
     await expect(plan.getByText(de ? 'Für jedes Thema' : 'For each topic')).toBeVisible();
     await expect(plan.getByText(de ? 'Notiz schreiben' : 'Write a note')).toBeVisible();
     const executionId = page.url().split('/').pop();
@@ -147,7 +156,7 @@ defineWalkthrough({
         slug: '02-run',
         title: 'One note per topic',
         description:
-          'Under Steps the For each shows the step it runs for every topic: three topics, three notes, in the order of the list. The summary counts the topics done; Workflow Output below holds the notes.'
+          'Under Steps the For each shows the step it runs for every topic: three topics, three notes, in the order of the list. The result above the steps holds the summary and the three notes.'
       },
       { fullPage: true }
     );

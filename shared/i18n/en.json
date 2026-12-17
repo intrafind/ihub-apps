@@ -11353,12 +11353,15 @@
       "status": {
         "pending": "Not started",
         "running": "Running",
-        "waiting": "Waiting",
+        "waiting": "Waiting for an answer",
         "completed": "Done",
         "failed": "Failed",
         "skipped": "Skipped",
         "unknown": "Outcome unknown"
-      }
+      },
+      "stepsDone": "{{done}} of {{total}} steps done",
+      "itemsFailed_one": "{{count}} item failed",
+      "itemsFailed_other": "{{count}} items failed"
     },
     "checkpointNeedsInput": "This workflow needs your input",
     "live": "Live",
@@ -12061,6 +12064,31 @@
         "invalid": "The assistant did not answer with steps. Try again, or describe the step in other words.",
         "limit": "You have described many steps in a short time. Wait a little and try again."
       }
+    },
+    "run": {
+      "startedAt": "Started {{time}}",
+      "took": "took {{duration}}",
+      "runningFor": "running for {{duration}}",
+      "backToChat": "Back to chat",
+      "cancel": "Cancel run",
+      "more": "More actions for this run",
+      "failed": "The run stopped with an error.",
+      "inputs": "What you gave",
+      "technical": "Technical details"
+    },
+    "result": {
+      "title": "Result",
+      "partialTitle": "What the run wrote before it stopped",
+      "open": "Open",
+      "ask": "Ask about this result",
+      "showAll": "Show the whole result",
+      "showLess": "Show less",
+      "files": "Files from this run",
+      "moreFiles": "More files from this run",
+      "openFile": "Open {{name}}",
+      "listCount": "{{title}} ({{count}})",
+      "missing": "This result leaves out {{failed}} of {{total}} items: they failed.",
+      "none": "This run finished without a result to show. Its steps are below."
     }
   },
   "documentTitle": {

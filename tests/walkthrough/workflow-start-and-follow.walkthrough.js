@@ -116,30 +116,50 @@ defineWalkthrough({
         'The start dialog asks for the inputs of the workflow: a topic, which is required, and an audience, which is Team when you leave it empty.'
     });
 
-    // 3 · The run's page: each step with its status, and the result.
+    // 3 · The run's page: the result first, the steps folded to one line.
     await d.click(dialog.getByRole('button', { name: t('workflows.startModal.start') }));
     await expect(page).toHaveURL(/\/workflows\/executions\/[^/]+$/);
-    const plan = page.getByRole('region', { name: t('workflows.plan.title') });
-    await expect(plan).toBeVisible();
-    await expect(plan.getByText(t('workflows.plan.status.completed'))).toHaveCount(2);
-    // The header follows the run to its end.
+    // The header says the state once, and follows the run to its end.
     await expect(
-      page.getByText(t('workflows.statusLabel.completed'), { exact: true }).first()
-    ).toBeVisible({
-      timeout: 15_000
+      page
+        .getByTestId('run-state-badge')
+        .filter({ hasText: t('runState.done') })
+        .first()
+    ).toBeVisible({ timeout: 15_000 });
+    const result = page.getByTestId('run-result');
+    await expect(result.getByRole('heading', { name: 'Brief', exact: true })).toBeVisible();
+    await expect(result.getByRole('button', { name: t('workflows.result.ask') })).toBeVisible();
+    // Nothing above the result but the header: no status card, no "Workflow Output".
+    await expect(page.getByText(t('workflows.outputTitle'), { exact: true })).toHaveCount(0);
+    const plan = page.getByRole('region', { name: t('workflows.plan.title') });
+    await expect(plan.getByTestId('run-plan-summary')).toHaveText(
+      t('workflows.plan.stepsDone', { done: 2, total: 2 })
+    );
+    await d.step(3, 'The result comes first');
+    await d.point(result);
+    await d.pause();
+    await d.shot({
+      slug: '03-run',
+      title: 'The result first',
+      description:
+        'A finished run opens on its result: the brief, with Open, Copy, Download and Ask about this result. The header says Done once, with the start time and how long it took. The steps fold to one line.'
     });
-    await d.step(3, 'Follow the run step by step');
+
+    // 3b · The steps open on a click.
+    const toggle = plan.getByRole('button', { name: t('workflows.plan.title'), exact: true });
+    if ((await toggle.getAttribute('aria-expanded')) === 'false') await d.click(toggle);
+    await expect(plan.getByText(t('workflows.plan.status.completed'), { exact: true })).toHaveCount(
+      2
+    );
+    await plan.evaluate(element => element.scrollIntoView({ block: 'center' }));
     await d.point(plan);
     await d.pause();
-    await d.shot(
-      {
-        slug: '03-run',
-        title: 'The run and its steps',
-        description:
-          'The run opens on its own page. Under Steps each step shows its status: Start and Write the brief are done. The page shows what the run wrote.'
-      },
-      { fullPage: true }
-    );
+    await d.shot({
+      slug: '04-steps',
+      title: 'The steps, when you want them',
+      description:
+        'Steps opens to show each step with its status: Start and Write the brief are done. What you gave and the technical details fold the same way.'
+    });
 
     // 4 · My Executions lists the run.
     await d.step(4, 'Find the run again under My Executions');
@@ -149,7 +169,7 @@ defineWalkthrough({
     await expect(row).toBeVisible();
     await d.pause();
     await d.shot({
-      slug: '04-my-executions',
+      slug: '05-my-executions',
       title: 'The run under My Executions',
       description:
         'My Executions lists your runs, newest first, with their status. Open one to see its steps again.'
