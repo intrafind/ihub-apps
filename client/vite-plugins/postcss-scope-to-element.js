@@ -14,6 +14,7 @@
  *   .btn::before              → .btn:where(ihub-app *)::before
  *   :root, html[data-look=x]  → :root :where(ihub-app), html[data-look=x] :where(ihub-app)
  *   body                      → ihub-app
+ *   body:has(.x)              → body:has(.x) :where(ihub-app)
  *   [data-theme='dark']       → [data-theme='dark'] :where(ihub-app),
  *                               [data-theme='dark']:where(ihub-app *)
  *
@@ -94,7 +95,9 @@ function scopeSelector(selector, element) {
 
   if (compounds.length === 1) {
     if (isBody(first) || hasNode(first, 'pseudo', value => value === ':host')) {
-      return [parse(element)];
+      if (first.length === 1 && !first[0].nodes?.length) return [parse(element)];
+      // `body:has(.x)`, `body.x`: the condition stays on the page's body.
+      return [appendDescendant(selector, element)];
     }
     if (isRoot(first)) {
       return [appendDescendant(selector, element)];

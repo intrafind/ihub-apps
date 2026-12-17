@@ -52,6 +52,13 @@ export function defineIhubAppElement({ load, prepare = () => true }) {
 
     #unmount;
 
+    static observedAttributes = ['api-base'];
+
+    // A host may set `api-base` only after it added the element (Angular does).
+    attributeChangedCallback() {
+      if (this.isConnected) this.connectedCallback();
+    }
+
     connectedCallback() {
       if (this.#state !== 'idle') {
         // Moved, not added: the app is still mounted or on its way (see
@@ -61,6 +68,7 @@ export function defineIhubAppElement({ load, prepare = () => true }) {
       if (!prepare(this)) {
         return;
       }
+      this.querySelector(':scope > .ihub-app-error')?.remove();
       this.#state = 'loading';
       load().then(
         mount => {

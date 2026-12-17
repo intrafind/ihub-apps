@@ -61,8 +61,9 @@ The server provides two forms of the same UI. Use one of them:
 - The browser loads only the parts that the opened page needs. There is no stylesheet to add.
 - Allow the page's origin under **Admin → CORS**. This applies to the API and to these files.
 - If the page uses `https`, the iHub server must too.
-- `bundle.js` sets `window.IhubApp.ready`, a promise. It is fulfilled when `<ihub-app>` is ready to
-  use, and rejected when iHub could not be loaded.
+- `bundle.js` sets `window.IhubApp.ready`, a promise. It is fulfilled when the page can use the
+  `<ihub-app>` element, and rejected when the script could not be loaded. It does not say whether the
+  app itself has started.
 
 To serve the files from another web server, run `npm run build:umd` or `npm run build:es` and copy
 the whole folder `packages/ihub-app/umd/` or `packages/ihub-app/es/`. The folder can have any path.

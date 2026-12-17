@@ -99,3 +99,10 @@ describe('left alone', () => {
     );
   });
 });
+
+test('a condition on <body> stays a condition', () => {
+  expect(selectorOf('body')).toBe('ihub-app');
+  expect(selectorOf('body:has(.x)')).toBe('body:has(.x) :where(ihub-app)');
+  expect(selectorOf('body.modal-open')).toBe('body.modal-open :where(ihub-app)');
+  expect(selectorOf('body:has(ihub-app .x)')).toBe('body:has(ihub-app .x)');
+});

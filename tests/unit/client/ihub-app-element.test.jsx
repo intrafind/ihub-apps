@@ -3,7 +3,11 @@
 
 import fs from 'node:fs';
 import path from 'node:path';
-import { defineIhubAppElement, ELEMENT_NAME } from '../../../client/src/IhubAppElement';
+import {
+  defineIhubAppElement,
+  ELEMENT_NAME,
+  showElementError
+} from '../../../client/src/IhubAppElement';
 
 /**
  * `<ihub-app>` asks `prepare`, loads the app through `load`, mounts it into
@@ -134,6 +138,26 @@ test('shows an error in the element when the app cannot be loaded', async () => 
   expect(element.querySelector('.ihub-app-error')?.textContent).toMatch(/could not be loaded/);
   expect(consoleError).toHaveBeenCalled();
   consoleError.mockRestore();
+});
+
+test('starts when the host sets api-base after adding the element', async () => {
+  prepare.mockImplementation(element => {
+    if (element.hasAttribute('api-base')) return true;
+    showElementError(element, 'no address');
+    return false;
+  });
+  const element = document.createElement(ELEMENT_NAME);
+  document.body.append(element);
+  expect(element.textContent).toBe('no address');
+
+  element.setAttribute('api-base', 'https://ihub.example.com');
+  expect(element.querySelector('.ihub-app-error')).toBeNull();
+  await settle();
+  expect(mounted.has(element)).toBe(true);
+
+  element.setAttribute('api-base', 'https://other.example.com');
+  await settle();
+  expect(load).toHaveBeenCalledTimes(1);
 });
 
 test('index.html renders the app through <ihub-app id="root">, as the auth gate plugin expects', () => {

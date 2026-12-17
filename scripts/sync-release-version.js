@@ -98,6 +98,21 @@ async function syncReleaseVersion() {
       console.log('ℹ️ No server/package.json found, skipping');
     }
 
+    // Update the <ihub-app> package, which must name the server version it belongs to
+    const ihubAppPackageJsonPath = join(rootDir, 'packages', 'ihub-app', 'package.json');
+    const ihubAppPackageJson = JSON.parse(await readFile(ihubAppPackageJsonPath, 'utf-8'));
+    if (ihubAppPackageJson.version !== version) {
+      console.log(
+        `✅ Updated packages/ihub-app/package.json version: ${ihubAppPackageJson.version} → ${version}`
+      );
+      ihubAppPackageJson.version = version;
+      await writeFile(
+        ihubAppPackageJsonPath,
+        JSON.stringify(ihubAppPackageJson, null, 2) + '\n',
+        'utf-8'
+      );
+    }
+
     // Update documentation version
     console.log('📚 Updating documentation version...');
     try {
@@ -132,7 +147,7 @@ async function syncReleaseVersion() {
 
         // Add and commit changes
         execSync(
-          'git add package.json client/package.json server/package.json docs/README.md docs/theme/index.hbs || true'
+          'git add package.json client/package.json server/package.json packages/ihub-app/package.json docs/README.md docs/theme/index.hbs || true'
         );
         execSync(
           `git commit -m "chore: update version to ${version} for release ${releaseTag}
