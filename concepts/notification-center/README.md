@@ -133,6 +133,36 @@ A new admin page, **Admin → Announcements**.
 - Admins see no per-person read list (works council). At most an aggregate count, see open question.
 - Stored once, not copied per user (see "Persistence").
 
+### Announcements from iFinder
+
+iFinder 6.9 has a notification center of its own (Utilities service, library `if-notifications`,
+preview). An iFinder admin with the admin feature `fa_notifications` publishes **broadcast**
+notifications of type `ADMIN_ANNOUNCEMENT`: title and body per language, an optional `context`,
+`activeFrom` and `expiresAt`. Every user keeps their own read and dismissed state on them. iHub
+shows these announcements too, so an admin writes news once and it reaches people in both products.
+
+- **How iHub reads them.** For each signed-in user with an iFinder installation configured, the
+  server calls the public API `GET /public-api/notifications/api/v0/my-notifications` with the
+  user's iFinder token (`iFinderTokenProvider.js`, both auth modes) and the user's
+  `Accept-Language`, through `httpFetch()`. It keeps only `scope: BROADCAST` and
+  `type: ADMIN_ANNOUNCEMENT`, and merges them into the list as announcements with source `ifinder`.
+  Targeted iFinder notifications (for example `IASSISTANT_TASK_MESSAGE`) are left out in release 1.
+- **One read state for both products.** Read and hide call iFinder's `_read` and `_dismiss` for the
+  user. iHub stores nothing for these items, so an announcement read in the iFinder searchbar is
+  read in iHub, and the other way round.
+- **Cost and failure.** The answer is cached in memory per user for 5 minutes; opening the panel
+  refreshes it. If iFinder does not answer, or the user has no iFinder token, the iFinder part is
+  skipped without an error, and `ihub.notifications.source.errors` (label `source`) counts it.
+- **Level.** iFinder announcements carry no level and no audience. iHub shows them as `info`, to
+  everyone. A maintenance banner from iFinder needs one additive field: we propose that iFinder
+  publishes `data.level: "maintenance"` and iHub honours it. This is a small change on the iFinder
+  side, still to be agreed with its Core team.
+- **Admin page.** Admin → Announcements gets a switch "Show announcements from iFinder" (per iFinder
+  installation, on by default when the flag is on) and lists the active iFinder announcements read
+  only, tagged "iFinder", with "Edit them in iFinder".
+- **Later.** iHub admins could publish to iFinder as well (needs a service credential with
+  `fa_notifications`), so one form serves both products. Not in release 1.
+
 ### Delivery: polling first, SSE later, no WebSockets
 
 - **Release 1 polls.** One `GET /api/notifications/_summary` per tab every 60 s (what the Activity
@@ -163,7 +193,8 @@ pattern.
 - **Namespace `user-notification-state`**: one document per user with `readUpTo`, the ids read or
   removed since, per-task preferences and announcement dismissals. Updated with an etag
   compare-and-set and retry. "Mark all as read" is one write.
-- **Namespace `announcements`**: one document per announcement. The list merges active ones the
+- **Namespace `announcements`**: one document per iHub announcement (iFinder announcements stay in
+  iFinder, see above). The list merges active ones the
   user's groups can see at read time. 5,000 users cost one file.
 - **Retention**: 30 days, at most 200 per user; the oldest is removed past the cap, and the existing
   retention timer sweeps expired ones.
@@ -263,7 +294,7 @@ push, where quiet hours and per-browser opt-in matter.
 ### Telemetry
 
 `ihub.notifications.created` (`notification.kind`, `outcome`: created, duplicate, muted, cap,
-error), `ihub.notifications.read` (`notification.kind`, `via`: target, panel, mark_all, remove),
+error), `ihub.notifications.source.errors` (`source`: ifinder), `ihub.notifications.read` (`notification.kind`, `via`: target, panel, mark_all, remove),
 `ihub.notifications.streams` gauge (later), `ihub.notifications.delivery.lag` histogram in `s`. No
 user ids, titles or text. The two labels go into `ALLOWED_METRIC_LABELS`, the signals into
 `docs/telemetry.md`. Creating, editing and deleting an announcement is written to the audit log.
@@ -349,6 +380,7 @@ _It is September 2027. The notification center shipped in iHub 6 and failed. Why
 4. Producers for workflows, sub-agent reports, follow-up wakes, shares and project membership;
    server-side mark-read on target load; per-task preferences; roll-ups.
 5. Admin announcements: store, admin page, banner and pinned entry, audit.
+   Announcements from iFinder: fetch with the user's token, cache, read and hide through iFinder.
 6. Per-user SSE stream with the cluster bus hint, leader tab and poll fallback.
 
 Each slice ships a walkthrough (`tests/walkthrough/`), a release note entry in `docs/releases/next/`
@@ -382,6 +414,10 @@ Two to three weeks, in parallel with slice 1:
 4. **Announcement statistics**: aggregate read count for admins, or nothing?
 5. **Project members**: does a failure of a shared project task notify all members with edit access,
    or only the owner? (Proposed: owner only in release 1.)
+6. **iFinder level**: may we ask the iFinder Core team for `data.level: "maintenance"` on
+   announcements, so a maintenance window from iFinder shows as a banner in iHub?
+7. **iFinder task messages**: should targeted iFinder notifications such as
+   `IASSISTANT_TASK_MESSAGE` also appear in iHub later?
 
 ## Panel memos
 
