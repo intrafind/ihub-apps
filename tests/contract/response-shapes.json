@@ -360,7 +360,7 @@
   "GET /api/admin/auth/demo-accounts": {
     "status": 200,
     "shape": {
-      "accounts": ["string"],
+      "accounts": [],
       "showDemoAccounts": "boolean",
       "warn": "boolean"
     }
