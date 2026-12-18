@@ -10,7 +10,8 @@
  * - Every Start input but a `files` one is a tool parameter of its own, typed
  *   as declared: the model fills it from the conversation.
  * - The message of the turn (`input`) fills the first text input the model
- *   left empty, a required one first, so a workflow whose only input is a text
+ *   left empty, a required one first (without a text input, the first list
+ *   input, one entry a line), so a workflow whose only input is a text
  *   runs from a plain mention.
  * - The files attached to the message fill the first `files` input.
  *
@@ -97,10 +98,13 @@ const isEmpty = value =>
  * @param {Object} params.workflow
  * @param {string} [params.input] - The message of the turn.
  * @param {Object} [params.values] - What the model passed, by input name.
+ * @param {string} [params.typed] - What the person typed, without the host
+ *   item (email, page) the message carries. A list input is split from it;
+ *   defaults to `input`.
  * @param {Array|Object} [params.files] - The files attached to the message.
  * @returns {Object} One entry per declared input that has a value.
  */
-export function chatStartData({ workflow, input, values = {}, files }) {
+export function chatStartData({ workflow, input, typed, values = {}, files }) {
   const inputs = startInputsOf(workflow);
   const data = {};
   for (const name of Object.keys(inputs)) {
@@ -115,7 +119,23 @@ export function chatStartData({ workflow, input, values = {}, files }) {
     const open = ([name]) => isEmpty(data[name]);
     const target =
       texts.find(([name, declared]) => open([name]) && declared.required) ?? texts.find(open);
-    if (target) data[target[0]] = input;
+    if (target) {
+      data[target[0]] = input;
+    } else if (texts.length === 0) {
+      // A workflow without a text input: a list input takes what was typed,
+      // one entry a line. With text inputs the model fills those already.
+      const lists = Object.entries(inputs).filter(
+        ([, declared]) => declared?.type === 'lines' && declared.default === undefined
+      );
+      const list =
+        lists.find(([name, declared]) => open([name]) && declared.required) ?? lists.find(open);
+      if (list) {
+        data[list[0]] = (typeof typed === 'string' ? typed : input)
+          .split('\n')
+          .map(line => line.trim())
+          .filter(Boolean);
+      }
+    }
   }
   const list = Array.isArray(files) ? files : files ? [files] : [];
   if (list.length) {
