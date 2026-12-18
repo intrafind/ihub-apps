@@ -1,12 +1,14 @@
 // SPDX-FileCopyrightText: IntraFind Software AG
 // SPDX-License-Identifier: LicenseRef-iHub-Apps
 
-import { useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import DOMPurify from 'dompurify';
 import { useTranslation } from 'react-i18next';
 import Icon from '../../../shared/components/Icon';
 import LoadingSpinner from '../../../shared/components/LoadingSpinner';
 import ConfirmDialog from '../../../shared/components/ConfirmDialog';
+import Button from '../../../shared/components/Button';
+import { useAnnounce } from '../../../shared/announce/AnnouncerProvider';
 import { useTechnicalDetailsToggle } from '../hooks/useTechnicalDetailsToggle';
 import { markdownToHtml, isMarkdown } from '../../../utils/markdownUtils';
 import { isQuestionCheckpoint } from '../../../shared/run/interactionToCheckpoint';
@@ -213,16 +215,52 @@ function DisplayData({ displayData, showTechnical }) {
   );
 }
 
+/** How long a one-click answer waits for Undo before it is sent, in milliseconds. */
+export const ANSWER_HOLD_MS = 5000;
+
+/** How long after a question appears its buttons ignore clicks, in milliseconds. */
+export const NEW_QUESTION_GUARD_MS = 400;
+
 /**
- * Component for displaying and responding to human checkpoint requests.
+ * Whether a question is answered by one click on a choice: a single choice
+ * with options, no own answer, no form. A choice marked `confirm` (or a legacy
+ * `danger` option) is confirmed first even then.
+ *
+ * @param {Object} checkpoint
+ * @returns {boolean}
+ */
+export function answersInOneClick(checkpoint) {
+  if (!checkpoint || !isQuestionCheckpoint(checkpoint)) return false;
+  if (checkpoint.inputSchema && checkpoint.inputSchema.properties) return false;
+  const hasOptions = Array.isArray(checkpoint.options) && checkpoint.options.length > 0;
+  const inputType = checkpoint.inputType || (hasOptions ? 'single_select' : 'text');
+  return inputType === 'single_select' && hasOptions && !checkpoint.allowOther;
+}
+
+/**
+ * The question of a run that waits for its person: "Your answer is needed".
+ *
+ * A single choice answers in one click: the answer waits
+ * {@link ANSWER_HOLD_MS} with Undo, and is sent at once when the person leaves
+ * the page or the card goes away. A choice the author marked `confirm` asks
+ * first. For {@link NEW_QUESTION_GUARD_MS} after the card appears, clicks are
+ * ignored, so a double click on the last question does not answer the next.
+ * Mount it with `key={checkpoint.id}` so a new question starts fresh.
  *
  * @param {Object} props - Component props
  * @param {Object} props.checkpoint - Checkpoint data from workflow
  * @param {Function} props.onRespond - Callback when user responds
  * @param {Object} [props.displayData] - Data to display to the user
+ * @param {boolean} [props.takeFocus=false] - Moves focus to the card's heading when it appears:
+ *   on page load and after the person's own answer, never while they work elsewhere.
  */
-function HumanCheckpoint({ checkpoint, onRespond, displayData }) {
+function HumanCheckpoint({ checkpoint, onRespond, displayData, takeFocus = false }) {
   const { t } = useTranslation();
+  const announce = useAnnounce();
+  const headingRef = useRef(null);
+  const readyAtRef = useRef(0);
+  const [held, setHeld] = useState(null);
+  const heldRef = useRef(null);
   const [selectedOption, setSelectedOption] = useState(null);
   const [formData, setFormData] = useState({});
   // A question asked by the workflow / agent (`ask_user`, or a legacy `input`
@@ -257,6 +295,16 @@ function HumanCheckpoint({ checkpoint, onRespond, displayData }) {
   const [error, setError] = useState(null);
   const [pendingConfirm, setPendingConfirm] = useState(null);
   const [showTechnical] = useTechnicalDetailsToggle();
+  const oneClick = answersInOneClick(checkpoint);
+
+  useEffect(() => {
+    readyAtRef.current = Date.now() + NEW_QUESTION_GUARD_MS;
+  }, []);
+  // On the run page the decision comes a render after the card appeared, so the
+  // focus follows `takeFocus` when it turns true, not only when the card mounts.
+  useEffect(() => {
+    if (takeFocus) headingRef.current?.focus();
+  }, [takeFocus]);
 
   const submitResponse = async (optionValue, { skipped = false } = {}) => {
     setSubmitting(true);
@@ -276,6 +324,72 @@ function HumanCheckpoint({ checkpoint, onRespond, displayData }) {
       setSubmitting(false);
       setPendingConfirm(null);
     }
+  };
+
+  // The focus follows the swap of the choices and the held answer: to Undo while an
+  // answer is held, and back to the choice the person had picked after Undo.
+  const undoRef = useRef(null);
+  const choiceRefs = useRef(new Map());
+  const refocusChoiceRef = useRef(null);
+  useEffect(() => {
+    if (held) {
+      undoRef.current?.focus();
+    } else if (refocusChoiceRef.current !== null) {
+      choiceRefs.current.get(refocusChoiceRef.current)?.focus();
+      refocusChoiceRef.current = null;
+    }
+  }, [held]);
+
+  // A held answer is sent when its time is up, when the person leaves the page,
+  // and when the card goes away (the person went elsewhere in the app).
+  useEffect(() => {
+    heldRef.current = held;
+    if (!held) return undefined;
+    const timer = setTimeout(() => {
+      heldRef.current = null;
+      setHeld(null);
+      void submitResponse(held.value);
+    }, ANSWER_HOLD_MS);
+    return () => clearTimeout(timer);
+    // submitResponse is rebuilt every render; the held answer decides.
+    // eslint-disable-next-line @eslint-react/exhaustive-deps
+  }, [held]);
+  const sendHeldNowRef = useRef(null);
+  sendHeldNowRef.current = () => {
+    const pending = heldRef.current;
+    if (!pending) return;
+    heldRef.current = null;
+    void submitResponse(pending.value);
+  };
+  useEffect(() => {
+    const flush = () => sendHeldNowRef.current?.();
+    window.addEventListener('pagehide', flush);
+    return () => {
+      window.removeEventListener('pagehide', flush);
+      flush();
+    };
+  }, []);
+
+  const chooseInOneClick = option => {
+    if (submitting || held || Date.now() < readyAtRef.current) return;
+    if (option.confirm || option.style === 'danger') {
+      setPendingConfirm(option);
+      return;
+    }
+    const label = option.label || option.value;
+    setHeld({ value: option.value, label });
+    announce(
+      t('workflows.checkpoint.holding', 'Sending “{{answer}}” in 5 seconds. Undo to change it.', {
+        answer: label
+      })
+    );
+  };
+
+  const undoHeld = () => {
+    refocusChoiceRef.current = held?.value ?? null;
+    heldRef.current = null;
+    setHeld(null);
+    announce(t('workflows.checkpoint.undone', 'Not sent. Choose again.'));
   };
 
   const handleSubmit = () => {
@@ -319,26 +433,35 @@ function HumanCheckpoint({ checkpoint, onRespond, displayData }) {
   };
 
   return (
-    <div className="bg-linear-to-br from-yellow-50 to-orange-50 dark:from-yellow-900/20 dark:to-orange-900/20 border-l-4 border-yellow-400 rounded-lg p-6 shadow-md">
+    <section
+      className="rounded-xl border border-line bg-primary-subtle p-5"
+      aria-labelledby={`checkpoint-heading-${checkpoint.id}`}
+      data-testid="checkpoint-card"
+    >
       <div className="flex items-center gap-3 mb-4">
         <div
-          className="w-10 h-10 bg-yellow-400 rounded-full flex items-center justify-center shrink-0"
+          className="w-10 h-10 bg-surface rounded-full flex items-center justify-center shrink-0 text-primary-fg"
           aria-hidden="true"
         >
-          <Icon name="hand-raised" className="w-6 h-6 text-white" />
+          <Icon name="user" className="w-5 h-5" />
         </div>
-        <div>
-          <h3 className="text-lg font-semibold text-gray-900 dark:text-white">
-            {checkpoint.nodeName || t('workflows.checkpoint.title', 'Action Required')}
+        <div className="min-w-0">
+          <h3
+            id={`checkpoint-heading-${checkpoint.id}`}
+            ref={headingRef}
+            tabIndex={-1}
+            className="text-lg font-semibold text-fg-strong focus:outline-hidden"
+          >
+            {t('workflows.checkpoint.needed', 'Your answer is needed')}
           </h3>
-          <p className="text-sm text-gray-600 dark:text-gray-300">
-            {t('workflows.checkpointNeedsInput', 'This workflow needs your input')}
-          </p>
+          {checkpoint.nodeName && (
+            <p className="text-sm text-fg-secondary">{checkpoint.nodeName}</p>
+          )}
         </div>
       </div>
 
-      <div className="bg-white dark:bg-gray-800 rounded-lg p-4 mb-4 shadow-xs">
-        <p className="text-gray-700 dark:text-gray-300">{checkpoint.message}</p>
+      <div className="bg-surface rounded-lg p-4 mb-4">
+        <p className="text-fg">{checkpoint.message}</p>
       </div>
 
       {displayData && Object.keys(displayData).length > 0 && (
@@ -372,13 +495,49 @@ function HumanCheckpoint({ checkpoint, onRespond, displayData }) {
 
       {isQuestion && (
         <div className="mb-4">
-          <label
-            htmlFor={`checkpoint-answer-${checkpoint.id}`}
-            className="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-2"
-          >
-            {t('workflows.checkpoint.yourAnswer', 'Your answer')}
-          </label>
-          {(inputType === 'single_select' || isMulti || inputType === 'confirm') && (
+          {!oneClick && (
+            <label
+              htmlFor={`checkpoint-answer-${checkpoint.id}`}
+              className="block text-sm font-medium text-fg-secondary mb-2"
+            >
+              {t('workflows.checkpoint.yourAnswer', 'Your answer')}
+            </label>
+          )}
+          {oneClick && held && (
+            <div
+              className="flex flex-wrap items-center gap-3 rounded-lg bg-surface px-4 py-3"
+              data-testid="checkpoint-held"
+            >
+              <span className="text-sm text-fg">
+                {t('workflows.checkpoint.sending', 'Sending “{{answer}}”…', {
+                  answer: held.label
+                })}
+              </span>
+              <Button ref={undoRef} variant="secondary" size="sm" onClick={undoHeld}>
+                {t('workflows.checkpoint.undo', 'Undo')}
+              </Button>
+            </div>
+          )}
+          {oneClick && !held && (
+            <div className="flex flex-wrap gap-3" role="group">
+              {checkpoint.options.map(option => (
+                <Button
+                  key={option.value}
+                  ref={element => {
+                    if (element) choiceRefs.current.set(option.value, element);
+                    else choiceRefs.current.delete(option.value);
+                  }}
+                  variant="secondary"
+                  disabled={submitting}
+                  onClick={() => chooseInOneClick(option)}
+                  data-testid="checkpoint-choice"
+                >
+                  {option.label || option.value}
+                </Button>
+              ))}
+            </div>
+          )}
+          {!oneClick && (inputType === 'single_select' || isMulti || inputType === 'confirm') && (
             <div className="flex flex-wrap gap-3 mb-3" role="group">
               {(hasOptions
                 ? checkpoint.options
@@ -519,52 +678,51 @@ function HumanCheckpoint({ checkpoint, onRespond, displayData }) {
       {error && (
         <div
           role="alert"
-          className="mb-4 p-3 bg-red-100 border border-red-300 rounded-lg text-red-700 text-sm"
+          className="my-4 p-3 bg-danger-subtle rounded-lg text-danger-strong text-sm"
         >
           {error}
         </div>
       )}
 
-      <button
-        type="button"
-        onClick={handleSubmit}
-        disabled={!canSubmit || submitting}
-        className={`w-full py-3 px-4 rounded-lg font-medium transition-colors flex items-center justify-center gap-2 focus:outline-hidden focus:ring-2 focus:ring-offset-2 focus:ring-indigo-500 ${
-          !canSubmit || submitting
-            ? 'bg-gray-300 text-gray-500 cursor-not-allowed'
-            : 'bg-indigo-600 hover:bg-indigo-700 text-white'
-        }`}
-      >
-        {submitting ? (
-          <>
-            <LoadingSpinner size="sm" />
-            {t('workflows.checkpoint.submitting', 'Submitting...')}
-          </>
-        ) : (
-          <>
-            <Icon name="check" className="w-5 h-5" aria-hidden="true" />
-            {t('workflows.checkpoint.submit', 'Submit Response')}
-          </>
-        )}
-      </button>
+      {!oneClick && (
+        <div className="flex justify-end">
+          <Button onClick={handleSubmit} disabled={!canSubmit} loading={submitting}>
+            {!submitting && <Icon name="check" className="w-4 h-4" aria-hidden="true" />}
+            {submitting
+              ? t('workflows.checkpoint.submitting', 'Submitting...')
+              : t('workflows.checkpoint.submit', 'Submit Response')}
+          </Button>
+        </div>
+      )}
+      {oneClick && submitting && (
+        <p className="mt-3 flex items-center gap-2 text-sm text-fg-secondary">
+          <LoadingSpinner size="sm" />
+          {t('workflows.checkpoint.submitting', 'Submitting...')}
+        </p>
+      )}
 
-      {isQuestion && checkpoint.allowSkip && (
-        <button
-          type="button"
-          onClick={() => submitResponse(null, { skipped: true })}
-          disabled={submitting}
-          className="w-full mt-2 py-2 px-4 rounded-lg text-sm font-medium text-gray-600 dark:text-gray-300 hover:bg-gray-100 dark:hover:bg-gray-700 focus:outline-hidden focus:ring-2 focus:ring-gray-400"
-        >
-          {t('workflows.checkpoint.skip', 'Skip this question')}
-        </button>
+      {isQuestion && checkpoint.allowSkip && !held && (
+        <div className="mt-3">
+          <Button
+            variant="ghost"
+            size="sm"
+            onClick={() => submitResponse(null, { skipped: true })}
+            disabled={submitting}
+          >
+            {t('workflows.checkpoint.skip', 'Skip this question')}
+          </Button>
+          <span className="ml-2 text-xs text-fg-muted">
+            {t('workflows.checkpoint.skipHint', 'The run goes on without an answer.')}
+          </span>
+        </div>
       )}
 
       {checkpoint.expiresAt && (
-        <div className="mt-3 text-sm text-gray-600 dark:text-gray-400 text-center">
+        <p className="mt-3 text-sm text-fg-muted">
           <Icon name="clock" className="w-4 h-4 inline mr-1" aria-hidden="true" />
           {t('workflows.checkpoint.expiresAt', 'Expires')}:{' '}
           {new Date(checkpoint.expiresAt).toLocaleString()}
-        </div>
+        </p>
       )}
 
       <ConfirmDialog
@@ -580,7 +738,7 @@ function HumanCheckpoint({ checkpoint, onRespond, displayData }) {
         onConfirm={() => submitResponse(pendingConfirm.value)}
         onDeny={() => setPendingConfirm(null)}
       />
-    </div>
+    </section>
   );
 }
 

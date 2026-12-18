@@ -65,7 +65,10 @@ beforeEach(() => {
         { id: 'weekly', type: 'schedule', cron: '0 3 * * 1' }
       ]
     },
-    { id: 'wf-hook' }
+    {
+      id: 'wf-hook',
+      triggers: [{ id: 'b', type: 'webhook', secret: 'a-secret-of-sixteen' }]
+    }
   ];
   manager.workflowLoader = async () => workflows;
   manager.readPause = async () => ({ paused });
@@ -80,8 +83,8 @@ after(() => {
 describe('legacy triggers while unattended runs are paused', () => {
   it('holds a schedule trigger once and fires it at the resume', async () => {
     const trigger = { id: 'nightly', type: 'schedule' };
-    assert.deepEqual(await manager.fireTrigger('wf-report', trigger), { held: true });
-    assert.deepEqual(await manager.fireTrigger('wf-report', trigger), { held: true });
+    assert.equal((await manager.fireTrigger('wf-report', trigger)).held, true);
+    assert.equal((await manager.fireTrigger('wf-report', trigger)).held, true);
     assert.deepEqual(started, [], 'nothing started while paused');
     assert.equal(manager.heldTriggers.size, 1, 'one per trigger');
 
@@ -98,11 +101,9 @@ describe('legacy triggers while unattended runs are paused', () => {
     manager.readPause = async () => ({ paused: (await admission.pauseRecord())?.paused === true });
     manager.listenForResume();
     try {
-      assert.deepEqual(
-        await manager.fireTrigger('wf-report', { id: 'nightly', type: 'schedule' }),
-        {
-          held: true
-        }
+      assert.equal(
+        (await manager.fireTrigger('wf-report', { id: 'nightly', type: 'schedule' })).held,
+        true
       );
       assert.deepEqual(started, []);
       await resumeUnattended({ admission, bus: {} });
@@ -168,7 +169,7 @@ describe('legacy triggers while unattended runs are paused', () => {
       type: 'webhook',
       initialData: { ref: 'main' }
     });
-    assert.deepEqual(fired, { held: true });
+    assert.equal(fired.held, true);
     assert.deepEqual(started, []);
     assert.equal(manager.heldTriggers.size, 0);
   });
@@ -184,9 +185,10 @@ describe('legacy triggers while unattended runs are paused', () => {
 
   it('fires as before when unattended runs are not paused, or the pause cannot be read', async () => {
     paused = false;
-    assert.deepEqual(await manager.fireTrigger('wf-report', { id: 'a', type: 'schedule' }), {
-      fired: true
-    });
+    assert.equal(
+      (await manager.fireTrigger('wf-report', { id: 'nightly', type: 'schedule' })).fired,
+      true
+    );
     manager.readPause = async () => {
       throw new Error('storage down');
     };

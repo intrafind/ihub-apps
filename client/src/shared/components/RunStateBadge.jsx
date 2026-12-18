@@ -44,6 +44,9 @@ export const RUN_STATES = Object.freeze([
  *   (`run/ended.status`, the run log). A run that used up its limit has stopped.
  * - `scheduledRun`: the status of a run of a scheduled task, `RUN_STATUSES` in
  *   server/services/scheduler/tasks/taskModel.js.
+ * - `workflowRun`: the status of a workflow execution (`WorkflowStatus` in
+ *   server/services/workflow/StateManager.js). `paused` waits for a person's
+ *   answer; `rejected` is a run a person turned down at an approval.
  */
 export const RUN_STATE_BY_STATUS = Object.freeze({
   run: Object.freeze({
@@ -62,6 +65,16 @@ export const RUN_STATE_BY_STATUS = Object.freeze({
     failed: 'failed',
     skipped: 'skipped',
     cancelled: 'stopped'
+  }),
+  workflowRun: Object.freeze({
+    pending: 'queued',
+    running: 'running',
+    paused: 'waiting',
+    completed: 'done',
+    approved: 'done',
+    failed: 'failed',
+    cancelled: 'stopped',
+    rejected: 'stopped'
   })
 });
 
@@ -69,7 +82,7 @@ export const RUN_STATE_BY_STATUS = Object.freeze({
  * The badge state of a status the server sent, or the status itself when it is
  * not listed (the badge then shows it as it is).
  *
- * @param {'run'|'scheduledRun'} source - Where the status comes from.
+ * @param {'run'|'scheduledRun'|'workflowRun'} source - Where the status comes from.
  * @param {string} status
  * @returns {string}
  */

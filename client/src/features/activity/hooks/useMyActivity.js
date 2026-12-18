@@ -248,6 +248,16 @@ export function useMyActivity({ pollMs = BADGE_POLL_MS, enabled = true } = {}) {
   };
 }
 
+/**
+ * Ask now when something shows the list (the sidebar's badge, the page), so a
+ * change another page saw first, such as a question a workflow run just asked,
+ * shows without waiting for the next poll. Asks nothing while nothing shows it,
+ * which is also the case while the feature is off.
+ */
+export function refreshShownActivity() {
+  if (intervals.size > 0 && state.ownerId !== null) askNow();
+}
+
 /** For tests: forget everything the store holds and stop its poll. */
 export function resetMyActivityStore() {
   intervals.clear();

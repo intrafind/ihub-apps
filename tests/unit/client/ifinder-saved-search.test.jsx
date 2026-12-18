@@ -49,6 +49,9 @@ jest.mock('../../../client/src/api/endpoints/ifinderBrowser', () =>
 
 const api = require('../../../client/src/api/endpoints/ifinderBrowser');
 const { loadFixture } = require('./helpers/ifinderBrowserApiMock');
+const {
+  buildWorkflowInputDestination
+} = require('../../../client/src/features/ifinder-browser/destinations/workflowInputDestination');
 const IFinderBrowser =
   require('../../../client/src/features/ifinder-browser/components/IFinderBrowser').default;
 const IFinderItemTab =
@@ -715,6 +718,29 @@ describe('the iFinder browser keeps a search (S7)', () => {
     fireEvent.click(options()[1]);
     fireEvent.click(screen.getByRole('button', { name: 'Review and add (1)' }));
     expect(screen.queryByRole('button', { name: 'Keep this search instead' })).toBeNull();
+  });
+
+  test('Given a destination that takes a search only, then the results have no checkboxes and the footer keeps the search', async () => {
+    const onEntries = jest.fn();
+    const destination = {
+      ...buildWorkflowInputDestination({ inputName: 'scope', onEntries }),
+      modes: ['search'],
+      add: undefined
+    };
+    render(<IFinderBrowser destination={destination} userId="user-a" />);
+    await flush();
+    fireEvent.click(screen.getByRole('button', { name: 'Search' }));
+    await flush();
+    expect(screen.queryByRole('button', { name: /^Review and add/ })).toBeNull();
+    expect(screen.queryByRole('button', { name: 'Select all shown' })).toBeNull();
+    // The mock i18n has no wordings: the footer's button reads "Save search" here
+    const name = /^(Use this search|Save search)$/;
+    const keep = within(screen.getByTestId('ifinder-footer')).getByRole('button', { name });
+    // Offered once, in the footer, not in the results header too
+    expect(screen.getAllByRole('button', { name })).toHaveLength(1);
+    fireEvent.click(keep);
+    await flush();
+    expect(screen.getByTestId('ifinder-search-review')).toBeInTheDocument();
   });
 });
 

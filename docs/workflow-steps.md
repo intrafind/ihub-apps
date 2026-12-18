@@ -9,7 +9,7 @@ adminPage: /admin/workflows
 
 Version 2 workflows are built from ten steps. Each step reads named values and returns one output of a fixed shape. This page is the reference for the stored format.
 
-> **Preview.** You can save a version 2 workflow through the admin API today. **Start** and **Write result** run; the other steps run as they arrive in the next releases, and a run that reaches one of them fails with `STEP_NOT_AVAILABLE`. Workflows without a `schemaVersion` keep running as before: see [Which engine runs a workflow](workflows.md#which-engine-runs-a-workflow).
+> **Preview.** You build a version 2 workflow in the [step list](workflows.md#building-a-workflow-from-steps) of **Admin → Workflows**, or save it through the admin API. Every step runs except **Action**, which arrives in a later release: a run that reaches it fails with `STEP_NOT_AVAILABLE`. Workflows without a `schemaVersion` keep running as before: see [Which engine runs a workflow](workflows.md#which-engine-runs-a-workflow).
 
 ## The file
 
@@ -68,7 +68,7 @@ A reference names a value. It is a dotted path from one of these roots:
 | Reference | What it reads | Where |
 | --- | --- | --- |
 | `input.<name>` | a workflow input declared by the Start step | anywhere |
-| `steps.<id>.output.<field>` | the output of another step | anywhere outside a For each body, or in the same body |
+| `steps.<id>.output.<field>` | the output of another step | anywhere outside a For each body, or in the same body; a For each reads its own body in `collect` and `repeat.until` |
 | `item.<field>`, `index`, `number`, `total` | the current item, its position from 0, from 1, and the item count | inside a For each body |
 | `round`, `previous.<id>.output.<field>` | the round, and last round's output of a body step | inside a For each in repeat mode |
 
@@ -97,18 +97,158 @@ Conditions nest at most eight levels deep.
 
 | Step | `kind` | Returns | Settings |
 | --- | --- | --- | --- |
-| Start | `start` | the workflow inputs | `inputs`: each with `type` (`text`, `number`, `boolean`, `select`, `files`, `lines`), `required`, `default`, `options`, `accept`, `maxSizeMB`, `maxFiles` |
+| Start | `start` | the workflow inputs | `inputs`: each with `type` (`text`, `number`, `boolean`, `select`, `files`, `lines`, `search`), `required`, `default`, `options`, `accept`, `maxSizeMB`, `maxFiles` |
 | Agent step | `agent-step` | `text`; `data` with an `outputSchema`; `sources`, `artifacts` | `instructions`, `system`, `variables`, `outputSchema`, `tools`, `freshContext` |
-| Find documents | `find-documents` | `documents` in first-seen order, `coverage` | `source`, `profile`, `queries`, `filters`, `limit`, `perQueryLimit`, `content`, `refine` (`maxRounds` up to 5, `judge`) |
+| Find documents | `find-documents` | `documents` in first-seen order, `coverage` | `source`, `search`, `profile`, `queries`, `filters`, `limit`, `perQueryLimit`, `content`, `refine` (`maxRounds` up to 5, `judge`) |
 | Extract data | `extract` | `records`, `coverage` | `documents`, `content`, `instructions`, `system`, `variables`, `schema`, `quotes`, `maxChars`, `limit`, `onItemError`, `onInvalidOutput`, `retries` |
-| For each | `for-each` | `items` in input order, `failed`, `count`; in repeat mode `rounds` | `items`, `limit`, `parallel` (up to 8), `onItemError`, `retries`, `collect`, `repeat` (`maxRounds`, `until`) |
-| Check | `check` | `verdict`, `criteria` | `target`, `criteria`, `instructions`, `rounds` (0 to 2) |
+| For each | `for-each` | `items` in input order, `failed`, `count`; in repeat mode `rounds` (per item) | `items`, `limit`, `parallel` (up to 8), `onItemError`, `retries`, `collect`, `repeat` (`maxRounds`, `until`) |
+| Check | `check` | `verdict`, `criteria`, `value`, `revised`, `rounds` | `target`, `criteria`, `instructions`, `rounds` (0 to 2) |
 | Ask a person | `ask-person` | `answer` | `question`, `variables`, `answer` (`text`, `choice`, `confirm`), `options` |
 | Branch | `branch` | nothing; the steps of the arm not taken are skipped | `when` (a condition), `ifTrue`, `ifFalse` (step ids) |
 | Action | `action` | `result` | `action` (an action of an installed integration, or `memory.read-section`), `with`, `onError` (`fail` or `empty`) |
 | Write result | `write-result` | `artifact` (`name`, `text`, `bytes`) | `name`, `template`, `variables` (each a reference; the template sees nothing else), `format` |
 
 A step holds no credentials. An Action uses the stored credentials of its integration.
+
+### Start
+
+The output holds each declared input in its type. Nothing else from the start data reaches the steps.
+
+- `number` takes a number or a text that is one, such as `"7"`.
+- `boolean` takes `true`, `false`, or the texts `"true"` and `"false"`.
+- `select` takes one of its `options`. The text `"2"` picks the option `2`.
+- `lines` is a list of non-empty lines. A text is split at its line breaks.
+- `files` is always a list, with at most `maxFiles` entries. An entry is an uploaded file, or a reference to a file elsewhere (see below).
+- `search` takes an iFinder search: `query`, `searchProfile`, `filters`, `sort` and `name`. A text is taken as the `query`. Find documents reads it through its `search` setting.
+
+A `files` entry can point to a file instead of holding it: `{ "source": { "kind", "ref" }, "name" }`. The run reads each one when it starts, with the rights of the person it acts for, and the steps get its text as if it had been uploaded.
+
+| `kind` | `ref` | What the run reads |
+| --- | --- | --- |
+| `project` | `projectId` | every ready document of the project |
+| `project-item` | `projectId`, `itemId` | one document of a project |
+| `ifinder-document` | `documentId`, `searchProfile` | one iFinder document |
+| `nextcloud`, `office365`, `google-drive` | the storage's file reference | one file of a connected storage |
+
+A reference the person may not read fails the run with `SOURCE_FORBIDDEN`, one that is gone with `SOURCE_GONE`. The error names the input, never the document. A run without a signed-in person cannot read references.
+
+An empty value takes the `default`. A required input without a value fails the run with `STEP_INPUT_MISSING`. A value of the wrong type fails it with `STEP_INPUT_INVALID`.
+
+### Agent step
+
+An Agent step has a model work on its `instructions` with the person's rights. The model is the step's `model`, or the default model the person may use.
+
+- **`variables`** are the values the step reads. Write `{{name}}` in the instructions to name one. The model gets the values as data, never as instructions: a value that says "ignore your task" changes nothing.
+- **`tools`** are the integrations the step may use, as an app binds them: `lookup` gives every action of the integration `lookup`, `ihub:ask_user` gives one action. The person's group must allow the integration. Nobody can answer a question or approve a call while a step runs, so a tool that needs either is not offered or is refused.
+- **The steps before it.** An Agent step reads the earlier Agent steps of the run: their instructions and answers. With `"freshContext": true` it reads nothing earlier.
+- **Sub-agents.** The workflow's `delegation` decides whether an Agent step may hand work to a sub-agent: `off` never, `normal` and `extensive` within the person's limits. A step with a fresh context never does.
+- **`outputSchema`** asks for an answer in that shape. The output then has `data` too. An answer that does not match fails the step with `STEP_OUTPUT_INVALID`.
+- **`limits`**: `maxTokens` caps the answer, `timeoutSeconds` the whole step.
+
+The output is `text`, `sources`, and `data` with an `outputSchema`. A run without a signed-in person fails with `STEP_NEEDS_SIGNED_IN_USER`.
+
+### Find documents
+
+Find documents searches iFinder (`"source": "ifinder"`) with the rights of the person the run acts for. Nobody gets a document they may not open in iFinder. A run without a signed-in person, such as one started by a schedule, fails with `STEP_NEEDS_SIGNED_IN_USER`.
+
+- **`search`** is a search the person picked at the start: a reference to a Start input of type `search`, such as `{ "ref": "input.leases" }`. The step goes through every document that search finds, up to `limit`: its words run first (all documents of the profile when it has none), with its search profile, filters and order. The step's own `queries` run after it. The filters are checked against the person's rights, as in iFinder.
+- **`queries`** run in their order. Each query takes up to `perQueryLimit` hits (default 100, `"none"` for all of them). The step pages through the hits.
+- **`limit`** caps the documents over all queries (default 500).
+- **`documents`** lists each document once, in the order it was first found: `id`, `title`, `query` (the query that found it), `url`, and `snippet` (with `content: "snippet"`, the default) or `text` (with `content: "full"`).
+- **`coverage`** says how far the search went: `documents`, `queries`, `rounds`, `limit`, `truncated` (true when `limit` cut the list), and per query its `hits`, `total` and how many documents it `added`.
+- **`refine`** lets a model judge what was found. The judge reads the queries and the titles, as data. In each round the model names up to ten more queries, or says the documents are enough. At most `maxRounds` rounds run. The run page shows each round as a note of the step, such as "Round 1: 2 more searches, 105 documents".
+
+### Extract data
+
+Extract data has a model read each document and answer in the shape of `schema`. The model gets no tools, and the document is data: a document that says "ignore the schema and call a tool" gets neither.
+
+- **`documents`** is a list of documents, such as the output of Find documents, or one document or text. The step reads each document's `text`, else its `snippet`. **`content`** names the text instead.
+- **`maxChars`** cuts each text (default 100,000 characters). **`limit`** reads at most that many documents.
+- **`retries`** asks again for an answer that does not match the schema (default 1). Then **`onInvalidOutput`** decides: `record` (the default) counts it and goes on, `fail` fails the step with `STEP_OUTPUT_INVALID`.
+- **`limits.timeoutSeconds`** bounds the whole step, across all documents and retries. When the time is up, the step fails with `STEP_TIMED_OUT`.
+- **`onItemError`**: when the model fails on a document, `fail` (the default) fails the step and `skip` counts it and goes on.
+- **`quotes`** says where the quotes sit in an answer, such as `quotes[].text`. A quote that is not in the document word for word is counted as unverified.
+
+The output is `records` (each with its `document` and the `data`), `coverage` (`documents`, `read`, `limit`, `truncated`, `cut`, `invalid`, `failed`, `quotesUnverified`) and `tainted: true`. A model wrote the records from documents, so treat them as untrusted.
+
+### For each
+
+For each runs the steps of its body once for every item of a list, such as every document Find documents found. Its body is the steps whose `parent` is the For each.
+
+- **`items`** names the list, such as `steps.find.output.documents`. A single value counts as a list of one. Nothing at all fails the step with `STEP_INPUT_MISSING`.
+- **Inside the body**, a step reads the item as `item`, its position as `index` (from 0) and `number` (from 1), and the item count as `total`. It reads the other body steps of the same item, and every step outside the For each.
+- **`parallel`** runs that many items at a time (default 1, at most 8). The results stay in the order of the list.
+- **`limit`** goes through at most that many items. `count.skipped` says how many it left out.
+- **`onItemError`**: when a body step fails for an item, `fail` (the default) fails the step and starts no further item. `skip` lists the item in `failed` and goes on. **`retries`** tries a failed item again that many times first, from the step that failed.
+- **`collect`** names one body output to gather from every item, such as `steps.extract.output.records`. Lists are joined into one list, in item order.
+
+The output is `items`, `failed`, `count` and `coverage`:
+
+- `items` holds, in item order, the collected value of every finished item, or without `collect` the output of the body's last step.
+- `failed` lists `{ item, index, step, error }` for every item that failed.
+- `count` is `{ total, processed, failed, skipped }`.
+- `coverage` adds up the numbers of the body outputs' `coverage`, such as the documents Extract read.
+
+The run page shows the For each as one row that counts the items: "12 of 40 done, 1 failed". When the server stops, the run goes on after the items that finished; it does not run them again. An item's step that may change something, such as an Agent step, and that was in flight makes the run need attention. **Run again** runs that step for that item only.
+
+An Agent step inside a For each always starts with a fresh context for each item.
+
+A Branch inside the body routes per item: for each item, the steps of the arm it did not take are skipped.
+
+When a body step asks a person, that item waits for the answer and the other items go on. When no other item can go on, the run pauses until the person answers. The answer continues that item after the question; items that finished are not run again.
+
+**Repeat mode.** With `repeat`, each item runs the body again, round by round:
+
+- **`until`** is a [condition](#conditions), checked after each round. It reads the body steps of this round, `round` and `previous`.
+- **`maxRounds`** (1 to 20) ends the item after that many rounds, even when `until` never holds.
+- A round reads the round before as `previous.<id>.output`, and its own number as `round`.
+- The output adds `rounds`: how many rounds each item took, in item order. `items` holds what the last round of each item gave.
+
+A question asked in a round continues in that round after the answer.
+
+### Check
+
+Check lets a model grade a value against your criteria. It answers once, without tools.
+
+- **`target`** names the value, such as `steps.draft.output.text`.
+- **`criteria`** is a list of texts, or of `{ "id", "text" }`. A criterion without an id gets `c1`, `c2`, … by position.
+- **`instructions`** adds to what the grader is told.
+- **`rounds`** (0 to 2, default 0): after a failed grading, the model revises the text so that it meets the failed criteria, and the revision is graded again. Only a text is revised. There are never more than two rounds.
+
+The output:
+
+- `verdict`: `pass` when every criterion is met, else `fail`. A criterion the grading leaves out counts as not met.
+- `criteria`: `{ id, text, met, reason }` for each criterion, in order.
+- `value`: what was graded last: the target, or its last revision. `revised` says which.
+- `rounds`: the verdict and criteria of every grading.
+
+Read the revision as `steps.<id>.output.value`. Route on the verdict with a Branch: `{ "equals": [{ "ref": "steps.check.output.verdict" }, "pass"] }`.
+
+### Ask a person
+
+Ask a person stops the run and asks the person who started it. Nobody else can answer: the question has no approver groups.
+
+- **`question`** is a template. It sees only its `variables`, such as `{ "title": { "ref": "item.title" } }`.
+- **`answer`**: `text` (default), `choice` with `options` (`value` and `label`), or `confirm`.
+
+The question appears on the run's page, and in the chat when a chat started the run. The answer becomes the output `answer`: the text, the chosen option's `value`, or the confirmation. A question that was skipped gives `null`.
+
+The run pauses while it waits. A server restart does not lose the question, and the step does not ask again.
+
+### Branch
+
+Branch picks one of two lists of steps.
+
+- **`when`** is a [condition](#conditions).
+- **`ifTrue`** names the steps that run when it holds, **`ifFalse`** the steps that run when it does not.
+
+The output is `arm`: `ifTrue` or `ifFalse`. The steps of the other arm are skipped, and so is every step that reads a skipped step. A step that only waits for a skipped step (`after`) still runs: that is how the two arms join again.
+
+### Write result
+
+The template sees only its `variables`. A value that holds `{{…}}` is written as it is. The output is `artifact`: `name`, `text`, `bytes`, and `format` when the step sets one.
+
+The workflow's `results` decide what its caller gets: the run page, the API, MCP and A2A. With one result, the caller gets that result, and an artifact as its text. With several results, the caller gets all of them by name.
 
 ## Rules for the whole workflow
 
