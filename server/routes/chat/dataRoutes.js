@@ -889,7 +889,9 @@ export default function registerDataRoutes(app) {
         // `ui/download-file` only then.
         enabled: artifactSettings(platform).enabled,
         scriptHosts: artifactSettings(platform).scriptHosts,
-        libraryKit: { enabled: artifactSettings(platform).libraryKit.enabled }
+        libraryKit: { enabled: artifactSettings(platform).libraryKit.enabled },
+        // Edit in draw.io: the editor a `.drawio` file in a chat opens in.
+        diagramEditor: artifactSettings(platform).diagramEditor
       },
       uploads: uploadsClientConfig(platform, {
         storageAvailable: getChatFileRepository().isAvailable()

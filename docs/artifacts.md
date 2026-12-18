@@ -40,7 +40,9 @@ payload itself, in two different storage facets.
   name: 'a cat.png',                      // when the producer gave one
   runId: 'run-…',                         // what made it
   origin: { type: 'mcp-app', integration: 'drawio', tool: 'create_diagram' },
-                                          // when no run made it: an MCP App view saved it
+                                          // when no run made it: an MCP App view saved it,
+                                          // or { type: 'edited', from: '<id>' }: a user edited
+                                          // file <id> (Edit in draw.io) and saved a new version
   createdAt: '2026-09-15T09:00:00.000Z'
 }
 
@@ -182,6 +184,8 @@ takes effect without a restart:
 | `maxZipBytes` | `104857600` | Content bytes in one ZIP archive, before compression; `<= 0` uncapped |
 | `scriptHosts` | `["cdnjs.cloudflare.com", "cdn.jsdelivr.net", "unpkg.com"]` | CDN hosts an HTML artifact's preview may load scripts and stylesheets from; `[]` keeps the preview offline. See [HTML previews](#html-previews) |
 | `libraryKit.enabled` | `true` | Inline the vetted libraries iHub ships (Chart.js, D3, Alpine.js) where an HTML artifact asks for them. See [The library kit](#the-library-kit) |
+| `diagramEditor.enabled` | `true` | Offer **Edit in draw.io** on `.drawio` files of a chat. See [Editing draw.io diagrams](#editing-drawio-diagrams) |
+| `diagramEditor.url` | `https://embed.diagrams.net/` | The draw.io editor the browser opens, the public one or your own draw.io server; an `http(s)` address without credentials. An address that is not one turns the button off |
 
 Every key is edited in **Admin → Artifacts** (`/admin/artifacts`, through
 `GET`/`PUT /api/admin/artifacts/config`): the master switch, the size and ZIP
@@ -200,6 +204,7 @@ the same way. Migration V245 adds `scriptHosts` with the three default
 CDNs, so after the upgrade HTML artifacts can load libraries from them; set
 `[]` to keep the preview fully offline, as it was before. Migration V258 adds
 `libraryKit.enabled: true`, keeping a value an installation already set.
+Migration V284 adds `diagramEditor` (on, with the public editor) the same way.
 
 The settings live here rather than under `chats` precisely because a workflow
 reading its own limits must not have to reach into the chat settings to find
@@ -343,6 +348,7 @@ Today the surface is the chat's, because chats are the only producer:
 | `GET /api/shares/:shareId/artifacts/:artifactId/provenance` | The same provenance answer, through the share         |
 | `POST /api/chats/:chatId/artifacts/zip`        | Several of the chat's artifacts as one ZIP           |
 | `POST /api/chats/:chatId/artifacts`            | A file an [MCP App view saved](mcp-integration.md#saving-files) (`ui/download-file`), stored on the answer that rendered the view; `201` with its descriptor |
+| `POST /api/chats/:chatId/artifacts/:artifactId/_revise` | A `.drawio` file [edited in draw.io](#editing-drawio-diagrams): `{ "text": "<mxfile …>" }` is stored as a new version next to the original; `201` with its descriptor |
 | `POST /api/shares/:shareId/artifacts/zip`      | Several of a share's artifacts as one ZIP            |
 | `GET /api/artifact-libraries`                  | The [library kit](#the-library-kit): `{ enabled, items }`; no sign-in needed |
 | `GET /api/artifact-libraries/:libraryId/source` | One kit library's source as `text/plain`; `404` for another name or while the kit is off |
@@ -371,6 +377,31 @@ cache holding it would serve one user's content to another.
 A client fetches through its API client rather than pointing an `<img src>` at
 the URL: the URL is credentialed, and a bearer token in `localStorage` only
 travels on a request the client makes itself.
+
+## Editing draw.io diagrams
+
+A `.drawio` file of a chat (an MCP App view saved it, or a tool wrote it) has
+**Edit in draw.io** in the pane's header, for the chat's owner while
+`artifacts.diagramEditor` is on. It opens the draw.io editor at
+`diagramEditor.url` in a dialog, in embed mode with the JSON protocol
+(`shared/diagramFiles.js`). The page sends the diagram to the editor's frame
+and reads only messages from that frame and its origin. **Save & Exit** posts
+the XML to `POST /api/chats/:chatId/artifacts/:artifactId/_revise`.
+
+Artifacts never change, so an edit is a new file on the same answer:
+`plan.drawio` stays, `plan v2.drawio` is listed right after it, then
+`plan v3.drawio`, whichever version was opened. The new file records
+`origin: { type: 'edited', from: <first version's id> }`. The route refuses
+another kind of file (`415`), text that is not `<mxfile>` or `<mxGraphModel>`
+XML (`400`), more than `maxBytes` (`413`) and more than 50 edited files on one
+answer (`409`). Saves are counted as `ihub.upload.requests` with
+`upload.kind: diagram_edit`.
+
+The diagram goes from the browser into the editor's frame, never to iHub's
+server or through it. Whether the editor's own server sees it depends on that
+editor: draw.io edits in the page. Set `diagramEditor.url` to your own draw.io
+server to keep even the editor's code inside your network. See
+[Self-hosted draw.io diagrams](drawio-self-hosted.md#edit-diagrams-in-drawio).
 
 ## The workspace pane
 

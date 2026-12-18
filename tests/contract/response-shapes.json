@@ -432,6 +432,10 @@
   "GET /api/admin/artifacts/config": {
     "status": 200,
     "shape": {
+      "diagramEditor": {
+        "enabled": "boolean",
+        "url": "string"
+      },
       "enabled": "boolean",
       "libraries": [
         {
@@ -889,6 +893,10 @@
         "enabled": "boolean"
       },
       "artifacts": {
+        "diagramEditor": {
+          "enabled": "boolean",
+          "url": "string"
+        },
         "enabled": "boolean",
         "libraryKit": {
           "enabled": "boolean"
@@ -5240,6 +5248,10 @@
         }
       },
       "artifacts": {
+        "diagramEditor": {
+          "enabled": "boolean",
+          "url": "string"
+        },
         "enabled": "boolean",
         "libraryKit": {
           "enabled": "boolean"

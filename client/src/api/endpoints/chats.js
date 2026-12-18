@@ -98,6 +98,24 @@ export const fetchChatArtifact = async (chatId, artifactId) => {
 };
 
 /**
+ * Save a draw.io diagram edited in the draw.io editor as a new version of a
+ * chat file (Edit in draw.io). The original stays; the answer gets a new file
+ * next to it.
+ *
+ * @param {string} chatId - The owner's chat.
+ * @param {string} artifactId - The `.drawio` file that was opened.
+ * @param {string} text - The diagram as the editor saved it (`<mxfile>` XML).
+ * @returns {Promise<Object>} The new file's artifact descriptor.
+ */
+export const reviseChatArtifact = async (chatId, artifactId, text) => {
+  const { data } = await apiClient.post(
+    `/chats/${encodeURIComponent(chatId)}/artifacts/${encodeURIComponent(artifactId)}/_revise`,
+    { text }
+  );
+  return data;
+};
+
+/**
  * What the provider embedded in a stored generated image (EU AI Act Art. 50(2)):
  * the result of reading its Content Credentials (C2PA) when it was generated.
  * Rejects with a 404 when no record was kept, which callers treat as "nothing to show".

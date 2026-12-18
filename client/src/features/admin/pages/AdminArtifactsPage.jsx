@@ -38,7 +38,9 @@ function formOf(config) {
     maxZipFiles: String(config.maxZipFiles),
     maxZipMb: toMb(config.maxZipBytes),
     scriptHosts: Array.isArray(config.scriptHosts) ? config.scriptHosts : [],
-    libraryKitEnabled: config.libraryKit?.enabled !== false
+    libraryKitEnabled: config.libraryKit?.enabled !== false,
+    diagramEditorEnabled: config.diagramEditor?.enabled !== false,
+    diagramEditorUrl: config.diagramEditor?.url || ''
   };
 }
 
@@ -81,6 +83,14 @@ function changesOf(form, saved) {
   if (!deepEqual(form.scriptHosts, saved.scriptHosts)) body.scriptHosts = form.scriptHosts;
   if (form.libraryKitEnabled !== saved.libraryKitEnabled) {
     body.libraryKit = { enabled: form.libraryKitEnabled };
+  }
+  if (
+    form.diagramEditorEnabled !== saved.diagramEditorEnabled ||
+    form.diagramEditorUrl !== saved.diagramEditorUrl
+  ) {
+    const url = form.diagramEditorUrl.trim();
+    if (!/^https?:\/\/\S+$/i.test(url)) invalid.push('diagramEditorUrl');
+    else body.diagramEditor = { enabled: form.diagramEditorEnabled, url };
   }
   return { body, invalid };
 }
@@ -218,7 +228,12 @@ function AdminArtifactsPage() {
       setInvalid(wrong);
       setMessage({
         type: 'error',
-        text: t('admin.artifacts.invalidNumbers', 'Enter a number of zero or more in every field.')
+        text: wrong.includes('diagramEditorUrl')
+          ? t(
+              'admin.artifacts.drawio.invalidUrl',
+              'Enter the web address of the draw.io editor, such as https://drawio.example.com/.'
+            )
+          : t('admin.artifacts.invalidNumbers', 'Enter a number of zero or more in every field.')
       });
       return;
     }
@@ -476,6 +491,49 @@ function AdminArtifactsPage() {
               'The files ship with $t(product.nameShort), copied unchanged from npm at exactly these versions and checked against their recorded SHA-256 before they are used.'
             )}
           </p>
+        </div>
+      ))
+    },
+    {
+      id: 'drawio',
+      label: t('admin.artifacts.sections.drawio', 'draw.io editor'),
+      children: gate(() => (
+        <div className={CARD}>
+          <Toggle
+            id="artifacts-drawio-enabled"
+            checked={form.diagramEditorEnabled}
+            onChange={set('diagramEditorEnabled')}
+            label={t('admin.artifacts.drawio.enabled', 'Edit draw.io diagrams in chats')}
+            hint={t(
+              'admin.artifacts.drawio.enabledHint',
+              'A .drawio file in a chat gets an "Edit in draw.io" button. Save keeps the edited diagram as a new file next to the original.'
+            )}
+          />
+          <div>
+            <label
+              htmlFor="artifacts-drawio-url"
+              className="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-1"
+            >
+              {t('admin.artifacts.drawio.url', 'Editor address')}
+            </label>
+            <input
+              id="artifacts-drawio-url"
+              type="url"
+              className={INPUT}
+              value={form.diagramEditorUrl}
+              placeholder="https://embed.diagrams.net/"
+              disabled={!form.diagramEditorEnabled}
+              aria-invalid={invalid.includes('diagramEditorUrl') ? 'true' : undefined}
+              aria-describedby="artifacts-drawio-url-hint"
+              onChange={event => set('diagramEditorUrl')(event.target.value)}
+            />
+            <p id="artifacts-drawio-url-hint" className={`mt-1 ${HINT}`}>
+              {t(
+                'admin.artifacts.drawio.urlHint',
+                'The public editor is https://embed.diagrams.net/. To keep diagrams inside your network, enter the address of your own draw.io server. The browser opens the editor directly, so users need to reach this address.'
+              )}
+            </p>
+          </div>
         </div>
       ))
     },
