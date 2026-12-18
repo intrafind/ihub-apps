@@ -201,10 +201,10 @@ describe(
   { skip: opensslAvailable ? false : 'openssl is not installed' },
   () => {
     let tlsS3;
+    const key = path.join(scratch, 'key.pem');
+    const cert = path.join(scratch, 'cert.pem');
 
     before(async () => {
-      const key = path.join(scratch, 'key.pem');
-      const cert = path.join(scratch, 'cert.pem');
       const made = spawnSync('openssl', [
         'req',
         '-x509',
@@ -257,6 +257,34 @@ describe(
       );
       await assert.rejects(backend.initialize(), { probeCode: 'S3_TLS_UNTRUSTED' });
       assert.ok(proxy.requests.length >= 1, 'the attempt did not go through the proxy');
+    });
+
+    it('does not extend the endpoint whitelist to an https proxy with an untrusted certificate', async () => {
+      const https = await import('node:https');
+      const seen = { connects: 0 };
+      const tlsProxy = https.createServer({
+        key: fs.readFileSync(key),
+        cert: fs.readFileSync(cert)
+      });
+      tlsProxy.on('connect', (req, socket) => {
+        seen.connects += 1;
+        socket.destroy();
+      });
+      await new Promise(resolve => tlsProxy.listen(0, '127.0.0.1', resolve));
+      try {
+        tlsS3.clearRequests();
+        const backend = backendFor(
+          { ssl: WHITELIST, proxy: { https: `https://127.0.0.1:${tlsProxy.address().port}` } },
+          viaLocalhost()
+        );
+        // Refused at the handshake with the proxy: no CONNECT ever reaches it,
+        // so the whitelisted endpoint certificate is never looked at.
+        await assert.rejects(backend.initialize(), { probeCode: 'S3_TLS_UNTRUSTED' });
+        assert.equal(seen.connects, 0, 'a tunnel was opened through the untrusted proxy');
+        assert.deepEqual(tlsS3.requests, []);
+      } finally {
+        await new Promise(resolve => tlsProxy.close(resolve));
+      }
     });
 
     it('goes direct for an https host on proxy.noProxy', async () => {
