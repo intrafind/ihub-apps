@@ -10,6 +10,14 @@ import {
 import { hasEndOutput } from '../../shared/workflowEndOutput.js';
 import { reservedProjectInputNames } from '../../shared/workflowProjectInputs.js';
 import { projectLinksSchema } from './projectSchema.js';
+import {
+  MAX_STEPS,
+  SCHEMA_STEP_KINDS,
+  checkStepGraph,
+  resultsSchemaV2,
+  stepSchemaV2
+} from './workflowStepSchemaV2.js';
+import { DEFAULT_DELEGATION_LEVEL, DELEGATION_LEVELS } from '../../shared/delegationLevels.js';
 
 /**
  * Workflow Configuration Schema
@@ -637,26 +645,33 @@ const baseWorkflowConfigSchema = z.object({
 });
 
 /**
- * A workflow of the new engine (#3788, #3774): `schemaVersion: 2` and a list
- * of steps instead of nodes and edges. The two formats cannot be mixed: a
- * version 2 file with `nodes` or `edges` is refused. The step kinds are
- * defined in the next pull request; until then the list is empty.
+ * A workflow of the new engine (#3788, #3774): `schemaVersion: 2`, a list of
+ * steps of the ten kinds (`workflowStepSchemaV2.js`) instead of nodes and
+ * edges, and named results. The two formats cannot be mixed: a version 2 file
+ * with `nodes` or `edges` is refused, and so is a legacy file with `steps`.
  */
 const v2WorkflowConfigSchema = baseWorkflowConfigSchema
   .omit({ nodes: true, edges: true })
   .extend({
     /** The format of the file: 2 is the new engine. Absent means a legacy workflow. */
     schemaVersion: z.literal(2),
-    /** The steps of the workflow. */
-    steps: z.array(z.never()).max(0, 'Workflow steps are not defined yet')
+    /** The steps; their order follows from what each reads. */
+    steps: z.array(stepSchemaV2).min(1).max(MAX_STEPS),
+    /** The results the workflow returns, each bound to a step output. */
+    results: resultsSchemaV2.optional(),
+    /** How much the workflow's Agent steps may hand to sub-agents, as for apps and agents. */
+    delegation: z.enum(DELEGATION_LEVELS).optional().prefault(DEFAULT_DELEGATION_LEVEL)
   })
-  .strict();
+  .strict()
+  .superRefine(checkStepGraph);
 
 // Export known workflow keys from base schema before adding refinements
 export const knownWorkflowKeys = [
   ...Object.keys(baseWorkflowConfigSchema.shape),
   'schemaVersion',
-  'steps'
+  'steps',
+  'results',
+  'delegation'
 ];
 
 // ============================================================================
@@ -829,3 +844,35 @@ export const workflowConfigSchema = z.discriminatedUnion('schemaVersion', [
   legacyWorkflowConfigSchema,
   v2WorkflowConfigSchema
 ]);
+
+/**
+ * Why a stored workflow is in a format this server cannot run, or null when
+ * it is not: an unknown `schemaVersion`, a file that mixes steps with nodes or
+ * edges, or a step kind that is not one of the ten. Checked before the schema,
+ * so such a file is refused with `WORKFLOW_FORMAT_UNSUPPORTED` at save and at
+ * install and is left out when workflows are loaded.
+ *
+ * @param {unknown} workflow
+ * @returns {string|null}
+ */
+export function workflowFormatProblem(workflow) {
+  if (!workflow || typeof workflow !== 'object') return null;
+  const version = workflow.schemaVersion;
+  if (version === undefined) {
+    return workflow.steps !== undefined
+      ? 'A workflow without schemaVersion uses nodes and edges, not steps'
+      : null;
+  }
+  if (version !== 2) return `Workflow format version ${JSON.stringify(version)} is not supported`;
+  if (workflow.nodes !== undefined || workflow.edges !== undefined) {
+    return 'A schemaVersion 2 workflow uses steps; it cannot also have nodes or edges';
+  }
+  const steps = Array.isArray(workflow.steps) ? workflow.steps : [];
+  const unknown = [
+    ...new Set(steps.map(step => step?.kind).filter(kind => !SCHEMA_STEP_KINDS.includes(kind)))
+  ];
+  if (unknown.length > 0) {
+    return `Unknown step kind: ${unknown.map(kind => JSON.stringify(kind ?? null)).join(', ')}`;
+  }
+  return null;
+}
