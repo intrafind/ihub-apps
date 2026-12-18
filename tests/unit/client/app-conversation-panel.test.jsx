@@ -40,6 +40,7 @@ jest.mock('../../../client/src/api/client', () => ({
   apiClient: (...args) => mockRequest(...args)
 }));
 jest.mock('../../../client/src/utils/runtimeBasePath', () => ({
+  buildAppHref: p => p,
   buildPath: p => p,
   buildApiUrl: p => `/api${p}`
 }));

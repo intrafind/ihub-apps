@@ -5,7 +5,7 @@ import { useEffect, useId, useMemo, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Link } from 'react-router-dom';
 import Icon from '../../../../shared/components/Icon';
-import { buildPath } from '../../../../utils/runtimeBasePath';
+import { buildAppHref } from '../../../../utils/runtimeBasePath';
 import { createExampleApp, fetchExampleApps } from '../../../../api/integrationsAdminApi';
 import { getAdminApiErrorMessage } from '../../../../api/adminApi';
 import { PanelMessage, TestChat } from '../AppTestPanel';
@@ -345,7 +345,7 @@ function IntegrationTestPanel({ instance, boundApps, apps, reloadKey, onAppCreat
               <Icon name="refresh" className="h-4 w-4" />
             </button>
             <a
-              href={buildPath(`/apps/${encodeURIComponent(current.id)}`)}
+              href={buildAppHref(`/apps/${encodeURIComponent(current.id)}`)}
               target="_blank"
               rel="noopener noreferrer"
               className={ICON_BUTTON}

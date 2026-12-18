@@ -10,6 +10,7 @@ import Drawer from '../../../shared/components/Drawer';
 import useFocusTrap from '../../../shared/hooks/useFocusTrap';
 import useOverlayStack from '../../../shared/hooks/useOverlayStack';
 import AdminLoadError from './AdminLoadError';
+import { usePortalContainer } from '../../../shared/contexts/PortalContainerContext';
 
 /**
  * Truncate a string to a maximum length, appending ellipsis if needed.
@@ -147,11 +148,12 @@ function JsonDiff({ before, after }) {
 /**
  * ConfirmRollbackModal - Confirmation for a rollback, stacked on top of the
  * history drawer. It is a modal alert dialog of its own (rendered into
- * `document.body`, focus trapped on the Cancel button first, Escape cancels).
+ * the portal container, focus trapped on the Cancel button first, Escape cancels).
  * It registers in the overlay stack, so the drawer's Escape leaves it alone
  * while it is open.
  */
 function ConfirmRollbackModal({ isOpen, onConfirm, onCancel, loading, snapshot }) {
+  const portalContainer = usePortalContainer();
   const { t } = useTranslation();
   const dialogRef = useRef(null);
   const cancelButtonRef = useRef(null);
@@ -259,7 +261,7 @@ function ConfirmRollbackModal({ isOpen, onConfirm, onCancel, loading, snapshot }
         </div>
       </div>
     </div>,
-    document.body
+    portalContainer
   );
 }
 

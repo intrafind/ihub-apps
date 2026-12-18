@@ -15,6 +15,7 @@ import useChats, {
 import { deleteChat, fetchSharesWithMe, renameChat } from '../../../api';
 import { usePlatformConfig } from '../../../shared/contexts/PlatformConfigContext';
 import { CHAT_GROUPS, chatRecencyGroup } from '../../../utils/chatGroups';
+import { formatDeletionDate, upcomingDeletion } from '../../../utils/chatDeletion';
 import { getLocalizedContent } from '../../../utils/localizeContent';
 import { START_PAGE_PATH } from '../../../utils/homePage';
 import ChatTitleEditor from '../components/ChatTitleEditor';
@@ -106,7 +107,8 @@ function EmptyState({ icon, title, description, children }) {
  * @returns {JSX.Element} The chat row.
  */
 function ChatRow({ chat, editing, timeLabel, onStartRename, onRename, onCancelRename, onDelete }) {
-  const { t } = useTranslation();
+  const { t, i18n } = useTranslation();
+  const deletion = upcomingDeletion(chat.deletesAt);
   // Where the keyboard goes when the rename ends. The button itself is swapped
   // out for the editor, so it has to be reached through a ref that points at
   // the one remounted alongside the editor's teardown, not the detached node.
@@ -182,6 +184,19 @@ function ChatRow({ chat, editing, timeLabel, onStartRename, onRename, onCancelRe
           defaultValue_one: '{{count}} message',
           defaultValue_other: '{{count}} messages'
         })}
+        {deletion && (
+          <>
+            {' · '}
+            <span
+              className={deletion.urgent ? 'font-medium text-warning' : 'text-fg-muted'}
+              data-testid="chat-deletes-at"
+            >
+              {t('chatHistory.deletesOn', 'Deleted on {{date}}', {
+                date: formatDeletionDate(deletion.at, i18n.language)
+              })}
+            </span>
+          </>
+        )}
       </span>
     </span>
   );

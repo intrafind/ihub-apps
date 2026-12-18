@@ -40,44 +40,66 @@ at the new workflow, and disable or delete the old one.
 their schedules and the apps that use them stop working.
 **Learn more:** [Workflows → Legacy workflows](../../workflows.md#legacy-workflows)
 
-## Content admins manage only the apps and prompts their groups grant
+## Workflow Triggers Run as the Admin Who Set Them; Webhook Secrets Are No Longer Returned
 
-**For:** admins · **Action:** check, only if a content-admin group lists single apps or prompts
+**For:** admins · API developers · **Action:** check your triggers when you next save a workflow
 
-**Affects you if:** a group with **Content Admin** lists single apps or prompts instead of `*`.
-The shipped **Content Admins** group grants `*`, so its members see no change.
+**Affects you if:** a workflow has a `schedule` or `webhook` trigger, or a script reads a webhook's
+`secret` from `GET /api/workflows` or `GET /api/workflows/{id}`.
 
-Content admins now see and manage only the apps and prompts their groups grant, by the same rules
-as the app catalog. Others are hidden from their lists, and opening, editing, publishing,
-unpublishing or deleting them returns 403. An app or prompt a content admin creates is added to
-their content-admin groups, so they keep it. Full administrators keep access to everything.
+A run that a schedule or webhook starts now acts as the trigger's owner: the admin who last saved
+the trigger, with that admin's rights. Before, it acted as the non-privileged `system` principal.
+A trigger saved before this release keeps running as `system` until someone saves the workflow.
+So does a trigger in a file that was installed from the marketplace, copied or edited by hand.
+The workflow API no longer returns a webhook's secret: it returns `hasSecret`. A new secret is made
+with **Create secret** in the editor and shown once.
 
-**What to do:** give each content-admin group the apps and prompts its members should manage, or `*`.
+**What to do:** after you save a workflow with triggers, check under **Admin → Workflows → Runs by
+themselves** whom each trigger runs as. Keep the webhook secrets of your callers where they are, or
+make new ones.
 
-**If you do nothing:** content admins lose access to the apps and prompts their groups do not list.
-**Learn more:** [Access control → Who can change access](../../access-control.md#who-can-change-access)
+**If you do nothing:** triggers run as `system` until the next save of their workflow. A script
+that reads the secret from the API gets none.
 
-## Content admins also manage skills, workflows and marketplace content
+**Learn more:** [Workflows → When a workflow runs by itself](../../workflows.md#when-a-workflow-runs-by-itself)
 
-**For:** admins · **Action:** check who is a content admin
+## A suspended MCP client stays suspended when it registers again
 
-**Affects you if:** a group has the permission **Content Admin**, such as the shipped
-**Content Admins** group.
+**For:** admins · **Action:** check, only if you suspended a dynamically registered client
 
-Content admins could manage apps, prompts and projects. They now also manage skills and workflows,
-and install, update and remove apps, prompts, skills and workflows from the **Marketplace**.
-Models, integrations, registries and workflow executions stay with administrators. Content
-admins manage only the skills and workflows their groups grant, and what they install or create is
-added to their content-admin groups. On a fresh install every signed-in user gets every skill, but no
-group grants workflows, so content admins start with no workflows to manage.
+**Affects you if:** dynamic client registration is on and you suspended a client on
+**Admin → OAuth → Clients**, for example Claude or Cursor.
 
-**What to do:** in **Admin → Groups**, check which groups have **Content Admin**. Remove the
-permission from a group whose members should not get the new pages. Give a content-admin group the
-skills and workflows its members should manage, or `*`.
+Until now, the same software could register again and got a new, active client. Now it gets the
+suspended client back. Users who connect it see a page that says the client is blocked.
 
-**If you do nothing:** members of these groups see **Skills**, **Workflows** and **Marketplace** in
-the admin area after the update.
-**Learn more:** [Admin UI → Content admins](../../admin-ui.md)
+**What to do:** check the suspended dynamic clients on **Admin → OAuth → Clients** (kind filter
+**All kinds**). Activate a client people should use again, or delete it to let the software register
+anew.
+
+**If you do nothing:** software whose only client you suspended can no longer connect.
+**Learn more:** [MCP integration → De-duplication](../../mcp-integration.md#de-duplication)
+
+## New installations generate the demo account passwords
+
+**For:** operators · **Action:** check, only if you script the first sign-in of a new installation
+
+**Affects you if:** you install iHub fresh and sign in, or let a script sign in, as `admin` or
+`user` with the password older versions shipped. Existing installations keep their passwords.
+
+A new installation now gives the demo accounts `admin` and `user` random passwords on first start,
+so no two installations share one. While the login page lists the demo accounts, it shows these
+passwords, and the admin area warns that it does. They are also in `demo-credentials.txt` in the
+contents folder, readable by the server's user only (on Windows, by whoever may read that
+folder). No password is shipped any more. The admin area still warns while an older installation
+uses the old password.
+
+**What to do:** take the passwords from the login page or the file. Before others can reach iHub,
+change them under **Admin → Users** and turn off **Show Demo Accounts in Login Form**. To choose
+them yourself, set `IHUB_DEMO_ADMIN_PASSWORD` and `IHUB_DEMO_USER_PASSWORD` before the first start.
+
+**If you do nothing:** the old password does not sign in on a new installation.
+**Learn more:** [Getting started → Run the setup wizard](../../GETTING_STARTED.md#2-run-the-setup-wizard)
 
 ## Projects: the document an iFinder item links to can no longer be changed
 
@@ -266,29 +288,6 @@ restart needed.
 **Learn more:** [Logging → Automatic request context](../../logging.md#automatic-request-context-user-oauthclientid-ip),
 [Logging → Logging a user yourself](../../logging.md#logging-a-user-yourself-userlogfields)
 
-## Workflow Triggers Run as the Admin Who Set Them; Webhook Secrets Are No Longer Returned
-
-**For:** admins · API developers · **Action:** check your triggers when you next save a workflow
-
-**Affects you if:** a workflow has a `schedule` or `webhook` trigger, or a script reads a webhook's
-`secret` from `GET /api/workflows` or `GET /api/workflows/{id}`.
-
-A run that a schedule or webhook starts now acts as the trigger's owner: the admin who last saved
-the trigger, with that admin's rights. Before, it acted as the non-privileged `system` principal.
-A trigger saved before this release keeps running as `system` until someone saves the workflow.
-So does a trigger in a file that was installed from the marketplace, copied or edited by hand.
-The workflow API no longer returns a webhook's secret: it returns `hasSecret`. A new secret is made
-with **Create secret** in the editor and shown once.
-
-**What to do:** after you save a workflow with triggers, check under **Admin → Workflows → Runs by
-themselves** whom each trigger runs as. Keep the webhook secrets of your callers where they are, or
-make new ones.
-
-**If you do nothing:** triggers run as `system` until the next save of their workflow. A script
-that reads the secret from the API gets none.
-
-**Learn more:** [Workflows → When a workflow runs by itself](../../workflows.md#when-a-workflow-runs-by-itself)
-
 ## Upgrade checklist
 
 **For:** admins · operators
@@ -304,6 +303,8 @@ details.
 | [Stop all but one server on each contents directory](#a-second-server-on-the-same-contents-directory-refuses-to-start) | you run more than one server or container on one contents directory |
 | [Move scripts from `GET /api/runs` to `GET /api/admin/runs`](#the-admin-run-list-moves-to-apiadminruns) | a script lists runs with `GET /api/runs` or stops other users' runs through `human-events` |
 | [Move scripts from `/api/scheduled-tasks` to `/api/schedules`](#api-scheduled-tasks-move-to-apischedules) | a script or custom client calls `/api/scheduled-tasks` or `/api/admin/scheduled-tasks` |
+| [Use the generated or preset demo passwords](#new-installations-generate-the-demo-account-passwords) | a script signs in to a new installation as `admin` or `user` with the old shipped password |
+| [Activate or delete suspended dynamic MCP clients](#a-suspended-mcp-client-stays-suspended-when-it-registers-again) | you suspended a dynamically registered client, such as Claude or Cursor, on **Admin → OAuth → Clients** |
 
 ### Recommended
 
@@ -313,10 +314,10 @@ details.
 | [Check your theme colours in light and dark mode](#theme-the-colours-under-theme--styles-now-take-effect) | you changed a colour under **Theme & styles** |
 | [Check your custom CSS in the add-ins](#theme-custom-css-now-applies-in-the-outlook-add-in-browser-extension-and-nextcloud) | **Theme & styles → Custom CSS** is not empty |
 | [Let Agent Factory runs finish and copy what you still need](#the-agent-factory-is-removed) | you use **Admin → Agents** (agent profiles, their memory or agent runs) |
-| [Check whom each workflow trigger runs as](#workflow-triggers-run-as-the-admin-who-set-them-webhook-secrets-are-no-longer-returned) | a workflow has a schedule or webhook, or a script reads a webhook secret from the workflow API |
 | [Grant workflows and projects to the owners of scheduled tasks](#scheduled-tasks-unattended-runs-never-use-admin-rights) | an admin owns scheduled tasks that use workflows or projects |
 | [Raise the time limit for long answers; set the moved scheduled-run limits](#run-limits-move-to-platformruns-watched-answers-end-after-60-minutes) | answers take longer than an hour, or a script sets `scheduledTasks.maxConcurrentRuns` |
 | [Let scripts that post to the app chat handle `409 CHAT_BUSY`](#the-app-chat-post-waits-for-a-running-answer) | a script or custom client posts to `POST /api/apps/{appId}/chat/{chatId}` |
+| [Read the new AI-use notice text](#eu-ai-act-the-ai-use-notice-now-uses-ifinders-wording) | you kept the AI-use notice text iHub shipped |
 | [Check your proxy URL patterns](#proxy-url-patterns-are-matched-without-the-query-string) | a proxy URL pattern matches text after `?` or `#`, or ends in `$` |
 | [Back up `contents/` and check the startup log](#apps-app-and-workflow-ids-with-uppercase-letters-become-lowercase) | an app or workflow ID has an uppercase letter, such as `MyApp` |
 | [Back up `contents/` and check the startup log](#models-model-ids-with-uppercase-letters-become-lowercase) | a model ID has an uppercase letter, such as `GPT-Custom` |
@@ -725,27 +726,6 @@ app can change them.
 **If you do nothing:** your custom CSS applies on all these surfaces as written. An image with a
 relative `url()` may not load.
 **Learn more:** [UI Configuration](../../ui.md#css-variables-and-custom-css)
-
-## Apps: app and workflow IDs with uppercase letters become lowercase
-
-**For:** admins · **Action:** recommended after upgrading
-
-**Affects you if:** an app or workflow ID has an uppercase letter, such as `MyApp`. You can check
-with `grep -l '"id": *"[^"]*[A-Z]' contents/apps/*.json contents/workflows/*.json`.
-
-Since 5.5.2 you could not save these apps and workflows in the admin pages, and they ran without
-newer default settings. The upgrade now changes their IDs to lowercase, renames their files and
-updates the configuration that names them. Links, chats and favorites that use the old case still
-open the item. MCP tool names and A2A skill IDs follow the new case, such as `app__myapp`.
-
-**What to do:**
-
-1. Back up `contents/` before upgrading: the upgrade rewrites and renames files.
-2. After upgrading, look for `Left the apps in` or `Left the workflows in` in the startup log.
-   Such a warning names two items whose IDs differ only in case. Rename or delete one of them.
-
-**If you do nothing:** a pair of such items stays unchanged and still cannot be saved.
-**Learn more:** [Apps](../../apps.md#ids-with-uppercase-letters)
 
 ## Models: model IDs with uppercase letters become lowercase
 

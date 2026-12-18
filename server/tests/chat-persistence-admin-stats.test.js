@@ -152,6 +152,39 @@ describe('collectChatStats', () => {
     });
   });
 
+  it('previews each person with the periods their groups set, as the sweep does', async () => {
+    await withRepository(async ({ repository }) => {
+      // legal keeps chats forever and has no count limit; alice gets the installation's.
+      await storeChat(repository, { chatId: 'l-old', ownerId: 'legal-lee', ageDays: 400 });
+      await storeChat(repository, { chatId: 'l1', ownerId: 'legal-lee', ageDays: 1 });
+      await storeChat(repository, { chatId: 'l2', ownerId: 'legal-lee', ageDays: 2 });
+      await storeChat(repository, { chatId: 'a-old', ownerId: 'alice', ageDays: 40 });
+      await storeChat(repository, { chatId: 'a1', ownerId: 'alice', ageDays: 1 });
+      await storeChat(repository, { chatId: 'a2', ownerId: 'alice', ageDays: 2 });
+      await storeChat(repository, { chatId: 'a3', ownerId: 'alice', ageDays: 3 });
+
+      const settings = { retentionDays: 30, maxChatsPerUser: 2, maxMessagesPerChat: 0 };
+      const policyFor = ownerId =>
+        ownerId === 'legal-lee'
+          ? { retentionDays: 0, maxChatsPerUser: 0, temporaryRetentionHours: 24 }
+          : { retentionDays: 30, maxChatsPerUser: 2, temporaryRetentionHours: 24 };
+      const stats = await collectChatStats({ repository, settings, policyFor });
+      assert.equal(stats.retention.expiringByAge, 1);
+      assert.equal(stats.retention.usersOverQuota, 1);
+      assert.equal(stats.retention.chatsOverQuota, 1);
+
+      const { removed } = await sweepChats({
+        repository,
+        ...settings,
+        policyFor,
+        deleteRun: async () => {},
+        removeWorkflowState: async () => {}
+      });
+      assert.equal(removed, stats.retention.expiringByAge + stats.retention.chatsOverQuota);
+      assert.ok(await repository.getChat('l-old'), "the group's old chat is kept");
+    });
+  });
+
   it('flags chats at and near the message cap', async () => {
     await withRepository(async ({ repository }) => {
       await storeChat(repository, { chatId: 'full', ownerId: 'alice', ageDays: 0, messages: 10 });

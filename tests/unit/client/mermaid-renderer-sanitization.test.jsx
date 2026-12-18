@@ -257,6 +257,24 @@ describe('useMermaidRenderer', () => {
     expect(document.querySelector('.mermaid-fullscreen-modal')).toBeNull();
   });
 
+  test('closes the fullscreen view when the app unmounts, so it can be opened again', async () => {
+    const host = mountMarkdown(fence('flowchart TD\n  A[Start] --> B[Done]'));
+    mermaid.render.mockImplementation(async id => ({ svg: simpleSvg(id) }));
+    const { unmount } = startHook();
+    await waitFor(() => expect(host.querySelector('.mermaid-fullscreen')).not.toBeNull());
+    host.querySelector('.mermaid-fullscreen').click();
+    const modal = document.querySelector('.mermaid-fullscreen-modal');
+    expect(modal).not.toBeNull();
+    const removed = jest.spyOn(document, 'removeEventListener');
+
+    unmount();
+
+    expect(modal.parentNode).toBeNull();
+    expect(removed.mock.calls.map(([type]) => type)).toEqual(
+      expect.arrayContaining(['mousemove', 'mouseup'])
+    );
+  });
+
   test('does not draw a diagram that would load from another site, and shows its source', async () => {
     jest.spyOn(console, 'error').mockImplementation(() => {});
     const source =

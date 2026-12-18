@@ -45,8 +45,7 @@ const GUARDED_BY_SECTIONS = new Map([
       'AiAcknowledgementSettingsCard.jsx',
       'euAiAct/ProvenanceSettingsCard.jsx'
     ]
-  ],
-  ['AdminUsageReports.jsx', ['UsageQuotasPanel.jsx']]
+  ]
 ]);
 
 function pageFiles() {
