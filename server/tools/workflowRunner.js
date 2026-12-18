@@ -225,6 +225,7 @@ export function chatTextVariable(inputVars) {
  * @param {string} [params.input] - The user's message / primary input
  * @param {Array}  [params._chatHistory] - Prior chat messages for context
  * @param {Array}  [params._fileData] - Uploaded file data to pass to the workflow
+ * @param {string} [params._typedInput] - What the person typed, without the host item
  * @param {string} [params.language] - User language for localized names
  * @returns {Promise<Object>} { status, executionId, output }
  */
@@ -241,6 +242,7 @@ export default async function workflowRunner(params = {}) {
     _chatStored,
     _chatHistory,
     _fileData,
+    _typedInput,
     language = 'en',
     ...extraInputVars
   } = params;
@@ -382,7 +384,13 @@ export default async function workflowRunner(params = {}) {
   if (workflow.schemaVersion === 2) {
     Object.assign(
       initialData,
-      chatStartData({ workflow, input, values: extraInputVars, files: _fileData })
+      chatStartData({
+        workflow,
+        input,
+        typed: _typedInput,
+        values: extraInputVars,
+        files: _fileData
+      })
     );
     delete initialData._fileData;
   }
