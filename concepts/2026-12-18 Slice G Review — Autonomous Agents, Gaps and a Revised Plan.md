@@ -28,11 +28,13 @@ The review found the following gaps, most important first:
 2. **No goal loop** (described above).
 3. **Runs are too short for autonomous work.** An unattended run can be set to at most 30
    minutes, an interactive run to at most 120 minutes and 200 tool rounds. The products we
-   compare with run for hours. There is no token budget per run and no way to continue in a new
-   run when a limit is reached.
-4. **Context management is lossy.** The loop collapses old tool results into placeholders, and
-   what it collapses is gone. Non-lossy compaction (#3192) is scheduled after the epic. A long
-   autonomous run needs it before.
+   compare with run for hours. The loop can stop a run at a token budget, but only sub-agents and
+   workflow steps set one; chat turns have none, and no admin can set one. A run cannot continue
+   in a new run when a limit is reached.
+4. **Context outlives a run only partly.** A chat turn condenses old tool results into digests
+   and can read the originals back, but only within the same run and up to 20 times. On context
+   overflow the fallback still drops content. A compaction checkpoint in the chat (#3192) is
+   scheduled after the epic. A long autonomous run that continues across runs needs it before.
 5. **The plan machinery is heavier than what the leaders use**, and the model gets no
    exploration phase before it must write the plan.
 6. **A good plan cannot be kept.** Turning a plan into a workflow is out of scope, although
@@ -214,33 +216,46 @@ of the "works on its own" experience before any plan machinery exists.
 | `runs.unattended.maxWallClockMinutes` | - | 30 |
 | `scheduledTasks.maxRunMinutes` | 30 | - |
 
-There is no token budget per run; cost per run is #2401 and comes later. A run that reaches a
-limit ends. It cannot hand over to a new run.
+The loop itself supports a token budget: `AgentLoop` checks `policies.budgets.maxTokensPerRun`,
+nudges the model when it is reached and then ends the run. Sub-agents set it from their allowance
+(`server/services/delegation/childRun.js`), and workflow prompt steps set it too. Chat turns do
+not set it, and there is no admin setting for it; cost per run is #2401 and comes later. A run
+that reaches a limit ends. It cannot hand over to a new run.
 
 **The leaders.** Codex goals run for hours; Anthropic describes 12-hour runs. Claude Code
 workflows pause at a usage limit and continue after the reset.
 
 **What follows.** A separate limit class for autonomous runs with a token budget as the main
-limit and much higher ceilings for time and rounds, set by the admin per group. When a run hits
+limit and much higher ceilings for time and rounds, set by the admin per group. The token budget
+reuses `maxTokensPerRun`; G2 adds the setting and passes it for autonomous chat runs. When a run hits
 its time or context limit with the goal not met, it writes a handover note (what is done, what
 is open, where the files are) and a continuation run starts from it, up to a maximum number of
 continuations. A run that hits a quota pauses instead of failing. The ceilings are a product
 decision; values are proposed below.
 
-### Gap 4: context management loses information
+### Gap 4: context does not outlive the run
 
-**Today.** `server/services/loop/contextCompaction.js` collapses old tool and assistant messages
-into placeholders above a size threshold; its own comment says "What it collapses is lost".
-Findings digests condense search results. Non-lossy compaction (#3192) and the memory epic
-(#3365) follow after the epic, and open point 5 of the target model says the compaction
-checkpoint has to live in the chat.
+**Today.** A chat turn runs with the context strategy `digest`
+(`server/services/chat/chatTurnPolicies.js`). Above a size threshold, the loop condenses older
+tool results into a findings digest and stores the originals in the run's spill store. The model
+can read an original back with `recall_tool_result`, up to `maxRecallsPerRun` times (default 20).
+The original is recallable only when the spill succeeded, which needs the run ledger. Only when a
+provider reports a context overflow and the digest frees nothing does the loop fall back to
+`contextCompaction.js`, which collapses messages into placeholders; its own comment says "What it
+collapses is lost".
+
+What is missing for an autonomous run: the spill store belongs to the run, and the run ledger's
+journal is deleted once the answer is stored (#3687). A continuation run (Gap 3) therefore starts
+without the originals and without a summary of what the previous run learned. Non-lossy
+compaction into the chat (#3192) and the memory epic (#3365) follow after the epic, and open
+point 5 of the target model says the compaction checkpoint has to live in the chat.
 
 **The leaders.** Never delete, only move out of the window: an append-only log, summaries that
 point to the original, and tools to read the original again.
 
 **What follows.** The part of #3192 that stores a compaction checkpoint in the chat, with
-references to the originals, should come before the goal loop, or a long goal run degrades in
-the second hour. Probably the summary itself can reuse the findings digest code.
+references to the originals, should come before the goal loop, so that a continuation run can
+start from it and read the originals. The summary can probably reuse the findings digest code.
 
 ### Gap 5: the plan machinery is heavy, and the model must plan blind
 
@@ -316,8 +331,9 @@ follow slice E's PRs 43 to 48 and attach to the agent definition instead of the 
 
 - Slice F merged, including the Check step (PR 66) and the follow-up fixes.
 - **G-pre `chat-compaction-checkpoint`** (part of #3192): when the context fills, the loop writes a
-  summary with references to the originals into the chat, and the originals stay readable through
-  `chat_artifacts` and the evidence record. Tested with a run of 300 tool rounds on the scripted
+  summary with references to the originals into the chat. The originals move from the run's spill
+  store to storage that lives with the chat, so `recall_tool_result` works in a continuation run
+  too. Tested with a run of 300 tool rounds on the scripted
   model.
 
 ### The pull requests
