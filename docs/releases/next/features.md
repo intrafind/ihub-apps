@@ -64,11 +64,13 @@ A workflow now takes its documents from where they are, as a chat does.
 A workflow can now be a list of steps instead of a graph of nodes. The shipped workflows are
 rebuilt this way, next to the legacy ones: the law consultation (upload and iFinder), **Corpus
 analysis** (replaces the four **Corpus Completeness Analysis** workflows), **Research with review**,
-the **Approval example**, **Knowledge Q&A** and **Document analysis**.
+the **Approval example**, **Knowledge Q&A**, **Document analysis**, **Autonomous research**,
+the **Research assistant** and the **Topic deep dive**.
 
 - The law consultation writes one table of demanded changes per statement, with paragraph and quote.
 - The corpus analysis writes a checked summary and the key statements of each document, with quotes.
 - The research with review asks you after each topic whether to include it or research it further.
+- The autonomous research researches three to five rounds on its own, one missing aspect per round.
 - **Workflows** in the docs lists what replaces each legacy default workflow.
 - An Agent step searches the web when its tools name `web-search`.
 - The law consultation and the corpus analysis say what was found and read, and which quotes are not in their document.

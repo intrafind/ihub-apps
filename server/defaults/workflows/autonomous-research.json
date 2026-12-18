@@ -1,0 +1,176 @@
+{
+  "id": "autonomous-research",
+  "name": {
+    "en": "Autonomous research: research until the picture is complete",
+    "de": "Autonome Recherche: recherchieren, bis das Bild vollständig ist"
+  },
+  "description": {
+    "en": "Researches a task on the web in rounds: each round picks the most important open aspect, researches it, and adds what it found. After at least three rounds it stops when the picture is complete, at the latest after five, and writes a report with numbered sources. Built from steps: the rebuild of 'Iterative Research (Autonomous)'.",
+    "de": "Recherchiert eine Aufgabe im Web in Runden: Jede Runde wählt den wichtigsten offenen Aspekt, recherchiert ihn und ergänzt, was sie gefunden hat. Nach mindestens drei Runden hört sie auf, wenn das Bild vollständig ist, spätestens nach fünf, und schreibt einen Bericht mit nummerierten Quellen. Aus Schritten gebaut: der Neubau von 'Iterative Recherche (Autonom)'."
+  },
+  "version": "1.0.0",
+  "enabled": true,
+  "schemaVersion": 2,
+  "chatIntegration": {
+    "enabled": true,
+    "outputFormat": "markdown"
+  },
+  "steps": [
+    {
+      "id": "start",
+      "kind": "start",
+      "title": {
+        "en": "Research task",
+        "de": "Recherche-Aufgabe"
+      },
+      "inputs": {
+        "task": {
+          "type": "text",
+          "required": true,
+          "label": {
+            "en": "Research task",
+            "de": "Recherche-Aufgabe"
+          },
+          "description": {
+            "en": "What to research, for example a person, a company or a question. The report comes in the language of the task.",
+            "de": "Was recherchiert werden soll, zum Beispiel eine Person, ein Unternehmen oder eine Frage. Der Bericht kommt in der Sprache der Aufgabe."
+          }
+        }
+      }
+    },
+    {
+      "id": "rounds",
+      "kind": "for-each",
+      "title": {
+        "en": "Research until complete",
+        "de": "Recherchieren bis vollständig"
+      },
+      "items": "input.task",
+      "limit": 1,
+      "repeat": {
+        "maxRounds": 5,
+        "until": {
+          "and": [
+            {
+              "greater": [
+                {
+                  "ref": "round"
+                },
+                2
+              ]
+            },
+            {
+              "equals": [
+                {
+                  "ref": "steps.investigate.output.data.complete"
+                },
+                true
+              ]
+            }
+          ]
+        }
+      },
+      "collect": "steps.investigate.output.data.findings"
+    },
+    {
+      "id": "investigate",
+      "kind": "agent-step",
+      "parent": "rounds",
+      "title": {
+        "en": "Research the next aspect",
+        "de": "Nächsten Aspekt recherchieren"
+      },
+      "system": "You are an investigative researcher. You search the web several times with different angles, read the pages that matter, and report only what the sources say, each fact with its source URL. You never invent facts; when a search finds nothing useful, you say so.",
+      "instructions": "Research the task {{task}}. This is round {{round}} of at most 5.\n\n{{findings}} holds what the earlier rounds found. Decide which important aspect is still missing and research that one aspect in depth, with 3 to 5 searches. For a person, cover in this order: identity and current role, career history, the companies, achievements and projects, education, public presence. For a company or a question, choose the aspects that matter most.\n\nAnswer with `findings`: every finding of the earlier rounds unchanged, followed by the new one, each with its topic, a summary of a few paragraphs, the key facts and their source URLs. Set `complete` to true only when the findings give a comprehensive picture of the task. Write in the language of the task.",
+      "variables": {
+        "task": {
+          "ref": "item"
+        },
+        "round": {
+          "ref": "round"
+        },
+        "findings": {
+          "ref": "previous.investigate.output.data.findings"
+        }
+      },
+      "tools": ["web-search"],
+      "outputSchema": {
+        "type": "object",
+        "properties": {
+          "findings": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "topic": {
+                  "type": "string"
+                },
+                "summary": {
+                  "type": "string"
+                },
+                "keyFacts": {
+                  "type": "array",
+                  "items": {
+                    "type": "string"
+                  }
+                },
+                "sources": {
+                  "type": "array",
+                  "items": {
+                    "type": "string"
+                  }
+                }
+              },
+              "required": ["topic", "summary", "keyFacts", "sources"]
+            }
+          },
+          "complete": {
+            "type": "boolean"
+          }
+        },
+        "required": ["findings", "complete"]
+      },
+      "limits": {
+        "maxTokens": 12000
+      }
+    },
+    {
+      "id": "write",
+      "kind": "agent-step",
+      "title": {
+        "en": "Write the report",
+        "de": "Bericht schreiben"
+      },
+      "system": "You are an expert report writer. You write only from the research findings you are given and never add knowledge of your own. Where the findings are thin, you say so.",
+      "instructions": "Write a research report on the task {{task}} from the findings in {{findings}}.\n\nNumber the sources [1], [2], … in the order you first use them and cite them inline. Use these sections: Executive summary, Introduction, Findings (grouped by theme), Key insights, Limitations (what was not covered or could not be verified), References (the numbered list of source URLs). Write in markdown, in the language of the task.",
+      "variables": {
+        "task": {
+          "ref": "input.task"
+        },
+        "findings": {
+          "ref": "steps.rounds.output.items"
+        }
+      },
+      "limits": {
+        "maxTokens": 8000
+      }
+    },
+    {
+      "id": "report",
+      "kind": "write-result",
+      "title": {
+        "en": "Save the report",
+        "de": "Bericht speichern"
+      },
+      "name": "research-report.md",
+      "format": "markdown",
+      "template": "{{report}}\n",
+      "variables": {
+        "report": "steps.write.output.text"
+      }
+    }
+  ],
+  "results": {
+    "report": "steps.report.output.artifact"
+  }
+}

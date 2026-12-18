@@ -1,0 +1,150 @@
+{
+  "id": "topic-deep-dive-steps",
+  "name": {
+    "en": "Topic deep dive: outline, analyse each section, report",
+    "de": "Themen-Tiefenanalyse: gliedern, jeden Abschnitt analysieren, berichten"
+  },
+  "description": {
+    "en": "Breaks a topic into three to six sections, analyses each section on its own, two at a time, and composes one report from the analyses. Built from steps: the rebuild of 'Topic Deep Dive'.",
+    "de": "Zerlegt ein Thema in drei bis sechs Abschnitte, analysiert jeden Abschnitt für sich, zwei gleichzeitig, und setzt aus den Analysen einen Bericht zusammen. Aus Schritten gebaut: der Neubau von 'Themen-Tiefenanalyse'."
+  },
+  "version": "1.0.0",
+  "enabled": true,
+  "schemaVersion": 2,
+  "chatIntegration": {
+    "enabled": true,
+    "outputFormat": "markdown"
+  },
+  "steps": [
+    {
+      "id": "start",
+      "kind": "start",
+      "title": {
+        "en": "Topic",
+        "de": "Thema"
+      },
+      "inputs": {
+        "topic": {
+          "type": "text",
+          "required": true,
+          "label": {
+            "en": "Topic",
+            "de": "Thema"
+          },
+          "description": {
+            "en": "The topic to research in depth, for example 'Battery recycling in Europe'.",
+            "de": "Das Thema, das vertieft untersucht werden soll, zum Beispiel 'Batterierecycling in Europa'."
+          }
+        }
+      }
+    },
+    {
+      "id": "outline",
+      "kind": "agent-step",
+      "title": {
+        "en": "Create the outline",
+        "de": "Gliederung erstellen"
+      },
+      "system": "You are a research editor.",
+      "instructions": "Break the topic {{topic}} into 3 to 6 focused section titles that together cover it well. Each title has at most 10 words and is clear without further context. Write them in the language of the topic.",
+      "variables": {
+        "topic": {
+          "ref": "input.topic"
+        }
+      },
+      "outputSchema": {
+        "type": "object",
+        "properties": {
+          "sections": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          }
+        },
+        "required": ["sections"]
+      },
+      "limits": {
+        "maxTokens": 1000
+      }
+    },
+    {
+      "id": "sections",
+      "kind": "for-each",
+      "title": {
+        "en": "Analyse each section",
+        "de": "Jeden Abschnitt analysieren"
+      },
+      "items": "steps.outline.output.data.sections",
+      "limit": 6,
+      "parallel": 2,
+      "collect": "steps.analyze.output.text"
+    },
+    {
+      "id": "analyze",
+      "kind": "agent-step",
+      "parent": "sections",
+      "title": {
+        "en": "Analyse the section",
+        "de": "Abschnitt analysieren"
+      },
+      "system": "You are a subject-matter analyst. You analyse exactly one section of a larger topic and stay strictly within it: the other sections are handled separately. You write clear markdown prose without a top-level title.",
+      "instructions": "Analyse the section {{section}} (section {{number}} of {{total}}) of the topic {{topic}}.\n\nWrite a focused analysis of 250 to 400 words: what the section covers and why it matters for the topic, the key facts, concepts or arguments, and open questions or common misconceptions. Start with the markdown heading \"## {{number}}. \" followed by the section title. Write in the language of the topic.",
+      "variables": {
+        "section": {
+          "ref": "item"
+        },
+        "number": {
+          "ref": "number"
+        },
+        "total": {
+          "ref": "total"
+        },
+        "topic": {
+          "ref": "input.topic"
+        }
+      },
+      "limits": {
+        "maxTokens": 2000
+      }
+    },
+    {
+      "id": "write",
+      "kind": "agent-step",
+      "title": {
+        "en": "Compose the report",
+        "de": "Bericht zusammensetzen"
+      },
+      "system": "You are a report writer. You merge the analyses you are given into one coherent report and never invent content.",
+      "instructions": "Compose the deep-dive report on {{topic}} from the section analyses in {{analyses}}, in the order of the sections.\n\nStart with the title \"# Deep Dive: \" followed by the topic, then a short introduction, one chapter per section, and a conclusion with the most important takeaways. Keep the substance of every section and remove repetition between them. Write in the language of the topic.",
+      "variables": {
+        "topic": {
+          "ref": "input.topic"
+        },
+        "analyses": {
+          "ref": "steps.sections.output.items"
+        }
+      },
+      "limits": {
+        "maxTokens": 8000
+      }
+    },
+    {
+      "id": "report",
+      "kind": "write-result",
+      "title": {
+        "en": "Save the report",
+        "de": "Bericht speichern"
+      },
+      "name": "deep-dive.md",
+      "format": "markdown",
+      "template": "{{report}}\n",
+      "variables": {
+        "report": "steps.write.output.text"
+      }
+    }
+  ],
+  "results": {
+    "report": "steps.report.output.artifact"
+  }
+}
