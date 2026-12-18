@@ -166,7 +166,11 @@ export async function runEncryptBlobs({
         loadKeys: loadKeyModule,
         keyCheckStore: local.baseDir
           ? createLocalKeyCheckStore({ baseDir: local.baseDir, legacy: local.blobs })
-          : null
+          : null,
+        // The same gate as a start: a store recorded as holding encrypted
+        // blobs never gets a new key check object.
+        baseDir: local.baseDir || null,
+        atRestState: local.baseDir ? await readAtRestState(local.baseDir) : null
       });
     } else {
       backend = createBlobBackend(blobs.provider, blobs.config, {

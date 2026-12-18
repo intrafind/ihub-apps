@@ -381,9 +381,27 @@ export async function runCopyBlobs({
     // The key check object of the data directory used to be a blob. Move it
     // out of the blob tree before the operator is told that tree can go.
     if (!dryRun && local.baseDir) {
-      await createLocalKeyCheckStore({ baseDir: local.baseDir, legacy: local.blobs })
-        .read({ migrate: true })
-        .catch(() => {});
+      try {
+        await createLocalKeyCheckStore({ baseDir: local.baseDir, legacy: local.blobs }).read({
+          migrate: true
+        });
+      } catch (error) {
+        // Nothing is copied: the report would advise removing the blobs
+        // folder, which still holds the only copy of the key check object.
+        return {
+          ...base,
+          ...(location ? { location } : {}),
+          status: 'error',
+          error: {
+            code: 'BLOB_STORAGE_ERROR',
+            detail:
+              'The key check object of the data directory could not be moved out of the blobs ' +
+              `folder (${error.code || error.message}). Make the data directory writable and run ` +
+              'the copy again. Nothing was copied.',
+            hint: blobErrorHint('BLOB_STORAGE_ERROR')
+          }
+        };
+      }
     }
 
     let keyModule = null;

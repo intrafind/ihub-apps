@@ -383,6 +383,20 @@ describe('storage:check', () => {
     assert.equal(second.code, 1);
     assert.equal(JSON.parse(second.stdout).error.code, 'BLOB_KEY_MISMATCH');
   });
+
+  it('fails for a state record it cannot read, as a start would', async () => {
+    const setup = installation();
+    await fs.mkdir(setup.baseDir, { recursive: true });
+    await fs.writeFile(path.join(setup.baseDir, '.at-rest.json'), '{ not json');
+    const report = await runStorageCheck({ platformConfig: setup.platformConfig, env: {} });
+    assert.equal(report.status, 'error');
+    const state = report.steps.find(step => step.name === 'state');
+    assert.equal(state?.status, 'failed');
+    assert.equal(
+      await fs.readFile(path.join(setup.baseDir, '.at-rest.json'), 'utf8'),
+      '{ not json'
+    );
+  });
 });
 
 describe('storage:copy-blobs', () => {
@@ -691,5 +705,24 @@ describe('storage:copy-blobs', () => {
     });
     assert.equal(failed.code, 1);
     assert.match(failed.stdout, /Nothing was copied\. S3_BUCKET_NOT_FOUND/);
+  });
+});
+
+describe('storage:copy-blobs and the key check object', () => {
+  it('copies nothing when the key check object cannot be moved out of the blobs folder', async () => {
+    const setup = installation();
+    await seedLocal(setup.local);
+    await setup.local.put('_ihub', 'keycheck', 'legacy key check');
+    // A directory where the key check file belongs: it can be neither read nor written.
+    await fs.mkdir(path.join(setup.baseDir, '.at-rest-keycheck'));
+    const report = await runCopyBlobs({ platformConfig: setup.platformConfig, env: {} });
+    assert.equal(report.status, 'error');
+    assert.match(report.error.detail, /could not be moved out of the blobs folder/);
+    assert.deepEqual(
+      setup.objects().filter(name => !name.includes('/_ihub/')),
+      [],
+      'no blob was copied'
+    );
+    assert.equal((await setup.local.get('_ihub', 'keycheck')).data.toString(), 'legacy key check');
   });
 });

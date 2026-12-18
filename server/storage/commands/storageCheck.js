@@ -189,6 +189,29 @@ export async function runStorageCheck({
       error: result.error || { code, detail, step: 'provider' }
     };
   }
+  if (local?.baseDir) {
+    // A start reads the state record in every mode and refuses one it cannot
+    // read; so does the check. It is only read, never changed.
+    try {
+      await readAtRestState(local.baseDir);
+    } catch (error) {
+      const { code, detail } = classifyBlobError(error);
+      steps.push({
+        name: 'state',
+        label: blobProbeStepLabel('state'),
+        status: 'failed',
+        latencyMs: 0,
+        code,
+        detail,
+        hint: blobErrorHint(code)
+      });
+      result = {
+        ...result,
+        status: 'error',
+        error: result.error || { code, detail, step: 'state' }
+      };
+    }
+  }
   try {
     if (remote && local) {
       const startedAt = Date.now();

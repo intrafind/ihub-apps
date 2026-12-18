@@ -25,7 +25,8 @@ export const BLOB_PROBE_STEP_LABELS = Object.freeze({
   roundtrip: 'Write, read back and delete a test object',
   leftovers: 'No blobs left on local disk',
   marker: 'Bucket marked as receiving unencrypted blobs',
-  provider: 'Storage provider can be created'
+  provider: 'Storage provider can be created',
+  state: 'Encryption state record readable'
 });
 
 /** What to do about each failure code. */

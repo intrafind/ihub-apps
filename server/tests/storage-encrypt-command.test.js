@@ -365,6 +365,15 @@ describe('a local store whose key check object is lost', () => {
     }
   });
 
+  it('keeps storage:encrypt from writing a new key check object too', async () => {
+    const setup = await encryptedMixedStore();
+    await fs.rm(path.join(setup.baseDir, '.at-rest-keycheck'));
+    const report = await runEncryptBlobs({ platformConfig: setup.platformConfig, env: {} });
+    assert.equal(report.status, 'error');
+    await assert.rejects(fs.access(path.join(setup.baseDir, '.at-rest-keycheck')));
+    assert.equal((await readAtRestState(setup.baseDir)).state, 'converting');
+  });
+
   it('still opens the encrypted blobs with encryption off', async () => {
     const setup = await encryptedMixedStore();
     await fs.rm(path.join(setup.baseDir, '.at-rest-keycheck'));
