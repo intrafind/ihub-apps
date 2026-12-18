@@ -1,0 +1,265 @@
+// SPDX-FileCopyrightText: IntraFind Software AG
+// SPDX-License-Identifier: LicenseRef-iHub-Apps
+
+/**
+ * The workflow routes reach the engine that runs an execution (#3788 PR 0):
+ * a version 2 workflow starts on the new engine without a definition in its
+ * start data, a legacy workflow on the legacy engine with it; cancel, restart
+ * and delete go to the engine named by the execution's stored state. The
+ * admin save accepts a version 2 file and refuses one that mixes the formats.
+ *
+ * Native ESM, so `jest.unstable_mockModule` + dynamic imports. Run with
+ * `NODE_OPTIONS=--experimental-vm-modules`.
+ */
+import { jest } from '@jest/globals';
+import request from 'supertest';
+import express from 'express';
+
+const executions = new Map();
+const registry = {
+  get: async id => executions.get(id) || null,
+  remove: async id => executions.delete(id),
+  register: (id, meta) => executions.set(id, { executionId: id, ...meta }),
+  updateStatus: () => {}
+};
+
+jest.unstable_mockModule('../services/workflow/ExecutionRegistry.js', () => ({
+  getExecutionRegistry: () => registry,
+  default: class {}
+}));
+jest.unstable_mockModule('../services/workflow/triggers/TriggerManager.js', () => ({
+  getTriggerManager: () => ({
+    getWebhookTrigger: () => null,
+    fireTrigger: async () => undefined,
+    registerWorkflowTriggers: () => {},
+    unregisterWorkflowTriggers: () => {}
+  })
+}));
+const realSse = await import('../utils/sseChannel.js');
+jest.unstable_mockModule('../utils/sseChannel.js', () => ({
+  ...realSse,
+  startInactiveClientSweep: () => {}
+}));
+const realAuth = await import('../middleware/authRequired.js');
+jest.unstable_mockModule('../middleware/authRequired.js', () => ({
+  ...realAuth,
+  authRequired: (req, res, next) => {
+    req.user = { id: 'ada', groups: ['users'], permissions: { workflows: new Set(['*']) } };
+    next();
+  }
+}));
+jest.unstable_mockModule('../middleware/aiAcknowledgementRequired.js', () => ({
+  aiAcknowledgementRequired: (req, res, next) => next(),
+  default: (req, res, next) => next()
+}));
+jest.unstable_mockModule('../utils/logger.js', () => ({
+  default: { info: () => {}, warn: () => {}, error: () => {}, debug: () => {} }
+}));
+
+const { default: configCache } = await import('../configCache.js');
+const { default: configStore } = await import('../services/config/ConfigStore.js');
+const { default: registerWorkflowRoutes, validateWorkflow } =
+  await import('../routes/workflow/workflowRoutes.js');
+const { default: errorHandler } = await import('../middleware/errorHandler.js');
+
+configCache.getFeatures = () => ({ workflows: true });
+
+const LEGACY = {
+  id: 'legacy-wf',
+  name: { en: 'Legacy' },
+  description: { en: 'Legacy' },
+  version: '1.0.0',
+  enabled: true,
+  allowedGroups: ['*'],
+  nodes: [
+    { id: 'start', type: 'start', name: { en: 'Start' }, position: { x: 0, y: 0 }, config: {} },
+    {
+      id: 'end',
+      type: 'end',
+      name: { en: 'End' },
+      position: { x: 0, y: 100 },
+      config: { output: 'answer' }
+    }
+  ],
+  edges: [{ id: 'e1', source: 'start', target: 'end' }]
+};
+const V2 = {
+  id: 'new-wf',
+  name: { en: 'New' },
+  description: { en: 'New' },
+  version: '1.0.0',
+  enabled: true,
+  allowedGroups: ['*'],
+  schemaVersion: 2,
+  steps: []
+};
+
+function fakeEngine(name) {
+  return {
+    name,
+    start: jest.fn(async (workflow, data) => ({
+      executionId: `${name}-exec`,
+      status: 'running',
+      createdAt: new Date().toISOString(),
+      data
+    })),
+    getState: jest.fn(async () => null),
+    cancelAnywhere: jest.fn(async id => ({ executionId: id, status: 'cancelled' })),
+    resumeFromTerminated: jest.fn(async id => ({ executionId: id, status: 'running' })),
+    deleteExecution: jest.fn(async () => {})
+  };
+}
+
+const legacy = fakeEngine('legacy');
+const v2 = fakeEngine('v2');
+const states = new Map();
+legacy.getState.mockImplementation(async id => states.get(id) || null);
+
+const app = express();
+app.use(express.json());
+registerWorkflowRoutes(app, { workflowEngine: legacy, workflowEngineV2: v2 });
+app.use(errorHandler);
+
+beforeEach(() => {
+  executions.clear();
+  states.clear();
+  for (const engine of [legacy, v2]) {
+    engine.start.mockClear();
+    engine.cancelAnywhere.mockClear();
+    engine.resumeFromTerminated.mockClear();
+    engine.deleteExecution.mockClear();
+  }
+  jest.spyOn(configStore, 'listDocuments').mockResolvedValue([{ data: LEGACY }, { data: V2 }]);
+});
+afterEach(() => jest.restoreAllMocks());
+
+describe('starting a workflow', () => {
+  it('starts a version 2 workflow on the new engine without a definition in its data', async () => {
+    const res = await request(app)
+      .post('/api/workflows/new-wf/execute')
+      .send({ initialData: { input: 'x' } })
+      .expect(200);
+    expect(res.body.executionId).toBe('v2-exec');
+    expect(legacy.start).not.toHaveBeenCalled();
+    const [workflow, data] = v2.start.mock.calls[0];
+    expect(workflow.id).toBe('new-wf');
+    expect(data).toEqual({ input: 'x' });
+  });
+
+  it('never takes the execution id from the caller', async () => {
+    await request(app)
+      .post('/api/workflows/new-wf/execute')
+      .send({ initialData: { input: 'x' }, options: { executionId: 'someone-elses-run' } })
+      .expect(200);
+    const [, , options] = v2.start.mock.calls.at(-1);
+    expect(options.executionId).toBeUndefined();
+  });
+
+  it('starts a legacy workflow on the legacy engine with its definition, as before', async () => {
+    await request(app)
+      .post('/api/workflows/legacy-wf/execute')
+      .send({ initialData: { input: 'x' }, options: { schemaVersion: 2, engine: 'v2' } })
+      .expect(200);
+    expect(v2.start).not.toHaveBeenCalled();
+    const [workflow, data] = legacy.start.mock.calls[0];
+    expect(workflow.id).toBe('legacy-wf');
+    expect(data._workflowDefinition.id).toBe('legacy-wf');
+  });
+});
+
+describe('acting on an execution', () => {
+  beforeEach(() => {
+    executions.set('old', { executionId: 'old', userId: 'ada', status: 'paused' });
+    executions.set('new', { executionId: 'new', userId: 'ada', status: 'completed' });
+    states.set('old', { executionId: 'old', status: 'paused' });
+    states.set('new', { executionId: 'new', status: 'completed', engine: 'v2' });
+  });
+
+  it('cancels on the engine that started the execution', async () => {
+    await request(app).post('/api/workflows/executions/old/_cancel').expect(200);
+    await request(app).post('/api/workflows/executions/new/_cancel').expect(200);
+    expect(legacy.cancelAnywhere.mock.calls.map(c => c[0])).toEqual(['old']);
+    expect(v2.cancelAnywhere.mock.calls.map(c => c[0])).toEqual(['new']);
+  });
+
+  it('restarts on the engine that started the execution', async () => {
+    await request(app).post('/api/workflows/executions/old/_restart').expect(200);
+    await request(app).post('/api/workflows/executions/new/_restart').expect(200);
+    expect(legacy.resumeFromTerminated.mock.calls.map(c => c[0])).toEqual(['old']);
+    expect(v2.resumeFromTerminated.mock.calls.map(c => c[0])).toEqual(['new']);
+  });
+
+  it('deletes through the engine that started the execution', async () => {
+    executions.set('old', { executionId: 'old', userId: 'ada', status: 'completed' });
+    await request(app).delete('/api/workflows/executions/old').expect(204);
+    await request(app).delete('/api/workflows/executions/new').expect(204);
+    expect(legacy.deleteExecution.mock.calls.map(c => c[0])).toEqual(['old']);
+    expect(v2.deleteExecution.mock.calls.map(c => c[0])).toEqual(['new']);
+  });
+});
+
+describe('the live stream of an execution', () => {
+  /** Opens the stream, reads until `until` matches the text so far, and closes it. */
+  async function readStream(id, until) {
+    const server = app.listen(0);
+    const controller = new AbortController();
+    try {
+      const { port } = server.address();
+      const res = await fetch(`http://127.0.0.1:${port}/api/workflows/executions/${id}/stream`, {
+        signal: controller.signal
+      });
+      const reader = res.body.getReader();
+      const decoder = new TextDecoder();
+      let text = '';
+      const deadline = Date.now() + 2000;
+      while (!until(text) && Date.now() < deadline) {
+        const timeout = new Promise(resolve =>
+          setTimeout(() => resolve({ timedOut: true }), Math.max(deadline - Date.now(), 1))
+        );
+        const chunk = await Promise.race([reader.read(), timeout]);
+        if (chunk.timedOut || chunk.done) break;
+        text += decoder.decode(chunk.value, { stream: true });
+      }
+      return text;
+    } finally {
+      controller.abort();
+      await new Promise(resolve => server.close(resolve));
+    }
+  }
+
+  it('ends the stream of a run that finished before the stream opened', async () => {
+    executions.set('done', { executionId: 'done', userId: 'ada', status: 'completed' });
+    states.set('done', { executionId: 'done', status: 'completed' });
+    const text = await readStream('done', t => t.includes('run/ended'));
+    expect(text).toContain('event: run/ended');
+    expect(text).toMatch(/"status":"completed"/);
+  });
+
+  it('sends no end for a run that is still running', async () => {
+    executions.set('busy', { executionId: 'busy', userId: 'ada', status: 'running' });
+    states.set('busy', { executionId: 'busy', status: 'running' });
+    const text = await readStream('busy', t => t.includes('run/ended'));
+    expect(text).toContain('stream/connected');
+    expect(text).not.toContain('run/ended');
+  });
+});
+
+describe('the stored format', () => {
+  it('accepts a version 2 file with an empty step list and still accepts a legacy file', () => {
+    expect(validateWorkflow(V2).success).toBe(true);
+    expect(validateWorkflow(LEGACY).success).toBe(true);
+  });
+
+  it('refuses a file that mixes the two formats', () => {
+    expect(validateWorkflow({ ...V2, nodes: LEGACY.nodes, edges: LEGACY.edges }).success).toBe(
+      false
+    );
+    expect(validateWorkflow({ ...LEGACY, steps: [] }).success).toBe(false);
+  });
+
+  it('refuses an unknown schema version and steps it does not know yet', () => {
+    expect(validateWorkflow({ ...V2, schemaVersion: 3 }).success).toBe(false);
+    expect(validateWorkflow({ ...LEGACY, schemaVersion: 1 }).success).toBe(false);
+    expect(validateWorkflow({ ...V2, steps: [{ id: 's1', type: 'start' }] }).success).toBe(false);
+  });
+});

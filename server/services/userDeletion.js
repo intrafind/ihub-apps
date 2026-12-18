@@ -287,10 +287,12 @@ export const USER_CLEANUP_STEPS = [
       const [
         { WORKFLOW_STATE_NAMESPACE, isActiveStatus },
         { getWorkflowEngine },
+        { engineForExecution },
         { relayedCancel }
       ] = await Promise.all([
         import('./workflow/WorkflowStateRepository.js'),
         import('./workflow/WorkflowEngine.js'),
+        import('./workflow/startWorkflow.js'),
         import('./workflow/relayedCancel.js')
       ]);
       const unfinished = await keysFiledUnder(WORKFLOW_STATE_NAMESPACE, await ownerIdsOf(userId), {
@@ -302,7 +304,9 @@ export const USER_CLEANUP_STEPS = [
         unfinished,
         async executionId => {
           try {
-            const outcome = await engine.cancelAnywhere(executionId, USER_DELETED_REASON);
+            // The engine that started it (startWorkflow.js) cancels it.
+            const owner = await engineForExecution(executionId, { legacy: engine });
+            const outcome = await owner.cancelAnywhere(executionId, USER_DELETED_REASON);
             if (outcome?.cancelRelayed) relayed.push(executionId);
           } catch (error) {
             if (error?.code !== 'EXECUTION_NOT_FOUND') throw error;

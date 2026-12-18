@@ -43,6 +43,7 @@ import {
 import logger from '../../../utils/logger.js';
 import { findByIdCaseInsensitive } from '../../../utils/resourceLookup.js';
 import { onUnattendedPauseChange, readUnattendedPause } from '../../run/unattendedPause.js';
+import { startWorkflow } from '../startWorkflow.js';
 
 /** Trigger types that fire without a person: held while unattended runs are paused. */
 const UNATTENDED_TRIGGER_TYPES = new Set(['schedule', 'webhook']);
@@ -425,10 +426,14 @@ export class TriggerManager {
       // trigger admin endpoint) may pass their own authenticated user.
       const user = options.user || { id: 'system', name: 'System Trigger', groups: [] };
 
-      await this.engine.start(workflow, fired.initialData || {}, {
-        user,
-        chatId: `trigger-${Date.now()}`
-      });
+      // The legacy engine is the one attached here; a version 2 workflow
+      // starts on the new engine (startWorkflow.js).
+      await startWorkflow(
+        workflow,
+        fired.initialData || {},
+        { user, chatId: `trigger-${Date.now()}` },
+        { legacy: this.engine }
+      );
       return { fired: true };
     } catch (error) {
       logger.error({
