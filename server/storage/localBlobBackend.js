@@ -28,7 +28,7 @@ import { blobProbeError, runBlobProbe } from './blobProbe.js';
 import { KeyUnavailableError, StorageError } from './errors.js';
 import { INTERNAL_BLOB_NAMESPACE } from './namespaces.js';
 import { findLocalBlobLeftovers } from './localBlobLeftovers.js';
-import { writeAtRestState } from './atRest/state.js';
+import { recordsSealedData, writeAtRestState } from './atRest/state.js';
 
 const COMPONENT = 'BlobStorage';
 
@@ -88,33 +88,34 @@ export async function checkMasterKey(keys, { create = true } = {}) {
 export async function blobRoundTrip(blobs, inner) {
   const key = `probe-${crypto.randomUUID()}`;
   const payload = crypto.randomBytes(64);
-  let failed = false;
+  let failure = null;
   try {
     await blobs.put(INTERNAL_BLOB_NAMESPACE, key, payload);
     const read = await blobs.get(INTERNAL_BLOB_NAMESPACE, key);
     if (!read || !read.data.equals(payload)) {
-      const error = new StorageError('A test object did not read back as written', {
+      failure = new StorageError('A test object did not read back as written', {
         code: 'IO_ERROR'
       });
-      error.probeCode = 'S3_PROBE_MISMATCH';
-      throw error;
+      failure.probeCode = 'S3_PROBE_MISMATCH';
     }
   } catch (error) {
-    failed = true;
-    throw error;
-  } finally {
-    try {
-      await inner.deletePrefix(INTERNAL_BLOB_NAMESPACE, key);
-    } catch (cleanupError) {
-      // A store that writes but cannot delete fails the check: every check
-      // would leave an object behind. An earlier failure stays the answer.
-      if (!failed) throw cleanupError;
+    failure = error;
+  }
+  try {
+    await inner.deletePrefix(INTERNAL_BLOB_NAMESPACE, key);
+  } catch (cleanupError) {
+    // A store that writes but cannot delete fails the check: every check
+    // would leave an object behind. An earlier failure stays the answer.
+    if (failure) {
       logger.warn('Could not remove the test object of the blob storage check', {
         component: COMPONENT,
         error: cleanupError.message
       });
+    } else {
+      failure = cleanupError;
     }
   }
+  if (failure) throw failure;
 }
 
 /**
@@ -181,19 +182,45 @@ export function createLocalBlobBackend(
         );
       }
     }
+    if (recordsSealedData(atRestState)) {
+      // Blobs were encrypted here before, so a key check object was written
+      // then. A new one would bless whatever key is present now, also when
+      // blobs were written with another key since: it is never recreated.
+      const result = await blobs.verifyKey({ create: false, migrate: create });
+      if (result.status === 'absent') {
+        throw new StorageError(
+          'Encrypted blobs exist (contents/.at-rest.json records them), but the key check ' +
+            'object .at-rest-keycheck next to it is missing, so it cannot be told whether the ' +
+            'master key present here opens them. Restore .at-rest-keycheck from the backup ' +
+            'taken with the data. Only if every encrypted blob is known to use the current ' +
+            'master key: remove .at-rest.json, and the next start writes a new key check object.',
+          { code: 'KEY_CHECK_MISSING' }
+        );
+      }
+      return result;
+    }
     return blobs.verifyKey({ create, migrate: create });
   }
 
   /**
    * With encryption on and plaintext still accepted: a store that holds no
    * blob has nothing to convert, so it is recorded as converted and read
-   * strictly from now on. Never fails a start.
+   * strictly from now on. A store with plaintext blobs and no record is
+   * recorded as converting. Never fails a start.
    */
   async function recordFreshStore() {
     if (!baseDir || !blobs.acceptsPlaintext) return;
     try {
-      if ((await findLocalBlobLeftovers(inner, { cap: 1 })).length > 0) return;
       const keyId = await keys.getKeyProvider().currentKeyId();
+      if ((await findLocalBlobLeftovers(inner, { cap: 1 })).length > 0) {
+        // Plaintext blobs remain, and encrypted ones are written from now on.
+        // Recorded, so that a start with encryption off, or one without the
+        // key check object, still knows that envelopes exist.
+        if (!atRestState) {
+          await writeAtRestState(baseDir, { state: 'converting', facets: {}, keyId });
+        }
+        return;
+      }
       await writeAtRestState(baseDir, {
         ...(atRestState || {}),
         state: 'complete',
@@ -203,7 +230,7 @@ export function createLocalBlobBackend(
       });
       blobs.rejectPlaintext();
     } catch (error) {
-      logger.warn('Could not record that the blob store holds no plaintext blob', {
+      logger.warn('Could not record the encryption state of the blob store', {
         component: COMPONENT,
         error: error.message
       });
@@ -285,7 +312,7 @@ export function createLocalBlobBackend(
           ? 'accepted (blobs from before are converted)'
           : 'refused'
       });
-    } else if (await blobs.detectEnvelopes({ known: Boolean(atRestState?.keyId) })) {
+    } else if (await blobs.detectEnvelopes({ known: recordsSealedData(atRestState) })) {
       await recordSwitchedOff();
       // Encryption was on before: those blobs still need the key. Not having
       // it is not a reason to refuse a start with encryption off.

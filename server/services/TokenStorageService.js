@@ -151,6 +151,7 @@ class TokenStorageService {
     }
 
     // Priority 2: Try to load persisted key
+    let unusable = null;
     try {
       // Trimmed: a key file saved by an editor ends with a newline.
       const persistedKey = (await fs.readFile(this.keyFilePath, 'utf8')).trim();
@@ -166,14 +167,17 @@ class TokenStorageService {
             keyFingerprint: this.getKeyFingerprint()
           });
           return;
-        } else {
-          logger.warn('Persisted encryption key has invalid format, generating new key', {
-            component: 'TokenStorage'
-          });
         }
+      }
+      if (persistedKey) {
+        unusable = 'it is not a 64-character hex string';
+        logger.warn('Persisted encryption key has invalid format, generating new key', {
+          component: 'TokenStorage'
+        });
       }
     } catch (error) {
       if (error.code !== 'ENOENT') {
+        unusable = `it cannot be read (${error.code || error.message})`;
         logger.error('Error reading encryption key file', {
           component: 'TokenStorage',
           error
@@ -182,7 +186,13 @@ class TokenStorageService {
       // File doesn't exist or error reading, will generate new key
     }
 
-    if (!create) return;
+    if (!create) {
+      // A check must not report a key file it cannot use as a missing key.
+      if (unusable) {
+        throw new Error(`The encryption key file ${this.keyFilePath} exists, but ${unusable}.`);
+      }
+      return;
+    }
 
     // Priority 3: Generate new key and persist it
     this.encryptionKey = crypto.randomBytes(32).toString('hex');

@@ -41,8 +41,12 @@ file is also bound to its name, so a file copied to another name does not open.
   stored files cannot be read. iHub writes a key check object (`contents/data/.at-rest-keycheck`,
   or `_ihub/keycheck` in the bucket) and refuses to start with another key instead of failing on
   every file later.
-- Keep `contents/data/.at-rest.json` too. It records that every file on local disk is encrypted.
-  From then on iHub refuses a file on disk that is not encrypted instead of serving it.
+- Keep `contents/data/.at-rest.json` too. It records that encrypted files exist on local disk,
+  and later that every file there is encrypted. From then on iHub refuses a file on disk that is
+  not encrypted instead of serving it.
+- Back up `.at-rest-keycheck` together with the data. When `.at-rest.json` records encrypted
+  files and the key check object is gone, iHub refuses to start with encryption on and asks you
+  to restore it. It does not write a new one that would accept the wrong key.
 
 ### Switch it on for an existing installation
 

@@ -316,3 +316,72 @@ describe('storage:encrypt and the S3 encryption state', () => {
     assert.match(printed, /Unknown argument: --dry-run=true/);
   });
 });
+
+describe('a local store whose key check object is lost', () => {
+  async function start(setup) {
+    const base = new FilesystemStorageProvider({
+      baseDir: setup.baseDir,
+      flushIntervalMs: 25,
+      fenceSweepIntervalMs: 0
+    });
+    const atRestState = await atRestStateOf(base);
+    const blobs = resolveBlobStorageConfig(setup.platformConfig, {}, { atRestState });
+    return composeBlobBackend(base, blobs, { env: {}, atRestState });
+  }
+
+  async function encryptedMixedStore() {
+    const setup = installation();
+    await setup.local.put('chat-files', 'chat__a__old.txt', 'written before encryption');
+    const provider = await start(setup);
+    await provider.initialize();
+    try {
+      await provider.blobs.put('chat-files', 'chat__a__new.txt', 'written encrypted');
+    } finally {
+      await provider.shutdown();
+    }
+    return setup;
+  }
+
+  it('records a store that still holds plaintext as converting, with its key', async () => {
+    const setup = await encryptedMixedStore();
+    const state = await readAtRestState(setup.baseDir);
+    assert.equal(state.state, 'converting');
+    assert.deepEqual(state.facets, {});
+    assert.equal(state.keyId, await keyModule.getKeyProvider().currentKeyId());
+  });
+
+  it('refuses to start with encryption on instead of writing a new key check object', async () => {
+    const setup = await encryptedMixedStore();
+    await fs.rm(path.join(setup.baseDir, '.at-rest-keycheck'));
+    const provider = await start(setup);
+    try {
+      await assert.rejects(provider.initialize(), {
+        code: 'STORAGE_UNAVAILABLE',
+        message: /"keycheck" \(BLOB_KEY_CHECK_MISSING\): Encrypted blobs exist/
+      });
+      await assert.rejects(fs.access(path.join(setup.baseDir, '.at-rest-keycheck')));
+    } finally {
+      await provider.shutdown();
+    }
+  });
+
+  it('still opens the encrypted blobs with encryption off', async () => {
+    const setup = await encryptedMixedStore();
+    await fs.rm(path.join(setup.baseDir, '.at-rest-keycheck'));
+    setup.platformConfig.storage.encryption.enabled = false;
+    const provider = await start(setup);
+    await provider.initialize();
+    try {
+      assert.equal(
+        (await provider.blobs.get('chat-files', 'chat__a__new.txt')).data.toString(),
+        'written encrypted'
+      );
+      assert.equal(
+        (await provider.blobs.get('chat-files', 'chat__a__old.txt')).data.toString(),
+        'written before encryption'
+      );
+    } finally {
+      await provider.shutdown();
+    }
+  });
+});

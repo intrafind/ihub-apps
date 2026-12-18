@@ -142,3 +142,45 @@ describe('copy and S3 settings checks', async () => {
     assert.equal(resolveS3BlobConfig({ ...raw, maxObjectBytes: 1000 }).maxObjectBytes, 1000);
   });
 });
+
+describe('the read-only key check', () => {
+  const saved = {
+    key: tokenStorageService.encryptionKey,
+    source: tokenStorageService.keySource,
+    path: tokenStorageService.keyFilePath,
+    env: process.env.TOKEN_ENCRYPTION_KEY
+  };
+  afterEach(() => {
+    tokenStorageService.encryptionKey = saved.key;
+    tokenStorageService.keySource = saved.source;
+    tokenStorageService.keyFilePath = saved.path;
+    if (saved.env === undefined) delete process.env.TOKEN_ENCRYPTION_KEY;
+    else process.env.TOKEN_ENCRYPTION_KEY = saved.env;
+  });
+
+  async function checkWith(keyFilePath) {
+    delete process.env.TOKEN_ENCRYPTION_KEY;
+    tokenStorageService.encryptionKey = null;
+    tokenStorageService.keyFilePath = keyFilePath;
+    return tokenStorageService.initializeEncryptionKey({ create: false });
+  }
+
+  it('reports a key file it cannot read instead of a missing key', async () => {
+    const os = await import('node:os');
+    const fs = await import('node:fs/promises');
+    const path = await import('node:path');
+    const dir = await fs.mkdtemp(path.join(os.tmpdir(), 'ihub-key-'));
+    try {
+      // A directory in place of the file fails the read with EISDIR, as a
+      // file without read permission fails it with EACCES.
+      await fs.mkdir(path.join(dir, '.encryption-key'));
+      await assert.rejects(checkWith(path.join(dir, '.encryption-key')), /cannot be read/);
+      await fs.writeFile(path.join(dir, 'bad-key'), 'not-a-key\n');
+      await assert.rejects(checkWith(path.join(dir, 'bad-key')), /not a 64-character hex/);
+      await checkWith(path.join(dir, 'missing'));
+      assert.equal(tokenStorageService.encryptionKey, null);
+    } finally {
+      await fs.rm(dir, { recursive: true, force: true });
+    }
+  });
+});
