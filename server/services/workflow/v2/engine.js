@@ -2051,7 +2051,9 @@ export class WorkflowEngineV2 {
           if (outcome.stopped) return outcome;
           if (outcome.waiting) return waits();
           if (!outcome.error) break;
-          if (entries[key].tries < retries) {
+          // A "no" to an action is the person's answer, not a fault: asking
+          // again on a retry would show them the same card once more.
+          if (entries[key].tries < retries && outcome.error.code !== 'STEP_ACTION_NOT_APPROVED') {
             entries[key] = { ...entries[key], tries: entries[key].tries + 1 };
             continue;
           }

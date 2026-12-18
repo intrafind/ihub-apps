@@ -478,6 +478,15 @@ export function runLanguageOf(value) {
   return typeof value === 'string' && /^[a-z]{2}(?:-[A-Z]{2})?$/.test(value) ? value : null;
 }
 
+/**
+ * Whether a version 2 workflow's Start step takes a `language` input of its
+ * own: then the UI language is not written into it, and its default holds.
+ */
+export function declaresLanguageInput(workflow) {
+  const start = (workflow?.steps || []).find(step => step?.kind === 'start');
+  return Boolean(start?.inputs && Object.hasOwn(start.inputs, 'language'));
+}
+
 export default function registerWorkflowRoutes(app, deps = {}) {
   const workflowEngine = deps.workflowEngine || getWorkflowEngine();
   // Which engine runs an execution: from the workflow's `schemaVersion` at
@@ -1094,7 +1103,7 @@ export default function registerWorkflowRoutes(app, deps = {}) {
         const enrichedInitialData =
           engineKindOf(workflow) === 'legacy'
             ? { ...initialData, _workflowDefinition: workflow }
-            : runLanguage && initialData.language === undefined
+            : runLanguage && initialData.language === undefined && !declaresLanguageInput(workflow)
               ? { ...initialData, language: runLanguage }
               : initialData;
 
