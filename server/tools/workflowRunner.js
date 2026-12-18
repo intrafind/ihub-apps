@@ -631,7 +631,9 @@ export default async function workflowRunner(params = {}) {
             status: 'completed',
             outputText,
             outputFormat: answerFormat,
-            passthrough
+            passthrough,
+            // The download cards of the answer, for the backfilled end.
+            ...(files.length ? { files: files.map(cardOf) } : {})
           });
         }
       }
