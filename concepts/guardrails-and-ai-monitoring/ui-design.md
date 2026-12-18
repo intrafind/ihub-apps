@@ -77,7 +77,9 @@ calls appear with surface *Guardrails*.
 - **Masked message**: a small shield icon on the user's message with the tooltip "Personal data was
   replaced before it was sent to the model". The text in the chat stays as typed.
 - **Answer stopped by a model check** (*Interrupt*): the streamed text fades out and is replaced by
-  the administrator's message. No partial text stays in the chat.
+  the administrator's message. No partial text stays in the chat. The user may already have read
+  part of it: *Interrupt* removes an answer, it cannot make it unseen. Guardrails where that matters
+  use *Hold*.
 - **Answer on hold** (*Hold*): the usual "thinking" indicator; nothing else changes for the user.
 - **Dropped tool result**: the activity line of the tool says "Content withheld by a safety check",
   so the user understands why the answer lacks it.

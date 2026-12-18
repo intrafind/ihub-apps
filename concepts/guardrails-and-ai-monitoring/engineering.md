@@ -7,10 +7,17 @@ Status: proposal, 2026-12-18. Read [README.md](README.md) first for the why.
 Every model call passes through `LLMClient.execute` (`server/services/loop/LLMClient.js`). The
 AI-disclosure rule is already applied there, and the call record is written there when the call
 ends. Content guardrails go into the same place, so that chat, apps, workflows, scheduled tasks,
-the inference API, MCP and A2A get them without extra wiring.
+the inference API, MCP and A2A get them without extra wiring. Transcription
+(`server/transcription/`) does not go through `LLMClient` and is out of scope.
+
+Calls that a guardrail makes itself (the model check, surface `guardrail`) skip the guardrail chain.
+Without this, an output guardrail would check the model check's own answer and start another model
+check.
 
 Tool guardrails go into the agent loop seams `preTool` and `postTool`
-(`server/services/loop/AgentLoop.js`, `runHooks(seams, 'preTool', …)`). The taint seam
+(`server/services/loop/AgentLoop.js`, `runHooks(seams, 'preTool', …)`). A passthrough tool runs and
+streams inside `preTool` and returns `handled`, so `postTool` never sees its result. The tool-result
+check therefore also runs in the passthrough path, before it emits content. The taint seam
 (`server/services/run/seams/taintGate.js`) already lives there and is the model to follow.
 
 New module: `server/services/guardrails/`
@@ -88,7 +95,8 @@ migration.
 - `stages`: `input` (before the call), `output` (the answer), `toolArguments`, `toolResult`.
 - `scope` narrows `input`: `systemPrompt`, `userMessage`, `history`, `attachments`. Checking only the
   newest user message and new tool results keeps the cost flat in long chats. History was checked
-  when it was new.
+  when it was new. Masking is the exception: see Pseudonymization for why history is masked again on
+  every call.
 - `action`: `block`, `mask` or `observe`. `restore: true` turns mask into pseudonymization. A model
   check can only `block` or `observe`: a verdict has no spans to mask.
 - `onError`: `open` or `closed`. The default is `closed` for `block` and `mask`, `open` for
@@ -172,8 +180,10 @@ tool result was withheld by a safety check."), and the activity line tells the u
 ## Streaming output and patterns
 
 Patterns that cross a chunk boundary need a hold-back buffer. The chain keeps the last *N*
-characters of the answer, with N being the longest possible match of the active patterns, capped at
-256. It releases text only when no pattern can still start inside it. This adds a delay of a few
+characters of the answer, with N being the longest possible match of the active patterns. Saving a
+custom pattern whose longest match is unbounded or longer than 256 characters is refused for the
+`output` stage, so the buffer never needs more than 256 characters. It releases text only when no
+pattern can still start inside it. This adds a delay of a few
 tokens, and only when an output pattern guardrail is active.
 
 ## Pseudonymization
@@ -184,15 +194,24 @@ data, and is dropped with the chat. The answer stream is unmasked before it reac
 before it is stored. Tool arguments are unmasked only for tools that an administrator marks as
 trusted internal tools; an external tool gets the placeholder.
 
+**History is masked again on every call.** The chat stores real values, and `RequestBuilder` sends
+earlier messages again on the next turn. So before every provider call, the pseudonymizer replaces
+every value in the conversation's map with its placeholder, in all outgoing messages, history
+included. This is a literal replacement of known values and costs little. Values the user typed in
+an earlier turn before the guardrail existed are not in the map; they are found only if `history` is
+in the guardrail's scope. A test covers a second turn whose history holds a restored answer.
+
 Risk: a model may change a placeholder (`[EMAIL 1]`, `EMAIL_1`). The unmasker accepts the common
 variants; anything else stays a placeholder, which is safe but visible.
 
 ## Storage
 
-- **Guardrail events**: one JSON line per hit and per model-check verdict (not per pass) in
+- **Guardrail events**: one JSON line per hit, per model-check verdict and per detector error or
+  timeout (not per pass) in
   `contents/data/guardrail-events/YYYY-MM-DD.jsonl`, behind the existing storage abstraction so the
   S3 work (#3882) covers it. Fields: time, request id, run id, user (by the usage tracking mode),
-  app, model, stage, guardrail id, detector type, label or category, action taken, mode (`observe` or
+  app, model, stage, the namespaced tool id for tool stages (`mcp:<server>:<tool>`), guardrail id,
+  detector type, label or category, action taken, mode (`observe` or
   acting), count of matches, character offsets, and for model checks confidence, latency and whether
   the verdict came before the first streamed chunk. **Never the matched text.**
 - Retention: `usageTracking.eventRetentionDays` (90 days), the same as the request log.

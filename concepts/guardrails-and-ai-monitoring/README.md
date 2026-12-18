@@ -43,7 +43,7 @@ This section is about the current state only.
 
 | Area | Today |
 | --- | --- |
-| Prompt injection, platform side | Strong. Every event that feeds a run carries a server-set origin. A run that read outside content is *tainted* and stays tainted. Tainted runs that nobody watches park writes and destructive calls until the owner approves (`docs/security.md`, "Prompt Injection"). Tool calls are classified by side effect and data flow and asked for approval (`docs/tool-approval.md`). |
+| Prompt injection, platform side | Strong. Every event that feeds a run carries a server-set origin. A run that read outside content is *tainted* and stays tainted. Tainted runs that nobody watches park writes and destructive calls until the owner approves (`docs/security.md`, "Prompt Injection"). Tool calls are classified by side effect and data flow; an administrator can make them ask for approval (opt-in, off by default; `docs/tool-approval.md`). |
 | Prompt injection, testing | A blast-radius suite on every pull request and a nightly red team with 57 injection pages mapped to the OWASP LLM Top 10. |
 | Content checks | None. The only rule applied to every call is the AI-disclosure rule of the EU AI Act, a sentence appended to the system prompt (`server/services/provenance/guardrail.js`). Nothing reads the prompt or the answer for personal data, secrets, banned topics or jailbreak attempts. |
 | Visibility | The usage report has a request log without content. Nothing records that a request contained personal data or an injected instruction. |
@@ -70,7 +70,9 @@ This section is about the current state only.
 A **guardrail** is a named, reusable check. An administrator defines guardrails once and attaches
 them to models, apps, groups, tools or the whole platform. Every model call passes through one
 point, `LLMClient.execute`, so one chain there covers chat, apps, workflows, scheduled tasks, the
-inference API, MCP and A2A.
+inference API, MCP and A2A. Speech-to-text does not use that path (`server/transcription/` calls its
+providers directly) and is out of scope; the text it produces is checked when it is sent as a
+message.
 
 Each guardrail has:
 
