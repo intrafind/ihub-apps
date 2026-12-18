@@ -94,7 +94,10 @@ const ALLOWED_METRIC_LABELS = new Set([
   'security.event',
   // text watermark detection (RAG-1183): closed sets
   'ihub.watermark.route',
-  'ihub.watermark.status'
+  'ihub.watermark.status',
+  // what the retention sweeps delete: closed sets, see RETENTION_KINDS / RETENTION_RULES
+  'ihub.retention.kind',
+  'ihub.retention.rule'
 ]);
 
 /** The label keys metrics may carry (tests and docs read it). */
@@ -195,6 +198,7 @@ let filesystemLimitGauge = null;
 let lockWaitHistogram = null;
 let clusterBusTimeoutsCounter = null;
 let securityEventsCounter = null;
+let retentionDeletedCounter = null;
 let pendingFilesystemProvider = null;
 
 /**
@@ -1348,6 +1352,11 @@ function initializeOperationsInstruments(meter) {
     description: 'Security-relevant events by kind; who and what is in the audit log',
     unit: '{event}'
   });
+  retentionDeletedCounter = meter.createCounter('ihub.retention.deleted', {
+    description:
+      'What the retention sweeps deleted, by kind and rule (per process: sum across workers)',
+    unit: '{item}'
+  });
 }
 
 function safely(name, fn) {
@@ -1579,6 +1588,39 @@ export function recordClusterBusTimeout(operation) {
 export function recordSecurityEvent(event) {
   if (!securityEventsCounter || !SECURITY_SET.has(event)) return;
   safely('security event', () => securityEventsCounter.add(1, { 'security.event': event }));
+}
+
+// ---- retention sweeps -------------------------------------------------------
+
+/** What a retention sweep deletes (`ihub.retention.kind`). */
+export const RETENTION_KINDS = Object.freeze(['chat', 'original_file']);
+
+/** Why it was deleted (`ihub.retention.rule`): too old, over the count, a temporary chat. */
+export const RETENTION_RULES = Object.freeze(['age', 'count', 'temporary']);
+
+const RETENTION_KIND_SET = new Set(RETENTION_KINDS);
+const RETENTION_RULE_SET = new Set(RETENTION_RULES);
+
+/**
+ * Count what a retention sweep deleted (`ihub.retention.deleted`). Nothing is
+ * recorded for a count of 0.
+ *
+ * @param {string} kind - One of {@link RETENTION_KINDS}; else `other`
+ * @param {string} rule - One of {@link RETENTION_RULES}; else `other`
+ * @param {number} [count=1]
+ *
+ * @example
+ * recordRetentionDeleted('chat', 'age', 12);
+ */
+export function recordRetentionDeleted(kind, rule, count = 1) {
+  if (!retentionDeletedCounter) return;
+  if (!Number.isInteger(count) || count < 1) return;
+  safely('retention deleted', () =>
+    retentionDeletedCounter.add(count, {
+      'ihub.retention.kind': inSet(kind, RETENTION_KIND_SET),
+      'ihub.retention.rule': inSet(rule, RETENTION_RULE_SET)
+    })
+  );
 }
 
 /** Forget the dependency states (tests only). */

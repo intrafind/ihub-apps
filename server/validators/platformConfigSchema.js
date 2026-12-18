@@ -638,6 +638,9 @@ export const platformConfigSchema = z
         maxChatsPerUser: z.number().prefault(200),
         maxMessagesPerChat: z.number().prefault(2000),
         temporaryRetentionHours: z.number().prefault(24),
+        // Longest a group may keep chats and file originals, in days; absent or
+        // 0: no cap (services/retention/retentionPolicy.js).
+        groupRetentionMaxDays: z.number().int().min(0).optional(),
         // Background chat titles (#2314): after the first answer of a kept
         // chat one small model call replaces the derived title. Off by default
         // — it sends the first exchange of every chat to a model. `modelId`

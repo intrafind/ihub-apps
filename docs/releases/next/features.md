@@ -1,5 +1,54 @@
 # Features — Unreleased
 
+## All Limits and Retention Periods on One Page
+
+**For:** admins · **Available:** on by default
+
+**Admin → Platform → Limits & retention** shows in one place what one person may use and store, and
+how long chats, files and runs are kept. Before, these settings were spread over Usage Reports, Chat
+History, Scheduled Tasks and `platform.json`.
+
+- Three cards, **Usage**, **Storage** and **Retention**, show the values in force. **Edit** opens one
+  group at a time.
+- Fields offer choices such as **Keep forever** or **No limit** instead of `0` or `-1`.
+- Workflow runs and projects now have a field too.
+- When a daily cleanup is off, the card says **Cleanup off** instead of a period that does not apply.
+- The page names the groups that change a value for their members.
+- Your values stay as they are.
+
+**Learn more:** [Limits and Retention](../../limits-and-retention.md)
+
+## Keep Chats Longer, or Shorter, for a Group
+
+**For:** admins · **Available:** on by default
+
+A group can now keep its members' chats and files for a different time than the rest of the
+installation. For example, a legal team keeps chats for a year while everyone else keeps them for
+90 days.
+
+- On **Admin → Groups**, the new **Retention** section sets kept chats, chats per person, temporary
+  chats and original files. Each field starts on **Default**.
+- If a person is in several groups, the group that keeps longest counts.
+- **Admin → Platform → Limits & retention → Retention → Longest a group may keep** caps what groups
+  set.
+- The cleanup uses the groups a person had at their last sign-in.
+
+**Learn more:** [Keep chats longer for a group](../../limits-and-retention.md#keep-chats-longer-for-a-group)
+
+## See When a Chat Is Deleted
+
+**For:** users · **Available:** on by default
+
+You can now see how long your chats are kept, and get a warning before one is deleted.
+
+- **Settings → Usage → Kept for** says how long your chats, temporary chats and original files are
+  kept.
+- A chat that is deleted within 14 days shows **Deleted on** and the date in your chat history and
+  above the message field.
+- Send a message to keep the chat longer: the date then moves.
+
+**Learn more:** [What users see](../../usage-limits.md#what-users-see)
+
 ## draw.io: Use Your Own draw.io Server
 
 **For:** admins · **Available:** on by default

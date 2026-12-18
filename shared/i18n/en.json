@@ -715,7 +715,8 @@
       "rateLimitExceeded": "The service of the AI model is receiving too many requests. Please wait a moment and try again.",
       "unreachable": "The service of the AI model could not be reached. Please try again later, or tell your administrator if it persists.",
       "timeout": "The service of the AI model took too long to answer. Please try again."
-    }
+    },
+    "deletionNotice": "This chat will be deleted on {{date}}. Send a message to keep it."
   },
   "auth": {
     "logout": "Sign out",
@@ -762,13 +763,14 @@
         "retentionDaysHelp": "Chats with no activity for this many days are deleted by the daily sweep. 0 keeps chats forever.",
         "temporaryRetentionHours": "Temporary chats (hours)",
         "temporaryRetentionHoursHelp": "Temporary chats — incognito chats, anonymous visitors' chats, and every chat while the history is off — are deleted this many hours after their last activity, checked hourly. At least 1, at most 720 (30 days).",
-        "title": "Chat history"
+        "title": "Chat history",
+        "limitsMoved": "How long chats are kept, how many each person keeps and how long a chat may grow are set under Limits & retention."
       },
-      "description": "Configure how long stored chats and the run ledger are kept, and review what is stored.",
+      "description": "Switch the chat history, sharing and the run ledger on or off, and review what is stored. How long things are kept is set under Limits & retention.",
       "ledger": {
         "advanced": "Advanced",
         "cleanupEnabled": "Delete old runs daily",
-        "cleanupEnabledHelp": "When off, run summaries are kept regardless of the retention below. The events of finished chat and API runs are deleted 15 minutes after the run either way.",
+        "cleanupEnabledHelp": "When off, run summaries are kept regardless of the run log retention under Limits & retention. The events of finished chat and API runs are deleted 15 minutes after the run either way.",
         "description": "An append-only event log per run (chats, workflows, agents). Chats are rebuilt from it, so it records whenever chat storage is available. It is the journal of active runs: the events of a finished chat or API run are deleted 15 minutes after it ended, once its answer is stored; what the run did stays in the evidence record. Workflow and agent runs keep their events.",
         "enabled": "Record the run ledger",
         "enabledHelp": "Also requires the Run Ledger feature.",
@@ -997,8 +999,10 @@
           "integrationsLink": "Open Integrations",
           "engineReady": "Images and scanned pages go to {{name}}. Its own settings (address, languages) decide how well it reads them.",
           "engineNotReady": "This integration is switched off or no longer installed, so nothing is recognized: images are refused and scanned PDFs are handled as before."
-        }
-      }
+        },
+        "limitsMoved": "File size limits, storage per person and for the whole server, and how long original files are kept are set under Limits & retention."
+      },
+      "openLimits": "Open Limits & retention"
     },
     "voiceInput": {
       "title": "Voice Input (Speech-to-Text)",
@@ -3580,7 +3584,8 @@
       "docs": "Documentation",
       "euAiAct": "EU AI Act",
       "disclaimer": "Disclaimer",
-      "artifacts": "Artifacts"
+      "artifacts": "Artifacts",
+      "limits": "Limits & retention"
     },
     "mcp": {
       "common": {
@@ -6749,7 +6754,25 @@
         "addSelected": "Add {{count}} selected",
         "saveFirst": "Save the group first, then add its members here."
       },
-      "clone": "Clone"
+      "clone": "Clone",
+      "retention": {
+        "title": "Retention",
+        "intro": "How long the members' chats and files are kept. If a person is in several groups, the group that keeps longest counts.",
+        "defaultsLink": "Change the defaults",
+        "default": "Default",
+        "defaultWith": "Default ({{value}})",
+        "keptChats": "Kept chats",
+        "keptChatsHint": "Counted from the last message of a chat.",
+        "maxChats": "Chats per person",
+        "maxChatsHint": "Each member keeps this many most recent chats.",
+        "temporaryChats": "Temporary chats",
+        "temporaryChatsHint": "Incognito chats and chats while the history is off. At most 30 days.",
+        "originalFiles": "Original files",
+        "originalFilesHint": "Afterwards only the text of a chat file stays.",
+        "chatsUnit": "chats",
+        "capNote": "This installation allows at most {{value}}.",
+        "fixErrors": "Enter a number for each retention value you set, or choose Default."
+      }
     },
     "contentAccess": {
       "title": "Group access",
@@ -7073,7 +7096,9 @@
           "subtitle": "Users above 80 % of a budget, the soonest reset first.",
           "none": "Nobody is above 80 % of a limit.",
           "more": "{{count}} more — filter the users below by \"Near limit\"."
-        }
+        },
+        "setElsewhere": "Budgets, the reset schedule and run limits are set under Limits & retention.",
+        "setElsewhereLink": "Open Limits & retention"
       },
       "tabs": {
         "limits": "Limits & quotas",
@@ -7668,7 +7693,9 @@
           "TOOL_NOT_AVAILABLE": "The app does not offer them one of the tools",
           "INTEGRATION_SCOPE_NOT_ALLOWED": "They cannot search where the task searches"
         }
-      }
+      },
+      "runRetentionMoved": "How long run records are kept is set under Limits & retention.",
+      "runRetentionMovedLink": "Open Limits & retention"
     },
     "overview": {
       "storage": {
@@ -10164,6 +10191,135 @@
     },
     "restoreDeleted": {
       "action": "Restore from History"
+    },
+    "limits": {
+      "moreSettings_one": "{{count}} more setting",
+      "moreSettings_other": "{{count}} more settings",
+      "title": "Limits & retention",
+      "description": "Defaults for everyone: what one person may use and store, how long things are kept, and how long runs may take. Changes apply without a restart.",
+      "groupOverrides": "Groups that change these for their members:",
+      "noGroupOverrides": "No group changes these. On its own page, a group can lower token budgets, file storage and run limits, and change retention, for its members.",
+      "monitorHint": "Who is close to a limit is shown under Usage Reports.",
+      "monitorLink": "See who is near a limit",
+      "savedMessage": "{{category}} saved. It applies right away.",
+      "resetsHint": "All token budgets reset at the same moments for everyone; monthly budgets on the 1st. A new schedule starts new windows right away.",
+      "changeThere": "Change",
+      "fixErrors": "Check the marked fields.",
+      "saveFailed": "The limits could not be saved.",
+      "usageModelsHint": "Each model can have its own budget per person, on the model page. Groups and people can only lower budgets.",
+      "more": "More",
+      "discardTitle": "Discard your changes?",
+      "discardMessage": "The changes in this editor are not saved yet.",
+      "discard": "Discard",
+      "units": {
+        "days": "days",
+        "hours": "hours",
+        "minutes": "minutes",
+        "tokens": "tokens"
+      },
+      "value": {
+        "forever": "Keep forever",
+        "withChat": "As long as the chat",
+        "noLimit": "No limit",
+        "off": "Off",
+        "on": "On",
+        "days_one": "{{count}} day",
+        "days_other": "{{count}} days",
+        "hours_one": "{{count}} hour",
+        "hours_other": "{{count}} hours",
+        "minutes_one": "{{count}} min",
+        "minutes_other": "{{count}} min",
+        "tokens": "{{value}} tokens",
+        "cleanupOff": "Cleanup off"
+      },
+      "mode": {
+        "deleteAfter": "Delete after",
+        "limitTo": "Limit to"
+      },
+      "range": "From {{min}} to {{max}}.",
+      "unit": "Unit",
+      "default": "Default: {{value}}.",
+      "errors": {
+        "required": "Enter a number.",
+        "whole": "Enter a whole number.",
+        "rangeBytes": "Enter a size above 0.",
+        "range": "Enter a number from {{min}} to {{max}}."
+      },
+      "categories": {
+        "usage": {
+          "title": "Usage",
+          "description": "How many tokens one person may use across all models, and when budgets reset."
+        },
+        "storage": {
+          "title": "Storage",
+          "description": "How much one person, one chat and the whole server may store in uploaded files."
+        },
+        "retention": {
+          "title": "Retention",
+          "description": "How long chats, files and runs are kept before the daily cleanup deletes them."
+        }
+      },
+      "blocks": {
+        "allModels": "Budget across all models (per person)",
+        "perUser": "Per person",
+        "perChat": "Per chat or scheduled task",
+        "api": "Inference API files",
+        "server": "Whole server",
+        "chats": "Chats",
+        "files": "Uploaded files",
+        "runs": "Runs and projects",
+        "records": "Records",
+        "groups": "Groups"
+      },
+      "fields": {
+        "allModelsDay": "Per day",
+        "allModelsWeek": "Per week",
+        "allModelsMonth": "Per month",
+        "maxUserBytes": "Files per person",
+        "maxUserBytesHint": "Everything one person has uploaded to chats, scheduled tasks and the Inference API.",
+        "evictOldestOriginals": "When full, remove the oldest originals first",
+        "evictOldestOriginalsHint": "Their text stays with the chat. Off: a new upload is refused instead.",
+        "maxChatBytes": "Files per chat",
+        "maxChatBytesHint": "All files of one chat or one scheduled task together.",
+        "maxChatFiles": "Number of files per chat",
+        "maxFileBytes": "Largest file",
+        "maxFileBytesHint": "A larger upload is refused.",
+        "maxMessagesPerChat": "Messages per chat",
+        "maxMessagesPerChatHint": "Once a chat grows past this, its oldest messages are dropped.",
+        "maxApiFiles": "Number of files per person",
+        "maxApiBytes": "Size per person",
+        "maxServerBytes": "All uploaded files",
+        "maxServerBytesHint": "All uploaded files of all people together.",
+        "keptChats": "Kept chats",
+        "keptChatsHint": "Counted from the last message of the chat.",
+        "maxChatsPerUser": "Chats per person",
+        "maxChatsPerUserHint": "Each person keeps this many most recent chats; older ones are deleted.",
+        "temporaryChats": "Temporary chats",
+        "temporaryChatsHint": "Incognito chats, guests' chats and every chat while the history is off. They always expire, at most after 30 days.",
+        "originalFiles": "Original files",
+        "originalFilesHint": "Afterwards only the text of a chat file stays, until the chat is deleted. Files of scheduled tasks stay as long as the task.",
+        "workflowRuns": "Finished workflow runs",
+        "taskRuns": "Scheduled task runs",
+        "projects": "Projects",
+        "projectsHint": "Counted from the last change of a personal project.",
+        "runLog": "Run log",
+        "runLogHint": "The step-by-step record of every run.",
+        "auditLog": "Audit log",
+        "provenance": "Provenance records",
+        "groupMax": "Longest a group may keep",
+        "groupMaxHint": "A group can keep its members' chats and original files longer than the values above, up to this. No limit: also forever."
+      },
+      "cleanupOff": {
+        "turnsOn": "Cleanup is off on this installation, so nothing is deleted yet. Saving a period turns it on.",
+        "elsewhere": "Daily cleanup is off, so nothing is deleted.",
+        "turnOn": "Turn it on"
+      },
+      "setInFile": "set in platform.json",
+      "setInFileRestart": "set in platform.json, needs a restart",
+      "resets": {
+        "timeRequired": "Enter a time for every reset.",
+        "partlySaved": "Budgets saved. The reset schedule was not: {{reason}}"
+      }
     }
   },
   "cloudStorage": {
@@ -11963,7 +12119,8 @@
     "inProject": "In project {{name}}",
     "sharedFile": "File",
     "untitledFile": "Untitled file",
-    "noResultsSoFar": "No chats match your search in the ones loaded so far"
+    "noResultsSoFar": "No chats match your search in the ones loaded so far",
+    "deletesOn": "Deleted on {{date}}"
   },
   "transcription": {
     "record": "Record audio for the selected model",
@@ -14045,6 +14202,23 @@
       "exceeded": "Limit reached — new requests wait for the reset.",
       "remaining": "{{remaining}} tokens left",
       "noLimits": "No token limits apply to you."
+    },
+    "keptFor": {
+      "title": "Kept for",
+      "hint": "How long your chats and files are kept before they are deleted. A chat shows its date when it is close.",
+      "chats": "Chats",
+      "chatsDays_one": "{{count}} day after the last message",
+      "chatsDays_other": "{{count}} days after the last message",
+      "chatsForever": "Until you delete them",
+      "temporary": "Temporary chats",
+      "hours_one": "{{count}} hour after the last message",
+      "hours_other": "{{count}} hours after the last message",
+      "originals": "Original files",
+      "originalsDays_one": "{{count}} day, then only their text is kept",
+      "originalsDays_other": "{{count}} days, then only their text is kept",
+      "originalsChat": "As long as the chat",
+      "maxChats_one": "Only your newest chat is kept; older ones are deleted.",
+      "maxChats_other": "Only your newest {{count}} chats are kept; older ones are deleted."
     }
   },
   "apiErrors": {

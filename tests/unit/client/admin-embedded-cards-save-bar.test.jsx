@@ -2,8 +2,7 @@
 // SPDX-License-Identifier: LicenseRef-iHub-Apps
 
 /**
- * The cards that sit inside another admin page (the Providers timeouts, the Usage limits
- * settings, the Project settings, the Personal apps settings, the settings of user prompts and
+ * The cards that sit inside another admin page (the Providers timeouts, the Project settings, the Personal apps settings, the settings of user prompts and
  * user skills) have no Save button of their own: the page's bar saves them.
  *
  * For every card, with the real dirty tracking: no bar before a change, the bar after a change
@@ -18,8 +17,6 @@ import {
   SaveSectionsProvider
 } from '../../../client/src/features/admin/components/SaveSections';
 import LlmTimeoutsCard from '../../../client/src/features/admin/components/LlmTimeoutsCard';
-import AdminUsageReports from '../../../client/src/features/admin/pages/AdminUsageReports';
-import UsageQuotasPanel from '../../../client/src/features/admin/components/UsageQuotasPanel';
 import ProjectSharingSettingsPanel from '../../../client/src/features/admin/components/ProjectSharingSettingsPanel';
 import UserAppSettingsPanel from '../../../client/src/features/admin/components/UserAppSettingsPanel';
 import AdminUserPromptsTab from '../../../client/src/features/admin/components/AdminUserPromptsTab';
@@ -33,10 +30,6 @@ import {
   saveProjectSettings,
   saveUserAppSettings
 } from '../../../client/src/api/adminApi';
-import {
-  fetchUsageLimitSettings,
-  saveUsageLimitSettings
-} from '../../../client/src/api/usageLimitsAdminApi';
 import {
   fetchAdminUserSkills,
   fetchUserSkillSettings,
@@ -176,17 +169,6 @@ const SKILL_SETTINGS = {
   storageAvailable: true
 };
 
-const USAGE_SETTINGS = {
-  allModels: {},
-  resets: { dailyAt: '00:00', weeklyOn: 'monday', weeklyAt: '00:00', monthlyAt: '00:00' },
-  effectiveTimezone: 'UTC',
-  nextResets: {
-    day: '2030-01-02T00:00:00Z',
-    week: '2030-01-07T00:00:00Z',
-    month: '2030-02-01T00:00:00Z'
-  }
-};
-
 /**
  * One entry per card. `edit` changes one value that lives in a nested object of the card's
  * state (so a shared-baseline mutation would hide the bar), `read` returns it, `fail` makes the
@@ -221,31 +203,6 @@ const CARDS = [
     sent: [
       '/admin/llm-timeouts',
       { method: 'PUT', body: { connectTimeoutMs: 5, streamIdleTimeoutMs: null } }
-    ]
-  },
-  {
-    name: 'UsageQuotasPanel (settings)',
-    render: () => render(withBar(<UsageQuotasPanel />)),
-    mock: () => fetchUsageLimitSettings.mockResolvedValue(USAGE_SETTINGS),
-    ready: () => screen.findByTestId('usage-limit-settings'),
-    field: () => screen.getByLabelText('Time zone'),
-    edit: field => fireEvent.change(field, { target: { value: 'Europe/Berlin' } }),
-    original: '',
-    changed: 'Europe/Berlin',
-    // The panel words a failure without a response itself.
-    error: 'Settings could not be saved',
-    fail: () => saveUsageLimitSettings.mockRejectedValueOnce(new Error('bad zone')),
-    ok: () =>
-      saveUsageLimitSettings.mockResolvedValueOnce({
-        ...USAGE_SETTINGS,
-        resets: { ...USAGE_SETTINGS.resets, timezone: 'Europe/Berlin' }
-      }),
-    sentCall: () => saveUsageLimitSettings.mock.calls.at(-1),
-    sent: [
-      {
-        allModels: {},
-        resets: { ...USAGE_SETTINGS.resets, timezone: 'Europe/Berlin' }
-      }
     ]
   },
   {
@@ -377,7 +334,6 @@ const CARDS = [
 beforeEach(() => {
   jest.resetAllMocks();
   fetchAdminGroups.mockResolvedValue({ groups: {} });
-  fetchUsageLimitSettings.mockResolvedValue(USAGE_SETTINGS);
   fetchAdminUsageMeta.mockResolvedValue({ trackingMode: 'pseudonymous' });
   const empty = { items: [], nextCursor: null, total: 0 };
   const usage = require('../../../client/src/api/usageLimitsAdminApi');
@@ -441,26 +397,5 @@ describe.each(CARDS)('$name and the page bar', card => {
     await waitFor(() => expect(bar()).toBeNull());
 
     expect(card.sentCall()).toEqual(card.sent);
-  });
-});
-
-describe('the Usage page keeps the bar while the limits tab is hidden', () => {
-  it('shows the bar of an unsaved limits edit on every tab', async () => {
-    // The page itself is covered by admin-usage-reports-limits-tab; here only the provider and
-    // bar placement of the real page matter, with the other tabs stubbed out.
-    render(
-      <MemoryRouter initialEntries={['/admin/usage?tab=limits']}>
-        <AdminUsageReports />
-      </MemoryRouter>
-    );
-    await screen.findByTestId('usage-limit-settings');
-    fireEvent.change(screen.getByLabelText('Time zone'), { target: { value: 'Europe/Berlin' } });
-    expect(bar()).toBeInTheDocument();
-
-    fireEvent.click(screen.getByRole('tab', { name: /Overview/ }));
-
-    // The limits panel is hidden, its edit is still unsaved: the bar stays.
-    expect(screen.getByLabelText('Time zone')).not.toBeVisible();
-    expect(bar()).toBeInTheDocument();
   });
 });

@@ -3,6 +3,7 @@
 
 import { z } from 'zod';
 import { usageLimitsSchema, zSafeId } from './common.js';
+import { groupRetentionSchema } from './groupRetentionSchema.js';
 
 export const groupConfigSchema = z
   .object({
@@ -43,6 +44,8 @@ export const groupConfigSchema = z
     inherits: z.array(z.string()).optional(),
     // Token and file storage limits of the members (services/quota).
     usageLimits: usageLimitsSchema.optional(),
+    // How long the members' chats and files are kept (services/retention/retentionPolicy.js).
+    retention: groupRetentionSchema.optional(),
     enabled: z.boolean().prefault(true)
   })
   .passthrough();

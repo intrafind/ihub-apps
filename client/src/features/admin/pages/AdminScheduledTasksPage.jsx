@@ -28,7 +28,11 @@ const card = 'bg-white dark:bg-gray-800 border border-gray-200 dark:border-gray-
 const button =
   'px-2.5 py-1 rounded-md text-xs font-medium border border-gray-300 dark:border-gray-600 text-gray-700 dark:text-gray-200 hover:bg-gray-50 dark:hover:bg-gray-700 disabled:opacity-50';
 
-/** The numeric limits, in the order the form shows them, with their bounds. */
+/**
+ * The numeric limits, in the order the form shows them, with their bounds. How long run records
+ * are kept is set on Limits & retention, not here: one editor per setting, so a stale tab here
+ * cannot write an older value back.
+ */
 const NUMBER_SETTINGS = [
   ['maxTasksPerUser', 0, 10000],
   ['minIntervalMinutes', 1, 44640],
@@ -38,7 +42,6 @@ const NUMBER_SETTINGS = [
   ['catchUpWindowHours', 0, 744],
   ['maxConsecutiveFailures', 0, 1000],
   ['approvalTimeoutHours', 1, 744],
-  ['runRetentionDays', 0, 3650],
   ['maxRunsPerTask', 0, 10000],
   ['maxRunChatsPerTask', 0, 10000],
   ['maxInstructionLength', 100, 100000],
@@ -392,6 +395,20 @@ export default function AdminScheduledTasksPage() {
                 )}
               </p>
             </div>
+            <p className="text-xs text-admin-fg-secondary dark:text-admin-fg-secondary-dark">
+              {t(
+                'admin.scheduledTasks.runRetentionMoved',
+                'How long run records are kept is set under Limits & retention.'
+              )}{' '}
+              <Link
+                to="/admin/limits"
+                className={
+                  'font-medium text-indigo-700 underline hover:text-indigo-900 dark:text-indigo-300 dark:hover:text-indigo-200' /* palette-ok: admin link primary-700/300 with 900/200 hover, as the other admin links; no token */
+                }
+              >
+                {t('admin.scheduledTasks.runRetentionMovedLink', 'Open Limits & retention')}
+              </Link>
+            </p>
             <p className="text-xs text-gray-500">
               {t(
                 'admin.scheduledTasks.zeroHint',

@@ -290,4 +290,24 @@ describe('AdminScheduledTasksPage: memory', () => {
     expect(history).toHaveAttribute('min', '1000');
     expect(history).toHaveAttribute('max', '50000');
   });
+
+  it('sends no run retention: Limits & retention is its one editor', async () => {
+    await renderPage();
+    expect(screen.getByRole('link', { name: 'Open Limits & retention' })).toHaveAttribute(
+      'href',
+      '/admin/limits'
+    );
+    fireEvent.change(screen.getByLabelText(/maxTasksPerUser|Tasks per user/i), {
+      target: { value: '11' }
+    });
+    await act(async () => {
+      fireEvent.click(screen.getByRole('button', { name: 'Save Changes' }));
+    });
+    await flush();
+    const put = makeAdminApiCall.mock.calls.find(
+      ([url, options]) => url === '/admin/scheduled-tasks/settings' && options?.method === 'PUT'
+    );
+    // A stale tab here must not write the run retention back.
+    expect(Object.keys(put[1].body)).not.toContain('runRetentionDays');
+  });
 });
