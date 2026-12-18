@@ -31,6 +31,7 @@ import { RunService, RUN_REFUSAL_CODES } from '../services/run/RunService.js';
 import { startControllerRun } from '../services/run/controllerRun.js';
 import { RUN_LOG_EVENTS } from '../../shared/runEvents.js';
 import {
+  assembleFromStep,
   bindingsOf,
   isStepApp,
   STEP_APP_ID,
@@ -368,6 +369,28 @@ describe('the Agent step and Extract data', () => {
     const app = stepApp({ tools: ['jira'] });
     assert.deepEqual(app.toolSearch, { mode: 'off' });
     assert.equal(toolSearchEnabledFor(app, { toolSearch: true }), false);
+  });
+
+  it('turns web search on for a step that names web-search, and binds nothing for it', () => {
+    const app = stepApp({ tools: ['web-search', 'lookup'] });
+    assert.deepEqual(app.websearch, { enabled: true, enabledByDefault: true, provider: 'auto' });
+    assert.deepEqual(app.integrations, { lookup: {} });
+    assert.equal(stepApp({ tools: ['lookup'] }).websearch, undefined);
+  });
+
+  it('asks the request for web search only for a step that names it', async () => {
+    const asked = [];
+    const chatService = {
+      async prepareChatRequest(params) {
+        asked.push(params.websearchEnabled);
+        return { success: true, data: { tools: [] } };
+      }
+    };
+    const common = { chatService, principal: { id: 'ada' }, mode: 'segment', instructions: 'Go' };
+    await assembleFromStep({ ...common, tools: ['web-search'] });
+    await assembleFromStep({ ...common, tools: ['lookup'] });
+    await assembleFromStep({ ...common, mode: 'structured', tools: ['web-search'] });
+    assert.deepEqual(asked, [true, false, false]);
   });
 
   it('binds the integrations a step names, or one action of one', () => {

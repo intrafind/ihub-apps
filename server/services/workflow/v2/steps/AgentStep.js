@@ -17,7 +17,12 @@
  * instructions (`assemble/fromStep.js`). The first step of the run's conversation also
  * reads the chat the run started from ({@link chatValuesOf}). With an `outputSchema` the answer
  * must match it: the output then has `data` too, and an answer that does not
- * match fails the step with `STEP_OUTPUT_INVALID`.
+ * match fails the step with `STEP_OUTPUT_INVALID`. A step with tools and an
+ * `outputSchema` works with its tools first, then a second call without
+ * tools puts its answer in the shape of the schema.
+ *
+ * The shape is asked for only after the tools, because some providers answer
+ * a request with a schema at once, without calling a tool.
  *
  * Output: `{ text, sources, data? }`.
  *
@@ -25,6 +30,10 @@
  */
 import { resolveValue } from '../references.js';
 import { budgetOf, modelError, stepError, stepPrincipal, structuredCheck } from './modelStep.js';
+
+/** What the second call of a step with tools and a schema is asked. */
+const SHAPE_INSTRUCTIONS =
+  'Restate the answer in {{answer}} in the shape of the JSON schema. Keep every fact, figure and source it gives; add nothing.';
 
 /** The values a step reads, by name. */
 export function valuesOf(variables, scope) {
@@ -158,6 +167,7 @@ export function createAgentStep({ runService = null } = {}) {
     // side, and one item never reads another's conversation.
     const fresh = step.freshContext === true || loop !== null;
     const segment = `step:${step.id}`;
+    const shapeLater = Boolean(step.outputSchema) && (step.tools || []).length > 0;
     const result = await service.runSegment(executionId, {
       stepId: step.id,
       segment,
@@ -168,7 +178,10 @@ export function createAgentStep({ runService = null } = {}) {
       transcript: fresh ? [] : transcriptOf(definition, scope, step),
       // The step's own values first: a long block is cut at its far end.
       values: { ...valuesOf(step.variables, scope), ...chatValuesOf(definition, scope, step) },
-      schema: step.outputSchema || null,
+      // With tools, the schema waits for the second call: a schema given with
+      // the tools makes some providers force the answer at once, without a
+      // single tool call (Anthropic pins its `json` tool).
+      schema: shapeLater ? null : step.outputSchema || null,
       tools: step.tools || [],
       modelId: step.model || null,
       delegation: definition?.delegation || 'normal',
@@ -177,7 +190,26 @@ export function createAgentStep({ runService = null } = {}) {
       signal
     });
     if (result?.status !== 'ok') throw modelError(result, 'The Agent step could not answer');
-    const text = String(result.text ?? '');
+    let text = String(result.text ?? '');
+    if (shapeLater) {
+      // The answer the tools found, in the shape of the schema: one more call,
+      // without tools, that only restates it.
+      const shaped = await service.runSegment(executionId, {
+        stepId: step.id,
+        segment: `${segment}:shape`,
+        principal,
+        mode: 'structured',
+        instructions: SHAPE_INSTRUCTIONS,
+        values: { answer: text },
+        schema: step.outputSchema,
+        modelId: step.model || null,
+        language,
+        budget: budgetOf(step),
+        signal
+      });
+      if (shaped?.status !== 'ok') throw modelError(shaped, 'The Agent step could not answer');
+      text = String(shaped.text ?? '');
+    }
     const output = { text, sources: result.sources ?? [] };
     if (step.outputSchema) {
       const verdict = structuredCheck(step.outputSchema)(text);

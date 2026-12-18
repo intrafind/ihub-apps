@@ -155,7 +155,7 @@ An Agent step has a model work on its `instructions` with the person's rights. T
 - **The steps before it.** An Agent step reads the earlier Agent steps of the run: their instructions and answers. With `"freshContext": true` it reads nothing earlier.
 - **The chat.** In a run started from a chat, the first Agent step of the run's conversation that runs also gets the chat's turns, sources and files as the values `conversation`, `chatSources` and `chatFiles`, when they are not empty. So a workflow of one step, "Summarise this conversation", works without any setting. The later Agent steps of the conversation read them with that step's answer. A workflow that names `chat.*` in any step gets only what it names.
 - **Sub-agents.** The workflow's `delegation` decides whether an Agent step may hand work to a sub-agent: `off` never, `normal` and `extensive` within the person's limits. A step with a fresh context never does.
-- **`outputSchema`** asks for an answer in that shape. The output then has `data` too. An answer that does not match fails the step with `STEP_OUTPUT_INVALID`.
+- **`outputSchema`** asks for an answer in that shape. The output then has `data` too. An answer that does not match fails the step with `STEP_OUTPUT_INVALID`. A step with `tools` works with its tools first; a second call without tools then puts its answer in that shape.
 - **`limits`**: `maxTokens` caps the answer, `timeoutSeconds` the whole step.
 
 The output is `text`, `sources`, and `data` with an `outputSchema`. A run without a signed-in person fails with `STEP_NEEDS_SIGNED_IN_USER`.
