@@ -153,17 +153,17 @@ export default function DrawioEditorDialog({ isOpen, editorUrl, title, loadXml, 
     >
       {({ requestClose }) => (
         <>
-          <div className="flex flex-none items-center justify-between gap-4 px-4 py-2 border-b border-gray-200 dark:border-gray-700">
+          <div className="flex flex-none items-center justify-between gap-4 px-4 py-2 border-b border-line">
             <h2
               id="drawio-editor-title"
               ref={headingRef}
               tabIndex={-1}
-              className="min-w-0 truncate text-base font-semibold text-gray-900 dark:text-gray-100 outline-hidden"
+              className="min-w-0 truncate text-base font-semibold text-fg outline-hidden"
             >
               {t('chatArtifacts.drawio.dialogTitle', 'Edit {{name}} in draw.io', { name: title })}
             </h2>
             <div className="flex items-center gap-3">
-              <span role="status" className="text-sm text-gray-600 dark:text-gray-400">
+              <span role="status" className="text-sm text-fg-tertiary">
                 {saving
                   ? t('chatArtifacts.drawio.saving', 'Saving…')
                   : status === 'ready'
@@ -177,7 +177,7 @@ export default function DrawioEditorDialog({ isOpen, editorUrl, title, loadXml, 
                 type="button"
                 onClick={requestClose}
                 aria-label={t('common.close', 'Close')}
-                className="p-1.5 rounded-lg text-gray-500 hover:text-gray-700 hover:bg-gray-100 dark:hover:bg-gray-700 dark:hover:text-gray-200"
+                className="p-1.5 rounded-lg text-fg-muted hover:text-fg-secondary hover:bg-subtle"
                 data-testid="drawio-editor-close"
               >
                 <Icon name="x" size="sm" />
@@ -187,7 +187,7 @@ export default function DrawioEditorDialog({ isOpen, editorUrl, title, loadXml, 
           {(problem || error) && (
             <p
               role="alert"
-              className="flex-none bg-red-50 dark:bg-red-900/30 px-4 py-2 text-sm text-red-800 dark:text-red-200"
+              className="flex-none bg-danger-subtle px-4 py-2 text-sm text-danger-strong"
             >
               {problem || error}
             </p>
