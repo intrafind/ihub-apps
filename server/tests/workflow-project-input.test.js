@@ -12,9 +12,14 @@ import { resolveInputSources } from '../services/workflow/v2/inputSources.js';
 import { runStartStep } from '../services/workflow/v2/steps/StartStep.js';
 import {
   createFindDocumentsStep,
+  projectContent,
   projectDocumentsOf
 } from '../services/workflow/v2/steps/FindDocumentsStep.js';
-import { chatStartData } from '../services/workflow/v2/chatInputs.js';
+import {
+  chatStartData,
+  chatToolParameters,
+  takesChatProject
+} from '../services/workflow/v2/chatInputs.js';
 import { readChatContext } from '../services/workflow/v2/chatContext.js';
 import { workflowConfigSchema } from '../validators/workflowConfigSchema.js';
 import { searchInputsReadByFindDocuments } from '../../shared/workflowSearchInputs.js';
@@ -151,6 +156,21 @@ describe('a Start input of type project', () => {
     assert.equal(attached.projectId, 'p-att');
     const none = await readChatContext({ chatId: 'chat-1', user: ADA, readers: readersOf({}) });
     assert.equal(none.projectId, undefined);
+    const collection = await readChatContext({
+      chatId: 'chat-1',
+      user: ADA,
+      readers: readersOf({
+        attachedProjectIds: ['ifc_0b1c2d3e-0000-4000-8000-000000000001', 'p-att']
+      })
+    });
+    assert.equal(collection.projectId, 'p-att');
+  });
+
+  it('is never offered to the model in a chat: only the chat fills it', () => {
+    const params = chatToolParameters(WORKFLOW);
+    assert.equal(Object.hasOwn(params.properties, 'project'), false);
+    assert.equal(params.required.includes('project'), false);
+    assert.equal(takesChatProject(WORKFLOW), true);
   });
 });
 
@@ -245,5 +265,46 @@ describe('Find documents in a project', () => {
         { id: 'a', title: 'Rivers.md', teasers: ['Rivers flow.'] }
       ]
     );
+  });
+});
+
+describe('the text of a project document', () => {
+  const opened = { id: 'p-1', items: [{ id: 'long', kind: 'file', status: 'ready' }] };
+  const long = `# Rivers\n${'Rivers carry sediment. '.repeat(4000)}`;
+
+  it('reads the whole text of a long document from its start, and says how long it is', async () => {
+    const asked = [];
+    const read = await projectContent(
+      { documentId: 'long', query: '*', opened, user: ADA, chatId: 'wf-1' },
+      {
+        itemText: async (project, item, ctx) => {
+          asked.push({ project: project.id, item: item.id, user: ctx.user.id });
+          return { text: long };
+        },
+        provider: async () => assert.fail('no outline read')
+      }
+    );
+    assert.equal(read.text.length, 50000);
+    assert.equal(read.length, long.length);
+    assert.ok(read.text.startsWith('# Rivers'));
+    assert.deepEqual(asked, [{ project: 'p-1', item: 'long', user: ADA.id }]);
+  });
+
+  it('reads the parts that answer the query of a document a search found', async () => {
+    const options = [];
+    const read = await projectContent(
+      { documentId: 'long', query: 'sediment', opened, user: ADA },
+      {
+        itemText: async () => assert.fail('a found document is read for its query'),
+        provider: async () => ({
+          read: async (project, ctx, ref, opts) => {
+            options.push({ ref, ...opts });
+            return { text: 'Rivers carry sediment.' };
+          }
+        })
+      }
+    );
+    assert.equal(read.text, 'Rivers carry sediment.');
+    assert.deepEqual(options, [{ ref: { itemId: 'long' }, budgetChars: 50000, focus: 'sediment' }]);
   });
 });

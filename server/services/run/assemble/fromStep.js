@@ -184,7 +184,7 @@ export function stepMessageText({ instructions, values = {}, documents = [] }, d
  * @param {Object} params
  * @param {string} params.mode - {@link STEP_MODES}
  * @param {string} [params.system] - The step's own system text.
- * @param {Array<{instructions: string, text: string}>} [params.transcript] - Earlier segments.
+ * @param {Array<{instructions: string, text: string, values?: Object}>} [params.transcript] - Earlier segments.
  * @param {string} params.instructions
  * @param {Object} [params.values]
  * @param {Array<{name: string, text: string}>} [params.documents]
@@ -204,7 +204,11 @@ export function stepMessages(
   const messages = [{ role: 'system', content: parts.join('\n\n') }];
   if (mode === STEP_MODES.SEGMENT) {
     for (const earlier of transcript) {
-      messages.push({ role: 'user', content: String(earlier.instructions || '') });
+      // An earlier step's own data (the chat it read) goes along with it.
+      const content = earlier.values
+        ? stepMessageText({ instructions: earlier.instructions, values: earlier.values }, delimiter)
+        : String(earlier.instructions || '');
+      messages.push({ role: 'user', content });
       messages.push({ role: 'assistant', content: String(earlier.text || '') });
     }
   }
