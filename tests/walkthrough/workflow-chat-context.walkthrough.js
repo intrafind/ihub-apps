@@ -9,6 +9,7 @@ import { defineWalkthrough } from './kit.js';
  * Ask the assistant step, "Summarise this conversation", gets the turns above
  * the mention as data. The assistant is the e2e model stub, which repeats
  * what it was given, so the answer shows the conversation the step read.
+ * In the step editor, "Use result of step…" offers the chat's parts too.
  */
 
 const NAME = 'Summarise this conversation';
@@ -59,6 +60,7 @@ async function removeOwn(request) {
 defineWalkthrough({
   name: 'workflow-chat-context',
   title: 'A workflow started from a chat reads the chat',
+  looks: ['de'],
   cleanup: async ({ request }) => {
     await offerWorkflows(request, false);
     await removeOwn(request);
@@ -129,6 +131,38 @@ defineWalkthrough({
       title: 'The step read the chat',
       description:
         'The answer comes from the workflow. Its step got the question and the answer above the mention as data, without any setting. The test model repeats what it got, so you see the conversation it read.'
+    });
+
+    // 4 · In the step editor, a step can name a part of the chat itself.
+    await d.step(4, 'Pick a part of the chat in the step editor');
+    await page.goto('/admin/workflows/new/edit');
+    const list = page.getByTestId('step-list');
+    await expect(list).toBeVisible();
+    await d.click(page.getByRole('button', { name: t('workflows.stepEditor.addStep') }));
+    await d.click(
+      page.getByRole('button', { name: new RegExp(`^${t('workflows.steps.kinds.writeResult')}`) })
+    );
+    const form = page.locator('#step-form-write_result');
+    await expect(form).toBeVisible();
+    await d.click(form.getByRole('button', { name: t('workflows.stepEditor.addVariable') }));
+    const name = form.getByLabel(t('workflows.stepEditor.fields.variableName', { number: 1 }));
+    await d.type(name, 'conversation');
+    const value = form.getByLabel(t('workflows.stepEditor.fields.variableValue', { number: 1 }));
+    const chatGroup = value.locator('optgroup', {
+      has: page.locator('option[value="chat.messages"]')
+    });
+    await expect(chatGroup).toHaveAttribute('label', t('workflows.stepEditor.picker.chat'));
+    await value.selectOption('chat.messages');
+    await expect(value.locator('option:checked')).toHaveText(
+      t('workflows.steps.ref.chatPart', { part: t('workflows.steps.ref.chat.messages') })
+    );
+    await d.point(value);
+    await d.pause();
+    await d.shot({
+      slug: '03-pick-chat',
+      title: 'Name a part of the chat',
+      description:
+        'In the step editor, "Use result of step…" has a group "The chat it starts from": its messages, its sources and its files. A step that names one gets only what it names.'
     });
   }
 });
