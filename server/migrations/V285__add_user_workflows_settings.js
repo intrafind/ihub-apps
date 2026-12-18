@@ -2,7 +2,7 @@
 // SPDX-License-Identifier: LicenseRef-iHub-Apps
 
 /**
- * Migration V284 — Seed the personal workflow settings and the two group permissions
+ * Migration V285 — Seed the personal workflow settings and the two group permissions
  *
  * Personal workflows are step-by-step workflows users build themselves, share
  * with roles and run. They ship dark behind `features.userWorkflows`; this
@@ -23,7 +23,7 @@
  * Nothing here touches `features.json`.
  */
 
-export const version = '284';
+export const version = '285';
 export const description = 'add_user_workflows_settings';
 
 export const USER_WORKFLOW_DEFAULTS = Object.freeze({
