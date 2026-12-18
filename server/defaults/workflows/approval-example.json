@@ -1,0 +1,222 @@
+{
+  "id": "approval-example",
+  "name": {
+    "en": "Approval example: research, review, summarize",
+    "de": "Genehmigungsbeispiel: recherchieren, prüfen, zusammenfassen"
+  },
+  "description": {
+    "en": "Researches a topic, then asks you to approve, reject or have it revised. When you approve, it writes a summary. A small example of a workflow that waits for a person. Built from steps: the rebuild of 'Research with Approval'.",
+    "de": "Recherchiert ein Thema und fragt Sie dann, ob Sie genehmigen, ablehnen oder überarbeiten lassen. Wenn Sie genehmigen, schreibt er eine Zusammenfassung. Ein kleines Beispiel für einen Workflow, der auf eine Person wartet. Aus Schritten gebaut: der Neubau von 'Recherche mit Genehmigung'."
+  },
+  "version": "1.0.0",
+  "enabled": true,
+  "schemaVersion": 2,
+  "chatIntegration": {
+    "enabled": false,
+    "outputFormat": "markdown"
+  },
+  "steps": [
+    {
+      "id": "start",
+      "kind": "start",
+      "title": {
+        "en": "Topic",
+        "de": "Thema"
+      },
+      "inputs": {
+        "topic": {
+          "type": "text",
+          "label": {
+            "en": "Topic",
+            "de": "Thema"
+          },
+          "description": {
+            "en": "The topic to research.",
+            "de": "Das Thema, das recherchiert werden soll."
+          },
+          "required": true
+        }
+      }
+    },
+    {
+      "id": "review-loop",
+      "kind": "for-each",
+      "title": {
+        "en": "Research until approved",
+        "de": "Recherchieren bis zur Genehmigung"
+      },
+      "items": "input.topic",
+      "repeat": {
+        "maxRounds": 3,
+        "until": {
+          "notEquals": [
+            {
+              "ref": "steps.approval.output.answer"
+            },
+            "revise"
+          ]
+        }
+      },
+      "collect": "steps.summarize.output.text"
+    },
+    {
+      "id": "research",
+      "kind": "agent-step",
+      "parent": "review-loop",
+      "title": {
+        "en": "Research the topic",
+        "de": "Thema recherchieren"
+      },
+      "system": "You are a research assistant. You research a topic and report its key findings.",
+      "instructions": "Research the topic {{topic}} and give three to five key points. If {{earlier}} holds your research of an earlier round, revise it and address {{feedback}}.",
+      "variables": {
+        "topic": {
+          "ref": "item"
+        },
+        "earlier": {
+          "ref": "previous.research.output.text"
+        },
+        "feedback": {
+          "ref": "previous.feedback.output.answer"
+        }
+      },
+      "tools": ["web-search"],
+      "limits": {
+        "maxTokens": 3000
+      }
+    },
+    {
+      "id": "approval",
+      "kind": "ask-person",
+      "parent": "review-loop",
+      "title": {
+        "en": "Review the research",
+        "de": "Recherche prüfen"
+      },
+      "question": "Please review the research on \"{{topic}}\" and decide how to proceed.\n\n{{research}}",
+      "variables": {
+        "topic": {
+          "ref": "item"
+        },
+        "research": {
+          "ref": "steps.research.output.text"
+        }
+      },
+      "answer": "choice",
+      "options": [
+        {
+          "value": "approve",
+          "label": {
+            "en": "Approve and summarize",
+            "de": "Genehmigen und zusammenfassen"
+          }
+        },
+        {
+          "value": "reject",
+          "label": {
+            "en": "Reject",
+            "de": "Ablehnen"
+          }
+        },
+        {
+          "value": "revise",
+          "label": {
+            "en": "Request a revision",
+            "de": "Überarbeitung anfordern"
+          }
+        }
+      ]
+    },
+    {
+      "id": "if-revise",
+      "kind": "branch",
+      "parent": "review-loop",
+      "title": {
+        "en": "Revision requested?",
+        "de": "Überarbeitung angefordert?"
+      },
+      "when": {
+        "equals": [
+          {
+            "ref": "steps.approval.output.answer"
+          },
+          "revise"
+        ]
+      },
+      "ifTrue": ["feedback"]
+    },
+    {
+      "id": "feedback",
+      "kind": "ask-person",
+      "parent": "review-loop",
+      "title": {
+        "en": "Say what to change",
+        "de": "Sagen, was zu ändern ist"
+      },
+      "question": "What should the revision of \"{{topic}}\" change?",
+      "variables": {
+        "topic": {
+          "ref": "item"
+        }
+      },
+      "answer": "text",
+      "after": ["approval"]
+    },
+    {
+      "id": "if-approved",
+      "kind": "branch",
+      "parent": "review-loop",
+      "title": {
+        "en": "Approved?",
+        "de": "Genehmigt?"
+      },
+      "when": {
+        "equals": [
+          {
+            "ref": "steps.approval.output.answer"
+          },
+          "approve"
+        ]
+      },
+      "ifTrue": ["summarize"]
+    },
+    {
+      "id": "summarize",
+      "kind": "agent-step",
+      "parent": "review-loop",
+      "title": {
+        "en": "Summarize",
+        "de": "Zusammenfassen"
+      },
+      "system": "You are a writing assistant. You write concise summaries.",
+      "instructions": "Write a concise summary of the research in {{research}}.",
+      "variables": {
+        "research": {
+          "ref": "steps.research.output.text"
+        }
+      },
+      "after": ["approval"],
+      "limits": {
+        "maxTokens": 2000
+      }
+    },
+    {
+      "id": "result",
+      "kind": "write-result",
+      "title": {
+        "en": "Save the summary",
+        "de": "Zusammenfassung speichern"
+      },
+      "name": "summary.md",
+      "format": "markdown",
+      "template": "# {{topic}}\n\n{{#each summary}}{{this}}\n{{/each}}{{#unless summary}}_The research was not approved._\n{{/unless}}",
+      "variables": {
+        "topic": "input.topic",
+        "summary": "steps.review-loop.output.items"
+      }
+    }
+  ],
+  "results": {
+    "summary": "steps.result.output.artifact"
+  }
+}

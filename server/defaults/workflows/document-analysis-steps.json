@@ -1,0 +1,162 @@
+{
+  "id": "document-analysis-steps",
+  "name": {
+    "en": "Document analysis: findings, risks and next steps",
+    "de": "Dokumentenanalyse: Erkenntnisse, Risiken und nächste Schritte"
+  },
+  "description": {
+    "en": "Reads a document you upload and writes a structured report: key findings with quotes, dates, people and organisations, risks and recommendations, with the focus you choose. Built from steps: the rebuild of 'Document Analysis'.",
+    "de": "Liest ein Dokument, das Sie hochladen, und schreibt einen strukturierten Bericht: Kernaussagen mit Zitaten, Daten, Personen und Organisationen, Risiken und Empfehlungen, mit dem Fokus, den Sie wählen. Aus Schritten gebaut: der Neubau von 'Dokumentenanalyse'."
+  },
+  "version": "1.0.0",
+  "enabled": true,
+  "schemaVersion": 2,
+  "chatIntegration": {
+    "enabled": true,
+    "outputFormat": "markdown"
+  },
+  "steps": [
+    {
+      "id": "start",
+      "kind": "start",
+      "title": {
+        "en": "Document and focus",
+        "de": "Dokument und Fokus"
+      },
+      "inputs": {
+        "document": {
+          "type": "files",
+          "label": {
+            "en": "Document",
+            "de": "Dokument"
+          },
+          "description": {
+            "en": "One PDF, DOCX, TXT or Markdown file.",
+            "de": "Eine PDF-, DOCX-, TXT- oder Markdown-Datei."
+          },
+          "required": true,
+          "accept": ["pdf", "docx", "txt", "md"],
+          "maxSizeMB": 10,
+          "maxFiles": 1
+        },
+        "focus": {
+          "type": "text",
+          "label": {
+            "en": "Focus (optional)",
+            "de": "Fokus (optional)"
+          },
+          "description": {
+            "en": "General, legal, technical, summary, or in your own words what to look at.",
+            "de": "Allgemein, rechtlich, technisch, Zusammenfassung oder in eigenen Worten, worauf es ankommt."
+          }
+        }
+      }
+    },
+    {
+      "id": "extract",
+      "kind": "extract",
+      "title": {
+        "en": "Extract the findings",
+        "de": "Erkenntnisse extrahieren"
+      },
+      "documents": "input.document",
+      "system": "You are a document analysis expert. You base the analysis only on the document. Never invent content. Quotes are character-for-character from the document.",
+      "instructions": "Analyse the document with the focus {{focus}}.\n\n- legal: contractual terms, obligations, liabilities, warranties, compliance, governing law, termination; flag ambiguous or missing provisions.\n- technical: specifications, architecture, interfaces, data, requirements, dependencies, security, scalability; flag gaps and risks.\n- summary: only the key takeaways, decisions and action items.\n- general or empty: a balanced analysis of purpose, content, details, entities, timeline and concerns.\n- anything else: the person's own words on what to look at.\n\nAnswer in the language of the document.",
+      "variables": {
+        "focus": {
+          "ref": "input.focus"
+        }
+      },
+      "schema": {
+        "type": "object",
+        "properties": {
+          "documentType": {
+            "type": "string"
+          },
+          "keyFindings": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "finding": {
+                  "type": "string"
+                },
+                "quote": {
+                  "type": "string"
+                }
+              },
+              "required": ["finding", "quote"]
+            }
+          },
+          "importantDates": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "entities": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "risks": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "analysis": {
+            "type": "string"
+          }
+        },
+        "required": ["documentType", "keyFindings", "analysis"]
+      },
+      "quotes": "keyFindings[].quote",
+      "limit": 1,
+      "retries": 1,
+      "limits": {
+        "maxTokens": 8000
+      }
+    },
+    {
+      "id": "report",
+      "kind": "agent-step",
+      "title": {
+        "en": "Write the report",
+        "de": "Bericht schreiben"
+      },
+      "system": "You are a report writer. You write a well-structured markdown report from document analysis data, and add nothing that is not in the data.",
+      "instructions": "Write an analysis report from the findings in {{records}}, with the focus {{focus}}.\n\nFor a legal focus: document overview, key legal terms, liability and risk, compliance notes, recommendations. For a technical focus: overview, technical specifications, dependencies, technical assessment, recommendations. For a summary: at most 500 words with overview, key takeaways and action items. Otherwise: overview, key findings with their quotes, detailed analysis, entities and timeline, risks and recommendations, conclusion.\n\nWrite in the language of the findings.",
+      "variables": {
+        "records": {
+          "ref": "steps.extract.output.records"
+        },
+        "focus": {
+          "ref": "input.focus"
+        }
+      },
+      "limits": {
+        "maxTokens": 8000
+      }
+    },
+    {
+      "id": "result",
+      "kind": "write-result",
+      "title": {
+        "en": "Save the report",
+        "de": "Bericht speichern"
+      },
+      "name": "document-analysis.md",
+      "format": "markdown",
+      "template": "{{report}}\n{{#if coverage.quotesUnverified}}\n\n> ⚠ _Quotes not found word for word in the document: {{coverage.quotesUnverified}}._\n{{/if}}",
+      "variables": {
+        "report": "steps.report.output.text",
+        "coverage": "steps.extract.output.coverage"
+      }
+    }
+  ],
+  "results": {
+    "report": "steps.result.output.artifact"
+  }
+}

@@ -115,10 +115,35 @@ These shipped workflows run on the new engine. Each ships next to the legacy wor
 | **Law consultation: review statements** (`law-consultation-upload`) | the files you upload (PDF, DOCX, TXT) | `stellungnahmen-review-v2` |
 | **Law consultation: review statements in iFinder** (`law-consultation-ifinder`) | the statements iFinder finds for your focus, with your rights | `stellungnahmen-review-ifinder-v2` |
 | **Research with review: one topic at a time** (`iterative-research`) | the web, one topic of the plan at a time, with your review | `iterative-research-human` |
+| **Approval example: research, review, summarize** (`approval-example`) | the web, for a topic you name, with your approval | `approval-workflow` |
+| **Knowledge Q&A: answer from the documentation** (`knowledge-qa-steps`) | the projects `ihub-documentation` and `faq` | `knowledge-qa` |
+| **Document analysis: findings, risks and next steps** (`document-analysis-steps`) | the file you upload | `document-analysis` |
 | **Corpus analysis: answer a question across iFinder** (`corpus-analysis`) | every document iFinder finds for your question and topics, with your rights | `corpus-analysis-direct`, `corpus-analysis-direct-v2`, `corpus-analysis-decomposed`, `corpus-analysis-decomposed-v2` |
 
 - They start from **Workflows** like any other workflow. They need the **Workflows** preview feature.
 - An installation that has updated gets them at its next start; nothing replaces the old workflows.
+
+#### What happens to each legacy default workflow
+
+| Legacy workflow | Replaced by |
+| --- | --- |
+| `approval-workflow` | `approval-example` |
+| `knowledge-qa` | `knowledge-qa-steps` |
+| `document-analysis` | `document-analysis-steps` |
+| `corpus-analysis-direct`, `corpus-analysis-direct-v2`, `corpus-analysis-decomposed`, `corpus-analysis-decomposed-v2` | `corpus-analysis` |
+| `iterative-research-human` | `iterative-research` |
+| `stellungnahmen-review`, `stellungnahmen-review-v2` | `law-consultation-upload` |
+| `stellungnahmen-review-ifinder`, `stellungnahmen-review-ifinder-v2` | `law-consultation-ifinder` |
+| `iterative-research-auto`, `iterative-research-auto-v2`, `research-assistant`, `topic-deep-dive` | rebuilt in a later release |
+| `claude-style-agent`, `claude-style-agent-phased` | switched off; they wait for the planned mode of agents |
+
+The legacy files stay and keep running. Switch one off under **Admin → Workflows** once its replacement works for you.
+
+#### The approval example, knowledge Q&A and document analysis
+
+- **Approval example** researches a topic on the web and asks you: **Approve and summarize**, **Reject** or **Request a revision**. A revision asks what to change and researches again, at most three times. The editor docs use it as the small example of a workflow that waits for a person.
+- **Knowledge Q&A** searches the shipped projects `ihub-documentation` and `faq` with your rights and answers only from what they say. The legacy workflow also classified the question first; the rebuild leaves that out, and answers in the language of the question.
+- **Document analysis** reads one uploaded file with the focus you name (general, legal, technical, summary, or your own words) and writes the report. Each finding carries a quote, and the report says how many quotes are not in the document word for word.
 
 #### The law consultation
 
