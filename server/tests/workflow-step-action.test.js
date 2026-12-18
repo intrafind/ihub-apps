@@ -468,6 +468,41 @@ describe('an Action that needs approval in a run', () => {
   });
 });
 
+describe('a "no" inside a For each with retries', () => {
+  it('fails the item at once, without asking again', async () => {
+    await withStorage(async provider => {
+      const service = actionService({ needsApproval: true });
+      const { engine, repository, interactions, unregister } = processOver(provider, {
+        executors: {
+          start: async ({ startData }) => ({ output: { topic: startData.topic } }),
+          action: createActionStep({ runService: service })
+        }
+      });
+      try {
+        const workflow = workflowOf([
+          { id: 'each', kind: 'for-each', items: 'input.topic', retries: 2 },
+          {
+            id: 'count',
+            kind: 'action',
+            parent: 'each',
+            action: 'e2e-counter:e2e_counter_write',
+            with: { key: { ref: 'item' } }
+          }
+        ]);
+        const started = await engine.start(workflow, { topic: ['a'] }, { user: USER });
+        await settledAt(engine, repository, started.executionId, 'paused');
+        await until(() => interactions.raised.length === 1);
+        interactions.answer(interactions.raised[0].id, 'no');
+        await settledAt(engine, repository, started.executionId, 'failed');
+        assert.equal(interactions.raised.length, 1, 'asked once');
+        assert.equal(service.calls.length, 0);
+      } finally {
+        unregister();
+      }
+    });
+  });
+});
+
 // ---------------------------------------------------------------------------
 // RunService.runAction
 
@@ -543,5 +578,16 @@ describe('the language of a run started from the Workflows page', () => {
     assert.equal(runLanguageOf('en-GB'), 'en-GB');
     assert.equal(runLanguageOf('de; rm -rf'), null);
     assert.equal(runLanguageOf(undefined), null);
+  });
+
+  it('is not written into a language input the workflow takes itself', async () => {
+    const { declaresLanguageInput } = await import('../routes/workflow/workflowRoutes.js');
+    const start = inputs => ({ schemaVersion: 2, steps: [{ id: 'start', kind: 'start', inputs }] });
+    assert.equal(
+      declaresLanguageInput(start({ language: { type: 'text', default: 'English' } })),
+      true
+    );
+    assert.equal(declaresLanguageInput(start({ topic: { type: 'text' } })), false);
+    assert.equal(declaresLanguageInput({ nodes: [] }), false);
   });
 });
