@@ -52,6 +52,24 @@ Nothing is changed or deleted for you: every legacy file keeps running until the
 
 Old node types can no longer be added. A legacy workflow opens on its canvas, where you can change and remove its nodes, but the canvas has no list of nodes to add. A save that adds a node of an old type, or creates a new legacy workflow, returns `400` with the code `WORKFLOW_LEGACY_NODE_ADD`. Nodes are counted per type, so a node can change its ID but not turn into a type the workflow has fewer of.
 
+#### Converting a legacy workflow to steps
+
+**Admin → Workflows → Convert to steps** (in the **More actions** menu of a legacy workflow) gives you a draft of the same workflow, made of steps. You check the draft, fix what it names, and save it as a new workflow. The legacy workflow stays as it is.
+
+![The draft of "Research with Approval" with its report: three old nodes need a look, three carried over](assets/screenshots/workflows/convert-report.png)
+
+- The draft opens in the step editor, with a report above it. The report lists each old node with what it became:
+  - **Converted**: one step does what the node did.
+  - **Needs a look**: a step, but something is left to do by hand. The notes say what.
+  - **Merged**: folded into another step, or into the results.
+  - **Not needed**: the steps do without it.
+  - **Rebuild by hand**: nothing was made. A decision with an expression, a loop with a condition, a transform that computes values and the nodes of planned mode are rebuilt by hand.
+- The nodes that need you come first. **Carried over** folds away the rest.
+- **Create** saves the draft as `<id>-steps`, switched off. Switch it on once you checked it, and switch the legacy one off.
+- A tool node becomes an Action step when an installed integration offers that tool. Otherwise the note names the tool, and you pick its action.
+- The texts of the draft are in the language of your admin page. A step keeps one language.
+- The same draft comes from `POST /api/workflows/{id}/_convert` with `{ "language": "de" }`. It returns `{ workflow, report }` and saves nothing; each report entry has `nodeId`, `type`, `step`, `outcome` and `notes` (`code`, `values`, `text` in English). A workflow made of steps returns `400` with the code `WORKFLOW_FORMAT_UNSUPPORTED`.
+
 ### Building a workflow from steps
 
 Open **Admin → Workflows → New workflow** to build a workflow from steps. It starts with a **Start** step. To change an existing workflow on the new steps, open it and select **Edit the steps**.

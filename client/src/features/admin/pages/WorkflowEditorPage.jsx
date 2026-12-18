@@ -2,7 +2,7 @@
 // SPDX-License-Identifier: LicenseRef-iHub-Apps
 
 import { useState, useEffect, useCallback, useMemo } from 'react';
-import { Link, useParams, useNavigate } from 'react-router-dom';
+import { Link, useParams, useNavigate, useSearchParams } from 'react-router-dom';
 import { useTranslation } from 'react-i18next';
 import { apiClient } from '../../../api/client';
 import useSurface from '../../../shared/hooks/useSurface';
@@ -24,6 +24,7 @@ import { useUnsavedChanges } from '../hooks/useUnsavedChanges';
 import UnsavedChangesDialog from '../components/UnsavedChangesDialog';
 import { APP_ID_PATTERN } from '../../../../../shared/validationPatterns.js';
 import AdminSaveBar from '../components/AdminSaveBar';
+import ConvertReport from '../../workflows/editor/ConvertReport';
 import WhenItRunsSection from '../../workflows/editor/triggers/WhenItRunsSection';
 import { triggersToSave } from '../../workflows/editor/triggers/triggerModel';
 import {
@@ -76,7 +77,12 @@ function WorkflowEditorPage() {
   useSurface('admin');
   const { id } = useParams();
   const navigate = useNavigate();
-  const { t } = useTranslation();
+  const { t, i18n } = useTranslation();
+  const [searchParams] = useSearchParams();
+  // A new workflow made from a legacy one: /admin/workflows/new/edit?convert=<id>.
+  const convertFrom = id === 'new' ? searchParams.get('convert') : null;
+  // What the conversion said about each legacy node; null when nothing was converted.
+  const [convertReport, setConvertReport] = useState(null);
   const [workflow, setWorkflow] = useState(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState(null);
@@ -177,6 +183,29 @@ function WorkflowEditorPage() {
       setStepProblems({});
       setSavedShapeAfterSave(null);
       setTriggerStates({});
+      setConvertReport(null);
+      if (isNew && convertFrom) {
+        // The converted draft is an unsaved change of an empty workflow: the
+        // bar offers Create, and leaving asks first. Nothing is saved yet.
+        try {
+          const response = await apiClient.post(
+            `/workflows/${encodeURIComponent(convertFrom)}/_convert`,
+            { language: String(i18n.language || 'en').split('-')[0] }
+          );
+          setWorkflow(createStepWorkflowStarter());
+          setStepsDraft(normalizeStepWorkflow(response.data.workflow));
+          setConvertReport(response.data.report || []);
+        } catch (err) {
+          setError(
+            err.response?.data?.detail ||
+              err.message ||
+              t('admin.workflows.convertFailed', 'The workflow could not be converted')
+          );
+        } finally {
+          setLoading(false);
+        }
+        return;
+      }
       if (isNew) {
         // A new workflow is built from the new steps: Start only, valid the
         // moment it saves. Old node types can no longer be added.
@@ -197,7 +226,7 @@ function WorkflowEditorPage() {
     };
 
     void loadWorkflow();
-  }, [id, isNew, t, loadTriggerStates]);
+  }, [id, isNew, convertFrom, i18n.language, t, loadTriggerStates]);
 
   /**
    * Saves the current canvas state back to the API.
@@ -277,6 +306,8 @@ function WorkflowEditorPage() {
     setStepProblems({});
     setSaveError(null);
     setIdDialog(null);
+    // A discarded conversion leaves the empty workflow, without its report.
+    setConvertReport(null);
     setEditorKey(key => key + 1);
   }, []);
 
@@ -390,6 +421,7 @@ function WorkflowEditorPage() {
                 </button>
               ))}
             </fieldset>
+            {convertReport && <ConvertReport source={convertFrom} report={convertReport} />}
             {stepView === 'flow' ? (
               <FlowEditor
                 key={editorKey}

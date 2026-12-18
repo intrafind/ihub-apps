@@ -36,6 +36,7 @@ import {
 import { isV2State } from '../../services/workflow/v2/engine.js';
 import { getDefinitionStore } from '../../services/workflow/v2/DefinitionStore.js';
 import { pendingQuestionOf } from '../../services/workflow/v2/questions.js';
+import { convertLegacyWorkflow } from '../../services/workflow/v2/convertLegacy.js';
 import interactionService from '../../services/loop/InteractionService.js';
 import { getExecutionRegistry } from '../../services/workflow/ExecutionRegistry.js';
 import { isSchedulerOwner } from '../../services/workflow/triggers/schedulerLock.js';
@@ -904,6 +905,69 @@ export default function registerWorkflowRoutes(app, deps = {}) {
   // ============================================================================
   // Workflow Execution Endpoints
   // ============================================================================
+
+  /**
+   * @swagger
+   * /api/workflows/{id}/_convert:
+   *   post:
+   *     summary: Convert a legacy workflow into a draft of steps
+   *     description: |
+   *       Returns a draft version 2 workflow made from a legacy workflow
+   *       (`nodes`, `edges`) and a report that says for each node what it
+   *       became and what is left to do. Nothing is saved: an admin reviews
+   *       the draft in the step editor and saves it as a new workflow.
+   *     tags: [Workflows]
+   *     parameters:
+   *       - in: path
+   *         name: id
+   *         required: true
+   *         schema:
+   *           type: string
+   *     responses:
+   *       200:
+   *         description: The draft and the report (`workflow`, `report`)
+   *       400:
+   *         description: The workflow is not a legacy workflow
+   *       403:
+   *         description: Content admin access required
+   *       404:
+   *         description: Workflow not found
+   */
+  app.post(
+    buildServerPath('/api/workflows/:id/_convert'),
+    checkWorkflowsFeature,
+    contentAdminAuth,
+    async (req, res) => {
+      const { id } = req.params;
+      assertValidId(id, 'workflow');
+      if (!mayManageContent(req.user, 'workflows', id)) {
+        throw new ServiceError('FORBIDDEN', 'Insufficient permissions to manage this workflow');
+      }
+      const workflow = findByIdCaseInsensitive(await loadWorkflows(true), id);
+      if (!workflow) throw new ServiceError('NOT_FOUND', 'Workflow not found');
+      if (!Array.isArray(workflow.nodes)) {
+        throw new ServiceError(
+          'WORKFLOW_FORMAT_UNSUPPORTED',
+          'Only a legacy workflow (nodes and edges) converts'
+        );
+      }
+      const language = runLanguageOf(req.body?.language) || 'en';
+      // A legacy tool id that an installed integration offers is named as its action.
+      const { discoverIntegrationTools } =
+        await import('../../services/integrations/integrationTools.js');
+      const actions = new Map();
+      for (const tool of await discoverIntegrationTools(language)) {
+        if (tool?._integration?.instanceId && tool._integration.action) {
+          actions.set(tool.id, `${tool._integration.instanceId}:${tool._integration.action}`);
+        }
+      }
+      const { workflow: draft, report } = convertLegacyWorkflow(workflow, {
+        language,
+        actionOfTool: toolId => actions.get(toolId) ?? null
+      });
+      res.json({ workflow: draft, report });
+    }
+  );
 
   /**
    * @swagger

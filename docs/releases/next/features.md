@@ -74,6 +74,20 @@ law, **Law consultation: review statements in iFinder** finds them in iFinder.
 
 **Learn more:** [Workflows → Building a workflow from steps](../../workflows.md#building-a-workflow-from-steps)
 
+## Convert a Workflow on the Old Node Types into Steps (Preview)
+
+**For:** admins · **Available:** with **Admin → Features → Workflows** switched on
+
+You can now move a legacy workflow to steps without building it again from nothing.
+
+- **Admin → Workflows → Convert to steps** opens a draft of the workflow in the step editor.
+- A report above it lists each old node with what it became and what is left to do, such as a tool to name or a loop to rebuild.
+- **Create** saves the draft as a new workflow, switched off. The legacy workflow keeps running as it is.
+
+![The draft of a converted workflow with its report](../../assets/screenshots/releases/workflow-convert.png)
+
+**Learn more:** [Workflows → Converting a legacy workflow to steps](../../workflows.md#converting-a-legacy-workflow-to-steps)
+
 ## A Finished Workflow Run Opens on Its Result (Preview)
 
 **For:** users · **Available:** with **Admin → Features → Workflows** switched on

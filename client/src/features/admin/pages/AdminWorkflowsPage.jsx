@@ -409,6 +409,14 @@ function AdminWorkflowsPage() {
       onClick: w => navigate(`/admin/workflows/${w.id}/edit`)
     },
     {
+      // A legacy workflow opens as a draft of steps, with what is left to do.
+      id: 'convert',
+      label: t('admin.workflows.convert', 'Convert to steps'),
+      icon: 'arrows-right-left',
+      hidden: w => !w.legacy,
+      onClick: w => navigate(`/admin/workflows/new/edit?convert=${encodeURIComponent(w.id)}`)
+    },
+    {
       id: 'toggle',
       label: t('admin.workflows.toggle', 'Toggle enabled'),
       icon: 'eye',

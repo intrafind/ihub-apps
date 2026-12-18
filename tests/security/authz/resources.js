@@ -1271,7 +1271,8 @@ export const ADMIN_ONLY = [
     data: { id: WORKFLOW_ID, name: { en: 'pwned' }, nodes: [], edges: [] }
   },
   { route: 'DELETE /api/workflows/:id', params: { id: 'workflowId' } },
-  { route: 'POST /api/workflows/:id/publish', params: { id: 'workflowId' }, data: {} }
+  { route: 'POST /api/workflows/:id/publish', params: { id: 'workflowId' }, data: {} },
+  { route: 'POST /api/workflows/:id/_convert', params: { id: 'workflowId' }, data: {} }
 ];
 
 /** Values of the config ids and placeholders the matrices use. */
