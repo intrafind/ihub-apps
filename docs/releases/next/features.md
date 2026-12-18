@@ -16,6 +16,21 @@ instead of on local disk. Any S3-compatible service works, such as AWS S3, MinIO
 
 **Learn more:** [Stored Files: S3 and Encryption](../../stored-files.md)
 
+## draw.io: Use Your Own draw.io Server
+
+**For:** admins · **Available:** on by default
+
+The built-in **draw.io** integration can now use a draw.io MCP server in your own network. Before,
+it always used the public server `mcp.draw.io`, and a private server needed a second integration.
+
+- Open **Admin → Integrations → draw.io** and enter your server in **Server URL**. Empty means the
+  public server, so nothing changes until you enter one.
+- For a server started with a token, choose **Shared service account** under **Sign-in** and paste
+  the token.
+- The **draw.io Diagrams** app keeps working without a change.
+
+**Learn more:** [Self-hosted draw.io diagrams](../../drawio-self-hosted.md)
+
 ## Approve Dynamically Registered MCP Clients
 
 **For:** admins · **Available:** when you switch it on under **Admin → MCP gateway → Client identification**
@@ -68,6 +83,37 @@ over Usage Reports, Chat History, Scheduled Tasks and `platform.json`.
 - Your values stay as they are.
 
 **Learn more:** [Limits and Retention](../../limits-and-retention.md)
+
+## Keep Chats Longer, or Shorter, for a Group
+
+**For:** admins · **Available:** on by default
+
+A group can now keep its members' chats and files for a different time than the rest of the
+installation. For example, a legal team keeps chats for a year while everyone else keeps them for
+90 days.
+
+- On **Admin → Groups**, the new **Retention** section sets kept chats, chats per person, temporary
+  chats and original files. Each field starts on **Default**.
+- If a person is in several groups, the group that keeps longest counts.
+- **Admin → Platform → Limits & retention → Retention → Longest a group may keep** caps what groups
+  set.
+- The cleanup uses the groups a person had at their last sign-in.
+
+**Learn more:** [Keep chats longer for a group](../../limits-and-retention.md#keep-chats-longer-for-a-group)
+
+## See When a Chat Is Deleted
+
+**For:** users · **Available:** on by default
+
+You can now see how long your chats are kept, and get a warning before one is deleted.
+
+- **Settings → Usage → Kept for** says how long your chats, temporary chats and original files are
+  kept.
+- A chat that is deleted within 14 days shows **Deleted on** and the date in your chat history and
+  above the message field.
+- Send a message to keep the chat longer: the date then moves.
+
+**Learn more:** [What users see](../../usage-limits.md#what-users-see)
 
 ## Use an Answer in Another App
 

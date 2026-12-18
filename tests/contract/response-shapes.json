@@ -1935,7 +1935,8 @@
         "approvalPreset": "string",
         "auth": {
           "default": "string",
-          "modes": "array"
+          "modes": "array",
+          "serviceAccount": "object"
         },
         "authModes": ["string"],
         "builtIn": "boolean",
@@ -1973,7 +1974,7 @@
           "name": "string"
         },
         "releaseCount": "number",
-        "releases": [],
+        "releases": ["object"],
         "requires": "string",
         "runs": "string",
         "runsCode": "boolean",
@@ -2021,7 +2022,7 @@
         },
         "locked": "boolean",
         "migration": "null",
-        "migrationLog": [],
+        "migrationLog": ["object"],
         "perUser": "boolean",
         "protocol": "string",
         "status": "null",
@@ -3401,6 +3402,7 @@
           "mappings": "object",
           "name": "object",
           "permissions": "object",
+          "retention": "object",
           "runLimits": "object",
           "usageLimits": "object"
         },
@@ -4800,6 +4802,7 @@
           "activeRunId": "null",
           "appId": "string",
           "createdAt": "string",
+          "deletesAt": "string",
           "hasUnseenActivity": "boolean",
           "id": "string",
           "identityMode": "string",
@@ -4825,6 +4828,7 @@
         "activeRunId": "null",
         "appId": "string",
         "createdAt": "string",
+        "deletesAt": "string",
         "hasUnseenActivity": "boolean",
         "id": "string",
         "identityMode": "string",
@@ -7032,6 +7036,13 @@
           "weeklyOn": "string"
         },
         "week": "string"
+      },
+      "retention": {
+        "history": "boolean",
+        "keptChatsDays": "number",
+        "maxChats": "number",
+        "originalFilesDays": "number",
+        "temporaryChatsHours": "number"
       },
       "totals": {
         "day": "number",

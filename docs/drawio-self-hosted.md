@@ -23,7 +23,7 @@ For the general rules of MCP servers and their views, see
 | Part                         | Where it runs                     | What it does                                                                    |
 | ---------------------------- | --------------------------------- | ------------------------------------------------------------------------------- |
 | draw.io MCP server           | A container in your network       | Turns the model's diagram into an interactive view (`jgraph/drawio-mcp`)        |
-| iHub integration             | **Admin → Integrations**          | Connects iHub to the MCP server                                                 |
+| **draw.io** integration      | **Admin → Integrations**          | Connects iHub to the MCP server                                                 |
 | **draw.io Diagrams** app     | **Admin → Apps**                  | The app users chat with; it uses the integration                                |
 | draw.io editor (optional)    | A container in your network       | Opens a diagram for editing when users click **Open in draw.io** (`jgraph/drawio`) |
 
@@ -136,64 +136,59 @@ See [SSL Certificates](ssl-certificates.md) for both ways.
 from **Admin → Security → Outbound Proxy**. The iHub server needs a direct network route to the
 MCP server.
 
-## Step 3: Install the MCP server in iHub
+## Step 3: Point the draw.io integration at your server
 
-The built-in **draw.io** integration (`mcp/drawio`) always connects to `mcp.draw.io`. Its address
-cannot be changed. For your own server, install the generic **MCP server** integration:
+The built-in **draw.io** integration (`drawio`) uses `https://mcp.draw.io/mcp` until you enter
+another address. Change it to your own server:
 
-1. Open **Admin → Integrations → Catalog**, find **MCP server** and select **Install**.
-2. **1 · Name**: enter an ID such as `drawio-onprem` and a label such as "draw.io".
-3. **2 · Settings**:
-   - **Transport**: `streamableHttp`.
-   - **Server URL**: `https://drawio-mcp.example.internal/mcp`.
-   - Under **Advanced settings**, set **Tool call timeout (ms)** to `60000`. Large diagrams can take
-     longer than the default of 30 seconds.
-   - Leave **Render MCP App views in the chat** on. When it is off, the chat shows only a link
-     instead of the diagram.
-4. **3 · Sign-in**: choose **Service account**. Set **How the token is sent** to `Authorization: Bearer <token>`, and paste
-   the token from Step 1. iHub stores it encrypted under **Admin → Credentials**.
-5. **4 · Who may use it**: this step shows which groups may use the installation. To grant
-   access, edit the groups under **Admin → Groups** after the installation.
-6. Select **Test connection**. The result lists the tools `create_diagram`, `search_shapes`,
+1. Open **Admin → Integrations → Installed** and edit **draw.io**.
+2. In **Server URL**, enter `https://drawio-mcp.example.internal/mcp`. An empty field means the
+   public server.
+3. For sign-in, choose **Service account** and paste the token from Step 1. iHub sends it as
+   `Authorization: Bearer <token>` and stores it encrypted under **Admin → Credentials**.
+4. Select **Test connection**. The result lists the tools `create_diagram`, `search_shapes`,
    `get_drawio_reference` and `create_semantic_diagram`. `create_diagram` is marked as a tool that
    renders a view.
-7. Turn on **Enabled** and select **Install**.
+5. Turn on **Enabled** and save.
+
+The tool call timeout is already 60 seconds, which large diagrams need. Views in the chat are
+always on for this integration.
 
 In `contents/config/integrations.json` the result looks like this:
 
 ```jsonc
 {
-  "id": "drawio-onprem",
-  "definition": "com.intrafind/mcp-server",
+  "id": "drawio",
+  "definition": "mcp/drawio",
+  "definitionVersion": "1.1.0",
   "enabled": true,
-  "values": {
-    "transport": "streamableHttp",
-    "url": "https://drawio-mcp.example.internal/mcp",
-    "timeoutMs": 60000,
-    "appsEnabled": true
-  },
-  "auth": { "mode": "service-account", "credentialRef": "integration-drawio-onprem-secret" }
+  "values": { "url": "https://drawio-mcp.example.internal/mcp" },
+  "auth": { "mode": "service-account", "credentialRef": "integration-drawio-secret" }
 }
 ```
 
-Leave the built-in `drawio` installation disabled, so that nothing contacts `mcp.draw.io`.
+Nothing contacts `mcp.draw.io` any more.
 
-## Step 4: Connect the draw.io Diagrams app
+**Another way: the generic MCP server integration.** Use it when your iHub's **draw.io**
+integration has no **Server URL** field yet, or when you want both servers side by side. Install
+**MCP server** from **Admin → Integrations → Catalog** with an ID such as `drawio-onprem`,
+**Transport** `streamableHttp`, your **Server URL**, **Tool call timeout (ms)** `60000` under
+**Advanced settings**, **Render MCP App views in the chat** on, and **Service account** sign-in with
+`Authorization: Bearer <token>`. Leave the built-in `drawio` installation disabled.
 
-The **draw.io Diagrams** app (`drawio-diagrams`) ships disabled and uses the installation `drawio`.
-Point it at your installation:
+## Step 4: Turn on the draw.io Diagrams app
+
+The **draw.io Diagrams** app (`drawio-diagrams`) ships disabled and uses the installation `drawio`,
+so it uses your server now:
 
 1. Open **Admin → Apps** and edit **draw.io Diagrams**.
-2. Under **Integrations**, remove **draw.io** and add the installation from Step 3.
-3. Turn the app on and save.
+2. Turn the app on and save.
 
-In the app's JSON, `"integrations": { "drawio": {} }` becomes
+If you installed the generic **MCP server** integration instead, also replace **draw.io** with your
+installation under **Integrations**: `"integrations": { "drawio": {} }` becomes
 `"integrations": { "drawio-onprem": {} }`. The app's instructions name the tools without a
 prefix, so they need no change. You can also add the installation to any other app that should
 draw diagrams.
-
-Another way: uninstall the built-in `drawio` installation and install the **MCP server**
-integration with the ID `drawio`. Then the app works without a change.
 
 ## Step 5: Optional: your own draw.io editor
 
@@ -302,11 +297,11 @@ and a saved chat of a signed-in user. See
 | **Test connection** fails with "unable to verify the first certificate" | iHub does not trust the certificate. Use `NODE_EXTRA_CA_CERTS` or the SSL / TLS list (Step 2).                  |
 | **Test connection** returns 401                                  | The token in iHub does not match `AUTH_TOKEN` of the container, or the reverse proxy drops `Authorization`.            |
 | **Test connection** returns 403 or "Invalid Host"                | `ALLOWED_HOSTS` does not contain the host name from the server URL.                                                     |
-| The app is not offered to users                                  | The installation is disabled, or the app still uses `drawio` (Step 4), or the users' group may not use the installation. |
-| The chat shows a link instead of a diagram                       | **Render MCP App views in the chat** is off on the installation.                                                       |
+| The app is not offered to users                                  | The app or the installation is disabled, the app does not use your installation (Step 4), or the users' group may not use the installation. |
+| The chat shows a link instead of a diagram                       | For the generic **MCP server** integration: **Render MCP App views in the chat** is off on the installation.          |
 | The diagram area stays empty                                     | The browser cannot load `viewer.diagrams.net`, or a proxy changed the sandbox page's headers. The browser console names the blocked address. See [Networks without internet access](#networks-without-internet-access) and [Reverse proxy in front of iHub](#reverse-proxy-in-front-of-ihub). |
 | Shapes or icons show as empty boxes                              | The browser cannot reach `app.diagrams.net` or `icons.diagrams.net`.                                                    |
-| Large diagrams end with a timeout                                | Raise **Tool call timeout (ms)** to `60000` or more.                                                                    |
+| Large diagrams end with a timeout                                | For the generic **MCP server** integration: raise **Tool call timeout (ms)** to `60000` or more.                        |
 | **Export** saves nothing                                         | Artifacts are off, the chat is not saved, or the user is anonymous.                                                    |
 
 ## Related pages
