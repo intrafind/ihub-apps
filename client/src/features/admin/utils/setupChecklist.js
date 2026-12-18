@@ -59,8 +59,12 @@ export function buildSetupSteps({
 
   const localSignInOff = auth?.local === false;
   const demoAccountsKnown = Array.isArray(demoAccounts?.accounts);
+  // Open while `admin` has the password older versions shipped, or the
+  // password the login page shows (`shownAccounts`): anyone can sign in then.
   const demoAdminChanged =
-    demoAccountsKnown && !demoAccounts.accounts.includes(DEMO_ADMIN_USERNAME);
+    demoAccountsKnown &&
+    !demoAccounts.accounts.includes(DEMO_ADMIN_USERNAME) &&
+    !(demoAccounts.shownAccounts || []).includes(DEMO_ADMIN_USERNAME);
   const adminDone = localSignInOff || demoAdminChanged;
 
   const providerReady =

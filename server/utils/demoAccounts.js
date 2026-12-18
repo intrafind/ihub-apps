@@ -2,83 +2,103 @@
 // SPDX-License-Identifier: LicenseRef-iHub-Apps
 
 /**
- * Whether the demo credentials the login page prints still sign in.
+ * Whether a demo account still has the password older versions shipped with.
  *
- * With `localAuth.showDemoAccounts` on, the login page lists `admin` and `user`
- * with the password they ship with (client/src/features/auth/components/
- * LoginForm.jsx and the auth gate). This checks each of those credentials the
- * way local sign-in would: find the account by username or email and verify
- * the password against its stored hash. A password that was set again to the
- * same value therefore still counts.
+ * Older versions of server/defaults shipped the local accounts `admin` and `user`
+ * with one password for every installation, and the login page printed it.
+ * New installations get passwords of their own instead
+ * (utils/demoAccountPasswords.js), but an installation created before keeps the
+ * old one until an admin changes it, and that password is public.
  *
- * Results are cached per stored hash, so the bcrypt cost is paid once after
- * each password change rather than on every check.
+ * The check compares a SHA-256 fingerprint of the stored hash with the
+ * fingerprint of the hash that was shipped, so neither the password nor its
+ * hash is written here. A password that was set again to the same
+ * value has a new salt and is no longer recognized; that is the price of not
+ * keeping the password in the code.
  *
  * @module utils/demoAccounts
  */
-import { equalsIgnoreCase, loadUsers } from './userManager.js';
+import crypto from 'node:crypto';
+import { loadUsers } from './userManager.js';
 import { localUsersFile } from './contentsPath.js';
-import { verifyPasswordWithUserId } from '../middleware/localAuth.js';
-
-/** The credentials the login page prints when `showDemoAccounts` is on. */
-export const DEMO_CREDENTIALS = Object.freeze([
-  Object.freeze({ username: 'admin', password: 'password123' }),
-  Object.freeze({ username: 'user', password: 'password123' })
-]);
-
-/** `${userId}:${passwordHash}:${password}` -> whether the password matches. */
-const verified = new Map();
+import { getDemoCredentialsForLogin } from './demoAccountPasswords.js';
 
 /**
- * Whether `password` is `user`'s password, cached per stored hash.
- *
- * @param {{id: string, passwordHash: string}} user
- * @param {string} password
- * @returns {Promise<boolean>}
+ * SHA-256 fingerprints of the password hashes older versions of server/defaults
+ * shipped, by account id. A fingerprint identifies the shipped hash without
+ * keeping the hash itself in the code.
  */
-async function matches(user, password) {
-  const cacheKey = `${user.id}:${user.passwordHash}:${password}`;
-  if (!verified.has(cacheKey)) {
-    verified.set(
-      cacheKey,
-      verifyPasswordWithUserId(password, user.id, user.passwordHash).catch(() => false)
-    );
-  }
-  return verified.get(cacheKey);
+export const LEGACY_DEMO_HASH_FINGERPRINTS = Object.freeze({
+  user_demo_admin: '57b33e6a080b4e7919468367ea907c4d2a146c7255616cb41b3c0709e224feb2',
+  user_demo_user: '239377c5995688d27f47ef2bb0c27c0876ec929d219d28e69b254c61625a4875'
+});
+
+/**
+ * The fingerprint of a stored password hash, as {@link LEGACY_DEMO_HASH_FINGERPRINTS} holds it.
+ * @param {string} passwordHash
+ * @returns {string}
+ */
+export function passwordHashFingerprint(passwordHash) {
+  return crypto.createHash('sha256').update(passwordHash).digest('hex');
 }
 
 /**
- * Usernames of the printed demo credentials that still sign in.
+ * Usernames of the active demo accounts that still have the shipped password.
  *
  * @param {object} [localAuthConfig] - `platform.localAuth`
- * @returns {Promise<string[]>}
+ * @param {Record<string, string>} [fingerprints] - By account id (tests pass their own)
+ * @returns {string[]}
  */
-export async function demoAccountsWithShippedPassword(localAuthConfig) {
-  const users = Object.values(loadUsers(localUsersFile(localAuthConfig)).users || {});
-  const found = await Promise.all(
-    DEMO_CREDENTIALS.map(async ({ username, password }) => {
-      // The same lookup as loginUser: username or email, case-insensitive.
-      const user = users.find(
-        u => equalsIgnoreCase(u.username, username) || equalsIgnoreCase(u.email, username)
-      );
-      if (!user || user.active === false || !user.passwordHash) return null;
-      return (await matches(user, password)) ? username : null;
-    })
-  );
-  return found.filter(Boolean);
+export function demoAccountsWithShippedPassword(
+  localAuthConfig,
+  fingerprints = LEGACY_DEMO_HASH_FINGERPRINTS
+) {
+  const users = loadUsers(localUsersFile(localAuthConfig)).users || {};
+  return Object.entries(fingerprints)
+    .map(([id, fingerprint]) => ({ user: users[id], fingerprint }))
+    .filter(
+      ({ user, fingerprint }) =>
+        user?.username &&
+        user.active !== false &&
+        typeof user.passwordHash === 'string' &&
+        passwordHashFingerprint(user.passwordHash) === fingerprint
+    )
+    .map(({ user }) => user.username);
 }
 
 /**
- * Whether the admin should be warned: local sign-in is on, the login page lists
- * the demo accounts (`localAuth.showDemoAccounts`, on unless set to false), and
- * at least one printed credential still signs in.
+ * Whether the admin should be warned, while local sign-in is on:
+ *
+ * - `accounts`: demo accounts that still have the password older versions
+ *   shipped (public, the same on every installation);
+ * - `shownAccounts`: demo accounts whose password the login page shows,
+ *   because `showDemoAccounts` lists them (on unless set to false) and their
+ *   password is still the one this installation generated or was given.
+ *
+ * Either way anyone who can open the login page can sign in with them.
  *
  * @param {object} [localAuthConfig] - `platform.localAuth`
- * @returns {Promise<{showDemoAccounts: boolean, accounts: string[], warn: boolean}>}
+ * @param {Record<string, string>} [fingerprints] - By account id (tests pass their own)
+ * @param {object} [options]
+ * @param {(config: object) => Promise<{username: string}[]>} [options.loginCredentials]
+ *   - What the login page shows (tests pass their own)
+ * @returns {Promise<{showDemoAccounts: boolean, accounts: string[], shownAccounts: string[], warn: boolean}>}
  */
-export async function getDemoAccountStatus(localAuthConfig = {}) {
-  const showDemoAccounts =
-    localAuthConfig.enabled === true && localAuthConfig.showDemoAccounts !== false;
-  const accounts = await demoAccountsWithShippedPassword(localAuthConfig);
-  return { showDemoAccounts, accounts, warn: showDemoAccounts && accounts.length > 0 };
+export async function getDemoAccountStatus(
+  localAuthConfig = {},
+  fingerprints = LEGACY_DEMO_HASH_FINGERPRINTS,
+  { loginCredentials = getDemoCredentialsForLogin } = {}
+) {
+  const enabled = localAuthConfig.enabled === true;
+  const showDemoAccounts = enabled && localAuthConfig.showDemoAccounts !== false;
+  const accounts = demoAccountsWithShippedPassword(localAuthConfig, fingerprints);
+  const shownAccounts = showDemoAccounts
+    ? (await loginCredentials(localAuthConfig)).map(({ username }) => username)
+    : [];
+  return {
+    showDemoAccounts,
+    accounts,
+    shownAccounts,
+    warn: enabled && (accounts.length > 0 || shownAccounts.length > 0)
+  };
 }

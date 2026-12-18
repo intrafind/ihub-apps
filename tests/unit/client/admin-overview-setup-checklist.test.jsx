@@ -241,6 +241,14 @@ describe('buildSetupSteps', () => {
     expect(hasOpenSetupSteps(steps)).toBe(true);
   });
 
+  test('keeps the admin step open while the login page shows the admin password', () => {
+    const steps = buildSetupSteps({
+      demoAccounts: { accounts: [], shownAccounts: ['admin', 'user'] },
+      overviewStats: overviewStats()
+    });
+    expect(steps.find(s => s.id === 'admin').done).toBe(false);
+  });
+
   test('counts the admin step done when local sign-in is off', () => {
     const steps = buildSetupSteps({
       demoAccounts: { accounts: ['admin'] },

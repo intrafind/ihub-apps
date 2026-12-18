@@ -56,6 +56,18 @@ jest.unstable_mockModule('../services/chat/chatOwner.js', () => ({
 jest.unstable_mockModule('../services/loop/RunLog.js', () => ({
   default: { identityMode: () => 'user' }
 }));
+jest.unstable_mockModule('../services/chat/chatRetention.js', () => ({
+  retentionForUser: user => {
+    if (state.retentionFails) throw new Error('users exploded');
+    return {
+      history: true,
+      keptChatsDays: user?.id === 'u1' ? 365 : 90,
+      maxChats: 500,
+      temporaryChatsHours: 24,
+      originalFilesDays: 0
+    };
+  }
+}));
 jest.unstable_mockModule('../utils/logger.js', () => ({
   default: { info: () => {}, warn: () => {}, error: () => {}, debug: () => {} }
 }));
@@ -76,6 +88,7 @@ beforeEach(() => {
   state.quotaFails = false;
   state.repoAvailable = true;
   state.repoFails = false;
+  state.retentionFails = false;
 });
 
 describe('session start route: errors', () => {
@@ -120,6 +133,17 @@ describe('usage route: errors', () => {
   it('reports file usage when the repository is available', async () => {
     const res = await request(app).get('/api/usage/me').expect(200);
     expect(res.body.files).toMatchObject({ usedBytes: 42, fileCount: 2 });
+  });
+
+  it("reports how long the caller's chats are kept", async () => {
+    const res = await request(app).get('/api/usage/me').expect(200);
+    expect(res.body.retention).toMatchObject({ history: true, keptChatsDays: 365 });
+  });
+
+  it('answers null retention when it cannot be worked out', async () => {
+    state.retentionFails = true;
+    const res = await request(app).get('/api/usage/me').expect(200);
+    expect(res.body.retention).toBeNull();
   });
 
   it('answers null file usage when the repository is unavailable', async () => {
