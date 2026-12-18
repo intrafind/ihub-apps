@@ -173,7 +173,10 @@ stage.
 
 The **answer check** (stage `output`) starts when the main answer is complete. With `interrupt` the
 answer is already shown and may be replaced by a `guardrail/blocked` event; with `hold` the client
-gets the answer only after the verdict. The answer is stored only after the verdict.
+gets the answer only after the verdict. The answer is stored only after the verdict. A webhook on the `output` stage works the same
+way: it is called with the complete answer and has the same `timing` setting. With `hold` the answer
+is buffered until the webhook answers; with `interrupt` it is shown and may be replaced. Only
+patterns check the answer while it streams.
 
 The **tool result check** cannot run in parallel: `postTool` awaits it before the result is handed
 to the model. A `block` drops the result and gives the model a fixed text ("The content of this
