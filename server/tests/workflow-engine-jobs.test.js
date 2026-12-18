@@ -127,6 +127,23 @@ function busOf() {
   };
 }
 
+/** A bus the workers share: what one publishes reaches the others' subscribers. */
+function sharedBus() {
+  const subscribers = new Map();
+  return {
+    publish(channel, payload) {
+      for (const fn of subscribers.get(channel) || []) fn(payload);
+      return true;
+    },
+    subscribe(channel, fn) {
+      if (!subscribers.has(channel)) subscribers.set(channel, new Set());
+      subscribers.get(channel).add(fn);
+      return () => subscribers.get(channel).delete(fn);
+    },
+    request: async () => null
+  };
+}
+
 /**
  * What the steps did, shared by the workers: the report's calls by call id,
  * the search's calls, and gates that hold a call until the test lets it go.
@@ -203,7 +220,7 @@ function world() {
 }
 
 /** One worker: an executor and an engine of its own, on the shared storage. */
-function workerOf(workerId, w, { clock, pause, groundOf } = {}) {
+function workerOf(workerId, w, { clock, pause, groundOf, events, bus } = {}) {
   const now = clock?.now || Date.now;
   const repository = new WorkflowStateRepository({ documents, locks, logger: quiet });
   const stateManager = new StateManager({ repository });
@@ -213,7 +230,7 @@ function workerOf(workerId, w, { clock, pause, groundOf } = {}) {
     stateManager,
     definitions: new DefinitionStore({ documents: () => documents }),
     stepStates,
-    events: { emit() {} },
+    events: events || { emit() {} },
     ledger: w.fakeLedger,
     registry: () => ({ updateStatus() {} }),
     controller: async () => ({ startControllerRun: async () => null }),
@@ -237,7 +254,7 @@ function workerOf(workerId, w, { clock, pause, groundOf } = {}) {
     platform: () => platform,
     claimOptions: { lookupUser, documents },
     groundOf: groundOf || (async () => null),
-    bus: busOf(),
+    bus: bus || busOf(),
     pause
   });
   created.push(executor);
@@ -581,5 +598,52 @@ describe('a user deletion on another worker', () => {
     await new Promise(resolve => setTimeout(resolve, 50));
     assert.equal(await storedState(id), null, 'no state written back');
     assert.equal(await a.stepStates.latest(id), null, 'no step state written back');
+  });
+});
+
+describe('a stop from another worker', () => {
+  it('reaches the worker that holds the run, which writes its end; the other one writes nothing', async () => {
+    const w = world();
+    const sent = { A: [], B: [] };
+    const recorder = name => ({ emit: (_channel, frame) => sent[name].push(frame.event) });
+    const bus = sharedBus();
+    const a = workerOf(A, w, { events: recorder('A'), bus });
+    a.executor.start();
+    const id = nextId();
+    const releaseStep = w.gate('report.1');
+    await a.engine.start(WRITING, { topic: 'Far' }, { user: USER, executionId: id });
+    await w.reached.get('report.1');
+
+    const b = workerOf(B, w, { events: recorder('B'), bus });
+    const state = await b.engine.cancelAnywhere(id, 'user_cancelled');
+    assert.equal(state.cancelRelayed, true);
+    assert.equal((await storedState(id)).status, 'running', 'B stored no end');
+    assert.deepEqual(sent.B, [], 'B announced no end');
+
+    releaseStep();
+    await until(async () => (await storedState(id))?.status === 'cancelled', 'the end stored by A');
+    await a.engine.settled(id);
+    assert.equal(sent.A.filter(event => event === 'workflow.cancelled').length, 1);
+    assert.deepEqual(sent.B, []);
+  });
+
+  it('cancels the run on the worker it reaches when the stop cannot be asked for', async () => {
+    const w = world();
+    const b = workerOf(B, w);
+    const id = nextId();
+    const a = workerOf(A, w);
+    const releaseStep = w.gate('report.1');
+    await a.engine.start(WRITING, { topic: 'Far' }, { user: USER, executionId: id });
+    await w.reached.get('report.1');
+    // The job store cannot take the stop: B cancels the run itself rather
+    // than leave it running.
+    b.executor.cancel = async () => {
+      throw new Error('job store unreachable');
+    };
+    const state = await b.engine.cancelAnywhere(id, 'user_cancelled');
+    assert.equal(state.cancelRelayed, undefined);
+    assert.equal((await storedState(id)).status, 'cancelled');
+    releaseStep();
+    await a.engine.settled(id);
   });
 });

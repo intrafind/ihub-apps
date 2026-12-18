@@ -328,7 +328,9 @@ export const USER_CLEANUP_STEPS = [
             // The engine that started it (startWorkflow.js) cancels it.
             const owner = await engineForExecution(executionId, { legacy: engine });
             const outcome = await owner.cancelAnywhere(executionId, USER_DELETED_REASON);
-            if (outcome?.cancelRelayed) relayed.push(executionId);
+            // The legacy engine relays through its presence; the new engine's
+            // relayed stop is waited for below, by its job.
+            if (outcome?.cancelRelayed && owner === engine) relayed.push(executionId);
             if (owner !== engine && (await owner.runningElsewhere?.(executionId))) {
               heldElsewhere.push({ owner, executionId });
             }

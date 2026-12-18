@@ -1209,15 +1209,57 @@ export class WorkflowEngineV2 {
   }
 
   /**
-   * Cancel an execution wherever it runs: the stop of its job reaches the
-   * process that holds it.
+   * Cancel an execution wherever it runs. The job of an execution another
+   * process holds is asked to stop, and that process, which owns the run,
+   * writes its end (`_aborted`): this one writes nothing, so two processes
+   * never end the same run. Every other execution is cancelled here.
    *
    * @param {string} executionId
    * @param {string} [reason]
-   * @returns {Promise<Object>}
+   * @returns {Promise<Object>} The state; `cancelRelayed: true` when the
+   *   process that holds the job ends it.
    */
   async cancelAnywhere(executionId, reason = 'user_cancelled') {
+    const state = await this.stateManager.get(executionId);
+    if (!state) throw codedError('EXECUTION_NOT_FOUND', `Execution not found: ${executionId}`);
+    if (state.job === true && !TERMINAL.has(state.status)) {
+      const relayed = await this._stopHolderElsewhere(executionId);
+      if (relayed) {
+        logger.info('Asked the process that holds a workflow execution to stop it', {
+          component: COMPONENT,
+          executionId,
+          reason
+        });
+        return { ...state, cancelRelayed: true };
+      }
+    }
     return this.cancel(executionId, reason);
+  }
+
+  /**
+   * Ask the process that holds the job of an execution to stop it, when that
+   * is another process. False when this process holds it, nobody does (a job
+   * that is queued or waits is settled by the cancel here), or the job cannot
+   * be read or stopped: the caller then cancels here. Never throws.
+   * @private
+   */
+  async _stopHolderElsewhere(executionId) {
+    if (this.loops.has(executionId)) return false;
+    try {
+      const executor = await this.jobs();
+      if (!executor?.store?.read || typeof executor.cancel !== 'function') return false;
+      const job = await executor.store.read(executionId);
+      if (!job || job.state !== 'running') return false;
+      const outcome = await executor.cancel(executionId, { by: 'owner', code: 'CANCELLED' });
+      return outcome?.stopRequested === true;
+    } catch (error) {
+      logger.warn('The stop of a workflow execution held elsewhere could not be requested', {
+        component: COMPONENT,
+        executionId,
+        error: error?.code || error?.message
+      });
+      return false;
+    }
   }
 
   /**
