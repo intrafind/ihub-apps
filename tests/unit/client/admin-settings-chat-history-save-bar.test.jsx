@@ -3,8 +3,8 @@
 
 /**
  * Admin → Chat History saves its settings through the shared bottom bar: no bar until a setting
- * changed (also one nested two levels deep), gone when it is put back or discarded, Save sends
- * the settings blocks, a failed save keeps the bar with the error next to it, and nothing is
+ * changed, gone when it is put back or discarded, Save sends the settings blocks without the
+ * limits that Limits & retention edits, a failed save keeps the bar with the error next to it, and nothing is
  * offered while the overview could not be loaded. Uses the real dirty tracking.
  */
 import '@testing-library/jest-dom';
@@ -86,7 +86,7 @@ const bar = () => screen.queryByRole('region', { name: en.admin.ui.saveBar.label
 const saveButton = () => within(bar()).getAllByRole('button').at(-1);
 const discardButton = () =>
   within(bar()).getByRole('button', { name: en.admin.ui.saveBar.discard });
-const chatsPerUser = () => screen.getByLabelText('Chats per user');
+const defaultExpiry = () => screen.getByLabelText('Default expiry (days)');
 const puts = () =>
   mockApi.mock.calls.filter(
     ([url, options]) => url === '/admin/chat-history/settings' && options?.method === 'PUT'
@@ -103,7 +103,7 @@ const renderPage = async () => {
       <AdminChatHistoryPage />
     </MemoryRouter>
   );
-  await screen.findByLabelText('Chats per user');
+  await screen.findByLabelText('Default expiry (days)');
   await settle();
 };
 
@@ -122,48 +122,48 @@ beforeEach(() => {
   });
 });
 
-const apiFiles = () => screen.getByLabelText('Inference API: files per user');
+const maxViews = () => screen.getByLabelText('Most views per link');
 
 describe('Admin → Chat History save bar', () => {
   test('no bar after loading; a change shows it, putting it back hides it', async () => {
     await renderPage();
     expect(bar()).not.toBeInTheDocument();
 
-    fireEvent.change(chatsPerUser(), { target: { value: '75' } });
+    fireEvent.change(defaultExpiry(), { target: { value: '75' } });
     expect(bar()).toBeInTheDocument();
 
-    fireEvent.change(chatsPerUser(), { target: { value: '50' } });
+    fireEvent.change(defaultExpiry(), { target: { value: '30' } });
     expect(bar()).not.toBeInTheDocument();
   });
 
-  test('a change two levels deep (an upload quota) shows the bar, and Discard puts it back', async () => {
+  test('a change in another block shows the bar, and Discard puts it back', async () => {
     await renderPage();
-    expect(apiFiles()).toHaveValue(10);
+    expect(maxViews()).toHaveValue(0);
 
-    fireEvent.change(apiFiles(), { target: { value: '99' } });
+    fireEvent.change(maxViews(), { target: { value: '99' } });
     expect(bar()).toBeInTheDocument();
 
     fireEvent.click(discardButton());
 
-    expect(apiFiles()).toHaveValue(10);
+    expect(maxViews()).toHaveValue(0);
     expect(bar()).not.toBeInTheDocument();
   });
 
   test('Discard puts back every edit on the page', async () => {
     await renderPage();
-    fireEvent.change(chatsPerUser(), { target: { value: '75' } });
-    fireEvent.change(apiFiles(), { target: { value: '99' } });
+    fireEvent.change(defaultExpiry(), { target: { value: '75' } });
+    fireEvent.change(maxViews(), { target: { value: '99' } });
 
     fireEvent.click(discardButton());
 
-    expect(chatsPerUser()).toHaveValue(50);
-    expect(apiFiles()).toHaveValue(10);
+    expect(defaultExpiry()).toHaveValue(30);
+    expect(maxViews()).toHaveValue(0);
     expect(bar()).not.toBeInTheDocument();
   });
 
   test('Save sends the settings blocks, then reloads them, and the bar goes away', async () => {
     await renderPage();
-    fireEvent.change(chatsPerUser(), { target: { value: '75' } });
+    fireEvent.change(defaultExpiry(), { target: { value: '75' } });
 
     await act(async () => {
       fireEvent.click(saveButton());
@@ -174,8 +174,13 @@ describe('Admin → Chat History save bar', () => {
     expect(Object.keys(body).sort()).toEqual(
       ['chats', 'compaction', 'evidence', 'runLog', 'sharing', 'titles', 'uploads'].sort()
     );
-    expect(body.chats.maxChatsPerUser).toBe(75);
-    expect(body.uploads.quotas.maxApiFiles).toBe(10);
+    expect(body.sharing.defaultExpiryDays).toBe(75);
+    // Limits & retention edits these now: a save here never writes back what it loaded.
+    expect(body.chats).toEqual({ enabled: true });
+    expect(body.runLog.retentionDays).toBeUndefined();
+    expect(body.uploads.quotas).toBeUndefined();
+    expect(body.uploads.originalRetentionDays).toBeUndefined();
+    expect(body.uploads.evictOldestOriginalsOnQuota).toBeUndefined();
     await waitFor(() => expect(bar()).not.toBeInTheDocument());
     expect(await screen.findByText('Settings saved and applied.')).toBeInTheDocument();
   });
@@ -191,7 +196,7 @@ describe('Admin → Chat History save bar', () => {
       return { data: { items: [] } };
     });
     await renderPage();
-    fireEvent.change(chatsPerUser(), { target: { value: '75' } });
+    fireEvent.change(defaultExpiry(), { target: { value: '75' } });
 
     await act(async () => {
       fireEvent.click(saveButton());
@@ -217,21 +222,21 @@ describe('Admin → Chat History save bar', () => {
       return { data: { items: [] } };
     });
     await renderPage();
-    fireEvent.change(chatsPerUser(), { target: { value: '75' } });
+    fireEvent.change(defaultExpiry(), { target: { value: '75' } });
     await act(async () => {
       fireEvent.click(saveButton());
     });
     await waitFor(() => expect(within(bar()).getByText('response lost')).toBeInTheDocument());
 
-    // The server may hold 75. Putting 50 back must still be savable.
-    fireEvent.change(chatsPerUser(), { target: { value: '50' } });
+    // The server may hold 75. Putting 30 back must still be savable.
+    fireEvent.change(defaultExpiry(), { target: { value: '30' } });
     expect(bar()).toBeInTheDocument();
     await act(async () => {
       fireEvent.click(saveButton());
     });
 
     await waitFor(() => expect(puts()).toHaveLength(2));
-    expect(puts()[1][1].body.chats.maxChatsPerUser).toBe(50);
+    expect(puts()[1][1].body.sharing.defaultExpiryDays).toBe(30);
   });
 
   test('no bar, and nothing to save, when the overview could not be loaded', async () => {

@@ -13,6 +13,7 @@ import { getSchemaByType } from '../../../utils/schemaService';
 import AdminLoadError from '../components/AdminLoadError';
 import GroupMembersSection from '../components/GroupMembersSection';
 import UsageLimitsEditor, { normalizeUsageLimits } from '../components/UsageLimitsEditor';
+import GroupRetentionEditor from '../components/GroupRetentionEditor';
 import { useAdminResourceEditor } from '../hooks/useAdminResourceEditor';
 import AdminEditPageShell from '../../../shared/components/AdminEditPageShell';
 import AdminSaveBar from '../components/AdminSaveBar';
@@ -35,6 +36,9 @@ function AdminGroupEditPage() {
   const revisionRef = useRef(null);
   // Bumped by Discard, so editors that keep their own view state start over.
   const [editorGeneration, setEditorGeneration] = useState(0);
+  // A retention field on "Delete after" without a valid number: saving would
+  // drop it silently, so the page refuses until it is fixed.
+  const [retentionInvalid, setRetentionInvalid] = useState(false);
   const [resources, setResources] = useState({
     apps: [],
     models: [],
@@ -105,8 +109,12 @@ function AdminGroupEditPage() {
     const response = await makeAdminApiCall(url, {
       method,
       headers,
-      // `null` clears limits saved before; the server drops empty parts.
-      body: { ...data, usageLimits: normalizeUsageLimits(data.usageLimits) }
+      // `null` clears limits and retention saved before; the server drops empty parts.
+      body: {
+        ...data,
+        usageLimits: normalizeUsageLimits(data.usageLimits),
+        retention: data.retention ?? null
+      }
     });
     // A later save from this form builds on what it just wrote.
     revisionRef.current = etagOf(response) ?? revisionRef.current;
@@ -170,6 +178,16 @@ function AdminGroupEditPage() {
     if (!data.id || !data.name) {
       setSaveError(
         t('admin.groups.validation.idAndNameRequired', 'Group ID and name are required')
+      );
+      return;
+    }
+
+    if (retentionInvalid) {
+      setSaveError(
+        t(
+          'admin.groups.retention.fixErrors',
+          'Enter a number for each retention value you set, or choose Default.'
+        )
       );
       return;
     }
@@ -403,6 +421,20 @@ function AdminGroupEditPage() {
               const next = { ...prev };
               if (usageLimits) next.usageLimits = usageLimits;
               else delete next.usageLimits;
+              return next;
+            })
+          }
+        />
+
+        <GroupRetentionEditor
+          key={`retention-${editorGeneration}`}
+          value={group?.retention}
+          onValidityChange={valid => setRetentionInvalid(!valid)}
+          onChange={retention =>
+            setGroup(prev => {
+              const next = { ...prev };
+              if (retention) next.retention = retention;
+              else delete next.retention;
               return next;
             })
           }

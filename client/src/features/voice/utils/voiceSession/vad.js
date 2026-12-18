@@ -1,7 +1,7 @@
 // SPDX-FileCopyrightText: IntraFind Software AG
 // SPDX-License-Identifier: LicenseRef-iHub-Apps
 
-import { getVadAssetBaseUrl } from './vadAssets';
+import { getVadAssetBaseUrl, getVadAssetUrls } from './vadAssets';
 
 /**
  * Voice activity detection for hands-free turns.
@@ -68,6 +68,27 @@ export function vadThresholds({
 }
 
 /**
+ * Where `MicVAD` finds its files. The library knows a folder only, and appends
+ * the file names itself (`baseAssetPath + 'silero_vad_v5.onnx'`, likewise the
+ * worklet). With a URL per file (the npm package), the folder is the file's
+ * URL and a `#`: the name the library appends becomes the URL's fragment, which
+ * neither `fetch()` nor `addModule()` sends. One folder serves both files, so
+ * it names the model first, and createSileroVad switches it to the worklet
+ * before it starts the detector (`startOnLoad: false`). ONNX Runtime's files
+ * are set in `ortConfig`.
+ *
+ * @param {string} assetBaseUrl
+ * @param {{ worklet: string, model: string } | null} assetUrls
+ * @returns {Object} options of `MicVAD.new`
+ */
+function fileLocations(assetBaseUrl, assetUrls) {
+  if (!assetUrls) {
+    return { baseAssetPath: assetBaseUrl, onnxWASMBasePath: assetBaseUrl };
+  }
+  return { baseAssetPath: `${assetUrls.model}#`, startOnLoad: false };
+}
+
+/**
  * Silero VAD on the session's microphone stream and AudioContext.
  *
  * @param {Object} options
@@ -75,6 +96,9 @@ export function vadThresholds({
  * @param {AudioContext} options.audioContext - The session's context (iOS Safari
  *   only allows one that was created in the click).
  * @param {string} [options.assetBaseUrl] - Where `/vad/` is served; default: `getVadAssetBaseUrl()`.
+ * @param {{ worklet: string, model: string, ortLoader: string, ortWasm: string } | null} [options.assetUrls]
+ *   Each file's URL instead, when they share no folder (the npm package);
+ *   default: `getVadAssetUrls()`.
  * @param {number} options.positiveSpeechThreshold
  * @param {number} options.negativeSpeechThreshold
  * @param {number} options.redemptionMs
@@ -91,6 +115,7 @@ export async function createSileroVad({
   stream,
   audioContext,
   assetBaseUrl = getVadAssetBaseUrl(),
+  assetUrls = getVadAssetUrls(),
   model = VAD_DEFAULTS.model,
   positiveSpeechThreshold,
   negativeSpeechThreshold,
@@ -112,8 +137,7 @@ export async function createSileroVad({
     getStream: async () => stream,
     pauseStream: async () => {},
     resumeStream: async () => stream,
-    baseAssetPath: assetBaseUrl,
-    onnxWASMBasePath: assetBaseUrl,
+    ...fileLocations(assetBaseUrl, assetUrls),
     positiveSpeechThreshold,
     negativeSpeechThreshold,
     redemptionMs,
@@ -123,6 +147,10 @@ export async function createSileroVad({
     // One thread: no SharedArrayBuffer (and so no cross-origin isolation
     // headers) needed, and Silero is far too small to profit from more.
     ortConfig: ort => {
+      // After the library has set wasmPaths from onnxWASMBasePath.
+      if (assetUrls) {
+        ort.env.wasm.wasmPaths = { mjs: assetUrls.ortLoader, wasm: assetUrls.ortWasm };
+      }
       ort.env.wasm.numThreads = 1;
       ort.env.logLevel = 'error';
     },
@@ -131,6 +159,11 @@ export async function createSileroVad({
     onSpeechEnd: () => onSpeechEnd?.(),
     onVADMisfire: () => onMisfire?.()
   });
+  if (assetUrls) {
+    // The model is loaded; the worklet is added by start().
+    micVad.options.baseAssetPath = `${assetUrls.worklet}#`;
+    await micVad.start();
+  }
   return {
     setOptions: update => micVad.setOptions(update),
     start: () => micVad.start(),

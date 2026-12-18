@@ -201,7 +201,6 @@
   /* Component shapes (docs/design-tokens.md, "Component tokens"). */
   --if-radius-composer: 16px;
   --if-radius-card: 8px;
-  --if-nav-marker: 0px;
   --if-nav-active-weight: 500;
   /* The backdrop behind a modal dialog (Modal.jsx): Classic gray-600 at 50 %. */
   --if-scrim-modal: color-mix(in oklab, var(--if-gray-600) 50%, transparent);

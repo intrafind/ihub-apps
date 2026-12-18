@@ -1203,17 +1203,27 @@ export class ChatFileRepository {
    *
    * @param {Object} [options]
    * @param {number} [options.originalRetentionDays]
+   * @param {(ownerId: string|null) => number} [options.originalRetentionDaysFor] - The
+   *   period of the file's owner, when their groups change it
+   *   (`services/retention/retentionPolicy.js`); 0 keeps the original as long as the chat.
    * @param {Set<string>} [options.retainedFileIds] - File IDs pinned by active shares.
    * @param {() => number} [options.now]
    * @returns {Promise<{discarded: number}>}
    */
   async discardExpiredOriginals({
     originalRetentionDays = this.policy().originalRetentionDays,
+    originalRetentionDaysFor = null,
     retainedFileIds = new Set(),
     now = Date.now
   } = {}) {
-    if (!this.isAvailable() || !(originalRetentionDays > 0)) return { discarded: 0 };
-    const cutoff = now() - originalRetentionDays * DAY_MS;
+    const perOwner = typeof originalRetentionDaysFor === 'function';
+    if (!this.isAvailable() || (!(originalRetentionDays > 0) && !perOwner)) {
+      return { discarded: 0 };
+    }
+    const cutoffOf = ownerId => {
+      const days = perOwner ? originalRetentionDaysFor(ownerId) : originalRetentionDays;
+      return days > 0 ? now() - days * DAY_MS : null;
+    };
     const nowIso = new Date(now()).toISOString();
     const docs = await this._listAllDocs();
     let discarded = 0;
@@ -1226,6 +1236,8 @@ export class ChatFileRepository {
       const prefix = scopePrefix(data.scope);
       const fileId = doc.key.startsWith(prefix) ? doc.key.slice(prefix.length) : null;
       if (!fileId || retainedFileIds.has(fileId)) continue;
+      const cutoff = cutoffOf(data.ownerId ? String(data.ownerId) : null);
+      if (cutoff === null) continue;
       const createdMs = Date.parse(data.createdAt);
       if (!Number.isFinite(createdMs) || createdMs >= cutoff) continue;
 

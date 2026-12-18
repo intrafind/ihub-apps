@@ -16,7 +16,8 @@
  * - a differing redirect URI is different software and gets its own record,
  * - a confidential registration mints a secret and is therefore never merged,
  * - maxClients counts distinct records, so a repeat registration still
- *   succeeds once the cap is reached — that is the cliff this removes.
+ *   succeeds once the cap is reached — that is the cliff this removes,
+ * - a suspended client is handed back, still suspended, not replaced.
  *
  * Native-ESM jest (`NODE_OPTIONS=--experimental-vm-modules`); see the
  * `test:oauth` npm script, which `test:quick` chains in.
@@ -228,14 +229,34 @@ describe('DCR de-duplication', () => {
     expect(res.status).toBe(404);
   });
 
-  test('a suspended dynamic client is not handed out again', async () => {
+  test('a suspended dynamic client stays suspended when the same software registers again', async () => {
     const app = buildApp();
 
     const first = await request(app).post('/api/oauth/register').send(claudeRegistration);
     state.store.clients[first.body.client_id].active = false;
 
     const second = await request(app).post('/api/oauth/register').send(claudeRegistration);
-    expect(second.body.client_id).not.toBe(first.body.client_id);
-    expect(storedClients()).toHaveLength(2);
+    expect(second.status).toBe(201);
+    expect(second.body.client_id).toBe(first.body.client_id);
+    expect(storedClients()).toHaveLength(1);
+    expect(state.store.clients[first.body.client_id].active).toBe(false);
+  });
+
+  test('an active record wins over a suspended one with the same fingerprint', async () => {
+    const app = buildApp();
+
+    const first = await request(app).post('/api/oauth/register').send(claudeRegistration);
+    const suspended = state.store.clients[first.body.client_id];
+    // An installation from before the rule: the suspended record was replaced
+    // by a new, active one with the same metadata.
+    state.store.clients.replacement = {
+      ...structuredClone(suspended),
+      id: 'replacement',
+      clientId: 'replacement'
+    };
+    suspended.active = false;
+
+    const again = await request(app).post('/api/oauth/register').send(claudeRegistration);
+    expect(again.body.client_id).toBe('replacement');
   });
 });

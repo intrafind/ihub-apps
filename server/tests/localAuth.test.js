@@ -175,7 +175,7 @@ describe('localAuth createUser case-insensitive uniqueness', () => {
         {
           username: 'daniel.manzke',
           email: 'other@example.com',
-          password: 'password123',
+          password: 'fixture-password-1',
           name: 'Someone Else'
         },
         usersFilePath
@@ -189,7 +189,7 @@ describe('localAuth createUser case-insensitive uniqueness', () => {
         {
           username: 'someone-else',
           email: 'daniel.manzke@example.com',
-          password: 'password123',
+          password: 'fixture-password-1',
           name: 'Someone Else'
         },
         usersFilePath

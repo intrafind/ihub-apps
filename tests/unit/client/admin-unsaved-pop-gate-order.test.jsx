@@ -18,7 +18,7 @@
 import { act, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import '@testing-library/jest-dom';
 import { useState } from 'react';
-import { BrowserRouter, Link, Route, Routes, useLocation } from 'react-router-dom';
+import { BrowserRouter, HashRouter, Link, Route, Routes, useLocation } from 'react-router-dom';
 import {
   installUnsavedChangesPopGate,
   useUnsavedChanges
@@ -84,5 +84,29 @@ describe('unsaved-changes POP gate installed before the app renders', () => {
     fireEvent.click(screen.getByText('Discard changes'));
     await waitFor(() => expect(screen.getByTestId('location')).toHaveTextContent('/start'));
     expect(routerSeen).toEqual(['/start']);
+  });
+
+  it('also holds Back with hash routes (<ihub-app>), where the page path never changes', async () => {
+    window.history.replaceState({ usr: null, key: 'start', idx: 0 }, '', '/portal#/start');
+    render(
+      <HashRouter>
+        <Routes>
+          <Route path="/start" element={<Link to="/edit">open editor</Link>} />
+          <Route path="/edit" element={<Editor />} />
+        </Routes>
+        <LocationProbe />
+      </HashRouter>
+    );
+    fireEvent.click(screen.getByText('open editor'));
+    fireEvent.change(screen.getByLabelText('field'), { target: { value: 'edited' } });
+
+    act(() => window.history.back());
+    await waitFor(() => expect(screen.getByTestId('blocker')).toHaveTextContent('blocked'));
+    await waitFor(() => expect(window.location.hash).toBe('#/edit'));
+    await act(async () => new Promise(resolve => setTimeout(resolve, 20)));
+    expect(screen.getByLabelText('field')).toHaveValue('edited');
+
+    fireEvent.click(screen.getByText('Discard changes'));
+    await waitFor(() => expect(screen.getByTestId('location')).toHaveTextContent('/start'));
   });
 });

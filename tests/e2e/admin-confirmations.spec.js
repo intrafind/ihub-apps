@@ -2,6 +2,7 @@
 // SPDX-License-Identifier: LicenseRef-iHub-Apps
 
 import { test, expect } from '@playwright/test';
+import { DEMO_ADMIN } from '../config/demo-credentials.mjs';
 
 /**
  * End-to-end: destructive admin actions ask a named confirmation, and no
@@ -17,10 +18,10 @@ import { test, expect } from '@playwright/test';
  *
  * Every write the tests could trigger is intercepted (`route.fulfill`), and the
  * lists are served from fixtures, so the tests change nothing on the server.
- * Signs in as the default local admin (`admin` / `password123`).
+ * Signs in as the default local admin (`admin`, password from tests/config/demo-credentials.mjs).
  */
 
-const ADMIN = { username: 'admin', password: 'password123' };
+const ADMIN = DEMO_ADMIN;
 
 const REGISTRIES = [
   {
