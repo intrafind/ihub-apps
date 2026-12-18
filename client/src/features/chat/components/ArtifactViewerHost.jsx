@@ -58,6 +58,8 @@ import useImageTextRecognition from '../hooks/useImageTextRecognition';
 import ArtifactsPanel from './ArtifactsPanel';
 import ArtifactViewer from './ArtifactViewer';
 import UploadedFileDetail from './UploadedFilesTab';
+import DrawioEditorDialog from './DrawioEditorDialog';
+import { isDiagramFile } from '../../../../../shared/diagramFiles.js';
 
 // A cited source is shown with pdf.js and the integrations API: loaded on its first open.
 const SourceDetail = lazy(() => import('../../workspace/components/SourceDetail'));
@@ -141,6 +143,9 @@ function focusRegion(name, element) {
  *   artifacts (the cards' menu and the pane's ⋯ menu); called with the stored descriptor.
  * @param {(artifact: Object) => void} [props.onCopyToProject] - Adds "Copy to project…" to
  *   stored artifacts that are not pictures; called with the stored descriptor.
+ * @param {{ url: string, save: (artifact: Object, xml: string) => Promise<Object> }|null}
+ *   [props.diagramEditor] - Adds "Edit in draw.io" to stored `.drawio` files: the editor's
+ *   address, and what keeps an edited diagram (answers the new file's descriptor).
  * @param {(artifact: Object) => string|null} [props.newTabUrl] - Route of a standalone page
  *   for an artifact; adds "Open in new tab".
  * @param {Object} [props.files] - What the Files index lists.
@@ -171,6 +176,7 @@ export default function ArtifactViewerHost({
   onShare = null,
   onUseInApp = null,
   onCopyToProject = null,
+  diagramEditor = null,
   newTabUrl = null,
   files = null,
   inline = false,
@@ -205,6 +211,8 @@ export default function ArtifactViewerHost({
   const [dockExpanded, setDockExpanded] = useState(false);
   const [dockHeight, setDockHeight] = useState(0);
   const [announcement, setAnnouncement] = useState('');
+  // The `.drawio` file open in the draw.io editor (Edit in draw.io), or null.
+  const [editingDiagram, setEditingDiagram] = useState(null);
   const [containerWidth, setContainerWidth] = useState(() =>
     typeof window === 'undefined' ? 1280 : window.innerWidth
   );
@@ -858,6 +866,18 @@ export default function ArtifactViewerHost({
             ]
           : [])
       ];
+      const editDiagram =
+        stored && diagramEditor && isDiagramFile(descriptor) ? (
+          <button
+            type="button"
+            className={GHOST_BUTTON}
+            onClick={() => setEditingDiagram(descriptor)}
+            data-testid="artifact-viewer-edit-drawio"
+          >
+            <Icon name="pencil" size="sm" />
+            {t('chatArtifacts.drawio.edit', 'Edit in draw.io')}
+          </button>
+        ) : null;
       const newTab = stored && newTabUrl ? newTabUrl(descriptor) : null;
       const mailAttach = files?.mailAttach?.available ? files.mailAttach : null;
       const attachToMail = mailAttach
@@ -883,6 +903,7 @@ export default function ArtifactViewerHost({
           chrome={chrome}
           onShare={shareArtifact}
           extraMore={reuseMenu}
+          headerExtra={editDiagram}
           onShowInFiles={() => show({ kind: 'files', tab: 'generated' })}
           onOpenInNewTab={
             newTab
@@ -991,6 +1012,26 @@ export default function ArtifactViewerHost({
       <WorkspaceLayoutContext.Provider value={inline ? layout : null}>
         {children}
         {!split && pane}
+        {diagramEditor && editingDiagram && (
+          <DrawioEditorDialog
+            key={editingDiagram.id}
+            isOpen
+            editorUrl={diagramEditor.url}
+            title={artifactDisplayName(editingDiagram)}
+            loadXml={async () => (await getBlob(editingDiagram)).text()}
+            onSave={async xml => {
+              const saved = await diagramEditor.save(editingDiagram, xml);
+              lists.reloadGenerated();
+              show({ kind: 'artifact', id: saved.id }, { descriptor: saved });
+              announce(
+                t('chatArtifacts.drawio.saved', 'Saved as {{name}}.', {
+                  name: artifactDisplayName(saved)
+                })
+              );
+            }}
+            onClose={() => setEditingDiagram(null)}
+          />
+        )}
         {skipSlot &&
           createPortal(
             <SkipLink

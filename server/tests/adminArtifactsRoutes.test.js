@@ -140,7 +140,29 @@ describe('Admin artifact settings', () => {
     expect(state.platform.artifacts.maxPerBatch).toBe(4);
   });
 
+  it('sets the draw.io editor, keeping what the request leaves out', async () => {
+    const res = await request(app)
+      .put('/api/admin/artifacts/config')
+      .send({ diagramEditor: { url: ' https://drawio.example.com/?x=1 ' } })
+      .expect(200);
+    expect(state.platform.artifacts.diagramEditor).toEqual({
+      url: 'https://drawio.example.com/'
+    });
+    expect(res.body.diagramEditor).toEqual({ enabled: true, url: 'https://drawio.example.com/' });
+    await request(app)
+      .put('/api/admin/artifacts/config')
+      .send({ diagramEditor: { enabled: false } })
+      .expect(200);
+    expect(state.platform.artifacts.diagramEditor).toEqual({
+      enabled: false,
+      url: 'https://drawio.example.com/'
+    });
+  });
+
   it.each([
+    [{ diagramEditor: { url: 'javascript:alert(1)' } }, 400, /draw\.io editor address/],
+    [{ diagramEditor: { url: 'https://u:p@drawio.example.com/' } }, 400, /draw\.io editor/],
+    [{ diagramEditor: { enabled: true, extra: 1 } }, 400, /diagramEditor/],
     [{ scriptHosts: ['*.example.com'] }, 400, /Not a plain host name: "\*\.example\.com"/],
     [{ scriptHosts: ['http://cdn.example.com'] }, 400, /Not a plain host name/],
     [{ scriptHosts: ['cdn.example.com:8443'] }, 400, /Not a plain host name/],
