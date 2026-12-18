@@ -14,7 +14,7 @@
  * 2. This checkout is started on that same contents directory: every newer
  *    migration runs against real, older data.
  * 3. It must serve /api/health with storage ready, log no error, accept the
- *    default admin login, and answer a handful of read calls with JSON.
+ *    demo admin login, and answer a handful of read calls with JSON.
  *
  * `smoke-boot.js` covers the fresh-install path; this covers the upgrade path.
  *
@@ -26,8 +26,10 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { createServer } from 'node:net';
+import { createRequire } from 'node:module';
 import { fileURLToPath } from 'node:url';
 import { gitExecutable } from './git-executable.js';
+import { DEMO_ADMIN } from '../tests/config/demo-credentials.mjs';
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const argv = process.argv.slice(2);
@@ -152,7 +154,7 @@ async function answerCalls(port) {
   const login = await fetch(`${base}/api/auth/local/login`, {
     method: 'POST',
     headers: { 'content-type': 'application/json' },
-    body: JSON.stringify({ username: 'admin', password: 'password123' })
+    body: JSON.stringify(DEMO_ADMIN)
   });
   const cookie = (login.headers.getSetCookie?.() ?? []).map(c => c.split(';')[0]).join('; ');
   if (!login.ok) failures.push(`default admin login answered ${login.status}`);
@@ -166,6 +168,22 @@ async function answerCalls(port) {
     }
   });
   return failures;
+}
+
+/**
+ * Give the demo admin of the seeded installation the password this check signs in
+ * with. A release that generates demo passwords took it from the environment
+ * already; an older one shipped a fixed password, which this check does not know.
+ */
+function setDemoAdminPassword(contentsDir) {
+  const usersFile = path.join(contentsDir, 'config', 'users.json');
+  if (!fs.existsSync(usersFile)) return;
+  const bcrypt = createRequire(path.join(root, 'server', 'package.json'))('bcryptjs');
+  const users = JSON.parse(fs.readFileSync(usersFile, 'utf8'));
+  const admin = users.users?.user_demo_admin;
+  if (!admin) return;
+  admin.passwordHash = bcrypt.hashSync(`${admin.id}:${DEMO_ADMIN.password}`, 4);
+  fs.writeFileSync(usersFile, JSON.stringify(users, null, 2));
 }
 
 /** Check out the earlier release and start it once, so `contentsDir` holds its data. */
@@ -186,6 +204,7 @@ async function seedPreviousRelease(git, oldDir, contentsDir) {
   await stop(before.child);
   if (before.ready) {
     console.log('ok');
+    setDemoAdminPassword(contentsDir);
     return true;
   }
   console.log('✗');

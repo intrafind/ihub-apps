@@ -5,6 +5,7 @@ import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react
 import { createPortal } from 'react-dom';
 import { useTranslation } from 'react-i18next';
 import Icon from '../../../../shared/components/Icon';
+import { usePortalContainer } from '../../../../shared/contexts/PortalContainerContext';
 
 const MENU_WIDTH = 192; // matches w-48
 
@@ -20,6 +21,7 @@ const MENU_WIDTH = 192; // matches w-48
  * trigger, ArrowDown/Up cycle through menu items, Tab exits the menu.
  */
 function DataTableKebabMenu({ items, label: labelProp, row }) {
+  const portalContainer = usePortalContainer();
   const { t } = useTranslation();
   const label = labelProp ?? t('admin.dataTable.moreActions', 'More actions');
   const [open, setOpen] = useState(false);
@@ -171,7 +173,7 @@ function DataTableKebabMenu({ items, label: labelProp, row }) {
               );
             })}
           </div>,
-          document.body
+          portalContainer
         )}
     </div>
   );

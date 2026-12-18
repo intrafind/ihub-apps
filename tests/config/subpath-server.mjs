@@ -18,6 +18,7 @@
  * SUBPATH_APP_PORT (3100), E2E_LLM_PORT (8979).
  */
 
+import './demo-credentials.mjs';
 import fs from 'node:fs';
 import http from 'node:http';
 import os from 'node:os';

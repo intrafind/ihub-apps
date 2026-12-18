@@ -29,15 +29,15 @@ var __authGateI18n = (function () {
       or: 'or',
       noAuthMethods: 'No authentication methods are currently enabled.',
       contactAdmin: 'Please contact your administrator.',
+      signInOnServer:
+        'You cannot sign in here. Sign in on the iHub page in another tab, then reload this page.',
       loading: 'Loading...',
       retry: 'Retry',
       serverError: 'Unable to connect to the server.',
       sessionExpired: 'Your session has expired. Please sign in again.',
       signInFailed:
         'Sign-in did not complete. Please try again. If it keeps failing, contact your administrator.',
-      demoAccounts: 'Demo accounts:',
-      demoAdmin: 'Admin: admin / password123',
-      demoUser: 'User: user / password123',
+      demoAccounts: 'Demo accounts for this installation:',
       close: 'Close',
       signInInProgress:
         'Finish signing in in the window that opened. This page continues on its own.',
@@ -73,15 +73,15 @@ var __authGateI18n = (function () {
       or: 'oder',
       noAuthMethods: 'Derzeit sind keine Authentifizierungsmethoden aktiviert.',
       contactAdmin: 'Bitte kontaktieren Sie Ihren Administrator.',
+      signInOnServer:
+        'Hier ist keine Anmeldung möglich. Melden Sie sich in einem anderen Tab auf der iHub-Seite an und laden Sie diese Seite dann neu.',
       loading: 'Laden...',
       retry: 'Erneut versuchen',
       serverError: 'Verbindung zum Server konnte nicht hergestellt werden.',
       sessionExpired: 'Ihre Sitzung ist abgelaufen. Bitte melden Sie sich erneut an.',
       signInFailed:
         'Die Anmeldung wurde nicht abgeschlossen. Bitte versuchen Sie es erneut. Wenn sie weiterhin fehlschlägt, wenden Sie sich an Ihren Administrator.',
-      demoAccounts: 'Demo-Konten:',
-      demoAdmin: 'Admin: admin / password123',
-      demoUser: 'Benutzer: user / password123',
+      demoAccounts: 'Demo-Konten dieser Installation:',
       close: 'Schließen',
       signInInProgress:
         'Schließen Sie die Anmeldung im geöffneten Fenster ab. Diese Seite wird danach automatisch fortgesetzt.',

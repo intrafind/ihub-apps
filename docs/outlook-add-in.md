@@ -441,7 +441,7 @@ look and in the pane's language. Cancel keeps the typed text, the open email and
 above the input offers **Review notice**, and the menu (**☰**) has an **AI-use notice** entry to read it again
 later. The policy link opens in the browser through Outlook; where Outlook cannot open it (the larger
 window, some mobile clients) the address is shown to copy. If the user opens another email while the dialog
-is open, the message is not sent on its own after **Confirm and send**: the text stays in the input and the
+is open, the message is not sent on its own after **Accept and send**: the text stays in the input and the
 pane asks them to check the email and send again.
 
 One confirmation per user counts everywhere (web app, Teams, extension, Nextcloud, Outlook). It is recorded

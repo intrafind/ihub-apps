@@ -16,6 +16,7 @@ import {
   version,
   description
 } from '../migrations/V242__ai_acknowledgement_defaults.js';
+import { up as upV282 } from '../migrations/V282__ai_acknowledgement_ifinder_text.js';
 import { platformConfigSchema } from '../validators/platformConfigSchema.js';
 
 const PLATFORM = 'config/platform.json';
@@ -78,7 +79,7 @@ test('partial file: keeps what the admin already set', async () => {
   assert.equal(block.policyUrl, 'https://example.com/policy');
 });
 
-test('the shipped defaults match the migration and validate', async () => {
+test('the shipped defaults match the migration (and V282, which rewrote its text) and validate', async () => {
   const shipped = JSON.parse(
     fs.readFileSync(
       fileURLToPath(new URL('../defaults/config/platform.json', import.meta.url)),
@@ -87,6 +88,7 @@ test('the shipped defaults match the migration and validate', async () => {
   );
   const ctx = fakeCtx({ [PLATFORM]: {} });
   await up(ctx);
+  await upV282(ctx);
   assert.deepEqual(shipped.aiAcknowledgement, ctx.files[PLATFORM].aiAcknowledgement);
   assert.equal(platformConfigSchema.safeParse(shipped).success, true);
 });

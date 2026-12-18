@@ -31,9 +31,13 @@ if (typeof globalThis.structuredClone === 'undefined') {
   globalThis.structuredClone = value => v8.deserialize(v8.serialize(value));
 }
 
-// Load test environment variables
-dotenv.config({ path: path.resolve('.env.test') });
-dotenv.config({ path: path.resolve('.env') });
+// Load test environment variables. Quiet: dotenv otherwise prints a notice
+// for every file it loads, which Jest shows as console output of every test
+// file. DOTENV_CONFIG_QUIET does the same for modules that import
+// 'dotenv/config' later.
+process.env.DOTENV_CONFIG_QUIET = 'true';
+dotenv.config({ path: path.resolve('.env.test'), quiet: true });
+dotenv.config({ path: path.resolve('.env'), quiet: true });
 
 // Set test-specific environment variables
 process.env.NODE_ENV = 'test';

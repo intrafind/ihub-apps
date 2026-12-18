@@ -75,7 +75,9 @@ function generateETag(css) {
 export default function registerThemeRoutes(app) {
   /**
    * GET /api/theme.css
-   * Returns dynamically generated CSS based on theme configuration
+   * Returns dynamically generated CSS based on theme configuration.
+   * `?scope=element` sets the variables on `<ihub-app>` instead of `<html>`,
+   * for the app inside another application's page (docs/ihub-app-element.md).
    */
   app.get(buildServerPath('/api/theme.css'), (req, res) => {
     try {
@@ -90,7 +92,10 @@ export default function registerThemeRoutes(app) {
       // Sized for the look the page shows, as index.html and /api/configs/ui
       // resolve it (resolveLook in shared/looks.js: IntraFind unless
       // `theme.look` is 'classic'); the ETag below follows the CSS.
-      const fullCSS = generateThemeCSS(theme, { look: resolveLook(theme) });
+      const fullCSS = generateThemeCSS(theme, {
+        look: resolveLook(theme),
+        element: req.query.scope === 'element' ? 'ihub-app' : undefined
+      });
 
       // Generate ETag for caching
       const etag = generateETag(fullCSS);

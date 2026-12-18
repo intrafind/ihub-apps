@@ -5,11 +5,7 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import Icon from '../../../shared/components/Icon';
 import { usePlatformConfig } from '../../../shared/contexts/PlatformConfigContext';
-import {
-  deleteScheduledTaskFile,
-  fetchScheduledTaskFiles,
-  uploadScheduledTaskFile
-} from '../../../api';
+import { scheduledTaskFilesApi } from '../../../api';
 import { formatBytes } from '../../chat/utils/artifactFiles';
 import { uploadErrorCode } from '../../chat/utils/chatFileUpload';
 import { uploadedFileBadge, uploadedStorageState } from '../../chat/utils/uploadedFiles';
@@ -69,8 +65,19 @@ export function taskFileErrorText(code, t) {
  * @param {File[]} [props.staged] - Files chosen for a task that does not exist yet.
  * @param {(files: File[]) => void} [props.onStagedChange]
  * @param {string} [props.className] - Section classes of the editor.
+ * @param {{list: Function, upload: Function, remove: Function}} [props.api] - Where the
+ *   files live; the user's own task by default, `scheduleAssignmentFilesApi` (with an
+ *   assignment id as `taskId`) for a task an administrator sets up for users.
+ * @param {string} [props.help] - Replaces the help text under the title.
  */
-export default function TaskFilesSection({ taskId, staged = [], onStagedChange, className = '' }) {
+export default function TaskFilesSection({
+  taskId,
+  staged = [],
+  onStagedChange,
+  className = '',
+  api = scheduledTaskFilesApi,
+  help
+}) {
   const { t } = useTranslation();
   const { platformConfig } = usePlatformConfig();
   const uploads = platformConfig?.uploads;
@@ -84,13 +91,13 @@ export default function TaskFilesSection({ taskId, staged = [], onStagedChange, 
   const load = useCallback(async () => {
     if (!taskId) return;
     try {
-      const result = await fetchScheduledTaskFiles(taskId);
+      const result = await api.list(taskId);
       setItems(Array.isArray(result?.items) ? result.items : []);
       setStatus('ready');
     } catch {
       setStatus('error');
     }
-  }, [taskId]);
+  }, [api, taskId]);
 
   useEffect(() => {
     load();
@@ -102,7 +109,7 @@ export default function TaskFilesSection({ taskId, staged = [], onStagedChange, 
     setBusy(file.name);
     setError(null);
     try {
-      await uploadScheduledTaskFile(taskId, file);
+      await api.upload(taskId, file);
       await load();
     } catch (err) {
       setError(`${file.name}: ${taskFileErrorText(uploadErrorCode(err), t)}`);
@@ -127,7 +134,7 @@ export default function TaskFilesSection({ taskId, staged = [], onStagedChange, 
   const remove = async file => {
     setError(null);
     try {
-      await deleteScheduledTaskFile(taskId, file.id);
+      await api.remove(taskId, file.id);
       await load();
     } catch {
       setError(t('scheduledTasks.files.deleteFailed', 'The file could not be removed.'));
@@ -169,10 +176,11 @@ export default function TaskFilesSection({ taskId, staged = [], onStagedChange, 
             {t('scheduledTasks.files.title', 'Attached files')}
           </h2>
           <p className="mt-1 text-xs text-gray-600 dark:text-gray-400 sm:max-w-xl">
-            {t(
-              'scheduledTasks.files.help',
-              'Reference documents or templates every run can read, for example a style guide, a report template or a price list. They stay until you remove them or delete the task.'
-            )}
+            {help ||
+              t(
+                'scheduledTasks.files.help',
+                'Reference documents or templates every run can read, for example a style guide, a report template or a price list. They stay until you remove them or delete the task.'
+              )}
           </p>
         </div>
         <div className="shrink-0">
