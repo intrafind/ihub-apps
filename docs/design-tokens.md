@@ -285,7 +285,6 @@ A few component shapes are tokens too, so a look can change them without a code 
 | `--if-radius-composer` | `rounded-composer` | 16px | 12px | The chat composer (`ChatInput.jsx`) |
 | `--if-radius-card` | `rounded-card` | 8px | 12px | App cards (`AppCard.jsx`) |
 | `--if-scrim-modal` | `bg-scrim-modal` | gray-600 at 50 % | `--if-scrim` | The backdrop of `Modal.jsx` |
-| `--if-nav-marker` | (in `AppSidebar.jsx`) | 0px | 4px | The inset bar on the active sidebar row |
 | `--if-nav-active-weight` | (in `AppSidebar.jsx`) | 500 | 600 | The label weight of the active sidebar row |
 | `--if-focus-width` | | 2px | 2px | The IntraFind focus outline |
 | `--if-shadow-xs` … `--if-shadow-2xl` | `shadow-xs` … `shadow-2xl`, `shadow` | not set: Tailwind's defaults | iFinder's elevation e1 (`xs`, `sm`, `shadow`), e2 (`md`, `lg`), e3 (`xl`, `2xl`) | Every shadow |
