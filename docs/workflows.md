@@ -141,7 +141,7 @@ The legacy files stay and keep running. Switch one off under **Admin → Workflo
 
 #### The approval example, knowledge Q&A and document analysis
 
-- **Approval example** researches a topic on the web and asks you: **Approve and summarize**, **Reject** or **Request a revision**. A revision asks what to change and researches again, at most three times. The editor docs use it as the small example of a workflow that waits for a person.
+- **Approval example** researches a topic on the web and asks you: **Approve and summarize**, **Reject** or **Request a revision**. A revision asks what to change and researches again, at most twice. In the third round, **Request a revision** summarizes the research as it is.
 - **Knowledge Q&A** searches the shipped projects `ihub-documentation` and `faq` with your rights and answers only from what they say. The legacy workflow also classified the question first; the rebuild leaves that out, and answers in the language of the question.
 - **Document analysis** reads one uploaded file with the focus you name (general, legal, technical, summary, or your own words) and writes the report. Each finding carries a quote, and the report says how many quotes are not in the document word for word.
 

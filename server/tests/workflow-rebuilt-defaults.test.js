@@ -88,6 +88,25 @@ describe('approval-example', () => {
     );
   });
 
+  it('summarizes the research as it is when a revision is asked in the last round', async () => {
+    const service = model();
+    const { state, questions } = await runToEnd({
+      workflow: shipped('approval-example'),
+      startData: { topic: 'Lakes' },
+      executors: { 'agent-step': createAgentStep({ runService: service }) },
+      answers: ['revise', 'Add the depth.', 'revise', 'Add the fish.', 'revise']
+    });
+    assert.equal(state.status, 'completed');
+    // Two revisions ask what to change; the third answer asks nothing more.
+    assert.equal(questions.length, 5);
+    assert.match(questions[4].prompt.message, /round 3 of at most 3/);
+    assert.equal(service.calls.filter(call => call.stepId === 'research').length, 3);
+    assert.equal(
+      state.results.summary.text,
+      '# Lakes\n\nSummary of: Key points on lakes, version 3.\n'
+    );
+  });
+
   it('writes no summary when the research is rejected', async () => {
     const service = model();
     const { state } = await runToEnd({
