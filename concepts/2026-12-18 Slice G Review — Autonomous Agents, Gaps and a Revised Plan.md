@@ -32,7 +32,8 @@ The review found the following gaps, most important first:
    workflow steps set one; chat turns have none, and no admin can set one. A run cannot continue
    in a new run when a limit is reached.
 4. **Context outlives a run only partly.** A chat turn condenses old tool results into digests
-   and can read the originals back, but only within the same run and up to 20 times. On context
+   and can read the originals back up to 20 times, within the run and the earlier runs of the
+   same turn (after a pause or a restart). A new turn or a continuation run cannot read them. On context
    overflow the fallback still drops content. A compaction checkpoint in the chat (#3192) is
    scheduled after the epic. A long autonomous run that continues across runs needs it before.
 5. **The plan machinery is heavier than what the leaders use**, and the model gets no
@@ -239,13 +240,15 @@ decision; values are proposed below.
 (`server/services/chat/chatTurnPolicies.js`). Above a size threshold, the loop condenses older
 tool results into a findings digest and stores the originals in the run's spill store. The model
 can read an original back with `recall_tool_result`, up to `maxRecallsPerRun` times (default 20).
-The original is recallable only when the spill succeeded, which needs the run ledger. Only when a
+During the run, recall reads an in-memory archive. A result that was already cut to a preview
+needs its spilled original for a full recall, and spilling needs the run ledger. A resumed turn
+can also recall from the earlier runs of the same turn (`archiveRunIds`, at most 16). Only when a
 provider reports a context overflow and the digest frees nothing does the loop fall back to
 `contextCompaction.js`, which collapses messages into placeholders; its own comment says "What it
 collapses is lost".
 
-What is missing for an autonomous run: the spill store belongs to the run, and the run ledger's
-journal is deleted once the answer is stored (#3687). A continuation run (Gap 3) therefore starts
+What is missing for an autonomous run: recall reaches only the runs of one turn, and the run
+ledger's journal is deleted once the answer is stored (#3687). A continuation run (Gap 3) starts
 without the originals and without a summary of what the previous run learned. Non-lossy
 compaction into the chat (#3192) and the memory epic (#3365) follow after the epic, and open
 point 5 of the target model says the compaction checkpoint has to live in the chat.
