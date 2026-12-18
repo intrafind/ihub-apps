@@ -262,6 +262,37 @@ describe('storage:encrypt and the S3 encryption state', () => {
     await again.shutdown();
   });
 
+  it('writes no key check object over blobs encrypted under a key it does not hold', async () => {
+    const setup = installation({ blobsProvider: 's3' });
+    const otherProvider = new keyModule.LocalFileKeyProvider({
+      readMasterKey: () => 'f6'.repeat(32),
+      readPreviousKey: () => null
+    });
+    const other = createS3BlobBackend(setup.platformConfig.storage.blobs.s3, {
+      encryption: { enabled: true, plaintextReads: 'reject' },
+      loadKeys: async () => ({
+        ensureMasterKey: async () => ({ initialized: true, source: 'file' }),
+        getKeyProvider: () => otherProvider,
+        openConfigSecret: value => value
+      }),
+      env: {}
+    });
+    await other.initialize();
+    await other.blobs.put('chat-files', 'chat__a__elsewhere', 'sealed elsewhere');
+    await other.shutdown();
+    s3.rawDelete(BUCKET, `${setup.prefix}/default/_ihub/keycheck`);
+
+    const run = await runEncryptBlobs({ platformConfig: setup.platformConfig, env: {} });
+    assert.equal(run.status, 'error');
+    assert.equal(run.error.code, 'BLOB_KEY_MISMATCH');
+    assert.equal(run.totals.foreign, 1);
+    assert.equal(run.recorded, false);
+    assert.ok(
+      !s3.rawObjects(BUCKET, `${setup.prefix}/`).some(o => o.key.endsWith('_ihub/keycheck')),
+      'no key check object was written'
+    );
+  });
+
   it('checks the key against an existing key check object before it encrypts anything', async () => {
     const setup = installation({ blobsProvider: 's3' });
     // Another installation's master key.

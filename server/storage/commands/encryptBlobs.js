@@ -227,6 +227,10 @@ export async function runEncryptBlobs({
           });
           recorded = true;
         }
+      } else if (totals.foreign > 0) {
+        // Envelopes under a key that is not here: a new key check object
+        // would let a start accept a bucket whose blobs it cannot open.
+        recorded = false;
       } else {
         // Every object is an envelope now, so adopting the bucket is safe.
         await backend.ensureKeyCheck({ adopt: true });
@@ -236,8 +240,22 @@ export async function runEncryptBlobs({
     return {
       ...base,
       ...at,
-      status: complete || (dryRun && totals.failed === 0 && !aborted) ? 'ok' : 'error',
-      error: null,
+      status:
+        (complete && (isLocal || dryRun || totals.foreign === 0)) ||
+        (dryRun && totals.failed === 0 && !aborted)
+          ? 'ok'
+          : 'error',
+      error:
+        complete && !isLocal && !dryRun && totals.foreign > 0
+          ? {
+              code: 'BLOB_KEY_MISMATCH',
+              detail:
+                'The bucket holds blobs encrypted under a master key this installation does not ' +
+                'hold, so no key check object was written. Restore that key (as ' +
+                'TOKEN_ENCRYPTION_KEY_PREVIOUS) and run the command again, or use an empty prefix.',
+              hint: blobErrorHint('BLOB_KEY_MISMATCH')
+            }
+          : null,
       totals,
       namespaces,
       aborted,
@@ -272,7 +290,13 @@ export function formatEncryptBlobs(report) {
   }
   if (report.error) {
     lines.push(
-      `${report.partial ? 'The run stopped; blobs encrypted before the stop stay encrypted.' : 'Nothing was encrypted.'} ${report.error.code}: ${report.error.detail}`,
+      `${
+        report.partial
+          ? 'The run stopped; blobs encrypted before the stop stay encrypted.'
+          : report.totals?.encrypted > 0
+            ? `${formatNumber(report.totals.encrypted)} blob(s) were encrypted.`
+            : 'Nothing was encrypted.'
+      } ${report.error.code}: ${report.error.detail}`,
       report.error.hint || '',
       '',
       'Result: failed.'

@@ -12,9 +12,11 @@
  * it does not. Warnings (blobs left on local disk, encryption switched off)
  * do not change the exit code.
  *
- * It writes one test object and removes it. It never writes the key check
- * object and never touches a stored blob. Like a server start, it creates
- * `contents/.encryption-key` when encryption is on and no master key exists.
+ * For a bucket it writes one test object and removes it. It never writes the
+ * key check object, the plaintext marker or the master key, and never touches
+ * a stored blob: a missing master key is reported, not created. What it cannot
+ * check without writing (the plaintext marker in a bucket, writing blobs on
+ * local disk) is named in a warning.
  *
  * @module storage/commands/storageCheck
  */
@@ -250,7 +252,15 @@ export async function runStorageCheck({
   if (remote && !encryptionEnabled) {
     warnings.push(
       'Encryption is off (storage.encryption.enabled): blobs are uploaded as they are, and ' +
-        'whoever can read the bucket can read the files.'
+        'whoever can read the bucket can read the files.',
+      'Not checked: a start with encryption off also writes _ihub/plaintext-written in the ' +
+        'bucket. The bucket policy must allow it, as it allows the test object.'
+    );
+  }
+  if (!remote && encryptionEnabled && result.status === 'ok') {
+    warnings.push(
+      'Not checked: writing to the blobs folder of the data directory. A start writes and ' +
+        'removes a test blob there and fails if it cannot.'
     );
   }
   if (encryptionEnabled) {

@@ -20,10 +20,10 @@
  *   is counted as a conflict and left alone.
  * - **It is idempotent.** A second run copies only what is missing, so an
  *   interrupted run is simply run again.
- * - **It holds no blob in memory.** A blob is read, sent and read back as a
- *   stream, a segment at a time, so the largest blob needs no more memory
- *   than the smallest. A transfer that fails for a moment is sent again
- *   (three attempts per blob).
+ * - **It copies one blob at a time.** Each blob is read whole, sent and read
+ *   back whole for the check below, so the memory it needs grows with the
+ *   largest blob (at most `maxObjectBytes`). A transfer that fails for a
+ *   moment is sent again (three attempts per blob).
  * - **Every copy is verified**: the object is read back through the same path
  *   the server reads it (decrypted when encryption is on) and its SHA-256 is
  *   compared with that of the source content. A copy that does not verify is
@@ -215,6 +215,13 @@ export async function copyBlobs({
         if (existing) {
           action = sha256Of(existing.data) === hash ? 'present' : 'conflict';
         } else {
+          // Also in a dry run: a blob the target refuses is not copyable.
+          if (Number.isFinite(target.maxBlobBytes) && data.length > target.maxBlobBytes) {
+            throw new StorageError(
+              `Blob ${namespace}/${item.key} has ${data.length} bytes; the limit is ${target.maxBlobBytes}`,
+              { code: 'BLOB_TOO_LARGE' }
+            );
+          }
           if (!dryRun) {
             await sendBlob(target, namespace, item.key, data);
             let verified = false;
@@ -226,9 +233,17 @@ export async function copyBlobs({
             }
             if (!verified) {
               // Do not leave a copy behind that is not the source's content.
-              await target.delete(namespace, item.key).catch(() => {});
+              let removed = true;
+              try {
+                await target.delete(namespace, item.key);
+              } catch {
+                removed = false;
+              }
               const mismatch = new StorageError(
-                'The copy did not read back with the content of the source and was removed',
+                removed
+                  ? 'The copy did not read back with the content of the source and was removed'
+                  : 'The copy did not read back with the content of the source, and it could ' +
+                      'not be removed: delete it from the bucket before the next run',
                 { code: 'IO_ERROR' }
               );
               mismatch.probeCode = 'S3_PROBE_MISMATCH';

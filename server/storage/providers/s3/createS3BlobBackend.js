@@ -191,9 +191,11 @@ export function createS3BlobBackend(rawConfig, context = {}) {
   /**
    * Leave the plaintext marker: blobs may be written to this bucket without
    * encryption from now on. Called by a start with encryption off and by a
-   * copy into the bucket with encryption off.
+   * copy into the bucket with encryption off. A marker already there is kept:
+   * its date says when plaintext was first written.
    */
   async function markPlaintextWrites() {
+    if (await store.get(INTERNAL_BLOB_NAMESPACE, PLAINTEXT_MARKER_KEY)) return;
     await store.put(
       INTERNAL_BLOB_NAMESPACE,
       PLAINTEXT_MARKER_KEY,

@@ -596,6 +596,28 @@ describe('storage:copy-blobs', () => {
     assert.match(formatCopyBlobs(report), /Result: not complete/);
   });
 
+  it('counts a blob that is too large as failed in a dry run too', async () => {
+    const setup = installation({ s3: { maxObjectBytes: 1000 } });
+    await seedLocal(setup.local);
+    const report = await runCopyBlobs({
+      platformConfig: setup.platformConfig,
+      env: {},
+      dryRun: true
+    });
+    assert.equal(report.totals.failed, 1);
+    assert.equal(report.failures[0].code, 'BLOB_TOO_LARGE');
+    assert.deepEqual(setup.objects(), []);
+  });
+
+  it('keeps the plaintext marker of an earlier copy', async () => {
+    const setup = installation({ encryption: false });
+    await seedLocal(setup.local);
+    const marker = `${setup.prefix}/default/_ihub/plaintext-written`;
+    s3.rawPut(BUCKET, marker, JSON.stringify({ format: 1, since: '2026-01-01T00:00:00.000Z' }));
+    await runCopyBlobs({ platformConfig: setup.platformConfig, env: {} });
+    assert.match(s3.rawGet(BUCKET, marker).toString(), /2026-01-01T00:00:00\.000Z/);
+  });
+
   it('removes a copy that does not read back as the source and counts it as failed', async () => {
     const setup = installation({ encryption: false });
     await setup.local.put('chat-files', 'chat__a__f1.txt', 'the first file');
