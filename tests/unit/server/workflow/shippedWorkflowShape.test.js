@@ -6,6 +6,8 @@ import { workflowConfigSchema } from '../../../../server/validators/workflowConf
 const WORKFLOW_DIR = path.resolve(process.cwd(), 'server/defaults/workflows');
 const files = fs.readdirSync(WORKFLOW_DIR).filter(f => f.endsWith('.json'));
 const load = f => JSON.parse(fs.readFileSync(path.join(WORKFLOW_DIR, f), 'utf-8'));
+// A version 2 workflow is a list of steps: it has no nodes to check here.
+const graphFiles = files.filter(f => Array.isArray(load(f).nodes));
 
 describe('shipped default workflows', () => {
   it.each(files)('%s satisfies the workflow schema', file => {
@@ -16,7 +18,7 @@ describe('shipped default workflows', () => {
     expect(problems).toEqual([]);
   });
 
-  it.each(files)('%s keeps every container child inside a real container', file => {
+  it.each(graphFiles)('%s keeps every container child inside a real container', file => {
     const wf = load(file);
     const containers = new Set(wf.nodes.filter(n => n.type === 'loop').map(n => n.id));
     const orphans = wf.nodes
@@ -27,7 +29,7 @@ describe('shipped default workflows', () => {
 });
 
 describe('loop bookkeeping options', () => {
-  const withLoops = files.filter(f => load(f).nodes.some(n => n.type === 'loop'));
+  const withLoops = graphFiles.filter(f => load(f).nodes.some(n => n.type === 'loop'));
 
   it.each(withLoops)('%s names its forEach items instead of leaning on _loopItem', file => {
     const wf = load(file);
@@ -60,7 +62,7 @@ describe('loop bookkeeping options', () => {
 describe('progress notes', () => {
   it('are objects on ordinary steps and strings only on progress nodes', () => {
     const offenders = [];
-    for (const file of files) {
+    for (const file of graphFiles) {
       for (const node of load(file).nodes) {
         const progress = node.config?.progress;
         if (progress === undefined) continue;
@@ -75,7 +77,7 @@ describe('progress notes', () => {
 
   it('reference only variables something in the workflow provides', () => {
     const offenders = [];
-    for (const file of files) {
+    for (const file of graphFiles) {
       const wf = load(file);
       const byId = new Map(wf.nodes.map(n => [n.id, n]));
 

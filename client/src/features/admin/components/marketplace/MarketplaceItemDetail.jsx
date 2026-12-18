@@ -16,6 +16,7 @@ import {
 } from '../../../../api/adminApi';
 import MarketplaceModelReviewNotice from './MarketplaceModelReviewNotice';
 import MarketplaceIntegrationSection from './MarketplaceIntegrationFacts';
+import MarketplaceWorkflowUses from './MarketplaceWorkflowUses';
 import MarketplaceSkillFiles from './MarketplaceSkillFiles';
 import IntegrationReleaseNotes, { releasesBetween } from '../integrations/IntegrationReleaseNotes';
 import { IntegrationUpdatePreview, IntegrationUpdateReport } from './IntegrationUpdateMigrations';
@@ -640,6 +641,9 @@ function MarketplaceItemDetail({ item: initialItem, onClose, onAction }) {
 
               {/* Integrations: the four fixed facts and the declared actions */}
               {item?.type === 'integration' && <MarketplaceIntegrationSection facts={item.facts} />}
+
+              {/* Workflows: what the workflow reaches, before it is installed */}
+              {item?.type === 'workflow' && <MarketplaceWorkflowUses uses={item.workflowUses} />}
 
               {/* Metadata table */}
               <div className="border border-gray-200 dark:border-gray-700 rounded-lg p-4 space-y-3">

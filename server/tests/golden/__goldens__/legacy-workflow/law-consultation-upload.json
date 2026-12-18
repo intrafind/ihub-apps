@@ -22,7 +22,7 @@
         "nodeName": "Starting: \"Bezugsdauer und Meldefrist, § 12 und § 14 MLNG\"",
         "nodeType": "start",
         "progress": {
-          "chatVisible": true,
+          "chatVisible": false,
           "workflowName": "Stellungnahmen-Auswertung (revisionssicher) (v2)"
         },
         "status": "running"
@@ -38,7 +38,7 @@
         "nodeName": "Stellungnahmen hochladen",
         "nodeType": "start",
         "progress": {
-          "chatVisible": true,
+          "chatVisible": false,
           "workflowName": "Stellungnahmen-Auswertung (revisionssicher) (v2)"
         },
         "status": "running"
@@ -54,7 +54,7 @@
         "nodeName": "Stellungnahmen hochladen",
         "nodeType": "start",
         "progress": {
-          "chatVisible": true,
+          "chatVisible": false,
           "workflowName": "Stellungnahmen-Auswertung (revisionssicher) (v2)"
         },
         "status": "completed"
@@ -230,7 +230,7 @@
         "nodeName": "Fertig",
         "nodeType": "end",
         "progress": {
-          "chatVisible": true,
+          "chatVisible": false,
           "workflowName": "Stellungnahmen-Auswertung (revisionssicher) (v2)"
         },
         "status": "running"
@@ -246,7 +246,7 @@
         "nodeName": "Fertig",
         "nodeType": "end",
         "progress": {
-          "chatVisible": true,
+          "chatVisible": false,
           "workflowName": "Stellungnahmen-Auswertung (revisionssicher) (v2)"
         },
         "status": "completed"

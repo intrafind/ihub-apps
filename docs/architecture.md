@@ -626,6 +626,8 @@ graph TB
 
 ### Node Types
 
+A workflow on the new engine (`schemaVersion: 2`) is a list of the ten steps of `server/services/workflow/v2/steps/` (start, agent-step, find-documents, extract, for-each, check, ask-person, branch, action, write-result), edited in the step list editor (`client/src/features/workflows/editor/steps/`); see [Workflow steps](workflow-steps.md). The node types below belong to legacy workflows: their nodes can be changed and removed, but the admin save routes refuse a save that adds one (`WORKFLOW_LEGACY_NODE_ADD`).
+
 | Type | Purpose |
 |------|---------|
 | `start` | Entry point; exactly one per workflow |
@@ -646,7 +648,7 @@ When a `human` node is reached, the workflow pauses and raises the checkpoint as
 ### Client UI
 
 The workflow feature module lives at `client/src/features/workflows/` and provides:
-- Visual workflow builder with drag-and-drop node placement
+- Step list editor for workflows on the new steps; the canvas of legacy workflows, without adding nodes
 - Real-time execution monitoring via SSE
 - Human checkpoint response UI
 

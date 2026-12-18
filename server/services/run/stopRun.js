@@ -19,7 +19,7 @@
 import runLog from '../loop/RunLog.js';
 import { getStreamRun } from '../loop/RunStream.js';
 import { getExecutionRegistry } from '../workflow/ExecutionRegistry.js';
-import { getWorkflowEngine } from '../workflow/WorkflowEngine.js';
+import { engineForState } from '../workflow/startWorkflow.js';
 import { WorkflowStatus } from '../workflow/StateManager.js';
 import { abortChatRequest } from '../../sse.js';
 import { cancelChatWorkflow } from '../../tools/workflowRunner.js';
@@ -59,7 +59,7 @@ const ENDED_EXECUTION = new Set([
  * @param {Object} [options]
  * @param {string} [options.reason='user_stop'] - The reason the engine records for a workflow
  * @param {{getState: Function, cancelAnywhere: Function}} [options.engine] - Default: the
- *   workflow engine
+ *   engine that started the execution (startWorkflow.js)
  * @returns {Promise<string|null>} What was stopped: `chat_aborted`, `execution_cancelled`,
  *   `execution_cancel_relayed`, or null for nothing
  */
@@ -84,11 +84,13 @@ export async function stopRun(runId, meta, cause, { reason = 'user_stop', engine
     Boolean(await getExecutionRegistry().get(runId));
   if (targetsExecution) {
     try {
-      const workflows = engine || getWorkflowEngine();
-      const current = await workflows.getState(runId);
+      // Both engines keep their state in one storage; the state says which
+      // engine started the execution (startWorkflow.js).
+      const current = await (engine || engineForState(null)).getState(runId);
       if (!current || ENDED_EXECUTION.has(current.status)) return null;
       // The execution may run on another worker: the engine relays the
       // cancellation to whoever holds its abort controller.
+      const workflows = engine || engineForState(current);
       const state = await workflows.cancelAnywhere(runId, reason);
       return state?.cancelRelayed ? 'execution_cancel_relayed' : 'execution_cancelled';
     } catch (err) {

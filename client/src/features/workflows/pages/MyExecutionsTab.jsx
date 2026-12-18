@@ -1,11 +1,13 @@
 // SPDX-FileCopyrightText: IntraFind Software AG
 // SPDX-License-Identifier: LicenseRef-iHub-Apps
 
-import { useState, useEffect, useCallback } from 'react';
-import { useNavigate } from 'react-router-dom';
+import { useState, useEffect, useCallback, useMemo } from 'react';
 import { useTranslation } from 'react-i18next';
-import { useMyExecutions } from '../hooks';
-import { ExecutionCard } from '../components';
+import { useMyExecutions, useWorkflowList } from '../hooks';
+import RunRow from '../components/RunRow';
+import ActivityRow from '../../activity/components/ActivityRow';
+import { useActivityAvailable, useMyActivity } from '../../activity/hooks/useMyActivity';
+import { groupRunsByDay } from '../utils/runRows';
 import LoadingSpinner from '../../../shared/components/LoadingSpinner';
 import ConfirmDialog from '../../../shared/components/ConfirmDialog';
 import Icon from '../../../shared/components/Icon';
@@ -14,7 +16,9 @@ import { apiErrorMessage } from '../../../utils/apiErrorMessage';
 import { executionDownload } from '../utils/executionDownload';
 
 /**
- * Tab content showing the user's workflow executions.
+ * My runs: what needs the person on top (the workflow runs of Activity's
+ * "Needs you"), then their runs as rows grouped by the day they started. Each
+ * row opens the run; Download, Archive and Delete are in its menu.
  *
  * @param {Object} props
  * @param {() => void} [props.onBrowseWorkflows] - Optional callback invoked when
@@ -22,8 +26,8 @@ import { executionDownload } from '../utils/executionDownload';
  *   how to navigate (typically by switching tabs).
  */
 function MyExecutionsTab({ onBrowseWorkflows }) {
-  const { t } = useTranslation();
-  const navigate = useNavigate();
+  const { t, i18n } = useTranslation();
+  const language = i18n.language;
   const [statusFilter, setStatusFilter] = useState('all');
   const [showArchived, setShowArchived] = useState(false);
   const [pendingDelete, setPendingDelete] = useState(null);
@@ -42,8 +46,45 @@ function MyExecutionsTab({ onBrowseWorkflows }) {
     }
   }, [runningCount, refetch]);
 
-  const handleJoin = execution => {
-    navigate(`/workflows/executions/${execution.executionId}`);
+  // The workflows the person can start, for the labels of the inputs a run shows.
+  const { workflows } = useWorkflowList();
+  const workflowsById = useMemo(
+    () => new Map((workflows || []).map(workflow => [workflow.id, workflow])),
+    [workflows]
+  );
+
+  // What needs the person, from Activity: shown on top with "Open the question".
+  // Only runs the list below shows, so an archived run stays hidden while "Show
+  // archived" is off. The run stays in its day too, where its menu archives or
+  // deletes it.
+  const activityOn = useActivityAvailable();
+  const activity = useMyActivity({ enabled: activityOn });
+  const needsYou = useMemo(() => {
+    if (statusFilter !== 'all' && statusFilter !== 'paused') return [];
+    const listed = new Set(executions.map(execution => execution.executionId));
+    return (activity.items || []).filter(
+      item => item.section === 'needs_you' && item.kind === 'workflow' && listed.has(item.runId)
+    );
+  }, [activity.items, statusFilter, executions]);
+  // "Today" and "Yesterday" are read from the time of the last list.
+  const { groups, now } = useMemo(() => {
+    const listedAt = Date.now();
+    return { now: listedAt, groups: groupRunsByDay(executions, { now: listedAt }) };
+  }, [executions]);
+
+  const dayHeading = group => {
+    if (group.relative === 'today') return t('workflows.myRuns.today', 'Today');
+    if (group.relative === 'yesterday') return t('workflows.myRuns.yesterday', 'Yesterday');
+    if (group.day === null) return t('workflows.myRuns.noDate', 'Without a date');
+    const date = new Date(group.day);
+    // A day of another year says its year: "15 December" alone reads as this one.
+    const otherYear = date.getFullYear() !== new Date(now).getFullYear();
+    return date.toLocaleDateString(language, {
+      weekday: 'long',
+      day: 'numeric',
+      month: 'long',
+      ...(otherYear ? { year: 'numeric' } : {})
+    });
   };
 
   const handleDownload = useCallback(
@@ -127,8 +168,8 @@ function MyExecutionsTab({ onBrowseWorkflows }) {
   const statusFilters = [
     { value: 'all', label: t('workflows.filter.all', 'All') },
     { value: 'running', label: t('workflows.filter.running', 'Running') },
-    { value: 'paused', label: t('workflows.filter.paused', 'Paused') },
-    { value: 'completed', label: t('workflows.filter.completed', 'Completed') },
+    { value: 'paused', label: t('workflows.filter.paused', 'Waiting for you') },
+    { value: 'completed', label: t('workflows.filter.completed', 'Done') },
     { value: 'failed', label: t('workflows.filter.failed', 'Failed') }
   ];
 
@@ -217,22 +258,38 @@ function MyExecutionsTab({ onBrowseWorkflows }) {
         </div>
       )}
 
-      {/* Executions list */}
-      {executions.length === 0 ? (
+      {needsYou.length > 0 && (
+        <section
+          aria-labelledby="my-runs-needs-you"
+          className="mb-6"
+          data-testid="my-runs-needs-you"
+        >
+          <h2 id="my-runs-needs-you" className="text-sm font-semibold text-fg">
+            {t('workflows.myRuns.needsYou', 'Needs you')}
+          </h2>
+          <ul className="mt-2 divide-y divide-line rounded-lg border border-line bg-bg px-4 py-2">
+            {needsYou.map(row => (
+              <ActivityRow
+                key={row.runId}
+                row={row}
+                onRetry={activity.refresh}
+                onStopped={activity.refresh}
+                now={now}
+              />
+            ))}
+          </ul>
+        </section>
+      )}
+
+      {executions.length === 0 && needsYou.length === 0 ? (
         <div className="text-center py-12">
-          <Icon
-            name="inbox"
-            className="w-16 h-16 mx-auto text-gray-300 dark:text-gray-600 mb-4"
-            aria-hidden="true"
-          />
-          <h3 className="text-lg font-medium text-gray-900 dark:text-white mb-2">
+          <Icon name="inbox" className="w-16 h-16 mx-auto text-fg-muted mb-4" aria-hidden="true" />
+          <h3 className="text-lg font-medium text-fg mb-2">
             {statusFilter === 'all'
               ? t('workflows.emptyState.executions.title', "You haven't run a workflow yet")
-              : t('workflows.emptyState.executions.filteredTitle', 'No {{status}} runs', {
-                  status: statusFilter
-                })}
+              : t('workflows.emptyState.executions.filteredTitle', 'No runs match this filter')}
           </h3>
-          <p className="text-gray-500 dark:text-gray-400 mb-4 max-w-md mx-auto">
+          <p className="text-fg-muted mb-4 max-w-md mx-auto">
             {statusFilter === 'all'
               ? t(
                   'workflows.emptyState.executions.body',
@@ -244,7 +301,7 @@ function MyExecutionsTab({ onBrowseWorkflows }) {
             <button
               type="button"
               onClick={onBrowseWorkflows}
-              className="inline-flex items-center gap-2 px-4 py-2 bg-indigo-600 hover:bg-indigo-700 text-white rounded-lg font-medium transition-colors focus:outline-hidden focus:ring-2 focus:ring-offset-2 focus:ring-indigo-500"
+              className="inline-flex items-center gap-2 px-4 py-2 bg-action hover:bg-action-hover text-white rounded-lg font-medium transition-colors focus:outline-hidden focus-visible:ring-2 focus-visible:ring-focus focus-visible:ring-offset-2"
             >
               <Icon name="squares-2x2" className="w-4 h-4" aria-hidden="true" />
               {t('workflows.emptyState.executions.cta', 'Browse workflows')}
@@ -252,16 +309,30 @@ function MyExecutionsTab({ onBrowseWorkflows }) {
           )}
         </div>
       ) : (
-        <div className="space-y-4">
-          {executions.map(execution => (
-            <ExecutionCard
-              key={execution.executionId}
-              execution={execution}
-              onJoin={handleJoin}
-              onDownload={handleDownload}
-              onDelete={handleDelete}
-              onArchive={handleArchive}
-            />
+        <div className="space-y-6">
+          {groups.map(group => (
+            <section
+              key={group.key}
+              aria-labelledby={`my-runs-day-${group.key}`}
+              data-testid="my-runs-day"
+            >
+              <h2 id={`my-runs-day-${group.key}`} className="text-sm font-semibold text-fg">
+                {dayHeading(group)}
+              </h2>
+              {/* No overflow-hidden: it would clip the run menu of the last rows. */}
+              <ul className="mt-2 divide-y divide-line rounded-lg border border-line bg-surface">
+                {group.runs.map(execution => (
+                  <RunRow
+                    key={execution.executionId}
+                    execution={execution}
+                    workflow={workflowsById.get(execution.workflowId) || null}
+                    onDownload={handleDownload}
+                    onDelete={handleDelete}
+                    onArchive={handleArchive}
+                  />
+                ))}
+              </ul>
+            </section>
           ))}
         </div>
       )}

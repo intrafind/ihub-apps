@@ -19,18 +19,12 @@ import '@xyflow/react/dist/style.css';
 
 import { WorkflowNode } from './nodes/WorkflowNode';
 import { LoopContainerNode } from './nodes/LoopContainerNode';
-import { NodeTypeIcon } from './nodes/nodeIcons';
 import { ConditionalEdge } from './edges/ConditionalEdge';
 import { NodeConfigPanel } from './panels/NodeConfigPanel';
 import { EdgeConfigPanel } from './panels/EdgeConfigPanel';
 import {
-  NODE_TYPES_LIST,
   NODE_TYPE_COLORS,
-  NODE_TYPE_META,
-  nodeTypeDescription,
-  nodeTypeLabel,
   applyDagreLayout,
-  createNewNode,
   parentsFirst,
   absolutePosition,
   collectUpstreamVariables,
@@ -56,79 +50,27 @@ function dimsOf(node) {
 }
 
 /**
- * Sidebar palette listing all available node types grouped by category,
- * with icons, friendly names, hover descriptions, and a search filter.
- * Clicking a node type adds it to the canvas center (adopted by a loop
- * container when the center lies inside one).
- *
- * @param {object} props
- * @param {function} props.onAddNode - Callback receiving the node type string
+ * The left column of the canvas of a legacy workflow. Old node types can no
+ * longer be added (#3774): the column says so and points to the new steps.
+ * The nodes already on the canvas can still be changed and removed.
  */
-function NodePalette({ onAddNode }) {
+function LegacyCanvasNote() {
   const { t } = useTranslation();
-  const [query, setQuery] = useState('');
-
-  const groups = useMemo(() => {
-    const q = query.trim().toLowerCase();
-    if (!q) return NODE_TYPES_LIST;
-    return NODE_TYPES_LIST.map(group => ({
-      ...group,
-      types: group.types.filter(type => {
-        const meta = NODE_TYPE_META[type] || {};
-        // Match the English text and the translated one, so a search works in
-        // either language.
-        return [
-          type,
-          meta.label,
-          meta.description,
-          nodeTypeLabel(type, t),
-          nodeTypeDescription(type, t)
-        ].some(text => (text || '').toLowerCase().includes(q));
-      })
-    })).filter(group => group.types.length > 0);
-  }, [query, t]);
-
   return (
-    <div className="w-56 border-r border-gray-200 dark:border-gray-700 bg-white dark:bg-gray-800 p-3 overflow-y-auto">
-      <h3 className="text-xs font-semibold text-gray-500 dark:text-gray-400 uppercase mb-2">
-        {t('workflows.editor.nodeTypes', 'Add a step')}
+    <aside
+      className="w-56 border-r border-line bg-surface p-3 text-xs text-fg-secondary"
+      data-testid="legacy-canvas-note"
+    >
+      <h3 className="mb-2 font-semibold uppercase text-fg-muted">
+        {t('workflows.editor.legacyNoteTitle', 'Older workflow')}
       </h3>
-      <input
-        type="search"
-        value={query}
-        onChange={e => setQuery(e.target.value)}
-        placeholder={t('workflows.editor.searchNodes', 'Search steps...')}
-        className="w-full text-xs border border-gray-300 dark:border-gray-600 rounded-sm px-2 py-1.5 mb-3 bg-white dark:bg-gray-900 text-gray-900 dark:text-gray-100"
-        aria-label={t('workflows.editor.searchNodes', 'Search steps...')}
-      />
-      {groups.map(group => (
-        <div key={group.group} className="mb-3">
-          <div className="text-xs font-medium text-gray-500 dark:text-gray-400 mb-1">
-            {t(`workflows.editor.groups.${group.group}`, group.label)}
-          </div>
-          <div className="space-y-1">
-            {group.types.map(type => {
-              return (
-                <button
-                  key={type}
-                  onClick={() => onAddNode(type)}
-                  title={nodeTypeDescription(type, t)}
-                  className="w-full text-left text-xs px-2 py-1.5 rounded-sm border border-gray-200 dark:border-gray-600 hover:bg-gray-50 dark:hover:bg-gray-700 text-gray-700 dark:text-gray-300 flex items-center gap-2 transition-colors"
-                >
-                  <span
-                    className="w-5 h-5 rounded-sm flex items-center justify-center text-white shrink-0"
-                    style={{ backgroundColor: NODE_TYPE_COLORS[type] }}
-                  >
-                    <NodeTypeIcon type={type} className="w-3 h-3" />
-                  </span>
-                  <span className="truncate">{nodeTypeLabel(type, t)}</span>
-                </button>
-              );
-            })}
-          </div>
-        </div>
-      ))}
-    </div>
+      <p>
+        {t(
+          'workflows.editor.legacyNoteText',
+          'You can change and remove the steps of this workflow, but not add new ones. Build new workflows from the new steps: Admin → Workflows → New workflow.'
+        )}
+      </p>
+    </aside>
   );
 }
 
@@ -344,34 +286,6 @@ function WorkflowEditorInner({ initialNodes, initialEdges, onSave, onFlowChange 
     [nodes, edges, containerAt, setNodes, setEdges, showNotice, t]
   );
 
-  /**
-   * Add a new node of the given type at the center of the current viewport.
-   * If the center lies inside a loop container, the node is created as part
-   * of that loop's body.
-   */
-  const handleAddNode = useCallback(
-    type => {
-      const center = reactFlowInstance.screenToFlowPosition({
-        x: window.innerWidth / 2,
-        y: window.innerHeight / 2
-      });
-      const container = containerAt(center.x, center.y, null);
-      let position = center;
-      if (container) {
-        const parentAbs = absolutePosition(container, nodes);
-        position = { x: center.x - parentAbs.x, y: center.y - parentAbs.y };
-      }
-      const newNode = createNewNode(type, position, container?.id);
-      setNodes(nds => parentsFirst([...nds, newNode]));
-      if (container) {
-        showNotice(
-          t('workflows.editor.nodeAdopted', 'Step added to the loop — it now runs once per item.')
-        );
-      }
-    },
-    [reactFlowInstance, containerAt, nodes, setNodes, showNotice, t]
-  );
-
   // References to names no step defines. Surfaced continuously rather than
   // only on save, because the fix — a rename or a typo correction — is
   // cheapest while the author is still looking at the step.
@@ -474,7 +388,7 @@ function WorkflowEditorInner({ initialNodes, initialEdges, onSave, onFlowChange 
 
   return (
     <div className="flex h-full min-h-0">
-      <NodePalette onAddNode={handleAddNode} />
+      <LegacyCanvasNote />
 
       <div className="flex-1 relative min-h-0">
         <ReactFlow

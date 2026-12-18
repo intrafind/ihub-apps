@@ -30,6 +30,69 @@ this version.
 provider. Documents already stored stay readable.
 **Learn more:** [Encryption Key Management](../../encryption-key-management.md)
 
+## Activity Is On Wherever Workflows Are On
+
+**For:** admins · **Action:** none, unless you want Activity off
+
+**Affects you if:** **Admin → Features → Workflows** is on and you never set **Activity**
+(`features.activity`).
+
+**Activity** now follows **Workflows** until you set it yourself. Where workflows are on, users get
+the **Activity** entry in the sidebar, and its number counts a workflow run that waits for their
+answer. Before, Activity stayed off until you switched it on, so nothing in the sidebar pointed to a
+waiting question.
+
+**What to do:** nothing. To keep Activity off, switch it off in **Admin → Features → Activity**.
+Your choice there wins over the default.
+
+**If you do nothing:** users see **Activity** in the sidebar wherever workflows are on.
+**Learn more:** [User guide → Activity](../../user-guide.md#activity)
+
+## Workflows on the Old Node Types Are Legacy and Will Be Removed
+
+**For:** admins · **Action:** required before a later release, only if you have legacy workflows
+
+**Affects you if:** **Admin → Workflows** shows the notice "… workflows use the old node types".
+Every workflow built with nodes and edges, shipped or your own, is such a legacy workflow.
+
+Legacy workflows run as before in this release. A later release removes the old workflow engine,
+and from then on they no longer start. **Admin → Workflows** labels each one **Legacy**, and
+**Show what uses them** lists them with their origin, their node types and what starts them:
+schedules, webhooks, the chat tool and apps. Their runs are labelled too, and the server log names
+them at startup. The marketplace now refuses a workflow outside its `compatibility.ihub` range.
+Old node types can no longer be added: you can change and remove the nodes of a legacy workflow,
+but a save that adds a node or creates a legacy workflow is refused (`WORKFLOW_LEGACY_NODE_ADD`).
+
+**What to do:** rebuild each legacy workflow you need with steps. Then point its schedules and apps
+at the new workflow, and disable or delete the old one.
+
+**If you do nothing:** nothing changes in this release. After the removal, legacy workflows,
+their schedules and the apps that use them stop working.
+**Learn more:** [Workflows → Legacy workflows](../../workflows.md#legacy-workflows)
+
+## Workflow Triggers Run as the Admin Who Set Them; Webhook Secrets Are No Longer Returned
+
+**For:** admins · API developers · **Action:** check your triggers when you next save a workflow
+
+**Affects you if:** a workflow has a `schedule` or `webhook` trigger, or a script reads a webhook's
+`secret` from `GET /api/workflows` or `GET /api/workflows/{id}`.
+
+A run that a schedule or webhook starts now acts as the trigger's owner: the admin who last saved
+the trigger, with that admin's rights. Before, it acted as the non-privileged `system` principal.
+A trigger saved before this release keeps running as `system` until someone saves the workflow.
+So does a trigger in a file that was installed from the marketplace, copied or edited by hand.
+The workflow API no longer returns a webhook's secret: it returns `hasSecret`. A new secret is made
+with **Create secret** in the editor and shown once.
+
+**What to do:** after you save a workflow with triggers, check under **Admin → Workflows → Runs by
+themselves** whom each trigger runs as. Keep the webhook secrets of your callers where they are, or
+make new ones.
+
+**If you do nothing:** triggers run as `system` until the next save of their workflow. A script
+that reads the secret from the API gets none.
+
+**Learn more:** [Workflows → When a workflow runs by itself](../../workflows.md#when-a-workflow-runs-by-itself)
+
 ## A suspended MCP client stays suspended when it registers again
 
 **For:** admins · **Action:** check, only if you suspended a dynamically registered client

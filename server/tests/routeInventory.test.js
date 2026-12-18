@@ -109,7 +109,31 @@ let h;
 before(async () => {
   // First: the harness points the server's contents directory at a scratch
   // directory before any server module loads.
-  h = await startRunAccessHarness();
+  h = await startRunAccessHarness({
+    // Every probed run reads as a version 2 workflow run, so the plan route
+    // answers past its access check (its own cases: workflow-plan-route.test.js),
+    // and Run again answers as for a run that needs nothing.
+    runRouteDeps: {
+      workflowEngineV2: {
+        getState: async () => ({ engine: 'v2', status: 'running', steps: {} }),
+        // A running run has no step whose outcome is unknown, as the engine answers.
+        runAgain: async () => {
+          throw Object.assign(new Error('nothing to run again'), {
+            code: 'RUN_AGAIN_NOT_AVAILABLE'
+          });
+        }
+      },
+      workflowDefinitions: {
+        get: async executionId => ({
+          executionId,
+          revision: 1,
+          definitionHash: 'sha256:probe',
+          definition: { steps: [{ id: 'start', kind: 'start' }] },
+          source: { locked: true }
+        })
+      }
+    }
+  });
 });
 // No `process.exit` here: it would end the process before the test runner has
 // set the exit code, so a failing test run as a plain script would exit 0. The

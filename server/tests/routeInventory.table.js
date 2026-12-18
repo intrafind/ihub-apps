@@ -193,6 +193,11 @@ export const ROUTE_INVENTORY = Object.freeze([
     ]
   },
   {
+    // The harness reads every probed run as a version 2 workflow run.
+    route: 'GET /api/runs/:runId/plan',
+    cases: [{ check: 'authorizeRun', intent: 'read', expect: RUN_READ, probe: {} }]
+  },
+  {
     route: 'GET /api/runs/:runId/interactions',
     cases: [
       {
@@ -314,6 +319,17 @@ export const ROUTE_INVENTORY = Object.freeze([
   {
     route: 'POST /api/admin/runs/_resume',
     cases: [{ check: 'adminAuth', intent: 'resume unattended runs', expect: ADMIN_ONLY, probe: {} }]
+  },
+  {
+    route: 'GET /api/admin/workflow-health',
+    cases: [
+      {
+        check: 'adminAuth',
+        intent: 'read the health of every workflow',
+        expect: ADMIN_ONLY,
+        probe: {}
+      }
+    ]
   },
   {
     route: 'GET /api/admin/follow-ups',
@@ -711,6 +727,19 @@ export const ROUTE_INVENTORY = Object.freeze([
         intent: 'write',
         expect: statuses(201, 404, 404, 401, 401),
         declared: 'server/tests/chat-persistence-shares.test.js'
+      }
+    ]
+  },
+  {
+    route: 'POST /api/chats/:chatId/artifacts/:artifactId/_revise',
+    cases: [
+      {
+        check: 'authorizeChat, owner only',
+        intent: 'write',
+        // The owner only: the edited diagram lands on their answer.
+        expect: statuses(201, 404, 404, 201, 404),
+        declared:
+          'the owner saves an edited draw.io diagram; anyone else is not found (server/tests/diagramRevisions.test.js, tests/security/authz/resources.js)'
       }
     ]
   }

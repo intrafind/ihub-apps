@@ -207,11 +207,15 @@ export class WorkflowStateRepository {
    *
    * An unreadable or unparseable state reads as absent, which is what every
    * caller already expected from its own `try { JSON.parse } catch { null }`.
+   * With `strict`, a failed read throws instead, so a caller can tell a state
+   * that is gone from storage that could not be reached.
    *
    * @param {string} executionId - Execution identifier.
+   * @param {Object} [options]
+   * @param {boolean} [options.strict=false] - Throw when the storage read fails.
    * @returns {Promise<Object|null>} The state, or null when there is none.
    */
-  async read(executionId) {
+  async read(executionId, { strict = false } = {}) {
     if (!isStorableId(executionId)) {
       this.logger.warn('Invalid executionId for workflow state read', {
         component: COMPONENT,
@@ -223,6 +227,7 @@ export class WorkflowStateRepository {
       const doc = await this.documents.get(WORKFLOW_STATE_NAMESPACE, executionId);
       return isWorkflowState(doc?.data) ? doc.data : null;
     } catch (error) {
+      if (strict) throw error;
       this.logger.warn('Could not read workflow state document', {
         component: COMPONENT,
         executionId,
