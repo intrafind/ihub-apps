@@ -49,6 +49,21 @@ You can now see how long your chats are kept, and get a warning before one is de
 
 **Learn more:** [What users see](../../usage-limits.md#what-users-see)
 
+## draw.io: Use Your Own draw.io Server
+
+**For:** admins · **Available:** on by default
+
+The built-in **draw.io** integration can now use a draw.io MCP server in your own network. Before,
+it always used the public server `mcp.draw.io`, and a private server needed a second integration.
+
+- Open **Admin → Integrations → draw.io** and enter your server in **Server URL**. Empty means the
+  public server, so nothing changes until you enter one.
+- For a server started with a token, choose **Shared service account** under **Sign-in** and paste
+  the token.
+- The **draw.io Diagrams** app keeps working without a change.
+
+**Learn more:** [Self-hosted draw.io diagrams](../../drawio-self-hosted.md)
+
 ## Set Up Scheduled Tasks for Users
 
 **For:** admins · **Available:** where scheduled tasks are switched on
