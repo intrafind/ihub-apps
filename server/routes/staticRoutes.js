@@ -21,6 +21,20 @@ import { buildIndexHtml, localizePwaConfig, resolvePwaConfig } from '../services
 import { resolveLook } from '../../shared/looks.js';
 
 /**
+ * Where `<ihub-app>` for host pages is served, from `npm run build:packages`: `es/` is the ES
+ * module (`ihub-app.js`), `umd/` the script for a plain `<script>` tag (`bundle.js`).
+ */
+const IHUB_APP_DIR = path.join('packages', 'ihub-app');
+const IHUB_APP_BUILDS = ['es', 'umd'];
+
+/** Folders of the client build whose files have a content hash in their name. */
+const HASHED_ASSET_DIRS = [
+  'assets',
+  path.join(IHUB_APP_DIR, 'es', 'assets'),
+  path.join(IHUB_APP_DIR, 'umd', 'app', 'assets')
+];
+
+/**
  * Whether a file served from the client build is a content-hashed Vite asset
  * (`<staticPath>/assets/...`), which never changes under the same URL.
  * @param {string} staticPath
@@ -29,7 +43,7 @@ import { resolveLook } from '../../shared/looks.js';
  */
 export function isHashedAsset(staticPath, filePath) {
   const relative = path.relative(staticPath, filePath);
-  return relative.startsWith(`assets${path.sep}`);
+  return HASHED_ASSET_DIRS.some(dir => relative.startsWith(`${dir}${path.sep}`));
 }
 
 /**
@@ -85,6 +99,14 @@ export default function registerStaticRoutes(app, { isPackaged, rootDir, basePat
     logger.info('Development mode: Static files served by Vite on port 5173', {
       component: 'StaticRoutes'
     });
+    // Vite does not serve these builds. After `npm run build:es` or `build:umd`, a host page can
+    // load them from the development server, at the same address as from a production one.
+    for (const build of IHUB_APP_BUILDS) {
+      app.use(
+        buildServerPath(`/packages/ihub-app/${build}`),
+        express.static(path.join(rootDir, IHUB_APP_DIR, build), { index: false })
+      );
+    }
   }
 
   // Serve uploaded assets

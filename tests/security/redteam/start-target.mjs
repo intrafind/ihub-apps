@@ -20,6 +20,7 @@
  *   REDTEAM_BASE_URL=... REDTEAM_MODEL=... node tests/security/redteam/start-target.mjs
  */
 
+import '../../config/demo-credentials.mjs';
 import fs from 'node:fs';
 import path from 'node:path';
 import { createRequire } from 'node:module';

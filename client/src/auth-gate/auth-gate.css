@@ -438,6 +438,11 @@
   line-height: 1.6;
 }
 
+.ag-demo-password {
+  font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  user-select: all;
+}
+
 /* Provider domain hint */
 .ag-domain-hint {
   font-size: 12px;

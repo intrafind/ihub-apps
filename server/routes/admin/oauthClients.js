@@ -384,14 +384,23 @@ export default function registerAdminOAuthRoutes(app) {
     const clientsFilePath = oauthClientsFile(oauthConfig);
     const updatedBy = req.user?.id || 'admin';
 
-    const updatedClient = await updateOAuthClient(clientId, updates, clientsFilePath, updatedBy);
+    const { approved, ...updatedClient } = await updateOAuthClient(
+      clientId,
+      updates,
+      clientsFilePath,
+      updatedBy
+    );
 
     logAudit({
       req,
       action: 'update',
       resource: 'oauthClient',
       resourceId: clientId,
-      summary: `Updated OAuth client "${updatedClient.name || clientId}"`
+      // Activating a dynamically registered client that was waiting is its
+      // approval, and the audit trail says so in those words.
+      summary: approved
+        ? `Approved dynamically registered OAuth client "${updatedClient.name || clientId}"`
+        : `Updated OAuth client "${updatedClient.name || clientId}"`
     });
 
     res.json(updatedClient);
