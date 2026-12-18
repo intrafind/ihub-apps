@@ -4,11 +4,12 @@
 // SPDX-License-Identifier: LicenseRef-iHub-Apps
 
 /**
- * Migration V285 specs — seeding `platform.userWorkflows.triggers` and the
- * `userWorkflowTriggers` group permission.
+ * Migration V285 specs — seeding `platform.userWorkflows` and the
+ * `userWorkflows` and `userWorkflowSharing` group permissions.
  *
- * Defaults land where they are missing, every value an admin set stays, only
- * `admins` is granted, custom groups get nothing and a second run changes nothing.
+ * Defaults land where they are missing, every value an admin set stays, custom
+ * groups get nothing, a second run changes nothing, and the seeded block reads
+ * as the built-in defaults of the settings reader.
  */
 import fs from 'node:fs/promises';
 import os from 'node:os';
@@ -21,7 +22,7 @@ import {
   precondition,
   version,
   description
-} from '../migrations/V285__add_user_workflow_triggers.js';
+} from '../migrations/V285__add_user_workflows_settings.js';
 import { setDefault } from '../migrations/utils.js';
 import {
   DEFAULT_USER_WORKFLOW_SETTINGS,
@@ -80,10 +81,10 @@ after(async () => {
   await fs.rm(baseDir, { recursive: true, force: true });
 });
 
-describe('V285 add_user_workflow_triggers', () => {
+describe('V285 add_user_workflows_settings', () => {
   it('names itself as the file does', () => {
     assert.equal(version, '285');
-    assert.equal(description, 'add_user_workflow_triggers');
+    assert.equal(description, 'add_user_workflows_settings');
   });
 
   it('runs when either file exists', async () => {
@@ -91,42 +92,42 @@ describe('V285 add_user_workflow_triggers', () => {
     assert.equal(await precondition((await seed()).ctx), false);
   });
 
-  it('seeds the trigger limits the settings reader would assume anyway', async () => {
+  it('seeds the block the settings reader would assume anyway', async () => {
     const { dir, ctx } = await seed({ platform: { defaultLanguage: 'en' } });
     await up(ctx);
     const platform = await read(dir, 'config/platform.json');
-    assert.deepEqual(platform.userWorkflows.triggers, {
-      minIntervalMinutes: 60,
-      webhookRunsPerHour: 20
-    });
     assert.deepEqual(
-      userWorkflowSettings(platform).triggers,
-      JSON.parse(JSON.stringify(DEFAULT_USER_WORKFLOW_SETTINGS.triggers))
+      userWorkflowSettings(platform),
+      JSON.parse(JSON.stringify(DEFAULT_USER_WORKFLOW_SETTINGS))
     );
+    assert.equal(platform.defaultLanguage, 'en');
   });
 
   it('keeps every value an admin set', async () => {
     const { dir, ctx } = await seed({
-      platform: { userWorkflows: { triggers: { minIntervalMinutes: 15 } } },
-      groups: { groups: { users: { id: 'users', permissions: { userWorkflowTriggers: true } } } }
+      platform: { userWorkflows: { limits: { maxWorkflowsPerUser: 5 } } },
+      groups: {
+        groups: { users: { id: 'users', permissions: { userWorkflows: false } } }
+      }
     });
     await up(ctx);
     const platform = await read(dir, 'config/platform.json');
-    assert.equal(platform.userWorkflows.triggers.minIntervalMinutes, 15);
-    assert.equal(platform.userWorkflows.triggers.webhookRunsPerHour, 20);
+    assert.equal(platform.userWorkflows.limits.maxWorkflowsPerUser, 5);
     const groups = await read(dir, 'config/groups.json');
-    assert.equal(groups.groups.users.permissions.userWorkflowTriggers, true);
+    assert.equal(groups.groups.users.permissions.userWorkflows, false);
+    assert.equal(groups.groups.users.permissions.userWorkflowSharing, true);
   });
 
-  it('grants only admins, and no custom group', async () => {
+  it('grants the built-in groups as a fresh installation does, and no custom group', async () => {
     const { dir, ctx } = await seed({ groups: builtinGroups() });
     await up(ctx);
     const { groups } = await read(dir, 'config/groups.json');
-    assert.equal(groups.admins.permissions.userWorkflowTriggers, true);
-    for (const id of ['users', 'authenticated', 'anonymous']) {
-      assert.equal(groups[id].permissions.userWorkflowTriggers, false, id);
+    for (const id of ['admins', 'users', 'authenticated']) {
+      assert.equal(groups[id].permissions.userWorkflows, true, id);
+      assert.equal(groups[id].permissions.userWorkflowSharing, true, id);
     }
-    assert.equal(groups.marketing.permissions.userWorkflowTriggers, undefined);
+    assert.equal(groups.anonymous.permissions.userWorkflows, false);
+    assert.equal(groups.marketing.permissions.userWorkflows, undefined);
 
     const again = makeCtx(dir);
     await up(again);
@@ -137,14 +138,9 @@ describe('V285 add_user_workflow_triggers', () => {
     const shipped = JSON.parse(
       await fs.readFile(new URL('../defaults/config/platform.json', import.meta.url), 'utf8')
     );
-    assert.deepEqual(shipped.userWorkflows.triggers, {
-      minIntervalMinutes: 60,
-      webhookRunsPerHour: 20
-    });
-    const groups = JSON.parse(
-      await fs.readFile(new URL('../defaults/config/groups.json', import.meta.url), 'utf8')
+    assert.deepEqual(
+      userWorkflowSettings(shipped),
+      JSON.parse(JSON.stringify(DEFAULT_USER_WORKFLOW_SETTINGS))
     );
-    assert.equal(groups.groups.admins.permissions.userWorkflowTriggers, true);
-    assert.equal(groups.groups.users.permissions.userWorkflowTriggers, false);
   });
 });
