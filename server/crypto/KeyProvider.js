@@ -197,12 +197,25 @@ export class LocalFileKeyProvider extends KeyProvider {
     return this._keys().map(entry => entry.keyId);
   }
 
-  async currentKeyId() {
-    const [current] = this._keys();
+  /**
+   * The current master key, never the previous one: without a current key
+   * nothing new is wrapped, even when `TOKEN_ENCRYPTION_KEY_PREVIOUS` is set.
+   *
+   * @returns {{keyId: string, key: Buffer}}
+   * @throws {KeyAccessDenied} `not-initialized` when there is no current key.
+   * @private
+   */
+  _current() {
+    const raw = this._readMasterKey();
+    const current = typeof raw === 'string' ? raw.trim().toLowerCase() : '';
     if (!current) {
       throw new KeyAccessDenied('The master key is not initialized', null, 'not-initialized');
     }
-    return current.keyId;
+    return { keyId: fingerprintOf(current), key: Buffer.from(current, 'hex') };
+  }
+
+  async currentKeyId() {
+    return this._current().keyId;
   }
 
   async wrap(dataKey, aad) {
@@ -210,10 +223,7 @@ export class LocalFileKeyProvider extends KeyProvider {
       throw new Error(`A data key has ${KEY_BYTES} bytes`);
     }
     const associated = aadBytes(aad);
-    const [current] = this._keys();
-    if (!current) {
-      throw new KeyAccessDenied('The master key is not initialized', null, 'not-initialized');
-    }
+    const current = this._current();
     const iv = crypto.randomBytes(IV_BYTES);
     const cipher = crypto.createCipheriv('aes-256-gcm', current.key, iv, {
       authTagLength: TAG_BYTES
@@ -358,5 +368,17 @@ export function _resetKeyProvider() {
  */
 export function openConfigSecret(value) {
   if (typeof value !== 'string' || !tokenStorageService.isEncrypted(value)) return value;
-  return tokenStorageService.decryptString(value);
+  try {
+    return tokenStorageService.decryptString(value);
+  } catch (error) {
+    // After a key change the secret is still encrypted with the old key until
+    // an admin saves it again; the previous key opens it, as it opens blobs.
+    const previous = (process.env.TOKEN_ENCRYPTION_KEY_PREVIOUS || '').trim();
+    if (!/^[0-9a-f]{64}$/i.test(previous)) throw error;
+    try {
+      return tokenStorageService.decryptStringWithKey(value, previous.toLowerCase());
+    } catch {
+      throw error;
+    }
+  }
 }

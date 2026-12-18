@@ -506,7 +506,8 @@ Capacity and dependencies:
   `idp`, `search`, `web`, `integration`, `watermark` (text watermark detection at the model image
   or a Model Gateway), …, `other`) and `error.type` (`http_<status>`, `tls`,
   `connection_refused`, `dns`, `timeout`, `network`). Requests to the S3 blob storage are kind
-  `storage`, until the response is read; their `error.type` is the lower-case operator code of
+  `storage`, also until the response headers: a body that stalls or breaks after them fails the
+  blob call, not this measurement. Their `error.type` is the lower-case operator code of
   `npm run storage:check` (`s3_access_denied`, `s3_endpoint_unreachable`, …). An object that is
   asked for and absent is no failure
 - `ihub.outbound.tls.errors` - counter of TLS handshake failures by dependency kind: a private CA

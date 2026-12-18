@@ -148,7 +148,10 @@ anyone: a key that is dropped takes every project document with it. Rotate as fo
 
 3. **Re-enter what is not rewrapped**: provider API keys (`contents/config/providers.json`)
    are re-entered via the admin panel, users re-authenticate their OAuth integrations
-   (`contents/integrations/{service}/{userId}.json`). Project files need nothing.
+   (`contents/integrations/{service}/{userId}.json`). Project files and stored files need
+   nothing. The S3 secret key of the blob storage (`storage.blobs.s3.secretAccessKey`) still opens
+   with the previous key, so the server starts. Replace it with the plain secret or
+   `${ENV_VAR}` in `platform.json` before you drop the previous key.
 
 4. **Keep `TOKEN_ENCRYPTION_KEY_PREVIOUS` set** until every project document has been
    rewrapped under the new key (a later release adds the rewrap; until then the previous key

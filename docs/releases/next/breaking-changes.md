@@ -16,6 +16,20 @@ existing installation too, see the guide below.
 **If you do nothing:** a new installation whose master key is lost cannot read its stored files.
 **Learn more:** [Stored Files: S3 and Encryption](../../stored-files.md)
 
+## An unknown key provider for project documents stops ingestion
+
+**For:** operators · **Action:** check, only if you changed `projects.encryption.keyProvider`
+
+**Affects you if:** `projects.encryption.keyProvider` in `platform.json` names anything other
+than `local-file`. Until now iHub quietly used `local-file` instead.
+
+**What to do:** set `projects.encryption.keyProvider` to `local-file`, the only key provider in
+this version.
+
+**If you do nothing:** adding documents to a project fails with an error that names the unknown key
+provider. Documents already stored stay readable.
+**Learn more:** [Encryption Key Management](../../encryption-key-management.md)
+
 ## A suspended MCP client stays suspended when it registers again
 
 **For:** admins · **Action:** check, only if you suspended a dynamically registered client

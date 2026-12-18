@@ -108,6 +108,22 @@ const RETRY_DELAY_BASE_MS = 500;
 const DEADLINE_SLACK_MS = 1000;
 
 /**
+ * The longest delay `setTimeout` takes (about 24.8 days). A longer one fires
+ * at once, so a large transfer at a low accepted rate is capped to it.
+ */
+const MAX_TIMER_MS = 2 ** 31 - 1;
+
+/**
+ * A delay `setTimeout` keeps.
+ *
+ * @param {number} ms
+ * @returns {number}
+ */
+function timerDelay(ms) {
+  return Math.min(ms, MAX_TIMER_MS);
+}
+
+/**
  * An error the error table reads as a timeout.
  *
  * @param {string} message
@@ -208,7 +224,7 @@ async function readBody(
       const error = timeoutError(`The response body did not arrive within ${deadlineMs} ms`);
       body.destroy?.(error);
       reject(error);
-    }, deadlineMs);
+    }, timerDelay(deadlineMs));
   });
   const reading = consume();
   // Destroying the body makes the read reject too; the deadline already answered.
@@ -381,7 +397,7 @@ export class S3BlobStore extends BlobStore {
     // timeout of each attempt has to cover it.
     const perRequest =
       allowance > 0 && this._requestTimeoutMs !== null
-        ? { requestTimeout: this._requestTimeoutMs + allowance }
+        ? { requestTimeout: timerDelay(this._requestTimeoutMs + allowance) }
         : {};
     const absent = command === 'HeadObjectCommand' ? isNotFound : isNoSuchKey;
     const emptyRange = error => 'emptyRange' in where && isInvalidRange(error);
@@ -506,7 +522,7 @@ export class S3BlobStore extends BlobStore {
           const error = timeoutError(`S3 ${op} did not finish within ${budget} ms`);
           controller.abort(error);
           reject(error);
-        }, budget);
+        }, timerDelay(budget));
       }
       onAbort = () => {
         controller.abort(signal.reason);
@@ -872,10 +888,9 @@ export class S3BlobStore extends BlobStore {
   /**
    * @inheritdoc
    *
-   * Lists the prefix, then sends one `DeleteObject` per key, a few at a time.
-   * No lock and no `HeadObject`: a sweep does not claim anything. The count is
-   * the number of deletes the server accepted, so two sweeps of one prefix at
-   * the same time may each count a key.
+   * Lists the prefix, then deletes each key like {@link S3BlobStore#delete}, a
+   * few at a time. The count is the number of blobs this call removed: a key
+   * that another delete removed after the listing is not counted.
    */
   async deletePrefix(ns, prefix) {
     assertValidNamespace(ns);
@@ -891,12 +906,7 @@ export class S3BlobStore extends BlobStore {
       while (queue.length > 0 && !failure) {
         const key = queue.shift();
         try {
-          await this._send(
-            'DeleteObjectCommand',
-            { Key: `${this._base}${ns}/${key}` },
-            { op: 'deletePrefix', ns, key }
-          );
-          removed += 1;
+          if (await this.delete(ns, key)) removed += 1;
         } catch (error) {
           failure = error;
         }

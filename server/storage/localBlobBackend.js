@@ -88,6 +88,7 @@ export async function checkMasterKey(keys, { create = true } = {}) {
 export async function blobRoundTrip(blobs, inner) {
   const key = `probe-${crypto.randomUUID()}`;
   const payload = crypto.randomBytes(64);
+  let failed = false;
   try {
     await blobs.put(INTERNAL_BLOB_NAMESPACE, key, payload);
     const read = await blobs.get(INTERNAL_BLOB_NAMESPACE, key);
@@ -98,8 +99,21 @@ export async function blobRoundTrip(blobs, inner) {
       error.probeCode = 'S3_PROBE_MISMATCH';
       throw error;
     }
+  } catch (error) {
+    failed = true;
+    throw error;
   } finally {
-    await inner.deletePrefix(INTERNAL_BLOB_NAMESPACE, key).catch(() => {});
+    try {
+      await inner.deletePrefix(INTERNAL_BLOB_NAMESPACE, key);
+    } catch (cleanupError) {
+      // A store that writes but cannot delete fails the check: every check
+      // would leave an object behind. An earlier failure stays the answer.
+      if (!failed) throw cleanupError;
+      logger.warn('Could not remove the test object of the blob storage check', {
+        component: COMPONENT,
+        error: cleanupError.message
+      });
+    }
   }
 }
 
@@ -141,12 +155,33 @@ export function createLocalBlobBackend(
     }
   });
 
-  async function ensureKeyCheck() {
+  /**
+   * @param {Object} [options]
+   * @param {boolean} [options.create=true] - Write the key check object (and
+   *   the master key) when missing. False for a check that changes nothing.
+   */
+  async function ensureKeyCheck({ create = true } = {}) {
     keys = keys || (await loadKeys());
-    await keys.ensureMasterKey();
+    await keys.ensureMasterKey({ create });
     // No "objects but no key check" rule here: an installation that switches
-    // encryption on has plaintext blobs and no key check object yet.
-    return blobs.verifyKey({ create: true });
+    // encryption on has plaintext blobs and no key check object yet. The
+    // state record stands in for it: blobs recorded under a key that is not
+    // here are never blessed by a new key check object.
+    const recordedKeyId = atRestState?.keyId;
+    if (recordedKeyId) {
+      const known = await keys.getKeyProvider().knownKeyIds();
+      if (known.length > 0 && !known.includes(recordedKeyId)) {
+        throw new KeyUnavailableError(
+          'The master key of this installation does not match the stored blobs: they were ' +
+            `encrypted with key id ${recordedKeyId} (contents/.at-rest.json), the key present ` +
+            `here has key id ${known[0]}. Restore the correct contents/.encryption-key (or ` +
+            'TOKEN_ENCRYPTION_KEY); after a deliberate key change, set the old key as ' +
+            'TOKEN_ENCRYPTION_KEY_PREVIOUS.',
+          { keyId: recordedKeyId }
+        );
+      }
+    }
+    return blobs.verifyKey({ create, migrate: create });
   }
 
   /**
@@ -190,14 +225,21 @@ export function createLocalBlobBackend(
         disabledAt: new Date().toISOString()
       });
     } catch (error) {
-      logger.warn('Could not record that blob encryption was switched off', {
+      // Plaintext written now would be refused by the next start with
+      // encryption on, which still reads the old record as converted.
+      logger.error('Could not record that blob encryption was switched off', {
         component: COMPONENT,
         error: error.message
       });
+      throw new StorageError(
+        'Blob encryption is switched off, but contents/.at-rest.json could not be updated to ' +
+          'say so. Make the data directory writable, or switch encryption on again.',
+        { code: 'IO_ERROR', cause: error }
+      );
     }
   }
 
-  async function probe() {
+  async function probe({ createKeyCheck = false } = {}) {
     lastProbe = await runBlobProbe({
       provider: DEFAULT_BLOB_BACKEND,
       steps: enabled
@@ -206,12 +248,13 @@ export function createLocalBlobBackend(
               name: 'key',
               run: async () => {
                 keys = keys || (await loadKeys());
-                return checkMasterKey(keys);
+                return checkMasterKey(keys, { create: createKeyCheck });
               }
             },
             {
               name: 'keycheck',
-              run: async () => `key check object ${(await ensureKeyCheck()).status}`
+              run: async () =>
+                `key check object ${(await ensureKeyCheck({ create: createKeyCheck })).status}`
             },
             { name: 'roundtrip', run: () => blobRoundTrip(blobs, inner) }
           ]
@@ -223,7 +266,7 @@ export function createLocalBlobBackend(
   async function initialize() {
     if (initialized) return;
     if (enabled) {
-      const result = await probe();
+      const result = await probe({ createKeyCheck: true });
       if (result.status !== 'ok') {
         logger.error('Blob storage check failed', {
           component: COMPONENT,
@@ -242,7 +285,7 @@ export function createLocalBlobBackend(
           ? 'accepted (blobs from before are converted)'
           : 'refused'
       });
-    } else if (await blobs.detectEnvelopes()) {
+    } else if (await blobs.detectEnvelopes({ known: Boolean(atRestState?.keyId) })) {
       await recordSwitchedOff();
       // Encryption was on before: those blobs still need the key. Not having
       // it is not a reason to refuse a start with encryption off.

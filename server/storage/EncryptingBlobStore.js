@@ -254,11 +254,14 @@ export class EncryptingBlobStore extends BlobStore {
    *
    * A store that encrypts its writes always holds envelopes; nothing is read.
    *
+   * @param {Object} [options]
+   * @param {boolean} [options.known=false] - Envelopes are known to exist (the
+   *   state record says encryption was on), even if the key check object is gone.
    * @returns {Promise<boolean>} Whether envelopes are expected from now on.
    */
-  async detectEnvelopes() {
+  async detectEnvelopes({ known = false } = {}) {
     if (this._encryptWrites) return true;
-    this._holdsEnvelopes = (await this._readKeyCheck({ migrate: true })) !== null;
+    this._holdsEnvelopes = known || (await this._readKeyCheck({ migrate: true })) !== null;
     return this._holdsEnvelopes;
   }
 

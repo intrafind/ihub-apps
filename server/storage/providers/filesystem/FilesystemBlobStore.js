@@ -211,8 +211,15 @@ export class FilesystemBlobStore extends BlobStore {
     try {
       handle = await fs.open(file, 'r');
       const buffer = Buffer.alloc(length);
-      const { bytesRead } = await handle.read(buffer, 0, length, 0);
-      return buffer.subarray(0, bytesRead);
+      // A read may return fewer bytes than asked for before the end of the
+      // file; a short head would make an encrypted blob look like plaintext.
+      let filled = 0;
+      while (filled < length) {
+        const { bytesRead } = await handle.read(buffer, filled, length - filled, filled);
+        if (bytesRead === 0) break;
+        filled += bytesRead;
+      }
+      return buffer.subarray(0, filled);
     } catch (error) {
       if (error.code === 'ENOENT') return null;
       throw new StorageError(`Failed to read blob ${ns}/${key}`, {

@@ -152,11 +152,12 @@ class TokenStorageService {
 
     // Priority 2: Try to load persisted key
     try {
-      const persistedKey = await fs.readFile(this.keyFilePath, 'utf8');
+      // Trimmed: a key file saved by an editor ends with a newline.
+      const persistedKey = (await fs.readFile(this.keyFilePath, 'utf8')).trim();
       if (persistedKey && persistedKey.length === 64) {
         // Validate it's a valid hex string
-        if (/^[0-9a-f]{64}$/i.test(persistedKey.trim())) {
-          this.encryptionKey = persistedKey.trim().toLowerCase();
+        if (/^[0-9a-f]{64}$/i.test(persistedKey)) {
+          this.encryptionKey = persistedKey.toLowerCase();
           this.keySource = 'file';
           logger.info('Using persisted encryption key from disk', {
             component: 'TokenStorage',
@@ -895,10 +896,26 @@ class TokenStorageService {
   }
 
   /**
+   * Decrypt an ENC[...] string with a given key instead of the current one,
+   * such as the previous master key after a key change. Logs nothing.
+   *
+   * @param {string} encryptedData - Encrypted data in ENC[...] format
+   * @param {string} keyHex - The key, 64 hex characters
+   * @returns {string} Decrypted plaintext
+   * @throws {Error} When it does not decrypt with that key
+   */
+  decryptStringWithKey(encryptedData, keyHex) {
+    if (!encryptedData || typeof encryptedData !== 'string') {
+      throw new Error('Invalid encrypted data: must be a non-empty string');
+    }
+    return this._decrypt(encryptedData, keyHex);
+  }
+
+  /**
    * Decrypt data in ENC[AES256_GCM,data:...,iv:...,tag:...,type:str] format
    * @private
    */
-  _decrypt(encryptedData) {
+  _decrypt(encryptedData, keyHex = this.encryptionKey) {
     // Parse ENC[AES256_GCM,data:...,iv:...,tag:...,type:str]
     const encContent = encryptedData.slice(4, -1); // Remove "ENC[" and "]"
 
@@ -927,7 +944,7 @@ class TokenStorageService {
     const iv = Buffer.from(ivMatch[1], 'base64');
     const authTag = Buffer.from(tagMatch[1], 'base64');
 
-    const key = Buffer.from(this.encryptionKey, 'hex');
+    const key = Buffer.from(keyHex, 'hex');
 
     // Create decipher
     // Pin the tag length so a truncated tag is rejected (see decryptTokens).
