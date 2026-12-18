@@ -10252,7 +10252,8 @@
         "storage": "Speicherung",
         "downloads": "ZIP-Downloads",
         "libraryKit": "Bibliotheks-Kit",
-        "scriptHosts": "CDN-Hosts"
+        "scriptHosts": "CDN-Hosts",
+        "drawio": "draw.io-Editor"
       },
       "resource": "Artefakt-Einstellungen",
       "enabled": "Erzeugte Dateien aufbewahren",
@@ -10283,7 +10284,14 @@
       "description": "Erzeugte Dateien: Speicherung, Größengrenzen und was HTML-Artefakte laden dürfen",
       "conflict": "Jemand anderes hat die Artefakt-Einstellungen geändert, nachdem Sie diese Seite geöffnet haben, daher wurde nichts gespeichert. Ihre Änderungen sind noch da: Laden Sie die aktuellen Einstellungen und nehmen Sie Ihre Änderung erneut vor.",
       "reload": "Aktuelle Einstellungen laden",
-      "reloadError": "Die aktuellen Einstellungen konnten nicht geladen werden."
+      "reloadError": "Die aktuellen Einstellungen konnten nicht geladen werden.",
+      "drawio": {
+        "enabled": "draw.io-Diagramme in Chats bearbeiten",
+        "enabledHint": "Eine .drawio-Datei in einem Chat bekommt die Schaltfläche „In draw.io bearbeiten“. Speichern legt das bearbeitete Diagramm als neue Datei neben dem Original ab.",
+        "url": "Editor-Adresse",
+        "urlHint": "Der öffentliche Editor ist https://embed.diagrams.net/. Damit Diagramme in Ihrem Netz bleiben, geben Sie die Adresse Ihres eigenen draw.io-Servers ein. Der Browser öffnet den Editor direkt, die Adresse muss für die Nutzer erreichbar sein.",
+        "invalidUrl": "Geben Sie die Webadresse des draw.io-Editors ein, z. B. https://drawio.example.com/."
+      }
     },
     "formErrors": {
       "title": "Bitte beheben Sie die folgenden Fehler",
@@ -14262,7 +14270,18 @@
     "promptSend": "Senden",
     "promptBusy": "Eine Antwort wird noch geschrieben. Senden Sie, sobald sie fertig ist.",
     "useInApp": "In App verwenden…",
-    "copyToProject": "In Projekt kopieren…"
+    "copyToProject": "In Projekt kopieren…",
+    "drawio": {
+      "edit": "In draw.io bearbeiten",
+      "dialogTitle": "{{name}} in draw.io bearbeiten",
+      "hint": "Speichern & Beenden legt Ihre Änderungen als neue Datei neben dem Original ab.",
+      "saving": "Wird gespeichert…",
+      "saved": "Gespeichert als {{name}}.",
+      "saveError": "Das Diagramm konnte nicht gespeichert werden.",
+      "loadFailed": "Das Diagramm konnte nicht geladen werden.",
+      "noEditor": "Der draw.io-Editor hat sich nicht geöffnet. Bitten Sie Ihre Administration, die Editor-Adresse unter Admin → Artefakte zu prüfen.",
+      "frameTitle": "draw.io-Editor"
+    }
   },
   "chatFiles": {
     "deleted": "{{name}} wurde gelöscht.",
