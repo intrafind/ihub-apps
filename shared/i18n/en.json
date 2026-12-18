@@ -9801,7 +9801,8 @@
         "storage": "Storage",
         "downloads": "ZIP downloads",
         "libraryKit": "Library kit",
-        "scriptHosts": "CDN hosts"
+        "scriptHosts": "CDN hosts",
+        "drawio": "draw.io editor"
       },
       "resource": "artifact settings",
       "enabled": "Keep generated files",
@@ -9832,7 +9833,14 @@
       "description": "Generated files: storage, size limits, and what HTML artifacts may load",
       "conflict": "Someone else changed the artifact settings after you opened this page, so nothing was saved. Your edits are still here: load the current settings, then make your change again.",
       "reload": "Load the current settings",
-      "reloadError": "The current settings could not be loaded."
+      "reloadError": "The current settings could not be loaded.",
+      "drawio": {
+        "enabled": "Edit draw.io diagrams in chats",
+        "enabledHint": "A .drawio file in a chat gets an \"Edit in draw.io\" button. Save keeps the edited diagram as a new file next to the original.",
+        "url": "Editor address",
+        "urlHint": "The public editor is https://embed.diagrams.net/. To keep diagrams inside your network, enter the address of your own draw.io server. The browser opens the editor directly, so users need to reach this address.",
+        "invalidUrl": "Enter the web address of the draw.io editor, such as https://drawio.example.com/."
+      }
     },
     "formErrors": {
       "title": "Please fix the following errors",
@@ -14996,7 +15004,18 @@
     "promptSend": "Send",
     "promptBusy": "An answer is still being written. Send once it is done.",
     "useInApp": "Use in app…",
-    "copyToProject": "Copy to project…"
+    "copyToProject": "Copy to project…",
+    "drawio": {
+      "edit": "Edit in draw.io",
+      "dialogTitle": "Edit {{name}} in draw.io",
+      "hint": "Save & Exit keeps your changes as a new file next to the original.",
+      "saving": "Saving…",
+      "saved": "Saved as {{name}}.",
+      "saveError": "The diagram could not be saved.",
+      "loadFailed": "The diagram could not be loaded.",
+      "noEditor": "The draw.io editor did not open. Ask your administrator to check the editor address under Admin → Artifacts.",
+      "frameTitle": "draw.io editor"
+    }
   },
   "chatFiles": {
     "deleted": "{{name}} deleted.",
