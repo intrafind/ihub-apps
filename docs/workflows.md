@@ -104,21 +104,37 @@ The list always shows the steps in an order they can run. A workflow arranged as
 
 Users who build their own workflows use the list only.
 
-### The law consultation on the new engine
+### Shipped workflows on the new engine
 
-Two shipped workflows run on the new engine. They review statements on a draft law (Stellungnahmen) and ship next to the workflows they rebuild, which keep running as before:
+These shipped workflows run on the new engine. Each ships next to the legacy workflows it rebuilds, which keep running as before:
 
 | Workflow | Reads | Rebuild of |
 | --- | --- | --- |
 | **Law consultation: review statements** (`law-consultation-upload`) | the files you upload (PDF, DOCX, TXT) | `stellungnahmen-review-v2` |
 | **Law consultation: review statements in iFinder** (`law-consultation-ifinder`) | the statements iFinder finds for your focus, with your rights | `stellungnahmen-review-ifinder-v2` |
+| **Corpus analysis: answer a question across iFinder** (`corpus-analysis`) | every document iFinder finds for your question and topics, with your rights | `corpus-analysis-direct`, `corpus-analysis-direct-v2`, `corpus-analysis-decomposed`, `corpus-analysis-decomposed-v2` |
+
+- They start from **Workflows** like any other workflow. They need the **Workflows** preview feature.
+- An installation that has updated gets them at its next start; nothing replaces the old workflows.
+
+#### The law consultation
+
+The two law consultation workflows review statements on a draft law (Stellungnahmen).
 
 - **Focus** names the law, paragraphs or topics. The report lists only the demanded changes on them, each with its paragraph and a verbatim quote, in one table per statement.
 - The report says how many statements were found and read, how many had no readable text, and how many quotes are not found word for word in their statement.
 - A statement longer than 50,000 characters is read up to there, and the report says so.
 - The iFinder variant searches with your focus, then lets a model propose up to two more rounds of queries. A hit that cannot be loaded is counted, not a failure.
-- Both start from **Workflows** like any other workflow. They need the **Workflows** preview feature.
-- An installation that has updated gets both files at its next start; nothing replaces the old workflows.
+
+#### The corpus analysis
+
+The corpus analysis answers one question across all the documents iFinder finds on it.
+
+- **Question** is also the first search. **Topics** are searched as written: name the paragraphs or terms the analysis must not miss.
+- A model then splits the question into sub-questions and searches for the ones the titles found do not cover yet, in up to two more rounds. This replaces the two legacy variants: one workflow covers both the direct and the decomposed case.
+- Each document is read once, up to 40,000 characters. The model extracts its key statements, its position and a verbatim quote for each statement. The report counts the quotes that are not found word for word in their document.
+- A summary of all documents follows, with themes, the majority position, different positions and open points. A check grades it against three criteria, has it revised once when one fails, and the report shows the result of each criterion.
+- You can also start it from a chat, as you could start the legacy variants.
 
 ### The definition a run executes
 

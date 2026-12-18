@@ -1,0 +1,229 @@
+{
+  "id": "corpus-analysis",
+  "name": {
+    "en": "Corpus analysis: answer a question across iFinder",
+    "de": "Korpusanalyse: eine Frage über iFinder beantworten"
+  },
+  "description": {
+    "en": "Searches iFinder for every document on your question, with your rights, extracts the key statements of each with verbatim quotes, checks the quotes against the documents, and writes a report with a checked summary and one entry per document. Built from steps: the rebuild of the four 'Corpus Completeness Analysis' workflows.",
+    "de": "Sucht mit Ihren Rechten in iFinder nach jedem Dokument zu Ihrer Frage, extrahiert die Kernaussagen jedes Dokuments mit wörtlichen Zitaten, prüft die Zitate am Dokument und schreibt einen Bericht mit einer geprüften Zusammenfassung und einem Eintrag pro Dokument. Aus Schritten gebaut: der Neubau der vier Workflows 'Korpus-Vollständigkeitsanalyse'."
+  },
+  "version": "1.0.0",
+  "enabled": true,
+  "schemaVersion": 2,
+  "chatIntegration": {
+    "enabled": true,
+    "outputFormat": "markdown"
+  },
+  "config": {
+    "maxExecutionTime": 2700000
+  },
+  "steps": [
+    {
+      "id": "start",
+      "kind": "start",
+      "title": {
+        "en": "Question and where to search",
+        "de": "Frage und Suchbereich"
+      },
+      "inputs": {
+        "question": {
+          "type": "text",
+          "label": {
+            "en": "Question",
+            "de": "Frage"
+          },
+          "description": {
+            "en": "The question to answer across the documents. Example: 'How do the associations judge the limit on the benefit period?'. It is also the first search.",
+            "de": "Die Frage, die über die Dokumente hinweg beantwortet werden soll. Beispiel: 'Wie bewerten die Verbände die Begrenzung der Bezugsdauer?'. Sie ist auch die erste Suche."
+          },
+          "required": true
+        },
+        "topics": {
+          "type": "lines",
+          "label": {
+            "en": "Topics (optional)",
+            "de": "Themen (optional)"
+          },
+          "description": {
+            "en": "One per line. Each topic is searched as it is written: name the paragraphs or terms the analysis must not miss.",
+            "de": "Eines pro Zeile. Jedes Thema wird so gesucht, wie es dasteht: Nennen Sie die Paragraphen oder Begriffe, die die Analyse nicht verfehlen darf."
+          }
+        },
+        "profile": {
+          "type": "text",
+          "label": {
+            "en": "Search profile",
+            "de": "Suchprofil"
+          },
+          "description": {
+            "en": "The iFinder search profile that holds the documents.",
+            "de": "Das iFinder-Suchprofil, das die Dokumente enthält."
+          },
+          "default": "searchprofile-standard"
+        },
+        "filters": {
+          "type": "lines",
+          "label": {
+            "en": "iFinder filters (optional)",
+            "de": "iFinder-Filter (optional)"
+          },
+          "description": {
+            "en": "One per line, in iFinder syntax, combined with AND. They narrow the search.",
+            "de": "Einer pro Zeile, in iFinder-Syntax, mit UND verknüpft. Sie schränken die Suche ein."
+          }
+        }
+      }
+    },
+    {
+      "id": "find",
+      "kind": "find-documents",
+      "title": {
+        "en": "Find the documents",
+        "de": "Dokumente finden"
+      },
+      "source": "ifinder",
+      "profile": {
+        "ref": "input.profile"
+      },
+      "queries": [
+        {
+          "ref": "input.question"
+        },
+        {
+          "ref": "input.topics"
+        }
+      ],
+      "filters": {
+        "ref": "input.filters"
+      },
+      "limit": 200,
+      "perQueryLimit": 25,
+      "content": "full",
+      "refine": {
+        "maxRounds": 2,
+        "judge": "You check whether the documents found are enough to answer a question across a corpus completely. You see every query run so far; the first one is the question, the next ones are the topics the person named. You also see the titles found.\n\nSplit the question into the sub-questions and topics an answer needs. For each one the titles do not clearly cover yet, answer with one iFinder query: a few keywords, in the language of the question, that a document on it would contain. Answer with at most four queries. If the documents found cover the question, answer with no queries."
+      }
+    },
+    {
+      "id": "extract",
+      "kind": "extract",
+      "title": {
+        "en": "Extract the evidence",
+        "de": "Belege extrahieren"
+      },
+      "documents": "steps.find.output.documents",
+      "system": "You are a corpus analyst. You extract structured findings from a single document for an audit-grade report that checks every quote against the source. Strictly observe these rules:\n- Base every statement on the document. Never invent.\n- Quotes are character-for-character from the source. Never paraphrase. Do not drop sentences from a quoted passage.\n- Answer in the language of the document.",
+      "instructions": "## Question\n{{question}}\n\n## Procedure\n\n1. `keyStatements` — every statement the document makes that is relevant to the question, each in one sentence. If the document says nothing on the question, the list is empty.\n2. `position` — one sentence on the document's overall position on the question, or an empty string.\n3. `entities` — the people, organisations and regulations the document names in these statements.\n4. `quotes` — for each key statement, the verbatim passage of the document that grounds it, findable by plain substring search.",
+      "variables": {
+        "question": {
+          "ref": "input.question"
+        }
+      },
+      "schema": {
+        "type": "object",
+        "properties": {
+          "keyStatements": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "position": {
+            "type": "string"
+          },
+          "entities": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "quotes": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          }
+        },
+        "required": ["keyStatements", "position", "quotes"]
+      },
+      "quotes": "quotes[]",
+      "maxChars": 40000,
+      "onItemError": "skip",
+      "retries": 1,
+      "limits": {
+        "maxTokens": 6000
+      }
+    },
+    {
+      "id": "synthesise",
+      "kind": "agent-step",
+      "title": {
+        "en": "Summarise the evidence",
+        "de": "Belege zusammenfassen"
+      },
+      "system": "You summarise structured evidence records from many documents into a clear answer. You add no facts beyond the records. You name the document each statement comes from.",
+      "instructions": "Answer the question {{question}} from the evidence records in {{records}}. Each record has the document (its title and id) and the key statements, the position and the quotes extracted from it.\n\nWrite markdown in the language of the question, with these four sections as level 3 headings:\n\n1. Themes: the themes the documents raise, each with the documents that raise it.\n2. Majority position: what most documents say on the question.\n3. Different positions: the documents that disagree, and how.\n4. Open points: what the documents leave open, and the topics in {{topics}} that no document covers.\n\nName the document of every statement by its title in brackets, like (Stellungnahme der Musterkammer Nord).",
+      "variables": {
+        "question": {
+          "ref": "input.question"
+        },
+        "topics": {
+          "ref": "input.topics"
+        },
+        "records": {
+          "ref": "steps.extract.output.records"
+        }
+      },
+      "limits": {
+        "maxTokens": 6000
+      }
+    },
+    {
+      "id": "check",
+      "kind": "check",
+      "title": {
+        "en": "Check the summary",
+        "de": "Zusammenfassung prüfen"
+      },
+      "target": "steps.synthesise.output.text",
+      "criteria": [
+        {
+          "id": "sourced",
+          "text": "Jede Aussage nennt das Dokument, aus dem sie stammt."
+        },
+        {
+          "id": "answers",
+          "text": "Sie beantwortet die Frage und nennt, was die Dokumente offen lassen."
+        },
+        {
+          "id": "structure",
+          "text": "Sie hat die Abschnitte Themen, Mehrheitslinie, Abweichende Positionen und Offene Punkte, oder deren Entsprechung in der Sprache der Frage."
+        }
+      ],
+      "rounds": 1
+    },
+    {
+      "id": "report",
+      "kind": "write-result",
+      "title": {
+        "en": "Write the report",
+        "de": "Bericht schreiben"
+      },
+      "name": "corpus-analysis.md",
+      "format": "markdown",
+      "template": "# Korpusanalyse\n\n**Frage:** {{question}}\n\n## Quelle\n\niFinder, Suchprofil `{{profile}}`: {{search.documents}} Treffer aus {{search.queries}} Suchanfragen in {{search.rounds}} Prüfrunden.\n{{#if search.truncated}}\n> ⚠ _Die Suche hat mehr Treffer, als ausgewertet werden._\n{{/if}}{{#if search.unreadable}}\n> ⚠ _{{search.unreadable}} Treffer konnten nicht geladen werden._\n{{/if}}\n\n## Abdeckung\n\n- **Dokumente identifiziert:** {{coverage.documents}}\n- **Dokumente ausgewertet:** {{coverage.read}} von {{coverage.documents}}\n{{#if coverage.empty}}- **Ohne lesbaren Text:** {{coverage.empty}}\n{{/if}}{{#if coverage.failed}}- **Nicht auswertbar:** {{coverage.failed}}\n{{/if}}{{#if coverage.invalid}}- **Antwort ohne gültige Form:** {{coverage.invalid}}\n{{/if}}{{#if coverage.quotesUnverified}}- **Zitate, die nicht wörtlich im Dokument stehen:** {{coverage.quotesUnverified}}\n{{/if}}\n\n## Zusammenfassung\n\n{{summary.value}}\n\n### Prüfung der Zusammenfassung\n\n{{#each summary.criteria}}- {{#if this.met}}✓{{/if}}{{#unless this.met}}⚠{{/unless}} {{this.text}}{{#unless this.met}} {{this.reason}}{{/unless}}\n{{/each}}{{#if summary.revised}}\n_Die Zusammenfassung wurde nach der ersten Prüfung überarbeitet._\n{{/if}}\n\n## Pro Dokument\n\n{{#each records}}### {{this.document.title}}\n\n**Dokument:** [{{this.document.title}}]({{this.document.url}})\n\n{{#if this.cut}}> ⚠ _Volltext gekürzt: nur die ersten {{this.cut.read}} von {{this.cut.of}} Zeichen ausgewertet._\n\n{{/if}}{{#if this.data.position}}**Position:** {{this.data.position}}\n\n{{/if}}{{#if this.data.keyStatements}}**Kernaussagen:**\n\n{{#each this.data.keyStatements}}- {{this}}\n{{/each}}\n{{/if}}{{#unless this.data.keyStatements}}> _Keine Aussage zur Frage in diesem Dokument gefunden._\n{{/unless}}{{#if this.data.quotes}}\n**Zitate:**\n\n{{#each this.data.quotes}}- „{{this}}“\n{{/each}}\n{{/if}}\n---\n\n{{/each}}",
+      "variables": {
+        "question": "input.question",
+        "profile": "input.profile",
+        "search": "steps.find.output.coverage",
+        "coverage": "steps.extract.output.coverage",
+        "records": "steps.extract.output.records",
+        "summary": "steps.check.output"
+      }
+    }
+  ],
+  "results": {
+    "report": "steps.report.output.artifact"
+  }
+}
