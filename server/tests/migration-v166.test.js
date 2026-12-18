@@ -610,7 +610,8 @@ describe('the workflows that ship with iHub', () => {
     const all = await shipped();
     assert.ok(Object.keys(all).length >= 17);
     for (const [name, wf] of Object.entries(all)) {
-      for (const end of wf.nodes.filter(n => n.type === 'end')) {
+      // A step-list workflow (`schemaVersion: 2`) has no end node; V166 skips it.
+      for (const end of (wf.nodes || []).filter(n => n.type === 'end')) {
         assert.ok(
           typeof end.config?.output === 'string' && end.config.output.trim() !== '',
           `${name}: end step '${end.id}' has no output`
@@ -638,7 +639,9 @@ describe('the workflows that ship with iHub', () => {
 
   it('answer with the variable their chat answered with before', async () => {
     const all = await shipped();
-    const chatEnabled = Object.entries(all).filter(([, wf]) => wf.chatIntegration?.enabled);
+    const chatEnabled = Object.entries(all).filter(
+      ([, wf]) => wf.chatIntegration?.enabled && Array.isArray(wf.nodes)
+    );
     assert.ok(chatEnabled.length >= 10);
     for (const [name, wf] of chatEnabled) {
       assert.equal(outputOf(wf), 'finalReport', name);

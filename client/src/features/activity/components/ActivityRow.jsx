@@ -67,7 +67,7 @@ export default function ActivityRow({ row, onRetry, onStopped, now }) {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState(null);
 
-  const title = rowTitle(t, row);
+  const title = rowTitle(t, row, i18n?.language);
   const path = targetPath(row.target);
   const kind = kindText(t, row);
   const reason = serverText(t, row.reason);

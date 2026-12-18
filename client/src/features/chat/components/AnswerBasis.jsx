@@ -126,7 +126,7 @@ function WorkflowSource({ workflowResult, language, t }) {
       </span>
       {workflowResult?.executionId && (
         <Link
-          to={`/workflows/executions/${workflowResult.executionId}`}
+          to={`/workflows/runs/${workflowResult.executionId}`}
           className="inline-flex w-fit items-center gap-1 text-indigo-600 hover:underline focus:outline-hidden focus-visible:ring-2 focus-visible:ring-indigo-500 dark:text-indigo-400"
         >
           {t('chatMessage.answerBasis.openExecution', 'Open workflow execution')}

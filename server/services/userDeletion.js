@@ -527,16 +527,18 @@ export const USER_CLEANUP_STEPS = [
   {
     // The state of every workflow execution the user started (cancelled
     // above), with its entry in the index of unfinished executions and, for
-    // the new engine, the definition it ran on.
+    // the new engine, the definition it ran on and the state of its steps.
     name: 'workflowState',
     kind: 'content',
     run: async userId => {
       const [
         { getWorkflowStateRepository, WORKFLOW_STATE_NAMESPACE },
-        { getDefinitionStore, WORKFLOW_DEFINITIONS_NAMESPACE }
+        { getDefinitionStore, WORKFLOW_DEFINITIONS_NAMESPACE },
+        { WORKFLOW_STEP_STATES_NAMESPACE, executionIdOfKey }
       ] = await Promise.all([
         import('./workflow/WorkflowStateRepository.js'),
-        import('./workflow/v2/DefinitionStore.js')
+        import('./workflow/v2/DefinitionStore.js'),
+        import('./workflow/v2/stepState.js')
       ]);
       const owners = await ownerIdsOf(userId);
       const executionIds = await keysFiledUnder(WORKFLOW_STATE_NAMESPACE, owners);
@@ -555,6 +557,16 @@ export const USER_CLEANUP_STEPS = [
         async executionId => definitions.remove(executionId),
         'workflow definition deletions'
       );
+      // The state of their steps, one document per holder of the execution.
+      const stepStateKeys = await keysFiledUnder(WORKFLOW_STEP_STATES_NAMESPACE, owners);
+      const documents = getStorage()?.documents;
+      if (documents) {
+        await forEachSettled(
+          stepStateKeys.filter(key => !deferred.includes(executionIdOfKey(key))),
+          async key => documents.delete(WORKFLOW_STEP_STATES_NAMESPACE, key),
+          'workflow step state deletions'
+        );
+      }
       throwIfDeferred(deferred, 'workflow states');
       return { removed };
     }
@@ -729,6 +741,32 @@ export const USER_CLEANUP_STEPS = [
       // Skills other people shared with the user lose that share.
       const sharesDropped = await repository.dropShareTarget(`user:${userId}`);
       return { removed, sharesDropped };
+    }
+  },
+  {
+    // Owned personal workflows go with the user, with their saved versions;
+    // workflows other people shared with the user lose that share.
+    name: 'userWorkflows',
+    kind: 'content',
+    run: async userId => {
+      const { getUserWorkflowRepository } =
+        await import('./userWorkflows/UserWorkflowRepository.js');
+      const repository = getUserWorkflowRepository();
+      const removed = await deleteOwned(repository, userId);
+      const sharesDropped = await repository.dropShareTarget(`user:${userId}`);
+      // The triggers they owned: of their personal workflows, and of admin
+      // workflows they set. Those keep no snapshot of the user and start
+      // nothing more until an admin saves them.
+      const [{ getWorkflowTriggerStore }, { forgetAdminTriggerOwner }, { default: configCache }] =
+        await Promise.all([
+          import('./workflow/triggers/triggerStore.js'),
+          import('./workflow/triggers/adminTriggers.js'),
+          import('../configCache.js')
+        ]);
+      const adminTriggersForgotten = await forgetAdminTriggerOwner(String(userId));
+      if (adminTriggersForgotten > 0) configCache.refreshWorkflowsCache?.();
+      const triggersRemoved = await getWorkflowTriggerStore().forgetOwner(String(userId));
+      return { removed, sharesDropped, triggersRemoved, adminTriggersForgotten };
     }
   },
   {

@@ -265,6 +265,7 @@ describe('projectRunToMessage — chat-launched workflow', () => {
     const steps = buildWorkflowSteps(run);
     expect(steps).toEqual([
       {
+        nodeId: 'search',
         nodeName: 'Search',
         nodeType: 'prompt',
         status: 'completed',
@@ -272,6 +273,7 @@ describe('projectRunToMessage — chat-launched workflow', () => {
         chatVisible: true
       },
       {
+        nodeId: 'draft',
         nodeName: 'Draft',
         nodeType: 'prompt',
         status: 'completed',
@@ -279,6 +281,7 @@ describe('projectRunToMessage — chat-launched workflow', () => {
         chatVisible: true
       },
       {
+        nodeId: 'verify',
         nodeName: 'Verify',
         nodeType: 'prompt',
         status: 'error',
@@ -365,6 +368,7 @@ describe('projectRunToMessage — chat-launched workflow', () => {
     const { extras } = projectRunToMessage(run);
     expect(extras.workflowSteps).toEqual([
       {
+        nodeId: 'search',
         nodeName: 'Search',
         nodeType: 'tool',
         status: 'error',

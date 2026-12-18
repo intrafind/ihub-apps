@@ -1,0 +1,130 @@
+{
+  "id": "law-consultation-upload",
+  "name": {
+    "en": "Law consultation: review statements",
+    "de": "Verbändeanhörung: Stellungnahmen auswerten"
+  },
+  "description": {
+    "en": "Upload statements on a draft law (PDF, DOCX, TXT). The workflow extracts every demanded change with its paragraph and a verbatim quote, and writes a report with one table per statement. Built from steps: the rebuild of 'Stellungnahmen Review (Audit-grade) (v2)'.",
+    "de": "Stellungnahmen zu einem Gesetzentwurf hochladen (PDF, DOCX, TXT). Der Workflow extrahiert jede geforderte Änderung mit Paragraph und wörtlichem Zitat und schreibt einen Bericht mit einer Tabelle pro Stellungnahme. Aus Schritten gebaut: der Neubau von 'Stellungnahmen-Auswertung (revisionssicher) (v2)'."
+  },
+  "version": "1.0.0",
+  "enabled": true,
+  "schemaVersion": 2,
+  "chatIntegration": {
+    "enabled": false,
+    "outputFormat": "markdown"
+  },
+  "config": {
+    "maxExecutionTime": 1800000
+  },
+  "steps": [
+    {
+      "id": "start",
+      "kind": "start",
+      "title": {
+        "en": "Statements and focus",
+        "de": "Stellungnahmen und Fokus"
+      },
+      "inputs": {
+        "documents": {
+          "type": "files",
+          "label": {
+            "en": "Statements",
+            "de": "Stellungnahmen"
+          },
+          "description": {
+            "en": "One or more statements as PDF, DOCX or TXT.",
+            "de": "Eine oder mehrere Stellungnahmen als PDF, DOCX oder TXT."
+          },
+          "accept": ["pdf", "docx", "txt", "md"],
+          "maxSizeMB": 15,
+          "maxFiles": 500
+        },
+        "focus": {
+          "type": "text",
+          "label": {
+            "en": "Focus",
+            "de": "Fokus"
+          },
+          "description": {
+            "en": "What to look for: which law, which paragraphs, which topics. Example: 'Krankengeld, § 48 SGB V — Begrenzung der Bezugsdauer'. Empty: every demanded change.",
+            "de": "Worauf es ankommt: welches Gesetz, welche Paragraphen, welche Themen. Beispiel: 'Krankengeld, § 48 SGB V — Begrenzung der Bezugsdauer'. Leer: jede geforderte Änderung."
+          }
+        }
+      }
+    },
+    {
+      "id": "extract",
+      "kind": "extract",
+      "title": {
+        "en": "Extract demanded changes",
+        "de": "Geforderte Änderungen extrahieren"
+      },
+      "documents": "input.documents",
+      "system": "You analyse a single Stellungnahme (a formal statement on a draft law). Strictly observe these rules:\n- Always answer in the language of the analysed document. Do not mix languages.\n- Base every claim on the document. Never invent.\n- Quotes are character-for-character from the source. Never paraphrase. Do not drop intermediate sentences from a quoted passage.",
+      "instructions": "## User focus\n{{focus}}\n\nThe user focus names the law, paragraphs or topics the user cares about. When checking relevance, consider word families and synonyms (e.g. \"Krankengeld\" matches \"§ 48 SGB V\", \"Höchstbezugsdauer\", \"Anspruchsdauer\"). If the user focus is empty, treat ALL demanded changes as in scope.\n\n## Procedure\n\n**Step 1 — Inventory.** Privately list every legislative paragraph and every distinct topic this Stellungnahme demands a change to. Do not output this list.\n\n**Step 2 — Filter against the user focus.** This is the most important step. Apply it strictly:\n- If the user focus is non-empty AND nothing in your inventory matches it (even via synonyms or word families), the correct answer is `demandedChanges: []`. Do NOT include unrelated demands.\n- If at least one inventoried demand matches the focus, keep ONLY those.\n- If the user focus is empty, keep all of them.\n\n**Step 3 — Extract the kept demands.** For each one:\n1. `summary` — one sentence describing the demand.\n2. `paragraphReference` — the exact paragraph reference (e.g. '§ 113c Abs. 5 Satz 1 Nr. 3'). Empty string if no paragraph is named.\n3. `sourceQuote` — the EXACT verbatim quote from the document, character for character, findable by plain substring search. Do not omit middle sentences.\n4. Sort by paragraph and subsection; if no paragraph is named, sort by topic.\n\n**Step 4 — Metadata.** Determine `organisation` (the submitting body, not the individual person) and `title` of the Stellungnahme.\n\n**Step 5 — Self-check.** Re-apply Step 2 to your list. Drop any entry whose paragraph reference and topic do not match the user focus. `demandedChanges: []` is the correct answer when this document does not address the user focus.",
+      "variables": {
+        "focus": {
+          "ref": "input.focus"
+        }
+      },
+      "schema": {
+        "type": "object",
+        "properties": {
+          "organisation": {
+            "type": "string"
+          },
+          "title": {
+            "type": "string"
+          },
+          "demandedChanges": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "paragraphReference": {
+                  "type": "string"
+                },
+                "summary": {
+                  "type": "string"
+                },
+                "sourceQuote": {
+                  "type": "string"
+                }
+              },
+              "required": ["summary", "sourceQuote"]
+            }
+          }
+        },
+        "required": ["organisation", "title", "demandedChanges"]
+      },
+      "quotes": "demandedChanges[].sourceQuote",
+      "maxChars": 50000,
+      "onItemError": "skip",
+      "retries": 1,
+      "limits": {
+        "maxTokens": 16000
+      }
+    },
+    {
+      "id": "report",
+      "kind": "write-result",
+      "title": {
+        "en": "Write the report",
+        "de": "Bericht schreiben"
+      },
+      "name": "law-consultation-review.md",
+      "format": "markdown",
+      "template": "# Stellungnahmen-Auswertung\n\n{{#if focus}}**Fokus:** {{focus}}\n\n{{/if}}## Abdeckung\n\n- **Dokumente identifiziert:** {{coverage.documents}}\n- **Dokumente ausgewertet:** {{coverage.read}} von {{coverage.documents}}\n{{#if coverage.empty}}- **Ohne lesbaren Text:** {{coverage.empty}}\n{{/if}}{{#if coverage.failed}}- **Nicht auswertbar:** {{coverage.failed}}\n{{/if}}{{#if coverage.invalid}}- **Antwort ohne gültige Form:** {{coverage.invalid}}\n{{/if}}{{#if coverage.quotesUnverified}}- **Zitate, die nicht wörtlich im Dokument stehen:** {{coverage.quotesUnverified}}\n{{/if}}\n\n{{#each records}}**Autor:** {{this.data.organisation}}\n\n**Titel:** {{this.data.title}}\n\n**Datei:** `{{this.document.title}}`\n\n{{#if this.cut}}> ⚠ _Volltext gekürzt: nur die ersten {{this.cut.read}} von {{this.cut.of}} Zeichen ausgewertet. Forderungen aus dem nicht gelesenen Teil können fehlen._\n\n{{/if}}{{#if this.data.demandedChanges}}| Nr | Paragraph | Forderung (mit Originalzitat) |\n|----|-----------|-------------------------------|\n{{#each this.data.demandedChanges}}| {{@number}} | {{this.paragraphReference}} | {{this.summary}} _({{this.sourceQuote}})_ |\n{{/each}}{{/if}}{{#unless this.data.demandedChanges}}> _Keine geforderten Gesetzesänderungen zu den angegebenen Themen in diesem Dokument gefunden._{{/unless}}\n\n---\n\n{{/each}}",
+      "variables": {
+        "records": "steps.extract.output.records",
+        "coverage": "steps.extract.output.coverage",
+        "focus": "input.focus"
+      }
+    }
+  ],
+  "results": {
+    "report": "steps.report.output.artifact"
+  }
+}

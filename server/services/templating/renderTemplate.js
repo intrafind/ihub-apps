@@ -14,7 +14,8 @@
  * Supported:
  *   - {{path.to.value}}                  — variable substitution with dot navigation
  *   - {{#if path}}...{{/if}}             — truthy conditional
- *   - {{#each list}}...{{/each}}         — loop; binds `this` + `@index` in the
+ *   - {{#each list}}...{{/each}}         — loop; binds `this`, `@index` (from 0)
+ *                                           and `@number` (from 1) in the
  *                                           per-item context. Recursive — nested
  *                                           each/if/vars all work.
  *
@@ -114,7 +115,7 @@ function renderEach(template, context, depth, slots) {
     if (!Array.isArray(list) || list.length === 0) return '';
     return list
       .map((item, index) => {
-        const itemContext = { ...context, this: item, '@index': index };
+        const itemContext = { ...context, this: item, '@index': index, '@number': index + 1 };
         return renderAt(body, itemContext, depth + 1, slots);
       })
       .join('');
@@ -131,13 +132,16 @@ function renderIf(template, context, depth, slots) {
 
 function renderVars(template, context, slots) {
   const insert = text => (slots && text ? withhold(slots, text) : text);
-  // {{@index}} first — won't match the regex below (starts with @).
-  let result = template.replaceAll('{{@index}}', () => {
-    const v = context['@index'];
-    return v === undefined || v === null ? '' : String(v);
-  });
+  // {{@index}} and {{@number}} first — they won't match the regex below (start with @).
+  let result = template;
+  for (const name of ['@index', '@number']) {
+    result = result.replaceAll(`{{${name}}}`, () => {
+      const v = context[name];
+      return v === undefined || v === null ? '' : String(v);
+    });
+  }
   // Then `{{path}}` — exclude block opens (`#`), block closes (`/`), and `@`-prefixed
-  // identifiers like {{@index}} handled above.
+  // identifiers like {{@index}} and {{@number}} handled above.
   result = result.replaceAll(/\{\{([^#/@}][^}]*)\}\}/g, (_match, expr) => {
     const trimmed = expr.trim();
     const value = getPath(trimmed, context);

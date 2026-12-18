@@ -52,3 +52,39 @@ export function findUnanswerableHumanSteps(workflow) {
   });
   return issues;
 }
+
+/** How many nodes of each type a legacy workflow has. */
+function nodeTypeCounts(workflow) {
+  const counts = new Map();
+  for (const node of Array.isArray(workflow?.nodes) ? workflow.nodes : []) {
+    if (typeof node?.type === 'string') counts.set(node.type, (counts.get(node.type) || 0) + 1);
+  }
+  return counts;
+}
+
+/**
+ * The old node types a save would add to a legacy workflow (#3774). Old node
+ * types can no longer be added: a legacy workflow may keep, change and remove
+ * its nodes, but no type may have more nodes than the stored file has. A new
+ * legacy workflow adds every node it has. A version 2 workflow adds none.
+ *
+ * Nodes are counted per type, so a node may change its id, but a node cannot
+ * change into a type the file has fewer of.
+ *
+ * @param {Object|null} stored - The workflow as stored, or null for a new one.
+ * @param {Object} incoming - The workflow to save; it passed the schema.
+ * @returns {string[]} The types that grew, sorted; empty when none did.
+ *
+ * @example
+ * legacyNodeTypesAdded({ nodes: [{ type: 'start' }] }, { nodes: [{ type: 'start' }, { type: 'prompt' }] });
+ * // → ['prompt']
+ */
+export function legacyNodeTypesAdded(stored, incoming) {
+  if (incoming?.schemaVersion === 2 || !Array.isArray(incoming?.nodes)) return [];
+  const before = stored?.schemaVersion === 2 ? new Map() : nodeTypeCounts(stored);
+  const grown = [];
+  for (const [type, count] of nodeTypeCounts(incoming)) {
+    if (count > (before.get(type) || 0)) grown.push(type);
+  }
+  return grown.sort((a, b) => a.localeCompare(b));
+}

@@ -111,17 +111,21 @@ describe('saving a workflow with an Ask a Person step', () => {
     expect(stored.get('approve-it')).toBe(before);
   });
 
+  // A new legacy workflow is refused since old node types can no longer be
+  // added (workflowLegacyNodeAdd.test.js): these save over a stored one.
   it('saves a step with options', async () => {
+    stored.set('approve-it', workflow({}));
     await request(app)
-      .post('/api/workflows')
+      .put('/api/workflows/approve-it')
       .send(workflow({ options: [{ value: 'yes', label: { en: 'Yes', de: 'Ja' } }] }))
-      .expect(201);
+      .expect(200);
     expect(stored.get('approve-it').nodes[1].config.options).toHaveLength(1);
   });
 
   it('saves a step without an options list: the run offers "Continue"', async () => {
-    await request(app).post('/api/workflows').send(workflow({})).expect(201);
-    expect(stored.has('approve-it')).toBe(true);
+    stored.set('approve-it', workflow({ options: [{ value: 'yes', label: { en: 'Yes' } }] }));
+    await request(app).put('/api/workflows/approve-it').send(workflow({})).expect(200);
+    expect(stored.get('approve-it').nodes[1].config.options).toBeUndefined();
   });
 });
 

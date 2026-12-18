@@ -1,0 +1,74 @@
+// SPDX-FileCopyrightText: IntraFind Software AG
+// SPDX-License-Identifier: LicenseRef-iHub-Apps
+
+import { render, screen, within } from '@testing-library/react';
+import '@testing-library/jest-dom';
+import i18next from 'i18next';
+import en from '../../../shared/i18n/en.json';
+import de from '../../../shared/i18n/de.json';
+import RunPlan from '../../../client/src/features/workflows/components/RunPlan';
+import { apiClient } from '../../../client/src/api/client';
+
+/**
+ * The steps of a version 2 workflow run (`GET /api/runs/{runId}/plan`), in
+ * English and German from the real locale files. A write step the server
+ * stopped in reads "Outcome unknown": the run needs attention, and the card
+ * above the steps asks what happens next.
+ */
+
+const mockI18n = i18next.createInstance();
+jest.mock('react-i18next', () => ({
+  useTranslation: () => ({ t: mockI18n.t.bind(mockI18n), i18n: mockI18n })
+}));
+
+jest.mock('../../../client/src/shared/components/Icon', () => ({
+  __esModule: true,
+  default: ({ name }) => <span data-testid={`icon-${name}`} />
+}));
+
+jest.mock('../../../client/src/api/client', () => ({
+  apiClient: { get: jest.fn() }
+}));
+
+const PLAN = {
+  runId: 'wf-exec-1',
+  definitionHash: 'sha256:0123456789abcdef',
+  steps: [
+    { id: 'start', title: 'Start', status: 'completed' },
+    { id: 'report', title: 'Write the report', status: 'unknown' }
+  ]
+};
+
+beforeAll(async () => {
+  await mockI18n.init({
+    lng: 'en',
+    resources: { en: { translation: en }, de: { translation: de } },
+    interpolation: { escapeValue: false }
+  });
+});
+
+beforeEach(() => {
+  apiClient.get.mockResolvedValue({ data: PLAN });
+});
+
+const rowOf = title => screen.getByText(title).closest('li');
+
+describe('the steps of a workflow run', () => {
+  it('says that the outcome of a write step the server stopped in is unknown', async () => {
+    await mockI18n.changeLanguage('en');
+    render(<RunPlan runId="wf-exec-1" />);
+    expect(await screen.findByText('Write the report')).toBeInTheDocument();
+    expect(within(rowOf('Write the report')).getByText('Outcome unknown')).toBeInTheDocument();
+    expect(within(rowOf('Start')).getByText('Done')).toBeInTheDocument();
+    expect(
+      within(rowOf('Write the report')).getByTestId('icon-exclamation-triangle')
+    ).toBeInTheDocument();
+    expect(screen.getByText('Version 0123456789ab')).toBeInTheDocument();
+  });
+
+  it('says so in German', async () => {
+    await mockI18n.changeLanguage('de');
+    render(<RunPlan runId="wf-exec-1" />);
+    expect(await screen.findByText('Ergebnis unbekannt')).toBeInTheDocument();
+  });
+});

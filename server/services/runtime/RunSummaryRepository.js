@@ -78,7 +78,8 @@ export const RUN_SUMMARY_FIELDS = Object.freeze([
   'triggeredBy',
   'archived',
   'journalDeletedAt',
-  'attention'
+  'attention',
+  'failureCode'
 ]);
 
 /**
@@ -205,8 +206,25 @@ export function normalizeRunSummary(input = {}) {
     journalDeletedAt: str(input.journalDeletedAt),
     // What the run needs from its owner since it ended (a call whose outcome is
     // unknown), and what the owner chose (`services/run/needsAttention.js`).
-    attention: attentionOf(input.attention)
+    attention: attentionOf(input.attention),
+    // The error code a failed run ended with (`STEP_FAILED`, `SOURCE_GONE`, …),
+    // a code only, never its message: Admin → Workflows sorts failures into
+    // categories by it (`workflow/v2/runHealth.js`).
+    failureCode: failureCodeOf(input.failureCode)
   };
+}
+
+/** An error code as the ledger records one, or null for anything else. */
+const FAILURE_CODE = /^[A-Za-z][A-Za-z0-9_.-]{0,63}$/;
+
+/**
+ * A failure code fit to store: a short code, never a message.
+ *
+ * @param {unknown} value
+ * @returns {string|null}
+ */
+export function failureCodeOf(value) {
+  return typeof value === 'string' && FAILURE_CODE.test(value) ? value : null;
 }
 
 /** A need's ids, as the job record keeps them; anything else is dropped. */

@@ -9,7 +9,8 @@ import { defineWalkthrough } from './kit.js';
  * lists the steps of the version the run started with, with the status of
  * each and the short form of that version. An admin who edits the workflow
  * changes new runs only: a run that is started again after the edit still
- * runs, and fails, on its own version.
+ * runs, and fails, on its own version. The last step, Check, does not run in
+ * this release, so the run fails there.
  *
  * The workflow is saved and started through the API: the editor for version 2
  * workflows comes in a later pull request. The cleanup deletes the workflow
@@ -21,7 +22,7 @@ const WORKFLOW_ID = 'walkthrough-brief-v2';
 const WORKFLOW = {
   id: WORKFLOW_ID,
   name: { en: 'Short brief', de: 'Kurzbericht' },
-  description: { en: 'Writes a short brief, then reads facts from it' },
+  description: { en: 'Writes a short brief, then checks it' },
   version: '1.0.0',
   enabled: true,
   schemaVersion: 2,
@@ -36,11 +37,10 @@ const WORKFLOW = {
       variables: { topic: 'input.topic' }
     },
     {
-      id: 'facts',
-      kind: 'extract',
-      documents: 'input.topic',
-      instructions: 'Find the title.',
-      schema: { type: 'object', properties: { title: { type: 'string' } } }
+      id: 'review',
+      kind: 'check',
+      target: 'steps.report.output.artifact.text',
+      criteria: ['Names the topic']
     }
   ]
 };
@@ -82,7 +82,7 @@ defineWalkthrough({
     const { executionId } = await started.json();
 
     // 1 · The run's page: the steps of its version, two done, one that cannot run yet.
-    await page.goto(`/workflows/executions/${executionId}`);
+    await page.goto(`/workflows/runs/${executionId}`);
     const plan = page.getByRole('region', { name: t('workflows.plan.title') });
     await expect(plan).toBeVisible();
     await expect(plan.getByText(t('workflows.plan.status.failed'))).toBeVisible();
@@ -93,7 +93,7 @@ defineWalkthrough({
       slug: '01-steps',
       title: 'The steps of the run',
       description:
-        'Under Steps the page lists the steps of the version the run started with: Start and Write the brief are done; Extract data cannot run in this release, so the run failed there. Version shows the first characters of that version.'
+        'Under Steps the page lists the steps of the version the run started with: Start and Write the brief are done; Check cannot run in this release, so the run failed there. Version shows the first characters of that version.'
     });
 
     // 2 · An admin edits the workflow; the run is started again and keeps its version.
@@ -130,7 +130,7 @@ defineWalkthrough({
       slug: '02-same-version',
       title: 'Started again on its own version',
       description:
-        'The admin removed Extract data and changed the template. The run started again on the version it began with: the same three steps, the same version, and it fails at Extract data again. New runs use the edited workflow.'
+        'The admin removed Check and changed the template. The run started again on the version it began with: the same three steps, the same version, and it fails at Check again. New runs use the edited workflow.'
     });
   }
 });

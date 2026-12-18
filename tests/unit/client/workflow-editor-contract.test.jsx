@@ -31,6 +31,11 @@ import { findUnanswerableHumanSteps } from '../../../server/services/workflow/wo
  */
 
 // One stable `t`, like the real hook: the page reloads the workflow when `t` changes.
+// "When it runs" has its own test (workflow-when-it-runs).
+jest.mock('../../../client/src/features/workflows/editor/triggers/WhenItRunsSection', () => ({
+  __esModule: true,
+  default: () => null
+}));
 jest.mock('react-i18next', () => {
   const t = (key, fallback, options) => {
     const text = typeof fallback === 'string' ? fallback : key;

@@ -356,6 +356,7 @@ test('workflow progress and result on the chat stream project steps and workflow
   expect(msg.workflowStep).toBeNull();
   expect(msg.workflowSteps).toEqual([
     {
+      nodeId: 'search',
       nodeName: 'Search',
       nodeType: 'tool',
       status: 'completed',

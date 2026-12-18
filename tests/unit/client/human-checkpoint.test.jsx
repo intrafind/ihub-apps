@@ -106,7 +106,7 @@ describe('HumanCheckpoint — question widgets', () => {
         onRespond={onRespond}
       />
     );
-    await userEvent.type(screen.getByLabelText(/Your answer/), '7');
+    await userEvent.type(screen.getByLabelText('Your answer', { exact: true }), '7');
     await userEvent.click(submit());
     expect(onRespond).toHaveBeenCalledWith(
       expect.objectContaining({ checkpointId: 'ckpt-4', response: '7' })
@@ -129,11 +129,119 @@ describe('HumanCheckpoint — question widgets', () => {
         onRespond={onRespond}
       />
     );
-    expect(screen.queryByLabelText(/Your answer/)).toBeNull();
+    expect(screen.queryByLabelText('Your answer', { exact: true })).toBeNull();
     await userEvent.click(screen.getByRole('button', { name: 'Approve' }));
     await userEvent.click(submit());
     expect(onRespond).toHaveBeenCalledWith(
       expect.objectContaining({ checkpointId: 'ckpt-5', response: 'approve' })
     );
+  });
+});
+
+/**
+ * A single choice answers in one click: the answer waits 5 seconds with Undo,
+ * goes out at once when the card goes away, and a choice its author marked
+ * `confirm` asks first. A click right after a new question appears is ignored.
+ */
+describe('HumanCheckpoint — one-click choice', () => {
+  const choice = (extra = {}) => ({
+    id: 'q-1',
+    type: 'input',
+    message: 'Keep "Danube"?',
+    inputType: 'single_select',
+    options: [
+      { value: 'keep', label: 'Keep' },
+      { value: 'drop', label: 'Drop', ...extra }
+    ]
+  });
+
+  beforeEach(() => jest.useFakeTimers({ now: 1_000_000 }));
+  afterEach(() => jest.useRealTimers());
+
+  const user = () => userEvent.setup({ advanceTimers: jest.advanceTimersByTime });
+  const ready = () => jest.advanceTimersByTime(500);
+
+  test('sends the choice after 5 seconds, with no Submit button', async () => {
+    const onRespond = jest.fn().mockResolvedValue();
+    render(<HumanCheckpoint checkpoint={choice()} onRespond={onRespond} />);
+    expect(screen.getByRole('heading', { name: 'Your answer is needed' })).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: /Submit Response/ })).toBeNull();
+    ready();
+    await user().click(screen.getByRole('button', { name: 'Keep' }));
+    expect(screen.getByTestId('checkpoint-held')).toHaveTextContent('Sending');
+    expect(onRespond).not.toHaveBeenCalled();
+    jest.advanceTimersByTime(5000);
+    expect(onRespond).toHaveBeenCalledWith({
+      checkpointId: 'q-1',
+      response: 'keep',
+      data: undefined
+    });
+  });
+
+  test('Undo within 5 seconds sends nothing', async () => {
+    const onRespond = jest.fn().mockResolvedValue();
+    render(<HumanCheckpoint checkpoint={choice()} onRespond={onRespond} />);
+    ready();
+    await user().click(screen.getByRole('button', { name: 'Keep' }));
+    await user().click(screen.getByRole('button', { name: 'Undo' }));
+    jest.advanceTimersByTime(10_000);
+    expect(onRespond).not.toHaveBeenCalled();
+    expect(screen.getByRole('button', { name: 'Drop' })).toBeInTheDocument();
+  });
+
+  test('a held answer is sent at once when the card goes away', async () => {
+    const onRespond = jest.fn().mockResolvedValue();
+    const { unmount } = render(<HumanCheckpoint checkpoint={choice()} onRespond={onRespond} />);
+    ready();
+    await user().click(screen.getByRole('button', { name: 'Keep' }));
+    unmount();
+    expect(onRespond).toHaveBeenCalledTimes(1);
+    expect(onRespond.mock.calls[0][0].response).toBe('keep');
+  });
+
+  test('a click right after the question appears is ignored', async () => {
+    const onRespond = jest.fn().mockResolvedValue();
+    render(<HumanCheckpoint checkpoint={choice()} onRespond={onRespond} />);
+    await user().click(screen.getByRole('button', { name: 'Keep' }));
+    expect(screen.queryByTestId('checkpoint-held')).toBeNull();
+    jest.advanceTimersByTime(6000);
+    expect(onRespond).not.toHaveBeenCalled();
+  });
+
+  test('a choice marked confirm is never sent on one click', async () => {
+    const onRespond = jest.fn().mockResolvedValue();
+    render(<HumanCheckpoint checkpoint={choice({ confirm: true })} onRespond={onRespond} />);
+    ready();
+    await user().click(screen.getByRole('button', { name: 'Drop' }));
+    jest.advanceTimersByTime(10_000);
+    expect(onRespond).not.toHaveBeenCalled();
+    expect(screen.queryByTestId('checkpoint-held')).toBeNull();
+  });
+
+  test('takes focus only when asked to', () => {
+    const { unmount } = render(
+      <HumanCheckpoint checkpoint={choice()} onRespond={jest.fn()} takeFocus />
+    );
+    expect(screen.getByRole('heading', { name: 'Your answer is needed' })).toHaveFocus();
+    unmount();
+    render(<HumanCheckpoint checkpoint={choice()} onRespond={jest.fn()} />);
+    expect(screen.getByRole('heading', { name: 'Your answer is needed' })).not.toHaveFocus();
+  });
+
+  test('takes focus when asked to after it appeared, as on the run page', () => {
+    const { rerender } = render(<HumanCheckpoint checkpoint={choice()} onRespond={jest.fn()} />);
+    const heading = screen.getByRole('heading', { name: 'Your answer is needed' });
+    expect(heading).not.toHaveFocus();
+    rerender(<HumanCheckpoint checkpoint={choice()} onRespond={jest.fn()} takeFocus />);
+    expect(heading).toHaveFocus();
+  });
+
+  test('puts the focus on Undo while an answer is held, and back on the choice after Undo', async () => {
+    render(<HumanCheckpoint checkpoint={choice()} onRespond={jest.fn().mockResolvedValue()} />);
+    ready();
+    await user().click(screen.getByRole('button', { name: 'Drop' }));
+    expect(screen.getByRole('button', { name: 'Undo' })).toHaveFocus();
+    await user().keyboard('{Enter}');
+    expect(screen.getByRole('button', { name: 'Drop' })).toHaveFocus();
   });
 });

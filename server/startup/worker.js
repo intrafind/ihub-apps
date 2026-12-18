@@ -537,6 +537,30 @@ async function recoverWorkflowsAndStartScheduler() {
       component: 'Server',
       message: `Initialized ${triggerManager.getActiveTriggers().length} workflow triggers`
     });
+
+    // Name the workflows that still run on the old engine, so an operator
+    // sees what the announced removal affects. Once per cluster.
+    const ownsClusterSingletons = !cluster.isWorker || process.env.WORKER_INDEX === '0';
+    const { isLegacyWorkflow } = await import('../services/workflow/legacyInventory.js');
+    const legacyIds = (await loadWorkflows(true))
+      .filter(isLegacyWorkflow)
+      .map(w => w.id)
+      .filter(id => typeof id === 'string')
+      .sort((a, b) => a.localeCompare(b));
+    // Not while workflows are off: every installation has the shipped ones,
+    // and the page the warning names cannot be opened then.
+    const { isFeatureEnabled } = await import('../featureRegistry.js');
+    const workflowsOn = isFeatureEnabled('workflows', configCache.getFeatures());
+    if (ownsClusterSingletons && workflowsOn && legacyIds.length > 0) {
+      logger.warn({
+        component: 'Server',
+        message:
+          `${legacyIds.length} workflow(s) use the old node types and will stop running when ` +
+          `the old workflow engine is removed: ${legacyIds.join(', ')}. ` +
+          'See Admin → Workflows for the list and what points at them.',
+        legacyWorkflowCount: legacyIds.length
+      });
+    }
   } catch (error) {
     logger.warn({
       component: 'Server',
