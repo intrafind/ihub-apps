@@ -1,0 +1,138 @@
+{
+  "id": "research-assistant-steps",
+  "name": {
+    "en": "Research assistant: plan, search, answer",
+    "de": "Forschungsassistent: planen, suchen, antworten"
+  },
+  "description": {
+    "en": "Plans two or three web searches for your question, runs them, and writes an answer with its sources. Built from steps: the rebuild of 'Research Assistant'.",
+    "de": "Plant zwei oder drei Websuchen zu Ihrer Frage, führt sie aus und schreibt eine Antwort mit ihren Quellen. Aus Schritten gebaut: der Neubau von 'Forschungsassistent'."
+  },
+  "version": "1.0.0",
+  "enabled": true,
+  "schemaVersion": 2,
+  "chatIntegration": {
+    "enabled": true,
+    "outputFormat": "markdown"
+  },
+  "steps": [
+    {
+      "id": "start",
+      "kind": "start",
+      "title": {
+        "en": "Question",
+        "de": "Frage"
+      },
+      "inputs": {
+        "query": {
+          "type": "text",
+          "required": true,
+          "label": {
+            "en": "Research question",
+            "de": "Forschungsfrage"
+          },
+          "description": {
+            "en": "The answer comes in the language of the question.",
+            "de": "Die Antwort kommt in der Sprache der Frage."
+          }
+        }
+      }
+    },
+    {
+      "id": "plan",
+      "kind": "agent-step",
+      "title": {
+        "en": "Plan the searches",
+        "de": "Suchen planen"
+      },
+      "system": "You are a research planning specialist.",
+      "instructions": "Break the research question {{query}} into 2 or 3 specific web search queries, and describe the approach in one or two sentences.",
+      "variables": {
+        "query": {
+          "ref": "input.query"
+        }
+      },
+      "outputSchema": {
+        "type": "object",
+        "properties": {
+          "queries": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "approach": {
+            "type": "string"
+          }
+        },
+        "required": ["queries", "approach"]
+      },
+      "limits": {
+        "maxTokens": 1000
+      }
+    },
+    {
+      "id": "search",
+      "kind": "agent-step",
+      "title": {
+        "en": "Search the web",
+        "de": "Im Web suchen"
+      },
+      "system": "You are a web research assistant. You report only what the pages you found say, each finding with its source URL.",
+      "instructions": "Run each of the web searches in {{queries}} for the question {{query}}, following the approach {{approach}}. Read the pages that matter, then summarize the key findings with their source URLs.",
+      "variables": {
+        "query": {
+          "ref": "input.query"
+        },
+        "queries": {
+          "ref": "steps.plan.output.data.queries"
+        },
+        "approach": {
+          "ref": "steps.plan.output.data.approach"
+        }
+      },
+      "tools": ["web-search"],
+      "limits": {
+        "maxTokens": 6000
+      }
+    },
+    {
+      "id": "answer",
+      "kind": "agent-step",
+      "title": {
+        "en": "Write the answer",
+        "de": "Antwort schreiben"
+      },
+      "system": "You are a research synthesis specialist. You answer only from the search results you are given and cite their sources.",
+      "instructions": "Answer the question {{query}} from the search results in {{results}}. Give a comprehensive, well-structured answer in markdown, cite the sources inline, and list them at the end. Answer in the language of the question.",
+      "variables": {
+        "query": {
+          "ref": "input.query"
+        },
+        "results": {
+          "ref": "steps.search.output.text"
+        }
+      },
+      "limits": {
+        "maxTokens": 6000
+      }
+    },
+    {
+      "id": "result",
+      "kind": "write-result",
+      "title": {
+        "en": "Save the answer",
+        "de": "Antwort speichern"
+      },
+      "name": "research-answer.md",
+      "format": "markdown",
+      "template": "{{answer}}\n",
+      "variables": {
+        "answer": "steps.answer.output.text"
+      }
+    }
+  ],
+  "results": {
+    "answer": "steps.result.output.artifact"
+  }
+}

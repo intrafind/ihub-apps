@@ -1,0 +1,117 @@
+{
+  "id": "knowledge-qa-steps",
+  "name": {
+    "en": "Knowledge Q&A: answer from the documentation",
+    "de": "Wissens-Q&A: aus der Dokumentation antworten"
+  },
+  "description": {
+    "en": "Searches the iHub documentation and the FAQ for your question and answers only from what they say, with the documents it used. Built from steps: the rebuild of 'Knowledge Base Q&A'.",
+    "de": "Durchsucht die iHub-Dokumentation und die FAQ nach Ihrer Frage und antwortet nur aus dem, was dort steht, mit den verwendeten Dokumenten. Aus Schritten gebaut: der Neubau von 'Wissensdatenbank Q&A'."
+  },
+  "version": "1.0.0",
+  "enabled": true,
+  "schemaVersion": 2,
+  "chatIntegration": {
+    "enabled": false,
+    "outputFormat": "markdown"
+  },
+  "steps": [
+    {
+      "id": "start",
+      "kind": "start",
+      "title": {
+        "en": "Question",
+        "de": "Frage"
+      },
+      "inputs": {
+        "question": {
+          "type": "text",
+          "label": {
+            "en": "Your question",
+            "de": "Ihre Frage"
+          },
+          "description": {
+            "en": "A question about iHub. The answer comes in the language of the question.",
+            "de": "Eine Frage zu iHub. Die Antwort kommt in der Sprache der Frage."
+          },
+          "required": true
+        }
+      }
+    },
+    {
+      "id": "find-docs",
+      "kind": "find-documents",
+      "title": {
+        "en": "Search the documentation",
+        "de": "Dokumentation durchsuchen"
+      },
+      "source": "project",
+      "project": "ihub-documentation",
+      "queries": [
+        {
+          "ref": "input.question"
+        }
+      ],
+      "limit": 8,
+      "content": "full"
+    },
+    {
+      "id": "find-faq",
+      "kind": "find-documents",
+      "title": {
+        "en": "Search the FAQ",
+        "de": "FAQ durchsuchen"
+      },
+      "source": "project",
+      "project": "faq",
+      "queries": [
+        {
+          "ref": "input.question"
+        }
+      ],
+      "limit": 4,
+      "content": "full"
+    },
+    {
+      "id": "answer",
+      "kind": "agent-step",
+      "title": {
+        "en": "Answer the question",
+        "de": "Frage beantworten"
+      },
+      "system": "You are a knowledgeable support assistant. You answer only from the source material you are given. If the answer is not in it, you say so clearly.",
+      "instructions": "Answer the question {{question}} from the documentation in {{documentation}} and the FAQ entries in {{faq}}.\n\nGive a direct answer first, then the supporting details, an example where it helps, and related topics worth reading. Name the document each part of the answer comes from, by its title. Answer in the language of the question.",
+      "variables": {
+        "question": {
+          "ref": "input.question"
+        },
+        "documentation": {
+          "ref": "steps.find-docs.output.documents"
+        },
+        "faq": {
+          "ref": "steps.find-faq.output.documents"
+        }
+      },
+      "limits": {
+        "maxTokens": 4000
+      }
+    },
+    {
+      "id": "result",
+      "kind": "write-result",
+      "title": {
+        "en": "Save the answer",
+        "de": "Antwort speichern"
+      },
+      "name": "answer.md",
+      "format": "markdown",
+      "template": "{{answer}}\n",
+      "variables": {
+        "answer": "steps.answer.output.text"
+      }
+    }
+  ],
+  "results": {
+    "answer": "steps.result.output.artifact"
+  }
+}
