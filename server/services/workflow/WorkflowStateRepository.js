@@ -21,7 +21,6 @@ import { isValidId } from '../../utils/pathSecurity.js';
 import { requireStorage } from '../../storage/bootstrap.js';
 import { RUNTIME_NAMESPACES } from '../../storage/namespaces.js';
 import { walkDocuments } from '../../storage/walk.js';
-import { getArtifactRepository } from '../artifacts/ArtifactRepository.js';
 import { removeRunResults, resultArtifactIdsOf } from './v2/resultArtifacts.js';
 
 const COMPONENT = 'WorkflowStateRepository';
@@ -154,7 +153,7 @@ export class WorkflowStateRepository {
    * @param {import('../../storage/LockManager.js').LockManager} [options.locks]
    *   Lock facet.
    * @param {Object} [options.logger] - Logger; defaults to the shared one.
-   * @param {() => Object|null} [options.artifacts] - The artifact store the
+   * @param {() => (Object|null|Promise<Object|null>)} [options.artifacts] - The artifact store the
    *   files a run produced are kept in; they go with the run's state.
    */
   constructor({ documents, locks = null, logger: log, artifacts = null } = {}) {
@@ -306,7 +305,7 @@ export class WorkflowStateRepository {
         await removeRunResults({
           executionId,
           artifactIds: files,
-          store: this._artifactStore()
+          store: await this._artifactStore()
         });
       }
       return removed;
@@ -325,9 +324,9 @@ export class WorkflowStateRepository {
   }
 
   /** @private */
-  _artifactStore() {
+  async _artifactStore() {
     try {
-      return this.artifacts?.() || null;
+      return (await this.artifacts?.()) || null;
     } catch {
       return null;
     }
@@ -655,7 +654,10 @@ export function getWorkflowStateRepository() {
       documents: provider.documents,
       locks: provider.locks,
       logger,
-      artifacts: getArtifactRepository
+      // Loaded on first use: importing the artifact store with this module
+      // changes the order in which everything that reads the state loads.
+      artifacts: async () =>
+        (await import('../artifacts/ArtifactRepository.js')).getArtifactRepository()
     });
   }
   return cachedRepository;
