@@ -2057,7 +2057,8 @@
         "approvalPreset": "string",
         "auth": {
           "default": "string",
-          "modes": "array"
+          "modes": "array",
+          "serviceAccount": "object"
         },
         "authModes": ["string"],
         "builtIn": "boolean",
@@ -2095,7 +2096,7 @@
           "name": "string"
         },
         "releaseCount": "number",
-        "releases": [],
+        "releases": ["object"],
         "requires": "string",
         "runs": "string",
         "runsCode": "boolean",
@@ -2143,7 +2144,7 @@
         },
         "locked": "boolean",
         "migration": "null",
-        "migrationLog": [],
+        "migrationLog": ["object"],
         "perUser": "boolean",
         "protocol": "string",
         "status": "null",
