@@ -96,6 +96,40 @@ describe('chatStartData', () => {
     });
   });
 
+  it('leaves a list input alone when the model filled every text input', () => {
+    const definition = {
+      schemaVersion: 2,
+      steps: [
+        {
+          id: 'start',
+          kind: 'start',
+          inputs: { focus: { type: 'text' }, topics: { type: 'lines' } }
+        }
+      ]
+    };
+    assert.deepEqual(
+      chatStartData({
+        workflow: definition,
+        input: 'Rivers and more',
+        values: { focus: 'Rivers' }
+      }),
+      { focus: 'Rivers' }
+    );
+  });
+
+  it('splits only what was typed into list entries, not the host item', () => {
+    const definition = {
+      schemaVersion: 2,
+      steps: [{ id: 'start', kind: 'start', inputs: { topics: { type: 'lines' } } }]
+    };
+    const data = chatStartData({
+      workflow: definition,
+      input: 'Rivers\nMountains\n<email>\nSubject: Hello\nBody\n</email>',
+      typed: 'Rivers\nMountains'
+    });
+    assert.deepEqual(data, { topics: ['Rivers', 'Mountains'] });
+  });
+
   it('keeps only declared inputs and puts the attached files into the files input', () => {
     const files = [{ fileName: 'a.pdf', content: 'A' }];
     const data = chatStartData({
