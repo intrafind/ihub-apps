@@ -112,6 +112,9 @@ changes as a new file next to the original, such as `plan v2.drawio`. The origin
 - Admins choose the editor. The public `https://embed.diagrams.net/` is the default. Enter the
   address of your own draw.io server to keep the editor inside your network, or switch the
   button off.
+- With the default, users' browsers load the editor from `embed.diagrams.net` and hand it the
+  diagram. If browsers have no internet access, or diagrams must stay in your network, set your
+  own editor or switch the button off before you upgrade.
 
 **Learn more:** [Self-hosted draw.io diagrams → Edit diagrams in draw.io](../../drawio-self-hosted.md#edit-diagrams-in-drawio)
 

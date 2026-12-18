@@ -22,6 +22,9 @@ import {
 } from '../../../shared/diagramFiles.js';
 import { messageOfArtifact, versionsOfArtifact } from '../chat/ChatRepository.js';
 
+/** Names tried before a save that keeps losing the race to another one gives up. */
+const MAX_NAME_ATTEMPTS = 3;
+
 /** Removes a stored version that could not be attached; logged when it stays. */
 async function discard(store, scope, artifactId) {
   const removed = await store.deleteMany(scope, [artifactId]).catch(() => 0);
@@ -87,42 +90,56 @@ export async function saveDiagramRevision({
 
   // Versions hang off the first one, whichever version was opened.
   const rootId = opened.origin?.type === 'edited' ? opened.origin.from : opened.id;
-  const versions = versionsOfArtifact(message, rootId);
-  const root = versions.find(artifact => artifact.id === rootId) || opened;
-  const name = nextDiagramVersionName(
-    root.name,
-    versions.map(artifact => artifact.name)
-  );
-
   const store = repository.artifactStore();
   const scope = repository.artifactScope(chatId);
-  const descriptor = await store.put(scope, {
-    kind: 'code',
-    mimeType: opened.mimeType,
-    data,
-    name,
-    origin: { type: 'edited', from: rootId }
-  });
-  if (!descriptor) {
-    count('rejected_other');
-    throw new ServiceError('SERVICE_UNAVAILABLE', 'Files cannot be saved right now');
-  }
-  let attached;
-  try {
-    attached = await repository.attachEditedArtifact(chatId, rootId, descriptor);
-  } catch (error) {
-    await discard(store, scope, descriptor.id);
-    throw error;
+  let versions = versionsOfArtifact(message, rootId);
+  const root = versions.find(artifact => artifact.id === rootId) || opened;
+
+  let descriptor = null;
+  let attached = { attached: false, reason: 'name_taken' };
+  // The name is picked from a read without the lock. A save that landed in
+  // between took it: the lock refuses the duplicate, and the next try picks
+  // the next number from what the lock saw.
+  for (
+    let attempt = 0;
+    attempt < MAX_NAME_ATTEMPTS && attached.reason === 'name_taken';
+    attempt += 1
+  ) {
+    const name = nextDiagramVersionName(
+      root.name,
+      versions.map(artifact => artifact.name)
+    );
+    descriptor = await store.put(scope, {
+      kind: 'code',
+      mimeType: opened.mimeType,
+      data,
+      name,
+      origin: { type: 'edited', from: rootId }
+    });
+    if (!descriptor) {
+      count('rejected_other');
+      throw new ServiceError('SERVICE_UNAVAILABLE', 'Files cannot be saved right now');
+    }
+    try {
+      attached = await repository.attachEditedArtifact(chatId, rootId, descriptor);
+    } catch (error) {
+      await discard(store, scope, descriptor.id);
+      throw error;
+    }
+    if (!attached.attached) {
+      await discard(store, scope, descriptor.id);
+      if (attached.versions) versions = attached.versions;
+    }
   }
   if (!attached.attached) {
-    await discard(store, scope, descriptor.id);
     count(attached.reason === 'limit' ? 'rejected_quota' : 'rejected_other');
-    throw new ServiceError(
-      attached.reason === 'limit' ? 'CONFLICT' : 'NOT_FOUND',
+    const [code, detail] =
       attached.reason === 'limit'
-        ? 'This answer holds the most edited files it may'
-        : 'The answer with this file is no longer in the chat'
-    );
+        ? ['CONFLICT', 'This answer holds the most edited files it may']
+        : attached.reason === 'name_taken'
+          ? ['CONFLICT', 'Another save of this diagram is in progress; try again']
+          : ['NOT_FOUND', 'The answer with this file is no longer in the chat'];
+    throw new ServiceError(code, detail);
   }
   count('accepted', descriptor.bytes);
   return descriptor;
