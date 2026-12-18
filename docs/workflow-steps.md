@@ -118,8 +118,8 @@ The output holds each declared input in its type. Nothing else from the start da
 - `boolean` takes `true`, `false`, or the texts `"true"` and `"false"`.
 - `select` takes one of its `options`. The text `"2"` picks the option `2`.
 - `lines` is a list of non-empty lines. A text is split at its line breaks.
-- `files` is always a list, with at most `maxFiles` entries. An entry is an uploaded file, or a reference to a file elsewhere (see below).
-- `search` takes an iFinder search: `query`, `searchProfile`, `filters`, `sort` and `name`. A text is taken as the `query`. Find documents reads it through its `search` setting.
+- `files` is always a list, with at most `maxFiles` entries. An entry is an uploaded file, or a reference to a file elsewhere (see below). A whole project counts as many files as it has documents. A start with more files than `maxFiles` is refused before any file is read.
+- `search` takes an iFinder search: `query`, `searchProfile`, `filters`, `sort` and `name`. A text is taken as the `query`. Find documents reads it through its `search` setting. A search that a Find documents step runs in is needed to start, even when it is not marked `required`.
 
 A `files` entry can point to a file instead of holding it: `{ "source": { "kind", "ref" }, "name" }`. The run reads each one when it starts, with the rights of the person it acts for, and the steps get its text as if it had been uploaded.
 

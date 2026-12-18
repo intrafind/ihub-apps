@@ -20,6 +20,7 @@
 import { randomBytes } from 'node:crypto';
 import { isValidId } from '../../../utils/pathSecurity.js';
 import { sealTriggerOwner } from './ownerSeal.js';
+import { isAdmin } from '../../../utils/authorization.js';
 import {
   ownerRefOf,
   scheduleProblems,
@@ -116,6 +117,8 @@ export function triggerProblems(triggers, { minIntervalMinutes = 0, now = Date.n
 
 /**
  * The triggers to store for an admin workflow: secrets kept, owners stamped.
+ * An unchanged trigger keeps its owner when a full admin saves; any other
+ * save makes the saver the owner of every trigger.
  *
  * @param {Object[]|undefined} incoming - The triggers of the saved workflow.
  * @param {Object[]|undefined} stored - The triggers stored before.
@@ -141,7 +144,11 @@ export function adminTriggersToStore(incoming, stored, user, workflowId) {
       if (secret) next.secret = secret;
     }
     const unchanged = previous && configOf(previous) === configOf(trigger);
-    const kept = unchanged ? trustedOwnerOf(workflowId, previous) : null;
+    // Another person's owner stays only when a full admin saves. A content
+    // admin who changes the steps would otherwise have them run with the
+    // rights of the admin who set the trigger; their save makes them the
+    // owner, so the run acts with their own rights.
+    const kept = unchanged && isAdmin(user) ? trustedOwnerOf(workflowId, previous) : null;
     if (kept && String(kept.userId) !== String(user?.id)) {
       next.owner = kept;
     } else {

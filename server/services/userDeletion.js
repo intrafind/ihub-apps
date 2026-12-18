@@ -148,13 +148,31 @@ const RELAYED_CANCEL_WAIT_MS = 30_000;
  */
 async function splitRunningElsewhere(ids) {
   if (ids.length === 0) return { due: [], deferred: [] };
-  const [{ getWorkflowEngine }, { relayedCancel }] = await Promise.all([
+  const [{ getWorkflowEngine }, { relayedCancel }, { engineForExecution }] = await Promise.all([
     import('./workflow/WorkflowEngine.js'),
-    import('./workflow/relayedCancel.js')
+    import('./workflow/relayedCancel.js'),
+    import('./workflow/startWorkflow.js')
   ]);
   const engine = getWorkflowEngine();
-  const deferred = ids.filter(id => relayedCancel.isRunningElsewhere(engine, id));
+  const deferred = [];
+  for (const id of ids) {
+    if (relayedCancel.isRunningElsewhere(engine, id) || (await v2RunsElsewhere(id))) {
+      deferred.push(id);
+    }
+  }
   return { due: ids.filter(id => !deferred.includes(id)), deferred };
+
+  // A new-engine execution is a job: another process may hold it.
+  async function v2RunsElsewhere(id) {
+    try {
+      const owner = await engineForExecution(id, { legacy: engine });
+      return owner !== engine && typeof owner.runningElsewhere === 'function'
+        ? await owner.runningElsewhere(id)
+        : false;
+    } catch {
+      return false;
+    }
+  }
 }
 
 /**
@@ -300,6 +318,9 @@ export const USER_CLEANUP_STEPS = [
       });
       const engine = getWorkflowEngine();
       const relayed = [];
+      // New-engine executions another process holds: that process stops at
+      // the requested stop, after the writes its loop started.
+      const heldElsewhere = [];
       const cancelled = await forEachSettled(
         unfinished,
         async executionId => {
@@ -308,6 +329,9 @@ export const USER_CLEANUP_STEPS = [
             const owner = await engineForExecution(executionId, { legacy: engine });
             const outcome = await owner.cancelAnywhere(executionId, USER_DELETED_REASON);
             if (outcome?.cancelRelayed) relayed.push(executionId);
+            if (owner !== engine && (await owner.runningElsewhere?.(executionId))) {
+              heldElsewhere.push({ owner, executionId });
+            }
           } catch (error) {
             if (error?.code !== 'EXECUTION_NOT_FOUND') throw error;
           }
@@ -325,11 +349,16 @@ export const USER_CLEANUP_STEPS = [
           })
         )
       );
-      const stillRunning = stopped.filter(done => !done).length;
+      const stoppedHeld = await Promise.all(
+        heldElsewhere.map(({ owner, executionId }) =>
+          owner.waitUntilStoppedElsewhere(executionId, { timeoutMs: RELAYED_CANCEL_WAIT_MS })
+        )
+      );
+      const stillRunning = [...stopped, ...stoppedHeld].filter(done => !done).length;
       if (stillRunning > 0) {
         throw new Error(`${stillRunning} workflow executions still run on another worker`);
       }
-      return { cancelled, relayed: relayed.length };
+      return { cancelled, relayed: relayed.length + heldElsewhere.length };
     }
   },
   {

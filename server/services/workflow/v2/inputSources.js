@@ -142,8 +142,7 @@ async function readEntry(entry, user, { signal, readers }) {
   if (kind === WHOLE_PROJECT_KIND) {
     const project = await readers.project(ref.projectId, user);
     const files = [];
-    for (const item of project.items || []) {
-      if (item.status !== 'ready' && item.status !== 'stale') continue;
+    for (const item of readableItemsOf(project)) {
       files.push(
         fileOf(item.name || item.id, await projectItemText(project, item, ctx, readers), kind)
       );
@@ -178,6 +177,43 @@ async function projectItemText(project, item, ctx, readers) {
 }
 
 /**
+ * How many files the entries of an input become once read: a whole project
+ * counts its documents. Checked before anything is read, so a start that
+ * would hold too many files is refused at once, not after every document
+ * was read.
+ *
+ * @throws {ServiceError} `VALIDATION_FAILED` (400) naming the input in `details.input`.
+ */
+async function assertWithinMaxFiles(name, maxFiles, list, user, readers) {
+  let count = 0;
+  for (const entry of list) {
+    if (isSourceEntry(entry) && entry.source.kind === WHOLE_PROJECT_KIND && entry.source.ref) {
+      let project = null;
+      try {
+        project = await readers.project(entry.source.ref.projectId, user);
+      } catch {
+        // Counted as one: reading it below says why it cannot be used.
+      }
+      count += project ? readableItemsOf(project).length : 1;
+    } else {
+      count += 1;
+    }
+  }
+  if (count > maxFiles) {
+    throw new ServiceError(
+      'VALIDATION_FAILED',
+      `The input "${name}" takes at most ${maxFiles} files; the chosen files and projects hold ${count}`,
+      { details: { input: name, maxFiles, count } }
+    );
+  }
+}
+
+/** The documents of a project that can be read: ready, or stale but still there. */
+function readableItemsOf(project) {
+  return (project.items || []).filter(item => item.status === 'ready' || item.status === 'stale');
+}
+
+/**
  * Read the references of every file input of the Start step into files, in
  * their place. Values that are no references stay as they are.
  *
@@ -192,17 +228,25 @@ async function projectItemText(project, item, ctx, readers) {
  */
 export async function resolveInputSources(workflow, data, user, options = {}) {
   const readers = { ...DEFAULT_READERS, ...options.readers };
+  // A project is loaded once per start: to count its documents, then to read them.
+  const projects = new Map();
+  const loadProject = readers.project;
+  readers.project = (projectId, who) => {
+    if (!projects.has(projectId)) projects.set(projectId, loadProject(projectId, who));
+    return projects.get(projectId);
+  };
   const start = (workflow?.steps || []).find(step => step?.kind === 'start');
   const inputs = Object.entries(start?.inputs || {}).filter(([, input]) => input?.type === 'files');
   if (inputs.length === 0) return data;
   let resolved = data;
-  for (const [name] of inputs) {
+  for (const [name, input] of inputs) {
     const value = data?.[name];
     const list = Array.isArray(value) ? value : value ? [value] : [];
     if (!list.some(isSourceEntry)) continue;
     if (!user?.id || user.id === 'anonymous') {
       throw new ServiceError('SOURCE_FORBIDDEN', 'Sign in to use files from other places');
     }
+    if (input.maxFiles) await assertWithinMaxFiles(name, input.maxFiles, list, user, readers);
     const files = [];
     for (const entry of list) {
       if (!isSourceEntry(entry)) {

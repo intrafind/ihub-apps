@@ -496,6 +496,24 @@ describe('Start', () => {
     await assert.rejects(runStartStep({ step, startData: {} }), { code: 'STEP_INPUT_MISSING' });
   });
 
+  it('needs a search that Find documents runs in, even when it is not marked required', async () => {
+    const start = { id: 'start', kind: 'start', inputs: { scope: { type: 'search' } } };
+    const definition = {
+      schemaVersion: 2,
+      steps: [
+        start,
+        { id: 'find', kind: 'find-documents', source: 'ifinder', search: { ref: 'input.scope' } }
+      ]
+    };
+    await assert.rejects(runStartStep({ step: start, startData: {}, definition }), {
+      code: 'STEP_INPUT_MISSING'
+    });
+    // Read by no step: it stays optional.
+    const alone = { schemaVersion: 2, steps: [start] };
+    const { output } = await runStartStep({ step: start, startData: {}, definition: alone });
+    assert.equal(output.scope, null);
+  });
+
   const step = {
     id: 'start',
     kind: 'start',

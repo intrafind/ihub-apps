@@ -141,7 +141,15 @@ const startInputSchema = z
   .refine(input => input.type !== 'select' || Array.isArray(input.options), {
     message: 'A select input needs options',
     path: ['options']
-  });
+  })
+  // The start dialog shows each option as text: `3` and `'3'` look the same
+  // to the person choosing, and the dialog could not tell them apart.
+  .refine(
+    input =>
+      !Array.isArray(input.options) ||
+      new Set(input.options.map(option => String(option))).size === input.options.length,
+    { message: 'The options of a select input must differ as text', path: ['options'] }
+  );
 
 const startStep = z
   .object({

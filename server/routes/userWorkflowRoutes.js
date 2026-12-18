@@ -93,7 +93,8 @@ import { resolveShares, shareRefusal } from './promptRoutes.js';
 import {
   assertTriggersValid,
   forgetWorkflowTriggers,
-  recordSavedTriggers
+  recordSavedTriggers,
+  syncSavedTriggers
 } from '../services/workflow/triggers/adminTriggers.js';
 import {
   mintWebhookSecret,
@@ -994,12 +995,17 @@ export default function registerUserWorkflowRoutes(app, { llmClient = null } = {
     const result = await deps.repo.setTriggers(loaded.record.id, null, {
       actor: actorOf(req.user),
       authorize: record => String(record.ownerId) === String(req.user.id),
-      merge: stored => personalTriggersToStore(triggers, stored)
+      merge: stored => personalTriggersToStore(triggers, stored),
+      // Under the workflow's lock, so two saves bring the scheduler in step
+      // in the order they wrote.
+      afterWrite: stored =>
+        syncSavedTriggers(stored, { personal: true, ownerOf: triggerOwnerOf(stored) })
     });
     if (!result) throw new ServiceError('NOT_FOUND', NOT_FOUND);
     await recordSavedTriggers(req, result.workflow, result.before, {
       personal: true,
-      ownerOf: triggerOwnerOf(result.workflow)
+      ownerOf: triggerOwnerOf(result.workflow),
+      synced: true
     });
     // The owner saw the steps as they are now: steps an editor changed run again.
     await getTriggerManager()

@@ -21,6 +21,8 @@
  * @module services/workflow/v2/steps/StartStep
  */
 
+import { searchInputsReadByFindDocuments } from '../../../../../shared/workflowSearchInputs.js';
+
 /** Whether a value counts as empty, so a default applies. */
 function isEmpty(value) {
   return (
@@ -111,15 +113,18 @@ function searchValueOf(value, invalid) {
  * @param {Object} params
  * @param {Object} params.step - The Start step of the definition.
  * @param {Object} params.startData - What the run was started with.
+ * @param {Object} [params.definition] - The definition the run executes.
  * @returns {Promise<{output: Object}>}
  */
-export async function runStartStep({ step, startData = {} }) {
+export async function runStartStep({ step, startData = {}, definition = null }) {
   const output = {};
+  // A search a Find documents step runs in is needed even when not marked so.
+  const searched = searchInputsReadByFindDocuments(definition);
   for (const [name, input] of Object.entries(step.inputs || {})) {
     let value = Object.hasOwn(startData, name) ? startData[name] : undefined;
     if (isEmpty(value) && input.default !== undefined) value = structuredClone(input.default);
     if (isEmpty(value)) {
-      if (input.required) {
+      if (input.required || (input.type === 'search' && searched.has(name))) {
         throw stepError('STEP_INPUT_MISSING', `The input "${name}" is required`);
       }
       output[name] = input.type === 'files' || input.type === 'lines' ? [] : null;
