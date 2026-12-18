@@ -90,12 +90,16 @@ export default function usePersonalWorkflowNames(text) {
   useEffect(() => {
     if (!key) return undefined;
     let current = true;
-    personalWorkflows(key.split(' ')).then(items => {
-      if (!current) return;
-      setNames(
-        new Map(items.map(item => [item.id, getLocalizedContent(item.name, i18n.language)]))
-      );
-    });
+    personalWorkflows(key.split(' '))
+      .then(items => {
+        if (!current) return;
+        setNames(
+          new Map(items.map(item => [item.id, getLocalizedContent(item.name, i18n.language)]))
+        );
+      })
+      .catch(() => {
+        // The mentions keep their ids when the list cannot be read.
+      });
     return () => {
       current = false;
     };
