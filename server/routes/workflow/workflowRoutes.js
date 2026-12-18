@@ -472,6 +472,11 @@ export async function markInterruptedExecutionsFailed({
  * @param {WorkflowEngine} deps.workflowEngine - Optional custom legacy workflow engine instance
  * @param {Object} deps.workflowEngineV2 - Optional custom new workflow engine instance
  */
+/** A run language a caller asks for (`de`, `en-GB`), or null. */
+export function runLanguageOf(value) {
+  return typeof value === 'string' && /^[a-z]{2}(?:-[A-Z]{2})?$/.test(value) ? value : null;
+}
+
 export default function registerWorkflowRoutes(app, deps = {}) {
   const workflowEngine = deps.workflowEngine || getWorkflowEngine();
   // Which engine runs an execution: from the workflow's `schemaVersion` at
@@ -1018,10 +1023,16 @@ export default function registerWorkflowRoutes(app, deps = {}) {
 
         // The legacy engine resumes from the definition stored in the start
         // data; the new engine never reads it (it keeps its own copy).
+        // The new engine speaks in the run's language (its questions, an
+        // approval): the language the person started it in, unless the
+        // workflow takes a `language` input of its own.
+        const runLanguage = runLanguageOf(options?.language);
         const enrichedInitialData =
           engineKindOf(workflow) === 'legacy'
             ? { ...initialData, _workflowDefinition: workflow }
-            : initialData;
+            : runLanguage && initialData.language === undefined
+              ? { ...initialData, language: runLanguage }
+              : initialData;
 
         // Start workflow execution. `chat` is the server's option for the
         // chat's workflow bridge (`WorkflowEngine.start`): an API caller does
@@ -1030,6 +1041,7 @@ export default function registerWorkflowRoutes(app, deps = {}) {
         const {
           chat: _chat,
           executionId: _executionId,
+          language: _language,
           ...requestOptions
         } = options && typeof options === 'object' ? options : {};
         const state = await startWorkflow(

@@ -9,7 +9,7 @@ adminPage: /admin/workflows
 
 Version 2 workflows are built from ten steps. Each step reads named values and returns one output of a fixed shape. This page is the reference for the stored format.
 
-> **Preview.** You build a version 2 workflow in the [step list](workflows.md#building-a-workflow-from-steps) of **Admin → Workflows**, or save it through the admin API. Every step runs except **Action**, which arrives in a later release: a run that reaches it fails with `STEP_NOT_AVAILABLE`. Workflows without a `schemaVersion` keep running as before: see [Which engine runs a workflow](workflows.md#which-engine-runs-a-workflow).
+> **Preview.** You build a version 2 workflow in the [step list](workflows.md#building-a-workflow-from-steps) of **Admin → Workflows**, or save it through the admin API. Workflows without a `schemaVersion` keep running as before: see [Which engine runs a workflow](workflows.md#which-engine-runs-a-workflow).
 
 ## The file
 
@@ -116,7 +116,7 @@ Conditions nest at most eight levels deep.
 | Check | `check` | `verdict`, `criteria`, `value`, `revised`, `rounds` | `target`, `criteria`, `instructions`, `rounds` (0 to 2) |
 | Ask a person | `ask-person` | `answer` | `question`, `variables`, `answer` (`text`, `choice`, `confirm`), `options` |
 | Branch | `branch` | nothing; the steps of the arm not taken are skipped | `when` (a condition), `ifTrue`, `ifFalse` (step ids) |
-| Action | `action` | `result` | `action` (an action of an installed integration, or `memory.read-section`), `with`, `onError` (`fail` or `empty`) |
+| Action | `action` | `result`, `text` | `action` (`integration:action` of an installed integration, or `memory.read-section`), `with`, `onError` (`fail` or `empty`) |
 | Write result | `write-result` | `artifact` (`name`, `text`, `bytes`) | `name`, `template`, `variables` (each a reference; the template sees nothing else), `format` |
 
 A step holds no credentials. An Action uses the stored credentials of its integration.
@@ -257,6 +257,23 @@ Branch picks one of two lists of steps.
 - **`ifTrue`** names the steps that run when it holds, **`ifFalse`** the steps that run when it does not.
 
 The output is `arm`: `ifTrue` or `ifFalse`. The steps of the other arm are skipped, and so is every step that reads a skipped step. A step that only waits for a skipped step (`after`) still runs: that is how the two arms join again.
+
+### Action
+
+An Action calls one action of an installed integration, without a model. Name it as `integration:action`, such as `jira:create-issue` or `e2e-counter:e2e_counter_write`. The integration is the installation id, its definition id or its type, as an app binds it. `with` holds the action's arguments: fixed values, or references such as `{ "ref": "input.key" }`.
+
+- The action runs as the person the run acts for. Their group must grant the integration, and the integration signs the call with its stored credentials. An action the person may not use stops the step with `ACTION_NOT_AVAILABLE`.
+- When the integration's tool approval asks for a person (**Admin → Integrations → Tool approval**), the run asks its owner first: "Should the workflow run the action …?", with the arguments it would send. **Run it** calls the action once. **Don't run it** calls nothing and stops the step with `STEP_ACTION_NOT_APPROVED`. A scheduled run waits for the answer like any question.
+
+  ![A run asks whether to run an action, with Run it and Don't run it](assets/screenshots/workflow-steps/action-approval.png)
+
+- The output is `result`, what the action returned, and `text`, the result as text (JSON when it is not text), cut at 200,000 characters.
+- An action that fails stops the run. With `onError: "empty"` the run goes on, and the output is `{ "result": null, "text": "", "error": { "code", "message" } }`.
+- An Action changes something outside the run, so it never runs twice by itself: a server that stops during the call marks the run "needs attention".
+
+`memory.read-section` needs no integration. It reads the section of the person's notes whose heading is `with.section`, up to the next heading of the same level. It returns empty text when there are no notes or no such section. Personal workflows cannot use it.
+
+A workflow cannot call a free URL. Call a system through an integration instead.
 
 ### Write result
 

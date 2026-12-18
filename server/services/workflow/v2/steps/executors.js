@@ -8,6 +8,7 @@
  *
  * @module services/workflow/v2/steps/executors
  */
+import { runActionStep } from './ActionStep.js';
 import { runAgentStep } from './AgentStep.js';
 import { runAskPersonStep } from './AskPersonStep.js';
 import { runBranchStep } from './BranchStep.js';
@@ -25,6 +26,7 @@ const EXECUTORS = Object.freeze({
   check: runCheckStep,
   'ask-person': runAskPersonStep,
   branch: runBranchStep,
+  action: runActionStep,
   'write-result': runWriteResultStep
 });
 

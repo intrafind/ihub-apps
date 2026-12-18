@@ -1,0 +1,547 @@
+// SPDX-FileCopyrightText: IntraFind Software AG
+// SPDX-License-Identifier: LicenseRef-iHub-Apps
+
+/**
+ * The Action step of the new engine (#3774):
+ *
+ * - it calls one action of an installed integration with the values the
+ *   workflow writes, on the run service, as the run's person;
+ * - an action whose approval policy asks for a person makes the run ask its
+ *   owner first: yes runs the action once, no runs nothing;
+ * - `onError: 'empty'` goes on without a result; a failure otherwise fails it;
+ * - `memory.read-section` reads one section of the person's notes and is
+ *   empty without them;
+ * - `RunService.runAction` resolves the action through the principal's grant,
+ *   refuses one it does not offer and reports a call that needs approval.
+ *
+ * Run: cd server && node --test tests/workflow-step-action.test.js
+ */
+import { EventEmitter } from 'node:events';
+import fsp from 'node:fs/promises';
+import os from 'node:os';
+import path from 'node:path';
+import { describe, it } from 'node:test';
+import assert from 'node:assert/strict';
+import { stepContract } from './steps/contract.js';
+import { FilesystemStorageProvider } from '../storage/providers/filesystem/index.js';
+import { WorkflowStateRepository } from '../services/workflow/WorkflowStateRepository.js';
+import { StateManager } from '../services/workflow/StateManager.js';
+import { startControllerRun } from '../services/run/controllerRun.js';
+import { WorkflowEngineV2, answeredEntry } from '../services/workflow/v2/engine.js';
+import { DefinitionStore } from '../services/workflow/v2/DefinitionStore.js';
+import { StepStateStore } from '../services/workflow/v2/stepState.js';
+import { executorFor } from '../services/workflow/v2/steps/executors.js';
+import {
+  approvalPrompt,
+  approves,
+  createActionStep,
+  sectionOf,
+  textOfResult
+} from '../services/workflow/v2/steps/ActionStep.js';
+import { registerStepAnswers } from '../services/workflow/v2/questions.js';
+import { ACTION_NOT_AVAILABLE, RunService, splitAction } from '../services/run/RunService.js';
+import { workflowConfigSchema } from '../validators/workflowConfigSchema.js';
+
+const USER = {
+  id: 'ada',
+  name: 'Ada',
+  groups: ['users'],
+  permissions: { models: ['*'], apps: ['*'], integrations: ['*'] }
+};
+const quiet = { debug() {}, info() {}, warn() {}, error() {} };
+
+/** A run service whose actions answer by a script, and that records each call. */
+function actionService({
+  needsApproval = false,
+  result = { key: 'k', count: 1 },
+  fail = null
+} = {}) {
+  const calls = [];
+  return {
+    calls,
+    async runAction(runId, params) {
+      if (needsApproval && !params.approved) {
+        return { status: 'approval', title: 'Count', toolId: 'e2e-counter__write' };
+      }
+      calls.push({ runId, ...params });
+      if (fail) return { status: 'error', error: fail };
+      return { status: 'ok', result, title: 'Count' };
+    }
+  };
+}
+
+const ACTION = {
+  id: 'count',
+  kind: 'action',
+  action: 'e2e-counter:e2e_counter_write',
+  with: { key: { ref: 'input.topic' }, value: 'fixed' }
+};
+
+stepContract('action', {
+  run: params => createActionStep({ runService: actionService() })(params),
+  step: ACTION,
+  scope: { input: { topic: 'rivers' } },
+  params: { user: USER, executionId: 'wf-exec-1' },
+  outputFields: ['result', 'text'],
+  inputChange: {
+    scope: { input: { topic: 'lakes' } },
+    check: output => assert.equal(output.result.key, 'k')
+  },
+  option: {
+    step: { ...ACTION, onError: 'empty' },
+    check: output => assert.ok('result' in output)
+  }
+});
+
+describe('the Action step', () => {
+  it('calls the action with the values of `with`, as the run person, with one key per call', async () => {
+    const service = actionService();
+    const run = createActionStep({ runService: service });
+    const { output, evidence } = await run({
+      step: ACTION,
+      scope: { input: { topic: 'rivers' } },
+      user: USER,
+      executionId: 'wf-exec-1',
+      callId: 'count#1'
+    });
+    assert.equal(service.calls.length, 1);
+    const [call] = service.calls;
+    assert.equal(call.runId, 'wf-exec-1');
+    assert.equal(call.action, 'e2e-counter:e2e_counter_write');
+    assert.deepEqual(call.args, { key: 'rivers', value: 'fixed' });
+    assert.equal(call.principal.id, 'ada');
+    assert.equal(call.approved, false);
+    assert.equal(call.idempotencyKey, 'wf-exec-1:count#1');
+    assert.deepEqual(output.result, { key: 'k', count: 1 });
+    assert.equal(output.text, JSON.stringify({ key: 'k', count: 1 }, null, 2));
+    assert.equal(evidence.action, 'e2e-counter:e2e_counter_write');
+  });
+
+  it('asks for approval when the action needs it, and calls nothing', async () => {
+    const service = actionService({ needsApproval: true });
+    const run = createActionStep({ runService: service });
+    const result = await run({
+      step: ACTION,
+      scope: { input: { topic: 'rivers' } },
+      user: USER,
+      executionId: 'wf-exec-1',
+      language: 'de'
+    });
+    assert.equal(service.calls.length, 0);
+    assert.equal(result.wait.kind, 'approval');
+    assert.match(result.wait.prompt.message, /Aktion „Count“/);
+    assert.match(result.wait.prompt.message, /"key": "rivers"/);
+    assert.deepEqual(
+      result.wait.prompt.options.map(option => option.value),
+      ['yes', 'no']
+    );
+  });
+
+  it('runs once a person said yes, and never after a no', async () => {
+    const service = actionService({ needsApproval: true });
+    const run = createActionStep({ runService: service });
+    const params = { step: ACTION, scope: { input: { topic: 'r' } }, user: USER, executionId: 'e' };
+    const yes = await run({ ...params, approval: { answer: 'yes', interactionId: 'q1' } });
+    assert.equal(service.calls.length, 1);
+    assert.equal(service.calls[0].approved, true);
+    assert.equal(yes.output.result.count, 1);
+
+    await assert.rejects(
+      run({ ...params, approval: { answer: 'no', interactionId: 'q2' } }),
+      error => error.code === 'STEP_ACTION_NOT_APPROVED'
+    );
+    const skipped = await run({
+      ...params,
+      step: { ...ACTION, onError: 'empty' },
+      approval: { answer: 'no', interactionId: 'q3' }
+    });
+    assert.equal(skipped.output.result, null);
+    assert.equal(skipped.output.error.code, 'STEP_ACTION_NOT_APPROVED');
+    assert.equal(service.calls.length, 1, 'a no calls nothing');
+  });
+
+  it('fails on a refused or failed call, or goes on without a result with onError empty', async () => {
+    const refused = createActionStep({
+      runService: actionService({ fail: { code: ACTION_NOT_AVAILABLE, message: 'gone' } })
+    });
+    const params = { step: ACTION, scope: { input: { topic: 'r' } }, user: USER, executionId: 'e' };
+    await assert.rejects(refused(params), error => error.code === ACTION_NOT_AVAILABLE);
+    const empty = await refused({ ...params, step: { ...ACTION, onError: 'empty' } });
+    assert.deepEqual(empty.output, {
+      result: null,
+      text: '',
+      error: { code: ACTION_NOT_AVAILABLE, message: 'gone' }
+    });
+
+    const reported = createActionStep({
+      runService: actionService({ result: { error: true, message: 'HTTP 500' } })
+    });
+    await assert.rejects(reported(params), error => /HTTP 500/.test(error.message));
+  });
+
+  it('runs only for a signed-in person', async () => {
+    const run = createActionStep({ runService: actionService() });
+    await assert.rejects(
+      run({ step: ACTION, scope: { input: { topic: 'r' } }, user: null, executionId: 'e' }),
+      error => error.code === 'STEP_NEEDS_SIGNED_IN_USER'
+    );
+  });
+});
+
+describe('memory.read-section', () => {
+  const READ = {
+    id: 'notes',
+    kind: 'action',
+    action: 'memory.read-section',
+    with: { section: 'Corpus map' }
+  };
+  const memoryOf = body => ({
+    resolveMemoryScope: async user =>
+      body === null ? null : { kind: 'agent', profileId: user.id },
+    readMemory: async () => ({ body })
+  });
+
+  it('reads one section of the notes, up to the next heading of its level', async () => {
+    const body = '# Notes\n\n## Corpus map\nLaws: 12\n### Detail\nmore\n## Other\nno';
+    const run = createActionStep({ memory: memoryOf(body), runService: actionService() });
+    const { output } = await run({ step: READ, scope: {}, user: USER, executionId: 'e' });
+    assert.equal(output.text, 'Laws: 12\n### Detail\nmore');
+  });
+
+  it('is empty text without a memory, and without the section', async () => {
+    const none = createActionStep({ memory: memoryOf(null) });
+    assert.equal((await none({ step: READ, scope: {}, user: USER })).output.text, '');
+    const other = createActionStep({ memory: memoryOf('## Elsewhere\nx') });
+    assert.equal((await other({ step: READ, scope: {}, user: USER })).output.text, '');
+  });
+
+  it('reads the whole notes without a section', () => {
+    assert.equal(sectionOf('  all of it \n', undefined), 'all of it');
+  });
+});
+
+describe('helpers', () => {
+  it('splits an action into integration and action', () => {
+    assert.deepEqual(splitAction('jira:create-issue'), ['jira', 'create-issue']);
+    assert.deepEqual(splitAction('jira.create-issue'), ['jira', 'create-issue']);
+    assert.deepEqual(splitAction('e2e-counter:e2e_counter_write'), [
+      'e2e-counter',
+      'e2e_counter_write'
+    ]);
+    assert.deepEqual(splitAction('https://example.com/x'), []);
+    assert.deepEqual(splitAction(''), []);
+  });
+
+  it('cuts a long result and writes text as it is', () => {
+    assert.equal(textOfResult('plain'), 'plain');
+    assert.equal(textOfResult(null), '');
+    assert.match(textOfResult('x'.repeat(300_000)), /\[cut\]$/);
+  });
+
+  it('approves only a yes', () => {
+    assert.equal(approves('yes'), true);
+    assert.equal(approves({ value: 'yes' }), true);
+    assert.equal(approves('no'), false);
+    assert.equal(approves(null), false);
+    assert.equal(approvalPrompt('X', {}).message, 'Should the workflow run the action "X"?');
+  });
+
+  it('puts an answered approval back to run; a question completes', () => {
+    const waiting = { status: 'waiting', startedAt: 't', attempt: 1, wait: { kind: 'approval' } };
+    assert.deepEqual(answeredEntry(waiting, 'yes', 'q1', 'now'), {
+      status: 'pending',
+      attempt: 1,
+      approval: { answer: 'yes', interactionId: 'q1', answeredAt: 'now' }
+    });
+    const asked = { status: 'waiting', startedAt: 't', wait: { kind: 'question' } };
+    assert.deepEqual(answeredEntry(asked, 'ok', 'q2', 'now'), {
+      status: 'completed',
+      output: { answer: 'ok' },
+      startedAt: 't',
+      completedAt: 'now'
+    });
+  });
+});
+
+// ---------------------------------------------------------------------------
+// The engine: an approval pauses the run, and the answer decides.
+
+async function withStorage(fn) {
+  const baseDir = await fsp.mkdtemp(path.join(os.tmpdir(), 'ihub-wf-action-'));
+  const provider = new FilesystemStorageProvider({ baseDir, flushIntervalMs: 25 });
+  await provider.initialize();
+  try {
+    await fn(provider);
+  } finally {
+    await provider.shutdown();
+    await fsp.rm(baseDir, { recursive: true, force: true });
+  }
+}
+
+class FakeInteractions extends EventEmitter {
+  constructor() {
+    super();
+    this.byId = new Map();
+    this.raised = [];
+  }
+
+  async raise(params) {
+    const interaction = { ...params, status: 'pending', createdAt: new Date().toISOString() };
+    this.byId.set(params.id, interaction);
+    this.raised.push(interaction);
+    return interaction;
+  }
+
+  async get(id) {
+    return this.byId.get(id) || null;
+  }
+
+  answer(id, value) {
+    const interaction = this.byId.get(id);
+    interaction.status = 'answered';
+    interaction.answer = { value, by: 'ada', at: new Date().toISOString(), channel: 'run_page' };
+    this.emit('answered', interaction);
+    return interaction;
+  }
+
+  async listPending() {
+    return [...this.byId.values()].filter(entry => entry.status === 'pending');
+  }
+
+  async cancel(id, reason) {
+    const interaction = this.byId.get(id);
+    if (interaction?.status !== 'pending') return interaction || null;
+    interaction.status = 'cancelled';
+    interaction.reason = reason;
+    this.emit('cancelled', interaction);
+    return interaction;
+  }
+}
+
+function processOver(provider, { executors = {} } = {}) {
+  const interactions = new FakeInteractions();
+  const appended = [];
+  const repository = new WorkflowStateRepository({
+    documents: provider.documents,
+    locks: provider.locks,
+    logger: quiet
+  });
+  const engine = new WorkflowEngineV2({
+    stateManager: new StateManager({ repository }),
+    definitions: new DefinitionStore({ documents: () => provider.documents }),
+    stepStates: new StepStateStore({ documents: () => provider.documents }),
+    jobs: async () => null,
+    events: { emit: () => {} },
+    ledger: {
+      startRun: async () => null,
+      endRun: () => null,
+      append: (runId, type, data) => appended.push({ runId, type, data }),
+      flushRun: async () => null,
+      resumeRun: async () => null,
+      resumeAfterRestart: async () => null,
+      getRunMeta: () => ({ principalId: 'ada', identityMode: 'clear' })
+    },
+    registry: () => ({ updateStatus: () => {} }),
+    controller: async () => ({ startControllerRun }),
+    executorFor: kind => (Object.hasOwn(executors, kind) ? executors[kind] : executorFor(kind)),
+    evidence: async () => null,
+    interactions: async () => interactions,
+    artifacts: () => null
+  });
+  const unregister = registerStepAnswers(interactions, () => engine, { settleMs: 3000 });
+  return { engine, repository, interactions, unregister, appended };
+}
+
+async function until(check) {
+  for (let i = 0; i < 3000; i += 1) {
+    if (await check()) return;
+    await new Promise(resolve => setTimeout(resolve, 2));
+  }
+  throw new Error('timed out');
+}
+
+async function settledAt(engine, repository, executionId, status) {
+  await until(async () => (await repository.read(executionId))?.status === status);
+  await engine.settled(executionId);
+  return repository.read(executionId);
+}
+
+function workflowOf(steps, results = {}) {
+  const workflow = {
+    id: 'wf-action',
+    name: { en: 'Action' },
+    description: { en: 'Calls an action' },
+    version: '1.0.0',
+    schemaVersion: 2,
+    steps: [
+      { id: 'start', kind: 'start', inputs: { topic: { type: 'text', required: true } } },
+      ...steps
+    ],
+    results
+  };
+  const parsed = workflowConfigSchema.safeParse(workflow);
+  assert.ok(parsed.success, JSON.stringify(parsed.error?.issues));
+  return workflow;
+}
+
+const REPORT = {
+  id: 'report',
+  kind: 'write-result',
+  name: 'report.md',
+  template: 'count: {{count}}',
+  variables: { count: 'steps.count.output.result.count' },
+  after: ['count']
+};
+
+describe('an Action that needs approval in a run', () => {
+  for (const [answer, calls, status] of [
+    ['yes', 1, 'completed'],
+    ['no', 0, 'failed']
+  ]) {
+    it(`asks the owner, and "${answer}" calls the action ${calls} time(s)`, async () => {
+      await withStorage(async provider => {
+        const service = actionService({ needsApproval: true });
+        const { engine, repository, interactions, unregister } = processOver(provider, {
+          executors: { action: createActionStep({ runService: service }) }
+        });
+        try {
+          const workflow = workflowOf([ACTION, REPORT], {
+            report: 'steps.report.output.artifact.text'
+          });
+          const started = await engine.start(workflow, { topic: 'rivers' }, { user: USER });
+          const paused = await settledAt(engine, repository, started.executionId, 'paused');
+          assert.equal(paused.steps.count.status, 'waiting');
+          assert.equal(paused.steps.count.wait.kind, 'approval');
+          assert.equal(service.calls.length, 0);
+          const [question] = interactions.raised;
+          assert.match(question.prompt.message, /run the action "Count"/);
+
+          interactions.answer(question.id, answer);
+          const done = await settledAt(engine, repository, started.executionId, status);
+          assert.equal(service.calls.length, calls);
+          assert.equal(interactions.raised.length, 1, 'asked once');
+          if (answer === 'yes') {
+            assert.equal(done.steps.count.status, 'completed');
+            assert.equal(done.steps.count.attempt, 2, 'the approved call is a new attempt');
+            assert.equal(done.results.report, 'count: 1');
+          } else {
+            assert.equal(done.steps.count.status, 'failed');
+            assert.equal(done.steps.count.error.code, 'STEP_ACTION_NOT_APPROVED');
+          }
+        } finally {
+          unregister();
+        }
+      });
+    });
+  }
+
+  it('asks per item inside a For each, and a yes calls that item once', async () => {
+    await withStorage(async provider => {
+      const service = actionService({ needsApproval: true });
+      const { engine, repository, interactions, unregister } = processOver(provider, {
+        executors: {
+          start: async ({ startData }) => ({ output: { topic: startData.topic } }),
+          action: createActionStep({ runService: service })
+        }
+      });
+      try {
+        const workflow = workflowOf([
+          { id: 'each', kind: 'for-each', items: 'input.topic' },
+          {
+            id: 'count',
+            kind: 'action',
+            parent: 'each',
+            action: 'e2e-counter:e2e_counter_write',
+            with: { key: { ref: 'item' } }
+          }
+        ]);
+        const started = await engine.start(workflow, { topic: ['a', 'b'] }, { user: USER });
+        await settledAt(engine, repository, started.executionId, 'paused');
+        await until(() => interactions.raised.length === 2);
+        for (const question of interactions.raised) interactions.answer(question.id, 'yes');
+        await settledAt(engine, repository, started.executionId, 'completed');
+        assert.deepEqual(service.calls.map(call => call.args.key).sort(), ['a', 'b']);
+      } finally {
+        unregister();
+      }
+    });
+  });
+});
+
+// ---------------------------------------------------------------------------
+// RunService.runAction
+
+const TOOL = {
+  id: 'e2e-counter__e2e_counter_write',
+  title: { en: 'Count', de: 'Zählen' },
+  _integration: { instanceId: 'e2e-counter', action: 'e2e_counter_write' },
+  approval: 'never',
+  sideEffect: 'write'
+};
+
+function serviceWith(tools) {
+  const requests = [];
+  const toolsForApp = async (app, language, context) => {
+    requests.push({ app, language, context });
+    return tools;
+  };
+  return { service: new RunService({ toolsForApp }), requests };
+}
+
+describe('RunService.runAction', () => {
+  it('binds only the named action of the integration, as the step app', async () => {
+    const { service, requests } = serviceWith([]);
+    const answer = await service.runAction('wf-exec-1', {
+      stepId: 'count',
+      principal: USER,
+      action: 'e2e-counter:e2e_counter_write'
+    });
+    assert.equal(answer.status, 'error');
+    assert.equal(answer.error.code, ACTION_NOT_AVAILABLE);
+    const [request] = requests;
+    assert.deepEqual(request.app.integrations, {
+      'e2e-counter': { actions: ['e2e_counter_write'] }
+    });
+    assert.equal(request.context.user.id, 'ada');
+  });
+
+  it('reports a call that needs approval without making it', async () => {
+    const { service } = serviceWith([{ ...TOOL, approval: 'always' }]);
+    const answer = await service.runAction('wf-exec-1', {
+      stepId: 'count',
+      principal: USER,
+      action: 'e2e-counter:e2e_counter_write'
+    });
+    assert.deepEqual(answer, {
+      status: 'approval',
+      title: 'Count',
+      toolId: 'e2e-counter__e2e_counter_write'
+    });
+  });
+
+  it('refuses an action that names no integration, and a principal without permissions', async () => {
+    const { service } = serviceWith([TOOL]);
+    const none = await service.runAction('wf-exec-1', {
+      stepId: 'x',
+      principal: USER,
+      action: 'https://example.com/hook'
+    });
+    assert.equal(none.error.code, 'RUN_SPEC_INVALID');
+    const nobody = await service.runAction('wf-exec-1', {
+      stepId: 'x',
+      principal: { id: 'ada' },
+      action: 'e2e-counter:e2e_counter_write'
+    });
+    assert.equal(nobody.error.code, 'RUN_CONTEXT_INVALID');
+  });
+});
+
+describe('the language of a run started from the Workflows page', () => {
+  it('takes a language code and nothing else', async () => {
+    const { runLanguageOf } = await import('../routes/workflow/workflowRoutes.js');
+    assert.equal(runLanguageOf('de'), 'de');
+    assert.equal(runLanguageOf('en-GB'), 'en-GB');
+    assert.equal(runLanguageOf('de; rm -rf'), null);
+    assert.equal(runLanguageOf(undefined), null);
+  });
+});

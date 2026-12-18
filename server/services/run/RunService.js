@@ -84,7 +84,15 @@ import {
 import { build as buildSeams } from './seamProfiles.js';
 import { assembleFromApp } from './assemble/fromApp.js';
 import { assembleFromBrief } from './assemble/fromBrief.js';
-import { STEP_APP_ID, STEP_MODES, assembleFromStep, isStepApp } from './assemble/fromStep.js';
+import {
+  STEP_APP_ID,
+  STEP_MODES,
+  assembleFromStep,
+  isStepApp,
+  stepApp
+} from './assemble/fromStep.js';
+import { needsApproval } from '../../../shared/toolApproval.js';
+import { toolDisplayOf } from '../../utils/toolDisplay.js';
 import { StepHost } from './hosts/StepHost.js';
 import { newFrameDelimiter } from './assemble/dataFrame.js';
 import { auditRefusal } from './runAudit.js';
@@ -400,14 +408,42 @@ async function grantedToolIds({ tools, toolSearch, llmOptions, agentLoop, langua
 }
 
 /** The run service. One per process; collaborators are injectable for tests. */
+/** An Action step's action that no installation the principal may use offers. */
+export const ACTION_NOT_AVAILABLE = 'ACTION_NOT_AVAILABLE';
+
+/**
+ * The integration and the action of an Action step's `action`:
+ * `integration:action` or `integration.action` (an installation id has no dot).
+ *
+ * @param {unknown} action
+ * @returns {[string, string] | []}
+ */
+export function splitAction(action) {
+  const match = /^([a-z0-9][a-z0-9_-]{0,63})[:.]([a-z0-9_][a-z0-9_.-]{0,127})$/i.exec(
+    String(action ?? '')
+  );
+  return match ? [match[1], match[2]] : [];
+}
+
+/** The title an action shows, in the run's language. */
+function toolTitleOf(tool, language) {
+  const title = tool?.title ?? tool?.name;
+  if (typeof title === 'string') return title === tool?.id ? null : title;
+  if (title && typeof title === 'object') return title[language] ?? title.en ?? null;
+  return null;
+}
+
 export class RunService {
   /**
    * @param {Object} [options]
    * @param {Object} [options.chatService] - prepares requests and keeps the run ledger
    *   (default: a `ChatService` of its own)
+   * @param {Function} [options.toolsForApp] - `getToolsForApp(app, language, context)`
+   *   (default: `services/tools/appTools.js`)
    */
-  constructor({ chatService } = {}) {
+  constructor({ chatService, toolsForApp } = {}) {
     this._chatService = chatService || null;
+    this._toolsForApp = toolsForApp || null;
   }
 
   /**
@@ -930,6 +966,119 @@ export class RunService {
       }),
       host
     );
+  }
+
+  /**
+   * Call one action of an integration for a workflow step (#3774, the Action
+   * step): no model, the step names the action and writes its arguments.
+   *
+   * The action is resolved like an Agent step's tools (`bindingsOf`): the
+   * principal's grant of the installation applies, and the call runs through
+   * the tool runner with the controlling run's context, so the grant is
+   * checked again and what the action returns taints the run. The approval
+   * policy of the action is the one a chat without an app would apply; when it
+   * asks for a person and the step did not bring one (`approved`), nothing is
+   * called and the answer is `{ status: 'approval' }`: the step asks its
+   * person and calls again.
+   *
+   * @param {string} controllerRunId - The execution id.
+   * @param {Object} params
+   * @param {string} params.stepId
+   * @param {Object} params.principal
+   * @param {string} params.action - `integration:action`.
+   * @param {Object} [params.args] - The arguments, written by the workflow.
+   * @param {boolean} [params.approved=false] - A person approved this call.
+   * @param {string} [params.language='en']
+   * @param {string} [params.idempotencyKey] - The same for every attempt of the call.
+   * @param {AbortSignal} [params.signal]
+   * @returns {Promise<
+   *   {status: 'ok', result: unknown, title: string} |
+   *   {status: 'approval', title: string, toolId: string} |
+   *   {status: 'error', error: {code: string, message: string}}
+   * >}
+   */
+  async runAction(
+    controllerRunId,
+    {
+      stepId,
+      principal,
+      action,
+      args = {},
+      approved = false,
+      language = 'en',
+      idempotencyKey,
+      signal
+    } = {}
+  ) {
+    const refused = (code, message) => {
+      logger.warn('Action refused', {
+        component: COMPONENT,
+        code,
+        ...userLogFields(principal?.id)
+      });
+      return { status: 'error', error: { code, message } };
+    };
+    const [key, actionName] = splitAction(action);
+    if (!isValidRunId(controllerRunId) || !key || !actionName) {
+      return refused(RUN_REFUSAL_CODES.SPEC_INVALID, 'The step names no run or no action');
+    }
+    let context;
+    try {
+      context = createRunContext({ principal, runId: controllerRunId });
+    } catch (error) {
+      if (!(error instanceof RunContextError)) throw error;
+      return refused(
+        RUN_REFUSAL_CODES.CONTEXT_INVALID,
+        'The step has no principal with resolved permissions'
+      );
+    }
+    // The tools an app binding only this action offers the principal, stamped
+    // with their approval policy: no model is involved, so none is resolved.
+    const app = stepApp({ tools: [`${key}:${actionName}`] });
+    const toolsForApp = this._toolsForApp ?? (await import('../tools/appTools.js')).getToolsForApp;
+    const offered = await toolsForApp(app, language, {
+      user: context.principal,
+      chatId: `workflow:${controllerRunId}`,
+      language,
+      stepId
+    });
+    const tool = (offered || []).find(entry => entry?._integration?.action === actionName);
+    if (!tool) {
+      return refused(
+        ACTION_NOT_AVAILABLE,
+        `The action "${actionName}" of "${key}" is not installed or not available to this person`
+      );
+    }
+    // What the person sees: the integration and the action, as a chat names the call.
+    const shown = toolDisplayOf(tool);
+    const title =
+      [shown.integration, shown.title || toolTitleOf(tool, language) || actionName]
+        .filter(Boolean)
+        .filter((part, index, parts) => parts.indexOf(part) === index)
+        .join(': ') || actionName;
+    if (!approved && needsApproval(tool)) {
+      return { status: 'approval', title, toolId: tool.id };
+    }
+    // The call may reach this one tool and nothing else.
+    const run = withToolGrant(context, [tool.id]);
+    const { toolRunner } = await import('./ToolRunner.js');
+    const result = await toolRunner.execute(null, {
+      toolId: tool.id,
+      toolDef: tool,
+      args,
+      signal,
+      ...(idempotencyKey ? { idempotencyKey } : {}),
+      toolContext: {
+        origin: 'workflow',
+        // Approval was decided above: by the policy, or by the step's person.
+        approval: 'caller',
+        argsFrom: 'caller',
+        principal: context.principal,
+        language,
+        run
+      }
+    });
+    return { status: 'ok', result, title };
   }
 
   /**

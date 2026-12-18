@@ -129,7 +129,7 @@ describe('the run dialog project input', () => {
     await waitFor(() => expect(mockPost).toHaveBeenCalled());
     expect(mockPost).toHaveBeenCalledWith('/workflows/summarize-project/execute', {
       initialData: { project: 'handbook' },
-      options: { checkpointOnNode: true }
+      options: { checkpointOnNode: true, language: 'en' }
     });
   });
 

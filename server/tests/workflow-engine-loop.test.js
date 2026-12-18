@@ -253,7 +253,10 @@ describe('the new engine runs a version 2 workflow', () => {
 
   it('fails a step whose kind cannot run yet, and a missing required input', async () => {
     await withStorage(async provider => {
-      const { engine, events, ledger, repository } = processOver(provider);
+      // Every kind runs now: a kind without an executor stands in for one that does not.
+      const { engine, events, ledger, repository } = processOver(provider, {
+        executors: { action: null }
+      });
       const extracting = {
         ...TWO_STEPS,
         id: 'x',
