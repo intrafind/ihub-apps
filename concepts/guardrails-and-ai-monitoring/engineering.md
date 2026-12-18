@@ -10,9 +10,11 @@ ends. Content guardrails go into the same place, so that chat, apps, workflows, 
 the inference API, MCP and A2A get them without extra wiring. Transcription
 (`server/transcription/`) does not go through `LLMClient` and is out of scope.
 
-Calls that a guardrail makes itself (the model check, surface `guardrail`) skip the guardrail chain.
-Without this, an output guardrail would check the model check's own answer and start another model
-check.
+Calls that a guardrail makes itself (the model check, surface `guardrail`) skip only model-check
+detectors. Without this, an output guardrail would check the model check's own answer and start
+another model check. Every other applicable guardrail still runs on these calls: patterns and the
+secrets of the installation, and masking, so a model check on a cloud model receives the same masked
+content as the main call.
 
 Tool guardrails go into the agent loop seams `preTool` and `postTool`
 (`server/services/loop/AgentLoop.js`, `runHooks(seams, 'preTool', …)`). A passthrough tool runs and
