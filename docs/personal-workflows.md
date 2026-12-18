@@ -78,6 +78,10 @@ and write the rest of your message: it fills the workflow's first text field, or
 one entry a line. Files you attach go to its first file field. The workflow runs as you, and its
 result is the answer in the chat.
 
+The first **Ask the assistant** step also reads the chat above your message: the questions and
+answers, the sources the answers found and the files the chat created. A workflow of one step,
+"Summarise this conversation", sums up the chat it is started in.
+
 ![Typing @ in a chat lists your own workflows](assets/screenshots/personal-workflows/chat-mention.png)
 
 ## Let a workflow run by itself

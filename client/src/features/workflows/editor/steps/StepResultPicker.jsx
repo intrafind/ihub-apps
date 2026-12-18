@@ -8,7 +8,8 @@ import { FIELD_INPUT_CLASS, FIELD_LABEL_CLASS } from './stepFields';
 
 /**
  * "Use result of step…": a choice among what a step can read — the inputs of
- * Start, the results of the steps above it and, in a For each, the item. The
+ * Start, the results of the steps above it, in a For each the item, and the
+ * chat the run starts from. The
  * reference is never typed. A stored reference that is not among the choices
  * (a hand-written file) stays selected and is named as it is.
  *
@@ -30,7 +31,8 @@ function StepResultPicker({ label, value, onChange, choices, stepsById, hint, re
   const groups = [
     ['input', t('workflows.stepEditor.picker.inputs', 'Inputs of the workflow')],
     ['item', t('workflows.stepEditor.picker.item', 'This For each')],
-    ['step', t('workflows.stepEditor.picker.steps', 'Results of earlier steps')]
+    ['step', t('workflows.stepEditor.picker.steps', 'Results of earlier steps')],
+    ['chat', t('workflows.stepEditor.picker.chat', 'The chat it starts from')]
   ];
   return (
     <div>

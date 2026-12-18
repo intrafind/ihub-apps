@@ -24,7 +24,11 @@ import {
   removeStep,
   stepIdOfPointer
 } from '../../../client/src/features/workflows/editor/steps/stepListModel';
-import { STEP_KINDS, kindKeyOf } from '../../../client/src/features/workflows/steps/stepLabels';
+import {
+  STEP_KINDS,
+  kindKeyOf,
+  referenceLabel
+} from '../../../client/src/features/workflows/steps/stepLabels';
 import StepForm, {
   freeName,
   withLocalText
@@ -247,11 +251,27 @@ describe('the step list model', () => {
     expect(freeName('input', ['input1', 'input2'])).toBe('input3');
   });
 
-  it('offers a step the inputs, the results above it and, in a body, the item', () => {
+  it('names a part of the chat in words, in English and German', async () => {
+    const t = mockI18n.getFixedT('en');
+    expect(referenceLabel(t, 'chat.messages', new Map(), 'en')).toBe('The chat → Messages');
+    expect(referenceLabel(t, 'chat.artifacts.0.text', new Map(), 'en')).toBe(
+      'The chat → Files → 0.text'
+    );
+    const tDe = mockI18n.getFixedT('de');
+    expect(referenceLabel(tDe, 'chat.sources', new Map(), 'de')).toBe('Der Chat → Quellen');
+  });
+
+  it('offers a step the inputs, the results above it, in a body the item, and the chat', () => {
+    const chat = ['chat.messages', 'chat.sources', 'chat.artifacts'];
     const top = referencesFor(threeSteps(), 'report').map(entry => entry.ref);
-    expect(top).toEqual(['input.topic', 'steps.find.output.documents', 'steps.each.output.items']);
+    expect(top).toEqual([
+      'input.topic',
+      'steps.find.output.documents',
+      'steps.each.output.items',
+      ...chat
+    ]);
     const body = referencesFor(threeSteps(), 'extract').map(entry => entry.ref);
-    expect(body).toEqual(['input.topic', 'steps.find.output.documents', 'item']);
+    expect(body).toEqual(['input.topic', 'steps.find.output.documents', 'item', ...chat]);
   });
 
   it('names what a step still needs, and the step a server error points at', () => {
