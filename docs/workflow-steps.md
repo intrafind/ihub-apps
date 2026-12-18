@@ -260,7 +260,7 @@ The output is `arm`: `ifTrue` or `ifFalse`. The steps of the other arm are skipp
 
 ### Action
 
-An Action calls one action of an installed integration, without a model. Name it as `integration:action`, such as `jira:create-issue` or `e2e-counter:e2e_counter_write`. The integration is the installation id, its definition id or its type, as an app binds it. `with` holds the action's arguments: fixed values, or references such as `{ "ref": "input.key" }`.
+An Action calls one action of an installed integration, without a model. Name it as `integration:action`, such as `jira:create-issue` or `e2e-counter:e2e_counter_write`. The integration part is the installation id, as **Admin → Integrations** lists it. `with` holds the action's arguments: fixed values, or references such as `{ "ref": "input.key" }`.
 
 - The action runs as the person the run acts for. Their group must grant the integration, and the integration signs the call with its stored credentials. An action the person may not use stops the step with `ACTION_NOT_AVAILABLE`.
 - When the integration's tool approval asks for a person (**Admin → Integrations → Tool approval**), the run asks its owner first: "Should the workflow run the action …?", with the arguments it would send. **Run it** calls the action once. **Don't run it** calls nothing and stops the step with `STEP_ACTION_NOT_APPROVED`. A scheduled run waits for the answer like any question.

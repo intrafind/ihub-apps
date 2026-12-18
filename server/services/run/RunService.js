@@ -64,7 +64,7 @@ import {
   chatContextPolicies,
   chatToolPolicies
 } from '../chat/chatTurnPolicies.js';
-import { registerRunObservers } from '../../telemetry/metrics.js';
+import { recordToolCall, registerRunObservers } from '../../telemetry/metrics.js';
 import { withRunScope } from '../../utils/runScope.js';
 import { usageAttributionOfRun, withUsageAttribution } from '../usage/usageAttribution.js';
 import { markInteractiveTools } from '../loop/seams/index.js';
@@ -96,7 +96,7 @@ import { toolDisplayOf } from '../../utils/toolDisplay.js';
 import { StepHost } from './hosts/StepHost.js';
 import { newFrameDelimiter } from './assemble/dataFrame.js';
 import { auditRefusal } from './runAudit.js';
-import { endTurnSpan, startTurnSpan } from '../../telemetry/traces.js';
+import { endToolSpan, endTurnSpan, startToolSpan, startTurnSpan } from '../../telemetry/traces.js';
 import { currentClientChannel } from '../../telemetry/channel.js';
 
 const COMPONENT = 'RunService';
@@ -1062,23 +1062,34 @@ export class RunService {
     // The call may reach this one tool and nothing else.
     const run = withToolGrant(context, [tool.id]);
     const { toolRunner } = await import('./ToolRunner.js');
-    const result = await toolRunner.execute(null, {
-      toolId: tool.id,
-      toolDef: tool,
-      args,
-      signal,
-      ...(idempotencyKey ? { idempotencyKey } : {}),
-      toolContext: {
-        origin: 'workflow',
-        // Approval was decided above: by the policy, or by the step's person.
-        approval: 'caller',
-        argsFrom: 'caller',
-        principal: context.principal,
-        language,
-        run
-      }
-    });
-    return { status: 'ok', result, title };
+    // The call is a tool call like one of a chat: `execute_tool` span, its
+    // duration and the tool call counter, with the origin `integration`.
+    const span = startToolSpan({ toolDef: tool, toolId: tool.id, origin: 'integration' });
+    let failed = true;
+    try {
+      const result = await toolRunner.execute(null, {
+        toolId: tool.id,
+        toolDef: tool,
+        args,
+        signal,
+        ...(idempotencyKey ? { idempotencyKey } : {}),
+        toolContext: {
+          origin: 'workflow',
+          // Approval was decided above: by the policy, or by the step's person.
+          approval: 'caller',
+          argsFrom: 'caller',
+          principal: context.principal,
+          language,
+          run
+        }
+      });
+      failed = Boolean(result && typeof result === 'object' && result.error === true);
+      return { status: 'ok', result, title };
+    } finally {
+      const outcome = failed ? 'error' : 'results';
+      endToolSpan(span, { origin: 'integration', outcome, failed });
+      recordToolCall('integration', outcome);
+    }
   }
 
   /**
