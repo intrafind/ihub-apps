@@ -707,6 +707,47 @@ export function storableMessageExtras(message = {}) {
 /** Most files MCP App views may save to one answer. */
 export const MAX_VIEW_FILES_PER_MESSAGE = 20;
 
+/** Most edited versions of files one answer keeps (Edit in draw.io). */
+export const MAX_EDITED_FILES_PER_MESSAGE = 50;
+
+/**
+ * The last message whose artifacts hold this artifact.
+ *
+ * @param {Object[]} messages - Stored messages.
+ * @param {string} artifactId - Artifact id.
+ * @returns {Object|null}
+ */
+export function messageOfArtifact(messages, artifactId) {
+  if (typeof artifactId !== 'string' || !artifactId) return null;
+  for (let index = (messages?.length || 0) - 1; index >= 0; index -= 1) {
+    const message = messages[index];
+    if (
+      Array.isArray(message?.artifacts) &&
+      message.artifacts.some(artifact => artifact?.id === artifactId)
+    ) {
+      return message;
+    }
+  }
+  return null;
+}
+
+/**
+ * The versions of one file on an answer: the file itself (`rootId`) and every
+ * file saved as an edited version of it, in the order the answer lists them.
+ *
+ * @param {Object} message - Stored message.
+ * @param {string} rootId - The id of the file the versions start from.
+ * @returns {Object[]} Artifact descriptors.
+ */
+export function versionsOfArtifact(message, rootId) {
+  const artifacts = Array.isArray(message?.artifacts) ? message.artifacts : [];
+  return artifacts.filter(
+    artifact =>
+      artifact?.id === rootId ||
+      (artifact?.origin?.type === 'edited' && artifact.origin.from === rootId)
+  );
+}
+
 /**
  * The last assistant message whose MCP App views hold this call of this tool.
  *
@@ -2433,6 +2474,55 @@ export class ChatRepository {
       }
       const messages = stored.messages.map(message =>
         message === target ? { ...message, artifacts: [...existing, ...descriptors] } : message
+      );
+      await this._writeMessages(chatId, {
+        ownerId: chat.ownerId,
+        messages,
+        retiredRunIds: stored.retiredRunIds,
+        etag
+      });
+      return { attached: true };
+    });
+  }
+
+  /**
+   * Record an edited version of a file on the answer that holds the file,
+   * right after the file's last version there, so the versions stay together
+   * in the chat's file list. From then on it is one of the answer's files:
+   * listed, shared with the chat and deleted with the answer.
+   *
+   * @param {string} chatId - Chat id.
+   * @param {string} rootId - The id of the file the versions start from.
+   * @param {Object} descriptor - The new version's descriptor, already stored.
+   * @param {Object} [options]
+   * @param {number} [options.maxPerMessage] - Most edited files one answer keeps.
+   * @returns {Promise<{attached: boolean, reason?: 'not_found'|'limit'|'name_taken',
+   *   versions?: Object[]}>} `name_taken`: another version already has the
+   *   descriptor's name; `versions` are the versions the answer holds now.
+   */
+  async attachEditedArtifact(chatId, rootId, descriptor, options = {}) {
+    const { maxPerMessage = MAX_EDITED_FILES_PER_MESSAGE } = options;
+    if (!this._usable(chatId, 'attachEditedArtifact')) {
+      return { attached: false, reason: 'not_found' };
+    }
+    return this._withChatLock(chatId, async () => {
+      const { chat } = await this._loadChat(chatId);
+      if (!chat) return { attached: false, reason: 'not_found' };
+      const { stored, etag } = await this._loadMessages(chatId);
+      const target = messageOfArtifact(stored.messages, rootId);
+      if (!target) return { attached: false, reason: 'not_found' };
+      const existing = target.artifacts;
+      const edited = existing.filter(artifact => artifact?.origin?.type === 'edited').length;
+      if (edited + 1 > maxPerMessage) return { attached: false, reason: 'limit' };
+      const versions = versionsOfArtifact(target, rootId);
+      const name = String(descriptor?.name || '').toLowerCase();
+      if (versions.some(artifact => String(artifact?.name || '').toLowerCase() === name)) {
+        return { attached: false, reason: 'name_taken', versions };
+      }
+      const after = existing.indexOf(versions[versions.length - 1]) + 1;
+      const artifacts = [...existing.slice(0, after), descriptor, ...existing.slice(after)];
+      const messages = stored.messages.map(message =>
+        message === target ? { ...message, artifacts } : message
       );
       await this._writeMessages(chatId, {
         ownerId: chat.ownerId,

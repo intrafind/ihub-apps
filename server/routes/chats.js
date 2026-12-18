@@ -56,6 +56,7 @@ import { chatModelOf, scheduleChatTitle } from '../services/chat/chatTitles.js';
 import { getArtifactRepository } from '../services/artifacts/ArtifactRepository.js';
 import { artifactPolicy, servedMediaType } from '../services/artifacts/artifactPolicy.js';
 import { saveViewFile } from '../services/mcp/mcpAppFiles.js';
+import { saveDiagramRevision } from '../services/artifacts/diagramRevisions.js';
 import { resolveMcpApp } from './mcpAppRoutes.js';
 import { recordUpload } from '../telemetry/metrics.js';
 import { userLogFields } from '../telemetry/identity.js';
@@ -132,6 +133,12 @@ const viewFileBodySchema = z.object({
       .optional()
   })
 });
+
+/**
+ * `POST /api/chats/{chatId}/artifacts/{artifactId}/_revise`: a draw.io diagram
+ * edited in the draw.io editor, as the editor saved it.
+ */
+const diagramRevisionBodySchema = z.object({ text: z.string().min(1) }).strict();
 
 /**
  * How much of a submitted title survives to normalization. The global body
@@ -561,6 +568,72 @@ export default function registerChatRoutes(app) {
         mimeType: descriptor.mimeType,
         bytes: descriptor.bytes,
         ...userLogFields(user.id)
+      });
+      return sendCreated(
+        res,
+        `/api/chats/${segment(chatId)}/artifacts/${segment(descriptor.id)}`,
+        descriptor
+      );
+    }
+  );
+
+  /**
+   * @swagger
+   * /api/chats/{chatId}/artifacts/{artifactId}/_revise:
+   *   post:
+   *     summary: Save an edited draw.io diagram as a new version of a chat file
+   *     description: >-
+   *       Edit in draw.io. `text` is the diagram as the draw.io editor saved it (`<mxfile>` XML).
+   *       The original file stays; the edit is stored as a new file (`name v2.drawio`, then v3, …)
+   *       on the same answer, right after the original's last version, with
+   *       `origin: { type: 'edited', from }`. Only the chat's owner, only for a `.drawio` file,
+   *       only while artifacts and the draw.io editor (`artifacts.diagramEditor`) are on.
+   *     tags: [Chats]
+   *     requestBody:
+   *       required: true
+   *       content:
+   *         application/json:
+   *           schema:
+   *             type: object
+   *             required: [text]
+   *             properties:
+   *               text: { type: string }
+   *     responses:
+   *       201: { description: The new version's artifact descriptor; `Location` is its URL }
+   *       400: { description: Empty or not a draw.io diagram (BAD_REQUEST, VALIDATION_FAILED) }
+   *       403: { description: Artifacts or the draw.io editor are turned off (FORBIDDEN) }
+   *       404: { description: No such chat or file (NOT_FOUND) }
+   *       409: { description: The answer holds the most edited files it may (CONFLICT) }
+   *       413: { description: Larger than `artifacts.maxBytes` (PAYLOAD_TOO_LARGE) }
+   *       415: { description: The file is not a draw.io diagram (UNSUPPORTED_MEDIA_TYPE) }
+   */
+  app.post(
+    buildServerPath('/api/chats/:chatId/artifacts/:artifactId/_revise'),
+    authRequired,
+    validate({ body: diagramRevisionBodySchema }),
+    async (req, res) => {
+      const { chatId, artifactId } = req.params;
+      assertValidId(chatId, 'chat');
+      assertValidId(artifactId, 'artifact');
+      const repository = requireRepository();
+      const access = await loadOwnedChat(chatId, req.user, repository, 'write');
+      if (!access || access.nonOwner) throw notFound('Chat');
+      const descriptor = await saveDiagramRevision({
+        repository,
+        chatId,
+        artifactId,
+        text: req.body.text,
+        policy: artifactPolicy(),
+        count: (outcome, bytes) => recordUpload('diagram_edit', outcome, bytes)
+      });
+      // Ids and the size only, never the file's name or content.
+      logger.info('Edited diagram saved', {
+        component: COMPONENT,
+        chatId,
+        fromArtifactId: artifactId,
+        artifactId: descriptor.id,
+        bytes: descriptor.bytes,
+        ...userLogFields(req.user?.id)
       });
       return sendCreated(
         res,

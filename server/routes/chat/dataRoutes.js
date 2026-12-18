@@ -32,7 +32,7 @@ import { hostThemeClientConfig } from '../../utils/embedAuth.js';
 import logger from '../../utils/logger.js';
 import { getSettings as getAcknowledgementSettings } from '../../services/aiAcknowledgement/aiAcknowledgementService.js';
 import { isEuAiActEnabled } from '../../services/euAiAct/conformity.js';
-import { artifactSettings } from '../../services/artifacts/artifactPolicy.js';
+import { artifactSettings, publicDiagramEditor } from '../../services/artifacts/artifactPolicy.js';
 import { appGeneratorSettings } from '../../../shared/appGenerator.js';
 
 /**
@@ -889,7 +889,11 @@ export default function registerDataRoutes(app) {
         // `ui/download-file` only then.
         enabled: artifactSettings(platform).enabled,
         scriptHosts: artifactSettings(platform).scriptHosts,
-        libraryKit: { enabled: artifactSettings(platform).libraryKit.enabled }
+        libraryKit: { enabled: artifactSettings(platform).libraryKit.enabled },
+        // Edit in draw.io: the editor a `.drawio` file in a chat opens in.
+        // The address only while it is on: an address the policy refused
+        // (one with credentials, say) is not sent to every visitor.
+        diagramEditor: publicDiagramEditor(artifactSettings(platform).diagramEditor)
       },
       uploads: uploadsClientConfig(platform, {
         storageAvailable: getChatFileRepository().isAvailable()
