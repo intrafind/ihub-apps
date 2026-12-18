@@ -59,8 +59,9 @@ jobs:
     name: Walkthrough (screens and video)
     runs-on: ubuntu-latest
     # A fresh stack (about a minute) and, per journey, one play per look plus a
-    # slow recorded one (about 1.5 minutes for the example journey).
-    timeout-minutes: 30
+    # slow recorded one (about 1.5 minutes for the example journey). A change to
+    # the tooling plays every journey, which takes about 30 minutes on its own.
+    timeout-minutes: 50
 
     env:
       CI: 'true'
