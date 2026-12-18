@@ -2,6 +2,7 @@
 // SPDX-License-Identifier: LicenseRef-iHub-Apps
 
 import { test, expect } from '@playwright/test';
+import { DEMO_ADMIN } from '../config/demo-credentials.mjs';
 
 /**
  * End-to-end: the AI-use acknowledgement (EU AI Act, #3326).
@@ -10,10 +11,10 @@ import { test, expect } from '@playwright/test';
  * other specs are not blocked by it; this spec turns it on through the admin
  * platform API and off again at the end. It changes platform-wide state, so run it on its
  * own (`--workers=1`, as CI does) rather than beside the other specs on a shared server. Signs in as the default local admin
- * (`admin` / `password123`), who has a users.json record.
+ * (`admin`, password from tests/config/demo-credentials.mjs), who has a users.json record.
  */
 
-const ADMIN = { username: 'admin', password: 'password123' };
+const ADMIN = DEMO_ADMIN;
 
 test.describe('AI-use acknowledgement', () => {
   // The feature is platform-wide state: never run these side by side.
@@ -76,17 +77,17 @@ test.describe('AI-use acknowledgement', () => {
     expect((await res.json()).code).toBe('AI_ACKNOWLEDGEMENT_REQUIRED');
   });
 
-  test('the dialog blocks the first message; Confirm and send delivers it', async ({ page }) => {
+  test('the dialog blocks the first message; Accept and send delivers it', async ({ page }) => {
     await openChat(page);
     await input(page).fill('Hello acknowledgement');
     await send(page).click();
 
-    const dialog = page.getByRole('dialog', { name: 'Confirm your use of AI' });
+    const dialog = page.getByRole('dialog', { name: 'Notice: This platform uses AI' });
     await expect(dialog).toBeVisible();
     // Nothing was sent: the draft is still in the composer.
     await expect(input(page)).toHaveValue('Hello acknowledgement');
 
-    await dialog.getByRole('button', { name: 'Confirm and send' }).click();
+    await dialog.getByRole('button', { name: 'Accept and send' }).click();
     await expect(
       page
         .getByText('E2E reply to: Hello acknowledgement (turn 1)')
@@ -104,7 +105,7 @@ test.describe('AI-use acknowledgement', () => {
     await openChat(page);
     await input(page).fill('Not yet');
     await send(page).click();
-    const dialog = page.getByRole('dialog', { name: 'Confirm your use of AI' });
+    const dialog = page.getByRole('dialog', { name: 'Notice: This platform uses AI' });
     await dialog.getByRole('button', { name: 'Cancel' }).click();
     await expect(dialog).toHaveCount(0);
     await expect(input(page)).toHaveValue('Not yet');

@@ -153,7 +153,7 @@ The request log reaches back as far as the event files (`usageTracking.eventRete
 
 ### Limits & quotas
 
-Budgets, who is near them and who was refused: see [Usage Limits](usage-limits.md#what-administrators-see).
+Who is near a budget and who was refused: see [Usage Limits](usage-limits.md#what-administrators-see). The budgets themselves are set under **Admin → Platform → Limits & retention**.
 
 ## Storage and retention
 

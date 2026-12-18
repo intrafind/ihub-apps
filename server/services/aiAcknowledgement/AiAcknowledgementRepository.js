@@ -9,8 +9,12 @@
  * ```json
  * { "version": 1, "userId": "alice",
  *   "aiAcknowledgements": [{ "version": 2, "textHash": "sha256:…", "acknowledgedAt": "…", "language": "en" }],
- *   "aiAcknowledgementsClearedAt": "…" }
+ *   "aiAcknowledgementsClearedAt": "…",
+ *   "disclaimer": { "version": "1.0", "acknowledgedAt": "…", "language": "en" } }
  * ```
+ *
+ * `disclaimer` is the disclaimer popup the user last accepted (see
+ * {@link AiAcknowledgementRepository#recordDisclaimer}).
  *
  * The two fields carry the names and shapes they had on the users.json record,
  * so the rules in `aiAcknowledgementService` (`isAcknowledged`, `statusOfUser`)
@@ -317,6 +321,39 @@ export class AiAcknowledgementRepository {
     }));
     forgetAcknowledgement(userId);
     return result;
+  }
+
+  /**
+   * The disclaimer popup (`ui.json → disclaimer`) the user last accepted, or
+   * null. Kept in the same per-user document as the AI-use acknowledgements:
+   * both are notices a person confirmed, and both are removed with the user.
+   * "Remove" and "Remove all" of the AI-use acknowledgement leave it alone.
+   *
+   * @param {string} userId
+   * @returns {Promise<{version: string, acknowledgedAt: string, language?: string}|null>}
+   */
+  async getDisclaimer(userId) {
+    const disclaimer = (await this.get(userId))?.disclaimer;
+    return disclaimer && typeof disclaimer.version === 'string' ? disclaimer : null;
+  }
+
+  /**
+   * Record that the user accepted the disclaimer at `entry.version`. Only the
+   * latest acceptance is kept; the audit log holds the history.
+   *
+   * @param {string} userId
+   * @param {{version: string, acknowledgedAt: string, language?: string}} entry
+   * @returns {Promise<{recorded: boolean, entry: Object|null}>} `recorded` false
+   *   when that version was already accepted; `entry` null without storage
+   */
+  async recordDisclaimer(userId, entry) {
+    if (!this.isAvailable() || !userId) return { recorded: false, entry: null };
+    return this._update(userId, current => {
+      if (current.disclaimer?.version === entry.version) {
+        return { next: null, result: { recorded: false, entry: current.disclaimer } };
+      }
+      return { next: { ...current, disclaimer: entry }, result: { recorded: true, entry } };
+    });
   }
 
   /**

@@ -12,6 +12,7 @@
  * No side effects on import: the specs import it too.
  */
 
+import { DEMO_ADMIN } from './demo-credentials.mjs';
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -59,8 +60,7 @@ export const QUERY = 'rahmenvertrag';
 /** The default local admin of a fresh install. */
 export const ADMIN = {
   id: 'user_demo_admin',
-  username: 'admin',
-  password: 'password123',
+  ...DEMO_ADMIN,
   email: 'admin@example.com'
 };
 

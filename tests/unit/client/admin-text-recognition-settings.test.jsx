@@ -281,7 +281,7 @@ describe('Admin → Chat history → Text recognition', () => {
         <AdminChatHistoryPage />
       </MemoryRouter>
     );
-    await screen.findByLabelText('Chats per user');
+    await screen.findByLabelText('Keep chats in a history');
     expect(screen.queryByLabelText(uploadsText.modelId)).not.toBeInTheDocument();
   });
 });

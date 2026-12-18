@@ -257,10 +257,23 @@ The `disclaimer` section defines the legal disclaimer shown to users:
 
 Setting `enabled` to `false` will completely remove the disclaimer from the application.
 
-**Version.** A browser remembers the `version` it confirmed. Raising the version (the **Show again to
-everyone** button on the Disclaimer page) shows the popup to every visitor again at their next visit.
-Browsers that confirmed before versions were remembered count as having seen the version configured
+**Who is asked again.** A signed-in user's confirmation is stored with their account, so they are not
+asked again in another browser, on another device or after clearing their browser data. An anonymous
+visitor's confirmation is remembered by their browser only. Users who confirmed in a browser before
+confirmations were stored with the account are not asked again: their next signed-in visit in that browser
+stores it.
+
+**Version.** The `version` that was confirmed is remembered. Raising the version (the **Show again to
+everyone** button on the Disclaimer page) shows the popup to every user and visitor again at their next
+visit. Browsers that confirmed before versions were remembered count as having seen the version configured
 when they next load a page. `updated` is set when the wording or the version changes in the admin UI.
+
+**API.** `GET /api/disclaimer/acknowledgements/me` returns the current version and whether the caller
+confirmed it (`stored` is `false` for anonymous visitors). `POST /api/disclaimer/acknowledgements/me` with
+`{ "version": "1.0" }` stores the confirmation (`201`, or `200` when it was already stored; `409 CONFLICT`
+when the version changed). Each new confirmation is an audit entry (`resource: disclaimerAcknowledgement`).
+The confirmation is kept in the user's document in the `ai-acknowledgements` store and is deleted with the
+user.
 
 **Note:** If `link` is not provided, the hint will be displayed as non-clickable text. If `hint` is not provided, a default hint text will be shown.
 

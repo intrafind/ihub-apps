@@ -72,10 +72,18 @@ function targetPathname(to) {
   return path.pathname;
 }
 
-/** The browser's current pathname (basename included), normalised; undefined outside a browser. */
-function readWindowPathname() {
+/**
+ * The pathname of the browser's current history entry, normalised; undefined
+ * outside a browser. The router's history reads it live from the URL, so it is
+ * also right for a hash router (`<ihub-app>`), where every page of the app has
+ * the same `window.location.pathname`, the host page's.
+ *
+ * @param {{location?: {pathname?: string}}} navigator
+ * @returns {string|undefined}
+ */
+function readEntryPathname(navigator) {
   if (typeof window === 'undefined' || !window.location) return undefined;
-  return normalizePathname(window.location.pathname);
+  return normalizePathname(navigator.location?.pathname ?? window.location.pathname);
 }
 
 /** The history index React Router stores in `history.state.idx`, or null. */
@@ -177,7 +185,7 @@ function installGuardRegistry(registry) {
    */
   const recordCurrentEntry = (discardForward = false) => {
     registry.currentIdx = readHistoryIndex();
-    registry.currentPathname = readWindowPathname();
+    registry.currentPathname = readEntryPathname(navigator);
     const idx = registry.currentIdx;
     if (idx === null) return;
     if (discardForward) {
@@ -271,7 +279,8 @@ function installGuardRegistry(registry) {
         const guard = firstDirtyGuard(registry);
         const fromIdx = registry.currentIdx;
         const fromPathname = registry.currentPathname;
-        const samePage = fromPathname !== undefined && readWindowPathname() === fromPathname;
+        const samePage =
+          fromPathname !== undefined && readEntryPathname(navigator) === fromPathname;
         if (!guard || fromIdx === null || nextIdx === null || nextIdx === fromIdx || samePage) {
           // Not dirty; or we cannot tell how far the browser jumped (an entry the
           // router did not create); or the jump stays on this page (only the

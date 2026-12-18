@@ -12,9 +12,10 @@
  *   DELETE /api/admin/schedules/:taskId/runs      delete all finished runs of the task
  *   PUT    /api/admin/schedules/settings          update `platform.scheduledTasks`
  *
- * An admin can stop any task but never runs one or edits what it does: a run
- * always acts as its owner, and changing a task's instructions would make it
- * act for the owner in a way they did not ask for.
+ * An admin can stop any task but never runs one or edits one a user saved: a
+ * run always acts as its owner, and changing a task's instructions would make it
+ * act for the owner in a way they did not ask for. The tasks an admin sets up
+ * for users are changed through `routes/admin/scheduleAssignments.js`.
  *
  * @module routes/admin/scheduledTasks
  */

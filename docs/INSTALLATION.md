@@ -32,7 +32,7 @@ This guide provides comprehensive installation instructions for iHub Apps across
 1. **Download the latest binary** from [GitHub Releases](https://github.com/intrafind/ihub-apps/releases)
 2. **Extract and run** the platform-specific executable
 3. **Open** http://localhost:3001 in your browser — the binary's port is set by `PORT` in the `config.env` next to the executable
-4. **Follow the setup wizard**: sign in as `admin` / `password123`, connect your first AI provider, and start using the pre-configured AI applications (see [Getting Started](GETTING_STARTED.md))
+4. **Follow the setup wizard**: sign in as `admin` with the password the login page shows under the demo accounts (generated on first start, also in `contents/demo-credentials.txt`), connect your first AI provider, and start using the pre-configured AI applications (see [Getting Started](GETTING_STARTED.md))
 
 That's it! No dependencies, no complex setup required.
 
