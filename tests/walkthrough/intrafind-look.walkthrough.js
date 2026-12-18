@@ -123,6 +123,16 @@ defineWalkthrough({
     const saved = page.getByRole('status').filter({ hasText: t('admin.ui.saved') });
     await expect(saved).toBeVisible();
     await expect(page.locator('html')).toHaveAttribute('data-look', 'intrafind');
+    if (look.id !== 'phone') {
+      // The active admin menu item is marked by its fill alone: no border on its left.
+      const adminNav = page.getByRole('navigation', { name: t('admin.sidebar.navLabel') });
+      const activeItem = adminNav
+        .locator('a[aria-current="page"]')
+        .filter({ visible: true })
+        .first();
+      await expect(activeItem).toBeVisible();
+      expect(await activeItem.evaluate(el => getComputedStyle(el).borderLeftWidth)).toBe('0px');
+    }
     await lookGroup.evaluate(el => el.scrollIntoView({ block: 'center' }));
     await d.pause();
     await d.shot({
