@@ -25,7 +25,7 @@ For the general rules of MCP servers and their views, see
 | draw.io MCP server           | A container in your network       | Turns the model's diagram into an interactive view (`jgraph/drawio-mcp`)        |
 | **draw.io** integration      | **Admin → Integrations**          | Connects iHub to the MCP server                                                 |
 | **draw.io Diagrams** app     | **Admin → Apps**                  | The app users chat with; it uses the integration                                |
-| draw.io editor (optional)    | A container in your network       | Opens a diagram for editing when users click **Open in draw.io** (`jgraph/drawio`) |
+| draw.io editor (optional)    | A container in your network       | Opens a diagram for editing from **Open in draw.io** and **Edit in draw.io** (`jgraph/drawio`) |
 
 The parts talk to each other like this:
 
@@ -212,6 +212,9 @@ Publish the editor under HTTPS, for example `https://drawio.example.internal/`. 
 `DRAWIO_BASE_URL: https://drawio.example.internal/` on the `drawio-mcp` service and restart it. The
 MCP server adds that address to the list of addresses its view may use. iHub needs no change.
 
+The same editor can also serve **Edit in draw.io** in the chat's files. See
+[Edit diagrams in draw.io](#edit-diagrams-in-drawio).
+
 ## Networks without internet access
 
 The view runs in the user's browser. iHub lets it load only from the addresses the MCP server
@@ -278,6 +281,28 @@ is listed under the view and in the chat's **Files**. This needs artifacts turne
 and a saved chat of a signed-in user. See
 [MCP Integration → Saving files](mcp-integration.md#saving-files).
 
+## Edit diagrams in draw.io
+
+A `.drawio` file in the chat's **Files** has **Edit in draw.io**. It opens the diagram in the
+draw.io editor in a dialog. **Save & Exit** keeps your changes as a new file next to the original:
+`order process.drawio` stays, `order process v2.drawio` appears right after it. **Exit** closes
+the editor without saving.
+
+By default the editor is the public `https://embed.diagrams.net/`. The editor loads its code from
+there and edits the diagram in the browser. To keep the editor inside your network, run the
+editor image from [Step 5](#step-5-optional-your-own-drawio-editor) and enter its address in
+**Admin → Artifacts → draw.io editor → Editor address** (`artifacts.diagramEditor.url`), for
+example `https://drawio.example.internal/`. iHub adds the embed parameters itself.
+
+- Users' browsers must reach the address. iHub's server does not connect to it.
+- The editor's server must allow iHub to show it in a frame. Do not send
+  `X-Frame-Options` from the editor's server, or allow iHub's address in a
+  `Content-Security-Policy: frame-ancestors` header.
+- draw.io documents embed mode for `embed.diagrams.net`. The `jgraph/drawio` image serves the
+  same editor, so test it with one of your own diagrams first.
+
+To turn the button off, clear **Edit draw.io diagrams in chats** on the same page.
+
 ## Check that it works
 
 1. In **Admin → Integrations → Installed**, your installation shows as connected, with 4 tools.
@@ -288,6 +313,9 @@ and a saved chat of a signed-in user. See
    `mcp.draw.io`.
 5. Select **Export** in the view, choose PNG and select **Save to chat**. The file appears under
    the view.
+6. Save the diagram as `.drawio` the same way, open it from **Files** and select
+   **Edit in draw.io**. Change something and select **Save & Exit**. A file named `… v2.drawio`
+   appears in **Files**.
 
 ## Troubleshooting
 
@@ -303,6 +331,8 @@ and a saved chat of a signed-in user. See
 | Shapes or icons show as empty boxes                              | The browser cannot reach `app.diagrams.net` or `icons.diagrams.net`.                                                    |
 | Large diagrams end with a timeout                                | For the generic **MCP server** integration: raise **Tool call timeout (ms)** to `60000` or more.                        |
 | **Export** saves nothing                                         | Artifacts are off, the chat is not saved, or the user is anonymous.                                                    |
+| **Edit in draw.io** is missing                                   | The file is not a `.drawio` file, the chat is not yours, or **Edit draw.io diagrams in chats** is off under **Admin → Artifacts**. |
+| The editor dialog stays empty or says the editor did not open    | The browser cannot reach the **Editor address**, or the editor's server forbids frames (`X-Frame-Options`, `frame-ancestors`). |
 
 ## Related pages
 
