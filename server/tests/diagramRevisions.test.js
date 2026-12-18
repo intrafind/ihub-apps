@@ -16,7 +16,11 @@ import { FilesystemStorageProvider } from '../storage/providers/filesystem/index
 import { ArtifactRepository, artifactOrigin } from '../services/artifacts/ArtifactRepository.js';
 import { ChatRepository } from '../services/chat/ChatRepository.js';
 import { saveDiagramRevision } from '../services/artifacts/diagramRevisions.js';
-import { artifactSettings, diagramEditorUrl } from '../services/artifacts/artifactPolicy.js';
+import {
+  artifactSettings,
+  diagramEditorUrl,
+  publicDiagramEditor
+} from '../services/artifacts/artifactPolicy.js';
 import { saveViewFile } from '../services/mcp/mcpAppFiles.js';
 import {
   diagramEditorFrameUrl,
@@ -185,6 +189,14 @@ describe('saveDiagramRevision', () => {
     });
   });
 
+  it('gives two saves at once two numbers, never one name twice', async () => {
+    await withDiagram(async ({ revise, fileNames }) => {
+      const [first, second] = await Promise.all([revise(), revise()]);
+      assert.deepEqual([first.name, second.name].sort(), ['login v2.drawio', 'login v3.drawio']);
+      assert.deepEqual(await fileNames(), ['login.drawio', 'login v2.drawio', 'login v3.drawio']);
+    });
+  });
+
   it('keeps at most the limit of edited files on one answer', async () => {
     await withDiagram(async ({ repository, artifacts, original, revise }) => {
       const second = await revise();
@@ -264,6 +276,15 @@ describe('diagram editor setting', () => {
       artifacts: { diagramEditor: { url: 'javascript:alert(1)' } }
     });
     assert.equal(settings.diagramEditor.enabled, false);
+    // The public platform config does not carry a refused address.
+    const withSecret = artifactSettings({
+      artifacts: { diagramEditor: { url: 'https://u:secret@drawio.example.com/' } }
+    }).diagramEditor;
+    assert.deepEqual(publicDiagramEditor(withSecret), { enabled: false, url: '' });
+    assert.deepEqual(publicDiagramEditor(artifactSettings({}).diagramEditor), {
+      enabled: true,
+      url: 'https://embed.diagrams.net/'
+    });
     assert.equal(diagramEditorUrl('ftp://x'), null);
     assert.equal(diagramEditorUrl('https://u:p@drawio.example.com/'), null);
     assert.equal(

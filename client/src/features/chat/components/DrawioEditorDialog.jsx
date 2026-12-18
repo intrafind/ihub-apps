@@ -45,6 +45,7 @@ export default function DrawioEditorDialog({ isOpen, editorUrl, title, loadXml, 
   const frameRef = useRef(null);
   const headingRef = useRef(null);
   const xmlRef = useRef(null);
+  const savingRef = useRef(false);
   const [status, setStatus] = useState(() => (originOf(editorUrl) ? 'loading' : 'noEditor'));
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState('');
@@ -92,6 +93,10 @@ export default function DrawioEditorDialog({ isOpen, editorUrl, title, loadXml, 
           if (!cancelled) setStatus('loadFailed');
         }
       } else if (message?.event === 'save' && typeof message.xml === 'string') {
+        // One save at a time: a second Save & Exit while the first is on its
+        // way would make a second version.
+        if (savingRef.current) return;
+        savingRef.current = true;
         setSaving(true);
         setError('');
         try {
@@ -106,6 +111,7 @@ export default function DrawioEditorDialog({ isOpen, editorUrl, title, loadXml, 
           // Keeps the editor's changes marked as unsaved, so the user can try again.
           post({ action: 'status', message: detail, modified: true });
         } finally {
+          savingRef.current = false;
           if (!cancelled) setSaving(false);
         }
       } else if (message?.event === 'exit') {

@@ -85,6 +85,23 @@ describe('DrawioEditorDialog', () => {
     await waitFor(() => expect(props.onClose).toHaveBeenCalled());
   });
 
+  it('saves once while a save is on its way', async () => {
+    let finish;
+    const onSave = jest.fn(
+      () =>
+        new Promise(resolve => {
+          finish = resolve;
+        })
+    );
+    const { props, send } = renderDialog({ onSave });
+    await send({ event: 'init' });
+    await send({ event: 'save', xml: EDITED, exit: true });
+    await send({ event: 'save', xml: EDITED, exit: true });
+    expect(onSave).toHaveBeenCalledTimes(1);
+    await act(async () => finish());
+    expect(props.onClose).toHaveBeenCalled();
+  });
+
   it('stays open and says so when saving fails', async () => {
     const onSave = jest.fn(() =>
       Promise.reject({ response: { data: { detail: 'The diagram is too large to save' } } })

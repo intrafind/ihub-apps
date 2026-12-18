@@ -251,6 +251,18 @@ export function artifactSettings(platformConfig) {
   };
 }
 
+/**
+ * The draw.io editor setting as the public platform config sends it: the
+ * address only while the editor is on. An address the policy refused (one
+ * with credentials, say) stays with the admin.
+ *
+ * @param {{enabled: boolean, url: string}} editor - `artifactSettings().diagramEditor`
+ * @returns {{enabled: boolean, url: string}}
+ */
+export function publicDiagramEditor(editor) {
+  return editor?.enabled ? { enabled: true, url: editor.url } : { enabled: false, url: '' };
+}
+
 /** `artifacts.diagramEditor` with its defaults; see {@link artifactSettings}. */
 function diagramEditorSettings(editor) {
   const configured = editor?.url;

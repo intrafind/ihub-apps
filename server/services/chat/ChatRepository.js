@@ -2634,7 +2634,9 @@ export class ChatRepository {
    * @param {Object} descriptor - The new version's descriptor, already stored.
    * @param {Object} [options]
    * @param {number} [options.maxPerMessage] - Most edited files one answer keeps.
-   * @returns {Promise<{attached: boolean, reason?: 'not_found'|'limit'}>}
+   * @returns {Promise<{attached: boolean, reason?: 'not_found'|'limit'|'name_taken',
+   *   versions?: Object[]}>} `name_taken`: another version already has the
+   *   descriptor's name; `versions` are the versions the answer holds now.
    */
   async attachEditedArtifact(chatId, rootId, descriptor, options = {}) {
     const { maxPerMessage = MAX_EDITED_FILES_PER_MESSAGE } = options;
@@ -2651,6 +2653,10 @@ export class ChatRepository {
       const edited = existing.filter(artifact => artifact?.origin?.type === 'edited').length;
       if (edited + 1 > maxPerMessage) return { attached: false, reason: 'limit' };
       const versions = versionsOfArtifact(target, rootId);
+      const name = String(descriptor?.name || '').toLowerCase();
+      if (versions.some(artifact => String(artifact?.name || '').toLowerCase() === name)) {
+        return { attached: false, reason: 'name_taken', versions };
+      }
       const after = existing.indexOf(versions[versions.length - 1]) + 1;
       const artifacts = [...existing.slice(0, after), descriptor, ...existing.slice(after)];
       const messages = stored.messages.map(message =>
