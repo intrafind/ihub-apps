@@ -470,6 +470,12 @@ export const RESOURCES = [
         ownerSkip: 'the stub model makes no artifacts: a placeholder id'
       },
       {
+        route: 'POST /api/chats/:chatId/artifacts/:artifactId/_revise',
+        params: { artifactId: 'fakeArtifactId' },
+        data: { text: '<mxfile><diagram/></mxfile>' },
+        ownerSkip: 'the stub model makes no artifacts: a placeholder id'
+      },
+      {
         route: 'GET /api/chats/:chatId/artifacts/:artifactId/provenance',
         params: { artifactId: 'fakeArtifactId' },
         ownerSkip: 'the stub model makes no artifacts: a placeholder id'

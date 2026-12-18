@@ -337,7 +337,8 @@ describe("the policy is the installation's, not the producer's", () => {
       maxZipFiles: 200,
       maxZipBytes: 104857600,
       scriptHosts: ['cdnjs.cloudflare.com', 'cdn.jsdelivr.net', 'unpkg.com'],
-      libraryKit: { enabled: true }
+      libraryKit: { enabled: true },
+      diagramEditor: { enabled: true, url: 'https://embed.diagrams.net/' }
     });
     assert.deepEqual(
       artifactSettings({
@@ -350,7 +351,8 @@ describe("the policy is the installation's, not the producer's", () => {
         maxZipFiles: 200,
         maxZipBytes: 104857600,
         scriptHosts: [],
-        libraryKit: { enabled: false }
+        libraryKit: { enabled: false },
+        diagramEditor: { enabled: true, url: 'https://embed.diagrams.net/' }
       }
     );
   });

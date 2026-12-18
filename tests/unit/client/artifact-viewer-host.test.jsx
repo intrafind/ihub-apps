@@ -80,7 +80,17 @@ const liveFile = {
   mimeType: 'text/html',
   data: btoa('<p>live</p>')
 };
-const messages = [{ role: 'assistant', runId: 'r1', generatedFiles: [stored, second, liveFile] }];
+const diagram = {
+  id: 'd1',
+  name: 'flow.drawio',
+  kind: 'code',
+  mimeType: 'application/xml',
+  stored: true
+};
+const messages = [
+  { role: 'assistant', runId: 'r1', generatedFiles: [stored, second, liveFile] },
+  { role: 'assistant', runId: 'r2', artifacts: [diagram] }
+];
 
 function Opener({ file }) {
   const viewer = useArtifactViewer();
@@ -109,7 +119,7 @@ const blobOf = text => {
   return blob;
 };
 
-function mount(entry = '/chat', { onShare = null, files = null } = {}) {
+function mount(entry = '/chat', { onShare = null, files = null, diagramEditor = null } = {}) {
   return render(
     <MemoryRouter initialEntries={[entry]}>
       <Routes>
@@ -122,11 +132,13 @@ function mount(entry = '/chat', { onShare = null, files = null } = {}) {
               inline
               onShare={onShare}
               files={files}
+              diagramEditor={diagramEditor}
             >
               <WorkspaceLayout>
                 <Where />
                 <Opener file={stored} />
                 <Opener file={liveFile} />
+                <Opener file={diagram} />
                 <form data-f6-region="composer">
                   <textarea aria-label="Message" />
                 </form>
@@ -361,6 +373,25 @@ describe('ArtifactViewerHost: docked pane', () => {
     fireEvent.click(screen.getByRole('button', { name: 'More actions' }));
     fireEvent.click(screen.getByRole('menuitem', { name: 'Share' }));
     expect(onShare).toHaveBeenCalledWith(expect.objectContaining({ id: 'f1' }));
+  });
+
+  it('offers Edit in draw.io for a stored .drawio file when an editor is set', async () => {
+    const diagramEditor = { url: 'https://drawio.example.com/', save: jest.fn() };
+    mount('/chat', { diagramEditor });
+    fireEvent.click(screen.getByText('open a.html'));
+    expect(screen.queryByTestId('artifact-viewer-edit-drawio')).not.toBeInTheDocument();
+    fireEvent.click(screen.getByText('open flow.drawio'));
+    fireEvent.click(await screen.findByTestId('artifact-viewer-edit-drawio'));
+    const dialog = await screen.findByRole('dialog', { name: 'Edit flow.drawio in draw.io' });
+    expect(dialog.querySelector('iframe').getAttribute('src')).toMatch(
+      /^https:\/\/drawio\.example\.com\/\?embed=1&proto=json/
+    );
+  });
+
+  it('offers no Edit in draw.io without an editor', () => {
+    mount();
+    fireEvent.click(screen.getByText('open flow.drawio'));
+    expect(screen.queryByTestId('artifact-viewer-edit-drawio')).not.toBeInTheDocument();
   });
 
   it('offers Share for a live-turn file too, and shares its stored copy', async () => {
