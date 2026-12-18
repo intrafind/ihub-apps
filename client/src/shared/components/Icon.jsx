@@ -3,6 +3,7 @@
 
 import { useState } from 'react';
 import { buildAssetUrl } from '../../utils/runtimeBasePath';
+import { getPackageAssetUrl } from '../../utils/packageAssets';
 import {
   ArrowLeftIcon,
   ArrowRightIcon,
@@ -587,9 +588,13 @@ function Icon({ name, size = 'md', className = '', solid = false, title, ...rest
   }
 
   // Direct paths/URLs are used as-is; short names resolve to /icons/{name}.svg
-  const iconSrc = isDirectPath(name) ? buildAssetUrl(name) : buildAssetUrl(`icons/${name}.svg`);
+  const iconPath = isDirectPath(name) ? name : `icons/${name}.svg`;
+  // One of the npm package's own files (<ihub-app>): the host's bundler made
+  // its URL, possibly a `data:` URL, so it is not checked like a configured one.
+  const packagedSrc = getPackageAssetUrl(iconPath);
+  const iconSrc = packagedSrc ?? buildAssetUrl(iconPath);
 
-  if (!isSafeImgSrc(iconSrc)) {
+  if (!packagedSrc && !isSafeImgSrc(iconSrc)) {
     return null;
   }
 

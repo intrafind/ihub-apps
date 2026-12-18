@@ -21,10 +21,25 @@ import { localUsersFile } from '../../utils/contentsPath.js';
 import { ServiceError } from '../../utils/ServiceError.js';
 import { LANGUAGE_CODE_PATTERN } from '../../../shared/validationPatterns.js';
 
-/** Built-in text for when the admin cleared every language. */
+/**
+ * Built-in text for when the admin cleared every language: iFinder's AI notice,
+ * the same text the defaults ship (migration V282 holds it as written there).
+ */
 export const FALLBACK_TEXT = Object.freeze({
-  en: "This platform uses AI systems. Their answers can be incorrect or incomplete. Please use them responsibly and follow your organisation's AI policy.",
-  de: 'Diese Plattform nutzt KI-Systeme. Deren Antworten können falsch oder unvollständig sein. Bitte nutzen Sie sie verantwortungsvoll und beachten Sie die KI-Richtlinie Ihrer Organisation.'
+  en: [
+    'Some features work with artificial intelligence (AI). This means the answers are created by a computer, not a person.',
+    'AI can make mistakes. Check the results.',
+    'Make your own decisions. Do not make decisions about people based on AI alone.',
+    'Sharing text written by the AI? Then say that it comes from an AI.',
+    'Only enter data that you are allowed to use for your work.'
+  ].join('\n\n'),
+  de: [
+    'Einige Funktionen arbeiten mit künstlicher Intelligenz (KI). Das bedeutet: Die Antworten erstellt ein Computer, nicht ein Mensch.',
+    'KI kann Fehler machen. Prüfen Sie die Ergebnisse.',
+    'Entscheiden Sie selbst. Treffen Sie keine Entscheidungen über Menschen allein auf Grundlage von KI.',
+    'Sie teilen einen Text, den die KI geschrieben hat? Dann geben Sie an, dass er von einer KI stammt.',
+    'Geben Sie nur Daten ein, die Sie für Ihre Arbeit verwenden dürfen.'
+  ].join('\n\n')
 });
 
 /**

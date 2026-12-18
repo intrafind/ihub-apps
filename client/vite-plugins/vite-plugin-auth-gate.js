@@ -4,6 +4,10 @@ import { fileURLToPath } from 'node:url';
 
 const __dirname = dirname(fileURLToPath(import.meta.url));
 
+// The app's root in client/index.html (the <ihub-app> custom element, see
+// src/IhubAppElement.jsx); the gate is injected right after it.
+const APP_ROOT_TAG = '<ihub-app id="root"></ihub-app>';
+
 /**
  * Vite plugin that implements a pre-auth gate for ihub-apps.
  *
@@ -154,15 +158,12 @@ function transformForBuild(html, gateJS, gateCSS, gateI18n) {
 
   // Insert after </div> of auth-gate-root, before #root
   if (result.includes('id="auth-gate-root"')) {
-    result = result.replace(
-      '<div id="root"></div>',
-      `<div id="root"></div>\n${assetDataTag}\n${gateScriptTag}`
-    );
+    result = result.replace(APP_ROOT_TAG, `${APP_ROOT_TAG}\n${assetDataTag}\n${gateScriptTag}`);
   } else {
     // Fallback: add auth-gate-root and inject before root
     result = result.replace(
-      '<div id="root"></div>',
-      `<div id="auth-gate-root"></div>\n    <div id="root"></div>\n${assetDataTag}\n${gateScriptTag}`
+      APP_ROOT_TAG,
+      `<div id="auth-gate-root"></div>\n    ${APP_ROOT_TAG}\n${assetDataTag}\n${gateScriptTag}`
     );
   }
 
@@ -187,11 +188,11 @@ function transformForDev(html, gateJS, gateCSS, gateI18n) {
 
   // Inject gate script (no asset data needed in dev - scripts are already in HTML)
   if (result.includes('id="auth-gate-root"')) {
-    result = result.replace('<div id="root"></div>', `<div id="root"></div>\n${gateScriptTag}`);
+    result = result.replace(APP_ROOT_TAG, `${APP_ROOT_TAG}\n${gateScriptTag}`);
   } else {
     result = result.replace(
-      '<div id="root"></div>',
-      `<div id="auth-gate-root"></div>\n    <div id="root"></div>\n${gateScriptTag}`
+      APP_ROOT_TAG,
+      `<div id="auth-gate-root"></div>\n    ${APP_ROOT_TAG}\n${gateScriptTag}`
     );
   }
 

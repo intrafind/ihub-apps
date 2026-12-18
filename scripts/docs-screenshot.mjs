@@ -24,7 +24,8 @@
  *   --width / --height   viewport, default 1600 × 1000
  *   --theme dark         dark theme instead of light
  *   --lang de            interface language, default en
- *   --user name:pass     sign in as another local user; --anonymous signs in as nobody
+ *   --user name:pass     sign in as another local user (default: the demo admin, password
+ *                        from IHUB_DEMO_ADMIN_PASSWORD); --anonymous signs in as nobody
  *   --action <file.mjs>  module whose default export `async (page) => {}` runs after the page
  *                        loaded: open a menu, type into the chat, hover a chip
  *   --wait <ms>          extra wait before the shot, default 600
@@ -33,6 +34,7 @@
  * Rules for what to capture and how: docs/documentation-guidelines.md#screenshots.
  */
 
+import { DEMO_ADMIN } from '../tests/config/demo-credentials.mjs';
 import path from 'node:path';
 import { mkdirSync } from 'node:fs';
 import { pathToFileURL } from 'node:url';
@@ -55,7 +57,7 @@ const { values: opts } = parseArgs({
     height: { type: 'string', default: '1000' },
     theme: { type: 'string', default: 'light' },
     lang: { type: 'string', default: 'en' },
-    user: { type: 'string', default: 'admin:password123' },
+    user: { type: 'string', default: `admin:${DEMO_ADMIN.password}` },
     anonymous: { type: 'boolean', default: false },
     action: { type: 'string' },
     wait: { type: 'string', default: '600' }
@@ -89,7 +91,10 @@ try {
   );
 
   if (!opts.anonymous) {
-    const [username, password] = opts.user.split(':');
+    // Only the first colon separates them: a password may hold one.
+    const separator = opts.user.indexOf(':');
+    const username = opts.user.slice(0, separator);
+    const password = opts.user.slice(separator + 1);
     const login = await context.request.post('/api/auth/local/login', {
       data: { username, password }
     });

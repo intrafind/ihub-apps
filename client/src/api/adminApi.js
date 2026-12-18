@@ -7,6 +7,7 @@ import { buildApiUrl } from '../utils/runtimeBasePath';
 import { captureRevision, reportConfigConflict, withIfMatch } from './adminConfigRevision.js';
 import { pathSegment } from './utils/pathSegment.js';
 import { assertBatchItems } from '../features/ifinder-browser/contract';
+import { authTokenKey } from '../utils/authTokenKey';
 
 const isPlainObjectForBody = value =>
   value !== null &&
@@ -89,7 +90,7 @@ export const makeAdminApiCall = async (url, options = {}) => {
   }
 
   // Add authentication headers
-  const authToken = localStorage.getItem('authToken');
+  const authToken = localStorage.getItem(authTokenKey());
 
   if (authToken) {
     // In OIDC/Local/Proxy modes, use the regular auth token

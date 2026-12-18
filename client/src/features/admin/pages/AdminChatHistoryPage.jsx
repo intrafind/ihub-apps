@@ -152,6 +152,25 @@ function TopTable({ title, rows, keyName, keyLabel, t }) {
   );
 }
 
+/**
+ * Keys this page loads but no longer edits: Admin → Platform → Limits & retention
+ * does. They are left out of the save, so a save here never writes back a value
+ * read before it was changed there.
+ */
+const MOVED_KEYS = {
+  chats: ['retentionDays', 'temporaryRetentionHours', 'maxChatsPerUser', 'maxMessagesPerChat'],
+  runLog: ['retentionDays'],
+  uploads: ['originalRetentionDays', 'evictOldestOriginalsOnQuota', 'quotas']
+};
+
+/** A settings block without the keys another page edits. */
+export function withoutLimits(block, keys) {
+  if (!block || typeof block !== 'object') return block;
+  const copy = { ...block };
+  for (const key of keys) delete copy[key];
+  return copy;
+}
+
 function NumberField({ id, label, help, value, onChange, min, max }) {
   return (
     <div>
@@ -179,34 +198,18 @@ function NumberField({ id, label, help, value, onChange, min, max }) {
   );
 }
 
-const MB = 1024 * 1024;
-const GB = 1024 * MB;
-
-/** A size setting held in bytes and edited in MB (or GB); 0 or less means no cap. */
-function SizeField({ id, label, help, bytes, unit = MB, unitLabel = 'MB', onChange }) {
-  const shown = bytes > 0 ? Math.round((bytes / unit) * 100) / 100 : 0;
+/**
+ * Where the limits that used to be edited here are set now: Admin → Platform →
+ * Limits & retention.
+ */
+function LimitsMovedNote({ text, t }) {
   return (
-    <div>
-      <label
-        htmlFor={id}
-        className="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-1"
-      >
-        {label} ({unitLabel})
-      </label>
-      <input
-        id={id}
-        type="number"
-        step="1"
-        min={0}
-        value={shown}
-        onChange={e => {
-          const parsed = Number.parseFloat(e.target.value);
-          onChange(Number.isFinite(parsed) && parsed > 0 ? Math.round(parsed * unit) : 0);
-        }}
-        className={inputClass}
-      />
-      {help && <p className="text-xs text-gray-500 dark:text-gray-400 mt-1">{help}</p>}
-    </div>
+    <p className="text-sm text-fg-muted">
+      {text}{' '}
+      <Link to="/admin/limits" className="text-link underline">
+        {t('admin.chatHistory.openLimits', 'Open Limits & retention')}
+      </Link>
+    </p>
   );
 }
 
@@ -567,14 +570,6 @@ function AdminChatHistoryPage() {
     setDirty(true);
   };
 
-  const updateUploadQuota = (key, value) => {
-    setSettings(prev => ({
-      ...prev,
-      uploads: { ...prev.uploads, quotas: { ...prev.uploads.quotas, [key]: value } }
-    }));
-    setDirty(true);
-  };
-
   const handleSave = async () => {
     try {
       setSaving(true);
@@ -583,13 +578,13 @@ function AdminChatHistoryPage() {
       const response = await makeAdminApiCall('/admin/chat-history/settings', {
         method: 'PUT',
         body: {
-          chats: settings.chats,
+          chats: withoutLimits(settings.chats, MOVED_KEYS.chats),
           titles: settings.titles,
           compaction: settings.compaction,
           evidence: settings.evidence,
-          runLog: settings.runLog,
+          runLog: withoutLimits(settings.runLog, MOVED_KEYS.runLog),
           sharing: settings.sharing,
-          uploads: settings.uploads,
+          uploads: withoutLimits(settings.uploads, MOVED_KEYS.uploads),
           // Text recognition at upload (#3986); absent on a server without it
           ...(settings.ocr ? { ocr: settings.ocr } : {})
         }
@@ -769,7 +764,7 @@ function AdminChatHistoryPage() {
                 <p className="text-sm text-gray-600 dark:text-gray-400 mt-1">
                   {t(
                     'admin.chatHistory.description',
-                    'Configure how long stored chats and the run ledger are kept, and review what is stored.'
+                    'Switch the chat history, sharing and the run ledger on or off, and review what is stored. How long things are kept is set under Limits & retention.'
                   )}
                 </p>
               </div>
@@ -1207,53 +1202,13 @@ function AdminChatHistoryPage() {
               checked={settings.chats.enabled}
               onChange={value => updateSetting('chats', 'enabled', value)}
             />
-            <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-4 gap-4">
-              <NumberField
-                id="chats-retention"
-                label={t('admin.chatHistory.chats.retentionDays', 'Retention (days)')}
-                help={t(
-                  'admin.chatHistory.chats.retentionDaysHelp',
-                  'Chats with no activity for this many days are deleted by the daily sweep. 0 keeps chats forever.'
-                )}
-                value={settings.chats.retentionDays}
-                onChange={value => updateSetting('chats', 'retentionDays', value)}
-              />
-              <NumberField
-                id="chats-temporary-retention"
-                label={t(
-                  'admin.chatHistory.chats.temporaryRetentionHours',
-                  'Temporary chats (hours)'
-                )}
-                help={t(
-                  'admin.chatHistory.chats.temporaryRetentionHoursHelp',
-                  "Temporary chats — incognito chats, anonymous visitors' chats, and every chat while the history is off — are deleted this many hours after their last activity, checked hourly. At least 1, at most 720 (30 days)."
-                )}
-                value={settings.chats.temporaryRetentionHours}
-                min={1}
-                max={720}
-                onChange={value => updateSetting('chats', 'temporaryRetentionHours', value)}
-              />
-              <NumberField
-                id="chats-max-per-user"
-                label={t('admin.chatHistory.chats.maxChatsPerUser', 'Chats per user')}
-                help={t(
-                  'admin.chatHistory.chats.maxChatsPerUserHelp',
-                  'Each user keeps this many most recent chats; older ones are deleted by the daily sweep. 0 removes the limit.'
-                )}
-                value={settings.chats.maxChatsPerUser}
-                onChange={value => updateSetting('chats', 'maxChatsPerUser', value)}
-              />
-              <NumberField
-                id="chats-max-messages"
-                label={t('admin.chatHistory.chats.maxMessagesPerChat', 'Messages per chat')}
-                help={t(
-                  'admin.chatHistory.chats.maxMessagesPerChatHelp',
-                  'Oldest messages are dropped once a chat grows past this. Applied on every write, without a restart. 0 removes the limit.'
-                )}
-                value={settings.chats.maxMessagesPerChat}
-                onChange={value => updateSetting('chats', 'maxMessagesPerChat', value)}
-              />
-            </div>
+            <LimitsMovedNote
+              text={t(
+                'admin.chatHistory.chats.limitsMoved',
+                'How long chats are kept, how many each person keeps and how long a chat may grow are set under Limits & retention.'
+              )}
+              t={t}
+            />
           </div>
         </div>
 
@@ -1319,110 +1274,14 @@ function AdminChatHistoryPage() {
                 )}
               </p>
             </div>
-            <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-              <NumberField
-                id="uploads-original-retention"
-                label={t(
-                  'admin.chatHistory.uploads.originalRetentionDays',
-                  'Keep original files (days)'
-                )}
-                help={t(
-                  'admin.chatHistory.uploads.originalRetentionDaysHelp',
-                  'After this many days only the text of a chat file stays, until the chat itself is deleted. Files attached to scheduled tasks are kept as long as the task exists. 0 keeps originals as long as the chat.'
-                )}
-                value={settings.uploads.originalRetentionDays}
-                onChange={value => updateSetting('uploads', 'originalRetentionDays', value)}
-              />
-              <CheckboxField
-                id="uploads-evict"
-                label={t(
-                  'admin.chatHistory.uploads.evict',
-                  'Make room by removing the oldest originals'
-                )}
-                help={t(
-                  'admin.chatHistory.uploads.evictHelp',
-                  'When a user or the server reaches its limit, the oldest chat originals are removed first (their text stays) before an upload is refused.'
-                )}
-                checked={settings.uploads.evictOldestOriginalsOnQuota}
-                onChange={value => updateSetting('uploads', 'evictOldestOriginalsOnQuota', value)}
-              />
-            </div>
-            <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
-              <SizeField
-                id="uploads-max-file"
-                label={t('admin.chatHistory.uploads.maxFileBytes', 'Largest file')}
-                help={t(
-                  'admin.chatHistory.uploads.maxFileBytesHelp',
-                  'A larger upload is refused. 0 removes the limit.'
-                )}
-                bytes={settings.uploads.quotas.maxFileBytes}
-                onChange={value => updateUploadQuota('maxFileBytes', value)}
-              />
-              <SizeField
-                id="uploads-max-chat"
-                label={t('admin.chatHistory.uploads.maxChatBytes', 'Per chat or task')}
-                help={t(
-                  'admin.chatHistory.uploads.maxChatBytesHelp',
-                  'All files of one chat or one scheduled task together. 0 removes the limit.'
-                )}
-                bytes={settings.uploads.quotas.maxChatBytes}
-                onChange={value => updateUploadQuota('maxChatBytes', value)}
-              />
-              <NumberField
-                id="uploads-max-chat-files"
-                label={t('admin.chatHistory.uploads.maxChatFiles', 'Files per chat or task')}
-                help={t(
-                  'admin.chatHistory.uploads.maxChatFilesHelp',
-                  'The most files one chat or task may hold. 0 removes the limit.'
-                )}
-                value={settings.uploads.quotas.maxChatFiles}
-                onChange={value => updateUploadQuota('maxChatFiles', value)}
-              />
-              <SizeField
-                id="uploads-max-user"
-                label={t('admin.chatHistory.uploads.maxUserBytes', 'Per user')}
-                help={t(
-                  'admin.chatHistory.uploads.maxUserBytesHelp',
-                  'Everything one user has in chats and tasks. 0 removes the limit.'
-                )}
-                unit={MB}
-                bytes={settings.uploads.quotas.maxUserBytes}
-                onChange={value => updateUploadQuota('maxUserBytes', value)}
-              />
-              <SizeField
-                id="uploads-max-server"
-                label={t('admin.chatHistory.uploads.maxServerBytes', 'Whole server')}
-                help={t(
-                  'admin.chatHistory.uploads.maxServerBytesHelp',
-                  'All uploaded files of all users together. 0 removes the limit.'
-                )}
-                unit={GB}
-                unitLabel="GB"
-                bytes={settings.uploads.quotas.maxServerBytes}
-                onChange={value => updateUploadQuota('maxServerBytes', value)}
-              />
-              <NumberField
-                id="uploads-max-api-files"
-                label={t('admin.chatHistory.uploads.maxApiFiles', 'Inference API: files per user')}
-                help={t(
-                  'admin.chatHistory.uploads.maxApiFilesHelp',
-                  'The most files one user may keep through the Inference API (/v1/files). 0 removes the limit.'
-                )}
-                value={settings.uploads.quotas.maxApiFiles}
-                onChange={value => updateUploadQuota('maxApiFiles', value)}
-              />
-              <SizeField
-                id="uploads-max-api"
-                label={t('admin.chatHistory.uploads.maxApiBytes', 'Inference API: size per user')}
-                help={t(
-                  'admin.chatHistory.uploads.maxApiBytesHelp',
-                  'All files one user keeps through the Inference API together. 0 removes the limit.'
-                )}
-                unit={MB}
-                bytes={settings.uploads.quotas.maxApiBytes}
-                onChange={value => updateUploadQuota('maxApiBytes', value)}
-              />
-            </div>
+
+            <LimitsMovedNote
+              text={t(
+                'admin.chatHistory.uploads.limitsMoved',
+                'File size limits, storage per person and for the whole server, and how long original files are kept are set under Limits & retention.'
+              )}
+              t={t}
+            />
             {settings.ocr && (
               <TextRecognitionSettings
                 ocr={settings.ocr}
@@ -1736,7 +1595,7 @@ function AdminChatHistoryPage() {
                 label={t('admin.chatHistory.ledger.cleanupEnabled', 'Delete old runs daily')}
                 help={t(
                   'admin.chatHistory.ledger.cleanupEnabledHelp',
-                  'When off, run summaries are kept regardless of the retention below. The events of finished chat and API runs are deleted 15 minutes after the run either way.'
+                  'When off, run summaries are kept regardless of the run log retention under Limits & retention. The events of finished chat and API runs are deleted 15 minutes after the run either way.'
                 )}
                 checked={settings.runLog.cleanupEnabled}
                 onChange={value => updateSetting('runLog', 'cleanupEnabled', value)}
@@ -1787,16 +1646,6 @@ function AdminChatHistoryPage() {
                   </p>
                 )}
               </div>
-              <NumberField
-                id="ledger-retention"
-                label={t('admin.chatHistory.ledger.retentionDays', 'Retention (days)')}
-                help={t(
-                  'admin.chatHistory.ledger.retentionDaysHelp',
-                  'Run summaries (and the events of workflow and agent runs) older than this are deleted by the daily cleanup. 0 keeps them forever.'
-                )}
-                value={settings.runLog.retentionDays}
-                onChange={value => updateSetting('runLog', 'retentionDays', value)}
-              />
             </div>
             <details className="text-sm">
               <summary className="cursor-pointer text-gray-700 dark:text-gray-300 font-medium">

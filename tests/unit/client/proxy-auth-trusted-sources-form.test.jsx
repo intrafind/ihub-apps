@@ -28,6 +28,7 @@ jest.mock('../../../client/src/api/adminApi', () => ({
 // runtimeBasePath uses `import.meta`, which the Jest transform cannot parse.
 jest.mock('../../../client/src/utils/runtimeBasePath', () => ({
   getBasePath: () => '',
+  getServerUrl: () => 'http://localhost',
   buildPath: path => path
 }));
 
