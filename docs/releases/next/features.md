@@ -32,6 +32,22 @@ you confirm under the view.
 
 **Learn more:** [MCP Apps → Saving files](../../mcp-integration.md#saving-files)
 
+## Edit draw.io Diagrams from the Chat
+
+**For:** users · admins · **Available:** on by default; admins set it under **Admin → Artifacts → draw.io editor**
+
+You can now change a diagram the chat made. Open a `.drawio` file from the chat's **Files** and
+select **Edit in draw.io**. The diagram opens in the draw.io editor. **Save & Exit** keeps your
+changes as a new file next to the original, such as `plan v2.drawio`. The original stays as it was.
+
+- Only the chat's owner can edit. The new file is listed, shared and deleted with the answer,
+  like the original.
+- Admins choose the editor. The public `https://embed.diagrams.net/` is the default. Enter the
+  address of your own draw.io server to keep the editor inside your network, or switch the
+  button off.
+
+**Learn more:** [Self-hosted draw.io diagrams → Edit diagrams in draw.io](../../drawio-self-hosted.md#edit-diagrams-in-drawio)
+
 ## A Chat Can Come Back to You Later (Preview)
 
 **For:** users · admins · **Available:** when an admin switches on **Admin → Features → Follow-ups in a chat**
