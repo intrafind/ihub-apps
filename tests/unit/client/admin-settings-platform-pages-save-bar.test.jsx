@@ -22,7 +22,8 @@ jest.mock('../../../client/src/utils/runtimeBasePath', () => ({
   buildApiUrl: path => `/api${path}`,
   buildPath: path => `/${path}`,
   buildAssetUrl: path => path,
-  getBasePath: () => ''
+  getBasePath: () => '',
+  getServerUrl: () => 'http://localhost'
 }));
 jest.mock('../../../client/src/api/endpoints/projects.js', () => ({
   CRAWL_REQUEST_TIMEOUT_MS: 1000

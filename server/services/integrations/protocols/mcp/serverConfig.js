@@ -16,6 +16,10 @@
  *   oauthTokenUrl, oauthClientId, oauthScope (client credentials);
  *   oauthScopes, oauthClientId, oauthAuthorizationServer (per-user OAuth).
  *
+ * A definition that fixes the endpoint and also declares a `url` field (the
+ * built-in draw.io, whose server can run in the customer's network) takes the
+ * entered URL; its fixed URL is then the endpoint when none is entered.
+ *
  * The shape matters beyond the connection: per-user tokens and iHub's OAuth
  * client registrations are bound to a fingerprint of transport type, URL and
  * the auth block, so a migrated installation yields exactly the server config
@@ -70,7 +74,12 @@ function defined(object) {
   );
 }
 
-function transportFor(protocol, values) {
+function declaresField(definition, key) {
+  return (definition.install || []).some(field => field.key === key);
+}
+
+function transportFor(definition, values) {
+  const protocol = definition.protocol;
   const fixed = protocol.transport || {};
   const type = fixed.type || values.transport || 'streamableHttp';
   if (type === 'stdio') {
@@ -82,7 +91,8 @@ function transportFor(protocol, values) {
       cwd: fixed.cwd ? fillTemplate(fixed.cwd, values) : values.cwd
     });
   }
-  const url = fixed.url ? fillTemplate(fixed.url, values) : values.url;
+  const entered = declaresField(definition, 'url') ? values.url : undefined;
+  const url = entered || (fixed.url ? fillTemplate(fixed.url, values) : values.url);
   if (type === 'websocket') return defined({ type, url });
   const headers = { ...templated(fixed.headers, values), ...parseHeaderLines(values.headers) };
   return defined({ type, url, headers: Object.keys(headers).length ? headers : undefined });
@@ -158,7 +168,7 @@ export function rawServerConfigFor({ definition, instance, values }) {
     name: instance.label || definition.name,
     description: instance.description || definition.description,
     enabled: instance.enabled !== false,
-    transport: transportFor(protocol, values),
+    transport: transportFor(definition, values),
     auth: authFor(definition, instance, values),
     toolPrefix: protocol.toolPrefix ?? values.toolPrefix,
     allowedTools: enabled.includes('*') ? ['*'] : enabled,

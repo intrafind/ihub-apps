@@ -6,9 +6,16 @@ import { useTranslation } from 'react-i18next';
 import { getLocalizedContent } from '../../utils/localizeContent';
 import { useFocusTrap } from '../hooks/useFocusTrap';
 import {
+  DISCLAIMER_CLOSED_EVENT,
+  DISCLAIMER_OPENED_EVENT,
   acknowledgeDisclaimer,
-  isDisclaimerAcknowledged
+  isDisclaimerAcknowledged,
+  rememberPendingAcknowledgement,
+  resolveSignedInAcknowledgement,
+  versionOf
 } from '../../utils/disclaimerAcknowledgement';
+import { acknowledgeDisclaimerOnServer, fetchMyDisclaimerAcknowledgement } from '../../api';
+import { useOptionalAuth } from '../contexts/authContextValue';
 
 /**
  * The card of the disclaimer popup. Also drawn by Admin → Disclaimer as a preview,
@@ -57,10 +64,24 @@ export function DisclaimerCard({
   );
 }
 
+/** The signed-in user's id, or null for an anonymous visitor (and outside an `AuthProvider`). */
+function signedInUserId(auth) {
+  const id = auth?.isAuthenticated ? auth.user?.id : null;
+  return id && id !== 'anonymous' ? id : null;
+}
+
+const serverApi = {
+  fetchState: fetchMyDisclaimerAcknowledgement,
+  acknowledge: acknowledgeDisclaimerOnServer
+};
+
 function DisclaimerPopup({ disclaimer, currentLanguage }) {
   const [isVisible, setIsVisible] = useState(false);
   const dialogRef = useRef(null);
   const acceptBtnRef = useRef(null);
+  const auth = useOptionalAuth();
+  const authLoading = auth?.isLoading === true;
+  const userId = signedInUserId(auth);
 
   useFocusTrap(dialogRef, {
     isActive: isVisible,
@@ -68,17 +89,40 @@ function DisclaimerPopup({ disclaimer, currentLanguage }) {
   });
 
   useEffect(() => {
-    // Show it when this browser has not confirmed the current version yet.
-    if (disclaimer && !isDisclaimerAcknowledged(disclaimer)) {
-      setIsVisible(true);
+    if (!disclaimer || authLoading) return undefined;
+    let cancelled = false;
+    const decide = acknowledged => {
+      if (cancelled) return;
+      setIsVisible(!acknowledged);
+      // The AI-use acknowledgement dialog queues behind this popup (#3326).
+      window.dispatchEvent(
+        new Event(acknowledged ? DISCLAIMER_CLOSED_EVENT : DISCLAIMER_OPENED_EVENT)
+      );
+    };
+    if (userId) {
+      // A signed-in user's acceptance is kept with their account.
+      resolveSignedInAcknowledgement(disclaimer, { ...serverApi, userId }).then(decide);
+    } else {
+      decide(isDisclaimerAcknowledged(disclaimer));
     }
-  }, [disclaimer]);
+    return () => {
+      cancelled = true;
+    };
+  }, [disclaimer, authLoading, userId]);
 
   const handleAccept = () => {
     acknowledgeDisclaimer(disclaimer);
     setIsVisible(false);
-    // The AI-use acknowledgement dialog queues behind this popup (#3326).
-    window.dispatchEvent(new Event('ihub-disclaimer-closed'));
+    if (userId) {
+      acknowledgeDisclaimerOnServer({
+        version: versionOf(disclaimer),
+        ...(currentLanguage ? { language: String(currentLanguage).split('-')[0] } : {})
+      }).catch(() => {
+        // Sent again on this user's next page load here; another device asks again.
+        rememberPendingAcknowledgement(userId, disclaimer);
+      });
+    }
+    window.dispatchEvent(new Event(DISCLAIMER_CLOSED_EVENT));
   };
 
   if (!isVisible) return null;

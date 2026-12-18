@@ -58,6 +58,7 @@
  * specs once per overlay (see `agents-run.mjs`).
  */
 
+import './demo-credentials.mjs';
 import http from 'node:http';
 import path from 'node:path';
 import { createRequire } from 'node:module';

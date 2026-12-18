@@ -14,6 +14,8 @@ import {
 import { getSafeReturnPath } from '../../utils/safeUrl';
 import { bindChatIdsToUser } from '../../utils/chatId';
 import { clearSessionStorageKeepingEmbed } from '../../utils/embedMode';
+import { isElementEmbed } from '../../utils/elementEmbed';
+import { authTokenKey } from '../../utils/authTokenKey';
 
 // Auth action types
 const AUTH_ACTIONS = {
@@ -72,7 +74,7 @@ function authReducer(state, action) {
 
     case AUTH_ACTIONS.LOGOUT:
       // Clear token from localStorage
-      localStorage.removeItem('authToken');
+      localStorage.removeItem(authTokenKey());
       return {
         ...state,
         user: null,
@@ -101,6 +103,8 @@ function redirectToReturnUrl(logContext) {
   if (!returnUrl) return;
 
   sessionStorage.removeItem('authReturnUrl');
+  // Embedded as <ihub-app>, the page is the host's: the app stays on its route.
+  if (isElementEmbed()) return;
   const safeReturnPath = getSafeReturnPath(returnUrl);
   const currentPath = window.location.pathname;
   const returnPath = new URL(safeReturnPath, window.location.origin).pathname;
@@ -127,7 +131,7 @@ export function AuthProvider({ children }) {
 
   // Get auth headers for API requests
   const getAuthHeaders = () => {
-    const token = localStorage.getItem('authToken');
+    const token = localStorage.getItem(authTokenKey());
     if (token) {
       return { Authorization: `Bearer ${token}` };
     }
@@ -148,7 +152,7 @@ export function AuthProvider({ children }) {
       // before sign-in moved to the httpOnly cookie); any session came from the
       // cookie. Drop it so it is not sent in front of the cookie again.
       if (data?.bearerTokenRejected) {
-        localStorage.removeItem('authToken');
+        localStorage.removeItem(authTokenKey());
       }
 
       if (data.success !== false) {
@@ -185,10 +189,10 @@ export function AuthProvider({ children }) {
         } else {
           // If we had a token but auth status says not authenticated,
           // it means the token was invalidated or expired - clear it immediately
-          const hadToken = !!localStorage.getItem('authToken');
+          const hadToken = !!localStorage.getItem(authTokenKey());
           if (hadToken) {
             console.log('🔐 Token invalidated by server (expired or auth mode change)');
-            localStorage.removeItem('authToken');
+            localStorage.removeItem(authTokenKey());
           }
 
           // Check for auto-redirect scenario
@@ -214,7 +218,8 @@ export function AuthProvider({ children }) {
           }
 
           // Skip the OIDC auto-redirect when the app is iframed (e.g. the
-          // Nextcloud embed). An iframe can't complete an IdP redirect —
+          // Nextcloud embed) or embedded as <ihub-app> (the page is the host's).
+          // An iframe can't complete an IdP redirect —
           // most IdPs serve X-Frame-Options: DENY — and our embed entries
           // run their own OAuth-popup flow before mounting <App />.
           const isIframed = typeof window !== 'undefined' && window.self !== window.top;
@@ -228,6 +233,7 @@ export function AuthProvider({ children }) {
             !data.authenticated &&
             !isLogoutPage &&
             !isIframed &&
+            !isElementEmbed() &&
             !isSharedChatPath()
           ) {
             // Prevent infinite redirect loops by checking if we've already attempted a redirect
@@ -279,7 +285,7 @@ export function AuthProvider({ children }) {
       dispatch({ type: AUTH_ACTIONS.SET_LOADING, payload: true });
 
       // Store token
-      localStorage.setItem('authToken', token);
+      localStorage.setItem(authTokenKey(), token);
 
       // Verify token by getting user info
       const response = await apiClient.get('/auth/user', {
@@ -305,13 +311,13 @@ export function AuthProvider({ children }) {
 
         return { success: true };
       } else {
-        localStorage.removeItem('authToken');
+        localStorage.removeItem(authTokenKey());
         const error = 'Invalid token';
         dispatch({ type: AUTH_ACTIONS.SET_ERROR, payload: error });
         return { success: false, error };
       }
     } catch (error) {
-      localStorage.removeItem('authToken');
+      localStorage.removeItem(authTokenKey());
       console.error('Token login error:', error);
       const errorMessage = error.message || 'Token login failed';
       dispatch({ type: AUTH_ACTIONS.SET_ERROR, payload: errorMessage });
@@ -331,7 +337,7 @@ export function AuthProvider({ children }) {
         // The session is the cookie the callback just set. A token left in localStorage by
         // an earlier session would be sent in front of it (the server reads the
         // Authorization header first), so drop it before asking who is signed in.
-        localStorage.removeItem('authToken');
+        localStorage.removeItem(authTokenKey());
 
         // Pick the session up from the cookie, then return to the page the user came from
         await loadAuthStatus();
@@ -400,9 +406,9 @@ export function AuthProvider({ children }) {
         console.log('🔐 Session expired - handling automatic relogin');
 
         // Clear the expired token
-        const currentToken = localStorage.getItem('authToken');
+        const currentToken = localStorage.getItem(authTokenKey());
         if (currentToken) {
-          localStorage.removeItem('authToken');
+          localStorage.removeItem(authTokenKey());
         }
 
         // Store the current URL for return after re-authentication
@@ -424,7 +430,7 @@ export function AuthProvider({ children }) {
           const data = await fetchAuthStatus();
 
           // If auto-redirect is configured, redirect to the auth provider
-          if (data.autoRedirect && !isLogoutPage) {
+          if (data.autoRedirect && !isLogoutPage && !isElementEmbed()) {
             const redirectAttemptKey = `autoRedirect_${data.autoRedirect.provider}`;
             const lastRedirectAttempt = sessionStorage.getItem(redirectAttemptKey);
             const now = Date.now();
@@ -517,7 +523,7 @@ export function AuthProvider({ children }) {
         // Token is set as HTTP-only cookie by the server for security (XSS protection)
         // Store token in localStorage only if provided (for backward compatibility)
         if (data.token) {
-          localStorage.setItem('authToken', data.token);
+          localStorage.setItem(authTokenKey(), data.token);
         }
 
         // Clear any existing cached data to prevent permission leakage
@@ -627,12 +633,19 @@ export function AuthProvider({ children }) {
       const isEmbeddedHost =
         (typeof window !== 'undefined' && window.self !== window.top) || !!getApiBaseUrlOverride();
 
-      // Redirect to apps home page with logout parameter to prevent auto redirect
-      // This ensures users don't remain on admin or other protected pages after logout
-      window.location.href =
-        oidcLogoutRequired && !isEmbeddedHost
-          ? buildApiUrl('auth/oidc-logout')
-          : buildPath('/?logout=true');
+      // Embedded as <ihub-app>: the page is the host's. Back to the start,
+      // with the sign-in dialog.
+      if (isElementEmbed()) {
+        window.location.hash = '#/';
+        window.__authGate?.show();
+      } else {
+        // Redirect to apps home page with logout parameter to prevent auto redirect
+        // This ensures users don't remain on admin or other protected pages after logout
+        window.location.href =
+          oidcLogoutRequired && !isEmbeddedHost
+            ? buildApiUrl('auth/oidc-logout')
+            : buildPath('/?logout=true');
+      }
     }
   };
 
@@ -640,10 +653,10 @@ export function AuthProvider({ children }) {
   const performLogoutCleanup = async () => {
     try {
       // Clear authentication token
-      localStorage.removeItem('authToken');
+      localStorage.removeItem(authTokenKey());
 
       // Clear all auth-related localStorage items
-      const authKeys = ['authToken', 'userPreferences', 'lastLoginTime'];
+      const authKeys = [authTokenKey(), 'userPreferences', 'lastLoginTime'];
       authKeys.forEach(key => localStorage.removeItem(key));
 
       // Clear all sessionStorage (contains temporary session data). An embed keeps its own

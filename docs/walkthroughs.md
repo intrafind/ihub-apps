@@ -63,8 +63,8 @@ defineWalkthrough({
 
 The journey gets four things:
 
-- `page`: the Playwright page, already signed in as the default local admin (`admin` /
-  `password123`) unless you pass `user`.
+- `page`: the Playwright page, already signed in as the demo admin (`admin`, password from
+  `tests/config/demo-credentials.mjs`) unless you pass `user`.
 - `d`: the director. It decides how a step is shown. Use it for everything the user does:
   - `d.step(n, caption)` at the start of each step. The caption is the text of the video's caption
     bar, a few words in the imperative ("Ask a question").

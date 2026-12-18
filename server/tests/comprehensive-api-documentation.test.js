@@ -9,7 +9,7 @@ import logger from '../utils/logger.js';
 import { httpFetch } from '../utils/httpConfig.js';
 
 // Load environment variables
-dotenv.config({ path: '../.env' });
+dotenv.config({ path: '../.env', quiet: true });
 
 logger.info('📋 Comprehensive API Documentation Test\n');
 logger.info('This test documents ALL messages, requests, and responses for each provider');

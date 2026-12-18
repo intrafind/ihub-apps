@@ -87,10 +87,10 @@ function NavItem({ item, isCollapsed }) {
     <Link
       to={item.href}
       aria-current={isActive ? 'page' : undefined}
-      className={`flex items-center gap-2.5 px-3 py-2 rounded-md text-sm transition-colors border-l-2 ${
+      className={`flex items-center gap-2.5 px-3 py-2 rounded-md text-sm transition-colors ${
         isActive
-          ? 'border-indigo-600 dark:border-indigo-400 bg-indigo-50 dark:bg-indigo-900/30 text-indigo-700 dark:text-indigo-300 font-medium'
-          : 'border-transparent text-gray-700 dark:text-gray-300 hover:bg-gray-100 dark:hover:bg-gray-800 hover:text-gray-900 dark:hover:text-gray-100'
+          ? 'bg-indigo-50 dark:bg-indigo-900/30 text-indigo-700 dark:text-indigo-300 font-medium'
+          : 'text-gray-700 dark:text-gray-300 hover:bg-gray-100 dark:hover:bg-gray-800 hover:text-gray-900 dark:hover:text-gray-100'
       }`}
     >
       <Icon className="w-4 h-4 shrink-0" aria-hidden="true" />
