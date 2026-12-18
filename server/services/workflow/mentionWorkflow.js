@@ -25,6 +25,7 @@ import { mentionAccess } from './workflowAccess.js';
 import { isUserWorkflowId } from '../userWorkflows/UserWorkflowRepository.js';
 import { getLocalizedString } from '../../utils/localize.js';
 import logger from '../../utils/logger.js';
+import { ServiceError } from '../../utils/ServiceError.js';
 
 const COMPONENT = 'mentionWorkflow';
 
@@ -293,6 +294,8 @@ async function launchMentionWorkflow({
         appConfig: app,
         _chatStored: Boolean(persistence),
         input: strippedInput,
+        // A list input is split from what was typed, not from the host item.
+        _typedInput: withoutMention,
         modelId,
         _chatHistory: chatHistory.length > 0 ? chatHistory : undefined,
         // The files (or the image) the last message carries.
@@ -411,6 +414,15 @@ async function handlePersonalMention({
     const { personalWorkflowForChat } = await import('../../routes/userWorkflowRoutes.js');
     personal = await personalWorkflowForChat(user, workflowId);
   } catch (error) {
+    // Anything but a refusal is a fault, not a reason to show the person.
+    if (!(error instanceof ServiceError)) {
+      logger.error('Error loading a personal workflow for a mention', {
+        component: COMPONENT,
+        workflowId,
+        error
+      });
+      throw error;
+    }
     // Seen but not runnable: the person learns why, in their chat.
     return refuseMention({
       chatId,

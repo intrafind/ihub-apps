@@ -11,6 +11,10 @@ import { fetchUserWorkflows } from '../../../client/src/api/endpoints/userWorkfl
 jest.mock('react-i18next', () => ({
   useTranslation: () => ({ i18n: { language: 'en' } })
 }));
+let mockPersonalWorkflowsOn = true;
+jest.mock('../../../client/src/shared/hooks/useFeatureFlags', () => ({
+  useFeatureFlags: () => ({ isEnabled: () => mockPersonalWorkflowsOn })
+}));
 jest.mock('../../../client/src/api/endpoints/userWorkflows', () => ({
   fetchUserWorkflows: jest.fn()
 }));
@@ -21,6 +25,7 @@ describe('a mention of a personal workflow in a message', () => {
   beforeEach(() => {
     resetPersonalWorkflowNames();
     fetchUserWorkflows.mockReset();
+    mockPersonalWorkflowsOn = true;
   });
 
   it('shows the name instead of the id, and keeps an id the person cannot see', () => {
@@ -55,5 +60,33 @@ describe('a mention of a personal workflow in a message', () => {
     const { result } = renderHook(() => usePersonalWorkflowNames(text));
     await waitFor(() => expect(fetchUserWorkflows).toHaveBeenCalled());
     expect(result.current(text)).toBe(text);
+  });
+
+  it('loads the list once more for a workflow made after it was loaded', async () => {
+    const OTHER = 'uwf_ffffffffffffffffffffffff';
+    fetchUserWorkflows
+      .mockResolvedValueOnce({ items: [{ id: ID, name: { en: 'Notes on my topics' } }] })
+      .mockResolvedValue({
+        items: [
+          { id: ID, name: { en: 'Notes on my topics' } },
+          { id: OTHER, name: { en: 'Weekly summary' } }
+        ]
+      });
+    const first = renderHook(() => usePersonalWorkflowNames(`@${ID} Rivers`));
+    await waitFor(() =>
+      expect(first.result.current(`@${ID} Rivers`)).toBe('@Notes on my topics Rivers')
+    );
+    const text = `@${OTHER} Lakes`;
+    const later = renderHook(() => usePersonalWorkflowNames(text));
+    await waitFor(() => expect(later.result.current(text)).toBe('@Weekly summary Lakes'));
+    expect(fetchUserWorkflows).toHaveBeenCalledTimes(2);
+  });
+
+  it('loads nothing when personal workflows are off', () => {
+    mockPersonalWorkflowsOn = false;
+    const text = `@${ID} Rivers`;
+    const { result } = renderHook(() => usePersonalWorkflowNames(text));
+    expect(result.current(text)).toBe(text);
+    expect(fetchUserWorkflows).not.toHaveBeenCalled();
   });
 });
