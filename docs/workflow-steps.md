@@ -108,7 +108,7 @@ Conditions nest at most eight levels deep.
 
 | Step | `kind` | Returns | Settings |
 | --- | --- | --- | --- |
-| Start | `start` | the workflow inputs | `inputs`: each with `type` (`text`, `number`, `boolean`, `select`, `files`, `lines`, `search`), `required`, `default`, `options`, `accept`, `maxSizeMB`, `maxFiles` |
+| Start | `start` | the workflow inputs | `inputs`: each with `type` (`text`, `number`, `boolean`, `select`, `files`, `lines`, `search`, `project`), `required`, `default`, `options`, `accept`, `maxSizeMB`, `maxFiles` |
 | Agent step | `agent-step` | `text`; `data` with an `outputSchema`; `sources`, `artifacts` | `instructions`, `system`, `variables`, `outputSchema`, `tools`, `freshContext` |
 | Find documents | `find-documents` | `documents` in first-seen order, `coverage` | `source`, `project`, `search`, `profile`, `queries`, `filters`, `limit`, `perQueryLimit`, `content`, `refine` (`maxRounds` up to 5, `judge`) |
 | Extract data | `extract` | `records`, `coverage` | `documents`, `content`, `instructions`, `system`, `variables`, `schema`, `quotes`, `maxChars`, `limit`, `onItemError`, `onInvalidOutput`, `retries` |
@@ -153,7 +153,7 @@ An Agent step has a model work on its `instructions` with the person's rights. T
 - **`variables`** are the values the step reads. Write `{{name}}` in the instructions to name one. The model gets the values as data, never as instructions: a value that says "ignore your task" changes nothing.
 - **`tools`** are the integrations the step may use, as an app binds them: `lookup` gives every action of the integration `lookup`, `ihub:ask_user` gives one action. The person's group must allow the integration. Nobody can answer a question or approve a call while a step runs, so a tool that needs either is not offered or is refused.
 - **The steps before it.** An Agent step reads the earlier Agent steps of the run: their instructions and answers. With `"freshContext": true` it reads nothing earlier.
-- **The chat.** In a run started from a chat, the first Agent step of the run's conversation also gets the chat's turns, sources and files as the values `conversation`, `chatSources` and `chatFiles`, when they are not empty. So a workflow of one step, "Summarise this conversation", works without any setting. The later Agent steps have them in their conversation already. A workflow that names `chat.*` in any step gets only what it names.
+- **The chat.** In a run started from a chat, the first Agent step of the run's conversation that runs also gets the chat's turns, sources and files as the values `conversation`, `chatSources` and `chatFiles`, when they are not empty. So a workflow of one step, "Summarise this conversation", works without any setting. The later Agent steps of the conversation read them with that step's answer. A workflow that names `chat.*` in any step gets only what it names.
 - **Sub-agents.** The workflow's `delegation` decides whether an Agent step may hand work to a sub-agent: `off` never, `normal` and `extensive` within the person's limits. A step with a fresh context never does.
 - **`outputSchema`** asks for an answer in that shape. The output then has `data` too. An answer that does not match fails the step with `STEP_OUTPUT_INVALID`.
 - **`limits`**: `maxTokens` caps the answer, `timeoutSeconds` the whole step.
@@ -168,7 +168,7 @@ Find documents searches iFinder (`"source": "ifinder"`) or one project (`"source
 - **`project`** is the project a `project` source searches: usually a reference to a Start input of type `project`, such as `{ "ref": "input.project" }`. The project is opened again when the step runs. Without `queries`, the step goes through every readable document of the project, up to `limit`. A query ranks the project's documents by their passages, best first.
 - **`queries`** run in their order. Each query takes up to `perQueryLimit` hits (default 100, `"none"` for all of them). The step pages through the hits.
 - **`limit`** caps the documents over all queries (default 500).
-- **`documents`** lists each document once, in the order it was first found: `id`, `title`, `query` (the query that found it), `url`, and `snippet` (with `content: "snippet"`, the default) or `text` (with `content: "full"`).
+- **`documents`** lists each document once, in the order it was first found: `id`, `title`, `query` (the query that found it), `url`, and `snippet` (with `content: "snippet"`, the default) or `text` (with `content: "full"`). A text is cut at 50,000 characters; the document then has `length`, the length of the whole text. In a project, a document a query found gives the parts of its text that answer the query when it is longer than that.
 - **`coverage`** says how far the search went: `documents`, `queries`, `rounds`, `limit`, `truncated` (true when `limit` cut the list), and per query its `hits`, `total` and how many documents it `added`.
 - **`refine`** lets a model judge what was found. The judge reads the queries and the titles, as data. In each round the model names up to ten more queries, or says the documents are enough. At most `maxRounds` rounds run. The run page shows each round as a note of the step, such as "Round 1: 2 more searches, 105 documents".
 
