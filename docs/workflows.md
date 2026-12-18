@@ -146,7 +146,7 @@ The legacy files stay and keep running. Switch one off under **Admin → Workflo
 
 #### The approval example, knowledge Q&A and document analysis
 
-- **Approval example** researches a topic on the web and asks you: **Approve and summarize**, **Reject** or **Request a revision**. A revision asks what to change and researches again, at most three times. The editor docs use it as the small example of a workflow that waits for a person.
+- **Approval example** researches a topic on the web and asks you: **Approve and summarize**, **Reject** or **Request a revision**. A revision asks what to change and researches again, at most twice. In the third round, **Request a revision** summarizes the research as it is.
 - **Knowledge Q&A** searches the shipped projects `ihub-documentation` and `faq` with your rights and answers only from what they say. The legacy workflow also classified the question first; the rebuild leaves that out, and answers in the language of the question.
 - **Document analysis** reads one uploaded file with the focus you name (general, legal, technical, summary, or your own words) and writes the report. Each finding carries a quote, and the report says how many quotes are not in the document word for word.
 
@@ -167,19 +167,19 @@ The two law consultation workflows review statements on a draft law (Stellungnah
 
 #### The corpus analysis
 
-The corpus analysis answers one question across all the documents iFinder finds on it.
+The corpus analysis answers one question across the documents iFinder finds on it, at most 100.
 
 - **Question** is also the first search. **Topics** are searched as written: name the paragraphs or terms the analysis must not miss.
 - A model then splits the question into sub-questions and searches for the ones the titles found do not cover yet, in up to two more rounds. This replaces the two legacy variants: one workflow covers both the direct and the decomposed case.
 - Each document is read once, up to 40,000 characters. The model extracts its key statements, its position and a verbatim quote for each statement. The report counts the quotes that are not found word for word in their document.
-- A summary of all documents follows, with themes, the majority position, different positions and open points. A check grades it against three criteria, has it revised once when one fails, and the report shows the result of each criterion.
+- A summary of all documents follows, with themes, the majority position, different positions and open points. A check grades it against three criteria, and the report shows the result of each criterion. The summary is not revised, because a revision could not see the documents.
 - You can also start it from a chat, as you could start the legacy variants.
 
 #### Research with review
 
 The research with review plans the topics of your task and researches them on the web one at a time.
 
-- After each round on a topic, the run asks you: **Include in the report**, or **Research further**. When you research further, it asks what the next round should look at. A topic gets at most three rounds.
+- After each round on a topic, the run asks you: **Include in the report**, or **Research further**. When you research further, it asks what the next round should look at. A topic gets at most three rounds: after the third, its findings go into the report whatever you answer.
 - The next round reads the findings of the round before and your answer.
 - The report has a summary, the findings by topic and numbered sources.
 - The legacy workflow also let you send the plan back. The rebuild shows the topics on the run page and asks about each topic's findings instead.

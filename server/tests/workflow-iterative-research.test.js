@@ -91,6 +91,8 @@ function scriptedModel() {
       if (spec.stepId === 'plan') {
         return ok(JSON.stringify({ topics: ['Shade', 'Water'], approach: 'City reports.' }));
       }
+      // The second call of a step with tools and a schema restates the answer.
+      if (spec.segment?.endsWith(':shape')) return ok(spec.values.answer);
       if (spec.stepId === 'investigate') {
         const round = spec.values.findings ? 2 : 1;
         return ok(
@@ -214,7 +216,17 @@ describe('iterative-research', () => {
       await engine.settled(started.executionId);
       const state = await repository.read(started.executionId);
 
-      const researched = model.calls.filter(call => call.stepId === 'investigate');
+      const researched = model.calls.filter(
+        call => call.stepId === 'investigate' && !call.segment.endsWith(':shape')
+      );
+      // The schema comes in a second call without tools, so the first one searches.
+      const shaped = model.calls.filter(call => call.segment?.endsWith(':shape'));
+      assert.equal(shaped.length, researched.length);
+      for (const call of researched) assert.equal(call.schema, null);
+      for (const call of shaped) {
+        assert.equal(call.mode, 'structured');
+        assert.ok(call.schema);
+      }
       assert.deepEqual(
         researched.map(call => [call.values.topic, call.values.feedback ?? null]),
         [

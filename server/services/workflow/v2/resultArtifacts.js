@@ -207,20 +207,42 @@ export async function removeRunResults({ executionId, artifactIds, store }) {
 }
 
 /**
+ * A name no earlier file of the answer has: a For each that writes
+ * `Report.md` for each item gives `Report.md`, `Report (2).md`, and so on.
+ *
+ * @param {string} name
+ * @param {Set<string>} taken - The names given so far, lower case; the new one is added.
+ * @returns {string}
+ */
+export function uniqueName(name, taken) {
+  const dot = name.lastIndexOf('.');
+  const stem = dot > 0 ? name.slice(0, dot) : name;
+  const extension = dot > 0 ? name.slice(dot) : '';
+  let candidate = name;
+  for (let number = 2; taken.has(candidate.toLowerCase()); number += 1) {
+    candidate = `${stem} (${number})${extension}`;
+  }
+  taken.add(candidate.toLowerCase());
+  return candidate;
+}
+
+/**
  * The result files of a run as the files of a chat answer: one download card
- * each, with its bytes, for the chat to store as its own artifacts.
+ * each, with its bytes, for the chat to store as its own artifacts. Each
+ * has a name of its own ({@link uniqueName}).
  *
  * @param {Object<string, unknown>|null} results
  * @returns {Array<{id: string, name: string, mimeType: string, bytes: number, data: string}>}
  */
 export function resultFilesForChat(results) {
+  const taken = new Set();
   return resultFilesOf(results)
     .filter(({ file }) => file.text.length > 0)
     .map(({ file }) => {
       const data = Buffer.from(file.text, 'utf8');
       return {
         id: randomUUID().replaceAll('-', ''),
-        name: resultFileName(file),
+        name: uniqueName(resultFileName(file), taken),
         mimeType: resultFileMediaType(file),
         bytes: data.length,
         data: data.toString('base64')

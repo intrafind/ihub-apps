@@ -93,13 +93,16 @@
         "en": "Review the research",
         "de": "Recherche prüfen"
       },
-      "question": "Please review the research on \"{{topic}}\" and decide how to proceed.\n\n{{research}}",
+      "question": "Please review the research on \"{{topic}}\" (round {{round}} of at most 3) and decide how to proceed. In round 3, Request a revision summarizes the research as it is.\n\n{{research}}",
       "variables": {
         "topic": {
           "ref": "item"
         },
         "research": {
           "ref": "steps.research.output.text"
+        },
+        "round": {
+          "ref": "round"
         }
       },
       "answer": "choice",
@@ -136,11 +139,23 @@
         "de": "Überarbeitung angefordert?"
       },
       "when": {
-        "equals": [
+        "and": [
           {
-            "ref": "steps.approval.output.answer"
+            "equals": [
+              {
+                "ref": "steps.approval.output.answer"
+              },
+              "revise"
+            ]
           },
-          "revise"
+          {
+            "less": [
+              {
+                "ref": "round"
+              },
+              3
+            ]
+          }
         ]
       },
       "ifTrue": ["feedback"]
@@ -171,11 +186,35 @@
         "de": "Genehmigt?"
       },
       "when": {
-        "equals": [
+        "or": [
           {
-            "ref": "steps.approval.output.answer"
+            "equals": [
+              {
+                "ref": "steps.approval.output.answer"
+              },
+              "approve"
+            ]
           },
-          "approve"
+          {
+            "and": [
+              {
+                "equals": [
+                  {
+                    "ref": "steps.approval.output.answer"
+                  },
+                  "revise"
+                ]
+              },
+              {
+                "greater": [
+                  {
+                    "ref": "round"
+                  },
+                  2
+                ]
+              }
+            ]
+          }
         ]
       },
       "ifTrue": ["summarize"]
