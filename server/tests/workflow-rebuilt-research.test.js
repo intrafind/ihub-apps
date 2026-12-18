@@ -22,12 +22,22 @@ const REBUILT = {
   'topic-deep-dive-steps': ['topic-deep-dive']
 };
 
-/** A run service that answers each call with `answer(spec)` and records it. */
+/**
+ * A run service that answers each call with `answer(spec)` and records it.
+ * The second call of a step with tools and a schema restates the answer; it
+ * is recorded in `shaped`.
+ */
 function scripted(answer) {
   const calls = [];
+  const shaped = [];
   return {
     calls,
+    shaped,
     async runSegment(runId, spec) {
+      if (spec.segment?.endsWith(':shape')) {
+        shaped.push(spec);
+        return { status: 'ok', runId, text: spec.values.answer };
+      }
       calls.push(spec);
       return { status: 'ok', runId, text: answer(spec, calls) };
     }
@@ -83,6 +93,12 @@ describe('autonomous-research', () => {
     assert.equal(state.status, 'completed', JSON.stringify(state.error ?? state.steps));
     const rounds = service.calls.filter(call => call.stepId === 'investigate');
     assert.equal(rounds.length, 3);
+    // Each round searches with no schema; the shape comes in a second call.
+    for (const call of rounds) {
+      assert.deepEqual(call.tools, ['web-search']);
+      assert.equal(call.schema, null);
+    }
+    assert.equal(service.shaped.length, 3);
     assert.equal(rounds[0].values.round, 1);
     assert.equal(rounds[1].values.findings.length, 1);
     assert.equal(rounds[2].values.findings.length, 2);

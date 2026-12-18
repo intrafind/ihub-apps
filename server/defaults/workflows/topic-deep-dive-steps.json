@@ -15,6 +15,9 @@
     "enabled": true,
     "outputFormat": "markdown"
   },
+  "config": {
+    "maxExecutionTime": 3600000
+  },
   "steps": [
     {
       "id": "start",
@@ -77,6 +80,7 @@
       },
       "items": "steps.outline.output.data.sections",
       "limit": 6,
+      "retries": 1,
       "parallel": 2,
       "collect": "steps.analyze.output.text"
     },

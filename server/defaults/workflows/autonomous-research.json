@@ -15,6 +15,9 @@
     "enabled": true,
     "outputFormat": "markdown"
   },
+  "config": {
+    "maxExecutionTime": 3600000
+  },
   "steps": [
     {
       "id": "start",
@@ -47,6 +50,7 @@
       },
       "items": "input.task",
       "limit": 1,
+      "retries": 1,
       "repeat": {
         "maxRounds": 5,
         "until": {

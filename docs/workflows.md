@@ -155,6 +155,7 @@ The legacy files stay and keep running. Switch one off under **Admin → Workflo
 - **Autonomous research** researches in rounds. Each round picks the most important aspect that is still missing, searches the web for it, and adds what it found to the findings of the rounds before. It runs at least three rounds and stops when the findings give a full picture, at the latest after five. The report numbers its sources.
 - **Research assistant** plans two or three web searches for your question, runs them in one step, and answers from the results with their sources.
 - **Topic deep dive** splits a topic into three to six sections, analyses two sections at a time, and puts the analyses together into one report. It does not search the web, like the workflow it rebuilds.
+- In both the autonomous research and the deep dive, a round or section that fails is tried once more before the run fails. Started from a chat, each may run for up to an hour.
 
 #### The law consultation
 
