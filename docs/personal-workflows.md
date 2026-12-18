@@ -93,6 +93,12 @@ and write the rest of your message: it fills the workflow's first text field, or
 one entry a line. Files you attach go to its first file field. The workflow runs as you, and its
 result is the answer in the chat.
 
+A file the workflow writes (a **Write result** step) comes with the answer. Open it next to the
+chat, download it or copy it to a project. It stays with the chat, so later questions and
+workflows in the chat can read it. When you delete the chat, the file goes with it.
+
+![The file a workflow wrote, in the answer](assets/screenshots/personal-workflows/result-file.png)
+
 The first **Ask the assistant** step also reads the chat above your message: the questions and
 answers, the sources the answers found and the files the chat created. A workflow of one step,
 "Summarise this conversation", sums up the chat it is started in.

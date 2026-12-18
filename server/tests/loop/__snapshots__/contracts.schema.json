@@ -5546,6 +5546,37 @@
                 "additionalProperties": {}
               },
               "output": {},
+              "files": {
+                "type": "array",
+                "items": {
+                  "type": "object",
+                  "properties": {
+                    "id": {
+                      "type": "string"
+                    },
+                    "name": {
+                      "type": "string"
+                    },
+                    "mimeType": {
+                      "type": "string"
+                    },
+                    "bytes": {
+                      "type": "integer",
+                      "minimum": 0,
+                      "maximum": 9007199254740991
+                    },
+                    "stored": {
+                      "type": "boolean",
+                      "const": true
+                    },
+                    "data": {
+                      "type": "string"
+                    }
+                  },
+                  "required": ["id", "name", "mimeType", "bytes"],
+                  "additionalProperties": false
+                }
+              },
               "cause": {
                 "type": "object",
                 "properties": {

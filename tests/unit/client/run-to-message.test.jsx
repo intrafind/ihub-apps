@@ -394,6 +394,27 @@ describe('projectRunToMessage — chat-launched workflow', () => {
     ]);
     expect(projectRunToMessage(completed).extras.outputFormat).toBe('markdown');
   });
+
+  test('the files a workflow run produced are download cards of the answer', () => {
+    const card = { id: 'a'.repeat(32), name: 'Report.md', mimeType: 'text/markdown', bytes: 8 };
+    const run = runFrom([
+      started,
+      env(2, 'step/delta', { step: 0, kind: 'text', content: '# Rivers' }),
+      env(3, 'run/ended', {
+        status: 'completed',
+        finishReason: 'stop',
+        files: [
+          { ...card, stored: true },
+          { name: 'no id', mimeType: 'text/plain' }
+        ]
+      })
+    ]);
+    expect(projectRunToMessage(run).extras.generatedFiles).toEqual([{ ...card, stored: true }]);
+
+    const without = runFrom([started, env(2, 'run/ended', { status: 'completed' })]);
+    expect(without.files).toBeUndefined();
+    expect(projectRunToMessage(without).extras.generatedFiles).toBeUndefined();
+  });
 });
 
 describe('projectRunToMessage — tool side channels', () => {
