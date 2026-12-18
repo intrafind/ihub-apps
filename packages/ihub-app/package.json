@@ -1,7 +1,7 @@
 {
   "name": "@intrafind/ihub-app",
-  "version": "5.7.11",
-  "description": "iHub Apps as the custom element <ihub-app api-base=\"\u2026\">, for pages that talk to an iHub server",
+  "version": "5.7.12",
+  "description": "iHub Apps as the custom element <ihub-app api-base=\"…\">, for pages that talk to an iHub server",
   "private": true,
   "type": "module",
   "license": "SEE LICENSE IN LICENSE",
