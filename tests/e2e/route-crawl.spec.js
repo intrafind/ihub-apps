@@ -3,6 +3,7 @@
 
 import { test, expect } from '@playwright/test';
 import { createConsoleFilter } from './helpers/consoleFilter.js';
+import { DEMO_ADMIN } from '../config/demo-credentials.mjs';
 
 /**
  * End-to-end: crawl the app as the default admin and fail on anything that
@@ -20,11 +21,11 @@ import { createConsoleFilter } from './helpers/consoleFilter.js';
  * of them makes a page request something the server no longer answers, or throw
  * while it renders the answer — and nobody notices until that page is opened.
  *
- * Signs in with `admin` / `password123`, which a fresh `contents/` ships with.
+ * Signs in with `admin` (password from tests/config/demo-credentials.mjs), which a fresh `contents/` ships with.
  * `tests/config/e2e-server.mjs` runs the app on its own contents directory.
  */
 
-const ADMIN = { username: 'admin', password: 'password123' };
+const ADMIN = DEMO_ADMIN;
 
 // The path prefix the app is served under (`/ihub` for the subpath suite, see
 // tests/config/subpath-server.mjs); empty at the root. Pages are crawled by their

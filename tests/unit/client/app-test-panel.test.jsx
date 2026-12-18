@@ -36,6 +36,7 @@ jest.mock('../../../client/src/api', () => ({
 }));
 jest.mock('../../../client/src/utils/runtimeBasePath', () => ({
   __esModule: true,
+  buildAppHref: path => `/ihub${path}`,
   buildPath: path => `/ihub${path}`
 }));
 jest.mock('../../../client/src/shared/components/Icon', () => ({

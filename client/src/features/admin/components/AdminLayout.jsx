@@ -11,7 +11,7 @@ import { Bars3Icon } from '@heroicons/react/24/outline';
 import { useAdminAuth } from '../hooks/useAdminAuth';
 import { useAuth } from '../../../shared/contexts/AuthContext';
 import Icon from '../../../shared/components/Icon';
-import { buildPath } from '../../../utils/runtimeBasePath';
+import { buildAppHref } from '../../../utils/runtimeBasePath';
 import SkipLink from '../../../shared/components/SkipLink';
 import AdminSidebar from './AdminSidebar';
 import AdminCommandPalette from './AdminCommandPalette';
@@ -181,7 +181,7 @@ export default function AdminLayout() {
           {!userIsAuthenticated && (
             <div className="mt-6 text-center">
               <a
-                href={buildPath('/')}
+                href={buildAppHref('/')}
                 className="text-indigo-600 dark:text-indigo-400 hover:text-indigo-500 font-medium"
               >
                 {t('admin.returnToLogin', '← Return to login')}

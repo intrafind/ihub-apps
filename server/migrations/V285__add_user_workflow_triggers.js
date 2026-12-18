@@ -2,7 +2,7 @@
 // SPDX-License-Identifier: LicenseRef-iHub-Apps
 
 /**
- * Migration V283 — Seed the limits of personal workflow triggers and the group permission
+ * Migration V285 — Seed the limits of personal workflow triggers and the group permission
  *
  * A personal workflow may run on a schedule or when another system calls its
  * webhook, as its owner. This migration seeds what that reads:
@@ -19,7 +19,7 @@
  * Nothing here touches `features.json`.
  */
 
-export const version = '283';
+export const version = '285';
 export const description = 'add_user_workflow_triggers';
 
 export const TRIGGER_DEFAULTS = Object.freeze({
