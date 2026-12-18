@@ -2255,6 +2255,12 @@ Issues: #3774, #3784. Size: M. Stacks on: PR 71. Closes: #3774.
 
 ### Slice G: fixed and planned mode
 
+> **Note, 2026-12-18: review pending.** `concepts/2026-12-18 Slice G Review — Autonomous Agents,
+> Gaps and a Revised Plan.md` proposes a revised slice G (goal loop, long runs, whole-plan
+> revisions, save a plan as a workflow, an evaluation suite) and finds that PRs 73 to 78 depend
+> on the agent definition of slice E, which is not built. The sections below stay as planned
+> until the product owner decides.
+
 #### PR 73: `agent-fixed-mode`
 
 **feat(agents): fixed mode and finishing rules**
