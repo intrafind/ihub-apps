@@ -74,6 +74,17 @@ defineWalkthrough({
     // 3 · Create saves it as a new workflow; the old one stays.
     await d.step(3, 'Create the workflow');
     await d.click(page.getByRole('button', { name: t('admin.ui.saveBar.create'), exact: true }));
+    // The id of the new workflow is proposed; another one can be typed.
+    const idDialog = page.getByRole('dialog', { name: t('workflows.editor.promptId') });
+    await expect(idDialog.getByRole('textbox')).toHaveValue(DRAFT);
+    await d.pause();
+    await d.shot({
+      slug: '03-id',
+      title: 'Confirm the id',
+      description:
+        'Create proposes the id of the new workflow: the old id with "-steps". Keep it, or type another one when that id is taken.'
+    });
+    await d.click(idDialog.getByRole('button', { name: t('workflows.editor.save') }));
     await expect(page).toHaveURL(new RegExp(`/admin/workflows/${DRAFT}/edit$`), {
       timeout: 15_000
     });
@@ -86,7 +97,7 @@ defineWalkthrough({
     await d.point(created);
     await d.pause();
     await d.shot({
-      slug: '03-created',
+      slug: '04-created',
       title: 'The new workflow beside the old one',
       description:
         'The new workflow is saved switched off, next to the old one. Switch it on once you checked it, and the old one off.'

@@ -97,7 +97,7 @@
       "filters": {
         "ref": "input.filters"
       },
-      "limit": 200,
+      "limit": 100,
       "perQueryLimit": 25,
       "content": "full",
       "refine": {
@@ -194,14 +194,14 @@
         },
         {
           "id": "answers",
-          "text": "Sie beantwortet die Frage und nennt, was die Dokumente offen lassen."
+          "text": "Sie nennt die Themen, die Mehrheitslinie und was die Dokumente offen lassen."
         },
         {
           "id": "structure",
           "text": "Sie hat die Abschnitte Themen, Mehrheitslinie, Abweichende Positionen und Offene Punkte, oder deren Entsprechung in der Sprache der Frage."
         }
       ],
-      "rounds": 1
+      "rounds": 0
     },
     {
       "id": "report",

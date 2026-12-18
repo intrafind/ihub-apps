@@ -206,6 +206,20 @@ describe('the result files of a run started from a chat', () => {
     assert.equal(Buffer.from(files[0].data, 'base64').toString('utf8'), '# Rivers');
   });
 
+  it('get a name of their own when a For each wrote one per item', () => {
+    const files = resultFilesForChat({
+      reports: [
+        { name: 'Report', text: '# Rivers', bytes: 8 },
+        { name: 'Report', text: '# Lakes', bytes: 7 },
+        { name: 'report.md', text: '# Seas', bytes: 6 }
+      ]
+    });
+    assert.deepEqual(
+      files.map(file => file.name),
+      ['Report.md', 'Report (2).md', 'report (3).md']
+    );
+  });
+
   it('are what the stored answer lists as its files', () => {
     const generatedFiles = [{ id: 'b'.repeat(32), name: 'Report.md', stored: true }];
     assert.deepEqual(workflowSummary({ status: 'completed', outputText: 'done', generatedFiles }), {

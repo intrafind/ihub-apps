@@ -159,7 +159,7 @@
         "en": "Review the findings",
         "de": "Ergebnisse prüfen"
       },
-      "question": "Findings on \"{{topic}}\" (round {{round}} of at most 3):\n\n{{summary}}\n\nKey facts:\n{{#each facts}}- {{this}}\n{{/each}}\nSources:\n{{#each sources}}- {{this}}\n{{/each}}\nInclude these findings in the report, or research the topic further?",
+      "question": "Findings on \"{{topic}}\" (round {{round}} of at most 3):\n\n{{summary}}\n\nKey facts:\n{{#each facts}}- {{this}}\n{{/each}}\nSources:\n{{#each sources}}- {{this}}\n{{/each}}\nInclude these findings in the report, or research the topic further? After round 3 they go into the report either way.",
       "variables": {
         "topic": {
           "ref": "item"
@@ -204,11 +204,23 @@
         "de": "Weiter recherchieren?"
       },
       "when": {
-        "equals": [
+        "and": [
           {
-            "ref": "steps.review.output.answer"
+            "equals": [
+              {
+                "ref": "steps.review.output.answer"
+              },
+              "more"
+            ]
           },
-          "more"
+          {
+            "less": [
+              {
+                "ref": "round"
+              },
+              3
+            ]
+          }
         ]
       },
       "ifTrue": ["feedback"]

@@ -329,14 +329,47 @@ async function projectSearch({ query, opened, user, chatId, from, size }) {
   return { results: documents.slice(from, from + size), totalFound: documents.length };
 }
 
-/** The text of a project document, with the rights of `user`. */
-async function projectContent({ documentId, opened, user, chatId }) {
-  const provider = await providerOf(opened);
+/** How a project document is read; a test hands in its own. */
+const PROJECT_READERS = Object.freeze({
+  provider: providerOf,
+  itemText: async (...args) =>
+    (await import('../../../knowledge/ItemTextService.js')).getItemText(...args)
+});
+
+/**
+ * The text of a project document, with the rights of `user`. A document
+ * found by a query gives the parts that answer the query when it is longer
+ * than the step reads (an outline would hold only its headings). A document
+ * of every-document mode gives its text from the start, cut at the limit,
+ * with the length of the whole text.
+ *
+ * @param {Object} params
+ * @param {string} params.documentId
+ * @param {string} [params.query] - The query that found it; `*` for every document.
+ * @param {Object} params.opened - The project, as `openProject` gave it.
+ * @param {Object} params.user
+ * @param {string} [params.chatId]
+ * @param {Object} [readers]
+ * @returns {Promise<{text: string, length?: number}>}
+ */
+export async function projectContent(
+  { documentId, query, opened, user, chatId },
+  readers = PROJECT_READERS
+) {
+  const ctx = projectContext(user, chatId);
+  const focus = typeof query === 'string' && query !== ALL_DOCUMENTS_QUERY ? query.trim() : '';
+  const item = (opened?.items || []).find(entry => entry?.id === documentId);
+  if (!focus && item) {
+    const { text } = await readers.itemText(opened, item, ctx);
+    const whole = typeof text === 'string' ? text : '';
+    return { text: whole.slice(0, MAX_FULL_CHARS), length: whole.length };
+  }
+  const provider = await readers.provider(opened);
   const read = await provider.read(
     opened,
-    projectContext(user, chatId),
+    ctx,
     { itemId: documentId },
-    { budgetChars: MAX_FULL_CHARS }
+    { budgetChars: MAX_FULL_CHARS, ...(focus ? { focus } : {}) }
   );
   return { text: typeof read?.text === 'string' ? read.text : '' };
 }
@@ -551,6 +584,7 @@ export function createFindDocumentsStep({ sources = SOURCES, judge = modelJudge 
         try {
           const read = await source.content({
             documentId: document.id,
+            query: document.query,
             opened,
             user,
             chatId: executionId,
