@@ -143,7 +143,7 @@ The corpus analysis answers one question across the documents iFinder finds on i
 
 The research with review plans the topics of your task and researches them on the web one at a time.
 
-- After each round on a topic, the run asks you: **Include in the report**, or **Research further**. When you research further, it asks what the next round should look at. A topic gets at most three rounds.
+- After each round on a topic, the run asks you: **Include in the report**, or **Research further**. When you research further, it asks what the next round should look at. A topic gets at most three rounds: after the third, its findings go into the report whatever you answer.
 - The next round reads the findings of the round before and your answer.
 - The report has a summary, the findings by topic and numbered sources.
 - The legacy workflow also let you send the plan back. The rebuild shows the topics on the run page and asks about each topic's findings instead.
