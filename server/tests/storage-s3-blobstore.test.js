@@ -592,7 +592,14 @@ describe('S3 blob backend: start-up check', () => {
     // A bucket that never held an encrypted blob is not inspected at all.
     const plain = await started({ encryption: { enabled: false, plaintextReads: 'accept' } });
     await plain.blobs.put('chat-files', 'k', 'x'.repeat(2000));
-    assert.equal(s3.rawObjects(BUCKET, `${plain.prefix}/`).length, 1, 'no key check object');
+    assert.deepEqual(
+      s3
+        .rawObjects(BUCKET, `${plain.prefix}/`)
+        .map(object => object.key)
+        .sort(),
+      [`${plain.prefix}/default/_ihub/plaintext-written`, `${plain.prefix}/default/chat-files/k`],
+      'no key check object; the marker that plaintext may be written'
+    );
     s3.clearRequests();
     assert.deepEqual((await plain.blobs.list('chat-files')).items, [{ key: 'k', bytes: 2000 }]);
     assert.deepEqual(

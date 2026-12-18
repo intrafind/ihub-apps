@@ -467,6 +467,10 @@ export async function startFakeS3Server({
       'accept-ranges': 'bytes'
     };
     const range = /^bytes=(\d+)-(\d*)$/.exec(req.headers.range || '');
+    if (op === 'GetObject' && range && entry.size === 0) {
+      // As AWS S3 and MinIO answer: an empty object has no byte 0.
+      return sendError(res, 416, 'InvalidRange', 'The requested range is not satisfiable', method);
+    }
     if (op === 'GetObject' && range && Number(range[1]) < entry.size) {
       const first = Number(range[1]);
       const last = Math.min(entry.size - 1, range[2] === '' ? entry.size - 1 : Number(range[2]));

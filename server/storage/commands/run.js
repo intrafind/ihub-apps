@@ -53,7 +53,13 @@ export async function runCommand(name, argv) {
     process.once('SIGINT', () => interrupt.abort());
     try {
       const { main } = await import(COMMANDS[name]);
-      code = await main(argv, { out: text => stdoutWrite(text), signal: interrupt.signal });
+      // `npm run storage:encrypt --dry-run` (without `--`) gives the flag to
+      // npm, which passes it on only as npm_config_dry_run: honour it.
+      const args =
+        process.env.npm_config_dry_run === 'true' && !argv.includes('--dry-run')
+          ? [...argv, '--dry-run']
+          : argv;
+      code = await main(args, { out: text => stdoutWrite(text), signal: interrupt.signal });
     } catch (error) {
       stderrWrite(`The command failed: ${error?.message || error}\n`);
       code = 1;

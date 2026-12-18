@@ -401,6 +401,10 @@ export async function runCopyBlobs({
       onProgress
     });
     const { namespaces: perNamespace, failures, aborted, ...totals } = result;
+    if (!dryRun && !blobs.encryption.enabled && totals.copied > 0) {
+      // Plaintext reached the bucket: a later start with encryption on must look for it.
+      await backend.markPlaintextWrites?.();
+    }
     return {
       ...base,
       ...(location ? { location } : {}),
@@ -535,7 +539,11 @@ export async function main(
   argv = process.argv.slice(2),
   { out = text => process.stdout.write(text), env = process.env, signal } = {}
 ) {
-  const { flags, unknown } = parseFlags(argv, ['dry-run', 'namespace', 'json', 'verbose', 'help']);
+  const { flags, unknown } = parseFlags(
+    argv,
+    ['dry-run', 'namespace', 'json', 'verbose', 'help'],
+    ['namespace']
+  );
   const known = STORED_BLOB_NAMESPACES;
   const namespaces =
     typeof flags.namespace === 'string'

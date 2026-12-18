@@ -32,6 +32,9 @@ const COMPONENT = 'BlobStorage';
 /** Registry name of this backend. */
 export const S3_BLOB_BACKEND = 's3';
 
+/** Key, in the internal namespace, of the marker that plaintext blobs may have been written. */
+const PLAINTEXT_MARKER_KEY = 'plaintext-written';
+
 /** Environment switch that adopts a bucket holding objects but no key check, for one start. */
 export const ADOPT_BUCKET_ENV_VAR = 'IHUB_S3_ADOPT_BUCKET';
 
@@ -136,7 +139,7 @@ export function createS3BlobBackend(rawConfig, context = {}) {
   async function ensureKeyCheck({ adopt = false, create = true } = {}) {
     keys = keys || (await loadKeys());
     await keys.ensureMasterKey({ create: createMasterKey });
-    return blobs.verifyKey({
+    const result = await blobs.verifyKey({
       hasOtherObjects: async () => {
         if (!(await store.hasObjectsOutside(INTERNAL_BLOB_NAMESPACE))) return false;
         const plaintext = await findPlaintextBlob(store);
@@ -156,6 +159,46 @@ export function createS3BlobBackend(rawConfig, context = {}) {
       create,
       adopt
     });
+    await refusePlaintextSinceOff({ create });
+    return result;
+  }
+
+  /**
+   * A bucket with a key check object can still hold plaintext: blobs uploaded
+   * while encryption was switched off for a while. Such a start leaves the
+   * plaintext marker ({@link markPlaintextWrites}); while it is there, the
+   * bucket is searched for plaintext and refused if any is found. A marker
+   * with no plaintext behind it (all converted or deleted) is removed.
+   *
+   * @param {{create: boolean}} options - `create` false: change nothing.
+   */
+  async function refusePlaintextSinceOff({ create }) {
+    if (!(await store.get(INTERNAL_BLOB_NAMESPACE, PLAINTEXT_MARKER_KEY))) return;
+    const plaintext = await findPlaintextBlob(store);
+    if (plaintext) {
+      const error = new StorageError(
+        `The bucket holds blobs that are not encrypted (first: ${plaintext.namespace}/` +
+          `${plaintext.key}): they were stored while storage encryption was off. Stop every ` +
+          'server and run "npm run storage:encrypt", which encrypts them.',
+        { code: 'KEY_CHECK_MISSING' }
+      );
+      error.probeCode = 'REMOTE_BLOBS_PLAINTEXT';
+      throw error;
+    }
+    if (create) await store.delete(INTERNAL_BLOB_NAMESPACE, PLAINTEXT_MARKER_KEY).catch(() => {});
+  }
+
+  /**
+   * Leave the plaintext marker: blobs may be written to this bucket without
+   * encryption from now on. Called by a start with encryption off and by a
+   * copy into the bucket with encryption off.
+   */
+  async function markPlaintextWrites() {
+    await store.put(
+      INTERNAL_BLOB_NAMESPACE,
+      PLAINTEXT_MARKER_KEY,
+      Buffer.from(JSON.stringify({ format: 1, since: new Date().toISOString() }))
+    );
   }
 
   async function probe({ createKeyCheck = false, adopt = false } = {}) {
@@ -234,6 +277,16 @@ export function createS3BlobBackend(rawConfig, context = {}) {
           );
         }
         if (!enabled) {
+          try {
+            await markPlaintextWrites();
+          } catch (error) {
+            // Without it a later start with encryption on would not look for plaintext.
+            logger.error('Could not mark the bucket as receiving plaintext blobs', {
+              ...where,
+              code: error?.probeCode || error?.code
+            });
+            throw error;
+          }
           logger.warn(
             'Blobs are uploaded to S3 without encryption (storage.encryption.enabled is false): whoever can read the bucket can read the files',
             { ...where, code: 'BLOB_ENCRYPTION_OFF' }
@@ -265,6 +318,12 @@ export function createS3BlobBackend(rawConfig, context = {}) {
     initialize,
     probe,
     ensureKeyCheck: ({ adopt = false } = {}) => ensureKeyCheck({ adopt, create: true }),
+    markPlaintextWrites,
+    /** Check an existing key check object against the master key; write nothing. */
+    verifyExistingKey: async () => {
+      keys = keys || (await loadKeys());
+      return blobs.verifyKey({ create: false });
+    },
     get lastProbe() {
       return lastProbe;
     },

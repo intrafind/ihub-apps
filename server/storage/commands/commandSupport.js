@@ -71,18 +71,22 @@ export function openLocalBlobs(platformConfig, env = process.env) {
  *
  * @param {string[]} argv - Arguments after the script name.
  * @param {string[]} known - Flag names the command accepts, without dashes.
+ * @param {string[]} [valueFlags] - Those of them that take a value (`--name=value`); the
+ *   others are switches and refuse one.
  * @returns {{flags: Record<string, string|boolean>, unknown: string[]}}
  *
  * @example
- * parseFlags(['--dry-run', '--namespace=chat-files'], ['dry-run', 'namespace']);
+ * parseFlags(['--dry-run', '--namespace=chat-files'], ['dry-run', 'namespace'], ['namespace']);
  * // { flags: { 'dry-run': true, namespace: 'chat-files' }, unknown: [] }
  */
-export function parseFlags(argv, known) {
+export function parseFlags(argv, known, valueFlags = []) {
   const flags = {};
   const unknown = [];
   for (const argument of argv) {
     const match = /^--([a-z][a-z-]*)(?:=(.*))?$/.exec(argument);
-    if (!match || !known.includes(match[1])) {
+    // A switch with a value (`--dry-run=yes`) is wrong usage, never read as off.
+    const wrongValue = match && match[2] !== undefined && !valueFlags.includes(match[1]);
+    if (!match || !known.includes(match[1]) || wrongValue) {
       unknown.push(argument);
       continue;
     }

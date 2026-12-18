@@ -82,6 +82,14 @@ import {
 
 const COMPONENT = 'S3BlobStore';
 
+/** What `_send` returns for a ranged read of an empty object. */
+const EMPTY_HEAD = Symbol('empty object');
+
+/** Whether an S3 failure is the answer to a range an object does not have (an empty one). */
+function isInvalidRange(error) {
+  return error?.name === 'InvalidRange' || error?.$metadata?.httpStatusCode === 416;
+}
+
 /** Deletes a prefix delete sends at once. */
 const DELETE_CONCURRENCY = 8;
 
@@ -376,7 +384,8 @@ export class S3BlobStore extends BlobStore {
         ? { requestTimeout: this._requestTimeoutMs + allowance }
         : {};
     const absent = command === 'HeadObjectCommand' ? isNotFound : isNoSuchKey;
-    const expected = error => 'notFound' in where && absent(error);
+    const emptyRange = error => 'emptyRange' in where && isInvalidRange(error);
+    const expected = error => ('notFound' in where && absent(error)) || emptyRange(error);
     try {
       return await this._observed(
         command.replace(/Command$/, ''),
@@ -395,6 +404,7 @@ export class S3BlobStore extends BlobStore {
       );
     } catch (error) {
       if ('notFound' in where && absent(error)) return where.notFound;
+      if (emptyRange(error)) return where.emptyRange;
       const mapped = mapS3Error(error, where);
       logger.warn('An S3 request failed', {
         component: COMPONENT,
@@ -646,9 +656,11 @@ export class S3BlobStore extends BlobStore {
     const response = await this._send(
       'GetObjectCommand',
       { Key: name, Range: `bytes=0-${length - 1}` },
-      { ...where, notFound: null }
+      // AWS S3 and MinIO answer a range on an empty object with 416.
+      { ...where, notFound: null, emptyRange: EMPTY_HEAD }
     );
     if (!response) return null;
+    if (response === EMPTY_HEAD) return Buffer.alloc(0);
     try {
       // A server that ignores the range sends the whole object; stop at `length`.
       const { data } = await readBody(response.Body, {

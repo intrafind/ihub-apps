@@ -34,7 +34,7 @@ import {
   failedBlobProbe,
   resolveBlobStorageConfig
 } from '../index.js';
-import { createLocalBlobBackend } from '../localBlobBackend.js';
+import { checkMasterKey, createLocalBlobBackend } from '../localBlobBackend.js';
 import {
   formatByteSize,
   formatNumber,
@@ -81,6 +81,7 @@ async function knownKeyIdsOf(keyModule) {
  * @property {Record<string, Object>} namespaces
  * @property {boolean} aborted
  * @property {boolean} recorded - Whether the completion was recorded.
+ * @property {boolean} [partial] - With `error`: blobs may have been encrypted before it.
  */
 
 /**
@@ -185,13 +186,20 @@ export async function runEncryptBlobs({
   const location = backend.describe().location;
   const at = location ? { location } : {};
 
+  let started = false;
   try {
+    // Nothing is sealed with a key that would be gone after a restart, or
+    // that is not the key the store was written with: both are checked
+    // before the first write.
+    if (!dryRun) await checkMasterKey(keyModule);
     // On local disk the key check object is written first: a blob that is
     // encrypted under a key without it would make the key unverifiable. A
-    // bucket gets it at the end, once it holds no plaintext blob, because a
-    // server refuses a bucket that has the key check and plaintext both.
+    // bucket gets it at the end, once it holds no plaintext blob; an existing
+    // one is only checked here.
     if (isLocal && !dryRun) await backend.ensureKeyCheck();
+    if (!isLocal) await backend.verifyExistingKey();
 
+    started = !dryRun;
     const result = await encryptExistingBlobs(backend.blobs, {
       dryRun,
       signal,
@@ -233,7 +241,7 @@ export async function runEncryptBlobs({
     };
   } catch (error) {
     const { code, detail } = classifyBlobError(error);
-    return refuse(error?.probeCode || code, detail, undefined, at);
+    return refuse(error?.probeCode || code, detail, undefined, { ...at, partial: started });
   } finally {
     await backend.shutdown().catch(() => {});
   }
@@ -260,7 +268,7 @@ export function formatEncryptBlobs(report) {
   }
   if (report.error) {
     lines.push(
-      `Nothing was encrypted. ${report.error.code}: ${report.error.detail}`,
+      `${report.partial ? 'The run stopped; blobs encrypted before the stop stay encrypted.' : 'Nothing was encrypted.'} ${report.error.code}: ${report.error.detail}`,
       report.error.hint || '',
       '',
       'Result: failed.'

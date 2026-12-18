@@ -36,6 +36,8 @@ const { readAtRestState } = await import('../storage/atRest/state.js');
 const { formatEncryptBlobs, main, runEncryptBlobs } =
   await import('../storage/commands/encryptBlobs.js');
 const { startFakeS3Server } = await import('./support/fakeS3Server.js');
+const { createS3BlobBackend } = await import('../storage/providers/s3/index.js');
+const { parseFlags } = await import('../storage/commands/commandSupport.js');
 
 const ACCESS_KEY_ID = 'AKIDSTORAGEENCRYPT';
 const SECRET_ACCESS_KEY = 'storage-encrypt-test-secret';
@@ -214,5 +216,103 @@ describe('storage:encrypt on S3', () => {
     const code = await main(['--everything'], { out: text => (printed += text), env: {} });
     assert.equal(code, 2);
     assert.match(printed, /Unknown argument: --everything/);
+  });
+});
+
+describe('storage:encrypt and the S3 encryption state', () => {
+  /** A started S3 backend of an installation, with encryption on or off. */
+  async function startBackend(setup, enabled, loadKeys = async () => keyModule) {
+    const backend = createS3BlobBackend(setup.platformConfig.storage.blobs.s3, {
+      encryption: { enabled, plaintextReads: 'reject' },
+      loadKeys,
+      env: {}
+    });
+    await backend.initialize();
+    return backend;
+  }
+
+  it('refuses a start with encryption on after files were uploaded while it was off, until storage:encrypt ran', async () => {
+    const setup = installation({ blobsProvider: 's3' });
+    const on = await startBackend(setup, true);
+    await on.blobs.put('chat-files', 'chat__a__before', 'encrypted');
+    await on.shutdown();
+
+    const off = await startBackend(setup, false);
+    await off.blobs.put('chat-files', 'chat__a__during', 'plain');
+    await off.shutdown();
+
+    const refused = createS3BlobBackend(setup.platformConfig.storage.blobs.s3, {
+      encryption: { enabled: true, plaintextReads: 'reject' },
+      loadKeys: async () => keyModule,
+      env: {}
+    });
+    await assert.rejects(refused.initialize(), { probeCode: 'REMOTE_BLOBS_PLAINTEXT' });
+    await refused.shutdown();
+
+    const run = await runEncryptBlobs({ platformConfig: setup.platformConfig, env: {} });
+    assert.equal(run.status, 'ok', JSON.stringify(run.error));
+    assert.equal(run.totals.encrypted, 1);
+    assert.equal(run.totals.alreadyEncrypted, 1);
+    assert.ok(
+      !s3.rawObjects(BUCKET, `${setup.prefix}/`).some(o => o.key.endsWith('plaintext-written')),
+      'the marker is gone once nothing is plaintext'
+    );
+    const again = await startBackend(setup, true);
+    assert.equal((await again.blobs.get('chat-files', 'chat__a__during')).data.toString(), 'plain');
+    await again.shutdown();
+  });
+
+  it('checks the key against an existing key check object before it encrypts anything', async () => {
+    const setup = installation({ blobsProvider: 's3' });
+    // Another installation's master key.
+    const provider = new keyModule.LocalFileKeyProvider({
+      readMasterKey: () => 'b2'.repeat(32),
+      readPreviousKey: () => null
+    });
+    const otherKeys = {
+      ensureMasterKey: async () => ({
+        initialized: true,
+        source: 'env',
+        keyId: await provider.currentKeyId()
+      }),
+      getKeyProvider: () => provider,
+      openConfigSecret: value => value
+    };
+    const other = await startBackend(setup, true, async () => otherKeys);
+    await other.shutdown();
+    s3.rawPut(BUCKET, `${setup.prefix}/default/chat-files/chat__a__plain`, 'plain');
+
+    const run = await runEncryptBlobs({ platformConfig: setup.platformConfig, env: {} });
+    assert.equal(run.status, 'error');
+    assert.equal(run.error.code, 'BLOB_KEY_MISMATCH');
+    assert.equal(run.partial, false);
+    assert.match(formatEncryptBlobs(run), /Nothing was encrypted/);
+    assert.equal(
+      s3.rawGet(BUCKET, `${setup.prefix}/default/chat-files/chat__a__plain`).toString(),
+      'plain',
+      'nothing was rewritten'
+    );
+  });
+
+  it('encrypts an empty plaintext object (a ranged read of it answers 416)', async () => {
+    const setup = installation({ blobsProvider: 's3' });
+    s3.rawPut(BUCKET, `${setup.prefix}/default/chat-files/chat__a__empty`, '');
+    const run = await runEncryptBlobs({ platformConfig: setup.platformConfig, env: {} });
+    assert.equal(run.status, 'ok', JSON.stringify(run.error));
+    assert.equal(run.totals.encrypted, 1);
+    const backend = await startBackend(setup, true);
+    assert.equal((await backend.blobs.get('chat-files', 'chat__a__empty')).data.length, 0);
+    await backend.shutdown();
+  });
+
+  it('refuses a value on a switch instead of reading it as off', async () => {
+    assert.deepEqual(parseFlags(['--dry-run=yes'], ['dry-run']).unknown, ['--dry-run=yes']);
+    assert.deepEqual(parseFlags(['--namespace=a'], ['namespace'], ['namespace']).flags, {
+      namespace: 'a'
+    });
+    let printed = '';
+    const code = await main(['--dry-run=true'], { out: text => (printed += text), env: {} });
+    assert.equal(code, 2);
+    assert.match(printed, /Unknown argument: --dry-run=true/);
   });
 });
