@@ -55,10 +55,6 @@ const SUMMARY = [
   '### Offene Punkte',
   'Die Übergangsregelung.'
 ].join('\n\n');
-const REVISED = SUMMARY.replace(
-  'Die Begrenzung wird abgelehnt.',
-  'Die Begrenzung wird abgelehnt (Stellungnahme der Musterkammer Nord).'
-);
 
 const grading = met =>
   JSON.stringify({
@@ -80,9 +76,9 @@ function firstSentenceOf(document) {
  * A run service for every model step of the workflow: Extract data answers
  * per document with one verbatim quote (the first document also with one the
  * document does not hold), the Agent step writes a summary, and the Check
- * fails it once, has it revised and passes the revision.
+ * grades it once: the reviser could not see the evidence, so it does not revise.
  */
-function scriptedModel({ revisionPasses = true, resultSet = readResultSet() } = {}) {
+function scriptedModel({ gradePasses = true, resultSet = readResultSet() } = {}) {
   const byTitle = new Map(resultSet.documents.map(document => [document.title, document]));
   const calls = [];
   return {
@@ -106,10 +102,8 @@ function scriptedModel({ revisionPasses = true, resultSet = readResultSet() } = 
         );
       }
       if (spec.segment === 'step:synthesise') return ok(SUMMARY);
-      if (spec.segment === 'step:check:grade:1') return ok(grading({ sourced: false }));
-      if (spec.segment === 'step:check:revise:1') return ok(JSON.stringify({ text: REVISED }));
-      if (spec.segment === 'step:check:grade:2') {
-        return ok(grading(revisionPasses ? {} : { sourced: false }));
+      if (spec.segment === 'step:check:grade:1') {
+        return ok(grading(gradePasses ? {} : { sourced: false }));
       }
       throw new Error(`The script has no answer for ${spec.segment}`);
     }
@@ -185,24 +179,24 @@ describe('corpus-analysis', () => {
     assert.equal(record.coverage.quotesUnverified, 1);
   });
 
-  it('has the summary checked, revised once, and writes the report', async () => {
+  it('has the summary checked, not revised, and writes the report', async () => {
     const { state, report, model } = await runCorpusAnalysis();
     assert.deepEqual(
       model.calls.filter(call => !call.segment.startsWith('step:extract')).map(c => c.segment),
-      ['step:synthesise', 'step:check:grade:1', 'step:check:revise:1', 'step:check:grade:2']
+      ['step:synthesise', 'step:check:grade:1']
     );
     const check = state.steps.check.output;
     assert.equal(check.verdict, 'pass');
-    assert.equal(check.revised, true);
+    assert.ok(!check.revised);
 
     assert.match(report, /^# Korpusanalyse/);
     assert.ok(report.includes(`**Frage:** ${QUESTION}`));
     assert.ok(report.includes('Suchprofil `searchprofile-bmg`: 4 Treffer aus 5 Suchanfragen'));
     assert.ok(report.includes('**Dokumente ausgewertet:** 4 von 4'));
     assert.ok(report.includes('**Zitate, die nicht wörtlich im Dokument stehen:** 1'));
-    // The revision is what the report holds, not the first summary.
-    assert.ok(report.includes('(Stellungnahme der Musterkammer Nord)'));
-    assert.ok(report.includes('_Die Zusammenfassung wurde nach der ersten Prüfung überarbeitet._'));
+    assert.ok(
+      !report.includes('_Die Zusammenfassung wurde nach der ersten Prüfung überarbeitet._')
+    );
     assert.ok(report.includes('- ✓ Jede Aussage nennt das Dokument, aus dem sie stammt.'));
     assert.equal((report.match(/^### /gm) || []).length >= 4 + 1 + 4, true);
     assert.ok(report.includes(`„${FAKE_QUOTE}“`));
@@ -210,7 +204,7 @@ describe('corpus-analysis', () => {
   });
 
   it('writes the report with the criteria the summary still misses', async () => {
-    const { state, report } = await runCorpusAnalysis({ revisionPasses: false });
+    const { state, report } = await runCorpusAnalysis({ gradePasses: false });
     assert.equal(state.status, WorkflowStatus.COMPLETED);
     assert.equal(state.steps.check.output.verdict, 'fail');
     assert.ok(
@@ -218,6 +212,6 @@ describe('corpus-analysis', () => {
         '- ⚠ Jede Aussage nennt das Dokument, aus dem sie stammt. Der Mehrheitslinie fehlt die Quelle.'
       )
     );
-    assert.ok(report.includes('- ✓ Sie beantwortet die Frage'));
+    assert.ok(report.includes('- ✓ Sie nennt die Themen'));
   });
 });

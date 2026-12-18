@@ -68,7 +68,7 @@ answer a question across iFinder** replaces the four **Corpus Completeness Analy
 
 - The law consultation writes one table of demanded changes per statement, with paragraph and quote.
 - The corpus analysis writes a checked summary and the key statements of each document, with quotes.
-- Each report says what was found, what was read and which quotes are not in their document.
+- Each report says what was found, what was read and how many quotes are not in their document.
 - The workflows they rebuild keep running unchanged next to them.
 - Build your own in **Admin → Workflows → New workflow**: add steps to a list, set what each step
   uses from a list of earlier results, and nest steps in a **For each**, all by keyboard if you like.
