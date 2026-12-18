@@ -111,6 +111,13 @@ export const SCHEMA_VERSION_V2 = 2;
 /** How long to wait before each new try of a loop whose stored state could not be read. */
 const READ_RETRY_DELAYS_MS = [1000, 5000, 30000];
 
+/**
+ * How long to wait before each new try of an end (completed, failed, needs
+ * attention) that could not be stored, for a run without a job. A job's end
+ * fails its job instead, and the run executor's sweep writes it again.
+ */
+const END_RETRY_DELAYS_MS = [1000, 5000, 30000, 120000, 600000];
+
 const TERMINAL = new Set([
   WorkflowStatus.COMPLETED,
   WorkflowStatus.FAILED,
@@ -532,6 +539,9 @@ export class WorkflowEngineV2 {
     this.readRetryDelaysMs = options.readRetryDelaysMs || READ_RETRY_DELAYS_MS;
     /** Tries of a loop whose stored state could not be read, by execution id. @type {Map<string, number>} */
     this.readRetries = new Map();
+    this.endRetryDelaysMs = options.endRetryDelaysMs || END_RETRY_DELAYS_MS;
+    /** Tries of an end that could not be stored, by execution id. @type {Map<string, number>} */
+    this.endRetries = new Map();
   }
 
   /** Forget what this process keeps for an execution that ended here. @private */
@@ -2384,7 +2394,10 @@ export class WorkflowEngineV2 {
       updates.steps = steps;
       updates.failedNodes = [...new Set([...(state?.failedNodes || []), step.id])];
     }
-    if (!(await this._commitEnd(executionId, updates, 'workflow_failed'))) return;
+    const stored = await this._commitEndOrRetry(ctx, updates, 'workflow_failed', () =>
+      this._fail(ctx, state, step, error)
+    );
+    if (!stored) return;
     this._release(executionId);
     this.registry().updateStatus(executionId, WorkflowStatus.FAILED, { currentNode: null });
     logger.warn('Workflow execution failed on the new engine', {
@@ -2422,8 +2435,8 @@ export class WorkflowEngineV2 {
       'The server stopped while a step that may change something was in progress. Whether it took effect is not known, so it was not repeated.';
     const completedAt = new Date().toISOString();
     const attention = { code: UNKNOWN_OUTCOME, needs };
-    const stored = await this._commitEnd(
-      executionId,
+    const stored = await this._commitEndOrRetry(
+      ctx,
       {
         status: WorkflowStatus.FAILED,
         completedAt,
@@ -2434,7 +2447,11 @@ export class WorkflowEngineV2 {
           ...needs.map(need => ({ code: UNKNOWN_OUTCOME, message, stepId: need.action }))
         ]
       },
-      'workflow_needs_attention'
+      'workflow_needs_attention',
+      // A cancel stored meanwhile keeps its end.
+      async () => {
+        if (this._openInMemory(executionId)) await this._needsAttention(ctx, state, needs);
+      }
     );
     if (!stored) return;
     this._release(executionId);
@@ -2476,8 +2493,8 @@ export class WorkflowEngineV2 {
       await removeRunResults({ executionId, artifactIds: files.stored, store });
       return;
     }
-    const stored = await this._commitEnd(
-      executionId,
+    const stored = await this._commitEndOrRetry(
+      ctx,
       {
         status: WorkflowStatus.COMPLETED,
         completedAt: new Date().toISOString(),
@@ -2485,7 +2502,8 @@ export class WorkflowEngineV2 {
         steps: ctx.steps,
         results
       },
-      'workflow_complete'
+      'workflow_complete',
+      () => this._complete(ctx, record, state)
     );
     if (!stored) {
       await removeRunResults({ executionId, artifactIds: files.stored, store });
@@ -2692,6 +2710,77 @@ export class WorkflowEngineV2 {
    */
   _commitEnd(executionId, updates, reason) {
     return this._track(executionId, () => this._storeEnd(executionId, updates, reason));
+  }
+
+  /**
+   * {@link WorkflowEngineV2#_commitEnd} for the end of a run's loop. When the
+   * end cannot be stored (the storage fails), a job's loop throws: its job
+   * fails and the run executor writes the end again. A loop without a job has
+   * nobody who would: the state stays `running` here and in storage. `again`
+   * (the whole end, from its first check) runs a little later, a few times;
+   * the state in memory went back to open, so a cancel meanwhile still wins.
+   *
+   * Call it like `_commitEnd`, with no await after the `_openInMemory` check.
+   *
+   * @returns {Promise<boolean>} false when nothing was stored now (also when a
+   *   try was scheduled); the caller then announces nothing.
+   * @private
+   */
+  async _commitEndOrRetry(ctx, updates, reason, again) {
+    const { executionId } = ctx;
+    try {
+      const stored = await this._commitEnd(executionId, updates, reason);
+      this.endRetries.delete(executionId);
+      return stored;
+    } catch (error) {
+      if (ctx.job) throw error;
+      this._retryEnd(executionId, error, again);
+      return false;
+    }
+  }
+
+  /**
+   * Run `again` (an end that could not be stored) a little later. The try
+   * counts as the execution's loop here, so a cancel and `settled()` wait for
+   * it, and a loop that runs meanwhile ends the run itself.
+   * @private
+   */
+  _retryEnd(executionId, error, again) {
+    const attempt = this.endRetries.get(executionId) ?? 0;
+    if (attempt >= this.endRetryDelaysMs.length) {
+      this.endRetries.delete(executionId);
+      logger.error('The end of a workflow execution could not be stored; it stays running', {
+        component: COMPONENT,
+        executionId,
+        attempts: attempt,
+        error: error?.code || error?.message
+      });
+      return;
+    }
+    this.endRetries.set(executionId, attempt + 1);
+    logger.warn('The end of a workflow execution could not be stored; trying again', {
+      component: COMPONENT,
+      executionId,
+      attempt: attempt + 1,
+      error: error?.code || error?.message
+    });
+    const timer = setTimeout(() => {
+      if (this.loops.has(executionId)) return;
+      const run = Promise.resolve()
+        .then(again)
+        .catch(failure => {
+          logger.error('A new try to store the end of a workflow execution failed', {
+            component: COMPONENT,
+            executionId,
+            error: failure?.code || failure?.message
+          });
+        })
+        .finally(() => {
+          if (this.loops.get(executionId) === run) this.loops.delete(executionId);
+        });
+      this.loops.set(executionId, run);
+    }, this.endRetryDelaysMs[attempt]);
+    timer.unref?.();
   }
 
   /** @private */
