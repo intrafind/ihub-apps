@@ -1,0 +1,278 @@
+{
+  "id": "iterative-research",
+  "name": {
+    "en": "Research with review: one topic at a time",
+    "de": "Recherche mit Prüfung: ein Thema nach dem anderen"
+  },
+  "description": {
+    "en": "Plans the topics of a research task, researches each on the web, and shows you the findings of each topic: you include them or have the topic researched further. Then writes a report with numbered sources. Built from steps: the rebuild of 'Iterative Research (Human Review)'.",
+    "de": "Plant die Themen einer Recherche-Aufgabe, recherchiert jedes im Web und zeigt Ihnen die Ergebnisse jedes Themas: Sie übernehmen sie oder lassen das Thema weiter recherchieren. Schreibt dann einen Bericht mit nummerierten Quellen. Aus Schritten gebaut: der Neubau von 'Iterative Recherche (Manuelle Prüfung)'."
+  },
+  "version": "1.0.0",
+  "enabled": true,
+  "schemaVersion": 2,
+  "chatIntegration": {
+    "enabled": false,
+    "outputFormat": "markdown"
+  },
+  "config": {
+    "maxExecutionTime": 3600000
+  },
+  "steps": [
+    {
+      "id": "start",
+      "kind": "start",
+      "title": {
+        "en": "Research task",
+        "de": "Recherche-Aufgabe"
+      },
+      "inputs": {
+        "task": {
+          "type": "text",
+          "label": {
+            "en": "Research task",
+            "de": "Recherche-Aufgabe"
+          },
+          "description": {
+            "en": "The task or question to research. Example: 'What do European cities do against heat in summer?'",
+            "de": "Die Aufgabe oder Frage, die recherchiert werden soll. Beispiel: 'Was tun europäische Städte gegen Hitze im Sommer?'"
+          },
+          "required": true
+        }
+      }
+    },
+    {
+      "id": "plan",
+      "kind": "agent-step",
+      "title": {
+        "en": "Plan the topics",
+        "de": "Themen planen"
+      },
+      "system": "You are a research planner. You break a research task down into three to five specific, focused topics, each concrete enough for one research session.",
+      "instructions": "Plan the research for the task {{task}}. Answer with the topics, in the order they should be researched, and one or two sentences on the approach. Write them in the language of the task.",
+      "variables": {
+        "task": {
+          "ref": "input.task"
+        }
+      },
+      "outputSchema": {
+        "type": "object",
+        "properties": {
+          "topics": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "minItems": 1,
+            "maxItems": 5
+          },
+          "approach": {
+            "type": "string"
+          }
+        },
+        "required": ["topics", "approach"]
+      },
+      "limits": {
+        "maxTokens": 2000
+      }
+    },
+    {
+      "id": "research",
+      "kind": "for-each",
+      "title": {
+        "en": "Research each topic",
+        "de": "Jedes Thema recherchieren"
+      },
+      "items": "steps.plan.output.data.topics",
+      "limit": 5,
+      "repeat": {
+        "maxRounds": 3,
+        "until": {
+          "equals": [
+            {
+              "ref": "steps.review.output.answer"
+            },
+            "include"
+          ]
+        }
+      },
+      "collect": "steps.investigate.output.data"
+    },
+    {
+      "id": "investigate",
+      "kind": "agent-step",
+      "parent": "research",
+      "title": {
+        "en": "Research the topic",
+        "de": "Thema recherchieren"
+      },
+      "system": "You are a thorough researcher. You research one specific topic on the web and report the key facts with their sources. You only report what the sources say.",
+      "instructions": "Research the topic {{topic}} of the task {{task}}, with the approach {{approach}}. Search the web and read the pages that matter.\n\nIf {{findings}} holds the findings of an earlier round, build on them: keep what is right, fill the gaps, and look at what {{feedback}} asks for.\n\nAnswer with a summary of a few paragraphs, the key facts, and the sources as URLs. Write in the language of the task.",
+      "variables": {
+        "topic": {
+          "ref": "item"
+        },
+        "task": {
+          "ref": "input.task"
+        },
+        "approach": {
+          "ref": "steps.plan.output.data.approach"
+        },
+        "findings": {
+          "ref": "previous.investigate.output.data"
+        },
+        "feedback": {
+          "ref": "previous.feedback.output.answer"
+        }
+      },
+      "tools": ["web-search"],
+      "outputSchema": {
+        "type": "object",
+        "properties": {
+          "summary": {
+            "type": "string"
+          },
+          "keyFacts": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "sources": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          }
+        },
+        "required": ["summary", "keyFacts", "sources"]
+      },
+      "limits": {
+        "maxTokens": 6000
+      }
+    },
+    {
+      "id": "review",
+      "kind": "ask-person",
+      "parent": "research",
+      "title": {
+        "en": "Review the findings",
+        "de": "Ergebnisse prüfen"
+      },
+      "question": "Findings on \"{{topic}}\" (round {{round}} of at most 3):\n\n{{summary}}\n\nKey facts:\n{{#each facts}}- {{this}}\n{{/each}}\nSources:\n{{#each sources}}- {{this}}\n{{/each}}\nInclude these findings in the report, or research the topic further?",
+      "variables": {
+        "topic": {
+          "ref": "item"
+        },
+        "round": {
+          "ref": "round"
+        },
+        "summary": {
+          "ref": "steps.investigate.output.data.summary"
+        },
+        "facts": {
+          "ref": "steps.investigate.output.data.keyFacts"
+        },
+        "sources": {
+          "ref": "steps.investigate.output.data.sources"
+        }
+      },
+      "answer": "choice",
+      "options": [
+        {
+          "value": "include",
+          "label": {
+            "en": "Include in the report",
+            "de": "In den Bericht übernehmen"
+          }
+        },
+        {
+          "value": "more",
+          "label": {
+            "en": "Research further",
+            "de": "Weiter recherchieren"
+          }
+        }
+      ]
+    },
+    {
+      "id": "needs-more",
+      "kind": "branch",
+      "parent": "research",
+      "title": {
+        "en": "Research further?",
+        "de": "Weiter recherchieren?"
+      },
+      "when": {
+        "equals": [
+          {
+            "ref": "steps.review.output.answer"
+          },
+          "more"
+        ]
+      },
+      "ifTrue": ["feedback"]
+    },
+    {
+      "id": "feedback",
+      "kind": "ask-person",
+      "parent": "research",
+      "title": {
+        "en": "Say what is missing",
+        "de": "Sagen, was fehlt"
+      },
+      "question": "What should the next round on \"{{topic}}\" look at?",
+      "variables": {
+        "topic": {
+          "ref": "item"
+        }
+      },
+      "answer": "text",
+      "after": ["review"]
+    },
+    {
+      "id": "write",
+      "kind": "agent-step",
+      "title": {
+        "en": "Write the report",
+        "de": "Bericht schreiben"
+      },
+      "system": "You are an expert report writer. You combine research findings into one well-structured report in markdown. You only use what the findings say.",
+      "instructions": "Write a research report on the task {{task}}, with the approach {{approach}}, from the findings in {{findings}}: one entry per topic of {{topics}}, in that order, each with a summary, key facts and sources.\n\nNumber the sources [1], [2], … in the order they first appear, cite them inline where you use them, and end with a numbered list of references. Use these sections: Summary, Introduction, Findings (by topic), Insights, Limitations (also the topics with thin findings), References. Write in the language of the task.",
+      "variables": {
+        "task": {
+          "ref": "input.task"
+        },
+        "approach": {
+          "ref": "steps.plan.output.data.approach"
+        },
+        "topics": {
+          "ref": "steps.plan.output.data.topics"
+        },
+        "findings": {
+          "ref": "steps.research.output.items"
+        }
+      },
+      "limits": {
+        "maxTokens": 8000
+      }
+    },
+    {
+      "id": "report",
+      "kind": "write-result",
+      "title": {
+        "en": "Save the report",
+        "de": "Bericht speichern"
+      },
+      "name": "research-report.md",
+      "format": "markdown",
+      "template": "{{report}}\n",
+      "variables": {
+        "report": "steps.write.output.text"
+      }
+    }
+  ],
+  "results": {
+    "report": "steps.report.output.artifact"
+  }
+}

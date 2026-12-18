@@ -61,14 +61,17 @@ A workflow now takes its documents from where they are, as a chat does.
 
 **For:** admins · **Available:** with **Admin → Features → Workflows** switched on
 
-A workflow can now be a list of steps instead of a graph of nodes. Three such workflows ship with
+A workflow can now be a list of steps instead of a graph of nodes. Four such workflows ship with
 this release: **Law consultation: review statements** reads uploaded statements on a draft law,
-**Law consultation: review statements in iFinder** finds them in iFinder, and **Corpus analysis:
-answer a question across iFinder** replaces the four **Corpus Completeness Analysis** workflows.
+**Law consultation: review statements in iFinder** finds them in iFinder, **Corpus analysis: answer
+a question across iFinder** replaces the four **Corpus Completeness Analysis** workflows, and
+**Research with review** replaces **Iterative Research (Human Review)**.
 
 - The law consultation writes one table of demanded changes per statement, with paragraph and quote.
 - The corpus analysis writes a checked summary and the key statements of each document, with quotes.
-- Each report says what was found, what was read and which quotes are not in their document.
+- The research with review asks you after each topic whether to include it or research it further.
+- An Agent step searches the web when its tools name `web-search`.
+- The law consultation and the corpus analysis say what was found and read, and which quotes are not in their document.
 - The workflows they rebuild keep running unchanged next to them.
 - Build your own in **Admin → Workflows → New workflow**: add steps to a list, set what each step
   uses from a list of earlier results, and nest steps in a **For each**, all by keyboard if you like.

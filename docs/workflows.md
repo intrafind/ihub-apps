@@ -66,6 +66,7 @@ Old node types can no longer be added. A legacy workflow opens on its canvas, wh
   - **Rebuild by hand**: nothing was made. A decision with an expression, a loop with a condition, a transform that computes values and the nodes of planned mode are rebuilt by hand.
 - The nodes that need you come first. **Carried over** folds away the rest.
 - **Create** saves the draft as `<id>-steps`, switched off. Switch it on once you checked it, and switch the legacy one off.
+- A prompt node that searched the web becomes an Agent step with `web-search` in its tools.
 - A tool node becomes an Action step when an installed integration offers that tool. Otherwise the note names the tool, and you pick its action.
 - The texts of the draft are in the language of your admin page. A step keeps one language.
 - The same draft comes from `POST /api/workflows/{id}/_convert` with `{ "language": "de" }`. It returns `{ workflow, report }` and saves nothing; each report entry has `nodeId`, `type`, `step`, `outcome` and `notes` (`code`, `values`, `text` in English). A workflow made of steps returns `400` with the code `WORKFLOW_FORMAT_UNSUPPORTED`.
@@ -81,6 +82,7 @@ Open **Admin → Workflows → New workflow** to build a workflow from steps. It
 - **Remove** removes a step, and a For each with the steps inside it. While another step uses its result, the editor asks you to change that step first.
 - A field that uses an earlier result, such as the documents an **Extract data** step reads, is a list: **Use result of step…** offers the inputs of **Start**, the results of the steps above, and inside a For each the entry it goes through. You never type a reference.
 - Each form shows the fields a step needs first. **Options** holds the rest, such as the model or what happens when one entry fails. A step that is still missing a field says so in the list.
+- **Tools it may use** of an **Agent step** takes the integrations it may use (`jira`), one action of one (`jira:search`), and `web-search` for web search. With `web-search` the step searches as an app with web search on: with the model's own search where its provider has one, else with the first search engine the person may use, and it can open the pages it finds. A personal workflow names its search engine instead.
 - Every **Write result** step at the top level is a result of the workflow: the run returns its file.
 - **Workflow** at the top sets the name, the description and **Sub-agents**: how much the Agent steps may hand to sub-agents (`delegation`).
 
@@ -112,6 +114,7 @@ These shipped workflows run on the new engine. Each ships next to the legacy wor
 | --- | --- | --- |
 | **Law consultation: review statements** (`law-consultation-upload`) | the files you upload (PDF, DOCX, TXT) | `stellungnahmen-review-v2` |
 | **Law consultation: review statements in iFinder** (`law-consultation-ifinder`) | the statements iFinder finds for your focus, with your rights | `stellungnahmen-review-ifinder-v2` |
+| **Research with review: one topic at a time** (`iterative-research`) | the web, one topic of the plan at a time, with your review | `iterative-research-human` |
 | **Corpus analysis: answer a question across iFinder** (`corpus-analysis`) | every document iFinder finds for your question and topics, with your rights | `corpus-analysis-direct`, `corpus-analysis-direct-v2`, `corpus-analysis-decomposed`, `corpus-analysis-decomposed-v2` |
 
 - They start from **Workflows** like any other workflow. They need the **Workflows** preview feature.
@@ -135,6 +138,16 @@ The corpus analysis answers one question across all the documents iFinder finds 
 - Each document is read once, up to 40,000 characters. The model extracts its key statements, its position and a verbatim quote for each statement. The report counts the quotes that are not found word for word in their document.
 - A summary of all documents follows, with themes, the majority position, different positions and open points. A check grades it against three criteria, has it revised once when one fails, and the report shows the result of each criterion.
 - You can also start it from a chat, as you could start the legacy variants.
+
+#### Research with review
+
+The research with review plans the topics of your task and researches them on the web one at a time.
+
+- After each round on a topic, the run asks you: **Include in the report**, or **Research further**. When you research further, it asks what the next round should look at. A topic gets at most three rounds.
+- The next round reads the findings of the round before and your answer.
+- The report has a summary, the findings by topic and numbered sources.
+- The legacy workflow also let you send the plan back. The rebuild shows the topics on the run page and asks about each topic's findings instead.
+- It needs a search engine under **Admin → Integrations**, or a model with its own web search. Without one, the model answers from what it knows.
 
 ### The definition a run executes
 

@@ -8552,7 +8552,7 @@
         "unknownValues": "Liest Werte, die kein früherer Schritt liefert: {{names}}. Verknüpfen Sie sie von Hand.",
         "selfRead": "Las die eigene frühere Antwort ({{names}}): Ein Schritt liest sie nur im Wiederholungsmodus.",
         "oneLanguage": "Behält nur den Text der Sprache „{{language}}“; ein Schritt hat eine Sprache.",
-        "webSearch": "Suchte im Web: Fügen Sie den Werkzeugen des Schritts eine Websuche-Integration hinzu.",
+        "webSearch": "Suchte im Web: Der Schritt tut das auch, mit der Websuche der Plattform (web-search).",
         "inputFiles": "Las hochgeladene Dateien: Übergeben Sie sie als Wert einer Start-Eingabe vom Typ Dateien.",
         "systemTools": "Nutzte Plattformwerkzeuge ({{names}}), die Schritte nicht anbieten.",
         "thinking": "Die Denk-Einstellung wird weggelassen.",

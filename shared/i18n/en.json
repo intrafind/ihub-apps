@@ -8035,7 +8035,7 @@
         "unknownValues": "Reads values no earlier step provides: {{names}}. Bind them by hand.",
         "selfRead": "Read its own earlier answer ({{names}}): a step reads it only in repeat mode.",
         "oneLanguage": "Keeps only the \"{{language}}\" text; a step takes one language.",
-        "webSearch": "Searched the web: add a web search integration to the step’s tools.",
+        "webSearch": "Searched the web: the step does too, with the platform’s web search (web-search).",
         "inputFiles": "Read uploaded files: pass them as a value of a Start input of type files.",
         "systemTools": "Used platform tools ({{names}}), which steps do not offer.",
         "thinking": "Its thinking setting is left out.",

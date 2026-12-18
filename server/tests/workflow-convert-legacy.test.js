@@ -128,15 +128,16 @@ describe('each legacy node becomes its step', () => {
     assert.equal(entry('end').outcome, NODE_OUTCOMES.MERGED);
   });
 
-  it('a prompt that searched the web is partial and says so', () => {
-    const { entry, codes } = convert(
+  it('a prompt that searched the web gets the web search tool and says so', () => {
+    const { entry, codes, step } = convert(
       legacy(
         [{ id: 'write', type: 'prompt', config: { prompt: 'Hi', webSearch: true } }],
         [['start', 'write']]
       )
     );
-    assert.equal(entry('write').outcome, NODE_OUTCOMES.PARTIAL);
+    assert.equal(entry('write').outcome, NODE_OUTCOMES.CONVERTED);
     assert.deepEqual(codes('write'), ['webSearch']);
+    assert.deepEqual(step('write').tools, ['web-search']);
   });
 
   it('a question with conditions on its edges asks with options, and each answer gets a Branch', () => {

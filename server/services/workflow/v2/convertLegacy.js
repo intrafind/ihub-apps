@@ -60,7 +60,7 @@ export const NOTE_TEXTS = Object.freeze({
   unknownValues: 'Reads values no earlier step provides: {{names}}. Bind them by hand.',
   selfRead: 'Read its own earlier answer ({{names}}): a step reads it only in repeat mode.',
   oneLanguage: 'Keeps only the "{{language}}" text; a step takes one language.',
-  webSearch: 'Searched the web: add a web search integration to the step’s tools.',
+  webSearch: 'Searched the web: the step does too, with the platform’s web search (web-search).',
   inputFiles: 'Read uploaded files: pass them as a value of a Start input of type files.',
   systemTools: 'Used platform tools ({{names}}), which steps do not offer.',
   thinking: 'Its thinking setting is left out.',
@@ -572,7 +572,9 @@ export function convertLegacyWorkflow(legacy, options = {}) {
               }
             : {}),
           ...(schema && typeof schema === 'object' ? { outputSchema: schema } : {}),
-          ...(toolsOf(config).length ? { tools: toolsOf(config) } : {}),
+          ...(toolsOf(config).length || config.webSearch
+            ? { tools: [...toolsOf(config), ...(config.webSearch ? [WEB_SEARCH] : [])] }
+            : {}),
           ...(Number.isInteger(config.maxTokens) && config.maxTokens > 0
             ? { limits: { maxTokens: config.maxTokens } }
             : {})
@@ -581,10 +583,7 @@ export function convertLegacyWorkflow(legacy, options = {}) {
         if (hasOtherLanguages(config.prompt, language)) {
           note(id, 'oneLanguage', { language });
         }
-        if (config.webSearch) {
-          note(id, 'webSearch');
-          partial = true;
-        }
+        if (config.webSearch) note(id, 'webSearch');
         if (config.inputFiles) {
           note(id, 'inputFiles');
           partial = true;
@@ -1006,6 +1005,9 @@ function toolsOf(config) {
 }
 
 const STEP_ID_LIKE = /^[A-Za-z0-9_.:-]{1,200}$/;
+
+/** The step tool for the platform's web search (`WEB_SEARCH_TOOL` of `run/assemble/fromStep.js`). */
+const WEB_SEARCH = 'web-search';
 
 /** A legacy Start input as an input of the new Start. */
 function startInputOf(input, language, report) {

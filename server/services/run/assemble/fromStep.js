@@ -32,12 +32,21 @@ import { isInteractiveTool } from '../../../utils/toolSelection.js';
 import { renderTemplate } from '../../templating/renderTemplate.js';
 import { createEnvelope } from '../events/envelope.js';
 import { frameData } from './dataFrame.js';
+import { AUTO_ENGINE } from '../../search/webSearchEngines.js';
 
 /**
  * The id of the app a step runs as. The colon keeps it out of the ids a
  * configured app can have (`APP_ID_PATTERN`).
  */
 export const STEP_APP_ID = 'workflow:step';
+
+/**
+ * The tool entry that gives a step the platform's web search: the model's own
+ * search where its provider has one, else the first search engine the person
+ * may use (`auto`), each with the page reader, as for an app with web search
+ * on. It binds no integration, so a step needs no engine's installation id.
+ */
+export const WEB_SEARCH_TOOL = 'web-search';
 
 /**
  * Marks an app made by {@link stepApp}. A symbol survives a spread but not a
@@ -96,6 +105,7 @@ export const STRUCTURED_STEP_SYSTEM_PROMPT = [
 export function bindingsOf(tools = []) {
   const bindings = {};
   for (const entry of tools) {
+    if (entry === WEB_SEARCH_TOOL) continue;
     const [key, action] = String(entry).split(':', 2);
     if (!key) continue;
     if (!action) {
@@ -111,7 +121,8 @@ export function bindingsOf(tools = []) {
  * The app a step runs as.
  *
  * @param {Object} params
- * @param {string[]} [params.tools] - The integrations (or `integration:action`) the step may use.
+ * @param {string[]} [params.tools] - The integrations (or `integration:action`) the step may use,
+ *   and {@link WEB_SEARCH_TOOL} for web search.
  * @param {string|null} [params.modelId] - The step's model.
  * @param {string} [params.delegation] - The workflow's delegation level.
  * @param {Object|null} [params.outputSchema] - The shape of the answer.
@@ -130,6 +141,9 @@ export function stepApp({
     system: { en: '', de: '' },
     enabled: true,
     integrations: bindingsOf(tools),
+    ...(tools.includes(WEB_SEARCH_TOOL)
+      ? { websearch: { enabled: true, enabledByDefault: true, provider: AUTO_ENGINE } }
+      : {}),
     delegation,
     sendChatHistory: false,
     // A step binds a few integrations and replaces the messages that would carry
@@ -271,7 +285,8 @@ export async function assembleFromStep({
     user: principal,
     chatId,
     bypassAppPrompts: true,
-    websearchEnabled: false,
+    // Only a step that names `web-search` searches the web.
+    websearchEnabled: app.websearch?.enabled === true,
     // A segment may hand work to a sub-agent within the workflow's level; a
     // sub-agent or a structured answer may not.
     offersDelegation: mode === STEP_MODES.SEGMENT && delegation !== 'off'
