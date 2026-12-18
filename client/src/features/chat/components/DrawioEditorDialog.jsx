@@ -5,6 +5,7 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import Modal from '../../../shared/components/Modal';
 import Icon from '../../../shared/components/Icon';
+import { useAnnounce } from '../../../shared/announce/AnnouncerProvider';
 import { diagramEditorFrameUrl } from '../../../../../shared/diagramFiles.js';
 
 /** How long the editor may take to say it is ready before the dialog says it did not. */
@@ -124,6 +125,7 @@ export default function DrawioEditorDialog({ isOpen, editorUrl, title, loadXml, 
     };
   }, [isOpen, editorOrigin, title, t]);
 
+  const announce = useAnnounce();
   const problem =
     status === 'loadFailed'
       ? t('chatArtifacts.drawio.loadFailed', 'The diagram could not be loaded.')
@@ -133,6 +135,12 @@ export default function DrawioEditorDialog({ isOpen, editorUrl, title, loadXml, 
             'The draw.io editor did not open. Ask your administrator to check the editor address under Admin → Artifacts.'
           )
         : '';
+
+  // Said through the page's one live region, not a region of its own.
+  const said = problem || error || (saving ? t('chatArtifacts.drawio.saving', 'Saving…') : '');
+  useEffect(() => {
+    if (said) announce(said);
+  }, [said, announce]);
 
   return (
     <Modal
@@ -163,7 +171,7 @@ export default function DrawioEditorDialog({ isOpen, editorUrl, title, loadXml, 
               {t('chatArtifacts.drawio.dialogTitle', 'Edit {{name}} in draw.io', { name: title })}
             </h2>
             <div className="flex items-center gap-3">
-              <span role="status" className="text-sm text-fg-tertiary">
+              <span className="text-sm text-fg-tertiary">
                 {saving
                   ? t('chatArtifacts.drawio.saving', 'Saving…')
                   : status === 'ready'
@@ -185,10 +193,7 @@ export default function DrawioEditorDialog({ isOpen, editorUrl, title, loadXml, 
             </div>
           </div>
           {(problem || error) && (
-            <p
-              role="alert"
-              className="flex-none bg-danger-subtle px-4 py-2 text-sm text-danger-strong"
-            >
+            <p className="flex-none bg-danger-subtle px-4 py-2 text-sm text-danger-strong">
               {problem || error}
             </p>
           )}

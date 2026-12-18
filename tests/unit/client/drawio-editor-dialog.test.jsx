@@ -92,7 +92,7 @@ describe('DrawioEditorDialog', () => {
     const { props, posted, send } = renderDialog({ onSave });
     await send({ event: 'init' });
     await send({ event: 'save', xml: EDITED, exit: true });
-    expect(await screen.findByRole('alert')).toHaveTextContent('too large');
+    expect(await screen.findByText('The diagram is too large to save')).toBeInTheDocument();
     expect(props.onClose).not.toHaveBeenCalled();
     expect(JSON.parse(posted.mock.calls.at(-1)[0])).toMatchObject({
       action: 'status',
