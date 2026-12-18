@@ -9,7 +9,7 @@ import { buildServerPath } from '../../utils/basePath.js';
 import { ServiceError } from '../../utils/ServiceError.js';
 import { updatePlatform } from '../../utils/platformConfigStore.js';
 import { logAudit } from '../../services/AuditLogService.js';
-import { artifactSettings } from '../../services/artifacts/artifactPolicy.js';
+import { artifactSettings, diagramEditorUrl } from '../../services/artifacts/artifactPolicy.js';
 import { artifactLibraryList } from '../../services/artifacts/artifactLibraryKit.js';
 import { bareScriptHost, normalizeScriptHosts } from '../../../shared/artifactPreview.js';
 
@@ -33,7 +33,11 @@ const FIELDS = {
   maxZipFiles: LIMIT,
   maxZipBytes: LIMIT,
   scriptHosts: z.array(z.string().max(300)).max(50),
-  libraryKit: z.object({ enabled: z.boolean() }).strict()
+  libraryKit: z.object({ enabled: z.boolean() }).strict(),
+  diagramEditor: z
+    .object({ enabled: z.boolean(), url: z.string().max(2048) })
+    .partial()
+    .strict()
 };
 
 const artifactsBodySchema = z
@@ -97,6 +101,12 @@ export default function registerAdminArtifactRoutes(app) {
    *                   type: object
    *                   properties:
    *                     enabled: { type: boolean }
+   *                 diagramEditor:
+   *                   type: object
+   *                   description: The draw.io editor a `.drawio` file in a chat opens in (Edit in draw.io)
+   *                   properties:
+   *                     enabled: { type: boolean }
+   *                     url: { type: string }
    *                 libraries:
    *                   type: array
    *                   items:
@@ -143,6 +153,12 @@ export default function registerAdminArtifactRoutes(app) {
    *                 type: object
    *                 properties:
    *                   enabled: { type: boolean }
+   *               diagramEditor:
+   *                 type: object
+   *                 description: The draw.io editor; `url` is an http(s) address without credentials
+   *                 properties:
+   *                   enabled: { type: boolean }
+   *                   url: { type: string }
    *               expected:
    *                 type: object
    *                 description: >-
@@ -180,6 +196,16 @@ export default function registerAdminArtifactRoutes(app) {
       }
       changes.scriptHosts = hosts;
     }
+    if (changes.diagramEditor?.url !== undefined) {
+      const url = diagramEditorUrl(changes.diagramEditor.url);
+      if (!url) {
+        throw new ServiceError(
+          'BAD_REQUEST',
+          'The draw.io editor address must be a web address such as https://drawio.example.com/.'
+        );
+      }
+      changes.diagramEditor = { ...changes.diagramEditor, url };
+    }
 
     await updatePlatform(platform => {
       // The form loaded the settings in force (the cache, with `${VAR}`
@@ -207,6 +233,9 @@ export default function registerAdminArtifactRoutes(app) {
         ...changes,
         ...(changes.libraryKit
           ? { libraryKit: { ...current.libraryKit, ...changes.libraryKit } }
+          : {}),
+        ...(changes.diagramEditor
+          ? { diagramEditor: { ...current.diagramEditor, ...changes.diagramEditor } }
           : {})
       };
     });
