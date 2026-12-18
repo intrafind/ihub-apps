@@ -153,6 +153,36 @@ export function pathOf(text) {
   return { name: parts[0], rest: parts.slice(1) };
 }
 
+/** An edge condition that always holds: the edge is followed as if it had none. */
+const ALWAYS = Symbol('always');
+
+/**
+ * The condition of a Branch for a legacy edge after a question: on the
+ * person's answer, as the legacy engine checked it. `ALWAYS` for an edge that
+ * is always followed; null for one the new steps cannot check (`never`,
+ * `expression`, `llm`, or no value to compare).
+ *
+ * @param {Object} condition - The edge's `condition`.
+ * @param {string} answer - The reference of the question's answer.
+ * @returns {Object|symbol|null}
+ */
+export function answerConditionOf(condition, answer) {
+  const type = condition?.type || (condition?.value !== undefined ? 'equals' : 'always');
+  if (type === 'always') return ALWAYS;
+  if (type === 'exists') return { exists: { ref: answer } };
+  if (condition.value === undefined) return null;
+  if (type === 'equals') return { equals: [{ ref: answer }, condition.value] };
+  if (type === 'contains') return { contains: [{ ref: answer }, condition.value] };
+  return null;
+}
+
+/** How a Branch's title names one condition on the answer. */
+function conditionLabelOf(condition) {
+  if (condition.exists) return 'given';
+  const [, value] = condition.equals || condition.contains;
+  return condition.contains ? `containing "${value}"` : `"${value}"`;
+}
+
 /**
  * Convert one legacy workflow.
  *
@@ -456,11 +486,18 @@ export function convertLegacyWorkflow(legacy, options = {}) {
       const known = Object.hasOwn(extra, path.name)
         ? { ref: extra[path.name] }
         : variables.get(path.name);
-      bound[path.name] = known?.ref ?? 'item';
+      // A body's value read after its For each is the For each's list.
+      bound[path.name] =
+        known?.body && known.body !== loopId
+          ? `steps.${loops.get(known.body).stepId}.output.items`
+          : (known?.ref ?? 'item');
       if (path.rest.length && known?.ref.endsWith('.output.answer')) {
         answerFields.add(target);
       }
-      return whole;
+      // `data.x`, `$.data.x` and `x[0]` become the name that is bound, as
+      // the template of the new steps reads it.
+      const normalised = [path.name, ...path.rest].join('.');
+      return normalised === target ? whole : whole.replace(target, normalised);
     });
     // What is left of a marker that only showed the engine's counters, such
     // as "[Step /, iteration ]", goes too.
@@ -877,6 +914,7 @@ export function convertLegacyWorkflow(legacy, options = {}) {
   }
 
   // ---- conditional edges of a question → Branch steps ----------------------
+  const routes = new Map();
   for (const id of order) {
     const node = byId.get(id);
     const conditional = (outgoing.get(id) || []).filter(
@@ -890,22 +928,39 @@ export function convertLegacyWorkflow(legacy, options = {}) {
       continue;
     }
     const answer = `steps.${stepOfNode.get(id)}.output.answer`;
+    let dropped = false;
     for (const edge of conditional) {
-      const value = edge.condition?.value;
-      if (value === undefined || position.get(edge.target) <= position.get(id)) continue;
+      const condition = answerConditionOf(edge.condition, answer);
+      if (condition === ALWAYS) continue;
+      if (!condition) {
+        dropped = true;
+        continue;
+      }
+      if (position.get(edge.target) <= position.get(id)) continue;
       const target = stepOfNode.get(edge.target);
-      const branchId = freshId(`if-${target}`.slice(0, 56));
-      const index = steps.findIndex(step => step.id === target);
-      const branch = {
-        id: branchId,
-        kind: 'branch',
-        title: { en: `If the answer is "${value}"` },
-        ...(steps[index]?.parent ? { parent: steps[index].parent } : {}),
-        when: { equals: [{ ref: answer }, value] },
-        ifTrue: [target]
-      };
-      steps.splice(index, 0, branch);
+      if (!routes.has(target)) routes.set(target, []);
+      routes.get(target).push(condition);
     }
+    if (dropped) {
+      note(id, 'conditionalEdges');
+      if (outcomeOf.get(id) === NODE_OUTCOMES.CONVERTED) outcomeOf.set(id, NODE_OUTCOMES.PARTIAL);
+    }
+  }
+  // One Branch per step: a step in the arm of two Branches is not valid, and
+  // would be skipped when either is false. Several answers that lead to it
+  // are joined with `or`.
+  for (const [target, conditions] of routes) {
+    const index = steps.findIndex(step => step.id === target);
+    const values = conditions.map(conditionLabelOf);
+    const branch = {
+      id: freshId(`if-${target}`.slice(0, 56)),
+      kind: 'branch',
+      title: { en: `If the answer is ${values.join(' or ')}` },
+      ...(steps[index]?.parent ? { parent: steps[index].parent } : {}),
+      when: conditions.length === 1 ? conditions[0] : { or: conditions },
+      ifTrue: [target]
+    };
+    steps.splice(index, 0, branch);
   }
   // An end that only some answers reach is reported.
   const ends = nodes.filter(node => node.type === 'end');

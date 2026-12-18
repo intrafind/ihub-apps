@@ -179,6 +179,68 @@ describe('each legacy node becomes its step', () => {
     assert.ok(order.indexOf('if-go') < order.indexOf('go'), 'a Branch comes before its arm');
   });
 
+  it('two answers that lead to one step make one Branch, and a type is kept', () => {
+    const { step, workflow } = convert(
+      legacy(
+        [
+          {
+            id: 'ask',
+            type: 'human',
+            config: {
+              message: 'Publish?',
+              options: [
+                { value: 'approve', label: 'Approve' },
+                { value: 'approve-with-notes', label: 'Approve with notes' },
+                { value: 'reject', label: 'Reject' }
+              ]
+            }
+          },
+          { id: 'publish', type: 'prompt', config: { prompt: 'Publish' } },
+          { id: 'archive', type: 'prompt', config: { prompt: 'Archive' } }
+        ],
+        [
+          ['start', 'ask'],
+          ['ask', 'publish', { type: 'equals', field: 'response', value: 'approve' }],
+          ['ask', 'publish', { type: 'equals', field: 'response', value: 'approve-with-notes' }],
+          ['ask', 'archive', { type: 'contains', field: 'response', value: 'reject' }]
+        ]
+      )
+    );
+    const branches = workflow.steps.filter(entry => entry.kind === 'branch');
+    assert.equal(branches.length, 2);
+    assert.deepEqual(step('if-publish').when, {
+      or: [
+        { equals: [{ ref: 'steps.ask.output.answer' }, 'approve'] },
+        { equals: [{ ref: 'steps.ask.output.answer' }, 'approve-with-notes'] }
+      ]
+    });
+    assert.deepEqual(step('if-archive').when, {
+      contains: [{ ref: 'steps.ask.output.answer' }, 'reject']
+    });
+  });
+
+  it('an edge condition the steps cannot check is reported, not dropped', () => {
+    const { step, entry, codes } = convert(
+      legacy(
+        [
+          {
+            id: 'ask',
+            type: 'human',
+            config: { message: 'Go on?', options: [{ value: 'yes', label: 'Yes' }] }
+          },
+          { id: 'go', type: 'prompt', config: { prompt: 'Go' } }
+        ],
+        [
+          ['start', 'ask'],
+          ['ask', 'go', { type: 'expression', expression: 'x > 1' }]
+        ]
+      )
+    );
+    assert.equal(step('if-go'), undefined);
+    assert.ok(codes('ask').includes('conditionalEdges'));
+    assert.equal(entry('ask').outcome, NODE_OUTCOMES.PARTIAL);
+  });
+
   it('a query plan and the corpus search that reads it are one Find documents with refine rounds', () => {
     const { step, entry } = convert(
       legacy(
@@ -300,6 +362,53 @@ describe('each legacy node becomes its step', () => {
       text: 'steps.write.output.text'
     });
     assert.equal(workflow.results.report, 'steps.render.output.artifact.text');
+  });
+
+  it('a template reads data.x and a loop body value by the name that is bound', () => {
+    const { step } = convert(
+      legacy(
+        [
+          {
+            id: 'search',
+            type: 'corpus-search',
+            config: { queryPath: 'topic', corpusVar: 'docs' }
+          },
+          {
+            id: 'each',
+            type: 'loop',
+            config: { mode: 'forEach', array: 'docs', itemVariable: 'doc' }
+          },
+          {
+            id: 'read',
+            type: 'prompt',
+            parentId: 'each',
+            config: { prompt: 'Read {{doc}}', outputVariable: 'summary' }
+          },
+          {
+            id: 'render',
+            type: 'template-render',
+            config: {
+              template:
+                '# {{data.topic}} ({{$.data.docs.length}})\n{{#each data.summary}}- {{this}}\n{{/each}}',
+              artifactName: 'report.md',
+              outputVariable: 'report'
+            }
+          }
+        ],
+        [
+          ['start', 'search'],
+          ['search', 'each'],
+          ['each', 'render']
+        ]
+      )
+    );
+    const render = step('render');
+    assert.equal(
+      render.template,
+      '# {{topic}} ({{docs.length}})\n{{#each summary}}- {{this}}\n{{/each}}'
+    );
+    assert.equal(render.variables.topic, 'input.topic');
+    assert.equal(render.variables.summary, 'steps.each.output.items');
   });
 
   it('a tool is the Action an installed integration offers for it; an unknown one names the tool', () => {
