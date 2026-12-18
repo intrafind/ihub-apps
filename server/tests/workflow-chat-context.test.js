@@ -19,7 +19,13 @@ import {
   readChatContext
 } from '../services/workflow/v2/chatContext.js';
 import { parseReference, resolveReference } from '../services/workflow/v2/references.js';
-import { chatValuesOf, createAgentStep } from '../services/workflow/v2/steps/AgentStep.js';
+import {
+  chatValuesOf,
+  createAgentStep,
+  transcriptOf,
+  usesChat
+} from '../services/workflow/v2/steps/AgentStep.js';
+import { stepMessages } from '../services/run/assemble/fromStep.js';
 import { workflowConfigSchema } from '../validators/workflowConfigSchema.js';
 import { FilesystemStorageProvider } from '../storage/providers/filesystem/index.js';
 import { WorkflowStateRepository } from '../services/workflow/WorkflowStateRepository.js';
@@ -261,7 +267,8 @@ describe('the first Agent step reads the chat', () => {
     const later = { id: 'later', kind: 'agent-step', instructions: 'Shorter.' };
     const workflow = { ...SUMMARY, steps: [...SUMMARY.steps, later] };
     assert.deepEqual(chatValuesOf(workflow, { chat: EMPTY_CHAT }, SUMMARY.steps[1]), {});
-    assert.deepEqual(chatValuesOf(workflow, { chat: CHAT }, later), {});
+    const answered = { chat: CHAT, steps: { summary: { output: { text: 'A summary' } } } };
+    assert.deepEqual(chatValuesOf(workflow, answered, later), {});
     const fresh = { ...SUMMARY.steps[1], freshContext: true };
     assert.deepEqual(
       chatValuesOf({ ...SUMMARY, steps: [SUMMARY.steps[0], fresh] }, { chat: CHAT }, fresh),
@@ -275,6 +282,43 @@ describe('the first Agent step reads the chat', () => {
       ]
     };
     assert.deepEqual(chatValuesOf(byHand, { chat: CHAT }, byHand.steps[1]), {});
+  });
+
+  it('gives the chat to the first step that runs when a Branch skipped the one before', () => {
+    const later = { id: 'later', kind: 'agent-step', instructions: 'Shorter.' };
+    const workflow = { ...SUMMARY, steps: [...SUMMARY.steps, later] };
+    const values = chatValuesOf(workflow, { chat: CHAT, steps: {} }, later);
+    assert.deepEqual(Object.keys(values), ['conversation', 'chatSources']);
+  });
+
+  it('replays the chat with the first answer, so later steps see it too', () => {
+    const later = { id: 'later', kind: 'agent-step', instructions: 'Shorter.' };
+    const workflow = { ...SUMMARY, steps: [...SUMMARY.steps, later] };
+    const scope = { chat: CHAT, steps: { summary: { output: { text: 'A summary' } } } };
+    const transcript = transcriptOf(workflow, scope, later);
+    assert.equal(transcript.length, 1);
+    assert.deepEqual(transcript[0].values.conversation, CHAT.messages);
+    const messages = stepMessages(
+      { mode: 'segment', transcript, instructions: later.instructions, values: {} },
+      'ihub-data-test'
+    );
+    assert.match(messages[1].content, /«conversation»/);
+    assert.match(messages[1].content, /rivers carry/);
+    assert.equal(messages[2].content, 'A summary');
+  });
+
+  it('reads the chat only for a workflow that can use it', () => {
+    assert.equal(usesChat(SUMMARY), true);
+    assert.equal(
+      usesChat({
+        schemaVersion: 2,
+        steps: [
+          { id: 'start', kind: 'start', inputs: {} },
+          { id: 'one', kind: 'agent-step', instructions: 'x', freshContext: true }
+        ]
+      }),
+      false
+    );
   });
 
   it('keeps a value of the step that has the same name', async () => {

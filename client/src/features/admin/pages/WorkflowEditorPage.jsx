@@ -281,16 +281,18 @@ function WorkflowEditorPage() {
   const handleSave = useCallback(
     async (rfNodes, rfEdges, stepWorkflow) => {
       const updated = stepWorkflow ?? flowToWorkflow(rfNodes, rfEdges, workflow);
-      if (isNew && !updated.id) {
+      // A converted draft proposes `<id>-steps`; the admin confirms it or
+      // picks another, since that id may be taken by an earlier conversion.
+      if (isNew && (!updated.id || convertReport)) {
         // Collect the ID via an in-app dialog (validated against the same
         // pattern as validateIdForPath() on the server).
-        setIdValue('');
+        setIdValue(updated.id || '');
         setIdDialog({ updated });
         return null;
       }
       return await persistWorkflow(updated);
     },
-    [workflow, isNew, persistWorkflow]
+    [workflow, isNew, persistWorkflow, convertReport]
   );
 
   /** The bar's Save: saves the canvas as the editor last reported it. */

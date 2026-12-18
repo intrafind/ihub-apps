@@ -19,6 +19,7 @@
  * @module services/workflow/v2/chatContext
  */
 import logger from '../../../utils/logger.js';
+import { isIFinderProjectId } from '../../projects/projectConstants.js';
 
 /** The parts of the `chat` root. */
 export const CHAT_PARTS = Object.freeze(['messages', 'sources', 'artifacts']);
@@ -194,13 +195,18 @@ export async function readChatContext({ chatId, user, history, readers }) {
   // run reads the turns before it, as it reads the message as its input.
   const before = stored.at(-1)?.role === 'user' ? stored.slice(0, -1) : stored;
   // The project the chat runs in, or the first one attached to it: a Start
-  // input of type `project` that nothing else filled takes it.
+  // input of type `project` that nothing else filled takes it. An iFinder
+  // smart collection is not a project a workflow can open, so it is skipped.
   const chat = readable?.chat;
+  const attached = Array.isArray(chat?.attachedProjectIds)
+    ? chat.attachedProjectIds.find(id => typeof id === 'string' && id && !isIFinderProjectId(id))
+    : null;
   const projectId =
-    (typeof chat?.projectId === 'string' && chat.projectId) ||
-    (Array.isArray(chat?.attachedProjectIds) && typeof chat.attachedProjectIds[0] === 'string'
-      ? chat.attachedProjectIds[0]
-      : null);
+    (typeof chat?.projectId === 'string' &&
+      !isIFinderProjectId(chat.projectId) &&
+      chat.projectId) ||
+    attached ||
+    null;
   return {
     messages: chatMessagesOf(Array.isArray(history) ? history : before),
     sources: chatSourcesOf(stored),

@@ -71,7 +71,7 @@ a question across iFinder** replaces the four **Corpus Completeness Analysis** w
 - The corpus analysis writes a checked summary and the key statements of each document, with quotes.
 - The research with review asks you after each topic whether to include it or research it further.
 - An Agent step searches the web when its tools name `web-search`.
-- The law consultation and the corpus analysis say what was found and read, and which quotes are not in their document.
+- The law consultation and the corpus analysis say what was found and read, and how many quotes are not in their document.
 - The workflows they rebuild keep running unchanged next to them.
 - Build your own in **Admin → Workflows → New workflow**: add steps to a list, set what each step
   uses from a list of earlier results, and nest steps in a **For each**, all by keyboard if you like.
