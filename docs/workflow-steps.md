@@ -108,7 +108,7 @@ Conditions nest at most eight levels deep.
 
 | Step | `kind` | Returns | Settings |
 | --- | --- | --- | --- |
-| Start | `start` | the workflow inputs | `inputs`: each with `type` (`text`, `number`, `boolean`, `select`, `files`, `lines`, `search`), `required`, `default`, `options`, `accept`, `maxSizeMB`, `maxFiles` |
+| Start | `start` | the workflow inputs | `inputs`: each with `type` (`text`, `number`, `boolean`, `select`, `files`, `lines`, `search`, `project`), `required`, `default`, `options`, `accept`, `maxSizeMB`, `maxFiles` |
 | Agent step | `agent-step` | `text`; `data` with an `outputSchema`; `sources`, `artifacts` | `instructions`, `system`, `variables`, `outputSchema`, `tools`, `freshContext` |
 | Find documents | `find-documents` | `documents` in first-seen order, `coverage` | `source`, `project`, `search`, `profile`, `queries`, `filters`, `limit`, `perQueryLimit`, `content`, `refine` (`maxRounds` up to 5, `judge`) |
 | Extract data | `extract` | `records`, `coverage` | `documents`, `content`, `instructions`, `system`, `variables`, `schema`, `quotes`, `maxChars`, `limit`, `onItemError`, `onInvalidOutput`, `retries` |
@@ -168,7 +168,7 @@ Find documents searches iFinder (`"source": "ifinder"`) or one project (`"source
 - **`project`** is the project a `project` source searches: usually a reference to a Start input of type `project`, such as `{ "ref": "input.project" }`. The project is opened again when the step runs. Without `queries`, the step goes through every readable document of the project, up to `limit`. A query ranks the project's documents by their passages, best first.
 - **`queries`** run in their order. Each query takes up to `perQueryLimit` hits (default 100, `"none"` for all of them). The step pages through the hits.
 - **`limit`** caps the documents over all queries (default 500).
-- **`documents`** lists each document once, in the order it was first found: `id`, `title`, `query` (the query that found it), `url`, and `snippet` (with `content: "snippet"`, the default) or `text` (with `content: "full"`).
+- **`documents`** lists each document once, in the order it was first found: `id`, `title`, `query` (the query that found it), `url`, and `snippet` (with `content: "snippet"`, the default) or `text` (with `content: "full"`). A text is cut at 50,000 characters; the document then has `length`, the length of the whole text. In a project, a document a query found gives the parts of its text that answer the query when it is longer than that.
 - **`coverage`** says how far the search went: `documents`, `queries`, `rounds`, `limit`, `truncated` (true when `limit` cut the list), and per query its `hits`, `total` and how many documents it `added`.
 - **`refine`** lets a model judge what was found. The judge reads the queries and the titles, as data. In each round the model names up to ten more queries, or says the documents are enough. At most `maxRounds` rounds run. The run page shows each round as a note of the step, such as "Round 1: 2 more searches, 105 documents".
 

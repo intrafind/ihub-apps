@@ -59,7 +59,7 @@ function parameterOf(name, input, language) {
 
 /**
  * The tool parameters of a version 2 workflow: the message and every Start
- * input but files. An input named `input` is the message itself.
+ * input but files and projects. An input named `input` is the message itself.
  *
  * @param {Object} workflow
  * @param {string} [language='en']
@@ -71,7 +71,9 @@ export function chatToolParameters(workflow, language = 'en') {
   };
   const required = ['input'];
   for (const [name, input] of Object.entries(startInputsOf(workflow))) {
-    if (name === 'input' || input?.type === 'files') continue;
+    // Files come with the message and a project from the chat: the model
+    // knows neither, and a name it guesses would fail the start.
+    if (name === 'input' || input?.type === 'files' || input?.type === 'project') continue;
     properties[name] = parameterOf(name, input, language);
     // Required only when nothing else can fill it: the message fills a text input.
     if (input.required && input.default === undefined && input.type !== 'text') {
@@ -79,6 +81,11 @@ export function chatToolParameters(workflow, language = 'en') {
     }
   }
   return { type: 'object', properties, required };
+}
+
+/** Whether a version 2 workflow takes the project of the chat it starts from. */
+export function takesChatProject(workflow) {
+  return Object.values(startInputsOf(workflow)).some(input => input?.type === 'project');
 }
 
 /** Whether a version 2 workflow takes the files attached to a chat message. */

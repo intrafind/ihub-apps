@@ -18,7 +18,7 @@ import { engineForWorkflow, startWorkflow } from '../services/workflow/startWork
 import { runnerAccess } from '../services/workflow/workflowAccess.js';
 import { PROJECT_INPUT_TYPE } from '../services/workflow/projectNodes.js';
 import { reservedProjectInputNames } from '../../shared/workflowProjectInputs.js';
-import { chatStartData } from '../services/workflow/v2/chatInputs.js';
+import { chatStartData, takesChatProject } from '../services/workflow/v2/chatInputs.js';
 import { readChatContext } from '../services/workflow/v2/chatContext.js';
 import { usesChat } from '../services/workflow/v2/steps/AgentStep.js';
 import { isValidRunId } from '../services/loop/RunLog.js';
@@ -385,7 +385,7 @@ export default async function workflowRunner(params = {}) {
   // the sources its answers found and the files it created, read now with
   // the rights of the person chatting.
   const chatContext =
-    workflow.schemaVersion === 2 && chatId && usesChat(workflow)
+    workflow.schemaVersion === 2 && chatId && (usesChat(workflow) || takesChatProject(workflow))
       ? await readChatContext({ chatId, user, history: _chatHistory })
       : null;
 
