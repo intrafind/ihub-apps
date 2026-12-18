@@ -50,6 +50,21 @@ step, the steps below it follow.
 
 A step that was connected by hand, for example in the full step editor, keeps its connections.
 
+### Work through a project
+
+A workflow can go through the documents of one of your projects:
+
+1. In **Start**, add an input of the type **Project**.
+2. In **Find documents**, choose the project under **Where should it look?**
+3. Leave **What should it look for?** empty to go through every document of the project, or write
+   search words to find only some of them.
+
+When the workflow starts, you pick one of the projects you may use. Started from a chat in a
+project, it takes the chat's project. The run checks that you may use the project before it
+starts.
+
+![Find documents looks in the project picked at the start](assets/screenshots/personal-workflows/find-in-project.png)
+
 You can also write what should happen next under **Describe the next step**, for example
 "Summarise each document in three bullets", and select **Add these steps**. The assistant adds the
 steps for you, marked **Added from your description**. Check them before you save: nothing is saved

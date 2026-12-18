@@ -14,6 +14,7 @@
  *   input, one entry a line), so a workflow whose only input is a text
  *   runs from a plain mention.
  * - The files attached to the message fill the first `files` input.
+ * - The chat's project fills the first `project` input the model left empty.
  *
  * Nothing else reaches the Start step: it keeps only the inputs it declares.
  */
@@ -58,7 +59,7 @@ function parameterOf(name, input, language) {
 
 /**
  * The tool parameters of a version 2 workflow: the message and every Start
- * input but files. An input named `input` is the message itself.
+ * input but files and projects. An input named `input` is the message itself.
  *
  * @param {Object} workflow
  * @param {string} [language='en']
@@ -70,7 +71,9 @@ export function chatToolParameters(workflow, language = 'en') {
   };
   const required = ['input'];
   for (const [name, input] of Object.entries(startInputsOf(workflow))) {
-    if (name === 'input' || input?.type === 'files') continue;
+    // Files come with the message and a project from the chat: the model
+    // knows neither, and a name it guesses would fail the start.
+    if (name === 'input' || input?.type === 'files' || input?.type === 'project') continue;
     properties[name] = parameterOf(name, input, language);
     // Required only when nothing else can fill it: the message fills a text input.
     if (input.required && input.default === undefined && input.type !== 'text') {
@@ -78,6 +81,11 @@ export function chatToolParameters(workflow, language = 'en') {
     }
   }
   return { type: 'object', properties, required };
+}
+
+/** Whether a version 2 workflow takes the project of the chat it starts from. */
+export function takesChatProject(workflow) {
+  return Object.values(startInputsOf(workflow)).some(input => input?.type === 'project');
 }
 
 /** Whether a version 2 workflow takes the files attached to a chat message. */
@@ -102,9 +110,10 @@ const isEmpty = value =>
  *   item (email, page) the message carries. A list input is split from it;
  *   defaults to `input`.
  * @param {Array|Object} [params.files] - The files attached to the message.
+ * @param {string} [params.project] - The id of the chat's project.
  * @returns {Object} One entry per declared input that has a value.
  */
-export function chatStartData({ workflow, input, typed, values = {}, files }) {
+export function chatStartData({ workflow, input, typed, values = {}, files, project }) {
   const inputs = startInputsOf(workflow);
   const data = {};
   for (const name of Object.keys(inputs)) {
@@ -141,6 +150,13 @@ export function chatStartData({ workflow, input, typed, values = {}, files }) {
   if (list.length) {
     const fileInput = Object.entries(inputs).find(([, declared]) => declared?.type === 'files');
     if (fileInput && isEmpty(data[fileInput[0]])) data[fileInput[0]] = list;
+  }
+  if (typeof project === 'string' && project) {
+    // Checked at the start like a picked one: the person must be able to use it.
+    const projectInput = Object.entries(inputs).find(
+      ([name, declared]) => declared?.type === 'project' && isEmpty(data[name])
+    );
+    if (projectInput) data[projectInput[0]] = project;
   }
   return data;
 }

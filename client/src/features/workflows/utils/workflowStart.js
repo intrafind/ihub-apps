@@ -76,7 +76,8 @@ const FIELD_TYPE = {
   select: 'select',
   files: 'file',
   lines: 'textarea',
-  search: 'search'
+  search: 'search',
+  project: 'project'
 };
 
 /**
@@ -96,7 +97,9 @@ export function startFieldsOf(workflow) {
   // A search a Find documents step runs in is needed even when not marked so.
   const searched = searchInputsReadByFindDocuments(workflow);
   return Object.entries(start?.inputs || {}).map(([name, input]) => {
-    const needed = input.required === true || (input.type === 'search' && searched.has(name));
+    const needed =
+      input.required === true ||
+      ((input.type === 'search' || input.type === 'project') && searched.has(name));
     const field = {
       name,
       type: FIELD_TYPE[input.type] || 'text',

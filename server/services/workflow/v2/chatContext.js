@@ -19,6 +19,7 @@
  * @module services/workflow/v2/chatContext
  */
 import logger from '../../../utils/logger.js';
+import { isIFinderProjectId } from '../../projects/projectConstants.js';
 
 /** The parts of the `chat` root. */
 export const CHAT_PARTS = Object.freeze(['messages', 'sources', 'artifacts']);
@@ -163,7 +164,8 @@ async function chatArtifactsOf({ chatId, user, listArtifacts, readArtifact }) {
  * @param {Array<Object>} [params.history] - The turns before the workflow, when the caller has them;
  *   otherwise the stored messages before the last question are read.
  * @param {Object} [params.readers] - The readers (tests).
- * @returns {Promise<{messages: Array, sources: Array, artifacts: Array}>}
+ * @returns {Promise<{messages: Array, sources: Array, artifacts: Array, projectId?: string}>}
+ *   `projectId` is not part of the `chat` root: it fills a Start input of type `project`.
  */
 export async function readChatContext({ chatId, user, history, readers }) {
   const { readableChat, listArtifacts, readArtifact } = readers || (await defaultReaders());
@@ -192,10 +194,24 @@ export async function readChatContext({ chatId, user, history, readers }) {
   // The stored chat already holds the turn that started the workflow: the
   // run reads the turns before it, as it reads the message as its input.
   const before = stored.at(-1)?.role === 'user' ? stored.slice(0, -1) : stored;
+  // The project the chat runs in, or the first one attached to it: a Start
+  // input of type `project` that nothing else filled takes it. An iFinder
+  // smart collection is not a project a workflow can open, so it is skipped.
+  const chat = readable?.chat;
+  const attached = Array.isArray(chat?.attachedProjectIds)
+    ? chat.attachedProjectIds.find(id => typeof id === 'string' && id && !isIFinderProjectId(id))
+    : null;
+  const projectId =
+    (typeof chat?.projectId === 'string' &&
+      !isIFinderProjectId(chat.projectId) &&
+      chat.projectId) ||
+    attached ||
+    null;
   return {
     messages: chatMessagesOf(Array.isArray(history) ? history : before),
     sources: chatSourcesOf(stored),
-    artifacts
+    artifacts,
+    ...(projectId ? { projectId } : {})
   };
 }
 

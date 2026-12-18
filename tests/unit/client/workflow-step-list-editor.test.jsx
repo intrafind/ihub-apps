@@ -285,6 +285,11 @@ describe('the step list model', () => {
     expect(
       missingFieldsOf({ kind: 'find-documents', source: 'ifinder', search: { ref: 'input.scope' } })
     ).toEqual([]);
+    // In a project it needs the project; without words it goes through every document.
+    expect(missingFieldsOf({ kind: 'find-documents', source: 'project' })).toEqual(['project']);
+    expect(
+      missingFieldsOf({ kind: 'find-documents', source: 'project', project: { ref: 'input.p' } })
+    ).toEqual([]);
     expect(stepIdOfPointer('/steps/2/items', threeSteps().steps)).toBe('each');
     expect(stepIdOfPointer('/results/report', threeSteps().steps)).toBeNull();
   });

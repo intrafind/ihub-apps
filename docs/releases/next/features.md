@@ -122,6 +122,7 @@ one, write a report", and run it whenever you need it.
 - **Share** gives people or groups **Can use** (run and copy) or **Can edit**.
 - A workflow runs with the rights of the person who starts it.
 - Type **@** in a chat to start one: the rest of your message is its input, and the report is the answer. Its first step also reads the chat above, so "Summarise this conversation" works as one step.
+- A workflow can work through one of your projects: add a **Project** input to Start, and Find documents looks in it.
 - Admins choose who may build and share them in **Admin → Groups**.
 
 ![The My workflows tab](../../assets/screenshots/releases/personal-workflows-my-workflows.png)

@@ -18,7 +18,7 @@ import { engineForWorkflow, startWorkflow } from '../services/workflow/startWork
 import { runnerAccess } from '../services/workflow/workflowAccess.js';
 import { PROJECT_INPUT_TYPE } from '../services/workflow/projectNodes.js';
 import { reservedProjectInputNames } from '../../shared/workflowProjectInputs.js';
-import { chatStartData } from '../services/workflow/v2/chatInputs.js';
+import { chatStartData, takesChatProject } from '../services/workflow/v2/chatInputs.js';
 import { readChatContext } from '../services/workflow/v2/chatContext.js';
 import { usesChat } from '../services/workflow/v2/steps/AgentStep.js';
 import { isValidRunId } from '../services/loop/RunLog.js';
@@ -381,8 +381,17 @@ export default async function workflowRunner(params = {}) {
     }
   }
 
+  // A version 2 workflow reads the chat it starts from (`chat.*`): its turns,
+  // the sources its answers found and the files it created, read now with
+  // the rights of the person chatting.
+  const chatContext =
+    workflow.schemaVersion === 2 && chatId && (usesChat(workflow) || takesChatProject(workflow))
+      ? await readChatContext({ chatId, user, history: _chatHistory })
+      : null;
+
   // A version 2 workflow declares its inputs on the Start step: the model's
-  // values, the message and the attached files fill them (`chatInputs.js`).
+  // values, the message, the attached files and the chat's project fill them
+  // (`chatInputs.js`).
   if (workflow.schemaVersion === 2) {
     Object.assign(
       initialData,
@@ -391,19 +400,12 @@ export default async function workflowRunner(params = {}) {
         input,
         typed: _typedInput,
         values: extraInputVars,
-        files: _fileData
+        files: _fileData,
+        project: chatContext?.projectId
       })
     );
     delete initialData._fileData;
   }
-
-  // A version 2 workflow reads the chat it starts from (`chat.*`): its turns,
-  // the sources its answers found and the files it created, read now with
-  // the rights of the person chatting.
-  const chatContext =
-    workflow.schemaVersion === 2 && chatId && usesChat(workflow)
-      ? await readChatContext({ chatId, user, history: _chatHistory })
-      : null;
 
   // 4. Start workflow
   // The engine the workflow is written for (startWorkflow.js); it is kept for

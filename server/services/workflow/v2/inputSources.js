@@ -208,6 +208,55 @@ async function assertWithinMaxFiles(name, maxFiles, list, user, readers) {
   }
 }
 
+/** What the person is told when a project input cannot be used, per outcome. */
+const PROJECT_ANSWER_TEXTS = {
+  forbidden: 'you may not use it',
+  gone: 'it is gone',
+  invalid: 'it is not a project',
+  failed: 'it could not be opened'
+};
+
+/**
+ * Check, at the start, that the person may use each project a Start input of
+ * type `project` names, and keep its name with it (`{ id, name }`). A Find
+ * documents step searches the project later, with the same rights checked
+ * again; a project the person may not use fails the start, not a step.
+ *
+ * @returns {Promise<Object>} The start data with each picked project as `{ id, name }`.
+ */
+async function checkProjectInputs(start, data, user, readers) {
+  const inputs = Object.entries(start?.inputs || {}).filter(
+    ([, input]) => input?.type === 'project'
+  );
+  let resolved = data;
+  for (const [name] of inputs) {
+    const value = data?.[name];
+    const id = typeof value === 'string' ? value.trim() : value?.id;
+    if (typeof id !== 'string' || !id) continue;
+    try {
+      if (!user?.id || user.id === 'anonymous') {
+        throw new ServiceError('SOURCE_FORBIDDEN', 'Sign in to use a project');
+      }
+      const project = await readers.project(id, user);
+      recordWorkflowInputSource({ kind: 'project', outcome: 'read' });
+      resolved = { ...resolved, [name]: { id, name: String(project?.name || id) } };
+    } catch (error) {
+      const outcome = outcomeOf(error);
+      recordWorkflowInputSource({ kind: 'project', outcome });
+      logger.info('A project input could not be used', {
+        component: COMPONENT,
+        code: error?.code || 'SOURCE_FAILED'
+      });
+      throw new ServiceError(
+        ANSWER_CODES[outcome],
+        `The project of the input "${name}" cannot be used: ${PROJECT_ANSWER_TEXTS[outcome]}`,
+        { details: { input: name } }
+      );
+    }
+  }
+  return resolved;
+}
+
 /** The documents of a project that can be read: ready, or stale but still there. */
 function readableItemsOf(project) {
   return (project.items || []).filter(item => item.status === 'ready' || item.status === 'stale');
@@ -236,9 +285,9 @@ export async function resolveInputSources(workflow, data, user, options = {}) {
     return projects.get(projectId);
   };
   const start = (workflow?.steps || []).find(step => step?.kind === 'start');
+  let resolved = await checkProjectInputs(start, data, user, readers);
   const inputs = Object.entries(start?.inputs || {}).filter(([, input]) => input?.type === 'files');
-  if (inputs.length === 0) return data;
-  let resolved = data;
+  if (inputs.length === 0) return resolved;
   for (const [name, input] of inputs) {
     const value = data?.[name];
     const list = Array.isArray(value) ? value : value ? [value] : [];
