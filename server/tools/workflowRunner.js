@@ -20,6 +20,7 @@ import { PROJECT_INPUT_TYPE } from '../services/workflow/projectNodes.js';
 import { reservedProjectInputNames } from '../../shared/workflowProjectInputs.js';
 import { chatStartData } from '../services/workflow/v2/chatInputs.js';
 import { readChatContext } from '../services/workflow/v2/chatContext.js';
+import { usesChat } from '../services/workflow/v2/steps/AgentStep.js';
 import { isValidRunId } from '../services/loop/RunLog.js';
 import { getExecutionRegistry } from '../services/workflow/ExecutionRegistry.js';
 import {
@@ -226,6 +227,7 @@ export function chatTextVariable(inputVars) {
  * @param {string} [params.input] - The user's message / primary input
  * @param {Array}  [params._chatHistory] - Prior chat messages for context
  * @param {Array}  [params._fileData] - Uploaded file data to pass to the workflow
+ * @param {string} [params._typedInput] - What the person typed, without the host item
  * @param {string} [params.language] - User language for localized names
  * @returns {Promise<Object>} { status, executionId, output }
  */
@@ -242,6 +244,7 @@ export default async function workflowRunner(params = {}) {
     _chatStored,
     _chatHistory,
     _fileData,
+    _typedInput,
     language = 'en',
     ...extraInputVars
   } = params;
@@ -382,7 +385,7 @@ export default async function workflowRunner(params = {}) {
   // the sources its answers found and the files it created, read now with
   // the rights of the person chatting.
   const chatContext =
-    workflow.schemaVersion === 2 && chatId
+    workflow.schemaVersion === 2 && chatId && usesChat(workflow)
       ? await readChatContext({ chatId, user, history: _chatHistory })
       : null;
 
@@ -395,6 +398,7 @@ export default async function workflowRunner(params = {}) {
       chatStartData({
         workflow,
         input,
+        typed: _typedInput,
         values: extraInputVars,
         files: _fileData,
         project: chatContext?.projectId
