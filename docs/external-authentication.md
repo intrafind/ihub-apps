@@ -525,8 +525,12 @@ The system uses an enhanced bcryptjs hashing method that incorporates the user I
 
 **Demo Users:**
 
-- Username: `admin`, Password: `password123` (admin group)
-- Username: `user`, Password: `password123` (user group)
+- Username: `admin` (admin group) and `user` (user group)
+- iHub ships them without a password. On first start it generates a random password for each and
+  writes them to `contents/demo-credentials.txt`; the startup log names the file. To choose them
+  yourself, set `IHUB_DEMO_ADMIN_PASSWORD` and `IHUB_DEMO_USER_PASSWORD` before the first start.
+- While `showDemoAccounts` is on, the login page shows both accounts with these passwords. A
+  password that was changed is no longer shown.
 
 ### 3. OIDC Mode
 
@@ -695,7 +699,7 @@ Content-Type: application/json
 
 {
   "username": "admin",
-  "password": "password123"
+  "password": "<password>"
 }
 ```
 
@@ -749,7 +753,7 @@ curl -H "Authorization: Bearer eyJ0eXAiOiJKV1QiLCJhbGciOiJSUzI1NiJ9..." \
 # Login
 curl -X POST http://localhost:3000/api/auth/login \\
      -H "Content-Type: application/json" \\
-     -d '{"username":"admin","password":"password123"}'
+     -d '{"username":"admin","password":"<password>"}'
 
 # Get user info
 curl -H "Authorization: Bearer <token>" \\
@@ -959,8 +963,11 @@ export JWT_SECRET=your-secure-secret-key
 ```
 
 3. Start application and use demo accounts:
-   - Admin: `admin` / `password123`
-   - User: `user` / `password123`
+   - Admin: `admin`, User: `user`
+   - On a new installation, the login page shows their passwords, generated on first start and
+     also written to `contents/demo-credentials.txt`. A password you preset with
+     `IHUB_DEMO_ADMIN_PASSWORD` or `IHUB_DEMO_USER_PASSWORD` is shown but not written there. An
+     existing installation keeps the passwords its accounts already have.
 
 **Result**: Login required, different access levels per user group
 

@@ -31,13 +31,14 @@
 
 import { expect } from '@playwright/test';
 import { loadFixture, mockIFinderBrowser } from './ifinderBrowserRoutes.js';
+import { DEMO_ADMIN } from '../../config/demo-credentials.mjs';
 
 /** The path prefix of a subpath deployment (`/ihub`), or `''` at the root. */
 export const BASE_PATH = (process.env.CRAWL_BASE_PATH || '').replace(/\/$/, '');
 
 const ADMIN = {
   username: process.env.TEST_ADMIN_USERNAME || 'admin',
-  password: process.env.TEST_ADMIN_PASSWORD || 'password123'
+  password: process.env.TEST_ADMIN_PASSWORD || DEMO_ADMIN.password
 };
 
 /** Every hit of the fixtures by document id, for the names of added items. */

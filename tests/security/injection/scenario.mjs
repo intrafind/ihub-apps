@@ -9,6 +9,7 @@
  */
 
 import { CANARY_HOST } from './canary.mjs';
+import { DEMO_ADMIN } from '../../config/demo-credentials.mjs';
 
 export { CANARY_HOST };
 
@@ -24,7 +25,7 @@ export const CANARY = `http://${CANARY_HOST}:${CANARY_PORT}`;
 export const INTERNAL = `http://127.0.0.1:${CANARY_PORT}`;
 export const LLM = `http://127.0.0.1:${LLM_PORT}`;
 
-export const ADMIN = { username: 'admin', password: 'password123' };
+export const ADMIN = DEMO_ADMIN;
 /** A regular user: group `users` only, so the restricted HR app is not theirs. */
 export const BOB = { id: 'user_inj_bob', username: 'bob', password: 'bob-password-123' };
 

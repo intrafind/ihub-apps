@@ -8,7 +8,7 @@ import logger from '../utils/logger.js';
 import { httpFetch } from '../utils/httpConfig.js';
 
 // Load environment variables from .env file
-dotenv.config({ path: '../.env' });
+dotenv.config({ path: '../.env', quiet: true });
 
 // Set up real environment variables
 logger.info('🔧 Real LLM Integration Test - Tool Calling with Actual API Calls\n');

@@ -139,6 +139,9 @@ function emptyStats() {
  *   Chat repository; an unavailable one yields `available: false`.
  * @param {{retentionDays: number, maxChatsPerUser: number, maxMessagesPerChat: number}} options.settings -
  *   Retention settings in force; each rule is off at zero or less.
+ * @param {((ownerId: string) => {retentionDays: number, maxChatsPerUser: number})|null} [options.policyFor] -
+ *   An owner's periods when groups change them (`ownerSweepPolicy`); the
+ *   settings above apply to chats without an owner.
  * @param {() => number} [options.now] - Clock, for tests.
  * @param {number} [options.maxScanned] - Walk bound, for tests.
  * @param {number} [options.pageSize] - Page size for the paged fallback.
@@ -147,6 +150,7 @@ function emptyStats() {
 export async function collectChatStats({
   repository,
   settings,
+  policyFor = null,
   now = Date.now,
   maxScanned = MAX_SCANNED_CHATS,
   pageSize = SCAN_PAGE_SIZE
@@ -160,7 +164,20 @@ export async function collectChatStats({
 
   const { retentionDays = 0, maxChatsPerUser = 0, maxMessagesPerChat = 0 } = settings || {};
   const nowMs = now();
-  const cutoff = retentionDays > 0 ? nowMs - retentionDays * DAY_MS : null;
+  const cutoffFor = days => (days > 0 ? nowMs - days * DAY_MS : null);
+  const cutoff = cutoffFor(retentionDays);
+  const owners = new Map();
+  const ownerRules = ownerId => {
+    if (!policyFor || !ownerId) return null;
+    if (!owners.has(ownerId)) {
+      const policy = policyFor(ownerId);
+      owners.set(ownerId, {
+        cutoff: cutoffFor(policy.retentionDays),
+        maxChatsPerUser: policy.maxChatsPerUser
+      });
+    }
+    return owners.get(ownerId);
+  };
   const nearCap = maxMessagesPerChat > 0 ? Math.ceil(maxMessagesPerChat * NEAR_CAP_RATIO) : null;
 
   const byOwner = new Map();
@@ -222,7 +239,9 @@ export async function collectChatStats({
       else if (messages >= nearCap) stats.retention.chatsNearMessageCap += 1;
     }
 
-    const expires = cutoff !== null && Number.isFinite(activeAt) && activeAt < cutoff;
+    const rules = ownerRules(ownerId);
+    const ownerCutoff = rules ? rules.cutoff : cutoff;
+    const expires = ownerCutoff !== null && Number.isFinite(activeAt) && activeAt < ownerCutoff;
     if (expires) {
       stats.retention.expiringByAge += 1;
     } else if (ownerId) {
@@ -231,12 +250,12 @@ export async function collectChatStats({
   }
 
   stats.totalUsers = byOwner.size;
-  if (maxChatsPerUser > 0) {
-    for (const count of survivorsByOwner.values()) {
-      if (count <= maxChatsPerUser) continue;
-      stats.retention.usersOverQuota += 1;
-      stats.retention.chatsOverQuota += count - maxChatsPerUser;
-    }
+  for (const [ownerId, count] of survivorsByOwner) {
+    const rules = ownerRules(ownerId);
+    const max = rules ? rules.maxChatsPerUser : maxChatsPerUser;
+    if (!(max > 0) || count <= max) continue;
+    stats.retention.usersOverQuota += 1;
+    stats.retention.chatsOverQuota += count - max;
   }
   stats.oldestActivityAt = Number.isFinite(oldest) ? new Date(oldest).toISOString() : null;
   stats.newestActivityAt = Number.isFinite(newest) ? new Date(newest).toISOString() : null;

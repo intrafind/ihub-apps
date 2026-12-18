@@ -46,6 +46,7 @@ import path from 'node:path';
 import { spawnSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 import { test, expect } from '@playwright/test';
+import { DEMO_ADMIN, DEMO_USER } from '../config/demo-credentials.mjs';
 
 const here = path.dirname(fileURLToPath(import.meta.url));
 const repoRoot = path.resolve(here, '..', '..');
@@ -114,9 +115,9 @@ export const LOOKS = Object.freeze({
 const LOOK_ORDER = Object.keys(LOOKS);
 
 /** The default local admin of a fresh `contents/` (CLAUDE.md, "Default Local Admin"). */
-export const ADMIN = Object.freeze({ username: 'admin', password: 'password123' });
+export const ADMIN = DEMO_ADMIN;
 /** The default local user of a fresh `contents/`: a user without admin rights. */
-export const USER = Object.freeze({ username: 'user', password: 'password123' });
+export const USER = DEMO_USER;
 
 /**
  * The files of one journey's output.
