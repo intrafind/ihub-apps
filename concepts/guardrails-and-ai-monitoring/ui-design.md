@@ -35,13 +35,17 @@ Sections, top to bottom:
      objects.") or *Hold* ("The answer appears only after the check."). In observe mode a
      **Sample** field ("Check 10 % of requests") and an estimate of the calls per day from the last
      week's traffic.
-4. **What to do.** A segmented control *Observe / Mask / Block* (*Mask* is not offered for a model
-   check). Under *Mask*, a checkbox "Show the real values to the user in the answer"
+4. **What to do.** A segmented control *Observe / Warn / Mask / Block* (*Mask* is not offered for a
+   model check). Under *Warn*, checkboxes for the choices the user gets: *Edit*, *Send masked*, *Send
+   anyway*. Under *Mask*, a checkbox "Show the real values to the user in the answer"
    (pseudonymization). Under every action, "If the check fails or times out" with *Let the message
    through* / *Refuse the message*.
-5. **Where it applies.** Pickers for platform, models, apps, groups and tools (tool globs with a
+5. **In the browser.** A switch "Also check in the browser while the user types", with *Test mode*
+   (nothing is shown to users) or *Active*, and a checkbox "Also use the model in the browser"
+   (disabled with a hint when the platform has switched the browser model off).
+6. **Where it applies.** Pickers for platform, models, apps, groups and tools (tool globs with a
    "matches 14 tools" counter, as #3195 proposes).
-6. **Try it.** A text box and a **Test** button. For patterns the result highlights each hit with
+7. **Try it.** A text box and a **Test** button. For patterns the result highlights each hit with
    its label and shows what the provider would receive after masking. For a model check it shows the
    verdict, the categories, the confidence and the time the check took. This panel is the most
    important part of the page: it lets an administrator see false positives before switching from
@@ -50,15 +54,32 @@ Sections, top to bottom:
 Switching from Observe to Block or Mask asks for confirmation and shows the hits of the last 7 days:
 "This would have blocked 132 messages of 41 people."
 
+## Admin → Security → Guardrails → Evaluation
+
+A second tab on the guardrails page.
+
+- **Sets**: the shipped German and English sets and the administrator's own, with the number of texts
+  and kinds. **Upload set** takes JSONL or CSV; **New set** opens an editor where the administrator
+  pastes a text and marks findings by selecting them.
+- **New run**: pick a set and one or more detectors or guardrails (patterns, entity model on the
+  server, model in the browser, a model check with its model and policy). **Start** runs it in the
+  background; the list shows its progress.
+- **Result**: a table per detector and kind with *Right*, *Missed*, *Invented*, precision and
+  recall, with the numbers as links to the texts. Missed findings are outlined, invented ones
+  struck through. **Compare** puts two runs side by side.
+- The guardrail list shows the last evaluation result next to the observed hits.
+
 ## Admin → Usage Reports → Safety
 
 A new tab between **Reliability** and **Requests**. It shares the time range of the other tabs.
 
-- **KPI cards**: checks, hits, blocked, masked, observed ("would have blocked"), errors and
-  timeouts. Each with the change against the previous period, like the overview cards.
+- **KPI cards**: checks, hits, blocked, masked, warned (with how many were sent anyway), observed
+  ("would have blocked"), errors and timeouts. Each with the change against the previous period, like the overview cards.
 - **Hits over time**, stacked by action, with observed hits as a hatched series.
 - **Top guardrails** and **Where they fired** (by app, model, tool), as the existing breakdown
   tables, sortable, with CSV.
+- **Browser check**: warnings shown, and what users did: edited, sent masked, sent anyway; in test
+  mode, how often it would have warned.
 - **Model checks**: verdicts by category, p50 and p95 latency, timeouts, and "verdict before the
   first word" as a share. A low share is the sign to switch to a faster model or to *Hold*.
 - **Events**: a table with time, user (by the tracking mode), app, guardrail, label or category,
@@ -74,6 +95,11 @@ calls appear with surface *Guardrails*.
   message, for example "This message contains personal data, which this assistant may not send.
   Remove it or use the app *Internal HR assistant*." The matched text is not repeated; the user can
   see their own message.
+- **Warning while typing** (browser check): the finding is underlined, with a tooltip "Looks like an
+  IBAN". On send, a small dialog: "This message looks like it contains personal data (IBAN, 1 name).
+  **Edit** · **Send masked** · **Send anyway**". The choices are those the administrator allowed.
+- **Warning from the server**: the same dialog, when the browser check is off or missed it.
+- **Warning on an answer**: a yellow notice above the answer with the administrator's text.
 - **Masked message**: a small shield icon on the user's message with the tooltip "Personal data was
   replaced before it was sent to the model". The text in the chat stays as typed.
 - **Answer stopped by a model check** (*Interrupt*): the streamed text fades out and is replaced by
@@ -89,13 +115,15 @@ calls appear with surface *Guardrails*.
 A tile **Redact a document** on the start page, opening `/redact`.
 
 1. **Upload**: drop zone for PDF, Word and text files, several at once. A choice *Black out* or
-   *Replace with labels*. A line under it: "Your document is processed on this server and is not
-   sent to an AI model." (Shown only when no model check is configured for redaction.)
+   *Replace with labels*. A line under it says where the document goes, from the app's engines:
+   "Processed on this server by the entity model" or "Processed on this server and by *Llama 3.3 on
+   our GPUs*".
 2. **Review**: pages on the left as images with the findings highlighted in a colour per kind. On
    the right a list grouped by kind with counts ("Names 23, E-mail 4, IBAN 1"), each finding with a
    checkbox. Clicking a finding scrolls to it.
    - Drawing a box on a page adds a manual finding.
    - Selecting a word offers "Redact every occurrence".
+   - Each finding shows which engine found it (entity model, LLM, pattern) in its tooltip.
    - A finding the detector is unsure about is marked with a dotted outline, unticked by default
      for names that occur once, ticked for patterns with a valid checksum.
 3. **Download**: the redacted file, and optionally the report and, for labels, the mapping file.

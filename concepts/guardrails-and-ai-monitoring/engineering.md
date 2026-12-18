@@ -28,12 +28,14 @@ New module: `server/services/guardrails/`
 | `GuardrailChain.js` | Runs the applicable guardrails for one stage, in order, and returns the verdict and the possibly changed content |
 | `detectors/patterns.js` | Built-in patterns with validators (IBAN mod-97, Luhn, tax ID check digit), custom regex, word lists. Lives in `shared/` so the client can reuse it later |
 | `detectors/secrets.js` | Values from the credential store and decrypted platform secrets, matched as literals; built once per config reload |
-| `detectors/entities.js` | Named-entity model for names, addresses and organisations (redaction app, and optionally guardrails) |
+| `detectors/entities.js` | Named-entity model for names, addresses and organisations, on the server; used by guardrails and the redaction app |
+| `detectors/llmSpans.js` | Asks an administrator-picked LLM for the spans to redact (structured output); used by the redaction app |
 | `detectors/modelCheck.js` | The model check: framing, structured verdict, sampling |
 | `detectors/webhook.js` | External check through `httpFetch()` |
 | `ParallelVerdict.js` | Starts a model check next to the main call and gates the stream and tool calls on it |
 | `pseudonymizer.js` | Placeholder map per conversation, mask and unmask, chunk buffer for streams |
 | `guardrailEvents.js` | Writes guardrail events (see Storage) and records metrics |
+| `evaluation/` | Evaluation sets, runs and results (see Evaluation mode) |
 | `redaction/` | The redaction app's pipeline (see the last section) |
 
 ## Configuration
@@ -97,8 +99,11 @@ migration.
   newest user message and new tool results keeps the cost flat in long chats. History was checked
   when it was new. Masking is the exception: see Pseudonymization for why history is masked again on
   every call.
-- `action`: `block`, `mask` or `observe`. `restore: true` turns mask into pseudonymization. A model
-  check can only `block` or `observe`: a verdict has no spans to mask.
+- `action`: `block`, `mask`, `warn` or `observe`. `restore: true` turns mask into pseudonymization.
+  A model check can `block`, `warn` or `observe`: a verdict has no spans to mask. `warnChoices`
+  (default `["edit", "sendMasked", "sendAnyway"]`) limits what a warning offers.
+- `browser`: the settings of the browser check for this guardrail: `enabled`, `mode` (`test` or
+  `active`), `model` (`true` to also use the model in the browser, if the platform allows it).
 - `onError`: `open` or `closed`. The default is `closed` for `block` and `mask`, `open` for
   `observe`.
 - Attachments are additive. A guardrail attached at platform level always runs; an app can add
@@ -129,6 +134,14 @@ AgentLoop
   means the main call never starts. Then webhooks and model checks.
 - **The strictest verdict wins.** A model check can add a hit but never removes one that a pattern
   found. A webhook can answer `allow`, `mask` (with spans) or `block`.
+- **Warning on input** throws a `ServiceError` with a new code `GUARDRAIL_WARNING`, whose
+  `details` carry the guardrail id, the kinds found and a short-lived signed confirmation token. The
+  client shows the warning; **Send anyway** resends the message with the token, and the chain then
+  lets this exact message pass and writes an `overridden` event. **Send masked** resends with the
+  token and a flag that masks this message. A token is bound to the user, the chat and a hash of the
+  message, and expires after 10 minutes.
+- **Warning on output** emits a `guardrail/warning` stream event; the client shows the message above
+  the answer, and the stored answer keeps the warning.
 - **Blocking input** throws a `ServiceError` with a new registry code `GUARDRAIL_BLOCKED` in
   `shared/apiErrors.js`. The problem body carries the guardrail's `message` in the user's language
   and the guardrail id, never the matched text.
@@ -176,6 +189,47 @@ tool result was withheld by a safety check."), and the activity line tells the u
 - `sampleRate` applies only while the guardrail observes. An acting check runs on every call.
 - Unparseable output counts as an error and follows `onError`.
 - The check's model needs `supportsStructuredOutput`; the admin UI offers only such models.
+
+## The check in the browser
+
+- `shared/guardrails/patterns.js` holds the built-in patterns and their validators. The server and
+  the client import the same file, so they cannot drift.
+- `GET /api/guardrails/client-config` returns, for the current user and app, the patterns and word
+  lists of the guardrails with `browser.enabled`, their mode and warn choices, and whether the model
+  may be used. Secrets of the installation are never sent to the browser; that detector runs only on
+  the server.
+- The composer runs the patterns on input with a 300 ms debounce. Findings are underlined; on send,
+  a warning dialog offers the configured choices. **Send masked** masks in the browser and sends
+  placeholders; the browser keeps the map for this chat in memory and unmasks the answer. The server
+  check still runs on what arrives.
+- The **model** (level 2) runs in a Web Worker with `onnxruntime-web` (WebAssembly). It is loaded on
+  the first use of the composer, cached by the browser, and served by iHub itself (no CDN), so it
+  works offline and behind a proxy. The platform setting `guardrails.browserModel.enabled` (default
+  off) switches it on; a feature flag guards it until the evaluation is done.
+- **Events**: the client reports `browser_warned`, `browser_edited`, `browser_masked`,
+  `browser_sent_anyway` and, in test mode, `browser_would_warn` to
+  `POST /api/guardrails/browser-events`, with guardrail id and kinds, never the text. The server
+  writes them as guardrail events with stage `browser`.
+- The browser check is not trusted: it adds nothing to the server's verdict.
+
+## Evaluation mode
+
+- **Sets** are stored as JSONL files in `contents/data/guardrail-eval/sets/`, one text per line with
+  its expected findings: `{ "text": "...", "expect": [{ "start": 12, "end": 25, "kind": "name" }] }`
+  for detectors, or `{ "text": "...", "expect": "block" }` for a model check. iHub ships a German
+  and an English set in `server/defaults/`, with invented people only. Upload takes JSONL or CSV.
+- **A run** is a background job (`guardrail-eval` in the job queue) that runs the chosen detectors or
+  guardrails over a set. Model checks go through `LLMClient` with surface `guardrail` and appear in
+  the usage report. The browser model is evaluated on the server with the same ONNX file and
+  `onnxruntime-node`, so a run does not need a browser.
+- **Scoring**: a finding counts as right when its span overlaps an expected span of the same kind by
+  at least half. Results per detector and kind: right, missed, invented, and from them precision
+  (how many findings were right) and recall (how many expected findings were found). For model
+  checks: the confusion of expected and returned verdicts.
+- **Results** are kept as JSON next to the set; the texts of a set are admin data and never appear
+  in logs, spans or metrics.
+- API: `GET/POST/DELETE /api/admin/guardrail-eval/sets`, `POST /api/admin/guardrail-eval/runs`
+  (returns `201` with `Location`), `GET /api/admin/guardrail-eval/runs/{id}`.
 
 ## Streaming output and patterns
 
@@ -258,8 +312,13 @@ not hold a request:
 1. **Extract** text with positions. PDFs: `pdfjs-dist` gives each text item with its box. Scanned
    pages go through the existing OCR (`server/services/ocr/`), which also gives boxes. Word:
    `docx`/`mammoth` give runs. Text files: offsets.
-2. **Detect**: patterns, word lists and the entity model on the extracted text, optionally a model
-   check per page. Each finding has a kind, a text span and, for PDFs, page boxes.
+2. **Detect**: patterns and word lists always; then the entity model, the LLM, or both, as the
+   app's settings say (`redaction.engines: ["entities", "llm"]`, `redaction.llmModel`). The LLM gets
+   one page at a time with line numbers and returns spans as structured output
+   (`[{ "line": 4, "text": "Anna Schmidt", "kind": "name" }]`). iHub locates each returned text on
+   the line and drops what it cannot find, so the LLM cannot invent content. The findings of all
+   engines are merged. Each finding has a kind, a text span, the engine that found it and, for PDFs,
+   page boxes.
 3. **Review**: the client gets findings and page images, never the processed file yet. The user's
    changes (removed findings, added boxes, "every occurrence") are sent back as a list.
 4. **Apply**:
@@ -293,7 +352,12 @@ Telemetry: the job gets a root span `redaction.job`, an outcome counter `ihub.re
   frame; red-team corpus cases for the checker.
 - Streaming patterns: a pattern split over two chunks is masked.
 - Pseudonymization round trip, including a model that rewrites the placeholder.
-- Redaction: verify step catches a value still present; metadata is gone; a scanned PDF is redacted.
+- Redaction: verify step catches a value still present; metadata is gone; a scanned PDF is redacted;
+  an LLM span that is not in the text is dropped.
+- Warn: a token from another chat or for another message is refused; an expired token is refused.
+- Browser check: the shared patterns give the same findings in Node and in the browser; no secret
+  values are in `client-config`.
+- Evaluation: scoring on a small hand-made set gives the expected precision and recall.
 - Privacy test: no matched text in events, metrics, spans or logs.
 - Webhook test with a whitelisted and a non-whitelisted host, as `CLAUDE.md` requires.
 
