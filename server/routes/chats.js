@@ -101,6 +101,7 @@ import { isProjectTestChat } from '../services/knowledge/projectTestScope.js';
 import { getLocalizedError } from '../serverHelpers.js';
 import { markRunChatSeen } from '../services/scheduler/tasks/taskService.js';
 import { publicChatView } from '../services/chat/chatToolApproval.js';
+import { chatDeletesAt, retentionForUser } from '../services/chat/chatRetention.js';
 import { sendCreated, segment } from '../utils/created.js';
 import { clientMessages } from '../services/loop/clientProjection.js';
 import { chatPendingView } from '../services/chat/chatSteering.js';
@@ -161,6 +162,22 @@ function notFound(resource) {
  */
 function persistenceUnavailable() {
   return new ServiceError('CHAT_PERSISTENCE_UNAVAILABLE', 'Chat persistence is unavailable');
+}
+
+/**
+ * The caller's own retention, for the deletion date their chats show; null
+ * when it cannot be worked out, so a chat then shows none.
+ */
+function callerRetention(user) {
+  try {
+    return retentionForUser(user);
+  } catch (error) {
+    logger.warn("Could not work out the caller's retention", {
+      component: 'ChatRoutes',
+      error: error?.name
+    });
+    return null;
+  }
 }
 
 /**
@@ -407,8 +424,15 @@ export default function registerChatRoutes(app) {
     // A chat still marked running whose run died with its process is
     // closed out here, so the list does not show it running forever.
     // A paused turn's stored tool transcript stays on the server (#2945).
+    const settled = await settleInterruptedChats(items, { repository, runLog });
+    // When the age rule deletes each chat, decided here from the caller's
+    // retention (their groups) so the list does not have to know the rules.
+    const retention = callerRetention(req.user);
     res.json({
-      items: (await settleInterruptedChats(items, { repository, runLog })).map(publicChatView),
+      items: settled.map(chat => ({
+        ...publicChatView(chat),
+        deletesAt: chatDeletesAt(chat, retention)
+      })),
       nextCursor
     });
   });
@@ -447,8 +471,14 @@ export default function registerChatRoutes(app) {
     // more: for whoever may read the chat, with the actions for its owner only.
     // Without the feature `steering` neither field is sent.
     const steering = await chatPendingView(chat, { owner: !nonOwner });
+    // The deletion date is the owner's: another reader's retention is not
+    // what applies to this chat, so they get none.
+    const view = publicChatView(seen || chat);
     res.json({
-      chat: publicChatView(seen || chat),
+      chat: {
+        ...view,
+        deletesAt: nonOwner ? null : chatDeletesAt(view, callerRetention(req.user))
+      },
       messages: clientMessages(stored.messages),
       version: stored.version,
       ...(steering || {})

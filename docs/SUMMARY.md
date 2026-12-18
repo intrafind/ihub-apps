@@ -15,6 +15,7 @@
 - [Local LLM Providers](local-llm-providers.md)
 - [vLLM Server Parameters](vllm-server-parameters.md)
 - [Usage Limits](usage-limits.md)
+- [Limits and Retention](limits-and-retention.md)
 - [Usage Reporting](usage-reporting.md)
 
 # Build apps and agents

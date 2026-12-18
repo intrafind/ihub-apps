@@ -74,7 +74,7 @@ restart.
 | `catchUpWindowHours`       | `24`    | How old a missed slot may be and still get one catch-up run             |
 | `maxConsecutiveFailures`   | `3`     | Failed runs in a row after which a task pauses itself (`0` = never)      |
 | `approvalTimeoutHours`     | `24`    | How long a run waits for an approval before it fails                    |
-| `runRetentionDays`         | `90`    | Run history older than this is deleted by the sweep (`0` = never); a task can set a shorter age of its own |
+| `runRetentionDays`         | `90`    | Run history older than this is deleted by the sweep (`0` = never); a task can set a shorter age of its own. Set under **Admin → Limits & retention → Retention** |
 | `maxRunsPerTask`           | `0`     | Finished runs kept per task, newest first (`0` = no limit); a task can set a lower count of its own |
 | `maxRunChatsPerTask`       | `20`    | Run chats kept per task; older ones are deleted after each run           |
 | `maxInstructionLength`     | `8000`  | Characters in a task's instructions                                     |

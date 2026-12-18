@@ -107,7 +107,10 @@ const ALLOWED_METRIC_LABELS = new Set([
   'ihub.item.unreadable_reason',
   // the look of the UI (#4221): closed sets, see UI_LOOKS / UI_THEME_SOURCES
   'ui.look',
-  'ui.theme_source'
+  'ui.theme_source',
+  // what the retention sweeps delete: closed sets, see RETENTION_KINDS / RETENTION_RULES
+  'ihub.retention.kind',
+  'ihub.retention.rule'
 ]);
 
 /** The label keys metrics may carry (tests and docs read it). */
@@ -219,6 +222,7 @@ let ifinderBrowserDurationHistogram = null;
 let ifinderProfileConfigFallbacksCounter = null;
 let projectItemsLinkedCounter = null;
 let projectItemsUnreadableCounter = null;
+let retentionDeletedCounter = null;
 
 /**
  * Initialize metrics from a meter source. Accepts anything with a
@@ -1417,6 +1421,11 @@ function initializeOperationsInstruments(meter) {
       'Items added to projects by kind, origin and outcome (per process: sum across workers)',
     unit: '{item}'
   });
+  retentionDeletedCounter = meter.createCounter('ihub.retention.deleted', {
+    description:
+      'What the retention sweeps deleted, by kind and rule (per process: sum across workers)',
+    unit: '{item}'
+  });
   projectItemsUnreadableCounter = meter.createCounter('ihub.projects.items.unreadable', {
     description:
       'Reads of linked project items that could not be served, by kind and reason (per process: sum across workers)',
@@ -1873,6 +1882,39 @@ export function recordProjectItemUnreadable(kind, reason) {
     projectItemsUnreadableCounter.add(1, {
       'ihub.item.kind': itemKindLabel(kind),
       'ihub.item.unreadable_reason': inSet(reason, ITEM_UNREADABLE_SET, 'failed')
+    })
+  );
+}
+
+// ---- retention sweeps -------------------------------------------------------
+
+/** What a retention sweep deletes (`ihub.retention.kind`). */
+export const RETENTION_KINDS = Object.freeze(['chat', 'original_file']);
+
+/** Why it was deleted (`ihub.retention.rule`): too old, over the count, a temporary chat. */
+export const RETENTION_RULES = Object.freeze(['age', 'count', 'temporary']);
+
+const RETENTION_KIND_SET = new Set(RETENTION_KINDS);
+const RETENTION_RULE_SET = new Set(RETENTION_RULES);
+
+/**
+ * Count what a retention sweep deleted (`ihub.retention.deleted`). Nothing is
+ * recorded for a count of 0.
+ *
+ * @param {string} kind - One of {@link RETENTION_KINDS}; else `other`
+ * @param {string} rule - One of {@link RETENTION_RULES}; else `other`
+ * @param {number} [count=1]
+ *
+ * @example
+ * recordRetentionDeleted('chat', 'age', 12);
+ */
+export function recordRetentionDeleted(kind, rule, count = 1) {
+  if (!retentionDeletedCounter) return;
+  if (!Number.isInteger(count) || count < 1) return;
+  safely('retention deleted', () =>
+    retentionDeletedCounter.add(count, {
+      'ihub.retention.kind': inSet(kind, RETENTION_KIND_SET),
+      'ihub.retention.rule': inSet(rule, RETENTION_RULE_SET)
     })
   );
 }

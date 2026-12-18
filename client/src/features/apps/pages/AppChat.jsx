@@ -991,6 +991,9 @@ function AppChat({
   const [storedTemporary, setStoredTemporary] = useState(null);
   // The call that waits for a connection (#3752), as the stored chat reports it.
   const [pendingConnect, setPendingConnect] = useState(null);
+  // When the stored chat is deleted by the age rule, as the server works it
+  // out for its owner. A new message moves the date, so a turn clears it.
+  const [chatDeletesAt, setChatDeletesAt] = useState(null);
   const chatTemporary = storedTemporary ?? (ephemeral || !chatPersistence);
   // `chatPersistence` answers false until the platform config and the auth
   // status have both landed, so an early false is "not known yet", not "no".
@@ -1036,6 +1039,7 @@ function AppChat({
       // history with it) cannot make a kept chat read as temporary — and get
       // it deleted by New chat.
       if (storedTemporary === null) setStoredTemporary(chatTemporary);
+      setChatDeletesAt(null);
       if (chatPersistence && !chatTemporary) invalidateChatsCache();
     },
     // Embedded, the app page's iAssistant conversation stays untouched.
@@ -1334,6 +1338,7 @@ function AppChat({
     setChatProjectId(null);
     setStoredTemporary(null);
     setPendingConnect(null);
+    setChatDeletesAt(null);
     // The attached search belongs to the chat it was attached in. A stored chat
     // brings its own back with its settings; a chat this tab started never
     // loads settings, so the reset of useAppSettings would not run for it.
@@ -1467,6 +1472,7 @@ function AppChat({
         setHydratedChatTitle(result?.chat?.title || null);
         setChatProjectId(result?.chat?.projectId || null);
         setStoredTemporary(result?.chat?.temporary === true);
+        setChatDeletesAt(result?.chat?.deletesAt || null);
         setPendingConnect(result?.chat?.pendingConnect || null);
         setAttachedProjectIds(
           Array.isArray(result?.chat?.attachedProjectIds) ? result.chat.attachedProjectIds : []
@@ -3382,6 +3388,7 @@ function AppChat({
       // chat is temporary already, and the toggle would change nothing.
       // What the toggle shows: the open chat's own state once it has started.
       ephemeral: chatPersistence && (chatStarted ? chatTemporary : ephemeral),
+      deletesAt: chatDeletesAt,
       onEphemeralChange: chatPersistence ? handleEphemeralChange : undefined,
       // Image generation props
       model: currentModel,
