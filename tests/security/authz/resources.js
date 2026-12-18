@@ -438,6 +438,12 @@ export const RESOURCES = [
         ownerSkip: 'the stub model makes no artifacts: a placeholder id'
       },
       {
+        route: 'POST /api/chats/:chatId/artifacts/:artifactId/_revise',
+        params: { artifactId: 'fakeArtifactId' },
+        data: { text: '<mxfile><diagram/></mxfile>' },
+        ownerSkip: 'the stub model makes no artifacts: a placeholder id'
+      },
+      {
         route: 'GET /api/chats/:chatId/artifacts/:artifactId/provenance',
         params: { artifactId: 'fakeArtifactId' },
         ownerSkip: 'the stub model makes no artifacts: a placeholder id'
@@ -499,6 +505,10 @@ export const RESOURCES = [
         ownerSkip: 'no evidence is recorded for a stub answer'
       },
       { route: 'GET /api/runs/:runId/interactions', params: { runId: 'executionId' } },
+      {
+        route: 'GET /api/runs/:runId/plan',
+        ownerSkip: 'a chat run has no plan: only a version 2 workflow run has one'
+      },
       {
         route: 'POST /api/runs/:runId/interactions/:interactionId/answer',
         params: { runId: 'executionId' },

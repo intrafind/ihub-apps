@@ -10,7 +10,6 @@ import { loadJson } from '../configLoader.js';
 import { getRootDir } from '../pathUtils.js';
 import configCache from '../configCache.js';
 import logger from '../utils/logger.js';
-import { findByIdCaseInsensitive } from '../utils/resourceLookup.js';
 import { attachStickyWorker } from '../clusterSticky.js';
 import { initWorkerBus } from '../clusterBus.js';
 import { confirmUpdateOnStartup } from '../services/updateService.js';
@@ -474,6 +473,7 @@ async function recoverWorkflowsAndStartScheduler() {
       await import('../routes/workflow/workflowRoutes.js');
     const { getTriggerManager } = await import('../services/workflow/triggers/TriggerManager.js');
     const { getWorkflowEngine } = await import('../services/workflow/WorkflowEngine.js');
+    const { createBootResume } = await import('../services/workflow/bootResume.js');
     const { resumeInterruptedRuns } = await import('../services/workflow/resumeManager.js');
     const { sweepOrphanedExecutions } = await import('../services/workflow/orphanSweeper.js');
     const { cancelAgentFactoryExecutions, isAgentFactoryExecution } =
@@ -503,31 +503,18 @@ async function recoverWorkflowsAndStartScheduler() {
       });
     }
 
-    // 30-minute node timeout for resumed runs, so a long node does not hit the
-    // engine's 5-minute default on recovery. Passed per-call rather than via
-    // the (now shared) engine's constructor so it doesn't leak into non-resume
-    // entry points.
-    const RESUME_NODE_TIMEOUT_MS = 30 * 60 * 1000;
-
-    // Reconstruct the full definition for a persisted run: plain workflow runs
-    // are reloaded by id from disk. A run of the removed Agent Factory is never
-    // resumed, also when its cancellation above failed.
-    const resolveDefinition = async state => {
-      if (isAgentFactoryExecution(state)) return null;
-      const workflows = await loadWorkflows(false);
-      const definition = findByIdCaseInsensitive(workflows, state.workflowId);
-      if (!definition) return null;
-      return {
-        definition,
-        options: {
-          user: { id: 'system', name: 'System (resumed)', groups: [] },
-          timeout: RESUME_NODE_TIMEOUT_MS
-        }
-      };
-    };
+    // The definition and the engine each interrupted run continues on.
+    const { resolveDefinition, resumingEngine } = createBootResume({
+      legacy: engine,
+      loadWorkflows,
+      isAgentFactoryExecution
+    });
 
     try {
-      const resumeResult = await resumeInterruptedRuns({ engine, resolveDefinition });
+      const resumeResult = await resumeInterruptedRuns({
+        engine: resumingEngine,
+        resolveDefinition
+      });
       if (resumeResult.resumed.length > 0) {
         logger.info({
           component: 'Server',

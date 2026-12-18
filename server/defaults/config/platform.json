@@ -573,6 +573,10 @@
     "scriptHosts": ["cdnjs.cloudflare.com", "cdn.jsdelivr.net", "unpkg.com"],
     "libraryKit": {
       "enabled": true
+    },
+    "diagramEditor": {
+      "enabled": true,
+      "url": "https://embed.diagrams.net/"
     }
   },
   "workflowState": {

@@ -55,6 +55,7 @@ Answers stored before the release, or while the switch was off, have no record. 
   "ihubVersion": "…",
   "app": { "id": "…", "config": "sha256:…" },  // the app config in force when the answer was stored
   "model": { "id": "…", "provider": "…", "modelId": "…", "settings": { "temperature": 0.2, "maxTokens": 4096 } },
+  "workflow": { "id": "…", "definition": "sha256:…", "revision": 1 },  // version 2 workflow runs only
   "status": "completed",
   "output": { "provenanceId": "…", "contentSha256": "…", "finishReason": "stop", "usage": {…},
               "files": [ { "artifactId": "…", "sha256": "…" } ] },
@@ -92,6 +93,11 @@ Answers stored before the release, or while the switch was off, have no record. 
 }
 ```
 
+- `workflow` is set for a run of a version 2 workflow: the workflow, and the hash and revision of
+  the definition the run executed. A run keeps the definition it started with, also when an admin
+  edits the workflow while it runs, is paused or the server restarts
+  ([Workflows](workflows.md#the-definition-a-run-executes)). Such a run gets a record also before
+  it made a model call; `model` is then missing.
 - Every `sha256:<hex>` names a content item: the **canonical JSON** (`storage/canonicalJson.js`) of a
   message, tool definition, tool argument object, tool result or the app configuration. Its SHA-256
   is computed over exactly those bytes, so a reader can verify every item.
@@ -170,7 +176,8 @@ that run only, as before.
 - **Runs without a chat:** `recordRunEvidence` runs in the background after the run ended (after
   the structured-output check; a rejected answer is recorded with status `error`, an accepted one
   with its provenance), for `/v1/chat/completions` (model and app, once per run) and the Responses
-  API without a conversation. Anonymous callers get no record. The record is written only while
+  API without a conversation, and for a run of a version 2 workflow when it completes (with
+  `workflow`, the definition it ran on). Anonymous callers get no record. The record is written only while
   the run's summary still exists, so a run deleted meanwhile gets none. These responses carry the
   run id in an **`X-Run-Id`** header, which is what `GET`/`DELETE /api/runs/{runId}…` take.
 - **Chat answers** are written only while the chat and the answer are still stored (checked under

@@ -291,6 +291,10 @@
   "GET /api/admin/artifacts/config": {
     "status": 200,
     "shape": {
+      "diagramEditor": {
+        "enabled": "boolean",
+        "url": "string"
+      },
       "enabled": "boolean",
       "libraries": [
         {
@@ -753,6 +757,10 @@
         "unverifiedLinks": "string"
       },
       "artifacts": {
+        "diagramEditor": {
+          "enabled": "boolean",
+          "url": "string"
+        },
         "enabled": "boolean",
         "libraryKit": {
           "enabled": "boolean"
@@ -5180,6 +5188,10 @@
         "unverifiedLinks": "string"
       },
       "artifacts": {
+        "diagramEditor": {
+          "enabled": "boolean",
+          "url": "string"
+        },
         "enabled": "boolean",
         "libraryKit": {
           "enabled": "boolean"
@@ -6671,6 +6683,9 @@
     "skipped": "its parent list has no entry in the seed"
   },
   "GET /api/runs/:runId/interactions": {
+    "skipped": "its parent list has no entry in the seed"
+  },
+  "GET /api/runs/:runId/plan": {
     "skipped": "its parent list has no entry in the seed"
   },
   "GET /api/schedules": {

@@ -914,6 +914,17 @@ export const platformConfigSchema = z
         libraryKit: z
           .object({ enabled: z.boolean().prefault(true) })
           .passthrough()
+          .prefault({}),
+        // Edit in draw.io: a `.drawio` file in a chat opens in the draw.io
+        // editor (embed mode) at `url`; Save keeps the edited diagram as a new
+        // file next to the original. `url` is the editor's address, the public
+        // https://embed.diagrams.net/ or an installation's own draw.io server.
+        diagramEditor: z
+          .object({
+            enabled: z.boolean().prefault(true),
+            url: z.string().prefault('https://embed.diagrams.net/')
+          })
+          .passthrough()
           .prefault({})
       })
       .passthrough()

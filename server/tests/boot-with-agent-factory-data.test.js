@@ -305,9 +305,16 @@ test('only the scheduler-lock owner cancels', async () => {
 test('startup/worker.js cancels before it resumes and never resolves an Agent Factory run', () => {
   const source = fs.readFileSync(path.join(REPO_ROOT, 'server/startup/worker.js'), 'utf8');
   const cancelAt = source.indexOf('await cancelAgentFactoryExecutions({ engine })');
-  const resumeAt = source.indexOf('await resumeInterruptedRuns({ engine, resolveDefinition })');
+  const resumeAt = source.indexOf('await resumeInterruptedRuns({');
   assert.ok(cancelAt > 0, 'worker.js cancels the Agent Factory runs');
   assert.ok(resumeAt > cancelAt, 'the cancel comes before the resume');
-  assert.match(source, /if \(isAgentFactoryExecution\(state\)\) return null;/);
+  // The resume resolves no definition for an Agent Factory run: worker.js
+  // hands the check to the boot resume, which returns null for one.
+  assert.match(source, /createBootResume\(\{[^}]*isAgentFactoryExecution[^}]*\}\)/);
+  const bootResume = fs.readFileSync(
+    path.join(REPO_ROOT, 'server/services/workflow/bootResume.js'),
+    'utf8'
+  );
+  assert.match(bootResume, /if \(isAgentFactoryExecution\(state\)\) return null;/);
   assert.doesNotMatch(source, /routes\/agents\//);
 });

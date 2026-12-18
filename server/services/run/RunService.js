@@ -53,6 +53,7 @@
  */
 
 import { v4 as uuidv4 } from 'uuid';
+import { startControllerRun } from './controllerRun.js';
 import configCache from '../../configCache.js';
 import logger from '../../utils/logger.js';
 import { userLogFields } from '../../telemetry/identity.js';
@@ -404,6 +405,19 @@ export class RunService {
    */
   constructor({ chatService } = {}) {
     this._chatService = chatService || null;
+  }
+
+  /**
+   * Start the controlling run of a new-engine workflow execution: one run id
+   * (the execution id) and one ledger from its first event (`controllerRun.js`).
+   *
+   * @param {string} executionId
+   * @param {Object|null} principal
+   * @param {Object} [options] - See {@link startControllerRun}.
+   * @returns {Promise<{runId: string}>}
+   */
+  startControllerRun(executionId, principal, options = {}) {
+    return startControllerRun(executionId, principal, options);
   }
 
   /**

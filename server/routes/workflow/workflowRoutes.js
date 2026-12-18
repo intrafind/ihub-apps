@@ -28,6 +28,13 @@ import { adminAuth } from '../../middleware/adminAuth.js';
 import { contentAdminAuth } from '../../middleware/contentAdminAuth.js';
 import { buildServerPath } from '../../utils/basePath.js';
 import { getWorkflowEngine } from '../../services/workflow/WorkflowEngine.js';
+import {
+  engineForExecution,
+  engineKindOf,
+  startWorkflow
+} from '../../services/workflow/startWorkflow.js';
+import { isV2State } from '../../services/workflow/v2/engine.js';
+import { getDefinitionStore } from '../../services/workflow/v2/DefinitionStore.js';
 import { getExecutionRegistry } from '../../services/workflow/ExecutionRegistry.js';
 import { isSchedulerOwner } from '../../services/workflow/triggers/schedulerLock.js';
 import {
@@ -38,7 +45,10 @@ import { hasRemote } from '../../clusterBus.js';
 import { RUN_PRESENCE_KIND } from '../../services/loop/RunLog.js';
 import { actionTracker } from '../../actionTracker.js';
 import { createSseChannel, startInactiveClientSweep } from '../../utils/sseChannel.js';
-import { workflowConfigSchema } from '../../validators/workflowConfigSchema.js';
+import {
+  workflowConfigSchema,
+  workflowFormatProblem
+} from '../../validators/workflowConfigSchema.js';
 import { findUnanswerableHumanSteps } from '../../services/workflow/workflowSaveChecks.js';
 import configStore from '../../services/config/ConfigStore.js';
 import { assertValidId, isValidId } from '../../utils/pathSecurity.js';
@@ -108,6 +118,13 @@ function historyDirFor(workflowId) {
  */
 const workflowClients = new Map();
 startInactiveClientSweep(workflowClients, { component: 'WorkflowRoutes' });
+
+/** The internal end event of each final run status, for a stream that subscribed late. */
+const STREAM_END_EVENTS = Object.freeze({
+  completed: 'workflow.complete',
+  failed: 'workflow.failed',
+  cancelled: 'workflow.cancelled'
+});
 
 /**
  * Authorizes the requesting user against a specific execution instance.
@@ -233,6 +250,17 @@ async function loadWorkflows(includeDisabled = false) {
     // directory scan this replaced skipped those files too.
     if (!data || typeof data !== 'object') continue;
     if (!includeDisabled && data.enabled === false) continue;
+    // A file in a format this server cannot run (an unknown step kind, a
+    // mixed file) is left out like a disabled one: it is listed for admins,
+    // who can fix it, and never started.
+    if (!includeDisabled && workflowFormatProblem(data)) {
+      logger.warn('Workflow left out: its format is not supported', {
+        component: 'WorkflowRoutes',
+        workflowId: typeof data.id === 'string' ? data.id : null,
+        problem: workflowFormatProblem(data)
+      });
+      continue;
+    }
     workflows.push(data);
   }
 
@@ -261,12 +289,38 @@ async function findWorkflowFile(workflowId) {
 }
 
 /**
+ * The error a save answers with for a workflow that does not validate.
+ *
+ * @param {{unsupportedFormat?: boolean, errors: Object[]}} validation
+ * @returns {ServiceError}
+ */
+function invalidWorkflowError(validation) {
+  if (validation.unsupportedFormat) {
+    return new ServiceError('WORKFLOW_FORMAT_UNSUPPORTED', validation.errors[0].message, {
+      details: { issues: validation.errors }
+    });
+  }
+  return new ServiceError('VALIDATION_FAILED', 'Invalid workflow definition', {
+    details: { issues: validation.errors }
+  });
+}
+
+/**
  * Validates a workflow definition against the schema.
  *
  * @param {Object} workflow - Workflow definition to validate
  * @returns {{success: boolean, errors?: Object[]}} Validation result
  */
 function validateWorkflow(workflow) {
+  // A format this server cannot run is its own error (WORKFLOW_FORMAT_UNSUPPORTED).
+  const formatProblem = workflowFormatProblem(workflow);
+  if (formatProblem) {
+    return {
+      success: false,
+      unsupportedFormat: true,
+      errors: [{ path: '', message: formatProblem }]
+    };
+  }
   try {
     const result = workflowConfigSchema.safeParse(workflow);
     if (result.success) {
@@ -366,10 +420,14 @@ export async function markInterruptedExecutionsFailed({
  * @param {Express} app - Express application instance
  * @param {Object} deps - Dependencies and configuration
  * @param {string} deps.basePath - Base path for API routes
- * @param {WorkflowEngine} deps.workflowEngine - Optional custom workflow engine instance
+ * @param {WorkflowEngine} deps.workflowEngine - Optional custom legacy workflow engine instance
+ * @param {Object} deps.workflowEngineV2 - Optional custom new workflow engine instance
  */
 export default function registerWorkflowRoutes(app, deps = {}) {
   const workflowEngine = deps.workflowEngine || getWorkflowEngine();
+  // Which engine runs an execution: from the workflow's `schemaVersion` at
+  // start, from the execution's `engine` field afterwards (startWorkflow.js).
+  const engines = { legacy: workflowEngine, v2: deps.workflowEngineV2 };
 
   // ============================================================================
   // Workflow Definition Endpoints
@@ -588,9 +646,7 @@ export default function registerWorkflowRoutes(app, deps = {}) {
       // Validate workflow schema
       const validation = validateWorkflow(workflowData);
       if (!validation.success) {
-        throw new ServiceError('VALIDATION_FAILED', 'Invalid workflow definition', {
-          details: { issues: validation.errors }
-        });
+        throw invalidWorkflowError(validation);
       }
 
       // Validate ID for security
@@ -677,9 +733,7 @@ export default function registerWorkflowRoutes(app, deps = {}) {
       // Validate workflow schema
       const validation = validateWorkflow(workflowData);
       if (!validation.success) {
-        throw new ServiceError('VALIDATION_FAILED', 'Invalid workflow definition', {
-          details: { issues: validation.errors }
-        });
+        throw invalidWorkflowError(validation);
       }
 
       // Ensure ID cannot be changed
@@ -896,21 +950,28 @@ export default function registerWorkflowRoutes(app, deps = {}) {
           throw error;
         }
 
-        // Store workflow definition in initial data for resume support
-        const enrichedInitialData = {
-          ...initialData,
-          _workflowDefinition: workflow
-        };
+        // The legacy engine resumes from the definition stored in the start
+        // data; the new engine never reads it (it keeps its own copy).
+        const enrichedInitialData =
+          engineKindOf(workflow) === 'legacy'
+            ? { ...initialData, _workflowDefinition: workflow }
+            : initialData;
 
         // Start workflow execution. `chat` is the server's option for the
         // chat's workflow bridge (`WorkflowEngine.start`): an API caller does
-        // not get to say which chat its execution belongs to.
-        const { chat: _chat, ...requestOptions } =
-          options && typeof options === 'object' ? options : {};
-        const state = await workflowEngine.start(workflow, enrichedInitialData, {
-          ...requestOptions,
-          user: req.user
-        });
+        // not get to say which chat its execution belongs to. Nor its id: the
+        // server mints it, so a caller cannot take over the id of another run.
+        const {
+          chat: _chat,
+          executionId: _executionId,
+          ...requestOptions
+        } = options && typeof options === 'object' ? options : {};
+        const state = await startWorkflow(
+          workflow,
+          enrichedInitialData,
+          { ...requestOptions, user: req.user },
+          engines
+        );
 
         // Register with ExecutionRegistry for tracking
         const userId = req.user?.id || req.user?.username || 'anonymous';
@@ -939,7 +1000,11 @@ export default function registerWorkflowRoutes(app, deps = {}) {
         });
       } catch (error) {
         // Handle specific workflow errors
-        if (error.code === 'WORKFLOW_CYCLE_DETECTED' || error.code === 'WORKFLOW_NO_START_NODE') {
+        if (
+          error.code === 'WORKFLOW_CYCLE_DETECTED' ||
+          error.code === 'WORKFLOW_NO_START_NODE' ||
+          error.code === 'WORKFLOW_FORMAT_UNSUPPORTED'
+        ) {
           throw new ServiceError('BAD_REQUEST', error.message, { cause: error });
         }
         throw error;
@@ -1001,14 +1066,25 @@ export default function registerWorkflowRoutes(app, deps = {}) {
       // Get pending human checkpoint if any
       const pendingCheckpoint = state.data?.pendingCheckpoint || null;
 
-      // Get workflow name if available
-      const workflowName = state.data?._workflowDefinition?.name || null;
+      // Get workflow name if available: a version 2 run names it in the
+      // definition it started with, a legacy run in its start data.
+      const v2 = isV2State(state);
+      const v2Definition = v2
+        ? await getDefinitionStore()
+            .get(executionId)
+            .catch(() => null)
+        : null;
+      const workflowName = v2
+        ? v2Definition?.definition?.name || state.data?._workflow?.name || null
+        : state.data?._workflowDefinition?.name || null;
 
       // Return state with reconnection info
       res.json({
         executionId: state.executionId,
         workflowId: state.workflowId,
         workflowName,
+        // The engine that runs the execution: 'v2' for a version 2 workflow.
+        engine: state.engine === 'v2' ? 'v2' : 'legacy',
         status: state.status,
         currentNodes: state.currentNodes,
         completedNodes: state.completedNodes,
@@ -1026,7 +1102,15 @@ export default function registerWorkflowRoutes(app, deps = {}) {
         data: state.data,
         // Reconnection info
         canReconnect,
-        pendingCheckpoint
+        pendingCheckpoint,
+        // A version 2 run: its steps, its results and the definition it runs on.
+        ...(v2
+          ? {
+              definitionHash: state.definitionHash || null,
+              steps: state.steps || {},
+              results: state.results ?? null
+            }
+          : {})
       });
     }
   );
@@ -1188,7 +1272,8 @@ export default function registerWorkflowRoutes(app, deps = {}) {
           );
         }
 
-        const state = await workflowEngine.resumeFromTerminated(executionId, {
+        const engine = await engineForExecution(executionId, engines);
+        const state = await engine.resumeFromTerminated(executionId, {
           user: req.user
         });
 
@@ -1205,6 +1290,9 @@ export default function registerWorkflowRoutes(app, deps = {}) {
       } catch (error) {
         if (error.code === 'EXECUTION_NOT_FOUND') {
           throw new ServiceError('NOT_FOUND', 'Execution not found', { cause: error });
+        }
+        if (error.code === 'WORKFLOW_DEFINITION_MISSING') {
+          throw new ServiceError('WORKFLOW_DEFINITION_MISSING', error.message, { cause: error });
         }
         if (
           error.code === 'INVALID_STATE_FOR_RESUME' ||
@@ -1275,7 +1363,8 @@ export default function registerWorkflowRoutes(app, deps = {}) {
         await loadOwnedExecution(req, executionId);
 
         // The execution may run on another worker: the engine relays the cancel.
-        const state = await workflowEngine.cancelAnywhere(executionId, reason);
+        const engine = await engineForExecution(executionId, engines);
+        const state = await engine.cancelAnywhere(executionId, reason);
 
         logger.info('Workflow execution cancelled', {
           component: 'WorkflowRoutes',
@@ -1346,7 +1435,7 @@ export default function registerWorkflowRoutes(app, deps = {}) {
       }
 
       try {
-        await workflowEngine.deleteExecution(executionId);
+        await (await engineForExecution(executionId, engines)).deleteExecution(executionId);
       } catch (error) {
         if (error.code === 'EXECUTION_ACTIVE') {
           throw new ServiceError('EXECUTION_ACTIVE', 'Cancel the workflow before deleting it.', {
@@ -1707,6 +1796,21 @@ export default function registerWorkflowRoutes(app, deps = {}) {
 
       // Register event handler
       actionTracker.on('fire-sse', handleWorkflowEvent);
+
+      // A run that ended before this stream subscribed sent its end event to
+      // nobody: a client that read the run as running a moment earlier would
+      // wait for it forever. Read the state after subscribing and send the end
+      // once more; a second end frame of a run that ends right now is harmless.
+      const state = await workflowEngine.getState(executionId).catch(() => null);
+      const endEvent = STREAM_END_EVENTS[state?.status];
+      if (endEvent) {
+        handleWorkflowEvent({
+          event: endEvent,
+          executionId,
+          status: state.status,
+          ...(state.status === 'failed' ? { error: state.errors?.at(-1) } : {})
+        });
+      }
     }
   );
 

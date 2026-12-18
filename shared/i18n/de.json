@@ -10272,7 +10272,8 @@
         "storage": "Speicherung",
         "downloads": "ZIP-Downloads",
         "libraryKit": "Bibliotheks-Kit",
-        "scriptHosts": "CDN-Hosts"
+        "scriptHosts": "CDN-Hosts",
+        "drawio": "draw.io-Editor"
       },
       "resource": "Artefakt-Einstellungen",
       "enabled": "Erzeugte Dateien aufbewahren",
@@ -10303,7 +10304,14 @@
       "description": "Erzeugte Dateien: Speicherung, Größengrenzen und was HTML-Artefakte laden dürfen",
       "conflict": "Jemand anderes hat die Artefakt-Einstellungen geändert, nachdem Sie diese Seite geöffnet haben, daher wurde nichts gespeichert. Ihre Änderungen sind noch da: Laden Sie die aktuellen Einstellungen und nehmen Sie Ihre Änderung erneut vor.",
       "reload": "Aktuelle Einstellungen laden",
-      "reloadError": "Die aktuellen Einstellungen konnten nicht geladen werden."
+      "reloadError": "Die aktuellen Einstellungen konnten nicht geladen werden.",
+      "drawio": {
+        "enabled": "draw.io-Diagramme in Chats bearbeiten",
+        "enabledHint": "Eine .drawio-Datei in einem Chat bekommt die Schaltfläche „In draw.io bearbeiten“. Speichern legt das bearbeitete Diagramm als neue Datei neben dem Original ab.",
+        "url": "Editor-Adresse",
+        "urlHint": "Der öffentliche Editor ist https://embed.diagrams.net/. Damit Diagramme in Ihrem Netz bleiben, geben Sie die Adresse Ihres eigenen draw.io-Servers ein. Der Browser öffnet den Editor direkt, die Adresse muss für die Nutzer erreichbar sein.",
+        "invalidUrl": "Geben Sie die Webadresse des draw.io-Editors ein, z. B. https://drawio.example.com/."
+      }
     },
     "formErrors": {
       "title": "Bitte beheben Sie die folgenden Fehler",
@@ -11552,6 +11560,20 @@
       "noResultToDownload": "Diese Ausführung hat noch kein Ergebnis zum Herunterladen."
     },
     "sofar": "Bisher",
+    "plan": {
+      "title": "Schritte",
+      "definition": "Version {{hash}}",
+      "definitionHint": "Die Version des Workflows, mit der dieser Lauf gestartet wurde. Änderungen am Workflow gelten nur für neue Läufe.",
+      "unavailable": "Die Schritte dieses Laufs können nicht angezeigt werden.",
+      "status": {
+        "pending": "Nicht gestartet",
+        "running": "Läuft",
+        "waiting": "Wartet",
+        "completed": "Fertig",
+        "failed": "Fehlgeschlagen",
+        "skipped": "Übersprungen"
+      }
+    },
     "checkpointNeedsInput": "Dieser Workflow benötigt Ihre Eingabe",
     "live": "Live",
     "reconnecting": "Verbindung wird hergestellt…",
@@ -14284,7 +14306,18 @@
     "promptSend": "Senden",
     "promptBusy": "Eine Antwort wird noch geschrieben. Senden Sie, sobald sie fertig ist.",
     "useInApp": "In App verwenden…",
-    "copyToProject": "In Projekt kopieren…"
+    "copyToProject": "In Projekt kopieren…",
+    "drawio": {
+      "edit": "In draw.io bearbeiten",
+      "dialogTitle": "{{name}} in draw.io bearbeiten",
+      "hint": "Speichern & Beenden legt Ihre Änderungen als neue Datei neben dem Original ab.",
+      "saving": "Wird gespeichert…",
+      "saved": "Gespeichert als {{name}}.",
+      "saveError": "Das Diagramm konnte nicht gespeichert werden.",
+      "loadFailed": "Das Diagramm konnte nicht geladen werden.",
+      "noEditor": "Der draw.io-Editor hat sich nicht geöffnet. Bitten Sie Ihre Administration, die Editor-Adresse unter Admin → Artefakte zu prüfen.",
+      "frameTitle": "draw.io-Editor"
+    }
   },
   "chatFiles": {
     "deleted": "{{name}} wurde gelöscht.",
@@ -14577,6 +14610,8 @@
     "SKILL_NAME_RESERVED": "Dieser Name ist für einen System-Skill reserviert. Wählen Sie einen anderen Namen.",
     "EXECUTION_NOT_FINISHED": "Die Workflow-Ausführung ist noch nicht abgeschlossen.",
     "EXECUTION_ACTIVE": "Brechen Sie den Workflow ab, bevor Sie ihn löschen.",
+    "WORKFLOW_FORMAT_UNSUPPORTED": "Dieser Workflow nutzt ein Format oder einen Schritt, den dieser Server nicht ausführen kann.",
+    "WORKFLOW_DEFINITION_MISSING": "Die Definition, mit der dieser Workflow-Lauf gestartet wurde, fehlt. Starten Sie den Workflow neu.",
     "IMPORT_IN_PROGRESS": "Es läuft bereits ein Konfigurationsimport. Versuchen Sie es erneut, sobald dieser beendet ist.",
     "IMPORT_FAILED": "Die Konfiguration konnte nicht importiert werden.",
     "CONTENT_VALIDATION_FAILED": "Der Inhalt des Eintrags ist ungültig.",
