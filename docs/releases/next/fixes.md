@@ -1,5 +1,13 @@
 # Fixes — Unreleased
 
+## Chat files: an original file that could not be deleted is deleted later
+
+**For:** operators
+
+When the age limit for original files deleted an original and the storage failed, iHub still
+marked the original as deleted. The file then stayed on disk for good. iHub now keeps the original
+marked as stored, and the next cleanup deletes it.
+
 ## Workflows: a run that finishes quickly no longer shows as running
 
 **For:** users

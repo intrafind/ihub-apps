@@ -986,7 +986,8 @@ export class ChatFileRepository {
       const fileId = doc.key.startsWith(prefix) ? doc.key.slice(prefix.length) : null;
       if (!fileId) continue;
       const beforeBytes = Number(doc.data.originalBytes) || 0;
-      const updated = await this.discardOriginal(scope, fileId, { reason });
+      // A delete that failed was logged; the next candidate frees the space.
+      const updated = await this.discardOriginal(scope, fileId, { reason }).catch(() => null);
       if (updated && !updated.hasOriginal) {
         freed += beforeBytes;
       }
@@ -1144,6 +1145,7 @@ export class ChatFileRepository {
    * @param {string} fileId
    * @param {{reason?: string, now?: string}} [options]
    * @returns {Promise<Object|null>} Updated descriptor, or null if not found.
+   * @throws When the original could not be deleted; the file keeps it.
    */
   async discardOriginal(scope, fileId, { reason = 'manual', now = new Date().toISOString() } = {}) {
     const target = this._scope(scope, 'discardOriginal');
@@ -1167,13 +1169,19 @@ export class ChatFileRepository {
       });
     }
 
-    await this.blobs.delete(CHAT_FILE_BLOBS_NAMESPACE, originalBlobKey(key)).catch(error => {
+    // The document says the original is gone only once it is: a delete that
+    // failed leaves `hasOriginal` set, so the next sweep (or eviction) tries
+    // it again rather than leave a binary nothing points to any more.
+    try {
+      await this.blobs.delete(CHAT_FILE_BLOBS_NAMESPACE, originalBlobKey(key));
+    } catch (error) {
       this.logger.warn('Failed to delete original binary blob during discardOriginal', {
         component: COMPONENT,
         key,
         error: error.message
       });
-    });
+      throw error;
+    }
 
     const textBytes = Number.isFinite(data.textBytes) ? data.textBytes : 0;
     const updated = {
@@ -1208,7 +1216,8 @@ export class ChatFileRepository {
    *   (`services/retention/retentionPolicy.js`); 0 keeps the original as long as the chat.
    * @param {Set<string>} [options.retainedFileIds] - File IDs pinned by active shares.
    * @param {() => number} [options.now]
-   * @returns {Promise<{discarded: number}>}
+   * @returns {Promise<{discarded: number, failed: number}>} `failed`: originals
+   *   whose delete failed; they are kept and the next sweep tries them again.
    */
   async discardExpiredOriginals({
     originalRetentionDays = this.policy().originalRetentionDays,
@@ -1218,7 +1227,7 @@ export class ChatFileRepository {
   } = {}) {
     const perOwner = typeof originalRetentionDaysFor === 'function';
     if (!this.isAvailable() || (!(originalRetentionDays > 0) && !perOwner)) {
-      return { discarded: 0 };
+      return { discarded: 0, failed: 0 };
     }
     const cutoffOf = ownerId => {
       const days = perOwner ? originalRetentionDaysFor(ownerId) : originalRetentionDays;
@@ -1227,6 +1236,7 @@ export class ChatFileRepository {
     const nowIso = new Date(now()).toISOString();
     const docs = await this._listAllDocs();
     let discarded = 0;
+    let failed = 0;
 
     for (const doc of docs) {
       const data = doc?.data;
@@ -1241,14 +1251,22 @@ export class ChatFileRepository {
       const createdMs = Date.parse(data.createdAt);
       if (!Number.isFinite(createdMs) || createdMs >= cutoff) continue;
 
-      const updated = await this.discardOriginal(data.scope, fileId, {
-        reason: 'ttl_expired',
-        now: nowIso
-      });
+      let updated;
+      try {
+        updated = await this.discardOriginal(data.scope, fileId, {
+          reason: 'ttl_expired',
+          now: nowIso
+        });
+      } catch {
+        // Logged by `discardOriginal`; the file keeps its original and the
+        // next sweep tries again.
+        failed += 1;
+        continue;
+      }
       if (updated && !updated.hasOriginal) discarded += 1;
     }
 
-    return { discarded };
+    return { discarded, failed };
   }
 
   /**
