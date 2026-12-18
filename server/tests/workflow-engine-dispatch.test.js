@@ -8,8 +8,8 @@
  *   the legacy engine, and nothing in a request or in the start data selects
  *   the engine;
  * - afterwards the `engine` field of the stored state picks the engine;
- * - the empty new engine records an execution with `engine: 'v2'` and ends it
- *   at once, without a definition in its start data;
+ * - the new engine records an execution with `engine: 'v2'` and, with no
+ *   step to run, ends it at once, without a definition in its start data;
  * - executions of both engines coexist in one state storage: retention, the
  *   orphan sweep, boot recovery and cancel act on each correctly;
  * - no code outside `startWorkflow.js` starts an engine.
@@ -31,6 +31,8 @@ import { RunSummaryRepository } from '../services/runtime/RunSummaryRepository.j
 import { sweepWorkflowStates } from '../services/workflow/workflowRetention.js';
 import { sweepOrphanedExecutions } from '../services/workflow/orphanSweeper.js';
 import { resumeInterruptedRuns } from '../services/workflow/resumeManager.js';
+import { startControllerRun } from '../services/run/controllerRun.js';
+import { DefinitionStore } from '../services/workflow/v2/DefinitionStore.js';
 import { createBootResume } from '../services/workflow/bootResume.js';
 import {
   ENGINE_V2,
@@ -101,7 +103,9 @@ function recorders() {
       },
       registry: () => ({
         updateStatus: (id, status) => registry.push({ id, status })
-      })
+      }),
+      controller: async () => ({ startControllerRun }),
+      evidence: async () => null
     }
   };
 }
@@ -123,8 +127,9 @@ async function withStore(fn) {
     logger: quiet
   });
   const stateManager = new StateManager({ repository });
+  const definitions = new DefinitionStore({ documents: () => provider.documents });
   try {
-    await fn({ repository, runSummaries, stateManager });
+    await fn({ repository, runSummaries, stateManager, definitions });
   } finally {
     await provider.shutdown();
     await fsp.rm(baseDir, { recursive: true, force: true });
@@ -203,12 +208,17 @@ describe('which engine runs a workflow', () => {
   });
 });
 
-describe('the empty new engine', () => {
+describe('the new engine without steps', () => {
   it('records an execution with engine v2 and ends it at once', async () => {
-    await withStore(async ({ repository, stateManager }) => {
+    await withStore(async ({ repository, stateManager, definitions }) => {
       const { events, ledger, registry, deps } = recorders();
       let finish = null;
-      const engine = new WorkflowEngineV2({ stateManager, ...deps, defer: fn => (finish = fn) });
+      const engine = new WorkflowEngineV2({
+        stateManager,
+        definitions,
+        ...deps,
+        defer: fn => (finish = fn)
+      });
 
       const started = await engine.start(
         V2_WORKFLOW,
@@ -248,14 +258,24 @@ describe('the empty new engine', () => {
   });
 
   it('refuses a legacy workflow, a file it cannot run and an unsafe execution id', async () => {
-    await withStore(async ({ stateManager }) => {
-      const engine = new WorkflowEngineV2({ stateManager, ...recorders().deps, defer: runNow });
+    await withStore(async ({ stateManager, definitions }) => {
+      const engine = new WorkflowEngineV2({
+        stateManager,
+        definitions,
+        ...recorders().deps,
+        defer: runNow
+      });
       await assert.rejects(engine.start(LEGACY_WORKFLOW), { code: 'WORKFLOW_ENGINE_MISMATCH' });
-      // A version 2 file that skipped the save: nodes, or steps this engine cannot run yet.
+      // A version 2 file that skipped the save: nodes, edges, or a step kind it does not know.
       for (const extra of [
         { nodes: LEGACY_WORKFLOW.nodes },
         { edges: [] },
-        { steps: [{ id: 'start', kind: 'start' }] },
+        {
+          steps: [
+            { id: 'start', kind: 'start' },
+            { id: 'x', kind: 'code' }
+          ]
+        },
         { steps: { start: { kind: 'start' } } },
         { steps: undefined }
       ]) {
@@ -270,9 +290,9 @@ describe('the empty new engine', () => {
   });
 
   it('keeps the chat refs the server gives', async () => {
-    await withStore(async ({ stateManager }) => {
+    await withStore(async ({ stateManager, definitions }) => {
       const { ledger, deps } = recorders();
-      const engine = new WorkflowEngineV2({ stateManager, ...deps, defer: () => {} });
+      const engine = new WorkflowEngineV2({ stateManager, definitions, ...deps, defer: () => {} });
       const state = await engine.start(
         V2_WORKFLOW,
         {},
@@ -287,8 +307,13 @@ describe('the empty new engine', () => {
   });
 
   it('keeps the owner of an execution from the start, not from the start data', async () => {
-    await withStore(async ({ stateManager }) => {
-      const engine = new WorkflowEngineV2({ stateManager, ...recorders().deps, defer: () => {} });
+    await withStore(async ({ stateManager, definitions }) => {
+      const engine = new WorkflowEngineV2({
+        stateManager,
+        definitions,
+        ...recorders().deps,
+        defer: () => {}
+      });
       const state = await engine.start(
         V2_WORKFLOW,
         { _agent: { profileId: 'someone-else' }, topic: 'x' },
@@ -301,10 +326,15 @@ describe('the empty new engine', () => {
   });
 
   it('cancels an execution that has not ended and leaves an ended one alone', async () => {
-    await withStore(async ({ repository, stateManager }) => {
+    await withStore(async ({ repository, stateManager, definitions }) => {
       const { events, deps } = recorders();
       let finish = null;
-      const engine = new WorkflowEngineV2({ stateManager, ...deps, defer: fn => (finish = fn) });
+      const engine = new WorkflowEngineV2({
+        stateManager,
+        definitions,
+        ...deps,
+        defer: fn => (finish = fn)
+      });
       const { executionId } = await engine.start(V2_WORKFLOW, {}, { user: { id: OWNER } });
 
       const cancelled = await engine.cancelAnywhere(executionId, 'user_cancelled');
@@ -319,15 +349,20 @@ describe('the empty new engine', () => {
       const again = await engine.cancel(executionId);
       assert.equal(again.status, WorkflowStatus.CANCELLED);
       await assert.rejects(engine.cancel('wf-exec-missing'), { code: 'EXECUTION_NOT_FOUND' });
-      await assert.rejects(engine.resumeFromTerminated(executionId), { code: 'NO_RESUME_POINT' });
+      await assert.rejects(engine.resumeFromTerminated(executionId), { code: 'USER_CANCELLED' });
     });
   });
 
   it('does not write an execution back that was removed before it ended', async () => {
-    await withStore(async ({ repository, stateManager }) => {
+    await withStore(async ({ repository, stateManager, definitions }) => {
       const { events, deps } = recorders();
       let finish = null;
-      const engine = new WorkflowEngineV2({ stateManager, ...deps, defer: fn => (finish = fn) });
+      const engine = new WorkflowEngineV2({
+        stateManager,
+        definitions,
+        ...deps,
+        defer: fn => (finish = fn)
+      });
       const { executionId } = await engine.start(V2_WORKFLOW, {}, { user: { id: OWNER } });
       // A user deletion removes the stored state while the end is pending.
       await repository.remove(executionId);
@@ -340,14 +375,19 @@ describe('the empty new engine', () => {
     });
   });
 
-  it('keeps a cancel that arrives while the end reads the storage', async () => {
-    await withStore(async ({ repository, stateManager }) => {
+  it('keeps a cancel that arrives while the loop reads the storage', async () => {
+    await withStore(async ({ repository, stateManager, definitions }) => {
       const { events, deps } = recorders();
       let finish = null;
-      const engine = new WorkflowEngineV2({ stateManager, ...deps, defer: fn => (finish = fn) });
+      const engine = new WorkflowEngineV2({
+        stateManager,
+        definitions,
+        ...deps,
+        defer: fn => (finish = fn)
+      });
       const { executionId } = await engine.start(V2_WORKFLOW, {}, { user: { id: OWNER } });
-      // The end reads the stored state, still running; a cancel lands before
-      // the end writes.
+      // The loop reads the stored state, still running; a cancel lands before
+      // the loop ends the execution.
       const read = repository.read.bind(repository);
       repository.read = async (id, options) => {
         const stored = await read(id, options);
@@ -365,14 +405,19 @@ describe('the empty new engine', () => {
   });
 
   it('ends an execution once the storage can be read again', { timeout: 5000 }, async () => {
-    await withStore(async ({ repository, stateManager }) => {
+    await withStore(async ({ repository, stateManager, definitions }) => {
       const { events, deps } = recorders();
       let finish = null;
+      let onDefer = () => {};
       const engine = new WorkflowEngineV2({
         stateManager,
+        definitions,
         ...deps,
-        defer: fn => (finish = fn),
-        finishRetryDelaysMs: [5]
+        defer: fn => {
+          finish = fn;
+          onDefer();
+        },
+        readRetryDelaysMs: [5]
       });
       const { executionId } = await engine.start(V2_WORKFLOW, {}, { user: { id: OWNER } });
       const read = repository.documents.get.bind(repository.documents);
@@ -381,17 +426,14 @@ describe('the empty new engine', () => {
         if (failures-- > 0) throw new Error('storage unreachable');
         return read(...args);
       };
-      const completed = new Promise(resolve => {
-        const emit = engine.events.emit;
-        engine.events.emit = (channel, payload) => {
-          emit(channel, payload);
-          if (payload.event === 'workflow.complete') resolve();
-        };
-      });
-      await finish();
-      assert.equal(engine.pending.has(executionId), true, 'the end is tried again');
-      await completed;
+      const first = finish;
+      // The loop runs again after its wait: it is deferred once more.
+      const again = new Promise(resolve => (onDefer = resolve));
+      await first();
+      await again;
+      assert.notEqual(finish, first, 'the loop is tried again');
       repository.documents.get = read;
+      await finish();
       assert.equal((await repository.read(executionId)).status, WorkflowStatus.COMPLETED);
       assert.deepEqual(
         events.map(e => e.event),
@@ -400,14 +442,15 @@ describe('the empty new engine', () => {
     });
   });
 
-  it('gives up on the end after its last try and leaves the execution running', async () => {
-    await withStore(async ({ repository, stateManager }) => {
+  it('gives up on the loop after its last try and leaves the execution running', async () => {
+    await withStore(async ({ repository, stateManager, definitions }) => {
       let finish = null;
       const engine = new WorkflowEngineV2({
         stateManager,
+        definitions,
         ...recorders().deps,
         defer: fn => (finish = fn),
-        finishRetryDelaysMs: []
+        readRetryDelaysMs: []
       });
       const { executionId } = await engine.start(V2_WORKFLOW, {}, { user: { id: OWNER } });
       const read = repository.documents.get.bind(repository.documents);
@@ -416,16 +459,18 @@ describe('the empty new engine', () => {
       };
       await finish();
       repository.documents.get = read;
-      assert.equal(engine.pending.has(executionId), false);
+      assert.equal(engine.loops.has(executionId), false);
+      assert.equal(engine.readRetries.has(executionId), false);
       assert.equal((await repository.read(executionId)).status, WorkflowStatus.RUNNING);
     });
   });
 
   it('refuses to delete an execution it still has to end', async () => {
-    await withStore(async ({ repository, stateManager }) => {
+    await withStore(async ({ repository, stateManager, definitions }) => {
       let finish = null;
       const engine = new WorkflowEngineV2({
         stateManager,
+        definitions,
         ...recorders().deps,
         defer: fn => (finish = fn)
       });
@@ -438,10 +483,11 @@ describe('the empty new engine', () => {
   });
 
   it('reports a delete the storage refused and keeps the state', async () => {
-    await withStore(async ({ repository, stateManager }) => {
+    await withStore(async ({ repository, stateManager, definitions }) => {
       let finish = null;
       const engine = new WorkflowEngineV2({
         stateManager,
+        definitions,
         ...recorders().deps,
         defer: fn => (finish = fn)
       });
@@ -460,10 +506,15 @@ describe('the empty new engine', () => {
 
 describe('executions of both engines coexist', () => {
   it('routes cancel to the engine that started each execution', async () => {
-    await withStore(async ({ repository, stateManager }) => {
+    await withStore(async ({ repository, stateManager, definitions }) => {
       const legacy = fakeEngine('legacy');
       legacy.getState = id => stateManager.get(id);
-      const v2 = new WorkflowEngineV2({ stateManager, ...recorders().deps, defer: () => {} });
+      const v2 = new WorkflowEngineV2({
+        stateManager,
+        definitions,
+        ...recorders().deps,
+        defer: () => {}
+      });
       const engines = { legacy, v2 };
 
       await repository.write('wf-exec-old', legacyState('wf-exec-old', WorkflowStatus.RUNNING), {
@@ -487,10 +538,11 @@ describe('executions of both engines coexist', () => {
   });
 
   it('retention removes old ended executions of both engines and keeps a paused one', async () => {
-    await withStore(async ({ repository, runSummaries, stateManager }) => {
+    await withStore(async ({ repository, runSummaries, stateManager, definitions }) => {
       let ending = null;
       const engine = new WorkflowEngineV2({
         stateManager,
+        definitions,
         ...recorders().deps,
         defer: fn => (ending = fn())
       });
@@ -511,9 +563,13 @@ describe('executions of both engines coexist', () => {
         runSummaries,
         retentionDays: 1,
         now: () => Date.now() + 2 * DAY_MS,
-        logger: quiet
+        logger: quiet,
+        definitions
       });
       assert.equal(await repository.read(newId), null);
+      await assert.rejects(definitions.get(newId), { code: 'WORKFLOW_DEFINITION_MISSING' });
+      definitions.forget(newId);
+      await assert.rejects(definitions.get(newId), { code: 'WORKFLOW_DEFINITION_MISSING' });
       assert.equal(await repository.read('wf-exec-old'), null);
       assert.notEqual(await repository.read('wf-exec-paused'), null);
     });
@@ -543,7 +599,7 @@ describe('executions of both engines coexist', () => {
   });
 
   it('boot recovery resumes each interrupted execution on its own engine', async () => {
-    await withStore(async ({ repository, stateManager }) => {
+    await withStore(async ({ repository, stateManager, definitions }) => {
       await repository.write('wf-exec-old', legacyState('wf-exec-old', WorkflowStatus.RUNNING), {
         ownerId: OWNER
       });
@@ -555,6 +611,7 @@ describe('executions of both engines coexist', () => {
         }),
         { ownerId: OWNER }
       );
+      await definitions.create('wf-exec-new', V2_WORKFLOW, { ownerId: OWNER });
       await repository.write(
         'wf-exec-replaced',
         legacyState('wf-exec-replaced', WorkflowStatus.RUNNING, { workflowId: 'replaced' }),
@@ -565,7 +622,12 @@ describe('executions of both engines coexist', () => {
         getState: id => stateManager.get(id),
         resumeFromCheckpoint: async (_definition, id) => resumedOnLegacy.push(id)
       };
-      const v2 = new WorkflowEngineV2({ stateManager, ...recorders().deps, defer: runNow });
+      const v2 = new WorkflowEngineV2({
+        stateManager,
+        definitions,
+        ...recorders().deps,
+        defer: runNow
+      });
       // As `startup/worker.js` wires it. The file of `replaced` became a
       // version 2 workflow while its legacy run was interrupted.
       const files = [LEGACY_WORKFLOW, { ...V2_WORKFLOW, id: 'replaced' }];
@@ -588,6 +650,7 @@ describe('executions of both engines coexist', () => {
       assert.deepEqual([...result.resumed].sort(), ['wf-exec-new', 'wf-exec-old']);
       assert.deepEqual(result.skipped, ['wf-exec-replaced'], 'a replaced file is not resumed');
       assert.deepEqual(resumedOnLegacy, ['wf-exec-old']);
+      await v2.settled('wf-exec-new');
       assert.equal((await repository.read('wf-exec-new')).status, WorkflowStatus.COMPLETED);
       assert.equal(fileReads, 2, 'only the legacy runs read the file');
       const marker = await resolveDefinition(await stateManager.get('wf-exec-new'));

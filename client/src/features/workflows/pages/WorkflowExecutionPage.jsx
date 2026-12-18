@@ -23,6 +23,7 @@ import {
   TechnicalDetailsToggle
 } from '../components';
 import LoadingSpinner from '../../../shared/components/LoadingSpinner';
+import RunPlan from '../components/RunPlan';
 import Icon from '../../../shared/components/Icon';
 import ConfirmDialog from '../../../shared/components/ConfirmDialog';
 import MarkdownDownloadMenu from '../../../shared/components/MarkdownDownloadMenu';
@@ -796,6 +797,16 @@ function WorkflowExecutionPage() {
             checkpoint={state.pendingCheckpoint}
             onRespond={respondToCheckpoint}
             displayData={state.pendingCheckpoint?.displayData}
+          />
+        </div>
+      )}
+
+      {/* A version 2 run: the steps of the definition it started with, beside the progress below. */}
+      {state.engine === 'v2' && (
+        <div className="mb-6">
+          <RunPlan
+            runId={executionId}
+            version={`${state.status}:${state.updatedAt || ''}:${(state.completedNodes || []).length}`}
           />
         </div>
       )}

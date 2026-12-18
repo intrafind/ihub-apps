@@ -109,7 +109,22 @@ let h;
 before(async () => {
   // First: the harness points the server's contents directory at a scratch
   // directory before any server module loads.
-  h = await startRunAccessHarness();
+  h = await startRunAccessHarness({
+    // Every probed run reads as a version 2 workflow run, so the plan route
+    // answers past its access check (its own cases: workflow-plan-route.test.js).
+    runRouteDeps: {
+      workflowEngineV2: { getState: async () => ({ engine: 'v2', status: 'running', steps: {} }) },
+      workflowDefinitions: {
+        get: async executionId => ({
+          executionId,
+          revision: 1,
+          definitionHash: 'sha256:probe',
+          definition: { steps: [{ id: 'start', kind: 'start' }] },
+          source: { locked: true }
+        })
+      }
+    }
+  });
 });
 // No `process.exit` here: it would end the process before the test runner has
 // set the exit code, so a failing test run as a plain script would exit 0. The
