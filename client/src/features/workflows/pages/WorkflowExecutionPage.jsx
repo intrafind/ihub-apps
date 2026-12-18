@@ -285,6 +285,8 @@ function WorkflowExecutionPage() {
 
   const { state, loading, connected, error, respondToCheckpoint, cancelExecution, refetch } =
     useWorkflowExecution(executionId);
+  // The waiting steps the page last read the run again for (see RunPlan's onPlan).
+  const askedForWaitingRef = useRef(null);
   const isPersonalWorkflow = /^uwf_[0-9a-f]+$/.test(state?.workflowId || '');
 
   const handleRestart = async () => {
@@ -874,6 +876,17 @@ function WorkflowExecutionPage() {
             onPlan={plan => {
               const { itemsFailed, itemsTotal } = planSummaryOf(plan);
               setItemsMissing(itemsFailed > 0 ? { failed: itemsFailed, total: itemsTotal } : null);
+              // A step waits for an answer the page has not heard of: the
+              // pause came before the stream was connected. Read the run
+              // again, once per waiting step, so its question shows.
+              const waiting = (plan?.steps || [])
+                .filter(step => step.status === 'waiting')
+                .map(step => step.id)
+                .join(',');
+              if (waiting && !hasCheckpoint && askedForWaitingRef.current !== waiting) {
+                askedForWaitingRef.current = waiting;
+                void refetch();
+              }
             }}
             version={`${state.status}:${state.updatedAt || ''}:${(state.completedNodes || []).length}`}
           />

@@ -379,6 +379,34 @@ function isArtifact(value) {
 }
 
 /**
+ * A waiting step once its person answered. A question completes the step with
+ * the answer as its output. An approval (an Action step whose action asks for
+ * a person) puts the step back to run again with the answer, which decides
+ * whether the action is called.
+ *
+ * @param {Object} waiting - The step's entry while it waited.
+ * @param {unknown} answer
+ * @param {string|null} interactionId
+ * @param {string} completedAt
+ * @returns {Object} The step's new entry.
+ */
+export function answeredEntry(waiting, answer, interactionId, completedAt) {
+  if (waiting?.wait?.kind === 'approval') {
+    return {
+      status: STEP_STATUS.PENDING,
+      ...(waiting.attempt ? { attempt: waiting.attempt } : {}),
+      approval: { answer, interactionId, answeredAt: completedAt }
+    };
+  }
+  return {
+    status: STEP_STATUS.COMPLETED,
+    output: { answer },
+    startedAt: waiting?.startedAt,
+    completedAt
+  };
+}
+
+/**
  * The answer of a finished run, from its named results: the one result as it
  * is (an artifact as its text), or every result by name when there are
  * several. Null when the workflow names none.
@@ -830,12 +858,7 @@ export class WorkflowEngineV2 {
           answeredId = steps[stepId].wait?.interactionId ?? null;
           return {
             ...steps,
-            [stepId]: {
-              status: STEP_STATUS.COMPLETED,
-              output: { answer },
-              startedAt: steps[stepId].startedAt,
-              completedAt
-            }
+            [stepId]: answeredEntry(steps[stepId], answer, answeredId, completedAt)
           };
         }
         const loop = steps[loopId];
@@ -861,12 +884,7 @@ export class WorkflowEngineV2 {
                 status: ITEM_STATUS.RUNNING,
                 steps: {
                   ...item.steps,
-                  [stepId]: {
-                    status: STEP_STATUS.COMPLETED,
-                    output: { answer },
-                    startedAt: item.steps[stepId].startedAt,
-                    completedAt
-                  }
+                  [stepId]: answeredEntry(item.steps[stepId], answer, answeredId, completedAt)
                 }
               }
             }
@@ -875,7 +893,9 @@ export class WorkflowEngineV2 {
       },
       { fallback: state.steps || {}, ownerId: ownerOf(state) }
     );
-    const done = inLoop ? null : stepId;
+    // An answered approval runs its step again; only an answer completes one.
+    const done =
+      inLoop || written.steps?.[stepId]?.status !== STEP_STATUS.COMPLETED ? null : stepId;
     await this.stateManager.update(executionId, {
       status: WorkflowStatus.RUNNING,
       steps: written.steps,
@@ -1627,6 +1647,8 @@ export class WorkflowEngineV2 {
     }
 
     const startedAt = new Date().toISOString();
+    // The answer of the approval the step waited for, when it asked for one.
+    const approval = ctx.steps?.[step.id]?.approval ?? null;
     const entry = { status: STEP_STATUS.RUNNING, startedAt };
     let callId = null;
     if (!readOnly) {
@@ -1685,6 +1707,7 @@ export class WorkflowEngineV2 {
         // person this process does not know (one it picked up in process).
         user: ctx.principal ?? this.principals.get(executionId) ?? null,
         activity: note => this._stepActivity(executionId, step, title, note),
+        ...(approval ? { approval } : {}),
         ...(callId ? { callId } : {}),
         ...(ctx.signal ? { signal: ctx.signal } : {})
       });
@@ -1702,6 +1725,8 @@ export class WorkflowEngineV2 {
     if (current?.status !== WorkflowStatus.RUNNING) return 'stopped';
 
     if (result?.wait) {
+      // Nothing was called: the step's call ends here and starts again after the answer.
+      if (!readOnly) this._ledgerResult(executionId, step, callId, startedAt, null);
       let wait = result.wait;
       if (wait.prompt) {
         try {
@@ -2003,17 +2028,15 @@ export class WorkflowEngineV2 {
         if (current?.status === STEP_STATUS.WAITING) {
           const answered = await this._answeredQuestion(current.wait?.interactionId);
           if (!answered) return waits();
-          entries[key].steps = {
-            ...entries[key].steps,
-            [bodyStep.id]: {
-              status: STEP_STATUS.COMPLETED,
-              output: { answer: answerOf(answered) },
-              startedAt: current.startedAt,
-              completedAt: new Date().toISOString()
-            }
-          };
+          const next = answeredEntry(
+            current,
+            answerOf(answered),
+            current.wait?.interactionId ?? null,
+            new Date().toISOString()
+          );
+          entries[key].steps = { ...entries[key].steps, [bodyStep.id]: next };
           await loop.save();
-          continue;
+          if (next.status === STEP_STATUS.COMPLETED) continue;
         }
         if (skippedAmong(body, entries[key].steps, deps).includes(bodyStep.id)) {
           entries[key].steps = {
@@ -2028,7 +2051,9 @@ export class WorkflowEngineV2 {
           if (outcome.stopped) return outcome;
           if (outcome.waiting) return waits();
           if (!outcome.error) break;
-          if (entries[key].tries < retries) {
+          // A "no" to an action is the person's answer, not a fault: asking
+          // again on a retry would show them the same card once more.
+          if (entries[key].tries < retries && outcome.error.code !== 'STEP_ACTION_NOT_APPROVED') {
             entries[key] = { ...entries[key], tries: entries[key].tries + 1 };
             continue;
           }
@@ -2105,6 +2130,7 @@ export class WorkflowEngineV2 {
     }
     const startedAt = new Date().toISOString();
     const before = entries[key].steps[bodyStep.id];
+    const approval = before?.approval ?? null;
     const entry = { status: STEP_STATUS.RUNNING, startedAt };
     let callId = null;
     if (!readOnly) {
@@ -2149,6 +2175,7 @@ export class WorkflowEngineV2 {
         language,
         user: ctx.principal ?? this.principals.get(executionId) ?? null,
         activity: () => {},
+        ...(approval ? { approval } : {}),
         ...(callId ? { callId } : {}),
         ...(ctx.signal ? { signal: ctx.signal } : {})
       });
@@ -2169,6 +2196,7 @@ export class WorkflowEngineV2 {
     }
     if (result?.wait) {
       if (!this._openInMemory(executionId)) return { stopped: true };
+      if (!readOnly) this._ledgerResult(executionId, bodyStep, callId, startedAt, null);
       const wait = { kind: result.wait.kind || 'question' };
       if (result.wait.prompt) {
         try {
@@ -2202,7 +2230,12 @@ export class WorkflowEngineV2 {
       }
       entries[key].steps = {
         ...entries[key].steps,
-        [bodyStep.id]: { status: STEP_STATUS.WAITING, startedAt, wait }
+        [bodyStep.id]: {
+          status: STEP_STATUS.WAITING,
+          startedAt,
+          wait,
+          ...(entry.attempt ? { attempt: entry.attempt } : {})
+        }
       };
       await loop.save();
       return { waiting: true };
@@ -2250,9 +2283,14 @@ export class WorkflowEngineV2 {
    * @private
    */
   async _wait(ctx, state, step, wait, startedAt) {
+    // The attempt stays: a step that runs again after an approval is a new call.
+    const attempt = ctx.steps?.[step.id]?.attempt;
     await this._saveSteps(
       ctx,
-      { ...ctx.steps, [step.id]: { status: STEP_STATUS.WAITING, startedAt, wait } },
+      {
+        ...ctx.steps,
+        [step.id]: { status: STEP_STATUS.WAITING, startedAt, wait, ...(attempt ? { attempt } : {}) }
+      },
       { status: WorkflowStatus.PAUSED, currentNodes: [step.id] }
     );
     await this._paused(ctx, step);
