@@ -7,7 +7,7 @@ import logger from '../utils/logger.js';
 import { httpFetch } from '../utils/httpConfig.js';
 
 // Load environment variables
-dotenv.config({ path: '../.env' });
+dotenv.config({ path: '../.env', quiet: true });
 
 logger.info('🔍 Tool Call Verification Test\n');
 logger.info('This test specifically verifies that LLMs actually want to call tools');

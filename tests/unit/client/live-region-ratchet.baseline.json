@@ -37,7 +37,7 @@
   "client/src/features/admin/components/ToolApprovalConfig.jsx": 1,
   "client/src/features/admin/components/TransferItemsDialog.jsx": 2,
   "client/src/features/admin/components/TranslationOverridesEditor.jsx": 2,
-  "client/src/features/admin/components/UsageQuotasPanel.jsx": 2,
+  "client/src/features/admin/components/UsageQuotasPanel.jsx": 1,
   "client/src/features/admin/components/UserAppSettingsPanel.jsx": 3,
   "client/src/features/admin/components/UserAppTakeOverDialog.jsx": 2,
   "client/src/features/admin/components/WaitingAppsNotice.jsx": 1,
