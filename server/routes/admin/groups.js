@@ -12,6 +12,9 @@ import { logAudit } from '../../services/AuditLogService.js';
 import { saveSnapshot } from '../../services/ChangeHistoryService.js';
 import { parseUsageLimitsInput } from '../../validators/common.js';
 import { parseGroupRunLimitsInput } from '../../validators/runLimitsSchema.js';
+import { parseGroupRetentionInput } from '../../validators/groupRetentionSchema.js';
+import { forgetGroupInSnapshots } from '../../utils/userManager.js';
+import { localUsersFile } from '../../utils/contentsPath.js';
 import { resolveGroupInheritance } from '../../utils/authorization.js';
 import { PROTECTED_GROUP_IDS } from '../../utils/protectedGroups.js';
 import {
@@ -154,12 +157,13 @@ function normalizeGroupPermissions(incoming = {}, existing = {}, adminAccess = u
  * @param {{value?: Object}|null} update.limits - Parsed `usageLimits`; `null` when
  *   not sent, `{ value: undefined }` to remove them
  * @param {{value?: Object}|null} [update.runLimits] - Parsed `runLimits`, the same way
+ * @param {{value?: Object}|null} [update.retention] - Parsed `retention`, the same way
  * @throws {ServiceError} `BAD_REQUEST` when the new `inherits` is invalid or forms a cycle
  */
 function applyGroupFieldUpdates(
   groups,
   groupId,
-  { name, description, mappings, inherits, limits, runLimits = null }
+  { name, description, mappings, inherits, limits, runLimits = null, retention = null }
 ) {
   const group = groups[groupId];
   if (name !== undefined) group.name = name;
@@ -178,6 +182,22 @@ function applyGroupFieldUpdates(
     if (runLimits.value) group.runLimits = runLimits.value;
     else delete group.runLimits;
   }
+  if (retention) {
+    if (retention.value) group.retention = retention.value;
+    else delete group.retention;
+  }
+}
+
+/**
+ * `retention` of a group request, parsed: null when not sent.
+ *
+ * @throws {ServiceError} `BAD_REQUEST` naming the invalid key
+ */
+function retentionOf(body) {
+  if (body?.retention === undefined) return null;
+  const parsed = parseGroupRetentionInput(body.retention);
+  if (!parsed.ok) throw new ServiceError('BAD_REQUEST', parsed.error);
+  return parsed;
 }
 
 /**
@@ -686,6 +706,7 @@ export default function registerAdminGroupRoutes(app) {
     const limits = usageLimits === undefined ? null : parseUsageLimitsInput(usageLimits);
     if (limits && !limits.ok) throw new ServiceError('BAD_REQUEST', limits.error);
     const runLimits = runLimitsOf(req.body);
+    const retention = retentionOf(req.body);
 
     if (!id || !name) {
       throw new ServiceError('BAD_REQUEST', 'Group ID and name are required');
@@ -729,7 +750,8 @@ export default function registerAdminGroupRoutes(app) {
         mappings: Array.isArray(mappings) ? mappings : [],
         inherits: normalizeInherits(inherits),
         ...(limits?.value ? { usageLimits: limits.value } : {}),
-        ...(runLimits?.value ? { runLimits: runLimits.value } : {})
+        ...(runLimits?.value ? { runLimits: runLimits.value } : {}),
+        ...(retention?.value ? { retention: retention.value } : {})
       };
 
       groupsData.groups[id] = newGroup;
@@ -854,6 +876,7 @@ export default function registerAdminGroupRoutes(app) {
     const limits = usageLimits === undefined ? null : parseUsageLimitsInput(usageLimits);
     if (limits && !limits.ok) throw new ServiceError('BAD_REQUEST', limits.error);
     const runLimits = runLimitsOf(req.body);
+    const retention = retentionOf(req.body);
 
     // Check, change and write on the body read under the lock, so the
     // last-admin-group guard sees the groups as they are now and an edit
@@ -886,7 +909,8 @@ export default function registerAdminGroupRoutes(app) {
           mappings,
           inherits,
           limits,
-          runLimits
+          runLimits,
+          retention
         });
         if (permissions !== undefined && typeof permissions === 'object') {
           applyGroupPermissionUpdate(groupsData.groups, groupId, permissions);
@@ -1067,6 +1091,17 @@ export default function registerAdminGroupRoutes(app) {
 
     // Refresh cache
     await configCache.refreshCacheEntry('config/groups.json');
+
+    // A group later created under this id must not apply to the old members.
+    try {
+      await forgetGroupInSnapshots(groupId, localUsersFile(configCache.getPlatform?.()?.localAuth));
+    } catch (error) {
+      logger.warn('Could not remove a deleted group from the remembered sign-in groups', {
+        component: 'AdminGroups',
+        groupId,
+        error: error.message
+      });
+    }
 
     logger.info('Deleted group', { component: 'AdminGroups', groupName, groupId });
 

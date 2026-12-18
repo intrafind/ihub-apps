@@ -62,6 +62,10 @@ function groupCategories(group) {
       categories.push('storage');
     }
   }
+  const retention = group?.retention;
+  if (retention && typeof retention === 'object' && Object.keys(retention).length > 0) {
+    categories.push('retention');
+  }
   const runLimits = group?.runLimits;
   if (runLimits && typeof runLimits === 'object' && Object.keys(runLimits).length > 0) {
     categories.push('runs');

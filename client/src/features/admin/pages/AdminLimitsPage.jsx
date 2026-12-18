@@ -171,7 +171,7 @@ function AdminLimitsPage() {
               <p>
                 {t(
                   'admin.limits.noGroupOverrides',
-                  'No group changes these. A group can lower token budgets, file storage and run limits for its members on its own page.'
+                  'No group changes these. On its own page, a group can lower token budgets, file storage and run limits, and change retention, for its members.'
                 )}
               </p>
             )}

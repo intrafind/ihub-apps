@@ -14,6 +14,8 @@ import { getQuotaStatus } from '../services/quota/quotaService.js';
 import { getChatFileRepository } from '../services/chatFiles/ChatFileRepository.js';
 import { resolveChatOwner } from '../services/chat/chatOwner.js';
 import runLog from '../services/loop/RunLog.js';
+import logger from '../utils/logger.js';
+import { retentionForUser } from '../services/chat/chatRetention.js';
 
 async function fileUsage(user) {
   try {
@@ -37,7 +39,8 @@ export default function registerUsageRoutes(app) {
    *       Token budgets (per model and across all models) with what is used in the
    *       current window and when it resets, this month's tokens per model and app,
    *       and the uploaded file storage against its limit. A limit of `null` is
-   *       unlimited.
+   *       unlimited. `retention` says how long the caller's chats and original
+   *       files are kept (0 is forever or no limit), or is null.
    *     tags:
    *       - Usage
    *     security:
@@ -94,6 +97,15 @@ export default function registerUsageRoutes(app) {
       'en';
     const status = await getQuotaStatus(user, { language });
     const files = await fileUsage(user);
+    let retention = null;
+    try {
+      retention = retentionForUser(user);
+    } catch (error) {
+      logger.warn("Could not work out the caller's retention", {
+        component: 'UsageRoutes',
+        error: error?.name
+      });
+    }
     res.set('Cache-Control', 'no-store');
     res.json({
       ...status,
@@ -101,7 +113,8 @@ export default function registerUsageRoutes(app) {
         ...status.files,
         usedBytes: files?.usedBytes ?? null,
         fileCount: files?.fileCount ?? null
-      }
+      },
+      retention
     });
   });
 }

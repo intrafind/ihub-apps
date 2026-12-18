@@ -675,10 +675,11 @@ An app binds them, all tools or some:
 ```
 
 Both servers can also be self-hosted (`jgraph/drawio-mcp` on Docker Hub, or
-`excalidraw/excalidraw-mcp` from source): install the generic **MCP server**
-definition with the internal URL and list the hostname in
-`security.allowedHosts`. For draw.io, step by step, see
-[Self-hosted draw.io diagrams](drawio-self-hosted.md).
+`excalidraw/excalidraw-mcp` from source). For draw.io, enter the internal URL
+in **Server URL** of the **draw.io** installation, with an optional bearer token;
+see [Self-hosted draw.io diagrams](drawio-self-hosted.md). For Excalidraw,
+install the generic **MCP server** definition with the internal URL. In both
+cases list the hostname in `security.allowedHosts`.
 
 #### Enabling and disabling
 
@@ -1020,7 +1021,7 @@ installations the catalog shows them as installed — enable them in the
 | Linear                        | Productivity             | `https://mcp.linear.app/mcp`                      | Bearer token                              | Marketplace |
 | monday.com                    | Productivity             | `https://mcp.monday.com/mcp`                      | Bearer token                              | Marketplace |
 | Coda                          | Productivity             | `https://coda.io/apis/mcp`                        | Bearer token                              | iHub |
-| draw.io                       | Design & diagrams        | `https://mcp.draw.io/mcp`                         | none                                      | iHub |
+| draw.io                       | Design & diagrams        | `https://mcp.draw.io/mcp` (changeable)            | none, or Bearer token                     | iHub |
 | Excalidraw                    | Design & diagrams        | `https://mcp.excalidraw.com/mcp`                  | none                                      | iHub |
 | Sanity                        | Content & media          | `https://mcp.sanity.io`                           | Bearer token                              | iHub |
 | Cloudinary                    | Content & media          | `https://asset-management.mcp.cloudinary.com/mcp` | `cloudinary-url: <key>`                   | Marketplace |
