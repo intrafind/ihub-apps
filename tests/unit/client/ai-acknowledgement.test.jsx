@@ -107,8 +107,8 @@ describe('AiAcknowledgementProvider', () => {
     await userEvent.click(screen.getByText('send'));
     const dialog = await screen.findByRole('dialog');
     expect(dialog).toHaveTextContent('Use AI responsibly.');
-    expect(screen.getByText('Confirm and send')).toBeInTheDocument();
-    await userEvent.click(screen.getByText('Confirm and send'));
+    expect(screen.getByText('Accept and send')).toBeInTheDocument();
+    await userEvent.click(screen.getByText('Accept and send'));
     await waitFor(() => expect(lastResult).toBe(true));
     expect(mockAcknowledge).toHaveBeenCalledWith({
       version: 2,
@@ -130,7 +130,7 @@ describe('AiAcknowledgementProvider', () => {
     await setup();
     await userEvent.click(screen.getByText('send'));
     await screen.findByRole('dialog');
-    await userEvent.click(screen.getByText('Confirm and send'));
+    await userEvent.click(screen.getByText('Accept and send'));
     await waitFor(() => expect(lastResult).toBe(true));
     expect(screen.queryByRole('dialog')).toBeNull();
     expect(screen.queryByRole('alert')).toBeNull();
@@ -172,7 +172,7 @@ describe('AiAcknowledgementProvider', () => {
     mockAcknowledge.mockResolvedValue({});
     await setup();
     await userEvent.click(screen.getByText('refused'));
-    await userEvent.click(await screen.findByText('Confirm and send'));
+    await userEvent.click(await screen.findByText('Accept and send'));
     await waitFor(() => expect(lastResult).toBe(true));
     expect(mockAcknowledge).toHaveBeenCalledWith(expect.objectContaining({ version: 3 }));
   });
@@ -186,7 +186,7 @@ describe('AiAcknowledgementProvider', () => {
     mockAcknowledge.mockRejectedValueOnce({ status: 409, code: 'CONFLICT' });
     await setup();
     await userEvent.click(screen.getByText('send'));
-    await userEvent.click(await screen.findByText('Confirm and send'));
+    await userEvent.click(await screen.findByText('Accept and send'));
     expect(await screen.findByText(/The notice was updated/)).toBeInTheDocument();
     expect(screen.getByRole('dialog')).toHaveTextContent('New text');
   });
@@ -196,7 +196,7 @@ describe('AiAcknowledgementProvider', () => {
     mockAcknowledge.mockRejectedValueOnce(new Error('boom'));
     await setup();
     await userEvent.click(screen.getByText('send'));
-    await userEvent.click(await screen.findByText('Confirm and send'));
+    await userEvent.click(await screen.findByText('Accept and send'));
     expect(await screen.findByRole('alert')).toBeInTheDocument();
     expect(screen.getByText('Try again')).toBeInTheDocument();
     expect(lastResult).toBeUndefined();
@@ -343,7 +343,7 @@ describe('AiAcknowledgementProvider in an embedded host (Outlook pane, extension
     mockAcknowledge.mockResolvedValue({});
     await setup({ anonymous: true });
     await userEvent.click(screen.getByText('send'));
-    await userEvent.click(await screen.findByText('Confirm and send'));
+    await userEvent.click(await screen.findByText('Accept and send'));
     expect(await screen.findByRole('alert')).toHaveTextContent('blocks cookies in this frame');
     expect(lastResult).toBeUndefined();
     await userEvent.click(screen.getByText('Open iHub in the browser'));
@@ -358,7 +358,7 @@ describe('AiAcknowledgementProvider in an embedded host (Outlook pane, extension
     mockAcknowledge.mockResolvedValue({});
     await setup({ anonymous: true });
     await userEvent.click(screen.getByText('send'));
-    await userEvent.click(await screen.findByText('Confirm and send'));
+    await userEvent.click(await screen.findByText('Accept and send'));
     await waitFor(() => expect(lastResult).toBe(true));
   });
 
@@ -386,7 +386,7 @@ describe('AiAcknowledgementProvider in an embedded host (Outlook pane, extension
     const dialog = await screen.findByRole('dialog');
     expect(dialog).toHaveTextContent('Use AI responsibly.');
     expect(screen.queryByText('Cancel')).toBeNull();
-    expect(screen.queryByText('Confirm and send')).toBeNull();
+    expect(screen.queryByText('Accept and send')).toBeNull();
     // The pane regaining focus must not close the notice the user is reading.
     await act(async () => {
       window.dispatchEvent(new Event('focus'));

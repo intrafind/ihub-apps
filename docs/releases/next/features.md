@@ -151,20 +151,21 @@ one, write a report", and run it whenever you need it.
 
 **Learn more:** [Personal workflows](../../personal-workflows.md)
 
-## Use an Answer in Another App
+## Approve Dynamically Registered MCP Clients
 
-**For:** users · **Available:** on by default
+**For:** admins · **Available:** when you switch it on under **Admin → MCP gateway → Client identification**
 
-You can now hand a chat answer to another app and continue your work there. Under the answer, open
-**More actions** and choose **Use in app…**, then pick the app.
+You can now decide which MCP clients that register themselves may be used. Set **New registered
+clients** to **Require approval**, and a new client waits until you approve it.
 
-- The app's new chat starts with the answer attached as a Markdown file.
-- Under the file name you see where it comes from: the app, the chat and the time of the answer.
-  The message you send keeps this line.
-- The file repeats its origin at the top, so the other app's model knows it too.
-- It works for your own chats and for chats shared with you.
+- Waiting clients are listed first on **Admin → OAuth → Clients**. Select **Approve** to let them
+  in, or delete them.
+- A user who connects a waiting client is asked to contact an administrator. No token is issued.
+- **Approve automatically for these hosts** lets known software through: a client is approved
+  when all its redirect URIs are HTTPS addresses on a listed host. It ships with `claude.ai`.
+- The default stays **Approve automatically**, so nothing changes until you switch it.
 
-**Learn more:** [User guide → Messages](../../user-guide.md)
+**Learn more:** [MCP integration → Administrator approval](../../mcp-integration.md#administrator-approval)
 
 ## Save Files from Interactive Views to the Chat
 
@@ -610,21 +611,6 @@ when it is collapsed.
 
 **Learn more:** [iFinder inside iHub](../../iFinder-Integration.md#ifinder-inside-ihub)
 
-## Authentication: local users can change their own password
-
-**For:** admins · **Available:** off by default
-
-Users with a local account can now change their password themselves, so they no longer need an
-admin for it. Turn on **Users can change their own password** under **Admin → Authentication →
-Local Authentication** (`localAuth.allowPasswordChange`). Users who signed in with a local account
-then find **Change password** in the user menu.
-
-- Users must enter their current password. Wrong entries count towards the account lockout.
-- After a change, the user stays signed in on that device and is signed out on all other devices.
-- Accounts from single sign-on, LDAP, Windows or proxy sign-in are not affected.
-
-**Learn more:** [Local authentication](../../platform.md#localauth)
-
 ## Deployment: switch features on or off with environment variables
 
 **For:** operators · **Available:** on by default
@@ -672,6 +658,22 @@ default model) loads in full" or "… a prompt may load in full (platform limit)
   `fallback`).
 
 **Learn more:** [Projects](../../projects.md)
+
+## Show iHub inside another web application
+
+**For:** developers · admins · **Available:** preview, on by default
+
+You can now show the iHub UI inside a page of another web application, without an iframe. Add one
+script from your iHub server to the page and place the element `<ihub-app>`.
+
+- The script is at `/packages/ihub-app/umd/bundle.js` on every installed iHub server. The ES module is at
+  `/packages/ihub-app/es/ihub-app.js`.
+- The page always shows the version of the iHub server. There is nothing to copy or update.
+- The page and the iHub server must be on the same site. Only local and LDAP accounts can sign in
+  inside the element.
+
+**Set it up:** add the page's origin under **Admin → CORS**.
+**Learn more:** [The `<ihub-app>` Element](../../ihub-app-element.md)
 
 ## Server: HTTPS with a PFX certificate file
 

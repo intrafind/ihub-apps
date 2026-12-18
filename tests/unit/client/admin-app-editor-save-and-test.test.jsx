@@ -44,6 +44,7 @@ jest.mock('../../../client/src/api/client', () => ({
 // runtimeBasePath uses `import.meta`, which the Jest transform cannot parse.
 // Stand in for a subpath deployment, so the links must carry the base path.
 jest.mock('../../../client/src/utils/runtimeBasePath', () => ({
+  buildAppHref: p => `/ihub${p}`,
   buildPath: p => `/ihub${p}`,
   buildApiUrl: p => `/api${p}`
 }));
