@@ -195,16 +195,28 @@ function toDescriptor(id, data) {
 /** Longest id an artifact's origin names. */
 const MAX_ORIGIN_ID_CHARS = 200;
 
+/** An artifact id as `put` mints it. */
+const ARTIFACT_ID = /^[a-f0-9]{32}$/;
+
 /**
  * Where an artifact came from when a run did not make it: an MCP App view that
- * saved it (`{ type: 'mcp-app', integration, tool }`). Ids only, never content;
- * anything else is no origin.
+ * saved it (`{ type: 'mcp-app', integration, tool }`), or a user who edited
+ * another file of the same scope and saved the result as a new one
+ * (`{ type: 'edited', from }`, `from` the id of the file it is a version of).
+ * Ids only, never content; anything else is no origin.
  *
  * @param {unknown} origin
- * @returns {{type: 'mcp-app', integration: string, tool: string}|null}
+ * @returns {{type: 'mcp-app', integration: string, tool: string}|
+ *   {type: 'edited', from: string}|null}
  */
 export function artifactOrigin(origin) {
-  if (!origin || typeof origin !== 'object' || origin.type !== 'mcp-app') return null;
+  if (!origin || typeof origin !== 'object') return null;
+  if (origin.type === 'edited') {
+    return typeof origin.from === 'string' && ARTIFACT_ID.test(origin.from)
+      ? { type: 'edited', from: origin.from }
+      : null;
+  }
+  if (origin.type !== 'mcp-app') return null;
   const id = value =>
     typeof value === 'string' && value ? value.slice(0, MAX_ORIGIN_ID_CHARS) : null;
   const integration = id(origin.integration);

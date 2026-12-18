@@ -187,6 +187,33 @@ function readNumber(value, fallback) {
   return Number.isFinite(parsed) ? parsed : fallback;
 }
 
+/** The draw.io editor a `.drawio` file opens in when the setting names none. */
+export const DEFAULT_DIAGRAM_EDITOR_URL = 'https://embed.diagrams.net/';
+
+/**
+ * The draw.io editor's address as configured, or null when it is not one a
+ * browser can open in a frame: an absolute `http:` or `https:` URL without
+ * credentials. Query and fragment are dropped; the client adds the embed
+ * parameters itself.
+ *
+ * @param {unknown} value - Configured address.
+ * @returns {string|null}
+ */
+export function diagramEditorUrl(value) {
+  if (typeof value !== 'string' || !value.trim()) return null;
+  let url;
+  try {
+    url = new URL(value.trim());
+  } catch {
+    return null;
+  }
+  if (url.protocol !== 'https:' && url.protocol !== 'http:') return null;
+  if (url.username || url.password) return null;
+  url.search = '';
+  url.hash = '';
+  return url.toString();
+}
+
 /**
  * How this installation stores artifacts.
  *
@@ -201,12 +228,14 @@ function readNumber(value, fallback) {
  * `shared/artifactPreview.js`): absent means the defaults, `[]` none.
  * `libraryKit.enabled` says whether library markers in an HTML artifact are
  * replaced with the vetted libraries iHub ships (`shared/artifactLibraries.js`);
- * on unless switched off.
+ * on unless switched off. `diagramEditor` is the draw.io editor a `.drawio`
+ * file in a chat opens in (Edit in draw.io): on with the public editor unless
+ * set otherwise, and off when its address is not a usable URL.
  *
  * @param {Object} [platformConfig] - Platform configuration.
  * @returns {{enabled: boolean, maxBytes: number, maxPerBatch: number,
  *   maxZipFiles: number, maxZipBytes: number, scriptHosts: string[],
- *   libraryKit: {enabled: boolean}}}
+ *   libraryKit: {enabled: boolean}, diagramEditor: {enabled: boolean, url: string}}}
  */
 export function artifactSettings(platformConfig) {
   const artifacts = platformConfig?.artifacts || {};
@@ -217,7 +246,33 @@ export function artifactSettings(platformConfig) {
     maxZipFiles: readNumber(artifacts.maxZipFiles, DEFAULT_MAX_ZIP_FILES),
     maxZipBytes: readNumber(artifacts.maxZipBytes, DEFAULT_MAX_ZIP_BYTES),
     scriptHosts: normalizeScriptHosts(artifacts.scriptHosts),
-    libraryKit: { enabled: artifacts.libraryKit?.enabled !== false }
+    libraryKit: { enabled: artifacts.libraryKit?.enabled !== false },
+    diagramEditor: diagramEditorSettings(artifacts.diagramEditor)
+  };
+}
+
+/**
+ * The draw.io editor setting as the public platform config sends it: the
+ * address only while the editor is on. An address the policy refused (one
+ * with credentials, say) stays with the admin.
+ *
+ * @param {{enabled: boolean, url: string}} editor - `artifactSettings().diagramEditor`
+ * @returns {{enabled: boolean, url: string}}
+ */
+export function publicDiagramEditor(editor) {
+  return editor?.enabled ? { enabled: true, url: editor.url } : { enabled: false, url: '' };
+}
+
+/** `artifacts.diagramEditor` with its defaults; see {@link artifactSettings}. */
+function diagramEditorSettings(editor) {
+  const configured = editor?.url;
+  const url =
+    configured === undefined || configured === null || configured === ''
+      ? DEFAULT_DIAGRAM_EDITOR_URL
+      : diagramEditorUrl(configured);
+  return {
+    enabled: editor?.enabled !== false && url !== null,
+    url: url ?? String(configured)
   };
 }
 
