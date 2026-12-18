@@ -2,7 +2,7 @@
 // SPDX-License-Identifier: LicenseRef-iHub-Apps
 
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { Link } from 'react-router-dom';
+import { Link, useLocation } from 'react-router-dom';
 import { useTranslation } from 'react-i18next';
 import { makeAdminApiCall, getAdminApiErrorMessage } from '../../../api/adminApi';
 import AdminBreadcrumb from '../components/AdminBreadcrumb';
@@ -15,6 +15,7 @@ import ImplicitSubmit from '../../../shared/components/ImplicitSubmit';
 import ConfirmDialog from '../../../shared/components/ConfirmDialog';
 import { useConfirmAction } from '../hooks/useConfirmAction';
 import { ADMIN_SCHEDULES_PATH } from '../../../api/endpoints/schedules';
+import AssignedSchedulesSection from '../components/AssignedSchedulesSection';
 
 const input =
   'block w-full rounded-lg border border-admin-control-border dark:border-admin-control-border-dark bg-white dark:bg-gray-800 px-3 py-2 text-sm text-gray-900 dark:text-gray-100';
@@ -24,7 +25,8 @@ const button =
 
 /**
  * The numeric limits, in the order the form shows them, with their bounds. How many runs execute
- * at once is a run limit (Usage Reports → Limits & quotas → Run limits), not one of these.
+ * at once and how long run records are kept are set on Limits & retention, not here: one editor
+ * per setting, so a stale tab here cannot write an older value back.
  */
 const NUMBER_SETTINGS = [
   ['maxTasksPerUser', 0, 10000],
@@ -33,7 +35,6 @@ const NUMBER_SETTINGS = [
   ['catchUpWindowHours', 0, 744],
   ['maxConsecutiveFailures', 0, 1000],
   ['approvalTimeoutHours', 1, 744],
-  ['runRetentionDays', 0, 3650],
   ['maxRunsPerTask', 0, 10000],
   ['maxRunChatsPerTask', 0, 10000],
   ['maxInstructionLength', 100, 100000],
@@ -62,8 +63,9 @@ export function runsLinkOf(task) {
  * Admin → Scheduled Tasks: whether the feature is running, the platform
  * limits, and every user's tasks with the ability to pause, resume, disable
  * or delete any of them. Their runs are on Admin → Runs (`/admin/runs`), which each task links
- * to with its owner as the filter. An admin never runs a task
- * or edits what it does — a run always acts as its owner.
+ * to with its owner as the filter. An admin never runs a task or edits one a user saved — a
+ * run always acts as its owner. The tasks an admin sets up for users are in
+ * `AssignedSchedulesSection`, and changed in `AdminScheduleAssignmentEditPage`.
  */
 export default function AdminScheduledTasksPage() {
   const { t, i18n } = useTranslation();
@@ -71,7 +73,9 @@ export default function AdminScheduledTasksPage() {
   const [data, setData] = useState(null);
   const [filter, setFilter] = useState('');
   const [error, setError] = useState(null);
-  const [notice, setNotice] = useState(null);
+  const location = useLocation();
+  // "Set up for N users" after the editor saved.
+  const [notice, setNotice] = useState(() => location.state?.notice || null);
   const [settings, setSettings] = useState(null);
   // The settings as first loaded or last saved; null until they loaded.
   const [savedSettings, setSavedSettings] = useState(null);
@@ -93,12 +97,17 @@ export default function AdminScheduledTasksPage() {
   const [busy, setBusy] = useState(null);
   const { requestConfirm, dialogProps: confirmDialogProps } = useConfirmAction();
 
+  // Counts the loads of all tasks, so "Set up for users" reloads after a task
+  // was paused or deleted in the table below it.
+  const [loadCount, setLoadCount] = useState(0);
+
   const load = useCallback(async () => {
     try {
       const response = await makeAdminApiCall(ADMIN_SCHEDULES_PATH, {
         params: filter ? { status: filter } : {}
       });
       setData(response.data);
+      setLoadCount(count => count + 1);
       setSettings(prev => prev || response.data.settings);
       setSavedSettings(prev => prev || response.data.settings);
       setError(null);
@@ -255,7 +264,7 @@ export default function AdminScheduledTasksPage() {
           <p className="mt-1 text-sm text-gray-600 dark:text-gray-400">
             {t(
               'admin.scheduledTasks.intro',
-              'Tasks users saved to run by themselves. Who may create them is the "Scheduled tasks" permission of a group.'
+              'Tasks that run by themselves: the ones users saved, and the ones you set up for users. Who may have them is the "Scheduled tasks" permission of a group.'
             )}
           </p>
         </div>
@@ -306,6 +315,14 @@ export default function AdminScheduledTasksPage() {
               </p>
             )}
           </section>
+        )}
+
+        {status?.active && (
+          <AssignedSchedulesSection
+            requestConfirm={requestConfirm}
+            onChanged={load}
+            reloadKey={loadCount}
+          />
         )}
 
         {settings && (
@@ -370,15 +387,15 @@ export default function AdminScheduledTasksPage() {
             <p className="text-xs text-admin-fg-secondary dark:text-admin-fg-secondary-dark">
               {t(
                 'admin.scheduledTasks.concurrencyMoved',
-                'How many runs execute at once is set under Usage Reports → Limits & quotas → Run limits.'
+                'How many runs execute at once and how long run records are kept are set under Limits & retention.'
               )}{' '}
               <Link
-                to="/admin/usage?tab=limits"
+                to="/admin/limits"
                 className={
                   'font-medium text-indigo-700 underline hover:text-indigo-900 dark:text-indigo-300 dark:hover:text-indigo-200' /* palette-ok: admin link primary-700/300 with 900/200 hover, as the other admin links; no token */
                 }
               >
-                {t('admin.scheduledTasks.concurrencyMovedLink', 'Open run limits')}
+                {t('admin.scheduledTasks.concurrencyMovedLink', 'Open Limits & retention')}
               </Link>
             </p>
             <p className="text-xs text-gray-500">
@@ -455,6 +472,13 @@ export default function AdminScheduledTasksPage() {
                       </td>
                       <td className="py-2 pr-4 text-gray-700 dark:text-gray-300">
                         {task.owner?.name || task.owner?.username || task.ownerId}
+                        {task.managed && (
+                          <div className="text-xs text-admin-fg-muted dark:text-admin-fg-muted-dark">
+                            {t('admin.scheduledTasks.assigned.setUpBy', 'Set up by {{name}}', {
+                              name: task.managed.createdBy?.name || task.managed.createdBy?.username
+                            })}
+                          </div>
+                        )}
                       </td>
                       <td className="py-2 pr-4 text-gray-700 dark:text-gray-300 max-w-xs">
                         {task.scheduleDescription}

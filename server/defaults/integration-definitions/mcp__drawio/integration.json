@@ -1,22 +1,43 @@
 {
   "id": "mcp/drawio",
-  "version": "1.0.0",
+  "version": "1.1.0",
   "compatibility": {
     "ihub": ">=5.6.0"
   },
+  "releases": [
+    {
+      "version": "1.1.0",
+      "date": "2026-12-18",
+      "summary": {
+        "en": "The server URL can be changed, so the integration can use a draw.io MCP server in your own network, with an optional token. Installations keep https://mcp.draw.io/mcp.",
+        "de": "Die Server-URL ist änderbar, damit die Integration einen draw.io-MCP-Server im eigenen Netz nutzen kann, optional mit Token. Installationen behalten https://mcp.draw.io/mcp."
+      },
+      "notes": {
+        "features": "releases/1.1.0/features.md"
+      }
+    },
+    {
+      "version": "1.0.0",
+      "date": "2026-10-31",
+      "summary": {
+        "en": "First version: the public draw.io MCP App server at mcp.draw.io.",
+        "de": "Erste Version: der öffentliche draw.io-MCP-App-Server unter mcp.draw.io."
+      }
+    }
+  ],
   "name": {
     "en": "draw.io",
     "de": "draw.io"
   },
   "description": {
-    "en": "Official draw.io MCP App server. Renders diagrams inline in the chat. Used by the \"draw.io Diagrams\" app.",
-    "de": "Offizieller draw.io-MCP-App-Server. Zeigt Diagramme direkt im Chat an. Wird von der App „draw.io-Diagramme“ verwendet."
+    "en": "draw.io MCP App server. Renders diagrams inline in the chat. Uses the public server at mcp.draw.io, or your own server (jgraph/drawio-mcp). Used by the \"draw.io Diagrams\" app.",
+    "de": "draw.io-MCP-App-Server. Zeigt Diagramme direkt im Chat an. Nutzt den öffentlichen Server unter mcp.draw.io oder einen eigenen Server (jgraph/drawio-mcp). Wird von der App „draw.io-Diagramme“ verwendet."
   },
   "publisher": {
     "name": "JGraph"
   },
   "categories": ["mcp", "design"],
-  "docsUrl": "https://www.drawio.com/doc/faq/mcp-server",
+  "docsUrl": "https://github.com/intrafind/ihub-apps/blob/main/docs/drawio-self-hosted.md",
   "runs": "cloud",
   "builtIn": true,
   "protocol": {
@@ -31,9 +52,41 @@
     }
   },
   "auth": {
-    "modes": ["none"]
+    "modes": ["none", "service-account"],
+    "serviceAccount": {
+      "kind": "bearer",
+      "field": "secret"
+    }
   },
   "install": [
+    {
+      "key": "url",
+      "type": "url",
+      "title": {
+        "en": "Server URL",
+        "de": "Server-URL"
+      },
+      "description": {
+        "en": "The MCP endpoint of your own draw.io MCP server, e.g. https://drawio-mcp.example.internal/mcp. Empty uses the public server https://mcp.draw.io/mcp. A host in your network must be on the SSRF allowlist.",
+        "de": "Der MCP-Endpunkt des eigenen draw.io-MCP-Servers, z. B. https://drawio-mcp.example.internal/mcp. Leer nutzt den öffentlichen Server https://mcp.draw.io/mcp. Ein Host im eigenen Netz muss auf der SSRF-Allowlist stehen."
+      },
+      "keepTrailingSlash": true
+    },
+    {
+      "key": "secret",
+      "type": "secret",
+      "title": {
+        "en": "Token",
+        "de": "Token"
+      },
+      "description": {
+        "en": "The AUTH_TOKEN of your draw.io MCP server, sent as Authorization: Bearer <token>.",
+        "de": "Das AUTH_TOKEN des eigenen draw.io-MCP-Servers, gesendet als Authorization: Bearer <Token>."
+      },
+      "when": {
+        "authMode": ["service-account"]
+      }
+    },
     {
       "key": "headers",
       "type": "list",

@@ -48,6 +48,7 @@
  * Environment: see `ifinder-e2e-scenario.mjs` (`E2E_IFINDER_*_PORT`).
  */
 
+import './demo-credentials.mjs';
 import crypto from 'node:crypto';
 import fs from 'node:fs';
 import http from 'node:http';

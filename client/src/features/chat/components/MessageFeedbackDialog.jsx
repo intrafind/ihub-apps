@@ -9,6 +9,7 @@ import Button from '../../../shared/components/Button';
 import StarRating from '../../../shared/components/StarRating';
 import Icon from '../../../shared/components/Icon';
 import { useAnnounce } from '../../../shared/announce/AnnouncerProvider';
+import { usePortalContainer } from '../../../shared/contexts/PortalContainerContext';
 
 /**
  * The dialog that asks for a comment after a user rated an answer.
@@ -52,6 +53,7 @@ export default function MessageFeedbackDialog({
   onSubmit,
   onClose
 }) {
+  const portalContainer = usePortalContainer();
   const { t } = useTranslation();
   const baseId = useId();
   const titleId = `${baseId}-title`;
@@ -156,6 +158,6 @@ export default function MessageFeedbackDialog({
         </div>
       )}
     </Modal>,
-    document.body
+    portalContainer
   );
 }

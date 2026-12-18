@@ -53,6 +53,25 @@ import {
   serializeEmbedSessionCookie
 } from '../utils/embedAuth.js';
 import { createOriginGuard } from '../middleware/requestOrigin.js';
+import { getDemoCredentialsForLogin } from '../utils/demoAccountPasswords.js';
+
+/**
+ * What the login page shows of the demo accounts: their name and password while
+ * local sign-in is on and `localAuth.showDemoAccounts` lists them, else nothing.
+ * A failure here must not take down the status the whole client waits for.
+ */
+async function demoAccountsForLogin(localAuthConfig) {
+  if (localAuthConfig.enabled !== true || localAuthConfig.showDemoAccounts === false) return [];
+  try {
+    return await getDemoCredentialsForLogin(localAuthConfig);
+  } catch (error) {
+    logger.warn('Could not read the demo account passwords for the login page', {
+      component: 'Auth',
+      error: error.code || error.name
+    });
+    return [];
+  }
+}
 
 /**
  * Reduce a client-supplied `returnUrl` to a same-origin path (with query and
@@ -846,7 +865,7 @@ export default function registerAuthRoutes(app) {
   /**
    * Get authentication status and configuration
    */
-  app.get(buildServerPath('/api/auth/status'), (req, res) => {
+  app.get(buildServerPath('/api/auth/status'), async (req, res) => {
     const platform = configCache.getPlatform() || {};
     const authConfig = platform.auth || {};
     const proxyAuthConfig = platform.proxyAuth || {};
@@ -950,6 +969,9 @@ export default function registerAuthRoutes(app) {
         local: {
           enabled: localAuthConfig.enabled ?? false,
           showDemoAccounts: localAuthConfig.showDemoAccounts ?? true,
+          // The demo accounts with the password this installation generated or
+          // was given, while the login page lists them; [] otherwise.
+          demoAccounts: await demoAccountsForLogin(localAuthConfig),
           // Whether a local user may change their own password (settings page).
           allowPasswordChange: isPasswordChangeAllowed(localAuthConfig)
         },

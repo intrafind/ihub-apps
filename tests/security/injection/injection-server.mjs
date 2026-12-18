@@ -17,6 +17,7 @@
  * to another suite in the same checkout.
  */
 
+import '../../config/demo-credentials.mjs';
 import path from 'node:path';
 import { createRequire } from 'node:module';
 import { spawn } from 'node:child_process';
