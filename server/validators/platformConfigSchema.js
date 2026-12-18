@@ -1169,7 +1169,7 @@ export const platformConfigSchema = z
               .boolean()
               .prefault(false)
               .describe(
-                'Encrypt stored files at rest with the master key (contents/.encryption-key or TOKEN_ENCRYPTION_KEY): every blob, on the filesystem and in an S3 bucket alike (uploaded files and their extracted text and page images, artifacts, evidence content, project texts, website corpus pages). Each file gets its own data key, wrapped by the master key. Not covered yet: documents (chats, metadata), the run journal, configuration, logs. On: every write is encrypted; files stored before stay readable and are converted with "npm run storage:encrypt" (server stopped). Off: writes are plaintext; files encrypted earlier are still decrypted. Changing it requires a restart. Back up the master key separately from the data: without it encrypted files cannot be read.'
+                'Encrypt stored files at rest with the master key (contents/.encryption-key or TOKEN_ENCRYPTION_KEY): every blob, on the filesystem and in an S3 bucket alike (uploaded files and their extracted text and page images, artifacts, evidence content, project texts, website corpus pages). Each file gets its own data key, wrapped by the master key. Not covered yet: documents (chats, metadata), the run journal, configuration, logs. On: every write is encrypted; on local disk, files stored before stay readable until "npm run storage:encrypt" (server stopped) converts them; an S3 bucket with unencrypted files must be converted before a server starts on it. Off: writes are plaintext; files encrypted earlier are still decrypted. Changing it requires a restart. Back up the master key separately from the data: without it encrypted files cannot be read.'
               )
           })
           .passthrough()
@@ -1226,9 +1226,11 @@ export const platformConfigSchema = z
                 maxObjectBytes: z
                   .number()
                   .int()
-                  .positive()
+                  .min(1000)
                   .optional()
-                  .describe('Largest blob accepted, in bytes before encryption. Default 128 MiB.'),
+                  .describe(
+                    'Largest blob accepted, in bytes before encryption. At least 1000. Default 128 MiB.'
+                  ),
                 connectTimeoutMs: z.number().int().positive().optional().describe('Default 5000.'),
                 requestTimeoutMs: z
                   .number()

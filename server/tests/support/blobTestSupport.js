@@ -159,7 +159,8 @@ export async function composeS3Provider({
     ...filesystem
   });
   const backend = createS3BlobBackend(s3ConfigFor(s3, config), {
-    platformConfig: {},
+    // The fake is reached directly: a proxy from the environment must not decide it.
+    platformConfig: { proxy: { enabled: false } },
     locks: base.locks,
     env,
     encryption,

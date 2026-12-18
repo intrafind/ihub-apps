@@ -56,8 +56,10 @@ export const dataDir = path.join(contentsDir, 'data');
 
 fs.mkdirSync(contentsDir, { recursive: true });
 process.env.CONTENTS_DIR = contentsDir;
-delete process.env.TOKEN_ENCRYPTION_KEY;
-delete process.env.TOKEN_ENCRYPTION_KEY_PREVIOUS;
+// Empty, not deleted: config.js loads the repository's .env, which would put
+// a deleted key back. An empty value counts as not set, and dotenv keeps it.
+process.env.TOKEN_ENCRYPTION_KEY = '';
+process.env.TOKEN_ENCRYPTION_KEY_PREVIOUS = '';
 
 process.once('exit', () => {
   try {

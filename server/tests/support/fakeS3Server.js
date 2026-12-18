@@ -384,7 +384,9 @@ export async function startFakeS3Server({
           method
         ] || 'Unknown';
     }
-    requests.push({ method, op, bucket, key, query: url.search, headers: { ...req.headers } });
+    // Kept: another request may be appended while this one waits below.
+    const logged = { method, op, bucket, key, query: url.search, headers: { ...req.headers } };
+    requests.push(logged);
 
     const rule = takeInjection(op, key);
     if (rule?.delayMs) await new Promise(resolve => setTimeout(resolve, rule.delayMs));
@@ -496,9 +498,8 @@ export async function startFakeS3Server({
       return undefined;
     }
     if (rule?.meterBody) {
-      const entry = requests[requests.length - 1];
-      entry.bodyBytesSent = 0;
-      entry.bodyComplete = false;
+      logged.bodyBytesSent = 0;
+      logged.bodyComplete = false;
       const piece = 64 * 1024;
       const closed = new Promise(resolve => res.once('close', resolve));
       for (let offset = 0; offset < data.length && !res.destroyed; offset += piece) {
@@ -511,10 +512,10 @@ export async function startFakeS3Server({
           ]);
           res.removeListener('drain', onDrain);
         }
-        if (!res.destroyed) entry.bodyBytesSent += chunk.length;
+        if (!res.destroyed) logged.bodyBytesSent += chunk.length;
       }
       if (!res.destroyed) {
-        entry.bodyComplete = true;
+        logged.bodyComplete = true;
         res.end();
       }
       return undefined;

@@ -15,6 +15,9 @@ import net from 'node:net';
 import { StorageError } from '../../errors.js';
 
 /** Defaults of the optional settings. */
+/** The smallest `maxObjectBytes` accepted: room for the internal objects. */
+const MIN_OBJECT_BYTES = 1000;
+
 export const S3_DEFAULTS = Object.freeze({
   region: 'us-east-1',
   prefix: '',
@@ -90,11 +93,11 @@ function requiredString(raw, field) {
  * @param {number} max
  * @returns {number}
  */
-function positiveInt(raw, field, max) {
+function positiveInt(raw, field, max, min = 1) {
   const value = raw[field];
   if (value === undefined || value === null) return S3_DEFAULTS[field];
-  if (!Number.isSafeInteger(value) || value < 1 || value > max) {
-    throw configError(field, `must be a whole number from 1 to ${max}`);
+  if (!Number.isSafeInteger(value) || value < min || value > max) {
+    throw configError(field, `must be a whole number from ${min} to ${max}`);
   }
   return value;
 }
@@ -291,7 +294,9 @@ export function resolveS3BlobConfig(raw, { openSecret = value => value } = {}) {
     secretAccessKey,
     forcePathStyle: bool(raw, 'forcePathStyle'),
     allowInsecureHttp,
-    maxObjectBytes: positiveInt(raw, 'maxObjectBytes', 4 * 1024 * 1024 * 1024),
+    // At least what the internal objects need: the storage check's test
+    // object and the key check object.
+    maxObjectBytes: positiveInt(raw, 'maxObjectBytes', 4 * 1024 * 1024 * 1024, MIN_OBJECT_BYTES),
     connectTimeoutMs: positiveInt(raw, 'connectTimeoutMs', 600000),
     requestTimeoutMs: positiveInt(raw, 'requestTimeoutMs', 3600000),
     maxAttempts: positiveInt(raw, 'maxAttempts', 10),

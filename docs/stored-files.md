@@ -46,8 +46,12 @@ file is also bound to its name, so a file copied to another name does not open.
 
 ### Switch it on for an existing installation
 
-Files stored before the switch stay readable: iHub serves them as they are and encrypts what it
-writes from then on. To encrypt the old files too, stop every server and run:
+On local disk, files stored before the switch stay readable: iHub serves them as they are and
+encrypts what it writes from then on. An S3 bucket that holds unencrypted files is different: a
+server with encryption on does not start on it until they are encrypted. For a bucket, stop every
+server, switch encryption on, run the command below, and only then start the servers again.
+
+To encrypt the old files, stop every server and run:
 
 ```bash
 npm run storage:encrypt -- --dry-run   # counts what would be encrypted
@@ -92,7 +96,7 @@ Any S3-compatible service works: AWS S3, MinIO, Ceph, NetApp StorageGRID and oth
 | `accessKeyId`, `secretAccessKey` | (required)                 | Static credentials. The secret may be `${ENV_VAR}`; iHub encrypts it when the platform settings are saved |
 | `forcePathStyle`                | `true`                      | `bucket` in the path, not in the host name. Set `false` for AWS virtual-host style |
 | `allowInsecureHttp`             | `false`                     | Allow `http://` to a host that is not `localhost`                        |
-| `maxObjectBytes`                | 128 MiB                     | Largest file iHub writes to the bucket                                   |
+| `maxObjectBytes`                | 128 MiB                     | Largest file iHub writes to the bucket; at least 1000                    |
 | `connectTimeoutMs`, `requestTimeoutMs`, `operationTimeoutMs`, `maxAttempts` | 5 s, 60 s, 30 s, 3 | Time limits and retries of one call |
 
 The access key needs to list, read, write and delete objects in the bucket (below the prefix) and
@@ -126,8 +130,10 @@ npm run storage:copy-blobs     # or: node server/storage/commands/run.js copy-bl
 
 The copy never deletes or changes a file on disk and never overwrites an object in the bucket.
 Every copy is read back and compared. It can be run again; it copies only what is missing. When
-it reports **Result: complete**, run `npm run storage:check` and then delete
-`contents/data/blobs` yourself. Keep `.at-rest.json` and `.at-rest-keycheck` in `contents/data`.
+it reports **Result: complete**, run `npm run storage:check` and then delete the `blobs` folder of
+the data directory yourself (`storage.filesystem.dataDir`, `contents/data` by default). Keep
+`.at-rest.json` and `.at-rest-keycheck` next to it. If you copied with `--namespace`, delete only
+the folders of the namespaces you copied.
 
 If the files went to the bucket while encryption was off, switch encryption on and run
 `npm run storage:encrypt`: until then a server with encryption on does not start on that bucket.

@@ -568,7 +568,7 @@ describe('S3 blob backend: start-up check', () => {
     const off = await started({ config, encryption: { enabled: false, plaintextReads: 'accept' } });
     assert.deepEqual(
       off.backend.lastProbe.steps.map(step => step.name),
-      ['connect', 'detect', 'roundtrip']
+      ['connect', 'detect', 'roundtrip', 'marker']
     );
     assert.equal(off.backend.describe().encryption.scope, 'none');
     await off.blobs.put(

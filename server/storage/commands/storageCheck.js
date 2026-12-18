@@ -25,7 +25,10 @@ import {
   probeBlobStorage,
   runBlobProbe
 } from '../index.js';
-import { checkMasterKey } from '../localBlobBackend.js';
+import { checkMasterKey, createLocalBlobBackend } from '../localBlobBackend.js';
+import { classifyBlobError } from '../blobProbe.js';
+import { createLocalKeyCheckStore } from '../atRest/localKeyCheck.js';
+import { readAtRestState } from '../atRest/state.js';
 import {
   formatNumber,
   loadKeys,
@@ -118,8 +121,31 @@ export async function runStorageCheck({
     // itself. What can be checked without it is the key they are encrypted with.
     const keyCheck = await runBlobProbe({
       provider: DEFAULT_BLOB_BACKEND,
-      // A check changes nothing: it creates no key file.
-      steps: [{ name: 'key', run: async () => checkMasterKey(await keys(), { create: false }) }]
+      // A check changes nothing: it creates no key file and no key check object.
+      steps: [
+        { name: 'key', run: async () => checkMasterKey(await keys(), { create: false }) },
+        {
+          name: 'keycheck',
+          run: async () => {
+            const local = openLocalBlobs(platformConfig, env);
+            if (!local.blobs || !local.baseDir) return 'the storage provider keeps no blobs';
+            const backend = createLocalBlobBackend(local.blobs, {
+              encryption: { enabled: true, plaintextReads: 'accept' },
+              loadKeys: keys,
+              keyCheckStore: createLocalKeyCheckStore({
+                baseDir: local.baseDir,
+                legacy: local.blobs
+              }),
+              baseDir: local.baseDir,
+              atRestState: await readAtRestState(local.baseDir)
+            });
+            const { status } = await backend.ensureKeyCheck({ create: false });
+            return status === 'absent'
+              ? 'no key check object yet; the first start writes it'
+              : `key check object ${status}`;
+          }
+        }
+      ]
     });
     result = { ...result, ...keyCheck };
   }
@@ -141,10 +167,30 @@ export async function runStorageCheck({
   const warnings = [];
   let localLeftovers = [];
   let storageProvider = 'unknown';
+  let local = null;
   try {
-    const local = openLocalBlobs(platformConfig, env);
+    local = openLocalBlobs(platformConfig, env);
     storageProvider = local.provider;
-    if (remote) {
+  } catch (error) {
+    // The server could not start either: a failed check, not a warning.
+    const { code, detail } = classifyBlobError(error);
+    steps.push({
+      name: 'provider',
+      label: blobProbeStepLabel('provider'),
+      status: 'failed',
+      latencyMs: 0,
+      code,
+      detail,
+      hint: blobErrorHint(code)
+    });
+    result = {
+      ...result,
+      status: 'error',
+      error: result.error || { code, detail, step: 'provider' }
+    };
+  }
+  try {
+    if (remote && local) {
       const startedAt = Date.now();
       if (result.status !== 'ok') {
         steps.push({

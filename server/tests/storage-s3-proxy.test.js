@@ -15,9 +15,11 @@
  * NO_PROXY. The environment of the machine running the tests must not decide
  * the outcome, so those variables are removed before anything is imported.
  */
+// Emptied, not deleted: config.js loads the repository's .env, which would put
+// a deleted variable back. An empty value counts as not set, and dotenv keeps it.
 for (const name of ['HTTP_PROXY', 'HTTPS_PROXY', 'NO_PROXY', 'ALL_PROXY']) {
-  delete process.env[name];
-  delete process.env[name.toLowerCase()];
+  process.env[name] = '';
+  process.env[name.toLowerCase()] = '';
 }
 
 // First server-related import: it points CONTENTS_DIR at a scratch directory.
@@ -68,6 +70,8 @@ function backendFor(platformConfig, { server = s3, config = {} } = {}) {
       maxAttempts: 1,
       connectTimeoutMs: 2000,
       requestTimeoutMs: 5000,
+      // The fake listens on plain http; through a proxy that needs the opt-in.
+      allowInsecureHttp: true,
       ...config
     }),
     { platformConfig, loadKeys: async () => fixedKeys(keyModule), env: {} }
@@ -109,6 +113,15 @@ describe('S3 blob backend and the platform proxy (plain http endpoint)', () => {
       'ListObjectsV2',
       'PutObject'
     ]);
+  });
+
+  it('refuses to send a loopback http endpoint through the proxy without allowInsecureHttp', async () => {
+    const backend = backendFor(
+      { proxy: { http: proxy.url } },
+      { config: { allowInsecureHttp: false } }
+    );
+    await assert.rejects(() => backend.initialize(), /allowInsecureHttp/);
+    assert.deepEqual(proxy.requests, [], 'nothing went through the proxy');
   });
 
   it('goes direct for a host on proxy.noProxy, and when the proxy is switched off', async () => {

@@ -51,10 +51,20 @@ export function findFreePort() {
 function childEnv(contentsDir, extra = {}) {
   const env = { ...process.env };
   for (const name of Object.keys(env)) {
-    if (/^IHUB_(STORAGE|S3)_/.test(name) || name === 'TOKEN_ENCRYPTION_KEY') delete env[name];
+    if (/^IHUB_(STORAGE|S3)_/.test(name)) delete env[name];
   }
   return {
     ...env,
+    // Empty, not deleted: the server loads the repository's .env, which would
+    // put a deleted key back. An empty value counts as not set.
+    TOKEN_ENCRYPTION_KEY: '',
+    TOKEN_ENCRYPTION_KEY_PREVIOUS: '',
+    // The fake S3 server is on this machine: a proxy of the developer's
+    // environment must not carry the requests elsewhere.
+    HTTP_PROXY: '',
+    HTTPS_PROXY: '',
+    http_proxy: '',
+    https_proxy: '',
     NODE_ENV: 'production',
     CONTENTS_DIR: contentsDir,
     TELEMETRY_ENABLED: 'false',
@@ -285,7 +295,14 @@ export async function startServer({ contentsDir, port, env = {}, readyTimeoutMs 
         return { ...(await exited), clean: true };
       }
       child.kill('SIGTERM');
-      const end = await Promise.race([exited, sleep(30_000).then(() => null)]);
+      let timer;
+      const end = await Promise.race([
+        exited,
+        new Promise(resolve => {
+          timer = setTimeout(() => resolve(null), 30_000);
+        })
+      ]);
+      clearTimeout(timer);
       if (end) return { ...end, clean: true };
       child.kill('SIGKILL');
       return { ...(await exited), clean: false };

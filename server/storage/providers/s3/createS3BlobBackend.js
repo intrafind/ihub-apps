@@ -239,7 +239,21 @@ export function createS3BlobBackend(rawConfig, context = {}) {
                   ? 'encrypted blobs from an earlier configuration exist and are still decrypted'
                   : 'no encrypted blobs'
             },
-            roundTrip
+            roundTrip,
+            // Only for a run that writes (a start, a copy): plaintext may be
+            // uploaded from now on, which a later start with encryption on
+            // must look for. A check that changes nothing skips it.
+            ...(createKeyCheck
+              ? [
+                  {
+                    name: 'marker',
+                    run: async () => {
+                      await markPlaintextWrites();
+                      return 'plaintext marker written';
+                    }
+                  }
+                ]
+              : [])
           ]
     });
     return lastProbe;
@@ -277,16 +291,6 @@ export function createS3BlobBackend(rawConfig, context = {}) {
           );
         }
         if (!enabled) {
-          try {
-            await markPlaintextWrites();
-          } catch (error) {
-            // Without it a later start with encryption on would not look for plaintext.
-            logger.error('Could not mark the bucket as receiving plaintext blobs', {
-              ...where,
-              code: error?.probeCode || error?.code
-            });
-            throw error;
-          }
           logger.warn(
             'Blobs are uploaded to S3 without encryption (storage.encryption.enabled is false): whoever can read the bucket can read the files',
             { ...where, code: 'BLOB_ENCRYPTION_OFF' }

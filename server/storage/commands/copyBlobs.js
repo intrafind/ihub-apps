@@ -306,6 +306,10 @@ export async function runCopyBlobs({
   const blobs = resolveBlobStorageConfig(platformConfig, env);
   const base = {
     dryRun,
+    // Whether the run covers every stored namespace: only then may the whole
+    // local blob tree go.
+    allNamespaces: !namespaces || STORED_BLOB_NAMESPACES.every(name => namespaces.includes(name)),
+    copiedNamespaces: namespaces || [...STORED_BLOB_NAMESPACES],
     provider: blobs.provider,
     encryption: { enabled: blobs.encryption.enabled },
     totals: emptyCounts(),
@@ -350,6 +354,8 @@ export async function runCopyBlobs({
       locks: null,
       encryption: blobs.encryption,
       loadKeys: keys,
+      // A dry run reports a missing master key; it never creates one.
+      createMasterKey: !dryRun,
       env
     });
   } catch (error) {
@@ -383,9 +389,20 @@ export async function runCopyBlobs({
     let keyModule = null;
     try {
       keyModule = await keys();
-      await keyModule.ensureMasterKey();
+      await keyModule.ensureMasterKey({ create: !dryRun });
     } catch {
       // Only a local blob that is encrypted needs the key; it then fails by name.
+    }
+    if (!dryRun && !blobs.encryption.enabled) {
+      // Before the first upload: plaintext may reach the bucket from here on,
+      // also when the run stops halfway. A later start with encryption on
+      // must look for it. No marker, no upload.
+      try {
+        await backend.markPlaintextWrites?.();
+      } catch (error) {
+        const { code, detail } = classifyBlobError(error);
+        return refuse(code, `The plaintext marker could not be written: ${detail}`);
+      }
     }
     const source = openLocalBlobReader(local.blobs, () => {
       if (!keyModule) throw new Error('no master key is available');
@@ -401,10 +418,6 @@ export async function runCopyBlobs({
       onProgress
     });
     const { namespaces: perNamespace, failures, aborted, ...totals } = result;
-    if (!dryRun && !blobs.encryption.enabled && totals.copied > 0) {
-      // Plaintext reached the bucket: a later start with encryption on must look for it.
-      await backend.markPlaintextWrites?.();
-    }
     return {
       ...base,
       ...(location ? { location } : {}),
@@ -510,13 +523,20 @@ export function formatCopyBlobs(report) {
         'Run again without --dry-run.'
     );
   } else if (report.status === 'ok') {
+    const cleanup =
+      report.allNamespaces !== false
+        ? 'then remove the blobs folder of the data directory yourself ' +
+          '(storage.filesystem.dataDir, contents/data by default). '
+        : 'then remove only the folders of the copied namespaces in the blobs folder of the ' +
+          `data directory yourself (${(report.copiedNamespaces || []).join(', ')}); the other ` +
+          'namespaces were not copied. ';
     lines.push(
       `Result: complete. ${formatNumber(report.totals.copied)} copied, ` +
         `${formatNumber(report.totals.alreadyPresent)} already present. The files on local disk ` +
         'are still there, in the form they had (plaintext stays plaintext). Check the result ' +
-        '(npm run storage:check), then remove contents/data/blobs yourself. ' +
-        'Remove nothing else in contents/data: .at-rest.json and .at-rest-keycheck there are ' +
-        'needed to start with storage encryption on.'
+        `(npm run storage:check), ${cleanup}` +
+        'Remove nothing else in the data directory: .at-rest.json and .at-rest-keycheck there ' +
+        'are needed to start with storage encryption on.'
     );
   } else {
     lines.push('Result: not complete. Correct the cause and run the command again.');
@@ -553,7 +573,9 @@ export async function main(
           .filter(Boolean)
       : undefined;
   const wrongNamespace =
-    flags.namespace === true || (namespaces || []).some(name => !known.includes(name));
+    flags.namespace === true ||
+    (namespaces !== undefined && namespaces.length === 0) ||
+    (namespaces || []).some(name => !known.includes(name));
   if (flags.help || unknown.length > 0 || wrongNamespace) {
     const problem =
       unknown.length > 0

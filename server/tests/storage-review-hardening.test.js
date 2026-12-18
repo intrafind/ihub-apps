@@ -100,3 +100,45 @@ describe('blobRoundTrip cleanup', () => {
     await assert.rejects(() => blobRoundTrip(blobs, inner), putError);
   });
 });
+
+describe('copy and S3 settings checks', async () => {
+  const { main, formatCopyBlobs } = await import('../storage/commands/copyBlobs.js');
+  const { resolveS3BlobConfig } = await import('../storage/providers/s3/s3Config.js');
+
+  it('refuses an empty --namespace as wrong usage', async () => {
+    let printed = '';
+    const code = await main(['--namespace='], { out: text => (printed += text), env: {} });
+    assert.equal(code, 2);
+    assert.match(printed, /--namespace takes one of/);
+  });
+
+  it('advises removing only the copied namespaces after a partial copy', () => {
+    const report = {
+      dryRun: false,
+      status: 'ok',
+      allNamespaces: false,
+      copiedNamespaces: ['chat-files'],
+      provider: 's3',
+      encryption: { enabled: true },
+      totals: { found: 1, copied: 1, alreadyPresent: 0, conflicts: 0, failed: 0, bytes: 1 },
+      namespaces: {},
+      failures: [],
+      aborted: false
+    };
+    const text = formatCopyBlobs(report);
+    assert.match(text, /remove only the folders of the copied namespaces/);
+    assert.match(text, /chat-files/);
+    assert.doesNotMatch(text, /remove the blobs folder of the data directory/);
+  });
+
+  it('refuses a maxObjectBytes too small for the internal objects', () => {
+    const raw = {
+      endpoint: 'https://s3.example.com',
+      bucket: 'ihub-test',
+      accessKeyId: 'a',
+      secretAccessKey: 's'
+    };
+    assert.throws(() => resolveS3BlobConfig({ ...raw, maxObjectBytes: 32 }), /from 1000 to/);
+    assert.equal(resolveS3BlobConfig({ ...raw, maxObjectBytes: 1000 }).maxObjectBytes, 1000);
+  });
+});

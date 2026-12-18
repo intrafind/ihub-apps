@@ -52,10 +52,11 @@ export async function startFakeS3Process({ dataDir, bucket = 'ihub-test' }) {
   });
   let output = '';
   await new Promise((resolve, reject) => {
-    const timer = setTimeout(
-      () => reject(new Error(`The fake S3 server did not start: ${output}`)),
-      15_000
-    );
+    const timer = setTimeout(() => {
+      // Stop the child before giving up on it: nobody else holds a handle.
+      child.once('exit', () => reject(new Error(`The fake S3 server did not start: ${output}`)));
+      child.kill('SIGKILL');
+    }, 15_000);
     const onData = chunk => {
       output += chunk;
       if (!output.includes('Press Ctrl+C')) return;

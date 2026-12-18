@@ -579,7 +579,9 @@ describe('the server process and its blob storage at start', () => {
     const server = await startServer({ contentsDir, env, readyTimeoutMs: 60_000 });
     const outcome = await server.settled;
     const end = await server.stop();
-    return { ...outcome, exitCode: outcome.ready ? null : end.exitCode, output: server.output() };
+    // The boot outcome, not how stop() ended the process: a process that
+    // neither served nor ended in time reports exitCode null.
+    return { ...outcome, stopped: end, output: server.output() };
   }
 
   /** User blobs on local disk: must stay empty. The storage layer's own `_ihub` files must be envelopes. */

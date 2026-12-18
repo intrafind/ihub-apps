@@ -23,7 +23,9 @@ export const BLOB_PROBE_STEP_LABELS = Object.freeze({
   keycheck: 'Encryption key matches the stored blobs',
   detect: 'Looked for blobs encrypted earlier',
   roundtrip: 'Write, read back and delete a test object',
-  leftovers: 'No blobs left on local disk'
+  leftovers: 'No blobs left on local disk',
+  marker: 'Bucket marked as receiving unencrypted blobs',
+  provider: 'Storage provider can be created'
 });
 
 /** What to do about each failure code. */

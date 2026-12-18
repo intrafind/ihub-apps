@@ -25,6 +25,7 @@
  * @module storage/providers/s3/s3Client
  */
 import { S3_MAX_SOCKETS, isLinkLocalHost } from './s3Config.js';
+import { StorageError } from '../../errors.js';
 
 /**
  * Build the client.
@@ -56,6 +57,20 @@ export async function createS3Client(config, { platformConfig = null } = {}) {
     refuseAddress: address =>
       isLinkLocalHost(address) ? 'the S3 endpoint resolves to a link-local address' : null
   });
+  // Plain http is accepted without allowInsecureHttp only because a loopback
+  // endpoint never leaves this machine; through a proxy it would.
+  if (config.insecureHttp && !config.allowInsecureHttp && routing.decision === 'proxied') {
+    agent.destroy?.();
+    const error = new StorageError(
+      'storage.blobs.s3.endpoint uses plain http on this machine, but the platform proxy would ' +
+        'carry its requests elsewhere in clear text. Put the host on proxy.noProxy, use https, ' +
+        'or set storage.blobs.s3.allowInsecureHttp to true to accept that',
+      { code: 'INVALID_STORAGE_CONFIG' }
+    );
+    error.field = 'endpoint';
+    error.probeCode = 'S3_CONFIG_INCOMPLETE';
+    throw error;
+  }
   const client = new sdk.S3Client({
     endpoint: config.endpoint,
     region: config.region,

@@ -1055,7 +1055,9 @@ export function createDedicatedAgent(
   let agent;
   if (routing.decision === 'proxied') {
     agent = isHttps
-      ? new TlsForwardingHttpsProxyAgent(routing.proxyUrl, { ...pool, ...bypass })
+      ? // The certificate exception is for the endpoint only, never for the
+        // TLS connection to the proxy itself.
+        new TlsForwardingHttpsProxyAgent(routing.proxyUrl, pool, bypass)
       : new HttpProxyAgent(routing.proxyUrl, pool);
   } else {
     const lookup =

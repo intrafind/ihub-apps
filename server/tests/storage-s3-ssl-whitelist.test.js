@@ -161,7 +161,12 @@ describe(
           prefix: `tls-${hostname.replaceAll('.', '-')}-${backends.length}`,
           maxAttempts: 1
         }),
-        { platformConfig, loadKeys: async () => fixedKeys(keyModule), env: {} }
+        {
+          // A direct handshake: a proxy from the environment must not decide it.
+          platformConfig: { ...platformConfig, proxy: { enabled: false } },
+          loadKeys: async () => fixedKeys(keyModule),
+          env: {}
+        }
       );
       backends.push(backend);
       return backend;

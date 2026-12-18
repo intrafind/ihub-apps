@@ -314,7 +314,8 @@ describe('storage:check', () => {
       report.steps.map(step => [step.name, step.status]),
       [
         ['config', 'ok'],
-        ['key', 'ok']
+        ['key', 'ok'],
+        ['keycheck', 'ok']
       ]
     );
     assert.equal(s3.requests.length, before);
@@ -452,7 +453,7 @@ describe('storage:copy-blobs', () => {
     assert.deepEqual(await snapshot(setup.baseDir), before, 'the source files are untouched');
     const text = formatCopyBlobs(report);
     assert.match(text, /Result: complete\. 3 copied, 0 already present\./);
-    assert.match(text, /remove contents\/data\/blobs yourself/);
+    assert.match(text, /remove the blobs folder of the data directory yourself/);
     assert.match(text, /Run this while the server is stopped/);
     assert.equal(text.includes(SECRET_ACCESS_KEY), false);
   });
