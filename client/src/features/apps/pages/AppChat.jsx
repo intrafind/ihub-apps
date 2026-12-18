@@ -30,7 +30,8 @@ import {
   fetchChatFileText,
   fetchChatFiles,
   deleteChatFile,
-  keepChat
+  keepChat,
+  reviseChatArtifact
 } from '../../../api';
 import LoadingSpinner from '../../../shared/components/LoadingSpinner';
 import { useTranslation } from 'react-i18next';
@@ -2319,6 +2320,23 @@ function AppChat({
     },
     [startNewChat, chatId]
   );
+  // Edit in draw.io: a `.drawio` file of this chat opens in the draw.io editor
+  // the admin set, and Save keeps the edit as a new file next to it.
+  const diagramEditorConfig = platformConfig?.artifacts?.diagramEditor;
+  const diagramEditor = useMemo(
+    () =>
+      chatId &&
+      !embedded &&
+      artifactsEnabled &&
+      diagramEditorConfig?.enabled &&
+      diagramEditorConfig.url
+        ? {
+            url: diagramEditorConfig.url,
+            save: (artifact, xml) => reviseChatArtifact(chatId, artifact.id, xml)
+          }
+        : null,
+    [chatId, embedded, artifactsEnabled, diagramEditorConfig?.enabled, diagramEditorConfig?.url]
+  );
   const artifactReuse = useArtifactReuse({
     owner: chatId ? { chatId } : null,
     enabled: !embedded,
@@ -3644,6 +3662,7 @@ function AppChat({
         }
         onUseInApp={artifactReuse.onUseInApp}
         onCopyToProject={artifactReuse.onCopyToProject}
+        diagramEditor={diagramEditor}
         newTabUrl={artifact =>
           chatId
             ? `/artifacts/${encodeURIComponent(chatId)}/${encodeURIComponent(artifact.id)}`

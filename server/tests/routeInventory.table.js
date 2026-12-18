@@ -718,5 +718,18 @@ export const ROUTE_INVENTORY = Object.freeze([
         declared: 'server/tests/chat-persistence-shares.test.js'
       }
     ]
+  },
+  {
+    route: 'POST /api/chats/:chatId/artifacts/:artifactId/_revise',
+    cases: [
+      {
+        check: 'authorizeChat, owner only',
+        intent: 'write',
+        // The owner only: the edited diagram lands on their answer.
+        expect: statuses(201, 404, 404, 201, 404),
+        declared:
+          'the owner saves an edited draw.io diagram; anyone else is not found (server/tests/diagramRevisions.test.js, tests/security/authz/resources.js)'
+      }
+    ]
   }
 ]);

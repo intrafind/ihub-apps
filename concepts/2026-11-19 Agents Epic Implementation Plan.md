@@ -276,6 +276,8 @@ Where two workers must not both win (who runs a job, which run a chat has, which
 | 69o | `activity-with-workflows` | feat(activity): Activity is on wherever Workflows is on; a run's question shows at once | F | #3774 | S | `activity` follows `workflows` until set | none |
 | 69p | `workflow-triggers` | feat(workflows): when a workflow runs: schedule and webhook in the editors, runs owned by the workflow's owner | F | #3774, #3780 | L | `workflows`, `userWorkflows`, new `userWorkflowTriggers` | one: trigger limits on the default platform config and the `userWorkflowTriggers` permission (number above main's highest) |
 | 69q | `workflow-file-sources` | feat(workflows): file inputs take files from storage, projects and iFinder; a new iFinder search input scopes Find documents | F | #3774 | M | `workflows` | none |
+| 69r | `review-fixes` | fix(workflows): review findings of the workflow stack | F | #3774, #3780 | M | `workflows` | none |
+| 69s | `workflow-converter` | feat(workflows): turn an existing workflow into the new steps | F | #3774, #3784 | L | `workflows` | none |
 | 70 | `rebuilt-corpus-analysis` | feat(workflows): corpus analysis rebuilt on the new steps | F | #3774 | M | `workflows` | V264 `add_rebuilt_corpus_analysis` |
 | 71 | `rebuilt-iterative-research` | feat(workflows): iterative research with review rebuilt on the new steps | F | #3774 | M | `workflows` | V265 `add_rebuilt_iterative_research` |
 | 72 | `default-workflows-disposition` | feat(workflows): approval example rebuilt; disposition of every other default and marketplace workflow | F | #3774, #3784 | M | `workflows` | V266 `add_rebuilt_approval_example` |
@@ -2073,6 +2075,8 @@ Added on 2026-12-16 (decision 57). Found while answering the product owner: the 
 
 Issues: #3774, #3780. Size: M. Stacks on: PR 69e, so it has the simple steps of PR 69c.
 
+Changed on 2026-12-17: the product owner asked for workflows in the chat first, so this is built before PR 69e and stacks on PR 69r. The next pull requests follow in this order: 69g, 69h, 69i, 62, 69s, then 70 to 72. PR 69e comes later.
+
 Added on 2026-12-16 (decision 57).
 
 - **Scope.** The person's own and shared personal workflows appear in the chat composer's `@` list of every app that allows workflows, under "My workflows", and an `@mention` starts one with the inputs of PR 69f. The runner loads a `uwf_…` id from the person's store (`UserWorkflowService`), checks the rule of four of PR 69b at the start, and runs it as the person who chats. The model does not get personal workflows as tools (only a mention starts one), so an app's tool list stays the admin's.
@@ -2189,11 +2193,53 @@ Issues: #3774. Size: M. Stacks on: PR 69o. Asked for on 2026-12-17.
 - **Chips.** What was picked shows as chips in the start dialog (source icon, name, remove), also in German and on a phone.
 - **Observability.** References read counted by source and outcome (`ihub.workflow.input_sources`); no names, ids or queries as labels.
 
+#### PR 69r: `review-fixes`
+
+**fix(workflows): review findings of the workflow stack**
+
+Issues: #3774, #3780. Size: M. Stacks on: PR 60, once PRs 61 to 69q were merged into it. Added on 2026-12-17 at the product owner's request.
+
+- **Scope.** The findings left open on the stack: the end of a run counts only once it is stored, and a failed write can be retried; a cancel from a worker that does not own the run writes its ledger end through the owner; a run of a deleted user writes nothing back; a webhook body loses its `_` keys and counts against the API limit per address; a personal trigger save brings the scheduler in step under the workflow's lock; a content admin who saves becomes the owner of the triggers; a whole project counts against `maxFiles` before anything is read; a search that Find documents runs in is required; select options differ as text.
+- **Out of scope.** Reading project files after the start request, in the run (its own pull request when it is needed).
+
+#### PR 69s: `workflow-converter`
+
+**feat(workflows): turn an existing workflow into the new steps**
+
+Issues: #3774, #3784. Size: L. Stacks on: PR 62, so Action exists for `tool` and `memory` nodes. Added on 2026-12-17 at the product owner's request: "we should also consider a way to migrate existing workflows".
+
+- **Scope.** A converter (`server/services/workflow/v2/convertLegacy.js`) that reads a legacy workflow (`nodes`, `edges`) and writes a draft version 2 workflow. It also writes a report that lists, for each node, what the node became and what could not be carried over. The mapping:
+
+  | Legacy node | Becomes |
+  |---|---|
+  | `start` | Start, with `inputVariables` as `inputs` |
+  | `prompt` | Agent step, or Extract data when the node has an output schema |
+  | `human` | Ask a person |
+  | `decision` | Branch |
+  | `loop` | For each (repeat mode for a loop with an exit condition) |
+  | `query-plan` and `corpus-search` | Find documents |
+  | `structured-record` | Extract data |
+  | `quote-validator` | Check |
+  | `template-render` | Write result |
+  | `tool` and `memory` | Action |
+  | `end` | the workflow's `results` |
+  | `transform` | a reference where it only renames or picks fields; otherwise reported |
+  | `progress` | dropped and reported |
+  | `inbox-load`, `planner`, `verifier`, `inbox-finalize` | not converted: planned mode (slice G) covers them |
+
+  Edges become the order of the steps and `after`. Variables such as `{{nodeId.output}}` become references.
+- **Where admins use it.** **Admin → Workflows** gets **Convert to steps** on a legacy workflow. It opens the step editor on the draft under a new id (`<id>-steps`), with the report beside it. Saving writes a new workflow, and the legacy file stays as it is. The legacy inventory of PR 67 links to it.
+- **Out of scope.** Converting without an admin's review; changing or deleting the legacy file; converting personal workflows (they are version 2 already).
+- **Acceptance.** Each of the 18 legacy default files converts without an error. Every enabled default either passes the version 2 schema as converted or names in the report what is left to do. A converted `approval-workflow` runs green on the scripted model.
+- **Tests.** One test per node mapping; a test over all default files; a client test for the report; a walkthrough `convert-workflow.walkthrough.js`.
+
 #### PR 70: `rebuilt-corpus-analysis`
 
 **feat(workflows): corpus analysis rebuilt on the new steps**
 
-Issues: #3774. Size: M. Stacks on: PR 69i.
+Issues: #3774. Size: M. Stacks on: PR 69s.
+
+Changed on 2026-12-17: the product owner asked to rebuild all workflows. PRs 70 to 72 start from the draft that the converter of PR 69s writes, and then finish it by hand.
 
 - **Scope.** One new default workflow `corpus-analysis` (`schemaVersion: 2`) replaces four legacy files for new use: `corpus-analysis-direct`, `corpus-analysis-direct-v2`, `corpus-analysis-decomposed` and `corpus-analysis-decomposed-v2`. Steps: Start, Find documents with refine rounds (replaces `query-plan` and `corpus-search`), For each over the found documents with Extract data (replaces `structured-record` and the `transform` mapping), Check (replaces `quote-validator`), Agent step for the synthesis, Write result (replaces `template-render`). The 'direct' variant is the same workflow with the parallelism and the number of refine rounds as inputs, not a second file. V264 adds the file to existing installations and changes no existing file; the four legacy files stay and carry the legacy label. CI runs the workflow on a scripted model with the recorded iFinder result set of PR 4.
 - **Out of scope.** Deleting the legacy files; a comparison on real documents.
@@ -2234,6 +2280,13 @@ Issues: #3774. Size: M. Stacks on: PR 70.
 #### PR 72: `default-workflows-disposition`
 
 **feat(workflows): approval example rebuilt; disposition of every other default and marketplace workflow**
+
+Changed on 2026-12-17: the product owner asked to rebuild all workflows, so no enabled default is left only as a legacy file.
+- `knowledge-qa`, `document-analysis`, `research-assistant` and `topic-deep-dive` get version 2 files as well.
+- The autonomous research variants of PR 71 are rebuilt as For each in repeat mode around an Agent step.
+- The `stellungnahmen-review` files point to the rebuilt law consultation workflows.
+- Only the two disabled `claude-style-agent` files wait for planned mode (slice G).
+- The marketplace workflows get version 2 files behind the version gate.
 
 Issues: #3774, #3784. Size: M. Stacks on: PR 71. Closes: #3774.
 
