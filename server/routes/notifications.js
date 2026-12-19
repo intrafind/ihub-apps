@@ -34,12 +34,13 @@ import { limitFrom } from '../utils/pagination.js';
 import { isAnonymousUser } from '../services/loop/runIdentity.js';
 import { MUTE_MODES } from '../../shared/notifications/kinds.js';
 import {
-  MAX_PER_OWNER,
+  markIdsRead,
   NotificationStore,
   getNotificationStore
 } from '../services/notifications/NotificationStore.js';
 import { NOTIFICATIONS_FEATURE, muteKey } from '../services/notifications/notify.js';
 import { getAnnouncementStore } from '../services/notifications/AnnouncementStore.js';
+import { releaseNotices } from '../services/notifications/noticeRelease.js';
 import { effectiveGroups } from '../services/prompts/userPromptAccess.js';
 import {
   IFINDER_ID_PREFIX,
@@ -128,6 +129,15 @@ export default function registerNotificationRoutes(app, deps = {}) {
   const ifinderOf = req => ifinder.list(req.user, { language: languageOf(req) });
   const now = () => (deps.now ? deps.now() : Date.now());
   const guard = [authRequired, requireFeature(NOTIFICATIONS_FEATURE)];
+  // Notices the caller read in the list are seen in the follow-up queue too.
+  // After the answer's write and never failing it.
+  const releaseRead = async (ownerId, pick) => {
+    try {
+      await releaseNotices(ownerId, pick(await storeOf().listAll(ownerId)), deps);
+    } catch {
+      // releaseNotices logs; a failed list leaves the events for the next read
+    }
+  };
 
   /**
    * @swagger
@@ -172,7 +182,7 @@ export default function registerNotificationRoutes(app, deps = {}) {
    *   get:
    *     summary: How many of the caller's notifications are unread
    *     description: >-
-   *       `{ unread, latestId }`: the unread count of the newest 100 notifications and of the
+   *       `{ unread, latestId }`: the unread count of every notification the caller keeps and of the
    *       announcements shown now, and the id of the newest notification, so a client asks for
    *       the list only when it changed.
    *     tags: [Notifications]
@@ -182,8 +192,8 @@ export default function registerNotificationRoutes(app, deps = {}) {
   app.get(buildServerPath('/api/notifications/_summary'), ...guard, async (req, res) => {
     const ownerId = callerOf(req);
     const store = storeOf();
-    const [page, state, announcements, fromIFinder] = await Promise.all([
-      store.list(ownerId, { limit: 100 }),
+    const [items, state, announcements, fromIFinder] = await Promise.all([
+      store.listAll(ownerId),
       store.getState(ownerId),
       activeAnnouncements(req),
       ifinderOf(req)
@@ -194,9 +204,9 @@ export default function registerNotificationRoutes(app, deps = {}) {
     ];
     res.json({
       unread:
-        page.items.filter(record => !NotificationStore.isRead(record, state)).length +
+        items.filter(record => !NotificationStore.isRead(record, state)).length +
         unreadAnnouncements.length,
-      latestId: page.items[0]?.id ?? null
+      latestId: items[0]?.id ?? null
     });
   });
 
@@ -224,20 +234,25 @@ export default function registerNotificationRoutes(app, deps = {}) {
           `ids must be up to ${MAX_IDS} notification ids`
         );
       }
-      await storeOf().updateState(ownerId, state => ({
-        ...state,
-        read: [...new Set([...state.read, ...ids])]
-      }));
+      const store = storeOf();
+      await store.updateState(ownerId, state => markIdsRead(state, ids));
+      const wanted = new Set(ids);
+      void releaseRead(ownerId, records => records.filter(record => wanted.has(record.id)));
     } else if (typeof upTo === 'string' && Number.isFinite(Date.parse(upTo))) {
       const at = new Date(Math.min(Date.parse(upTo), now())).toISOString();
-      await storeOf().updateState(ownerId, state => ({
-        ...state,
-        // The mark only moves forward; ids read one by one before it are kept
-        // only while they could still be newer.
-        readUpTo:
-          state.readUpTo && Date.parse(state.readUpTo) > Date.parse(at) ? state.readUpTo : at,
-        read: state.read
-      }));
+      await storeOf().updateState(ownerId, state => {
+        // The mark only moves forward. Moved, it covers every one marked unread
+        // again before it, so those exceptions go.
+        const moves = !state.readUpTo || Date.parse(state.readUpTo) <= Date.parse(at);
+        return {
+          ...state,
+          readUpTo: moves ? at : state.readUpTo,
+          unread: moves ? [] : state.unread
+        };
+      });
+      void releaseRead(ownerId, records =>
+        records.filter(record => Date.parse(record.createdAt) <= Date.parse(at))
+      );
     } else {
       throw new ServiceError('VALIDATION_FAILED', 'Send ids or upTo');
     }
@@ -260,29 +275,17 @@ export default function registerNotificationRoutes(app, deps = {}) {
     const store = storeOf();
     const record = await store.findById(ownerId, req.params.id);
     if (!record) throw new ServiceError('NOTIFICATION_NOT_FOUND', 'No such notification');
-    // A person holds at most MAX_PER_OWNER notifications, so one page is all.
-    const { items: all } = await store.list(ownerId, { limit: MAX_PER_OWNER });
     const at = Date.parse(record.createdAt);
     await store.updateState(ownerId, state => {
       const read = state.read.filter(id => id !== record.id);
-      // Under a "mark all" time the record counts as read: move the time to
-      // just before it, and keep the newer ones it covered read by id.
-      if (state.readUpTo && at <= Date.parse(state.readUpTo)) {
-        const until = Date.parse(state.readUpTo);
-        const covered = all
-          .filter(other => other.id !== record.id)
-          .filter(other => {
-            const created = Date.parse(other.createdAt);
-            return created >= at && created <= until;
-          })
-          .map(other => other.id);
-        return {
-          ...state,
-          readUpTo: new Date(at - 1).toISOString(),
-          read: [...new Set([...read, ...covered])]
-        };
-      }
-      return { ...state, read };
+      // Under a "mark all" time the record counts as read: it becomes an
+      // exception to that time, and every other one stays as it is.
+      const underMark = state.readUpTo && at <= Date.parse(state.readUpTo);
+      return {
+        ...state,
+        read,
+        unread: underMark ? [...new Set([...state.unread, record.id])] : state.unread
+      };
     });
     res.status(204).end();
   });
@@ -307,6 +310,7 @@ export default function registerNotificationRoutes(app, deps = {}) {
       ...state,
       removed: [...new Set([...state.removed, record.id])]
     }));
+    void releaseNotices(ownerId, [record], deps);
     res.status(204).end();
   });
 

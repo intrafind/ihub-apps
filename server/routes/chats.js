@@ -661,6 +661,15 @@ export default function registerChatRoutes(app, deps = {}) {
     // run's notification on the Tasks page.
     if (!nonOwner && chat.origin?.createdVia === SCHEDULED_TASK_ORIGIN) {
       markRunChatSeen(chat);
+      // That run's notification in the notification center, not the task's others.
+      if (typeof chat.origin.taskId === 'string') {
+        void markSourceSeen(
+          req.user?.id,
+          { type: 'task', id: chat.origin.taskId },
+          {},
+          { chatId: String(chatId) }
+        );
+      }
     }
     // `messages` is the array, not the stored envelope — a hydrating client
     // should not have to reach through `messages.messages`. The document's

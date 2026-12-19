@@ -142,23 +142,31 @@ const NO_STREAM = { emit: () => null, runId: null };
  */
 function notifyAwayTurn(turn, outcome, clientConnected) {
   const { persist } = turn;
-  if (!persist || persist.temporary === true || turn.headless) return;
+  if (!persist || persist.temporary === true || turn.headless || clientConnected === true) return;
   let origin = null;
   if (turn.wake) origin = turn.wake.origin === 'followup' ? 'followup' : null;
   else if (turn.caller === 'chat' && !turn.user?.scheduledRun) origin = 'person';
   if (!origin) return;
-  void notifyChatTurnEnded({
-    // The person's user id; the chat's owner can be a pseudonym of it.
-    ownerId: turn.user?.id ? String(turn.user.id) : null,
-    chatId: turn.chatId,
-    appId: turn.app?.id ?? null,
-    runId: turn.runId,
-    origin,
-    status: outcome?.status,
-    durationMs: Number.isFinite(turn.startedAt) ? Date.now() - turn.startedAt : 0,
-    watched: clientConnected === true,
-    chatTitle: typeof persist.chat?.title === 'string' ? persist.chat.title : null
-  });
+  void (async () => {
+    // The chat's title as stored: `persist.chat` only carries a change to it.
+    const patched = typeof persist.chat?.title === 'string' ? persist.chat.title : null;
+    const stored = patched
+      ? null
+      : await Promise.resolve(persist.repository?.getChat?.(turn.chatId)).catch(() => null);
+    const chatTitle = patched || (typeof stored?.title === 'string' ? stored.title : null);
+    await notifyChatTurnEnded({
+      // The person's user id; the chat's owner can be a pseudonym of it.
+      ownerId: turn.user?.id ? String(turn.user.id) : null,
+      chatId: turn.chatId,
+      appId: turn.app?.id ?? null,
+      runId: turn.runId,
+      origin,
+      status: outcome?.status,
+      durationMs: Number.isFinite(turn.startedAt) ? Date.now() - turn.startedAt : 0,
+      watched: false,
+      chatTitle
+    });
+  })().catch(() => {});
 }
 
 function clientConnectedOf(persist, chatId) {
@@ -1795,7 +1803,7 @@ export class ChatHost {
     try {
       if (persist) {
         const clientConnected = clientConnectedOf(persist, chatId);
-        await materializeAssistantTurn({
+        const stored = await materializeAssistantTurn({
           repository: persist.repository,
           chatId,
           runId,
@@ -1805,7 +1813,8 @@ export class ChatHost {
           runLog: svc.runLog,
           takeLeftover: turn.leftover.takerFor(outcome.status, outcome.abortCause?.kind)
         });
-        notifyAwayTurn(turn, outcome, clientConnected);
+        // Only an answer that is in the chat is worth telling about.
+        if (stored) notifyAwayTurn(turn, outcome, clientConnected);
       }
     } finally {
       held.flush();

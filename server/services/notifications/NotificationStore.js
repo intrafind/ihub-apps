@@ -67,6 +67,9 @@ export const ANNOUNCEMENT_MARKS = Object.freeze(['read', 'hidden']);
 /** The largest page a listing returns. */
 export const MAX_PAGE = 100;
 
+/** A dedupe marker this old whose record is missing was left by a failed write. */
+export const ORPHAN_MARKER_MS = 60_000;
+
 const DAY_MS = 24 * 60 * 60 * 1000;
 
 /** Digits of the inverted time in a key (base 36): sorts newest first until the year 5188. */
@@ -107,7 +110,15 @@ export function dedupeMarkerKey(ownerId, dedupeKey) {
 
 /** An empty state document. */
 function emptyState() {
-  return { v: 1, readUpTo: null, read: [], removed: [], mutes: {}, announcements: {} };
+  return {
+    v: 1,
+    readUpTo: null,
+    read: [],
+    unread: [],
+    removed: [],
+    mutes: {},
+    announcements: {}
+  };
 }
 
 /** A state document as read, with every field present and of the right type. */
@@ -118,6 +129,7 @@ function normalizeState(data) {
     state.readUpTo = data.readUpTo;
   }
   if (Array.isArray(data.read)) state.read = data.read.filter(id => typeof id === 'string');
+  if (Array.isArray(data.unread)) state.unread = data.unread.filter(id => typeof id === 'string');
   if (Array.isArray(data.removed))
     state.removed = data.removed.filter(id => typeof id === 'string');
   if (data.mutes && typeof data.mutes === 'object' && !Array.isArray(data.mutes)) {
@@ -133,6 +145,22 @@ function normalizeState(data) {
     }
   }
   return state;
+}
+
+/**
+ * A state with these ids read: remembered by id, and no longer an unread exception.
+ *
+ * @param {Object} state
+ * @param {string[]} ids
+ * @returns {Object}
+ */
+export function markIdsRead(state, ids) {
+  const marked = new Set(ids);
+  return {
+    ...state,
+    read: [...new Set([...state.read, ...ids])],
+    unread: state.unread.filter(id => !marked.has(id))
+  };
 }
 
 /**
@@ -179,16 +207,31 @@ export class NotificationStore {
     const id = this.newId();
     const key = notificationKey(id, createdAtMs);
     const marker = dedupeMarkerKey(fields.ownerId, fields.dedupeKey);
+    const markerData = {
+      v: 1,
+      notificationKey: key,
+      createdAt: new Date(createdAtMs).toISOString()
+    };
+    const claim = etag =>
+      docs.put(NOTIFICATION_DEDUPE_NAMESPACE, marker, markerData, {
+        ownerId: fields.ownerId,
+        etag
+      });
     try {
-      await docs.put(
-        NOTIFICATION_DEDUPE_NAMESPACE,
-        marker,
-        { v: 1, notificationKey: key, createdAt: new Date(createdAtMs).toISOString() },
-        { ownerId: fields.ownerId, etag: null }
-      );
+      await claim(null);
     } catch (error) {
-      if (error instanceof EtagMismatchError) return { created: false, reason: 'duplicate' };
-      throw error;
+      if (!(error instanceof EtagMismatchError)) throw error;
+      // A marker left without its record (its write and the rollback both
+      // failed) would refuse the event for ever: take it over once it is old
+      // enough not to be a creation still under way.
+      const orphan = await this.orphanMarker(marker, createdAtMs);
+      if (!orphan) return { created: false, reason: 'duplicate' };
+      try {
+        await claim(orphan.etag);
+      } catch (retryError) {
+        if (retryError instanceof EtagMismatchError) return { created: false, reason: 'duplicate' };
+        throw retryError;
+      }
     }
     const record = {
       ...fields,
@@ -246,29 +289,70 @@ export class NotificationStore {
   }
 
   /**
+   * The stored marker when its record is missing and it is older than
+   * {@link ORPHAN_MARKER_MS}, else null.
+   *
+   * @param {string} marker
+   * @param {number} nowMs
+   * @returns {Promise<{etag: string}|null>}
+   */
+  async orphanMarker(marker, nowMs) {
+    const doc = await this.documents.get(NOTIFICATION_DEDUPE_NAMESPACE, marker);
+    const data = doc?.data;
+    if (!data || typeof data.notificationKey !== 'string') return null;
+    if (!(nowMs - Date.parse(data.createdAt) > ORPHAN_MARKER_MS)) return null;
+    const record = await this.documents.get(NOTIFICATIONS_NAMESPACE, data.notificationKey);
+    if (record) return null;
+    // A record that expired or was trimmed took its marker with it, so a
+    // missing record here is one that was never written.
+    return { etag: doc.etag };
+  }
+
+  /**
+   * All notifications a person keeps (at most {@link MAX_PER_OWNER}), newest
+   * first: every page of {@link list}, which caps one page at {@link MAX_PAGE}.
+   *
+   * @param {string} ownerId
+   * @returns {Promise<Object[]>}
+   */
+  async listAll(ownerId) {
+    const all = [];
+    let cursor;
+    // The cap bounds the loop; a store over it (before its trim) ends here too.
+    for (let pages = 0; pages < Math.ceil(MAX_PER_OWNER / MAX_PAGE) + 1; pages += 1) {
+      const { items, nextCursor } = await this.list(ownerId, { limit: MAX_PAGE, cursor });
+      all.push(...items);
+      if (!nextCursor) break;
+      cursor = nextCursor;
+    }
+    return all;
+  }
+
+  /**
    * Mark a person's unread notifications of one source read: they opened the
-   * chat, task or project the notifications are about. Looks at the newest
-   * {@link MAX_PAGE}; writes only when one of them is unread.
+   * chat, task or project the notifications are about. Looks at every one they
+   * keep; writes only when one of them is unread.
    *
    * @param {string} ownerId
    * @param {{type: string, id: string}} source
-   * @returns {Promise<number>} How many were marked
+   * @param {Object} [options]
+   * @param {string} [options.chatId] - Only those about this chat (one run of a task)
+   * @returns {Promise<Object[]>} The records it marked
    */
-  async markSourceRead(ownerId, source) {
-    const [{ items }, state] = await Promise.all([
-      this.list(ownerId, { limit: MAX_PAGE }),
-      this.getState(ownerId)
-    ]);
-    const ids = items
+  async markSourceRead(ownerId, source, { chatId } = {}) {
+    const [items, state] = await Promise.all([this.listAll(ownerId), this.getState(ownerId)]);
+    const marked = items
       .filter(record => record.source?.type === source.type && record.source?.id === source.id)
-      .filter(record => !NotificationStore.isRead(record, state))
-      .map(record => record.id);
-    if (ids.length === 0) return 0;
-    await this.updateState(ownerId, current => ({
-      ...current,
-      read: [...new Set([...current.read, ...ids])]
-    }));
-    return ids.length;
+      .filter(record => !chatId || record.params?.chatId === chatId)
+      .filter(record => !NotificationStore.isRead(record, state));
+    if (marked.length === 0) return [];
+    await this.updateState(ownerId, current =>
+      markIdsRead(
+        current,
+        marked.map(record => record.id)
+      )
+    );
+    return marked;
   }
 
   /**
@@ -305,6 +389,8 @@ export class NotificationStore {
    * @returns {boolean}
    */
   static isRead(record, state) {
+    // Marked unread again under a "mark all" time: an exception to that time.
+    if (state.unread.includes(record.id)) return false;
     if (state.read.includes(record.id)) return true;
     return Boolean(state.readUpTo && Date.parse(record.createdAt) <= Date.parse(state.readUpTo));
   }
@@ -337,6 +423,7 @@ export class NotificationStore {
       const current = doc && doc.ownerId === ownerId ? normalizeState(doc.data) : emptyState();
       const next = normalizeState(change(normalizeState(current)));
       next.read = next.read.slice(-MAX_STATE_IDS);
+      next.unread = next.unread.slice(-MAX_STATE_IDS);
       next.removed = next.removed.slice(-MAX_STATE_IDS);
       const marked = Object.keys(next.announcements);
       for (const extra of marked.slice(0, Math.max(0, marked.length - MAX_ANNOUNCEMENT_MARKS))) {

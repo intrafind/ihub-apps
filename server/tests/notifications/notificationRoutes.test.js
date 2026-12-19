@@ -25,6 +25,7 @@ let n = 0;
 let scratch;
 let store;
 let app;
+let released = [];
 
 function add(ownerId = 'ada', fields = {}) {
   clock += 1000;
@@ -73,7 +74,11 @@ before(async () => {
     get announcements() {
       return new AnnouncementStore({ documents: scratch.documents, now: () => clock });
     },
-    now: () => clock
+    now: () => clock,
+    markNoticesSeen: async (ownerId, { ids }) => {
+      released.push({ ownerId, ids });
+      return ids.length;
+    }
   });
   app.use(errorHandler);
 });
@@ -85,6 +90,7 @@ after(async () => {
 beforeEach(async () => {
   await scratch.reset();
   store = new NotificationStore({ documents: scratch.documents, now: () => clock });
+  released = [];
   setFeature(true);
 });
 
@@ -185,6 +191,52 @@ describe('read, unread and remove', () => {
     const items = (await as('ada').get('/api/notifications')).body.items;
     assert.equal(items.find(item => item.id === older.id).read, false);
     assert.equal(items.find(item => item.id === newer.id).read, true);
+  });
+
+  it('past one page of 100, marks one unread and leaves every other read', async () => {
+    const records = [];
+    for (let i = 0; i < 150; i += 1) records.push((await add('bea')).record);
+    await as('bea')
+      .post('/api/notifications/_mark-read')
+      .send({ upTo: new Date(clock).toISOString() });
+    // The oldest is on the second page of the store.
+    const oldest = records[0];
+    assert.equal(
+      (await as('bea').post(`/api/notifications/${oldest.id}/_mark-unread`)).status,
+      204
+    );
+    assert.equal((await as('bea').get('/api/notifications/_summary')).body.unread, 1);
+
+    // A notification that arrives and is marked read afterwards stays read.
+    const { record: later } = await add('bea');
+    await as('bea')
+      .post('/api/notifications/_mark-read')
+      .send({ ids: [later.id] });
+    assert.equal((await as('bea').get('/api/notifications/_summary')).body.unread, 1);
+
+    // Read by id again, it is no longer an exception.
+    await as('bea')
+      .post('/api/notifications/_mark-read')
+      .send({ ids: [oldest.id] });
+    assert.equal((await as('bea').get('/api/notifications/_summary')).body.unread, 0);
+  });
+
+  it("claims a notice's queue event when it is read or removed", async () => {
+    const notice = fields =>
+      add('ada', { kind: 'notice', textKey: 'notifications.notice', ...fields });
+    const { record: one } = await notice({ params: { noticeId: 'ev-1' }, dedupeKey: 'n:1' });
+    const { record: two } = await notice({ params: { noticeId: 'ev-2' }, dedupeKey: 'n:2' });
+    await add();
+    await as('ada')
+      .post('/api/notifications/_mark-read')
+      .send({ ids: [one.id] });
+    await as('ada').delete(`/api/notifications/${two.id}`);
+    // Not awaited by the routes.
+    for (let i = 0; i < 20 && released.length < 2; i += 1) {
+      await new Promise(resolve => setTimeout(resolve, 10));
+    }
+    assert.deepEqual(released.map(entry => entry.ids).sort(), [['ev-1'], ['ev-2']]);
+    assert.ok(released.every(entry => entry.ownerId === 'ada'));
   });
 
   it('refuses a mark-read without ids or a valid time', async () => {

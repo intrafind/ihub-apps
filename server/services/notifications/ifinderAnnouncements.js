@@ -28,6 +28,7 @@ import logger from '../../utils/logger.js';
 import { throttledFetch } from '../../requestThrottler.js';
 import { recordNotificationSourceError } from '../../telemetry/metrics.js';
 import iFinderTokenProvider from '../integrations/iFinderTokenProvider.js';
+import { mayUseIFinder } from '../integrations/ifinderGrant.js';
 import { OAuthRefreshError } from '../integrations/oauthRefreshError.js';
 import {
   getIFinderConfig,
@@ -62,6 +63,9 @@ const defaultAuthorize = user => iFinderTokenProvider.getAuthorizationHeader(use
 
 /** userId → `{ at, language, items }` */
 const cache = new Map();
+
+/** person id → how many reads or hides they made; a read under way checks it before it keeps its answer. */
+const generations = new Map();
 
 /** Whether iHub shows iFinder's announcements. */
 export function ifinderAnnouncementsEnabled(
@@ -138,14 +142,25 @@ export async function ifinderAnnouncementsFor(user, options = {}) {
     fresh = false,
     fetch = throttledFetch,
     authorize = defaultAuthorize,
-    now = Date.now
+    now = Date.now,
+    mayUse = mayUseIFinder
   } = options;
   if (!user?.id || user.id === 'anonymous' || !ifinderAnnouncementsEnabled()) return [];
+  // The same grant as the iFinder browser: without it iHub asks iFinder for nothing.
+  if (!mayUse(user)) return [];
   const key = String(user.id);
   const cached = cache.get(key);
   if (!fresh && cached && cached.language === language && now() - cached.at < CACHE_MS) {
     return cached.items;
   }
+  // When iFinder fails, the kept answer stands in while it is fresh, without
+  // the announcements that ended meanwhile.
+  const fallback = () =>
+    cached && now() - cached.at < CACHE_MS
+      ? cached.items.filter(item => !item.endsAt || Date.parse(item.endsAt) > now())
+      : [];
+  // A read or hide since this request began makes its answer stale: not kept.
+  const generation = generations.get(key) || 0;
   const cfg = getIFinderConfig();
   const url = `${baseOf(cfg)}${MY_NOTIFICATIONS_PATH}?${new URLSearchParams({
     include_read: 'true',
@@ -165,22 +180,25 @@ export async function ifinderAnnouncementsFor(user, options = {}) {
       timeout: interactiveTimeoutMs(cfg)
     });
     if (!response.ok) {
-      recordNotificationSourceError(
-        'ifinder',
-        response.status === 401 || response.status === 403 ? 'unauthorized' : 'status'
-      );
+      const unauthorized = response.status === 401 || response.status === 403;
+      recordNotificationSourceError('ifinder', unauthorized ? 'unauthorized' : 'status');
       logger.warn('iFinder did not return its announcements', {
         component: COMPONENT,
         status: response.status
       });
-      return cached?.items || [];
+      // iFinder no longer lets this person read them: nothing kept is shown.
+      if (unauthorized) {
+        cache.delete(key);
+        return [];
+      }
+      return fallback();
     }
     let body;
     try {
       body = await response.json();
     } catch {
       recordNotificationSourceError('ifinder', 'invalid_body');
-      return cached?.items || [];
+      return fallback();
     }
     const list = Array.isArray(body?.notifications) ? body.notifications : [];
     items = list.map(item => announcementOfIFinder(item, language)).filter(Boolean);
@@ -190,8 +208,9 @@ export async function ifinderAnnouncementsFor(user, options = {}) {
       component: COMPONENT,
       reason: reasonOf(error)
     });
-    return cached?.items || [];
+    return fallback();
   }
+  if ((generations.get(key) || 0) !== generation) return items;
   cache.delete(key);
   cache.set(key, { at: now(), language, items });
   while (cache.size > MAX_CACHED) cache.delete(cache.keys().next().value);
@@ -212,22 +231,25 @@ export async function markIFinderAnnouncement(
   user,
   id,
   mark,
-  { fetch = throttledFetch, authorize = defaultAuthorize } = {}
+  { fetch = throttledFetch, authorize = defaultAuthorize, mayUse = mayUseIFinder } = {}
 ) {
   const iFinderId = String(id).slice(IFINDER_ID_PREFIX.length);
   if (!ifinderAnnouncementsEnabled() || !ID.test(iFinderId)) return 'not_found';
+  if (!mayUse(user)) return 'not_found';
   const cfg = getIFinderConfig();
   const action = mark === 'hidden' ? '_dismiss' : '_read';
   const url = `${baseOf(cfg)}${MY_NOTIFICATIONS_PATH}/${encodeURIComponent(iFinderId)}/${action}`;
   try {
     const authorization = await authorize(user);
+    forget(String(user.id));
     const response = await fetch(THROTTLE_ID, url, {
       method: 'POST',
       headers: { Authorization: authorization, Accept: 'application/json' },
       timeout: interactiveTimeoutMs(cfg)
     });
-    // The next read asks iFinder again, so both products agree at once.
-    cache.delete(String(user.id));
+    // The next read asks iFinder again, so both products agree at once, and
+    // a read that began before this mark does not keep its older answer.
+    forget(String(user.id));
     if (response.status === 404) return 'not_found';
     if (!response.ok) {
       recordNotificationSourceError(
@@ -243,7 +265,15 @@ export async function markIFinderAnnouncement(
   }
 }
 
+/** Drop a person's kept answer and make every read under way not keep its own. */
+function forget(key) {
+  cache.delete(key);
+  generations.set(key, (generations.get(key) || 0) + 1);
+  while (generations.size > MAX_CACHED) generations.delete(generations.keys().next().value);
+}
+
 /** Forget every kept answer (tests). */
 export function clearIFinderAnnouncementCache() {
   cache.clear();
+  generations.clear();
 }

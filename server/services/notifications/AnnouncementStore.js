@@ -21,6 +21,7 @@ import { z } from 'zod';
 import { getStorage } from '../../storage/bootstrap.js';
 import { RUNTIME_NAMESPACES } from '../../storage/namespaces.js';
 import { walkDocuments } from '../../storage/walk.js';
+import { EtagMismatchError } from '../../storage/errors.js';
 import { NOTIFICATION_STATE_NAMESPACE } from './NotificationStore.js';
 
 export const ANNOUNCEMENTS_NAMESPACE = RUNTIME_NAMESPACES.announcements;
@@ -188,7 +189,7 @@ export class AnnouncementStore {
   async all() {
     const items = [];
     for await (const doc of walkDocuments(this.documents, ANNOUNCEMENTS_NAMESPACE)) {
-      if (doc?.data?.id) items.push(doc.data);
+      if (doc?.data?.id && !doc.data.sweeping) items.push(doc.data);
     }
     return items.sort((a, b) => Date.parse(b.startsAt) - Date.parse(a.startsAt));
   }
@@ -203,7 +204,7 @@ export class AnnouncementStore {
   async get(id) {
     if (typeof id !== 'string' || !id) return null;
     const doc = await this.documents.get(ANNOUNCEMENTS_NAMESPACE, id);
-    return doc?.data?.id ? doc.data : null;
+    return doc?.data?.id && !doc.data.sweeping ? doc.data : null;
   }
 
   /**
@@ -245,7 +246,8 @@ export class AnnouncementStore {
    */
   async update(id, patch) {
     const doc = await this.documents.get(ANNOUNCEMENTS_NAMESPACE, id);
-    if (!doc?.data?.id) return null;
+    // One the sweep is removing is gone already.
+    if (!doc?.data?.id || doc.data.sweeping) return null;
     const next = checkTimes({
       ...doc.data,
       ...Object.fromEntries(Object.entries(patch).filter(([, value]) => value !== undefined)),
@@ -289,15 +291,43 @@ export class AnnouncementStore {
     return counts;
   }
 
-  /** Remove announcements that ended more than 30 days ago. @returns {Promise<number>} */
+  /**
+   * Remove announcements that ended more than 30 days ago. Each is first
+   * marked as being removed by compare-and-set, so an admin's change that
+   * came first (a later end) keeps it, and one that comes after finds it gone.
+   *
+   * @returns {Promise<number>}
+   */
   async sweepEnded() {
     const cutoff = this.now() - KEEP_ENDED_MS;
+    const docs = this.documents;
     let removed = 0;
-    for (const item of await this.all()) {
-      if (Date.parse(item.endsAt) < cutoff) {
-        await this.documents.delete(ANNOUNCEMENTS_NAMESPACE, item.id);
+    const ended = [];
+    // Raw, so one whose removal stopped half way is finished now.
+    for await (const doc of walkDocuments(docs, ANNOUNCEMENTS_NAMESPACE)) {
+      if (doc?.data?.id && Date.parse(doc.data.endsAt) < cutoff) ended.push(doc.data);
+    }
+    for (const item of ended) {
+      const doc = await docs.get(ANNOUNCEMENTS_NAMESPACE, item.id);
+      if (!doc?.data?.id || !(Date.parse(doc.data.endsAt) < cutoff)) continue;
+      if (doc.data.sweeping) {
+        await docs.delete(ANNOUNCEMENTS_NAMESPACE, item.id);
         removed += 1;
+        continue;
       }
+      try {
+        await docs.put(
+          ANNOUNCEMENTS_NAMESPACE,
+          item.id,
+          { ...doc.data, sweeping: true },
+          { ownerId: SYSTEM_OWNER, etag: doc.etag }
+        );
+      } catch (error) {
+        if (error instanceof EtagMismatchError) continue; // changed meanwhile: the next sweep decides
+        throw error;
+      }
+      await docs.delete(ANNOUNCEMENTS_NAMESPACE, item.id);
+      removed += 1;
     }
     return removed;
   }

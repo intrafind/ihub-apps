@@ -16,7 +16,9 @@ import {
   NOTIFICATIONS_NAMESPACE,
   NOTIFICATION_DEDUPE_NAMESPACE,
   NotificationStore,
+  ORPHAN_MARKER_MS,
   RETENTION_DAYS,
+  dedupeMarkerKey,
   notificationKey
 } from '../../services/notifications/NotificationStore.js';
 import { buildNotificationFields, notify } from '../../services/notifications/notify.js';
@@ -86,6 +88,26 @@ describe('notify()', () => {
     ]);
     assert.deepEqual(results.map(r => r.created).sort(), [false, true]);
     assert.equal(results.find(r => !r.created).reason, 'duplicate');
+    assert.equal((await store.list('ada')).items.length, 1);
+  });
+
+  it('takes over a marker left without its record, once it is old enough', async () => {
+    const event = finished({ dedupeKey: 'run.finished:run-orphan' });
+    // A marker whose record write and rollback both failed.
+    await scratch.documents.put(
+      NOTIFICATION_DEDUPE_NAMESPACE,
+      dedupeMarkerKey('ada', event.dedupeKey),
+      {
+        v: 1,
+        notificationKey: notificationKey('lost', clock),
+        createdAt: new Date(clock).toISOString()
+      },
+      { ownerId: 'ada', etag: null }
+    );
+    assert.equal((await notify(event, { store, features: ON })).reason, 'duplicate');
+    clock += ORPHAN_MARKER_MS + 1000;
+    assert.equal((await notify(event, { store, features: ON })).created, true);
+    assert.equal((await notify(event, { store, features: ON })).reason, 'duplicate');
     assert.equal((await store.list('ada')).items.length, 1);
   });
 

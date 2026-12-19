@@ -81,7 +81,7 @@ describe('scheduled runs', () => {
     const first = await recordOf(await notifyTaskRunEnded(TASK, run, deps));
     assert.equal(first.kind, 'run.finished');
     assert.equal(first.textKey, 'notifications.taskRun.finished');
-    assert.deepEqual(first.params, { taskName: 'Weekly report', taskId: 'st-1' });
+    assert.deepEqual(first.params, { taskName: 'Weekly report', taskId: 'st-1', chatId: 'c1' });
     assert.equal(first.fallback, '"Weekly report" finished');
     assert.equal(first.link, '/apps/chat/c/c1');
     assert.deepEqual(first.source, { type: 'task', id: 'st-1' });
@@ -216,6 +216,17 @@ describe('workflow runs', () => {
       assert.equal((await notifyWorkflowEnded(params, deps)).created, false);
     }
   });
+
+  it('leaves out a run whose own page streams it', async () => {
+    const { actionTracker } = await import('../../actionTracker.js');
+    const stop = actionTracker.watchRun('wf-exec-3');
+    try {
+      const params = { ownerId: 'ada', executionId: 'wf-exec-3', failed: false };
+      assert.equal((await notifyWorkflowEnded(params, deps)).created, false);
+    } finally {
+      stop();
+    }
+  });
 });
 
 describe('shares', () => {
@@ -241,6 +252,15 @@ describe('shares', () => {
     const named = await notifyShareReceived({ ...share, id: 'sh-2', showOwnerName: true }, deps);
     const withName = await recordOf(named[0]);
     assert.deepEqual(withName.params, { title: 'Budget', sharer: 'Bob' });
+  });
+
+  it('leaves out the sharer by user id when the chat owner is a pseudonym', async () => {
+    const share = { id: 'sh-4', mode: 'users', ownerId: 'p-7f3a', recipients: ['cy', 'dan'] };
+    const results = await notifyShareReceived(share, deps, { actorId: 'dan' });
+    assert.equal(results.length, 1);
+    assert.equal(results[0].created, true);
+    assert.equal((await store.list('cy')).items.length, 1);
+    assert.equal((await store.list('dan')).items.length, 0);
   });
 
   it('leaves out a public or signed-in share', async () => {

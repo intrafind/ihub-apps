@@ -27,6 +27,7 @@ import logger from '../../utils/logger.js';
 import { recordNotification } from '../../telemetry/metrics.js';
 import { isFailureKind, isNotificationKind } from '../../../shared/notifications/kinds.js';
 import { getNotificationStore } from './NotificationStore.js';
+import { releaseNotices } from './noticeRelease.js';
 
 const COMPONENT = 'Notify';
 
@@ -227,14 +228,17 @@ export async function notify(input, deps = {}) {
  * @param {string} ownerId
  * @param {{type: string, id: string}} source
  * @param {Object} [deps] - `{ features, store }` (tests)
+ * @param {{chatId?: string}} [options] - Only those about this chat (one run of a task)
  * @returns {Promise<number>} How many were marked
  */
-export async function markSourceSeen(ownerId, source, deps = {}) {
+export async function markSourceSeen(ownerId, source, deps = {}, options = {}) {
   try {
     if (!ownerId || ownerId === 'anonymous' || !source?.type || !source?.id) return 0;
     if (!isFeatureEnabled(NOTIFICATIONS_FEATURE, featuresOf(deps))) return 0;
     const store = deps.store || getNotificationStore();
-    return await store.markSourceRead(String(ownerId), source);
+    const marked = await store.markSourceRead(String(ownerId), source, options);
+    await releaseNotices(String(ownerId), marked, deps);
+    return marked.length;
   } catch (error) {
     logger.warn('Notifications could not be marked read', {
       component: COMPONENT,

@@ -2510,6 +2510,7 @@ export class WorkflowEngineV2 {
       error: { message, nodeId: needs[0]?.action ?? null, code: UNKNOWN_OUTCOME },
       attention
     });
+    notifyRunEnded(state, executionId, true);
   }
 
   /**

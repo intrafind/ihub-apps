@@ -152,6 +152,66 @@ describe('reading iFinder', () => {
     });
   });
 
+  it('asks iFinder for nothing when the groups do not grant it', async () => {
+    const { fetch, calls } = fakeFetch({ status: 200, body: { notifications: [announcement()] } });
+    const mayUse = () => false;
+    await inIFinder(async () => {
+      assert.deepEqual(await ifinderAnnouncementsFor(ADA, { fetch, authorize, mayUse }), []);
+      assert.equal(
+        await markIFinderAnnouncement(ADA, 'ifinder:n-1', 'read', { fetch, authorize, mayUse }),
+        'not_found'
+      );
+      assert.equal(calls.length, 0);
+    });
+  });
+
+  it('on a failure, shows the kept answer only while fresh, and never one iFinder refused', async () => {
+    let clock = Date.parse('2026-12-24T09:00:00Z');
+    const soon = announcement({ id: 'n-2', expires_at: '2026-12-24T09:02:00Z' });
+    const { fetch } = fakeFetch(
+      { status: 200, body: { notifications: [announcement(), soon] } },
+      { status: 503, body: null },
+      { status: 403, body: null },
+      { status: 503, body: null }
+    );
+    const options = { fetch, authorize, now: () => clock };
+    await inIFinder(async () => {
+      assert.equal((await ifinderAnnouncementsFor(ADA, options)).length, 2);
+      clock = Date.parse('2026-12-24T09:03:00Z'); // n-2 ended; the answer is still fresh
+      const kept = await ifinderAnnouncementsFor(ADA, { ...options, fresh: true });
+      assert.deepEqual(
+        kept.map(item => item.id),
+        ['ifinder:n-1']
+      );
+      // Refused: nothing kept is shown, and nothing is kept for the next failure.
+      assert.deepEqual(await ifinderAnnouncementsFor(ADA, { ...options, fresh: true }), []);
+      assert.deepEqual(await ifinderAnnouncementsFor(ADA, { ...options, fresh: true }), []);
+    });
+  });
+
+  it('does not keep an answer that began before a read', async () => {
+    let release;
+    const calls = [];
+    const fetch = async (id, url, init) => {
+      calls.push(init.method);
+      if (init.method === 'GET' && calls.length === 1) {
+        await new Promise(resolve => {
+          release = resolve;
+        });
+      }
+      return { ok: true, status: 200, json: async () => ({ notifications: [announcement()] }) };
+    };
+    await inIFinder(async () => {
+      const pending = ifinderAnnouncementsFor(ADA, { fetch, authorize });
+      while (!release) await new Promise(resolve => setImmediate(resolve));
+      await markIFinderAnnouncement(ADA, 'ifinder:n-1', 'read', { fetch, authorize });
+      release();
+      await pending;
+      await ifinderAnnouncementsFor(ADA, { fetch, authorize });
+      assert.deepEqual(calls, ['GET', 'POST', 'GET']);
+    });
+  });
+
   it('sends read and hide to iFinder', async () => {
     const { fetch, calls } = fakeFetch({ status: 200, body: {} }, { status: 404, body: {} });
     await inIFinder(async () => {

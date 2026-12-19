@@ -146,7 +146,8 @@ export async function notifyUser(params = {}, deps = {}) {
     chatId: chat.id,
     appId: chat.appId ? String(chat.appId) : null,
     runId,
-    text
+    text,
+    noticeId: event.id ? String(event.id) : null
   });
   logger.info('Notice sent to the user', { component: COMPONENT, tainted: event.taint === true });
   return {

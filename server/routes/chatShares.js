@@ -487,7 +487,7 @@ async function handleCreateShare(req, res, { artifactId = null } = {}) {
   });
   if (!share) throw new ServiceError('CHAT_SHARING_UNAVAILABLE', 'Chat sharing is unavailable');
   // The people it is shared with see it in their notifications; not awaited.
-  void notifyShareReceived(share);
+  void notifyShareReceived(share, undefined, { actorId: req.user?.id });
 
   logAudit({
     req,

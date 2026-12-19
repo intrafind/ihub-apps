@@ -63,7 +63,8 @@ export async function notifyTaskRunEnded(task, run, deps) {
       ownerId: String(personId),
       kind,
       textKey: failed ? 'notifications.taskRun.failed' : 'notifications.taskRun.finished',
-      params: { taskName, taskId: task.id },
+      // The run's chat, when it has one: opening it reads this run's notification only.
+      params: { taskName, taskId: task.id, ...(run.chatId ? { chatId: String(run.chatId) } : {}) },
       fallback: failed ? `"${taskName}" failed` : `"${taskName}" finished`,
       link: chatLink(task.appId, run.chatId) || `/scheduled/${encodeURIComponent(task.id)}`,
       source: { type: 'task', id: task.id },
@@ -100,13 +101,14 @@ export function notifyNewTaskRuns(before, after, deps) {
  * @param {string} params.text - plain text, already checked by `notify_user`
  * @param {Object} [deps]
  */
-export function notifyNotice({ ownerId, chatId, appId, runId, text }, deps) {
+export function notifyNotice({ ownerId, chatId, appId, runId, text, noticeId }, deps) {
   return notify(
     {
       ownerId,
       kind: 'notice',
       textKey: 'notifications.notice',
-      params: {},
+      // The queue event: reading the notification claims it (`noticeRelease.js`).
+      params: typeof noticeId === 'string' && noticeId ? { noticeId } : {},
       fallback: 'A task sent you a message',
       modelText: text,
       link: chatLink(appId, chatId),
@@ -118,11 +120,17 @@ export function notifyNotice({ ownerId, chatId, appId, runId, text }, deps) {
   );
 }
 
-/** Whether a stream of a workflow run is open anywhere (never throws). */
+/**
+ * Whether a stream of a workflow run is open anywhere (never throws): the run's
+ * own stream registers as a watcher of the run, a chat's as a chat stream.
+ */
 async function executionWatched(executionId) {
   try {
-    const { hasChatClient } = await import('../../sse.js');
-    return hasChatClient(executionId) === true;
+    const [{ hasChatClient }, { actionTracker }] = await Promise.all([
+      import('../../sse.js'),
+      import('../../actionTracker.js')
+    ]);
+    return hasChatClient(executionId) === true || actionTracker.isRunWatched(executionId);
   } catch {
     return false;
   }
@@ -228,12 +236,16 @@ export async function notifyWorkflowEnded(params, deps) {
  *
  * @param {Object} share - as `createShare` stored it
  * @param {Object} [deps]
+ * @param {Object} [options]
+ * @param {string} [options.actorId] - The sharer's user id: `share.ownerId` is the chat's
+ *   owner, a pseudonym in a pseudonymized installation
  * @returns {Promise<Object[]>}
  */
-export function notifyShareReceived(share, deps) {
+export function notifyShareReceived(share, deps, { actorId } = {}) {
   if (share?.mode !== 'users' || !share.id) return Promise.resolve([]);
+  const sharers = new Set([String(share.ownerId), ...(actorId ? [String(actorId)] : [])]);
   const recipients = [...new Set((share.recipients || []).map(String))].filter(
-    id => id && id !== String(share.ownerId)
+    id => id && !sharers.has(id)
   );
   const title = short(share.title) || 'a chat';
   const sharer = share.showOwnerName ? short(share.ownerName) : '';
@@ -362,7 +374,8 @@ export function notifyProjectDefaultAppChanged(project, actor, deps) {
  */
 export function notifyProjectMembersAdded(project, memberKeys, actor, { now } = {}, deps) {
   if (!project?.id) return Promise.resolve([]);
-  const day = dayOf(now);
+  // One notification per stored members write: a retry of the same write keeps the key.
+  const version = project.updatedAt || dayOf(now);
   const ids = [
     ...new Set(
       (memberKeys || [])
@@ -379,7 +392,7 @@ export function notifyProjectMembersAdded(project, memberKeys, actor, { now } = 
   return Promise.all(
     ids.map(ownerId =>
       notify(
-        { ...fields, ownerId, dedupeKey: `project-member:${project.id}:${ownerId}:${day}` },
+        { ...fields, ownerId, dedupeKey: `project-member:${project.id}:${ownerId}:${version}` },
         deps
       )
     )
