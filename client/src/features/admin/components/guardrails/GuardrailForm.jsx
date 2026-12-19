@@ -580,6 +580,15 @@ export default function GuardrailForm({ value, onChange, isNew, takenIds = [], c
           onChange={platform => setApplies({ platform })}
           label={t('admin.guardrails.edit.platform', 'Everywhere on the platform')}
         />
+        <Check
+          checked={appliesTo.externalModelsOnly === true}
+          onChange={on => setApplies({ externalModelsOnly: on || undefined })}
+          label={t('admin.guardrails.edit.externalOnly', 'Only models outside the company')}
+          hint={t(
+            'admin.guardrails.edit.externalOnlyHint',
+            'Skips models marked "Runs on our own servers" (Admin → Models). A model that is not marked counts as outside.'
+          )}
+        />
         {appliesTo.platform !== true && (
           <div className="grid grid-cols-1 gap-4 lg:grid-cols-2">
             <fieldset>

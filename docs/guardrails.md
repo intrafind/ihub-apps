@@ -52,7 +52,16 @@ reload and apply your change again.
 | `action` | `observe`, `warn` or `block` |
 | `unattended` | What `warn` does where nobody can answer: `observe` (default) or `block` |
 | `onError` | What happens when a check fails: `closed` refuses, `open` lets it through. Default `closed` for `block` |
-| `appliesTo` | `platform: true`, or lists of `models`, `apps` and `groups` |
+| `appliesTo` | `platform: true`, or lists of `models`, `apps` and `groups`. Add `externalModelsOnly: true` to skip models that run on your own servers |
+
+## Skip models on your own servers
+
+A guardrail can leave out models that run on your own servers, so only cloud models are checked.
+
+1. Under **Admin → Models**, open the model and tick **Runs on our own servers** (`hosting: "internal"`).
+2. Under **Admin → Platform → Guardrails**, open the guardrail and tick **Only models outside the company** (`appliesTo.externalModelsOnly`).
+
+A model without the tick counts as a model outside the company, so it is always checked.
 
 ## What people see
 

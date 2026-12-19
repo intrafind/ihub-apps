@@ -135,7 +135,9 @@ const appliesToSchema = z
     platform: z.boolean().optional(),
     models: z.array(z.string().min(1).max(200)).max(500).optional(),
     apps: z.array(z.string().min(1).max(200)).max(500).optional(),
-    groups: z.array(z.string().min(1).max(200)).max(GUARDRAIL_LIMITS.groups).optional()
+    groups: z.array(z.string().min(1).max(200)).max(GUARDRAIL_LIMITS.groups).optional(),
+    // Skip models that run on the company's own servers (`hosting: "internal"`).
+    externalModelsOnly: z.boolean().optional()
   })
   .strict()
   .refine(
