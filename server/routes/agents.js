@@ -389,7 +389,7 @@ export default function registerAgentRoutes(app) {
    * /api/agents/{agentId}/versions/{version}/_restore:
    *   post:
    *     summary: Restore an old version of an agent
-   *     description: Saves the content of the version as a new version and answers the agent. The model it names must still be one the caller may use. Body (optional) `expectedVersion`, the version the restore was chosen against; `VERSION_CONFLICT` (409) when the agent moved on.
+   *     description: Saves the content of the version as a new version and answers the agent. The model it names must still be one the caller may use. Body `expectedVersion` (required), the version the restore was chosen against; `VERSION_CONFLICT` (409) when the agent moved on.
    *     tags:
    *       - Agents
    */
@@ -402,7 +402,7 @@ export default function registerAgentRoutes(app) {
       const number = Number(req.params.version);
       const version = Number.isInteger(number) ? await repo.getVersion(agent.id, number) : null;
       if (!version) throw new ServiceError('NOT_FOUND', 'Version not found');
-      const { expectedVersion } = agentRestoreSchema.parse(req.body || {});
+      const { expectedVersion } = agentRestoreSchema.parse(req.body ?? {});
       const content = agentContentSchema.parse(version.content);
       assertUsable(content, req.user);
       const restored = await repo.update(agent.id, () => content, {
