@@ -312,12 +312,18 @@ export class AgentRepository {
     return this._withLock(agentId, async () => {
       const { agent } = await this._load(agentId);
       if (!agent) return false;
+      // The versions go first: while the agent is there, a retry after a
+      // failed delete finds them again.
+      // A scan stops at MAX_SCANNED keys; it is repeated until none is left.
+      for (;;) {
+        const versions = await collect(this.documents, AGENT_VERSIONS_NAMESPACE, {
+          ownerId: agentId,
+          includeData: false
+        });
+        if (versions.length === 0) break;
+        for (const doc of versions) await this.documents.delete(AGENT_VERSIONS_NAMESPACE, doc.key);
+      }
       await this.documents.delete(AGENTS_NAMESPACE, agentId);
-      const versions = await collect(this.documents, AGENT_VERSIONS_NAMESPACE, {
-        ownerId: agentId,
-        includeData: false
-      });
-      for (const doc of versions) await this.documents.delete(AGENT_VERSIONS_NAMESPACE, doc.key);
       return true;
     });
   }

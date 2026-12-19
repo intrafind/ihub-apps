@@ -33,6 +33,8 @@ const { normalizeEnd, fallbackEnd, settleAgentRun, peekRunEnd, resetRunEnds } =
 const { runAgentTool, agentToolsFor } = await import('../services/agents/agentTools.js');
 const { getToolsForApp } = await import('../services/tools/appTools.js');
 const { materializeAssistantTurn } = await import('../services/chat/chatMaterializer.js');
+const { ToolRunner } = await import('../services/run/ToolRunner.js');
+const { createRunContext, withToolGrant } = await import('../services/run/RunContext.js');
 
 const ADA = { id: 'user-ada', name: 'Ada Lovelace', groups: ['authenticated'] };
 const GRACE = { id: 'user-grace', name: 'Grace Hopper', groups: ['authenticated'] };
@@ -68,7 +70,14 @@ async function agentChat(agent, owner, chatId, messages = []) {
 /** A queue that records the events created. */
 function recordingQueue() {
   const created = [];
-  return { created, available: true, create: async event => created.push(event) };
+  return {
+    created,
+    available: true,
+    create: async event => created.push(event),
+    entries: async chatId =>
+      created.filter(event => event.chatId === chatId).map(event => ({ event })),
+    pendingOfOwner: async ownerId => created.filter(event => event.ownerId === ownerId)
+  };
 }
 
 before(async () => {
@@ -186,6 +195,71 @@ describe('agent runs: the end state', () => {
     assert.match(
       queue.created[0].payload.text,
       /Weekly report: needs your attention\. Connect Jira\./
+    );
+  });
+
+  it('sends no notice for a watched turn, one per run, and marks a tainted run', async () => {
+    const agent = await newAgent();
+    const chat = await agentChat(agent, ADA, 'chat-notices');
+    const finish = runId =>
+      runAgentTool(
+        'finish_run',
+        {
+          user: principal(ADA),
+          chatId: chat.id,
+          endState: 'blocked',
+          result: 'Stuck',
+          reason: 'missing_access',
+          action: 'Connect Jira.'
+        },
+        { run: { runId } }
+      );
+    const queue = recordingQueue();
+
+    await finish('run-watched');
+    await settleAgentRun({ chat, runId: 'run-watched', watched: true }, { queue, agentName: 'A' });
+    assert.equal(queue.created.length, 0);
+
+    await finish('run-alone');
+    await settleAgentRun({ chat, runId: 'run-alone', tainted: true }, { queue, agentName: 'A' });
+    assert.equal(queue.created.length, 1);
+    assert.equal(queue.created[0].origin, 'followup');
+    assert.equal(queue.created[0].taint, true);
+    assert.equal(queue.created[0].runId, 'run-alone');
+
+    await finish('run-alone');
+    await settleAgentRun({ chat, runId: 'run-alone' }, { queue, agentName: 'A' });
+    assert.equal(queue.created.length, 1);
+  });
+
+  it('gets its run from the tool runner, so a real turn records its end', async () => {
+    const seen = [];
+    const runner = new ToolRunner({
+      runTool: async (toolId, _params, options) => {
+        seen.push({ toolId, run: options.run });
+        return { ok: true };
+      }
+    });
+    const run = withToolGrant(
+      createRunContext({ principal: principal(ADA) }),
+      ['finish_run', 'search_chats', 'read_chat'],
+      { runId: 'run-through-runner' }
+    );
+    for (const toolId of ['finish_run', 'search_chats', 'read_chat']) {
+      await runner.execute(null, {
+        toolId,
+        toolDef: { id: toolId, sideEffect: 'read' },
+        args: {},
+        toolContext: { origin: 'chat', approval: 'caller', run }
+      });
+    }
+    assert.deepEqual(
+      seen.map(entry => [entry.toolId, entry.run === run]),
+      [
+        ['finish_run', true],
+        ['search_chats', true],
+        ['read_chat', true]
+      ]
     );
   });
 

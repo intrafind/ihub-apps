@@ -166,10 +166,15 @@ function noticeText(end, agentName) {
  * @param {string} [params.status]
  * @param {string} [params.content]
  * @param {Object} [params.repository] - The chat store, for the transcript.
+ * @param {boolean} [params.watched] - Whether the user watched the turn: no notice then.
+ * @param {boolean} [params.tainted] - Whether the run read untrusted content.
  * @param {Object} [deps] - `index`, `textIndex`, `queue`, `agentName` (tests).
  * @returns {Promise<Object|null>} The end recorded, or null.
  */
-export async function settleAgentRun({ chat, runId, status, content, repository }, deps = {}) {
+export async function settleAgentRun(
+  { chat, runId, status, content, repository, watched = false, tainted = false },
+  deps = {}
+) {
   const agent = agentOfChat(chat);
   if (!agent) return null;
   const end = takeRunEnd(runId) || fallbackEnd({ status, content });
@@ -217,8 +222,9 @@ export async function settleAgentRun({ chat, runId, status, content, repository 
       error: error.message
     });
   }
-  if (end && NOTIFYING_END_STATES.includes(end.endState)) {
-    await notifyEnd({ chat, runId, end, agentName: deps.agentName }, deps).catch(error =>
+  // A turn the user watched needs no notice: they saw how it ended.
+  if (end && !watched && NOTIFYING_END_STATES.includes(end.endState)) {
+    await notifyEnd({ chat, runId, end, tainted, agentName: deps.agentName }, deps).catch(error =>
       logger.warn('The notice of an agent run was not sent', {
         component: COMPONENT,
         agentId: agent.id,
@@ -229,12 +235,24 @@ export async function settleAgentRun({ chat, runId, status, content, repository 
   return end;
 }
 
-/** Tell the user about a run that ended blocked or needing attention. */
-async function notifyEnd({ chat, runId, end, agentName }, deps) {
+/**
+ * Tell the user about a run that ended blocked or needing attention. The
+ * limits of `notify_user` hold here too: one notice per run, and none past
+ * the cap of unseen notices. A tainted run's notice is marked tainted.
+ */
+async function notifyEnd({ chat, runId, end, tainted, agentName }, deps) {
   const { getEventQueue } = await import('../run/events/EventQueue.js');
-  const { NOTICE_EVENT_TYPE } = await import('../followups/notifyUser.js');
+  const { NOTICE_EVENT_TYPE, MAX_UNSEEN_NOTICES } = await import('../followups/notifyUser.js');
   const queue = deps.queue || getEventQueue();
   if (queue.available === false) return;
+  if (runId && typeof queue.entries === 'function') {
+    const ofThisRun = await queue.entries(chat.id, { type: NOTICE_EVENT_TYPE });
+    if (ofThisRun.some(entry => entry.event?.runId === String(runId))) return;
+  }
+  if (typeof queue.pendingOfOwner === 'function') {
+    const unseen = await queue.pendingOfOwner(chat.ownerId, { type: NOTICE_EVENT_TYPE });
+    if (unseen.length >= MAX_UNSEEN_NOTICES) return;
+  }
   let name = agentName;
   if (name === undefined) {
     const { getAgentRepository } = await import('./AgentRepository.js');
@@ -248,9 +266,10 @@ async function notifyEnd({ chat, runId, end, agentName }, deps) {
     chatId: chat.id,
     ownerId: chat.ownerId,
     type: NOTICE_EVENT_TYPE,
-    origin: 'person',
+    origin: 'followup',
     by: chat.ownerId,
-    ...(runId ? { runId } : {}),
+    taint: tainted === true,
+    ...(runId ? { runId: String(runId) } : {}),
     payload: {
       text: noticeText(end, name),
       appId: String(chat.appId || chat.agent.id),

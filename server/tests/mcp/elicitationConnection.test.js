@@ -182,13 +182,18 @@ afterAll(
 
 const user = { id: 'alice', groups: ['users'] };
 
-function connection(path) {
+// A short call timeout only where a test is about it (the call waits past it while
+// a person answers). Elsewhere the whole round trip must fit into the timeout, which
+// 250 ms does not on a loaded runner (#4052).
+const SHORT_TIMEOUT_MS = 250;
+
+function connection(path, { timeoutMs = 5000 } = {}) {
   return new McpServerConnection(
     {
       id: 'billing',
       name: 'Billing',
       transport: { type: 'streamableHttp', url: `${baseUrl}${path}` },
-      timeoutMs: 250
+      timeoutMs
     },
     { blockPrivateIps: false, allowedHosts: [] }
   );
@@ -209,7 +214,7 @@ describe.each([
 
   it('goes to the chat, and the call waits for the answer past its own timeout', async () => {
     interactions.answers.push({ value: 'accept', data: { name: 'Billing' } });
-    const conn = connection(path);
+    const conn = connection(path, { timeoutMs: SHORT_TIMEOUT_MS });
     try {
       const result = await conn.callTool(
         'create_project',
@@ -230,7 +235,7 @@ describe.each([
   it('cancels the question and ends the call when the turn is stopped', async () => {
     interactions.cancel.mockClear();
     const turn = new AbortController();
-    const conn = connection(path);
+    const conn = connection(path, { timeoutMs: SHORT_TIMEOUT_MS });
     try {
       const call = conn.callTool(
         'create_project',

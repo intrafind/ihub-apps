@@ -272,9 +272,18 @@ describe('agents API: an agent and its versions', () => {
     );
     assert.equal(versions.body.nextCursor, null);
 
+    const staleRestore = await drive(route.restore, {
+      user: ADA,
+      params: { agentId: agent.id, version: '1' },
+      body: { expectedVersion: 1 }
+    });
+    assert.equal(staleRestore.statusCode, 409, 'a restore chosen against an old version');
+    assert.equal(staleRestore.body.code, 'VERSION_CONFLICT');
+
     const restored = await drive(route.restore, {
       user: ADA,
-      params: { agentId: agent.id, version: '1' }
+      params: { agentId: agent.id, version: '1' },
+      body: { expectedVersion: 2 }
     });
     assert.equal(restored.statusCode, 200);
     assert.equal(restored.body.version, 3);
