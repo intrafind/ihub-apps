@@ -11,6 +11,7 @@ import { useAuth } from '../../../shared/contexts/AuthContext';
 import {
   createAdminWorkflow,
   deleteAdminWorkflow,
+  fetchWorkflowDependants,
   fetchAdminGroups,
   fetchAdminWorkflows,
   getAdminApiErrorMessage,
@@ -23,6 +24,7 @@ import AdminLoadError from '../components/AdminLoadError';
 import ConfirmDialog from '../../../shared/components/ConfirmDialog';
 import { useConfirmAction } from '../hooks/useConfirmAction';
 import { deleteConfirmText } from '../utils/confirmText';
+import { workflowDeleteConsequences } from '../utils/deleteDependants';
 import { groupsGrantingWorkflow } from '../utils/workflowVisibility';
 import { copyId } from '../utils/copyId';
 import LegacyWorkflowsNotice from '../components/LegacyWorkflowsNotice';
@@ -203,7 +205,13 @@ function AdminWorkflowsPage() {
     }
   };
 
-  const handleDeleteWorkflow = workflow => {
+  /**
+   * Opens the delete dialog once the server said what names the workflow
+   * (apps, agents, groups, its own triggers), so the dialog can list it. A
+   * failed check still opens the dialog, which says so.
+   */
+  const handleDeleteWorkflow = async workflow => {
+    const dependants = await fetchWorkflowDependants(workflow.id).catch(() => null);
     requestConfirm({
       ...deleteConfirmText({
         typeKey: 'workflow',
@@ -211,6 +219,7 @@ function AdminWorkflowsPage() {
         name: getLocalizedContent(workflow.name, currentLanguage) || workflow.id,
         t
       }),
+      consequences: workflowDeleteConsequences(dependants, { t, language: currentLanguage }),
       action: async () => {
         await deleteAdminWorkflow(workflow.id);
         await loadWorkflows();

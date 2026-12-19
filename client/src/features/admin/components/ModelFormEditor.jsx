@@ -40,6 +40,7 @@ import EuAiActStateNote from './euAiAct/EuAiActStateNote';
 import GatewaySyncDialog from './GatewaySyncDialog';
 import ModelHintSection from './ModelHintSection';
 import { CHECKBOX_CLASS, INPUT_CLASS, MONO_INPUT_CLASS } from './formStyles';
+import { urlForProvider } from '../utils/modelEndpointUrl';
 
 /** English fallbacks for the tool calling dropdown (`admin.models.toolSupport.*`). */
 const TOOL_SUPPORT_LABELS = {
@@ -471,12 +472,18 @@ function ModelFormEditor({
   const handleProviderSelect = e => {
     const value = e.target.value;
     const custom = customProviders.find(p => p.id === value);
+    // The URL's endpoint follows the API (`…/chat/completions` ↔ `…/responses`, #3974).
     if (custom) {
-      onChange({ ...data, providerId: custom.id, provider: custom.apiType });
+      onChange({
+        ...data,
+        providerId: custom.id,
+        provider: custom.apiType,
+        url: urlForProvider(data.url, custom.apiType)
+      });
       return;
     }
     const { providerId: _unlinked, ...rest } = data;
-    onChange({ ...rest, provider: value });
+    onChange({ ...rest, provider: value, url: urlForProvider(data.url, value) });
   };
 
   const handleChange = (field, value) => {
