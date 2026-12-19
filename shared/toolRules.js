@@ -86,7 +86,7 @@ function patternRegExp(pattern) {
         source += '[^:]*';
       }
     } else {
-      source += char.replace(/[.\-@]/g, '\\$&');
+      source += char.replace(/[.*+?^${}()|[\]\\\-@/]/g, '\\$&');
     }
   }
   re = new RegExp(`^${source}$`);
