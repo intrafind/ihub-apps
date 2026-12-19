@@ -135,7 +135,8 @@ describe('Getting started checklist on the Overview', () => {
     answer({ keyStatuses: [{ id: 'gpt', enabled: true, state: 'missing' }] });
     renderOverview();
 
-    expect(await screen.findByText('Getting started')).toBeInTheDocument();
+    // The first render of the page in this file loads its modules: give a loaded runner time (#4174).
+    expect(await screen.findByText('Getting started', {}, { timeout: 5000 })).toBeInTheDocument();
     // Not ticked, links to the users page, says why.
     const admin = step('admin');
     expect(within(admin).getByRole('link', { name: /Admin account ready/ })).toHaveAttribute(

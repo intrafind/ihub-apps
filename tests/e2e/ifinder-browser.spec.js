@@ -676,11 +676,30 @@ test.describe('iFinder browser: the folder facet (S8)', () => {
     await signInAsAdmin(page);
   });
 
-  /** The folder calls (E4 on the tree facet) the page made, as their `node`s. */
-  const folderNodes = project =>
-    project.requests.facetValues
+  /**
+   * The folder calls (E4 on the tree facet) the page made, as their `node`s.
+   *
+   * A tree opened while the browse search still settles asks a folder for the
+   * search before as well, and aborts that call when the next search arrives
+   * (#4257). Such a call, followed at once by the same folder for another search,
+   * is left out; the same folder asked twice for one search still counts twice.
+   */
+  const folderNodes = project => {
+    const bodies = project.requests.facetValues
       .filter(request => new URL(request.url).pathname.endsWith('/facets/navigationTree/_search'))
-      .map(request => request.body.node);
+      .map(request => request.body);
+    const searchOf = ({ node: _node, ...search }) => JSON.stringify(search);
+    return bodies
+      .filter((body, index) => {
+        const next = bodies[index + 1];
+        const superseded =
+          next &&
+          JSON.stringify(next.node) === JSON.stringify(body.node) &&
+          searchOf(next) !== searchOf(body);
+        return !superseded;
+      })
+      .map(body => body.node);
+  };
 
   test(`browse a folder by keyboard: expand, choose, the chip shows and the results reload${BASE_PATH ? ` under ${BASE_PATH}` : ''}`, async ({
     page
