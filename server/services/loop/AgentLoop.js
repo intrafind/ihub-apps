@@ -2442,7 +2442,8 @@ export class AgentLoop {
   /**
    * Open the compaction checkpoints of the run's chat (#3192): only for a
    * stored chat (`request.persistChat`). Refs go on after the chat's last
-   * one; the digests of earlier runs join the system prompt, once; the recall
+   * one; the digests of earlier runs come in a message of their own after the
+   * system prompt, once; the recall
    * tool is offered when they name originals. A store that fails leaves the
    * run as it was.
    * @private
@@ -2478,22 +2479,28 @@ export class AgentLoop {
       ]
     });
     if (!text) return;
-    const index = ctx.messages.findIndex(message => message?.role === 'system');
-    if (index === -1) {
-      ctx.messages = [{ role: 'system', content: text }, ...ctx.messages];
-      return;
-    }
-    const system = ctx.messages[index];
     // A resumed run has them in its transcript already.
+    const opening = `<${CHECKPOINT_CONTEXT_TAG}>`;
     if (
-      typeof system.content !== 'string' ||
-      system.content.includes(`<${CHECKPOINT_CONTEXT_TAG}>`)
+      ctx.messages.some(
+        message =>
+          message?.role === 'user' &&
+          typeof message.content === 'string' &&
+          message.content.startsWith(opening)
+      )
     ) {
       return;
     }
-    ctx.messages = ctx.messages.map((message, i) =>
-      i === index ? { ...message, content: `${message.content}\n\n${text}` } : message
-    );
+    // Their own message after the system prompt, never in it: the digests
+    // summarise tool results (third-party text), and the system prefix stays
+    // the same for prompt caching.
+    const index = ctx.messages.findIndex(message => message?.role !== 'system');
+    const at = index === -1 ? ctx.messages.length : index;
+    ctx.messages = [
+      ...ctx.messages.slice(0, at),
+      { role: 'user', content: text },
+      ...ctx.messages.slice(at)
+    ];
   }
 
   /**
