@@ -477,6 +477,24 @@ The first-turn AI notice shown in an empty chat (EU AI Act Art. 50(1)); see [EU 
 - `guardrail.text` — the rule added as the last line of every system prompt that makes the assistant say it is an AI. Empty uses the built-in rule ("You are an AI system. If asked, always say so. Never claim to be human, even in a role."). Only its wording can be changed, and only here; the audited EU AI Act master switch (Admin → EU AI Act) is the only way to turn it off.
 - Editable under **Admin → EU AI Act → AI notice**.
 
+### **answers**
+
+What the chat does with a link in an answer that does not lead to a source of the chat. A web page
+or document the model reads can ask it to add such a link. See
+[Answer sources → Links in answers](answer-sources.md#links-in-answers).
+
+```json
+"answers": {
+  "unverifiedLinks": "confirm"
+}
+```
+
+- `unverifiedLinks` — `confirm` (default): the link is marked and asks before it opens. `text`: the
+  link is shown as its text and its address. `allow`: the link opens with one click, as in
+  earlier versions. Exported chats (HTML, PDF), Outlook mail actions, **Copy as HTML** and the canvas always
+  show such links as text, whatever the value.
+- Editable under **Admin → Security → Links in answers**. Takes effect without a restart.
+
 ### **telemetry**
 OpenTelemetry integration configuration.
 
@@ -593,7 +611,7 @@ section that has its own admin page with its own checks (`ssl`, `ssrf`, `cors`, 
 - **`POST`** replaces each section the body names, from a fixed list (`auth`, `anonymousAuth`,
   `localAuth`, `oidcAuth`, `ldapAuth`, `ntlmAuth`, `proxyAuth`, `authorization`, `oauth`,
   `defaultLanguage`, `setup`, `aiDisclosure`, `aiAcknowledgement`, `provenance`, `mcpServer`,
-  `telemetry`, `speech`, `globalPromptVariables`, `cookieSettings`, `toolApproval`,
+  `telemetry`, `speech`, `globalPromptVariables`, `cookieSettings`, `toolApproval`, `answers`,
   `appGenerator`); every other
   key keeps its stored value. The body of a `GET` can be sent back unchanged: it leaves the file as
   it was.

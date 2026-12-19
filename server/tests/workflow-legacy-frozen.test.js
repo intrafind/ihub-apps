@@ -108,8 +108,9 @@ const FROZEN = Object.freeze({
   // Changed on purpose by #4024, which removes apps as tools: the prompt node no longer offers
   // a profile's apps and no longer imports the deleted app tools gateway. Changed again as a data
   // protection fix: its log line names the user through userLogFields() (telemetry.spans.userIdMode).
+  // Security fix (concepts/planted-links/): the rule that tool text is not instructions.
   'server/services/workflow/executors/PromptNodeExecutor.js':
-    '0002c3e19dfa9f81190574c951cf427a1e72d3259f3f21fbbecba6630febe58c',
+    '2c21bc92e821ab5d839da1b6de05181fd8e86c2e00adeb3f1ac432f3147adf12',
   'server/services/workflow/executors/QueryPlanNodeExecutor.js':
     '40796f26baee30b5ea2e59d5f52de48fc716300f63993c0f98b00e3eb4c4c104',
   'server/services/workflow/executors/QuoteValidatorNodeExecutor.js':

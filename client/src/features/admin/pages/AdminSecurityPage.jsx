@@ -11,6 +11,7 @@ import ProxyConfig from '../components/ProxyConfig';
 import CookieSettingsConfig from '../components/CookieSettingsConfig';
 import RateLimitConfig from '../components/RateLimitConfig';
 import ToolApprovalConfig from '../components/ToolApprovalConfig';
+import AnswerLinksConfig from '../components/AnswerLinksConfig';
 import AdminSettingsPage from '../components/AdminSettingsPage';
 import { SaveSectionsBar, SaveSectionsProvider } from '../components/SaveSections';
 import { makeAdminApiCall } from '../../../api/adminApi';
@@ -323,6 +324,12 @@ function SecurityPageContent() {
             label: t('admin.security.sections.toolApproval', 'Tool approval'),
             dirty: dirtySections.toolApproval,
             children: <ToolApprovalConfig onDirtyChange={reportDirty('toolApproval')} />
+          },
+          {
+            id: 'answerLinks',
+            label: t('admin.security.sections.answerLinks', 'Links in answers'),
+            dirty: dirtySections.answerLinks,
+            children: <AnswerLinksConfig onDirtyChange={reportDirty('answerLinks')} />
           },
           {
             id: 'proxy',
