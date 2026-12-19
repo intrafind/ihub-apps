@@ -753,3 +753,74 @@ describe('the routes of personal apps', () => {
     expect(await screen.findByTestId('not-found')).toBeInTheDocument();
   });
 });
+
+describe('the app catalog search and categories', () => {
+  const CATALOG = [
+    { id: 'chat', name: { en: 'Chat' }, description: { en: 'General chat' }, category: 'business' },
+    {
+      id: 'translator',
+      name: { en: 'Translator' },
+      description: { en: 'Translates' },
+      category: 'business'
+    },
+    {
+      id: 'summarizer',
+      name: { en: 'Summarizer' },
+      description: { en: 'Summarizes' },
+      category: 'analysis'
+    },
+    {
+      id: 'diagrams',
+      name: { en: 'Diagram Generator' },
+      description: { en: 'Draws' },
+      category: 'productivity'
+    },
+    {
+      id: 'images',
+      name: { en: 'Image Generator' },
+      description: { en: 'Paints' },
+      category: 'creative'
+    }
+  ];
+
+  beforeEach(() => {
+    mockState.features = { userApps: false };
+    mockApi.fetchApps.mockResolvedValue(CATALOG);
+    mockState.uiConfig = {
+      appsList: {
+        categories: {
+          enabled: true,
+          showAll: true,
+          list: [
+            { id: 'all', name: { en: 'Every category' } },
+            { id: 'business', name: { en: 'Business' } },
+            { id: 'analysis', name: { en: 'Analysis' } },
+            { id: 'utility', name: { en: 'Utility' } }
+          ]
+        }
+      }
+    };
+  });
+
+  test('leading and trailing spaces in the search are ignored', async () => {
+    renderList();
+    await screen.findByRole('link', { name: 'Translator' });
+
+    fireEvent.change(screen.getByLabelText(mockT('apps.searchApps', 'Search apps')), {
+      target: { value: '  chat  ' }
+    });
+
+    await waitFor(() => expect(tileNames()).toEqual(['Chat']));
+  });
+
+  test('an app with a category that is not configured is filed under "utility"', async () => {
+    renderList();
+    await screen.findByRole('link', { name: 'Translator' });
+
+    fireEvent.click(screen.getByRole('button', { name: 'Utility' }));
+
+    await waitFor(() =>
+      expect(tileNames().sort()).toEqual(['Diagram Generator', 'Image Generator'])
+    );
+  });
+});

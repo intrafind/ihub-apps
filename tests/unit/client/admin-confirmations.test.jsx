@@ -19,6 +19,7 @@ const mockAdminApi = {
   deleteCredential: jest.fn(),
   fetchAdminSkills: jest.fn(),
   deleteSkill: jest.fn(),
+  fetchSkillDependants: jest.fn(() => Promise.resolve({ apps: [], agents: [], groups: [] })),
   toggleSkill: jest.fn(),
   importSkill: jest.fn(),
   makeAdminApiCall: jest.fn()
@@ -34,6 +35,7 @@ jest.mock('../../../client/src/api/adminApi', () => ({
   deleteCredential: (...a) => mockAdminApi.deleteCredential(...a),
   fetchAdminSkills: (...a) => mockAdminApi.fetchAdminSkills(...a),
   deleteSkill: (...a) => mockAdminApi.deleteSkill(...a),
+  fetchSkillDependants: (...a) => mockAdminApi.fetchSkillDependants(...a),
   toggleSkill: (...a) => mockAdminApi.toggleSkill(...a),
   exportSkill: jest.fn(),
   importSkill: (...a) => mockAdminApi.importSkill(...a),

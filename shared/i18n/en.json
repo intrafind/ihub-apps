@@ -8,7 +8,8 @@
     "sections": {
       "needsYou": "Needs you",
       "running": "Running",
-      "scheduled": "Scheduled"
+      "scheduled": "Scheduled",
+      "approvals": "Waiting for your answer"
     },
     "empty": {
       "needsYou": "Nothing needs you.",
@@ -80,7 +81,9 @@
     },
     "subAgents_one": "{{count}} sub-agent working",
     "subAgents_other": "{{count}} sub-agents working",
-    "allScheduled": "All scheduled tasks"
+    "allScheduled": "All scheduled tasks",
+    "approvalsIntro": "Workflows ask a group you belong to. One answer from any member continues the run.",
+    "approvalWorkflow": "Workflow: {{name}}"
   },
   "product": {
     "name": "$t(product.nameShort) $t(product.nameAdditive)",
@@ -530,6 +533,7 @@
       "invalidUrl": "This app has no valid web address configured. Only http and https links can be opened."
     },
     "appChat": {
+      "chatNotFound": "This chat was not found. It may have been deleted, or the link is wrong. A new chat is open instead.",
       "messagePlaceholder": "Type your message here...",
       "thinking": "Thinking...",
       "loadingChat": "Loading chat...",
@@ -9615,7 +9619,17 @@
         "appPrompts": "Prompts that open in it: {{names}}",
         "appChildren": "Apps that inherit from it: {{names}}",
         "appWorkflows": "Workflows that call it: {{names}}",
-        "appGroups": "Groups that grant it by name: {{names}}"
+        "appGroups": "Groups that grant it by name: {{names}}",
+        "workflowCheckFailed": "Could not check what uses it. Apps, agents or groups may still name it.",
+        "workflowApps": "Apps that offer it (their users lose it): {{names}}",
+        "workflowAgents": "Agents that run it (they stop working): {{names}}",
+        "workflowGroups": "Groups that grant it by name: {{names}}",
+        "workflowTriggers_one": "Its schedule or webhook stops.",
+        "workflowTriggers_other": "Its {{count}} schedules and webhooks stop.",
+        "skillCheckFailed": "Could not check what uses it. Apps, agents or groups may still name it.",
+        "skillApps": "Apps that offer it (they answer without it): {{names}}",
+        "skillAgents": "Agents that use it: {{names}}",
+        "skillGroups": "Groups that grant it by name: {{names}}"
       }
     },
     "backup": {
@@ -11686,7 +11700,8 @@
       "undo": "Undo",
       "undone": "Not sent. Choose again.",
       "arrived": "Your answer is needed: {{question}}",
-      "skipHint": "The run goes on without an answer."
+      "skipHint": "The run goes on without an answer.",
+      "approvers": "Answered by members of: {{groups}}"
     },
     "startModal": {
       "aboutTitle": "About this workflow",
@@ -12327,7 +12342,8 @@
         "value": "Value",
         "choiceConfirm": "Ask the person to confirm this choice",
         "search": "Within a picked search",
-        "project": "The project to search"
+        "project": "The project to search",
+        "approvers": "Who answers"
       },
       "hints": {
         "title": "Empty: the name of the kind.",
@@ -12344,7 +12360,8 @@
         "armEmpty": "Add the steps this Branch chooses between below it first.",
         "delegation": "How much the Agent steps may hand to sub-agents.",
         "search": "A Start input of type “iFinder search”. The step goes through every document it finds, up to “At most this many documents”; the searches below run as well.",
-        "project": "A Start input of type “Project”. Without searches below, the step goes through every document of the project."
+        "project": "A Start input of type “Project”. Without searches below, the step goes through every document of the project.",
+        "approvers": "Members of the ticked groups answer instead. The question waits for them under Activity → Waiting for your answer. The person who started the run answers only as a member of one of these groups."
       },
       "fieldNames": {
         "instructions": "instructions",
@@ -12401,7 +12418,8 @@
         "off": "None",
         "normal": "Normal",
         "extensive": "Extensive"
-      }
+      },
+      "approversEmpty": "The person the workflow runs for answers."
     },
     "flowEditor": {
       "viewSwitch": "Show the steps as",

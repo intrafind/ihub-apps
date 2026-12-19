@@ -568,6 +568,54 @@ function Options({ children }) {
 }
 
 /**
+ * Who answers an Ask a person step: the groups whose members answer it from
+ * their approvals queue (Activity page). None ticked: the person the run runs
+ * for. Only in an admin workflow, which passes the groups it may pick from; a
+ * personal workflow cannot ask a group.
+ *
+ * @param {Object} props
+ * @param {string[]|undefined} props.value - The step's `approvers`
+ * @param {(groups: string[]|undefined) => void} props.onChange
+ * @param {Array<{id: string, name?: string}>} props.groups - The groups to pick from
+ */
+function ApproversField({ value, onChange, groups }) {
+  const { t } = useTranslation();
+  const selected = Array.isArray(value) ? value : [];
+  // A group that is named but no longer defined stays visible, so it can be taken off.
+  const known = new Set(groups.map(group => group.id));
+  const rows = [...groups, ...selected.filter(id => !known.has(id)).map(id => ({ id }))];
+  const toggle = (id, on) => {
+    const next = on ? [...selected, id] : selected.filter(entry => entry !== id);
+    onChange(next.length > 0 ? next : undefined);
+  };
+  return (
+    <fieldset className="space-y-1" data-testid="step-approvers">
+      <legend className="text-sm font-medium text-fg">
+        {t('workflows.stepEditor.fields.approvers', 'Who answers')}
+      </legend>
+      <p className="text-xs text-fg-tertiary">
+        {selected.length === 0
+          ? t('workflows.stepEditor.approversEmpty', 'The person the workflow runs for answers.')
+          : t(
+              'workflows.stepEditor.hints.approvers',
+              'Members of the ticked groups answer instead. The question waits for them under Activity → Waiting for your answer. The person who started the run answers only as a member of one of these groups.'
+            )}
+      </p>
+      <div className="flex flex-wrap gap-x-4 gap-y-1">
+        {rows.map(group => (
+          <CheckboxField
+            key={group.id}
+            label={group.name && group.name !== group.id ? `${group.name} (${group.id})` : group.id}
+            value={selected.includes(group.id)}
+            onChange={on => toggle(group.id, on)}
+          />
+        ))}
+      </div>
+    </fieldset>
+  );
+}
+
+/**
  * The form of one step.
  *
  * @param {Object} props
@@ -578,8 +626,18 @@ function Options({ children }) {
  * @param {boolean} [props.simple=false] - A personal workflow's simple view: Find documents, For
  *   each and the Agent steps in words, their references written by the editor.
  * @param {boolean} [props.report=false] - The step is a Write a report step (simple view only).
+ * @param {Array<{id: string, name?: string}>|null} [props.approverGroups] - The groups an Ask a
+ *   person step may name as who answers; null leaves the field out (a personal workflow).
  */
-function StepForm({ step, workflow, choices, onChange, simple = false, report = false }) {
+function StepForm({
+  step,
+  workflow,
+  choices,
+  onChange,
+  simple = false,
+  report = false,
+  approverGroups = null
+}) {
   const { t, i18n } = useTranslation();
   const language = i18n.language;
   const stepsById = new Map(workflow.steps.map(entry => [entry.id, entry]));
@@ -1008,6 +1066,13 @@ function StepForm({ step, workflow, choices, onChange, simple = false, report = 
         return (
           <>
             {text('question', 'Question', { rows: 3, required: true })}
+            {!simple && Array.isArray(approverGroups) && (
+              <ApproversField
+                value={step.approvers}
+                onChange={v => set('approvers', v)}
+                groups={approverGroups}
+              />
+            )}
             <SelectField
               label={label('answer', 'Answer')}
               value={step.answer || 'text'}

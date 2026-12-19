@@ -54,6 +54,8 @@ import {
   updateSkillOverride
 } from '../../services/skills/skillOverrides.js';
 import { updatePlatform } from '../../utils/platformConfigStore.js';
+import configStore from '../../services/config/ConfigStore.js';
+import { findSkillDependants } from '../../utils/resourceDependants.js';
 
 /** `PUT /api/admin/skills/:name`: the settings an administrator may change. */
 const skillSettingsBodySchema = z
@@ -540,6 +542,85 @@ export default function registerAdminSkillsRoutes(app) {
         summary: `${enabled ? 'Enabled' : 'Disabled'} skill "${skill.name}"`
       });
       res.json(findChangeableSkill(skill.name));
+    }
+  );
+
+  /**
+   * @swagger
+   * /api/admin/skills/{name}/_dependants:
+   *   get:
+   *     summary: What refers to a skill
+   *     description: |
+   *       Read-only. Lists what names the skill, so the delete dialog can say what loses
+   *       its reference before the skill is deleted. Nothing here blocks a delete: an app
+   *       or agent that names a missing skill offers the others, a group entry naming no
+   *       skill grants nothing.
+   *     tags:
+   *       - Admin - Skills
+   *     security:
+   *       - contentAdminAuth: []
+   *     parameters:
+   *       - in: path
+   *         name: name
+   *         required: true
+   *         schema:
+   *           type: string
+   *     responses:
+   *       200:
+   *         description: The references
+   *         content:
+   *           application/json:
+   *             schema:
+   *               type: object
+   *               properties:
+   *                 apps:
+   *                   type: array
+   *                   description: Apps that offer the skill
+   *                   items:
+   *                     type: object
+   *                     properties:
+   *                       id: { type: string }
+   *                       name: { description: "Localized name object or text" }
+   *                 agents:
+   *                   type: array
+   *                   description: Agent profiles that list the skill
+   *                   items:
+   *                     type: object
+   *                     properties:
+   *                       id: { type: string }
+   *                       name: { description: "Localized name object or text" }
+   *                 groups:
+   *                   type: array
+   *                   description: Groups whose skill permissions list it by name
+   *                   items:
+   *                     type: object
+   *                     properties:
+   *                       id: { type: string }
+   *                       name: { type: string }
+   *       400:
+   *         description: "`BAD_REQUEST`: invalid skill name"
+   *       404:
+   *         description: "`NOT_FOUND`: no such skill"
+   */
+  app.get(
+    buildServerPath('/api/admin/skills/:name/_dependants'),
+    contentAdminAuth,
+    requireFeature('skills'),
+    async (req, res) => {
+      const { name } = req.params;
+      assertValidId(name, 'skill');
+      assertMayManageContent(req.user, 'skills', name);
+      if (!(configCache.getSkills().data || []).some(entry => entry.name === name)) {
+        throw new ServiceError('NOT_FOUND', 'Skill not found');
+      }
+      const dependants = findSkillDependants(name, {
+        apps: configCache.getApps(true)?.data ?? [],
+        agents: configCache.getAgentProfiles?.(true)?.data ?? [],
+        // The authored file: the cache's groups carry their parents' permissions as their own.
+        groupsConfig: await configStore.readJson('config/groups.json').catch(() => null)
+      });
+      res.setHeader('Cache-Control', 'no-store');
+      res.json(dependants);
     }
   );
 

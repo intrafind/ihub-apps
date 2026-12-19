@@ -59,11 +59,16 @@ export const fetchRunInteractions = async runId => {
  * started that names no approver group is answered by that user only.
  * @param {Object} [options]
  * @param {string} [options.kind] - `question` | `approval` | `review` | `notify`
+ * @param {'approver'} [options.role] - `approver`: only what the caller answers as a member
+ *   of an approver group (the approvals queue; items carry `workflow: { id, name }`)
  * @returns {Promise<{ items: Object[] }>} the response body
  */
 export const fetchPendingInteractions = async (options = {}) => {
-  const { kind } = options;
-  const query = kind ? `?kind=${encodeURIComponent(kind)}` : '';
+  const { kind, role } = options;
+  const params = new URLSearchParams();
+  if (kind) params.set('kind', kind);
+  if (role) params.set('role', role);
+  const query = params.toString() ? `?${params.toString()}` : '';
   return handleApiResponse(() => apiClient.get(`/interactions/pending${query}`), null, null, false);
 };
 
