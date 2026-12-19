@@ -12641,13 +12641,13 @@
         "custom": "Eigenes Muster (Cron)"
       },
       "weekdays": {
-        "0": "Sonntag",
         "1": "Montag",
         "2": "Dienstag",
         "3": "Mittwoch",
         "4": "Donnerstag",
         "5": "Freitag",
-        "6": "Samstag"
+        "6": "Samstag",
+        "0": "Sonntag"
       },
       "paused": {
         "admin": "Von der Administration angehalten. Er startet nichts, bis die Administration ihn fortsetzt.",

@@ -61,6 +61,15 @@ function starter(t) {
   };
 }
 
+/** The steps an answer added or changed, as the step list marks them; null for none. */
+function marksOf(added, changed) {
+  if (!added.length && !changed.length) return null;
+  return Object.fromEntries([
+    ...changed.map(id => [id, 'changed']),
+    ...added.map(id => [id, 'added'])
+  ]);
+}
+
 /** The line under the heading: how to build the workflow, or that it can only be run. */
 function introOf(t, { showConversation, canEdit }) {
   if (showConversation) {
@@ -183,14 +192,7 @@ function PersonalWorkflowEditor({ workflowId }) {
       );
       if (workflow !== editedRef.current) setBeforeAnswer(editedRef.current);
       setDraft(workflow);
-      setMarks(
-        added.length || changed.length
-          ? Object.fromEntries([
-              ...changed.map(id => [id, 'changed']),
-              ...added.map(id => [id, 'added'])
-            ])
-          : null
-      );
+      setMarks(marksOf(added, changed));
       return { reply: answer.reply, added: added.length, changed: changed.length, removed };
     },
     [isNew, workflowId, i18n.language]
