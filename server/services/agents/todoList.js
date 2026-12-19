@@ -105,8 +105,9 @@ export function todoSeam({ staleSteps = STALE_TODO_STEPS } = {}) {
   return {
     name: 'todo',
     preStep(ctx) {
-      // The loop forces the final answer: no instruction to go on.
-      if (ctx?.forceFinish === true) return;
+      // The loop forces the final answer, or tells the model to wrap up
+      // because the context is nearly full: no instruction to go on.
+      if (ctx?.forceFinish === true || ctx?.compaction?.wrapUp === true) return;
       if (!items || openCount(items) === 0 || stepsSinceUpdate < staleSteps) return;
       stepsSinceUpdate = 0;
       ctx.messages.push(nudgeMessage(STALE_TODO_NUDGE));
