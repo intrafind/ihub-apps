@@ -34,6 +34,7 @@
  */
 import { randomInt } from 'node:crypto';
 import { MAX_PAGE, MAX_PER_OWNER, RETENTION_DAYS, markIdsRead } from '../NotificationStore.js';
+import { releaseNotices } from '../noticeRelease.js';
 import { OpenSearchError, segment } from './openSearchClient.js';
 import {
   IFINDER_NOTIFICATIONS_INDEX,
@@ -140,7 +141,8 @@ export class OpenSearchNotificationRepository {
     notificationsIndex = IFINDER_NOTIFICATIONS_INDEX,
     statesIndex = IFINDER_STATES_INDEX,
     maxPerOwner = MAX_PER_OWNER,
-    now = Date.now
+    now = Date.now,
+    noticeDeps = {}
   }) {
     this.client = client;
     this.local = local;
@@ -148,6 +150,7 @@ export class OpenSearchNotificationRepository {
     this.statesIndex = statesIndex;
     this.maxPerOwner = maxPerOwner;
     this.now = now;
+    this.noticeDeps = noticeDeps;
   }
 
   isAvailable() {
@@ -500,7 +503,7 @@ export class OpenSearchNotificationRepository {
     return true;
   }
 
-  /** Remove a person's oldest iHub notifications past the cap. */
+  /** Remove a person's oldest iHub notifications past the cap, and release their notices. */
   async trim(ownerId) {
     const { body } = await this.client.request(
       'POST',
@@ -511,32 +514,70 @@ export class OpenSearchNotificationRepository {
           sort: [{ activeFrom: 'desc' }, { id: 'desc' }],
           from: this.maxPerOwner,
           size: 1000,
-          _source: false,
           track_total_hits: false
         }
       }
     );
-    const ids = (body?.hits?.hits || []).map(hit => hit._id);
-    if (ids.length === 0) return 0;
-    return this.deleteByQuery({ bool: { filter: [{ terms: { id: ids } }] } });
+    return this.removeHits(body?.hits?.hits || []);
   }
 
   /**
-   * Remove every expired iHub notification. iFinder's cleanup job does the same
-   * for all targeted notifications where the Utilities Service runs.
+   * Remove every expired iHub notification, and release the notices among
+   * them. iFinder's cleanup job deletes expired targeted notifications too
+   * where the Utilities Service runs, without releasing notices: those stay
+   * in the follow-up queue until it ages them out.
    */
   async sweepExpired() {
-    const deleted = await this.deleteByQuery({
-      bool: {
-        filter: [
-          { term: { scope: 'TARGETED' } },
-          { prefix: { type: IHUB_TYPE_PREFIX } },
-          // iFinder: exact bounds as epoch millis.
-          { range: { expiresAt: { lte: this.now() } } }
-        ]
-      }
-    });
+    let deleted = 0;
+    for (;;) {
+      const { body } = await this.client.request(
+        'POST',
+        `/${segment(this.notificationsIndex)}/_search`,
+        {
+          body: {
+            query: {
+              bool: {
+                filter: [
+                  { term: { scope: 'TARGETED' } },
+                  { prefix: { type: IHUB_TYPE_PREFIX } },
+                  // iFinder: exact bounds as epoch millis.
+                  { range: { expiresAt: { lte: this.now() } } }
+                ]
+              }
+            },
+            size: 1000,
+            track_total_hits: false
+          }
+        }
+      );
+      const hits = body?.hits?.hits || [];
+      if (hits.length === 0) break;
+      const removed = await this.removeHits(hits);
+      deleted += removed;
+      if (removed === 0) break;
+    }
     return { scanned: deleted, deleted };
+  }
+
+  /** Delete these search hits, then release the notices among them (as the local store does). */
+  async removeHits(hits) {
+    if (hits.length === 0) return 0;
+    const deleted = await this.deleteByQuery({
+      bool: { filter: [{ terms: { id: hits.map(hit => hit._id) } }] }
+    });
+    const byOwner = new Map();
+    for (const hit of hits) {
+      for (const ownerId of hit._source?.recipientUserIds || []) {
+        const record = fromIFinderDocument(hit._source, ownerId);
+        if (!record) continue;
+        if (!byOwner.has(ownerId)) byOwner.set(ownerId, []);
+        byOwner.get(ownerId).push(record);
+      }
+    }
+    for (const [ownerId, records] of byOwner) {
+      await releaseNotices(ownerId, records, this.noticeDeps);
+    }
+    return deleted;
   }
 
   /** Remove everything of a person: their iHub notifications, their state, their mutes. */

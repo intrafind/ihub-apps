@@ -90,6 +90,11 @@ let readSeq = 0;
 // Each local change takes one too: a read that began before it is stale.
 let changeSeq = 0;
 let announcementsAt = 0;
+// Each summary poll takes a number; an older answer never overwrites a newer one.
+let summarySeq = 0;
+// The actions' requests, one after the other.
+let sending = Promise.resolve();
+let queued = 0;
 
 const emit = () => listeners.forEach(listener => listener());
 const subscribe = listener => {
@@ -200,9 +205,13 @@ export async function loadMoreNotifications() {
 async function poll() {
   const ownerId = state.ownerId;
   if (!ownerId || tabHidden()) return;
+  summarySeq += 1;
+  const seq = summarySeq;
+  const changes = changeSeq;
   try {
     const summary = await fetchNotificationSummary();
-    if (state.ownerId !== ownerId) return;
+    // Another account, a newer poll, or a change made meanwhile: not this answer.
+    if (state.ownerId !== ownerId || seq !== summarySeq || changes !== changeSeq) return;
     const changed = summary?.latestId !== state.latestId || summary?.unread !== state.unread;
     set({ unread: summary?.unread ?? 0 });
     // The summary does not say when an announcement ended or was changed.
@@ -282,13 +291,30 @@ export function useNotifications({ enabled = true, withList = false, language: l
  * @param {() => Promise<unknown>} send
  */
 async function act(apply, send) {
+  const ownerId = state.ownerId;
   changeSeq += 1;
   apply();
+  // One request at a time, in the order of the actions: the last action on a
+  // notification is the one the server keeps.
+  // Sent at once when nothing is under way.
+  const run = async () => send();
+  const sent = queued === 0 ? run() : sending.then(run);
+  queued += 1;
+  sending = sent
+    .catch(() => {})
+    .finally(() => {
+      queued -= 1;
+    });
   try {
-    await send();
+    await sent;
+    // A read that began before the server took the change may not have it.
+    changeSeq += 1;
   } catch (error) {
-    set({ failures: state.failures + 1 });
-    void refreshNotifications();
+    // An action of an account that signed out meanwhile tells nobody.
+    if (state.ownerId === ownerId) {
+      set({ failures: state.failures + 1 });
+      void refreshNotifications();
+    }
     throw error;
   }
 }
@@ -404,6 +430,9 @@ export function resetNotificationsStore() {
   arrivals.clear();
   readSeq = 0;
   changeSeq = 0;
+  summarySeq = 0;
+  sending = Promise.resolve();
+  queued = 0;
   announcementsAt = 0;
   state = EMPTY;
   emit();

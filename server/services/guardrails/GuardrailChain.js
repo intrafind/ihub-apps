@@ -22,9 +22,8 @@
  * @module services/guardrails/GuardrailChain
  */
 import { performance } from 'node:perf_hooks';
-import { detectPatterns, countKinds } from '../../../shared/guardrails/detect.js';
-import { stricterVerdict } from '../../../shared/guardrails/kinds.js';
-import { detectSecrets, getInstallationSecrets } from './detectors/secrets.js';
+import { getInstallationSecrets } from './detectors/secrets.js';
+import { runChain } from './runChain.js';
 import { runCustomRegex } from './detectors/customRegex.js';
 import { resolveApplicable } from './guardrailConfig.js';
 
@@ -46,36 +45,6 @@ import { resolveApplicable } from './guardrailConfig.js';
  * @property {boolean} unconfirmed - A warning turned into the `unattended` action
  * @property {number} ms
  */
-
-/**
- * Run one guardrail over the parts it reads.
- *
- * @param {Object} guardrail - Compiled
- * @param {GuardrailPart[]} parts
- * @param {Object} deps
- * @returns {{findings: Array<Object>, failure: 'error'|'timeout'|null}}
- */
-function runGuardrail(guardrail, parts, { secrets, runRegex }) {
-  const findings = [];
-  let failure = null;
-  for (const { part, text } of parts) {
-    if (typeof text !== 'string' || text.length === 0) continue;
-    if (part !== 'answer' && !guardrail.scope.includes(part)) continue;
-    try {
-      if (guardrail.detectors.some(detector => detector.type === 'secrets')) {
-        for (const finding of detectSecrets(text, secrets())) findings.push({ part, ...finding });
-      }
-      const { findings: patternFindings } = detectPatterns(text, guardrail.detectors, {
-        runRegex,
-        compiled: guardrail.compiled
-      });
-      for (const finding of patternFindings) findings.push({ part, ...finding });
-    } catch (error) {
-      failure = error?.code === 'GUARDRAIL_TIMEOUT' ? 'timeout' : 'error';
-    }
-  }
-  return { findings, failure };
-}
 
 /**
  * Check text against the guardrails that apply.
@@ -107,38 +76,11 @@ export function checkText(
 ) {
   const started = performance.now();
   const applicable = guardrails ?? resolveApplicable({ stage, user, appId, modelId });
-  const runDeps = {
+  const { verdict, results } = runChain(applicable, parts, {
+    unattended,
+    exhaustive,
     secrets: deps.secrets ?? getInstallationSecrets,
     runRegex: deps.runRegex ?? runCustomRegex
-  };
-  const results = [];
-  let verdict = 'pass';
-  for (const guardrail of applicable) {
-    const t0 = performance.now();
-    const { findings, failure } = runGuardrail(guardrail, parts, runDeps);
-    let action = 'pass';
-    let unconfirmed = false;
-    if (findings.length > 0) action = guardrail.action;
-    if (failure && guardrail.onError === 'closed') action = 'block';
-    if (action === 'warn' && unattended) {
-      action = guardrail.unattended;
-      unconfirmed = true;
-    }
-    results.push({
-      guardrailId: guardrail.id,
-      configured: guardrail.action,
-      action,
-      kinds: countKinds(findings),
-      findings,
-      detectors: [...new Set(findings.map(finding => finding.detector))],
-      failure,
-      unconfirmed,
-      ms: performance.now() - t0
-    });
-    verdict = stricterVerdict(verdict, action);
-    // A streamed answer checks a piece whose findings at the end may still
-    // change: every guardrail has to run there (`exhaustive`).
-    if (verdict === 'block' && !exhaustive) break;
-  }
+  });
   return { verdict, results, durationMs: performance.now() - started };
 }

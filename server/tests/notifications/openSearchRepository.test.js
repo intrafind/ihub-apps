@@ -24,7 +24,7 @@ import errorHandler from '../../middleware/errorHandler.js';
 import registerNotificationRoutes from '../../routes/notifications.js';
 import { NotificationStore } from '../../services/notifications/NotificationStore.js';
 import { AnnouncementStore } from '../../services/notifications/AnnouncementStore.js';
-import { notify } from '../../services/notifications/notify.js';
+import { buildNotificationFields, notify } from '../../services/notifications/notify.js';
 import {
   createNotificationRepository,
   notificationStorageConfig
@@ -327,6 +327,43 @@ describe(
       assert.deepEqual(muted, { created: false, reason: 'muted' });
       const remote = await store.getRemoteState('ada');
       assert.equal(remote.version, null, 'a mute writes no iFinder state');
+    });
+
+    it('releases the notices it trims or sweeps, as the local store does', async () => {
+      const released = [];
+      const notices = new OpenSearchNotificationRepository({
+        client,
+        local: new NotificationStore({ documents: scratch.documents, now: () => clock }),
+        notificationsIndex,
+        statesIndex,
+        maxPerOwner: 1,
+        now: () => clock,
+        noticeDeps: {
+          markNoticesSeen: async (ownerId, { ids }) => {
+            released.push(...ids.map(id => `${ownerId}:${id}`));
+            return ids.length;
+          }
+        }
+      });
+      const notice = n =>
+        buildNotificationFields({
+          ownerId: 'ada',
+          kind: 'notice',
+          textKey: 'notifications.notice',
+          params: { noticeId: `notice-${n}` },
+          fallback: `Notice ${n}`,
+          source: { type: 'task', id: 't1' },
+          dedupeKey: `notice:${n}`
+        });
+      clock += 1000;
+      await notices.create(notice(1));
+      clock += 1000;
+      await notices.create(notice(2));
+      assert.deepEqual(released, ['ada:notice-1'], 'the trimmed notice is released');
+      clock += 31 * 24 * 60 * 60 * 1000;
+      const swept = await notices.sweepExpired();
+      assert.equal(swept.deleted, 1);
+      assert.deepEqual(released, ['ada:notice-1', 'ada:notice-2']);
     });
   }
 );

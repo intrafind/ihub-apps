@@ -173,6 +173,7 @@ export default function registerNotificationRoutes(app, deps = {}) {
     ]);
     let items = page.items.map(record => notificationView(record, state));
     if (req.query.state === 'unread') items = items.filter(item => !item.read);
+    res.set('Cache-Control', 'private, no-store');
     res.json({ items, nextCursor: page.nextCursor });
   });
 
@@ -202,6 +203,7 @@ export default function registerNotificationRoutes(app, deps = {}) {
       ...announcements.filter(item => !state.announcements[item.id]),
       ...fromIFinder.filter(item => !item.read)
     ];
+    res.set('Cache-Control', 'private, no-store');
     res.json({
       unread:
         items.filter(record => !NotificationStore.isRead(record, state)).length +
@@ -235,19 +237,29 @@ export default function registerNotificationRoutes(app, deps = {}) {
         );
       }
       const store = storeOf();
-      await store.updateState(ownerId, state => markIdsRead(state, ids));
-      const wanted = new Set(ids);
+      // Only ids of notifications the caller keeps go into their state.
+      const kept = new Set((await store.listAll(ownerId)).map(record => record.id));
+      const owned = ids.filter(id => kept.has(id));
+      if (owned.length) await store.updateState(ownerId, state => markIdsRead(state, owned));
+      const wanted = new Set(owned);
       void releaseRead(ownerId, records => records.filter(record => wanted.has(record.id)));
     } else if (typeof upTo === 'string' && Number.isFinite(Date.parse(upTo))) {
       const at = new Date(Math.min(Date.parse(upTo), now())).toISOString();
-      await storeOf().updateState(ownerId, state => {
+      const store = storeOf();
+      const covered = new Set(
+        (await store.listAll(ownerId))
+          .filter(record => Date.parse(record.createdAt) <= Date.parse(at))
+          .map(record => record.id)
+      );
+      await store.updateState(ownerId, state => {
         // The mark only moves forward. Moved, it covers every one marked unread
-        // again before it, so those exceptions go.
+        // again before it, so those exceptions go. Not moved, the exceptions
+        // created up to the given time still go: the caller read them.
         const moves = !state.readUpTo || Date.parse(state.readUpTo) <= Date.parse(at);
         return {
           ...state,
           readUpTo: moves ? at : state.readUpTo,
-          unread: moves ? [] : state.unread
+          unread: moves ? [] : state.unread.filter(id => !covered.has(id))
         };
       });
       void releaseRead(ownerId, records =>
@@ -347,6 +359,7 @@ export default function registerNotificationRoutes(app, deps = {}) {
       const at = key.indexOf(':');
       return { sourceType: key.slice(0, at), sourceId: key.slice(at + 1), mode };
     });
+    res.set('Cache-Control', 'private, no-store');
     res.json({ items });
   });
 
@@ -410,6 +423,7 @@ export default function registerNotificationRoutes(app, deps = {}) {
     ]);
     const all = [...items.map(item => announcementView(item, state)), ...fromIFinder];
     all.sort((a, b) => Date.parse(b.startsAt || 0) - Date.parse(a.startsAt || 0));
+    res.set('Cache-Control', 'private, no-store');
     res.json({ items: all });
   });
 

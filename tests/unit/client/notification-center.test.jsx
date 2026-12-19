@@ -261,6 +261,8 @@ describe('the bell', () => {
       name: 'Notifications, 1 waiting for you, 2 unread'
     });
     expect(within(bell).getByTestId('notification-bell-count')).toHaveTextContent('1');
+    // The unread dot shows beside the waiting count, not instead of it.
+    expect(within(bell).getByTestId('notification-bell-dot')).toBeInTheDocument();
     expect(bell).toHaveAttribute('aria-expanded', 'false');
   });
 });
@@ -395,6 +397,43 @@ describe('the maintenance banner', () => {
     expect(mockApi.hideAnnouncement).toHaveBeenCalledWith('a1');
     expect(screen.queryByRole('region', { name: 'Maintenance announcement' })).toBeNull();
   });
+
+  it('says so itself when hiding failed', async () => {
+    mockApi.hideAnnouncement.mockRejectedValue(new Error('offline'));
+    inRouter(<MaintenanceBanner />);
+    const banner = await screen.findByRole('region', { name: 'Maintenance announcement' });
+    await userEvent.click(within(banner).getByRole('button', { name: 'Hide this announcement' }));
+    expect(await screen.findByTestId('maintenance-banner-failed')).toHaveTextContent(
+      'The announcement could not be hidden. Please try again.'
+    );
+  });
+});
+
+describe('the actions', () => {
+  it('send one request at a time, in the order they were made', async () => {
+    inRouter(<NotificationBell />);
+    await waitFor(() => expect(mockApi.fetchNotifications).toHaveBeenCalled());
+    let release;
+    mockApi.markNotificationsRead.mockReturnValue(
+      new Promise(resolve => {
+        release = resolve;
+      })
+    );
+    let read;
+    let unread;
+    act(() => {
+      read = store.markRead(['n2']);
+      unread = store.markUnread('n2');
+    });
+    expect(mockApi.markNotificationsRead).toHaveBeenCalledTimes(1);
+    expect(mockApi.markNotificationUnread).not.toHaveBeenCalled();
+    await act(async () => {
+      release(null);
+      await read;
+      await unread;
+    });
+    expect(mockApi.markNotificationUnread).toHaveBeenCalledWith('n2');
+  });
 });
 
 describe('the toasts', () => {
@@ -433,8 +472,11 @@ describe('the toasts', () => {
         id: 'notification:n2',
         text: '"Press summary" failed',
         tone: 'danger',
-        links: [{ label: 'Open task', to: '/scheduled/t1' }]
+        links: [expect.objectContaining({ label: 'Open task', to: '/scheduled/t1' })]
       })
     );
+    // Opening the task from the toast reads the failure.
+    mockToasts.show.mock.calls[0][0].links[0].onOpen();
+    expect(mockApi.markNotificationsRead).toHaveBeenCalledWith({ ids: ['n2'] });
   });
 });

@@ -88,7 +88,7 @@ export default function NotificationBell({ variant = 'header', onNavigate }) {
         data-testid={rail ? 'notification-bell-rail' : 'notification-bell'}
       >
         <Icon name="bell" size={rail ? 'md' : 'sm'} />
-        {waiting > 0 ? (
+        {waiting > 0 && (
           <span
             className={
               'absolute -top-1 -right-1 min-w-[1.125rem] h-[1.125rem] px-1 flex items-center justify-center rounded-full bg-amber-700 text-white text-xs font-semibold ring-2 ring-sunken' /* palette-ok: needs-you count badge amber-700 fill with white text in both modes, as on Activity */
@@ -98,13 +98,15 @@ export default function NotificationBell({ variant = 'header', onNavigate }) {
           >
             {waiting > 99 ? '99+' : waiting}
           </span>
-        ) : unreadCount > 0 ? (
+        )}
+        {unreadCount > 0 && (
+          // With the waiting count in the top right corner, the dot takes the top left one.
           <span
-            className="absolute top-1 right-1 h-2 w-2 rounded-full bg-primary ring-2 ring-sunken"
+            className={`absolute top-1 ${waiting > 0 ? 'left-1' : 'right-1'} h-2 w-2 rounded-full bg-primary ring-2 ring-sunken`}
             aria-hidden="true"
             data-testid="notification-bell-dot"
           />
-        ) : null}
+        )}
       </button>
       {open && (
         <Suspense fallback={null}>

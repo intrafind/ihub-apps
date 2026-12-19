@@ -373,3 +373,33 @@ test('the call record carries the guardrail summary as gr', async () => {
   const none = buildCallRecord({ surface: 'chat', uid: null, modelId: 'm', outcome: 'ok' });
   assert.equal(none.gr, undefined);
 });
+
+test('the whole-call deadline covers an input check that waits for the check thread', async () => {
+  const records = [];
+  const contentGuardrails = {
+    // Never answers by itself: only the call's own signal ends it.
+    checkInput: ({ signal }) =>
+      new Promise((_resolve, reject) =>
+        signal.addEventListener('abort', () => reject(signal.reason), { once: true })
+      ),
+    createOutputFilter: () => null
+  };
+  const { client, calls } = makeClient({
+    contentGuardrails,
+    usage: { record: call => records.push(call) },
+    transport: async () => sseResponse(openaiText(['Hello']))
+  });
+  await assert.rejects(
+    client.execute({
+      modelId: 'oa',
+      messages: [{ role: 'user', content: 'hi' }],
+      timeoutMs: 50
+    }),
+    err => {
+      assert.equal(err.code, LLM_ERROR_CODES.TIMEOUT);
+      return true;
+    }
+  );
+  assert.equal(calls.length, 0, 'nothing was sent');
+  assert.equal(records.length, 1);
+});

@@ -4,6 +4,7 @@
 import { useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { useTranslation } from 'react-i18next';
+import { useAnnounce } from '../../../shared/announce/AnnouncerProvider';
 import Icon from '../../../shared/components/Icon';
 import { isExternal, localized } from '../notificationFormat';
 import { hideAnnouncementFor, useNotifications } from '../hooks/useNotifications';
@@ -22,6 +23,9 @@ export default function MaintenanceBanner() {
   const { t, i18n } = useTranslation();
   const language = i18n?.language;
   const { announcements } = useNotifications({ language });
+  // The banner says itself when hiding failed: the toasts are not on every page.
+  const [hideFailed, setHideFailed] = useState(false);
+  const announce = useAnnounce();
   // The clock, once a minute: a banner goes when its announcement ends.
   const [now, setNow] = useState(() => Date.now());
   useEffect(() => {
@@ -69,10 +73,29 @@ export default function MaintenanceBanner() {
             )}
           </>
         )}
+        {hideFailed && (
+          <span className="block mt-1 font-semibold" data-testid="maintenance-banner-failed">
+            {t(
+              'notifications.banner.hideFailed',
+              'The announcement could not be hidden. Please try again.'
+            )}
+          </span>
+        )}
       </div>
       <button
         type="button"
-        onClick={() => hideAnnouncementFor(item.id).catch(() => null)}
+        onClick={() => {
+          setHideFailed(false);
+          hideAnnouncementFor(item.id).catch(() => {
+            setHideFailed(true);
+            announce(
+              t(
+                'notifications.banner.hideFailed',
+                'The announcement could not be hidden. Please try again.'
+              )
+            );
+          });
+        }}
         aria-label={t('notifications.banner.hide', 'Hide this announcement')}
         className="min-h-[2rem] flex-none rounded-md px-2 font-semibold text-fg-secondary hover:bg-sunken-hover focus:outline-hidden focus-visible:ring-2 focus-visible:ring-focus"
       >

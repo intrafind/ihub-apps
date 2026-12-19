@@ -142,7 +142,9 @@ const ALLOWED_METRIC_LABELS = new Set([
   'guardrail.stage',
   'guardrail.detector',
   'guardrail.outcome',
-  'guardrail.action'
+  'guardrail.action',
+  // what one job of the guardrail check thread came to: GUARDRAIL_THREAD_OUTCOMES
+  'guardrail.thread_outcome'
 ]);
 
 /** The label keys metrics may carry (tests and docs read it). */
@@ -265,6 +267,8 @@ let securityEventsCounter = null;
 // content guardrails (#4432)
 let guardrailChecksCounter = null;
 let guardrailDurationHistogram = null;
+let guardrailThreadJobsCounter = null;
+let guardrailThreadDurationHistogram = null;
 let pendingFilesystemProvider = null;
 
 // iFinder browser and project items (#4098, plan 4.8)
@@ -1613,6 +1617,17 @@ function initializeOperationsInstruments(meter) {
     unit: 's',
     advice: { explicitBucketBoundaries: SHORT_DURATION_BUCKETS }
   });
+  guardrailThreadJobsCounter = meter.createCounter('ihub.guardrail.thread.jobs', {
+    description:
+      'Long requests checked in the guardrail check thread, by outcome; cancelled means the caller gave up, any other outcome but ok was checked on the event loop instead (per process: sum across workers)',
+    unit: '{job}'
+  });
+  guardrailThreadDurationHistogram = meter.createHistogram('ihub.guardrail.thread.duration', {
+    description:
+      'Time from handing a long request to the guardrail check thread until it settled (answer, failure or cancellation), waiting included, by outcome',
+    unit: 's',
+    advice: { explicitBucketBoundaries: SHORT_DURATION_BUCKETS }
+  });
   ifinderBrowserRequestsCounter = meter.createCounter('ihub.ifinder.browser.requests', {
     description:
       'Interactive iFinder requests of the project picker and browser, by operation and outcome (per process: sum across workers)',
@@ -2561,6 +2576,43 @@ const GUARDRAIL_DETECTOR_SET = new Set(GUARDRAIL_DETECTORS);
 /** What one guardrail check came to. */
 export const GUARDRAIL_OUTCOMES = Object.freeze(['pass', 'hit', 'error', 'timeout']);
 const GUARDRAIL_OUTCOME_SET = new Set(GUARDRAIL_OUTCOMES);
+
+/**
+ * What one job of the guardrail check thread came to. Anything but `ok` is
+ * checked on the event loop by the caller, except `cancelled` (the caller gave up).
+ */
+export const GUARDRAIL_THREAD_OUTCOMES = Object.freeze([
+  'ok',
+  'error',
+  'thread_ended',
+  'timeout',
+  'queue_full',
+  'cancelled'
+]);
+const GUARDRAIL_THREAD_OUTCOME_SET = new Set(GUARDRAIL_THREAD_OUTCOMES);
+
+/**
+ * Record one job of the guardrail check thread (`ihub.guardrail.thread.jobs`,
+ * `ihub.guardrail.thread.duration`).
+ *
+ * @param {string} outcome - One of {@link GUARDRAIL_THREAD_OUTCOMES}
+ * @param {number} [seconds] - From hand-over to answer, waiting included
+ *
+ * @example
+ * recordGuardrailThreadJob('ok', 0.41);
+ */
+export function recordGuardrailThreadJob(outcome, seconds) {
+  if (!guardrailThreadJobsCounter) return;
+  const value = inSet(outcome, GUARDRAIL_THREAD_OUTCOME_SET);
+  safely('guardrail thread job', () => {
+    guardrailThreadJobsCounter.add(1, { 'guardrail.thread_outcome': value });
+    if (!Number.isFinite(seconds) || seconds < 0) return;
+    guardrailThreadDurationHistogram.record(seconds, {
+      'guardrail.thread_outcome': value,
+      ...(value === 'ok' || value === 'cancelled' ? {} : { 'error.type': value })
+    });
+  });
+}
 
 /** The action a guardrail took on the call (`pass` when it took none). */
 export const GUARDRAIL_ACTIONS = Object.freeze(['pass', 'observe', 'warn', 'block']);

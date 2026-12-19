@@ -67,7 +67,11 @@ export default function NotificationToasts() {
             text: item.modelText ? `${title}: ${item.modelText}` : title,
             tone: failed ? 'danger' : 'info',
             icon: failed ? 'exclamation-triangle' : 'chat-bubble-left',
-            links: item.link && label ? [{ label, to: item.link }] : [],
+            // Opening what it is about reads it, as opening it from the list does.
+            links:
+              item.link && label
+                ? [{ label, to: item.link, onOpen: () => markRead([item.id]).catch(() => null) }]
+                : [],
             needsYou: false
           });
         }

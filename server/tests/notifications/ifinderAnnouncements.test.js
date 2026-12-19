@@ -216,6 +216,64 @@ describe('reading iFinder', () => {
     });
   });
 
+  it('drops an announcement that ended from a kept answer', async () => {
+    let clock = Date.parse('2026-12-24T09:00:00Z');
+    const soon = announcement({ id: 'n-2', expires_at: '2026-12-24T09:02:00Z' });
+    const { fetch, calls } = fakeFetch({
+      status: 200,
+      body: { notifications: [announcement(), soon] }
+    });
+    const options = { fetch, authorize, mayUse: granted, now: () => clock };
+    await inIFinder(async () => {
+      assert.equal((await ifinderAnnouncementsFor(ADA, options)).length, 2);
+      clock = Date.parse('2026-12-24T09:03:00Z');
+      const kept = await ifinderAnnouncementsFor(ADA, options);
+      assert.deepEqual(
+        kept.map(item => item.id),
+        ['ifinder:n-1']
+      );
+      assert.equal(calls.length, 1);
+    });
+  });
+
+  it('on a failure, never stands in an answer of another language', async () => {
+    const { fetch } = fakeFetch(
+      { status: 200, body: { notifications: [announcement()] } },
+      { status: 503, body: null }
+    );
+    const options = { fetch, authorize, mayUse: granted };
+    await inIFinder(async () => {
+      assert.equal((await ifinderAnnouncementsFor(ADA, { ...options, language: 'en' })).length, 1);
+      assert.deepEqual(await ifinderAnnouncementsFor(ADA, { ...options, language: 'de' }), []);
+    });
+  });
+
+  it('does not keep an answer that began before iFinder refused the person', async () => {
+    let release;
+    let gets = 0;
+    const fetch = async () => {
+      gets += 1;
+      if (gets === 1) {
+        await new Promise(resolve => {
+          release = resolve;
+        });
+        return { ok: true, status: 200, json: async () => ({ notifications: [announcement()] }) };
+      }
+      if (gets === 2) return { ok: false, status: 401, json: async () => null };
+      return { ok: false, status: 503, json: async () => null };
+    };
+    const options = { fetch, authorize, mayUse: granted };
+    await inIFinder(async () => {
+      const pending = ifinderAnnouncementsFor(ADA, options);
+      while (!release) await new Promise(resolve => setImmediate(resolve));
+      assert.deepEqual(await ifinderAnnouncementsFor(ADA, { ...options, fresh: true }), []);
+      release();
+      await pending;
+      // The older answer was not kept, so a failure has nothing to show.
+      assert.deepEqual(await ifinderAnnouncementsFor(ADA, options), []);
+    });
+  });
+
   it('does not keep an answer that began before a read', async () => {
     let release;
     const calls = [];

@@ -14,7 +14,8 @@
  * `_SECRET_KEY` or `_ACCESS_KEY`.
  *
  * Only values of at least {@link MIN_SECRET_LENGTH} characters that look
- * random ({@link MIN_ENTROPY_BITS} bits per character) count. A short or
+ * random ({@link MIN_ENTROPY_BITS} bits per character, not made of words, see
+ * {@link looksLikeWords}) count. A short or
  * word-like password would turn every block into an oracle: a person could
  * learn whether a guess is right by whether the chat refuses it (concept
  * README, pre-mortem). For the same reason every hit is also an audit entry and
@@ -25,13 +26,14 @@
  * @module services/guardrails/detectors/secrets
  */
 import configCache from '../../../configCache.js';
+import { findSecrets, MIN_SECRET_LENGTH } from '../runChain.js';
 import { decryptIfEncrypted } from '../../../utils/configSecrets.js';
 import { SECRET_FIELDS_BY_TYPE } from '../../../validators/credentialSchema.js';
 import { isEnvVarPlaceholder } from '../../../utils/redactedSecrets.js';
 import tokenStorageService from '../../TokenStorageService.js';
 
 /** Shortest value that counts as a secret. */
-export const MIN_SECRET_LENGTH = 16;
+export { MIN_SECRET_LENGTH };
 /** Least Shannon entropy per character of a value that counts as a secret. */
 export const MIN_ENTROPY_BITS = 3;
 
@@ -57,6 +59,57 @@ export function entropyBitsPerChar(value) {
 }
 
 /**
+ * Whether a value reads like words rather than a random key: a tenant name
+ * such as `acme-production-eu`, a passphrase such as `CorrectHorseBattery`.
+ * Such values pass the entropy check because many different letters give a
+ * high entropy per character, yet they are guessable and turn up in ordinary
+ * text, so they are not checked.
+ *
+ * Word-like: split at separators and at lower-to-upper case changes, every
+ * piece is a number of at most four digits (a year, a region number) or
+ * letters that read like a word (a quarter of them vowels at least, and never
+ * more than three consonants in a row), and the letter pieces are four letters
+ * long on average. A random key of 16 or more characters almost always mixes
+ * letters and digits within a piece; a generated key of letters only has long
+ * runs of consonants and few vowels, so it is still checked.
+ *
+ * @param {string} value
+ * @returns {boolean}
+ */
+export function looksLikeWords(value) {
+  const pieces = value
+    .replace(/([a-z])([A-Z])/g, '$1 $2')
+    .split(/[\s\-_.:/@+]+/)
+    .filter(Boolean);
+  if (pieces.length === 0) return false;
+  let letters = 0;
+  let words = 0;
+  for (const piece of pieces) {
+    if (/^\d{1,4}$/.test(piece)) continue;
+    if (!/^\p{L}+$/u.test(piece) || !readsLikeWord(piece)) return false;
+    letters += piece.length;
+    words += 1;
+  }
+  // Random letters in mixed case split into pieces of one or two letters.
+  return words > 0 && letters / words >= 4;
+}
+
+const VOWEL = /[aeiouyäöüéèàâêîôûáíóú]/i;
+
+/** Letters with vowels spread like in a word, not a generated run of letters. */
+function readsLikeWord(piece) {
+  let vowels = 0;
+  let run = 0;
+  for (const char of piece) {
+    if (VOWEL.test(char)) {
+      vowels += 1;
+      run = 0;
+    } else if ((run += 1) > 3) return false;
+  }
+  return vowels > 0 && vowels / [...piece].length >= 0.25;
+}
+
+/**
  * Whether a value is long and random enough to be checked as a secret.
  *
  * @param {unknown} value
@@ -67,6 +120,7 @@ export function qualifiesAsSecret(value) {
   const trimmed = value.trim();
   if (trimmed.length < MIN_SECRET_LENGTH) return false;
   if (isEnvVarPlaceholder(trimmed) || tokenStorageService.isEncrypted(trimmed)) return false;
+  if (looksLikeWords(trimmed)) return false;
   return entropyBitsPerChar(trimmed) >= MIN_ENTROPY_BITS;
 }
 
@@ -173,14 +227,5 @@ export function resetInstallationSecretsMemo() {
  * @returns {Array<{kind: 'secret', detector: 'secrets', start: number, end: number}>}
  */
 export function detectSecrets(text, secrets = getInstallationSecrets()) {
-  const findings = [];
-  if (typeof text !== 'string' || text.length < MIN_SECRET_LENGTH) return findings;
-  for (const secret of secrets) {
-    let at = text.indexOf(secret);
-    while (at !== -1) {
-      findings.push({ kind: 'secret', detector: 'secrets', start: at, end: at + secret.length });
-      at = text.indexOf(secret, at + secret.length);
-    }
-  }
-  return findings;
+  return findSecrets(text, secrets);
 }

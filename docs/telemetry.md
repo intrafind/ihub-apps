@@ -624,7 +624,16 @@ iHub product counters & gauges:
   `hit`, `error`, `timeout`) and `guardrail.action` (`pass`, `observe`, `warn`, `block`). The
   histogram carries the stage and, for a failed check, `error.type`. The guardrail id is not a
   label: admins name guardrails. What was found is in the guardrail events
-  (`contents/data/guardrail-events/`) as kinds and counts, never the text
+  (`contents/data/guardrail-events/`) as kinds and counts, never the text. A request of 256 KB or
+  more is checked in the guardrail check thread; its `guardrail input` span then has
+  `ihub.guardrail.thread: true` and a child span `guardrail check_thread`, and a failed thread logs
+  a warning and is checked on the event loop
+- `ihub.guardrail.thread.jobs` + `ihub.guardrail.thread.duration` - counter and histogram
+  (seconds, from hand-over until it settled, waiting included) of the requests checked in the guardrail
+  check thread, by `guardrail.thread_outcome`: `ok`, `error` (the check failed in the thread),
+  `thread_ended`, `timeout` (the thread answered no job for 30 s and is stopped), `queue_full` (32 waiting)
+  or `cancelled` (the caller gave up). Every outcome but `ok` and `cancelled` was checked on the
+  event loop instead, so a rising rate of them means checks hold up other requests again
 - `ihub.ifinder.browser.requests` + `ihub.ifinder.browser.duration` - counter and histogram
   (seconds) of the interactive iFinder requests of the iFinder browser
   (`/api/integrations/ifinder/profiles…`, `/api/integrations/ifinder/documents/_search`,

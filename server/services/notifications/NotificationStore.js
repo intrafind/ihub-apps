@@ -34,6 +34,7 @@ import { EtagMismatchError } from '../../storage/errors.js';
 import { getStorage } from '../../storage/bootstrap.js';
 import { walkDocuments } from '../../storage/walk.js';
 import logger from '../../utils/logger.js';
+import { releaseNotices } from './noticeRelease.js';
 import { createNotificationRepository } from './repositories/index.js';
 
 const COMPONENT = 'NotificationStore';
@@ -175,10 +176,12 @@ export class NotificationStore {
    * @param {() => number} [options.now] - Default: `Date.now`
    * @param {() => string} [options.newId] - Default: `randomUUID`
    */
-  constructor({ documents, now = Date.now, newId = randomUUID } = {}) {
+  constructor({ documents, now = Date.now, newId = randomUUID, noticeDeps } = {}) {
     this.injected = documents || null;
     this.now = now;
     this.newId = newId;
+    // `{ markNoticesSeen }` for tests: what releases a removed notice's queue event.
+    this.noticeDeps = noticeDeps || {};
   }
 
   /** The document facet, or throws when storage is not up. */
@@ -247,8 +250,15 @@ export class NotificationStore {
     try {
       await docs.put(NOTIFICATIONS_NAMESPACE, key, record, { ownerId: fields.ownerId, etag: null });
     } catch (error) {
-      await docs.delete(NOTIFICATION_DEDUPE_NAMESPACE, marker).catch(() => {});
+      await this.deleteMarker(marker, key).catch(() => {});
       throw error;
+    }
+    // A creation that stalled past the takeover age lost its marker meanwhile:
+    // the one that took it over tells the event, this record goes again.
+    const held = (await docs.get(NOTIFICATION_DEDUPE_NAMESPACE, marker))?.data;
+    if (held?.notificationKey !== key) {
+      await docs.delete(NOTIFICATIONS_NAMESPACE, key).catch(() => {});
+      return { created: false, reason: 'duplicate' };
     }
     await this.trim(fields.ownerId).catch(error =>
       logger.warn('Could not trim the notifications of a person', {
@@ -475,12 +485,24 @@ export class NotificationStore {
     return surplus.length;
   }
 
-  /** Remove one record and its marker. */
+  /** Remove one record and its marker, and release its notice in the queue. */
   async removeRecord(key) {
     const docs = this.documents;
     const record = (await docs.get(NOTIFICATIONS_NAMESPACE, key))?.data;
     await docs.delete(NOTIFICATIONS_NAMESPACE, key);
-    if (record?.dedupeMarker) await docs.delete(NOTIFICATION_DEDUPE_NAMESPACE, record.dedupeMarker);
+    if (record?.dedupeMarker) await this.deleteMarker(record.dedupeMarker, key);
+    if (record) await releaseNotices(record.ownerId, [record], this.noticeDeps);
+  }
+
+  /**
+   * Delete a dedupe marker only while it still names this record: a marker
+   * another creation took over belongs to that creation.
+   */
+  async deleteMarker(marker, key) {
+    const docs = this.documents;
+    const doc = await docs.get(NOTIFICATION_DEDUPE_NAMESPACE, marker);
+    if (!doc || doc.data?.notificationKey !== key) return;
+    await docs.delete(NOTIFICATION_DEDUPE_NAMESPACE, marker);
   }
 
   /**
@@ -502,12 +524,14 @@ export class NotificationStore {
       const expiresAt = Date.parse(doc.data?.expiresAt);
       // A record without a readable expiry is older than any rule: it goes.
       if (!Number.isFinite(expiresAt) || expiresAt <= now) {
-        expired.push({ key: doc.key, marker: doc.data?.dedupeMarker });
+        expired.push({ key: doc.key, record: doc.data || null });
       }
     }
-    for (const { key, marker } of expired) {
+    for (const { key, record } of expired) {
       await docs.delete(NOTIFICATIONS_NAMESPACE, key);
-      if (marker) await docs.delete(NOTIFICATION_DEDUPE_NAMESPACE, marker);
+      if (record?.dedupeMarker) await this.deleteMarker(record.dedupeMarker, key);
+      // An expired notice the person never read must not hold a queue slot.
+      if (record) await releaseNotices(record.ownerId, [record], this.noticeDeps);
       deleted += 1;
     }
     return { scanned, deleted };
