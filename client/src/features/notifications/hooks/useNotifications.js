@@ -221,7 +221,7 @@ export function useNotifications({ enabled = true, withList = false, language: l
     consumers += 1;
     if (withList) listWanted += 1;
     startPolling();
-    if (withList || !state.loaded) refreshNotifications();
+    if (withList || !state.loaded) void refreshNotifications();
     return () => {
       consumers -= 1;
       if (withList) listWanted -= 1;
