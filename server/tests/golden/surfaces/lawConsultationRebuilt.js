@@ -214,6 +214,7 @@ export function ifinderAnswersByTitle(resultSet = readResultSet()) {
  * @param {Object} params.runService - For Extract data ({@link scriptedRunService}).
  * @param {Object} [params.source] - The iFinder source ({@link resultSetSource}).
  * @param {Function} [params.judge]
+ * @param {Object<string, Function>} [params.executors] - Stand-ins for further step kinds.
  * @param {Object} [params.user]
  * @returns {Promise<{state: Object, report: string, record: Object}>}
  */
@@ -223,6 +224,7 @@ export async function runRebuilt({
   runService,
   source = null,
   judge = null,
+  executors: extraExecutors = {},
   user = PERSON
 }) {
   const baseDir = await fsp.mkdtemp(path.join(os.tmpdir(), 'ihub-law-consultation-'));
@@ -244,7 +246,8 @@ export async function runRebuilt({
               ...(judge ? { judge } : {})
             })
           }
-        : {})
+        : {}),
+      ...extraExecutors
     };
     const engine = new WorkflowEngineV2({
       stateManager: new StateManager({ repository }),

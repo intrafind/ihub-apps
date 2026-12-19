@@ -4,6 +4,7 @@
 import { Lexer } from 'marked';
 import { checkImageDataUri, fitWithin, imagePixelSize, safeLink, LIMITS } from './validators.js';
 import { applyFitToBody, fitTable, tableLineWidth } from './tableFit.js';
+import { classifyAnswerLink, readableAddress } from '../../../../shared/sources/answerLinks.js';
 
 /**
  * Convert Markdown to pdfmake content.
@@ -182,6 +183,30 @@ export function inlineRuns(tokens, ctx, style = {}) {
         push('\n');
         break;
       case 'link': {
+        // A model's answer in a chat export: a link no source of the chat backs
+        // prints as its text and its address, never as a live link
+        // (`shared/sources/answerLinks.js`); a source link opens the stored address.
+        const policy = ctx.activeLinkPolicy;
+        const decision = policy
+          ? classifyAnswerLink(token.href, { verified: policy.verified })
+          : null;
+        if (decision?.kind === 'verified') {
+          runs.push(...inlineRuns(token.tokens, ctx, { ...effective(), link: decision.url }));
+          break;
+        }
+        if (decision?.kind === 'unverified') {
+          const address = readableAddress(decision.url);
+          const label = plainText(token.tokens).trim();
+          if (label && label !== address && label !== decision.url) {
+            runs.push(...inlineRuns(token.tokens, ctx, effective()));
+            push(' (');
+            push(address, { code: true });
+            push(')');
+          } else {
+            push(address, { code: true });
+          }
+          break;
+        }
         const href = safeLink(token.href);
         runs.push(
           ...inlineRuns(token.tokens, ctx, href ? { ...effective(), link: href } : effective())

@@ -133,6 +133,35 @@ describe('a workflow on the Workflows page', () => {
     ).toEqual(['q']);
   });
 
+  it('asks for a search that Find documents runs in, even when it is not marked required', () => {
+    const workflow = {
+      schemaVersion: 2,
+      steps: [
+        {
+          id: 'start',
+          kind: 'start',
+          inputs: { scope: { type: 'search' }, note: { type: 'text' } }
+        },
+        { id: 'find', kind: 'find-documents', source: 'ifinder', search: { ref: 'input.scope' } }
+      ]
+    };
+    const fields = startFieldsOf(workflow);
+    expect(fields.find(field => field.name === 'scope').required).toBe(true);
+    expect(fields.find(field => field.name === 'note').required).toBe(false);
+  });
+
+  it('asks for a project that Find documents searches, with the project picker', () => {
+    const workflow = {
+      schemaVersion: 2,
+      steps: [
+        { id: 'start', kind: 'start', inputs: { where: { type: 'project' } } },
+        { id: 'find', kind: 'find-documents', source: 'project', project: { ref: 'input.where' } }
+      ]
+    };
+    const [field] = startFieldsOf(workflow);
+    expect(field).toMatchObject({ name: 'where', type: 'project', required: true });
+  });
+
   it('offers a choice of model only for a legacy workflow with a prompt node', () => {
     expect(offersModelChoice(LEGACY)).toBe(true);
     expect(offersModelChoice(STEPS)).toBe(false);

@@ -93,7 +93,8 @@ import { resolveShares, shareRefusal } from './promptRoutes.js';
 import {
   assertTriggersValid,
   forgetWorkflowTriggers,
-  recordSavedTriggers
+  recordSavedTriggers,
+  syncSavedTriggers
 } from '../services/workflow/triggers/adminTriggers.js';
 import {
   mintWebhookSecret,
@@ -490,6 +491,49 @@ export async function assertPersonalRestartAllowed(req, workflowId, definition) 
     throw refusal(problems[0].message, 'USER_WORKFLOW_STEP_NOT_ALLOWED', { problems });
   }
   assertCapabilities(definition, { owner, runner: req.user, settings: deps.settings });
+}
+
+/**
+ * The personal workflow `workflowId` as a run from a chat starts it, after
+ * the checks every start of it makes: the caller may run it, its steps are
+ * ones personal workflows may use, and the owner and the caller may use what
+ * they need. Used by the chat's `@mention` and by the workflow runner.
+ *
+ * @param {Object} user - The person who chats; the run acts for them.
+ * @param {string} workflowId - `uwf_…`
+ * @returns {Promise<{workflow: Object, record: Object}|null>} null when the
+ *   feature is off, the caller cannot hold personal workflows, or the
+ *   workflow does not exist for them (nothing confirms that it does).
+ * @throws {ServiceError} With a message for the person when they may see the
+ *   workflow but not run it, or a step needs what they may not use.
+ */
+export async function personalWorkflowForChat(user, workflowId) {
+  if (!isUserWorkflowId(workflowId)) return null;
+  const features = configCache.getFeatures();
+  if (
+    !isFeatureEnabled(WORKFLOWS_FEATURE, features) ||
+    !isFeatureEnabled(USER_WORKFLOWS_FEATURE, features) ||
+    !canHoldUserWorkflows(user)
+  ) {
+    return null;
+  }
+  const req = { user: { ...user } };
+  const deps = requireUserWorkflows(req);
+  let loaded;
+  try {
+    loaded = await loadWorkflow(req, deps, workflowId);
+  } catch (error) {
+    if (error?.code === 'NOT_FOUND') return null;
+    throw error;
+  }
+  const { record, owner, permissions } = loaded;
+  if (!permissions.canRun) throw refusal('You cannot run this workflow');
+  const problems = structuralProblems(record.definition, userWorkflowCatalog());
+  if (problems.length) {
+    throw refusal(problems[0].message, 'USER_WORKFLOW_STEP_NOT_ALLOWED', { problems });
+  }
+  assertCapabilities(record.definition, { owner, runner: req.user, settings: deps.settings });
+  return { workflow: engineWorkflowOf(record.id, record), record };
 }
 
 /** Whether the caller may let personal workflows run by themselves. */
@@ -994,12 +1038,17 @@ export default function registerUserWorkflowRoutes(app, { llmClient = null } = {
     const result = await deps.repo.setTriggers(loaded.record.id, null, {
       actor: actorOf(req.user),
       authorize: record => String(record.ownerId) === String(req.user.id),
-      merge: stored => personalTriggersToStore(triggers, stored)
+      merge: stored => personalTriggersToStore(triggers, stored),
+      // Under the workflow's lock, so two saves bring the scheduler in step
+      // in the order they wrote.
+      afterWrite: stored =>
+        syncSavedTriggers(stored, { personal: true, ownerOf: triggerOwnerOf(stored) })
     });
     if (!result) throw new ServiceError('NOT_FOUND', NOT_FOUND);
     await recordSavedTriggers(req, result.workflow, result.before, {
       personal: true,
-      ownerOf: triggerOwnerOf(result.workflow)
+      ownerOf: triggerOwnerOf(result.workflow),
+      synced: true
     });
     // The owner saw the steps as they are now: steps an editor changed run again.
     await getTriggerManager()

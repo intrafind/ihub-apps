@@ -50,6 +50,21 @@ step, the steps below it follow.
 
 A step that was connected by hand, for example in the full step editor, keeps its connections.
 
+### Work through a project
+
+A workflow can go through the documents of one of your projects:
+
+1. In **Start**, add an input of the type **Project**.
+2. In **Find documents**, choose the project under **Where should it look?**
+3. Leave **What should it look for?** empty to go through every document of the project, or write
+   search words to find only some of them.
+
+When the workflow starts, you pick one of the projects you may use. Started from a chat in a
+project, it takes the chat's project. The run checks that you may use the project before it
+starts.
+
+![Find documents looks in the project picked at the start](assets/screenshots/personal-workflows/find-in-project.png)
+
 You can also write what should happen next under **Describe the next step**, for example
 "Summarise each document in three bullets", and select **Add these steps**. The assistant adds the
 steps for you, marked **Added from your description**. Check them before you save: nothing is saved
@@ -69,6 +84,26 @@ opens and shows each step as it works. You find it again under **My Executions**
 
 A workflow runs with your own rights. A step that needs something you may not use stops the
 start and says what is missing.
+
+### Run it from a chat
+
+In a chat with an app that offers workflows, type **@** in the message field. The list shows your
+own workflows and those shared with you under **My workflows** and **Shared with you**. Pick one
+and write the rest of your message: it fills the workflow's first text field, or its first list,
+one entry a line. Files you attach go to its first file field. The workflow runs as you, and its
+result is the answer in the chat.
+
+A file the workflow writes (a **Write result** step) comes with the answer. Open it next to the
+chat, download it or copy it to a project. It stays with the chat, so later questions and
+workflows in the chat can read it. When you delete the chat, the file goes with it.
+
+![The file a workflow wrote, in the answer](assets/screenshots/personal-workflows/result-file.png)
+
+The first **Ask the assistant** step also reads the chat above your message: the questions and
+answers, the sources the answers found and the files the chat created. A workflow of one step,
+"Summarise this conversation", sums up the chat it is started in.
+
+![Typing @ in a chat lists your own workflows](assets/screenshots/personal-workflows/chat-mention.png)
 
 ## Let a workflow run by itself
 

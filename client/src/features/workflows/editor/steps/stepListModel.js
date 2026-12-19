@@ -571,7 +571,7 @@ export function updateStep(workflow, id, next, options = {}) {
  *
  * @param {Object} workflow
  * @param {string} id
- * @returns {Array<{ref: string, kind: 'input'|'step'|'item', stepId?: string}>}
+ * @returns {Array<{ref: string, kind: 'input'|'step'|'item'|'chat', stepId?: string}>}
  */
 export function referencesFor(workflow, id) {
   const steps = workflow.steps || [];
@@ -597,8 +597,13 @@ export function referencesFor(workflow, id) {
   } else {
     addAbove(listOf(steps), step);
   }
+  // The chat the run starts from: empty lists when it starts elsewhere.
+  for (const part of CHAT_PARTS) found.push({ ref: `chat.${part}`, kind: 'chat' });
   return found;
 }
+
+/** What a workflow started from a chat reads of it (`chat.<part>`). */
+export const CHAT_PARTS = Object.freeze(['messages', 'sources', 'artifacts']);
 
 /** The fields each kind cannot run without, for the "needs" note of a row. */
 const REQUIRED_FIELDS = Object.freeze({
@@ -632,11 +637,18 @@ function isEmptyValue(value) {
  * @returns {string[]}
  */
 export function missingFieldsOf(step) {
-  return (REQUIRED_FIELDS[step?.kind] || []).filter(
+  const inProject = step?.kind === 'find-documents' && step.source === 'project';
+  const fields = [...(REQUIRED_FIELDS[step?.kind] || []), ...(inProject ? ['project'] : [])];
+  return fields.filter(
     field =>
       isEmptyValue(step[field]) &&
-      // A Find documents step in a picked search needs no words of its own.
-      !(step.kind === 'find-documents' && field === 'queries' && !isEmptyValue(step.search))
+      // A Find documents step in a picked search, or in a project, needs no
+      // words of its own: a project without them gives every document.
+      !(
+        step.kind === 'find-documents' &&
+        field === 'queries' &&
+        (!isEmptyValue(step.search) || inProject)
+      )
   );
 }
 

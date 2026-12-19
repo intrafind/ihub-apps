@@ -96,6 +96,36 @@ describe('the file sources of a workflow input', () => {
     assert.equal(data.statements.length, 5);
   });
 
+  it('counts the documents of a whole project against maxFiles before reading any', async () => {
+    const calls = [];
+    const limited = {
+      schemaVersion: 2,
+      steps: [
+        { id: 'start', kind: 'start', inputs: { statements: { type: 'files', maxFiles: 2 } } }
+      ]
+    };
+    const data = {
+      statements: [
+        { name: 'Upload.txt', text: 'typed' },
+        { source: { kind: 'project', ref: { projectId: 'p2' } } }
+      ]
+    };
+    await assert.rejects(resolveInputSources(limited, data, ADA, { readers: fakeReaders(calls) }), {
+      code: 'VALIDATION_FAILED',
+      details: { input: 'statements', maxFiles: 2, count: 3 }
+    });
+    assert.deepEqual(
+      calls.map(call => call.kind),
+      ['project'],
+      'the project was listed once and no document was read'
+    );
+
+    const roomy = structuredClone(limited);
+    roomy.steps[0].inputs.statements.maxFiles = 3;
+    const resolved = await resolveInputSources(roomy, data, ADA, { readers: fakeReaders([]) });
+    assert.equal(resolved.statements.length, 3);
+  });
+
   it('leaves start data without references untouched, and reads nothing', async () => {
     const calls = [];
     const data = { statements: [{ name: 'a.txt', text: 'A' }] };

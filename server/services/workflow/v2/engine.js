@@ -82,6 +82,7 @@ import {
 } from './forEach.js';
 import { STEP_STATUS, itemLabelOf, stepTitleOf } from './plan.js';
 import { resolveReference } from './references.js';
+import { chatRootOf } from './chatContext.js';
 import { evaluateCondition } from './conditions.js';
 import { answerOf, raiseQuestion, waitingQuestionsOf } from './questions.js';
 import {
@@ -96,6 +97,8 @@ import { executorFor as defaultExecutorFor } from './steps/executors.js';
 import { isReadOnlyKind } from './steps/index.js';
 import { MAX_FOR_EACH_PARALLEL } from '../../../validators/workflowStepSchemaV2.js';
 import { resolveInputSources } from './inputSources.js';
+import { removeRunResults, storeRunResults } from './resultArtifacts.js';
+import { getArtifactRepository } from '../../artifacts/ArtifactRepository.js';
 
 const COMPONENT = 'WorkflowEngineV2';
 
@@ -107,6 +110,13 @@ export const SCHEMA_VERSION_V2 = 2;
 
 /** How long to wait before each new try of a loop whose stored state could not be read. */
 const READ_RETRY_DELAYS_MS = [1000, 5000, 30000];
+
+/**
+ * How long to wait before each new try of an end (completed, failed, needs
+ * attention) that could not be stored, for a run without a job. A job's end
+ * fails its job instead, and the run executor's sweep writes it again.
+ */
+const END_RETRY_DELAYS_MS = [1000, 5000, 30000, 120000, 600000];
 
 const TERMINAL = new Set([
   WorkflowStatus.COMPLETED,
@@ -215,7 +225,8 @@ function initialStepsOf(definition) {
 
 /**
  * What references of a top-level step can read: the workflow inputs (the
- * Start step's output) and the outputs of the finished steps.
+ * Start step's output), the outputs of the finished steps and the chat the
+ * run started from.
  */
 function scopeOf(definition, state, steps = state?.steps) {
   const outputs = {};
@@ -224,7 +235,7 @@ function scopeOf(definition, state, steps = state?.steps) {
   }
   const start = (definition.steps || []).find(step => step.kind === 'start');
   const input = start ? outputs[start.id]?.output : undefined;
-  return { input: input ?? startDataOf(state), steps: outputs };
+  return { input: input ?? startDataOf(state), steps: outputs, chat: chatRootOf(state?.data) };
 }
 
 /** The error of a step as it is stored and sent: a code and a message, nothing else. */
@@ -375,6 +386,34 @@ function isArtifact(value) {
 }
 
 /**
+ * A waiting step once its person answered. A question completes the step with
+ * the answer as its output. An approval (an Action step whose action asks for
+ * a person) puts the step back to run again with the answer, which decides
+ * whether the action is called.
+ *
+ * @param {Object} waiting - The step's entry while it waited.
+ * @param {unknown} answer
+ * @param {string|null} interactionId
+ * @param {string} completedAt
+ * @returns {Object} The step's new entry.
+ */
+export function answeredEntry(waiting, answer, interactionId, completedAt) {
+  if (waiting?.wait?.kind === 'approval') {
+    return {
+      status: STEP_STATUS.PENDING,
+      ...(waiting.attempt ? { attempt: waiting.attempt } : {}),
+      approval: { answer, interactionId, answeredAt: completedAt }
+    };
+  }
+  return {
+    status: STEP_STATUS.COMPLETED,
+    output: { answer },
+    startedAt: waiting?.startedAt,
+    completedAt
+  };
+}
+
+/**
  * The answer of a finished run, from its named results: the one result as it
  * is (an artifact as its text), or every result by name when there are
  * several. Null when the workflow names none.
@@ -397,6 +436,16 @@ class HoldLost extends Error {
   constructor(cause) {
     super('This process no longer holds the execution');
     this.cause = cause;
+  }
+}
+
+/**
+ * The stored state of an execution is gone (a user deletion) or ended
+ * elsewhere while this process ran a step: nothing more is written.
+ */
+class ExecutionGone extends Error {
+  constructor() {
+    super('The stored state of the execution is gone or has ended');
   }
 }
 
@@ -463,11 +512,20 @@ export class WorkflowEngineV2 {
     this.defer = options.defer || (fn => setImmediate(fn));
     this.definitions = options.definitions || getDefinitionStore();
     this.stepStates = options.stepStates || getStepStateStore();
+    /**
+     * The writes of each execution this process has started and not yet
+     * finished, so a cancel can wait for them (see {@link WorkflowEngineV2#cancel}).
+     * @type {Map<string, Set<Promise<unknown>>>}
+     * @private
+     */
+    this._writing = new Map();
     this.controller = options.controller || defaultController;
     this.executorFor = options.executorFor || defaultExecutorFor;
     this.evidence = options.evidence || defaultEvidence;
     this.jobs = options.jobs || defaultJobs;
     this.summaries = options.summaries || defaultSummaries;
+    /** Where the files a run produced are kept (`() => ArtifactRepository`). */
+    this.artifacts = options.artifacts || getArtifactRepository;
     this.interactions = options.interactions || defaultInteractions;
     /** The loops running in this process, by execution id. @type {Map<string, Promise<void>>} */
     this.loops = new Map();
@@ -481,6 +539,9 @@ export class WorkflowEngineV2 {
     this.readRetryDelaysMs = options.readRetryDelaysMs || READ_RETRY_DELAYS_MS;
     /** Tries of a loop whose stored state could not be read, by execution id. @type {Map<string, number>} */
     this.readRetries = new Map();
+    this.endRetryDelaysMs = options.endRetryDelaysMs || END_RETRY_DELAYS_MS;
+    /** Tries of an end that could not be stored, by execution id. @type {Map<string, number>} */
+    this.endRetries = new Map();
   }
 
   /** Forget what this process keeps for an execution that ended here. @private */
@@ -553,6 +614,7 @@ export class WorkflowEngineV2 {
       _workflowDefinition: _ignoredDefinition,
       _chatId: _claimedChat,
       _appId: _claimedApp,
+      _chat: _claimedChatContext,
       ...given
     } = initialData || {};
     // Files from a storage, a project or iFinder are read now, with the rights
@@ -561,6 +623,11 @@ export class WorkflowEngineV2 {
     const data = await resolveInputSources(workflow, given, options.user, {
       signal: options.signal
     });
+    // What the run reads of the chat it started from: read by the caller with
+    // the rights of the person who starts it, and kept for a resumed run.
+    if (options.chatContext && typeof options.chatContext === 'object') {
+      data._chat = chatRootOf({ _chat: options.chatContext });
+    }
     if (typeof options.chat?.chatId === 'string' && options.chat.chatId) {
       data._chatId = options.chat.chatId;
       if (typeof options.chat.appId === 'string' && options.chat.appId) {
@@ -801,12 +868,7 @@ export class WorkflowEngineV2 {
           answeredId = steps[stepId].wait?.interactionId ?? null;
           return {
             ...steps,
-            [stepId]: {
-              status: STEP_STATUS.COMPLETED,
-              output: { answer },
-              startedAt: steps[stepId].startedAt,
-              completedAt
-            }
+            [stepId]: answeredEntry(steps[stepId], answer, answeredId, completedAt)
           };
         }
         const loop = steps[loopId];
@@ -832,12 +894,7 @@ export class WorkflowEngineV2 {
                 status: ITEM_STATUS.RUNNING,
                 steps: {
                   ...item.steps,
-                  [stepId]: {
-                    status: STEP_STATUS.COMPLETED,
-                    output: { answer },
-                    startedAt: item.steps[stepId].startedAt,
-                    completedAt
-                  }
+                  [stepId]: answeredEntry(item.steps[stepId], answer, answeredId, completedAt)
                 }
               }
             }
@@ -846,7 +903,9 @@ export class WorkflowEngineV2 {
       },
       { fallback: state.steps || {}, ownerId: ownerOf(state) }
     );
-    const done = inLoop ? null : stepId;
+    // An answered approval runs its step again; only an answer completes one.
+    const done =
+      inLoop || written.steps?.[stepId]?.status !== STEP_STATUS.COMPLETED ? null : stepId;
     await this.stateManager.update(executionId, {
       status: WorkflowStatus.RUNNING,
       steps: written.steps,
@@ -1079,6 +1138,19 @@ export class WorkflowEngineV2 {
    * @returns {Promise<Object>} The state after the cancel.
    */
   async cancel(executionId, reason = 'user_cancelled') {
+    try {
+      return await this._cancelHere(executionId, reason);
+    } finally {
+      // A step save or an end this process started before the cancel may
+      // still be on its way to storage. A caller that removes the state
+      // next (a user deletion) must not have it written back afterwards:
+      // every later write sees the end in memory and stops before it starts.
+      await this._writesSettled(executionId);
+    }
+  }
+
+  /** @private */
+  async _cancelHere(executionId, reason) {
     const state = await this.stateManager.get(executionId);
     if (!state) throw codedError('EXECUTION_NOT_FOUND', `Execution not found: ${executionId}`);
     if (TERMINAL.has(state.status)) return state;
@@ -1087,13 +1159,17 @@ export class WorkflowEngineV2 {
     if (!this._openInMemory(executionId)) return this.stateManager.get(executionId);
 
     const completedAt = new Date().toISOString();
-    await this.stateManager.update(executionId, {
-      status: WorkflowStatus.CANCELLED,
-      cancelReason: String(reason),
-      completedAt,
-      currentNodes: []
-    });
-    await this.stateManager.checkpoint(executionId, 'workflow_cancelled');
+    const stored = await this._commitEnd(
+      executionId,
+      {
+        status: WorkflowStatus.CANCELLED,
+        cancelReason: String(reason),
+        completedAt,
+        currentNodes: []
+      },
+      'workflow_cancelled'
+    );
+    if (!stored) return this.stateManager.get(executionId);
     this._release(executionId);
     this.registry().updateStatus(executionId, WorkflowStatus.CANCELLED, { currentNode: null });
     this._emit('workflow.cancelled', { executionId, reason });
@@ -1143,15 +1219,103 @@ export class WorkflowEngineV2 {
   }
 
   /**
-   * Cancel an execution wherever it runs: the stop of its job reaches the
-   * process that holds it.
+   * Cancel an execution wherever it runs. The job of an execution another
+   * process holds is asked to stop, and that process, which owns the run,
+   * writes its end (`_aborted`): this one writes nothing, so two processes
+   * never end the same run. Every other execution is cancelled here.
    *
    * @param {string} executionId
    * @param {string} [reason]
-   * @returns {Promise<Object>}
+   * @returns {Promise<Object>} The state; `cancelRelayed: true` when the
+   *   process that holds the job ends it.
    */
   async cancelAnywhere(executionId, reason = 'user_cancelled') {
+    const state = await this.stateManager.get(executionId);
+    if (!state) throw codedError('EXECUTION_NOT_FOUND', `Execution not found: ${executionId}`);
+    if (state.job === true && !TERMINAL.has(state.status)) {
+      const relayed = await this._stopHolderElsewhere(executionId);
+      if (relayed) {
+        logger.info('Asked the process that holds a workflow execution to stop it', {
+          component: COMPONENT,
+          executionId,
+          reason
+        });
+        return { ...state, cancelRelayed: true };
+      }
+    }
     return this.cancel(executionId, reason);
+  }
+
+  /**
+   * Ask the process that holds the job of an execution to stop it, when that
+   * is another process. False when this process holds it, nobody does (a job
+   * that is queued or waits is settled by the cancel here), or the job cannot
+   * be read or stopped: the caller then cancels here. Never throws.
+   * @private
+   */
+  async _stopHolderElsewhere(executionId) {
+    if (this.loops.has(executionId)) return false;
+    try {
+      const executor = await this.jobs();
+      if (!executor?.store?.read || typeof executor.cancel !== 'function') return false;
+      const job = await executor.store.read(executionId);
+      if (!job || job.state !== 'running') return false;
+      const outcome = await executor.cancel(executionId, { by: 'owner', code: 'CANCELLED' });
+      return outcome?.stopRequested === true;
+    } catch (error) {
+      logger.warn('The stop of a workflow execution held elsewhere could not be requested', {
+        component: COMPONENT,
+        executionId,
+        error: error?.code || error?.message
+      });
+      return false;
+    }
+  }
+
+  /**
+   * Whether another process still holds the job of an execution, so writes
+   * of its loop may still land. False for one this process runs, and for a
+   * job that is queued, waiting for a person or ended. True when the job
+   * cannot be read: a caller about to remove the state waits or defers.
+   *
+   * @param {string} executionId
+   * @returns {Promise<boolean>}
+   */
+  async runningElsewhere(executionId) {
+    if (this.loops.has(executionId)) return false;
+    let executor;
+    try {
+      executor = await this.jobs();
+    } catch {
+      return false;
+    }
+    if (!executor?.store?.read) return false;
+    try {
+      const job = await executor.store.read(executionId);
+      return Boolean(job) && job.state === 'running';
+    } catch {
+      return true;
+    }
+  }
+
+  /**
+   * Wait until no other process holds the job of an execution any more. Its
+   * holder stops at a requested stop, and a stop waits for the writes the
+   * loop started (see {@link WorkflowEngineV2#cancel}) before the job ends.
+   *
+   * @param {string} executionId
+   * @param {Object} [options]
+   * @param {number} [options.timeoutMs=30000]
+   * @param {number} [options.pollMs=200]
+   * @returns {Promise<boolean>} false when it still ran at the deadline.
+   */
+  async waitUntilStoppedElsewhere(executionId, { timeoutMs = 30_000, pollMs = 200 } = {}) {
+    const deadline = Date.now() + timeoutMs;
+    for (;;) {
+      if (!(await this.runningElsewhere(executionId))) return true;
+      if (Date.now() >= deadline) return false;
+      await new Promise(resolve => setTimeout(resolve, pollMs));
+    }
   }
 
   /**
@@ -1420,6 +1584,11 @@ export class WorkflowEngineV2 {
       }
     } catch (error) {
       if (error instanceof HoldLost) return { state: 'cancelled', code: 'LEASE_LOST' };
+      if (error instanceof ExecutionGone) {
+        this.stateManager.activeStates?.delete?.(executionId);
+        this._release(executionId);
+        return { state: 'cancelled', code: 'EXECUTION_GONE' };
+      }
       throw error;
     }
   }
@@ -1465,9 +1634,47 @@ export class WorkflowEngineV2 {
    */
   async _saveSteps(ctx, steps, extra = {}) {
     await this._check(ctx);
+    // A step can run for long: the stored state may have been removed (a
+    // user deletion) or ended elsewhere meanwhile. Writing now would bring
+    // it back.
+    if (!(await this._stillStoredAndOpen(ctx.executionId))) throw new ExecutionGone();
+    // Checked with no await before the write starts: a cancel here ends the
+    // state in memory first, then waits for the writes already started.
+    if (!this._openInMemory(ctx.executionId)) throw new ExecutionGone();
     ctx.steps = steps;
-    await this.stepStates.write(ctx.executionId, ctx.epoch, steps);
-    await this.stateManager.update(ctx.executionId, { ...extra, steps });
+    await this._track(ctx.executionId, async () => {
+      await this.stepStates.write(ctx.executionId, ctx.epoch, steps);
+      await this.stateManager.update(ctx.executionId, { ...extra, steps });
+    });
+  }
+
+  /**
+   * Run a write of an execution and keep it among the writes a cancel waits
+   * for. `write` starts before this returns.
+   * @private
+   */
+  _track(executionId, write) {
+    const pending = write();
+    let writes = this._writing.get(executionId);
+    if (!writes) {
+      writes = new Set();
+      this._writing.set(executionId, writes);
+    }
+    writes.add(pending);
+    const done = () => {
+      writes.delete(pending);
+      if (writes.size === 0 && this._writing.get(executionId) === writes) {
+        this._writing.delete(executionId);
+      }
+    };
+    pending.then(done, done);
+    return pending;
+  }
+
+  /** Wait until the writes of an execution started so far have ended. @private */
+  async _writesSettled(executionId) {
+    const writes = this._writing.get(executionId);
+    if (writes) await Promise.allSettled([...writes]);
   }
 
   /**
@@ -1492,6 +1699,8 @@ export class WorkflowEngineV2 {
     }
 
     const startedAt = new Date().toISOString();
+    // The answer of the approval the step waited for, when it asked for one.
+    const approval = ctx.steps?.[step.id]?.approval ?? null;
     const entry = { status: STEP_STATUS.RUNNING, startedAt };
     let callId = null;
     if (!readOnly) {
@@ -1550,6 +1759,7 @@ export class WorkflowEngineV2 {
         // person this process does not know (one it picked up in process).
         user: ctx.principal ?? this.principals.get(executionId) ?? null,
         activity: note => this._stepActivity(executionId, step, title, note),
+        ...(approval ? { approval } : {}),
         ...(callId ? { callId } : {}),
         ...(ctx.signal ? { signal: ctx.signal } : {})
       });
@@ -1567,6 +1777,8 @@ export class WorkflowEngineV2 {
     if (current?.status !== WorkflowStatus.RUNNING) return 'stopped';
 
     if (result?.wait) {
+      // Nothing was called: the step's call ends here and starts again after the answer.
+      if (!readOnly) this._ledgerResult(executionId, step, callId, startedAt, null);
       let wait = result.wait;
       if (wait.prompt) {
         try {
@@ -1868,17 +2080,15 @@ export class WorkflowEngineV2 {
         if (current?.status === STEP_STATUS.WAITING) {
           const answered = await this._answeredQuestion(current.wait?.interactionId);
           if (!answered) return waits();
-          entries[key].steps = {
-            ...entries[key].steps,
-            [bodyStep.id]: {
-              status: STEP_STATUS.COMPLETED,
-              output: { answer: answerOf(answered) },
-              startedAt: current.startedAt,
-              completedAt: new Date().toISOString()
-            }
-          };
+          const next = answeredEntry(
+            current,
+            answerOf(answered),
+            current.wait?.interactionId ?? null,
+            new Date().toISOString()
+          );
+          entries[key].steps = { ...entries[key].steps, [bodyStep.id]: next };
           await loop.save();
-          continue;
+          if (next.status === STEP_STATUS.COMPLETED) continue;
         }
         if (skippedAmong(body, entries[key].steps, deps).includes(bodyStep.id)) {
           entries[key].steps = {
@@ -1893,7 +2103,9 @@ export class WorkflowEngineV2 {
           if (outcome.stopped) return outcome;
           if (outcome.waiting) return waits();
           if (!outcome.error) break;
-          if (entries[key].tries < retries) {
+          // A "no" to an action is the person's answer, not a fault: asking
+          // again on a retry would show them the same card once more.
+          if (entries[key].tries < retries && outcome.error.code !== 'STEP_ACTION_NOT_APPROVED') {
             entries[key] = { ...entries[key], tries: entries[key].tries + 1 };
             continue;
           }
@@ -1970,6 +2182,7 @@ export class WorkflowEngineV2 {
     }
     const startedAt = new Date().toISOString();
     const before = entries[key].steps[bodyStep.id];
+    const approval = before?.approval ?? null;
     const entry = { status: STEP_STATUS.RUNNING, startedAt };
     let callId = null;
     if (!readOnly) {
@@ -2014,6 +2227,7 @@ export class WorkflowEngineV2 {
         language,
         user: ctx.principal ?? this.principals.get(executionId) ?? null,
         activity: () => {},
+        ...(approval ? { approval } : {}),
         ...(callId ? { callId } : {}),
         ...(ctx.signal ? { signal: ctx.signal } : {})
       });
@@ -2034,6 +2248,7 @@ export class WorkflowEngineV2 {
     }
     if (result?.wait) {
       if (!this._openInMemory(executionId)) return { stopped: true };
+      if (!readOnly) this._ledgerResult(executionId, bodyStep, callId, startedAt, null);
       const wait = { kind: result.wait.kind || 'question' };
       if (result.wait.prompt) {
         try {
@@ -2067,7 +2282,12 @@ export class WorkflowEngineV2 {
       }
       entries[key].steps = {
         ...entries[key].steps,
-        [bodyStep.id]: { status: STEP_STATUS.WAITING, startedAt, wait }
+        [bodyStep.id]: {
+          status: STEP_STATUS.WAITING,
+          startedAt,
+          wait,
+          ...(entry.attempt ? { attempt: entry.attempt } : {})
+        }
       };
       await loop.save();
       return { waiting: true };
@@ -2115,9 +2335,14 @@ export class WorkflowEngineV2 {
    * @private
    */
   async _wait(ctx, state, step, wait, startedAt) {
+    // The attempt stays: a step that runs again after an approval is a new call.
+    const attempt = ctx.steps?.[step.id]?.attempt;
     await this._saveSteps(
       ctx,
-      { ...ctx.steps, [step.id]: { status: STEP_STATUS.WAITING, startedAt, wait } },
+      {
+        ...ctx.steps,
+        [step.id]: { status: STEP_STATUS.WAITING, startedAt, wait, ...(attempt ? { attempt } : {}) }
+      },
       { status: WorkflowStatus.PAUSED, currentNodes: [step.id] }
     );
     await this._paused(ctx, step);
@@ -2206,13 +2431,15 @@ export class WorkflowEngineV2 {
       };
       if (ctx.steps) {
         ctx.steps = steps;
-        await this.stepStates.write(executionId, ctx.epoch, steps);
+        await this._track(executionId, () => this.stepStates.write(executionId, ctx.epoch, steps));
       }
       updates.steps = steps;
       updates.failedNodes = [...new Set([...(state?.failedNodes || []), step.id])];
     }
-    await this.stateManager.update(executionId, updates);
-    await this.stateManager.checkpoint(executionId, 'workflow_failed');
+    const stored = await this._commitEndOrRetry(ctx, updates, 'workflow_failed', () =>
+      this._fail(ctx, state, step, error)
+    );
+    if (!stored) return;
     this._release(executionId);
     this.registry().updateStatus(executionId, WorkflowStatus.FAILED, { currentNode: null });
     logger.warn('Workflow execution failed on the new engine', {
@@ -2250,17 +2477,25 @@ export class WorkflowEngineV2 {
       'The server stopped while a step that may change something was in progress. Whether it took effect is not known, so it was not repeated.';
     const completedAt = new Date().toISOString();
     const attention = { code: UNKNOWN_OUTCOME, needs };
-    await this.stateManager.update(executionId, {
-      status: WorkflowStatus.FAILED,
-      completedAt,
-      currentNodes: [],
-      attention,
-      errors: [
-        ...(state?.errors || []),
-        ...needs.map(need => ({ code: UNKNOWN_OUTCOME, message, stepId: need.action }))
-      ]
-    });
-    await this.stateManager.checkpoint(executionId, 'workflow_needs_attention');
+    const stored = await this._commitEndOrRetry(
+      ctx,
+      {
+        status: WorkflowStatus.FAILED,
+        completedAt,
+        currentNodes: [],
+        attention,
+        errors: [
+          ...(state?.errors || []),
+          ...needs.map(need => ({ code: UNKNOWN_OUTCOME, message, stepId: need.action }))
+        ]
+      },
+      'workflow_needs_attention',
+      // A cancel stored meanwhile keeps its end.
+      async () => {
+        if (this._openInMemory(executionId)) await this._needsAttention(ctx, state, needs);
+      }
+    );
+    if (!stored) return;
     this._release(executionId);
     this.registry().updateStatus(executionId, WorkflowStatus.FAILED, { currentNode: null });
     logger.warn('Workflow execution needs attention: a step may have taken effect', {
@@ -2283,22 +2518,39 @@ export class WorkflowEngineV2 {
   async _complete(ctx, record, state) {
     const { executionId } = ctx;
     await this._check(ctx, 'runEnd');
-    // Checked with no await before the write: a cancel that came meanwhile
-    // keeps its end.
     if (!this._openInMemory(executionId)) return;
     const scope = scopeOf(record.definition, state, ctx.steps);
-    const results = {};
+    const resolved = {};
     for (const [name, reference] of Object.entries(record.definition.results || {})) {
-      results[name] = resolveReference(reference, scope) ?? null;
+      resolved[name] = resolveReference(reference, scope) ?? null;
     }
-    await this.stateManager.update(executionId, {
-      status: WorkflowStatus.COMPLETED,
-      completedAt: new Date().toISOString(),
-      currentNodes: [],
-      steps: ctx.steps,
-      results
-    });
-    await this.stateManager.checkpoint(executionId, 'workflow_complete');
+    // The files the run produced are kept as its artifacts before its end is
+    // written, so the end names them.
+    const store = this._artifactStore();
+    const files = await storeRunResults({ executionId, results: resolved, store });
+    const { results } = files;
+    // Checked with no await before the write: a cancel that came meanwhile
+    // keeps its end, and the files stored for this end go.
+    if (!this._openInMemory(executionId)) {
+      await removeRunResults({ executionId, artifactIds: files.stored, store });
+      return;
+    }
+    const stored = await this._commitEndOrRetry(
+      ctx,
+      {
+        status: WorkflowStatus.COMPLETED,
+        completedAt: new Date().toISOString(),
+        currentNodes: [],
+        steps: ctx.steps,
+        results
+      },
+      'workflow_complete',
+      () => this._complete(ctx, record, state)
+    );
+    if (!stored) {
+      await removeRunResults({ executionId, artifactIds: files.stored, store });
+      return;
+    }
     this._release(executionId);
     this.registry().updateStatus(executionId, WorkflowStatus.COMPLETED, { currentNode: null });
     logger.info('Workflow execution completed on the new engine', {
@@ -2459,6 +2711,20 @@ export class WorkflowEngineV2 {
   }
 
   /**
+   * Whether the end `status` may be stored for an execution: its stored state
+   * still exists, and it is open or already ended the same way (a failed run
+   * that turns out to need attention). A stored cancel or completion stays.
+   * @private
+   */
+  async _mayStoreEnd(executionId, status) {
+    const repository = this.stateManager.repository;
+    if (!repository?.read) return true;
+    const stored = await repository.read(executionId, { strict: true });
+    if (!stored) return false;
+    return !TERMINAL.has(stored.status) || stored.status === status;
+  }
+
+  /**
    * Whether the stored state of an execution still exists and has not ended.
    * @private
    */
@@ -2467,6 +2733,134 @@ export class WorkflowEngineV2 {
     if (!repository?.read) return true;
     const stored = await repository.read(executionId, { strict: true });
     return Boolean(stored) && !TERMINAL.has(stored.status);
+  }
+
+  /**
+   * Write the end of an execution: the state in memory and its checkpoint.
+   * The end counts only once it is stored. When the write fails, the state in
+   * memory goes back to what it was, so the execution is still open here and
+   * a retry (a second cancel, the run's failure) can write its end; nothing
+   * is announced for an end that was not stored.
+   *
+   * @returns {Promise<boolean>} false when nothing was written: the stored
+   *   state is gone or has ended; the caller then announces nothing.
+   *
+   * Call it with no await between the `_openInMemory` check and the call: the
+   * state in memory changes before the first await, so a completion and a
+   * cancel cannot both write their end.
+   * @private
+   */
+  _commitEnd(executionId, updates, reason) {
+    return this._track(executionId, () => this._storeEnd(executionId, updates, reason));
+  }
+
+  /**
+   * {@link WorkflowEngineV2#_commitEnd} for the end of a run's loop. When the
+   * end cannot be stored (the storage fails), a job's loop throws: its job
+   * fails and the run executor writes the end again. A loop without a job has
+   * nobody who would: the state stays `running` here and in storage. `again`
+   * (the whole end, from its first check) runs a little later, a few times;
+   * the state in memory went back to open, so a cancel meanwhile still wins.
+   *
+   * Call it like `_commitEnd`, with no await after the `_openInMemory` check.
+   *
+   * @returns {Promise<boolean>} false when nothing was stored now (also when a
+   *   try was scheduled); the caller then announces nothing.
+   * @private
+   */
+  async _commitEndOrRetry(ctx, updates, reason, again) {
+    const { executionId } = ctx;
+    try {
+      const stored = await this._commitEnd(executionId, updates, reason);
+      this.endRetries.delete(executionId);
+      return stored;
+    } catch (error) {
+      if (ctx.job) throw error;
+      this._retryEnd(executionId, error, again);
+      return false;
+    }
+  }
+
+  /**
+   * Run `again` (an end that could not be stored) a little later. The try
+   * counts as the execution's loop here, so a cancel and `settled()` wait for
+   * it, and a loop that runs meanwhile ends the run itself.
+   * @private
+   */
+  _retryEnd(executionId, error, again) {
+    const attempt = this.endRetries.get(executionId) ?? 0;
+    if (attempt >= this.endRetryDelaysMs.length) {
+      this.endRetries.delete(executionId);
+      logger.error('The end of a workflow execution could not be stored; it stays running', {
+        component: COMPONENT,
+        executionId,
+        attempts: attempt,
+        error: error?.code || error?.message
+      });
+      return;
+    }
+    this.endRetries.set(executionId, attempt + 1);
+    logger.warn('The end of a workflow execution could not be stored; trying again', {
+      component: COMPONENT,
+      executionId,
+      attempt: attempt + 1,
+      error: error?.code || error?.message
+    });
+    const timer = setTimeout(() => {
+      if (this.loops.has(executionId)) return;
+      const run = Promise.resolve()
+        .then(again)
+        .catch(failure => {
+          logger.error('A new try to store the end of a workflow execution failed', {
+            component: COMPONENT,
+            executionId,
+            error: failure?.code || failure?.message
+          });
+        })
+        .finally(() => {
+          if (this.loops.get(executionId) === run) this.loops.delete(executionId);
+        });
+      this.loops.set(executionId, run);
+    }, this.endRetryDelaysMs[attempt]);
+    timer.unref?.();
+  }
+
+  /** @private */
+  async _storeEnd(executionId, updates, reason) {
+    const active = this.stateManager.activeStates;
+    const before = active?.get?.(executionId);
+    // `checkpoint` adds to the list in place; the copy keeps the old list.
+    const snapshot = before ? { ...before, checkpoints: [...(before.checkpoints || [])] } : null;
+    const restore = () => {
+      if (snapshot && active.get(executionId)?.status === updates.status) {
+        active.set(executionId, snapshot);
+      }
+    };
+    try {
+      await this.stateManager.update(executionId, updates);
+      // The stored state went away (its owner was deleted) or another worker
+      // stored a different end meanwhile: writing now would bring the state
+      // back or overwrite that end.
+      if (!(await this._mayStoreEnd(executionId, updates.status))) {
+        if (snapshot) active.delete?.(executionId);
+        this._release(executionId);
+        return false;
+      }
+      await this.stateManager.checkpoint(executionId, reason);
+      return true;
+    } catch (error) {
+      restore();
+      throw error;
+    }
+  }
+
+  /** The artifact store, or null when it cannot be had. @private */
+  _artifactStore() {
+    try {
+      return this.artifacts() || null;
+    } catch {
+      return null;
+    }
   }
 
   /**
@@ -2521,6 +2915,42 @@ export class WorkflowEngineV2 {
   }
 
   /**
+   * Record the end of an execution's run on the ledger. The worker that owns
+   * the run's sequence writes it; another worker (a cancel that reached it
+   * from elsewhere) hands it to the owner, or continues from the stored
+   * ledger under its lock when no worker owns the run, so two workers never
+   * write the same sequence number. Never throws.
+   * @private
+   */
+  _ledgerEnd(executionId, eventType, end) {
+    const fail = error =>
+      logger.debug('Ledger mirror failed', {
+        component: COMPONENT,
+        executionId,
+        eventType,
+        error: error?.message
+      });
+    try {
+      const remote =
+        this.ledger.isEnabled?.() !== false &&
+        typeof this.ledger.appendRecovered === 'function' &&
+        typeof this.ledger.ownsRun === 'function' &&
+        !this.ledger.ownsRun(executionId);
+      if (!remote) {
+        this.ledger.endRun(executionId, end);
+        return;
+      }
+      Promise.resolve(
+        this.ledger.appendRecovered(executionId, RUN_LOG_EVENTS.RUN_END, end, {
+          kind: 'workflow'
+        })
+      ).catch(fail);
+    } catch (error) {
+      fail(error);
+    }
+  }
+
+  /**
    * Send a workflow event to the execution's listeners and mirror its end
    * onto the ledger run.
    * @private
@@ -2528,31 +2958,24 @@ export class WorkflowEngineV2 {
   _emit(eventType, data) {
     const { attention, ...frame } = data;
     this.events.emit('fire-sse', { event: eventType, chatId: frame.executionId, ...frame });
-    try {
-      if (eventType === 'workflow.complete') {
-        this.ledger.endRun(frame.executionId, { status: 'completed', finishReason: null });
-      } else if (eventType === 'workflow.failed') {
-        this.ledger.endRun(frame.executionId, {
-          status: 'error',
-          finishReason: 'error',
-          error: {
-            code: String(frame.error?.code || 'WORKFLOW_FAILED'),
-            message: frame.error?.message
-          },
-          // What the run needs from its owner (`services/run/needsAttention.js`).
-          ...(attention ? { attention } : {})
-        });
-      } else if (eventType === 'workflow.cancelled') {
-        this.ledger.endRun(frame.executionId, { status: 'aborted', finishReason: 'cancelled' });
-      }
-    } catch (error) {
-      logger.debug('Ledger mirror failed', {
-        component: COMPONENT,
-        executionId: frame.executionId,
-        eventType,
-        error: error.message
-      });
+    let end = null;
+    if (eventType === 'workflow.complete') {
+      end = { status: 'completed', finishReason: null };
+    } else if (eventType === 'workflow.failed') {
+      end = {
+        status: 'error',
+        finishReason: 'error',
+        error: {
+          code: String(frame.error?.code || 'WORKFLOW_FAILED'),
+          message: frame.error?.message
+        },
+        // What the run needs from its owner (`services/run/needsAttention.js`).
+        ...(attention ? { attention } : {})
+      };
+    } else if (eventType === 'workflow.cancelled') {
+      end = { status: 'aborted', finishReason: 'cancelled' };
     }
+    if (end) this._ledgerEnd(frame.executionId, eventType, end);
     if (
       eventType === 'workflow.complete' ||
       eventType === 'workflow.failed' ||

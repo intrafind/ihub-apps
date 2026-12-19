@@ -11,6 +11,8 @@ import MessageVariables from './MessageVariables';
 import Icon from '../../../shared/components/Icon';
 import { splitThoughts } from '../splitThoughts';
 import StreamingMarkdown from './StreamingMarkdown';
+import { applyAnswerLinkPolicy } from '../../../utils/answerLinks';
+import { sanitizeUntrustedHtml } from '../../../utils/untrustedHtml';
 import {
   htmlToMarkdown,
   markdownToHtml,
@@ -33,6 +35,7 @@ import { settleActivity } from '../settleActivity.js';
 import { withStoredSkills } from '../../../../../shared/run/toolActivity.js';
 import { useGracedActivity } from '../hooks/useGracedActivity';
 import WorkflowStepIndicator from './WorkflowStepIndicator';
+import usePersonalWorkflowNames from '../hooks/usePersonalWorkflowNames';
 import HumanCheckpoint from '../../workflows/components/HumanCheckpoint';
 import useFeatureFlags from '../../../shared/hooks/useFeatureFlags';
 import ReadAloudButton from '../../voice/components/ReadAloudButton';
@@ -213,6 +216,10 @@ function ChatMessage({
   // (a SKILL.md, as the skill-builder skill hands it over). The page passes it
   // when the user may keep skills of their own.
   onSaveAsSkill = null,
+  // The chat's link policy (`useAnswerLinkPolicy`): links in the answer that no
+  // source of the chat backs ask first, become text, or stay. Applied to answers
+  // only, never to what the user wrote.
+  linkPolicy = null,
   // `(message) => void`: offer "Use in app…" on a finished answer, which opens
   // a new chat of another app with the answer attached as a file. Pages with a
   // router and a stored chat (or a share) pass it.
@@ -244,6 +251,10 @@ function ChatMessage({
 
   const isUser = message.role === 'user';
   const isError = message.error === true;
+  // A personal workflow the person mentioned shows by its name, not its id.
+  const withMentionNames = usePersonalWorkflowNames(
+    isUser && typeof message.content === 'string' ? message.content : null
+  );
   // What the turn is doing (searches, files being written, "Waiting for the
   // model…"), without the rows still in their grace period (#3534).
   // A turn the user stopped (or that failed in transport) never delivers the
@@ -496,11 +507,17 @@ function ChatMessage({
 
     let data;
     switch (format) {
-      case 'html':
-        // Convert to HTML and clean up interactive elements (buttons, toolbars)
-        data = isMarkdown(raw) ? markdownToHtml(raw) : raw;
+      case 'html': {
+        // Convert to HTML and clean up interactive elements (buttons, toolbars).
+        // The HTML leaves the chat (a mail, a document), where nothing can ask
+        // before a link opens: in an answer, a link no source of the chat backs
+        // becomes its text and its address (`utils/answerLinks`).
+        const links = isUser ? null : { mode: 'text', verified: linkPolicy?.verified };
+        if (isMarkdown(raw)) data = markdownToHtml(raw, { links });
+        else data = links ? applyAnswerLinkPolicy(sanitizeUntrustedHtml(raw), links) : raw;
         data = cleanHtmlForExport(data);
         break;
+      }
       case 'markdown':
         // For markdown format, return the raw content if it's already markdown, otherwise convert
         data = isMarkdown(raw) ? raw : htmlToMarkdown(raw);
@@ -864,6 +881,7 @@ function ChatMessage({
             <StreamingMarkdown
               content={mdContent}
               citations={effectiveOutputFormat === 'json' ? null : citations}
+              links={linkPolicy}
               streaming
             />
             {hasSearchStatus && <SearchStatusIndicator status={message.searchStatus} />}
@@ -972,6 +990,7 @@ function ChatMessage({
         <StreamingMarkdown
           content={mdContent}
           citations={effectiveOutputFormat === 'json' ? null : citations}
+          links={isUser ? null : linkPolicy}
         />
       );
     }
@@ -980,7 +999,9 @@ function ChatMessage({
     // drawn above the bubble), shown as typed: the first line keeps its leading
     // indentation, trailing whitespace goes.
     const userText =
-      isUser && typeof contentToRender === 'string' ? contentToRender.trimEnd() : null;
+      isUser && typeof contentToRender === 'string'
+        ? withMentionNames(contentToRender).trimEnd()
+        : null;
 
     return (
       <div
@@ -1331,7 +1352,7 @@ function ChatMessage({
 
         {/* Tool approval (#2945): the call waits for the user's decision. */}
         {!isUser && message.toolApproval && (
-          <ApprovalCard approval={message.toolApproval} onDecide={onToolApproval} />
+          <ApprovalCard approval={message.toolApproval} onDecide={onToolApproval} editable />
         )}
 
         {/* What the finished turn searched for and found. Rendered here rather
@@ -1897,6 +1918,7 @@ function ChatMessage({
           onClose={() => setShowExportDialog(false)}
           messages={[message]}
           settings={{}}
+          verifiedLinks={linkPolicy?.verified || null}
           appId={appId}
           chatId={chatId}
           isSingleMessage={true}

@@ -36,6 +36,7 @@ import {
 import { isV2State } from '../../services/workflow/v2/engine.js';
 import { getDefinitionStore } from '../../services/workflow/v2/DefinitionStore.js';
 import { pendingQuestionOf } from '../../services/workflow/v2/questions.js';
+import { convertLegacyWorkflow } from '../../services/workflow/v2/convertLegacy.js';
 import interactionService from '../../services/loop/InteractionService.js';
 import { getExecutionRegistry } from '../../services/workflow/ExecutionRegistry.js';
 import { isSchedulerOwner } from '../../services/workflow/triggers/schedulerLock.js';
@@ -57,6 +58,10 @@ import {
 } from '../../services/workflow/workflowSaveChecks.js';
 import configStore from '../../services/config/ConfigStore.js';
 import { assertValidId, isValidId } from '../../utils/pathSecurity.js';
+import { buildContentDisposition } from '../../utils/safeContentDisposition.js';
+import { getArtifactRepository } from '../../services/artifacts/ArtifactRepository.js';
+import { servedMediaType } from '../../services/artifacts/artifactPolicy.js';
+import { runArtifactScope } from '../../services/workflow/v2/resultArtifacts.js';
 import { ServiceError } from '../../utils/ServiceError.js';
 import { filterByPermissions } from '../../services/workflow/workflowAccess.js';
 import { isAdmin } from '../../utils/authorization.js';
@@ -468,6 +473,20 @@ export async function markInterruptedExecutionsFailed({
  * @param {WorkflowEngine} deps.workflowEngine - Optional custom legacy workflow engine instance
  * @param {Object} deps.workflowEngineV2 - Optional custom new workflow engine instance
  */
+/** A run language a caller asks for (`de`, `en-GB`), or null. */
+export function runLanguageOf(value) {
+  return typeof value === 'string' && /^[a-z]{2}(?:-[A-Z]{2})?$/.test(value) ? value : null;
+}
+
+/**
+ * Whether a version 2 workflow's Start step takes a `language` input of its
+ * own: then the UI language is not written into it, and its default holds.
+ */
+export function declaresLanguageInput(workflow) {
+  const start = (workflow?.steps || []).find(step => step?.kind === 'start');
+  return Boolean(start?.inputs && Object.hasOwn(start.inputs, 'language'));
+}
+
 export default function registerWorkflowRoutes(app, deps = {}) {
   const workflowEngine = deps.workflowEngine || getWorkflowEngine();
   // Which engine runs an execution: from the workflow's `schemaVersion` at
@@ -898,6 +917,69 @@ export default function registerWorkflowRoutes(app, deps = {}) {
 
   /**
    * @swagger
+   * /api/workflows/{id}/_convert:
+   *   post:
+   *     summary: Convert a legacy workflow into a draft of steps
+   *     description: |
+   *       Returns a draft version 2 workflow made from a legacy workflow
+   *       (`nodes`, `edges`) and a report that says for each node what it
+   *       became and what is left to do. Nothing is saved: an admin reviews
+   *       the draft in the step editor and saves it as a new workflow.
+   *     tags: [Workflows]
+   *     parameters:
+   *       - in: path
+   *         name: id
+   *         required: true
+   *         schema:
+   *           type: string
+   *     responses:
+   *       200:
+   *         description: The draft and the report (`workflow`, `report`)
+   *       400:
+   *         description: The workflow is not a legacy workflow
+   *       403:
+   *         description: Content admin access required
+   *       404:
+   *         description: Workflow not found
+   */
+  app.post(
+    buildServerPath('/api/workflows/:id/_convert'),
+    checkWorkflowsFeature,
+    contentAdminAuth,
+    async (req, res) => {
+      const { id } = req.params;
+      assertValidId(id, 'workflow');
+      if (!mayManageContent(req.user, 'workflows', id)) {
+        throw new ServiceError('FORBIDDEN', 'Insufficient permissions to manage this workflow');
+      }
+      const workflow = findByIdCaseInsensitive(await loadWorkflows(true), id);
+      if (!workflow) throw new ServiceError('NOT_FOUND', 'Workflow not found');
+      if (!Array.isArray(workflow.nodes)) {
+        throw new ServiceError(
+          'WORKFLOW_FORMAT_UNSUPPORTED',
+          'Only a legacy workflow (nodes and edges) converts'
+        );
+      }
+      const language = runLanguageOf(req.body?.language) || 'en';
+      // A legacy tool id that an installed integration offers is named as its action.
+      const { discoverIntegrationTools } =
+        await import('../../services/integrations/integrationTools.js');
+      const actions = new Map();
+      for (const tool of await discoverIntegrationTools(language)) {
+        if (tool?._integration?.instanceId && tool._integration.action) {
+          actions.set(tool.id, `${tool._integration.instanceId}:${tool._integration.action}`);
+        }
+      }
+      const { workflow: draft, report } = convertLegacyWorkflow(workflow, {
+        language,
+        actionOfTool: toolId => actions.get(toolId) ?? null
+      });
+      res.json({ workflow: draft, report });
+    }
+  );
+
+  /**
+   * @swagger
    * /api/workflows/{id}/execute:
    *   post:
    *     summary: Start workflow execution
@@ -1014,10 +1096,16 @@ export default function registerWorkflowRoutes(app, deps = {}) {
 
         // The legacy engine resumes from the definition stored in the start
         // data; the new engine never reads it (it keeps its own copy).
+        // The new engine speaks in the run's language (its questions, an
+        // approval): the language the person started it in, unless the
+        // workflow takes a `language` input of its own.
+        const runLanguage = runLanguageOf(options?.language);
         const enrichedInitialData =
           engineKindOf(workflow) === 'legacy'
             ? { ...initialData, _workflowDefinition: workflow }
-            : initialData;
+            : runLanguage && initialData.language === undefined && !declaresLanguageInput(workflow)
+              ? { ...initialData, language: runLanguage }
+              : initialData;
 
         // Start workflow execution. `chat` is the server's option for the
         // chat's workflow bridge (`WorkflowEngine.start`): an API caller does
@@ -1026,6 +1114,7 @@ export default function registerWorkflowRoutes(app, deps = {}) {
         const {
           chat: _chat,
           executionId: _executionId,
+          language: _language,
           ...requestOptions
         } = options && typeof options === 'object' ? options : {};
         const state = await startWorkflow(
@@ -1182,6 +1271,62 @@ export default function registerWorkflowRoutes(app, deps = {}) {
             }
           : {})
       });
+    }
+  );
+
+  /**
+   * @swagger
+   * /api/workflows/executions/{executionId}/artifacts/{artifactId}:
+   *   get:
+   *     summary: Download a file a workflow execution produced
+   *     description: |
+   *       The bytes of a file the execution produced (a Write result step of a
+   *       version 2 workflow), as its results name it by `artifactId`.
+   *       Authorized through the execution, like its state.
+   *     tags:
+   *       - Workflows
+   *       - Execution
+   *     security:
+   *       - bearerAuth: []
+   *       - cookieAuth: []
+   *     parameters:
+   *       - in: path
+   *         name: executionId
+   *         required: true
+   *         schema:
+   *           type: string
+   *       - in: path
+   *         name: artifactId
+   *         required: true
+   *         schema:
+   *           type: string
+   *     responses:
+   *       200:
+   *         description: The file, `Content-Disposition` attachment with its name
+   *       403:
+   *         description: Not the execution's owner (FORBIDDEN)
+   *       404:
+   *         description: No such execution or file (NOT_FOUND)
+   */
+  app.get(
+    buildServerPath('/api/workflows/executions/:executionId/artifacts/:artifactId'),
+    checkWorkflowsFeature,
+    authRequired,
+    async (req, res) => {
+      const { executionId, artifactId } = req.params;
+      assertValidId(executionId, 'execution');
+      assertValidId(artifactId, 'artifact');
+      await loadOwnedExecution(req, executionId);
+      const artifact = await getArtifactRepository().get(runArtifactScope(executionId), artifactId);
+      if (!artifact) throw new ServiceError('NOT_FOUND', 'File not found');
+      const body = artifact.data;
+      res.setHeader('Content-Type', servedMediaType(artifact.mimeType));
+      res.setHeader('Content-Length', String(body.length));
+      // Written once under a fresh id: the bytes behind this URL never change.
+      res.setHeader('Cache-Control', 'private, max-age=31536000, immutable');
+      res.setHeader('Content-Disposition', buildContentDisposition(artifact.name || 'result'));
+      res.setHeader('X-Content-Type-Options', 'nosniff');
+      return res.send(body);
     }
   );
 

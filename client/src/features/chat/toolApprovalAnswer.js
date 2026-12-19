@@ -13,8 +13,9 @@
  * @param {string} answer.interactionId
  * @param {'approve'|'reject'} answer.decision
  * @param {'chat'} [answer.grant] - allow the tool for the rest of the chat (approve only)
+ * @param {Object} [answer.args] - the arguments as the person edited them (approve only)
  * @returns {{outcome: 'approved'|'approvedForChat'|'rejected',
- *   approvalResponse: {interactionId: string, decision: string, grant?: 'chat'}}|null}
+ *   approvalResponse: {interactionId: string, decision: string, grant?: 'chat', args?: Object}}|null}
  *   null for an answer that is not one
  * @example toolApprovalAnswer({ interactionId: 'a-1', decision: 'approve', grant: 'chat' })
  *   // { outcome: 'approvedForChat', approvalResponse: { interactionId: 'a-1', decision: 'approve', grant: 'chat' } }
@@ -27,8 +28,20 @@ export function toolApprovalAnswer(answer) {
   let outcome = 'approved';
   if (decision === 'reject') outcome = 'rejected';
   else if (forChat) outcome = 'approvedForChat';
+  const args =
+    decision === 'approve' &&
+    answer?.args &&
+    typeof answer.args === 'object' &&
+    !Array.isArray(answer.args)
+      ? answer.args
+      : null;
   return {
     outcome,
-    approvalResponse: { interactionId, decision, ...(forChat ? { grant: 'chat' } : {}) }
+    approvalResponse: {
+      interactionId,
+      decision,
+      ...(forChat ? { grant: 'chat' } : {}),
+      ...(args ? { args } : {})
+    }
   };
 }

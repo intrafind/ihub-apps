@@ -42,6 +42,12 @@ import {
   isToolApprovalInteraction
 } from '../../shared/run/interactionToCheckpoint';
 
+/** The arguments a person edited on the card before approving, from the answer, or null. */
+function editedArgsOf(interaction) {
+  const edited = interaction?.answer?.data?.editedArgs;
+  return edited && typeof edited === 'object' && !Array.isArray(edited) ? edited : null;
+}
+
 /**
  * Build the `toolApproval` message field from a chat tool approval (#2945):
  * what `ApprovalCard` shows. The arguments are data to display, never markup.
@@ -61,7 +67,11 @@ export function buildToolApproval(interaction) {
     sideEffect: display.sideEffect || 'unknown',
     sideEffectSource: display.sideEffectSource || null,
     dataFlow: display.dataFlow || 'internal',
-    args: display.args && typeof display.args === 'object' ? display.args : {},
+    // The arguments that ran: as the person edited them on the card, else the assistant's.
+    args:
+      editedArgsOf(interaction) ||
+      (display.args && typeof display.args === 'object' ? display.args : {}),
+    ...(editedArgsOf(interaction) ? { argsEdited: true } : {}),
     justification: typeof display.justification === 'string' ? display.justification : '',
     expiresAt: interaction.policy?.expiresAt || null,
     // Sent only when the server limits "allow for this chat"; an empty list means no such button.
@@ -231,8 +241,12 @@ function addToolSideChannels(extras, run) {
     .map(tool => tool.scheduledTaskProposal)
     .filter(proposal => proposal && typeof proposal.proposalId === 'string');
   if (scheduledTaskProposals.length) extras.scheduledTaskProposals = scheduledTaskProposals;
-  // Files the turn's tools generated (a PDF from `create_pdf`): download cards.
-  const generatedFiles = generatedFilesOf((run.tools || []).flatMap(tool => tool.files || []));
+  // Files the turn's tools generated (a PDF from `create_pdf`), and the files a
+  // workflow run produced: download cards.
+  const generatedFiles = generatedFilesOf([
+    ...(run.tools || []).flatMap(tool => tool.files || []),
+    ...(Array.isArray(run.files) ? run.files : [])
+  ]);
   if (generatedFiles.length) extras.generatedFiles = generatedFiles;
   // Messages the person sent while the answer was written and the answer read
   // at a step (`steer/applied` with `step`), with the activity item the server

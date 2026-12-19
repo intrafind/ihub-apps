@@ -114,8 +114,11 @@ const modelFields = {
 
 const startInputSchema = z
   .object({
-    /** `search`: an iFinder search the person picks (query, filters, profile), for Find documents. */
-    type: z.enum(['text', 'number', 'boolean', 'select', 'files', 'lines', 'search']),
+    /**
+     * `search`: an iFinder search the person picks (query, filters, profile), for Find documents.
+     * `project`: one of the person's projects, for Find documents to search in.
+     */
+    type: z.enum(['text', 'number', 'boolean', 'select', 'files', 'lines', 'search', 'project']),
     label: localizedTextSchema.optional(),
     description: localizedTextSchema.optional(),
     required: z.boolean().optional(),
@@ -141,7 +144,15 @@ const startInputSchema = z
   .refine(input => input.type !== 'select' || Array.isArray(input.options), {
     message: 'A select input needs options',
     path: ['options']
-  });
+  })
+  // The start dialog shows each option as text: `3` and `'3'` look the same
+  // to the person choosing, and the dialog could not tell them apart.
+  .refine(
+    input =>
+      !Array.isArray(input.options) ||
+      new Set(input.options.map(option => String(option))).size === input.options.length,
+    { message: 'The options of a select input must differ as text', path: ['options'] }
+  );
 
 const startStep = z
   .object({
@@ -161,7 +172,10 @@ const agentStep = z
     variables: variablesSchema.optional(),
     /** With it the step also returns `data` of this shape. */
     outputSchema: jsonSchemaSchema.optional(),
-    /** Integrations the step may use (`lookup`), or one action of one (`ihub:ask_user`). */
+    /**
+     * Integrations the step may use (`lookup`), one action of one (`ihub:ask_user`), and
+     * `web-search` for the platform's web search.
+     */
     tools: z.array(z.string().min(1).max(200)).max(100).optional(),
     /** Run as a sub-agent with a fresh context instead of a segment of the run. */
     freshContext: z.boolean().optional()
@@ -173,8 +187,10 @@ const findDocumentsStep = z
     ...common,
     ...modelFields,
     kind: z.literal('find-documents'),
-    /** Where to search, such as `ifinder`. */
+    /** Where to search: `ifinder`, or `project` with `project`. */
     source: z.string().min(1).max(100),
+    /** The project a `project` source searches: usually a Start input of type `project`. */
+    project: valueSchema.optional(),
     profile: valueSchema.optional(),
     /**
      * An iFinder search to run in, usually a Start input of type `search`: its query runs
@@ -425,7 +441,7 @@ export function referencesOfStep(step) {
       }
     }
   }
-  for (const field of ['profile', 'search', 'filters']) {
+  for (const field of ['profile', 'search', 'filters', 'project']) {
     if (step[field] !== undefined) add(refsInValue(step[field]), [field]);
   }
   if (Array.isArray(step.queries)) {
@@ -530,8 +546,13 @@ export function checkStepGraph(workflow, ctx) {
       }
     }
 
+    if (step.kind === 'find-documents' && step.source === 'project' && step.project === undefined) {
+      issue(at(['project']), 'Find documents in a project needs the project to search');
+    }
+    // A project searched without a query gives every document of it.
     if (
       step.kind === 'find-documents' &&
+      step.source !== 'project' &&
       step.search === undefined &&
       !(Array.isArray(step.queries) && step.queries.length > 0)
     ) {
@@ -549,6 +570,8 @@ export function checkStepGraph(workflow, ctx) {
         if (!inputs.has(parsed.name)) issue(where, `The Start step has no input "${parsed.name}"`);
         continue;
       }
+      // The chat the run started from: empty lists outside a chat.
+      if (parsed.root === 'chat') continue;
       if (LOOP_ROOTS.includes(parsed.root) || REPEAT_ROOTS.includes(parsed.root)) {
         // A For each's own options read its body's scope only through `collect`
         // and `repeat.until`; every other loop value needs a body step.

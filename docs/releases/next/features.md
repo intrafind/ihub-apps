@@ -16,6 +16,32 @@ instead of on local disk. Any S3-compatible service works, such as AWS S3, MinIO
 
 **Learn more:** [Stored Files: S3 and Encryption](../../stored-files.md)
 
+
+## Read and Change a Tool Call's Arguments Before You Approve It
+
+**For:** users · **Available:** on by default, wherever the chat asks you to approve a tool call
+
+The approval card now lists what the assistant wants to send in plain words, one row per value,
+instead of JSON. Select **Edit** to change a value before it is sent, such as the title or the
+labels of a GitHub issue. Then select **Approve with my changes**. The tool runs with your values,
+and the assistant continues from there.
+
+- Text, numbers, yes/no values and lists can be changed. Nested values are shown but stay as they
+  are.
+- **Show the exact arguments (JSON)** still shows exactly what the tool gets.
+
+**Learn more:** [Tool approval → In the chat](../../tool-approval.md#in-the-chat)
+
+## Switch Off Interactive Views for One Integration
+
+**For:** admins · **Available:** under **Admin → Integrations**, on each MCP server
+
+You can now decide per integration whether its interactive views (MCP Apps) show in the chat.
+Edit the integration and clear **Show the server's interactive views in the chat**. The server is
+then told that the chat shows text only, and its tools answer in text. Before, only the generic
+**MCP server** integration had this setting.
+
+**Learn more:** [MCP integration → Enabling and disabling](../../mcp-integration.md#enabling-and-disabling)
 ## Let a Workflow Run by Itself, on a Schedule or When Another System Calls It (Preview)
 
 **For:** admins · users · **Available:** with **Admin → Features → Workflows** switched on
@@ -77,18 +103,40 @@ A workflow now takes its documents from where they are, as a chat does.
 
 **For:** admins · **Available:** with **Admin → Features → Workflows** switched on
 
-A workflow can now be a list of steps instead of a graph of nodes. The first two such workflows
-ship with this release: **Law consultation: review statements** reads uploaded statements on a draft
-law, **Law consultation: review statements in iFinder** finds them in iFinder.
+A workflow can now be a list of steps instead of a graph of nodes. The shipped workflows are
+rebuilt this way, next to the legacy ones: the law consultation (upload and iFinder), **Corpus
+analysis** (replaces the four **Corpus Completeness Analysis** workflows), **Research with review**,
+the **Approval example**, **Knowledge Q&A**, **Document analysis**, **Autonomous research**,
+the **Research assistant**, the **Topic deep dive**, the **Checked task** and the **Planned research**.
 
-- Each writes a report with one table of demanded changes per statement, with paragraph and quote.
-- The report says when a long statement was cut and which statements had no readable text.
+- The law consultation writes one table of demanded changes per statement, with paragraph and quote.
+- The corpus analysis writes a checked summary and the key statements of each document, with quotes.
+- The research with review lets you revise the plan, then asks after each topic whether to include it or research it further.
+- The checked task and the planned research have a second model try to break the result, and revise it until it holds.
+- The autonomous research researches three to five rounds on its own, one missing aspect per round.
+- **Workflows** in the docs lists what replaces each legacy default workflow.
+- An Agent step searches the web when its tools name `web-search`.
+- The law consultation and the corpus analysis say what was found and read, and how many quotes are not in their document.
 - The workflows they rebuild keep running unchanged next to them.
 - Build your own in **Admin → Workflows → New workflow**: add steps to a list, set what each step
   uses from a list of earlier results, and nest steps in a **For each**, all by keyboard if you like.
 - Admins switch between the **List** and a **Flow** of boxes and arrows; both edit the same steps.
 
 **Learn more:** [Workflows → Building a workflow from steps](../../workflows.md#building-a-workflow-from-steps)
+
+## Convert a Workflow on the Old Node Types into Steps (Preview)
+
+**For:** admins · **Available:** with **Admin → Features → Workflows** switched on
+
+You can now move a legacy workflow to steps without building it again from nothing.
+
+- **Admin → Workflows → Convert to steps** opens a draft of the workflow in the step editor.
+- A report above it lists each old node with what it became and what is left to do, such as a tool to name or a loop to rebuild.
+- **Create** saves the draft as a new workflow, switched off. The legacy workflow keeps running as it is.
+
+![The draft of a converted workflow with its report](../../assets/screenshots/releases/workflow-convert.png)
+
+**Learn more:** [Workflows → Converting a legacy workflow to steps](../../workflows.md#converting-a-legacy-workflow-to-steps)
 
 ## A Finished Workflow Run Opens on Its Result (Preview)
 
@@ -137,6 +185,9 @@ one, write a report", and run it whenever you need it.
 - **New workflow**, or **+ → Workflow** in the sidebar, opens a list of steps. You write each step in your own words; the steps pass their results down by themselves.
 - **Share** gives people or groups **Can use** (run and copy) or **Can edit**.
 - A workflow runs with the rights of the person who starts it.
+- Type **@** in a chat to start one: the rest of your message is its input, and the report is the answer. Its first step also reads the chat above, so "Summarise this conversation" works as one step.
+- A workflow can work through one of your projects: add a **Project** input to Start, and Find documents looks in it.
+- A file the workflow writes comes with its answer in the chat, and stays with the chat and the run.
 - Admins choose who may build and share them in **Admin → Groups**.
 
 ![The My workflows tab](../../assets/screenshots/releases/personal-workflows-my-workflows.png)

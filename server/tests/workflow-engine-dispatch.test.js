@@ -482,6 +482,118 @@ describe('the new engine without steps', () => {
     });
   });
 
+  /** Make the stored write of the end `status` fail `times` times. */
+  function failEndWrites(repository, status, times) {
+    const write = repository.write.bind(repository);
+    let left = times;
+    repository.write = async (id, state, options) => {
+      if (state?.status === status && left > 0) {
+        left -= 1;
+        throw new Error('storage unreachable');
+      }
+      return write(id, state, options);
+    };
+    return () => (repository.write = write);
+  }
+
+  /** Wait until `check` holds, or fail after `timeoutMs`. */
+  async function waitFor(check, timeoutMs = 2000) {
+    const until = Date.now() + timeoutMs;
+    while (!(await check())) {
+      if (Date.now() > until) throw new Error('timed out');
+      await new Promise(resolve => setTimeout(resolve, 5));
+    }
+  }
+
+  it('stores the end of a run again once the storage takes it', { timeout: 5000 }, async () => {
+    await withStore(async ({ repository, stateManager, definitions, stepStates }) => {
+      const { events, deps } = recorders();
+      let finish = null;
+      const engine = new WorkflowEngineV2({
+        stateManager,
+        definitions,
+        stepStates,
+        ...deps,
+        defer: fn => (finish = fn),
+        endRetryDelaysMs: [5, 5]
+      });
+      const { executionId } = await engine.start(V2_WORKFLOW, {}, { user: { id: OWNER } });
+      failEndWrites(repository, WorkflowStatus.COMPLETED, 2);
+      await finish();
+      // Not stored: nothing is announced, the execution is still open.
+      assert.equal((await repository.read(executionId)).status, WorkflowStatus.RUNNING);
+      assert.equal((await stateManager.get(executionId)).status, WorkflowStatus.RUNNING);
+      assert.deepEqual(
+        events.map(e => e.event),
+        ['workflow.start']
+      );
+      await waitFor(
+        async () => (await repository.read(executionId))?.status === WorkflowStatus.COMPLETED
+      );
+      await waitFor(() => !engine.loops.has(executionId));
+      assert.deepEqual(
+        events.map(e => e.event),
+        ['workflow.start', 'workflow.complete']
+      );
+      assert.equal(engine.endRetries.has(executionId), false);
+    });
+  });
+
+  it('gives up on an end after its last try and leaves the execution running', async () => {
+    await withStore(async ({ repository, stateManager, definitions, stepStates }) => {
+      const { events, deps } = recorders();
+      let finish = null;
+      const engine = new WorkflowEngineV2({
+        stateManager,
+        definitions,
+        stepStates,
+        ...deps,
+        defer: fn => (finish = fn),
+        endRetryDelaysMs: []
+      });
+      const { executionId } = await engine.start(V2_WORKFLOW, {}, { user: { id: OWNER } });
+      failEndWrites(repository, WorkflowStatus.COMPLETED, 1);
+      await finish();
+      assert.equal(engine.loops.has(executionId), false);
+      assert.equal(engine.endRetries.has(executionId), false);
+      assert.equal((await repository.read(executionId)).status, WorkflowStatus.RUNNING);
+      assert.deepEqual(
+        events.map(e => e.event),
+        ['workflow.start']
+      );
+    });
+  });
+
+  it(
+    'keeps a cancel that came while an end waited for its next try',
+    { timeout: 5000 },
+    async () => {
+      await withStore(async ({ repository, stateManager, definitions, stepStates }) => {
+        const { events, deps } = recorders();
+        let finish = null;
+        const engine = new WorkflowEngineV2({
+          stateManager,
+          definitions,
+          stepStates,
+          ...deps,
+          defer: fn => (finish = fn),
+          endRetryDelaysMs: [30]
+        });
+        const { executionId } = await engine.start(V2_WORKFLOW, {}, { user: { id: OWNER } });
+        failEndWrites(repository, WorkflowStatus.COMPLETED, 1);
+        await finish();
+        await engine.cancel(executionId);
+        await new Promise(resolve => setTimeout(resolve, 60));
+        await waitFor(() => !engine.loops.has(executionId));
+        assert.equal((await repository.read(executionId)).status, WorkflowStatus.CANCELLED);
+        assert.deepEqual(
+          events.map(e => e.event),
+          ['workflow.start', 'workflow.cancelled']
+        );
+      });
+    }
+  );
+
   it('refuses to delete an execution it still has to end', async () => {
     await withStore(async ({ repository, stateManager, definitions, stepStates }) => {
       let finish = null;

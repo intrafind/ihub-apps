@@ -112,6 +112,7 @@ export function registerTriggerRoutes(app) {
           throw reject('bad_body', 'BAD_REQUEST', 'Invalid JSON body');
         }
       }
+      initialData = withoutReservedKeys(initialData);
 
       // A personal workflow's webhook starts at most the runs per hour an admin
       // allows. A call that starts no run gives its count back below, so a
@@ -166,3 +167,17 @@ export function registerTriggerRoutes(app) {
 }
 
 export default registerTriggerRoutes;
+
+/**
+ * The webhook body without its top-level keys that start with `_`. The
+ * engine keeps its own fields under such names (`_workflow`,
+ * `_workflowDefinition`), so a sender cannot set them. A body that is not an
+ * object is passed as it is.
+ *
+ * @param {unknown} body
+ * @returns {unknown}
+ */
+export function withoutReservedKeys(body) {
+  if (!body || typeof body !== 'object' || Array.isArray(body)) return body;
+  return Object.fromEntries(Object.entries(body).filter(([key]) => !key.startsWith('_')));
+}

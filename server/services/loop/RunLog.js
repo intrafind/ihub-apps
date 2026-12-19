@@ -958,6 +958,15 @@ export class RunLog {
   }
 
   /**
+   * Whether this worker allocates the sequence of `runId` (it started or
+   * resumed the run). Another worker ends such a run through
+   * `appendRecovered`, which hands the event to the owner.
+   */
+  ownsRun(runId) {
+    return this._runs.get(runId)?.owned === true;
+  }
+
+  /**
    * Whether an event appended to `runId` would be seen by anyone (persisted
    * or delivered to a subscriber). Callers use it to skip building payloads —
    * hashing a whole context per step — on installs with the ledger off.

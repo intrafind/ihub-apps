@@ -722,7 +722,20 @@
         "internal": "Internal",
         "external": "External"
       },
-      "waiting": "Approval needed: {{tool}}"
+      "waiting": "Approval needed: {{tool}}",
+      "introEditing": "Change the values below, then approve. The tool runs with your values. Nothing is sent until you choose.",
+      "edit": "Edit",
+      "discardEdits": "Discard changes",
+      "approveEdited": "Approve with my changes",
+      "ranWithEdits": "You changed these arguments before approving.",
+      "showJson": "Show the exact arguments (JSON)",
+      "hideJson": "Hide the exact arguments",
+      "noArguments": "No arguments",
+      "emptyValue": "(empty)",
+      "noValues": "(none)",
+      "onePerLine": "One entry per line",
+      "needsWholeNumber": "Enter a whole number.",
+      "needsNumber": "Enter a number."
     },
     "sourcePassage": {
       "less": "less",
@@ -3021,7 +3034,8 @@
         "proxy": "Outbound Proxy",
         "encryption": "Value Encryption",
         "rateLimits": "Rate Limits",
-        "toolApproval": "Tool approval"
+        "toolApproval": "Tool approval",
+        "answerLinks": "Links in answers"
       },
       "rateLimits": {
         "title": "Rate limits",
@@ -5051,7 +5065,9 @@
         "alwaysInstalledHelp": "This integration is always installed and enabled; switch single actions off below instead.",
         "onePerLine": "One entry per line",
         "elicitation": "Let the server ask chat users questions during a call",
-        "elicitationHelp": "The server can ask for a confirmation or a missing value, or send the user to a page of its own, while one of its tools runs; the chat shows it. Servers connected over Streamable HTTP only. Off: the server is not offered this, and goes on without asking."
+        "elicitationHelp": "The server can ask for a confirmation or a missing value, or send the user to a page of its own, while one of its tools runs; the chat shows it. Servers connected over Streamable HTTP only. Off: the server is not offered this, and goes on without asking.",
+        "apps": "Show the server's interactive views in the chat",
+        "appsHelp": "Some servers show a form or a diagram next to the answer instead of only text (MCP Apps). Off: the server is told that the chat shows text only, and its tools answer in text."
       },
       "connections": {
         "title": "Connected users",
@@ -8090,6 +8106,63 @@
         "failed": "{{count}} failed ({{percent}} %)",
         "median": "median {{duration}}",
         "lastFailure": "Last: {{reason}}"
+      },
+      "convert": "Convert to steps",
+      "convertFailed": "The workflow could not be converted",
+      "convertReport": {
+        "title": "Converted from “{{source}}”",
+        "summaryOpen": "{{done}} of {{total}} parts carried over. {{open}} need you: check them below, then create the workflow. The old workflow stays as it is.",
+        "summaryDone": "All {{total}} parts carried over. Check the steps, then create the workflow. The old workflow stays as it is.",
+        "showDone": "Carried over ({{count}})",
+        "becameStep": "Step: {{step}}",
+        "outcome": {
+          "converted": "Converted",
+          "partial": "Needs a look",
+          "merged": "Merged",
+          "dropped": "Not needed",
+          "not-converted": "Rebuild by hand"
+        }
+      },
+      "convertNotes": {
+        "cycle": "Goes back to \"{{target}}\" (a cycle): the steps run once. A For each in repeat mode can redo work.",
+        "answerFields": "Reads {{names}}: a question returns one answer, not fields.",
+        "engineOnly": "Leaves out what only the old engine knew: {{names}}.",
+        "unknownValues": "Reads values no earlier step provides: {{names}}. Bind them by hand.",
+        "selfRead": "Read its own earlier answer ({{names}}): a step reads it only in repeat mode.",
+        "oneLanguage": "Keeps only the \"{{language}}\" text; a step takes one language.",
+        "webSearch": "Searched the web: the step does too, with the platform’s web search (web-search).",
+        "inputFiles": "Read uploaded files: pass them as a value of a Start input of type files.",
+        "systemTools": "Used platform tools ({{names}}), which steps do not offer.",
+        "thinking": "Its thinking setting is left out.",
+        "moreFields": "Asked for more fields (such as feedback): a question takes one answer.",
+        "showData": "Showed data next to the question: name it in the question with a value.",
+        "queryPlanMerged": "Its query plan is the refine rounds of \"{{step}}\".",
+        "extraQueries": "Its extra queries are left out.",
+        "nestedLoop": "A loop inside a loop: its steps run once per item of the outer For each.",
+        "conditionLoop": "A \"{{mode}}\" loop with a condition: not converted. Its steps run once; rebuild it as a For each in repeat mode.",
+        "unknownItems": "Goes through \"{{name}}\", which no step provides. Set its items by hand.",
+        "checkWithoutRecords": "Checked records that no step provides: not converted.",
+        "quoteCheck": "Checked every quote character by character; a Check grades with a model. Review the criterion.",
+        "toolAction": "Called the tool \"{{tool}}\": name the integration action it is now (integration:action).",
+        "unboundArguments": "Some arguments read values no step provides. Bind them by hand.",
+        "memoryWrite": "A memory \"{{operation}}\": not converted. A workflow writes no memory.",
+        "memoryRead": "Read the notes of an agent profile; the Action reads the notes of the person the run acts for.",
+        "schemaMerged": "Its schema is the output schema of \"{{step}}\".",
+        "recordWithoutPrompt": "Its input is not the answer of a prompt: not converted.",
+        "copyOnly": "Only copied values: the steps read them where they come from.",
+        "transformChanges": "Changed values (counted, pushed or computed them): not converted. A step reads values as they are.",
+        "decision": "Decided with \"{{expression}}\": not converted. Rebuild it as a Branch with a condition.",
+        "progress": "A progress message: dropped. A step can show one in its progress field.",
+        "endText": "Ended with the text \"{{text}}\": a Write result can write it.",
+        "endStatus": "Ended with the status \"{{status}}\"; a run ends done.",
+        "plannedMode": "Part of an agent that plans its own tasks: not converted.",
+        "unknownType": "A node of type \"{{type}}\": not converted.",
+        "queryPlanUnused": "A query plan no corpus search reads: not converted.",
+        "conditionalEdges": "Its edges have conditions, which are left out: the next steps always run.",
+        "severalEnds": "One of several ends: the draft returns the results of all of them.",
+        "inputType": "The input \"{{name}}\" of type \"{{type}}\" became text.",
+        "selectWithoutOptions": "The select input \"{{name}}\" has no options: it became text.",
+        "optionLabels": "The option labels of \"{{name}}\" are left out: the start dialog shows the values."
       }
     },
     "projects": {
@@ -10327,6 +10400,22 @@
     "restoreDeleted": {
       "action": "Restore from History"
     },
+    "answerLinks": {
+      "title": "Links in answers",
+      "description": "A web page or document the assistant reads can ask it to add a link to an answer. Such a link can lead to a fake website or send data from the chat. Links to a source of the chat and to pages of $t(product.nameShort) always open. Choose what happens with every other link. Exported chats and emails always show these links as text.",
+      "legend": "Links that do not lead to a source",
+      "mode": {
+        "confirm": "Ask before opening (recommended)",
+        "confirmHelp": "The link is marked. A click shows the website and the full address, and the user decides whether to open it.",
+        "text": "Show as text",
+        "textHelp": "The link is shown as its text and its address. Users copy the address to open it.",
+        "allow": "Open without asking (not recommended)",
+        "allowHelp": "Every link opens with one click, as before. A link a web page asked for looks like any other link."
+      },
+      "saved": "Link settings saved.",
+      "saveError": "The link settings could not be saved.",
+      "resource": "link settings"
+    },
     "workflowTriggers": {
       "title": "Runs by themselves",
       "subtitle": "Schedules and webhooks of all workflows, personal ones included. Each run acts as the person shown. A paused trigger starts nothing until you resume it.",
@@ -10995,6 +11084,25 @@
     "copyAnswer": "Copy answer",
     "copyOptions": "More copy options",
     "moreActions": "More actions",
+    "unverifiedLink": {
+      "name": "{{text}}, link not from a source",
+      "tooltip": "Not from a source of this chat: {{host}}",
+      "tooltipNoHost": "Not from a source of this chat",
+      "title": "Open link to {{host}}?",
+      "titleNoHost": "Use this address?",
+      "message": "The assistant wrote this link. It does not lead to a source of this chat. Open it only if you trust this website.",
+      "website": "Website",
+      "address": "Full address",
+      "userInfo": "The text before \"@\" in this address is not the website. The website is {{host}}.",
+      "punycode": "This website name uses non-Latin letters and is shown in its encoded form. It can look like a known website.",
+      "copy": "Copy address",
+      "copied": "Address copied.",
+      "copyFailed": "The address could not be copied. Select it and copy it yourself.",
+      "open": "Open link",
+      "opening": "Opening the link…",
+      "openFailed": "The link could not be opened here. Copy the address and open it in your browser.",
+      "openUnknown": "If no browser window opened, copy the address and open it in your browser."
+    },
     "useInApp": "Use in app…"
   },
   "serverErrors": {
@@ -12081,7 +12189,14 @@
         "stepField": "{{step}} → {{field}}",
         "step": "The result of {{step}}",
         "itemField": "The item → {{field}}",
-        "item": "The item"
+        "item": "The item",
+        "chat": {
+          "messages": "Messages",
+          "sources": "Sources",
+          "artifacts": "Files"
+        },
+        "chatPart": "The chat → {{part}}",
+        "chatField": "The chat → {{part}} → {{field}}"
       }
     },
     "stepEditor": {
@@ -12128,7 +12243,8 @@
         "inputs": "Inputs of the workflow",
         "item": "This For each",
         "steps": "Results of earlier steps",
-        "stepOutput": "{{step}}: {{field}}"
+        "stepOutput": "{{step}}: {{field}}",
+        "chat": "The chat it starts from"
       },
       "outputs": {
         "text": "answer",
@@ -12210,7 +12326,8 @@
         "valueKind": "Entry {{number}}",
         "value": "Value",
         "choiceConfirm": "Ask the person to confirm this choice",
-        "search": "Within a picked search"
+        "search": "Within a picked search",
+        "project": "The project to search"
       },
       "hints": {
         "title": "Empty: the name of the kind.",
@@ -12226,7 +12343,8 @@
         "nameTaken": "Another entry already has this name.",
         "armEmpty": "Add the steps this Branch chooses between below it first.",
         "delegation": "How much the Agent steps may hand to sub-agents.",
-        "search": "A Start input of type “iFinder search”. The step goes through every document it finds, up to “At most this many documents”; the searches below run as well."
+        "search": "A Start input of type “iFinder search”. The step goes through every document it finds, up to “At most this many documents”; the searches below run as well.",
+        "project": "A Start input of type “Project”. Without searches below, the step goes through every document of the project."
       },
       "fieldNames": {
         "instructions": "instructions",
@@ -12251,7 +12369,8 @@
         "boolean": "Yes or no",
         "select": "Choice",
         "files": "Files",
-        "search": "iFinder search"
+        "search": "iFinder search",
+        "project": "Project"
       },
       "valueKinds": {
         "text": "Text",
@@ -12400,7 +12519,9 @@
       "hints": {
         "lookFor": "Search words, as you would type them into the search.",
         "forEachNothing": "Add a step above it that finds documents, or a Start input that is a list.",
-        "lookInSearch": "It goes through every document of the search picked at the start, up to 1,000."
+        "lookInSearch": "It goes through every document of the search picked at the start, up to 1,000.",
+        "lookInProject": "It searches the documents of the project picked at the start. Without search words it goes through all of them, up to 1,000.",
+        "lookForInProject": "Search words. Leave it empty to go through every document of the project."
       },
       "reads": {
         "input": "what is entered for “{{name}}”",
@@ -12411,7 +12532,8 @@
       },
       "values": {
         "lookForWords": "Search for words",
-        "lookInSearch": "In the search “{{name}}”"
+        "lookInSearch": "In the search “{{name}}”",
+        "lookInProject": "In the project “{{name}}”"
       }
     },
     "describeStep": {
@@ -14928,7 +15050,9 @@
     "empty": "Nothing to mention here",
     "noResults": "No results",
     "integrationOn": "Integration · on in this chat",
-    "integrationOff": "Integration · switch on for this chat"
+    "integrationOff": "Integration · switch on for this chat",
+    "myWorkflow": "My workflows",
+    "sharedWorkflow": "Shared with you"
   },
   "chatArtifacts": {
     "title": "Artifacts",

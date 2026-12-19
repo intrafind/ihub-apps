@@ -128,7 +128,9 @@ export default function registerExportRoutes(app) {
                   }
                 : null,
           language: body.language,
-          timeZone: body.timeZone
+          timeZone: body.timeZone,
+          // The addresses of the chat's sources: other links in answers print as text.
+          verifiedLinks: body.verifiedLinks
         });
       } else if (body.kind === 'markdown') {
         spec = buildMarkdownExportSpec({

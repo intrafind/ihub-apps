@@ -573,7 +573,7 @@ export class UserWorkflowRepository {
   async setTriggers(
     workflowId,
     triggers,
-    { actor, authorize, merge, now = new Date().toISOString() } = {}
+    { actor, authorize, merge, afterWrite, now = new Date().toISOString() } = {}
   ) {
     if (!this.isAvailable() || !isUserWorkflowId(workflowId)) return null;
     return this._withLock(workflowId, async () => {
@@ -586,6 +586,9 @@ export class UserWorkflowRepository {
         { ...workflow, triggers: next, triggersUpdatedAt: now, triggersUpdatedBy: actorOf(actor) },
         etag
       );
+      // Still under the lock: what follows from the write (the scheduler's
+      // copy of the triggers) is brought in step before a second save writes.
+      if (typeof afterWrite === 'function') await afterWrite(stored, before);
       return { workflow: stored, before };
     });
   }

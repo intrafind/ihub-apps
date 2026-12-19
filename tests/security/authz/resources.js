@@ -856,6 +856,11 @@ export const RESOURCES = [
       { route: 'DELETE /api/workflows/executions/:executionId' },
       { route: 'PATCH /api/workflows/executions/:executionId', data: { archived: true } },
       { route: 'GET /api/workflows/executions/:executionId/export' },
+      {
+        route: 'GET /api/workflows/executions/:executionId/artifacts/:artifactId',
+        params: { artifactId: 'fakeArtifactId' },
+        ownerSkip: 'the fixture run writes no file: a placeholder id'
+      },
       { route: 'GET /api/workflows/executions/:executionId/stream', stream: true }
     ]
   },
@@ -1272,7 +1277,8 @@ export const ADMIN_ONLY = [
     data: { id: WORKFLOW_ID, name: { en: 'pwned' }, nodes: [], edges: [] }
   },
   { route: 'DELETE /api/workflows/:id', params: { id: 'workflowId' } },
-  { route: 'POST /api/workflows/:id/publish', params: { id: 'workflowId' }, data: {} }
+  { route: 'POST /api/workflows/:id/publish', params: { id: 'workflowId' }, data: {} },
+  { route: 'POST /api/workflows/:id/_convert', params: { id: 'workflowId' }, data: {} }
 ];
 
 /** Values of the config ids and placeholders the matrices use. */

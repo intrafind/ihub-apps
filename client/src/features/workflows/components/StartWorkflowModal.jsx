@@ -476,7 +476,9 @@ function StartWorkflowModal({ workflow, isOpen, onClose, onStarted, startRequest
           : apiClient.post(`/workflows/${workflow.id}/execute`, {
               initialData: dataToSend,
               options: {
-                checkpointOnNode: true
+                checkpointOnNode: true,
+                // The run asks its questions in the language it was started in.
+                language: currentLanguage
               }
             });
       // The AI-use notice has to be confirmed before an LLM run starts (#3326).

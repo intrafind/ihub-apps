@@ -9,7 +9,7 @@ adminPage: /admin/workflows
 
 Version 2 workflows are built from ten steps. Each step reads named values and returns one output of a fixed shape. This page is the reference for the stored format.
 
-> **Preview.** You build a version 2 workflow in the [step list](workflows.md#building-a-workflow-from-steps) of **Admin → Workflows**, or save it through the admin API. Every step runs except **Action**, which arrives in a later release: a run that reaches it fails with `STEP_NOT_AVAILABLE`. Workflows without a `schemaVersion` keep running as before: see [Which engine runs a workflow](workflows.md#which-engine-runs-a-workflow).
+> **Preview.** You build a version 2 workflow in the [step list](workflows.md#building-a-workflow-from-steps) of **Admin → Workflows**, or save it through the admin API. Workflows without a `schemaVersion` keep running as before: see [Which engine runs a workflow](workflows.md#which-engine-runs-a-workflow).
 
 ## The file
 
@@ -71,6 +71,7 @@ A reference names a value. It is a dotted path from one of these roots:
 | `steps.<id>.output.<field>` | the output of another step | anywhere outside a For each body, or in the same body; a For each reads its own body in `collect` and `repeat.until` |
 | `item.<field>`, `index`, `number`, `total` | the current item, its position from 0, from 1, and the item count | inside a For each body |
 | `round`, `previous.<id>.output.<field>` | the round, and last round's output of a body step | inside a For each in repeat mode |
+| `chat.messages`, `chat.sources`, `chat.artifacts` | the chat the run started from: its turns before the start, the sources its answers found, the files it created | anywhere; empty lists when the run did not start from a chat |
 
 A list position is a number: `steps.find.output.documents.0.title`.
 
@@ -78,6 +79,16 @@ A list position is a number: `steps.find.output.documents.0.title`.
 - In a field that takes a reference or a fixed value (`queries`, `variables`, `with`, condition operands), write a reference as `{ "ref": "input.focus" }`. Anything else is the fixed value.
 
 A step outside a For each reads the body through the For each's output, not through a body step.
+
+### The chat a run started from
+
+A run started from a chat, with **@** or by the model, reads the chat once, at the start, with the rights of the person chatting. The run keeps what it read, so a restarted run reads the same.
+
+- `chat.messages` holds the turns before the start as `{ role, text }`, at most 40 and 60,000 characters, the newest kept.
+- `chat.sources` holds the sources the chat's answers found, at most 30, the cited ones first: `title`, `url`, `site`, `fileName`, `kind`, a short `passage` and `cited`.
+- `chat.artifacts` holds the files the chat created, at most 20: `id`, `name`, `kind`, `mimeType`. The newest five carry their `text`, at most 20,000 characters each.
+
+A For each can go through `chat.artifacts` or `chat.sources` like any other list.
 
 ## Conditions
 
@@ -97,15 +108,15 @@ Conditions nest at most eight levels deep.
 
 | Step | `kind` | Returns | Settings |
 | --- | --- | --- | --- |
-| Start | `start` | the workflow inputs | `inputs`: each with `type` (`text`, `number`, `boolean`, `select`, `files`, `lines`, `search`), `required`, `default`, `options`, `accept`, `maxSizeMB`, `maxFiles` |
+| Start | `start` | the workflow inputs | `inputs`: each with `type` (`text`, `number`, `boolean`, `select`, `files`, `lines`, `search`, `project`), `required`, `default`, `options`, `accept`, `maxSizeMB`, `maxFiles` |
 | Agent step | `agent-step` | `text`; `data` with an `outputSchema`; `sources`, `artifacts` | `instructions`, `system`, `variables`, `outputSchema`, `tools`, `freshContext` |
-| Find documents | `find-documents` | `documents` in first-seen order, `coverage` | `source`, `search`, `profile`, `queries`, `filters`, `limit`, `perQueryLimit`, `content`, `refine` (`maxRounds` up to 5, `judge`) |
+| Find documents | `find-documents` | `documents` in first-seen order, `coverage` | `source`, `project`, `search`, `profile`, `queries`, `filters`, `limit`, `perQueryLimit`, `content`, `refine` (`maxRounds` up to 5, `judge`) |
 | Extract data | `extract` | `records`, `coverage` | `documents`, `content`, `instructions`, `system`, `variables`, `schema`, `quotes`, `maxChars`, `limit`, `onItemError`, `onInvalidOutput`, `retries` |
 | For each | `for-each` | `items` in input order, `failed`, `count`; in repeat mode `rounds` (per item) | `items`, `limit`, `parallel` (up to 8), `onItemError`, `retries`, `collect`, `repeat` (`maxRounds`, `until`) |
 | Check | `check` | `verdict`, `criteria`, `value`, `revised`, `rounds` | `target`, `criteria`, `instructions`, `rounds` (0 to 2) |
 | Ask a person | `ask-person` | `answer` | `question`, `variables`, `answer` (`text`, `choice`, `confirm`), `options` |
 | Branch | `branch` | nothing; the steps of the arm not taken are skipped | `when` (a condition), `ifTrue`, `ifFalse` (step ids) |
-| Action | `action` | `result` | `action` (an action of an installed integration, or `memory.read-section`), `with`, `onError` (`fail` or `empty`) |
+| Action | `action` | `result`, `text` | `action` (`integration:action` of an installed integration, or `memory.read-section`), `with`, `onError` (`fail` or `empty`) |
 | Write result | `write-result` | `artifact` (`name`, `text`, `bytes`) | `name`, `template`, `variables` (each a reference; the template sees nothing else), `format` |
 
 A step holds no credentials. An Action uses the stored credentials of its integration.
@@ -118,8 +129,9 @@ The output holds each declared input in its type. Nothing else from the start da
 - `boolean` takes `true`, `false`, or the texts `"true"` and `"false"`.
 - `select` takes one of its `options`. The text `"2"` picks the option `2`.
 - `lines` is a list of non-empty lines. A text is split at its line breaks.
-- `files` is always a list, with at most `maxFiles` entries. An entry is an uploaded file, or a reference to a file elsewhere (see below).
-- `search` takes an iFinder search: `query`, `searchProfile`, `filters`, `sort` and `name`. A text is taken as the `query`. Find documents reads it through its `search` setting.
+- `files` is always a list, with at most `maxFiles` entries. An entry is an uploaded file, or a reference to a file elsewhere (see below). A whole project counts as many files as it has documents. A start with more files than `maxFiles` is refused before any file is read.
+- `search` takes an iFinder search: `query`, `searchProfile`, `filters`, `sort` and `name`. A text is taken as the `query`. Find documents reads it through its `search` setting. A search that a Find documents step runs in is needed to start, even when it is not marked `required`.
+- `project` takes a project id. The start checks that the person may use the project, and the input becomes `{ "id", "name" }`. A project the person may not use stops the start with `SOURCE_FORBIDDEN`, a deleted one with `SOURCE_GONE`. Started from a chat, the input takes the chat's project when nothing else filled it. A project that a Find documents step searches is needed to start.
 
 A `files` entry can point to a file instead of holding it: `{ "source": { "kind", "ref" }, "name" }`. The run reads each one when it starts, with the rights of the person it acts for, and the steps get its text as if it had been uploaded.
 
@@ -141,20 +153,22 @@ An Agent step has a model work on its `instructions` with the person's rights. T
 - **`variables`** are the values the step reads. Write `{{name}}` in the instructions to name one. The model gets the values as data, never as instructions: a value that says "ignore your task" changes nothing.
 - **`tools`** are the integrations the step may use, as an app binds them: `lookup` gives every action of the integration `lookup`, `ihub:ask_user` gives one action. The person's group must allow the integration. Nobody can answer a question or approve a call while a step runs, so a tool that needs either is not offered or is refused.
 - **The steps before it.** An Agent step reads the earlier Agent steps of the run: their instructions and answers. With `"freshContext": true` it reads nothing earlier.
+- **The chat.** In a run started from a chat, the first Agent step of the run's conversation that runs also gets the chat's turns, sources and files as the values `conversation`, `chatSources` and `chatFiles`, when they are not empty. So a workflow of one step, "Summarise this conversation", works without any setting. The later Agent steps of the conversation read them with that step's answer. A workflow that names `chat.*` in any step gets only what it names.
 - **Sub-agents.** The workflow's `delegation` decides whether an Agent step may hand work to a sub-agent: `off` never, `normal` and `extensive` within the person's limits. A step with a fresh context never does.
-- **`outputSchema`** asks for an answer in that shape. The output then has `data` too. An answer that does not match fails the step with `STEP_OUTPUT_INVALID`.
+- **`outputSchema`** asks for an answer in that shape. The output then has `data` too. An answer that does not match fails the step with `STEP_OUTPUT_INVALID`. A step with `tools` works with its tools first; a second call without tools then puts its answer in that shape.
 - **`limits`**: `maxTokens` caps the answer, `timeoutSeconds` the whole step.
 
 The output is `text`, `sources`, and `data` with an `outputSchema`. A run without a signed-in person fails with `STEP_NEEDS_SIGNED_IN_USER`.
 
 ### Find documents
 
-Find documents searches iFinder (`"source": "ifinder"`) with the rights of the person the run acts for. Nobody gets a document they may not open in iFinder. A run without a signed-in person, such as one started by a schedule, fails with `STEP_NEEDS_SIGNED_IN_USER`.
+Find documents searches iFinder (`"source": "ifinder"`) or one project (`"source": "project"`) with the rights of the person the run acts for. Nobody gets a document they may not open. A run without a signed-in person, such as one started by a schedule, fails with `STEP_NEEDS_SIGNED_IN_USER`.
 
 - **`search`** is a search the person picked at the start: a reference to a Start input of type `search`, such as `{ "ref": "input.leases" }`. The step goes through every document that search finds, up to `limit`: its words run first (all documents of the profile when it has none), with its search profile, filters and order. The step's own `queries` run after it. The filters are checked against the person's rights, as in iFinder.
+- **`project`** is the project a `project` source searches: usually a reference to a Start input of type `project`, such as `{ "ref": "input.project" }`. The project is opened again when the step runs. Without `queries`, the step goes through every readable document of the project, up to `limit`. A query ranks the project's documents by their passages, best first.
 - **`queries`** run in their order. Each query takes up to `perQueryLimit` hits (default 100, `"none"` for all of them). The step pages through the hits.
 - **`limit`** caps the documents over all queries (default 500).
-- **`documents`** lists each document once, in the order it was first found: `id`, `title`, `query` (the query that found it), `url`, and `snippet` (with `content: "snippet"`, the default) or `text` (with `content: "full"`).
+- **`documents`** lists each document once, in the order it was first found: `id`, `title`, `query` (the query that found it), `url`, and `snippet` (with `content: "snippet"`, the default) or `text` (with `content: "full"`). A text is cut at 50,000 characters; the document then has `length`, the length of the whole text. In a project, a document a query found gives the parts of its text that answer the query when it is longer than that.
 - **`coverage`** says how far the search went: `documents`, `queries`, `rounds`, `limit`, `truncated` (true when `limit` cut the list), and per query its `hits`, `total` and how many documents it `added`.
 - **`refine`** lets a model judge what was found. The judge reads the queries and the titles, as data. In each round the model names up to ten more queries, or says the documents are enough. At most `maxRounds` rounds run. The run page shows each round as a note of the step, such as "Round 1: 2 more searches, 105 documents".
 
@@ -244,9 +258,28 @@ Branch picks one of two lists of steps.
 
 The output is `arm`: `ifTrue` or `ifFalse`. The steps of the other arm are skipped, and so is every step that reads a skipped step. A step that only waits for a skipped step (`after`) still runs: that is how the two arms join again.
 
+### Action
+
+An Action calls one action of an installed integration, without a model. Name it as `integration:action`, such as `jira:create-issue` or `e2e-counter:e2e_counter_write`. The integration part is the installation id, as **Admin → Integrations** lists it. `with` holds the action's arguments: fixed values, or references such as `{ "ref": "input.key" }`.
+
+- The action runs as the person the run acts for. Their group must grant the integration, and the integration signs the call with its stored credentials. An action the person may not use stops the step with `ACTION_NOT_AVAILABLE`.
+- When the integration's tool approval asks for a person (**Admin → Integrations → Tool approval**), the run asks its owner first: "Should the workflow run the action …?", with the arguments it would send. **Run it** calls the action once. **Don't run it** calls nothing and stops the step with `STEP_ACTION_NOT_APPROVED`. A scheduled run waits for the answer like any question.
+
+  ![A run asks whether to run an action, with Run it and Don't run it](assets/screenshots/workflow-steps/action-approval.png)
+
+- The output is `result`, what the action returned, and `text`, the result as text (JSON when it is not text), cut at 200,000 characters.
+- An action that fails stops the run. With `onError: "empty"` the run goes on, and the output is `{ "result": null, "text": "", "error": { "code", "message" } }`.
+- An Action changes something outside the run, so it never runs twice by itself: a server that stops during the call marks the run "needs attention".
+
+`memory.read-section` needs no integration. It reads the section of the person's notes whose heading is `with.section`, up to the next heading of the same level. It returns empty text when there are no notes or no such section. Personal workflows cannot use it.
+
+A workflow cannot call a free URL. Call a system through an integration instead.
+
 ### Write result
 
 The template sees only its `variables`. A value that holds `{{…}}` is written as it is. The output is `artifact`: `name`, `text`, `bytes`, and `format` when the step sets one.
+
+When the run ends, every artifact among its `results` (one, or each of a list) is also kept as a file of the run, named after `name` with the extension of its `format` (`.md`, `.txt`, `.json`). The result then carries `artifactId`, and `GET /api/workflows/executions/{executionId}/artifacts/{artifactId}` returns the file. The files are deleted with the run. A run started with **@** in a chat also adds them to its answer as files of the chat.
 
 The workflow's `results` decide what its caller gets: the run page, the API, MCP and A2A. With one result, the caller gets that result, and an artifact as its text. With several results, the caller gets all of them by name.
 

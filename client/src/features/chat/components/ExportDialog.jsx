@@ -30,7 +30,10 @@ function ExportDialog({
   settings = {},
   appId,
   chatId,
-  isSingleMessage = false
+  isSingleMessage = false,
+  // `Map` of the chat's source addresses (`verifiedLinkMap`): in HTML and PDF exports,
+  // links in answers to anything else become text. Defaults to the messages' own sources.
+  verifiedLinks = null
 }) {
   const { t, i18n } = useTranslation();
   const { uiConfig } = useUIConfig();
@@ -215,7 +218,8 @@ function ExportDialog({
         chatId,
         appName,
         isSingleMessage,
-        language: currentLanguage
+        language: currentLanguage,
+        verifiedLinks
       };
 
       // Handle different export formats

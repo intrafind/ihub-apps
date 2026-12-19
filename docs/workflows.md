@@ -52,6 +52,25 @@ Nothing is changed or deleted for you: every legacy file keeps running until the
 
 Old node types can no longer be added. A legacy workflow opens on its canvas, where you can change and remove its nodes, but the canvas has no list of nodes to add. A save that adds a node of an old type, or creates a new legacy workflow, returns `400` with the code `WORKFLOW_LEGACY_NODE_ADD`. Nodes are counted per type, so a node can change its ID but not turn into a type the workflow has fewer of.
 
+#### Converting a legacy workflow to steps
+
+**Admin → Workflows → Convert to steps** (in the **More actions** menu of a legacy workflow) gives you a draft of the same workflow, made of steps. You check the draft, fix what it names, and save it as a new workflow. The legacy workflow stays as it is.
+
+![The draft of "Research with Approval" with its report: three old nodes need a look, three carried over](assets/screenshots/workflows/convert-report.png)
+
+- The draft opens in the step editor, with a report above it. The report lists each old node with what it became:
+  - **Converted**: one step does what the node did.
+  - **Needs a look**: a step, but something is left to do by hand. The notes say what.
+  - **Merged**: folded into another step, or into the results.
+  - **Not needed**: the steps do without it.
+  - **Rebuild by hand**: nothing was made. A decision with an expression, a loop with a condition, a transform that computes values and the nodes of planned mode are rebuilt by hand.
+- The nodes that need you come first. **Carried over** folds away the rest.
+- **Create** saves the draft as `<id>-steps`, switched off. Switch it on once you checked it, and switch the legacy one off.
+- A prompt node that searched the web becomes an Agent step with `web-search` in its tools.
+- A tool node becomes an Action step when an installed integration offers that tool. Otherwise the note names the tool, and you pick its action.
+- The texts of the draft are in the language of your admin page. A step keeps one language.
+- The same draft comes from `POST /api/workflows/{id}/_convert` with `{ "language": "de" }`. It returns `{ workflow, report }` and saves nothing; each report entry has `nodeId`, `type`, `step`, `outcome` and `notes` (`code`, `values`, `text` in English). A workflow made of steps returns `400` with the code `WORKFLOW_FORMAT_UNSUPPORTED`.
+
 ### Building a workflow from steps
 
 Open **Admin → Workflows → New workflow** to build a workflow from steps. It starts with a **Start** step. To change an existing workflow on the new steps, open it and select **Edit the steps**.
@@ -63,6 +82,7 @@ Open **Admin → Workflows → New workflow** to build a workflow from steps. It
 - **Remove** removes a step, and a For each with the steps inside it. While another step uses its result, the editor asks you to change that step first.
 - A field that uses an earlier result, such as the documents an **Extract data** step reads, is a list: **Use result of step…** offers the inputs of **Start**, the results of the steps above, and inside a For each the entry it goes through. You never type a reference.
 - Each form shows the fields a step needs first. **Options** holds the rest, such as the model or what happens when one entry fails. A step that is still missing a field says so in the list.
+- **Tools it may use** of an **Agent step** takes the integrations it may use (`jira`), one action of one (`jira:search`), and `web-search` for web search. With `web-search` the step searches as an app with web search on: with the model's own search where its provider has one, else with the first search engine the person may use, and it can open the pages it finds. A personal workflow names its search engine instead.
 - Every **Write result** step at the top level is a result of the workflow: the run returns its file.
 - **Workflow** at the top sets the name, the description and **Sub-agents**: how much the Agent steps may hand to sub-agents (`delegation`).
 
@@ -86,21 +106,99 @@ The list always shows the steps in an order they can run. A workflow arranged as
 
 Users who build their own workflows use the list only.
 
-### The law consultation on the new engine
+### Shipped workflows on the new engine
 
-Two shipped workflows run on the new engine. They review statements on a draft law (Stellungnahmen) and ship next to the workflows they rebuild, which keep running as before:
+These shipped workflows run on the new engine. Each ships next to the legacy workflows it rebuilds, which keep running as before:
 
 | Workflow | Reads | Rebuild of |
 | --- | --- | --- |
 | **Law consultation: review statements** (`law-consultation-upload`) | the files you upload (PDF, DOCX, TXT) | `stellungnahmen-review-v2` |
 | **Law consultation: review statements in iFinder** (`law-consultation-ifinder`) | the statements iFinder finds for your focus, with your rights | `stellungnahmen-review-ifinder-v2` |
+| **Research with review: one topic at a time** (`iterative-research`) | the web, one topic of the plan at a time, with your review of the plan and of each topic | `iterative-research-human` |
+| **Approval example: research, review, summarize** (`approval-example`) | the web, for a topic you name, with your approval | `approval-workflow` |
+| **Knowledge Q&A: answer from the documentation** (`knowledge-qa-steps`) | the projects `ihub-documentation` and `faq` | `knowledge-qa` |
+| **Document analysis: findings, risks and next steps** (`document-analysis-steps`) | the file you upload | `document-analysis` |
+| **Autonomous research: research until the picture is complete** (`autonomous-research`) | the web, one aspect per round, three to five rounds | `iterative-research-auto`, `iterative-research-auto-v2` |
+| **Research assistant: plan, search, answer** (`research-assistant-steps`) | the web, two or three planned searches | `research-assistant` |
+| **Topic deep dive: outline, analyse each section, report** (`topic-deep-dive-steps`) | what the model knows, one section of the outline at a time | `topic-deep-dive` |
+| **Corpus analysis: answer a question across iFinder** (`corpus-analysis`) | every document iFinder finds for your question and topics, with your rights | `corpus-analysis-direct`, `corpus-analysis-direct-v2`, `corpus-analysis-decomposed`, `corpus-analysis-decomposed-v2` |
+| **Checked task: do a task, then have it reviewed until it holds** (`checked-task`) | the web, for the task you name; a reviewer checks the result with its own searches | `claude-style-agent` |
+| **Planned research: split a task, research each part, review the report** (`planned-research`) | the web, one planned research task at a time, three at once; a reviewer checks the report | `claude-style-agent-phased` |
+
+- They start from **Workflows** like any other workflow. They need the **Workflows** preview feature.
+- An installation that has updated gets them at its next start; nothing replaces the old workflows.
+
+#### What happens to each legacy default workflow
+
+| Legacy workflow | Replaced by |
+| --- | --- |
+| `approval-workflow` | `approval-example` |
+| `knowledge-qa` | `knowledge-qa-steps` |
+| `document-analysis` | `document-analysis-steps` |
+| `corpus-analysis-direct`, `corpus-analysis-direct-v2`, `corpus-analysis-decomposed`, `corpus-analysis-decomposed-v2` | `corpus-analysis` |
+| `iterative-research-human` | `iterative-research` |
+| `stellungnahmen-review`, `stellungnahmen-review-v2` | `law-consultation-upload` |
+| `stellungnahmen-review-ifinder`, `stellungnahmen-review-ifinder-v2` | `law-consultation-ifinder` |
+| `iterative-research-auto`, `iterative-research-auto-v2` | `autonomous-research` |
+| `research-assistant` | `research-assistant-steps` |
+| `topic-deep-dive` | `topic-deep-dive-steps` |
+| `claude-style-agent` | `checked-task` |
+| `claude-style-agent-phased` | `planned-research` |
+
+The legacy files stay and keep running. Switch one off under **Admin → Workflows** once its replacement works for you.
+
+#### The approval example, knowledge Q&A and document analysis
+
+- **Approval example** researches a topic on the web and asks you: **Approve and summarize**, **Reject** or **Request a revision**. A revision asks what to change and researches again, at most twice. In the third round, **Request a revision** summarizes the research as it is.
+- **Knowledge Q&A** searches the shipped projects `ihub-documentation` and `faq` with your rights and answers only from what they say. The legacy workflow also classified the question first; the rebuild leaves that out, and answers in the language of the question.
+- **Document analysis** reads one uploaded file with the focus you name (general, legal, technical, summary, or your own words) and writes the report. Each finding carries a quote, and the report says how many quotes are not in the document word for word.
+
+#### The research workflows that run on their own
+
+- **Autonomous research** researches in rounds. Each round picks the most important aspect that is still missing, searches the web for it, and adds what it found to the findings of the rounds before. It runs at least three rounds and stops when the findings give a full picture, at the latest after five. The report numbers its sources.
+- **Research assistant** plans two or three web searches for your question, runs them in one step, and answers from the results with their sources.
+- **Topic deep dive** splits a topic into three to six sections, analyses two sections at a time, and puts the analyses together into one report. It does not search the web, like the workflow it rebuilds.
+- In both the autonomous research and the deep dive, a round or section that fails is tried once more before the run fails. Started from a chat, each may run for up to an hour.
+
+#### The law consultation
+
+The two law consultation workflows review statements on a draft law (Stellungnahmen).
 
 - **Focus** names the law, paragraphs or topics. The report lists only the demanded changes on them, each with its paragraph and a verbatim quote, in one table per statement.
 - The report says how many statements were found and read, how many had no readable text, and how many quotes are not found word for word in their statement.
 - A statement longer than 50,000 characters is read up to there, and the report says so.
 - The iFinder variant searches with your focus, then lets a model propose up to two more rounds of queries. A hit that cannot be loaded is counted, not a failure.
-- Both start from **Workflows** like any other workflow. They need the **Workflows** preview feature.
-- An installation that has updated gets both files at its next start; nothing replaces the old workflows.
+- You can also start both from a chat, as you could start the legacy workflows. The upload variant reviews the files attached to your message.
+
+#### The checked task and the planned research
+
+Both work on a task you name and have the result checked by a second model that tries to break it.
+
+- **Checked task** does the task with web search. A reviewer then checks the result with its own searches and lists the gaps it finds. The next round revises the draft and fixes each gap. The run stops when the reviewer finds no gap, at the latest after six rounds.
+- **Planned research** splits the task into up to ten narrow research tasks and researches them on the web, three at a time. It writes one report with numbered sources from their findings. A reviewer checks the report; the next round researches each gap and revises the report, at most four rounds.
+- The result is the last draft or report, also when the last review still found gaps.
+- The legacy workflows read their task from an agent inbox and marked it done. The rebuilds take the task when you start them, or from your message in a chat.
+- In the planned research, a research task does not see the results of the other tasks. The legacy planner could make one task wait for another.
+
+#### The corpus analysis
+
+The corpus analysis answers one question across the documents iFinder finds on it, at most 100.
+
+- **Question** is also the first search. **Topics** are searched as written: name the paragraphs or terms the analysis must not miss.
+- A model then splits the question into sub-questions and searches for the ones the titles found do not cover yet, in up to two more rounds. This replaces the two legacy variants: one workflow covers both the direct and the decomposed case.
+- Each document is read once, up to 40,000 characters. The model extracts its key statements, its position and a verbatim quote for each statement. The report counts the quotes that are not found word for word in their document.
+- A summary of all documents follows, with themes, the majority position, different positions and open points. A check grades it against three criteria, and the report shows the result of each criterion. The summary is not revised, because a revision could not see the documents.
+- You can also start it from a chat, as you could start the legacy variants.
+
+#### Research with review
+
+The research with review plans the topics of your task and researches them on the web one at a time.
+
+- After each round on a topic, the run asks you: **Include in the report**, or **Research further**. When you research further, it asks what the next round should look at. A topic gets at most three rounds: after the third, its findings go into the report whatever you answer.
+- The next round reads the findings of the round before and your answer.
+- The report has a summary, the findings by topic and numbered sources.
+- Before the research starts, the run shows you the plan: **Start the research**, or **Revise the plan**. A revision asks what to change and plans again, at most twice. In the third round the research starts with the plan as it is.
+- It needs a search engine under **Admin → Integrations**, or a model with its own web search. Without one, the model answers from what it knows.
 
 ### The definition a run executes
 
@@ -767,7 +865,8 @@ A run that a trigger starts acts as the trigger's owner, with that person's righ
 their **My runs**:
 
 - In a workflow file, the owner is the admin who last saved the trigger. An unchanged trigger keeps
-  its owner when someone else saves the workflow. Each sign-in or request of the owner keeps their
+  its owner when another full admin saves the workflow. When a content admin saves it, they become
+  the owner of every trigger, so the steps they changed run with their own rights. Each sign-in or request of the owner keeps their
   groups current on the trigger, so a trigger keeps running while its owner keeps using iHub.
 - In a personal workflow, the owner is the workflow's owner. Only the owner sets its triggers, and
   only if a group grants **Personal workflows that run by themselves**
@@ -801,6 +900,11 @@ time, and a change applies without a restart. A slot missed while the server was
 not caught up. A personal webhook starts at most `triggers.webhookRunsPerHour` runs per hour and then
 returns `429` with `Retry-After`, the seconds until the hour is over. A call that starts no run (for
 example `503` while unattended runs are paused) does not count.
+
+Every webhook call, personal or not, also counts against the general API limit per address
+(**Admin → Security → Rate limits**, `rateLimit.publicApi`), because it comes without a sign-in.
+Top-level keys of the body that start with `_` are dropped before the run starts: the engine keeps
+its own fields under such names.
 
 ## Ask a Person steps
 

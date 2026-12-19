@@ -43,7 +43,12 @@ import { CONTEXT_WRAP_UP_NUDGE } from '../loop/nudges.js';
 import logger from '../../utils/logger.js';
 import defaultInteractionService from '../loop/InteractionService.js';
 import { authorizeInteraction as defaultAuthorizeInteraction } from '../loop/runAccess.js';
-import { APPROVAL_DECISIONS, APPROVAL_GRANTS } from '../../../shared/toolApproval.js';
+import {
+  APPROVAL_DECISIONS,
+  APPROVAL_GRANTS,
+  MAX_EDITED_ARGS_CHARS,
+  applyEditedArgs
+} from '../../../shared/toolApproval.js';
 import { boundCarriedBasis } from './answerBasis.js';
 import { publicPendingConnect } from './chatConnectResume.js';
 import { recordSecurityEvent } from '../../telemetry/metrics.js';
@@ -239,7 +244,13 @@ export function replaceToolResult(messages, toolCallId, payload) {
  * The `approvalResponse` of a chat message, validated, or null.
  *
  * @param {unknown} raw
- * @returns {{interactionId: string, decision: 'approve'|'reject', grant: 'chat'|null}|null}
+ * An approval may carry `args`, the arguments as the person edited them on
+ * the card; they are checked against the shown ones in
+ * {@link prepareChatApproval}. A rejection ignores them.
+ *
+ * @param {unknown} raw
+ * @returns {{interactionId: string, decision: 'approve'|'reject', grant: 'chat'|null,
+ *   args: Object|null}|null}
  */
 export function parseApprovalResponse(raw) {
   if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return null;
@@ -248,7 +259,37 @@ export function parseApprovalResponse(raw) {
   if (!APPROVAL_DECISIONS.includes(raw.decision)) return null;
   const grant =
     APPROVAL_GRANTS.includes(raw.grant) && raw.decision === 'approve' ? raw.grant : null;
-  return { interactionId, decision: raw.decision, grant };
+  let args = null;
+  if (raw.decision === 'approve' && raw.args !== undefined && raw.args !== null) {
+    if (typeof raw.args !== 'object' || Array.isArray(raw.args)) return null;
+    if (JSON.stringify(raw.args).length > MAX_EDITED_ARGS_CHARS) return null;
+    args = raw.args;
+  }
+  return { interactionId, decision: raw.decision, grant, args };
+}
+
+/**
+ * The stored transcript with the arguments of one call replaced: after the
+ * person edited them, the model sees its call as it ran.
+ *
+ * @param {Array<Object>} transcript
+ * @param {string} toolCallId
+ * @param {Object} args
+ * @returns {Array<Object>} a new list; messages that change are copied
+ */
+export function withCallArguments(transcript, toolCallId, args) {
+  return (Array.isArray(transcript) ? transcript : []).map(message => {
+    if (message?.role !== 'assistant' || !Array.isArray(message.tool_calls)) return message;
+    if (!message.tool_calls.some(call => call?.id === toolCallId)) return message;
+    return {
+      ...message,
+      tool_calls: message.tool_calls.map(call =>
+        call?.id === toolCallId
+          ? { ...call, function: { ...call.function, arguments: JSON.stringify(args || {}) } }
+          : call
+      )
+    };
+  });
 }
 
 /**
@@ -378,7 +419,7 @@ export async function prepareChatApproval({
   const state = chatApprovalState(chat);
   const honoured = chatGrants !== false;
   const parsed = parseApprovalResponse(lastMessage?.approvalResponse);
-  const response = parsed && !honoured ? { ...parsed, grant: null } : parsed;
+  let response = parsed && !honoured ? { ...parsed, grant: null } : parsed;
   const result = { grants: honoured ? state.grants : [], refusal: null, commit: null };
 
   if (lastMessage?.approvalResponse !== undefined && !response) {
@@ -441,6 +482,21 @@ export async function prepareChatApproval({
     return result;
   }
 
+  // Arguments the person edited on the card: only values the card lets them
+  // change, each to one of the same kind (`applyEditedArgs`). Unchanged ones
+  // are no edit.
+  if (response.args) {
+    const shown = interaction?.prompt?.displayData?.args ?? stored.call?.args ?? {};
+    const edit = applyEditedArgs(shown, response.args);
+    if (!edit.ok) {
+      result.refusal = { status: 400, code: 'INVALID_APPROVAL_RESPONSE', message: edit.reason };
+      return result;
+    }
+    response = edit.changed.length
+      ? { ...response, args: edit.args, changedArgs: edit.changed }
+      : { ...response, args: null };
+  }
+
   if (stored.runId) {
     result.pausedTurn = { runId: stored.runId, interactionId: stored.interactionId };
   }
@@ -497,7 +553,18 @@ async function commitChatApproval({
       await interactionService.answer(
         response.interactionId,
         response.decision === 'approve'
-          ? { decision: 'approve', ...(response.grant ? { data: { grant: response.grant } } : {}) }
+          ? {
+              decision: 'approve',
+              ...(response.grant || response.args
+                ? {
+                    data: {
+                      ...(response.grant ? { grant: response.grant } : {}),
+                      // What ran, beside what the assistant asked for (the prompt).
+                      ...(response.args ? { editedArgs: response.args } : {})
+                    }
+                  }
+                : {})
+            }
           : { decision: 'reject', reason: 'Rejected in the chat' },
         { user, channel: 'chat' }
       );
@@ -542,7 +609,9 @@ async function commitChatApproval({
     interactionId: response.interactionId,
     toolId,
     outcome,
-    grant: outcome === 'approved' ? response.grant : null
+    grant: outcome === 'approved' ? response.grant : null,
+    // How many arguments the person changed; never their names or values.
+    editedArgs: outcome === 'approved' && response.args ? response.changedArgs.length : 0
   });
 
   out.grants = grants;
@@ -552,7 +621,16 @@ async function commitChatApproval({
     call: stored.call,
     // The arguments the person saw and approved — the interaction holds them;
     // the stored call is the fallback for one that was evicted.
-    args: interaction?.prompt?.displayData?.args ?? stored.call?.args ?? {},
+    // An answer the person sent with edited arguments runs with those.
+    args:
+      (outcome === 'approved' && response.args) ||
+      interaction?.answer?.data?.editedArgs ||
+      interaction?.prompt?.displayData?.args ||
+      stored.call?.args ||
+      {},
+    argsEdited: Boolean(
+      outcome === 'approved' && (response.args || interaction?.answer?.data?.editedArgs)
+    ),
     transcript: Array.isArray(stored.transcript) ? stored.transcript : [],
     question: typeof stored.question === 'string' ? stored.question : null,
     // What the paused turn had used, for the basis of the continuation's answer.

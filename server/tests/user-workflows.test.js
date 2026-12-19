@@ -39,8 +39,12 @@ const { isUserWorkflowId } = await import('../services/userWorkflows/UserWorkflo
 const { deniedCapabilities, structuralProblems } =
   await import('../services/userWorkflows/userWorkflowCapabilities.js');
 const { userWorkflowSettings } = await import('../services/userWorkflows/userWorkflowSettings.js');
-const { default: registerUserWorkflowRoutes, assertPersonalRestartAllowed } =
-  await import('../routes/userWorkflowRoutes.js');
+const {
+  default: registerUserWorkflowRoutes,
+  assertPersonalRestartAllowed,
+  personalWorkflowForChat
+} = await import('../routes/userWorkflowRoutes.js');
+const { tryHandleMentionWorkflow } = await import('../services/workflow/mentionWorkflow.js');
 const { getUserWorkflowRepository } =
   await import('../services/userWorkflows/UserWorkflowRepository.js');
 const { default: errorHandler } = await import('../middleware/errorHandler.js');
@@ -546,6 +550,63 @@ describe('what the steps may use', () => {
     await getWorkflowEngineV2().settled?.(res.body.executionId);
     const runs = await getExecutionRegistry().getByUser(GRACE.id);
     assert.ok(runs.some(run => run.executionId === res.body.executionId));
+  });
+});
+
+describe('a personal workflow started from a chat', () => {
+  const mention = (user, workflowId, appWorkflows) => {
+    configCache.setCacheEntry('config/apps.json', [{ id: 'chat', workflows: appWorkflows }]);
+    return tryHandleMentionWorkflow({
+      messages: [{ role: 'user', content: `@${workflowId} Rivers` }],
+      conversation: [{ role: 'user', content: `@${workflowId} Rivers` }],
+      chatId: `chat-${workflowId}-${user.id}`,
+      appId: 'chat',
+      messageId: null,
+      user: { ...user, groups: [...user.groups] },
+      clientLanguage: 'en',
+      persistence: null
+    });
+  };
+
+  after(() => configCache.setCacheEntry('config/apps.json', []));
+
+  it('is found for its owner and for someone it is shared with to use, never for anyone else', async () => {
+    const created = await create(ADA);
+    const own = await personalWorkflowForChat({ ...ADA, groups: [...ADA.groups] }, created.id);
+    assert.equal(own.workflow.id, created.id);
+    assert.equal(own.workflow.schemaVersion, 2);
+
+    const grace = { ...GRACE, groups: [...GRACE.groups] };
+    assert.equal(await personalWorkflowForChat(grace, created.id), null, 'not shared: nothing');
+    await share(ADA, created.id, [{ type: 'user', id: GRACE.id, permission: 'use' }]);
+    assert.equal((await personalWorkflowForChat(grace, created.id)).workflow.id, created.id);
+    assert.equal(await personalWorkflowForChat(grace, 'law-consultation-ifinder'), null);
+  });
+
+  it('is refused with the reason when a step needs what the person chatting may not use', async () => {
+    const created = await create(CAROL, withJira());
+    await share(CAROL, created.id, [{ type: 'user', id: GRACE.id, permission: 'use' }]);
+    setGroups({ adaJira: false });
+    await assert.rejects(
+      personalWorkflowForChat({ ...GRACE, groups: [...GRACE.groups] }, created.id),
+      { code: 'USER_WORKFLOW_CAPABILITY_DENIED' }
+    );
+    setGroups();
+  });
+
+  it('starts from a mention in an app that offers workflows, and only there', async () => {
+    const created = await create(ADA);
+    const started = await mention(ADA, created.id, ['any-workflow']);
+    assert.equal(started.handled, true);
+    assert.equal(started.response.status, 'streaming');
+
+    const refused = await mention(ADA, created.id, []);
+    assert.equal(refused.handled, true);
+    assert.equal(refused.statusCode, 400);
+    assert.match(refused.response.message, /not available in this app/);
+
+    // Someone it was not shared with: the mention stays ordinary text.
+    assert.deepEqual(await mention(GRACE, created.id, ['any-workflow']), { handled: false });
   });
 });
 
