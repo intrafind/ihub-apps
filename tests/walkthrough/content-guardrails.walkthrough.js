@@ -55,6 +55,9 @@ async function openChat(page, t) {
     const saved = window.sessionStorage.getItem('ai_hub_app_settings_chat');
     return Boolean(saved && JSON.parse(saved).selectedModel);
   });
+  // The page renders again once the user's language and the app settle;
+  // text typed before that is lost.
+  await page.waitForLoadState('networkidle');
   const input = page.getByRole('textbox', { name: t('chat.inputLabel') });
   await expect(input).toBeEditable();
   return input;
