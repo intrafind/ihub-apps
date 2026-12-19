@@ -263,6 +263,8 @@ export class ChatCheckpointStore {
       // What goes now: the originals of dropped checkpoints, and those an
       // earlier delete left behind.
       const toDelete = [...refsOf(dropped), ...pendingOf(current)];
+      // A stop while the document was read still ends the write here.
+      if (signal?.aborted) throw abortError();
       await this._writeDoc(chatId, {
         data: { chatId, nextRef, checkpoints, pendingDeletes: toDelete },
         ownerId
@@ -278,17 +280,48 @@ export class ChatCheckpointStore {
       return { number, refs, nextRef };
     } catch (error) {
       if (published) throw error;
-      // Nothing names the originals just written: they go again.
+      // Nothing names the originals just written: they go again. Those that
+      // cannot go are listed in the document, so the next write, the chat's
+      // delete, the orphan sweep and the owner's delete find them.
       const left = await this._deleteRefs(chatId, written);
-      if (left.length > 0) {
-        this.logger.warn('Originals of a checkpoint that was not kept could not be deleted', {
-          component: COMPONENT,
-          chatId,
-          count: left.length
-        });
-      }
+      if (left.length > 0) await this._recordPending(chatId, left, ownerId);
       if (error?.name === 'AbortError') return null;
       throw error;
+    }
+  }
+
+  /**
+   * List originals that no checkpoint names as still to delete. Without a
+   * document yet, one with no checkpoints is written for them; the next ref
+   * moves past them, so they are never named again. A failure is logged.
+   * @private
+   */
+  async _recordPending(chatId, refs, ownerId) {
+    try {
+      const doc = await this.documents.get(CHAT_CHECKPOINTS_NAMESPACE, chatId);
+      const current = Array.isArray(doc?.data?.checkpoints)
+        ? doc.data
+        : { chatId, nextRef: 1, checkpoints: [] };
+      const nextRef = Math.max(
+        Number(current.nextRef) || 1,
+        ...refs.map(ref => refNumber(ref) + 1)
+      );
+      await this._writeDoc(chatId, {
+        data: {
+          ...current,
+          chatId,
+          nextRef,
+          pendingDeletes: [...new Set([...pendingOf(current), ...refs])]
+        },
+        ownerId: doc?.ownerId ?? ownerId
+      });
+    } catch (error) {
+      this.logger.warn('Originals of a checkpoint that was not kept could not be deleted', {
+        component: COMPONENT,
+        chatId,
+        count: refs.length,
+        error: error.message
+      });
     }
   }
 
@@ -352,14 +385,16 @@ export class ChatCheckpointStore {
    * Remove the checkpoints that runs of the chat wrote: their turns were
    * edited away, so the next turn must not answer from their results. Refs
    * stay unique: the next ref does not go back. A failure is thrown: the
-   * edit must not go on while they are still there.
+   * edit must not go on while they are still there. Without the blob facet
+   * the checkpoints still go from the document, and their originals are
+   * listed to delete once it is back.
    *
    * @param {string} chatId
    * @param {string[]} runIds
    * @returns {Promise<number>} How many checkpoints went.
    */
   async dropRuns(chatId, runIds) {
-    if (!this.isAvailable() || !isValidId(chatId)) return 0;
+    if (!this.documents || !isValidId(chatId)) return 0;
     const gone = new Set((runIds || []).filter(Boolean).map(String));
     if (gone.size === 0) return 0;
     const doc = await this.documents.get(CHAT_CHECKPOINTS_NAMESPACE, chatId);
@@ -375,7 +410,7 @@ export class ChatCheckpointStore {
       },
       ownerId: doc.ownerId ?? null
     });
-    await this._settleDeletes(chatId, toDelete);
+    if (this.blobs) await this._settleDeletes(chatId, toDelete);
     return dropped.length;
   }
 
