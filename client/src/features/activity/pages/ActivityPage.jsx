@@ -65,7 +65,8 @@ function ActivitySection({ label, rows, empty = null, emptyTestId, testId, rowPr
  * @returns {JSX.Element}
  */
 export default function ActivityPage() {
-  const { t } = useTranslation();
+  const { t, i18n } = useTranslation();
+  const language = i18n?.language;
   const announce = useAnnounce();
   const now = useNow(30_000);
   const { items, loaded, error, refresh } = useMyActivity({ pollMs: PAGE_POLL_MS });
@@ -86,7 +87,9 @@ export default function ActivityPage() {
       const added = needsYou.filter(row => !seenRef.current.has(row.runId));
       if (added.length === 1) {
         announce(
-          t('activity.announce.needsYou', '{{title}} needs you.', { title: rowTitle(t, added[0]) })
+          t('activity.announce.needsYou', '{{title}} needs you.', {
+            title: rowTitle(t, added[0], language)
+          })
         );
       } else if (added.length > 1) {
         announce(
@@ -97,7 +100,7 @@ export default function ActivityPage() {
       }
     }
     seenRef.current = ids;
-  }, [announce, error, loaded, needsYou, t]);
+  }, [announce, error, language, loaded, needsYou, t]);
 
   // A failed load is said once through the page's live region, not by a second one.
   const failed = loaded && Boolean(error);

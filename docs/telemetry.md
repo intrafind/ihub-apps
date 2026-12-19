@@ -446,6 +446,17 @@ Workflows:
   `ihub.workflow.outcome` (`completed`, `failed`, `cancelled`, `paused` = waits for a human)
 - `ihub.workflow.node.duration` - per node attempt, by `ihub.workflow.node.type` and
   `ihub.workflow.outcome` (`ok`, `error`)
+- `ihub.workflow.input_sources` - files a run reads from elsewhere when it starts (a project, a
+  project document, an iFinder document, a connected storage), by `ihub.workflow.input_source`
+  (`project`, `project-item`, `ifinder-document`, `nextcloud`, `office365`, `google-drive`,
+  `other`) and `ihub.workflow.input_outcome` (`read`, `forbidden`, `gone`, `invalid`, `failed`)
+- `ihub.workflow.trigger.fires` - schedules and webhooks that tried to start a run, by
+  `ihub.workflow.trigger_kind` (`schedule`, `webhook`, `other`) and `ihub.workflow.trigger_outcome`
+  (`started`, `held` = unattended runs are paused, `paused` = the trigger is paused, `skipped`,
+  `failed`). No workflow, trigger or owner is a label.
+- `ihub.workflow.webhook.rejections` - webhook calls that started nothing, by
+  `ihub.workflow.webhook_rejection` (`not_found`, `no_secret`, `bad_signature`, `bad_body`,
+  `rate_limited`, `paused`, `other`)
 - `ihub.hitl.wait.duration` - how long a workflow waited for a human decision before it resumed
   (measured by the process that paused it; a restart in between loses the measurement)
 
@@ -475,7 +486,8 @@ Runs that wait to start or to continue (the run executor: scheduled runs, and ch
   life for `takeoverMs`, `lease_lost` = a process found at its next step that another one continued
   its run, and stopped, `stale_call` = such a process had a model call out since its last check,
   which may have run beside the new process's call, `parked` = still running when the drain time
-  of a pause of unattended runs ended, put back in the queue) and `run.kind` (`scheduled`, `chat`).
+  of a pause of unattended runs ended, put back in the queue) and `run.kind` (`scheduled`, `chat`,
+  `workflow`).
   Which run and whose is in the server log, never a label
 - `ihub.run_job.sweep.duration` - duration of one sweep over the admission records (every 30 s in
   every server process), by `ihub.run_job.sweep.outcome` (`ok`, `failed`)

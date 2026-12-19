@@ -96,4 +96,32 @@ describe('interactionToCheckpoint', () => {
     expect(cp).not.toHaveProperty('allowSkip');
     expect(cp).not.toHaveProperty('placeholder');
   });
+
+  test('the question of an Ask a person step pauses the workflow like a checkpoint', () => {
+    const interaction = {
+      ...base,
+      id: 'int-wfq-1',
+      kind: 'question',
+      origin: 'node',
+      prompt: {
+        message: 'Keep b?',
+        title: 'Ask a person (item 2 of 3)',
+        inputType: 'single_select',
+        options: [{ value: 'yes', label: 'Yes' }]
+      },
+      source: {
+        executionId: 'wf-exec-1',
+        nodeId: 'each',
+        workflowStep: { stepId: 'confirm', loopId: 'each', index: 1 }
+      }
+    };
+    expect(isCheckpointInteraction(interaction)).toBe(true);
+    expect(isClarificationInteraction(interaction)).toBe(false);
+    const cp = interactionToCheckpoint(interaction);
+    expect(cp.id).toBe('int-wfq-1');
+    expect(cp.nodeId).toBe('each');
+    expect(cp.type).toBe('input');
+    expect(cp.inputType).toBe('single_select');
+    expect(isQuestionCheckpoint(cp)).toBe(true);
+  });
 });

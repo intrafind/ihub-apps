@@ -126,6 +126,35 @@ describe('Admin → Features save bar', () => {
     expect(mockRefreshConfig).toHaveBeenCalled();
   });
 
+  test('after a save the page shows the server’s states, also of a feature that follows another', async () => {
+    mockAdminApi.mockImplementation(async (url, options = {}) => {
+      if (url === '/admin/features' && options.method === 'PUT') {
+        // The server's list: switching Voice mode on also switched Chat sharing off.
+        return {
+          data: {
+            ...FEATURES,
+            items: [
+              { ...FEATURES.items[0], enabled: false },
+              { ...FEATURES.items[1], enabled: true }
+            ]
+          }
+        };
+      }
+      if (url === '/admin/features') return { data: FEATURES };
+      if (url === '/admin/models') return { data: { items: [] } };
+      return { data: {} };
+    });
+    render(<AdminFeaturesPage />);
+    await screen.findByRole('switch', { name: 'Chat sharing' });
+
+    fireEvent.click(voice());
+    fireEvent.click(saveButton());
+
+    await waitFor(() => expect(sharing()).not.toBeChecked());
+    expect(voice()).toBeChecked();
+    expect(bar()).not.toBeInTheDocument();
+  });
+
   test('a failed save keeps the bar and shows the error next to it', async () => {
     jest.spyOn(console, 'error').mockImplementation(() => {});
     mockAdminApi.mockImplementation(async (url, options = {}) => {

@@ -1,5 +1,156 @@
 # Features — Unreleased
 
+## Let a Workflow Run by Itself, on a Schedule or When Another System Calls It (Preview)
+
+**For:** admins · users · **Available:** with **Admin → Features → Workflows** switched on
+
+A workflow can now start without anyone clicking **Run**.
+
+- Under **When it runs** in the workflow editor, add a schedule, such as every weekday at 08:00, or a webhook that another system calls. A webhook's secret is shown once.
+- Each run acts as the trigger's owner, with their rights, and shows in their **My Executions**.
+- Owners of personal workflows can do the same if a group grants **Personal workflows that run by themselves**.
+- **Admin → Workflows → Runs by themselves** lists every trigger and pauses one.
+
+![When it runs with a schedule and a webhook](../../assets/screenshots/releases/workflow-triggers.png)
+
+**Learn more:** [Workflows → When a workflow runs by itself](../../workflows.md#when-a-workflow-runs-by-itself)
+
+## Your Workflow Runs, with What Needs You on Top (Preview)
+
+**For:** users · **Available:** with **Admin → Features → Workflows** switched on
+
+**My Executions** shows first what waits for you, then your runs by day.
+
+- A run that waits for your answer is on top, with **Open the question**.
+- Your other runs are grouped by day. Each row names the workflow and the value you started it with, such as the tenant or the topic.
+- Select a row to open the run. Its menu downloads the result, archives the run or deletes it.
+
+![My Executions with a run that waits for an answer on top](../../assets/screenshots/releases/workflow-my-runs.png)
+
+**Learn more:** [Workflows → Finding your runs](../../workflows.md#finding-your-runs)
+
+## See How Each Workflow Is Doing, and Find the Runs That Failed (Preview)
+
+**For:** admins · **Available:** with **Admin → Features → Workflows** switched on
+
+You can now tell at a glance which workflows work and which ones fail.
+
+- **Admin → Workflows** shows for each workflow its runs in the last 30 days, how many failed, the median time and what went wrong last.
+- Select the number of runs to open **Observability → Runs** with only that workflow's runs. Workflow runs are listed there with the kind **Workflow**.
+- **Only runs that failed or are stuck** narrows the list. The details of a failed run say what went wrong in plain words.
+
+![The Last 30 days column on Admin → Workflows](../../assets/screenshots/releases/workflow-run-health.png)
+
+**Learn more:** [Background Runs → The Runs page](../../background-runs.md#the-runs-page)
+
+## Workflows Take Files from Projects and iFinder, and Work Through a Search (Preview)
+
+**For:** users · **Available:** with **Admin → Features → Workflows** switched on
+
+A workflow now takes its documents from where they are, as a chat does.
+
+- **Add files** in the start dialog uploads from your device or takes files from a connected storage, a project or iFinder.
+- From a project, take the whole project or some of its documents.
+- A workflow can ask for an **iFinder search** instead of documents. Its **Find documents** step then goes through every document of that search, up to the step's **At most this many documents**, with your rights.
+
+![The start dialog with a picked search and two project documents](../../assets/screenshots/releases/workflow-file-sources.png)
+
+**Learn more:** [Workflows → Finding and starting a workflow](../../workflows.md#finding-and-starting-a-workflow)
+
+## Workflows Are Built from Ten Steps (Preview)
+
+**For:** admins · **Available:** with **Admin → Features → Workflows** switched on
+
+A workflow can now be a list of steps instead of a graph of nodes. The shipped workflows are
+rebuilt this way, next to the legacy ones: the law consultation (upload and iFinder), **Corpus
+analysis** (replaces the four **Corpus Completeness Analysis** workflows), **Research with review**,
+the **Approval example**, **Knowledge Q&A**, **Document analysis**, **Autonomous research**,
+the **Research assistant** and the **Topic deep dive**.
+
+- The law consultation writes one table of demanded changes per statement, with paragraph and quote.
+- The corpus analysis writes a checked summary and the key statements of each document, with quotes.
+- The research with review asks you after each topic whether to include it or research it further.
+- The autonomous research researches three to five rounds on its own, one missing aspect per round.
+- **Workflows** in the docs lists what replaces each legacy default workflow.
+- An Agent step searches the web when its tools name `web-search`.
+- The law consultation and the corpus analysis say what was found and read, and how many quotes are not in their document.
+- The workflows they rebuild keep running unchanged next to them.
+- Build your own in **Admin → Workflows → New workflow**: add steps to a list, set what each step
+  uses from a list of earlier results, and nest steps in a **For each**, all by keyboard if you like.
+- Admins switch between the **List** and a **Flow** of boxes and arrows; both edit the same steps.
+
+**Learn more:** [Workflows → Building a workflow from steps](../../workflows.md#building-a-workflow-from-steps)
+
+## Convert a Workflow on the Old Node Types into Steps (Preview)
+
+**For:** admins · **Available:** with **Admin → Features → Workflows** switched on
+
+You can now move a legacy workflow to steps without building it again from nothing.
+
+- **Admin → Workflows → Convert to steps** opens a draft of the workflow in the step editor.
+- A report above it lists each old node with what it became and what is left to do, such as a tool to name or a loop to rebuild.
+- **Create** saves the draft as a new workflow, switched off. The legacy workflow keeps running as it is.
+
+![The draft of a converted workflow with its report](../../assets/screenshots/releases/workflow-convert.png)
+
+**Learn more:** [Workflows → Converting a legacy workflow to steps](../../workflows.md#converting-a-legacy-workflow-to-steps)
+
+## A Finished Workflow Run Opens on Its Result (Preview)
+
+**For:** users · **Available:** with **Admin → Features → Workflows** switched on
+
+A finished workflow run now shows its result first, right under its name.
+
+- Open it full screen, copy it with its formatting, download it as Word, PDF, HTML or Markdown, or ask about it in a chat.
+- When items failed, the result says how many it leaves out, also in what you copy or download.
+- The run's state shows once, and the steps fold to one line you can open.
+
+**Learn more:** [Workflows → The result of a run](../../workflows.md#the-result-of-a-run)
+
+## Find Workflows from the Sidebar (Preview)
+
+**For:** users · **Available:** with **Admin → Features → Workflows** switched on
+
+**Workflows** now has its own entry in the sidebar, and every run has an address you can bookmark or share.
+
+- Each card says what a workflow needs to start. Select the card to start it.
+- Search the workflows, star the ones you use, and find the ones you used lately under **Recently used**.
+- The start dialog asks for the inputs first.
+- **Back to Workflows** returns to the tab you came from. Old links to runs keep working.
+
+**Learn more:** [Workflows → Finding and starting a workflow](../../workflows.md#finding-and-starting-a-workflow)
+
+## Answer a Workflow's Question in One Click (Preview)
+
+**For:** users · **Available:** with **Admin → Features → Workflows** switched on
+
+When a workflow run needs you, its page says **Your answer is needed**, and the run reads **Waiting for an answer** wherever it is listed.
+
+- A choice answers in one click, with 5 seconds to undo it.
+- Authors can mark a choice that cannot be undone, such as sending a mail; it asks you to confirm first.
+
+**Learn more:** [Workflows → When a run needs your answer](../../workflows.md#when-a-run-needs-your-answer)
+
+## Build and Share Workflows of Your Own (Preview)
+
+**For:** users · **Available:** when an admin switches on **Admin → Features → Personal workflows**
+
+You can now write down the steps of a task you repeat, such as "find the documents, summarise each
+one, write a report", and run it whenever you need it.
+
+- **Workflows → My workflows** lists your workflows and the ones shared with you.
+- **New workflow**, or **+ → Workflow** in the sidebar, opens a list of steps. You write each step in your own words; the steps pass their results down by themselves.
+- **Share** gives people or groups **Can use** (run and copy) or **Can edit**.
+- A workflow runs with the rights of the person who starts it.
+- Type **@** in a chat to start one: the rest of your message is its input, and the report is the answer. Its first step also reads the chat above, so "Summarise this conversation" works as one step.
+- A workflow can work through one of your projects: add a **Project** input to Start, and Find documents looks in it.
+- A file the workflow writes comes with its answer in the chat, and stays with the chat and the run.
+- Admins choose who may build and share them in **Admin → Groups**.
+
+![The My workflows tab](../../assets/screenshots/releases/personal-workflows-my-workflows.png)
+
+**Learn more:** [Personal workflows](../../personal-workflows.md)
+
 ## Approve Dynamically Registered MCP Clients
 
 **For:** admins · **Available:** when you switch it on under **Admin → MCP gateway → Client identification**

@@ -24,15 +24,17 @@ const KIND_TO_CHECKPOINT_TYPE = Object.freeze({
 });
 
 /**
- * True when an interaction originates from a workflow `human` node checkpoint
- * (as opposed to a chat `ask_user` clarification).
+ * True when an interaction pauses a workflow until a person answers: a
+ * `human` node checkpoint, or the question of an Ask a person step of the new
+ * engine (`source.workflowStep`), as opposed to a chat `ask_user`
+ * clarification.
  *
  * @param {Object|null} interaction
  * @returns {boolean}
  */
 export function isCheckpointInteraction(interaction) {
   return !!(
-    interaction?.source?.checkpointId &&
+    (interaction?.source?.checkpointId || interaction?.source?.workflowStep?.stepId) &&
     !isMcpElicitationInteraction(interaction) &&
     !isSubAgentInteraction(interaction)
   );

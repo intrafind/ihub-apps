@@ -888,7 +888,12 @@ export class RunLog {
           finishReason: parsed.finishReason ?? null,
           usage: parsed.usage,
           endedAt: event.ts,
-          attention: parsed.attention ?? null
+          attention: parsed.attention ?? null,
+          // A code only, never the error's message.
+          failureCode:
+            parsed.status === 'error' && typeof parsed.error?.code === 'string'
+              ? parsed.error.code
+              : null
         });
         // The kind may be a lazy default ('chat'); the sweep re-checks the
         // summary, which is authoritative.
@@ -950,6 +955,15 @@ export class RunLog {
 
   hasRun(runId) {
     return this._runs.has(runId);
+  }
+
+  /**
+   * Whether this worker allocates the sequence of `runId` (it started or
+   * resumed the run). Another worker ends such a run through
+   * `appendRecovered`, which hands the event to the owner.
+   */
+  ownsRun(runId) {
+    return this._runs.get(runId)?.owned === true;
   }
 
   /**

@@ -13,6 +13,11 @@ import { apiClient } from '../../../client/src/api/client';
 
 // The translation function reads the real English strings, so a key the page uses but en.json
 // lacks fails here.
+// "When it runs" has its own test (workflow-when-it-runs).
+jest.mock('../../../client/src/features/workflows/editor/triggers/WhenItRunsSection', () => ({
+  __esModule: true,
+  default: () => null
+}));
 jest.mock('react-i18next', () => {
   const en = require('../../../shared/i18n/en.json');
   const lookup = key => key.split('.').reduce((node, part) => node?.[part], en);
@@ -69,7 +74,9 @@ describe('visual editor: link to the chat integration settings', () => {
   it('has no link while a new workflow is being created', async () => {
     renderEditorAt('/admin/workflows/new/edit');
 
-    expect(await screen.findByTestId('canvas')).toBeInTheDocument();
+    // A new workflow is built from the new steps: it opens in the step list.
+    expect(await screen.findByTestId('step-list')).toBeInTheDocument();
+    expect(screen.queryByTestId('canvas')).not.toBeInTheDocument();
     expect(screen.queryByRole('link', { name: 'Chat integration' })).not.toBeInTheDocument();
   });
 });

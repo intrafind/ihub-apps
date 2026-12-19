@@ -78,7 +78,10 @@ export function resolveGroupInheritance(groupsConfig) {
         projects: false,
         projectSharing: false,
         userApps: false,
-        userAppSharing: false
+        userAppSharing: false,
+        userWorkflows: false,
+        userWorkflowSharing: false,
+        userWorkflowTriggers: false
       };
 
       // Merge from parent groups first (in order)
@@ -142,6 +145,16 @@ export function resolveGroupInheritance(groupsConfig) {
         if (parentPerms.userAppSharing === true) {
           mergedPermissions.userAppSharing = true;
         }
+        // Personal workflows (feature `userWorkflows`): create, and share
+        if (parentPerms.userWorkflows === true) {
+          mergedPermissions.userWorkflows = true;
+        }
+        if (parentPerms.userWorkflowSharing === true) {
+          mergedPermissions.userWorkflowSharing = true;
+        }
+        if (parentPerms.userWorkflowTriggers === true) {
+          mergedPermissions.userWorkflowTriggers = true;
+        }
       }
 
       // Merge own permissions on top (overrides parents)
@@ -185,6 +198,15 @@ export function resolveGroupInheritance(groupsConfig) {
       if (ownPerms.userAppSharing === true) {
         mergedPermissions.userAppSharing = true;
       }
+      if (ownPerms.userWorkflows === true) {
+        mergedPermissions.userWorkflows = true;
+      }
+      if (ownPerms.userWorkflowSharing === true) {
+        mergedPermissions.userWorkflowSharing = true;
+      }
+      if (ownPerms.userWorkflowTriggers === true) {
+        mergedPermissions.userWorkflowTriggers = true;
+      }
 
       // Update the group with resolved permissions
       groups[groupId] = {
@@ -202,7 +224,10 @@ export function resolveGroupInheritance(groupsConfig) {
           projects: mergedPermissions.projects,
           projectSharing: mergedPermissions.projectSharing,
           userApps: mergedPermissions.userApps,
-          userAppSharing: mergedPermissions.userAppSharing
+          userAppSharing: mergedPermissions.userAppSharing,
+          userWorkflows: mergedPermissions.userWorkflows,
+          userWorkflowSharing: mergedPermissions.userWorkflowSharing,
+          userWorkflowTriggers: mergedPermissions.userWorkflowTriggers
         }
       };
 
@@ -309,6 +334,9 @@ export function loadGroupPermissions() {
       projectSharing: group.permissions?.projectSharing === true,
       userApps: group.permissions?.userApps === true,
       userAppSharing: group.permissions?.userAppSharing === true,
+      userWorkflows: group.permissions?.userWorkflows === true,
+      userWorkflowSharing: group.permissions?.userWorkflowSharing === true,
+      userWorkflowTriggers: group.permissions?.userWorkflowTriggers === true,
       description: group.description || ''
     };
   }
@@ -466,7 +494,10 @@ export function getPermissionsForUser(userGroups, groupPermissions = null, optio
     projects: false,
     projectSharing: false,
     userApps: false,
-    userAppSharing: false
+    userAppSharing: false,
+    userWorkflows: false,
+    userWorkflowSharing: false,
+    userWorkflowTriggers: false
   };
 
   if (!Array.isArray(userGroups)) {
@@ -551,6 +582,18 @@ export function getPermissionsForUser(userGroups, groupPermissions = null, optio
     }
     if (groupPerms.userAppSharing === true) {
       permissions.userAppSharing = true;
+    }
+
+    // Personal workflows: create, and share (feature `userWorkflows`)
+    if (groupPerms.userWorkflows === true) {
+      permissions.userWorkflows = true;
+    }
+    if (groupPerms.userWorkflowSharing === true) {
+      permissions.userWorkflowSharing = true;
+    }
+    // May let a personal workflow run on a schedule or from a webhook
+    if (groupPerms.userWorkflowTriggers === true) {
+      permissions.userWorkflowTriggers = true;
     }
 
     // May create and run scheduled tasks
@@ -847,7 +890,10 @@ export function enhanceUserWithPermissions(user, authConfig, platform) {
       projects: false, // nor hold projects
       projectSharing: false,
       userApps: false, // nor personal apps
-      userAppSharing: false
+      userAppSharing: false,
+      userWorkflows: false, // nor personal workflows
+      userWorkflowSharing: false,
+      userWorkflowTriggers: false
     };
   } else {
     user.permissions = getPermissionsForUser(user.groups);
@@ -866,6 +912,8 @@ export function enhanceUserWithPermissions(user, authConfig, platform) {
       // Nor create scheduled tasks: a leaked token must not be able to plant
       // work that keeps running as the user after the token is revoked.
       user.permissions.scheduledTasks = false;
+      // The same for the triggers of personal workflows: recurring runs as the user.
+      user.permissions.userWorkflowTriggers = false;
       // A third-party app acting for the user neither creates nor shares
       // projects: a project outlives the token. A personal API key is the
       // user's own hand (projectAccess.js) and keeps the owner's grants.
@@ -875,6 +923,9 @@ export function enhanceUserWithPermissions(user, authConfig, platform) {
         // The same holds for personal apps (userAppAccess.js).
         user.permissions.userApps = false;
         user.permissions.userAppSharing = false;
+        // And for personal workflows (userWorkflowAccess.js).
+        user.permissions.userWorkflows = false;
+        user.permissions.userWorkflowSharing = false;
       }
     }
   }

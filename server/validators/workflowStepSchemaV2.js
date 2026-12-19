@@ -114,7 +114,11 @@ const modelFields = {
 
 const startInputSchema = z
   .object({
-    type: z.enum(['text', 'number', 'boolean', 'select', 'files', 'lines']),
+    /**
+     * `search`: an iFinder search the person picks (query, filters, profile), for Find documents.
+     * `project`: one of the person's projects, for Find documents to search in.
+     */
+    type: z.enum(['text', 'number', 'boolean', 'select', 'files', 'lines', 'search', 'project']),
     label: localizedTextSchema.optional(),
     description: localizedTextSchema.optional(),
     required: z.boolean().optional(),
@@ -140,7 +144,15 @@ const startInputSchema = z
   .refine(input => input.type !== 'select' || Array.isArray(input.options), {
     message: 'A select input needs options',
     path: ['options']
-  });
+  })
+  // The start dialog shows each option as text: `3` and `'3'` look the same
+  // to the person choosing, and the dialog could not tell them apart.
+  .refine(
+    input =>
+      !Array.isArray(input.options) ||
+      new Set(input.options.map(option => String(option))).size === input.options.length,
+    { message: 'The options of a select input must differ as text', path: ['options'] }
+  );
 
 const startStep = z
   .object({
@@ -160,7 +172,10 @@ const agentStep = z
     variables: variablesSchema.optional(),
     /** With it the step also returns `data` of this shape. */
     outputSchema: jsonSchemaSchema.optional(),
-    /** Tool ids the step may use, within the run's grant. */
+    /**
+     * Integrations the step may use (`lookup`), one action of one (`ihub:ask_user`), and
+     * `web-search` for the platform's web search.
+     */
     tools: z.array(z.string().min(1).max(200)).max(100).optional(),
     /** Run as a sub-agent with a fresh context instead of a segment of the run. */
     freshContext: z.boolean().optional()
@@ -172,11 +187,18 @@ const findDocumentsStep = z
     ...common,
     ...modelFields,
     kind: z.literal('find-documents'),
-    /** Where to search, such as `ifinder`. */
+    /** Where to search: `ifinder`, or `project` with `project`. */
     source: z.string().min(1).max(100),
+    /** The project a `project` source searches: usually a Start input of type `project`. */
+    project: valueSchema.optional(),
     profile: valueSchema.optional(),
-    /** Concatenated and de-duplicated, in this order. */
-    queries: z.array(valueSchema).min(1).max(50),
+    /**
+     * An iFinder search to run in, usually a Start input of type `search`: its query runs
+     * first, and every query runs inside its profile and filters.
+     */
+    search: valueSchema.optional(),
+    /** Concatenated and de-duplicated, in this order. At least one, unless `search` is set. */
+    queries: z.array(valueSchema).max(50).optional(),
     filters: valueSchema.optional(),
     limit: z.number().int().min(1).max(10000).optional(),
     perQueryLimit: z.union([z.number().int().min(1).max(10000), z.literal('none')]).optional(),
@@ -252,7 +274,22 @@ const checkStep = z
         ])
       )
       .min(1)
-      .max(30),
+      .max(30)
+      .superRefine((criteria, ctx) => {
+        // A criterion without an id is c1, c2, … by its place; every id once.
+        const seen = new Set();
+        criteria.forEach((entry, index) => {
+          const id = typeof entry === 'string' ? `c${index + 1}` : entry.id;
+          if (seen.has(id)) {
+            ctx.addIssue({
+              code: 'custom',
+              path: [index],
+              message: `The criterion id "${id}" is used twice (a criterion without an id is c${index + 1})`
+            });
+          }
+          seen.add(id);
+        });
+      }),
     instructions: z.string().min(1).max(100000).optional(),
     /** How often the step that produced the target revises after a failed grading. */
     rounds: z.number().int().min(0).max(MAX_CHECK_ROUNDS).optional()
@@ -267,7 +304,17 @@ const askPersonStep = z
     variables: variablesSchema.optional(),
     answer: z.enum(['text', 'choice', 'confirm']).optional(),
     options: z
-      .array(z.object({ value: z.string().min(1).max(200), label: localizedTextSchema }).strict())
+      .array(
+        z
+          .object({
+            value: z.string().min(1).max(200),
+            label: localizedTextSchema,
+            // The person confirms this choice before it is sent: it cannot be
+            // undone, such as a mail to every customer. No one-click answer.
+            confirm: z.boolean().optional()
+          })
+          .strict()
+      )
       .min(1)
       .max(20)
       .optional()
@@ -337,6 +384,27 @@ export const SCHEMA_STEP_KINDS = Object.freeze([...STEP_KINDS]);
 /** The named results of a workflow: each bound to a step output. */
 export const resultsSchemaV2 = z.record(nameSchema, referenceSchema);
 
+/** How far from the origin the flow editor may place a step, in canvas units. */
+const LAYOUT_LIMIT = 100_000;
+
+/**
+ * Where the flow editor draws each step: `{ <stepId>: { x, y } }`. Read by the
+ * editor only; the engine, the plan and the run's definition leave it out.
+ */
+export const layoutSchemaV2 = z
+  .record(
+    nameSchema,
+    z
+      .object({
+        x: z.number().finite().min(-LAYOUT_LIMIT).max(LAYOUT_LIMIT),
+        y: z.number().finite().min(-LAYOUT_LIMIT).max(LAYOUT_LIMIT)
+      })
+      .strict()
+  )
+  .refine(layout => Object.keys(layout).length <= MAX_STEPS, {
+    message: `A layout places at most ${MAX_STEPS} steps`
+  });
+
 /** The fields of a step that hold a plain reference. */
 const REFERENCE_FIELDS = ['documents', 'content', 'items', 'collect', 'target'];
 
@@ -373,7 +441,7 @@ export function referencesOfStep(step) {
       }
     }
   }
-  for (const field of ['profile', 'filters']) {
+  for (const field of ['profile', 'search', 'filters', 'project']) {
     if (step[field] !== undefined) add(refsInValue(step[field]), [field]);
   }
   if (Array.isArray(step.queries)) {
@@ -478,6 +546,19 @@ export function checkStepGraph(workflow, ctx) {
       }
     }
 
+    if (step.kind === 'find-documents' && step.source === 'project' && step.project === undefined) {
+      issue(at(['project']), 'Find documents in a project needs the project to search');
+    }
+    // A project searched without a query gives every document of it.
+    if (
+      step.kind === 'find-documents' &&
+      step.source !== 'project' &&
+      step.search === undefined &&
+      !(Array.isArray(step.queries) && step.queries.length > 0)
+    ) {
+      issue(at(['queries']), 'Find documents needs a search to run in or at least one query');
+    }
+
     for (const { ref, path } of referencesOfStep(step)) {
       const parsed = parseReference(ref);
       const where = at(path);
@@ -489,6 +570,8 @@ export function checkStepGraph(workflow, ctx) {
         if (!inputs.has(parsed.name)) issue(where, `The Start step has no input "${parsed.name}"`);
         continue;
       }
+      // The chat the run started from: empty lists outside a chat.
+      if (parsed.root === 'chat') continue;
       if (LOOP_ROOTS.includes(parsed.root) || REPEAT_ROOTS.includes(parsed.root)) {
         // A For each's own options read its body's scope only through `collect`
         // and `repeat.until`; every other loop value needs a body step.
@@ -518,8 +601,12 @@ export function checkStepGraph(workflow, ctx) {
         continue;
       }
       if (target.parent !== undefined) {
+        // A For each reads its own body in `collect` and in `repeat.until`
+        // (after each round, for each item).
         const readsOwnBody =
-          step.kind === 'for-each' && target.parent === step.id && path[0] === 'collect';
+          step.kind === 'for-each' &&
+          target.parent === step.id &&
+          (path[0] === 'collect' || path[0] === 'repeat');
         const sameBody = step.parent === target.parent;
         if (!readsOwnBody && !sameBody) {
           issue(where, `"${ref}" is inside a For each; read the For each's output instead`);

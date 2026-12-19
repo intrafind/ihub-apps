@@ -2,6 +2,9 @@
 // SPDX-License-Identifier: LicenseRef-iHub-Apps
 
 import { useEffect, useRef, useState } from 'react';
+import { useTranslation } from 'react-i18next';
+import { buttonClassName } from './Button';
+import Icon from './Icon';
 import {
   exportAsMarkdown,
   exportAsHTML,
@@ -21,7 +24,8 @@ import {
  * @param {Object} props
  * @param {string} props.content    The markdown body to export
  * @param {string} props.name       Suggested filename (without extension)
- * @param {string} [props.size]     'sm' (default) or 'md'
+ * @param {string} [props.size]     'sm' (default) or 'md'; 'button' looks like a secondary
+ *   small `Button` with a translated "Download" label, for a card's action row
  * @param {Function} [props.onError]
  */
 function MarkdownDownloadMenu({ content, name, size = 'sm', onError }) {
@@ -51,8 +55,11 @@ function MarkdownDownloadMenu({ content, name, size = 'sm', onError }) {
     }
   }
 
-  const triggerClass =
-    size === 'md'
+  const { t } = useTranslation();
+  const asButton = size === 'button';
+  const triggerClass = asButton
+    ? buttonClassName({ variant: 'secondary', size: 'sm' })
+    : size === 'md'
       ? 'text-xs px-2 py-1 border border-indigo-300 dark:border-indigo-700 rounded-sm text-indigo-700 dark:text-indigo-300 hover:bg-primary-subtle disabled:opacity-50'
       : 'text-xs px-1.5 py-0.5 border border-indigo-300 dark:border-indigo-700 rounded-sm text-indigo-700 dark:text-indigo-300 hover:bg-primary-subtle disabled:opacity-50';
 
@@ -63,9 +70,20 @@ function MarkdownDownloadMenu({ content, name, size = 'sm', onError }) {
         onClick={() => setOpen(v => !v)}
         disabled={busy}
         className={triggerClass}
-        title="Download as…"
+        title={asButton ? undefined : 'Download as…'}
+        aria-expanded={asButton ? open : undefined}
       >
-        {busy ? '…' : '⬇ download ▾'}
+        {asButton ? (
+          <>
+            <Icon name="download" className="w-4 h-4" aria-hidden="true" />
+            {busy ? '…' : t('common.download', 'Download')}
+            <Icon name="chevron-down" className="w-3 h-3" aria-hidden="true" />
+          </>
+        ) : busy ? (
+          '…'
+        ) : (
+          '⬇ download ▾'
+        )}
       </button>
       {open && (
         <div className="absolute right-0 mt-1 w-48 bg-surface border border-line rounded-sm shadow-lg z-20">

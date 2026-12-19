@@ -1,5 +1,20 @@
 # Fixes — Unreleased
 
+## Chat files: an original file that could not be deleted is deleted later
+
+**For:** operators
+
+When the age limit for original files deleted an original and the storage failed, iHub still
+marked the original as deleted. The file then stayed on disk for good. iHub now keeps the original
+marked as stored, and the next cleanup deletes it.
+
+## Workflows: a run that finishes quickly no longer shows as running
+
+**For:** users
+
+A workflow run that finished within a second of opening it could stay on **Running** until you
+reloaded the page. The run page now shows the final status as soon as the run has ended.
+
 ## Chat: A Finished Answer Is Stored Before the Chat Says It Is Done
 
 Right after an answer finished, the chat could briefly have no answer stored: opening the chat

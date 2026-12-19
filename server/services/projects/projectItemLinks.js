@@ -165,6 +165,31 @@ export function projectReaderOnce() {
 }
 
 /**
+ * A project the reader may use, to read its documents (a whole project as the
+ * input of a workflow), with the checks a link to one of its documents runs.
+ *
+ * @param {string} projectId
+ * @param {Object|null|undefined} user - The reader.
+ * @returns {Promise<Object>} The project.
+ * @throws {KnowledgeError} `SOURCE_FORBIDDEN` without a reader or when the reader may not
+ *   use the project, `SOURCE_GONE` when it is gone or projects are off.
+ */
+export async function loadUsableProject(projectId, user) {
+  const where = { projectId };
+  if (!user) {
+    throw new KnowledgeError('SOURCE_FORBIDDEN', 'A project needs a signed-in reader', where);
+  }
+  const project = projectId ? await readProject(projectId) : null;
+  if (!project || !sourceFeatureOn(project)) {
+    throw new KnowledgeError('SOURCE_GONE', 'The project is gone', where);
+  }
+  if (!permissionsFor(project, user, readerContext(user)).canUse) {
+    throw new KnowledgeError('SOURCE_FORBIDDEN', 'The reader may not use this project', where);
+  }
+  return project;
+}
+
+/**
  * The source project and item a link reads, for the reading user.
  *
  * @param {Object} project - The project holding the link.

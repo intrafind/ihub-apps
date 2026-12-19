@@ -1,0 +1,200 @@
+// SPDX-FileCopyrightText: IntraFind Software AG
+// SPDX-License-Identifier: LicenseRef-iHub-Apps
+
+/**
+ * The Action step (#3774): calls one action of an installed integration with
+ * the arguments the workflow writes (`with`), without a model. The action
+ * runs on the run service (`RunService.runAction`) as the person the run acts
+ * for: their grant of the installation applies, and stored credentials sign
+ * the call.
+ *
+ * When the action's approval policy asks for a person, the step asks the
+ * person the run belongs to first ("Run this action?") and waits; a yes runs
+ * the step again with the approval, a no fails it (or, with
+ * `onError: 'empty'`, goes on without a result).
+ *
+ * One built-in action needs no integration: `memory.read-section` reads one
+ * section of the notes of the person's memory scope and is empty text when
+ * there are none.
+ *
+ * Output: `{ result, text }`; `text` is the result when that is text, else
+ * its JSON. With `onError: 'empty'` a failed call gives `{ result: null,
+ * text: '', error }` instead of failing the run.
+ *
+ * @module services/workflow/v2/steps/ActionStep
+ */
+import { valuesOf } from './AgentStep.js';
+import { stepError, stepPrincipal } from './modelStep.js';
+
+/** The built-in actions, which no integration provides. */
+export const BUILT_IN_ACTIONS = Object.freeze(['memory.read-section']);
+
+/** The longest text of a result a later step reads. */
+export const MAX_ACTION_TEXT_CHARS = 200_000;
+
+/** The result as text a later step reads. */
+export function textOfResult(result) {
+  if (result === undefined || result === null) return '';
+  const text = typeof result === 'string' ? result : JSON.stringify(result, null, 2);
+  return text.length > MAX_ACTION_TEXT_CHARS
+    ? `${text.slice(0, MAX_ACTION_TEXT_CHARS)}\n[cut]`
+    : text;
+}
+
+/**
+ * One section of a markdown text: the lines under the heading named `section`
+ * (any level, case ignored) up to the next heading of the same or a higher
+ * level. Without a section, the whole text.
+ *
+ * @param {string} body
+ * @param {string} [section]
+ * @returns {string}
+ */
+export function sectionOf(body, section) {
+  const text = String(body || '');
+  const wanted = String(section ?? '')
+    .trim()
+    .toLowerCase();
+  if (!wanted) return text.trim();
+  const lines = text.split('\n');
+  let level = 0;
+  const out = [];
+  for (const line of lines) {
+    const heading = /^(#{1,6})\s+(.*?)\s*#*\s*$/.exec(line);
+    if (level > 0) {
+      if (heading && heading[1].length <= level) break;
+      out.push(line);
+    } else if (heading && heading[2].trim().toLowerCase() === wanted) {
+      level = heading[1].length;
+    }
+  }
+  return out.join('\n').trim();
+}
+
+/** The question that asks the run's person to approve the call. */
+export function approvalPrompt(title, args, language = 'en') {
+  const shown = Object.keys(args || {}).length
+    ? `\n\n${JSON.stringify(args, null, 2).slice(0, 4000)}`
+    : '';
+  const de = language === 'de';
+  return {
+    message: de
+      ? `Soll der Workflow die Aktion „${title}“ ausführen?${shown}`
+      : `Should the workflow run the action "${title}"?${shown}`,
+    inputType: 'single_select',
+    options: [
+      // The card is the confirmation: no second dialog.
+      { value: 'yes', label: de ? 'Ausführen' : 'Run it' },
+      { value: 'no', label: de ? 'Nicht ausführen' : "Don't run it" }
+    ]
+  };
+}
+
+/** Whether a person's answer to {@link approvalPrompt} approves the call. */
+export function approves(answer) {
+  const value = answer && typeof answer === 'object' ? answer.value : answer;
+  return value === 'yes' || value === true;
+}
+
+/**
+ * Make the Action step with the services it runs on (tests pass their own).
+ *
+ * @param {Object} [deps]
+ * @param {{runAction: Function}} [deps.runService]
+ * @param {{resolveMemoryScope: Function, readMemory: Function}} [deps.memory]
+ * @returns {Function}
+ */
+export function createActionStep({ runService = null, memory = null } = {}) {
+  async function readSection(user, args) {
+    const service = memory ?? (await import('../../../memory/memoryService.js'));
+    const scope = await service.resolveMemoryScope(user);
+    if (!scope) return '';
+    const document = await service.readMemory(scope);
+    return sectionOf(document?.body, args.section);
+  }
+
+  return async function runActionStep({
+    step,
+    scope,
+    user,
+    executionId,
+    callId,
+    approval = null,
+    language = 'en',
+    signal
+  }) {
+    if (signal?.aborted) throw stepError('STEP_CANCELLED', 'The run was stopped');
+    const args = valuesOf(step.with, scope);
+    const failed = error => {
+      if (step.onError !== 'empty') throw error;
+      return {
+        output: { result: null, text: '', error: { code: error.code, message: error.message } }
+      };
+    };
+
+    if (step.action === 'memory.read-section') {
+      try {
+        const text = await readSection(user, args);
+        return { output: { result: text, text } };
+      } catch (error) {
+        return failed(
+          stepError('STEP_ACTION_FAILED', `The memory could not be read: ${error.message}`)
+        );
+      }
+    }
+
+    // A person said no: the action is not called.
+    if (approval && !approves(approval.answer)) {
+      return failed(stepError('STEP_ACTION_NOT_APPROVED', 'The action was not approved'));
+    }
+    const principal = stepPrincipal(user, 'An Action step');
+    const service = runService ?? (await import('../../../run/RunService.js')).runService;
+    let answer;
+    try {
+      answer = await service.runAction(executionId, {
+        stepId: step.id,
+        principal,
+        action: step.action,
+        args,
+        approved: Boolean(approval),
+        language,
+        ...(callId ? { idempotencyKey: `${executionId}:${callId}` } : {}),
+        signal
+      });
+    } catch (error) {
+      return failed(
+        stepError(error.code || 'STEP_ACTION_FAILED', `The action failed: ${error.message}`)
+      );
+    }
+    if (answer?.status === 'approval') {
+      return { wait: { kind: 'approval', prompt: approvalPrompt(answer.title, args, language) } };
+    }
+    if (answer?.status !== 'ok') {
+      return failed(
+        stepError(
+          answer?.error?.code || 'STEP_ACTION_FAILED',
+          answer?.error?.message || 'The action could not run'
+        )
+      );
+    }
+    // An integration reports a failure it caught as `{ error: true, message }`.
+    if (answer.result && typeof answer.result === 'object' && answer.result.error === true) {
+      return failed(
+        stepError(
+          'STEP_ACTION_FAILED',
+          `The action failed: ${String(answer.result.message || 'no reason given')}`
+        )
+      );
+    }
+    return {
+      output: { result: answer.result ?? null, text: textOfResult(answer.result) },
+      evidence: {
+        action: step.action,
+        ...(approval ? { approvedIn: approval.interactionId ?? null } : {})
+      }
+    };
+  };
+}
+
+/** The Action step on the server's run service. */
+export const runActionStep = createActionStep();
