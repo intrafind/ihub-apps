@@ -210,6 +210,11 @@ switched off, with `action: "observe"` and no `model`. Field rules (Zod,
 - `restore: true` turns mask into pseudonymization. `restoreFor`: tool globs whose arguments get
   real values although the tool is external. `nonText`: `pass` (default, event records `skipped`)
   or `block` for image and audio parts under a mask guardrail.
+- `override`: `{ allowed: false | true, groups?: string[], reasonRequired?: boolean }`. Whether a
+  user may send a message anyway after this guardrail warned or blocked. Default `allowed: true`
+  for `warn` when `warnChoices` holds `sendAnyway`, `allowed: false` for `block`. `groups` narrows
+  it to the user's resolved groups. Input stage only; an answer that was withheld stays withheld.
+  The shipped secrets guardrail has `allowed: false`. Unattended calls never override.
 - `onError`: `open` or `closed`. Default `closed` for `block` and `mask`, `open` otherwise.
 - `unattended`: `observe` (default) or `block`. What `warn` does where nobody can confirm:
   workflows, scheduled tasks, `/v1`, MCP, A2A, machine principals. The event type is `unconfirmed`.
@@ -281,7 +286,16 @@ AgentLoop (toolGuardrailSeam, first seam)
   message and choices, the findings (kind, part, offsets in the user's own message), whether the
   message can be masked, and a confirmation token. **Send anyway** resends with the token; the
   chain then turns the `warn` verdicts of the listed guardrails into `overridden` events. **Send
-  masked** resends the masked text with the token. A token never lifts a `block`.
+  masked** resends the masked text with the token. A token lifts a `block` only for guardrails whose
+  `override` allows it for this user: the `403 GUARDRAIL_BLOCKED` body then carries
+  `overridable: true`, the reason rule and a token. Without that, a token never lifts a block.
+- **The override is stored with the message.** The chat route writes a `guardrailOverrides` list
+  on the stored user message: `[{ guardrailId, name, action: "warn" | "block", kinds: { iban: 1 },
+  reason?, at }]`. No values, no offsets. `ChatRepository` keeps only whitelisted message fields
+  (`server/services/chat/ChatRepository.js:715-729`), so the field is added there, with a length
+  cap on `reason` (500 characters). The ledger's `message/user` carries the same list, so resume,
+  export and shared chats show it. The model never sees it. Each override also writes the event
+  `overridden` (with `hasReason`), an audit entry and the security event `guardrail_overridden`.
 - **The confirmation token**: HMAC-SHA256 with a key derived from the encryption key and the label
   `ihub-guardrail-confirmation-v1` (the pattern of `server/utils/consentTicket.js`). Bound to the
   user, chat, app, the content hash and the guardrail ids that warned; valid 10 minutes. A wrong or
@@ -421,7 +435,7 @@ function that the gate, the **Try it** panel and evaluation all call.
   unsupported ones.
 - **Call**: through `runPlainTurn` (`inference/plainTurn.js`) with a JSON schema format, no retry,
   `maxTokens` 256, thinking off where the model allows. Params `guardrailCall: true` and
-  `quota: false` (pending the owner's decision on usage limits).
+  `quota: false` (owner decision, 2026-12-19: check calls do not count against users' usage limits; they still appear in the usage report under *Guardrails*).
 - **Telemetry**: `{ surface: 'guardrail', purpose: 'guardrail-model-check', appId, chatId }`. No
   run id, so the check writes nothing into the main run's ledger. `guardrail` is a new value of
   `SURFACES` in `server/services/usage/callRecord.js`.

@@ -58,6 +58,9 @@ shipped.
    - Under *Block* with a model check: **Timing** as two radio cards, *Interrupt* ("No waiting. The
      answer is replaced if the check objects.") and *Hold* ("The answer appears only after the
      check."), with a note that the API, MCP, A2A, voice mode and scheduled runs always hold.
+   - Under *Warn* and *Block*: **Users may send anyway** as *No* / *Yes* / *Only these groups*
+     (group picker), and "Ask for a reason". Hidden for answers-only guardrails. The secrets
+     template starts on *No*.
    - Under every action: "If the check fails or times out" with *Let the message through* /
      *Refuse the message*.
    - **Unattended calls**: "Where nobody can answer a warning (workflows, scheduled tasks, the
@@ -156,6 +159,12 @@ by a guardrail*.
   allowed. **Send masked** explains: "The values are replaced by placeholders such as [IBAN_1]. The
   chat keeps the placeholders." The same dialog appears when the server warns because the browser
   check was off or missed it. Send masked is not offered when a finding is in an attachment.
+- **Blocked message that may be overruled**: the notice under the composer adds **Send anyway**.
+  If a reason is required, a short field "Why do you need to send it?" appears first; **Send
+  anyway** stays disabled until it is filled.
+- **Overruled message**: under the user's message a mark with a warning icon, "Sent despite the
+  guardrail *Secrets of this installation* (1 API key)", and the reason if one was given. It stays
+  after a reload, in exports and in shared chats. Keyboard reachable, announced as text.
 - **Warning on an answer**: a yellow notice above the answer with the administrator's text.
 - **Protected message** (#4434): a small "Protected" chip with a shield icon under the user's
   message. Popover: "2 values were sent to the model as placeholders: 1 e-mail, 1 name." No values.

@@ -91,7 +91,8 @@ Each guardrail has:
 - **The detectors**: how it decides. See the table below.
 - **The action** when a detector fires:
   - **Block**: the request is refused, or the answer is withheld. The user sees a message the
-    administrator wrote, never the matched text.
+    administrator wrote, never the matched text. If the administrator allows it, the user may
+    **Send anyway** (see "Overruling a guardrail").
   - **Mask**: the matched text is replaced by a placeholder such as `[EMAIL_1]` before the
     provider sees it.
   - **Warn**: the user sees a warning and decides. For a message: **Edit**, **Send masked** (if
@@ -99,6 +100,13 @@ Each guardrail has:
     warning above it. Each "send anyway" is recorded as an event, so an administrator sees how
     often a warning is overridden.
   - **Observe**: nothing changes; the hit is counted and logged.
+- **Overruling a guardrail**: per guardrail, the administrator decides whether a user may send a
+  message anyway: **No** (the default for block), **Yes**, or **Yes, for these groups**, and
+  whether the user must give a reason. This applies to messages, not to answers. When a user
+  overrules a warning or a block, the chat stores it with the message: which guardrail fired, what
+  it found (kinds and counts, never the values), that the user sent it anyway, when, and the reason.
+  The chat shows this as a mark under the message, after a reload, in an export and to anyone the
+  chat is shared with. Each override is also an event in the Safety tab and an audit entry.
 - **Unattended calls**: what *warn* does where nobody can answer it (workflows, scheduled tasks,
   the inference API, MCP, A2A). Either **observe** (default) or **block**.
 - **On error**: whether a request goes through (**fail open**) or is refused (**fail closed**)
@@ -516,7 +524,7 @@ say so if you disagree.
 
 **Across stories**
 
-1. **Where guardrails are configured.** Recommended: a new file `guardrails.json`; each guardrail
+1. **Where guardrails are configured.** **Decided** (owner, 2026-12-19): a new file `guardrails.json`; each guardrail
    says where it applies (`appliesTo`).
 2. **Where the entity model files live.** **Settled:** `contents/data/entity-models/<modelId>/`,
    pinned by checksum, installed by an administrator or placed by hand; never in the image, never
@@ -535,7 +543,7 @@ say so if you disagree.
    default observe; the event records it as unconfirmed.
 7. **Shipped *Personal data* guardrail.** Recommended: shipped switched off, with "Turn on in
    observe mode" in the list, because events about employees may need the works council.
-8. **Shipped secrets guardrail.** Recommended: block on messages and answers, also on upgraded
+8. **Shipped secrets guardrail.** **Decided** (owner, 2026-12-19): block on messages and answers, also on upgraded
    installations, with a breaking-change note.
 9. **Events when usage tracking is off.** Recommended: no guardrail events are kept; metrics and
    audit entries for blocks and overrides stay.
@@ -545,6 +553,12 @@ say so if you disagree.
     it. "Only cloud models" needs a model field for hosting that does not exist yet.
 12. **Choices of a warning.** Recommended: Edit, Send masked (where allowed) and Send anyway; an
     administrator can remove Send anyway per guardrail.
+
+12a. **Overruling a block.** **Decided** (owner, 2026-12-19): an administrator sets per guardrail
+    whether a user may send anyway (no, yes, or only some groups) and whether a reason is required.
+    An override is stored with the message in the chat and shown there. The shipped secrets
+    guardrail does not allow it. Open detail: should an answer that a guardrail withheld also be
+    shown on request? Recommended: no, messages only.
 
 **#4433 Evaluation mode**
 
@@ -567,7 +581,7 @@ say so if you disagree.
 
 18. **Default timing.** Recommended: *Interrupt* in the chat in the browser; *Hold* is forced where
     text cannot be withdrawn.
-19. **Usage limits.** Recommended: check calls do not count against users' limits, but appear in
+19. **Usage limits.** **Decided** (owner, 2026-12-19): check calls do not count against users' limits, but appear in
     the usage report under *Guardrails*.
 20. **Withdrawn text.** Recommended: not kept anywhere; opt-in content capture stays the only way
     to see it.
