@@ -51,7 +51,7 @@ import { walkDocuments } from '../../../storage/walk.js';
 import { recordPlanAmend } from '../../../telemetry/metrics.js';
 import { isValidId } from '../../../utils/pathSecurity.js';
 import { ServiceError } from '../../../utils/ServiceError.js';
-import { checkPlanChange } from './planAmend.js';
+import { checkFirstPlan, checkPlanChange } from './planAmend.js';
 import { currentPlanLimits } from './planLimits.js';
 
 /** The storage namespace of the definitions. */
@@ -168,15 +168,26 @@ export class DefinitionStore {
    * @param {string|null} [options.ownerId] - Who the execution is filed under.
    * @param {boolean} [options.locked=true] - False for a run that writes its
    *   own plan: its definition then changes by revisions (`amend`), and
-   *   revision 1 is stored with it.
+   *   revision 1 is stored with it, checked as every later revision is.
    * @param {Object|null} [options.plan] - The plan context of a planned agent
    *   run (`agents/planMode.js#planContextOf`), kept as `source.plan`: what
    *   the server adds to each revision. Only with `locked: false`.
+   * @param {ReturnType<import('./planLimits.js').planLimits>} [options.limits] - The plan
+   *   limits for an unlocked run; the platform's when not given.
    * @returns {Promise<Object>} The record.
+   * @throws {ServiceError} `PLAN_INVALID` or `PLAN_LIMIT_REACHED` for an unlocked run's
+   *   first plan.
    */
-  async create(executionId, workflow, { ownerId = null, locked = true, plan = null } = {}) {
+  async create(
+    executionId,
+    workflow,
+    { ownerId = null, locked = true, plan = null, limits = null } = {}
+  ) {
     this._assertId(executionId);
-    const definition = definitionOf(workflow);
+    const definition =
+      locked === false
+        ? checkFirstPlan(definitionOf(workflow), { limits: limits || currentPlanLimits() })
+        : definitionOf(workflow);
     const now = new Date().toISOString();
     const record = {
       v: 1,

@@ -108,7 +108,7 @@ function sameStep(a, b) {
  * @param {Object[]} after - The steps of the new plan.
  * @param {Object<string, {status?: string}>} [stepStates] - The run's step entries.
  * @returns {{added: string[], changed: string[], removed: string[], kept: string[],
- *   immutable: {id: string, status: string, change: 'changed'|'removed'}[]}}
+ *   immutable: {id: string, status: string, change: 'added'|'changed'|'removed'}[]}}
  */
 export function diffPlan(before, after, stepStates = {}) {
   const old = new Map(before.map(step => [step.id, step]));
@@ -133,7 +133,68 @@ export function diffPlan(before, after, stepStates = {}) {
       out.immutable.push({ id: step.id, status, change: 'changed' });
     }
   }
+  // A step that comes under a For each that has started, new or moved there,
+  // would run for some of its items only: the For each stays as it started.
+  const listed = new Set(out.immutable.map(entry => entry.id));
+  for (const step of after) {
+    if (!step.parent || listed.has(step.id)) continue;
+    const status = stepStates?.[step.parent]?.status ?? STEP_STATUS.PENDING;
+    if (status === STEP_STATUS.PENDING) continue;
+    const was = old.get(step.id);
+    if (!was) out.immutable.push({ id: step.id, status, change: 'added' });
+    else if (was.parent !== step.parent) {
+      out.immutable.push({ id: step.id, status, change: 'changed' });
+    }
+  }
   return out;
+}
+
+/**
+ * A plan, parsed and within the limits, with the defaults the limits fill in.
+ *
+ * @param {unknown} plan
+ * @param {ReturnType<import('./planLimits.js').planLimits>} limits
+ * @returns {{steps: Object[], results?: Object}}
+ * @throws {ServiceError} `PLAN_INVALID` or `PLAN_LIMIT_REACHED`.
+ */
+function checkedPlanOf(plan, limits) {
+  const parsed = parsePlan(plan);
+  if (parsed.errors) {
+    throw new ServiceError('PLAN_INVALID', 'The plan is not valid', { details: parsed.errors });
+  }
+  const exceeded = exceededLimitOf(parsed.plan, limits);
+  if (exceeded) {
+    throw new ServiceError(
+      'PLAN_LIMIT_REACHED',
+      `The plan exceeds ${exceeded.limit} (${exceeded.value}, at most ${exceeded.max})`,
+      { details: exceeded }
+    );
+  }
+  return parsed.plan;
+}
+
+/**
+ * The first plan of a run that writes its own plan, checked as every later
+ * revision is: the same schema, the same limits, the same filled-in defaults,
+ * so sending it again unchanged changes nothing.
+ *
+ * @param {Object} definition - The definition the run starts with.
+ * @param {Object} options
+ * @param {ReturnType<import('./planLimits.js').planLimits>} options.limits
+ * @returns {Object} The definition with the checked steps and results.
+ * @throws {ServiceError} `PLAN_INVALID` or `PLAN_LIMIT_REACHED`.
+ */
+export function checkFirstPlan(definition, { limits }) {
+  const plan = checkedPlanOf(
+    {
+      steps: definition.steps || [],
+      ...(definition.results !== undefined ? { results: definition.results } : {})
+    },
+    limits
+  );
+  const checked = { ...definition, steps: plan.steps };
+  if (plan.results !== undefined) checked.results = plan.results;
+  return checked;
 }
 
 /**
@@ -149,24 +210,13 @@ export function diffPlan(before, after, stepStates = {}) {
  * @throws {ServiceError} `PLAN_INVALID`, `PLAN_LIMIT_REACHED` or `PLAN_STEP_IMMUTABLE`.
  */
 export function checkPlanChange(current, plan, { limits, stepStates = {} }) {
-  const parsed = parsePlan(plan);
-  if (parsed.errors) {
-    throw new ServiceError('PLAN_INVALID', 'The plan is not valid', { details: parsed.errors });
-  }
-  const exceeded = exceededLimitOf(parsed.plan, limits);
-  if (exceeded) {
-    throw new ServiceError(
-      'PLAN_LIMIT_REACHED',
-      `The plan exceeds ${exceeded.limit} (${exceeded.value}, at most ${exceeded.max})`,
-      { details: exceeded }
-    );
-  }
+  const parsed = { plan: checkedPlanOf(plan, limits) };
   const diff = diffPlan(current.steps || [], parsed.plan.steps, stepStates);
   if (diff.immutable.length > 0) {
     const names = diff.immutable.map(entry => `"${entry.id}" (${entry.change})`).join(', ');
     throw new ServiceError(
       'PLAN_STEP_IMMUTABLE',
-      `A step that has started cannot be changed or removed: ${names}`,
+      `A step that has started cannot be changed or removed, nor get new steps: ${names}`,
       { details: { steps: diff.immutable } }
     );
   }
