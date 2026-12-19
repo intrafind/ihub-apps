@@ -571,6 +571,27 @@ describe('recording what a turn did', () => {
 });
 
 describe('the stored form of the activity', () => {
+  it('keeps the run the plan card reads, also when the activity is cut down', () => {
+    assert.equal(boundStoredActivity({ planRunId: 'plan-1' }).planRunId, 'plan-1');
+    const huge = {
+      planRunId: 'plan-1',
+      toolActivity: {
+        items: Array.from({ length: MAX_STORED_TOOL_ITEMS }, (_, i) => ({
+          id: `c${i}`,
+          kind: 'search',
+          query: 'q'.repeat(400),
+          sources: Array.from({ length: 30 }, (_, j) => ({
+            url: `https://a/${i}/${j}`,
+            title: 't'.repeat(200)
+          }))
+        }))
+      }
+    };
+    const stored = boundStoredActivity(huge);
+    assert.equal(stored.planRunId, 'plan-1');
+    assert.equal(boundStoredActivity({ planRunId: 42 }), null);
+  });
+
   it('bounds lists and strings and keeps only known fields', () => {
     const long = 'x'.repeat(5000);
     const items = Array.from({ length: MAX_STORED_TOOL_ITEMS + 20 }, (_, i) => ({
@@ -762,6 +783,12 @@ describe('the stored form of the activity', () => {
 });
 
 describe('what a share carries of the activity', () => {
+  it('leaves out the run of the plan, which a viewer cannot open', () => {
+    const shared = shareableActivity({ planRunId: 'plan-1', outputFormat: 'markdown' });
+    assert.equal(shared.planRunId, undefined);
+    assert.equal(shared.outputFormat, 'markdown');
+  });
+
   const activity = {
     toolActivity: {
       items: [
