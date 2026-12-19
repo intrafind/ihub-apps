@@ -21,6 +21,8 @@ import {
   newAgentChatPath
 } from '../utils/agentRoutes';
 import { isAgentId } from '../../../../../shared/agentDefinition.js';
+import { GOAL_RUNS_FEATURE } from '../../../../../shared/goalRuns.js';
+import useFeatureFlags from '../../../shared/hooks/useFeatureFlags';
 
 /** A list of chats of the agent, loaded when its tab opens. */
 function ChatList({ agentId, load, empty, showAction }) {
@@ -83,6 +85,9 @@ export default function AgentPage() {
   const [loaded, setLoaded] = useState({ agentId: null, agent: null, missing: false });
   const [needsYou, setNeedsYou] = useState([]);
   const [task, setTask] = useState('');
+  // Work until done (feature `goalRuns`): the task goes to the chat as a goal.
+  const goalRunsEnabled = useFeatureFlags().isEnabled(GOAL_RUNS_FEATURE, false);
+  const [untilDone, setUntilDone] = useState(false);
   const [confirming, setConfirming] = useState(false);
   const [deleting, setDeleting] = useState(false);
   const [deleteError, setDeleteError] = useState(null);
@@ -133,7 +138,11 @@ export default function AgentPage() {
   function startTask(event) {
     event.preventDefault();
     const message = task.trim();
-    navigate(newAgentChatPath(agent.id, message || undefined));
+    navigate(
+      newAgentChatPath(agent.id, message || undefined, {
+        goal: goalRunsEnabled && untilDone && Boolean(message)
+      })
+    );
   }
 
   async function remove() {
@@ -262,6 +271,18 @@ export default function AgentPage() {
               {task.trim() ? t('agents.page.start') : t('agents.page.newChat')}
             </button>
           </div>
+          {goalRunsEnabled && (
+            <label className="mt-2 inline-flex items-center gap-2 text-sm text-gray-700 dark:text-gray-300">
+              <input
+                type="checkbox"
+                checked={untilDone}
+                onChange={e => setUntilDone(e.target.checked)}
+                data-testid="agent-task-until-done"
+                className="h-4 w-4 rounded border-gray-300 text-indigo-600 focus:ring-indigo-500"
+              />
+              {t('agents.goal.toggle')}
+            </label>
+          )}
         </form>
 
         <div className="mt-8">

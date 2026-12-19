@@ -39,7 +39,7 @@ import {
   resolveProjectTestScope
 } from '../knowledge/projectTestScope.js';
 import { isPriorAnswer } from '../loop/contextTracker.js';
-import { isLLMError } from '../loop/LLMClient.js';
+import defaultLlmClient, { isLLMError } from '../loop/LLMClient.js';
 import { dropRun } from '../loop/partialRunState.js';
 import { logInteraction, trackSession } from '../../utils.js';
 import { RunStreamEmitter, buildEnvelope } from '../loop/RunStream.js';
@@ -82,6 +82,9 @@ import { chatOnRunService, turnRunSpec } from '../run/RunService.js';
 import { isVoiceTurn, VOICE_INPUT_MODE } from './voiceMode.js';
 import { getChatRunClaims, isClaimableChatId } from './chatRunClaim.js';
 import { afterAttentionOf } from '../run/needsAttention.js';
+import { goalOf, goalSeam, runGoalCheck } from '../agents/goalCheck.js';
+import { GOAL_RUNS_FEATURE } from '../../../shared/goalRuns.js';
+import { isFeatureEnabled } from '../../featureRegistry.js';
 
 const COMPONENT = 'chatTurnStart';
 
@@ -191,6 +194,9 @@ const COMPONENT = 'chatTurnStart';
  * @property {boolean} [ephemeral] - Start a temporary chat.
  * @property {Object} [mcpAppContext] - What open MCP App views reported since the last turn.
  * @property {boolean} [voiceMode]
+ * @property {{doneWhen?: string}} [goal] - Work until done (feature `goalRuns`, agent
+ *   chats only): the message is the goal, and a check after each turn decides whether
+ *   the agent goes on (`services/agents/goalCheck.js`).
  * @property {string|null} [projectId] - The chat's container project.
  * @property {string[]} [projects] - The projects attached for this turn.
  * @property {string} [testProjectId] - The admin project a project test puts in scope.
@@ -1039,6 +1045,30 @@ async function buildConversation(draft) {
 }
 
 /**
+ * What the stored question carries besides its text: that it was spoken in
+ * voice mode (only when voice mode is on, like the request builder), and the
+ * goal's condition of a message sent to work until done.
+ *
+ * @param {Object} draft
+ * @returns {{metadata: Object}|undefined}
+ */
+function storedMessageMetadata(draft) {
+  const { request } = draft;
+  const metadata = {};
+  if (
+    isVoiceTurn({
+      voiceMode: request.voiceMode,
+      platform: configCache.getPlatform(),
+      features: configCache.getFeatures()
+    })
+  ) {
+    metadata.inputMode = VOICE_INPUT_MODE;
+  }
+  if (draft.goal) metadata.goal = { doneWhen: draft.goal.doneWhen };
+  return Object.keys(metadata).length > 0 ? { metadata } : undefined;
+}
+
+/**
  * What the turn stores, and how (`persistence` of `ChatService.runTurn`).
  *
  * @param {Object} draft
@@ -1067,13 +1097,7 @@ function describePersistence(draft) {
     replaceFromMessageId: draft.forkStoredId,
     // A message spoken in voice mode is marked, so the history can show
     // it. Only when voice mode is on, like the request builder.
-    message: isVoiceTurn({
-      voiceMode: request.voiceMode,
-      platform: configCache.getPlatform(),
-      features: configCache.getFeatures()
-    })
-      ? { metadata: { inputMode: VOICE_INPUT_MODE } }
-      : undefined,
+    message: storedMessageMetadata(draft),
     // The container project and the attached projects this turn
     // names (`chatProjects`): written with the question under the
     // chat lock, against the chat as it stands then — a container
@@ -1159,12 +1183,39 @@ async function handOffToWorkflow(draft) {
 }
 
 /**
+ * Work until done: the goal of the message, when it asks for one. Only in a
+ * chat of an agent, with the feature `goalRuns` on, and for a message with
+ * text: anything else is refused, never run as a plain turn.
+ *
+ * @param {Object} draft
+ * @returns {Object|null}
+ */
+function resolveGoal(draft) {
+  const { request } = draft;
+  draft.goal = null;
+  if (!request.goal) return null;
+  const unavailable = message => refused(400, message, { code: 'GOAL_NOT_AVAILABLE' });
+  if (!draft.agent) return unavailable('Only a chat of an agent can work until done.');
+  if (!isFeatureEnabled(GOAL_RUNS_FEATURE, configCache.getFeatures?.() || {})) {
+    return unavailable('Working until done is switched off.');
+  }
+  const goal = goalOf({
+    text: typeof request.message?.content === 'string' ? request.message.content : '',
+    doneWhen: request.goal.doneWhen
+  });
+  if (!goal) return unavailable('A goal needs a message that says it.');
+  draft.goal = goal;
+  return null;
+}
+
+/**
  * The steps of the preparation, in the order they run. A step answers with a
  * refusal or an answer, which ends the preparation, or with null.
  */
 const PREPARE_STEPS = Object.freeze([
   authorizeTurn,
   scopeProjects,
+  resolveGoal,
   settlePendingClarifications,
   checkStorage,
   resolveOwner,
@@ -1222,6 +1273,8 @@ function preparedTurnOf(draft) {
     },
     personalApp: draft.personalApp,
     agent: draft.agent ?? null,
+    // Work until done: the goal the turn's checks read.
+    goal: draft.goal ?? null,
     auditSubject: draft.auditSubject,
     persistence: draft.persistence,
     toolApproval: draft.toolApproval,
@@ -1511,6 +1564,31 @@ export function wakeMarkerOf(wake) {
 }
 
 /**
+ * The seam of the goal loop of a turn: its checks run on the turn's model, as
+ * the turn's principal.
+ *
+ * @param {Object} turn
+ * @param {Object} prep
+ * @returns {Object}
+ */
+function goalLoopSeam(turn, prep) {
+  return goalSeam({
+    check: (messages, signal) =>
+      runGoalCheck({
+        goal: turn.goal,
+        messages,
+        model: prep.model,
+        user: turn.user,
+        llm: defaultLlmClient,
+        signal,
+        language: turn.language,
+        chatId: turn.chatId,
+        appId: turn.appId
+      })
+  });
+}
+
+/**
  * Build the model request of the turn (`assemble/fromApp.js`, `assembleTurn`,
  * around `ChatService.prepareChatRequest`) and, on the run service, the run
  * spec it runs with.
@@ -1767,7 +1845,9 @@ async function runModelTurn(run) {
     // A message instead of that choice: the model is told the outcome is unknown.
     ...(turn.afterAttention ? { afterAttention: turn.afterAttention } : {}),
     // The job is put back at a shutdown: an abort for it stores no answer.
-    ...(host.releaseOnAbort ? { releaseOnAbort: host.releaseOnAbort } : {})
+    ...(host.releaseOnAbort ? { releaseOnAbort: host.releaseOnAbort } : {}),
+    // Work until done: the goal loop, checked after each answer.
+    ...(turn.goal ? { extraSeams: [goalLoopSeam(turn, prep)] } : {})
   });
   // Claimed for this turn, but a newer turn took the chat first: nothing of it
   // was stored or told.

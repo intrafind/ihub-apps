@@ -13363,7 +13363,29 @@
     "readFailed": "Not readable",
     "readFailedTitle": "The page could not be fetched",
     "truncated": "truncated",
-    "truncatedTitle": "The page is longer than what was read"
+    "truncatedTitle": "The page is longer than what was read",
+    "goal": {
+      "running": "Checking the goal (check {{check}})…",
+      "stopped": "Goal check {{check}} stopped",
+      "checks_one": "{{count}} check",
+      "checks_other": "{{count}} checks",
+      "outcome": {
+        "continue": "Goal not met yet, the agent goes on (check {{check}})",
+        "met": "Goal met (check {{check}})",
+        "impossible": "Goal cannot be reached (check {{check}})",
+        "not_met": "Goal not met, and no checks are left (check {{check}})",
+        "no_progress": "Stopped: no progress toward the goal",
+        "failed": "The goal could not be checked (check {{check}})"
+      },
+      "headline": {
+        "continue": "Goal not met yet",
+        "met": "Goal met",
+        "impossible": "Goal cannot be reached",
+        "not_met": "Goal not met",
+        "no_progress": "No progress toward the goal",
+        "failed": "Goal not checked"
+      }
+    }
   },
   "mcpApps": {
     "caption": "Interactive view · {{name}}",
@@ -16774,7 +16796,11 @@
       "missing_access": "It is missing access.",
       "tool_failed": "A step failed.",
       "limit_reached": "It reached a limit.",
-      "other": "It needs you."
+      "other": "It needs you.",
+      "goal_impossible": "The goal cannot be reached.",
+      "no_progress": "It stopped making progress.",
+      "goal_not_met": "The goal is not met yet.",
+      "goal_check_failed": "The goal could not be checked."
     },
     "page": {
       "goal": "Goal",
@@ -16820,6 +16846,14 @@
       "typeName": "Type the agent's name to confirm",
       "confirm": "Delete agent",
       "failed": "The agent could not be deleted."
+    },
+    "goal": {
+      "toggle": "Work until done",
+      "hint": "Your message is the goal. The agent keeps working, and a check after each turn decides whether it is done.",
+      "doneWhen": "Done when",
+      "doneWhenPlaceholder": "Optional, for example: the report lists every supplier with a source",
+      "marker": "Goal",
+      "doneWhenMarker": "done when: {{condition}}"
     }
   }
 }

@@ -1090,7 +1090,11 @@ export class AgentLoop {
               content: review.retry,
               synthetic: 'nudge'
             });
-            content = '';
+            // `keep`: the answer was not wrong, only not the end (a goal that is
+            // not met yet): it stays part of the run's content, and the next
+            // turn's text follows it, after the seam's `separator`.
+            if (review.keep !== true) content = '';
+            else if (typeof review.separator === 'string') content += review.separator;
             finishReason = null;
             continue;
           }

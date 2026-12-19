@@ -19,6 +19,7 @@ import { randomUUID } from 'node:crypto';
 import { getAgentRepository } from '../services/agents/AgentRepository.js';
 import {
   FEATURES,
+  STAFF_APP,
   chatBody,
   groupsWith,
   setConfig,
@@ -94,5 +95,55 @@ describe('a message to an agent chat', () => {
     assert.deepEqual(own.body.agent, { id: agent.id, version: 1 });
     assert.equal(own.body.system, undefined);
     assert.equal((await harness.as('ben').get(`/api/apps/${agent.id}`)).status, 404);
+  });
+});
+
+describe('work until done (feature goalRuns)', () => {
+  const postMessage = (name, appId, extra = {}, content = 'List the three largest suppliers.') =>
+    harness
+      .as(name)
+      .post(`/api/chats/${randomUUID()}/messages`)
+      .send({
+        appId,
+        message: { role: 'user', content, messageId: `m-${randomUUID()}` },
+        ...extra
+      });
+
+  it('runs the turn with the goal loop, the message being the goal', async () => {
+    agentConfig({ goalRuns: true });
+    const agent = await newAgent();
+    const res = await postMessage('anna', agent.id, { goal: { doneWhen: 'each has a source' } });
+    assert.ok([200, 202].includes(res.status), res.text);
+    const turn = harness.turns.at(-1);
+    assert.equal(turn.extraSeams.length, 1);
+    assert.equal(turn.extraSeams[0].name, 'goal');
+    // The stored question keeps the condition, so the chat shows it and a job rebuilds it.
+    assert.deepEqual(turn.persistence.message, {
+      metadata: { goal: { doneWhen: 'each has a source' } }
+    });
+  });
+
+  it('is refused with GOAL_NOT_AVAILABLE when off, outside an agent chat, or without text', async () => {
+    const agent = await newAgent();
+    const off = await postMessage('anna', agent.id, { goal: {} });
+    assert.equal(off.status, 400, off.text);
+    assert.equal(off.body.code, 'GOAL_NOT_AVAILABLE');
+
+    agentConfig({ goalRuns: true });
+    const empty = await postMessage('anna', agent.id, { goal: {} }, '   ');
+    assert.equal(empty.status, 400, empty.text);
+
+    const plain = await postMessage('anna', STAFF_APP, { goal: {} });
+    assert.equal(plain.status, 400, plain.text);
+    assert.equal(plain.body.code, 'GOAL_NOT_AVAILABLE');
+    assert.equal(harness.turns.length, 0);
+  });
+
+  it('a message without a goal runs no goal loop', async () => {
+    agentConfig({ goalRuns: true });
+    const agent = await newAgent();
+    const res = await postMessage('anna', agent.id);
+    assert.ok([200, 202].includes(res.status), res.text);
+    assert.deepEqual(harness.turns.at(-1).extraSeams ?? [], []);
   });
 });

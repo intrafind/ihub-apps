@@ -40,6 +40,39 @@ A chat with an agent works like any chat. The line above the chat names the agen
 
 ![A chat with an agent](assets/screenshots/agent-chat.png)
 
+## Let an agent work until done
+
+With **Work until done**, the agent does not stop after one answer. It keeps working until your
+goal is reached. This is a preview that your administrator switches on.
+
+1. In a chat with the agent, select **Work until done** above the message box.
+2. Type the goal as your message.
+3. Optional: say under **Done when** how you can tell it is done, for example "the report lists
+   every supplier with a source".
+4. Send the message.
+
+After each answer, a check reads your goal and the chat. It decides one of three things:
+
+- **Not met yet**: the agent gets the reason and goes on working.
+- **Met**: the agent stops. The answer is the result.
+- **Cannot be reached**: the agent stops, and the chat ends as **Blocked** with the reason.
+
+The check trusts only what the chat shows: what the agent found and what its tools returned. A good
+**Done when** names something the agent can show, such as a list, a number or a source.
+
+The agent also stops and the chat ends as **Needs attention** when:
+
+- it answers twice in a row without doing anything new,
+- 20 checks were not enough, or the chat reached its time or step limit,
+- the check itself failed.
+
+The answer lists each check with its reason, and its summary says where the goal stands. Your
+message is marked **Goal**.
+
+![An answer that worked until done, with two goal checks](assets/screenshots/agent-goal-run.png)
+
+You can also tick **Work until done** under **Give the agent a task** on the agent page.
+
 ## What the agent did
 
 When a chat ends, the agent says how it went:
@@ -91,6 +124,10 @@ Agents are off until you switch them on:
 
 1. **Admin → Features → Agents** (`features.agents`).
 2. Give the groups that may use them the permission **Use agents** under **Admin → Groups**.
+
+**Work until done** is a separate preview: **Admin → Features → Work Until Done**
+(`features.goalRuns`). It needs Agents. Each check is one extra model call on the chat's model,
+charged to the person in the chat.
 
 The number of agents per person and the versions kept per agent are `agents.maxAgentsPerUser`
 (default 20, 0 means no limit) and `agents.maxVersions` (default 50) in `platform.json`.

@@ -1,0 +1,424 @@
+// SPDX-FileCopyrightText: IntraFind Software AG
+// SPDX-License-Identifier: LicenseRef-iHub-Apps
+
+/**
+ * Work until done (feature `goalRuns`, slice G "G1"): after each answer a
+ * check decides whether the agent goes on. Not met: the reason goes to the
+ * agent and the run goes on with its answer kept; met: the answer stands;
+ * impossible: the run ends blocked. Without progress, with the checks used up
+ * or with a failed check the run ends needing attention. Driven through the
+ * real agent loop and model client with a scripted provider; the checks are
+ * scripted functions, and their own model call is tested on its own.
+ */
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { AgentLoop } from '../../services/loop/AgentLoop.js';
+import {
+  DEFAULT_DONE_WHEN,
+  GOAL_CHECK_INSTRUCTIONS,
+  goalCheckMessages,
+  goalOf,
+  goalSeam,
+  parseVerdict,
+  runGoalCheck,
+  transcriptText
+} from '../../services/agents/goalCheck.js';
+import { peekRunEnd, resetRunEnds } from '../../services/agents/agentRunEnd.js';
+import { SSE_V2_EVENTS } from '../../../shared/runEvents.js';
+import { goalCheckedData } from '../../services/loop/contracts/sseV2.js';
+import { makeClient, sseResponse, MODELS } from '../loop/helpers/llmFixtures.js';
+
+const model = { ...MODELS.openai, contextWindow: 200_000 };
+const usage = { prompt_tokens: 100, completion_tokens: 10, total_tokens: 110 };
+
+function textTurn(content) {
+  return [
+    { choices: [{ index: 0, delta: { role: 'assistant', content }, finish_reason: null }] },
+    { choices: [{ index: 0, delta: {}, finish_reason: 'stop' }], usage },
+    '[DONE]'
+  ];
+}
+
+function toolTurn(id, query) {
+  return [
+    {
+      choices: [
+        {
+          index: 0,
+          delta: {
+            role: 'assistant',
+            tool_calls: [
+              {
+                index: 0,
+                id,
+                type: 'function',
+                function: { name: 'webSearch', arguments: JSON.stringify({ query }) }
+              }
+            ]
+          },
+          finish_reason: null
+        }
+      ]
+    },
+    { choices: [{ index: 0, delta: {}, finish_reason: 'tool_calls' }], usage },
+    '[DONE]'
+  ];
+}
+
+const searchTool = {
+  id: 'webSearch',
+  name: 'webSearch',
+  description: 'search',
+  parameters: { type: 'object', properties: { query: { type: 'string' } } }
+};
+
+function makeLoop(turns) {
+  const steps = [...turns];
+  const requests = [];
+  const { client } = makeClient({
+    maxRetries: 0,
+    transport: async request => {
+      requests.push(JSON.parse(JSON.stringify(request.body)));
+      const next = steps.shift();
+      if (!next) throw new Error('script exhausted');
+      return sseResponse(next);
+    }
+  });
+  const loop = new AgentLoop({
+    llmClient: client,
+    logger: { debug() {}, info() {}, warn() {}, error() {} }
+  });
+  return { loop, requests };
+}
+
+/** A stream that keeps what it is told. */
+function stream() {
+  const frames = [];
+  return { frames, emit: (type, data) => frames.push({ type, data }) };
+}
+
+const GOAL = { text: 'List the three largest suppliers with a source each.', doneWhen: null };
+
+let runCounter = 0;
+function run(loop, seam, extra = {}) {
+  runCounter += 1;
+  const out = stream();
+  const runId = `run-goal-${runCounter}`;
+  return loop
+    .run({
+      runId,
+      model,
+      messages: [
+        { role: 'system', content: 'You are an agent.' },
+        { role: 'user', content: GOAL.text }
+      ],
+      tools: [searchTool],
+      seams: [seam],
+      meta: { stream: out },
+      executeTool: async (_call, { args }) => `results for ${args.query}`,
+      ...extra
+    })
+    .then(result => ({ result, frames: out.frames, runId }));
+}
+
+/** A check that answers the verdicts in order, and the messages it read. */
+function scripted(verdicts) {
+  const seen = [];
+  const answers = [...verdicts];
+  return {
+    seen,
+    check: async messages => {
+      seen.push(messages);
+      const next = answers.shift();
+      if (next instanceof Error) throw next;
+      return next;
+    }
+  };
+}
+
+test.beforeEach(() => resetRunEnds());
+
+test('not met sends the reason to the agent and keeps its answer; met ends the loop', async () => {
+  const { loop, requests } = makeLoop([
+    toolTurn('c1', 'suppliers'),
+    textTurn('Supplier A is the largest.'),
+    toolTurn('c2', 'supplier b and c'),
+    textTurn(' Then B and C, with sources.')
+  ]);
+  const { check, seen } = scripted([
+    { verdict: 'not_met', reason: 'Only one supplier is named.' },
+    { verdict: 'met', reason: 'Three suppliers with sources.' }
+  ]);
+  const seam = goalSeam({ check });
+  const { result, frames, runId } = await run(loop, seam);
+
+  assert.equal(result.status, 'completed');
+  // The answer of the first turn is kept, the second follows it.
+  assert.equal(result.content, 'Supplier A is the largest.\n\n Then B and C, with sources.');
+  // The separator is streamed too, so the chat shows what is stored.
+  assert.ok(
+    frames.some(f => f.type === SSE_V2_EVENTS.STEP_DELTA && f.data.content === '\n\n'),
+    'separator streamed'
+  );
+  assert.equal(seen.length, 2, 'one check per answer');
+  // The check reads the answer it judges.
+  assert.equal(seen[0].at(-1).content, 'Supplier A is the largest.');
+  // The third model call carries the reason as guidance.
+  const guidance = requests[2].messages.at(-1);
+  assert.equal(guidance.role, 'user');
+  assert.match(guidance.content, /Goal check: the goal is not met yet\. Only one supplier/);
+  // Two rows, each a running and a completed frame, all of the contract's shape.
+  const goalFrames = frames.filter(f => f.type === SSE_V2_EVENTS.GOAL_CHECKED);
+  assert.deepEqual(
+    goalFrames.map(f => [f.data.check, f.data.status, f.data.outcome ?? null]),
+    [
+      [1, 'running', null],
+      [1, 'completed', 'continue'],
+      [2, 'running', null],
+      [2, 'completed', 'met']
+    ]
+  );
+  for (const frame of goalFrames) goalCheckedData.parse(frame.data);
+  assert.equal(seam.state().outcome, 'met');
+  assert.equal(peekRunEnd(runId), null, 'a met goal leaves the end to the agent');
+});
+
+test('impossible ends the run blocked at once, with the reason', async () => {
+  const { loop } = makeLoop([textTurn('I have no access to the supplier system.')]);
+  const { check } = scripted([
+    { verdict: 'impossible', reason: 'The agent has no access to the supplier system.' }
+  ]);
+  const seam = goalSeam({ check });
+  const { result, runId } = await run(loop, seam);
+  assert.equal(result.status, 'completed');
+  const end = peekRunEnd(runId);
+  assert.equal(end.endState, 'blocked');
+  assert.equal(end.reason, 'goal_impossible');
+  assert.equal(end.result, 'The agent has no access to the supplier system.');
+  assert.ok(end.action);
+});
+
+test('answers without a tool call after a check stop the loop as no progress', async () => {
+  const { loop } = makeLoop([
+    textTurn('Working on it.'),
+    textTurn(' Still working.'),
+    textTurn(' Almost.')
+  ]);
+  const { check, seen } = scripted([
+    { verdict: 'not_met', reason: 'Nothing found yet.' },
+    { verdict: 'not_met', reason: 'Nothing found yet.' }
+  ]);
+  const seam = goalSeam({ check });
+  const { frames, runId } = await run(loop, seam);
+  // The first answer is checked, the second (no tool call) too, the third stops.
+  assert.equal(seen.length, 2);
+  const end = peekRunEnd(runId);
+  assert.equal(end.endState, 'needs_attention');
+  assert.equal(end.reason, 'no_progress');
+  const last = frames.filter(f => f.type === SSE_V2_EVENTS.GOAL_CHECKED).at(-1);
+  assert.equal(last.data.outcome, 'no_progress');
+});
+
+test('the checks run out: needs attention, with what is still open', async () => {
+  const { loop } = makeLoop([
+    toolTurn('c1', 'a'),
+    textTurn('A.'),
+    toolTurn('c2', 'b'),
+    textTurn(' B.')
+  ]);
+  const { check } = scripted([
+    { verdict: 'not_met', reason: 'C is missing.' },
+    { verdict: 'not_met', reason: 'C is still missing.' }
+  ]);
+  const seam = goalSeam({ check, maxChecks: 2 });
+  const { runId } = await run(loop, seam);
+  const end = peekRunEnd(runId);
+  assert.equal(end.endState, 'needs_attention');
+  assert.equal(end.reason, 'goal_not_met');
+  assert.deepEqual(end.open, ['C is still missing.']);
+});
+
+test('a check that fails ends needing attention; a stopped run does not count as failed', async () => {
+  const { loop } = makeLoop([textTurn('Done.')]);
+  const { check } = scripted([new Error('provider down')]);
+  const seam = goalSeam({ check });
+  const { runId } = await run(loop, seam);
+  const end = peekRunEnd(runId);
+  assert.equal(end.reason, 'goal_check_failed');
+  assert.equal(seam.state().outcome, 'failed');
+});
+
+test('an agent that hands back with finish_run is not checked', async () => {
+  const { loop } = makeLoop([textTurn('I need your decision.')]);
+  const { check, seen } = scripted([]);
+  const seam = goalSeam({ check });
+  const { rememberRunEnd } = await import('../../services/agents/agentRunEnd.js');
+  const runId = `run-goal-${runCounter + 1}`;
+  rememberRunEnd(runId, {
+    endState: 'needs_attention',
+    result: 'Two suppliers tie.',
+    open: [],
+    reason: 'needs_decision',
+    action: 'Pick one.'
+  });
+  await run(loop, seam);
+  assert.equal(seen.length, 0);
+  assert.equal(seam.state().outcome, 'handed_back');
+  assert.equal(peekRunEnd(runId).reason, 'needs_decision', 'the agent’s end stands');
+});
+
+test('the check reads the goal, the condition and the conversation as data', () => {
+  const messages = goalCheckMessages(GOAL, [
+    { role: 'system', content: 'secret system prompt' },
+    { role: 'user', content: 'List suppliers.' },
+    {
+      role: 'assistant',
+      content: '',
+      tool_calls: [{ function: { name: 'webSearch', arguments: '{"query":"x"}' } }]
+    },
+    { role: 'tool', content: 'r'.repeat(5000) },
+    { role: 'assistant', content: 'A, B and C.' }
+  ]);
+  assert.equal(messages[0].content, GOAL_CHECK_INSTRUCTIONS);
+  const body = messages[1].content;
+  assert.match(body, /<goal>\nList the three largest suppliers/);
+  assert.match(body, new RegExp(`<done_when>\\n${DEFAULT_DONE_WHEN.slice(0, 20)}`));
+  assert.match(body, /\[tool call\] webSearch \{"query":"x"\}/);
+  assert.match(body, /\[agent\] A, B and C\./);
+  assert.doesNotMatch(body, /secret system prompt/, 'the system prompt is not shown');
+  assert.ok(!body.includes('r'.repeat(2500)), 'a tool result is cut short');
+  // The newest part is kept when the conversation is long.
+  const long = transcriptText(
+    [
+      { role: 'user', content: 'old '.repeat(100) },
+      { role: 'assistant', content: 'newest' }
+    ],
+    50
+  );
+  assert.ok(long.endsWith('[agent] newest'));
+  assert.ok(long.length <= 51);
+});
+
+test('verdicts are read strictly', () => {
+  assert.deepEqual(parseVerdict('{"verdict":"met","reason":"ok"}'), {
+    verdict: 'met',
+    reason: 'ok'
+  });
+  assert.deepEqual(parseVerdict('```json\n{"verdict":"not_met","reason":"x"}\n```'), {
+    verdict: 'not_met',
+    reason: 'x'
+  });
+  assert.equal(parseVerdict('{"verdict":"maybe","reason":"x"}'), null);
+  assert.equal(parseVerdict('no json'), null);
+});
+
+test('a goal needs text; the condition is optional', () => {
+  assert.equal(goalOf({ text: '   ' }), null);
+  assert.deepEqual(goalOf({ text: ' Do it ', doneWhen: '' }), { text: 'Do it', doneWhen: null });
+  assert.deepEqual(goalOf({ text: 'Do it', doneWhen: 'tests pass' }), {
+    text: 'Do it',
+    doneWhen: 'tests pass'
+  });
+});
+
+test('the check is one model call without tools, as the run’s user, with retries', async () => {
+  const calls = [];
+  const llm = {
+    complete: async params => {
+      calls.push(params);
+      return { content: '{"verdict":"not_met","reason":"Two are missing."}' };
+    }
+  };
+  const user = { id: 'user-ada' };
+  const verdict = await runGoalCheck({
+    goal: GOAL,
+    messages: [{ role: 'assistant', content: 'A.' }],
+    model,
+    user,
+    llm,
+    chatId: 'chat-1',
+    appId: 'agt_x'
+  });
+  assert.deepEqual(verdict, { verdict: 'not_met', reason: 'Two are missing.' });
+  assert.equal(calls.length, 1);
+  const [call] = calls;
+  assert.equal(call.options.user, user);
+  assert.equal(call.options.tools, undefined);
+  assert.equal(call.options.responseFormat, 'json');
+  assert.equal(call.retries, 3);
+  assert.equal(call.telemetry.autoRun, false);
+  assert.equal(call.telemetry.purpose, 'goal-check');
+
+  const garbled = await runGoalCheck({
+    goal: GOAL,
+    messages: [],
+    model,
+    user,
+    llm: { complete: async () => ({ content: 'sure!' }) }
+  });
+  assert.equal(garbled.verdict, 'failed');
+});
+
+test('the stored question keeps the goal’s condition, cut to size, and nothing else of it', async () => {
+  const { storableMessageExtras } = await import('../../services/chat/ChatRepository.js');
+  assert.deepEqual(
+    storableMessageExtras({ metadata: { goal: { doneWhen: 'tests pass', x: 1 } } }),
+    {
+      metadata: { goal: { doneWhen: 'tests pass' } }
+    }
+  );
+  assert.deepEqual(storableMessageExtras({ metadata: { goal: {} } }), {
+    metadata: { goal: { doneWhen: null } }
+  });
+  assert.equal(
+    storableMessageExtras({ metadata: { goal: { doneWhen: 'x'.repeat(5000) } } }).metadata.goal
+      .doneWhen.length,
+    2000
+  );
+  assert.deepEqual(storableMessageExtras({ metadata: { goal: 'yes' } }), {});
+  assert.deepEqual(
+    storableMessageExtras({ metadata: { inputMode: 'voice', goal: { doneWhen: null } } }),
+    { metadata: { inputMode: 'voice', goal: { doneWhen: null } } }
+  );
+});
+
+test('the checks and the end of a goal are counted with closed labels only', async () => {
+  const { initializeMetrics, METRIC_LABEL_KEYS } = await import('../../telemetry/metrics.js');
+  const byName = {};
+  const instrument = name => {
+    byName[name] = [];
+    const push = (value, labels) => byName[name].push([value, labels || {}]);
+    return { add: push, record: push };
+  };
+  initializeMetrics({
+    getMeter: () => ({
+      createHistogram: instrument,
+      createCounter: instrument,
+      createUpDownCounter: instrument,
+      createObservableGauge: () => ({ addCallback: () => {} })
+    })
+  });
+  const { loop } = makeLoop([
+    toolTurn('c1', 'a'),
+    textTurn('A.'),
+    toolTurn('c2', 'b'),
+    textTurn('B.')
+  ]);
+  const { check } = scripted([
+    { verdict: 'not_met', reason: 'Secret supplier name is missing.' },
+    { verdict: 'met', reason: 'ok' }
+  ]);
+  await run(loop, goalSeam({ check }));
+  assert.deepEqual(
+    byName['ihub.agents.goal.checks'].map(([, labels]) => labels),
+    [{ 'ihub.goal.verdict': 'not_met' }, { 'ihub.goal.verdict': 'met' }]
+  );
+  assert.deepEqual(byName['ihub.agents.goal.runs'], [[1, { 'ihub.goal.outcome': 'met' }]]);
+  const allowed = new Set(METRIC_LABEL_KEYS);
+  for (const name of ['ihub.agents.goal.checks', 'ihub.agents.goal.runs']) {
+    for (const [, labels] of byName[name]) {
+      for (const key of Object.keys(labels)) assert.ok(allowed.has(key), key);
+      assert.doesNotMatch(JSON.stringify(labels), /Secret|supplier/i, 'no reason text');
+    }
+  }
+});

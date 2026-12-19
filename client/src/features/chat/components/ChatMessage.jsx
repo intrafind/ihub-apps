@@ -1184,6 +1184,24 @@ function ChatMessage({
             <span className="sr-only">{t('voiceMode.voiceMessage', 'Spoken message')}: </span>
           </span>
         )}
+        {/* A message sent to work until done: it is the agent's goal. */}
+        {isUser && message.goal && (
+          <span
+            data-testid="goal-message-marker"
+            className="mb-1 flex flex-wrap items-center gap-1 text-xs font-medium opacity-80"
+          >
+            <Icon name="flag" size="xs" aria-hidden="true" />
+            {t('agents.goal.marker', 'Goal')}
+            {message.goal.doneWhen && (
+              <span className="font-normal">
+                {' · '}
+                {t('agents.goal.doneWhenMarker', 'done when: {{condition}}', {
+                  condition: message.goal.doneWhen
+                })}
+              </span>
+            )}
+          </span>
+        )}
         {/* Unified workflow step progress indicator. A result alone is enough:
             a workflow interrupted before it reported a step still names itself
             and links its execution. */}

@@ -91,6 +91,10 @@ export function transformStoredMessage(msg) {
   if (msg.role === 'user' && msg.metadata?.inputMode === 'voice') {
     message.metadata = { inputMode: 'voice' };
   }
+  // A message sent to work until done: the bubble says it is a goal, and when it is done.
+  if (msg.role === 'user' && msg.metadata?.goal && typeof msg.metadata.goal === 'object') {
+    message.goal = { doneWhen: msg.metadata.goal.doneWhen || null };
+  }
   // What a user turn carried: the same views a turn sent in this session gets, so it looks
   // the same before and after a reload (and in a shared chat, where each also says `shared`).
   if (Array.isArray(msg.attachments) && msg.attachments.length > 0) {

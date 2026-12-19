@@ -174,6 +174,12 @@ export const SSE_V2_EVENTS = Object.freeze({
    * once the transcript changed. Projected from the ledger's `context/compaction`.
    */
   CONTEXT_COMPACTED: 'context/compacted',
+  /**
+   * Work until done (feature `goalRuns`): a goal check started (`running`) or
+   * found its verdict (`completed`), and what follows from it (`outcome`).
+   * The server decides both; the chat shows one row per check.
+   */
+  GOAL_CHECKED: 'goal/checked',
   INTERACTION_RAISED: 'interaction/raised',
   INTERACTION_ANSWERED: 'interaction/answered',
   PROGRESS_NODE: 'progress/node',

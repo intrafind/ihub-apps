@@ -28,9 +28,14 @@ export const agentPath = (agentId, tab) =>
 export const agentEditPath = agentId => `/agents/${seg(agentId)}/edit`;
 
 /** A new chat with one agent; `message`, when given, is sent at once. */
-export const newAgentChatPath = (agentId, message) =>
+export const newAgentChatPath = (agentId, message, { goal = false } = {}) =>
   message
-    ? `/agents/${seg(agentId)}/chats/new?${new URLSearchParams({ prefill: message, send: 'true' })}`
+    ? `/agents/${seg(agentId)}/chats/new?${new URLSearchParams({
+        prefill: message,
+        send: 'true',
+        // Work until done: the message goes as a goal.
+        ...(goal ? { goal: '1' } : {})
+      })}`
     : `/agents/${seg(agentId)}/chats/new`;
 
 /** A stored chat of one agent. */
