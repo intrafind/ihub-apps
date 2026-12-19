@@ -250,7 +250,10 @@ function AnnouncementForm({
                   <input
                     id={ids.url}
                     className={INPUT}
-                    placeholder="/pages/maintenance or https://…"
+                    placeholder={t(
+                      'admin.announcements.linkPlaceholder',
+                      '/pages/maintenance or https://…'
+                    )}
                     value={form.linkUrl}
                     onChange={event => set({ linkUrl: event.target.value })}
                   />
@@ -618,7 +621,14 @@ export default function AdminAnnouncementsPage() {
             {listError}
           </p>
         )}
-        {data && items.length === 0 ? (
+        {!data ? (
+          // Before the first answer: loading, or nothing beside the load error above.
+          !loadError && (
+            <p className="mt-2 text-sm text-fg-tertiary" data-testid="announcements-loading">
+              {t('admin.announcements.loading', 'Loading announcements…')}
+            </p>
+          )
+        ) : items.length === 0 ? (
           <p className="mt-2 text-sm text-fg-tertiary" data-testid="announcements-empty">
             {t('admin.announcements.empty', 'No announcements yet.')}
           </p>

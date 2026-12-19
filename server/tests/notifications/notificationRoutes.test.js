@@ -26,6 +26,8 @@ let scratch;
 let store;
 let app;
 let released = [];
+/** Called on each release; a test that waits for releases sets it. */
+let onRelease = () => {};
 
 function add(ownerId = 'ada', fields = {}) {
   clock += 1000;
@@ -77,6 +79,7 @@ before(async () => {
     now: () => clock,
     markNoticesSeen: async (ownerId, { ids }) => {
       released.push({ ownerId, ids });
+      onRelease();
       return ids.length;
     }
   });
@@ -91,6 +94,7 @@ beforeEach(async () => {
   await scratch.reset();
   store = new NotificationStore({ documents: scratch.documents, now: () => clock });
   released = [];
+  onRelease = () => {};
   setFeature(true);
 });
 
@@ -222,6 +226,9 @@ describe('read, unread and remove', () => {
   });
 
   it("claims a notice's queue event when it is read or removed", async () => {
+    const bothReleased = new Promise(resolve => {
+      onRelease = () => released.length >= 2 && resolve();
+    });
     const notice = fields =>
       add('ada', { kind: 'notice', textKey: 'notifications.notice', ...fields });
     const { record: one } = await notice({ params: { noticeId: 'ev-1' }, dedupeKey: 'n:1' });
@@ -231,10 +238,13 @@ describe('read, unread and remove', () => {
       .post('/api/notifications/_mark-read')
       .send({ ids: [one.id] });
     await as('ada').delete(`/api/notifications/${two.id}`);
-    // Not awaited by the routes.
-    for (let i = 0; i < 20 && released.length < 2; i += 1) {
-      await new Promise(resolve => setTimeout(resolve, 10));
-    }
+    // Not awaited by the routes: wait for both releases, at most 5 s.
+    await Promise.race([
+      bothReleased,
+      new Promise((_, reject) =>
+        setTimeout(() => reject(new Error('the notices were not released')), 5000).unref()
+      )
+    ]);
     assert.deepEqual(released.map(entry => entry.ids).sort(), [['ev-1'], ['ev-2']]);
     assert.ok(released.every(entry => entry.ownerId === 'ada'));
   });

@@ -11275,7 +11275,9 @@
       "title": "Titel (optional)",
       "until": "Bis",
       "groupsError": "Die Gruppen konnten nicht geladen werden.",
-      "retry": "Erneut versuchen"
+      "retry": "Erneut versuchen",
+      "loading": "Ankündigungen werden geladen…",
+      "linkPlaceholder": "/pages/maintenance oder https://…"
     },
     "guardrails": {
       "title": "Guardrails",

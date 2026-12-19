@@ -10739,7 +10739,9 @@
       "title": "Title (optional)",
       "until": "Until",
       "groupsError": "The groups could not be loaded.",
-      "retry": "Try again"
+      "retry": "Try again",
+      "loading": "Loading announcements…",
+      "linkPlaceholder": "/pages/maintenance or https://…"
     },
     "guardrails": {
       "title": "Guardrails",

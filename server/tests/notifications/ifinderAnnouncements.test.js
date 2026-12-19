@@ -68,6 +68,28 @@ const authorize = async () => 'Bearer token-of-ada';
 const granted = () => true;
 const inIFinder = fn => withIntegrationConfigs(IFINDER, fn);
 
+/** A gate a fake GET waits at; `entered` settles when the GET reached it. */
+function gate() {
+  let enter;
+  let open;
+  const entered = new Promise(resolve => {
+    enter = resolve;
+  });
+  const opened = new Promise(resolve => {
+    open = resolve;
+  });
+  return { entered, wait: () => (enter(), opened), open };
+}
+
+/** Wait until the GET is at the gate; fail when `pending` settles first. */
+async function untilEntered(g, pending) {
+  const early = pending.then(() => {
+    throw new Error('the read ended before it asked iFinder');
+  });
+  await Promise.race([g.entered, early]);
+  early.catch(() => {});
+}
+
 beforeEach(() => {
   clearIFinderAnnouncementCache();
   configCache.setCacheEntry('config/platform.json', {
@@ -249,14 +271,12 @@ describe('reading iFinder', () => {
   });
 
   it('does not keep an answer that began before iFinder refused the person', async () => {
-    let release;
+    const g = gate();
     let gets = 0;
     const fetch = async () => {
       gets += 1;
       if (gets === 1) {
-        await new Promise(resolve => {
-          release = resolve;
-        });
+        await g.wait();
         return { ok: true, status: 200, json: async () => ({ notifications: [announcement()] }) };
       }
       if (gets === 2) return { ok: false, status: 401, json: async () => null };
@@ -265,9 +285,12 @@ describe('reading iFinder', () => {
     const options = { fetch, authorize, mayUse: granted };
     await inIFinder(async () => {
       const pending = ifinderAnnouncementsFor(ADA, options);
-      while (!release) await new Promise(resolve => setImmediate(resolve));
-      assert.deepEqual(await ifinderAnnouncementsFor(ADA, { ...options, fresh: true }), []);
-      release();
+      try {
+        await untilEntered(g, pending);
+        assert.deepEqual(await ifinderAnnouncementsFor(ADA, { ...options, fresh: true }), []);
+      } finally {
+        g.open();
+      }
       await pending;
       // The older answer was not kept, so a failure has nothing to show.
       assert.deepEqual(await ifinderAnnouncementsFor(ADA, options), []);
@@ -275,26 +298,25 @@ describe('reading iFinder', () => {
   });
 
   it('does not keep an answer that began before a read', async () => {
-    let release;
+    const g = gate();
     const calls = [];
     const fetch = async (id, url, init) => {
       calls.push(init.method);
-      if (init.method === 'GET' && calls.length === 1) {
-        await new Promise(resolve => {
-          release = resolve;
-        });
-      }
+      if (init.method === 'GET' && calls.length === 1) await g.wait();
       return { ok: true, status: 200, json: async () => ({ notifications: [announcement()] }) };
     };
     await inIFinder(async () => {
       const pending = ifinderAnnouncementsFor(ADA, { fetch, authorize, mayUse: granted });
-      while (!release) await new Promise(resolve => setImmediate(resolve));
-      await markIFinderAnnouncement(ADA, 'ifinder:n-1', 'read', {
-        fetch,
-        authorize,
-        mayUse: granted
-      });
-      release();
+      try {
+        await untilEntered(g, pending);
+        await markIFinderAnnouncement(ADA, 'ifinder:n-1', 'read', {
+          fetch,
+          authorize,
+          mayUse: granted
+        });
+      } finally {
+        g.open();
+      }
       await pending;
       await ifinderAnnouncementsFor(ADA, { fetch, authorize, mayUse: granted });
       assert.deepEqual(calls, ['GET', 'POST', 'GET']);
