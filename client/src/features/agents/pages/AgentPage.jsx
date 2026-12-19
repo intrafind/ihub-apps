@@ -111,7 +111,12 @@ export default function AgentPage() {
       .then(
         page =>
           !cancelled &&
-          setNeedsYou(page.items.filter(entry => NEEDS_YOU_STATES.includes(entry.endState)))
+          setNeedsYou(
+            page.items.filter(
+              // A goal that goes on in a new run by itself waits for nobody yet.
+              entry => NEEDS_YOU_STATES.includes(entry.endState) && !entry.continues
+            )
+          )
       )
       .catch(() => !cancelled && setNeedsYou([]));
     return () => {
