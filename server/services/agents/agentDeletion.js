@@ -16,6 +16,7 @@ import logger from '../../utils/logger.js';
 import { getAgentRepository } from './AgentRepository.js';
 import { getAgentChatIndex } from './agentChats.js';
 import { getAgentMemoryStore } from './agentMemory.js';
+import { getAgentChatTextIndex } from './chatSearch.js';
 
 const COMPONENT = 'AgentDeletion';
 
@@ -49,11 +50,12 @@ export async function countAgentData(agent, { index, memoryStore } = {}) {
  * @param {Object} [options.repository]
  * @param {Object} [options.index]
  * @param {Object} [options.memoryStore]
+ * @param {Object} [options.textIndex]
  * @returns {Promise<{deleted: boolean, chats: number}>}
  */
 export async function deleteAgentWithData(
   agent,
-  { deleteChat = null, repository, index, memoryStore } = {}
+  { deleteChat = null, repository, index, memoryStore, textIndex } = {}
 ) {
   const chatIndex = index || getAgentChatIndex();
   let chats = 0;
@@ -74,6 +76,7 @@ export async function deleteAgentWithData(
     }
     await chatIndex.remove(agent.id, entry.chatId);
   }
+  await (textIndex || getAgentChatTextIndex()).removeAgent(agent.id);
   await (memoryStore || getAgentMemoryStore()).remove(agent.id);
   const deleted = await (repository || getAgentRepository()).delete(agent.id);
   return { deleted: Boolean(deleted), chats };

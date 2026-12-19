@@ -224,6 +224,12 @@ export const RUNTIME_NAMESPACES = Object.freeze({
    */
   agentMemory: 'agent-memory',
   /**
+   * The words of an agent's chats for `search_chats`, one document per chat,
+   * keyed `<agentId>__<chatId>` and filed under the agent id: the title and
+   * the text of the newest messages, written when a run ends.
+   */
+  agentChatText: 'agent-chat-text',
+  /**
    * The triggers of workflows that run without a person — schedules and
    * webhooks — one document per trigger, keyed `<workflowId>__<triggerId>`
    * and filed under the trigger's owner (the person a run acts for). It holds

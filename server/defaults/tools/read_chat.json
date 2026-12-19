@@ -1,0 +1,27 @@
+{
+  "id": "read_chat",
+  "name": {
+    "en": "Read an earlier chat",
+    "de": "Früheren Chat lesen"
+  },
+  "description": {
+    "en": "Read the messages of an earlier chat of this agent with this user: pass the chatId that search_chats returned as id. Returns the newest messages, at most 40.",
+    "de": "Die Nachrichten eines früheren Chats dieses Agenten mit diesem Nutzer lesen: die chatId, die search_chats geliefert hat, als id übergeben. Liefert die neuesten Nachrichten, höchstens 40."
+  },
+  "sideEffect": "read",
+  "dataFlow": "internal",
+  "enabled": true,
+  "parameters": {
+    "type": "object",
+    "properties": {
+      "id": {
+        "type": "string",
+        "description": {
+          "en": "The chatId of the earlier chat",
+          "de": "Die chatId des früheren Chats"
+        }
+      }
+    },
+    "required": ["id"]
+  }
+}

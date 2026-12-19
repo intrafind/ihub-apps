@@ -159,6 +159,8 @@ function chatEntryView(entry) {
     endState: entry.endState ?? null,
     ...(entry.result ? { result: entry.result } : {}),
     openItems: entry.openItems || [],
+    ...(entry.reason ? { reason: entry.reason } : {}),
+    ...(entry.action ? { action: entry.action } : {}),
     createdAt: entry.createdAt,
     activityAt: entry.activityAt,
     ...(entry.endedAt ? { endedAt: entry.endedAt } : {})
