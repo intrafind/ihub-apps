@@ -88,7 +88,7 @@ export default function AdminGuardrailEditPage() {
 
   useEffect(() => {
     let active = true;
-    Promise.allSettled([fetchAdminApps(), fetchAdminModels(), fetchAdminGroups()]).then(
+    void Promise.allSettled([fetchAdminApps(), fetchAdminModels(), fetchAdminGroups()]).then(
       ([apps, models, groups]) => {
         if (!active) return;
         setChoices({
