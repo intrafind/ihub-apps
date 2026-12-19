@@ -5,6 +5,7 @@ import { useEffect, useRef, useState } from 'react';
 import { useLocation, useNavigate, useParams } from 'react-router-dom';
 import { useTranslation } from 'react-i18next';
 import Icon from '../../../shared/components/Icon';
+import { useAnnounce } from '../../../shared/announce/AnnouncerProvider';
 import AdminEditPageShell from '../../../shared/components/AdminEditPageShell';
 import ConfirmDialog from '../../../shared/components/ConfirmDialog';
 import ImplicitSubmit from '../../../shared/components/ImplicitSubmit';
@@ -48,6 +49,7 @@ export default function AdminGuardrailEditPage() {
   const formRef = useRef(null);
   const [saving, setSaving] = useState(false);
   const [saveError, setSaveError] = useState(null);
+  const announce = useAnnounce();
   const [choices, setChoices] = useState({ apps: [], models: [], groups: {} });
   const [takenIds, setTakenIds] = useState([]);
   const [stats, setStats] = useState(null);
@@ -126,7 +128,7 @@ export default function AdminGuardrailEditPage() {
       await save();
       navigate('/admin/guardrails');
     } catch (err) {
-      setSaveError(
+      const text =
         err?.response?.status === 412
           ? t(
               'admin.guardrails.edit.conflict',
@@ -134,8 +136,9 @@ export default function AdminGuardrailEditPage() {
             )
           : err?.response?.status === 409
             ? t('admin.guardrails.edit.idTaken', 'Another guardrail has this id.')
-            : getAdminApiErrorMessage(err)
-      );
+            : getAdminApiErrorMessage(err);
+      setSaveError(text);
+      announce(text);
     } finally {
       setSaving(false);
     }
@@ -202,11 +205,7 @@ export default function AdminGuardrailEditPage() {
         </button>
       </div>
 
-      {saveError && (
-        <div role="alert" className={`${CALLOUT_CLASS.danger} mb-6`}>
-          {saveError}
-        </div>
-      )}
+      {saveError && <div className={`${CALLOUT_CLASS.danger} mb-6`}>{saveError}</div>}
 
       <form ref={formRef} onSubmit={handleSubmit} noValidate>
         <ImplicitSubmit disabled={saving} />

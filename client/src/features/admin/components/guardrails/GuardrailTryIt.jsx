@@ -4,6 +4,7 @@
 import { useId, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import Icon from '../../../../shared/components/Icon';
+import { useAnnounce } from '../../../../shared/announce/AnnouncerProvider';
 import { testGuardrail } from '../../../../api/guardrailsAdminApi';
 import { getAdminApiErrorMessage } from '../../../../api/adminApi';
 import { INPUT_CLASS, SECONDARY_BUTTON_CLASS } from '../formStyles';
@@ -31,6 +32,7 @@ export function segmentsOf(text, findings) {
  */
 export default function GuardrailTryIt({ guardrail }) {
   const { t } = useTranslation();
+  const announce = useAnnounce();
   const id = useId();
   const [text, setText] = useState('');
   const [result, setResult] = useState(null);
@@ -43,11 +45,22 @@ export default function GuardrailTryIt({ guardrail }) {
     setError(null);
     try {
       const { id: _id, ...rest } = toSaveable(guardrail);
-      setResult(await testGuardrail(rest, text));
+      const outcome = await testGuardrail(rest, text);
+      setResult(outcome);
       setTested(text);
+      announce(
+        outcome.findings.length === 0
+          ? t('admin.guardrails.tryIt.nothing', 'Nothing found.')
+          : t('admin.guardrails.tryIt.found', {
+              count: outcome.findings.length,
+              defaultValue: '{{count}} findings'
+            })
+      );
     } catch (err) {
+      const message = getAdminApiErrorMessage(err);
       setResult(null);
-      setError(getAdminApiErrorMessage(err));
+      setError(message);
+      announce(message);
     } finally {
       setBusy(false);
     }
@@ -94,12 +107,8 @@ export default function GuardrailTryIt({ guardrail }) {
           )}
         </span>
       </div>
-      {error && (
-        <p role="alert" className="text-sm text-danger">
-          {error}
-        </p>
-      )}
-      <div aria-live="polite">
+      {error && <p className="text-sm text-danger">{error}</p>}
+      <div>
         {result && (
           <div className="space-y-3 rounded-md border border-line bg-surface-muted p-3">
             <div className="flex flex-wrap items-center gap-2 text-sm text-fg">

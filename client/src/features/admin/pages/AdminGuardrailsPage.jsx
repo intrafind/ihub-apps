@@ -5,6 +5,7 @@ import { useCallback, useEffect, useMemo, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Link, useNavigate } from 'react-router-dom';
 import Icon from '../../../shared/components/Icon';
+import { useAnnounce } from '../../../shared/announce/AnnouncerProvider';
 import ActionMenu from '../../../shared/components/ActionMenu';
 import ConfirmDialog from '../../../shared/components/ConfirmDialog';
 import Switch from '../../../shared/components/Switch';
@@ -63,7 +64,13 @@ export default function AdminGuardrailsPage() {
   const [stats, setStats] = useState({});
   const [templates, setTemplates] = useState([]);
   const [loadError, setLoadError] = useState(null);
-  const [message, setMessage] = useState(null);
+  const [notice, setNotice] = useState(null);
+  const announce = useAnnounce();
+  /** Shows the outcome above the list and says it to a screen reader. */
+  const setMessage = next => {
+    setNotice(next);
+    if (next?.text) announce(next.text);
+  };
   const [pending, setPending] = useState(null);
   const [deleteTarget, setDeleteTarget] = useState(null);
   const [busy, setBusy] = useState(null);
@@ -207,13 +214,11 @@ export default function AdminGuardrailsPage() {
         </div>
       </div>
 
-      {message && (
+      {notice && (
         <div
-          role={message.type === 'error' ? 'alert' : undefined}
-          aria-live="polite"
-          className={`${message.type === 'error' ? CALLOUT_CLASS.danger : CALLOUT_CLASS.success} mb-6`}
+          className={`${notice.type === 'error' ? CALLOUT_CLASS.danger : CALLOUT_CLASS.success} mb-6`}
         >
-          {message.text}
+          {notice.text}
         </div>
       )}
 
