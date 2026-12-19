@@ -2463,8 +2463,10 @@ export class AgentLoop {
     try {
       const store = this._checkpointStore();
       if (!store?.isAvailable?.()) return;
-      state.chatCheckpoints = true;
       current = await store.load(chatId);
+      // Only after the load: a run that does not know the chat's last ref
+      // must not write one that an earlier checkpoint already names.
+      state.chatCheckpoints = true;
     } catch (err) {
       this.logger.warn('Compaction checkpoints of the chat could not be read', {
         component: COMPONENT,
@@ -2540,10 +2542,11 @@ export class AgentLoop {
     }
     try {
       await this._checkpointStore().append(ctx.refs.chatId, {
-        ownerId: ctx.refs.userId,
+        ownerId: ctx.refs.chatOwnerId || ctx.refs.userId,
         runId: ctx.ledgerId || ctx.runId,
         digest: digestText,
-        results
+        results,
+        signal: ctx.signal
       });
     } catch (err) {
       this.logger.warn('Compaction checkpoint not kept with the chat', {

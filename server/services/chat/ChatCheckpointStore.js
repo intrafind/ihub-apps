@@ -12,8 +12,11 @@
  * chat instead:
  *
  *   `chat-checkpoints/<chatId>`               the digests, the runs that wrote
- *                                             them, the refs they name, the next ref
- *   `chat-checkpoint-results/<chatId>__r<n>`  one original per ref (JSON)
+ *                                             them, the refs they name, the next ref,
+ *                                             originals still to delete
+ *   `chat-checkpoint-results/<scope>__r<n>`   one original per ref (JSON); `<scope>`
+ *                                             is a hash of the chat id, so one chat's
+ *                                             prefix never matches another chat's keys
  *
  * Refs are unique in the chat: a run that starts in a chat with checkpoints
  * numbers its condensed results after the last ref of the chat, so
@@ -23,16 +26,20 @@
  *
  * Only the {@link MAX_CHECKPOINTS} newest checkpoints are kept; an older one
  * goes with its originals. Everything goes with the chat (`deleteChat`) and
- * with its owner (`deleteOfOwner`).
+ * with its owner (`deleteOfOwner`). An original whose delete failed stays
+ * listed in the document and is deleted again with the next write; the
+ * checkpoints of a chat whose delete failed are found by the retention sweep
+ * (`sweepOrphans`), because the document is deleted last.
  *
  * @module services/chat/ChatCheckpointStore
  */
+import { createHash } from 'node:crypto';
 import { getStorage, readFacet } from '../../storage/bootstrap.js';
 import { BLOB_NAMESPACES, RUNTIME_NAMESPACES } from '../../storage/namespaces.js';
 import { walkDocuments } from '../../storage/walk.js';
 import { isValidId } from '../../utils/pathSecurity.js';
 import defaultLogger from '../../utils/logger.js';
-import { displayDigest } from '../loop/findingsDigest.js';
+import { displayDigest, fallbackNote } from '../loop/findingsDigest.js';
 
 export const CHAT_CHECKPOINTS_NAMESPACE = RUNTIME_NAMESPACES.chatCheckpoints;
 export const CHAT_CHECKPOINT_RESULTS_NAMESPACE = BLOB_NAMESPACES.chatCheckpointResults;
@@ -47,7 +54,7 @@ export const MAX_DIGEST_CHARS = 20_000;
 /** Characters of earlier digests a new run of the chat is given. */
 export const MAX_CONTEXT_CHARS = 12_000;
 
-/** Bytes of one original kept; a longer one is cut (and says so). */
+/** Bytes of one stored original; a longer one is cut (and says so). */
 export const MAX_RESULT_BYTES = 2 * 1024 * 1024;
 
 /** The tag the earlier digests are given to a new run in. */
@@ -56,8 +63,37 @@ export const CHECKPOINT_CONTEXT_TAG = 'earlier_condensed_results';
 const REF_PATTERN = /^r(\d+)$/;
 const COMPONENT = 'ChatCheckpointStore';
 
+/**
+ * The key prefix of a chat's originals: a hash of the chat id, of fixed
+ * length and hex only, so a chat id that contains `__` or is long never
+ * makes one chat's prefix match another chat's keys or exceed the key limit.
+ */
+export const resultScope = chatId =>
+  `${createHash('sha256').update(String(chatId)).digest('hex').slice(0, 32)}__`;
+
 /** The key of one original. */
-const resultKey = (chatId, ref) => `${chatId}__${ref}`;
+const resultKey = (chatId, ref) => `${resultScope(chatId)}${ref}`;
+
+/** The serialized original within {@link MAX_RESULT_BYTES}, as UTF-8 bytes. */
+export function boundedResult(result, ref, runId, max = MAX_RESULT_BYTES) {
+  const full = Buffer.from(JSON.stringify({ ...result, ref, runId }), 'utf8');
+  if (full.length <= max) return full;
+  const content = String(result?.content ?? '');
+  // The arguments are kept only while they leave room for the content.
+  const argsBytes = Buffer.byteLength(JSON.stringify(result?.args ?? null), 'utf8');
+  const args = argsBytes > max / 4 ? '[cut: the arguments were too long to keep]' : result?.args;
+  let budget = Math.floor(max / 2);
+  for (;;) {
+    const kept = Buffer.from(content, 'utf8').subarray(0, budget).toString('utf8');
+    const note = `\n[cut: the original was ${Buffer.byteLength(content, 'utf8')} bytes; this copy keeps the first ${budget}]`;
+    const bytes = Buffer.from(
+      JSON.stringify({ ...result, args, content: `${kept}${note}`, ref, runId }),
+      'utf8'
+    );
+    if (bytes.length <= max || budget === 0) return bytes;
+    budget = Math.floor(budget / 2);
+  }
+}
 
 /** The number of a ref (`r12` → 12), or 0. */
 function refNumber(ref) {
@@ -89,7 +125,30 @@ export function factsFirst(digest) {
   const start = text.indexOf('\nCalls:\n');
   const end = text.search(/\n\n(Facts:|Looked for, not found)/);
   const calls = start >= 0 && end > start ? text.slice(start + 1, end).trim() : '';
-  return calls && !facts.includes(calls) ? `${facts.trim()}\n\n${calls}` : facts.trim();
+  const body = calls && !facts.includes(calls) ? `${facts.trim()}\n\n${calls}` : facts.trim();
+  // A digest whose facts were not (fully) extracted keeps saying so: a later
+  // turn must read a result back before it relies on it.
+  const lossy = /^<[^>]*\blossy="true" reason="([a-z_]+)"/.exec(text);
+  return lossy ? `${fallbackNote(lossy[1])}\n\n${body}` : body;
+}
+
+/** The refs a list of checkpoints names. */
+function refsOf(checkpoints) {
+  return checkpoints.flatMap(checkpoint => checkpoint.refs || []);
+}
+
+/** The originals a checkpoint document still lists to delete. */
+function pendingOf(data) {
+  return Array.isArray(data?.pendingDeletes)
+    ? data.pendingDeletes.filter(ref => refNumber(ref) > 0)
+    : [];
+}
+
+/** The error a stop of the run ends a write with. */
+function abortError() {
+  const error = new Error('The run was stopped');
+  error.name = 'AbortError';
+  return error;
 }
 
 export class ChatCheckpointStore {
@@ -146,7 +205,9 @@ export class ChatCheckpointStore {
   /**
    * Add a checkpoint: the digest a run wrote and the originals it condensed.
    * The originals are written first, the document last, so a checkpoint never
-   * names an original that is not there.
+   * names an original that is not there. When the document cannot be
+   * written, the originals just written are deleted again; a stop of the run
+   * before the document is written does the same.
    *
    * @param {string} chatId
    * @param {Object} checkpoint
@@ -155,66 +216,143 @@ export class ChatCheckpointStore {
    * @param {string} checkpoint.digest - The digest as the loop wrote it.
    * @param {Record<string, Object>} checkpoint.results - The originals by ref
    *   (`{ r3: { tool, args, content } }`).
+   * @param {AbortSignal} [checkpoint.signal] - The run's signal: a stop ends the write.
    * @returns {Promise<{number: number, refs: string[], nextRef: number}|null>}
    */
-  async append(chatId, { ownerId, runId, digest, results }) {
+  async append(chatId, { ownerId, runId, digest, results, signal = null }) {
     if (!this.isAvailable() || !isValidId(chatId) || !ownerId) return null;
-    if (await this._chatGone(chatId)) return null;
+    if (signal?.aborted || (await this._chatGone(chatId))) return null;
     const refs = Object.keys(results || {}).filter(ref => refNumber(ref) > 0);
-    for (const ref of refs) {
-      const body = JSON.stringify({ ...results[ref], ref, runId });
-      const bytes = Buffer.from(
-        Buffer.byteLength(body, 'utf8') > MAX_RESULT_BYTES
-          ? JSON.stringify({
-              ...results[ref],
-              content: cut(results[ref]?.content, MAX_RESULT_BYTES / 2),
-              ref,
-              runId
-            })
-          : body,
-        'utf8'
-      );
-      await this.blobs.put(CHAT_CHECKPOINT_RESULTS_NAMESPACE, resultKey(chatId, ref), bytes, {
-        contentType: 'application/json'
-      });
-    }
-    const current = (await this.load(chatId)) || { nextRef: 1, checkpoints: [] };
-    const number = (current.checkpoints.at(-1)?.number || 0) + 1;
-    const checkpoints = [
-      ...current.checkpoints,
-      {
-        number,
-        runId: String(runId || ''),
-        createdAt: new Date().toISOString(),
-        digest: cut(factsFirst(digest), MAX_DIGEST_CHARS),
-        refs
+    const written = [];
+    let published = false;
+    try {
+      for (const ref of refs) {
+        if (signal?.aborted) throw abortError();
+        await this.blobs.put(
+          CHAT_CHECKPOINT_RESULTS_NAMESPACE,
+          resultKey(chatId, ref),
+          boundedResult(results[ref], ref, runId),
+          { contentType: 'application/json' }
+        );
+        written.push(ref);
       }
-    ];
-    const dropped =
-      checkpoints.length > MAX_CHECKPOINTS
-        ? checkpoints.splice(0, checkpoints.length - MAX_CHECKPOINTS)
-        : [];
-    const nextRef = Math.max(current.nextRef, ...refs.map(ref => refNumber(ref) + 1));
+      if (signal?.aborted) throw abortError();
+      const doc = await this.documents.get(CHAT_CHECKPOINTS_NAMESPACE, chatId);
+      const current = Array.isArray(doc?.data?.checkpoints)
+        ? doc.data
+        : { nextRef: 1, checkpoints: [] };
+      const number = (current.checkpoints.at(-1)?.number || 0) + 1;
+      const checkpoints = [
+        ...current.checkpoints,
+        {
+          number,
+          runId: String(runId || ''),
+          createdAt: new Date().toISOString(),
+          digest: cut(factsFirst(digest), MAX_DIGEST_CHARS),
+          refs
+        }
+      ];
+      const dropped =
+        checkpoints.length > MAX_CHECKPOINTS
+          ? checkpoints.splice(0, checkpoints.length - MAX_CHECKPOINTS)
+          : [];
+      const nextRef = Math.max(
+        Number(current.nextRef) || 1,
+        ...refs.map(ref => refNumber(ref) + 1)
+      );
+      // What goes now: the originals of dropped checkpoints, and those an
+      // earlier delete left behind.
+      const toDelete = [...refsOf(dropped), ...pendingOf(current)];
+      await this._writeDoc(chatId, {
+        data: { chatId, nextRef, checkpoints, pendingDeletes: toDelete },
+        ownerId
+      });
+      published = true;
+      await this._settleDeletes(chatId, toDelete);
+      // The chat was deleted while this run compacted: its delete ran before
+      // these writes, so they go now (the delete removes what is there).
+      if (await this._chatGone(chatId)) {
+        await this.deleteChat(chatId);
+        return null;
+      }
+      return { number, refs, nextRef };
+    } catch (error) {
+      if (published) throw error;
+      // Nothing names the originals just written: they go again.
+      const left = await this._deleteRefs(chatId, written);
+      if (left.length > 0) {
+        this.logger.warn('Originals of a checkpoint that was not kept could not be deleted', {
+          component: COMPONENT,
+          chatId,
+          count: left.length
+        });
+      }
+      if (error?.name === 'AbortError') return null;
+      throw error;
+    }
+  }
+
+  /** Write the checkpoint document. @private */
+  async _writeDoc(chatId, { data, ownerId }) {
     await this.documents.put(
       CHAT_CHECKPOINTS_NAMESPACE,
       chatId,
-      { chatId, nextRef, checkpoints, updatedAt: new Date().toISOString() },
-      { ownerId: String(ownerId) }
+      { ...data, updatedAt: new Date().toISOString() },
+      { ownerId: ownerId ? String(ownerId) : null }
     );
-    await this._deleteResults(chatId, dropped);
-    // The chat was deleted while this run compacted: its delete ran before
-    // these writes, so they go now (the delete removes what is there).
-    if (await this._chatGone(chatId)) {
-      await this.deleteChat(chatId);
-      return null;
+  }
+
+  /**
+   * Delete originals the document lists as still to delete; those that fail
+   * stay listed for the next write. A failure here is logged, never thrown:
+   * the checkpoint is kept.
+   * @private
+   */
+  async _settleDeletes(chatId, refs) {
+    if (refs.length === 0) return;
+    const left = await this._deleteRefs(chatId, refs);
+    try {
+      const doc = await this.documents.get(CHAT_CHECKPOINTS_NAMESPACE, chatId);
+      if (!doc?.data) return;
+      const still = pendingOf(doc.data).filter(ref => !refs.includes(ref) || left.includes(ref));
+      await this._writeDoc(chatId, {
+        data: { ...doc.data, pendingDeletes: still },
+        ownerId: doc.ownerId ?? null
+      });
+    } catch (error) {
+      this.logger.warn('Checkpoint originals still to delete not updated', {
+        component: COMPONENT,
+        chatId,
+        error: error.message
+      });
     }
-    return { number, refs, nextRef };
+    if (left.length > 0) {
+      this.logger.warn('Checkpoint originals not deleted; they are deleted with the next write', {
+        component: COMPONENT,
+        chatId,
+        count: left.length
+      });
+    }
+  }
+
+  /** Delete originals by ref; the refs whose delete failed. @private */
+  async _deleteRefs(chatId, refs) {
+    const left = [];
+    for (const ref of refs) {
+      try {
+        await this.blobs.delete(CHAT_CHECKPOINT_RESULTS_NAMESPACE, resultKey(chatId, ref));
+      } catch {
+        left.push(ref);
+      }
+    }
+    return left;
   }
 
   /**
    * Remove the checkpoints that runs of the chat wrote: their turns were
    * edited away, so the next turn must not answer from their results. Refs
-   * stay unique: the next ref does not go back.
+   * stay unique: the next ref does not go back. A failure is thrown: the
+   * edit must not go on while they are still there.
    *
    * @param {string} chatId
    * @param {string[]} runIds
@@ -228,29 +366,17 @@ export class ChatCheckpointStore {
     const checkpoints = Array.isArray(doc?.data?.checkpoints) ? doc.data.checkpoints : [];
     const dropped = checkpoints.filter(checkpoint => gone.has(checkpoint.runId));
     if (dropped.length === 0) return 0;
-    await this.documents.put(
-      CHAT_CHECKPOINTS_NAMESPACE,
-      chatId,
-      {
+    const toDelete = [...refsOf(dropped), ...pendingOf(doc.data)];
+    await this._writeDoc(chatId, {
+      data: {
         ...doc.data,
         checkpoints: checkpoints.filter(checkpoint => !gone.has(checkpoint.runId)),
-        updatedAt: new Date().toISOString()
+        pendingDeletes: toDelete
       },
-      { ownerId: doc.ownerId ?? null }
-    );
-    await this._deleteResults(chatId, dropped);
+      ownerId: doc.ownerId ?? null
+    });
+    await this._settleDeletes(chatId, toDelete);
     return dropped.length;
-  }
-
-  /** Delete the originals of checkpoints. @private */
-  async _deleteResults(chatId, checkpoints) {
-    for (const old of checkpoints) {
-      for (const ref of old.refs || []) {
-        await this.blobs
-          .delete(CHAT_CHECKPOINT_RESULTS_NAMESPACE, resultKey(chatId, ref))
-          .catch(() => {});
-      }
-    }
   }
 
   /**
@@ -277,16 +403,44 @@ export class ChatCheckpointStore {
   }
 
   /**
-   * Remove the checkpoints of a chat with their originals.
+   * Remove the checkpoints of a chat with their originals: the originals
+   * first, the document last, so a delete that fails leaves the document for
+   * {@link sweepOrphans} to find.
    *
    * @param {string} chatId
    * @returns {Promise<number>} What was removed.
    */
   async deleteChat(chatId) {
     if (!this.isAvailable() || !isValidId(chatId)) return 0;
-    const blobs = await this.blobs.deletePrefix(CHAT_CHECKPOINT_RESULTS_NAMESPACE, `${chatId}__`);
+    const blobs = await this.blobs.deletePrefix(
+      CHAT_CHECKPOINT_RESULTS_NAMESPACE,
+      resultScope(chatId)
+    );
     const doc = (await this.documents.delete(CHAT_CHECKPOINTS_NAMESPACE, chatId)) ? 1 : 0;
     return (Number(blobs) || 0) + doc;
+  }
+
+  /**
+   * Remove the checkpoints of chats that are gone: what a chat delete that
+   * failed left behind. Run by the chat retention sweep.
+   *
+   * @returns {Promise<number>} How many chats' checkpoints went.
+   */
+  async sweepOrphans() {
+    if (!this.isAvailable()) return 0;
+    const chatIds = [];
+    for await (const doc of walkDocuments(this.documents, CHAT_CHECKPOINTS_NAMESPACE, {
+      includeData: false
+    })) {
+      if (doc?.key) chatIds.push(doc.key);
+    }
+    let removed = 0;
+    for (const chatId of chatIds) {
+      if (await this.documents.get(CHATS_NAMESPACE, chatId)) continue;
+      await this.deleteChat(chatId);
+      removed += 1;
+    }
+    return removed;
   }
 
   /**
