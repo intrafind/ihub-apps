@@ -379,6 +379,28 @@ Writing sub-agents, sub-agent depth above 1, user-edited plans, a graph editor f
 or computer use, and code execution stay out of slice G, as decided in the plan (decision 29) or
 as proposed above.
 
+## What else from slices A to F was never built
+
+Checked on 2026-12-19: every planned pull request of slices A to F against the merged pull
+requests, and every merge into a stack branch against `main`. All work that was merged into a
+stack branch has reached `main`. The following planned pull requests were not built:
+
+| PR | Slice | What it was meant to deliver | State |
+|---|---|---|---|
+| 35 `app-as-sub-agent` | C | An app called as a tool runs as a sub-agent; `delegate` with an app | Not built. Since chat app-as-tool was removed on 2026-11-29 (V269), it needs a new design decision; `delegate` takes no app today (`task`, `context`, `files`, `background`) |
+| 43 to 48 | E | Agent permissions and flag, agent definition API, agent chats, run log search, agent chat page, agents UI | Not built; now planned before slice G (D1) |
+| 51 to 56 | E | Scheduled run attached to an agent, provided agents, own identity and quota, consent for unattended runs, handoff from a chat, webhook triggers for agents | Not built; they need PRs 43 to 48 |
+| 69e `workflow-from-chat` | F | Build a personal workflow in a conversation | Not built; the plan moved it behind 69g to 69s on 2026-12-17 ("PR 69e comes later") |
+
+Built under another name: PRs 49 and 50 (Scheduled rename) as #4365. Deferred by decision and
+not counted here: browser push (#3198).
+
+Sub-issues whose pull requests are merged but that are still open, because their closing pull
+requests were merged into stack branches (a `Closes` note acts only on the default branch):
+#3786, #3772, #3777, #3197 and #3774. #3781, #3787, #3780, #3785 and #3783 also have open items
+in slice E, #3196 has PR 35 open, and #3784 stays open by design until the legacy path is
+removed.
+
 ## Decisions for the product owner
 
 | # | Question | Options | Recommendation |
