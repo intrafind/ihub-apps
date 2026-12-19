@@ -35,6 +35,7 @@ import logger from '../../utils/logger.js';
 import { isFeatureEnabled } from '../../featureRegistry.js';
 import { readShippedToolDefinitions } from '../tools/shippedToolDefinitions.js';
 import { localizeTools, platformDefaultLanguage } from '../../utils/toolLocalization.js';
+import { startedStatusOf } from '../workflow/v2/planAmend.js';
 import {
   PLAN_CLOSE_STEP_TOOL_ID,
   PLAN_SET_TOOL_ID,
@@ -396,12 +397,12 @@ async function revisePlan(toolId, params, options, deps) {
   // the loop is taken out: a started step never changes.
   const listSteps = (record.definition?.steps || [])
     .filter(step => step.kind === 'agent-step' && step.outputSchema)
-    .filter(step => (stepStates[step.id]?.status ?? 'pending') !== 'pending')
+    .filter(step => startedStatusOf(stepStates[step.id]) !== 'pending')
     .map(step => step.id);
   const revised = modelPlanOf(buildPlanDefinition(checked.plan, context, { listSteps }));
   // A loop that has started works through its items with the steps it began with.
   for (const loop of current.steps.filter(step => step.kind === 'loop')) {
-    if ((stepStates[loop.id]?.status ?? 'pending') === 'pending') continue;
+    if (startedStatusOf(stepStates[loop.id]) === 'pending') continue;
     const next = revised.steps.find(step => step.id === loop.id);
     if (next && JSON.stringify(next) !== JSON.stringify(loop)) {
       return refusal(
