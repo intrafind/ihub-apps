@@ -92,7 +92,11 @@ class I18nService {
             ? { order: ['sessionStorage', 'navigator'], caches: ['sessionStorage'] }
             : { order: ['localStorage', 'navigator'], caches: ['localStorage'] },
           react: {
-            useSuspense: false // Disable suspense to avoid blocking
+            useSuspense: false, // Disable suspense to avoid blocking
+            // Translations arrive after a language switch (and the admin's overrides
+            // after the bundled fallback): re-render on them, or text that rendered
+            // before they arrived stays in the default strings until a reload.
+            bindI18nStore: 'added'
           }
         });
 
@@ -377,10 +381,12 @@ class I18nService {
     try {
       this.languageChangeInProgress = true;
 
-      // Change language and load translations
+      // Load the translations first, then switch: components re-render on the
+      // switch, and with the texts already there they render in the new language
+      // instead of falling back to the default strings.
+      await this.loadFullTranslations(language);
       await i18n.changeLanguage(language);
       document.documentElement.lang = language;
-      await this.loadFullTranslations(language);
 
       return language;
     } finally {

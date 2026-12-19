@@ -571,7 +571,7 @@ token (`oauth_authorization_code`) never hold agents, whatever their groups say.
 acts as its user. A delegated token never publishes agents. The run service refuses a run that
 belongs to an agent (`RunContext.agentId`) with `AGENTS_NOT_ALLOWED` when the principal may not use
 agents, and with `AGENT_UNATTENDED_NOT_ALLOWED` when the run starts with nobody present and the
-principal lacks `scheduledTasks`. Migration V288 seeds the two keys for the built-in groups.
+principal lacks `scheduledTasks`. Migration V289 seeds the two keys for the built-in groups.
 
 ### Content Admins and Group Access
 
