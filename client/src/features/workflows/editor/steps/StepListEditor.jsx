@@ -174,6 +174,8 @@ const EMPTY_SET = new Set();
  * @param {(text: string) => Promise<{steps: Object[], note: string}>} [props.onDescribe] - Drafts
  *   simple steps from words (simple view only); without it there is no "Describe the next step".
  * @param {(error: Error) => string} [props.describeError] - The message of a failed draft.
+ * @param {Object<string, 'added'|'changed'>} [props.marks] - Steps the page marks as added or
+ *   changed in its conversation (`WorkflowConversation`), until the page clears them.
  */
 function StepListEditor({
   workflow,
@@ -181,7 +183,8 @@ function StepListEditor({
   problems = {},
   simple = false,
   onDescribe = null,
-  describeError = error => error?.message || ''
+  describeError = error => error?.message || '',
+  marks = null
 }) {
   // A change by hand ends the marks of the steps a description added.
   const onChange = next => {
@@ -400,6 +403,17 @@ function StepListEditor({
             {drafted.has(step.id) && (
               <p className="text-xs font-medium text-primary-fg" data-testid="drafted-step">
                 {t('workflows.describeStep.newBadge', 'Added from your description')}
+              </p>
+            )}
+            {!drafted.has(step.id) && marks?.[step.id] && (
+              <p
+                className="text-xs font-medium text-primary-fg"
+                data-testid="conversation-step"
+                data-mark={marks[step.id]}
+              >
+                {marks[step.id] === 'added'
+                  ? t('workflows.conversation.addedBadge', 'Added in the conversation')
+                  : t('workflows.conversation.changedBadge', 'Changed in the conversation')}
               </p>
             )}
             {nameOf(step) !== kindLabelOf(step) && (

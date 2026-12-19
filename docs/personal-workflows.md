@@ -23,9 +23,33 @@ ones others shared with you. **Mine** and **Shared with me** narrow the list.
 Each card says how many steps the workflow has, and who it is shared with or who shared it with
 you.
 
-## Build a workflow
+## Build a workflow in a conversation
+
+A new workflow opens with a conversation beside the step list. Tell the assistant what the
+workflow should do, and it builds the steps for you.
 
 1. Select **New workflow** on the tab, or **+ → Workflow** in the sidebar.
+2. Under **What should the workflow do?**, write what you need, for example "Find all documents
+   about our supplier contracts, summarise each one and write me a report of the risks".
+   Press Enter to send.
+3. Check the steps in the list. Steps the assistant added or changed are marked.
+4. Ask for changes in your own words, for example "Also list the contract end dates". You can
+   also change the steps by hand between messages. The assistant keeps your changes.
+5. Select **Create workflow**. Nothing is saved before that.
+
+If an answer changed more than you wanted, select **Undo last change** to put the steps back as
+they were before it. Undo takes back only the last answer, and only until you change a step by
+hand.
+
+If the assistant needs to know more, it asks you a question instead of changing the steps. It
+leaves out what steps cannot do, such as sending email, and says so.
+
+To build the steps yourself, select **Start with an empty list**.
+
+## Build a workflow by hand
+
+1. Select **New workflow** on the tab, or **+ → Workflow** in the sidebar, then **Start with an
+   empty list**.
 2. Give the workflow a name and, if you like, a description.
 3. Open **Start** and add the inputs the workflow asks for when it starts, such as a list of
    topics.

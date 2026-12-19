@@ -109,9 +109,9 @@ export async function runTool(toolId, params = {}, options = {}) {
       app: params.appConfig
     });
     if (!skill) {
+      // The name is what the model wrote: it is not logged (docs/observability-guidelines.md).
       logger.warn('Refused to activate a skill that is not available here', {
-        component: 'ToolLoader',
-        skillName
+        component: 'ToolLoader'
       });
       return `Skill '${skillName}' not found or could not be loaded.`;
     }
@@ -120,13 +120,14 @@ export async function runTool(toolId, params = {}, options = {}) {
     if (!active && !isModelInvocable(skill)) {
       logger.warn('Refused to activate a skill only users may start', {
         component: 'ToolLoader',
-        skillName
+        skillId: skill.name
       });
       // A server skill is started by its id, which no other skill shares.
       const token = isServerSkillId(skill.name) ? skill.name : skill.displayName;
       return `Skill '${skillName}' can only be started by the user, by writing /${token} in a message.`;
     }
-    logger.info('Activating skill', { component: 'ToolLoader', skillName });
+    // The id of the skill that was found, a name from config, not what the model wrote.
+    logger.info('Activating skill', { component: 'ToolLoader', skillId: skill.name });
     // The turn's record of loaded skills, for the tools whose skill carries
     // rules (`create_dashboard`): the instructions are in front of the model now.
     params.turnSkills?.note?.(skill.name);
@@ -214,12 +215,16 @@ export async function runTool(toolId, params = {}, options = {}) {
     });
     if (!skill) {
       logger.warn('Refused to read a resource of a skill that is not available here', {
-        component: 'ToolLoader',
-        skillName
+        component: 'ToolLoader'
       });
       return `Resource '${filePath}' not found in skill '${skillName}' or access denied.`;
     }
-    logger.info('Reading skill resource', { component: 'ToolLoader', skillName, filePath });
+    // The path is what the model wrote: only its length is logged.
+    logger.info('Reading skill resource', {
+      component: 'ToolLoader',
+      skillId: skill.name,
+      pathLength: filePath.length
+    });
     const content = typeof filePath === 'string' ? await skill.readFile(filePath) : null;
     if (content === null) {
       return `Resource '${filePath}' not found in skill '${skillName}' or access denied.`;
@@ -238,7 +243,7 @@ export async function runTool(toolId, params = {}, options = {}) {
     const matches = searchCatalog(entries, query, MAX_FOUND_SKILLS);
     logger.info('Searching skills', {
       component: 'ToolLoader',
-      query,
+      queryLength: query.length,
       matches: matches.length
     });
     if (matches.length === 0) {

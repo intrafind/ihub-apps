@@ -81,7 +81,7 @@ import {
   chatApprovalOptions,
   approvalRefusalPayload
 } from '../../chat/chatSeams.js';
-import { continuationMessages } from '../../chat/chatToolApproval.js';
+import { continuationMessages, withCallArguments } from '../../chat/chatToolApproval.js';
 import { callToRun, callWithResult } from '../../loop/loopResume.js';
 import { killPoint } from '../../../utils/killPoint.js';
 import { connectResumeMessages, loopResumeOf } from '../../chat/chatConnectResume.js';
@@ -457,7 +457,13 @@ export function loopStartOf({ llmMessages, toolApproval, connectResume, stream, 
   let messages = llmMessages;
   let pendingCalls = null;
   if (resume?.call?.id && Array.isArray(resume.transcript) && resume.transcript.length) {
-    messages = continuationMessages(llmMessages, resume.transcript, {
+    // Arguments the person edited before approving: the model sees its call
+    // as it ran.
+    const transcript =
+      resume.outcome === 'approved' && resume.argsEdited
+        ? withCallArguments(resume.transcript, resume.call.id, resume.args)
+        : resume.transcript;
+    messages = continuationMessages(llmMessages, transcript, {
       question: resume.question
     });
     const toolName = String(resume.call.name || resume.call.toolId || 'tool');

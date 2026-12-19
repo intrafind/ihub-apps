@@ -348,13 +348,15 @@ When `logging.format` is set to `"json"` (default), logs are output as structure
   "appId": "platform",
   "modelId": "gpt-4",
   "sessionId": "chat-98bc4fb4-3545",
-  "user": "john.doe",
-  "query": "How do I...?"
+  "user.hash": "3f9c…",
+  "queryLength": 11
 }
 ```
 
-`query` holds at most the first 1,000 characters of the user's message. The text of attached documents
-is never logged: their `<content …>` tag stays, the text is replaced by `[N characters omitted]`.
+`queryLength` is the length of the user's message. The message text is not on this line. At level
+`debug`, a second line of type `CHAT_REQUEST_TEXT` with the same `id` carries it as `query`, for
+troubleshooting: at most the first 1,000 characters, and the text of attached documents is replaced
+by `[N characters omitted]`.
 
 **Field Order Guarantee:**
 
@@ -704,7 +706,7 @@ Two general rules keep ids out of the log as well:
   `auth.debug.includeRawData`, meant for a short troubleshooting session, writes them as they are.
 
 To find what a user searched for, ask them or reproduce the search in iFinder; the iHub log cannot
-tell. The chat message itself is still logged as `query` (above) where request logging is on.
+tell. The chat message itself is logged only at level `debug` (`CHAT_REQUEST_TEXT`, above).
 
 ## Migration Notes
 

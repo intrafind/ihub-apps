@@ -120,6 +120,83 @@ test(
   }
 );
 
+test(
+  'a new workflow built in a conversation keeps the edits made between messages and saves',
+  { tag: '@gate' },
+  async ({ page }) => {
+    await signInPage(page, USER);
+    await page.addInitScript(() => window.sessionStorage.setItem('setup_skipped', '1'));
+    await page.goto('/workflows/mine/new');
+    const conversation = page.getByTestId('workflow-conversation');
+    await expect(conversation).toBeVisible();
+    expect(await blockingViolations(page)).toEqual([]);
+
+    // A message too short to build from gets a question back, and no steps.
+    const box = conversation.getByRole('textbox');
+    await box.fill('Contracts please');
+    await box.press('Enter');
+    await expect(
+      conversation.getByText('Which documents should the workflow look at?')
+    ).toBeVisible();
+    await expect(page.getByTestId('conversation-step')).toHaveCount(0);
+
+    // The example of the plan: three steps, by keyboard alone.
+    await box.fill(
+      'Find all documents about our supplier contracts, summarise each one and write me a report of the risks'
+    );
+    await box.press('Enter');
+    await expect(conversation.getByText('I built the steps.')).toBeVisible();
+    const list = page.getByTestId('step-list');
+    await expect(page.getByTestId('conversation-step')).toHaveCount(4);
+    await expect(list.getByRole('button', { name: /Find the documents$/ })).toBeVisible();
+    await expect(list.getByRole('button', { name: /Write the report$/ })).toBeVisible();
+
+    // The person renames the summary step by hand; the next message keeps it.
+    await list.getByRole('button', { name: /Summarise it$/ }).click();
+    const summary = page.locator('#step-form-agent_step');
+    await summary.getByLabel(/^Title/).fill('Short summary');
+    await list.getByRole('button', { name: /Short summary$/ }).click();
+    await expect(page.getByTestId('conversation-step')).toHaveCount(0);
+
+    await box.fill('also list the contract end dates');
+    await box.press('Enter');
+    await expect(conversation.getByText('I added a step for each document.')).toBeVisible();
+    await expect(list.getByRole('button', { name: /Short summary$/ })).toBeVisible();
+    await expect(page.getByTestId('conversation-step')).toHaveCount(1);
+    await expect(list.getByRole('button', { name: /Also do this$/ })).toBeVisible();
+
+    // Nothing is stored until Create workflow.
+    await page.getByRole('button', { name: 'Create workflow' }).click();
+    await expect(page).toHaveURL(/\/workflows\/mine\/uwf_[0-9a-f]+$/);
+    const createdId = page.url().split('/').pop();
+    try {
+      const saved = await (await page.request.get(`/api/user-workflows/${createdId}`)).json();
+      const steps = saved.workflow.steps;
+      expect(steps.map(step => step.kind)).toEqual([
+        'start',
+        'find-documents',
+        'for-each',
+        'agent-step',
+        'agent-step',
+        'agent-step'
+      ]);
+      // Titles are kept in the language of the browser.
+      expect(Object.values(steps.find(step => step.id === 'agent_step').title)).toEqual([
+        'Short summary'
+      ]);
+      expect(steps.find(step => step.id === 'find_documents').queries).toEqual([
+        'our supplier contracts'
+      ]);
+      expect(Object.values(saved.workflow.results)).toContain('steps.agent_step_2.output.text');
+      // A saved workflow opens with its steps and without the conversation.
+      await expect(page.getByTestId('step-list')).toBeVisible();
+      await expect(page.getByTestId('workflow-conversation')).toHaveCount(0);
+    } finally {
+      await page.request.delete(`/api/user-workflows/${createdId}`);
+    }
+  }
+);
+
 /** Critical and serious axe violations of the page as it is now. */
 async function blockingViolations(page) {
   const results = await new AxeBuilder({ page }).withTags(WCAG_TAGS).analyze();

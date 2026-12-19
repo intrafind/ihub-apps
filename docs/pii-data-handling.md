@@ -101,8 +101,11 @@ Other ways chat content can become durable are:
    to `contents/data/feedback.jsonl` (`server/feedbackStorage.js`).
 2. **Application log** — at the default level `info`, every chat request,
    including scheduled-task runs, writes a `CHAT_REQUEST` line
-   (`server/utils.js`, `logInteraction()`) with the user's name and the first
-   1000 characters of the question (`query`); the `CHAT_RESPONSE` line carries
+   (`server/utils.js`, `logInteraction()`) with the user (by
+   `telemetry.spans.userIdMode`) and the length of the question
+   (`queryLength`), not its text. Only at level `debug` does a
+   `CHAT_REQUEST_TEXT` line carry the first 1000 characters of the question
+   (`query`); the `CHAT_RESPONSE` line carries
    ids only, no response text. Every rating writes a `FEEDBACK` line with the
    user's name and the chat id. The text of attached documents is not logged:
    each `<content>` block is replaced by its length (`[N characters omitted]`).
@@ -233,7 +236,16 @@ and, on spans, these identifiers:
   unless the mode is `clear`.
 - **With `autoInstrumentation`**, HTTP spans with method, route, path and
   status. Query strings, user info in URLs and the caller's IP address are
-  removed before export, as are exception messages.
+  removed before export, as are exception messages. On inbound spans the
+  values the route names (a chat id, an app id) are replaced by the route's
+  placeholders (`/chat/{chatId}`). Outbound calls a tool makes (a web search,
+  a page read) keep only the host of their URL, because the path names what
+  the user looked up; with prompt capture on, the full URL stays.
+- **With `telemetry.logs.enabled`**, log lines are exported as log records.
+  Only a short list of structured fields leaves the server, the user only as
+  `user.hash`. The message text is exported, cut to 2000 characters, with
+  e-mail addresses, phone numbers, IBANs, JWTs, bearer tokens and key-like
+  secrets replaced by a marker such as `[REDACTED:email]` (best effort).
 
 Metric labels never carry a user, group or id.
 

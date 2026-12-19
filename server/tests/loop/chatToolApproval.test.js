@@ -815,3 +815,116 @@ test('an app without chat history gets the paused question back before the trans
   );
   assert.equal(withHistory.filter(m => m.role === 'user').length, 1);
 });
+
+test('settle: approve with edited arguments runs those, records them on the answer and marks the edit', async t => {
+  const svc = await interactionsFor(t);
+  const chatId = 'chat-settle-edit';
+  const interaction = await raiseChatApproval(svc, chatId);
+  const result = await settleChatApprovals({
+    chatId,
+    user: { id: 'u1', permissions: {} },
+    chat: storedChat(interaction),
+    lastMessage: {
+      role: 'user',
+      approvalResponse: {
+        interactionId: interaction.id,
+        decision: 'approve',
+        args: { target: 'ACME-13' }
+      }
+    },
+    repository: fakeRepository(),
+    interactionService: svc,
+    authorizeInteraction: allow
+  });
+  assert.equal(result.refusal, null);
+  assert.equal(result.resume.outcome, 'approved');
+  assert.deepEqual(result.resume.args, { target: 'ACME-13' });
+  assert.equal(result.resume.argsEdited, true);
+  const answered = await svc.get(interaction.id);
+  assert.deepEqual(answered.answer.data.editedArgs, { target: 'ACME-13' });
+  // What the assistant asked for stays on the prompt.
+  assert.deepEqual(answered.prompt.displayData.args, { target: 'ACME-12' });
+});
+
+test('settle: an edit that adds an argument or changes its kind is refused and answers nothing', async t => {
+  const svc = await interactionsFor(t);
+  for (const [label, args] of [
+    ['added', { target: 'ACME-12', extra: 'x' }],
+    ['kind', { target: 12 }],
+    ['dropped', {}]
+  ]) {
+    const chatId = `chat-settle-edit-${label}`;
+    const interaction = await raiseChatApproval(svc, chatId);
+    const result = await settleChatApprovals({
+      chatId,
+      user: { id: 'u1', permissions: {} },
+      chat: storedChat(interaction),
+      lastMessage: {
+        role: 'user',
+        approvalResponse: { interactionId: interaction.id, decision: 'approve', args }
+      },
+      repository: fakeRepository(),
+      interactionService: svc,
+      authorizeInteraction: allow
+    });
+    assert.equal(result.refusal?.status, 400, label);
+    assert.equal(result.refusal?.code, 'INVALID_APPROVAL_RESPONSE', label);
+    assert.equal((await svc.get(interaction.id)).status, 'pending', label);
+  }
+});
+
+test('settle: an "edit" that changes nothing is a plain approval', async t => {
+  const svc = await interactionsFor(t);
+  const chatId = 'chat-settle-edit-same';
+  const interaction = await raiseChatApproval(svc, chatId);
+  const result = await settleChatApprovals({
+    chatId,
+    user: { id: 'u1', permissions: {} },
+    chat: storedChat(interaction),
+    lastMessage: {
+      role: 'user',
+      approvalResponse: {
+        interactionId: interaction.id,
+        decision: 'approve',
+        args: { target: 'ACME-12' }
+      }
+    },
+    repository: fakeRepository(),
+    interactionService: svc,
+    authorizeInteraction: allow
+  });
+  assert.equal(result.refusal, null);
+  assert.equal(result.resume.argsEdited, false);
+  assert.equal((await svc.get(interaction.id)).answer.data, undefined);
+});
+
+test('approve with edited arguments: the call runs with them and the model sees its call as it ran', async () => {
+  const chatId = newChatId('approve-edited');
+  const { service, runTool, requests } = makeService([textTurn('Done.')]);
+  await turn(service, {
+    chatId,
+    prepData: prep({
+      llmMessages: [
+        { role: 'user', content: 'Please change ACME-12' },
+        { role: 'user', content: 'Approved: dangerous' }
+      ]
+    }),
+    toolApproval: {
+      grants: [],
+      resume: {
+        interactionId: 'approve-edit-1',
+        outcome: 'approved',
+        call: { id: 'call_1', name: 'dangerous', toolId: 'dangerous' },
+        args: { target: 'ACME-13' },
+        argsEdited: true,
+        transcript: pausedTranscript({ target: 'ACME-12' })
+      }
+    }
+  });
+  assert.equal(runTool.calls.length, 1);
+  assert.equal(runTool.calls[0][1].target, 'ACME-13');
+  const call = requests[0].body.messages
+    .find(m => m.role === 'assistant' && Array.isArray(m.tool_calls))
+    .tool_calls.find(c => c.id === 'call_1');
+  assert.deepEqual(JSON.parse(call.function.arguments), { target: 'ACME-13' });
+});

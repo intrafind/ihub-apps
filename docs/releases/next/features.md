@@ -15,6 +15,31 @@ A bell in the sidebar now tells you what finished, failed or was shared while yo
 
 **Learn more:** [Notifications](../../notifications.md)
 
+## Read and Change a Tool Call's Arguments Before You Approve It
+
+**For:** users · **Available:** on by default, wherever the chat asks you to approve a tool call
+
+The approval card now lists what the assistant wants to send in plain words, one row per value,
+instead of JSON. Select **Edit** to change a value before it is sent, such as the title or the
+labels of a GitHub issue. Then select **Approve with my changes**. The tool runs with your values,
+and the assistant continues from there.
+
+- Text, numbers, yes/no values and lists can be changed. Nested values are shown but stay as they
+  are.
+- **Show the exact arguments (JSON)** still shows exactly what the tool gets.
+
+**Learn more:** [Tool approval → In the chat](../../tool-approval.md#in-the-chat)
+
+## Switch Off Interactive Views for One Integration
+
+**For:** admins · **Available:** under **Admin → Integrations**, on each MCP server
+
+You can now decide per integration whether its interactive views (MCP Apps) show in the chat.
+Edit the integration and clear **Show the server's interactive views in the chat**. The server is
+then told that the chat shows text only, and its tools answer in text. Before, only the generic
+**MCP server** integration had this setting.
+
+**Learn more:** [MCP integration → Enabling and disabling](../../mcp-integration.md#enabling-and-disabling)
 ## Let a Workflow Run by Itself, on a Schedule or When Another System Calls It (Preview)
 
 **For:** admins · users · **Available:** with **Admin → Features → Workflows** switched on
@@ -80,11 +105,12 @@ A workflow can now be a list of steps instead of a graph of nodes. The shipped w
 rebuilt this way, next to the legacy ones: the law consultation (upload and iFinder), **Corpus
 analysis** (replaces the four **Corpus Completeness Analysis** workflows), **Research with review**,
 the **Approval example**, **Knowledge Q&A**, **Document analysis**, **Autonomous research**,
-the **Research assistant** and the **Topic deep dive**.
+the **Research assistant**, the **Topic deep dive**, the **Checked task** and the **Planned research**.
 
 - The law consultation writes one table of demanded changes per statement, with paragraph and quote.
 - The corpus analysis writes a checked summary and the key statements of each document, with quotes.
-- The research with review asks you after each topic whether to include it or research it further.
+- The research with review lets you revise the plan, then asks after each topic whether to include it or research it further.
+- The checked task and the planned research have a second model try to break the result, and revise it until it holds.
 - The autonomous research researches three to five rounds on its own, one missing aspect per round.
 - **Workflows** in the docs lists what replaces each legacy default workflow.
 - An Agent step searches the web when its tools name `web-search`.
@@ -154,7 +180,7 @@ You can now write down the steps of a task you repeat, such as "find the documen
 one, write a report", and run it whenever you need it.
 
 - **Workflows → My workflows** lists your workflows and the ones shared with you.
-- **New workflow**, or **+ → Workflow** in the sidebar, opens a list of steps. You write each step in your own words; the steps pass their results down by themselves.
+- **New workflow**, or **+ → Workflow** in the sidebar, opens a conversation beside a list of steps. Say what the workflow should do, and the assistant builds the steps; ask for changes, or change the steps yourself. Each step is written in your own words; the steps pass their results down by themselves.
 - **Share** gives people or groups **Can use** (run and copy) or **Can edit**.
 - A workflow runs with the rights of the person who starts it.
 - Type **@** in a chat to start one: the rest of your message is its input, and the report is the answer. Its first step also reads the chat above, so "Summarise this conversation" works as one step.
