@@ -10,6 +10,7 @@ import configCache from '../configCache.js';
 import { hasIdCaseInsensitive } from '../utils/resourceLookup.js';
 import { ServiceError } from '../utils/ServiceError.js';
 import { isUserAppId } from '../../shared/userAppContent.js';
+import { isAgentId } from '../../shared/agentDefinition.js';
 
 /**
  * The gate of the chat routes for an ID of the personal shape
@@ -217,6 +218,16 @@ export function chatAuthRequired(req, res, next) {
     // "pass" with it. The caller gets the app or the 404 of an unknown ID.
     // A config app that happens to have such an ID is handed back to
     // `appAccessRequired` by the gate.
+    // An agent (feature `agents`): only its owner chats with it. Everything
+    // else, the feature being off included, is the 404 of an unknown ID.
+    if (isAgentId(req.params.appId)) {
+      return import('../services/userApps/resolveApp.js')
+        .then(({ resolveAppForChat }) => resolveAppForChat(req.params.appId, req.user, { req }))
+        .then(found =>
+          next(found?.app ? undefined : new ServiceError('NOT_FOUND', 'App not found'))
+        )
+        .catch(next);
+    }
     if (isUserAppId(req.params.appId)) {
       return loadPersonalAppGate()
         .then(gate => gate(appAccessRequired)(req, res, next))

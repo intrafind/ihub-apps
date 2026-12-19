@@ -1,0 +1,51 @@
+// SPDX-FileCopyrightText: IntraFind Software AG
+// SPDX-License-Identifier: LicenseRef-iHub-Apps
+
+/**
+ * What the agent routes answer about one agent.
+ *
+ * @module services/agents/agentView
+ */
+
+/**
+ * The body of an agent: its content, its version, when it changed, and whom
+ * it runs as. Built key by key; nothing of the stored record is spread.
+ *
+ * @param {Object} agent - The stored agent (`AgentRepository`).
+ * @returns {Object}
+ */
+export function agentView(agent) {
+  const content = agent?.content || {};
+  return {
+    id: agent.id,
+    name: content.name ?? '',
+    description: content.description ?? '',
+    goal: content.goal ?? '',
+    instructions: content.instructions ?? '',
+    ...(content.icon ? { icon: content.icon } : {}),
+    ...(content.color ? { color: content.color } : {}),
+    model: content.model ?? null,
+    tools: structuredClone(content.tools || {}),
+    skills: content.skills === true,
+    mode: content.mode || 'free',
+    delegation: content.delegation || 'normal',
+    version: agent.version,
+    createdAt: agent.createdAt,
+    updatedAt: agent.updatedAt,
+    // A personal agent runs as its owner, with the owner's rights and connections.
+    runsAs: 'owner',
+    owner: { id: agent.ownerId, name: agent.ownerName || agent.ownerId }
+  };
+}
+
+/**
+ * What goes with an agent when it is deleted, for the delete dialog: its
+ * chats, its scheduled runs and its memory (`agentDeletion.js`).
+ *
+ * @param {Object} agent - The stored agent.
+ * @returns {Promise<{chats: number, scheduledRuns: number, memory: number}>}
+ */
+export async function agentCounts(agent) {
+  const { countAgentData } = await import('./agentDeletion.js');
+  return countAgentData(agent);
+}

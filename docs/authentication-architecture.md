@@ -554,6 +554,25 @@ This adds to `req.user`:
 - `isAdmin`: true/false
 - Resolved group permissions
 
+### Agent Permissions
+
+Agents (feature `agents`, preview, off) are gated by two group permissions and by the permission
+for unattended work. A permission has effect only while the feature is on
+(`server/services/agents/agentAccess.js`).
+
+| Permission | Admin label | What it allows | After an upgrade |
+| --- | --- | --- | --- |
+| `agents` | Use agents | Create agents of one's own and chat with them | `admins`, `users`, `authenticated` |
+| `publishAgents` | Publish agents | Provide agents for other users; `adminAccess` implies it | `admins` |
+| `scheduledTasks` | Scheduled Tasks | Let an agent run while nobody is present (schedule, webhook, follow-up) | unchanged |
+
+Anonymous users, OAuth clients, agent principals and third-party apps holding a user-delegated
+token (`oauth_authorization_code`) never hold agents, whatever their groups say. A personal API key
+acts as its user. A delegated token never publishes agents. The run service refuses a run that
+belongs to an agent (`RunContext.agentId`) with `AGENTS_NOT_ALLOWED` when the principal may not use
+agents, and with `AGENT_UNATTENDED_NOT_ALLOWED` when the run starts with nobody present and the
+principal lacks `scheduledTasks`. Migration V289 seeds the two keys for the built-in groups.
+
 ### Content Admins and Group Access
 
 A group with `permissions.contentAdmin: true` may use the admin area for apps,

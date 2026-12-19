@@ -141,7 +141,9 @@ function normalizeGroupPermissions(incoming = {}, existing = {}, adminAccess = u
     userAppSharing: Boolean(incoming.userAppSharing ?? existing.userAppSharing),
     userWorkflows: Boolean(incoming.userWorkflows ?? existing.userWorkflows),
     userWorkflowSharing: Boolean(incoming.userWorkflowSharing ?? existing.userWorkflowSharing),
-    userWorkflowTriggers: Boolean(incoming.userWorkflowTriggers ?? existing.userWorkflowTriggers)
+    userWorkflowTriggers: Boolean(incoming.userWorkflowTriggers ?? existing.userWorkflowTriggers),
+    agents: Boolean(incoming.agents ?? existing.agents),
+    publishAgents: Boolean(incoming.publishAgents ?? existing.publishAgents)
   };
 }
 
@@ -313,6 +315,14 @@ function applyGroupPermissionUpdate(groups, groupId, permissions) {
  *           type: boolean
  *           description: Whether members may create and run scheduled tasks
  *           example: true
+ *         agents:
+ *           type: boolean
+ *           description: Whether members may create agents and chat with them (feature `agents`)
+ *           example: true
+ *         publishAgents:
+ *           type: boolean
+ *           description: Whether members may provide agents for other users; implied by adminAccess
+ *           example: false
  *
  *     UserGroup:
  *       type: object

@@ -81,7 +81,9 @@ export function resolveGroupInheritance(groupsConfig) {
         userAppSharing: false,
         userWorkflows: false,
         userWorkflowSharing: false,
-        userWorkflowTriggers: false
+        userWorkflowTriggers: false,
+        agents: false,
+        publishAgents: false
       };
 
       // Merge from parent groups first (in order)
@@ -155,6 +157,13 @@ export function resolveGroupInheritance(groupsConfig) {
         if (parentPerms.userWorkflowTriggers === true) {
           mergedPermissions.userWorkflowTriggers = true;
         }
+        // Agents (feature `agents`): use them, and publish them
+        if (parentPerms.agents === true) {
+          mergedPermissions.agents = true;
+        }
+        if (parentPerms.publishAgents === true) {
+          mergedPermissions.publishAgents = true;
+        }
       }
 
       // Merge own permissions on top (overrides parents)
@@ -207,6 +216,12 @@ export function resolveGroupInheritance(groupsConfig) {
       if (ownPerms.userWorkflowTriggers === true) {
         mergedPermissions.userWorkflowTriggers = true;
       }
+      if (ownPerms.agents === true) {
+        mergedPermissions.agents = true;
+      }
+      if (ownPerms.publishAgents === true) {
+        mergedPermissions.publishAgents = true;
+      }
 
       // Update the group with resolved permissions
       groups[groupId] = {
@@ -227,7 +242,9 @@ export function resolveGroupInheritance(groupsConfig) {
           userAppSharing: mergedPermissions.userAppSharing,
           userWorkflows: mergedPermissions.userWorkflows,
           userWorkflowSharing: mergedPermissions.userWorkflowSharing,
-          userWorkflowTriggers: mergedPermissions.userWorkflowTriggers
+          userWorkflowTriggers: mergedPermissions.userWorkflowTriggers,
+          agents: mergedPermissions.agents,
+          publishAgents: mergedPermissions.publishAgents
         }
       };
 
@@ -337,6 +354,8 @@ export function loadGroupPermissions() {
       userWorkflows: group.permissions?.userWorkflows === true,
       userWorkflowSharing: group.permissions?.userWorkflowSharing === true,
       userWorkflowTriggers: group.permissions?.userWorkflowTriggers === true,
+      agents: group.permissions?.agents === true,
+      publishAgents: group.permissions?.publishAgents === true,
       description: group.description || ''
     };
   }
@@ -497,7 +516,9 @@ export function getPermissionsForUser(userGroups, groupPermissions = null, optio
     userAppSharing: false,
     userWorkflows: false,
     userWorkflowSharing: false,
-    userWorkflowTriggers: false
+    userWorkflowTriggers: false,
+    agents: false,
+    publishAgents: false
   };
 
   if (!Array.isArray(userGroups)) {
@@ -599,6 +620,15 @@ export function getPermissionsForUser(userGroups, groupPermissions = null, optio
     // May create and run scheduled tasks
     if (groupPerms.scheduledTasks === true) {
       permissions.scheduledTasks = true;
+    }
+
+    // Agents: use them, and publish them for others (feature `agents`).
+    // Admin access implies publishing.
+    if (groupPerms.agents === true) {
+      permissions.agents = true;
+    }
+    if (groupPerms.publishAgents === true || groupPerms.adminAccess === true) {
+      permissions.publishAgents = true;
     }
   }
 
@@ -893,7 +923,9 @@ export function enhanceUserWithPermissions(user, authConfig, platform) {
       userAppSharing: false,
       userWorkflows: false, // nor personal workflows
       userWorkflowSharing: false,
-      userWorkflowTriggers: false
+      userWorkflowTriggers: false,
+      agents: false, // nor agents: an agent runs as a person
+      publishAgents: false
     };
   } else {
     user.permissions = getPermissionsForUser(user.groups);
@@ -914,6 +946,8 @@ export function enhanceUserWithPermissions(user, authConfig, platform) {
       user.permissions.scheduledTasks = false;
       // The same for the triggers of personal workflows: recurring runs as the user.
       user.permissions.userWorkflowTriggers = false;
+      // Nor publish agents for others: that is an administrative act.
+      user.permissions.publishAgents = false;
       // A third-party app acting for the user neither creates nor shares
       // projects: a project outlives the token. A personal API key is the
       // user's own hand (projectAccess.js) and keeps the owner's grants.
@@ -926,6 +960,8 @@ export function enhanceUserWithPermissions(user, authConfig, platform) {
         // And for personal workflows (userWorkflowAccess.js).
         user.permissions.userWorkflows = false;
         user.permissions.userWorkflowSharing = false;
+        // And for agents: an agent outlives the token and works as the user.
+        user.permissions.agents = false;
       }
     }
   }

@@ -1256,6 +1256,12 @@ owner's own conversations out. They have their own cap instead: each task keeps
 its newest `scheduledTasks.maxRunChatsPerTask` (20) run chats. The age rule
 applies to them like to any other chat.
 
+The chats of an agent (feature `agents`; the chat document has the field `agent`) do
+not count toward `maxChatsPerUser` either, and the count rule never deletes them:
+they are the agent's record of its work, and an owner's own conversations
+cannot push them out. The age rule applies to them like to any other chat.
+Deleting the agent deletes its chats.
+
 Every removal is the same cascade `DELETE /api/chats/:id` performs, ledger runs
 and the chat's [evidence records](chat-evidence.md) included. Evidence of runs
 without a chat (`/v1` completions) older than `retentionDays` is removed every

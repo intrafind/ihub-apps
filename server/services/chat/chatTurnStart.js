@@ -515,6 +515,11 @@ async function scopeProjects(draft) {
   }
   draft.requestApp = appForChat?.app ?? null;
   draft.personalApp = appForChat?.userApp ?? null;
+  // An agent chat (feature `agents`): the run carries the agent and its
+  // version, and its refusals (`refusalOfAgentRun`) apply.
+  draft.agent = appForChat?.agent
+    ? { id: appForChat.agent.record.id, version: appForChat.agent.version }
+    : null;
   // Whoever did not write a personal app cannot allow a tool for the whole
   // chat: its instructions could repeat the tool with any arguments (design
   // 6.3). Every other chat keeps the grant.
@@ -1309,6 +1314,7 @@ function preparedTurnOf(draft) {
       resolvedApp: draft.requestApp
     },
     personalApp: draft.personalApp,
+    agent: draft.agent ?? null,
     auditSubject: draft.auditSubject,
     persistence: draft.persistence,
     toolApproval: draft.toolApproval,
@@ -1569,11 +1575,12 @@ function turnRunContext(turn) {
     const woken = wokenRunContext(turn.user, {
       origin: turn.wake.origin,
       generation: turn.wake.generation,
-      taint: turn.wake.taint === true
+      taint: turn.wake.taint === true,
+      agent: turn.agent
     });
     return woken.ok ? woken.context : null;
   }
-  const resolved = requestRunContext(turn.user);
+  const resolved = requestRunContext(turn.user, { agent: turn.agent });
   return resolved.ok ? resolved.context : null;
 }
 

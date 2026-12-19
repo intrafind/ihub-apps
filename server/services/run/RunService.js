@@ -96,6 +96,7 @@ import { toolDisplayOf } from '../../utils/toolDisplay.js';
 import { StepHost } from './hosts/StepHost.js';
 import { newFrameDelimiter } from './assemble/dataFrame.js';
 import { auditRefusal } from './runAudit.js';
+import { agentRunRefusal } from '../agents/agentAccess.js';
 import { endToolSpan, endTurnSpan, startToolSpan, startTurnSpan } from '../../telemetry/traces.js';
 import { currentClientChannel } from '../../telemetry/channel.js';
 
@@ -118,10 +119,37 @@ export const RUN_REFUSAL_CODES = Object.freeze({
   /** The principal may not open the app. */
   APP_NOT_PERMITTED: 'APP_NOT_PERMITTED',
   /** A sub-agent asked for a sub-agent of its own (`delegate`). */
-  DELEGATION_DEPTH_EXCEEDED: 'DELEGATION_DEPTH_EXCEEDED'
+  DELEGATION_DEPTH_EXCEEDED: 'DELEGATION_DEPTH_EXCEEDED',
+  /** The run belongs to an agent and the principal may not use agents. */
+  AGENTS_NOT_ALLOWED: 'AGENTS_NOT_ALLOWED',
+  /** The run of an agent starts with nobody present, and the principal may not run unattended work. */
+  AGENT_UNATTENDED_NOT_ALLOWED: 'AGENT_UNATTENDED_NOT_ALLOWED'
 });
 
 let bypassLogged = false;
+
+/**
+ * Why the run of an agent may not start, or null: a run whose context names
+ * an agent needs the permission `agents`, and, when nobody is present, the
+ * permission for unattended work (`agents/agentAccess.js`). A run that
+ * belongs to no agent is never refused here.
+ *
+ * "Nobody is present" is the run's origin, not `context.unattended`: a
+ * personal API key is typed as a client, so its runs are unattended for
+ * approvals, but the person behind it is the one who asked.
+ *
+ * @param {Readonly<Object>} context - The run context.
+ * @param {Object} [options]
+ * @param {Object} [options.featureConfig] - Saved feature flags, for tests.
+ * @returns {null | {code: string, message: string}}
+ */
+export function refusalOfAgentRun(context, { featureConfig } = {}) {
+  if (!context?.agentId) return null;
+  return agentRunRefusal(context.principal, {
+    unattended: context.origin !== 'person',
+    featureConfig
+  });
+}
 
 /**
  * Whether chat turns, scheduled runs and the app turns of the inference API
@@ -590,6 +618,8 @@ export class RunService {
         message: 'The run has no context with a resolved principal'
       });
     }
+    const agentRefusal = refusalOfAgentRun(spec.context);
+    if (agentRefusal) return this._refuse({ host, runId, spec, ...agentRefusal });
     // A step runs as the step app, not as an app of the configuration: the
     // workflow it belongs to was checked when the person started it.
     // A sub-agent of a step runs as the step app too.
@@ -1248,6 +1278,8 @@ export class RunService {
         'The run has no context with a resolved principal'
       );
     }
+    const agentRefusal = refusalOfAgentRun(spec.context);
+    if (agentRefusal) return refuse(agentRefusal.code, agentRefusal.message);
     // The app was checked by the caller, with the same rule (the chat route's
     // `chatAuthRequired`, `authorizeRun` of a scheduled run, the inference API's
     // target resolution), before the question was stored.

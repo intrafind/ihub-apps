@@ -617,6 +617,22 @@ export const USER_WORKFLOW_ERROR_CODES = Object.freeze({
   WORKFLOW_DRAFT_INVALID_ANSWER: 502
 });
 
+/**
+ * Codes of agents (feature `agents`: `server/routes/agents.js`, `server/services/agents`).
+ */
+export const AGENT_ERROR_CODES = Object.freeze({
+  /** The caller may not use agents: anonymous, a machine client, or no permission `agents`. */
+  AGENTS_NOT_ALLOWED: 403,
+  /** The run would start with nobody present, and the agent's user may not run unattended work. */
+  AGENT_UNATTENDED_NOT_ALLOWED: 403,
+  /** No agent of this id that the caller may see. */
+  AGENT_NOT_FOUND: 404,
+  /** The caller has as many agents as `platform.agents.maxAgentsPerUser` allows (`details.limit`). */
+  AGENT_LIMIT_REACHED: 429,
+  /** The store of agents cannot be reached. */
+  AGENTS_UNAVAILABLE: 503
+});
+
 /** Codes of a local user changing their own password (`POST /api/auth/user/_change-password`). */
 export const PASSWORD_CHANGE_ERROR_CODES = Object.freeze({
   /** `localAuth.allowPasswordChange` is off, or the session is not a local one. */
@@ -687,7 +703,8 @@ export const API_ERROR_CODES = Object.freeze({
   ...ACCESS_CHECK_ERROR_CODES,
   ...APP_GENERATOR_ERROR_CODES,
   ...USER_APP_ERROR_CODES,
-  ...USER_WORKFLOW_ERROR_CODES
+  ...USER_WORKFLOW_ERROR_CODES,
+  ...AGENT_ERROR_CODES
 });
 
 /**
