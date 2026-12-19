@@ -373,10 +373,6 @@ const baseModelConfigSchema = z
       .max(300000, 'Stream idle timeout cannot exceed 5 minutes')
       .optional(),
     enabled: z.boolean().optional().prefault(true),
-    // Where the model runs: `internal` on the company's own servers, `external`
-    // with a cloud provider (the default). Guardrails with
-    // `appliesTo.externalModelsOnly` skip internal models.
-    hosting: z.enum(['internal', 'external']).optional(),
     thinking: thinkingSchema.optional(),
     nativeWebSearch: nativeWebSearchSchema.optional(),
     promptCaching: promptCachingSchema.optional(),

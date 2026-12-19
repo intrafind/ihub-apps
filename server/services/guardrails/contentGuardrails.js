@@ -239,12 +239,7 @@ export function createContentGuardrails(deps = {}) {
      */
     checkInput(call) {
       const { messages, model, user = null, appId = null, runId = null, summary } = call;
-      const guardrails = resolve('input', {
-        user,
-        appId,
-        modelId: model?.id,
-        modelHosting: model?.hosting
-      });
+      const guardrails = resolve('input', { user, appId, modelId: model?.id });
       if (guardrails.length === 0) return { verdict: 'pass' };
       // Only the parts some guardrail reads: an agent step that adds a turn
       // to the history does not make the user message new.
@@ -340,12 +335,7 @@ export function createContentGuardrails(deps = {}) {
      */
     createOutputFilter(call) {
       const { model, user = null, appId = null, summary } = call;
-      const guardrails = resolve('output', {
-        user,
-        appId,
-        modelId: model?.id,
-        modelHosting: model?.hosting
-      });
+      const guardrails = resolve('output', { user, appId, modelId: model?.id });
       if (guardrails.length === 0) return null;
       return new OutputFilter({
         guardrails,

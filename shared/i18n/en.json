@@ -1833,8 +1833,7 @@
         "ttsVoices": "Voices per language",
         "ttsVoiceLanguage": "Language",
         "customProviders": "Custom providers",
-        "autoDiscovery": "Auto Discovery",
-        "hostingInternal": "Runs on our own servers"
+        "autoDiscovery": "Auto Discovery"
       },
       "toolSupport": {
         "none": "No tools",
@@ -1879,8 +1878,7 @@
         "linkedProvider": "Uses the API key of the provider \"{{provider}}\" and its API type ({{apiType}}).",
         "markingDetectorUrl": "Optional. Leave empty to use the detection endpoint next to the model URL or, for a model whose chat goes through an iFinder Model Gateway, that gateway. The model's API key goes only to the model URL's own host.",
         "autoDiscovery": "Automatically detect the active model from the /v1/models endpoint. Useful for local LLM providers (vLLM, LM Studio, Jan.ai) where the model can change. Only available for OpenAI-compatible providers.",
-        "apiKeyLookupOrder": "Optional. When it is empty the server uses the first key it finds, in this order: this model’s key, the key of its provider, the environment variable {{modelEnv}}, the environment variable {{providerEnv}}. A local server (vLLM, LM Studio, Jan.ai, Ollama) needs no key. Keys are stored encrypted.",
-        "hostingInternal": "Guardrails set to \"Only models outside the company\" skip this model. Leave it off for a cloud model."
+        "apiKeyLookupOrder": "Optional. When it is empty the server uses the first key it finds, in this order: this model’s key, the key of its provider, the environment variable {{modelEnv}}, the environment variable {{providerEnv}}. A local server (vLLM, LM Studio, Jan.ai, Ollama) needs no key. Keys are stored encrypted."
       },
       "placeholders": {
         "maxOutputTokens": "Default: {{value}}",
@@ -10707,8 +10705,7 @@
         "apps_other": "{{count}} apps",
         "groups_one": "{{count}} group",
         "groups_other": "{{count}} groups",
-        "nowhere": "Nowhere",
-        "externalOnly": "{{where}}, models outside the company only"
+        "nowhere": "Nowhere"
       },
       "browser": {
         "off": "Browser: off",
@@ -10841,9 +10838,7 @@
         "apps": "Apps",
         "groups": "Groups",
         "trySection": "Try it",
-        "tryHelp": "Check a sample with the settings above, saved or not, before people see what the guardrail does.",
-        "externalOnly": "Only models outside the company",
-        "externalOnlyHint": "Skips models marked \"Runs on our own servers\" (Admin → Models). A model that is not marked counts as outside."
+        "tryHelp": "Check a sample with the settings above, saved or not, before people see what the guardrail does."
       },
       "tryIt": {
         "sample": "Sample text",

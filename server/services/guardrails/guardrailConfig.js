@@ -80,16 +80,10 @@ function matchesId(list, id) {
  * @param {string[]} [call.groups]
  * @param {string|null} [call.appId]
  * @param {string|null} [call.modelId]
- * @param {string|null} [call.modelHosting] - The model's `hosting`
  * @returns {boolean}
  */
-export function appliesTo(
-  guardrail,
-  { groups = [], appId = null, modelId = null, modelHosting = null } = {}
-) {
+export function appliesTo(guardrail, { groups = [], appId = null, modelId = null } = {}) {
   const target = guardrail.appliesTo || {};
-  // A model without `hosting` counts as external: a new cloud model is covered.
-  if (target.externalModelsOnly === true && modelHosting === 'internal') return false;
   if (target.platform === true) return true;
   if (matchesId(target.models, modelId)) return true;
   if (matchesId(target.apps, appId)) return true;
@@ -108,7 +102,6 @@ export function appliesTo(
  * @param {Object|null} [call.user] - `req.user`; its `groups` are used
  * @param {string|null} [call.appId]
  * @param {string|null} [call.modelId]
- * @param {string|null} [call.modelHosting] - The model's `hosting` (`internal`, `external`)
  * @param {Object[]} [call.guardrails] - Defaults to {@link getCompiledGuardrails}
  * @returns {Object[]}
  */
@@ -117,7 +110,6 @@ export function resolveApplicable({
   user = null,
   appId = null,
   modelId = null,
-  modelHosting = null,
   guardrails = getCompiledGuardrails()
 }) {
   const groups = [...expandUserGroups(user?.groups)];
@@ -125,7 +117,7 @@ export function resolveApplicable({
     guardrail =>
       guardrail.enabled &&
       guardrail.stages.includes(stage) &&
-      appliesTo(guardrail, { groups, appId, modelId, modelHosting })
+      appliesTo(guardrail, { groups, appId, modelId })
   );
 }
 

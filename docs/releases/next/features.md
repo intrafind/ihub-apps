@@ -60,7 +60,6 @@ You can now stop content from reaching a model or an answer, or only watch for i
 - It observes, warns or blocks, on the message, the answer or both, for the whole platform or for some apps, models or groups.
 - Every model call passes the guardrails: chats, workflows, agents, scheduled tasks and the API.
 - Manage them under **Admin → Platform → Guardrails**: start from a template, try a sample, see the hits of the last 7 days before you switch to warn or block.
-- A guardrail can skip models that run on your own servers: tick **Runs on our own servers** on the model and **Only models outside the company** on the guardrail.
 - **Usage Reports → Safety** shows what the guardrails did and where. Matched text is never stored.
 - The guardrail **Secrets of this installation** blocks a message or an answer that contains a key or password of this iHub. It is on in new installations. After an update it is off: turn it on under **Admin → Platform → Guardrails**.
 

@@ -1601,35 +1601,6 @@ function ModelFormEditor({
                           </label>
                         </div>
                       </div>
-                      <div className="flex items-start">
-                        <div className="flex items-center h-5">
-                          <input
-                            id="hosting"
-                            name="hosting"
-                            type="checkbox"
-                            checked={data.hosting === 'internal'}
-                            onChange={event => {
-                              const { hosting: _hosting, ...rest } = data;
-                              onChange(
-                                event.target.checked ? { ...rest, hosting: 'internal' } : rest
-                              );
-                            }}
-                            aria-describedby="hosting-hint"
-                            className={CHECKBOX_CLASS}
-                          />
-                        </div>
-                        <div className="ml-3 text-sm">
-                          <label htmlFor="hosting" className="font-medium text-fg">
-                            {t('admin.models.fields.hostingInternal', 'Runs on our own servers')}
-                          </label>
-                          <p id="hosting-hint" className="text-fg-muted">
-                            {t(
-                              'admin.models.hints.hostingInternal',
-                              'Guardrails set to "Only models outside the company" skip this model. Leave it off for a cloud model.'
-                            )}
-                          </p>
-                        </div>
-                      </div>
                       {/* Only a chat model can be the default chat model. */}
                       {isChat && (
                         <div className="flex items-start">

@@ -73,24 +73,17 @@ export function detectorSummary(guardrail, t) {
 
 /** "Platform", "3 models, 2 apps" — where a guardrail applies. */
 export function appliesSummary(appliesTo, t) {
-  const where = (() => {
-    if (appliesTo?.platform) return t('admin.guardrails.applies.platform', 'Platform');
-    const parts = [];
-    for (const [key, defaultValue] of [
-      ['models', '{{count}} models'],
-      ['apps', '{{count}} apps'],
-      ['groups', '{{count}} groups']
-    ]) {
-      const count = appliesTo?.[key]?.length || 0;
-      if (count) parts.push(t(`admin.guardrails.applies.${key}`, { count, defaultValue }));
-    }
-    return parts.join(', ') || t('admin.guardrails.applies.nowhere', 'Nowhere');
-  })();
-  if (!appliesTo?.externalModelsOnly) return where;
-  return t('admin.guardrails.applies.externalOnly', {
-    where,
-    defaultValue: '{{where}}, models outside the company only'
-  });
+  if (appliesTo?.platform) return t('admin.guardrails.applies.platform', 'Platform');
+  const parts = [];
+  for (const [key, defaultValue] of [
+    ['models', '{{count}} models'],
+    ['apps', '{{count}} apps'],
+    ['groups', '{{count}} groups']
+  ]) {
+    const count = appliesTo?.[key]?.length || 0;
+    if (count) parts.push(t(`admin.guardrails.applies.${key}`, { count, defaultValue }));
+  }
+  return parts.join(', ') || t('admin.guardrails.applies.nowhere', 'Nowhere');
 }
 
 /** "1 person", "4 people". */

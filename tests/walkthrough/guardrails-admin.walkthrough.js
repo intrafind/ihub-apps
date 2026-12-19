@@ -139,32 +139,15 @@ defineWalkthrough({
     });
     await d.click(dialog.getByRole('button', { name: t('common.cancel') }));
 
-    // 4 · Leave out models that run on our own servers.
-    const applies = page.getByTestId('guardrail-section-applies');
-    await applies.scrollIntoViewIfNeeded();
-    const externalOnly = applies.getByRole('checkbox', {
-      name: t('admin.guardrails.edit.externalOnly')
-    });
-    await d.click(externalOnly);
-    await expect(externalOnly).toBeChecked();
-    await d.step(4, 'Check only models outside the company');
-    await d.point(applies);
-    await d.shot({
-      slug: '04-external-only',
-      title: 'Only models outside the company',
-      description:
-        'The guardrail skips models marked "Runs on our own servers" under Admin → Models, so only cloud models are checked. A model that is not marked counts as outside.'
-    });
-
-    // 5 · The Safety report.
+    // 4 · The Safety report.
     await page.goto('/admin/usage?tab=safety');
     const safety = page.getByTestId('usage-safety');
     await expect(safety).toBeVisible();
     await expect(page.getByTestId('safety-guardrails')).toBeVisible();
-    await d.step(5, 'The Safety report');
+    await d.step(4, 'The Safety report');
     await d.point(page.getByTestId('safety-kpi-events'));
     await d.shot({
-      slug: '05-safety',
+      slug: '04-safety',
       title: 'Usage Reports → Safety',
       description:
         'What the guardrails did in the range against the previous period: events, blocked, warned, recorded only, sent anyway, errors and people. Below: events over time, each guardrail, where they fired and the events themselves, with the kinds found and never the text.'
@@ -179,7 +162,7 @@ defineWalkthrough({
     ).toBeVisible();
     await d.point(events);
     await d.shot({
-      slug: '06-safety-events',
+      slug: '05-safety-events',
       title: 'Guardrail events',
       description:
         'Each event with its time, guardrail, what it found by kind, message or answer, the action, the user as the tracking mode records them, the app, and a link to the request.'
