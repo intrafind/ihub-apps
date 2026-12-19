@@ -231,6 +231,32 @@ export class NotificationStore {
   }
 
   /**
+   * Mark a person's unread notifications of one source read: they opened the
+   * chat, task or project the notifications are about. Looks at the newest
+   * {@link MAX_PAGE}; writes only when one of them is unread.
+   *
+   * @param {string} ownerId
+   * @param {{type: string, id: string}} source
+   * @returns {Promise<number>} How many were marked
+   */
+  async markSourceRead(ownerId, source) {
+    const [{ items }, state] = await Promise.all([
+      this.list(ownerId, { limit: MAX_PAGE }),
+      this.getState(ownerId)
+    ]);
+    const ids = items
+      .filter(record => record.source?.type === source.type && record.source?.id === source.id)
+      .filter(record => !NotificationStore.isRead(record, state))
+      .map(record => record.id);
+    if (ids.length === 0) return 0;
+    await this.updateState(ownerId, current => ({
+      ...current,
+      read: [...new Set([...current.read, ...ids])]
+    }));
+    return ids.length;
+  }
+
+  /**
    * One notification of a person, or null.
    *
    * @param {string} ownerId

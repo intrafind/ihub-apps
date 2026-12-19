@@ -52,12 +52,15 @@ export function newUnseenRuns(before, after) {
  */
 export async function notifyTaskRunEnded(task, run, deps) {
   const kind = TASK_RUN_KINDS[run?.status];
-  if (!kind || !task?.ownerId) return { created: false, reason: 'ignored' };
+  // The person, by their user id: `ownerId` is the principal their chats are
+  // owned by, which is a pseudonym in a pseudonymized installation.
+  const personId = task?.owner?.userId || task?.ownerId;
+  if (!kind || !personId) return { created: false, reason: 'ignored' };
   const taskName = short(task.name) || task.id;
   const failed = kind === 'run.failed';
   return notify(
     {
-      ownerId: task.ownerId,
+      ownerId: String(personId),
       kind,
       textKey: failed ? 'notifications.taskRun.failed' : 'notifications.taskRun.finished',
       params: { taskName, taskId: task.id },

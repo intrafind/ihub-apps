@@ -12,6 +12,7 @@ import { after, before, beforeEach, describe, it } from 'node:test';
 import assert from 'node:assert/strict';
 import { scratchDocuments } from '../helpers/testStorage.js';
 import { NotificationStore } from '../../services/notifications/NotificationStore.js';
+import { markSourceSeen } from '../../services/notifications/notify.js';
 import {
   AWAY_TURN_MS,
   newUnseenRuns,
@@ -295,5 +296,43 @@ describe('projects', () => {
     assert.equal(items.length, 1);
     assert.equal(items[0].kind, 'project.added');
     assert.equal((await store.list('ada')).items.length, 0);
+  });
+});
+
+describe('a pseudonymized owner', () => {
+  it('tells the task owner by their user id, not the principal of their chats', async () => {
+    const task = { ...TASK, ownerId: 'h-7f3a', owner: { userId: 'ada' } };
+    await recordOf(await notifyTaskRunEnded(task, { id: 'r9', status: 'succeeded' }, deps));
+    assert.equal((await store.list('h-7f3a')).items.length, 0);
+  });
+});
+
+describe('opening what a notification is about', () => {
+  it('marks the unread notifications of that source read', async () => {
+    await notifyChatTurnEnded(
+      {
+        ownerId: 'ada',
+        chatId: 'c1',
+        runId: 'run-a',
+        origin: 'person',
+        status: 'completed',
+        durationMs: 60_000,
+        watched: false
+      },
+      deps
+    );
+    await notifyShareReceived(
+      { id: 'sh-9', mode: 'users', ownerId: 'bob', recipients: ['ada'], title: 'X' },
+      deps
+    );
+    assert.equal(await markSourceSeen('ada', { type: 'chat', id: 'c1' }, deps), 1);
+    assert.equal(await markSourceSeen('ada', { type: 'chat', id: 'c1' }, deps), 0);
+    const state = await store.getState('ada');
+    const read = (await store.list('ada')).items.map(item => NotificationStore.isRead(item, state));
+    assert.deepEqual(read.sort(), [false, true]);
+    assert.equal(
+      await markSourceSeen('ada', { type: 'chat', id: 'c1' }, { ...deps, features: {} }),
+      0
+    );
   });
 });

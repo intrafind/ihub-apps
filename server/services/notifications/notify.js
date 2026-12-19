@@ -218,3 +218,29 @@ export async function notify(input, deps = {}) {
     return { created: false, reason: 'error' };
   }
 }
+
+/**
+ * The person opened what some of their notifications are about (a chat, a
+ * task, a project): those are read now. Never throws; does nothing while the
+ * feature is off.
+ *
+ * @param {string} ownerId
+ * @param {{type: string, id: string}} source
+ * @param {Object} [deps] - `{ features, store }` (tests)
+ * @returns {Promise<number>} How many were marked
+ */
+export async function markSourceSeen(ownerId, source, deps = {}) {
+  try {
+    if (!ownerId || ownerId === 'anonymous' || !source?.type || !source?.id) return 0;
+    if (!isFeatureEnabled(NOTIFICATIONS_FEATURE, featuresOf(deps))) return 0;
+    const store = deps.store || getNotificationStore();
+    return await store.markSourceRead(String(ownerId), source);
+  } catch (error) {
+    logger.warn('Notifications could not be marked read', {
+      component: COMPONENT,
+      sourceType: source?.type,
+      error: error.code || error.name
+    });
+    return 0;
+  }
+}

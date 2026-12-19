@@ -148,7 +148,8 @@ function notifyAwayTurn(turn, outcome, clientConnected) {
   else if (turn.caller === 'chat' && !turn.user?.scheduledRun) origin = 'person';
   if (!origin) return;
   void notifyChatTurnEnded({
-    ownerId: persist.ownerId ? String(persist.ownerId) : null,
+    // The person's user id; the chat's owner can be a pseudonym of it.
+    ownerId: turn.user?.id ? String(turn.user.id) : null,
     chatId: turn.chatId,
     appId: turn.app?.id ?? null,
     runId: turn.runId,
