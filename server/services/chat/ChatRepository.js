@@ -2517,7 +2517,7 @@ export class ChatRepository {
       // The checkpoints of the turns an edit cut off go before the transcript
       // is written: a failure fails the edit, so the next turn never reads
       // the results of a branch the person threw away.
-      await this._dropCheckpointsOf(chatId, edited, [...messages, entry]);
+      await this._dropCheckpointsOf(chatId, edited, entry);
       // The retired list is carried through untouched: this write replaces the
       // whole transcript document, and dropping the field here would lose the
       // overflow the delete cascade depends on.
@@ -2779,10 +2779,12 @@ export class ChatRepository {
    * and nothing of it is stored.
    * @private
    */
-  async _dropCheckpointsOf(chatId, edited, kept) {
-    const keptRuns = new Set(kept.map(message => message?.runId).filter(Boolean));
+  async _dropCheckpointsOf(chatId, edited, entry) {
+    // Every run the cut touches, also one whose question stays (a cut at its
+    // answer or at a steer): a checkpoint cannot tell which part of its run
+    // it came from. Only the run that writes the new entry keeps its own.
     const runIds = [
-      ...new Set(edited.map(message => message?.runId).filter(id => id && !keptRuns.has(id)))
+      ...new Set(edited.map(message => message?.runId).filter(id => id && id !== entry?.runId))
     ];
     if (runIds.length === 0) return;
     try {

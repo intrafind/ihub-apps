@@ -384,6 +384,8 @@ export function messageAttachments(message) {
  * @property {Object|null} priorContext - The context stored with the last answer of the
  *   history the prompt holds.
  * @property {boolean} resendsHistory - The prompt holds the stored history as it is.
+ * @property {boolean} includesHistory - The app and the sender include earlier turns
+ *   (`sendChatHistory`); without them the run gets nothing of the chat's checkpoints either.
  * @property {Object} promptMessage - The new message as the prompt gets it, uploads read.
  * @property {Object} [mcpAppContext] - What open MCP App views reported since the last turn.
  * @property {boolean} canApproveTools - The sender's client draws tool approval cards.
@@ -1018,6 +1020,7 @@ async function buildConversation(draft) {
   // history is already cut at an edit or a regenerate; an item this turn
   // carries again is taken out of the earlier turn, which changes it.
   // The answer is the one the tracker finds (`isPriorAnswer`).
+  draft.includesHistory = includeHistory;
   draft.resendsHistory = includeHistory && !repeatsHostItem;
   draft.priorContext = draft.resendsHistory
     ? history.findLast(entry => isPriorAnswer(entry))?.context || null
@@ -1402,6 +1405,7 @@ function preparedTurnOf(draft) {
     pausedTurn: draft.answeredClarification || draft.approvals.pausedTurn || null,
     priorContext: draft.priorContext,
     resendsHistory: draft.resendsHistory,
+    includesHistory: draft.includesHistory !== false,
     promptMessage: draft.promptMessage,
     mcpAppContext: request.mcpAppContext,
     // Only a client that draws the approval card can answer one.
@@ -1953,6 +1957,7 @@ async function runModelTurn(run) {
     ...(turn.clientTimezone ? { clientTimezone: turn.clientTimezone } : {}),
     priorContext: historyFilesOmitted ? null : turn.priorContext,
     promptResent: turn.resendsHistory && !historyFilesOmitted && !turnOnlyContext,
+    historyIncluded: turn.includesHistory !== false,
     startsLeftover: Boolean(host.leftover),
     // A next turn made of a leftover runs as the run the chat was claimed for,
     // and yields to a newer turn instead of superseding it.
