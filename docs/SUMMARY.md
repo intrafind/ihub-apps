@@ -40,6 +40,7 @@
 - [Agent Factory (Removed)](agents.md)
 - [Scheduled](scheduled-tasks.md)
 - [Background Runs](background-runs.md)
+- [Notifications](notifications.md)
 - [Tool Calling](tool-calling.md)
   - [Tool Approval](tool-approval.md)
   - [Ask User Tool](ask-user-tool.md)

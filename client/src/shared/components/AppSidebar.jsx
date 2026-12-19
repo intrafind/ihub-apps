@@ -42,6 +42,8 @@ import {
 } from '../../features/tasks/hooks/useScheduledTasks';
 import { useProjectsAvailability } from '../../features/projects/hooks/useProjects';
 import { useActivityAvailable, useMyActivity } from '../../features/activity/hooks/useMyActivity';
+import NotificationBell from '../../features/notifications/components/NotificationBell';
+import { useNotificationsAvailable } from '../../features/notifications/hooks/useNotifications';
 
 import { useIFinderSearchAvailability } from '../../features/ifinder-search/useIFinderSearch';
 import {
@@ -211,6 +213,7 @@ export default function AppSidebar({
   // Activity (#3782): the viewer's running and waiting work. The badge counts
   // only what needs the viewer; a glyph shows that something runs.
   const activityEnabled = useActivityAvailable();
+  const notificationsEnabled = useNotificationsAvailable();
   const { counts: activityCounts } = useMyActivity({ enabled: activityEnabled });
   // User projects (#1036): shown when the platform offers them to this viewer.
   const { userProjectsEnabled: projectsEnabled } = useProjectsAvailability();
@@ -718,6 +721,8 @@ export default function AppSidebar({
         <Icon name="chevron-right" size="md" />
       </button>
 
+      {notificationsEnabled && <NotificationBell variant="rail" />}
+
       <nav aria-label={navigationLabel} className="flex flex-col items-center gap-1.5">
         <Link
           to={START_PAGE_PATH}
@@ -971,6 +976,8 @@ export default function AppSidebar({
             </span>
           </Link>
         )}
+        {/* The bell; on a phone it is in the top bar, outside the drawer. */}
+        {notificationsEnabled && !mobileOpen && <NotificationBell />}
         {/* Collapse on desktop, close on mobile */}
         <button
           ref={mobileOpen ? undefined : collapseButtonRef}

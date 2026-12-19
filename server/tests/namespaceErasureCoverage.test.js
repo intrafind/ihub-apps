@@ -206,7 +206,8 @@ const HOLDS_NO_PERSON = {
   'runtime-imports': 'import markers of the stores',
   'user-cleanups':
     'written by startUserCleanup, which this scan does not use (user-deletion-cleanup.test.js)',
-  'run-pools': 'run ids and claim epochs of a pool, filed under nobody'
+  'run-pools': 'run ids and claim epochs of a pool, filed under nobody',
+  announcements: 'what an admin wrote for everyone or some groups; no author, no reader'
 };
 
 /**
@@ -600,6 +601,31 @@ describe('the scan after a user deletion', () => {
         { ownerId: owner }
       );
     });
+    defineSeed(
+      ['user-notifications', 'user-notification-state', 'notification-dedupe'],
+      async owner => {
+        const { notify } = await import('../services/notifications/notify.js');
+        const { getNotificationStore } =
+          await import('../services/notifications/NotificationStore.js');
+        const result = await notify(
+          {
+            ownerId: owner,
+            kind: 'run.finished',
+            textKey: 'notifications.runFinished',
+            fallback: 'Your scheduled task finished',
+            link: `/scheduled/task-${owner}`,
+            source: { type: 'task', id: `task-${owner}` },
+            dedupeKey: `run.finished:run-${owner}`
+          },
+          { features: { notifications: true } }
+        );
+        if (!result.created) throw new Error(`notification not seeded: ${result.reason}`);
+        await getNotificationStore().updateState(owner, state => ({
+          ...state,
+          read: [result.id]
+        }));
+      }
+    );
     defineSeed(['website-corpora', 'website-corpus-domains'], async owner => {
       const [{ getCorpusStore }, { getDomainStore }] = await Promise.all([
         import('../services/websiteCorpus/CorpusStore.js'),

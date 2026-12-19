@@ -127,6 +127,7 @@ import {
 import { getRunSummaryRepository } from '../../runtime/RunSummaryRepository.js';
 import { matchTool } from '../../loop/toolArgs.js';
 import { CONTEXT_WRAP_UP_NUDGE } from '../../loop/nudges.js';
+import { notifyChatTurnEnded } from '../../notifications/producers.js';
 
 const NO_STREAM = { emit: () => null, runId: null };
 
@@ -135,6 +136,39 @@ const NO_STREAM = { emit: () => null, runId: null };
  * caller's own answer when it supplied one (the inference API knows whether
  * its HTTP client is connected), else an attached SSE client.
  */
+/**
+ * Tell the owner of a kept chat that a turn answered while they had the chat
+ * closed (the notification center). Not awaited; it never fails the turn.
+ */
+function notifyAwayTurn(turn, outcome, clientConnected) {
+  const { persist } = turn;
+  if (!persist || persist.temporary === true || turn.headless || clientConnected === true) return;
+  let origin = null;
+  if (turn.wake) origin = turn.wake.origin === 'followup' ? 'followup' : null;
+  else if (turn.caller === 'chat' && !turn.user?.scheduledRun) origin = 'person';
+  if (!origin) return;
+  void (async () => {
+    // The chat's title as stored: `persist.chat` only carries a change to it.
+    const patched = typeof persist.chat?.title === 'string' ? persist.chat.title : null;
+    const stored = patched
+      ? null
+      : await Promise.resolve(persist.repository?.getChat?.(turn.chatId)).catch(() => null);
+    const chatTitle = patched || (typeof stored?.title === 'string' ? stored.title : null);
+    await notifyChatTurnEnded({
+      // The person's user id; the chat's owner can be a pseudonym of it.
+      ownerId: turn.user?.id ? String(turn.user.id) : null,
+      chatId: turn.chatId,
+      appId: turn.app?.id ?? null,
+      runId: turn.runId,
+      origin,
+      status: outcome?.status,
+      durationMs: Number.isFinite(turn.startedAt) ? Date.now() - turn.startedAt : 0,
+      watched: false,
+      chatTitle
+    });
+  })().catch(() => {});
+}
+
 function clientConnectedOf(persist, chatId) {
   if (typeof persist?.clientConnected === 'function') {
     try {
@@ -1768,16 +1802,19 @@ export class ChatHost {
     // run that is still open in its recording (`runActivity.js`).
     try {
       if (persist) {
-        await materializeAssistantTurn({
+        const clientConnected = clientConnectedOf(persist, chatId);
+        const stored = await materializeAssistantTurn({
           repository: persist.repository,
           chatId,
           runId,
           summary: result?.tainted === true ? { ...outcome, tainted: true } : outcome,
-          clientConnected: clientConnectedOf(persist, chatId),
+          clientConnected,
           message: persist.assistant,
           runLog: svc.runLog,
           takeLeftover: turn.leftover.takerFor(outcome.status, outcome.abortCause?.kind)
         });
+        // Only an answer that is in the chat is worth telling about.
+        if (stored) notifyAwayTurn(turn, outcome, clientConnected);
       }
     } finally {
       held.flush();
