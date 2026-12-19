@@ -10,7 +10,7 @@
  */
 
 import '@testing-library/jest-dom';
-import { render, screen, act } from '@testing-library/react';
+import { render, screen, act, fireEvent } from '@testing-library/react';
 import { MemoryRouter, Route, Routes } from 'react-router-dom';
 
 const AGENT_ID = 'agt_' + 'a'.repeat(32);
@@ -97,9 +97,25 @@ describe('AgentChatPage', () => {
     expect(screen.getByTestId('not-found')).toBeInTheDocument();
     expect(mockFetchAppDetails).not.toHaveBeenCalled();
 
-    mockFetchAppDetails.mockRejectedValue(new Error('404'));
+    mockFetchAppDetails.mockRejectedValue(Object.assign(new Error('Not found'), { status: 404 }));
     await renderAt(`/agents/${AGENT_ID}/chats/some-chat`);
     expect(screen.getAllByTestId('not-found').length).toBeGreaterThan(0);
+  });
+
+  it('shows an error with a way to try again when the agent fails to load for another reason', async () => {
+    const app = { id: AGENT_ID, agent: { id: AGENT_ID, version: 1 } };
+    mockFetchAppDetails
+      .mockRejectedValueOnce(Object.assign(new Error('Server error'), { status: 503 }))
+      .mockResolvedValueOnce(app);
+    await renderAt(`/agents/${AGENT_ID}/chats/new`);
+    expect(screen.queryByTestId('not-found')).not.toBeInTheDocument();
+    expect(screen.getByText('The agent could not be loaded.')).toBeInTheDocument();
+
+    await act(async () => {
+      fireEvent.click(screen.getByRole('button', { name: 'Try again' }));
+    });
+    expect(mockFetchAppDetails).toHaveBeenCalledTimes(2);
+    expect(screen.getByTestId('app-chat')).toBeInTheDocument();
   });
 });
 
