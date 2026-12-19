@@ -3,6 +3,7 @@
 
 import { loadResources } from './resourceLoaders.js';
 import { loadJson, loadBuiltinLocaleJson, listBuiltinLocales } from './configLoader.js';
+import configStore from './services/config/ConfigStore.js';
 import {
   resolveGroupInheritance,
   filterResourcesByPermissions,
@@ -36,6 +37,25 @@ import {
 import { decryptCredentials, decryptPlatformSecrets } from './utils/configSecrets.js';
 import { etagForIds } from './utils/etag.js';
 import { isSkillAssigned } from '../shared/appWildcards.js';
+import { guardrailsConfigSchema } from './validators/guardrailsConfigSchema.js';
+import shippedGuardrails from './defaults/config/guardrails.json' with { type: 'json' };
+
+/**
+ * What an unreadable `guardrails.json` falls back to: the shipped secrets
+ * guardrail alone, so a broken file never turns that protection off.
+ */
+const GUARDRAILS_FALLBACK = (() => {
+  try {
+    const shipped = shippedGuardrails;
+    const parsed = guardrailsConfigSchema.parse({
+      version: 1,
+      guardrails: (shipped.guardrails || []).filter(g => g.id === 'installation-secrets')
+    });
+    return Object.freeze(parsed);
+  } catch {
+    return Object.freeze({ version: 1, guardrails: [] });
+  }
+})();
 
 /**
  * How long change events from the storage provider accumulate before the
@@ -175,6 +195,31 @@ const CONFIG_LOADERS = {
       (await loadJson('config/eu-ai-act-conformity.json')) || { ...EU_AI_ACT_DEFAULT },
     count: data => (data.history || []).length
   },
+  'config/guardrails.json': {
+    label: 'content guardrails',
+    // A missing file means the shipped secrets guardrail alone. A file that is
+    // not valid JSON or fails the schema is refused here (readJsonStrict throws
+    // for a present but unreadable file) and, through `emptyOnError`, falls
+    // back to that guardrail too rather than stopping every chat or turning
+    // the protection off; on a refresh the last good copy stays. `loadFailed`
+    // and the log say so.
+    load: async () => {
+      const raw = await configStore.readJsonStrict('config/guardrails.json');
+      if (raw === null) return GUARDRAILS_FALLBACK;
+      const parsed = guardrailsConfigSchema.safeParse(raw);
+      if (!parsed.success) {
+        throw new Error(
+          `config/guardrails.json is invalid: ${parsed.error.issues
+            .slice(0, 5)
+            .map(issue => `${issue.path.join('.')}: ${issue.message}`)
+            .join('; ')}`
+        );
+      }
+      return parsed.data;
+    },
+    count: data => (data.guardrails || []).length,
+    emptyOnError: GUARDRAILS_FALLBACK
+  },
   'config/providers.json': {
     label: 'providers',
     count: data => (Array.isArray(data) ? data : data.providers || []).length
@@ -278,6 +323,8 @@ class ConfigCache {
       // path that applies an Art. 50 measure, so it is preloaded.
       'config/eu-ai-act-conformity.json',
       'config/agents.json',
+      // Read on every model call by the guardrail chain (services/guardrails/).
+      'config/guardrails.json',
       // Alongside users.json, and for the same reason: `loadOAuthClients` is a
       // synchronous middleware-path read that consults this cache first and
       // falls back to disk on a miss. Left unpreloaded, every request that
@@ -1110,6 +1157,14 @@ class ConfigCache {
    */
   getEuAiActConformity() {
     return this.get('config/eu-ai-act-conformity.json').data || { ...EU_AI_ACT_DEFAULT };
+  }
+
+  /**
+   * The validated content guardrails (`{ version, guardrails }`). Read them
+   * through `services/guardrails/guardrailConfig.js`, which compiles them.
+   */
+  getGuardrails() {
+    return this.get('config/guardrails.json').data || { version: 1, guardrails: [] };
   }
 
   /**
