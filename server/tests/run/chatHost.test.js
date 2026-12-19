@@ -562,4 +562,21 @@ describe('ChatHost: compaction checkpoints of the turn', () => {
     assert.equal(host._loopInputs(turn({ temporary: true }), start).persistChat, false);
     assert.equal(host._loopInputs(turn(null), start).persistChat, false);
   });
+
+  it('gives a turn sent without earlier turns nothing of their checkpoints', () => {
+    const host = new ChatHost(new ChatService({ runTool: async () => ({}) }));
+    const turn = historyIncluded => ({
+      runId: 'chat_1',
+      chatId: 'chat-a',
+      controller: new AbortController(),
+      user: { id: 'ada' },
+      refs: { chatId: 'chat-a' },
+      persist: { ownerId: 'ada' },
+      historyIncluded
+    });
+    const start = { messages: [] };
+    assert.equal(host._loopInputs(turn(false), start).chatHistory, false);
+    assert.equal(host._loopInputs(turn(false), start).persistChat, true, 'its own are kept');
+    assert.equal(host._loopInputs(turn(true), start).chatHistory, true);
+  });
 });

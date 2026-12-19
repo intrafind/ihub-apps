@@ -632,6 +632,9 @@ export class ChatHost {
    * @param {boolean} [params.promptResent] - The next turn resends this turn's prompt as it
    *   is (whole history, nothing left out, no context only this turn carries): only then is
    *   the stored context one a next turn can start from.
+   * @param {boolean} [params.historyIncluded=true] - The prompt includes the chat's earlier
+   *   turns (`sendChatHistory`): only then does the loop give the run the digests of their
+   *   compaction checkpoints and let it read their results back.
    * @param {boolean} [params.startsLeftover=false] - The caller starts the messages the person
    *   sent into this answer and the answer did not read as the next turn of a kept chat
    *   (the chat route does, `chatTurnStart.js`): the chat is claimed for that turn when this
@@ -872,6 +875,7 @@ export class ChatHost {
       outputId = undefined,
       priorContext = null,
       promptResent = false,
+      historyIncluded = true,
       startsLeftover = false,
       claimed = false,
       abortSignal = null,
@@ -939,6 +943,7 @@ export class ChatHost {
       outputId,
       priorContext,
       promptResent,
+      historyIncluded: historyIncluded !== false,
       startsLeftover,
       claimed,
       abortSignal,
@@ -1430,6 +1435,9 @@ export class ChatHost {
       // A stored chat keeps its compaction checkpoints (#3192); a temporary
       // (incognito) one keeps nothing.
       persistChat: Boolean(turn.persist) && turn.persist.temporary !== true,
+      // A turn sent without earlier turns (`sendChatHistory: false`) gets
+      // nothing of them from the checkpoints either: no digests, no recall.
+      chatHistory: turn.historyIncluded !== false,
       budgets: turnBudgets(turn),
       signal: turn.controller.signal,
       timeoutMs: turn.timeoutMs,
@@ -1576,6 +1584,7 @@ export class ChatHost {
       summaryModel: chatCompactionModel({ model, user }),
       ...(inputs.archiveRunIds.length ? { archiveRunIds: inputs.archiveRunIds } : {}),
       ...(inputs.persistChat ? { persistChat: true } : {}),
+      ...(inputs.chatHistory === false ? { chatHistory: false } : {}),
       options: {
         maxTokens: turn.maxTokens,
         responseFormat: turn.responseFormat,
