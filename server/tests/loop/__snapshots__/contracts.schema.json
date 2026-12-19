@@ -2626,6 +2626,74 @@
           },
           "type": {
             "type": "string",
+            "const": "goal/check"
+          },
+          "data": {
+            "type": "object",
+            "properties": {
+              "checkId": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 40
+              },
+              "check": {
+                "type": "integer",
+                "exclusiveMinimum": 0,
+                "maximum": 9007199254740991
+              },
+              "step": {
+                "type": "integer",
+                "minimum": 0,
+                "maximum": 9007199254740991
+              },
+              "status": {
+                "type": "string",
+                "enum": ["running", "completed"]
+              },
+              "verdict": {
+                "type": "string",
+                "enum": ["not_met", "met", "impossible", "failed"]
+              },
+              "reason": {
+                "type": "string",
+                "maxLength": 600
+              },
+              "outcome": {
+                "type": "string",
+                "enum": ["continue", "met", "impossible", "not_met", "no_progress", "failed"]
+              }
+            },
+            "required": ["checkId", "check", "step", "status"],
+            "additionalProperties": false
+          }
+        },
+        "required": ["seq", "ts", "runId", "type", "data"],
+        "additionalProperties": false
+      },
+      {
+        "type": "object",
+        "properties": {
+          "seq": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 9007199254740991
+          },
+          "ts": {
+            "type": "string",
+            "format": "date-time",
+            "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z|([+-](?:[01]\\d|2[0-3]):[0-5]\\d)))$"
+          },
+          "runId": {
+            "type": "string",
+            "minLength": 1
+          },
+          "epoch": {
+            "type": "integer",
+            "exclusiveMinimum": 0,
+            "maximum": 9007199254740991
+          },
+          "type": {
+            "type": "string",
             "const": "human/event"
           },
           "data": {
@@ -8095,6 +8163,7 @@
     "budget/checkpoint",
     "budget/exhausted",
     "context/compaction",
+    "goal/check",
     "sources/added",
     "knowledge/scope",
     "error"
