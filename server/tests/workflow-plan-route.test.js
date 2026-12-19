@@ -5,7 +5,8 @@
  * `GET /api/runs/{runId}/plan` (#3788): the steps of the definition a
  * version 2 run executes. The run's read check decides who may see it; a run
  * that is not a version 2 workflow has no plan (404); a run whose definition
- * is gone answers 409 `WORKFLOW_DEFINITION_MISSING`.
+ * is gone answers 409 `WORKFLOW_DEFINITION_MISSING`. `GET .../plan/revisions`
+ * and `.../plan/revisions/{n}` list and show the revisions of the plan.
  *
  * Native ESM, so `jest.unstable_mockModule` + dynamic imports.
  */
@@ -67,7 +68,7 @@ const RECORD = {
   source: { kind: 'workflow', workflowId: 'wf', locked: true }
 };
 
-const stored = { state: null, record: RECORD };
+const stored = { state: null, record: RECORD, revisions: [] };
 const deps = {
   workflowEngineV2: { getState: async () => stored.state },
   workflowDefinitions: {
@@ -78,7 +79,9 @@ const deps = {
         throw error;
       }
       return stored.record;
-    }
+    },
+    revisions: async () => stored.revisions,
+    revision: async (_runId, n) => stored.revisions.find(entry => entry.revision === n) ?? null
   }
 };
 
@@ -96,6 +99,7 @@ beforeEach(() => {
     steps: { start: { status: 'completed' }, report: { status: 'running' } }
   };
   stored.record = RECORD;
+  stored.revisions = [];
 });
 
 describe('GET /api/runs/:runId/plan', () => {
@@ -169,5 +173,121 @@ describe('GET /api/runs/:runId/plan', () => {
     stored.record = null;
     const res = await request(app).get('/api/runs/run1/plan').expect(409);
     expect(res.body.code).toBe('WORKFLOW_DEFINITION_MISSING');
+  });
+});
+
+describe('GET /api/runs/:runId/plan/revisions', () => {
+  const PLANNED = {
+    ...RECORD,
+    revision: 2,
+    definitionHash: 'sha256:two',
+    createdAt: '2026-12-19T10:00:00.000Z',
+    source: { kind: 'workflow', workflowId: 'wf', locked: false }
+  };
+  const REVISIONS = [
+    {
+      v: 1,
+      executionId: 'run1',
+      revision: 1,
+      definitionHash: 'sha256:one',
+      definition: { steps: RECORD.definition.steps.slice(0, 2) },
+      cause: null,
+      changes: null,
+      createdAt: '2026-12-19T10:00:00.000Z'
+    },
+    {
+      v: 1,
+      executionId: 'run1',
+      revision: 2,
+      definitionHash: 'sha256:two',
+      definition: RECORD.definition,
+      cause: { callId: 'call-1', toolId: 'plan_set' },
+      changes: { added: ['tidy'], changed: [], removed: [], kept: ['start', 'report'] },
+      createdAt: '2026-12-19T10:01:00.000Z'
+    }
+  ];
+
+  it('lists the revisions of a planned run, oldest first, with their causes', async () => {
+    stored.record = PLANNED;
+    stored.revisions = REVISIONS;
+    const res = await request(app).get('/api/runs/run1/plan/revisions').expect(200);
+    expect(state.intent).toBe('read');
+    expect(res.body).toEqual({
+      items: [
+        {
+          revision: 1,
+          definitionHash: 'sha256:one',
+          cause: null,
+          changes: null,
+          stepCount: 2,
+          createdAt: '2026-12-19T10:00:00.000Z'
+        },
+        {
+          revision: 2,
+          definitionHash: 'sha256:two',
+          cause: { callId: 'call-1', toolId: 'plan_set' },
+          changes: { added: ['tidy'], changed: [], removed: [], kept: ['start', 'report'] },
+          stepCount: 3,
+          createdAt: '2026-12-19T10:01:00.000Z'
+        }
+      ],
+      nextCursor: null,
+      locked: false
+    });
+  });
+
+  it('lists the one revision of a locked run: the definition it started with', async () => {
+    const res = await request(app).get('/api/runs/run1/plan/revisions').expect(200);
+    expect(res.body.locked).toBe(true);
+    expect(res.body.items).toEqual([
+      {
+        revision: 1,
+        definitionHash: 'sha256:abc',
+        cause: null,
+        changes: null,
+        stepCount: 3
+      }
+    ]);
+  });
+
+  it('shows one revision with its steps, without statuses', async () => {
+    stored.record = PLANNED;
+    stored.revisions = REVISIONS;
+    const res = await request(app).get('/api/runs/run1/plan/revisions/1?lang=de').expect(200);
+    expect(res.body).toEqual({
+      runId: 'run1',
+      revision: 1,
+      definitionHash: 'sha256:one',
+      cause: null,
+      changes: null,
+      createdAt: '2026-12-19T10:00:00.000Z',
+      steps: [
+        { id: 'start', kind: 'start', title: 'Start', parent: null, after: [], chatVisible: false },
+        {
+          id: 'report',
+          kind: 'write-result',
+          title: 'Bericht',
+          parent: null,
+          after: [],
+          chatVisible: true
+        }
+      ]
+    });
+  });
+
+  it('answers 404 for a revision the plan does not have and 400 for a malformed number', async () => {
+    stored.record = PLANNED;
+    stored.revisions = REVISIONS;
+    let res = await request(app).get('/api/runs/run1/plan/revisions/3').expect(404);
+    expect(res.body.code).toBe('NOT_FOUND');
+    res = await request(app).get('/api/runs/run1/plan/revisions/0').expect(400);
+    expect(res.body.code).toBe('VALIDATION_FAILED');
+    await request(app).get('/api/runs/run1/plan/revisions/abc').expect(400);
+  });
+
+  it('applies the run read check to the revisions', async () => {
+    state.auth = { ok: false, status: 403 };
+    await request(app).get('/api/runs/run1/plan/revisions').expect(403);
+    await request(app).get('/api/runs/run1/plan/revisions/1').expect(403);
   });
 });

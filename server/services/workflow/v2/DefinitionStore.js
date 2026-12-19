@@ -23,6 +23,23 @@
  * A record is at most 256 KB. It is deleted with the execution's state by the
  * retention sweep, the execution delete and the user deletion.
  *
+ * A definition that is not locked (`source.locked: false`, a run that writes
+ * its own plan) changes by whole-plan revisions (`amend`). Each revision is a
+ * create-only document in `workflow-definition-revisions`, key
+ * `<executionId>__<nnnn>`, filed under the same owner:
+ *
+ * ```json
+ * { "v": 1, "executionId": "…", "revision": 2, "definitionHash": "sha256:…",
+ *   "definition": { … }, "cause": { "callId": "…", "toolId": "…" } | null,
+ *   "changes": { "added": [], "changed": [], "removed": [], "kept": [] },
+ *   "createdAt": "…" }
+ * ```
+ *
+ * The create decides which change is revision n (claim by create): a change
+ * that lost the race is refused with `VERSION_CONFLICT` and stores nothing.
+ * The revision is written before the definition record; a reader that finds a
+ * revision ahead of the record rolls the record forward, so the revisions win.
+ *
  * @module services/workflow/v2/DefinitionStore
  */
 import crypto from 'node:crypto';
@@ -30,10 +47,39 @@ import { canonicalJson } from '../../../storage/canonicalJson.js';
 import { getStorage } from '../../../storage/bootstrap.js';
 import { EtagMismatchError } from '../../../storage/errors.js';
 import { RUNTIME_NAMESPACES } from '../../../storage/namespaces.js';
+import { walkDocuments } from '../../../storage/walk.js';
+import { recordPlanAmend } from '../../../telemetry/metrics.js';
 import { isValidId } from '../../../utils/pathSecurity.js';
+import { ServiceError } from '../../../utils/ServiceError.js';
+import { checkPlanChange } from './planAmend.js';
+import { currentPlanLimits } from './planLimits.js';
 
 /** The storage namespace of the definitions. */
 export const WORKFLOW_DEFINITIONS_NAMESPACE = RUNTIME_NAMESPACES.workflowDefinitions;
+
+/** The storage namespace of the plan revisions of definitions that are not locked. */
+export const WORKFLOW_DEFINITION_REVISIONS_NAMESPACE =
+  RUNTIME_NAMESPACES.workflowDefinitionRevisions;
+
+/** The key of revision n of an execution's plan: `<executionId>__<nnnn>`. */
+export function revisionKeyOf(executionId, revision) {
+  return `${executionId}__${String(revision).padStart(4, '0')}`;
+}
+
+/** The execution id a revision key belongs to. */
+export function executionIdOfRevisionKey(key) {
+  const at = String(key).lastIndexOf('__');
+  return at > 0 ? key.slice(0, at) : key;
+}
+
+/** The refusals of a plan change, as `ihub.plan.outcome` counts them. */
+const AMEND_OUTCOME_OF_CODE = Object.freeze({
+  PLAN_LOCKED: 'locked',
+  PLAN_LIMIT_REACHED: 'limit',
+  PLAN_INVALID: 'invalid',
+  PLAN_STEP_IMMUTABLE: 'immutable',
+  VERSION_CONFLICT: 'conflict'
+});
 
 /** The largest record stored, in bytes of its JSON. */
 export const MAX_DEFINITION_BYTES = 256 * 1024;
@@ -94,6 +140,8 @@ export class DefinitionStore {
      * @type {Map<string, Object>}
      */
     this._cache = new Map();
+    /** The plan change of each execution in progress in this process. @type {Map<string, Promise>} */
+    this._amends = new Map();
   }
 
   /** @private */
@@ -118,9 +166,12 @@ export class DefinitionStore {
    * @param {Object} workflow - The workflow file as it is at the start.
    * @param {Object} [options]
    * @param {string|null} [options.ownerId] - Who the execution is filed under.
+   * @param {boolean} [options.locked=true] - False for a run that writes its
+   *   own plan: its definition then changes by revisions (`amend`), and
+   *   revision 1 is stored with it.
    * @returns {Promise<Object>} The record.
    */
-  async create(executionId, workflow, { ownerId = null } = {}) {
+  async create(executionId, workflow, { ownerId = null, locked = true } = {}) {
     this._assertId(executionId);
     const definition = definitionOf(workflow);
     const now = new Date().toISOString();
@@ -134,20 +185,16 @@ export class DefinitionStore {
         kind: 'workflow',
         workflowId: String(workflow?.id || 'unknown'),
         workflowVersionHash: hashOf(workflow ?? null),
-        locked: true
+        locked: locked !== false
       },
       createdAt: now,
       updatedAt: now
     };
-    if (Buffer.byteLength(JSON.stringify(record), 'utf8') > MAX_DEFINITION_BYTES) {
-      throw codedError(
-        'WORKFLOW_DEFINITION_TOO_LARGE',
-        `A workflow definition may be at most ${MAX_DEFINITION_BYTES / 1024} KB`
-      );
-    }
+    assertSize(record);
+    const owner = typeof ownerId === 'string' && ownerId ? ownerId : null;
     try {
       await this._store().put(WORKFLOW_DEFINITIONS_NAMESPACE, executionId, record, {
-        ownerId: typeof ownerId === 'string' && ownerId ? ownerId : null,
+        ownerId: owner,
         etag: null
       });
     } catch (error) {
@@ -155,6 +202,13 @@ export class DefinitionStore {
         throw codedError('CONFLICT', `Execution ${executionId} already has a definition`);
       }
       throw error;
+    }
+    if (!record.source.locked) {
+      await this._createRevision(
+        executionId,
+        revisionOf(record, { cause: null, changes: null }),
+        owner
+      );
     }
     this._cache.set(executionId, record);
     return structuredClone(record);
@@ -176,6 +230,7 @@ export class DefinitionStore {
     if (!record) {
       const doc = await this._store().get(WORKFLOW_DEFINITIONS_NAMESPACE, executionId);
       record = doc?.data && doc.data.v === 1 ? doc.data : null;
+      if (record) record = await this._rolledForward(record, doc.ownerId ?? null);
       if (record && cache) this._cache.set(executionId, record);
     }
     if (!record) {
@@ -208,8 +263,253 @@ export class DefinitionStore {
     this._cache.delete(executionId);
     const documents = this._documents();
     if (!documents) return false;
+    // The revisions first, so no revision outlives its definition.
+    await documents.deletePrefix(WORKFLOW_DEFINITION_REVISIONS_NAMESPACE, `${executionId}__`);
     return documents.delete(WORKFLOW_DEFINITIONS_NAMESPACE, executionId);
   }
+
+  /**
+   * The revisions of an execution's plan, oldest first. Empty for a locked
+   * definition, which has none.
+   *
+   * @param {string} executionId
+   * @returns {Promise<Object[]>}
+   */
+  async revisions(executionId) {
+    this._assertId(executionId);
+    const documents = this._documents();
+    if (!documents) return [];
+    const out = [];
+    for await (const doc of walkDocuments(documents, WORKFLOW_DEFINITION_REVISIONS_NAMESPACE, {
+      prefix: `${executionId}__`
+    })) {
+      if (doc?.data?.v === 1 && doc.data.executionId === executionId) out.push(doc.data);
+    }
+    return out.sort((a, b) => a.revision - b.revision);
+  }
+
+  /**
+   * One revision of an execution's plan, or null.
+   *
+   * @param {string} executionId
+   * @param {number} revision
+   * @returns {Promise<Object|null>}
+   */
+  async revision(executionId, revision) {
+    this._assertId(executionId);
+    if (!Number.isInteger(revision) || revision < 1) return null;
+    const doc = await this._store().get(
+      WORKFLOW_DEFINITION_REVISIONS_NAMESPACE,
+      revisionKeyOf(executionId, revision)
+    );
+    return doc?.data?.v === 1 && doc.data.executionId === executionId ? doc.data : null;
+  }
+
+  /**
+   * Change the plan of an execution whose definition is not locked: the
+   * whole new plan, checked against the last revision (`planAmend.js`) and
+   * stored as the next revision, then as the definition the engine reads at
+   * its next step.
+   *
+   * A call that was answered already (the same `cause.callId`) returns its
+   * revision again and stores nothing. A plan equal to the last revision
+   * stores nothing either (`unchanged`).
+   *
+   * @param {string} executionId
+   * @param {{steps: Object[], results?: Object}} plan - The whole new plan.
+   * @param {Object} options
+   * @param {{callId: string, toolId?: string}} options.cause - The call that asks.
+   * @param {number} [options.expectedRevision] - The revision the plan was written against.
+   * @param {Object<string, Object>} [options.stepStates] - The run's step entries.
+   * @param {Object} [options.limits] - Default: `platform.workflows.plan`.
+   * @returns {Promise<{revision: number, record: Object, changes: Object|null,
+   *   repeated: boolean, unchanged: boolean}>}
+   * @throws {ServiceError} `PLAN_LOCKED`, `PLAN_LIMIT_REACHED`, `PLAN_INVALID`,
+   *   `PLAN_STEP_IMMUTABLE`, `VERSION_CONFLICT`
+   */
+  async amend(executionId, plan, { cause, expectedRevision, stepStates = {}, limits } = {}) {
+    this._assertId(executionId);
+    if (typeof cause?.callId !== 'string' || !cause.callId) {
+      throw new TypeError('A plan change names the call that asks for it (cause.callId)');
+    }
+    // Honest callers in this process wait for each other; the create of the
+    // revision decides between processes.
+    const previous = this._amends.get(executionId) || Promise.resolve();
+    const run = previous
+      .catch(() => {})
+      .then(() =>
+        this._amend(executionId, plan, {
+          cause,
+          expectedRevision,
+          stepStates,
+          limits: limits || currentPlanLimits()
+        })
+      );
+    this._amends.set(executionId, run);
+    try {
+      const result = await run;
+      recordPlanAmend(result.repeated ? 'repeated' : result.unchanged ? 'unchanged' : 'stored');
+      return result;
+    } catch (error) {
+      if (AMEND_OUTCOME_OF_CODE[error?.code]) recordPlanAmend(AMEND_OUTCOME_OF_CODE[error.code]);
+      throw error;
+    } finally {
+      if (this._amends.get(executionId) === run) this._amends.delete(executionId);
+    }
+  }
+
+  /** @private */
+  async _amend(executionId, plan, { cause, expectedRevision, stepStates, limits }) {
+    const doc = await this._store().get(WORKFLOW_DEFINITIONS_NAMESPACE, executionId);
+    if (!(doc?.data?.v === 1)) {
+      throw codedError(
+        'WORKFLOW_DEFINITION_MISSING',
+        `The definition of execution ${executionId} is missing`
+      );
+    }
+    const ownerId = doc.ownerId ?? null;
+    const record = await this._rolledForward(doc.data, ownerId);
+    if (record.source?.locked !== false) {
+      throw new ServiceError(
+        'PLAN_LOCKED',
+        'This run follows a fixed definition: its plan cannot change'
+      );
+    }
+    const answered = (await this.revisions(executionId)).find(
+      entry => entry.cause?.callId === cause.callId
+    );
+    if (answered) {
+      return {
+        revision: answered.revision,
+        record: structuredClone(record),
+        changes: answered.changes ?? null,
+        repeated: true,
+        unchanged: false
+      };
+    }
+    if (expectedRevision !== undefined && expectedRevision !== record.revision) {
+      throw new ServiceError(
+        'VERSION_CONFLICT',
+        `The plan is at revision ${record.revision}, not ${expectedRevision}`,
+        { details: { revision: record.revision } }
+      );
+    }
+    const { definition, changes } = checkPlanChange(record.definition, plan, {
+      limits,
+      stepStates
+    });
+    const definitionHash = hashOf(definition);
+    if (definitionHash === record.definitionHash) {
+      return { revision: record.revision, record, changes: null, repeated: false, unchanged: true };
+    }
+    if (record.revision >= limits.maxRevisions) {
+      throw new ServiceError(
+        'PLAN_LIMIT_REACHED',
+        `The plan has reached ${limits.maxRevisions} revisions`,
+        { details: { limit: 'maxRevisions', value: record.revision + 1, max: limits.maxRevisions } }
+      );
+    }
+    const now = new Date().toISOString();
+    const next = {
+      ...record,
+      revision: record.revision + 1,
+      definitionHash,
+      definition,
+      updatedAt: now
+    };
+    assertSize(next);
+    const entry = revisionOf(next, {
+      cause: { callId: cause.callId, toolId: cause.toolId ?? null },
+      changes
+    });
+    try {
+      await this._createRevision(executionId, entry, ownerId);
+    } catch (error) {
+      if (error instanceof EtagMismatchError || error?.code === 'ETAG_MISMATCH') {
+        this._cache.delete(executionId);
+        throw new ServiceError(
+          'VERSION_CONFLICT',
+          `Revision ${next.revision} of the plan was written by another change`,
+          { details: { revision: next.revision } }
+        );
+      }
+      throw error;
+    }
+    try {
+      await this._store().put(WORKFLOW_DEFINITIONS_NAMESPACE, executionId, next, { ownerId });
+    } catch (error) {
+      // The revision is stored: the next read from storage rolls forward to it.
+      this._cache.delete(executionId);
+      throw error;
+    }
+    this._cache.set(executionId, next);
+    return {
+      revision: next.revision,
+      record: structuredClone(next),
+      changes,
+      repeated: false,
+      unchanged: false
+    };
+  }
+
+  /**
+   * Create a revision document; create-only, so the create decides which
+   * change is revision n.
+   * @private
+   */
+  async _createRevision(executionId, entry, ownerId) {
+    await this._store().put(
+      WORKFLOW_DEFINITION_REVISIONS_NAMESPACE,
+      revisionKeyOf(executionId, entry.revision),
+      entry,
+      { ownerId, etag: null }
+    );
+  }
+
+  /**
+   * The record, rolled forward to the newest revision when one is ahead of it
+   * (a change stopped between its revision and its definition write).
+   * @private
+   */
+  async _rolledForward(record, ownerId) {
+    if (record.source?.locked !== false) return record;
+    const all = await this.revisions(record.executionId);
+    const latest = all.at(-1);
+    if (!latest || latest.revision <= record.revision) return record;
+    const next = {
+      ...record,
+      revision: latest.revision,
+      definitionHash: latest.definitionHash,
+      definition: latest.definition,
+      updatedAt: latest.createdAt
+    };
+    await this._store().put(WORKFLOW_DEFINITIONS_NAMESPACE, record.executionId, next, { ownerId });
+    return next;
+  }
+}
+
+/** Refuse a record over {@link MAX_DEFINITION_BYTES}. */
+function assertSize(record) {
+  if (Buffer.byteLength(JSON.stringify(record), 'utf8') > MAX_DEFINITION_BYTES) {
+    throw codedError(
+      'WORKFLOW_DEFINITION_TOO_LARGE',
+      `A workflow definition may be at most ${MAX_DEFINITION_BYTES / 1024} KB`
+    );
+  }
+}
+
+/** The revision document of a definition record. */
+function revisionOf(record, { cause, changes }) {
+  return {
+    v: 1,
+    executionId: record.executionId,
+    revision: record.revision,
+    definitionHash: record.definitionHash,
+    definition: record.definition,
+    cause,
+    changes,
+    createdAt: record.updatedAt
+  };
 }
 
 let instance = null;
