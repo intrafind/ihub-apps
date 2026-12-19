@@ -106,6 +106,31 @@ const MaintenanceBanner =
 const NotificationToasts =
   require('../../../client/src/features/notifications/components/NotificationToasts').default;
 
+// A fixed noon, so "5 minutes ago" is today whenever the suite runs (also just
+// after midnight). Only the clock is faked; timers and promises run as usual.
+const noon = new Date();
+noon.setHours(12, 0, 0, 0);
+jest.useFakeTimers({
+  now: noon,
+  doNotFake: [
+    'setTimeout',
+    'clearTimeout',
+    'setInterval',
+    'clearInterval',
+    'setImmediate',
+    'clearImmediate',
+    'queueMicrotask',
+    'nextTick',
+    'requestAnimationFrame',
+    'cancelAnimationFrame',
+    'requestIdleCallback',
+    'cancelIdleCallback',
+    'performance',
+    'hrtime'
+  ]
+});
+afterAll(() => jest.useRealTimers());
+
 const now = new Date();
 const minutesAgo = minutes => new Date(now.getTime() - minutes * 60_000).toISOString();
 
@@ -138,6 +163,8 @@ const maintenance = {
   title: { en: 'Maintenance on Saturday' },
   text: { en: 'iHub is not available from 8 to 10.' },
   link: null,
+  startsAt: minutesAgo(60),
+  endsAt: null,
   read: false,
   hidden: false
 };
@@ -283,6 +310,17 @@ describe('the panel', () => {
     );
   });
 
+  it('can mark all read while only an older, not loaded one is unread', async () => {
+    const read = { ...failed, read: true };
+    serve({ items: [read], announcements: [] });
+    mockApi.fetchNotificationSummary.mockResolvedValue({ unread: 1, latestId: read.id });
+    inRouter(<NotificationPanel onClose={() => {}} left={0} />);
+    await waitFor(() => expect(screen.getAllByTestId('notification-row')).toHaveLength(1));
+    await waitFor(() =>
+      expect(screen.getByRole('button', { name: 'Mark all as read' })).toBeEnabled()
+    );
+  });
+
   it('opening a row reads it', async () => {
     const onClose = jest.fn();
     inRouter(<NotificationPanel onClose={onClose} left={0} />);
@@ -317,6 +355,26 @@ describe('the panel', () => {
 });
 
 describe('the maintenance banner', () => {
+  it('shows the one that starts first, and none that ended', async () => {
+    const later = {
+      ...maintenance,
+      id: 'a9',
+      title: { en: 'Later work' },
+      startsAt: minutesAgo(1)
+    };
+    const ended = {
+      ...maintenance,
+      id: 'a8',
+      title: { en: 'Old work' },
+      startsAt: minutesAgo(120),
+      endsAt: minutesAgo(2)
+    };
+    serve({ announcements: [later, ended, maintenance] });
+    inRouter(<MaintenanceBanner />);
+    const banner = await screen.findByRole('region', { name: 'Maintenance announcement' });
+    expect(banner).toHaveTextContent('Maintenance on Saturday');
+  });
+
   it('shows until it is hidden', async () => {
     inRouter(<MaintenanceBanner />);
     const banner = await screen.findByRole('region', { name: 'Maintenance announcement' });
@@ -328,6 +386,22 @@ describe('the maintenance banner', () => {
 });
 
 describe('the toasts', () => {
+  it('say when the server refused an action, and read the list again', async () => {
+    inRouter(<NotificationToasts />);
+    await waitFor(() => expect(mockApi.fetchNotifications).toHaveBeenCalled());
+    const reads = mockApi.fetchNotifications.mock.calls.length;
+    mockApi.removeNotification.mockRejectedValue(new Error('offline'));
+    await act(async () => {
+      await store.remove('n2').catch(() => null);
+    });
+    expect(mockToasts.show).toHaveBeenCalledWith(
+      expect.objectContaining({ id: 'notification:action-failed', tone: 'danger' })
+    );
+    await waitFor(() =>
+      expect(mockApi.fetchNotifications.mock.calls.length).toBeGreaterThan(reads)
+    );
+  });
+
   it('echo a failure that arrives, not what was there before', async () => {
     serve({ items: [answered], announcements: [] });
     inRouter(<NotificationToasts />);

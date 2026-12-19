@@ -31,8 +31,24 @@ export default function NotificationToasts() {
   const { t, i18n } = useTranslation();
   const location = useLocation();
   const { show } = useToasts();
-  useNotifications({ language: i18n?.language });
+  const { failures } = useNotifications({ language: i18n?.language });
   const pathRef = useRef(location.pathname);
+  const failuresRef = useRef(failures);
+
+  // An action the server refused: the list shows what is stored again; say so once.
+  useEffect(() => {
+    if (failures > failuresRef.current) {
+      show({
+        id: 'notification:action-failed',
+        text: t('notifications.actionFailed', 'That did not work. Please try again.'),
+        tone: 'danger',
+        icon: 'exclamation-triangle',
+        links: [],
+        needsYou: false
+      });
+    }
+    failuresRef.current = failures;
+  }, [failures, show, t]);
   pathRef.current = location.pathname;
 
   useEffect(

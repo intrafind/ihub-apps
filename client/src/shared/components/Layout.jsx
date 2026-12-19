@@ -337,6 +337,7 @@ function LayoutShell() {
         /* Admin routes handle their own layout */
         adminProvidesOwnMain ? (
           <div className="flex flex-col flex-1 min-h-0 overflow-hidden w-full">
+            {notificationsEnabled && <MaintenanceBanner />}
             <Outlet />
           </div>
         ) : (
@@ -345,6 +346,7 @@ function LayoutShell() {
             tabIndex={-1}
             className="flex flex-col flex-1 min-h-0 overflow-hidden w-full focus:outline-hidden"
           >
+            {notificationsEnabled && <MaintenanceBanner />}
             <Outlet />
           </main>
         )
@@ -479,6 +481,7 @@ function LayoutShell() {
             tabIndex={-1}
             className={`grow w-full min-h-0 focus:outline-hidden ${fillsShell ? 'flex flex-col overflow-hidden' : ''}`}
           >
+            {notificationsEnabled && <MaintenanceBanner />}
             <div
               className={`container mx-auto ${fillsShell ? 'flex flex-col flex-1 min-h-0' : 'px-4'}`}
             >

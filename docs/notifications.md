@@ -37,7 +37,7 @@ Each notification has a menu (**⋮**):
 ## All notifications
 
 **Show all notifications** opens **Activity → Notifications**. Filter for unread notifications,
-failures or announcements. Notifications are kept for 30 days.
+failures or announcements. Your latest 200 notifications are kept for up to 30 days.
 
 ## When you get a notification
 

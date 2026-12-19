@@ -10620,6 +10620,10 @@
       },
       "countsNote": "Counts show from 5 people on, and never who read or hid an announcement.",
       "deleteMessage": "It disappears for everyone at once. To stop showing it but keep it, set its end to now.",
+      "deleteError": "The announcement could not be deleted.",
+      "discardTitle": "Discard your changes?",
+      "discardMessage": "The announcement you are changing has changes that are not saved.",
+      "discard": "Discard",
       "deleteOne": "Delete \"{{title}}\"",
       "deleteShort": "Delete",
       "deleteTitle": "Delete \"{{title}}\"?",
@@ -16782,6 +16786,7 @@
       "filtered": "No notifications match this filter.",
       "unread": "No unread notifications."
     },
+    "actionFailed": "That did not work. Please try again.",
     "error": "Notifications could not be loaded.",
     "filter": "Filter",
     "filters": {
@@ -16793,7 +16798,8 @@
     },
     "fromIFinder": "iFinder",
     "hide": "Hide",
-    "keptFor": "Notifications are kept for 30 days.",
+    "keptFor": "Your latest 200 notifications are kept for up to 30 days.",
+    "loadMoreError": "More notifications could not be loaded.",
     "learnMore": "Learn more",
     "loading": "Loading notifications…",
     "markAllRead": "Mark all as read",

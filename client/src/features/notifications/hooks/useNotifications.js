@@ -25,6 +25,12 @@ export const SUMMARY_POLL_MS = 60_000;
 /** How many notifications one read of the list takes. */
 export const LIST_LIMIT = 50;
 
+/** The most one page of the list holds (the server's cap). */
+const MAX_LIST_PAGE = 100;
+
+/** Announcements are read again at least this often, so one that ended or changed goes. */
+export const ANNOUNCEMENTS_REFRESH_MS = 5 * 60_000;
+
 function useViewerAuth() {
   if (typeof authContext.useOptionalAuth === 'function') return authContext.useOptionalAuth() || {};
   return authContext.useAuth?.() || {};
@@ -68,7 +74,9 @@ const EMPTY = Object.freeze({
   announcements: [],
   mutes: {},
   loaded: false,
-  error: null
+  error: null,
+  // Counts the actions the server refused; the toasts tell the viewer.
+  failures: 0
 });
 
 let state = EMPTY;
@@ -77,6 +85,11 @@ const listeners = new Set();
 let consumers = 0;
 let timer = null;
 let listWanted = 0;
+// Each read of the list takes a number; only the newest one's answer is used.
+let readSeq = 0;
+// Each local change takes one too: a read that began before it is stale.
+let changeSeq = 0;
+let announcementsAt = 0;
 
 const emit = () => listeners.forEach(listener => listener());
 const subscribe = listener => {
@@ -113,24 +126,47 @@ const mutesOf = items =>
     ])
   );
 
+/**
+ * The first page as read now, with the older ones "Show more" loaded kept
+ * below it, so a refresh never takes rows away from someone reading them.
+ */
+function keepLoaded(page, nextCursor) {
+  if (state.items.length <= page.length || page.length === 0) return { items: page, nextCursor };
+  const shown = new Set(page.map(item => item.id));
+  const last = Date.parse(page[page.length - 1].createdAt);
+  const older = state.items.filter(
+    item => !shown.has(item.id) && !(Date.parse(item.createdAt) > last)
+  );
+  return { items: [...page, ...older], nextCursor: state.nextCursor };
+}
+
 /** Read the list and the announcements again. */
 export async function refreshNotifications() {
   const ownerId = state.ownerId;
   if (!ownerId) return;
+  readSeq += 1;
+  const seq = readSeq;
+  const changes = changeSeq;
+  const stale = () => state.ownerId !== ownerId || seq !== readSeq || changes !== changeSeq;
   try {
     const [page, shown, muted, summary] = await Promise.all([
-      fetchNotifications({ limit: LIST_LIMIT }),
+      fetchNotifications({
+        limit: Math.min(MAX_LIST_PAGE, Math.max(LIST_LIMIT, state.items.length))
+      }),
       fetchAnnouncements(language),
       fetchNotificationMutes().catch(() => null),
       fetchNotificationSummary().catch(() => null)
     ]);
-    if (state.ownerId !== ownerId) return;
+    // A newer read, or a change made meanwhile, wins; the next poll reads again.
+    if (stale()) return;
+    announcementsAt = Date.now();
     const before = new Set(state.items.map(item => item.id));
-    const items = Array.isArray(page?.items) ? page.items : [];
+    const read = keepLoaded(Array.isArray(page?.items) ? page.items : [], page?.nextCursor ?? null);
+    const items = read.items;
     const fresh = state.loaded ? items.filter(item => !item.read && !before.has(item.id)) : [];
     set({
       items,
-      nextCursor: page?.nextCursor ?? null,
+      nextCursor: read.nextCursor,
       announcements: Array.isArray(shown?.items) ? shown.items : [],
       mutes: muted ? mutesOf(muted.items) : state.mutes,
       loaded: true,
@@ -144,7 +180,7 @@ export async function refreshNotifications() {
     });
     if (fresh.length > 0) arrivals.forEach(listener => listener(fresh));
   } catch (error) {
-    if (state.ownerId !== ownerId) return;
+    if (stale()) return;
     set({ loaded: true, error: error || new Error('failed') });
   }
 }
@@ -169,7 +205,9 @@ async function poll() {
     if (state.ownerId !== ownerId) return;
     const changed = summary?.latestId !== state.latestId || summary?.unread !== state.unread;
     set({ unread: summary?.unread ?? 0 });
-    if (changed || listWanted > 0 || !state.loaded) {
+    // The summary does not say when an announcement ended or was changed.
+    const announcementsOld = Date.now() - announcementsAt >= ANNOUNCEMENTS_REFRESH_MS;
+    if (changed || listWanted > 0 || !state.loaded || announcementsOld) {
       // The first read only fills the list: nothing that was there before is new.
       await refreshNotifications();
     }
@@ -236,6 +274,25 @@ export function useNotifications({ enabled = true, withList = false, language: l
 
 // ── actions: the store changes at once, the server follows ───────────────────
 
+/**
+ * Apply a change at once and send it. When the server refuses it, the list is
+ * read again so it shows what is stored, and the viewer is told (`failures`).
+ *
+ * @param {() => void} apply
+ * @param {() => Promise<unknown>} send
+ */
+async function act(apply, send) {
+  changeSeq += 1;
+  apply();
+  try {
+    await send();
+  } catch (error) {
+    set({ failures: state.failures + 1 });
+    void refreshNotifications();
+    throw error;
+  }
+}
+
 const unreadIn = ({ items, announcements }) =>
   items.filter(item => !item.read).length + announcements.filter(item => !item.read).length;
 
@@ -253,49 +310,63 @@ function patchItems(change, before = state) {
 }
 
 /** Mark some notifications read. */
-export async function markRead(ids) {
+export function markRead(ids) {
   const wanted = new Set(ids);
-  patchItems(item => (wanted.has(item.id) ? { ...item, read: true } : item));
-  await markNotificationsRead({ ids });
+  return act(
+    () => patchItems(item => (wanted.has(item.id) ? { ...item, read: true } : item)),
+    () => markNotificationsRead({ ids })
+  );
 }
 
 /** Mark every notification read, and every announcement shown. */
-export async function markAllRead() {
+export function markAllRead() {
   const at = new Date().toISOString();
   const unreadAnnouncements = state.announcements.filter(item => !item.read);
-  set({
-    announcements: state.announcements.map(item => ({ ...item, read: true })),
-    items: state.items.map(item => ({ ...item, read: true })),
-    unread: 0
-  });
-  await Promise.all([
-    markNotificationsRead({ upTo: at }),
-    ...unreadAnnouncements.map(item => markAnnouncementRead(item.id).catch(() => null))
-  ]);
+  return act(
+    () =>
+      set({
+        announcements: state.announcements.map(item => ({ ...item, read: true })),
+        items: state.items.map(item => ({ ...item, read: true })),
+        unread: 0
+      }),
+    () =>
+      Promise.all([
+        markNotificationsRead({ upTo: at }),
+        ...unreadAnnouncements.map(item => markAnnouncementRead(item.id))
+      ])
+  );
 }
 
 /** Mark one notification unread again. */
-export async function markUnread(id) {
-  patchItems(item => (item.id === id ? { ...item, read: false } : item));
-  await markNotificationUnread(id);
+export function markUnread(id) {
+  return act(
+    () => patchItems(item => (item.id === id ? { ...item, read: false } : item)),
+    () => markNotificationUnread(id)
+  );
 }
 
 /** Remove one notification from the list. */
-export async function remove(id) {
-  const before = state;
-  set({ items: state.items.filter(item => item.id !== id) });
-  patchItems(item => item, before);
-  await removeNotification(id);
+export function remove(id) {
+  return act(
+    () => {
+      const before = state;
+      set({ items: state.items.filter(item => item.id !== id) });
+      patchItems(item => item, before);
+    },
+    () => removeNotification(id)
+  );
 }
 
 /** Choose which notifications of a task, chat or project the viewer gets. */
-export async function mute(source, mode) {
+export function mute(source, mode) {
   const key = `${source.type}:${source.id}`;
   const mutes = { ...state.mutes };
   if (mode === 'all') delete mutes[key];
   else mutes[key] = mode;
-  set({ mutes });
-  await setNotificationMute(source, mode);
+  return act(
+    () => set({ mutes }),
+    () => setNotificationMute(source, mode)
+  );
 }
 
 function patchAnnouncement(id, change) {
@@ -307,15 +378,19 @@ function patchAnnouncement(id, change) {
 }
 
 /** Read an announcement. */
-export async function readAnnouncement(id) {
-  patchAnnouncement(id, item => ({ ...item, read: true }));
-  await markAnnouncementRead(id);
+export function readAnnouncement(id) {
+  return act(
+    () => patchAnnouncement(id, item => ({ ...item, read: true })),
+    () => markAnnouncementRead(id)
+  );
 }
 
 /** Hide an announcement (a banner the viewer closed). */
-export async function hideAnnouncementFor(id) {
-  patchAnnouncement(id, item => ({ ...item, read: true, hidden: true }));
-  await hideAnnouncement(id);
+export function hideAnnouncementFor(id) {
+  return act(
+    () => patchAnnouncement(id, item => ({ ...item, read: true, hidden: true })),
+    () => hideAnnouncement(id)
+  );
 }
 
 /** For tests: forget everything and stop polling. */
@@ -324,6 +399,9 @@ export function resetNotificationsStore() {
   consumers = 0;
   listWanted = 0;
   arrivals.clear();
+  readSeq = 0;
+  changeSeq = 0;
+  announcementsAt = 0;
   state = EMPTY;
   emit();
 }

@@ -3,6 +3,7 @@
 
 import { useId, useState } from 'react';
 import { useTranslation } from 'react-i18next';
+import { useAnnounce } from '../../../shared/announce/AnnouncerProvider';
 import ActivityTabs from '../../activity/components/ActivityTabs';
 import { useActivityAvailable, useMyActivity } from '../../activity/hooks/useMyActivity';
 import { rowsOf } from '../../activity/activityFormat';
@@ -34,10 +35,13 @@ export default function NotificationsPage() {
   const earlierId = useId();
   const [filter, setFilter] = useState('all');
   const [loadingMore, setLoadingMore] = useState(false);
-  const { items, announcements, mutes, nextCursor, loaded, error, refresh } = useNotifications({
-    withList: true,
-    language: i18n?.language
-  });
+  const [moreError, setMoreError] = useState(null);
+  const announce = useAnnounce();
+  const { items, announcements, mutes, nextCursor, loaded, error, refresh, unread } =
+    useNotifications({
+      withList: true,
+      language: i18n?.language
+    });
   const activityAvailable = useActivityAvailable();
   const { items: activity } = useMyActivity({ enabled: activityAvailable });
   const waiting = filter === 'all' ? rowsOf(activity, 'needs_you') : [];
@@ -70,8 +74,14 @@ export default function NotificationsPage() {
 
   const more = async () => {
     setLoadingMore(true);
+    setMoreError(null);
     try {
       await loadMoreNotifications();
+    } catch {
+      // The rows and the cursor stay, so "Show more" tries again.
+      const text = t('notifications.loadMoreError', 'More notifications could not be loaded.');
+      setMoreError(text);
+      announce(text);
     } finally {
       setLoadingMore(false);
     }
@@ -117,7 +127,12 @@ export default function NotificationsPage() {
           <button
             type="button"
             onClick={() => markAllRead().catch(() => null)}
-            disabled={unreadCount === 0 && !announcements.some(item => !item.read && !item.hidden)}
+            // The count of every unread one, also those past the loaded rows.
+            disabled={
+              !(unread > 0) &&
+              unreadCount === 0 &&
+              !announcements.some(item => !item.read && !item.hidden)
+            }
             className="min-h-[2rem] rounded-md px-2 text-sm font-semibold text-primary-fg hover:bg-sunken-hover disabled:opacity-50 focus:outline-hidden focus-visible:ring-2 focus-visible:ring-focus"
             data-testid="notifications-page-mark-all"
           >
@@ -213,7 +228,7 @@ export default function NotificationsPage() {
         </div>
 
         {nextCursor && filter !== 'announcements' && (
-          <div className="mt-3 flex justify-center">
+          <div className="mt-3 flex flex-col items-center gap-1">
             <button
               type="button"
               onClick={more}
@@ -222,10 +237,15 @@ export default function NotificationsPage() {
             >
               {t('notifications.showMore', 'Show more')}
             </button>
+            {moreError && (
+              <p className="text-sm text-danger-strong" data-testid="notifications-more-error">
+                {moreError}
+              </p>
+            )}
           </div>
         )}
         <p className="mt-4 text-center text-sm text-fg-tertiary">
-          {t('notifications.keptFor', 'Notifications are kept for 30 days.')}
+          {t('notifications.keptFor', 'Your latest 200 notifications are kept for up to 30 days.')}
         </p>
       </div>
     </div>

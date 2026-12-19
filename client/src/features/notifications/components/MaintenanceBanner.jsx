@@ -1,6 +1,7 @@
 // SPDX-FileCopyrightText: IntraFind Software AG
 // SPDX-License-Identifier: LicenseRef-iHub-Apps
 
+import { useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { useTranslation } from 'react-i18next';
 import Icon from '../../../shared/components/Icon';
@@ -21,7 +22,24 @@ export default function MaintenanceBanner() {
   const { t, i18n } = useTranslation();
   const language = i18n?.language;
   const { announcements } = useNotifications({ language });
-  const item = announcements.find(entry => entry.level === 'maintenance' && !entry.hidden);
+  // The clock, once a minute: a banner goes when its announcement ends.
+  const [now, setNow] = useState(() => Date.now());
+  useEffect(() => {
+    const timer = setInterval(() => setNow(Date.now()), 60_000);
+    return () => clearInterval(timer);
+  }, []);
+  const item = announcements
+    .filter(
+      entry =>
+        entry.level === 'maintenance' &&
+        !entry.hidden &&
+        !(entry.endsAt && Date.parse(entry.endsAt) <= now)
+    )
+    .reduce(
+      (first, entry) =>
+        !first || Date.parse(entry.startsAt) < Date.parse(first.startsAt) ? entry : first,
+      null
+    );
   if (!item) return null;
   const title = localized(item.title, language);
   const text = localized(item.text, language);

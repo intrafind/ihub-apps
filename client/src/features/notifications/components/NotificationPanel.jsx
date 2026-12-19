@@ -40,19 +40,44 @@ export function SectionHeading({ id, label, count, tone = 'muted' }) {
  * @param {Object[]} shown
  */
 export function useReadShownAnnouncements(shown) {
-  const doneRef = useRef(new Set());
+  // Only while a request is under way: one that failed is tried again when shown again.
+  const pendingRef = useRef(new Set());
   useEffect(() => {
     for (const item of shown) {
-      if (item.read || doneRef.current.has(item.id)) continue;
-      doneRef.current.add(item.id);
-      readAnnouncement(item.id).catch(() => null);
+      if (item.read || pendingRef.current.has(item.id)) continue;
+      pendingRef.current.add(item.id);
+      readAnnouncement(item.id)
+        .catch(() => null)
+        .finally(() => pendingRef.current.delete(item.id));
     }
   }, [shown]);
 }
 
+/** Below `md` the panel covers the page and acts as a modal dialog. */
+const PHONE_QUERY = '(max-width: 767.98px)';
+const FOCUSABLE =
+  'a[href], button:not([disabled]), input:not([disabled]), select:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex="-1"])';
+
+const phoneQuery = () =>
+  typeof window !== 'undefined' && typeof window.matchMedia === 'function'
+    ? window.matchMedia(PHONE_QUERY)
+    : null;
+
+function usePhone() {
+  const [phone, setPhone] = useState(() => Boolean(phoneQuery()?.matches));
+  useEffect(() => {
+    const query = phoneQuery();
+    if (!query) return undefined;
+    const onChange = () => setPhone(query.matches);
+    query.addEventListener?.('change', onChange);
+    return () => query.removeEventListener?.('change', onChange);
+  }, []);
+  return phone;
+}
+
 /**
- * The notifications panel: a non-modal dialog beside the sidebar (full screen
- * on a phone) with what waits for the person, the announcements, and today's
+ * The notifications panel: a non-modal dialog beside the sidebar (on a phone a
+ * modal dialog over the page, with Tab kept inside) with what waits for the person, the announcements, and today's
  * and earlier notifications. Escape or the close button closes it and the
  * focus goes back to the bell.
  *
@@ -71,10 +96,11 @@ export default function NotificationPanel({ onClose, onNavigate, left }) {
   const earlierId = useId();
   const panelRef = useRef(null);
   const [filter, setFilter] = useState('all');
-  const { items, announcements, mutes, loaded, error, refresh } = useNotifications({
+  const { items, announcements, mutes, loaded, error, refresh, unread } = useNotifications({
     withList: true,
     language: i18n?.language
   });
+  const phone = usePhone();
   const activityEnabled = useActivityAvailable();
   const { items: activity } = useMyActivity({ enabled: activityEnabled });
   const waiting = rowsOf(activity, 'needs_you');
@@ -92,10 +118,34 @@ export default function NotificationPanel({ onClose, onNavigate, left }) {
   useEffect(() => {
     const onKey = event => {
       if (event.key === 'Escape' && !event.defaultPrevented) onClose();
+      // On a phone the panel covers the page: Tab stays inside it.
+      if (event.key === 'Tab' && phone && panelRef.current) {
+        const focusable = [...panelRef.current.querySelectorAll(FOCUSABLE)];
+        if (focusable.length === 0) return;
+        const first = focusable[0];
+        const last = focusable[focusable.length - 1];
+        const inside = panelRef.current.contains(document.activeElement);
+        if (event.shiftKey && (!inside || document.activeElement === first)) {
+          event.preventDefault();
+          last.focus();
+        } else if (!event.shiftKey && (!inside || document.activeElement === last)) {
+          event.preventDefault();
+          first.focus();
+        }
+      }
     };
     document.addEventListener('keydown', onKey);
     return () => document.removeEventListener('keydown', onKey);
-  }, [onClose]);
+  }, [onClose, phone]);
+
+  // On a phone the page behind is out of reach for assistive technology too.
+  useEffect(() => {
+    if (!phone) return undefined;
+    const behind = document.getElementById('root');
+    if (!behind || behind.contains(panelRef.current)) return undefined;
+    behind.setAttribute('inert', '');
+    return () => behind.removeAttribute('inert');
+  }, [phone]);
 
   const chip = active =>
     `rounded-full border px-3 py-1 text-sm font-semibold focus:outline-hidden focus-visible:ring-2 focus-visible:ring-focus ${
@@ -109,7 +159,7 @@ export default function NotificationPanel({ onClose, onNavigate, left }) {
     <section
       ref={panelRef}
       role="dialog"
-      aria-modal="false"
+      aria-modal={phone ? 'true' : 'false'}
       aria-labelledby={titleId}
       tabIndex={-1}
       style={{ '--np-left': `${left}px` }}
@@ -123,7 +173,10 @@ export default function NotificationPanel({ onClose, onNavigate, left }) {
         <button
           type="button"
           onClick={() => markAllRead().catch(() => null)}
-          disabled={unreadCount === 0 && !shownAnnouncements.some(item => !item.read)}
+          // The count of every unread one, also those past the loaded rows.
+          disabled={
+            !(unread > 0) && unreadCount === 0 && !shownAnnouncements.some(item => !item.read)
+          }
           className="min-h-[2rem] rounded-md px-2 text-sm font-semibold text-primary-fg hover:bg-sunken-hover disabled:opacity-50 focus:outline-hidden focus-visible:ring-2 focus-visible:ring-focus"
           data-testid="notifications-mark-all"
         >

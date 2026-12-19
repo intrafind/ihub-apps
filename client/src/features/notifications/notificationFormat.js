@@ -136,7 +136,10 @@ function dayOf(at, now) {
   const start = new Date(now);
   start.setHours(0, 0, 0, 0);
   if (at >= start.getTime()) return 'today';
-  if (at >= start.getTime() - 86_400_000) return 'yesterday';
+  // The calendar day before, which is 23 or 25 hours long when the clocks change.
+  const yesterday = new Date(start);
+  yesterday.setDate(yesterday.getDate() - 1);
+  if (at >= yesterday.getTime()) return 'yesterday';
   return 'earlier';
 }
 

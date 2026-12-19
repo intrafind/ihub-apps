@@ -11156,6 +11156,10 @@
       },
       "countsNote": "Zahlen erscheinen ab 5 Personen, und nie, wer eine Ankündigung gelesen oder ausgeblendet hat.",
       "deleteMessage": "Sie verschwindet sofort für alle. Um sie nicht mehr zu zeigen, aber zu behalten, setzen Sie ihr Ende auf jetzt.",
+      "deleteError": "Die Ankündigung konnte nicht gelöscht werden.",
+      "discardTitle": "Änderungen verwerfen?",
+      "discardMessage": "Die Ankündigung, die Sie ändern, hat Änderungen, die nicht gespeichert sind.",
+      "discard": "Verwerfen",
       "deleteOne": "„{{title}}“ löschen",
       "deleteShort": "Löschen",
       "deleteTitle": "„{{title}}“ löschen?",
@@ -16781,6 +16785,7 @@
       "filtered": "Keine Benachrichtigung passt zu diesem Filter.",
       "unread": "Keine ungelesenen Benachrichtigungen."
     },
+    "actionFailed": "Das hat nicht geklappt. Bitte versuchen Sie es noch einmal.",
     "error": "Die Benachrichtigungen konnten nicht geladen werden.",
     "filter": "Filter",
     "filters": {
@@ -16792,7 +16797,8 @@
     },
     "fromIFinder": "iFinder",
     "hide": "Ausblenden",
-    "keptFor": "Benachrichtigungen werden 30 Tage aufbewahrt.",
+    "keptFor": "Ihre letzten 200 Benachrichtigungen werden bis zu 30 Tage aufbewahrt.",
+    "loadMoreError": "Weitere Benachrichtigungen konnten nicht geladen werden.",
     "learnMore": "Mehr erfahren",
     "loading": "Benachrichtigungen werden geladen…",
     "markAllRead": "Alle als gelesen markieren",

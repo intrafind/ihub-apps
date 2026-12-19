@@ -139,200 +139,206 @@ function AnnouncementForm({ form, setForm, groups, saving, error, onSave, onCanc
           onSave();
         }}
       >
-        <fieldset>
-          <legend className={LABEL}>{t('admin.announcements.kind', 'Kind')}</legend>
-          <div className="mt-1 flex flex-wrap gap-4 text-sm">
-            {[
-              [
-                'maintenance',
-                t('admin.announcements.kinds.maintenance', 'Maintenance (banner above every page)')
-              ],
-              ['info', t('admin.announcements.kinds.info', 'Info (in the notifications)')]
-            ].map(([level, label]) => (
-              <label key={level} className="flex items-center gap-2">
+        {/* While saving nothing changes, so what is saved is what is shown. */}
+        <fieldset disabled={saving} className="m-0 min-w-0 space-y-4 border-0 p-0">
+          <fieldset>
+            <legend className={LABEL}>{t('admin.announcements.kind', 'Kind')}</legend>
+            <div className="mt-1 flex flex-wrap gap-4 text-sm">
+              {[
+                [
+                  'maintenance',
+                  t(
+                    'admin.announcements.kinds.maintenance',
+                    'Maintenance (banner above every page)'
+                  )
+                ],
+                ['info', t('admin.announcements.kinds.info', 'Info (in the notifications)')]
+              ].map(([level, label]) => (
+                <label key={level} className="flex items-center gap-2">
+                  <input
+                    type="radio"
+                    name="announcement-level"
+                    value={level}
+                    checked={form.level === level}
+                    onChange={() => set({ level })}
+                  />
+                  {label}
+                </label>
+              ))}
+            </div>
+          </fieldset>
+
+          <div>
+            <div
+              role="tablist"
+              aria-label={t('admin.announcements.language', 'Language')}
+              className="flex gap-1 border-b border-line"
+            >
+              {LANGUAGES.map(entry => (
+                <button
+                  key={entry.id}
+                  type="button"
+                  role="tab"
+                  aria-selected={language === entry.id}
+                  onClick={() => setLanguage(entry.id)}
+                  className={`-mb-px border-b-2 px-3 py-1.5 text-sm font-semibold ${
+                    language === entry.id
+                      ? 'border-primary text-fg'
+                      : 'border-transparent text-fg-secondary'
+                  }`}
+                >
+                  {entry.label}
+                </button>
+              ))}
+            </div>
+            <div className="mt-3 space-y-3" role="tabpanel">
+              <div>
+                <label htmlFor={ids.title} className={LABEL}>
+                  {t('admin.announcements.title', 'Title (optional)')}
+                </label>
+                <input
+                  id={ids.title}
+                  className={INPUT}
+                  maxLength={120}
+                  value={form.title[language]}
+                  onChange={event => setText('title', event.target.value)}
+                />
+              </div>
+              <div>
+                <label htmlFor={ids.text} className={LABEL}>
+                  {t('admin.announcements.text', 'Text')}
+                </label>
+                <textarea
+                  id={ids.text}
+                  className={INPUT}
+                  rows={3}
+                  maxLength={500}
+                  value={form.text[language]}
+                  onChange={event => setText('text', event.target.value)}
+                />
+                <p className="mt-1 text-xs text-fg-tertiary">
+                  {t(
+                    'admin.announcements.textHint',
+                    'Write it in English, German or both. People see their language, or the other one.'
+                  )}
+                </p>
+              </div>
+              <div className="grid gap-3 sm:grid-cols-2">
+                <div>
+                  <label htmlFor={ids.url} className={LABEL}>
+                    {t('admin.announcements.linkUrl', 'Link (optional)')}
+                  </label>
+                  <input
+                    id={ids.url}
+                    className={INPUT}
+                    placeholder="/pages/maintenance or https://…"
+                    value={form.linkUrl}
+                    onChange={event => set({ linkUrl: event.target.value })}
+                  />
+                </div>
+                <div>
+                  <label htmlFor={ids.label} className={LABEL}>
+                    {t('admin.announcements.linkLabel', 'Link text')}
+                  </label>
+                  <input
+                    id={ids.label}
+                    className={INPUT}
+                    value={form.linkLabel[language]}
+                    onChange={event => setText('linkLabel', event.target.value)}
+                  />
+                </div>
+              </div>
+            </div>
+          </div>
+
+          <fieldset>
+            <legend className={LABEL}>{t('admin.announcements.audience', 'Who sees it')}</legend>
+            <div className="mt-1 space-y-2 text-sm">
+              <label className="flex items-center gap-2">
                 <input
                   type="radio"
-                  name="announcement-level"
-                  value={level}
-                  checked={form.level === level}
-                  onChange={() => set({ level })}
+                  name="announcement-audience"
+                  checked={form.everyone}
+                  onChange={() => set({ everyone: true })}
                 />
-                {label}
+                {t('admin.announcements.everyone', 'Everyone who signs in')}
               </label>
-            ))}
+              <label className="flex items-center gap-2">
+                <input
+                  type="radio"
+                  name="announcement-audience"
+                  checked={!form.everyone}
+                  onChange={() => set({ everyone: false })}
+                />
+                {t('admin.announcements.someGroups', 'Only these groups')}
+              </label>
+              {!form.everyone && (
+                <div className="ms-6 flex flex-wrap gap-x-4 gap-y-1">
+                  {groups.map(group => (
+                    <label key={group.id} className="flex items-center gap-2">
+                      <input
+                        type="checkbox"
+                        checked={form.groups.includes(group.id)}
+                        onChange={event =>
+                          set({
+                            groups: event.target.checked
+                              ? [...form.groups, group.id]
+                              : form.groups.filter(id => id !== group.id)
+                          })
+                        }
+                      />
+                      {group.name}
+                    </label>
+                  ))}
+                </div>
+              )}
+            </div>
+          </fieldset>
+
+          <div className="grid gap-3 sm:grid-cols-2">
+            <div>
+              <label htmlFor={ids.from} className={LABEL}>
+                {t('admin.announcements.from', 'Show from')}
+              </label>
+              <input
+                id={ids.from}
+                type="datetime-local"
+                className={INPUT}
+                value={form.startsAt}
+                onChange={event => set({ startsAt: event.target.value })}
+              />
+            </div>
+            <div>
+              <label htmlFor={ids.until} className={LABEL}>
+                {t('admin.announcements.until', 'Until')}
+              </label>
+              <input
+                id={ids.until}
+                type="datetime-local"
+                required
+                className={INPUT}
+                value={form.endsAt}
+                onChange={event => set({ endsAt: event.target.value })}
+              />
+            </div>
+          </div>
+
+          {error && (
+            <p className="text-sm text-danger-strong" data-testid="announcement-form-error">
+              {error}
+            </p>
+          )}
+          <div className="flex gap-2">
+            <button type="submit" className={BUTTON_PRIMARY} disabled={saving}>
+              {form.id
+                ? t('admin.announcements.save', 'Save')
+                : t('admin.announcements.publish', 'Publish')}
+            </button>
+            <button type="button" className={BUTTON_SECONDARY} onClick={onCancel}>
+              {t('common.cancel', 'Cancel')}
+            </button>
           </div>
         </fieldset>
-
-        <div>
-          <div
-            role="tablist"
-            aria-label={t('admin.announcements.language', 'Language')}
-            className="flex gap-1 border-b border-line"
-          >
-            {LANGUAGES.map(entry => (
-              <button
-                key={entry.id}
-                type="button"
-                role="tab"
-                aria-selected={language === entry.id}
-                onClick={() => setLanguage(entry.id)}
-                className={`-mb-px border-b-2 px-3 py-1.5 text-sm font-semibold ${
-                  language === entry.id
-                    ? 'border-primary text-fg'
-                    : 'border-transparent text-fg-secondary'
-                }`}
-              >
-                {entry.label}
-              </button>
-            ))}
-          </div>
-          <div className="mt-3 space-y-3" role="tabpanel">
-            <div>
-              <label htmlFor={ids.title} className={LABEL}>
-                {t('admin.announcements.title', 'Title (optional)')}
-              </label>
-              <input
-                id={ids.title}
-                className={INPUT}
-                maxLength={120}
-                value={form.title[language]}
-                onChange={event => setText('title', event.target.value)}
-              />
-            </div>
-            <div>
-              <label htmlFor={ids.text} className={LABEL}>
-                {t('admin.announcements.text', 'Text')}
-              </label>
-              <textarea
-                id={ids.text}
-                className={INPUT}
-                rows={3}
-                maxLength={500}
-                value={form.text[language]}
-                onChange={event => setText('text', event.target.value)}
-              />
-              <p className="mt-1 text-xs text-fg-tertiary">
-                {t(
-                  'admin.announcements.textHint',
-                  'Write it in English, German or both. People see their language, or the other one.'
-                )}
-              </p>
-            </div>
-            <div className="grid gap-3 sm:grid-cols-2">
-              <div>
-                <label htmlFor={ids.url} className={LABEL}>
-                  {t('admin.announcements.linkUrl', 'Link (optional)')}
-                </label>
-                <input
-                  id={ids.url}
-                  className={INPUT}
-                  placeholder="/pages/maintenance or https://…"
-                  value={form.linkUrl}
-                  onChange={event => set({ linkUrl: event.target.value })}
-                />
-              </div>
-              <div>
-                <label htmlFor={ids.label} className={LABEL}>
-                  {t('admin.announcements.linkLabel', 'Link text')}
-                </label>
-                <input
-                  id={ids.label}
-                  className={INPUT}
-                  value={form.linkLabel[language]}
-                  onChange={event => setText('linkLabel', event.target.value)}
-                />
-              </div>
-            </div>
-          </div>
-        </div>
-
-        <fieldset>
-          <legend className={LABEL}>{t('admin.announcements.audience', 'Who sees it')}</legend>
-          <div className="mt-1 space-y-2 text-sm">
-            <label className="flex items-center gap-2">
-              <input
-                type="radio"
-                name="announcement-audience"
-                checked={form.everyone}
-                onChange={() => set({ everyone: true })}
-              />
-              {t('admin.announcements.everyone', 'Everyone who signs in')}
-            </label>
-            <label className="flex items-center gap-2">
-              <input
-                type="radio"
-                name="announcement-audience"
-                checked={!form.everyone}
-                onChange={() => set({ everyone: false })}
-              />
-              {t('admin.announcements.someGroups', 'Only these groups')}
-            </label>
-            {!form.everyone && (
-              <div className="ms-6 flex flex-wrap gap-x-4 gap-y-1">
-                {groups.map(group => (
-                  <label key={group.id} className="flex items-center gap-2">
-                    <input
-                      type="checkbox"
-                      checked={form.groups.includes(group.id)}
-                      onChange={event =>
-                        set({
-                          groups: event.target.checked
-                            ? [...form.groups, group.id]
-                            : form.groups.filter(id => id !== group.id)
-                        })
-                      }
-                    />
-                    {group.name}
-                  </label>
-                ))}
-              </div>
-            )}
-          </div>
-        </fieldset>
-
-        <div className="grid gap-3 sm:grid-cols-2">
-          <div>
-            <label htmlFor={ids.from} className={LABEL}>
-              {t('admin.announcements.from', 'Show from')}
-            </label>
-            <input
-              id={ids.from}
-              type="datetime-local"
-              className={INPUT}
-              value={form.startsAt}
-              onChange={event => set({ startsAt: event.target.value })}
-            />
-          </div>
-          <div>
-            <label htmlFor={ids.until} className={LABEL}>
-              {t('admin.announcements.until', 'Until')}
-            </label>
-            <input
-              id={ids.until}
-              type="datetime-local"
-              required
-              className={INPUT}
-              value={form.endsAt}
-              onChange={event => set({ endsAt: event.target.value })}
-            />
-          </div>
-        </div>
-
-        {error && (
-          <p className="text-sm text-danger-strong" data-testid="announcement-form-error">
-            {error}
-          </p>
-        )}
-        <div className="flex gap-2">
-          <button type="submit" className={BUTTON_PRIMARY} disabled={saving}>
-            {form.id
-              ? t('admin.announcements.save', 'Save')
-              : t('admin.announcements.publish', 'Publish')}
-          </button>
-          <button type="button" className={BUTTON_SECONDARY} onClick={onCancel}>
-            {t('common.cancel', 'Cancel')}
-          </button>
-        </div>
       </form>
     </section>
   );
@@ -362,15 +368,23 @@ export default function AdminAnnouncementsPage() {
   const ifinderHeadingId = useId();
   const listHeadingId = useId();
   const announce = useAnnounce();
-  const { blocker, markSaved } = useUnsavedChanges(form ? openedForm : null, form);
+  const { blocker, markSaved, isDirty } = useUnsavedChanges(form ? openedForm : null, form);
+  // Another announcement to open while this one has changes: asked first.
+  const [pendingOpen, setPendingOpen] = useState(null);
+  const [listError, setListError] = useState(null);
   // Errors show under their control and are said once through the page's one live region.
   const fail = (setError, text) => {
     setError(text);
     announce(text);
   };
-  const openForm = next => {
+  const replaceForm = next => {
     setOpenedForm(next);
     setForm(next);
+    setFormError(null);
+  };
+  const openForm = next => {
+    if (form && isDirty) setPendingOpen(next);
+    else replaceForm(next);
   };
 
   const load = useCallback(async () => {
@@ -430,7 +444,19 @@ export default function AdminAnnouncementsPage() {
     const id = deleting?.id;
     setDeleting(null);
     if (!id) return;
-    await deleteAnnouncement(id).catch(() => null);
+    setListError(null);
+    try {
+      await deleteAnnouncement(id);
+    } catch (error) {
+      fail(
+        setListError,
+        apiErrorMessage(
+          error,
+          t,
+          t('admin.announcements.deleteError', 'The announcement could not be deleted.')
+        )
+      );
+    }
     await load();
   };
 
@@ -510,6 +536,7 @@ export default function AdminAnnouncementsPage() {
             type="button"
             className={BUTTON_PRIMARY}
             onClick={() => openForm(emptyForm())}
+            disabled={saving}
             data-testid="announcement-new"
           >
             <Icon name="plus" size="sm" />
@@ -539,6 +566,11 @@ export default function AdminAnnouncementsPage() {
         <h2 id={listHeadingId} className="text-lg font-semibold text-fg">
           {t('admin.announcements.fromIHub', 'From iHub')}
         </h2>
+        {listError && (
+          <p className="mt-2 text-sm text-danger-strong" data-testid="announcements-list-error">
+            {listError}
+          </p>
+        )}
         {data && items.length === 0 ? (
           <p className="mt-2 text-sm text-fg-tertiary" data-testid="announcements-empty">
             {t('admin.announcements.empty', 'No announcements yet.')}
@@ -602,6 +634,7 @@ export default function AdminAnnouncementsPage() {
                           type="button"
                           className="rounded-md px-2 py-1 font-semibold text-primary-fg hover:bg-sunken-hover"
                           onClick={() => openForm(formOf(item))}
+                          disabled={saving}
                           aria-label={t('admin.announcements.editOne', 'Change "{{title}}"', {
                             title
                           })}
@@ -678,6 +711,21 @@ export default function AdminAnnouncementsPage() {
       )}
 
       <UnsavedChangesDialog blocker={blocker} />
+      <ConfirmDialog
+        isOpen={Boolean(pendingOpen)}
+        title={t('admin.announcements.discardTitle', 'Discard your changes?')}
+        message={t(
+          'admin.announcements.discardMessage',
+          'The announcement you are changing has changes that are not saved.'
+        )}
+        confirmLabel={t('admin.announcements.discard', 'Discard')}
+        danger
+        onConfirm={() => {
+          replaceForm(pendingOpen);
+          setPendingOpen(null);
+        }}
+        onDeny={() => setPendingOpen(null)}
+      />
       <ConfirmDialog
         isOpen={Boolean(deleting)}
         title={t('admin.announcements.deleteTitle', 'Delete "{{title}}"?', {
