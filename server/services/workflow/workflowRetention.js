@@ -192,6 +192,25 @@ export async function sweepWorkflowStates({
     const claimed = stateTime(state);
     if (Number.isFinite(claimed) && claimed >= cutoff) continue;
 
+    // A new-engine execution keeps the definition it ran on, its plan's
+    // revisions and the state of its steps beside its state
+    // (`v2/DefinitionStore.js`, `v2/stepState.js`). They go first: when one
+    // cannot be removed, the state and the summary stay, and the next sweep
+    // finds the execution and tries again.
+    if (state.engine === 'v2') {
+      try {
+        await definitionStore.remove(entry.executionId);
+        await stepStateStore.removeAll(entry.executionId);
+      } catch (error) {
+        logger.error('Workflow state retention failed to remove what a workflow ran on', {
+          component: COMPONENT,
+          executionId: entry.executionId,
+          error: error.message
+        });
+        continue;
+      }
+    }
+
     try {
       if (await store.remove(entry.executionId)) removed += 1;
     } catch (error) {
@@ -204,30 +223,6 @@ export async function sweepWorkflowStates({
       // that still has state but no summary is invisible in "my executions"
       // while continuing to take up space.
       continue;
-    }
-
-    // A new-engine execution keeps the definition it ran on and the state of
-    // its steps beside its state (`v2/DefinitionStore.js`, `v2/stepState.js`);
-    // they go with the state.
-    if (state.engine === 'v2') {
-      try {
-        await definitionStore.remove(entry.executionId);
-      } catch (error) {
-        logger.error('Workflow state retention failed to remove a workflow definition', {
-          component: COMPONENT,
-          executionId: entry.executionId,
-          error: error.message
-        });
-      }
-      try {
-        await stepStateStore.removeAll(entry.executionId);
-      } catch (error) {
-        logger.error('Workflow state retention failed to remove the state of the steps', {
-          component: COMPONENT,
-          executionId: entry.executionId,
-          error: error.message
-        });
-      }
     }
 
     try {

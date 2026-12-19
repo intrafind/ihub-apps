@@ -708,6 +708,43 @@ describe('executions of both engines coexist', () => {
     });
   });
 
+  it('retention keeps an execution it could not clear, and clears it on the next sweep', async () => {
+    await withStore(async ({ repository, runSummaries, stateManager, definitions, stepStates }) => {
+      let ending = null;
+      const engine = new WorkflowEngineV2({
+        stateManager,
+        definitions,
+        stepStates,
+        ...recorders().deps,
+        defer: fn => (ending = fn())
+      });
+      const { executionId } = await engine.start(V2_WORKFLOW, {}, { user: { id: OWNER } });
+      await ending;
+      const quiet = { debug() {}, info() {}, warn() {}, error() {} };
+      const sweep = () =>
+        sweepWorkflowStates({
+          repository,
+          runSummaries,
+          retentionDays: 1,
+          now: () => Date.now() + 2 * DAY_MS,
+          logger: quiet,
+          definitions,
+          stepStates
+        });
+      const remove = definitions.remove.bind(definitions);
+      definitions.remove = async () => {
+        throw new Error('storage unreachable');
+      };
+      await sweep();
+      assert.notEqual(await repository.read(executionId), null, 'the state stays');
+      definitions.remove = remove;
+      await sweep();
+      assert.equal(await repository.read(executionId), null);
+      definitions.forget(executionId);
+      await assert.rejects(definitions.get(executionId), { code: 'WORKFLOW_DEFINITION_MISSING' });
+    });
+  });
+
   it('the orphan sweep fails a stuck execution of either engine', async () => {
     await withStore(async ({ repository }) => {
       await repository.write('wf-exec-old', legacyState('wf-exec-old', WorkflowStatus.RUNNING), {

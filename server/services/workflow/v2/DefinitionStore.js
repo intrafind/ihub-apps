@@ -84,6 +84,9 @@ const AMEND_OUTCOME_OF_CODE = Object.freeze({
 /** The largest record stored, in bytes of its JSON. */
 export const MAX_DEFINITION_BYTES = 256 * 1024;
 
+/** The calls answered as unchanged that a record remembers, newest last. */
+const MAX_UNCHANGED_RECEIPTS = 50;
+
 /** The fields of a workflow file that make up the definition a run executes. */
 const DEFINITION_FIELDS = Object.freeze([
   'id',
@@ -199,8 +202,9 @@ export class DefinitionStore {
     };
     assertSize(record);
     const owner = typeof ownerId === 'string' && ownerId ? ownerId : null;
+    let stored;
     try {
-      await this._store().put(WORKFLOW_DEFINITIONS_NAMESPACE, executionId, record, {
+      stored = await this._store().put(WORKFLOW_DEFINITIONS_NAMESPACE, executionId, record, {
         ownerId: owner,
         etag: null
       });
@@ -211,11 +215,25 @@ export class DefinitionStore {
       throw error;
     }
     if (!record.source.locked) {
-      await this._createRevision(
-        executionId,
-        revisionOf(record, { cause: null, changes: null }),
-        owner
-      );
+      try {
+        await this._createRevision(
+          executionId,
+          revisionOf(record, { cause: null, changes: null }),
+          owner
+        );
+      } catch (error) {
+        // Without its first revision the start failed: take back the
+        // definition this call wrote, so the start can be tried again. Only
+        // that version, never one written since.
+        await this._store()
+          .delete(
+            WORKFLOW_DEFINITIONS_NAMESPACE,
+            executionId,
+            typeof stored?.etag === 'string' ? { etag: stored.etag } : {}
+          )
+          .catch(() => {});
+        throw error;
+      }
     }
     this._cache.set(executionId, record);
     return structuredClone(record);
@@ -237,7 +255,7 @@ export class DefinitionStore {
     if (!record) {
       const doc = await this._store().get(WORKFLOW_DEFINITIONS_NAMESPACE, executionId);
       record = doc?.data && doc.data.v === 1 ? doc.data : null;
-      if (record) record = await this._rolledForward(record, doc.ownerId ?? null);
+      if (record) record = await this._rolledForward(record, doc.ownerId ?? null, doc.etag);
       if (record && cache) this._cache.set(executionId, record);
     }
     if (!record) {
@@ -375,12 +393,24 @@ export class DefinitionStore {
       );
     }
     const ownerId = doc.ownerId ?? null;
-    const record = await this._rolledForward(doc.data, ownerId);
+    const { record, etag } = await this._rolledForwardWithEtag(doc.data, ownerId, doc.etag);
     if (record.source?.locked !== false) {
       throw new ServiceError(
         'PLAN_LOCKED',
         'This run follows a fixed definition: its plan cannot change'
       );
+    }
+    // A call answered as unchanged stored no revision: its receipt is on the
+    // record, so a replay after a later change does not store its old plan.
+    const sameAgain = (record.unchangedCalls || []).find(entry => entry.callId === cause.callId);
+    if (sameAgain) {
+      return {
+        revision: sameAgain.revision,
+        record: structuredClone(record),
+        changes: null,
+        repeated: true,
+        unchanged: true
+      };
     }
     const answered = (await this.revisions(executionId)).find(
       entry => entry.cause?.callId === cause.callId
@@ -407,7 +437,22 @@ export class DefinitionStore {
     });
     const definitionHash = hashOf(definition);
     if (definitionHash === record.definitionHash) {
-      return { revision: record.revision, record, changes: null, repeated: false, unchanged: true };
+      const receipts = [
+        ...(record.unchangedCalls || []),
+        { callId: cause.callId, revision: record.revision }
+      ].slice(-MAX_UNCHANGED_RECEIPTS);
+      const kept = { ...record, unchangedCalls: receipts };
+      // Best effort: without the receipt a replay is checked again, as before.
+      if (await this._putIfCurrent(executionId, kept, ownerId, etag)) {
+        this._cache.set(executionId, kept);
+      }
+      return {
+        revision: record.revision,
+        record: structuredClone(kept),
+        changes: null,
+        repeated: false,
+        unchanged: true
+      };
     }
     if (record.revision >= limits.maxRevisions) {
       throw new ServiceError(
@@ -442,14 +487,18 @@ export class DefinitionStore {
       }
       throw error;
     }
+    let written;
     try {
-      await this._store().put(WORKFLOW_DEFINITIONS_NAMESPACE, executionId, next, { ownerId });
+      written = await this._putIfCurrent(executionId, next, ownerId, etag);
     } catch (error) {
       // The revision is stored: the next read from storage rolls forward to it.
       this._cache.delete(executionId);
       throw error;
     }
-    this._cache.set(executionId, next);
+    // Another writer stored a later revision first: it built on this one, so
+    // this change is stored, but its record is not the newest any more.
+    if (written) this._cache.set(executionId, next);
+    else this._cache.delete(executionId);
     return {
       revision: next.revision,
       record: structuredClone(next),
@@ -478,20 +527,55 @@ export class DefinitionStore {
    * (a change stopped between its revision and its definition write).
    * @private
    */
-  async _rolledForward(record, ownerId) {
-    if (record.source?.locked !== false) return record;
+  async _rolledForward(record, ownerId, etag) {
+    return (await this._rolledForwardWithEtag(record, ownerId, etag)).record;
+  }
+
+  /**
+   * {@link DefinitionStore#_rolledForward}, with the etag of the stored
+   * record it returns, or null when another writer changed it meanwhile.
+   * @private
+   */
+  async _rolledForwardWithEtag(record, ownerId, etag) {
+    const known = typeof etag === 'string' ? etag : null;
+    if (record.source?.locked !== false) return { record, etag: known };
     const all = await this.revisions(record.executionId);
     const latest = all.at(-1);
-    if (!latest || latest.revision <= record.revision) return record;
+    if (!latest || latest.revision <= record.revision) return { record, etag: known };
+    const { unchangedCalls: _receipts, ...rest } = record;
     const next = {
-      ...record,
+      ...rest,
       revision: latest.revision,
       definitionHash: latest.definitionHash,
       definition: latest.definition,
       updatedAt: latest.createdAt
     };
-    await this._store().put(WORKFLOW_DEFINITIONS_NAMESPACE, record.executionId, next, { ownerId });
-    return next;
+    const stored = await this._putIfCurrent(record.executionId, next, ownerId, known, {
+      withDoc: true
+    });
+    return { record: next, etag: typeof stored?.etag === 'string' ? stored.etag : null };
+  }
+
+  /**
+   * Write the definition record only over the version this writer read
+   * (`etag`), so a writer that is late never puts an older plan over a newer
+   * one. Without a known etag nothing is written.
+   * @private
+   * @returns {Promise<boolean|Object>} Whether it was written (the stored
+   *   document with `withDoc`), false when another writer came first.
+   */
+  async _putIfCurrent(executionId, record, ownerId, etag, { withDoc = false } = {}) {
+    if (typeof etag !== 'string') return false;
+    try {
+      const stored = await this._store().put(WORKFLOW_DEFINITIONS_NAMESPACE, executionId, record, {
+        ownerId,
+        etag
+      });
+      return withDoc ? stored : true;
+    } catch (error) {
+      if (error instanceof EtagMismatchError || error?.code === 'ETAG_MISMATCH') return false;
+      throw error;
+    }
   }
 }
 

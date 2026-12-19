@@ -422,8 +422,9 @@ workflow does not use them. What happens when a plan changes:
 }
 ```
 
-Each value is a whole number from 1 to its ceiling. A value above the ceiling is refused when you
-save the configuration. Changes apply without a restart.
+Each value is a whole number from 1 to its ceiling. A value above the ceiling counts as the ceiling,
+and a value that is not a whole number of at least 1 counts as the default. Set these values in
+`platform.json`: no admin page shows them yet. Changes apply without a restart.
 
 - **maxSteps** (number) – How many steps one plan may have, the steps inside a **For each**
   included. Default: `30`, ceiling `100`
