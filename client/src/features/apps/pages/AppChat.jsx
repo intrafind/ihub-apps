@@ -3768,7 +3768,7 @@ function AppChat({
             showParameters={window.innerWidth >= 768 ? !variablesPanel.collapsed : showParameters}
             hideParametersButton={!showVariablesPanel}
             onShare={() => setShowShare(true)}
-            showShareButton={shareEnabled || chatShareReady}
+            showShareButton={(shareEnabled && !agentRoute) || chatShareReady}
             onOpenArtifacts={() => workspaceRef.current?.openFiles()}
             showArtifactsButton={filesDrawerAvailable}
             chatStored={chatStoredServerSide && !embedded}
@@ -4193,8 +4193,10 @@ function AppChat({
               onClose={() => setShowShare(false)}
               appName={app?.name}
               chatShare={chatShareOffered ? { chatId, ready: chatShareReady } : null}
+              // An agent is its owner's: a link to it would only answer
+              // "not found" to anyone else.
               appLink={
-                shareEnabled
+                shareEnabled && !agentRoute
                   ? {
                       appId,
                       // A link to the app points at the app, never at one stored
