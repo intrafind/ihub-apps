@@ -92,7 +92,8 @@ function refusal(status, code, message, details) {
 async function usableApp(appId, user) {
   if (typeof appId !== 'string' || !appId) return null;
   try {
-    const { resolveAppForChat } = await import('../../../../../userApps/resolveApp.js');
+    const { isStoreGrantedApp, resolveAppForChat } =
+      await import('../../../../../userApps/resolveApp.js');
     const { canUserAccessResource, getPermissionsForUser } =
       await import('../../../../../../utils/authorization.js');
     // A user from the request carries its resolved permissions; a caller in the
@@ -102,7 +103,9 @@ async function usableApp(appId, user) {
       : { ...user, permissions: getPermissionsForUser(user?.groups || []) };
     const found = await resolveAppForChat(appId, reader);
     if (!found?.app) return null;
-    return found.userApp || canUserAccessResource(reader, 'apps', found.app.id) ? found.app : null;
+    return isStoreGrantedApp(found) || canUserAccessResource(reader, 'apps', found.app.id)
+      ? found.app
+      : null;
   } catch {
     return null;
   }

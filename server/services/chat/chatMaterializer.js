@@ -82,6 +82,7 @@ import { cardCounts, storeGeneratedArtifacts, storeGeneratedFilesNow } from './t
 
 export { storeGeneratedArtifacts, storeGeneratedFilesNow };
 import { boundAnswerBasis } from './answerBasis.js';
+import { noteAgentChatActivity } from '../agents/agentChats.js';
 
 const COMPONENT = 'chatMaterializer';
 
@@ -935,6 +936,8 @@ export async function settleAssistantTurn({
       return outcome;
     }
     outcome.message = appended?.message ?? null;
+    // A chat of an agent: its index entry follows the chat, off the answer path.
+    if (chat.agent) void noteAgentChatActivity(chat);
     return outcome;
   } catch (err) {
     logger.error('Chat assistant turn not materialized', {

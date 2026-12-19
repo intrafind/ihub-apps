@@ -19,7 +19,7 @@ import express from 'express';
 import { ServiceError } from '../../utils/ServiceError.js';
 import { authRequired } from '../../middleware/authRequired.js';
 import configCache from '../../configCache.js';
-import { resolveAppForChat } from '../../services/userApps/resolveApp.js';
+import { isStoreGrantedApp, resolveAppForChat } from '../../services/userApps/resolveApp.js';
 import {
   appScopeSettings,
   applicableScopeProviders,
@@ -57,7 +57,7 @@ async function resolveContext(req) {
   // personal app is granted by its owner and its shares, not by groups.
   const found = await resolveAppForChat(appId, req.user, { req });
   const app = found?.app;
-  if (!app || (!found.userApp && !isPermitted(req.user, 'apps', app.id))) {
+  if (!app || (!isStoreGrantedApp(found) && !isPermitted(req.user, 'apps', app.id))) {
     throw new ServiceError('NOT_FOUND', 'App not found');
   }
 

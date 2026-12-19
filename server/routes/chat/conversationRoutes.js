@@ -13,7 +13,11 @@ import { buildServerPath } from '../../utils/basePath.js';
 import { ServiceError } from '../../utils/ServiceError.js';
 import { findByIdCaseInsensitive } from '../../utils/resourceLookup.js';
 import { canUserAccessResource } from '../../utils/authorization.js';
-import { isUnresolvedUserAppId, resolveAppForChat } from '../../services/userApps/resolveApp.js';
+import {
+  isStoreGrantedApp,
+  isUnresolvedUserAppId,
+  resolveAppForChat
+} from '../../services/userApps/resolveApp.js';
 
 /** The `config` block of an app's preferred model, or an empty object. */
 function preferredModelConfig(app) {
@@ -86,7 +90,7 @@ export default function registerConversationRoutes(app) {
       // content admin whose groups grant it, as in the chat: for anyone else
       // the answer is the one an unknown id gets.
       const hidden =
-        !found?.userApp &&
+        !isStoreGrantedApp(found) &&
         appConfig?.enabled === false &&
         !canUserAccessResource(user, 'apps', appConfig.id);
       // A personal app the caller can no longer use (deleted, unshared,
