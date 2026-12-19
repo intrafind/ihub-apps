@@ -306,8 +306,32 @@ describe('plan revisions', () => {
       assert.equal(removedBody.code, 'PLAN_STEP_IMMUTABLE', 'a body step has its loop status');
       assert.deepEqual(
         removedBody.details.steps.map(entry => [entry.id, entry.change]),
-        [['item', 'removed']]
+        [
+          ['item', 'removed'],
+          ['item2', 'added']
+        ]
       );
+
+      // A new body step under the running For each would run for some items only.
+      const addedBody = await store
+        .amend(
+          'run-1',
+          {
+            steps: [
+              START,
+              write('report', 'first'),
+              loop,
+              write('item', 'x', { parent: 'each' }),
+              write('cite', 'c', { parent: 'each' })
+            ]
+          },
+          { cause: cause('c2b'), stepStates }
+        )
+        .catch(caught => caught);
+      assert.equal(addedBody.code, 'PLAN_STEP_IMMUTABLE');
+      assert.deepEqual(addedBody.details.steps, [
+        { id: 'cite', status: 'running', change: 'added' }
+      ]);
 
       // Unchanged started steps and a new open step: allowed.
       const ok = await store.amend(
@@ -325,6 +349,50 @@ describe('plan revisions', () => {
       );
       assert.equal(ok.revision, 2);
       assert.deepEqual(ok.changes.added, ['summary']);
+    });
+  });
+
+  it('moves an open step under a started For each only as a refused change', () => {
+    const loop = { id: 'each', kind: 'for-each', items: 'input.topic', limit: 5 };
+    const before = [loop, write('item', 'x', { parent: 'each' }), write('later', 'y')];
+    const after = [
+      loop,
+      write('item', 'x', { parent: 'each' }),
+      write('later', 'y', { parent: 'each' })
+    ];
+    const diff = diffPlan(before, after, { each: { status: 'completed' } });
+    assert.deepEqual(diff.immutable, [{ id: 'later', status: 'completed', change: 'changed' }]);
+    // Under a For each that has not started, new and moved steps are allowed.
+    assert.deepEqual(diffPlan(before, after, {}).immutable, []);
+  });
+
+  it('checks the first plan of a planned run as a revision: limits and filled-in defaults', async () => {
+    await withStorage(async provider => {
+      const store = new DefinitionStore({ documents: () => provider.documents });
+      const loop = { id: 'each', kind: 'for-each', items: 'input.topic' };
+      const body = write('item', 'x', { parent: 'each' });
+      const limits = { ...DEFAULT_PLAN_LIMITS, maxSteps: 3 };
+      const tooLong = {
+        ...PLAN,
+        steps: [START, write('a', 'a'), write('b', 'b'), write('c', 'c')]
+      };
+      const refused = await codeOf(store.create('run-big', tooLong, { locked: false, limits }));
+      assert.equal(refused, 'PLAN_LIMIT_REACHED');
+      // A locked definition is the workflow as it is: no plan limits.
+      await store.create('run-locked', tooLong, { limits });
+
+      await store.create('run-1', { ...PLAN, steps: [START, loop, body] }, { locked: false });
+      const first = await store.get('run-1');
+      const each = first.definition.steps.find(step => step.id === 'each');
+      assert.equal(each.limit, DEFAULT_PLAN_LIMITS.maxForEachItems, 'the default is in revision 1');
+      // Sent again unchanged while the For each runs: nothing it started changes.
+      const again = await store.amend(
+        'run-1',
+        { steps: [START, loop, body] },
+        { cause: { callId: 'c1' }, stepStates: { each: { status: 'running' } } }
+      );
+      assert.equal(again.unchanged, true, 'nothing changes, nothing is stored');
+      assert.equal(again.revision, 1);
     });
   });
 
