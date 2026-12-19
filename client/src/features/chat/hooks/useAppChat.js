@@ -2256,7 +2256,11 @@ function useAppChat({
         ended = last === RUN_EVENTS.RUN_ENDED;
         pausedAgain = last === RUN_EVENTS.RUN_PAUSED;
       } catch (err) {
-        console.warn('Could not replay the running turn:', err.message);
+        // One line: the message can carry server text.
+        console.warn(
+          'Could not replay the running turn:',
+          String(err?.message).replace(/[\r\n]+/g, ' ')
+        );
       }
 
       if (!stillCurrent()) return false;
