@@ -63,8 +63,13 @@ The check trusts only what the chat shows: what the agent found and what its too
 The agent also stops and the chat ends as **Needs attention** when:
 
 - it answers twice in a row without doing anything new,
-- 20 checks were not enough, or the chat reached its time or step limit,
+- 20 checks were not enough,
+- it reached one of its limits: 4 hours, 1000 tool rounds or 2 million tokens by default. The
+  chat says which one. Send the goal again to go on,
 - the check itself failed.
+
+These limits are larger than those of a normal answer. Your administrator sets them under
+**Admin → Platform → Limits & retention → Runs**, in **Agents working until done**.
 
 The answer lists each check with its reason, and its summary says where the goal stands. Your
 message is marked **Goal**.

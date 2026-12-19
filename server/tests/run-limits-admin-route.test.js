@@ -151,6 +151,9 @@ describe('GET /api/admin/run-limits', () => {
     assert.equal(res.statusCode, 200);
     const limits = byKey(res.body);
     assert.deepEqual(Object.keys(limits).sort(byCodeUnit), [
+      'autonomous.maxTokensPerRun',
+      'autonomous.maxToolRounds',
+      'autonomous.maxWallClockMinutes',
       'interactive.maxToolRounds',
       'interactive.maxWallClockMinutes',
       'unattended.maxConcurrent',

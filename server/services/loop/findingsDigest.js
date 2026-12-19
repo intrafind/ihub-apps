@@ -1269,7 +1269,8 @@ export function recallToolDefinition(language = 'en') {
     description:
       'Read the full text of an earlier tool result of this turn that was condensed to free context. ' +
       'Pass its ref from the condensed results (e.g. "r3"). A long result comes in pages: pass the offset ' +
-      'the previous page names to read on. Use it instead of running the same call again.',
+      'the previous page names to read on, or a pattern to get only the lines that contain it. ' +
+      'Use it instead of running the same call again.',
     isInternalTool: true,
     readOnly: true,
     // Reads a result this run already holds; changes nothing.
@@ -1282,6 +1283,11 @@ export function recallToolDefinition(language = 'en') {
         offset: {
           type: 'integer',
           description: 'Character offset to start reading at (default 0)'
+        },
+        pattern: {
+          type: 'string',
+          description:
+            'Optional text to look for (not case-sensitive, not a regular expression): only the lines that contain it come back, with two lines around each'
         }
       },
       required: ['ref']
@@ -1309,6 +1315,69 @@ export function recallPage(entry, offset = 0) {
     `Characters ${start}–${end} of ${total}.${more ? ` Read on with offset ${end}.` : ''}`,
     '---',
     entry.content.slice(start, end)
+  ].join('\n');
+}
+
+/** Lines around a matching line that {@link recallMatches} returns. */
+export const RECALL_CONTEXT_LINES = 2;
+
+/** Longest pattern {@link recallMatches} looks for. */
+export const MAX_RECALL_PATTERN_CHARS = 200;
+
+/**
+ * The lines of a condensed result that contain `pattern`, each with
+ * {@link RECALL_CONTEXT_LINES} lines around it, at most one page
+ * ({@link RECALL_PAGE_CHARS}). The pattern is plain text compared without
+ * case, never a regular expression, so a model cannot make the search slow.
+ *
+ * @param {{ref: string, name: string, args: string, content: string}} entry
+ * @param {string} pattern
+ * @returns {string}
+ */
+export function recallMatches(entry, pattern) {
+  const needle = String(pattern).slice(0, MAX_RECALL_PATTERN_CHARS).toLowerCase();
+  const lines = entry.content.split('\n');
+  const hits = [];
+  for (let i = 0; i < lines.length; i++) {
+    if (lines[i].toLowerCase().includes(needle)) hits.push(i);
+  }
+  const head = `Result ${entry.ref} of ${entry.name} ${truncate(entry.args, MAX_ARGS_CHARS)}`;
+  if (hits.length === 0) {
+    return [
+      head,
+      `No line contains "${needle}". Read the result in pages with offset, or try other words.`
+    ].join('\n');
+  }
+  // Runs of lines around the hits, merged where they touch.
+  const ranges = [];
+  for (const hit of hits) {
+    const from = Math.max(0, hit - RECALL_CONTEXT_LINES);
+    const to = Math.min(lines.length - 1, hit + RECALL_CONTEXT_LINES);
+    const last = ranges[ranges.length - 1];
+    if (last && from <= last.to + 1) last.to = Math.max(last.to, to);
+    else ranges.push({ from, to });
+  }
+  // Line by line, so one long run of matches still stops at the page.
+  const hitSet = new Set(hits);
+  const out = [];
+  let used = 0;
+  let shown = 0;
+  page: for (const [index, { from, to }] of ranges.entries()) {
+    if (index > 0) out.push('...');
+    for (let i = from; i <= to; i++) {
+      const line = `${i + 1}: ${lines[i]}`.slice(0, RECALL_PAGE_CHARS);
+      if (used + line.length > RECALL_PAGE_CHARS && out.length > 0) break page;
+      out.push(line);
+      used += line.length + 1;
+      if (hitSet.has(i)) shown += 1;
+    }
+  }
+  const rest = hits.length - shown;
+  return [
+    head,
+    `${hits.length} of ${lines.length} lines contain "${needle}".${rest > 0 ? ` ${rest} more are not shown: use a narrower pattern.` : ''}`,
+    '---',
+    out.join('\n')
   ].join('\n');
 }
 

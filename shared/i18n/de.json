@@ -11097,6 +11097,7 @@
         "records": "Protokolle",
         "interactive": "Antworten, auf die jemand wartet",
         "unattended": "Geplante Aufgaben",
+        "autonomous": "Agenten, die bis zum Ziel arbeiten",
         "groups": "Gruppen"
       },
       "fields": {
@@ -11141,6 +11142,10 @@
         "unattendedMaxConcurrentHint": "Weitere Läufe warten in der Warteschlange.",
         "unattendedMaxConcurrentPerUser": "Läufe gleichzeitig pro Person",
         "unattendedMaxWallClockMinutes": "Längster Lauf",
+        "autonomousMaxWallClockMinutes": "Zeitlimit eines Ziels",
+        "autonomousMaxWallClockMinutesHint": "Beim Limit stoppt der Agent, und der Chat zeigt, was noch offen ist.",
+        "autonomousMaxToolRounds": "Tool-Runden pro Ziel",
+        "autonomousMaxTokensPerRun": "Tokens pro Ziel",
         "groupMax": "Längste Aufbewahrung durch eine Gruppe",
         "groupMaxHint": "Eine Gruppe kann Chats und Originaldateien ihrer Mitglieder länger aufbewahren als oben eingestellt, höchstens so lange. Kein Limit: auch unbegrenzt."
       },
@@ -16819,7 +16824,10 @@
       "goal_impossible": "Das Ziel ist nicht erreichbar.",
       "no_progress": "Es kommt nicht mehr voran.",
       "goal_not_met": "Das Ziel ist noch nicht erreicht.",
-      "goal_check_failed": "Das Ziel konnte nicht geprüft werden."
+      "goal_check_failed": "Das Ziel konnte nicht geprüft werden.",
+      "budget_tokens": "Er hat sein Token-Budget aufgebraucht.",
+      "budget_time": "Er hat sein Zeitlimit erreicht.",
+      "budget_rounds": "Er hat seine Tool-Runden aufgebraucht."
     },
     "page": {
       "goal": "Ziel",

@@ -191,6 +191,36 @@ export const RUN_LIMIT_FIELDS = Object.freeze(
       editable: true
     },
     {
+      key: 'autonomous.maxWallClockMinutes',
+      type: 'number',
+      default: 240,
+      range: [1, 1440],
+      scope: 'run',
+      group: true,
+      enforced: true,
+      editable: true
+    },
+    {
+      key: 'autonomous.maxToolRounds',
+      type: 'number',
+      default: 1000,
+      range: [1, 5000],
+      scope: 'run',
+      group: true,
+      enforced: true,
+      editable: true
+    },
+    {
+      key: 'autonomous.maxTokensPerRun',
+      type: 'number',
+      default: 2000000,
+      range: [1, 10000000],
+      scope: 'run',
+      group: true,
+      enforced: true,
+      editable: true
+    },
+    {
       key: 'subAgents.maxPerRun',
       type: 'number',
       range: [0, 50],
@@ -254,8 +284,17 @@ export const RUN_LIMIT_FIELDS = Object.freeze(
   ].map(field => Object.freeze(field))
 );
 
-/** The sections of `platform.runs` that group fields (`interactive`, `unattended`, `subAgents`). */
-export const RUN_LIMIT_SECTIONS = Object.freeze(['interactive', 'unattended', 'subAgents']);
+/**
+ * The sections of `platform.runs` that group fields: `interactive`,
+ * `unattended`, `autonomous` (a run that works until its goal is reached) and
+ * `subAgents`.
+ */
+export const RUN_LIMIT_SECTIONS = Object.freeze([
+  'interactive',
+  'unattended',
+  'autonomous',
+  'subAgents'
+]);
 
 /** A field by its key. */
 export function runLimitField(key) {
