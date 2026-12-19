@@ -12557,7 +12557,9 @@
       "removed_one": "1 step removed.",
       "removed_other": "{{count}} steps removed.",
       "addedBadge": "Added in the conversation",
-      "changedBadge": "Changed in the conversation"
+      "changedBadge": "Changed in the conversation",
+      "undo": "Undo last change",
+      "undone": "The last change is undone."
     },
     "run": {
       "startedAt": "Started {{time}}",

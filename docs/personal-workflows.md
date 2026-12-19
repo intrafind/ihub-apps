@@ -37,6 +37,10 @@ workflow should do, and it builds the steps for you.
    also change the steps by hand between messages. The assistant keeps your changes.
 5. Select **Create workflow**. Nothing is saved before that.
 
+If an answer changed more than you wanted, select **Undo last change** to put the steps back as
+they were before it. Undo takes back only the last answer, and only until you change a step by
+hand.
+
 If the assistant needs to know more, it asks you a question instead of changing the steps. It
 leaves out what steps cannot do, such as sending email, and says so.
 

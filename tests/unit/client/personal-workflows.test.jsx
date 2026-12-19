@@ -277,6 +277,29 @@ describe('UserWorkflowEditorPage for a new workflow', () => {
     expect(screen.queryByTestId('workflow-conversation-log')).not.toBeInTheDocument();
   });
 
+  it('takes back the last answer with Undo last change', async () => {
+    const api = jest.requireMock('../../../client/src/api');
+    api.draftUserWorkflow.mockReset();
+    api.draftUserWorkflow.mockResolvedValueOnce({
+      name: 'Contract risks',
+      description: '',
+      reply: 'I built 1 step.',
+      steps: [{ kind: 'report', title: 'Risk report', task: 'Write a report of the risks.' }]
+    });
+    await openNew();
+    const conversation = await screen.findByTestId('workflow-conversation');
+    expect(screen.queryByTestId('workflow-conversation-undo')).not.toBeInTheDocument();
+    fireEvent.change(within(conversation).getByLabelText('What should the workflow do?'), {
+      target: { value: 'Report the risks' }
+    });
+    fireEvent.click(within(conversation).getByRole('button', { name: 'Send' }));
+    expect(await screen.findByRole('button', { name: /Risk report/ })).toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: 'Undo last change' }));
+    expect(screen.queryByRole('button', { name: /Risk report/ })).not.toBeInTheDocument();
+    expect(screen.queryByTestId('conversation-step')).not.toBeInTheDocument();
+    expect(screen.queryByTestId('workflow-conversation-undo')).not.toBeInTheDocument();
+  });
+
   it('drops an answer that comes after Discard', async () => {
     const api = jest.requireMock('../../../client/src/api');
     api.draftUserWorkflow.mockReset();

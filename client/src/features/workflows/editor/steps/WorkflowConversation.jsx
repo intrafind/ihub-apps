@@ -22,8 +22,10 @@ const KEPT_MESSAGES = 20;
  *   Drafts from the conversation and applies the answer to the step list.
  * @param {(error: Error) => string} props.errorMessage - The message of a failed draft.
  * @param {() => void} [props.onSkip] - "Start with an empty list": hides the conversation.
+ * @param {() => void} [props.onUndo] - "Undo last change": puts the steps back as they were
+ *   before the last answer; without it there is nothing to undo.
  */
-function WorkflowConversation({ onSend, errorMessage, onSkip = null }) {
+function WorkflowConversation({ onSend, errorMessage, onSkip = null, onUndo = null }) {
   const { t } = useTranslation();
   const announce = useAnnounce();
   const id = useId();
@@ -189,6 +191,16 @@ function WorkflowConversation({ onSend, errorMessage, onSkip = null }) {
               ? t('workflows.conversation.sending', 'Building…')
               : t('workflows.conversation.send', 'Send')}
           </button>
+          {onUndo && !busy && (
+            <button
+              type="button"
+              className={SMALL_BUTTON_CLASS}
+              onClick={onUndo}
+              data-testid="workflow-conversation-undo"
+            >
+              {t('workflows.conversation.undo', 'Undo last change')}
+            </button>
+          )}
           {onSkip && messages.length === 0 && (
             <button
               type="button"

@@ -12556,7 +12556,9 @@
       "removed_one": "1 Schritt entfernt.",
       "removed_other": "{{count}} Schritte entfernt.",
       "addedBadge": "Im Gespräch hinzugefügt",
-      "changedBadge": "Im Gespräch geändert"
+      "changedBadge": "Im Gespräch geändert",
+      "undo": "Letzte Änderung rückgängig machen",
+      "undone": "Die letzte Änderung ist rückgängig gemacht."
     },
     "run": {
       "startedAt": "Gestartet {{time}}",

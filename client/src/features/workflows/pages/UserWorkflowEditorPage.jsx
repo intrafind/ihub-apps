@@ -110,6 +110,8 @@ function PersonalWorkflowEditor({ workflowId }) {
   const [conversing, setConversing] = useState(isNew);
   // The steps the conversation added or changed, marked until the next change by hand.
   const [marks, setMarks] = useState(null);
+  // The workflow before the conversation's last change, for Undo; null when there is none.
+  const [beforeAnswer, setBeforeAnswer] = useState(null);
   // When it runs by itself: the triggers as saved (with their state), and as
   // the editor holds them; null until loaded, and for anyone but the owner.
   const [savedTriggers, setSavedTriggers] = useState(null);
@@ -179,6 +181,7 @@ function PersonalWorkflowEditor({ workflowId }) {
         i18n.language,
         (sent.steps || []).map(step => step.id)
       );
+      if (workflow !== editedRef.current) setBeforeAnswer(editedRef.current);
       setDraft(workflow);
       setMarks(
         added.length || changed.length
@@ -193,9 +196,18 @@ function PersonalWorkflowEditor({ workflowId }) {
     [isNew, workflowId, i18n.language]
   );
   const handleStepsChange = useCallback(next => {
+    // A change by hand ends what Undo could take back.
+    setBeforeAnswer(null);
     setMarks(null);
     setDraft(next);
   }, []);
+  const handleUndo = useCallback(() => {
+    if (!beforeAnswer) return;
+    setDraft(beforeAnswer);
+    setBeforeAnswer(null);
+    setMarks(null);
+    announce(t('workflows.conversation.undone', 'The last change is undone.'));
+  }, [beforeAnswer, announce, t]);
   const editedTriggers = triggersDraft ?? savedTriggers;
   const triggerStates = useMemo(
     () => Object.fromEntries((savedTriggers || []).map(item => [item.id, item])),
@@ -297,6 +309,7 @@ function PersonalWorkflowEditor({ workflowId }) {
     setProblems({});
     setSaveError(null);
     setMarks(null);
+    setBeforeAnswer(null);
     setEditorKey(key => key + 1);
   }, []);
 
@@ -344,6 +357,7 @@ function PersonalWorkflowEditor({ workflowId }) {
                     key={editorKey}
                     onSend={handleConversation}
                     errorMessage={error => userWorkflowErrorMessage(error, t)}
+                    onUndo={beforeAnswer ? handleUndo : null}
                     onSkip={() => {
                       setConversing(false);
                       announce(
