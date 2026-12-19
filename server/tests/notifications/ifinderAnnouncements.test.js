@@ -64,6 +64,8 @@ function fakeFetch(...answers) {
 }
 
 const authorize = async () => 'Bearer token-of-ada';
+/** The groups grant iFinder: the real check reads groups.json, which a test run need not have. */
+const granted = () => true;
 const inIFinder = fn => withIntegrationConfigs(IFINDER, fn);
 
 beforeEach(() => {
@@ -117,7 +119,7 @@ describe('reading iFinder', () => {
   it('asks as the person, in their language, and keeps the answer for 5 minutes', async () => {
     let clock = 1_000_000;
     const { fetch, calls } = fakeFetch({ status: 200, body: { notifications: [announcement()] } });
-    const options = { language: 'de', fetch, authorize, now: () => clock };
+    const options = { language: 'de', fetch, authorize, mayUse: granted, now: () => clock };
     await inIFinder(async () => {
       const items = await ifinderAnnouncementsFor(ADA, options);
       assert.equal(items.length, 1);
@@ -144,10 +146,16 @@ describe('reading iFinder', () => {
       body: 'not json'
     });
     await inIFinder(async () => {
-      assert.deepEqual(await ifinderAnnouncementsFor(ADA, { fetch, authorize }), []);
-      assert.deepEqual(await ifinderAnnouncementsFor(ADA, { fetch, authorize, fresh: true }), []);
       assert.deepEqual(
-        await ifinderAnnouncementsFor({ id: 'anonymous' }, { fetch, authorize }),
+        await ifinderAnnouncementsFor(ADA, { fetch, authorize, mayUse: granted }),
+        []
+      );
+      assert.deepEqual(
+        await ifinderAnnouncementsFor(ADA, { fetch, authorize, mayUse: granted, fresh: true }),
+        []
+      );
+      assert.deepEqual(
+        await ifinderAnnouncementsFor({ id: 'anonymous' }, { fetch, authorize, mayUse: granted }),
         []
       );
     });
@@ -175,7 +183,7 @@ describe('reading iFinder', () => {
       { status: 403, body: null },
       { status: 503, body: null }
     );
-    const options = { fetch, authorize, now: () => clock };
+    const options = { fetch, authorize, mayUse: granted, now: () => clock };
     await inIFinder(async () => {
       assert.equal((await ifinderAnnouncementsFor(ADA, options)).length, 2);
       clock = Date.parse('2026-12-24T09:03:00Z'); // n-2 ended; the answer is still fresh
@@ -196,7 +204,7 @@ describe('reading iFinder', () => {
       { status: 503, body: null },
       { status: 200, body: { notifications: [announcement()] } }
     );
-    const options = { fetch, authorize, now: () => clock };
+    const options = { fetch, authorize, mayUse: granted, now: () => clock };
     await inIFinder(async () => {
       assert.deepEqual(await ifinderAnnouncementsFor(ADA, options), []);
       clock += FAILURE_CACHE_MS - 1;
@@ -221,12 +229,16 @@ describe('reading iFinder', () => {
       return { ok: true, status: 200, json: async () => ({ notifications: [announcement()] }) };
     };
     await inIFinder(async () => {
-      const pending = ifinderAnnouncementsFor(ADA, { fetch, authorize });
+      const pending = ifinderAnnouncementsFor(ADA, { fetch, authorize, mayUse: granted });
       while (!release) await new Promise(resolve => setImmediate(resolve));
-      await markIFinderAnnouncement(ADA, 'ifinder:n-1', 'read', { fetch, authorize });
+      await markIFinderAnnouncement(ADA, 'ifinder:n-1', 'read', {
+        fetch,
+        authorize,
+        mayUse: granted
+      });
       release();
       await pending;
-      await ifinderAnnouncementsFor(ADA, { fetch, authorize });
+      await ifinderAnnouncementsFor(ADA, { fetch, authorize, mayUse: granted });
       assert.deepEqual(calls, ['GET', 'POST', 'GET']);
     });
   });
@@ -235,18 +247,30 @@ describe('reading iFinder', () => {
     const { fetch, calls } = fakeFetch({ status: 200, body: {} }, { status: 404, body: {} });
     await inIFinder(async () => {
       assert.equal(
-        await markIFinderAnnouncement(ADA, 'ifinder:n-1', 'hidden', { fetch, authorize }),
+        await markIFinderAnnouncement(ADA, 'ifinder:n-1', 'hidden', {
+          fetch,
+          authorize,
+          mayUse: granted
+        }),
         'done'
       );
       assert.match(calls[0].url, /\/my-notifications\/n-1\/_dismiss$/);
       assert.equal(calls[0].init.method, 'POST');
       assert.equal(
-        await markIFinderAnnouncement(ADA, 'ifinder:n-2', 'read', { fetch, authorize }),
+        await markIFinderAnnouncement(ADA, 'ifinder:n-2', 'read', {
+          fetch,
+          authorize,
+          mayUse: granted
+        }),
         'not_found'
       );
       assert.match(calls[1].url, /\/my-notifications\/n-2\/_read$/);
       assert.equal(
-        await markIFinderAnnouncement(ADA, 'ifinder:../x', 'read', { fetch, authorize }),
+        await markIFinderAnnouncement(ADA, 'ifinder:../x', 'read', {
+          fetch,
+          authorize,
+          mayUse: granted
+        }),
         'not_found'
       );
       assert.equal(calls.length, 2);
