@@ -598,6 +598,7 @@ describe('resolveUntrustedInput', () => {
     // The files, sources and created files of a chat hold what people uploaded
     // and what earlier answers read; the project documents and a web page likewise.
     // A sub-agent's report was written by a model from what it read.
+    // Earlier chats of an agent hold what other turns read and were told.
     assert.deepEqual(flagged.map(tool => tool.id).sort(byCodeUnit), [
       'chat_artifacts_list',
       'chat_artifacts_read',
@@ -609,7 +610,9 @@ describe('resolveUntrustedInput', () => {
       'knowledge_list',
       'knowledge_read',
       'knowledge_search',
-      'read_url'
+      'read_chat',
+      'read_url',
+      'search_chats'
     ]);
     // The iFinder tools get their activity from the connector that builds them.
     assert.equal(resolveUntrustedInput(builtInTool('iFinder_search')), true);
