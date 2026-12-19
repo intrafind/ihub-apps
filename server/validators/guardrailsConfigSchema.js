@@ -62,7 +62,8 @@ export function regexMayExceed(source, limit = MAX_OUTPUT_MATCH_LENGTH) {
   // Escapes and character classes cannot hold a quantifier.
   const stripped = String(source)
     .replace(/\\./g, 'x')
-    .replace(/\[(?:[^\]\\]|\\.)*\]/g, 'x');
+    // After the first replace no escape is left, so a class ends at its first `]`.
+    .replace(/\[[^\]]*\]/g, 'x');
   if (/[*+]/.test(stripped)) return true;
   for (const [, min, comma, max] of stripped.matchAll(/\{(\d+)(,?)(\d*)\}/g)) {
     if (comma && max === '') return true;

@@ -44,7 +44,7 @@ export function compileGuardrail(guardrail) {
   });
 }
 
-let memo = { source: null, compiled: [] };
+const compiledByConfig = new WeakMap();
 
 /**
  * Every guardrail of the installation, compiled (enabled or not).
@@ -53,13 +53,13 @@ let memo = { source: null, compiled: [] };
  * @returns {Object[]}
  */
 export function getCompiledGuardrails(config = configCache.getGuardrails()) {
-  if (memo.source !== config) {
-    memo = {
-      source: config,
-      compiled: (config?.guardrails || []).map(compileGuardrail)
-    };
+  if (!config || typeof config !== 'object') return [];
+  let compiled = compiledByConfig.get(config);
+  if (!compiled) {
+    compiled = (config.guardrails || []).map(compileGuardrail);
+    compiledByConfig.set(config, compiled);
   }
-  return memo.compiled;
+  return compiled;
 }
 
 function matchesId(list, id) {
