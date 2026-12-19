@@ -82,6 +82,8 @@ import { startChatTurn } from '../services/chat/chatTurnJob.js';
 import ChatService from '../services/chat/ChatService.js';
 import { getWorkflowEngineV2, isV2State } from '../services/workflow/v2/engine.js';
 import { getDefinitionStore } from '../services/workflow/v2/DefinitionStore.js';
+import { getExecutionRegistry } from '../services/workflow/ExecutionRegistry.js';
+import configCache from '../configCache.js';
 import { planOf } from '../services/workflow/v2/plan.js';
 import { getLocalizedError } from '../serverHelpers.js';
 import config from '../config.js';
@@ -1133,6 +1135,9 @@ export default function registerRunRoutes(app, deps = {}) {
    *       sees more than an admin may answer: an interaction of another user's
    *       run that names no approver group is answered by that user only.
    *       Filter with `kind` (question | approval | review | notify).
+   *       With `role=approver`, only the interactions that name an approver
+   *       group the caller is in: the caller's approvals queue. An admin gets
+   *       the same list as anyone else then, not every interaction.
    *     tags:
    *       - Runs
    *       - Human Checkpoint
@@ -1145,6 +1150,11 @@ export default function registerRunRoutes(app, deps = {}) {
    *         schema:
    *           type: string
    *           enum: [question, approval, review, notify]
+   *       - in: query
+   *         name: role
+   *         schema:
+   *           type: string
+   *           enum: [approver]
    *     responses:
    *       200:
    *         description: Pending interactions
@@ -1160,6 +1170,13 @@ export default function registerRunRoutes(app, deps = {}) {
       kind: typeof req.query.kind === 'string' ? req.query.kind : undefined
     });
     const groups = Array.isArray(req.user.groups) ? req.user.groups : [];
+    if (req.query.role !== undefined && req.query.role !== 'approver') {
+      throw new ServiceError('BAD_REQUEST', 'role must be approver');
+    }
+    const namesMyGroup = i => {
+      const approvers = i.policy?.approverGroups;
+      return Array.isArray(approvers) && approvers.some(g => groups.includes(g));
+    };
     // Owner ids were recorded in the identity mode of their run; resolve the
     // caller in each mode that occurs so runs written before an identityMode
     // change still match.
@@ -1171,19 +1188,38 @@ export default function registerRunRoutes(app, deps = {}) {
     }
     const ownedByCaller = i =>
       !!i.source?.principalId && i.source.principalId === myIdByMode.get(modeOf(i));
-    const visible = admin
-      ? all
-      : all.filter(i => {
-          const approvers = i.policy?.approverGroups;
-          if (Array.isArray(approvers) && approvers.length > 0) {
-            return approvers.some(g => groups.includes(g));
-          }
-          return ownedByCaller(i);
-        });
+    const visible =
+      req.query.role === 'approver'
+        ? all.filter(namesMyGroup)
+        : admin
+          ? all
+          : all.filter(i => {
+              const approvers = i.policy?.approverGroups;
+              if (Array.isArray(approvers) && approvers.length > 0) {
+                return approvers.some(g => groups.includes(g));
+              }
+              return ownedByCaller(i);
+            });
     // A tool approval's arguments are the requester's: anyone else (an
     // admin, an approver group) sees secret-looking values redacted (#2945).
-    res.json({
-      items: visible.map(i => (ownedByCaller(i) ? i : redactInteractionForViewer(i)))
-    });
+    const items = visible.map(i => (ownedByCaller(i) ? i : redactInteractionForViewer(i)));
+    if (req.query.role !== 'approver') {
+      res.json({ items });
+      return;
+    }
+    // An approver may not open the run: the queue names the workflow it asks for.
+    const registry = getExecutionRegistry();
+    const withWorkflow = await Promise.all(
+      items.map(async i => {
+        const executionId = i.source?.executionId;
+        if (!executionId) return i;
+        const execution = await registry.get(executionId).catch(() => null);
+        const workflowId = execution?.workflowId;
+        if (!workflowId) return i;
+        const name = configCache.getWorkflowById(workflowId)?.name ?? execution.workflowName;
+        return { ...i, workflow: { id: workflowId, ...(name ? { name } : {}) } };
+      })
+    );
+    res.json({ items: withWorkflow });
   });
 }
