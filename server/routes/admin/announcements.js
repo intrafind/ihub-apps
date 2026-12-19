@@ -83,7 +83,7 @@ export default function registerAdminAnnouncementRoutes(app, deps = {}) {
     enabled: () => ifinderAnnouncementsEnabled(),
     list: (user, options) => ifinderAnnouncementsFor(user, options)
   };
-  const guard = [adminAuth, requireFeature(NOTIFICATIONS_FEATURE)];
+  const featureGuard = [requireFeature(NOTIFICATIONS_FEATURE)];
   const base = buildServerPath('/api/admin/announcements');
 
   /**
@@ -108,7 +108,7 @@ export default function registerAdminAnnouncementRoutes(app, deps = {}) {
    *       201: { description: The announcement, with `Location` }
    *       400: { description: Not valid (VALIDATION_FAILED) }
    */
-  app.get(base, ...guard, async (req, res) => {
+  app.get(base, adminAuth, ...featureGuard, async (req, res) => {
     const store = storeOf();
     const enabled = ifinder.enabled();
     const [items, counts, fromIFinder] = await Promise.all([
@@ -130,7 +130,7 @@ export default function registerAdminAnnouncementRoutes(app, deps = {}) {
     });
   });
 
-  app.post(base, ...guard, async (req, res) => {
+  app.post(base, adminAuth, ...featureGuard, async (req, res) => {
     const input = parse(announcementInputSchema, req.body);
     const announcement = await storeOf().create(input).catch(rethrow);
     await logAudit({
@@ -164,7 +164,7 @@ export default function registerAdminAnnouncementRoutes(app, deps = {}) {
    *       204: { description: Deleted }
    *       404: { description: No such announcement (ANNOUNCEMENT_NOT_FOUND) }
    */
-  app.patch(`${base}/:id`, ...guard, async (req, res) => {
+  app.patch(`${base}/:id`, adminAuth, ...featureGuard, async (req, res) => {
     const patch = parse(announcementPatchSchema, req.body);
     const announcement = await storeOf().update(req.params.id, patch).catch(rethrow);
     if (!announcement) throw new ServiceError('ANNOUNCEMENT_NOT_FOUND', 'No such announcement');
@@ -178,7 +178,7 @@ export default function registerAdminAnnouncementRoutes(app, deps = {}) {
     res.json(adminView(announcement, await storeOf().counts(), storeOf().now()));
   });
 
-  app.delete(`${base}/:id`, ...guard, async (req, res) => {
+  app.delete(`${base}/:id`, adminAuth, ...featureGuard, async (req, res) => {
     const removed = await storeOf().remove(req.params.id);
     if (!removed) throw new ServiceError('ANNOUNCEMENT_NOT_FOUND', 'No such announcement');
     await logAudit({
@@ -202,30 +202,35 @@ export default function registerAdminAnnouncementRoutes(app, deps = {}) {
    *       200: { description: '`{ showIFinder }`' }
    *       400: { description: Not a boolean (VALIDATION_FAILED) }
    */
-  app.put(buildServerPath('/api/admin/announcement-settings'), ...guard, async (req, res) => {
-    const showIFinder = req.body?.showIFinder;
-    if (typeof showIFinder !== 'boolean') {
-      throw new ServiceError('VALIDATION_FAILED', 'showIFinder must be true or false');
-    }
-    if (deps.savePlatform) await deps.savePlatform(showIFinder);
-    else {
-      await updatePlatform(stored => {
-        const notifications =
-          stored.notifications && typeof stored.notifications === 'object'
-            ? { ...stored.notifications }
-            : {};
-        notifications.ifinderAnnouncements = showIFinder;
-        stored.notifications = notifications;
+  app.put(
+    buildServerPath('/api/admin/announcement-settings'),
+    adminAuth,
+    ...featureGuard,
+    async (req, res) => {
+      const showIFinder = req.body?.showIFinder;
+      if (typeof showIFinder !== 'boolean') {
+        throw new ServiceError('VALIDATION_FAILED', 'showIFinder must be true or false');
+      }
+      if (deps.savePlatform) await deps.savePlatform(showIFinder);
+      else {
+        await updatePlatform(stored => {
+          const notifications =
+            stored.notifications && typeof stored.notifications === 'object'
+              ? { ...stored.notifications }
+              : {};
+          notifications.ifinderAnnouncements = showIFinder;
+          stored.notifications = notifications;
+        });
+        await configCache.refreshCacheEntry('config/platform.json');
+      }
+      await logAudit({
+        req,
+        action: 'update',
+        resource: 'platform',
+        resourceId: 'notifications',
+        summary: `${showIFinder ? 'Showed' : 'Hid'} iFinder announcements in iHub`
       });
-      await configCache.refreshCacheEntry('config/platform.json');
+      res.json({ showIFinder });
     }
-    await logAudit({
-      req,
-      action: 'update',
-      resource: 'platform',
-      resourceId: 'notifications',
-      summary: `${showIFinder ? 'Showed' : 'Hid'} iFinder announcements in iHub`
-    });
-    res.json({ showIFinder });
-  });
+  );
 }
