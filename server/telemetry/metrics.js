@@ -110,6 +110,8 @@ const ALLOWED_METRIC_LABELS = new Set([
   // the notification center (`services/notifications/`): closed sets
   'ihub.notification.kind',
   'ihub.notification.outcome',
+  'ihub.notification.source',
+  'ihub.notification.reason',
   // iFinder browser and project items (#4098, plan 4.8): closed sets, `other` outside them
   'ihub.ifinder.operation',
   'ihub.ifinder.outcome',
@@ -232,6 +234,7 @@ let userCleanupDurationHistogram = null;
 let runJobEventsCounter = null;
 let chatEventsCounter = null;
 let notificationsCounter = null;
+let notificationSourceErrorsCounter = null;
 let runJobSweepHistogram = null;
 let runJobQueuedHistogram = null;
 let runJobStuckGauge = null;
@@ -1478,6 +1481,11 @@ function initializeOperationsInstruments(meter) {
       'Notifications of the notification center, by kind and outcome (created, duplicate, muted, disabled, invalid, error)',
     unit: '{notification}'
   });
+  notificationSourceErrorsCounter = meter.createCounter('ihub.notifications.source.errors', {
+    description:
+      'Reads of another system for the notification center that failed, by source and reason',
+    unit: '{error}'
+  });
   chatEventsCounter = meter.createCounter('ihub.chat_events', {
     description:
       'The events that wait for a chat, by type and what became of them (created, apply, fire, cancel, drop, lost, integrity)',
@@ -1777,6 +1785,37 @@ export function recordNotification(kind, outcome) {
     'ihub.notification.outcome': inSet(outcome, NOTIFICATION_OUTCOME_SET)
   };
   safely('notification', () => notificationsCounter.add(1, labels));
+}
+
+/** The other systems the notification center reads (`ihub.notification.source`). */
+export const NOTIFICATION_SOURCES = Object.freeze(['ifinder']);
+const NOTIFICATION_SOURCE_SET = new Set(NOTIFICATION_SOURCES);
+
+/** Why a read of another system failed (`ihub.notification.reason`). */
+export const NOTIFICATION_SOURCE_REASONS = Object.freeze([
+  'timeout',
+  'network',
+  'unauthorized',
+  'status',
+  'invalid_body',
+  'no_token'
+]);
+const NOTIFICATION_SOURCE_REASON_SET = new Set(NOTIFICATION_SOURCE_REASONS);
+
+/**
+ * Record a failed read of another system for the notification center: the
+ * list goes on without it.
+ *
+ * @param {string} source - One of {@link NOTIFICATION_SOURCES}
+ * @param {string} reason - One of {@link NOTIFICATION_SOURCE_REASONS}
+ */
+export function recordNotificationSourceError(source, reason) {
+  if (!notificationSourceErrorsCounter) return;
+  const labels = {
+    'ihub.notification.source': inSet(source, NOTIFICATION_SOURCE_SET),
+    'ihub.notification.reason': inSet(reason, NOTIFICATION_SOURCE_REASON_SET)
+  };
+  safely('notification source error', () => notificationSourceErrorsCounter.add(1, labels));
 }
 
 /** The types of event that wait for a chat (`ihub.chat_event.type`). */

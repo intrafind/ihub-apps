@@ -485,6 +485,11 @@ Runs that wait to start or to continue (the run executor: scheduled runs, and ch
   the same event), `muted` (the person muted the task, chat or project), `disabled` (the feature is
   off), `invalid` (a producer sent a malformed notification: a bug) and `error` (storage failed; the
   run that caused it is not affected). A steady `error` or `invalid` count needs a look.
+- `ihub.notifications.source.errors` - counter of failed reads of another system for the
+  notification center, by `ihub.notification.source` (`ifinder`: its announcements) and
+  `ihub.notification.reason` (`timeout`, `network`, `unauthorized`, `status`, `invalid_body`,
+  `no_token`). The list is shown without that source. A steady count means iFinder's
+  notification API is down or refuses iHub's tokens.
 - `ihub.run_job.events` - counter by `ihub.run_job.event` (`admitted`, `refused` over the queue
   quota, `claimed`, `done`, `failed`, `cancelled`, `waiting`, `interrupted` = settled after the
   process that held the run ended, without continuing it, `recovered` = a claim that stopped

@@ -31,6 +31,10 @@ import {
   shownCount
 } from '../../services/notifications/AnnouncementStore.js';
 import { NOTIFICATIONS_FEATURE } from '../../services/notifications/notify.js';
+import {
+  ifinderAnnouncementsEnabled,
+  ifinderAnnouncementsFor
+} from '../../services/notifications/ifinderAnnouncements.js';
 
 function parse(schema, body) {
   const result = schema.safeParse(body ?? {});
@@ -70,6 +74,10 @@ function adminView(announcement, counts, now) {
  */
 export default function registerAdminAnnouncementRoutes(app, deps = {}) {
   const storeOf = () => deps.store || getAnnouncementStore();
+  const ifinder = deps.ifinder || {
+    enabled: () => ifinderAnnouncementsEnabled(),
+    list: (user, options) => ifinderAnnouncementsFor(user, options)
+  };
   const guard = [adminAuth, requireFeature(NOTIFICATIONS_FEATURE)];
   const base = buildServerPath('/api/admin/announcements');
 
@@ -79,11 +87,12 @@ export default function registerAdminAnnouncementRoutes(app, deps = {}) {
    *   get:
    *     summary: Every announcement, with how many read or hid it
    *     description: >-
-   *       `{ items }`, newest start first. Each item has `status` (`scheduled`, `active`,
-   *       `ended`), `readCount` and `hiddenCount` (null below 5 people).
+   *       `{ items, ifinder: { enabled, items } }`, newest start first. Each item has `status`
+   *       (`scheduled`, `active`, `ended`), `readCount` and `hiddenCount` (null below 5
+   *       people). `ifinder.items` are iFinder's active announcements, read only.
    *     tags: [Admin - Announcements]
    *     responses:
-   *       200: { description: '`{ items }`' }
+   *       200: { description: '`{ items, ifinder }`' }
    *   post:
    *     summary: Create an announcement
    *     description: >-
@@ -96,9 +105,19 @@ export default function registerAdminAnnouncementRoutes(app, deps = {}) {
    */
   app.get(base, ...guard, async (req, res) => {
     const store = storeOf();
-    const [items, counts] = await Promise.all([store.all(), store.counts()]);
+    const enabled = ifinder.enabled();
+    const [items, counts, fromIFinder] = await Promise.all([
+      store.all(),
+      store.counts(),
+      // The admin's own view of iFinder's announcements, read only: they are
+      // edited in iFinder. iFinder returns no counts.
+      enabled ? ifinder.list(req.user, { fresh: true }) : []
+    ]);
     const now = store.now();
-    res.json({ items: items.map(item => adminView(item, counts, now)) });
+    res.json({
+      items: items.map(item => adminView(item, counts, now)),
+      ifinder: { enabled, items: fromIFinder }
+    });
   });
 
   app.post(base, ...guard, async (req, res) => {

@@ -40,8 +40,24 @@ import {
 import { NOTIFICATIONS_FEATURE, muteKey } from '../services/notifications/notify.js';
 import { getAnnouncementStore } from '../services/notifications/AnnouncementStore.js';
 import { effectiveGroups } from '../services/prompts/userPromptAccess.js';
+import {
+  IFINDER_ID_PREFIX,
+  ifinderAnnouncementsFor,
+  markIFinderAnnouncement
+} from '../services/notifications/ifinderAnnouncements.js';
 
 const ID = /^[0-9a-f-]{36}$/;
+const LANGUAGE = /^[a-z]{2}(-[A-Za-z]{2})?$/;
+
+/** The language the caller reads in: `?language=`, else the first of `Accept-Language`, else en. */
+function languageOf(req) {
+  const asked = typeof req.query?.language === 'string' ? req.query.language : '';
+  if (LANGUAGE.test(asked)) return asked.slice(0, 2);
+  const header = String(req.headers?.['accept-language'] || '')
+    .split(',')[0]
+    .trim();
+  return LANGUAGE.test(header) ? header.slice(0, 2) : 'en';
+}
 const SOURCE_TYPE = /^[a-z][a-z0-9_-]{0,39}$/;
 const SOURCE_ID = /^[A-Za-z0-9_.:-]{1,200}$/;
 
@@ -105,6 +121,9 @@ export default function registerNotificationRoutes(app, deps = {}) {
   const storeOf = () => deps.store || getNotificationStore();
   const announcementsOf = () => deps.announcements || getAnnouncementStore();
   const activeAnnouncements = req => announcementsOf().activeFor(effectiveGroups(req.user));
+  const ifinder = deps.ifinder || { list: ifinderAnnouncementsFor, mark: markIFinderAnnouncement };
+  // iFinder's announcements, or none when iFinder is off or does not answer.
+  const ifinderOf = req => ifinder.list(req.user, { language: languageOf(req) });
   const now = () => (deps.now ? deps.now() : Date.now());
   const guard = [authRequired, requireFeature(NOTIFICATIONS_FEATURE)];
 
@@ -161,12 +180,16 @@ export default function registerNotificationRoutes(app, deps = {}) {
   app.get(buildServerPath('/api/notifications/_summary'), ...guard, async (req, res) => {
     const ownerId = callerOf(req);
     const store = storeOf();
-    const [page, state, announcements] = await Promise.all([
+    const [page, state, announcements, fromIFinder] = await Promise.all([
       store.list(ownerId, { limit: 100 }),
       store.getState(ownerId),
-      activeAnnouncements(req)
+      activeAnnouncements(req),
+      ifinderOf(req)
     ]);
-    const unreadAnnouncements = announcements.filter(item => !state.announcements[item.id]);
+    const unreadAnnouncements = [
+      ...announcements.filter(item => !state.announcements[item.id]),
+      ...fromIFinder.filter(item => !item.read)
+    ];
     res.json({
       unread:
         page.items.filter(record => !NotificationStore.isRead(record, state)).length +
@@ -345,22 +368,41 @@ export default function registerNotificationRoutes(app, deps = {}) {
    *       Active announcements for everyone or for one of the caller's groups, newest first.
    *       Each item is `{ id, source, level, text: { en, de }, link, startsAt, endsAt, read,
    *       hidden }`; `level` is `info` (pinned in the list) or `maintenance` (a banner).
+   *       With iFinder connected, its admin announcements come too (`source: ifinder`, an
+   *       optional `title`, `text` in the language asked for; ids start with `ifinder:`).
+   *     parameters:
+   *       - { in: query, name: language, schema: { type: string, example: de } }
    *     tags: [Notifications]
    *     responses:
    *       200: { description: '`{ items }`' }
    */
   app.get(buildServerPath('/api/announcements'), ...guard, async (req, res) => {
     const ownerId = callerOf(req);
-    const [items, state] = await Promise.all([
+    const [items, state, fromIFinder] = await Promise.all([
       activeAnnouncements(req),
-      storeOf().getState(ownerId)
+      storeOf().getState(ownerId),
+      ifinderOf(req)
     ]);
-    res.json({ items: items.map(item => announcementView(item, state)) });
+    const all = [...items.map(item => announcementView(item, state)), ...fromIFinder];
+    all.sort((a, b) => Date.parse(b.startsAt || 0) - Date.parse(a.startsAt || 0));
+    res.json({ items: all });
   });
 
   const markAnnouncement = mark => async (req, res) => {
     const ownerId = callerOf(req);
     const { id } = req.params;
+    if (typeof id === 'string' && id.startsWith(IFINDER_ID_PREFIX)) {
+      // iFinder keeps who read or hid its announcements, for both products.
+      const outcome = await ifinder.mark(req.user, id, mark);
+      if (outcome === 'not_found') {
+        throw new ServiceError('ANNOUNCEMENT_NOT_FOUND', 'No such announcement');
+      }
+      if (outcome !== 'done') {
+        throw new ServiceError('UPSTREAM_ERROR', 'iFinder did not take the change; try again');
+      }
+      res.status(204).end();
+      return;
+    }
     const shown = (await activeAnnouncements(req)).find(item => item.id === id);
     if (!shown) throw new ServiceError('ANNOUNCEMENT_NOT_FOUND', 'No such announcement');
     await storeOf().updateState(ownerId, state => {

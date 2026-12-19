@@ -24,6 +24,7 @@ import {
   recordRunJobSweep,
   recordChatEvent,
   recordNotification,
+  recordNotificationSourceError,
   recordRunQueued,
   runsStuckForTests,
   setRunsStuck,
@@ -201,6 +202,20 @@ describe('closed label sets', () => {
       { 'ihub.notification.kind': 'other', 'ihub.notification.outcome': 'other' }
     ]);
     for (const labels of labelsOf('ihub.notifications')) {
+      for (const key of Object.keys(labels)) expect(allowed).toContain(key);
+    }
+  });
+
+  test('failed reads of another system are counted by source and reason, never a host or a person', () => {
+    recordNotificationSourceError('ifinder', 'timeout');
+    recordNotificationSourceError('ifinder', 'unauthorized');
+    recordNotificationSourceError('https://if.example.com', 'ada@example.com');
+    expect(labelsOf('ihub.notifications.source.errors')).toEqual([
+      { 'ihub.notification.source': 'ifinder', 'ihub.notification.reason': 'timeout' },
+      { 'ihub.notification.source': 'ifinder', 'ihub.notification.reason': 'unauthorized' },
+      { 'ihub.notification.source': 'other', 'ihub.notification.reason': 'other' }
+    ]);
+    for (const labels of labelsOf('ihub.notifications.source.errors')) {
       for (const key of Object.keys(labels)) expect(allowed).toContain(key);
     }
   });

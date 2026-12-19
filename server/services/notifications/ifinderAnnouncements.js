@@ -1,0 +1,249 @@
+// SPDX-FileCopyrightText: IntraFind Software AG
+// SPDX-License-Identifier: LicenseRef-iHub-Apps
+
+/**
+ * Announcements from iFinder: an iFinder admin publishes news once
+ * (a broadcast notification of type `ADMIN_ANNOUNCEMENT`, iFinder 6.9) and it
+ * shows in iHub too, beside iHub's own announcements.
+ *
+ * iHub reads them as the person, from iFinder's public API
+ * (`GET /public-api/notifications/api/v0/my-notifications`), with the person's
+ * iFinder token (`iFinderTokenProvider`) through `throttledFetch` →
+ * `httpFetch` (SSL whitelist, proxy, outbound metrics). It keeps only
+ * broadcast admin announcements; iFinder's targeted notifications stay in
+ * iFinder. Read and hide go to iFinder (`_read`, `_dismiss`), so one read
+ * state serves both products: iHub stores nothing of them.
+ *
+ * An answer is kept per person for {@link CACHE_MS}. When iFinder does not
+ * answer, or the person has no iFinder token, the list goes on without
+ * iFinder's announcements and `ihub.notifications.source.errors` counts it.
+ *
+ * Off when iFinder is not configured, or when `platform.notifications.
+ * ifinderAnnouncements` is `false`.
+ *
+ * @module services/notifications/ifinderAnnouncements
+ */
+import configCache from '../../configCache.js';
+import logger from '../../utils/logger.js';
+import { throttledFetch } from '../../requestThrottler.js';
+import { recordNotificationSourceError } from '../../telemetry/metrics.js';
+import iFinderTokenProvider from '../integrations/iFinderTokenProvider.js';
+import { OAuthRefreshError } from '../integrations/oauthRefreshError.js';
+import {
+  getIFinderConfig,
+  interactiveTimeoutMs,
+  isIFinderConfigured
+} from '../integrations/ifinderConfig.js';
+
+const COMPONENT = 'IFinderAnnouncements';
+
+/** The path of iFinder's notifications of the caller. */
+export const MY_NOTIFICATIONS_PATH = '/public-api/notifications/api/v0/my-notifications';
+
+/** The prefix of an iFinder announcement's id in iHub. */
+export const IFINDER_ID_PREFIX = 'ifinder:';
+
+/** How long an answer of iFinder is kept per person. */
+export const CACHE_MS = 5 * 60 * 1000;
+
+/** The most people whose answer is kept at once; the oldest go first. */
+const MAX_CACHED = 2000;
+
+/** The throttle bucket of these calls (dependency `ifinder`). */
+const THROTTLE_ID = 'iFinderNotifications';
+
+/** The longest text taken from iFinder, in characters. */
+const MAX_TEXT = 2000;
+
+const ID = /^[A-Za-z0-9_-]{1,100}$/;
+
+/** The person's `Authorization` header for iFinder. */
+const defaultAuthorize = user => iFinderTokenProvider.getAuthorizationHeader(user);
+
+/** userId → `{ at, language, items }` */
+const cache = new Map();
+
+/** Whether iHub shows iFinder's announcements. */
+export function ifinderAnnouncementsEnabled(
+  platform = configCache.getPlatform() || {},
+  cfg = getIFinderConfig()
+) {
+  return isIFinderConfigured(cfg) && platform?.notifications?.ifinderAnnouncements !== false;
+}
+
+/** The base URL without trailing slashes. */
+function baseOf(cfg) {
+  let value = String(cfg.baseUrl || '');
+  while (value.endsWith('/')) value = value.slice(0, -1);
+  return value;
+}
+
+function plain(value) {
+  return typeof value === 'string' ? value.trim().slice(0, MAX_TEXT) : '';
+}
+
+/**
+ * An iFinder notification as an iHub announcement, or null when it is not a
+ * broadcast admin announcement.
+ *
+ * @param {Object} item - a `UserNotification` of iFinder
+ * @param {string} language - the language iFinder translated it into
+ * @returns {Object|null}
+ */
+export function announcementOfIFinder(item, language) {
+  if (!item || item.scope !== 'BROADCAST' || item.type !== 'ADMIN_ANNOUNCEMENT') return null;
+  if (typeof item.id !== 'string' || !ID.test(item.id)) return null;
+  const body = plain(item.body);
+  const title = plain(item.title);
+  if (!body && !title) return null;
+  return {
+    id: `${IFINDER_ID_PREFIX}${item.id}`,
+    source: 'ifinder',
+    // iFinder has no level yet; a `data.level` of `maintenance` is honoured
+    // once iFinder publishes one (proposed to its Core team).
+    level: item.data?.level === 'maintenance' ? 'maintenance' : 'info',
+    title: title || null,
+    text: { [language]: body || title },
+    link: null,
+    startsAt: item.active_from || item.created_at || null,
+    endsAt: item.expires_at || null,
+    read: item.read === true || item.dismissed === true,
+    hidden: item.dismissed === true
+  };
+}
+
+function reasonOf(error) {
+  if (error?.name === 'AbortError' || error?.type === 'request-timeout') return 'timeout';
+  // The person has no iFinder token to exchange or refresh.
+  if (error instanceof OAuthRefreshError) return 'no_token';
+  return 'network';
+}
+
+/**
+ * The person's iFinder announcements, from the cache when it is fresh.
+ * Never throws: on any failure the answer is an empty list.
+ *
+ * @param {Object} user - the signed-in person (`req.user`)
+ * @param {Object} [options]
+ * @param {string} [options.language='en']
+ * @param {boolean} [options.fresh] - ask iFinder even when the cache is fresh
+ * @param {Function} [options.fetch] - `(id, url, init) => Promise<Response>` (tests)
+ * @param {Function} [options.authorize] - `(user) => Promise<string>`, the header (tests)
+ * @param {() => number} [options.now]
+ * @returns {Promise<Object[]>}
+ */
+export async function ifinderAnnouncementsFor(user, options = {}) {
+  const {
+    language = 'en',
+    fresh = false,
+    fetch = throttledFetch,
+    authorize = defaultAuthorize,
+    now = Date.now
+  } = options;
+  if (!user?.id || user.id === 'anonymous' || !ifinderAnnouncementsEnabled()) return [];
+  const key = String(user.id);
+  const cached = cache.get(key);
+  if (!fresh && cached && cached.language === language && now() - cached.at < CACHE_MS) {
+    return cached.items;
+  }
+  const cfg = getIFinderConfig();
+  const url = `${baseOf(cfg)}${MY_NOTIFICATIONS_PATH}?${new URLSearchParams({
+    include_read: 'true',
+    include_dismissed: 'true',
+    page_size: '50'
+  })}`;
+  let items = [];
+  try {
+    const authorization = await authorize(user);
+    const response = await fetch(THROTTLE_ID, url, {
+      method: 'GET',
+      headers: {
+        Authorization: authorization,
+        Accept: 'application/json',
+        'Accept-Language': language
+      },
+      timeout: interactiveTimeoutMs(cfg)
+    });
+    if (!response.ok) {
+      recordNotificationSourceError(
+        'ifinder',
+        response.status === 401 || response.status === 403 ? 'unauthorized' : 'status'
+      );
+      logger.warn('iFinder did not return its announcements', {
+        component: COMPONENT,
+        status: response.status
+      });
+      return cached?.items || [];
+    }
+    let body;
+    try {
+      body = await response.json();
+    } catch {
+      recordNotificationSourceError('ifinder', 'invalid_body');
+      return cached?.items || [];
+    }
+    const list = Array.isArray(body?.notifications) ? body.notifications : [];
+    items = list.map(item => announcementOfIFinder(item, language)).filter(Boolean);
+  } catch (error) {
+    recordNotificationSourceError('ifinder', reasonOf(error));
+    logger.warn('iFinder announcements could not be read', {
+      component: COMPONENT,
+      reason: reasonOf(error)
+    });
+    return cached?.items || [];
+  }
+  cache.delete(key);
+  cache.set(key, { at: now(), language, items });
+  while (cache.size > MAX_CACHED) cache.delete(cache.keys().next().value);
+  return items;
+}
+
+/**
+ * Read or hide one of iFinder's announcements for the person, in iFinder.
+ *
+ * @param {Object} user
+ * @param {string} id - the iHub id (`ifinder:<iFinder id>`)
+ * @param {'read'|'hidden'} mark
+ * @param {Object} [options]
+ * @param {Function} [options.fetch]
+ * @returns {Promise<'done'|'not_found'|'failed'>}
+ */
+export async function markIFinderAnnouncement(
+  user,
+  id,
+  mark,
+  { fetch = throttledFetch, authorize = defaultAuthorize } = {}
+) {
+  const iFinderId = String(id).slice(IFINDER_ID_PREFIX.length);
+  if (!ifinderAnnouncementsEnabled() || !ID.test(iFinderId)) return 'not_found';
+  const cfg = getIFinderConfig();
+  const action = mark === 'hidden' ? '_dismiss' : '_read';
+  const url = `${baseOf(cfg)}${MY_NOTIFICATIONS_PATH}/${encodeURIComponent(iFinderId)}/${action}`;
+  try {
+    const authorization = await authorize(user);
+    const response = await fetch(THROTTLE_ID, url, {
+      method: 'POST',
+      headers: { Authorization: authorization, Accept: 'application/json' },
+      timeout: interactiveTimeoutMs(cfg)
+    });
+    // The next read asks iFinder again, so both products agree at once.
+    cache.delete(String(user.id));
+    if (response.status === 404) return 'not_found';
+    if (!response.ok) {
+      recordNotificationSourceError(
+        'ifinder',
+        response.status === 401 || response.status === 403 ? 'unauthorized' : 'status'
+      );
+      return 'failed';
+    }
+    return 'done';
+  } catch (error) {
+    recordNotificationSourceError('ifinder', reasonOf(error));
+    return 'failed';
+  }
+}
+
+/** Forget every kept answer (tests). */
+export function clearIFinderAnnouncementCache() {
+  cache.clear();
+}
