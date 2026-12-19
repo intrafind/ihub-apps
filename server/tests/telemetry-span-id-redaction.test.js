@@ -59,15 +59,15 @@ const sentinelsIn = span =>
   );
 
 describe('Given a SERVER span of a files route', () => {
-  test('when it names a document, then the id is {id} in the target, the path and the name', () => {
+  test('when it names a document, then the id is {id} in the target, the path and the name, and the route names the integration', () => {
     const path = `/api/integrations/ifinder/files/${DOC}`;
     const span = exported(SpanKind.SERVER, `GET ${path}`, {
       'http.target': `${path}?format=pdf`,
       'url.path': path,
       'http.route': '/api/integrations/:integrationId/files/:id'
     });
-    expect(span.attributes['http.target']).toBe('/api/integrations/ifinder/files/{id}');
-    expect(span.attributes['url.path']).toBe('/api/integrations/ifinder/files/{id}');
+    expect(span.attributes['http.target']).toBe('/api/integrations/{integrationId}/files/{id}');
+    expect(span.attributes['url.path']).toBe('/api/integrations/{integrationId}/files/{id}');
     expect(span.name).toBe('GET /api/integrations/ifinder/files/{id}');
     expect(span.attributes['http.route']).toBe('/api/integrations/:integrationId/files/:id');
     expect(sentinelsIn(span)).toEqual([]);

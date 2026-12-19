@@ -1,5 +1,18 @@
 # Fixes — Unreleased
 
+## Telemetry and logs: no chat ids, researched pages, e-mail or tool arguments
+
+**For:** operators · admins
+
+With telemetry on, traces held the raw chat id in the path of a chat request, and the address of
+every page a web search or a page read visited. Exported log records could hold an e-mail address.
+Now the path names the chat as `{chatId}`, and calls a tool makes show only the host. Exported log
+text has e-mail addresses and tokens replaced by a marker. Log lines no longer hold the skill
+search terms or skill file paths a model wrote, or the sign-in code of a failed
+sign-in.
+
+**Learn more:** [Telemetry → Privacy & security](../../telemetry.md#privacy--security)
+
 ## Chat files: an original file that could not be deleted is deleted later
 
 **For:** operators

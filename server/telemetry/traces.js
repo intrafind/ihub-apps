@@ -40,6 +40,7 @@ import {
   recordWorkflowNode
 } from './metrics.js';
 import { linksFrom, SpanKind, startSpan, withSpan } from './spans.js';
+import { TOOL_CALL_CONTEXT_KEY } from './spanRedaction.js';
 
 /** Context key of the running turn's state, which its tool calls report to. */
 const TURN_STATE = createContextKey('ihub.turn.state');
@@ -199,6 +200,9 @@ export function startToolSpan({ toolDef, toolId, callId, origin }) {
       'tool.origin': origin || 'none'
     }
   });
+  // Spans below this one (outbound HTTP of a web search, a page read) know
+  // they belong to a tool call: their URLs are cut to the host on export.
+  span.context = span.context.setValue(TOOL_CALL_CONTEXT_KEY, true);
   span.tool = { name, origin, startedAt: Date.now() };
   return span;
 }

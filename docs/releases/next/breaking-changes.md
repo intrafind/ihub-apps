@@ -30,6 +30,24 @@ this version.
 provider. Documents already stored stay readable.
 **Learn more:** [Encryption Key Management](../../encryption-key-management.md)
 
+## Chat Questions Are No Longer in the Log at Level Info
+
+**For:** operators · **Action:** only if you read users' questions from the server log
+
+**Affects you if:** you read the `query` field of `CHAT_REQUEST` log lines, for example in a log
+search or a dashboard.
+
+The `CHAT_REQUEST` line that every chat writes now carries the length of the question
+(`queryLength`), not its text. Before, it held the first 1,000 characters of every question at the
+default level `info`, so each question ended up in whatever collects the server's output.
+
+**What to do:** to see questions while you troubleshoot, set the log level to `debug` in
+**Admin → Logging** (`logging.level`). A `CHAT_REQUEST_TEXT` line with the same `id` then
+carries the text. Set the level back afterwards.
+
+**If you do nothing:** the server log no longer holds the text of users' questions.
+**Learn more:** [Logging](../../logging.md#json-format-default)
+
 ## Activity Is On Wherever Workflows Are On
 
 **For:** admins · **Action:** none, unless you want Activity off
