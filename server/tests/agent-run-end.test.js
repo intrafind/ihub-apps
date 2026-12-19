@@ -28,8 +28,16 @@ const { getAgentRepository } = await import('../services/agents/AgentRepository.
 const { getAgentChatIndex } = await import('../services/agents/agentChats.js');
 const { AgentChatTextIndex, getAgentChatTextIndex, chatTextOf } =
   await import('../services/agents/chatSearch.js');
-const { normalizeEnd, fallbackEnd, settleAgentRun, peekRunEnd, rememberRunEnd, resetRunEnds } =
-  await import('../services/agents/agentRunEnd.js');
+const {
+  normalizeEnd,
+  fallbackEnd,
+  settleAgentRun,
+  peekRunEnd,
+  rememberRunEnd,
+  resetRunEnds,
+  withdrawContinuation,
+  LOST_CONTINUATION_ACTION
+} = await import('../services/agents/agentRunEnd.js');
 const { runAgentTool, agentToolsFor } = await import('../services/agents/agentTools.js');
 const { getToolsForApp } = await import('../services/tools/appTools.js');
 const { materializeAssistantTurn } = await import('../services/chat/chatMaterializer.js');
@@ -247,6 +255,63 @@ describe('agent runs: the end state', () => {
     const end = await settleAgentRun({ chat, runId: 'run-continues' }, { queue, agentName: 'A' });
     assert.equal(end.reason, 'budget_time');
     assert.equal(queue.created.length, 0);
+  });
+
+  it('marks the chat as going on, so it does not wait for the person', async () => {
+    const agent = await newAgent();
+    const chat = await agentChat(agent, ADA, 'chat-goes-on');
+    rememberRunEnd('run-goes-on', {
+      endState: 'needs_attention',
+      result: 'The run used up its tool rounds before the goal was met.',
+      open: [],
+      reason: 'budget_rounds',
+      action: 'Nothing yet: the agent goes on in a new run of this chat.',
+      continues: true
+    });
+    await settleAgentRun({ chat, runId: 'run-goes-on' }, { queue: recordingQueue() });
+    assert.equal((await getAgentChatIndex().get(agent.id, chat.id)).continues, true);
+  });
+
+  it('tells the person when the new run cannot start, before or after the answer is stored', async () => {
+    const agent = await newAgent();
+    const ending = {
+      endState: 'needs_attention',
+      result: 'The run used up its tool rounds before the goal was met.',
+      open: ['20 suppliers'],
+      reason: 'budget_rounds',
+      action: 'Nothing yet: the agent goes on in a new run of this chat.',
+      continues: true
+    };
+
+    // Before: the pending end loses `continues`, and settling notifies.
+    const before = await agentChat(agent, ADA, 'chat-lost-before');
+    const queue = recordingQueue();
+    rememberRunEnd('run-lost-before', { ...ending });
+    assert.equal(
+      await withdrawContinuation({ chatId: before.id, runId: 'run-lost-before' }, { queue }),
+      'pending'
+    );
+    await settleAgentRun({ chat: before, runId: 'run-lost-before' }, { queue, agentName: 'A' });
+    assert.equal(queue.created.length, 1);
+    assert.match(queue.created[0].payload.text, /could not go on in a new run/);
+    assert.equal((await getAgentChatIndex().get(agent.id, before.id)).continues, false);
+
+    // After: the entry stops going on and the notice is sent, once.
+    const settled = await agentChat(agent, ADA, 'chat-lost-after');
+    const later = recordingQueue();
+    rememberRunEnd('run-lost-after', { ...ending });
+    await settleAgentRun({ chat: settled, runId: 'run-lost-after' }, { queue: later });
+    assert.equal(later.created.length, 0);
+    const deps = { queue: later, agentName: 'A' };
+    const params = { chatId: settled.id, runId: 'run-lost-after', reason: 'budget_rounds' };
+    assert.equal(await withdrawContinuation(params, deps), 'notified');
+    assert.equal(await withdrawContinuation(params, deps), null, 'once');
+    assert.equal(later.created.length, 1);
+    assert.equal(later.created[0].runId, 'run-lost-after');
+    assert.equal(later.created[0].payload.reason, 'budget_rounds');
+    const entry = await getAgentChatIndex().get(agent.id, settled.id);
+    assert.equal(entry.continues, false);
+    assert.equal(entry.action, LOST_CONTINUATION_ACTION);
   });
 
   it('gets its run from the tool runner, so a real turn records its end', async () => {
