@@ -299,6 +299,20 @@ projected at `compactTargetShare` of the threshold
   When the original cannot be reached — the ledger does not persist, so there
   is no spill store to read after a pause, or retention removed the journal —
   the tool says so and the model works with the digest.
+- In a stored chat (`request.persistChat`, set by the chat host for every
+  chat that is not incognito), each digest is also kept with the chat as a
+  **compaction checkpoint**: the digest, the run that wrote it, and the
+  originals it condensed (a spilled original read in full). The next turn of
+  the chat, or a run that continues the work, starts from them: its refs go on
+  after the chat's last ref, so a ref names one result in the whole chat; the
+  newest earlier digests (up to 12,000 characters) are added to its system
+  prompt in `<earlier_condensed_results>`; and `recall_tool_result` is offered
+  from the first step and reads their originals, also after the earlier run's
+  journal is gone. A chat keeps its 50 newest checkpoints; an older one goes
+  with its originals. Everything goes when the chat is deleted. Storage:
+  `chat-checkpoints` and `chat-checkpoint-results`
+  ([storage](storage.md)). A store that fails is logged and the run goes on
+  with its own archive.
 - When the summary fails, times out or keeps nothing of results that held
   something, the batches are still condensed, to their calls and sources, and
   the compaction is marked `lossy` with a `fallbackReason` (`summary_failed`,

@@ -52,6 +52,7 @@ import { DELEGATE_CHAT_KIND, isDelegateChat, isListableChat } from './chatKinds.
 import { isAgentId } from '../../../shared/agentDefinition.js';
 import { AgentChatIndex } from '../agents/agentChats.js';
 import { AgentChatTextIndex } from '../agents/chatSearch.js';
+import { ChatCheckpointStore } from './ChatCheckpointStore.js';
 
 const COMPONENT = 'ChatRepository';
 
@@ -2262,6 +2263,21 @@ export class ChatRepository {
         await this.evidenceStore().deleteChat(chatId);
       } catch (error) {
         this.logger.error('Evidence of a deleted chat not removed', {
+          component: COMPONENT,
+          chatId,
+          error: error.message
+        });
+      }
+    }
+    // Its compaction checkpoints and the originals they keep (#3192).
+    if (proceeded) {
+      try {
+        await new ChatCheckpointStore({
+          documents: this.documents,
+          blobs: readFacet(getStorage(), 'blobs')
+        }).deleteChat(chatId);
+      } catch (error) {
+        this.logger.error('Compaction checkpoints of a deleted chat not removed', {
           component: COMPONENT,
           chatId,
           error: error.message

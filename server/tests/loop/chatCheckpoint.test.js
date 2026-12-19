@@ -1,0 +1,379 @@
+// SPDX-FileCopyrightText: IntraFind Software AG
+// SPDX-License-Identifier: LicenseRef-iHub-Apps
+
+/**
+ * Compaction checkpoints in the chat (#3192, slice G "G-pre"): a run of a
+ * stored chat keeps each findings digest and the originals it condensed with
+ * the chat; a later run of the chat numbers its refs after them, gets their
+ * digests in its prompt and reads their originals with `recall_tool_result`,
+ * also after the earlier run's journal is gone. A chat that is not stored
+ * keeps nothing. Driven through the real LLMClient with a scripted provider.
+ */
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import fs from 'node:fs/promises';
+import os from 'node:os';
+import path from 'node:path';
+import { AgentLoop } from '../../services/loop/AgentLoop.js';
+import { RECALL_TOOL_ID } from '../../services/loop/findingsDigest.js';
+import {
+  CHECKPOINT_CONTEXT_TAG,
+  ChatCheckpointStore,
+  MAX_CHECKPOINTS,
+  checkpointContext
+} from '../../services/chat/ChatCheckpointStore.js';
+import { makeClient, sseResponse, captureRunLog, MODELS } from './helpers/llmFixtures.js';
+import { FilesystemStorageProvider } from '../../storage/providers/filesystem/FilesystemStorageProvider.js';
+
+const model = { ...MODELS.openai, contextWindow: 200_000 };
+
+function usage(prompt) {
+  return { prompt_tokens: prompt, completion_tokens: 10, total_tokens: prompt + 10 };
+}
+
+function textTurn(content, prompt = 100) {
+  return [
+    { choices: [{ index: 0, delta: { role: 'assistant', content }, finish_reason: null }] },
+    { choices: [{ index: 0, delta: {}, finish_reason: 'stop' }], usage: usage(prompt) },
+    '[DONE]'
+  ];
+}
+
+function toolTurn(id, name, args, prompt = 100) {
+  return [
+    {
+      choices: [
+        {
+          index: 0,
+          delta: {
+            role: 'assistant',
+            tool_calls: [
+              {
+                index: 0,
+                id,
+                type: 'function',
+                function: { name, arguments: JSON.stringify(args) }
+              }
+            ]
+          },
+          finish_reason: null
+        }
+      ]
+    },
+    { choices: [{ index: 0, delta: {}, finish_reason: 'tool_calls' }], usage: usage(prompt) },
+    '[DONE]'
+  ];
+}
+
+const isSummaryRequest = request =>
+  String(request.body?.messages?.[0]?.content || '').startsWith(
+    'You write the notes that replace tool results'
+  );
+
+/**
+ * A loop whose steps answer with `turns` in order and whose summary calls
+ * answer with `summaries` in order (a function may throw or return a Response).
+ */
+function makeLoop(turns, summaries = [], { runLog, onSummary, checkpoints } = {}) {
+  const steps = [...turns];
+  const answers = [...summaries];
+  const stepRequests = [];
+  const summaryRequests = [];
+  const { client } = makeClient({
+    runLog,
+    maxRetries: 0,
+    transport: async (request, ctx) => {
+      if (isSummaryRequest(request)) {
+        summaryRequests.push(request);
+        await onSummary?.(request);
+        const next = answers.shift();
+        if (typeof next === 'function') return next(request, ctx);
+        return sseResponse(textTurn(next ?? '', 500));
+      }
+      // A snapshot: the transcript array goes on growing after the call.
+      stepRequests.push({ body: JSON.parse(JSON.stringify(request.body)) });
+      const next = steps.shift();
+      if (!next) throw new Error('script exhausted');
+      return typeof next === 'function' ? next(request, ctx) : sseResponse(next);
+    }
+  });
+  const loop = new AgentLoop({
+    llmClient: client,
+    runLog,
+    checkpoints,
+    logger: { debug() {}, info() {}, warn() {}, error() {} }
+  });
+  return { loop, stepRequests, summaryRequests };
+}
+
+const searchTool = {
+  id: 'webSearch',
+  name: 'webSearch',
+  activity: { kind: 'search', origin: 'web' },
+  description: 'search',
+  parameters: { type: 'object', properties: { query: { type: 'string' } } }
+};
+
+const RESULTS = {
+  nvidia: 'NVIDIA market cap 5.1 trillion USD on 17 Nov 2026',
+  apple: 'Apple market cap 3.9 trillion USD on 17 Nov 2026',
+  meta: 'Meta market cap 1.8 trillion USD on 17 Nov 2026'
+};
+
+function searchResult(query) {
+  return JSON.stringify({
+    results: [
+      {
+        title: `${query} market cap`,
+        url: `https://x.test/${query}`,
+        snippet: `${RESULTS[query] || query}. ${'filler text '.repeat(600)}`
+      }
+    ]
+  });
+}
+
+const policies = {
+  context: { strategy: 'digest', compactThresholdTokens: 3000, digestKeepRecentBatches: 1 }
+};
+
+const baseMessages = [
+  { role: 'system', content: 'You research.' },
+  { role: 'user', content: 'Compare the market caps of NVIDIA, Apple and Meta.' }
+];
+
+const CHAT_ID = '11111111-2222-4333-8444-555555555555';
+
+/** A store on a filesystem provider in a temporary directory. */
+async function realStore() {
+  const dir = await fs.mkdtemp(path.join(os.tmpdir(), 'ihub-checkpoints-'));
+  const provider = new FilesystemStorageProvider({
+    baseDir: dir,
+    contentsDir: dir,
+    fenceSweepIntervalMs: 0
+  });
+  await provider.initialize();
+  return {
+    store: new ChatCheckpointStore({ documents: provider.documents, blobs: provider.blobs }),
+    provider,
+    cleanup: async () => {
+      await provider.shutdown?.();
+      await fs.rm(dir, { recursive: true, force: true });
+    }
+  };
+}
+
+const chatRun = (extra = {}) => ({
+  model,
+  messages: baseMessages,
+  tools: [searchTool],
+  policies,
+  persistChat: true,
+  refs: { chatId: CHAT_ID, userId: 'user-ada' },
+  executeTool: async (_call, { args }) => searchResult(args.query),
+  ...extra
+});
+
+test('a stored chat keeps each digest and its originals with the chat', async () => {
+  const { store, cleanup } = await realStore();
+  try {
+    const { runLog } = await captureRunLog();
+    const { runId } = await runLog.startRun({ kind: 'chat', user: { id: 'user-ada' } });
+    const { loop } = makeLoop(
+      [
+        toolTurn('c1', 'webSearch', { query: 'nvidia' }, 1000),
+        toolTurn('c2', 'webSearch', { query: 'apple' }, 4000),
+        textTurn('NVIDIA leads.')
+      ],
+      ['FACT | r1 | NVIDIA market cap 5.1 trillion USD on 17 Nov 2026 | https://x.test/nvidia'],
+      { runLog, checkpoints: store }
+    );
+    const result = await loop.run(chatRun({ runId }));
+    assert.equal(result.status, 'completed');
+    const current = await store.load(CHAT_ID);
+    assert.equal(current.checkpoints.length, 1);
+    assert.equal(current.checkpoints[0].runId, runId);
+    assert.deepEqual(current.checkpoints[0].refs, ['r1']);
+    assert.match(current.checkpoints[0].digest, /NVIDIA market cap 5\.1 trillion USD/);
+    assert.equal(current.nextRef, 2);
+    const original = await store.read(CHAT_ID, 'r1');
+    assert.equal(original.name, 'webSearch');
+    assert.equal(original.content, searchResult('nvidia'), 'the original, whole');
+  } finally {
+    await cleanup();
+  }
+});
+
+test('the next run of the chat goes on from the checkpoint and reads its originals', async () => {
+  const { store, cleanup } = await realStore();
+  try {
+    // The first run, whose journal is gone by the time the second one runs.
+    const first = makeLoop(
+      [
+        toolTurn('c1', 'webSearch', { query: 'nvidia' }, 1000),
+        toolTurn('c2', 'webSearch', { query: 'apple' }, 4000),
+        textTurn('NVIDIA leads.')
+      ],
+      ['FACT | r1 | NVIDIA market cap 5.1 trillion USD on 17 Nov 2026 | https://x.test/nvidia'],
+      { checkpoints: store }
+    );
+    await first.loop.run(chatRun());
+
+    const second = makeLoop(
+      [
+        toolTurn('c1', RECALL_TOOL_ID, { ref: 'r1' }, 1000),
+        toolTurn('c2', 'webSearch', { query: 'meta' }, 1000),
+        toolTurn('c3', 'webSearch', { query: 'apple' }, 4000),
+        textTurn('Meta is third.')
+      ],
+      ['FACT | r2 | Meta market cap 1.8 trillion USD on 17 Nov 2026 | https://x.test/meta'],
+      { checkpoints: store }
+    );
+    const result = await second.loop.run(
+      chatRun({
+        messages: [
+          { role: 'system', content: 'You research.' },
+          { role: 'user', content: 'And Meta?' }
+        ]
+      })
+    );
+    assert.equal(result.status, 'completed');
+    const system = second.stepRequests[0].body.messages[0].content;
+    assert.match(system, new RegExp(`<${CHECKPOINT_CONTEXT_TAG}>`));
+    assert.match(system, /NVIDIA market cap 5\.1 trillion USD/, 'the earlier digest');
+    assert.ok(
+      second.stepRequests[0].body.tools.some(tool => (tool.id || tool.name) === RECALL_TOOL_ID),
+      'the recall tool is offered from the first step'
+    );
+    // The recall's answer was condensed in turn (as r2): its original is the
+    // page of the earlier run's result.
+    const current = await store.load(CHAT_ID);
+    assert.equal(current.checkpoints.length, 2);
+    assert.deepEqual(
+      current.checkpoints[1].refs,
+      ['r2', 'r3'],
+      "refs go on after the chat's last one"
+    );
+    assert.equal(current.nextRef, 4);
+    const recalled = await store.read(CHAT_ID, 'r2');
+    assert.equal(recalled.name, RECALL_TOOL_ID);
+    assert.match(recalled.content, /^Result r1 of webSearch/);
+    assert.ok(recalled.content.includes(RESULTS.nvidia), 'the original of the earlier run');
+  } finally {
+    await cleanup();
+  }
+});
+
+test('a chat that is not stored keeps no checkpoint', async () => {
+  const { store, cleanup } = await realStore();
+  try {
+    const { loop } = makeLoop(
+      [
+        toolTurn('c1', 'webSearch', { query: 'nvidia' }, 1000),
+        toolTurn('c2', 'webSearch', { query: 'apple' }, 4000),
+        textTurn('NVIDIA leads.')
+      ],
+      ['FACT | r1 | NVIDIA market cap 5.1 trillion USD on 17 Nov 2026 | https://x.test/nvidia'],
+      { checkpoints: store }
+    );
+    await loop.run(chatRun({ persistChat: false }));
+    assert.equal(await store.load(CHAT_ID), null);
+  } finally {
+    await cleanup();
+  }
+});
+
+test('a store that fails leaves the run as it was', async () => {
+  const broken = {
+    isAvailable: () => true,
+    load: async () => {
+      throw new Error('disk gone');
+    },
+    append: async () => {
+      throw new Error('disk gone');
+    },
+    read: async () => null
+  };
+  const { loop } = makeLoop(
+    [
+      toolTurn('c1', 'webSearch', { query: 'nvidia' }, 1000),
+      toolTurn('c2', 'webSearch', { query: 'apple' }, 4000),
+      textTurn('NVIDIA leads.')
+    ],
+    ['FACT | r1 | NVIDIA market cap 5.1 trillion USD on 17 Nov 2026 | https://x.test/nvidia'],
+    { checkpoints: broken }
+  );
+  const result = await loop.run(chatRun());
+  assert.equal(result.status, 'completed');
+});
+
+test('a run of 300 tool rounds keeps every digest with the chat, with refs unique in the chat', async () => {
+  const { store, cleanup } = await realStore();
+  try {
+    const queries = ['nvidia', 'apple', 'meta'];
+    const turns = [];
+    for (let i = 0; i < 300; i++) {
+      turns.push(toolTurn(`c${i}`, 'webSearch', { query: queries[i % 3] }, i % 2 ? 4000 : 1000));
+    }
+    turns.push(textTurn('Done.'));
+    const { loop } = makeLoop(turns, [], { checkpoints: store });
+    const result = await loop.run(
+      chatRun({
+        policies: {
+          ...policies,
+          budgets: { maxToolRounds: 400 },
+          context: { ...policies.context, maxCompactionsPerRun: 400 }
+        }
+      })
+    );
+    assert.equal(result.status, 'completed');
+    const current = await store.load(CHAT_ID);
+    assert.equal(current.checkpoints.length, MAX_CHECKPOINTS, 'only the newest are kept');
+    const refs = current.checkpoints.flatMap(checkpoint => checkpoint.refs);
+    assert.equal(new Set(refs).size, refs.length, 'no ref twice');
+    const newest = refs.at(-1);
+    assert.ok((await store.read(CHAT_ID, newest))?.content, 'the newest original is there');
+    const oldest = current.checkpoints[0].refs[0];
+    assert.ok(Number(oldest.slice(1)) > 1, 'the oldest checkpoints went');
+    assert.equal(await store.read(CHAT_ID, 'r1'), null, 'and their originals with them');
+  } finally {
+    await cleanup();
+  }
+});
+
+test("the store removes a chat's checkpoints and an owner's", async () => {
+  const { store, cleanup } = await realStore();
+  try {
+    const other = '99999999-2222-4333-8444-555555555555';
+    for (const chatId of [CHAT_ID, other]) {
+      await store.append(chatId, {
+        ownerId: 'user-ada',
+        runId: 'chat_1',
+        digest: 'FACT | r1 | x',
+        results: { r1: { name: 'webSearch', content: 'x' } }
+      });
+    }
+    await store.deleteChat(CHAT_ID);
+    assert.equal(await store.load(CHAT_ID), null);
+    assert.equal(await store.read(CHAT_ID, 'r1'), null);
+    assert.ok(await store.load(other));
+    assert.equal(await store.deleteOfOwner('user-ada'), 1);
+    assert.equal(await store.load(other), null);
+  } finally {
+    await cleanup();
+  }
+});
+
+test("the earlier digests are given newest first within the limit, without the run's own", () => {
+  const current = {
+    checkpoints: [
+      { runId: 'a', digest: 'first '.repeat(10), refs: ['r1'] },
+      { runId: 'b', digest: 'second', refs: ['r2'] },
+      { runId: 'c', digest: 'mine', refs: ['r3'] }
+    ]
+  };
+  const text = checkpointContext(current, { excludeRunIds: ['c'], maxChars: 20 });
+  assert.match(text, /second/);
+  assert.doesNotMatch(text, /first/, 'the oldest does not fit');
+  assert.doesNotMatch(text, /mine/, "the run's own digest is in its transcript");
+  assert.equal(checkpointContext({ checkpoints: [] }), null);
+});
