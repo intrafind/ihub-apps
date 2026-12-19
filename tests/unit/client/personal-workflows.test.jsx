@@ -353,6 +353,36 @@ describe('UserWorkflowEditorPage for a new workflow', () => {
     expect(screen.queryByTestId('conversation-step')).not.toBeInTheDocument();
   });
 
+  it('keeps Create held for a message sent after Discard when the earlier answer arrives', async () => {
+    const api = jest.requireMock('../../../client/src/api');
+    api.draftUserWorkflow.mockReset();
+    let first;
+    api.draftUserWorkflow
+      .mockReturnValueOnce(
+        new Promise(resolve => {
+          first = resolve;
+        })
+      )
+      .mockReturnValueOnce(new Promise(() => {}));
+    await openNew();
+    const conversation = await screen.findByTestId('workflow-conversation');
+    fireEvent.change(within(conversation).getByLabelText('What should the workflow do?'), {
+      target: { value: 'Find contracts and report' }
+    });
+    fireEvent.click(within(conversation).getByRole('button', { name: 'Send' }));
+    fireEvent.click(screen.getByRole('button', { name: /discard/i }));
+    const again = await screen.findByTestId('workflow-conversation');
+    fireEvent.change(within(again).getByLabelText('What should the workflow do?'), {
+      target: { value: 'Find invoices and report' }
+    });
+    fireEvent.click(within(again).getByRole('button', { name: 'Send' }));
+    expect(screen.getByRole('button', { name: 'Create workflow' })).toBeDisabled();
+    await act(async () => {
+      first({ name: 'Late', description: '', reply: 'Too late.', steps: [] });
+    });
+    expect(screen.getByRole('button', { name: 'Create workflow' })).toBeDisabled();
+  });
+
   it('closes the conversation for "Start with an empty list" and offers Describe the next step', async () => {
     await openNew();
     fireEvent.click(await screen.findByRole('button', { name: 'Start with an empty list' }));

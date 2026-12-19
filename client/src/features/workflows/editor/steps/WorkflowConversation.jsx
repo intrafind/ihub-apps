@@ -117,8 +117,12 @@ function WorkflowConversation({
       setError(message);
       announce(message);
     } finally {
-      onBusyChange?.(false);
-      if (mountedRef.current) setBusy(false);
+      // A conversation that is gone (Discard starts a new one) no longer speaks for the page:
+      // the page cleared its busy state then, and a newer request may be pending now.
+      if (mountedRef.current) {
+        onBusyChange?.(false);
+        setBusy(false);
+      }
     }
   };
 
