@@ -12,7 +12,7 @@ import Icon from '../../../shared/components/Icon';
  *   answer's text); this line only says why.
  *
  * The server decides both and sends the message; nothing here looks at the
- * answer. Announced once as a status, never as an alert.
+ * answer. It is part of the message, so it needs no live region of its own.
  *
  * @param {{notices: Array<{kind: string, message: string}>}} props
  */
@@ -23,7 +23,6 @@ export default function GuardrailNotice({ notices }) {
   if (blocked) {
     return (
       <p
-        role="status"
         data-testid="guardrail-notice-blocked"
         className="mb-2 flex items-center gap-1.5 text-xs text-fg-muted"
       >
@@ -38,7 +37,6 @@ export default function GuardrailNotice({ notices }) {
   if (warnings.length === 0) return null;
   return (
     <div
-      role="status"
       data-testid="guardrail-notice-warning"
       className="mb-2 flex items-start gap-2 rounded-md border border-warning bg-warning-subtle px-3 py-2 text-sm text-fg"
     >
