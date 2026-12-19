@@ -19,7 +19,11 @@
  * @module services/chat/transcriptionTurn
  */
 import configCache from '../../configCache.js';
-import { isUnresolvedUserAppId, resolveAppForChat } from '../userApps/resolveApp.js';
+import {
+  isStoreGrantedApp,
+  isUnresolvedUserAppId,
+  resolveAppForChat
+} from '../userApps/resolveApp.js';
 import logger from '../../utils/logger.js';
 import runLog from '../loop/RunLog.js';
 import { closeSteering, dropSteers, endDropReasonOf } from '../loop/steering.js';
@@ -93,7 +97,8 @@ export async function beginTranscriptionTurn({
   // permission; one the user cannot use is refused like an app they may not.
   const found = await resolveAppForChat(appId, user);
   if (isUnresolvedUserAppId(appId, found)) return { ok: false, code: 'not-permitted' };
-  if (!found?.userApp && !appPermitted(user, appId)) return { ok: false, code: 'not-permitted' };
+  if (!isStoreGrantedApp(found) && !appPermitted(user, appId))
+    return { ok: false, code: 'not-permitted' };
   const access = await authorizeChat(chatId, user, { repository, intent: 'write' });
   if (!access.ok) return { ok: false, code: 'not-permitted' };
   // The container project, checked against the caller's access the way the

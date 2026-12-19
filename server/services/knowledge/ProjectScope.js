@@ -36,6 +36,7 @@ import { resolveKnowledgeMode } from '../../../shared/knowledgeModes.js';
 import { withoutExcludedItems } from '../projects/aiAccess.js';
 import { normalizeProjectLink } from '../../validators/projectSchema.js';
 import { isUserAppId } from '../../../shared/userAppContent.js';
+import { isAgentId } from '../../../shared/agentDefinition.js';
 import { projectDescription, projectName } from '../projects/projectView.js';
 
 /**
@@ -96,7 +97,8 @@ export async function resolveProjectScope({
   // A personal app runs inside the project its runner chose, takes the projects they attach and
   // brings the instructions of the projects it links, like any other app. The runner must be
   // allowed to use each project (below). A link of a personal app never writes into a project.
-  const personal = isUserAppId(appConfig.id);
+  // An agent's links are the same: an agent never writes into a project through a link.
+  const personal = isUserAppId(appConfig.id) || isAgentId(appConfig.id);
   if (appUsesProjects(appConfig)) {
     if (typeof appConfig._projectId === 'string')
       add(appConfig._projectId, null, false, 'container', true);

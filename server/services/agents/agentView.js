@@ -39,13 +39,13 @@ export function agentView(agent) {
 }
 
 /**
- * What goes with an agent when it is deleted, for the delete dialog. The
- * chats, scheduled runs and memory of an agent arrive with later parts of the
- * feature; until then they count zero.
+ * What goes with an agent when it is deleted, for the delete dialog: its
+ * chats, its scheduled runs and its memory (`agentDeletion.js`).
  *
- * @param {Object} _agent - The stored agent.
+ * @param {Object} agent - The stored agent.
  * @returns {Promise<{chats: number, scheduledRuns: number, memory: number}>}
  */
-export async function agentCounts(_agent) {
-  return { chats: 0, scheduledRuns: 0, memory: 0 };
+export async function agentCounts(agent) {
+  const { countAgentData } = await import('./agentDeletion.js');
+  return countAgentData(agent);
 }
