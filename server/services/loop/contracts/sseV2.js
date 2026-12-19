@@ -22,6 +22,7 @@ import {
 } from '../../../../shared/runEvents.js';
 import {
   goalCheckedData,
+  todoUpdatedData,
   usageSchema,
   toolCallRecordSchema,
   sourcesAddedData,
@@ -143,24 +144,7 @@ export const contextCompactedData = z.object({
   durationMs: z.number().int().nonnegative().optional()
 });
 
-export { goalCheckedData };
-
-/**
- * The to-do list an agent set with `todo_write` (`services/agents/todoList.js`):
- * the whole list, as the server checked it, for the call that set it.
- */
-export const todoUpdatedData = z.object({
-  callId: z.string().min(1).max(200),
-  step: z.number().int().nonnegative().prefault(0),
-  items: z
-    .array(
-      z.object({
-        text: z.string().min(1).max(200),
-        status: z.enum(['pending', 'in_progress', 'done'])
-      })
-    )
-    .max(30)
-});
+export { goalCheckedData, todoUpdatedData };
 
 /**
  * The `context/compacted` frame of a compaction: from the ledger's

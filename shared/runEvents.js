@@ -138,6 +138,8 @@ export const RUN_LOG_EVENTS = Object.freeze({
   CONTEXT_COMPACTION: 'context/compaction',
   /** A goal check of a run that works until done: the data of its `goal/checked` frame. */
   GOAL_CHECK: 'goal/check',
+  /** An agent's to-do list as a `todo_write` call set it: the data of its `todo/updated` frame. */
+  TODO_LIST: 'todo/list',
   /** What a tool call, a model adapter or provider search found (`shared/sources`). */
   SOURCES_ADDED: 'sources/added',
   /** Which projects a turn reached, and whether each was loaded in full or searched (#1036). */
