@@ -781,3 +781,229 @@ test('an edit whose checkpoints cannot be removed fails and stores nothing of it
     await cleanup();
   }
 });
+
+test('a cut original stays within the byte limit whatever the length of its labels', () => {
+  const max = 64 * 1024;
+  const bytes = boundedResult(
+    { name: 'n'.repeat(max), callId: 'c'.repeat(max), args: {}, content: 'x'.repeat(max) },
+    'r1',
+    'run-a',
+    max
+  );
+  assert.ok(bytes.length <= max, `${bytes.length} bytes`);
+  const kept = JSON.parse(bytes.toString('utf8'));
+  assert.ok(kept.name.length < 1000, 'the name is bounded');
+  assert.match(kept.content, /\[cut: the original was/);
+});
+
+test('a run whose refs another run of the chat took keeps no checkpoint and replaces nothing', async () => {
+  const { store, provider, cleanup } = await realStore();
+  try {
+    await entry(CHAT_ID, store, { runId: 'run-a', results: { r1: { content: 'from a' } } });
+    // A turn that superseded run-a numbered its refs from the same last ref.
+    const late = await entry(CHAT_ID, store, {
+      runId: 'run-b',
+      results: { r1: { content: 'from b' } }
+    });
+    assert.equal(late, null);
+    assert.equal((await store.read(CHAT_ID, 'r1')).content, 'from a', 'the original stays');
+    const doc = await provider.documents.get('chat-checkpoints', CHAT_ID);
+    assert.deepEqual(
+      doc.data.checkpoints.map(checkpoint => checkpoint.runId),
+      ['run-a']
+    );
+  } finally {
+    await cleanup();
+  }
+});
+
+test('originals of a write that never finished are found from its reservation', async () => {
+  const { provider, cleanup } = await realStore();
+  try {
+    await provider.documents.put('chats', CHAT_ID, { id: CHAT_ID }, { ownerId: 'user-ada' });
+    // The reservation is written; then every write of the document and every
+    // delete of an original fails: nothing else records the original.
+    let puts = 0;
+    const documents = Object.create(provider.documents);
+    documents.get = (...args) => provider.documents.get(...args);
+    documents.delete = (...args) => provider.documents.delete(...args);
+    documents.put = async (...args) => {
+      puts += 1;
+      if (puts > 1 && args[0] === 'chat-checkpoints') throw new Error('document store full');
+      return provider.documents.put(...args);
+    };
+    const blobs = Object.create(provider.blobs);
+    blobs.put = (...args) => provider.blobs.put(...args);
+    blobs.get = (...args) => provider.blobs.get(...args);
+    blobs.deletePrefix = (...args) => provider.blobs.deletePrefix(...args);
+    blobs.delete = async () => {
+      throw new Error('blob store busy');
+    };
+    const failing = new ChatCheckpointStore({ documents, blobs });
+    await assert.rejects(entry(CHAT_ID, failing), /document store full/);
+    const key = `${resultScope(CHAT_ID)}r1`;
+    assert.ok(await provider.blobs.get('chat-checkpoint-results', key), 'left behind');
+    const doc = await provider.documents.get('chat-checkpoints', CHAT_ID);
+    assert.deepEqual(doc.data.reservations[0].refs, ['r1'], 'but reserved');
+    assert.equal(doc.ownerId, 'user-ada');
+    // The process ended; the reservation grows old.
+    await provider.documents.put(
+      'chat-checkpoints',
+      CHAT_ID,
+      {
+        ...doc.data,
+        reservations: [{ ...doc.data.reservations[0], at: '2026-01-01T00:00:00.000Z' }]
+      },
+      { ownerId: 'user-ada' }
+    );
+    const store = new ChatCheckpointStore({ documents: provider.documents, blobs: provider.blobs });
+    assert.equal(await store.sweepOrphans(), 0, 'the chat is there: its checkpoints stay');
+    assert.equal(await provider.blobs.get('chat-checkpoint-results', key), null, 'it went');
+    const after = await provider.documents.get('chat-checkpoints', CHAT_ID);
+    assert.deepEqual(after.data.reservations, []);
+    assert.deepEqual(after.data.pendingDeletes, []);
+  } finally {
+    await cleanup();
+  }
+});
+
+test('the retention sweep deletes originals an edit left listed in a chat that is there', async () => {
+  const { provider, cleanup } = await realStore();
+  try {
+    await provider.documents.put('chats', CHAT_ID, { id: CHAT_ID }, { ownerId: 'user-ada' });
+    let failing = true;
+    const blobs = Object.create(provider.blobs);
+    blobs.put = (...args) => provider.blobs.put(...args);
+    blobs.get = (...args) => provider.blobs.get(...args);
+    blobs.deletePrefix = (...args) => provider.blobs.deletePrefix(...args);
+    blobs.delete = async (...args) => {
+      if (failing) throw new Error('blob store busy');
+      return provider.blobs.delete(...args);
+    };
+    const store = new ChatCheckpointStore({ documents: provider.documents, blobs });
+    await entry(CHAT_ID, store, { runId: 'run-a' });
+    await store.dropRuns(CHAT_ID, ['run-a']);
+    const key = `${resultScope(CHAT_ID)}r1`;
+    assert.ok(await provider.blobs.get('chat-checkpoint-results', key));
+    failing = false;
+    await store.sweepOrphans();
+    assert.equal(await provider.blobs.get('chat-checkpoint-results', key), null);
+    const doc = await provider.documents.get('chat-checkpoints', CHAT_ID);
+    assert.deepEqual(doc.data.pendingDeletes, []);
+  } finally {
+    await cleanup();
+  }
+});
+
+test('one chat the sweep cannot clean does not stop it for the others', async () => {
+  const { provider, cleanup } = await realStore();
+  try {
+    const other = '99999999-2222-4333-8444-555555555555';
+    const plain = new ChatCheckpointStore({ documents: provider.documents, blobs: provider.blobs });
+    await entry(CHAT_ID, plain);
+    await entry(other, plain);
+    const blobs = Object.create(provider.blobs);
+    blobs.get = (...args) => provider.blobs.get(...args);
+    blobs.delete = (...args) => provider.blobs.delete(...args);
+    blobs.deletePrefix = async (ns, prefix) => {
+      if (prefix.startsWith(resultScope(CHAT_ID))) throw new Error('blob store busy');
+      return provider.blobs.deletePrefix(ns, prefix);
+    };
+    const store = new ChatCheckpointStore({ documents: provider.documents, blobs });
+    assert.equal(await store.sweepOrphans(), 1);
+    assert.equal(await provider.documents.get('chat-checkpoints', other), null);
+    assert.ok(await provider.documents.get('chat-checkpoints', CHAT_ID), 'kept for the next sweep');
+  } finally {
+    await cleanup();
+  }
+});
+
+test('a chat created again under the same id starts without the earlier one’s checkpoints', async () => {
+  const { provider, cleanup } = await realStore();
+  try {
+    const store = new ChatCheckpointStore({
+      documents: provider.documents,
+      blobs: provider.blobs,
+      requireChat: true
+    });
+    const chat = createdAt => ({ id: CHAT_ID, createdAt });
+    await provider.documents.put('chats', CHAT_ID, chat('2026-12-01T00:00:00.000Z'), {
+      ownerId: 'user-ada'
+    });
+    await entry(CHAT_ID, store, { results: { r1: { content: 'secret of ada' } } });
+    // The chat is deleted, but its checkpoints are not; a new chat takes the id.
+    await provider.documents.delete('chats', CHAT_ID);
+    await provider.documents.put('chats', CHAT_ID, chat('2026-12-02T00:00:00.000Z'), {
+      ownerId: 'user-bob'
+    });
+    assert.equal(await store.load(CHAT_ID), null, 'none of the earlier checkpoints load');
+    assert.equal(await store.read(CHAT_ID, 'r1'), null);
+    await entry(CHAT_ID, store, {
+      ownerId: 'user-bob',
+      results: { r1: { content: 'of bob' } }
+    });
+    assert.equal((await store.read(CHAT_ID, 'r1')).content, 'of bob');
+    const doc = await provider.documents.get('chat-checkpoints', CHAT_ID);
+    assert.equal(doc.ownerId, 'user-bob', 'filed under the new owner');
+    assert.equal(doc.data.checkpoints.length, 1);
+  } finally {
+    await cleanup();
+  }
+});
+
+test('an edit at an answer drops the checkpoints of that run, although its question stays', async () => {
+  const { store, provider, cleanup } = await realStore();
+  try {
+    const repo = new ChatRepository({
+      documents: provider.documents,
+      locks: provider.locks,
+      checkpoints: store
+    });
+    const chatId = CHAT_ID;
+    await repo.ensureChat({ chatId, ownerId: 'user-ada', identityMode: 'default', title: 'Caps' });
+    await repo.appendMessage(chatId, { role: 'user', content: 'First?', runId: 'chat_a' });
+    const answer = await repo.appendMessage(chatId, {
+      role: 'assistant',
+      content: 'One.',
+      runId: 'chat_a'
+    });
+    await entry(chatId, store, { runId: 'chat_a' });
+    await repo.appendMessage(
+      chatId,
+      { role: 'assistant', content: 'One, again.', runId: 'chat_b' },
+      { replaceFromMessageId: answer.message.id }
+    );
+    assert.deepEqual((await store.load(chatId)).checkpoints, []);
+    assert.equal(await store.read(chatId, 'r1'), null);
+  } finally {
+    await cleanup();
+  }
+});
+
+test('a run sent without earlier turns gets nothing of their checkpoints', async () => {
+  const { store, cleanup } = await realStore();
+  try {
+    await entry(CHAT_ID, store, {
+      runId: 'run-a',
+      digest: 'FACT | r1 | Apple market cap 3.9 trillion USD on 17 Nov 2026'
+    });
+    const { loop, stepRequests } = makeLoop(
+      [toolTurn('c1', RECALL_TOOL_ID, { ref: 'r1' }, 500), textTurn('Done.')],
+      [],
+      {
+        checkpoints: store
+      }
+    );
+    const result = await loop.run(chatRun({ chatHistory: false }));
+    assert.equal(result.status, 'completed');
+    const first = stepRequests[0].body;
+    assert.ok(
+      !first.messages.some(message => String(message.content).includes(CHECKPOINT_CONTEXT_TAG)),
+      'no earlier digest'
+    );
+    const recall = stepRequests[1].body.messages.find(message => message.role === 'tool');
+    assert.doesNotMatch(String(recall?.content ?? ''), /Apple market cap/, 'no earlier result');
+  } finally {
+    await cleanup();
+  }
+});

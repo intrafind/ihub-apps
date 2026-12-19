@@ -327,8 +327,12 @@ projected at `compactTargetShare` of the threshold
   extracted keeps its warning. A chat keeps its 50 newest checkpoints; an
   older one goes with its originals. Everything goes when the chat is
   deleted; what a failed delete leaves is removed by the chat retention
-  sweep. An edit that cuts off turns removes their checkpoints before the
-  edited transcript is stored, and fails when it cannot. Storage:
+  sweep. A chat created again under the id of a deleted one starts without
+  its checkpoints. An edit removes the checkpoints of every run it cuts
+  into, also one whose question stays, before the edited transcript is
+  stored, and fails when it cannot; the turn of a failed edit does not run.
+  A turn sent without earlier turns (**Include chat history in requests**
+  off) gets neither their digests nor a recall of their results. Storage:
   `chat-checkpoints` and `chat-checkpoint-results`
   ([storage](storage.md)). A store that fails is logged and the run goes on
   with its own archive.
