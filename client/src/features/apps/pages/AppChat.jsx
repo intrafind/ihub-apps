@@ -124,6 +124,7 @@ import {
   resolveVariableValues
 } from '../../chat/utils/startForm';
 import SharedAppHeader from '../components/SharedAppHeader';
+import AgentChatLine from '../../agents/components/AgentChatLine';
 import PersonalAppNotice from '../components/PersonalAppNotice';
 import AIDisclaimerBanner from '../../chat/components/AIDisclaimerBanner';
 import { recordAppUsage } from '../../../utils/recentApps';
@@ -345,20 +346,28 @@ const IFinderChatAttachDialog = lazyWithRetry(
  * @param {string|null} [props.testProjectId] - When `embedded`: the admin project this chat
  *   tests (Admin → Projects → Try in chat, #3309). Every turn names it, and the server runs
  *   it with that project as the only one in scope, as a temporary chat.
+ * @param {string|null} [props.agentId] - The chat is a chat of this agent (feature
+ *   `agents`, `AgentChatPage`): the agent is the app, and the chat keeps its address under
+ *   `/agents/{agentId}/chats/…` instead of `/apps/…`.
  */
 function AppChat({
   preloadedApp = null,
   embedded = false,
   focusComposerOnStart = true,
   appId: embeddedAppId = null,
-  testProjectId: embeddedTestProjectId = null
+  testProjectId: embeddedTestProjectId = null,
+  agentId = null
 }) {
   const { t, i18n } = useTranslation();
   const announce = useAnnounce();
   const currentLanguage = i18n.language;
   const routeParams = useParams();
   // Embedded, the route and the query string belong to the host page.
-  const appId = embedded ? embeddedAppId : routeParams.appId;
+  // An agent chat has the agent as its app, under an address of its own.
+  const agentRoute = !embedded && Boolean(agentId);
+  const appId = embedded ? embeddedAppId : agentRoute ? agentId : routeParams.appId;
+  // The address of a new chat of the app.
+  const chatStartPath = agentRoute ? `/agents/${appId}/chats/new` : `/apps/${appId}`;
   const routeChatId = embedded ? undefined : routeParams.chatId;
   const navigate = useNavigate();
   const [urlSearchParams] = useSearchParams();
@@ -917,10 +926,10 @@ function AppChat({
       if (!embedded) freshChatRef.current = { appId, id: nextChatId };
       setChatId(nextChatId);
       // `?project=` started the chat being left; the new one is not in it.
-      if (routeChatId || projectParam) navigate(`/apps/${appId}`, { replace: true });
+      if (routeChatId || projectParam) navigate(chatStartPath, { replace: true });
       return nextChatId;
     },
-    [appId, navigate, routeChatId, embedded, chatId, projectParam]
+    [appId, navigate, routeChatId, embedded, chatId, projectParam, chatStartPath]
   );
   // For work that outlives the render it started in (the hydration below).
   const startNewChatRef = useRef(startNewChat);
@@ -1339,8 +1348,20 @@ function AppChat({
       chatId !== freshChatRef.current?.id
     )
       return;
-    navigate(`/apps/${appId}/c/${chatId}`, { replace: true });
-  }, [embedded, routeChatId, chatPersistence, hydrating, chatStarted, appId, chatId, navigate]);
+    navigate(agentRoute ? `/agents/${appId}/chats/${chatId}` : `/apps/${appId}/c/${chatId}`, {
+      replace: true
+    });
+  }, [
+    embedded,
+    routeChatId,
+    chatPersistence,
+    hydrating,
+    chatStarted,
+    appId,
+    chatId,
+    navigate,
+    agentRoute
+  ]);
 
   // Hydrate the chat from the store. No browser copy is kept, so this fetch is
   // the only thing that puts a stored transcript back on screen — when the
@@ -3745,11 +3766,12 @@ function AppChat({
             onCompareModeChange={changeCompareMode}
             compareModeDisabled={processing || compareIsProcessing}
             showBackButton={!embedded}
-            showEditAppButton={!embedded}
+            showEditAppButton={!embedded && !agentRoute}
             onOpenCanvas={embedded ? () => openInNewTab(`/apps/${appId}/canvas`) : undefined}
           />
 
           <PersonalAppNotice app={app} />
+          <AgentChatLine app={app} />
 
           {chatOrigin?.createdVia === 'scheduled-task' && (
             <ScheduledRunBanner origin={chatOrigin} onRunChanged={reloadScheduledRunChat} />
