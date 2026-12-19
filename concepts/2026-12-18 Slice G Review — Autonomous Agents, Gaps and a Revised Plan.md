@@ -45,7 +45,8 @@ The review found the following gaps, most important first:
    that should be retried and errors that need the user, Check rounds fixed at two, no cost
    estimate on the plan approval card, no code execution (#2663).
 
-**Decided on 2026-12-19: agent definitions first** (decision D1, option B). Slice E's core (PRs
+**Decided on 2026-12-19: agent definitions first** (decision D1, option B). PR 69e (build a
+personal workflow in a conversation) comes before all agent work. Then slice E's core (PRs
 43 to 48: permissions, the agent definition, agent chats, run log search, the agent chat page and
 the agents UI) is built after slice F, and slice G follows on the agent definition.
 
@@ -335,6 +336,7 @@ attaches to the agent definition of slice E.
 ### Before slice G
 
 - Slice F merged, including the Check step (PR 66) and the follow-up fixes.
+- PR 69e `workflow-from-chat` built first (decided 2026-12-19: before all agent work).
 - Slice E's core merged: PRs 43 to 48 (agent permissions, agent definition API, agent chats,
   run log search, agent chat page, agents UI). The rest of slice E (PRs 51 to 56: Scheduled
   link, provided agents, own identity, consent, handoff, webhooks) can run beside slice G.
@@ -387,10 +389,10 @@ stack branch has reached `main`. The following planned pull requests were not bu
 
 | PR | Slice | What it was meant to deliver | State |
 |---|---|---|---|
-| 35 `app-as-sub-agent` | C | An app called as a tool runs as a sub-agent; `delegate` with an app | Not built. Since chat app-as-tool was removed on 2026-11-29 (V269), it needs a new design decision; `delegate` takes no app today (`task`, `context`, `files`, `background`) |
+| 35 `app-as-sub-agent` | C | An app called as a tool runs as a sub-agent; `delegate` with an app | Not built. PR 35 turned the chat's `app__<appId>` tools into sub-agents, with the app's `apps` list as the allow-list. Both were removed on 2026-11-29 (V269), so the PR has nothing to change. Open question: should a run hand work to a named app at all (`delegate` with `appId` and a new allow-list), or do named specialists come only from agents and handoff (PR 55)? `delegate` takes no app today (`task`, `context`, `files`, `background`) |
 | 43 to 48 | E | Agent permissions and flag, agent definition API, agent chats, run log search, agent chat page, agents UI | Not built; now planned before slice G (D1) |
 | 51 to 56 | E | Scheduled run attached to an agent, provided agents, own identity and quota, consent for unattended runs, handoff from a chat, webhook triggers for agents | Not built; they need PRs 43 to 48 |
-| 69e `workflow-from-chat` | F | Build a personal workflow in a conversation | Not built; the plan moved it behind 69g to 69s on 2026-12-17 ("PR 69e comes later") |
+| 69e `workflow-from-chat` | F | Build a personal workflow in a conversation | Not built; the plan moved it behind 69g to 69s on 2026-12-17. Decided 2026-12-19: built next, before all agent work |
 
 Built under another name: PRs 49 and 50 (Scheduled rename) as #4365. Deferred by decision and
 not counted here: browser push (#3198).
