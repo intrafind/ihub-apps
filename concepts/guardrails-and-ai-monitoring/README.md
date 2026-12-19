@@ -541,7 +541,7 @@ say so if you disagree.
 
 6. **Warn where nobody can confirm.** **Settled:** per guardrail `unattended: observe | block`,
    default observe; the event records it as unconfirmed.
-7. **Shipped *Personal data* guardrail.** Recommended: shipped switched off, with "Turn on in
+7. **Shipped *Personal data* guardrail.** **Decided** (owner, 2026-12-19): shipped switched off for now, with "Turn on in
    observe mode" in the list, because events about employees may need the works council.
 8. **Shipped secrets guardrail.** **Decided** (owner, 2026-12-19): block on messages and answers, also on upgraded
    installations, with a breaking-change note.
