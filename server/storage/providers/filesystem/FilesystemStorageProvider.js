@@ -226,10 +226,11 @@ class NamespaceRoutingDocumentStore extends DocumentStore {
   /**
    * @param {string} ns - Namespace
    * @param {string} key - Document key
+   * @param {{etag?: string}} [opts] - Conditional-delete guard
    * @returns {Promise<boolean>} True when a document was removed
    */
-  async delete(ns, key) {
-    return this.storeFor(ns).delete(ns, key);
+  async delete(ns, key, opts = {}) {
+    return this.storeFor(ns).delete(ns, key, opts);
   }
 
   /**

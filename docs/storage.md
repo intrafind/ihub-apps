@@ -115,7 +115,7 @@ await provider.shutdown(); // flush, stop timers, close listeners
 // DocumentStore
 get(ns, key)                       -> Promise<Document|null>
 put(ns, key, data, opts?)          -> Promise<Document>
-delete(ns, key)                    -> Promise<boolean>
+delete(ns, key, opts?)             -> Promise<boolean>  // opts { etag }: delete only that version
 list(ns, opts?)                    -> Promise<{ items: Document[], nextCursor: string|null }>
 
 // BlobStore — payloads too large for a document, addressed by key
