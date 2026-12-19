@@ -327,6 +327,17 @@ export async function seedAlice(alice) {
   // shares with bob and carol are attacked by `user-apps-authz.spec.js`.)
   ids.privateUserAppId = await seedUserApp(alice, { members: [], offerTo: AUTHZ_USERS.dave.id });
 
+  // A personal agent: only its owner ever sees it.
+  ids.agentId = (
+    await json(
+      await alice.post('/api/agents', {
+        data: { name: `alice-agent-${Date.now()}`, goal: `${SECRET} agent goal` }
+      }),
+      'agent'
+    )
+  ).id;
+  ids.agentVersion = 1;
+
   return ids;
 }
 
@@ -362,7 +373,9 @@ export async function aliceSnapshot(alice, ids) {
   const job = await read(`/api/tools-service/jobs/${ids.jobId}/progress`);
   const run = await read(`/api/runs/${ids.runId}`);
   const userApp = await read(`/api/apps/${ids.privateUserAppId}`);
+  const agent = await read(`/api/agents/${ids.agentId}`);
   return {
+    agent: [agent.status, agent.body?.name, agent.body?.goal, agent.body?.version],
     userApp: [userApp.status, userAppState(userApp.body)],
     chat: [chat.status, chat.body?.chat?.title, chat.body?.messages?.length],
     chatFiles: [chatFiles.status, chatFiles.body?.items?.map(item => item.id)],
@@ -659,6 +672,20 @@ export const RESOURCES = [
         route: 'POST /api/user-skills/:skillId/versions/:revision/restore',
         params: { revision: 'revision' },
         data: {}
+      }
+    ]
+  },
+  {
+    name: 'personal agent (owner only)',
+    routes: [
+      { route: 'GET /api/agents/:agentId' },
+      { route: 'PATCH /api/agents/:agentId', data: { name: 'pwned-agent' } },
+      { route: 'DELETE /api/agents/:agentId' },
+      { route: 'GET /api/agents/:agentId/versions' },
+      {
+        route: 'POST /api/agents/:agentId/versions/:version/_restore',
+        params: { version: 'agentVersion' },
+        data: { expectedVersion: 1 }
       }
     ]
   },
