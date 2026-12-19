@@ -10,6 +10,7 @@
 import {
   addSimpleStep,
   applyDraftSteps,
+  applyWorkflowDraft,
   isReportStep,
   SIMPLE_CHOICES,
   duplicateSimpleStep,
@@ -216,5 +217,155 @@ describe('simple workflow steps', () => {
     expect(summary.variables.entry).toEqual({ ref: 'item' });
     expect(isReportStep(workflow, report)).toBe(true);
     expect(workflowConfigSchema.safeParse(workflow).error?.issues ?? []).toEqual([]);
+  });
+});
+
+describe('a whole workflow drafted in a conversation', () => {
+  const firstAnswer = {
+    name: 'Supplier contract risks',
+    description: 'Finds the supplier contracts and reports their risks.',
+    reply: 'I built 3 steps.',
+    steps: [
+      { kind: 'find', title: 'Find contracts', lookFor: 'supplier contracts' },
+      {
+        kind: 'forEach',
+        title: 'Each contract',
+        inside: [{ kind: 'assistant', title: 'Summarise', task: 'Summarise it.' }]
+      },
+      { kind: 'report', title: 'Risks', task: 'Write a report of the risks.' }
+    ]
+  };
+
+  it('builds the steps, the name and the description of an empty workflow', () => {
+    const { workflow, added, changed, removed } = applyWorkflowDraft(starter(), firstAnswer, 'en');
+    expect(added).toEqual(['find_documents', 'for_each', 'agent_step', 'agent_step_2']);
+    expect(changed).toEqual([]);
+    expect(removed).toBe(0);
+    expect(workflow.name).toEqual({ en: 'Supplier contract risks' });
+    expect(workflow.description).toEqual({ en: firstAnswer.description });
+    const [, find, loop, summary, report] = workflow.steps;
+    expect(find).toMatchObject({ queries: ['supplier contracts'], content: 'full', limit: 20 });
+    expect(loop.items).toBe(`steps.${find.id}.output.documents`);
+    expect(summary).toMatchObject({ parent: loop.id, instructions: 'Summarise it.' });
+    expect(isReportStep(workflow, report)).toBe(true);
+    expect(workflowConfigSchema.safeParse(workflow).error?.issues ?? []).toEqual([]);
+  });
+
+  it("keeps the person's own changes, applies the changes asked for and adds new steps", () => {
+    const built = applyWorkflowDraft(starter(), firstAnswer, 'en').workflow;
+    // The person changes the summary by hand between two messages.
+    const edited = updateStep(built, 'agent_step', {
+      ...byId(built, 'agent_step'),
+      instructions: 'Summarise it in two sentences.'
+    });
+    const { workflow, added, changed, removed } = applyWorkflowDraft(
+      edited,
+      {
+        reply: 'I added the end dates.',
+        steps: [
+          { id: 'find_documents', lookFor: 'supplier contracts 2026' },
+          {
+            id: 'for_each',
+            inside: [
+              { id: 'agent_step' },
+              { kind: 'assistant', title: 'End date', task: 'Find the end date.' }
+            ]
+          },
+          { id: 'agent_step_2' }
+        ]
+      },
+      'en'
+    );
+    expect(changed).toEqual(['find_documents']);
+    expect(added).toEqual(['agent_step_3']);
+    expect(removed).toBe(0);
+    expect(workflow.name).toEqual(built.name);
+    expect(byId(workflow, 'agent_step').instructions).toBe('Summarise it in two sentences.');
+    expect(byId(workflow, 'find_documents').queries).toEqual(['supplier contracts 2026']);
+    expect(byId(workflow, 'agent_step_3')).toMatchObject({ parent: 'for_each' });
+    // The For each now collects the answers of its new last step.
+    expect(byId(workflow, 'for_each').collect).toBe('steps.agent_step_3.output.text');
+    expect(workflowConfigSchema.safeParse(workflow).error?.issues ?? []).toEqual([]);
+  });
+
+  it('removes the steps the answer leaves out, with their results, and keeps a For each body', () => {
+    const built = applyWorkflowDraft(starter(), firstAnswer, 'en').workflow;
+    const { workflow, removed } = applyWorkflowDraft(
+      built,
+      { steps: [{ id: 'find_documents' }, { id: 'for_each' }] },
+      'en'
+    );
+    expect(removed).toBe(1);
+    expect(workflow.steps.map(step => step.id)).toEqual([
+      'start',
+      'find_documents',
+      'for_each',
+      'agent_step'
+    ]);
+    expect(workflow.results).toBeUndefined();
+  });
+
+  it('keeps a step the person added while the answer was on its way', () => {
+    const built = applyWorkflowDraft(starter(), firstAnswer, 'en').workflow;
+    const sent = built.steps;
+    // Added by hand after the request was sent: the model never saw it.
+    const { workflow: later, id: extra } = add(built, 'assistant');
+    const { workflow, removed } = applyWorkflowDraft(
+      later,
+      { steps: [{ id: 'find_documents' }, { id: 'for_each' }] },
+      'en',
+      sent
+    );
+    expect(removed).toBe(1);
+    expect(workflow.steps.map(step => step.id)).toEqual([
+      'start',
+      'find_documents',
+      'for_each',
+      'agent_step',
+      extra
+    ]);
+  });
+
+  it('keeps a For each that has a step added meanwhile, and a step a kept step reads', () => {
+    const built = applyWorkflowDraft(starter(), firstAnswer, 'en').workflow;
+    const sent = built.steps;
+    // Added inside the For each while the answer was on its way.
+    const { workflow: later, id: inner } = add(built, 'assistant', 'for_each');
+    const answer = { steps: [{ id: 'find_documents' }, { id: 'agent_step_2' }] };
+    const { workflow } = applyWorkflowDraft(later, answer, 'en', sent);
+    expect(byId(workflow, 'for_each')).toBeDefined();
+    expect(byId(workflow, inner)).toMatchObject({ parent: 'for_each' });
+    // A step wired by hand to the Find documents step keeps it.
+    const extract = {
+      id: 'extract',
+      kind: 'extract',
+      documents: 'steps.find_documents.output.documents',
+      instructions: 'Take the end date.',
+      schema: { type: 'object', properties: { end: { type: 'string' } } }
+    };
+    const withExtract = { ...built, steps: [...built.steps, extract] };
+    const kept = applyWorkflowDraft(withExtract, { steps: [{ id: 'extract' }] }, 'en');
+    expect(byId(kept.workflow, 'find_documents')).toBeDefined();
+    expect(kept.workflow.steps.map(step => step.id).indexOf('find_documents')).toBeLessThan(
+      kept.workflow.steps.map(step => step.id).indexOf('extract')
+    );
+  });
+
+  it('keeps a step the answer put at another level where it was', () => {
+    const built = applyWorkflowDraft(starter(), firstAnswer, 'en').workflow;
+    const { workflow, removed } = applyWorkflowDraft(
+      built,
+      { steps: [{ id: 'find_documents' }, { id: 'agent_step' }, { id: 'agent_step_2' }] },
+      'en'
+    );
+    expect(removed).toBe(0);
+    expect(byId(workflow, 'agent_step')).toMatchObject({ parent: 'for_each' });
+  });
+
+  it('changes nothing but the name when the answer has no steps', () => {
+    const built = applyWorkflowDraft(starter(), firstAnswer, 'en').workflow;
+    const result = applyWorkflowDraft(built, { steps: null, reply: 'Which ones?' }, 'en');
+    expect(result.workflow).toBe(built);
+    expect(result.added).toEqual([]);
   });
 });

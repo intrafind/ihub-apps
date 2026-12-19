@@ -8,7 +8,8 @@
     "sections": {
       "needsYou": "Needs you",
       "running": "Running",
-      "scheduled": "Scheduled"
+      "scheduled": "Scheduled",
+      "approvals": "Waiting for your answer"
     },
     "empty": {
       "needsYou": "Nothing needs you.",
@@ -80,7 +81,9 @@
     },
     "subAgents_one": "{{count}} sub-agent working",
     "subAgents_other": "{{count}} sub-agents working",
-    "allScheduled": "All scheduled tasks"
+    "allScheduled": "All scheduled tasks",
+    "approvalsIntro": "Workflows ask a group you belong to. One answer from any member continues the run.",
+    "approvalWorkflow": "Workflow: {{name}}"
   },
   "product": {
     "name": "$t(product.nameShort) $t(product.nameAdditive)",
@@ -530,6 +533,7 @@
       "invalidUrl": "This app has no valid web address configured. Only http and https links can be opened."
     },
     "appChat": {
+      "chatNotFound": "This chat was not found. It may have been deleted, or the link is wrong. A new chat is open instead.",
       "messagePlaceholder": "Type your message here...",
       "thinking": "Thinking...",
       "loadingChat": "Loading chat...",
@@ -9615,7 +9619,17 @@
         "appPrompts": "Prompts that open in it: {{names}}",
         "appChildren": "Apps that inherit from it: {{names}}",
         "appWorkflows": "Workflows that call it: {{names}}",
-        "appGroups": "Groups that grant it by name: {{names}}"
+        "appGroups": "Groups that grant it by name: {{names}}",
+        "workflowCheckFailed": "Could not check what uses it. Apps, agents or groups may still name it.",
+        "workflowApps": "Apps that offer it (their users lose it): {{names}}",
+        "workflowAgents": "Agents that run it (they stop working): {{names}}",
+        "workflowGroups": "Groups that grant it by name: {{names}}",
+        "workflowTriggers_one": "Its schedule or webhook stops.",
+        "workflowTriggers_other": "Its {{count}} schedules and webhooks stop.",
+        "skillCheckFailed": "Could not check what uses it. Apps, agents or groups may still name it.",
+        "skillApps": "Apps that offer it (they answer without it): {{names}}",
+        "skillAgents": "Agents that use it: {{names}}",
+        "skillGroups": "Groups that grant it by name: {{names}}"
       }
     },
     "backup": {
@@ -11723,7 +11737,8 @@
       "undo": "Undo",
       "undone": "Not sent. Choose again.",
       "arrived": "Your answer is needed: {{question}}",
-      "skipHint": "The run goes on without an answer."
+      "skipHint": "The run goes on without an answer.",
+      "approvers": "Answered by members of: {{groups}}"
     },
     "startModal": {
       "aboutTitle": "About this workflow",
@@ -12364,7 +12379,8 @@
         "value": "Value",
         "choiceConfirm": "Ask the person to confirm this choice",
         "search": "Within a picked search",
-        "project": "The project to search"
+        "project": "The project to search",
+        "approvers": "Who answers"
       },
       "hints": {
         "title": "Empty: the name of the kind.",
@@ -12381,7 +12397,8 @@
         "armEmpty": "Add the steps this Branch chooses between below it first.",
         "delegation": "How much the Agent steps may hand to sub-agents.",
         "search": "A Start input of type “iFinder search”. The step goes through every document it finds, up to “At most this many documents”; the searches below run as well.",
-        "project": "A Start input of type “Project”. Without searches below, the step goes through every document of the project."
+        "project": "A Start input of type “Project”. Without searches below, the step goes through every document of the project.",
+        "approvers": "Members of the ticked groups answer instead. The question waits for them under Activity → Waiting for your answer. The person who started the run answers only as a member of one of these groups."
       },
       "fieldNames": {
         "instructions": "instructions",
@@ -12438,7 +12455,8 @@
         "off": "None",
         "normal": "Normal",
         "extensive": "Extensive"
-      }
+      },
+      "approversEmpty": "The person the workflow runs for answers."
     },
     "flowEditor": {
       "viewSwitch": "Show the steps as",
@@ -12524,7 +12542,8 @@
         "stepsHeading": "Steps",
         "create": "Create workflow",
         "created": "Workflow created",
-        "saved": "Workflow saved"
+        "saved": "Workflow saved",
+        "introConversation": "Tell the assistant what the workflow should do, or add the steps yourself. Nothing is saved until you create the workflow."
       },
       "errors": {
         "conflict": "Someone else changed this workflow in the meantime. Open it again to see the latest version.",
@@ -12585,6 +12604,32 @@
         "invalid": "The assistant did not answer with steps. Try again, or describe the step in other words.",
         "limit": "You have described many steps in a short time. Wait a little and try again."
       }
+    },
+    "conversation": {
+      "heading": "Build it in a conversation",
+      "intro": "Say what the workflow should do. The assistant builds the steps, and you can change them by hand at any time.",
+      "question": "What should the workflow do?",
+      "followUp": "What should change?",
+      "hint": "For example: \"Find all documents about our supplier contracts, summarise each one and write me a report of the risks.\" Enter sends, Shift+Enter starts a new line.",
+      "send": "Send",
+      "sending": "Building…",
+      "working": "Building the steps…",
+      "skip": "Start with an empty list",
+      "skipped": "The conversation is closed. Add the steps with Add step.",
+      "log": "Conversation",
+      "you": "You:",
+      "assistant": "Assistant:",
+      "noChange": "No change.",
+      "added_one": "1 step added.",
+      "added_other": "{{count}} steps added.",
+      "changed_one": "1 step changed.",
+      "changed_other": "{{count}} steps changed.",
+      "removed_one": "1 step removed.",
+      "removed_other": "{{count}} steps removed.",
+      "addedBadge": "Added in the conversation",
+      "changedBadge": "Changed in the conversation",
+      "undo": "Undo last change",
+      "undone": "The last change is undone."
     },
     "run": {
       "startedAt": "Started {{time}}",

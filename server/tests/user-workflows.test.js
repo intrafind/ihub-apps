@@ -701,6 +701,36 @@ describe('drafting steps from a description', () => {
   });
 });
 
+describe('drafting a whole workflow in a conversation', () => {
+  const draftRoute = handlersFor('post', '/api/user-workflows/_draft');
+  // Only the check: a refusal there never reaches the limiter or the model.
+  const check = draftRoute.slice(0, draftRoute.length - 2);
+  const body = workflowId => ({
+    messages: [{ role: 'user', text: 'Find the contracts' }],
+    workflow: REPORT,
+    workflowId
+  });
+
+  it('refuses anonymous callers, OAuth clients and agents before the budget counts', async () => {
+    for (const user of [ANONYMOUS, OAUTH_CLIENT, THIRD_PARTY, AGENT]) {
+      const res = await drive(check, { user, body: body(null) });
+      assert.equal(res.statusCode, 403, `${user.id}: ${JSON.stringify(res.body)}`);
+    }
+  });
+
+  it('lets someone who may create workflows through, and refuses a bad conversation', async () => {
+    const passed = await drive(check, { user: ADA, body: body(null) });
+    assert.notEqual(passed.statusCode, 403, JSON.stringify(passed.body));
+    assert.equal(passed.body, null);
+    const bad = await drive(check, {
+      user: ADA,
+      body: { messages: [{ role: 'assistant', text: 'Hi' }], workflow: REPORT }
+    });
+    assert.equal(bad.statusCode, 400);
+    assert.equal(bad.body.code, 'VALIDATION_FAILED');
+  });
+});
+
 describe('the capability check', () => {
   const settings = userWorkflowSettings({
     userWorkflows: { capabilities: { integrations: [{ id: 'jira', actions: ['search'] }] } }

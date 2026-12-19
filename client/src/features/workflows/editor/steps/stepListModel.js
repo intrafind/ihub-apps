@@ -51,7 +51,7 @@ const PROSE_FIELDS = new Set([
 ]);
 
 /** A fresh step of a kind, with the fields its form starts from. */
-function defaultsOf(kind) {
+export function defaultsOf(kind) {
   switch (kind) {
     case 'agent-step':
       return { instructions: '' };
