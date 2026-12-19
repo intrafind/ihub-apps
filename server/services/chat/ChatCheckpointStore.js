@@ -664,10 +664,13 @@ export class ChatCheckpointStore {
     }
     await this._deleteInstance(chatId, doc.data.chatCreatedAt);
     // Only while the document is still the one of that life: a chat created
-    // again meanwhile has written its own.
-    const now = await this.documents.get(CHAT_CHECKPOINTS_NAMESPACE, chatId);
-    if (now && now.etag !== doc.etag) return false;
-    await this.documents.delete(CHAT_CHECKPOINTS_NAMESPACE, chatId);
+    // again meanwhile has written its own, and the conditional delete leaves it.
+    try {
+      await this.documents.delete(CHAT_CHECKPOINTS_NAMESPACE, chatId, { etag: doc.etag });
+    } catch (error) {
+      if (error?.name === 'EtagMismatchError') return false;
+      throw error;
+    }
     return true;
   }
 

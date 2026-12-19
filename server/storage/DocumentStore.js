@@ -18,7 +18,7 @@
  *
  * @module storage/DocumentStore
  */
-import { InvalidKeyError, NotSupportedError } from './errors.js';
+import { InvalidKeyError, NotSupportedError, StorageError } from './errors.js';
 import { walkDocuments } from './walk.js';
 
 /**
@@ -122,6 +122,23 @@ import { walkDocuments } from './walk.js';
 /**
  * Abstract document facet. Extend it; do not instantiate it.
  */
+/**
+ * The etag a delete is conditional on: undefined for an unconditional delete.
+ * Providers call it to validate `opts` the same way.
+ *
+ * @param {{etag?: string}} [opts]
+ * @returns {string|undefined}
+ * @throws {StorageError} Code `INVALID_ETAG` when the etag is not a string
+ */
+export function deleteEtagOf(opts) {
+  const etag = opts?.etag;
+  if (etag === undefined) return undefined;
+  if (typeof etag !== 'string') {
+    throw new StorageError('delete() etag must be a string or omitted', { code: 'INVALID_ETAG' });
+  }
+  return etag;
+}
+
 export class DocumentStore {
   /**
    * Read one document.
@@ -179,13 +196,20 @@ export class DocumentStore {
    * {@link ChangeNotifier} — but only when something was actually removed, so
    * subscribers never see a delete for a document that never existed.
    *
+   * With `opts.etag`, a string, the delete is conditional: it throws
+   * {@link EtagMismatchError} unless the document exists and its etag equals
+   * the given one, and then leaves the document untouched. Without it the
+   * delete is unconditional.
+   *
    * @param {string} ns - Namespace.
    * @param {string} key - Key within the namespace.
+   * @param {{etag?: string}} [opts] - Conditional-delete guard.
    * @returns {Promise<boolean>} True when a document was removed, false when
    *   there was nothing to remove.
    * @throws {InvalidKeyError} When `ns` or `key` is not a usable identifier.
+   * @throws {EtagMismatchError} When the conditional delete lost.
    */
-  async delete(_ns, _key) {
+  async delete(_ns, _key, _opts = {}) {
     throw new NotSupportedError('DocumentStore.delete is not implemented');
   }
 
