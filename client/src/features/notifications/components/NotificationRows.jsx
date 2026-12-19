@@ -307,11 +307,7 @@ export function AnnouncementRow({ item, onHide }) {
                 {label || t('notifications.learnMore', 'Learn more')}
               </Link>
             ))}
-          <button
-            type="button"
-            onClick={() => onHide(item)}
-            className={`${ACTION} text-fg-secondary hover:bg-sunken-hover`}
-          >
+          <button type="button" onClick={() => onHide(item)} className={ACTION_SECONDARY}>
             {t('notifications.hide', 'Hide')}
           </button>
         </div>

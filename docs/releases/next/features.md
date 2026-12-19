@@ -1,5 +1,20 @@
 # Features — Unreleased
 
+## See What Happened While You Were Away (Preview)
+
+**For:** users · admins · **Available:** with **Admin → Features → Notifications** switched on
+
+A bell in the sidebar now tells you what finished, failed or was shared while you were elsewhere.
+
+- The bell counts what waits for you and shows a dot for unread notifications.
+- Its panel lists scheduled tasks and workflows that ended, chats that answered, shares and project changes. Each one opens what it is about.
+- Mark notifications read or unread, remove them, or mute a task, chat or project.
+- **Admin → Announcements** sends news or maintenance notices to everyone or some groups. Maintenance shows as a banner. iFinder's announcements can show too.
+
+![The notifications panel next to the sidebar](../../assets/screenshots/releases/notification-center.png)
+
+**Learn more:** [Notifications](../../notifications.md)
+
 ## Let a Workflow Run by Itself, on a Schedule or When Another System Calls It (Preview)
 
 **For:** admins · users · **Available:** with **Admin → Features → Workflows** switched on
