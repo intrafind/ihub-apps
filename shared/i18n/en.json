@@ -13081,7 +13081,8 @@
       "workflow": "Workflow"
     },
     "activity": "Activity",
-    "ifinderSearch": "Document search"
+    "ifinderSearch": "Document search",
+    "agents": "Agents"
   },
   "chatHistory": {
     "title": "Your chats",
@@ -16736,6 +16737,108 @@
         "scheduled": "Scheduled",
         "handoff": "Handed over"
       }
+    },
+    "runsAsYou": "Runs as you",
+    "list": {
+      "title": "Agents",
+      "subtitle": "Agents work on a goal you give them. Each one runs as you, with your rights and your connections.",
+      "new": "New agent",
+      "loading": "Loading…",
+      "loadFailed": "Your agents could not be loaded.",
+      "limitReached": "You have {{limit}} agents, the most you can have. Delete one to create another.",
+      "emptyTitle": "No agents yet",
+      "emptyText": "Create an agent for work you hand over again and again: a weekly report, a review, a research topic. It remembers what it learned and what is still open.",
+      "lastActivity": "Last worked {{when}}",
+      "noActivity": "Not used yet",
+      "openItems_one": "{{count}} open item",
+      "openItems_other": "{{count}} open items",
+      "needsYou_one": "{{count}} chat needs you",
+      "needsYou_other": "{{count}} chats need you"
+    },
+    "editor": {
+      "newTitle": "New agent",
+      "editTitle": "Edit agent",
+      "runsAs": "Runs as you, with your connections.",
+      "backToList": "All agents",
+      "backToAgent": "Back to the agent",
+      "name": "Name",
+      "nameRequired": "Give the agent a name.",
+      "goal": "Goal",
+      "goalHint": "What the agent works towards in every chat.",
+      "goalRequired": "Give the agent a goal.",
+      "description": "Description",
+      "descriptionHint": "One line that tells you what the agent is for.",
+      "instructions": "Instructions",
+      "instructionsHint": "How the agent works: steps, sources, tone, what it must not do.",
+      "model": "Model",
+      "defaultModel": "Default model",
+      "worksWith": "Works with",
+      "webSearch": "Web search",
+      "upload": "Files you upload",
+      "save": "Save",
+      "create": "Create agent",
+      "conflict": "The agent was changed somewhere else in the meantime. Reload the page and make your change again.",
+      "limitReached": "You have as many agents as you can have. Delete one to create another.",
+      "saveFailed": "The agent could not be saved."
+    },
+    "endState": {
+      "done": "Done",
+      "no_change": "Nothing to do",
+      "blocked": "Blocked",
+      "needs_attention": "Needs attention"
+    },
+    "reason": {
+      "needs_input": "It needs an answer.",
+      "needs_decision": "It needs your decision.",
+      "missing_access": "It is missing access.",
+      "tool_failed": "A step failed.",
+      "limit_reached": "It reached a limit.",
+      "other": "It needs you."
+    },
+    "page": {
+      "goal": "Goal",
+      "untitledChat": "Untitled chat",
+      "openItems": "Open items",
+      "needsYou_one": "{{count}} chat needs you",
+      "needsYou_other": "{{count}} chats need you",
+      "taskLabel": "Give the agent a task",
+      "taskPlaceholder": "For example: Write this week's report",
+      "start": "Start",
+      "newChat": "New chat",
+      "tabsLabel": "Agent",
+      "tabs": {
+        "activity": "Activity",
+        "chats": "Chats",
+        "scheduled": "Scheduled",
+        "memory": "Memory"
+      },
+      "activityEmpty": "Nothing yet. When a chat with the agent ends, you see here what came out of it.",
+      "chatsEmpty": "No chats with this agent yet.",
+      "scheduledEmpty": "This agent does not run on a schedule yet."
+    },
+    "memory": {
+      "label": "Memory",
+      "hint": "Every chat with the agent starts from this text. The agent adds to it as it works; you can change it here.",
+      "updated": "Last changed {{when}}",
+      "save": "Save memory",
+      "discard": "Discard changes",
+      "saved": "Memory saved",
+      "conflict": "The memory changed while you edited it. The newer version is loaded; your text is still in the box. Save again to replace it.",
+      "loadFailed": "The memory could not be loaded.",
+      "saveFailed": "The memory could not be saved."
+    },
+    "delete": {
+      "title": "Delete agent \"{{name}}\"?",
+      "message": "The agent is deleted with everything that belongs to it:",
+      "chats_one": "{{count}} chat",
+      "chats_other": "{{count}} chats",
+      "scheduledRuns_one": "{{count}} scheduled run",
+      "scheduledRuns_other": "{{count}} scheduled runs",
+      "memory": "Its memory",
+      "versions": "All its versions",
+      "typeName": "Type the agent's name to confirm",
+      "confirm": "Delete agent",
+      "failed": "The agent could not be deleted."
     }
   }
 }

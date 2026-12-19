@@ -178,7 +178,7 @@ const PAGES = [
   }
 ];
 
-/** A page's tab: a `tab` (Prompts uses AdminTabs) or, on pages without tab roles, a button. */
+/** A page's tab: a `tab` (Prompts uses Tabs) or, on pages without tab roles, a button. */
 const tabNamed = name =>
   screen.queryByRole('tab', { name }) || screen.getByRole('button', { name });
 

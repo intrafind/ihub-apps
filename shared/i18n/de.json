@@ -13080,7 +13080,8 @@
       "workflow": "Workflow"
     },
     "activity": "Aktivität",
-    "ifinderSearch": "Dokumentensuche"
+    "ifinderSearch": "Dokumentensuche",
+    "agents": "Agenten"
   },
   "chatHistory": {
     "title": "Ihre Chats",
@@ -16735,6 +16736,108 @@
         "scheduled": "Geplant",
         "handoff": "Übergeben"
       }
+    },
+    "runsAsYou": "Läuft als Sie",
+    "list": {
+      "title": "Agenten",
+      "subtitle": "Agenten arbeiten an einem Ziel, das Sie ihnen geben. Jeder läuft als Sie, mit Ihren Rechten und Ihren Verbindungen.",
+      "new": "Neuer Agent",
+      "loading": "Wird geladen…",
+      "loadFailed": "Ihre Agenten konnten nicht geladen werden.",
+      "limitReached": "Sie haben {{limit}} Agenten, die Höchstzahl. Löschen Sie einen, um einen neuen anzulegen.",
+      "emptyTitle": "Noch keine Agenten",
+      "emptyText": "Legen Sie einen Agenten für Arbeit an, die Sie immer wieder abgeben: einen Wochenbericht, eine Prüfung, ein Recherchethema. Er merkt sich, was er gelernt hat und was noch offen ist.",
+      "lastActivity": "Zuletzt gearbeitet {{when}}",
+      "noActivity": "Noch nicht verwendet",
+      "openItems_one": "{{count}} offener Punkt",
+      "openItems_other": "{{count}} offene Punkte",
+      "needsYou_one": "{{count}} Chat wartet auf Sie",
+      "needsYou_other": "{{count}} Chats warten auf Sie"
+    },
+    "editor": {
+      "newTitle": "Neuer Agent",
+      "editTitle": "Agent bearbeiten",
+      "runsAs": "Läuft als Sie, mit Ihren Verbindungen.",
+      "backToList": "Alle Agenten",
+      "backToAgent": "Zurück zum Agenten",
+      "name": "Name",
+      "nameRequired": "Geben Sie dem Agenten einen Namen.",
+      "goal": "Ziel",
+      "goalHint": "Worauf der Agent in jedem Chat hinarbeitet.",
+      "goalRequired": "Geben Sie dem Agenten ein Ziel.",
+      "description": "Beschreibung",
+      "descriptionHint": "Eine Zeile, die sagt, wofür der Agent da ist.",
+      "instructions": "Anweisungen",
+      "instructionsHint": "Wie der Agent arbeitet: Schritte, Quellen, Ton, was er nicht tun darf.",
+      "model": "Modell",
+      "defaultModel": "Standardmodell",
+      "worksWith": "Arbeitet mit",
+      "webSearch": "Websuche",
+      "upload": "Dateien, die Sie hochladen",
+      "save": "Speichern",
+      "create": "Agent anlegen",
+      "conflict": "Der Agent wurde inzwischen an anderer Stelle geändert. Laden Sie die Seite neu und ändern Sie ihn noch einmal.",
+      "limitReached": "Sie haben so viele Agenten, wie Sie haben dürfen. Löschen Sie einen, um einen neuen anzulegen.",
+      "saveFailed": "Der Agent konnte nicht gespeichert werden."
+    },
+    "endState": {
+      "done": "Erledigt",
+      "no_change": "Nichts zu tun",
+      "blocked": "Blockiert",
+      "needs_attention": "Aktion erforderlich"
+    },
+    "reason": {
+      "needs_input": "Er braucht eine Antwort.",
+      "needs_decision": "Er braucht Ihre Entscheidung.",
+      "missing_access": "Ihm fehlt ein Zugriff.",
+      "tool_failed": "Ein Schritt ist fehlgeschlagen.",
+      "limit_reached": "Er hat eine Grenze erreicht.",
+      "other": "Er wartet auf Sie."
+    },
+    "page": {
+      "goal": "Ziel",
+      "untitledChat": "Chat ohne Titel",
+      "openItems": "Offene Punkte",
+      "needsYou_one": "{{count}} Chat wartet auf Sie",
+      "needsYou_other": "{{count}} Chats warten auf Sie",
+      "taskLabel": "Geben Sie dem Agenten eine Aufgabe",
+      "taskPlaceholder": "Zum Beispiel: Schreibe den Bericht dieser Woche",
+      "start": "Starten",
+      "newChat": "Neuer Chat",
+      "tabsLabel": "Agent",
+      "tabs": {
+        "activity": "Aktivität",
+        "chats": "Chats",
+        "scheduled": "Geplant",
+        "memory": "Gedächtnis"
+      },
+      "activityEmpty": "Noch nichts. Wenn ein Chat mit dem Agenten endet, sehen Sie hier, was dabei herauskam.",
+      "chatsEmpty": "Noch keine Chats mit diesem Agenten.",
+      "scheduledEmpty": "Dieser Agent läuft noch nicht nach Zeitplan."
+    },
+    "memory": {
+      "label": "Gedächtnis",
+      "hint": "Jeder Chat mit dem Agenten beginnt mit diesem Text. Der Agent ergänzt ihn bei der Arbeit; Sie können ihn hier ändern.",
+      "updated": "Zuletzt geändert {{when}}",
+      "save": "Gedächtnis speichern",
+      "discard": "Änderungen verwerfen",
+      "saved": "Gedächtnis gespeichert",
+      "conflict": "Das Gedächtnis wurde geändert, während Sie es bearbeitet haben. Die neuere Fassung ist geladen; Ihr Text steht noch im Feld. Speichern Sie erneut, um sie zu ersetzen.",
+      "loadFailed": "Das Gedächtnis konnte nicht geladen werden.",
+      "saveFailed": "Das Gedächtnis konnte nicht gespeichert werden."
+    },
+    "delete": {
+      "title": "Agent „{{name}}“ löschen?",
+      "message": "Der Agent wird mit allem gelöscht, was zu ihm gehört:",
+      "chats_one": "{{count}} Chat",
+      "chats_other": "{{count}} Chats",
+      "scheduledRuns_one": "{{count}} geplanter Lauf",
+      "scheduledRuns_other": "{{count}} geplante Läufe",
+      "memory": "Sein Gedächtnis",
+      "versions": "Alle seine Versionen",
+      "typeName": "Geben Sie zur Bestätigung den Namen des Agenten ein",
+      "confirm": "Agent löschen",
+      "failed": "Der Agent konnte nicht gelöscht werden."
     }
   }
 }
