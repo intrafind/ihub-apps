@@ -1,7 +1,7 @@
 // SPDX-FileCopyrightText: IntraFind Software AG
 // SPDX-License-Identifier: LicenseRef-iHub-Apps
 
-import { useId } from 'react';
+import { useId, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import Icon from '../../../../shared/components/Icon';
 import DynamicLanguageEditor from '../../../../shared/components/DynamicLanguageEditor';
@@ -122,17 +122,34 @@ export default function GuardrailForm({ value, onChange, isNew, takenIds = [], c
   const { t, i18n } = useTranslation();
   const formId = useId();
   const set = changes => onChange({ ...value, ...changes });
+  // "Only these groups" stays chosen while no group is picked yet.
+  const [groupsChosen, setGroupsChosen] = useState(false);
   const detectors = value.detectors || [];
-  const builtin = detectors.find(detector => detector.type === 'builtin');
+  // The schema allows several builtin detectors; the checkboxes show and keep
+  // the patterns of all of them, merged into one detector on a change.
+  const builtinPatterns = [
+    ...new Set(
+      detectors
+        .filter(detector => detector.type === 'builtin')
+        .flatMap(detector => detector.patterns || [])
+    )
+  ];
   const hasSecrets = detectors.some(detector => detector.type === 'secrets');
   const checksInput = (value.stages || []).includes('input');
   const answersOnly = !checksInput;
 
-  const setDetectors = next => set({ detectors: next });
-  const setBuiltin = (kind, on) => {
-    const patterns = BUILTIN_KINDS.filter(item =>
-      item === kind ? on : builtin?.patterns?.includes(item)
+  // Secrets of the installation never go to a browser: a guardrail left with
+  // only that detector loses its browser check, which the schema refuses.
+  const setDetectors = next => {
+    const onlySecrets = next.length > 0 && next.every(detector => detector.type === 'secrets');
+    set(
+      onlySecrets && value.browser?.enabled
+        ? { detectors: next, browser: { ...value.browser, enabled: false } }
+        : { detectors: next }
     );
+  };
+  const setBuiltin = (kind, on) => {
+    const patterns = toggle(builtinPatterns, kind, on);
     const others = detectors.filter(detector => detector.type !== 'builtin');
     setDetectors(patterns.length ? [{ type: 'builtin', patterns }, ...others] : others);
   };
@@ -161,9 +178,18 @@ export default function GuardrailForm({ value, onChange, isNew, takenIds = [], c
           : null
     : null;
 
-  const override = value.override || { allowed: false };
-  const overrideMode = !override.allowed ? 'no' : override.groups?.length ? 'groups' : 'yes';
-  const setOverrideMode = mode =>
+  // Without an override setting, a warning that offers "send anyway" lets
+  // everyone send anyway: the same default as effectiveOverride() on the server.
+  const override = value.override || {
+    allowed: value.action === 'warn' && (value.warnChoices || ['sendAnyway']).includes('sendAnyway')
+  };
+  const overrideMode = !override.allowed
+    ? 'no'
+    : override.groups?.length || groupsChosen
+      ? 'groups'
+      : 'yes';
+  const setOverrideMode = mode => {
+    setGroupsChosen(mode === 'groups');
     set({
       override:
         mode === 'no'
@@ -174,6 +200,7 @@ export default function GuardrailForm({ value, onChange, isNew, takenIds = [], c
               ...(override.reasonRequired ? { reasonRequired: true } : {})
             }
     });
+  };
   const onError = value.onError || (value.action === 'block' ? 'closed' : 'open');
   const appliesTo = value.appliesTo || {};
   const setApplies = changes => set({ appliesTo: { ...appliesTo, ...changes } });
@@ -300,7 +327,7 @@ export default function GuardrailForm({ value, onChange, isNew, takenIds = [], c
             {BUILTIN_KINDS.map(kind => (
               <Check
                 key={kind}
-                checked={Boolean(builtin?.patterns?.includes(kind))}
+                checked={builtinPatterns.includes(kind)}
                 onChange={on => setBuiltin(kind, on)}
                 label={t(`admin.guardrails.kind.${kind}`, kind)}
                 hint={BUILTIN_EXAMPLES[kind]}
@@ -335,15 +362,17 @@ export default function GuardrailForm({ value, onChange, isNew, takenIds = [], c
                   onChange={event => updateDetector(index, { label: event.target.value.trim() })}
                 />
               </label>
-              <label className="text-sm text-fg">
-                {t('admin.guardrails.edit.pattern', 'Regular expression')}
-                <input
-                  className={`${MONO_INPUT_CLASS} mt-1`}
-                  value={detector.pattern || ''}
-                  maxLength={200}
-                  onChange={event => updateDetector(index, { pattern: event.target.value })}
-                />
-                <span className="mt-1 flex items-center gap-2 text-xs text-fg-muted">
+              <div className="text-sm text-fg">
+                <label className="block">
+                  {t('admin.guardrails.edit.pattern', 'Regular expression')}
+                  <input
+                    className={`${MONO_INPUT_CLASS} mt-1`}
+                    value={detector.pattern || ''}
+                    maxLength={200}
+                    onChange={event => updateDetector(index, { pattern: event.target.value })}
+                  />
+                </label>
+                <label className="mt-1 flex items-center gap-2 text-xs text-fg-muted">
                   <input
                     type="checkbox"
                     className={CHECKBOX_CLASS}
@@ -355,8 +384,8 @@ export default function GuardrailForm({ value, onChange, isNew, takenIds = [], c
                     }
                   />
                   {t('admin.guardrails.edit.ignoreCase', 'Ignore upper and lower case')}
-                </span>
-              </label>
+                </label>
+              </div>
               <button
                 type="button"
                 className={`${SECONDARY_BUTTON_CLASS} self-end`}
@@ -380,17 +409,19 @@ export default function GuardrailForm({ value, onChange, isNew, takenIds = [], c
                   onChange={event => updateDetector(index, { label: event.target.value.trim() })}
                 />
               </label>
-              <label className="text-sm text-fg">
-                {t('admin.guardrails.edit.words', 'Words, one per line')}
-                <textarea
-                  rows={4}
-                  className={`${INPUT_CLASS} mt-1`}
-                  value={(detector.words || []).join('\n')}
-                  onChange={event =>
-                    updateDetector(index, { words: event.target.value.split('\n') })
-                  }
-                />
-                <span className="mt-1 flex items-center gap-2 text-xs text-fg-muted">
+              <div className="text-sm text-fg">
+                <label className="block">
+                  {t('admin.guardrails.edit.words', 'Words, one per line')}
+                  <textarea
+                    rows={4}
+                    className={`${INPUT_CLASS} mt-1`}
+                    value={(detector.words || []).join('\n')}
+                    onChange={event =>
+                      updateDetector(index, { words: event.target.value.split('\n') })
+                    }
+                  />
+                </label>
+                <label className="mt-1 flex items-center gap-2 text-xs text-fg-muted">
                   <input
                     type="checkbox"
                     className={CHECKBOX_CLASS}
@@ -398,8 +429,8 @@ export default function GuardrailForm({ value, onChange, isNew, takenIds = [], c
                     onChange={event => updateDetector(index, { wholeWord: event.target.checked })}
                   />
                   {t('admin.guardrails.edit.wholeWord', 'Whole words only')}
-                </span>
-              </label>
+                </label>
+              </div>
               <button
                 type="button"
                 className={`${SECONDARY_BUTTON_CLASS} self-end`}
@@ -499,16 +530,27 @@ export default function GuardrailForm({ value, onChange, isNew, takenIds = [], c
               />
             ))}
             {overrideMode === 'groups' && (
-              <GroupMultiSelect
-                id={`${formId}-override-groups`}
-                label={t('admin.guardrails.edit.overrideGroups', 'Groups that may send anyway')}
-                value={override.groups || []}
-                onChange={groups => set({ override: { ...override, allowed: true, groups } })}
-                availableGroups={Object.entries(choices?.groups || {}).map(([id, group]) => ({
-                  id,
-                  name: getLocalizedContent(group?.name, i18n.language) || id
-                }))}
-              />
+              <>
+                <GroupMultiSelect
+                  id={`${formId}-override-groups`}
+                  label={t('admin.guardrails.edit.overrideGroups', 'Groups that may send anyway')}
+                  value={override.groups || []}
+                  onChange={groups => set({ override: { ...override, allowed: true, groups } })}
+
+                  availableGroups={Object.entries(choices?.groups || {}).map(([id, group]) => ({
+                    id,
+                    name: getLocalizedContent(group?.name, i18n.language) || id
+                  }))}
+                />
+                {!override.groups?.length && (
+                  <p className="text-xs text-fg-muted">
+                    {t(
+                      'admin.guardrails.edit.overrideGroupsEmpty',
+                      'Pick at least one group. Until then, nobody may send anyway.'
+                    )}
+                  </p>
+                )}
+              </>
             )}
             {overrideMode !== 'no' && (
               <Check

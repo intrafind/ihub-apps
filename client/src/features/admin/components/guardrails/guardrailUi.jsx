@@ -100,7 +100,9 @@ export function peopleText(count, t) {
  *
  * @param {Object} params
  * @param {Object} params.next - The guardrail as it will be saved
- * @param {{observed?: number, events?: number, people?: number}|null} params.stats
+ * @param {{events?: number, people?: number}|null} params.stats - `null` when the
+ *   counts are not loaded (still loading, failed, usage tracking off): the
+ *   impact is then unknown, never "found nothing"
  * @param {Function} params.t
  * @returns {{title: string, message: string, consequence: string}}
  */
@@ -108,11 +110,16 @@ export function modeSwitchText({ next, stats, t }) {
   const action = next.action === 'block' ? 'block' : 'warn';
   const messages = stats?.events || 0;
   const people = stats?.people || 0;
+  const unknown = !stats;
   const title = t(`admin.guardrails.switch.title.${action}`, {
     defaultValue: action === 'block' ? 'Start blocking messages?' : 'Start warning people?'
   });
-  const message =
-    messages > 0
+  const message = unknown
+    ? t(
+        'admin.guardrails.switch.unknown',
+        'The hits of the last 7 days could not be loaded, so it is unknown what this would have done.'
+      )
+    : messages > 0
       ? t(`admin.guardrails.switch.hits.${action}`, {
           count: messages,
           people: peopleText(people, t),
@@ -157,7 +164,8 @@ export function toSaveable(guardrail) {
   if (!out.stages?.includes('input')) delete out.scope;
   if (out.action === 'block') delete out.warnChoices;
   if (out.override && !out.override.allowed) out.override = { allowed: false };
-  if (out.override?.groups && out.override.groups.length === 0) delete out.override.groups;
+  // "Only these groups" with no group picked lets nobody send anyway, never everybody.
+  if (out.override?.groups && out.override.groups.length === 0) out.override = { allowed: false };
   const appliesTo = {};
   if (guardrail.appliesTo?.platform) appliesTo.platform = true;
   for (const key of ['models', 'apps', 'groups']) {

@@ -18,7 +18,10 @@ import AdminGuardrailsPage from '../../../client/src/features/admin/pages/AdminG
 import SafetyPanel from '../../../client/src/features/admin/components/usage/SafetyPanel';
 import RequestLog from '../../../client/src/features/admin/components/usage/RequestLog';
 import { segmentsOf } from '../../../client/src/features/admin/components/guardrails/GuardrailTryIt';
-import { toSaveable } from '../../../client/src/features/admin/components/guardrails/guardrailUi';
+import {
+  modeSwitchText,
+  toSaveable
+} from '../../../client/src/features/admin/components/guardrails/guardrailUi';
 import {
   fetchGuardrails,
   fetchGuardrailTemplates,
@@ -219,6 +222,25 @@ describe('guardrail form helpers', () => {
     expect(saved.override).toEqual({ allowed: false });
     expect(saved.appliesTo).toEqual({ apps: ['chat'] });
     expect(saved.detectors[0].words).toEqual(['a', 'b']);
+  });
+
+  test('"Only these groups" with no group picked lets nobody send anyway', () => {
+    const saved = toSaveable({
+      ...personal,
+      action: 'warn',
+      override: { allowed: true, groups: [] }
+    });
+    expect(saved.override).toEqual({ allowed: false });
+  });
+
+  test('the switch dialog says the impact is unknown when the counts are not loaded', () => {
+    const t = (key, fallback) =>
+      typeof fallback === 'string' ? fallback : fallback?.defaultValue || key;
+    const next = { ...personal, action: 'block' };
+    expect(modeSwitchText({ next, stats: null, t }).message).toMatch(/could not be loaded/);
+    expect(modeSwitchText({ next, stats: { events: 0, people: 0 }, t }).message).toMatch(
+      /found nothing/
+    );
   });
 });
 

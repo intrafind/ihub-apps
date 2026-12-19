@@ -3,6 +3,8 @@
 
 import { Worker } from 'node:worker_threads';
 import logger from '../../utils/logger.js';
+import { recordGuardrailThreadJob } from '../../telemetry/metrics.js';
+import { startSpan } from '../../telemetry/spans.js';
 
 /**
  * One thread that runs the guardrail checks of long texts off the event loop.
@@ -13,9 +15,13 @@ import logger from '../../utils/logger.js';
  * {@link OFF_THREAD_MIN_CHARS} characters go to this thread; shorter ones stay
  * on the event loop, where a thread round trip would cost more than the check.
  *
- * The thread starts on first use and is replaced when it ends. A check whose
- * thread fails is run on the event loop by the caller, so a broken thread
- * never turns a guardrail off. The thread does not keep the process alive.
+ * The thread starts on first use and is replaced when it ends. A job has a
+ * deadline ({@link THREAD_JOB_TIMEOUT_MS}; a thread that misses it is stopped)
+ * and the queue a limit ({@link MAX_THREAD_JOBS}). A job that fails, misses
+ * its deadline or finds the queue full is checked on the event loop by the
+ * caller, so a broken or busy thread never turns a guardrail off. A caller that
+ * gives up (its signal aborts) stops waiting at once. The thread does not keep
+ * the process alive.
  *
  * @module services/guardrails/checkPool
  */
@@ -23,33 +29,52 @@ import logger from '../../utils/logger.js';
 /** Texts at least this long (all parts together) are checked off the event loop. */
 export const OFF_THREAD_MIN_CHARS = 256 * 1024;
 
+/** A job not answered in this time stops its thread; the caller checks on the event loop. */
+export const THREAD_JOB_TIMEOUT_MS = 30_000;
+
+/** Jobs waiting for the thread at most; one more is checked on the event loop. */
+export const MAX_THREAD_JOBS = 32;
+
 const WORKER_URL = new URL('./checkWorker.js', import.meta.url);
 
 let worker = null;
 let workerUrl = WORKER_URL;
+let jobTimeoutMs = THREAD_JOB_TIMEOUT_MS;
 let nextId = 0;
-const pending = new Map();
+// The jobs of each thread: a thread that ends rejects only its own, never the
+// jobs of the thread that replaced it.
+const jobsByThread = new Map();
 
-function failAll(error) {
-  for (const { reject } of pending.values()) reject(error);
-  pending.clear();
+const threadError = (message, code) => Object.assign(new Error(message), { code });
+
+function failJobs(thread, error) {
+  const jobs = jobsByThread.get(thread);
+  if (!jobs) return;
+  jobsByThread.delete(thread);
+  for (const job of jobs.values()) job.settle(error);
+}
+
+function pendingCount() {
+  let count = 0;
+  for (const jobs of jobsByThread.values()) count += jobs.size;
+  return count;
 }
 
 function ensureWorker() {
   if (worker) return worker;
   const thread = new Worker(workerUrl);
   thread.unref();
+  const jobs = new Map();
+  jobsByThread.set(thread, jobs);
   thread.on('message', ({ id, ok, result, error }) => {
-    const job = pending.get(id);
+    const job = jobs.get(id);
     if (!job) return;
-    pending.delete(id);
-    if (pending.size === 0) thread.unref();
-    if (ok) job.resolve(result);
-    else job.reject(Object.assign(new Error('Guardrail check failed'), { code: error?.code }));
+    if (ok) job.settle(null, result);
+    else job.settle(threadError('Guardrail check failed', error?.code || 'CHECK_FAILED'));
   });
   const end = reason => {
     if (worker === thread) worker = null;
-    failAll(Object.assign(new Error('Guardrail check thread ended'), { code: reason }));
+    failJobs(thread, threadError('Guardrail check thread ended', reason));
   };
   thread.on('error', error => {
     logger.warn('Guardrail check thread failed', {
@@ -63,23 +88,85 @@ function ensureWorker() {
   return thread;
 }
 
+const OUTCOME_OF_CODE = {
+  THREAD_TIMEOUT: 'timeout',
+  THREAD_QUEUE_FULL: 'queue_full',
+  THREAD_CANCELLED: 'cancelled',
+  THREAD_ERROR: 'thread_ended',
+  THREAD_EXIT: 'thread_ended',
+  THREAD_STOPPED: 'thread_ended'
+};
+
 /**
  * Run `runChain` in the check thread.
  *
+ * Rejects with `code` `THREAD_QUEUE_FULL`, `THREAD_TIMEOUT`, `THREAD_ERROR`,
+ * `THREAD_EXIT`, `THREAD_STOPPED` or `CHECK_FAILED`: the caller then checks on
+ * the event loop. Rejects with the signal's reason when the caller aborts.
+ *
  * @param {{guardrails: Object[], parts: Array, unattended: boolean, secrets: string[]}} payload
+ * @param {{signal?: AbortSignal}} [options]
  * @returns {Promise<{verdict: string, results: Array<Object>}>}
  */
-export function runChainOffThread(payload) {
+export function runChainOffThread(payload, { signal } = {}) {
+  const started = performance.now();
+  // A child of the active span (the guardrail input check); ended in `settle`.
+  const span = startSpan('guardrail check_thread');
   return new Promise((resolve, reject) => {
-    let thread;
+    let thread = null;
+    let jobs = null;
+    let timer = null;
+    let id = 0;
+    let done = false;
+    const onAbort = () =>
+      settle(signal.reason ?? threadError('Guardrail check cancelled', 'THREAD_CANCELLED'));
+    function settle(error, result) {
+      if (done) return;
+      done = true;
+      clearTimeout(timer);
+      signal?.removeEventListener('abort', onAbort);
+      jobs?.delete(id);
+      if (thread && jobs && jobs.size === 0) thread.unref();
+      const outcome = error
+        ? signal?.aborted
+          ? 'cancelled'
+          : OUTCOME_OF_CODE[error.code] || 'error'
+        : 'ok';
+      recordGuardrailThreadJob(outcome, (performance.now() - started) / 1000);
+      span.setAttributes({ 'ihub.guardrail.thread_outcome': outcome });
+      if (outcome === 'cancelled') span.abort();
+      else if (error) span.fail(error);
+      span.end();
+      if (error) reject(error);
+      else resolve(result);
+    }
+    if (signal?.aborted) {
+      onAbort();
+      return;
+    }
+    if (pendingCount() >= MAX_THREAD_JOBS) {
+      settle(threadError('Guardrail check thread is busy', 'THREAD_QUEUE_FULL'));
+      return;
+    }
     try {
       thread = ensureWorker();
     } catch (error) {
-      reject(error);
+      settle(error);
       return;
     }
-    const id = ++nextId;
-    pending.set(id, { resolve, reject });
+    jobs = jobsByThread.get(thread);
+    id = ++nextId;
+    jobs.set(id, { settle });
+    signal?.addEventListener('abort', onAbort, { once: true });
+    // A thread stuck on one job holds every job behind it: stop it, and its
+    // jobs are checked on the event loop.
+    timer = setTimeout(() => {
+      const stuck = thread;
+      if (worker === stuck) worker = null;
+      failJobs(stuck, threadError('Guardrail check thread timed out', 'THREAD_TIMEOUT'));
+      void stuck.terminate().catch(() => {});
+    }, jobTimeoutMs);
+    timer.unref?.();
     thread.ref();
     // `compiled` holds the word lists compiled on this side: the thread builds its own.
     const guardrails = payload.guardrails.map(({ compiled: _compiled, ...guardrail }) => guardrail);
@@ -90,12 +177,15 @@ export function runChainOffThread(payload) {
 /**
  * Stop the thread; the next check starts a new one (tests, shutdown).
  *
- * @param {{workerUrl?: URL}} [options] - `workerUrl` replaces the thread's entry (tests)
+ * @param {{workerUrl?: URL, timeoutMs?: number}} [options] - `workerUrl` replaces the
+ *   thread's entry and `timeoutMs` the job deadline (tests)
  */
-export async function resetCheckPool({ workerUrl: url } = {}) {
+export async function resetCheckPool({ workerUrl: url, timeoutMs } = {}) {
   workerUrl = url || WORKER_URL;
+  jobTimeoutMs = timeoutMs || THREAD_JOB_TIMEOUT_MS;
   const thread = worker;
   worker = null;
-  if (thread) await thread.terminate();
-  failAll(Object.assign(new Error('Guardrail check thread stopped'), { code: 'THREAD_STOPPED' }));
+  if (!thread) return;
+  failJobs(thread, threadError('Guardrail check thread stopped', 'THREAD_STOPPED'));
+  await thread.terminate();
 }

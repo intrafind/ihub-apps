@@ -177,6 +177,8 @@ export function createContentGuardrails(deps = {}) {
   // `null` checks every text on the event loop (tests).
   const offThread = deps.offThread === undefined ? runChainOffThread : deps.offThread;
   const memo = new Map();
+  // Off-thread checks still running, by memo key: a second identical call waits for the first.
+  const inFlight = new Map();
   const identities = new WeakMap();
   let nextIdentity = 1;
 
@@ -259,6 +261,19 @@ export function createContentGuardrails(deps = {}) {
       const key = runId ? `${runId}|${identityOf()}|${applied}|${hash}` : null;
       const cached = key ? memo.get(key) : undefined;
       if (cached) return conclude(cached, guardrails, call);
+      // The same check still running in the thread (two steps of one run at
+      // once): wait for it, so its events are written and counted once.
+      const running = key ? inFlight.get(key) : undefined;
+      if (running) {
+        return running.then(
+          outcome => conclude(outcome, guardrails, call),
+          error => {
+            if (call.signal?.aborted) throw error;
+            // The first caller gave up: check for this one.
+            return this.checkInput(call);
+          }
+        );
+      }
 
       const span = startSpan('guardrail input', {
         attributes: { 'ihub.guardrail.stage': 'input' }
@@ -272,7 +287,7 @@ export function createContentGuardrails(deps = {}) {
         unattended: true,
         guardrails
       };
-      const settle = checked => {
+      const recordOutcome = checked => {
         span.setAttributes({
           'ihub.guardrail.outcome': checked.verdict,
           'ihub.guardrail.ids': checked.results
@@ -294,8 +309,9 @@ export function createContentGuardrails(deps = {}) {
           requestId: call.requestId || null,
           source: 'server'
         });
-        return conclude(outcome, guardrails, call);
+        return outcome;
       };
+      const settle = checked => conclude(recordOutcome(checked), guardrails, call);
       const runInline = () => {
         try {
           return checkText(request, { secrets });
@@ -312,16 +328,31 @@ export function createContentGuardrails(deps = {}) {
       const length = parts.reduce((sum, part) => sum + (part.text?.length || 0), 0);
       if (offThread && length >= OFF_THREAD_MIN_CHARS) {
         span.setAttributes({ 'ihub.guardrail.thread': true });
-        return offThread({ guardrails, parts, unattended: true, secrets: secrets() }).then(
-          settle,
-          error => {
-            logger.warn('Guardrail check thread failed; checking on the event loop', {
-              component: COMPONENT,
-              error: error?.code || error?.name
-            });
-            return settle(runInline());
-          }
-        );
+        const payload = { guardrails, parts, unattended: true, secrets: secrets() };
+        // In the input span's context, so the thread's span is its child.
+        const pending = span
+          .run(() => offThread(payload, { signal: call.signal }))
+          .then(
+            checked => recordOutcome(checked),
+            error => {
+              // The caller gave up: nothing is checked, recorded or sent.
+              if (call.signal?.aborted) {
+                span.abort();
+                span.end();
+                throw error;
+              }
+              logger.warn('Guardrail check thread failed; checking on the event loop', {
+                component: COMPONENT,
+                error: error?.code || error?.name
+              });
+              return recordOutcome(runInline());
+            }
+          )
+          .finally(() => {
+            if (key) inFlight.delete(key);
+          });
+        if (key) inFlight.set(key, pending);
+        return pending.then(outcome => conclude(outcome, guardrails, call));
       }
       return settle(runInline());
     },

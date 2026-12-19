@@ -131,9 +131,10 @@ function isImportOnlyDefault(relPath) {
  * @param {string} dest - Destination directory path
  * @param {number} copiedCount - Running count of copied items (for logging)
  * @param {string} relDir - Posix path of `src` relative to the defaults root
+ * @param {Set<string>} [skip] - Posix paths relative to the defaults root not to copy
  * @returns {Promise<number>} Number of items copied
  */
-async function copyMissingFiles(src, dest, copiedCount = 0, relDir = '') {
+async function copyMissingFiles(src, dest, copiedCount = 0, relDir = '', skip = new Set()) {
   try {
     // Ensure destination directory exists
     await fs.mkdir(dest, { recursive: true });
@@ -160,7 +161,7 @@ async function copyMissingFiles(src, dest, copiedCount = 0, relDir = '') {
       }
 
       const relPath = relDir ? `${relDir}/${entry.name}` : entry.name;
-      if (isImportOnlyDefault(relPath)) {
+      if (isImportOnlyDefault(relPath) || skip.has(relPath)) {
         continue;
       }
 
@@ -169,7 +170,7 @@ async function copyMissingFiles(src, dest, copiedCount = 0, relDir = '') {
 
       if (entry.isDirectory()) {
         // Recursively process subdirectories
-        copiedCount = await copyMissingFiles(srcPath, destPath, copiedCount, relPath);
+        copiedCount = await copyMissingFiles(srcPath, destPath, copiedCount, relPath, skip);
       } else {
         // Check if file already exists at destination
         try {
@@ -205,11 +206,13 @@ async function copyMissingFiles(src, dest, copiedCount = 0, relDir = '') {
  * @param {Object} [options]
  * @param {string} [options.defaultsPath] - Absolute path of the defaults directory
  * @param {string} [options.contentsPath] - Absolute path of the contents directory
+ * @param {string[]} [options.skip] - Posix paths relative to the defaults directory not to copy
  * @returns {Promise<boolean>} True if any files were copied
  */
 export async function copyDefaultConfiguration({
   defaultsPath: defaultConfigPath = path.join(getRootDir(), 'server', 'defaults'),
-  contentsPath = getContentsPath()
+  contentsPath = getContentsPath(),
+  skip = []
 } = {}) {
   try {
     // Check if default config directory exists
@@ -233,7 +236,13 @@ export async function copyDefaultConfiguration({
     });
 
     // Copy only missing files and directories
-    const copiedCount = await copyMissingFiles(defaultConfigPath, contentsPath);
+    const copiedCount = await copyMissingFiles(
+      defaultConfigPath,
+      contentsPath,
+      0,
+      '',
+      new Set(skip)
+    );
 
     if (copiedCount > 0) {
       logger.info('Default configuration files copied successfully', {
@@ -437,19 +446,8 @@ const GUARDRAILS_FILE = path.join('config', 'guardrails.json');
 /** Shipped guardrails that only new installations start with switched on. */
 export const NEW_INSTALLATION_ONLY_GUARDRAILS = ['installation-secrets'];
 
-/**
- * An existing installation that gets the guardrails file on this update gets
- * it with the guardrails of {@link NEW_INSTALLATION_ONLY_GUARDRAILS} switched
- * off: a guardrail that blocks must not appear on its own after an update. A
- * new installation keeps the shipped file as it is. Runs only right after the
- * file was copied in, so an admin's later choice is never changed.
- *
- * @param {string} contentsPath - Absolute path of the contents directory
- * @returns {Promise<string[]>} The ids switched off
- */
-export async function switchOffNewInstallationGuardrails(contentsPath = getContentsPath()) {
-  const file = path.join(contentsPath, GUARDRAILS_FILE);
-  const config = JSON.parse(await fs.readFile(file, 'utf8'));
+/** The ids of {@link NEW_INSTALLATION_ONLY_GUARDRAILS} in `config`, switched off in place. */
+function switchOffIn(config) {
   const switchedOff = [];
   for (const guardrail of config.guardrails || []) {
     if (NEW_INSTALLATION_ONLY_GUARDRAILS.includes(guardrail.id) && guardrail.enabled) {
@@ -457,8 +455,44 @@ export async function switchOffNewInstallationGuardrails(contentsPath = getConte
       switchedOff.push(guardrail.id);
     }
   }
+  return switchedOff;
+}
+
+/**
+ * An existing installation that gets the guardrails file on this update gets
+ * it with the guardrails of {@link NEW_INSTALLATION_ONLY_GUARDRAILS} switched
+ * off: a guardrail that blocks must not appear on its own after an update. A
+ * new installation keeps the shipped file as it is.
+ *
+ * The adjusted file is written before the defaults are copied, to a temporary
+ * file that is then renamed: the file appears whole and already adjusted, or
+ * not at all. A start that fails here leaves no file, so the next start tries
+ * again; an admin's file is never touched, because this runs only when none
+ * exists.
+ *
+ * @param {Object} [options]
+ * @param {string} [options.contentsPath] - Absolute path of the contents directory
+ * @param {string} [options.defaultsPath] - Absolute path of the defaults directory
+ * @returns {Promise<string[]>} The ids switched off
+ */
+export async function installGuardrailsForUpdate({
+  contentsPath = getContentsPath(),
+  defaultsPath = path.join(getRootDir(), 'server', 'defaults')
+} = {}) {
+  const source = path.join(defaultsPath, 'config', 'guardrails.json');
+  const target = path.join(contentsPath, GUARDRAILS_FILE);
+  const config = JSON.parse(await fs.readFile(source, 'utf8'));
+  const switchedOff = switchOffIn(config);
+  await fs.mkdir(path.dirname(target), { recursive: true });
+  const temporary = `${target}.${process.pid}.tmp`;
+  try {
+    await fs.writeFile(temporary, `${JSON.stringify(config, null, 2)}\n`);
+    await fs.rename(temporary, target);
+  } catch (error) {
+    await fs.rm(temporary, { force: true }).catch(() => {});
+    throw error;
+  }
   if (switchedOff.length > 0) {
-    await fs.writeFile(file, `${JSON.stringify(config, null, 2)}\n`);
     logger.info('Guardrails added by this update start switched off', {
       component: 'Setup',
       guardrails: switchedOff
@@ -503,21 +537,30 @@ export async function performInitialSetup() {
     createdFromDefaults = await isEmptyDirectory(getContentsPath());
     logger.info('Checking for missing default configuration files', { component: 'Setup' });
 
+    // An update brings the guardrails file: its blocking guardrails start
+    // off. Written before the copy, so the copy finds it and leaves it alone.
     const hadGuardrails = await pathExists(path.join(getContentsPath(), GUARDRAILS_FILE));
-
-    const filesCopied = await copyDefaultConfiguration();
-
-    // An update brings the guardrails file: its blocking guardrails start off.
+    let guardrailsInstalled = false;
     if (!freshlySeeded && !hadGuardrails) {
       try {
-        await switchOffNewInstallationGuardrails();
+        await installGuardrailsForUpdate();
+        guardrailsInstalled = true;
       } catch (error) {
-        logger.error('Could not adjust the guardrails of this update', {
+        logger.error('Could not add the guardrails of this update; the next start tries again', {
           component: 'Setup',
           error: error.code || error.name
         });
       }
     }
+
+    const filesCopied =
+      (await copyDefaultConfiguration({
+        // A failed adjustment must not be replaced by the shipped file, whose
+        // secrets guardrail blocks: without a file the next start tries again.
+        ...(!freshlySeeded && !hadGuardrails && !guardrailsInstalled
+          ? { skip: ['config/guardrails.json'] }
+          : {})
+      })) || guardrailsInstalled;
 
     // A new installation runs no migration, so the environment variables
     // migrations used to fold into the configuration are applied here.

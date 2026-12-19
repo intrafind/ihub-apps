@@ -54,7 +54,7 @@ function GuardrailMark({ call }) {
 }
 
 /** Text filter applied a moment after the last key. */
-function FilterInput({ label, value, onChange }) {
+function FilterInput({ label, value, onChange, resetToken }) {
   const [draft, setDraft] = useState(value);
   const changeRef = useRef(onChange);
   changeRef.current = onChange;
@@ -67,6 +67,15 @@ function FilterInput({ label, value, onChange }) {
     appliedRef.current = value;
     setDraft(value);
   }, [value]);
+  // "Clear filters" also drops a draft that was typed but not applied yet,
+  // which the value alone cannot tell (it was empty before and after).
+  const resetRef = useRef(resetToken);
+  useEffect(() => {
+    if (resetRef.current === resetToken) return;
+    resetRef.current = resetToken;
+    appliedRef.current = value;
+    setDraft(value);
+  }, [resetToken, value]);
   useEffect(() => {
     const next = draft.trim();
     if (next === value) return undefined;
@@ -234,6 +243,8 @@ export default function RequestLog({ state }) {
   const { t, i18n } = useTranslation();
   const lang = i18n.language;
   const [items, setItems] = useState([]);
+  // Counts "Clear filters" clicks, so the text filters drop unapplied drafts.
+  const [clearCount, setClearCount] = useState(0);
   const [cursor, setCursor] = useState(null);
   const [loading, setLoading] = useState(false);
   const [loaded, setLoaded] = useState(false);
@@ -288,7 +299,8 @@ export default function RequestLog({ state }) {
         actions={
           anyFilter && (
             <SmallButton
-              onClick={() =>
+              onClick={() => {
+                setClearCount(count => count + 1);
                 state.update({
                   f_user: null,
                   f_app: null,
@@ -297,8 +309,8 @@ export default function RequestLog({ state }) {
                   f_outcome: null,
                   f_origin: null,
                   f_request: null
-                })
-              }
+                });
+              }}
             >
               {t('admin.usage.reports.calls.clearFilters', 'Clear filters')}
             </SmallButton>
@@ -310,21 +322,25 @@ export default function RequestLog({ state }) {
             label={t('admin.usage.reports.dim.user', 'User')}
             value={filters.user}
             onChange={v => setFilter('user', v)}
+            resetToken={clearCount}
           />
           <FilterInput
             label={t('admin.usage.reports.dim.app', 'App')}
             value={filters.app}
             onChange={v => setFilter('app', v)}
+            resetToken={clearCount}
           />
           <FilterInput
             label={t('admin.usage.reports.dim.model', 'Model')}
             value={filters.model}
             onChange={v => setFilter('model', v)}
+            resetToken={clearCount}
           />
           <FilterInput
             label={t('admin.usage.reports.calls.requestId', 'Request id')}
             value={filters.requestId || ''}
             onChange={v => state.update({ f_request: v || null })}
+            resetToken={clearCount}
           />
           <label className="text-xs text-gray-600 dark:text-gray-400">
             {t('admin.usage.reports.dim.surface', 'Surface')}

@@ -33,6 +33,11 @@ export function segmentsOf(text, findings) {
 export default function GuardrailTryIt({ guardrail }) {
   const { t } = useTranslation();
   const announce = useAnnounce();
+  const failureText = failure =>
+    t(`admin.guardrails.tryIt.failure.${failure}`, {
+      defaultValue:
+        failure === 'timeout' ? 'A custom pattern ran out of time.' : 'A detector failed.'
+    });
   const id = useId();
   const [text, setText] = useState('');
   const [result, setResult] = useState(null);
@@ -48,14 +53,15 @@ export default function GuardrailTryIt({ guardrail }) {
       const outcome = await testGuardrail(rest, text);
       setResult(outcome);
       setTested(text);
-      announce(
+      const count =
         outcome.findings.length === 0
           ? t('admin.guardrails.tryIt.nothing', 'Nothing found.')
           : t('admin.guardrails.tryIt.found', {
               count: outcome.findings.length,
               defaultValue: '{{count}} findings'
-            })
-      );
+            });
+      // A failed check is said first: "nothing found" alone would sound like a pass.
+      announce(outcome.failure ? `${failureText(outcome.failure)} ${count}` : count);
     } catch (err) {
       const message = getAdminApiErrorMessage(err);
       setResult(null);
@@ -123,14 +129,7 @@ export default function GuardrailTryIt({ guardrail }) {
                     })}
               </span>
               {result.failure && (
-                <span className="text-warning">
-                  {t(`admin.guardrails.tryIt.failure.${result.failure}`, {
-                    defaultValue:
-                      result.failure === 'timeout'
-                        ? 'A custom pattern ran out of time.'
-                        : 'A detector failed.'
-                  })}
-                </span>
+                <span className="text-warning">{failureText(result.failure)}</span>
               )}
               <span className="text-xs text-fg-muted">
                 {t('admin.guardrails.tryIt.duration', '{{ms}} ms', {

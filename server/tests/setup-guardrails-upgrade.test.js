@@ -62,4 +62,23 @@ describe('guardrails.json on a new installation and on an update', () => {
     await performInitialSetup();
     assert.equal(await enabledOf('installation-secrets'), true);
   });
+
+  it('an update whose adjustment fails leaves no file, and the next start tries again', async () => {
+    const shipped = await fs.readFile(path.join(DEFAULTS, 'guardrails.json'), 'utf8');
+    await fs.mkdir(path.join(CONTENTS, 'config'), { recursive: true });
+    await fs.writeFile(path.join(CONTENTS, 'config', 'platform.json'), '{}');
+    await fs.writeFile(path.join(DEFAULTS, 'guardrails.json'), '{ not json');
+    try {
+      await performInitialSetup();
+      await assert.rejects(fs.access(GUARDRAILS), { code: 'ENOENT' });
+    } finally {
+      await fs.writeFile(path.join(DEFAULTS, 'guardrails.json'), shipped);
+    }
+    await performInitialSetup();
+    assert.equal(await enabledOf('installation-secrets'), false);
+    const leftovers = (await fs.readdir(path.join(CONTENTS, 'config'))).filter(name =>
+      name.endsWith('.tmp')
+    );
+    assert.deepEqual(leftovers, []);
+  });
 });

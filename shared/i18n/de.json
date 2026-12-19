@@ -11280,6 +11280,7 @@
           "warn_other": "In den letzten 7 Tagen hätte dies bei {{count}} Nachrichten von {{people}} gewarnt."
         },
         "noHits": "In den letzten 7 Tagen hat sie nichts gefunden.",
+        "unknown": "Die Treffer der letzten 7 Tage konnten nicht geladen werden. Was dies bewirkt hätte, ist daher unbekannt.",
         "consequence": {
           "block": "Ab der nächsten Nachricht sehen Nutzer die Meldung der Guardrail statt einer Antwort, wenn sie etwas findet.",
           "warn": "Ab der nächsten Nachricht sehen Nutzer die Meldung der Guardrail mit der Antwort, wenn sie in einer Antwort etwas findet. Eine Warnung zu einer Nachricht wird wie unter „Wo niemand auf eine Warnung antworten kann“ behandelt, bis der Chat vor dem Senden nachfragt."
@@ -11359,6 +11360,7 @@
           "groups": "Nur diese Gruppen"
         },
         "overrideGroups": "Gruppen, die trotzdem senden dürfen",
+        "overrideGroupsEmpty": "Wählen Sie mindestens eine Gruppe. Bis dahin darf niemand trotzdem senden.",
         "reasonRequired": "Nach einem Grund fragen",
         "reasonHint": "Der Grund wird mit der Nachricht im Chat gespeichert.",
         "onError": "Wenn die Prüfung fehlschlägt oder zu lange dauert",

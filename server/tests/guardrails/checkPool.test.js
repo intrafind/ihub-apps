@@ -22,6 +22,7 @@ import {
 } from '../../services/guardrails/detectors/customRegex.js';
 import { runChain } from '../../services/guardrails/runChain.js';
 import {
+  MAX_THREAD_JOBS,
   OFF_THREAD_MIN_CHARS,
   resetCheckPool,
   runChainOffThread
@@ -141,5 +142,100 @@ describe('checkInput with a long request', () => {
       guardrails.checkInput(call(longText(OFF_THREAD_MIN_CHARS + 10, SECRET))),
       error => error.code === 'GUARDRAIL_BLOCKED'
     );
+  });
+});
+
+describe('a stuck or busy check thread', () => {
+  // A thread that takes jobs and never answers.
+  const STUCK = new URL('data:text/javascript,setInterval(() => {}, 1000)');
+  const job = () => ({ guardrails: [], parts: [], unattended: true, secrets: [] });
+
+  after(() => resetCheckPool());
+
+  it('a job without an answer by its deadline fails, and the thread is replaced', async () => {
+    await resetCheckPool({ workerUrl: STUCK, timeoutMs: 100 });
+    await assert.rejects(runChainOffThread(job()), error => error.code === 'THREAD_TIMEOUT');
+  });
+
+  it('a caller that gives up stops waiting at once', async () => {
+    await resetCheckPool({ workerUrl: STUCK, timeoutMs: 60_000 });
+    const controller = new AbortController();
+    const pending = runChainOffThread(job(), { signal: controller.signal });
+    const reason = Object.assign(new Error('stop'), { name: 'AbortError' });
+    controller.abort(reason);
+    await assert.rejects(pending, error => error === reason);
+  });
+
+  it(`the ${MAX_THREAD_JOBS + 1}th waiting job is refused, to be checked on the event loop`, async () => {
+    await resetCheckPool({ workerUrl: STUCK, timeoutMs: 60_000 });
+    const waiting = Array.from({ length: MAX_THREAD_JOBS }, () =>
+      runChainOffThread(job()).catch(error => error)
+    );
+    await assert.rejects(runChainOffThread(job()), error => error.code === 'THREAD_QUEUE_FULL');
+    await resetCheckPool();
+    for (const error of await Promise.all(waiting)) assert.equal(error.code, 'THREAD_STOPPED');
+  });
+
+  it('a stopped thread fails only its own jobs, not those of the thread after it', async () => {
+    await resetCheckPool({ workerUrl: STUCK, timeoutMs: 60_000 });
+    const old = runChainOffThread(job()).catch(error => error);
+    await resetCheckPool();
+    const fresh = await runChainOffThread(job());
+    assert.equal(fresh.verdict, 'pass');
+    assert.equal((await old).code, 'THREAD_STOPPED');
+  });
+});
+
+describe('checkInput while the thread works', () => {
+  const longCall = extra => ({
+    messages: [{ role: 'user', content: longText(OFF_THREAD_MIN_CHARS + 10) }],
+    model: { id: 'm' },
+    language: 'en',
+    runId: 'run-1',
+    ...extra
+  });
+
+  it('two identical checks of one run at once are run and recorded once', async () => {
+    let calls = 0;
+    let recorded = 0;
+    let release;
+    const guardrails = createContentGuardrails({
+      resolve: () => [guardrail({ action: 'observe' })],
+      secrets: () => [],
+      record: async () => {
+        recorded++;
+        return 0;
+      },
+      configIdentity: () => 'fixed',
+      offThread: () => {
+        calls++;
+        return new Promise(resolve => {
+          release = () => resolve({ verdict: 'pass', results: [] });
+        });
+      }
+    });
+    const first = guardrails.checkInput(longCall());
+    const second = guardrails.checkInput(longCall());
+    release();
+    assert.deepEqual(await first, { verdict: 'pass' });
+    assert.deepEqual(await second, { verdict: 'pass' });
+    assert.equal(calls, 1);
+    assert.equal(recorded, 1); // written once, not once per caller
+  });
+
+  it('a caller that gives up gets its abort, and nothing is checked on the event loop', async () => {
+    const controller = new AbortController();
+    const reason = Object.assign(new Error('stop'), { name: 'AbortError' });
+    const guardrails = createContentGuardrails({
+      resolve: () => [guardrail()],
+      secrets: () => [SECRET],
+      record: async () => assert.fail('nothing is recorded'),
+      configIdentity: () => 'fixed',
+      offThread: (_payload, { signal }) =>
+        new Promise((_resolve, reject) => signal.addEventListener('abort', () => reject(reason)))
+    });
+    const pending = guardrails.checkInput(longCall({ signal: controller.signal }));
+    controller.abort(reason);
+    await assert.rejects(pending, error => error === reason);
   });
 });

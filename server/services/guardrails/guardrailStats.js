@@ -145,7 +145,15 @@ export function clearGuardrailStatsCache() {
  */
 export async function getGuardrailSummary(params = {}, now = Date.now()) {
   const resolved = resolveRange(params, now);
-  const key = `${resolved.range}|${resolved.from}|${Math.floor(resolved.to / CACHE_TTL_MS)}`;
+  // The previous period is in the key: two custom ranges can share their
+  // current bounds (the end capped at now) but not their previous period.
+  const key = [
+    resolved.range,
+    resolved.from,
+    Math.floor(resolved.to / CACHE_TTL_MS),
+    resolved.previous.from,
+    resolved.previous.to
+  ].join('|');
   const cached = cache.get(key);
   if (cached && now - cached.at < CACHE_TTL_MS) return cached.value;
   if (resolved.to >= now - DAY_MS) await flushGuardrailEvents().catch(() => {});

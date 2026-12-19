@@ -75,7 +75,7 @@ function Table({ headers, rows, empty, testId }) {
 }
 
 /** The events of the range, newest first, filtered by guardrail, action and request. */
-function EventList({ state, nameOf, guardrailIds }) {
+function EventList({ state, nameOf, guardrailIds, refreshToken }) {
   const { t, i18n } = useTranslation();
   const lang = i18n.language;
   const [items, setItems] = useState([]);
@@ -91,6 +91,9 @@ function EventList({ state, nameOf, guardrailIds }) {
     async next => {
       const mine = ++seqRef.current;
       setLoading(true);
+      // A first page starts the query over: no "Load more" with the cursor of
+      // the previous query while it loads.
+      if (!next) setCursor(null);
       try {
         const page = await fetchGuardrailEvents({
           ...JSON.parse(key),
@@ -103,7 +106,13 @@ function EventList({ state, nameOf, guardrailIds }) {
         setError(null);
         setLoaded(true);
       } catch (err) {
-        if (mine === seqRef.current) setError(err);
+        if (mine !== seqRef.current) return;
+        setError(err);
+        // The rows of another query must not stay under the new filters.
+        if (!next) {
+          setItems([]);
+          setLoaded(false);
+        }
       } finally {
         if (mine === seqRef.current) setLoading(false);
       }
@@ -111,9 +120,10 @@ function EventList({ state, nameOf, guardrailIds }) {
     [key]
   );
 
+  // Again on each live refresh of the summary, so new events show with the counts.
   useEffect(() => {
     void load(null);
-  }, [load]);
+  }, [load, refreshToken]);
 
   const anyFilter = Object.values(filters).some(Boolean);
 
@@ -244,7 +254,14 @@ function EventList({ state, nameOf, guardrailIds }) {
                               tab: 'requests',
                               f_request: event.requestId,
                               f_guardrail: null,
-                              f_action: null
+                              f_action: null,
+                              // Other Requests filters could hide the call.
+                              f_user: null,
+                              f_app: null,
+                              f_model: null,
+                              f_surface: null,
+                              f_outcome: null,
+                              f_origin: null
                             })
                           }
                         >
@@ -507,7 +524,12 @@ export default function SafetyPanel({ state }) {
         ))}
       </div>
 
-      <EventList state={state} nameOf={nameOf} guardrailIds={guardrailIds} />
+      <EventList
+        state={state}
+        nameOf={nameOf}
+        guardrailIds={guardrailIds}
+        refreshToken={live && state.auto ? data : null}
+      />
       <p className={`${CARD} px-4 py-3 text-xs text-fg-muted`}>
         {t(
           'admin.usage.safety.privacy',

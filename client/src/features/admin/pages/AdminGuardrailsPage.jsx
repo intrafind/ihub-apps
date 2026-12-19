@@ -61,7 +61,8 @@ export default function AdminGuardrailsPage() {
   const navigate = useNavigate();
   const [guardrails, setGuardrails] = useState(null);
   const [etag, setEtag] = useState(null);
-  const [stats, setStats] = useState({});
+  // null until the counts of 7 days are loaded, and when they cannot be.
+  const [stats, setStats] = useState(null);
   const [templates, setTemplates] = useState([]);
   const [loadError, setLoadError] = useState(null);
   const [notice, setNotice] = useState(null);
@@ -71,6 +72,8 @@ export default function AdminGuardrailsPage() {
     setNotice(next);
     if (next?.text) announce(next.text);
   };
+  // A confirmation keeps the revision it was opened on, so confirming it after
+  // someone else changed the guardrails is refused instead of overwriting them.
   const [pending, setPending] = useState(null);
   const [deleteTarget, setDeleteTarget] = useState(null);
   const [busy, setBusy] = useState(null);
@@ -89,7 +92,7 @@ export default function AdminGuardrailsPage() {
       .then(summary =>
         setStats(Object.fromEntries((summary?.byGuardrail || []).map(row => [row.key, row])))
       )
-      .catch(() => setStats({}));
+      .catch(() => setStats(null));
   }, []);
 
   useEffect(() => {
@@ -100,26 +103,24 @@ export default function AdminGuardrailsPage() {
   }, [load]);
 
   const nameOf = guardrail => guardrailName(guardrail, i18n.language);
+  const errorText = error =>
+    error?.response?.status === 412
+      ? t(
+          'admin.guardrails.list.conflict',
+          'Someone else changed the guardrails in the meantime. The list shows their version now; try again.'
+        )
+      : getAdminApiErrorMessage(error);
 
-  const save = async next => {
+  const save = async (next, revision = etag) => {
     setBusy(next.id);
     try {
-      await saveGuardrail(next.id, next, etag);
+      await saveGuardrail(next.id, next, revision);
       setMessage({
         type: 'success',
         text: t('admin.guardrails.list.saved', '"{{name}}" saved.', { name: nameOf(next) })
       });
     } catch (error) {
-      setMessage({
-        type: 'error',
-        text:
-          error?.response?.status === 412
-            ? t(
-                'admin.guardrails.list.conflict',
-                'Someone else changed the guardrails in the meantime. The list shows their version now; try again.'
-              )
-            : getAdminApiErrorMessage(error)
-      });
+      setMessage({ type: 'error', text: errorText(error) });
     } finally {
       setBusy(null);
       await load();
@@ -129,22 +130,22 @@ export default function AdminGuardrailsPage() {
   /** A change that starts warning or blocking asks first, with the hits of 7 days. */
   const change = (guardrail, changes) => {
     const next = { ...guardrail, ...changes };
-    if (!isActing(guardrail) && isActing(next)) setPending(next);
+    if (!isActing(guardrail) && isActing(next)) setPending({ guardrail: next, revision: etag });
     else void save(next);
   };
 
   const confirmDelete = async () => {
-    const guardrail = deleteTarget;
+    const { guardrail, revision } = deleteTarget || {};
     setDeleteTarget(null);
     if (!guardrail) return;
     try {
-      await deleteGuardrail(guardrail.id, etag);
+      await deleteGuardrail(guardrail.id, revision);
       setMessage({
         type: 'success',
         text: t('admin.guardrails.list.deleted', '"{{name}}" deleted.', { name: nameOf(guardrail) })
       });
     } catch (error) {
-      setMessage({ type: 'error', text: getAdminApiErrorMessage(error) });
+      setMessage({ type: 'error', text: errorText(error) });
     }
     await load();
   };
@@ -168,12 +169,14 @@ export default function AdminGuardrailsPage() {
     [templates, i18n.language, navigate, t]
   );
 
+  const pendingRow = pending && stats ? stats[pending.guardrail.id] : null;
   const pendingText = pending
     ? modeSwitchText({
-        next: pending,
-        stats: stats[pending.id] && {
-          events: messagesOf(stats[pending.id]),
-          people: stats[pending.id].people
+        next: pending.guardrail,
+        // No counts loaded: the dialog says the impact is unknown, not "nothing found".
+        stats: stats && {
+          events: messagesOf(pendingRow),
+          people: pendingRow?.people || 0
         },
         t
       })
@@ -241,7 +244,7 @@ export default function AdminGuardrailsPage() {
       ) : (
         <ul className="divide-y divide-line rounded-lg border border-line bg-surface">
           {guardrails.map(guardrail => {
-            const row = stats[guardrail.id];
+            const row = stats?.[guardrail.id];
             const messages = messagesOf(row);
             const enabled = guardrail.enabled !== false;
             return (
@@ -329,7 +332,7 @@ export default function AdminGuardrailsPage() {
                   <button
                     type="button"
                     className={DANGER_BUTTON_CLASS}
-                    onClick={() => setDeleteTarget(guardrail)}
+                    onClick={() => setDeleteTarget({ guardrail, revision: etag })}
                     aria-label={t('admin.guardrails.list.deleteNamed', 'Delete {{name}}', {
                       name: nameOf(guardrail)
                     })}
@@ -351,16 +354,16 @@ export default function AdminGuardrailsPage() {
         confirmLabel={t('admin.guardrails.switch.confirm', 'Save and apply')}
         denyLabel={t('common.cancel', 'Cancel')}
         onConfirm={() => {
-          const next = pending;
+          const { guardrail, revision } = pending;
           setPending(null);
-          void save(next);
+          void save(guardrail, revision);
         }}
         onDeny={() => setPending(null)}
       />
       <ConfirmDialog
         isOpen={deleteTarget !== null}
         title={t('admin.guardrails.list.deleteTitle', 'Delete "{{name}}"?', {
-          name: deleteTarget ? nameOf(deleteTarget) : ''
+          name: deleteTarget ? nameOf(deleteTarget.guardrail) : ''
         })}
         message={t(
           'admin.guardrails.list.deleteConfirm',

@@ -52,6 +52,7 @@ export default function AdminGuardrailEditPage() {
   const announce = useAnnounce();
   const [choices, setChoices] = useState({ apps: [], models: [], groups: {} });
   const [takenIds, setTakenIds] = useState([]);
+  // The hits of 7 days; null until loaded and when they cannot be.
   const [stats, setStats] = useState(null);
   const [confirming, setConfirming] = useState(false);
 
@@ -102,8 +103,11 @@ export default function AdminGuardrailEditPage() {
       .then(summary => {
         if (!active) return;
         const row = (summary?.byGuardrail || []).find(entry => entry.key === guardrailId);
+        // A guardrail without a row found nothing; `null` stays for "not loaded".
         setStats(
-          row ? { events: row.blocked + row.warned + row.observed, people: row.people } : null
+          row
+            ? { events: row.blocked + row.warned + row.observed, people: row.people }
+            : { events: 0, people: 0 }
         );
       })
       .catch(() => {});

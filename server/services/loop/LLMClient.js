@@ -864,12 +864,19 @@ export class LLMClient {
     let outputFilter = null;
     if (guardrailsOn) {
       try {
-        // A long request is checked off the event loop: then a promise.
-        await this.contentGuardrails.checkInput({
-          ...guardrailCall,
-          messages,
-          precheck: params.guardrails || null
-        });
+        // A long request is checked off the event loop: then a promise. A
+        // caller that gives up (or whose run deadline passes) stops waiting.
+        await raceAbort(
+          () =>
+            this.contentGuardrails.checkInput({
+              ...guardrailCall,
+              messages,
+              precheck: params.guardrails || null,
+              signal
+            }),
+          signal,
+          () => abortError('Aborted while the guardrails checked the request')
+        );
         outputFilter = this.contentGuardrails.createOutputFilter(guardrailCall);
       } catch (err) {
         recordUsage({ err, requestId: llmRequestId });
@@ -968,7 +975,8 @@ export class LLMClient {
       if (timer) clearTimeout(timer);
       clearStreamIdle();
       outputFilter?.close();
-      recordUsage({ err });
+      // With the id, so the Safety tab's link from a guardrail event finds the call.
+      recordUsage({ err, requestId: llmRequestId });
       throw err;
     };
 
