@@ -314,7 +314,7 @@ test('a store that fails leaves the run as it was', async () => {
 });
 
 test('a run of 300 tool rounds keeps every digest with the chat, with refs unique in the chat', async () => {
-  const { store, cleanup } = await realStore();
+  const { store, provider, cleanup } = await realStore();
   try {
     const queries = ['nvidia', 'apple', 'meta'];
     const turns = [];
@@ -342,6 +342,13 @@ test('a run of 300 tool rounds keeps every digest with the chat, with refs uniqu
     const oldest = current.checkpoints[0].refs[0];
     assert.ok(Number(oldest.slice(1)) > 1, 'the oldest checkpoints went');
     assert.equal(await store.read(CHAT_ID, 'r1'), null, 'and their originals with them');
+    assert.equal(
+      await provider.blobs.get('chat-checkpoint-results', `${resultScope(CHAT_ID)}r1`),
+      null,
+      'the original is gone from the blob store'
+    );
+    const stored = await provider.documents.get('chat-checkpoints', CHAT_ID);
+    assert.deepEqual(stored.data.pendingDeletes, [], 'nothing left to delete');
   } finally {
     await cleanup();
   }
@@ -600,6 +607,88 @@ test('an original whose delete failed stays listed and goes with the next write'
     assert.equal(await provider.blobs.get('chat-checkpoint-results', key), null);
     doc = await provider.documents.get('chat-checkpoints', CHAT_ID);
     assert.deepEqual(doc.data.pendingDeletes, []);
+  } finally {
+    await cleanup();
+  }
+});
+
+test('a stop while the document is read writes no document and deletes the originals', async () => {
+  const { provider, cleanup } = await realStore();
+  try {
+    const controller = new AbortController();
+    const documents = Object.create(provider.documents);
+    documents.get = async (...args) => {
+      const doc = await provider.documents.get(...args);
+      if (args[0] === 'chat-checkpoints') controller.abort();
+      return doc;
+    };
+    documents.put = (...args) => provider.documents.put(...args);
+    const store = new ChatCheckpointStore({ documents, blobs: provider.blobs });
+    assert.equal(await entry(CHAT_ID, store, { signal: controller.signal }), null);
+    assert.equal(await provider.documents.get('chat-checkpoints', CHAT_ID), null);
+    assert.equal(
+      await provider.blobs.get('chat-checkpoint-results', `${resultScope(CHAT_ID)}r1`),
+      null
+    );
+  } finally {
+    await cleanup();
+  }
+});
+
+test('originals of a checkpoint not kept that cannot be deleted are listed for the sweeps', async () => {
+  const { provider, cleanup } = await realStore();
+  try {
+    const controller = new AbortController();
+    const blobs = Object.create(provider.blobs);
+    blobs.put = async (...args) => {
+      await provider.blobs.put(...args);
+      controller.abort();
+    };
+    blobs.get = (...args) => provider.blobs.get(...args);
+    blobs.deletePrefix = (...args) => provider.blobs.deletePrefix(...args);
+    blobs.delete = async () => {
+      throw new Error('blob store busy');
+    };
+    const store = new ChatCheckpointStore({ documents: provider.documents, blobs });
+    assert.equal(await entry(CHAT_ID, store, { signal: controller.signal }), null);
+    const doc = await provider.documents.get('chat-checkpoints', CHAT_ID);
+    assert.deepEqual(doc.data.checkpoints, [], 'no checkpoint names it');
+    assert.deepEqual(doc.data.pendingDeletes, ['r1'], 'but it is listed to delete');
+    assert.equal(doc.data.nextRef, 2, 'and its ref is not given out again');
+    assert.equal(doc.ownerId, 'user-ada', 'filed under the owner');
+    assert.equal(await store.sweepOrphans(), 1, 'the orphan sweep finds it');
+    assert.equal(
+      await provider.blobs.get('chat-checkpoint-results', `${resultScope(CHAT_ID)}r1`),
+      null
+    );
+  } finally {
+    await cleanup();
+  }
+});
+
+test('an edit drops checkpoints while the blob store is away, and their originals go once it is back', async () => {
+  const { provider, cleanup } = await realStore();
+  try {
+    const store = new ChatCheckpointStore({ documents: provider.documents, blobs: provider.blobs });
+    await entry(CHAT_ID, store, { runId: 'run-a' });
+    const away = new ChatCheckpointStore({ documents: provider.documents, blobs: null });
+    assert.equal(await away.dropRuns(CHAT_ID, ['run-a']), 1);
+    const back = store;
+    assert.deepEqual(
+      (await back.load(CHAT_ID)).checkpoints,
+      [],
+      'the checkpoint is not loaded again'
+    );
+    assert.equal(await back.read(CHAT_ID, 'r1'), null);
+    await entry(CHAT_ID, back, {
+      runId: 'run-b',
+      results: { r2: { name: 'webSearch', content: 'y' } }
+    });
+    assert.equal(
+      await provider.blobs.get('chat-checkpoint-results', `${resultScope(CHAT_ID)}r1`),
+      null,
+      'the next write deleted the original'
+    );
   } finally {
     await cleanup();
   }
