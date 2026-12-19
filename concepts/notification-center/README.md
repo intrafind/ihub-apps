@@ -1,6 +1,6 @@
 # Notification center
 
-_Concept, 2026-12-17. Status: proposal, for the iHub 6 tasks and workflows release._
+_Concept, 2026-12-17, decisions of 2026-12-19. Status: agreed direction, designs in review, for the iHub 6 tasks and workflows release._
 
 A panel of four roles wrote this: a product manager, a UX researcher, a UI designer and a software
 engineer. Each wrote a memo first (in this folder). This page is the result of the discussion: the
@@ -53,13 +53,14 @@ want to find it later.
 | `notify_user` notice | yes | yes | moves here from `_notifications` |
 | Chat shared with me (`users` share, `/api/shares/with-me`) | yes | no | sharing to named users exists today |
 | Added to a project, access level changed | yes | no | |
+| Project documents added or removed, default app changed | yes, to **all members** except the one who did it | no | rolled up per project and day |
 | Admin announcement | pinned or banner | no | see "Announcements" |
-| Chat answer finished while I was away | **no** (sidebar dot) | no | opt-in later, see "Disagreements" |
+| Chat answer finished while I was away | yes, rolled up per chat | no | see "Chats done" |
 
 **Never a notification:** run started or queued, progress and step events, tool calls; a run that
 finished while the person watched it; a turn that ends as `no change` (#3197); a run the person
 stopped; "artifact ready" on its own (the finished entry links to the result; a second entry doubles
-the count); edits by others inside a project; system health for non-admins (that is monitoring).
+the count); other edits inside a project (renames, notes, member list); system health for non-admins (that is monitoring).
 
 **Repeats are the main source of fatigue**, more than total volume. So:
 
@@ -75,10 +76,13 @@ the count); edits by others inside a project; system health for non-admins (that
   (separate concept) is the place to find results again later; the notification only gets you there
   once.
 - **Workflows done**: same as scheduled runs. Failed gets a red icon, "Open run", and a toast.
-- **Chats done**: not in the first release. The person started the chat, the sidebar dot already
-  says it answered, and a list entry for every answer would make chats the noisiest kind within a
-  day. A long background answer the person walked away from is the one case worth an entry; it comes
-  with presence detection (see "Later").
+- **Chats done**: in release 1 (decided 2026-12-19). The entry is "Chat answered: {title}" with
+  "Open chat". The server writes it when a chat answer ends and **nobody was watching**: no stream of
+  the chat's owner was attached to the chat when the answer ended, and the answer ran 30 seconds or
+  longer. A person who watched the answer gets nothing. Several answers in one chat become one entry
+  until it is read. Opening the chat marks the entry read and clears the sidebar dot at once. It
+  adds the dot to the bell, never the count, and shows no toast. The "for this kind" mute in the
+  entry's menu can turn it off.
 
 ### Marking read
 
@@ -130,7 +134,9 @@ A new admin page, **Admin → Announcements**.
   dismissal is stored on the server. While a maintenance window is in progress the banner cannot be
   dismissed. A copy sits in the list under its date.
 - It expires at its end time and disappears for everyone. Deleting it removes it for everyone.
-- Admins see no per-person read list (works council). At most an aggregate count, see open question.
+- **Statistics** (decided): admins see how many people read or hid an announcement, never who. The
+  count is computed from the users' state documents and shown from 5 people up. iFinder
+  announcements show no count, because iFinder does not return one.
 - Stored once, not copied per user (see "Persistence").
 
 ### Announcements from iFinder
@@ -270,7 +276,8 @@ pattern.
 ```
 
 Kinds in release 1: `run.finished`, `run.failed`, `workflow.finished`, `workflow.failed`,
-`subagent.reported`, `followup.woke`, `notice`, `share.received`, `project.added`. A new kind is a
+`subagent.reported`, `followup.woke`, `notice`, `chat.answered`, `share.received`, `project.added`,
+`project.documents_changed`, `project.default_app_changed`. A new kind is a
 reviewed code change. Titles are resolved by the client from the linked object where it can, so a
 deleted chat leaves no title behind in the list.
 
@@ -293,7 +300,7 @@ never fails a run. It writes a create-only dedupe entry first, so two workers th
 produce one notification. Callers: the scheduled run end (where `taskModel.js` writes `unseenRuns`
 today), the new-engine workflow end, the `delegate.report` and follow-up wake when the woken turn
 ends, `notifyUser.js` (keeps its checks and limits, writes through `notify()` instead of a `notice`
-event), share creation for `users` shares, and project membership changes. Never from
+event), share creation for `users` shares, project membership changes, document and default-app changes of a project (fanned out to its members, without the actor), and the end of a chat answer that no stream watched. Never from
 `myActivity.js`, which is a read model and stays one.
 
 ### REST API
@@ -351,7 +358,8 @@ user ids, titles or text. The two labels go into `ALLOWED_METRIC_LABELS`, the si
 
 ### Feature flag and migration
 
-Flag `notifications`, preview and off, added by a migration and in `server/defaults/`. Announcements
+Flag `notifications`, preview and off during the preview, **on by default in the iHub 6 release**
+(decided 2026-12-19; the release note lists it as a changed default), added by a migration and in `server/defaults/`. Announcements
 sit under the same flag. New namespaces need no migration.
 
 ## What breaks
@@ -364,7 +372,7 @@ Said plainly, because the project asks before adding compatibility shims:
 - The `notice` event type leaves the per-chat event queue.
 - `task.unseenRuns` is no longer written; the Tasks page "new" marker reads notifications instead.
 
-The proposal is a **clean break without a shim**, switched together with the flag, plus a one-time
+Decided on 2026-12-19: a **clean break without a shim**, switched together with the flag, plus a one-time
 startup import that turns existing `unseenRuns` and pending notices into notifications, so nobody
 loses an unread item. With the flag off, today's behaviour stays.
 
@@ -372,7 +380,7 @@ loses an unread item. With the flag off, today's behaviour stays.
 
 | Topic | Positions | Settled as |
 |---|---|---|
-| Chats answered while away | PM and engineer: no, the dot covers it. UX and UI: yes, if away and the answer took over ~30 s | **No** in release 1. Needs a reliable "away" signal, which polling does not give. Revisit with SSE presence and the counts from preview. |
+| Chats answered while away | PM and engineer: no, the dot covers it. UX and UI: yes, if away and the answer took over ~30 s | Panel proposed no; **the product owner decided yes**. "Away" is read on the server: no stream attached at the end of the answer. Dot only, no toast. |
 | Where the full list lives | PM: Activity tabs. UI: new `/notifications` route | **Activity tab** `/activity/notifications`: one destination, no new top-level route. |
 | Waiting items | Engineer: stored `run.waiting` records, closed by the producer. UX: the same list as Activity, one state | **Live from Activity**, not stored. Removes the "two truths" risk entirely. |
 | Badge | UI and UX: count waiting only. PM: one number, waiting plus unread | **Count = waiting**, unread = dot. A count that includes "for your information" stops meaning "act". |
@@ -413,8 +421,8 @@ _It is September 2027. The notification center shipped in iHub 6 and failed. Why
    about real maintenance. Mitigation: end date required, one banner at a time, `info` never as a
    banner.
 10. **The flag stayed off.** It was preview, nobody turned it on, nobody learned anything.
-    Mitigation: on by default in the iHub 6 GA release, decided after one preview cycle with at least
-    two customers; the release note says so as a changed default.
+    Mitigation: on by default in the iHub 6 release (decided); the release note says so as a changed
+    default.
 11. **The panel hid the chat.** On a 1280 px laptop with the sidebar open, the panel covered the
     composer, and toasts covered the focused field. Mitigation: walkthrough at 1280 px with the
     composer focused; non-modal panel closes on Tab out; WCAG 2.4.11 check.
@@ -428,7 +436,8 @@ _It is September 2027. The notification center shipped in iHub 6 and failed. Why
 3. Producers for scheduled runs and `notify_user`; the import; removal of `_notifications` and
    `ScheduledTaskNotifier` (the clean break); Tasks "new" marker on the new records.
 4. Producers for workflows, sub-agent reports, follow-up wakes, shares and project membership;
-   server-side mark-read on target load; per-task preferences; roll-ups.
+   chat answers nobody watched; server-side mark-read on target load; per-task preferences;
+   roll-ups.
 5. Admin announcements: store, admin page, banner and pinned entry, audit.
    Announcements from iFinder: fetch with the user's token, cache, read and hide through iFinder.
 6. Per-user SSE stream with the cluster bus hint, leader tab and poll fallback.
@@ -441,7 +450,8 @@ once something is visible, and `docs/notifications.md` linked from `docs/SUMMARY
 - **Browser push (#3198)** reads the same records: rendered `textKey` plus `link` only, never
   `params` titles or `modelText`. It adds `/settings/notifications` with quiet hours and per-browser
   opt-in.
-- **Chats answered while away**, once the SSE stream gives a presence signal.
+- **Chats answered while the tab was only hidden**, once the per-user SSE stream reports tab
+  visibility. Release 1 counts a person as present while their stream is attached.
 - **E-mail or Teams digest** for waiting items and failures only, admin-configured, through
   `httpFetch()` and the SSL whitelist, when customers ask.
 
@@ -455,22 +465,27 @@ Two to three weeks, in parallel with slice 1:
 3. **Prototype test** with 6 to 8 users, at least 4 native German speakers and 1 screen-reader user.
    Hypotheses with pass marks are in [ux-research.md](ux-research.md), section 9.
 
-## Open questions for the product owner
+## Decisions of the product owner (2026-12-19)
 
-1. **Clean break**: may `_notifications` and `ScheduledTaskNotifier` go without a shim, with the
-   import? (Proposed: yes.)
-2. **Chats answered while away**: out of release 1, as proposed, or in as an opt-in?
-3. **Default on**: should the flag become on by default in iHub 6 GA after one preview cycle?
-4. **Announcement statistics**: aggregate read count for admins, or nothing?
-5. **Project members**: does a failure of a shared project task notify all members with edit access,
-   or only the owner? (Proposed: owner only in release 1.)
-6. **iFinder level**: may we ask the iFinder Core team for `data.level: "maintenance"` on
+1. **Clean break**: `_notifications` and `ScheduledTaskNotifier` go without a shim, with the
+   one-time import.
+2. **Chats answered while away**: in release 1.
+3. **Default**: on by default when iHub 6 ships.
+4. **Announcement statistics**: how many people read it, never who.
+5. **Project members**: when documents are added or removed, or the default app changes, all
+   members are notified, except the one who made the change.
+
+## Open questions
+
+1. **iFinder level**: may we ask the iFinder Core team for `data.level: "maintenance"` on
    announcements, so a maintenance window from iFinder shows as a banner in iHub?
-7. **Storage in iFinder**: do we ask the iFinder Core team for the targeted publish API, the
+2. **Storage in iFinder**: do we ask the iFinder Core team for the targeted publish API, the
    idempotency key and bulk read, so that iHub can store its notifications there when iFinder is
    connected? Until then iHub stores them locally.
-8. **iFinder task messages**: should targeted iFinder notifications such as
+3. **iFinder task messages**: should targeted iFinder notifications such as
    `IASSISTANT_TASK_MESSAGE` also appear in iHub later?
+4. **Large projects**: a project with 200 members and a nightly import notifies 200 people a day.
+   Proposed: one entry per project and day, and members can mute a project from the entry.
 
 ## Panel memos
 
