@@ -15,8 +15,11 @@ import ConfirmDialog from '../../../shared/components/ConfirmDialog';
 import Icon from '../../../shared/components/Icon';
 import { apiErrorMessage } from '../../../utils/apiErrorMessage';
 import { usePlatformConfig } from '../../../shared/contexts/PlatformConfigContext';
+import { useAnnounce } from '../../../shared/announce/AnnouncerProvider';
 import { localized } from '../../notifications/notificationFormat';
 import AdminBreadcrumb from '../components/AdminBreadcrumb';
+import UnsavedChangesDialog from '../components/UnsavedChangesDialog';
+import { useUnsavedChanges } from '../hooks/useUnsavedChanges';
 
 const LANGUAGES = [
   { id: 'en', label: 'English' },
@@ -316,11 +319,7 @@ function AnnouncementForm({ form, setForm, groups, saving, error, onSave, onCanc
         </div>
 
         {error && (
-          <p
-            role="alert"
-            className="text-sm text-danger-strong"
-            data-testid="announcement-form-error"
-          >
+          <p className="text-sm text-danger-strong" data-testid="announcement-form-error">
             {error}
           </p>
         )}
@@ -354,27 +353,40 @@ export default function AdminAnnouncementsPage() {
   const [loadError, setLoadError] = useState(null);
   const [groups, setGroups] = useState([]);
   const [form, setForm] = useState(null);
+  // The form as it was opened: leaving with changes to it asks first.
+  const [openedForm, setOpenedForm] = useState(null);
   const [saving, setSaving] = useState(false);
   const [formError, setFormError] = useState(null);
   const [deleting, setDeleting] = useState(null);
   const [settingError, setSettingError] = useState(null);
   const ifinderHeadingId = useId();
   const listHeadingId = useId();
+  const announce = useAnnounce();
+  const { blocker, markSaved } = useUnsavedChanges(form ? openedForm : null, form);
+  // Errors show under their control and are said once through the page's one live region.
+  const fail = (setError, text) => {
+    setError(text);
+    announce(text);
+  };
+  const openForm = next => {
+    setOpenedForm(next);
+    setForm(next);
+  };
 
   const load = useCallback(async () => {
     try {
       setData(await fetchAdminAnnouncements());
       setLoadError(null);
     } catch (error) {
-      setLoadError(
-        apiErrorMessage(
-          error,
-          t,
-          t('admin.announcements.loadError', 'Announcements could not be loaded.')
-        )
+      const text = apiErrorMessage(
+        error,
+        t,
+        t('admin.announcements.loadError', 'Announcements could not be loaded.')
       );
+      setLoadError(text);
+      announce(text);
     }
-  }, [t]);
+  }, [t, announce]);
 
   useEffect(() => {
     load();
@@ -397,10 +409,12 @@ export default function AdminAnnouncementsPage() {
       const body = bodyOf(form);
       if (form.id) await updateAnnouncement(form.id, body);
       else await createAnnouncement(body);
+      markSaved();
       setForm(null);
       await load();
     } catch (error) {
-      setFormError(
+      fail(
+        setFormError,
         apiErrorMessage(
           error,
           t,
@@ -427,7 +441,8 @@ export default function AdminAnnouncementsPage() {
       await refreshConfig?.();
       await load();
     } catch (error) {
-      setSettingError(
+      fail(
+        setSettingError,
         apiErrorMessage(
           error,
           t,
@@ -494,7 +509,7 @@ export default function AdminAnnouncementsPage() {
           <button
             type="button"
             className={BUTTON_PRIMARY}
-            onClick={() => setForm(emptyForm())}
+            onClick={() => openForm(emptyForm())}
             data-testid="announcement-new"
           >
             <Icon name="plus" size="sm" />
@@ -518,11 +533,7 @@ export default function AdminAnnouncementsPage() {
         />
       )}
 
-      {loadError && (
-        <p role="alert" className="mt-6 text-sm text-danger-strong">
-          {loadError}
-        </p>
-      )}
+      {loadError && <p className="mt-6 text-sm text-danger-strong">{loadError}</p>}
 
       <section aria-labelledby={listHeadingId} className="mt-8">
         <h2 id={listHeadingId} className="text-lg font-semibold text-fg">
@@ -590,7 +601,7 @@ export default function AdminAnnouncementsPage() {
                         <button
                           type="button"
                           className="rounded-md px-2 py-1 font-semibold text-primary-fg hover:bg-sunken-hover"
-                          onClick={() => setForm(formOf(item))}
+                          onClick={() => openForm(formOf(item))}
                           aria-label={t('admin.announcements.editOne', 'Change "{{title}}"', {
                             title
                           })}
@@ -647,11 +658,7 @@ export default function AdminAnnouncementsPage() {
               'iFinder admins write them in iFinder. People see them in both products, and reading one in iHub reads it in iFinder too.'
             )}
           </p>
-          {settingError && (
-            <p role="alert" className="mt-2 text-sm text-danger-strong">
-              {settingError}
-            </p>
-          )}
+          {settingError && <p className="mt-2 text-sm text-danger-strong">{settingError}</p>}
           {ifinder.enabled && (ifinder.items || []).length > 0 && (
             <ul className="mt-3 divide-y divide-line rounded-lg border border-line bg-bg text-sm">
               {ifinder.items.map(item => (
@@ -670,6 +677,7 @@ export default function AdminAnnouncementsPage() {
         </section>
       )}
 
+      <UnsavedChangesDialog blocker={blocker} />
       <ConfirmDialog
         isOpen={Boolean(deleting)}
         title={t('admin.announcements.deleteTitle', 'Delete "{{title}}"?', {

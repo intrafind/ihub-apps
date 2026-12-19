@@ -1,6 +1,6 @@
 ---
 description: "Where you find what finished, failed or was shared while you were away, how to mark it read or mute a task, and how admins send announcements."
-audience: users
+audience: user
 type: how-to
 ---
 
