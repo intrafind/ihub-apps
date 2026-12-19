@@ -84,6 +84,7 @@ export function announcementView(announcement, state) {
     id: announcement.id,
     source: 'ihub',
     level: announcement.level,
+    title: announcement.title || null,
     text: announcement.text,
     link: announcement.link || null,
     startsAt: announcement.startsAt,

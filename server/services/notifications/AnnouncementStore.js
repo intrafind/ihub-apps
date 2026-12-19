@@ -37,6 +37,9 @@ export const MIN_COUNT_SHOWN = 5;
 /** The most announcements kept at a time, ended ones included until they are swept. */
 export const MAX_ANNOUNCEMENTS = 100;
 
+/** The longest announcement title, in characters. */
+export const MAX_TITLE_LENGTH = 120;
+
 /** The longest announcement text, in characters. */
 export const MAX_TEXT_LENGTH = 500;
 
@@ -74,6 +77,15 @@ const isoTime = z
   .refine(value => Number.isFinite(Date.parse(value)), 'Not a valid time')
   .transform(value => new Date(Date.parse(value)).toISOString());
 
+/** A short title per language, optional. */
+const titlesSchema = z
+  .object({
+    en: text.pipe(z.string().max(MAX_TITLE_LENGTH)).optional(),
+    de: text.pipe(z.string().max(MAX_TITLE_LENGTH)).optional()
+  })
+  .strict()
+  .nullable();
+
 const textsSchema = z
   .object({ en: text.optional(), de: text.optional() })
   .strict()
@@ -101,6 +113,7 @@ const audienceSchema = z
 /** What an admin sends to create an announcement. */
 export const announcementInputSchema = z
   .object({
+    title: titlesSchema.optional(),
     text: textsSchema,
     link: linkSchema.optional(),
     level: z.enum(ANNOUNCEMENT_LEVELS).default('info'),
@@ -113,6 +126,7 @@ export const announcementInputSchema = z
 /** What may change on an announcement: the same fields, each optional, no defaults. */
 export const announcementPatchSchema = z
   .object({
+    title: titlesSchema.optional(),
     text: textsSchema.optional(),
     link: linkSchema.optional(),
     level: z.enum(ANNOUNCEMENT_LEVELS).optional(),
@@ -207,6 +221,7 @@ export class AnnouncementStore {
     const at = new Date(this.now()).toISOString();
     const announcement = checkTimes({
       id: this.newId(),
+      title: input.title ?? null,
       text: input.text,
       link: input.link ?? null,
       level: input.level,

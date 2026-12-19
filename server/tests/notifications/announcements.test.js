@@ -41,7 +41,13 @@ const PEOPLE = {
 
 const as = who => {
   const call = method => url => request(app)[method](url).set('x-test-user', who);
-  return { get: call('get'), post: call('post'), patch: call('patch'), delete: call('delete') };
+  return {
+    get: call('get'),
+    post: call('post'),
+    put: call('put'),
+    patch: call('patch'),
+    delete: call('delete')
+  };
 };
 
 const iso = ms => new Date(ms).toISOString();
@@ -217,5 +223,14 @@ describe('retention', () => {
     clock = NOW + 32 * DAY_MS;
     assert.equal(await announcements.sweepEnded(), 1);
     assert.equal(await announcements.get(created.id), null);
+  });
+});
+
+describe('settings', () => {
+  it('refuses a setting that is not true or false', async () => {
+    const res = await as('admin')
+      .put('/api/admin/announcement-settings')
+      .send({ showIFinder: 'yes' });
+    assert.equal(res.status, 400);
   });
 });

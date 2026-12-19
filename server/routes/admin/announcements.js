@@ -10,6 +10,7 @@
  *   POST   /api/admin/announcements        create one             → 201 + Location
  *   PATCH  /api/admin/announcements/{id}   change one             → the announcement
  *   DELETE /api/admin/announcements/{id}   delete it for everyone → 204
+ *   PUT    /api/admin/announcement-settings  `{ showIFinder }`: show iFinder's announcements
  *
  * Counts say how many people read or hid an announcement, from 5 up (`null`
  * below), never who. Every change is in the audit log. Behind the feature
@@ -31,6 +32,9 @@ import {
   shownCount
 } from '../../services/notifications/AnnouncementStore.js';
 import { NOTIFICATIONS_FEATURE } from '../../services/notifications/notify.js';
+import configCache from '../../configCache.js';
+import { updatePlatform } from '../../utils/platformConfigStore.js';
+import { isIFinderConfigured } from '../../services/integrations/ifinderConfig.js';
 import {
   ifinderAnnouncementsEnabled,
   ifinderAnnouncementsFor
@@ -75,6 +79,7 @@ function adminView(announcement, counts, now) {
 export default function registerAdminAnnouncementRoutes(app, deps = {}) {
   const storeOf = () => deps.store || getAnnouncementStore();
   const ifinder = deps.ifinder || {
+    configured: () => isIFinderConfigured(),
     enabled: () => ifinderAnnouncementsEnabled(),
     list: (user, options) => ifinderAnnouncementsFor(user, options)
   };
@@ -116,7 +121,12 @@ export default function registerAdminAnnouncementRoutes(app, deps = {}) {
     const now = store.now();
     res.json({
       items: items.map(item => adminView(item, counts, now)),
-      ifinder: { enabled, items: fromIFinder }
+      ifinder: {
+        // iFinder is connected; `enabled`: and its announcements are shown.
+        configured: ifinder.configured ? ifinder.configured() : enabled,
+        enabled,
+        items: fromIFinder
+      }
     });
   });
 
@@ -179,5 +189,43 @@ export default function registerAdminAnnouncementRoutes(app, deps = {}) {
       summary: 'Deleted an announcement'
     });
     res.status(204).end();
+  });
+
+  /**
+   * @swagger
+   * /api/admin/announcement-settings:
+   *   put:
+   *     summary: Choose whether iHub shows iFinder's announcements
+   *     description: Body `{ showIFinder }`; stored as `platform.notifications.ifinderAnnouncements`.
+   *     tags: [Admin - Announcements]
+   *     responses:
+   *       200: { description: '`{ showIFinder }`' }
+   *       400: { description: Not a boolean (VALIDATION_FAILED) }
+   */
+  app.put(buildServerPath('/api/admin/announcement-settings'), ...guard, async (req, res) => {
+    const showIFinder = req.body?.showIFinder;
+    if (typeof showIFinder !== 'boolean') {
+      throw new ServiceError('VALIDATION_FAILED', 'showIFinder must be true or false');
+    }
+    if (deps.savePlatform) await deps.savePlatform(showIFinder);
+    else {
+      await updatePlatform(stored => {
+        const notifications =
+          stored.notifications && typeof stored.notifications === 'object'
+            ? { ...stored.notifications }
+            : {};
+        notifications.ifinderAnnouncements = showIFinder;
+        stored.notifications = notifications;
+      });
+      await configCache.refreshCacheEntry('config/platform.json');
+    }
+    await logAudit({
+      req,
+      action: 'update',
+      resource: 'platform',
+      resourceId: 'notifications',
+      summary: `${showIFinder ? 'Showed' : 'Hid'} iFinder announcements in iHub`
+    });
+    res.json({ showIFinder });
   });
 }

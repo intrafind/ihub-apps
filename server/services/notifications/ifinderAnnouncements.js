@@ -102,7 +102,7 @@ export function announcementOfIFinder(item, language) {
     // iFinder has no level yet; a `data.level` of `maintenance` is honoured
     // once iFinder publishes one (proposed to its Core team).
     level: item.data?.level === 'maintenance' ? 'maintenance' : 'info',
-    title: title || null,
+    title: title ? { [language]: title } : null,
     text: { [language]: body || title },
     link: null,
     startsAt: item.active_from || item.created_at || null,

@@ -80,7 +80,7 @@ describe('what is taken from iFinder', () => {
       id: 'ifinder:n-1',
       source: 'ifinder',
       level: 'info',
-      title: 'Maintenance on Saturday',
+      title: { de: 'Maintenance on Saturday' },
       text: { de: 'iFinder is down from 8 to 10.' },
       link: null,
       startsAt: '2026-12-18T08:00:00Z',
