@@ -262,7 +262,7 @@ export async function createTask(params = {}) {
     logger.error('Refusing to enqueue malformed task', {
       component: 'AgentTools',
       reason: err.message,
-      title
+      titleLength: typeof title === 'string' ? title.length : 0
     });
     return { error: true, code: 'INVALID_TASK', message: err.message };
   }

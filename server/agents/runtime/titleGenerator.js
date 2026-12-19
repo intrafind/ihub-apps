@@ -147,7 +147,7 @@ export function generateRunTitleAsync({
       logger.info('Run title generated', {
         component: 'TitleGenerator',
         executionId,
-        title
+        titleLength: title.length
       });
     } catch (err) {
       logger.warn('Failed to persist run title', {

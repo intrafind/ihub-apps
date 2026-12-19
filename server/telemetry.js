@@ -325,7 +325,8 @@ export function buildSdkOptions(config, { instrumentations } = {}) {
           new BatchSpanProcessor({ exporter: trackExporter(traceExporter, 'traces') }),
           () => ({
             exportEnabled: activeConfig?.spans?.enabled !== false,
-            includeOptInAttributes: activeConfig?.spans?.includeOptInAttributes === true
+            includeOptInAttributes: activeConfig?.spans?.includeOptInAttributes === true,
+            capturesContent: capturesPrompts(activeConfig)
           })
         )
       );

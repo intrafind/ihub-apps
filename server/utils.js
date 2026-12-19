@@ -373,6 +373,13 @@ export async function logInteraction(interactionType, data) {
       const userQuery = userMessages.length > 0 ? userMessages.at(-1).content : '';
 
       logEntry.query = queryForLog(userQuery);
+      // What the log line carries: the size of the question, never its text.
+      logEntry.queryLength = Array.isArray(userQuery)
+        ? userQuery.reduce(
+            (sum, part) => sum + (part?.type === 'text' ? (part.text || '').length : 0),
+            0
+          )
+        : String(userQuery ?? '').length;
       logEntry.messageCount = data.messages.length;
     }
 
@@ -440,8 +447,21 @@ export async function logInteraction(interactionType, data) {
         modelId: logEntry.modelId || 'unknown',
         sessionId: logEntry.sessionId,
         ...userFields,
-        query: logEntry.query
+        // The length of the question, never its text: a prompt is content and
+        // stays out of every log line (docs/observability-guidelines.md).
+        queryLength: logEntry.queryLength ?? 0
       });
+      // The question itself only at debug level, for troubleshooting: off at
+      // the default level `info`.
+      if (logEntry.query) {
+        logger.debug({
+          component: 'ChatService',
+          message: 'Chat request text',
+          type: 'CHAT_REQUEST_TEXT',
+          id: interactionId,
+          query: logEntry.query
+        });
+      }
     } else {
       logger.info({
         component: 'ChatService',
