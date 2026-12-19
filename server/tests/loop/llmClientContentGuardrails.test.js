@@ -403,3 +403,51 @@ test('the whole-call deadline covers an input check that waits for the check thr
   assert.equal(calls.length, 0, 'nothing was sent');
   assert.equal(records.length, 1);
 });
+
+test('a guardrail the person overruled in the chat lets that message through, and only that one', async () => {
+  const bank = guardrail({
+    id: 'bank',
+    stages: ['input'],
+    detectors: [{ type: 'builtin', patterns: ['iban'] }],
+    action: 'block',
+    override: { allowed: true }
+  });
+  const message = `pay ${IBAN}`;
+  const { client, calls, events } = setup({ guardrails: [bank, guardrail()] });
+  const precheck = { confirmed: ['bank'], text: message };
+  const { text } = await drain(
+    await client.execute({
+      modelId: 'oa',
+      messages: [{ role: 'user', content: message }],
+      guardrails: precheck,
+      telemetry: { runId: 'run-ok' }
+    })
+  );
+  assert.equal(text, 'Hello');
+  assert.equal(calls.length, 1);
+  const results = events.flatMap(event => event.results);
+  const overruled = results.find(result => result.guardrailId === 'bank');
+  assert.equal(overruled.overridden, true);
+  assert.equal(overruled.action, 'pass');
+
+  // Another message (one sent into the running answer) is checked as usual.
+  await assert.rejects(
+    client.execute({
+      modelId: 'oa',
+      messages: [{ role: 'user', content: `and also ${IBAN}` }],
+      guardrails: precheck,
+      telemetry: { runId: 'run-other' }
+    }),
+    err => err.code === LLM_ERROR_CODES.GUARDRAIL_BLOCKED
+  );
+  // A guardrail the person did not overrule still blocks the same message.
+  await assert.rejects(
+    client.execute({
+      modelId: 'oa',
+      messages: [{ role: 'user', content: `${message} ${SECRET}` }],
+      guardrails: { confirmed: ['bank'], text: `${message} ${SECRET}` },
+      telemetry: { runId: 'run-secret' }
+    }),
+    err => err.code === LLM_ERROR_CODES.GUARDRAIL_BLOCKED && err.details.guardrails[0].id === 'g'
+  );
+});

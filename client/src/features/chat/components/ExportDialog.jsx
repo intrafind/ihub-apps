@@ -3,6 +3,7 @@
 
 import { useEffect, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
+import { overrideLines } from '../utils/guardrailText';
 import Icon from '../../../shared/components/Icon';
 import useFocusTrap from '../../../shared/hooks/useFocusTrap';
 import {
@@ -22,6 +23,22 @@ import { writeClipboardText } from '../../../shared/utils/clipboard';
 // formats (pdf, docx, xlsx, pptx) and the styled HTML document can only be
 // downloaded, so the Copy button is disabled when one of those is selected.
 const COPYABLE_FORMATS = new Set(['txt', 'markdown', 'json', 'jsonl']);
+
+/**
+ * A user message with the mark of the content guardrails the person overruled
+ * to send it, written under its text.
+ *
+ * @param {Object} message
+ * @param {Function} t
+ * @param {string} language
+ * @returns {Object}
+ */
+function withGuardrailNote(message, t, language) {
+  if (message?.role !== 'user' || !message.guardrailOverrides?.length) return message;
+  const lines = overrideLines(t, language, message.guardrailOverrides);
+  if (lines.length === 0 || typeof message.content !== 'string') return message;
+  return { ...message, content: `${message.content}\n\n_${lines.join(' ')}_` };
+}
 
 function ExportDialog({
   isOpen,
@@ -172,7 +189,13 @@ function ExportDialog({
     }
 
     try {
-      const filteredMessages = messages.filter(m => !m.isGreeting);
+      const kept = messages.filter(m => !m.isGreeting);
+      // A document export writes the mark of a message sent despite a content
+      // guardrail under it, as the chat shows it; JSON keeps it as data.
+      const filteredMessages =
+        selectedFormat === 'json' || selectedFormat === 'jsonl'
+          ? kept
+          : kept.map(message => withGuardrailNote(message, t, i18n?.language));
       const exportSettings = buildMeta();
       let content = '';
 

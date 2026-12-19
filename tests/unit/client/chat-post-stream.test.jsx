@@ -64,6 +64,12 @@ jest.mock('../../../client/src/shared/hooks/useAiAcknowledgement', () => ({
   useAiAcknowledgement: () => mockAcknowledgement
 }));
 
+let mockGuardrailPrompt = null;
+jest.mock('../../../client/src/shared/contexts/guardrailPromptContextValue', () => ({
+  __esModule: true,
+  useGuardrailPrompt: () => mockGuardrailPrompt
+}));
+
 /** Every `openSseStream` call: `{ url, opts, resolve, reject }`. */
 const mockStreams = [];
 const mockLedger = { events: [] };
@@ -155,6 +161,7 @@ beforeEach(() => {
   mockLedger.events = [];
   mockFlagOn = true;
   mockAcknowledgement = null;
+  mockGuardrailPrompt = null;
   seq = 0;
   sessionStorage.clear();
   localStorage.clear();
@@ -326,6 +333,94 @@ describe('flag on: the POST streams the turn', () => {
     await play(mockStreams[1], ...answerFrames(lastAssistant(result).id));
     await end(mockStreams[1]);
     expect(lastAssistant(result).content).toBe('Hello');
+  });
+
+  const GUARDRAIL_DETAILS = {
+    stage: 'input',
+    guardrails: [
+      {
+        id: 'bank',
+        name: 'Bank details',
+        message: 'This message contains bank details.',
+        action: 'warn',
+        kinds: { iban: 1 },
+        choices: ['edit', 'sendAnyway']
+      }
+    ],
+    kinds: { iban: 1 },
+    findings: [{ kind: 'iban', part: 'userMessage', start: 4, end: 26 }],
+    overridable: true,
+    reasonRequired: false,
+    confirmation: 'v1.token.mac'
+  };
+  const guardrailWarning = () =>
+    new SseHttpError('warn', 428, {
+      code: 'GUARDRAIL_WARNING',
+      detail: 'This message contains bank details.',
+      details: GUARDRAIL_DETAILS
+    });
+
+  test('428 of a guardrail: asks, and Send anyway sends the same request with the confirmation', async () => {
+    mockGuardrailPrompt = {
+      ask: jest.fn().mockResolvedValue({ choice: 'sendAnyway', reason: 'Invoice' })
+    };
+    const { result } = render();
+    send(result, 'pay DE89370400440532013000');
+    const firstBody = mockStreams[0].opts.body;
+    await fail(mockStreams[0], guardrailWarning());
+    await flush();
+    expect(mockGuardrailPrompt.ask).toHaveBeenCalledWith({
+      code: 'GUARDRAIL_WARNING',
+      details: GUARDRAIL_DETAILS
+    });
+    expect(mockStreams).toHaveLength(2);
+    expect(mockStreams[1].opts.body).toEqual({
+      ...firstBody,
+      guardrailConfirmation: { token: 'v1.token.mac', reason: 'Invoice' }
+    });
+    const sent = result.current.messages.find(m => m.role === 'user');
+    expect(sent.guardrailOverrides).toEqual([
+      expect.objectContaining({
+        guardrailId: 'bank',
+        name: 'Bank details',
+        action: 'warn',
+        kinds: { iban: 1 },
+        reason: 'Invoice'
+      })
+    ]);
+    await open(mockStreams[1]);
+    await play(mockStreams[1], ...answerFrames(lastAssistant(result).id));
+    await end(mockStreams[1]);
+    expect(lastAssistant(result).content).toBe('Hello');
+  });
+
+  test('428 of a guardrail: Edit takes the message back into the composer', async () => {
+    mockGuardrailPrompt = { ask: jest.fn().mockResolvedValue({ choice: 'edit' }) };
+    const onSendRefused = jest.fn();
+    const { result } = render({ onSendRefused });
+    send(result, 'pay DE89370400440532013000');
+    await fail(mockStreams[0], guardrailWarning());
+    await flush();
+    expect(mockStreams).toHaveLength(1);
+    expect(result.current.messages).toHaveLength(0);
+    expect(result.current.processing).toBe(false);
+    expect(onSendRefused).toHaveBeenCalledTimes(1);
+    expect(onSendRefused.mock.calls[0][0].apiMessage.content).toBe('pay DE89370400440532013000');
+  });
+
+  test('403 of a guardrail without the dialog shows the administrator message, not a permission text', async () => {
+    const { result } = render();
+    send(result);
+    await fail(
+      mockStreams[0],
+      new SseHttpError('blocked', 403, {
+        code: 'GUARDRAIL_BLOCKED',
+        detail: 'This message contains bank details.',
+        details: { ...GUARDRAIL_DETAILS, overridable: undefined, confirmation: undefined }
+      })
+    );
+    expect(lastAssistant(result).content).toMatch(/This message contains bank details\./);
+    expect(lastAssistant(result).content).not.toMatch(/permission/);
   });
 
   test('a clarification answer travels on the POST', async () => {

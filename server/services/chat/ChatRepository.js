@@ -49,6 +49,7 @@ import { getChatFileRepository } from '../chatFiles/ChatFileRepository.js';
 import { getChatEvidenceRepository, inBackground } from './ChatEvidenceRepository.js';
 import { ChatShareRepository } from './ChatShareRepository.js';
 import { DELEGATE_CHAT_KIND, isDelegateChat, isListableChat } from './chatKinds.js';
+import { storableOverrides } from '../../../shared/guardrails/overrides.js';
 
 const COMPONENT = 'ChatRepository';
 
@@ -726,6 +727,12 @@ export function storableMessageExtras(message = {}) {
   // How a user turn was entered. `voice` is the only value there is; audio is
   // never stored, this only lets the history mark the message as spoken.
   if (message.metadata?.inputMode === 'voice') out.metadata = { inputMode: 'voice' };
+  // The content guardrails the person overruled to send a user turn: names,
+  // kinds and counts, and their reason; never the text that matched.
+  if (message.role === 'user' && Array.isArray(message.guardrailOverrides)) {
+    const overrides = storableOverrides(message.guardrailOverrides);
+    if (overrides.length > 0) out.guardrailOverrides = overrides;
+  }
   return out;
 }
 

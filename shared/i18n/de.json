@@ -15558,6 +15558,47 @@
       "secret": "einen Schlüssel oder ein Passwort dieser Installation",
       "word": "ein gelistetes Wort",
       "custom": "Inhalt, der zu einer Regel passt"
+    },
+    "dialog": {
+      "warningTitle": "Prüfen Sie Ihre Nachricht vor dem Senden",
+      "blockedTitle": "Ihre Nachricht wurde nicht gesendet",
+      "rule": "Inhaltsregel „{{name}}“",
+      "found": "Gefunden: {{found}}",
+      "inAttachments": "Ein Teil davon steht in einer angehängten Datei.",
+      "recorded": "Wenn Sie die Nachricht trotzdem senden, wird das mit der Nachricht festgehalten und Ihre Administration kann es sehen.",
+      "reasonRequired": "Warum senden Sie die Nachricht trotzdem? (erforderlich)",
+      "reasonOptional": "Warum senden Sie die Nachricht trotzdem? (optional)",
+      "reasonMissing": "Geben Sie an, warum Sie die Nachricht trotzdem senden.",
+      "editOnly": "Ändern Sie die Nachricht und senden Sie sie erneut. Ihr Text steht noch im Eingabefeld.",
+      "sendAnyway": "Trotzdem senden",
+      "edit": "Nachricht bearbeiten"
+    },
+    "override": {
+      "sentDespite": "Trotz der Inhaltsregel {{name}} gesendet.",
+      "sentDespiteFound": "Trotz der Inhaltsregel {{name}} gesendet ({{found}}).",
+      "reason": "Grund: {{reason}}"
+    },
+    "kindCounts": {
+      "email_one": "{{count}} E-Mail-Adresse",
+      "email_other": "{{count}} E-Mail-Adressen",
+      "phone_one": "{{count}} Telefonnummer",
+      "phone_other": "{{count}} Telefonnummern",
+      "iban_one": "{{count}} IBAN",
+      "iban_other": "{{count}} IBANs",
+      "creditCard_one": "{{count}} Kreditkartennummer",
+      "creditCard_other": "{{count}} Kreditkartennummern",
+      "deTaxId_one": "{{count}} Steuer-ID",
+      "deTaxId_other": "{{count}} Steuer-IDs",
+      "providerKey_one": "{{count}} API-Schlüssel",
+      "providerKey_other": "{{count}} API-Schlüssel",
+      "privateKey_one": "{{count}} privater Schlüssel",
+      "privateKey_other": "{{count}} private Schlüssel",
+      "secret_one": "{{count}} Schlüssel oder Passwort dieser Installation",
+      "secret_other": "{{count}} Schlüssel oder Passwörter dieser Installation",
+      "word_one": "{{count}} gelistetes Wort",
+      "word_other": "{{count}} gelistete Wörter",
+      "custom_one": "{{count}} Treffer einer Regel",
+      "custom_other": "{{count}} Treffer einer Regel"
     }
   },
   "apiErrors": {
@@ -15607,6 +15648,7 @@
     "GUARDRAIL_BLOCKED": "Diese Nachricht wurde durch eine Inhaltsregel Ihrer Organisation gestoppt.",
     "GUARDRAIL_WARNING": "Diese Nachricht enthält möglicherweise Angaben, die Sie laut einer Inhaltsregel Ihrer Organisation prüfen sollen.",
     "GUARDRAIL_CONFIRMATION_INVALID": "Ihre Bestätigung ist abgelaufen oder passt nicht zur Nachricht. Senden Sie die Nachricht erneut.",
+    "GUARDRAIL_REASON_REQUIRED": "Geben Sie an, warum Sie diese Nachricht trotzdem senden.",
     "CHAT_SHARING_UNAVAILABLE": "Das Teilen von Chats ist gerade nicht verfügbar.",
     "ARTIFACT_SHARING_DISABLED": "Das Teilen einzelner Artefakte ist hier nicht erlaubt.",
     "SHARE_MODE_DISABLED": "Diese Art von Link ist hier nicht erlaubt.",

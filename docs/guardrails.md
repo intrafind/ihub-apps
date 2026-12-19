@@ -56,10 +56,15 @@ reload and apply your change again.
 
 ## What people see
 
-- **A blocked message**: the answer is not started. The chat shows the guardrail's message instead
-  of an answer, with a line that names the guardrail and what it found, for example "Not sent to
-  the model: the content rule “Project code names” found a listed word." The `/v1` API returns
-  `403` with the code `GUARDRAIL_BLOCKED`.
+- **A blocked message in a chat**: nothing is stored and nothing is sent to the model. A dialog
+  names the guardrail, says what it found by kind and count, for example "1 IBAN", and shows the
+  guardrail's message. The person's text stays in the message field, so they can edit it.
+- **A warning on a message in a chat**: the same dialog, with **Edit message** and, where the
+  guardrail allows it, **Send anyway**.
+- **A blocked message elsewhere**: a workflow, agent or scheduled task stops at the guardrail, and
+  the chat of an agent shows the guardrail's message with a line such as "Not sent to the model:
+  the content rule “Project code names” found a listed word". The `/v1` API returns `403` with the
+  code `GUARDRAIL_BLOCKED`. A warning there acts as the guardrail's `unattended` action.
 - **A blocked answer**: the answer stops. Its text is replaced by the guardrail's message, with a
   line such as "Withdrawn: the content rule “Secrets of this installation” found an API key".
   The line says what kind of content was found, never the text itself.
@@ -67,8 +72,26 @@ reload and apply your change again.
   `/v1/responses` API returns an `incomplete` response with the reason `content_filter`. A withdrawn
   answer is not checked against a requested JSON schema and is not retried.
 - **A warning on an answer**: the answer is shown, with the guardrail's message above it.
-- **A warning on a message**: for now, it acts as the guardrail's `unattended` action. The dialog
-  that lets people edit or send anyway comes in a later version.
+
+## Send anyway
+
+You decide per guardrail whether people may send a message anyway, under **What to do** on its
+edit page (`override` in the file):
+
+| Setting | Meaning |
+| --- | --- |
+| `override.allowed` | People may send the message anyway. A warning allows it by default; a block does not |
+| `override.groups` | Only these groups may (with the groups they inherit) |
+| `override.reasonRequired` | People must say why |
+
+The shipped guardrail **Secrets of this installation** never allows it. A withheld answer stays
+withheld, and calls that nobody watches (workflows, scheduled tasks, the API) never send anyway.
+
+A message sent anyway is marked in the chat, also after a reload, in an export and in a shared
+chat: "Sent despite the content rule “Personal data” (1 IBAN). Reason: …". The mark names the
+guardrail, the kinds and counts and the reason, never the matched text. Each time, iHub writes an
+`overridden` event to the Safety report, an audit entry, and the security event
+`guardrail_overridden`.
 
 ## Large attachments
 
@@ -116,6 +139,15 @@ themselves, with a link to the request. See [Usage Reporting](usage-reporting.md
 | `DELETE /api/admin/guardrails/{id}` | Removes one: `204` |
 | `GET /api/admin/guardrail-templates` | Starting points: personal data, secrets, banned words |
 | `POST /api/admin/guardrails/_test` | Body `{ guardrail, text }`: the findings and the verdict, not written to the audit log |
+
+A chat message a guardrail warns about or blocks is answered with `428 GUARDRAIL_WARNING` or
+`403 GUARDRAIL_BLOCKED` before its turn starts. The problem body's `details` name the guardrails,
+the kinds with counts and the positions in the person's own message, never the text. Where the person
+may send anyway, it also carries `confirmation`. To send anyway, post the same message again with
+`guardrailConfirmation: { token, reason }` in the body. The confirmation is valid for 10 minutes, for
+this person, chat, app and text only; anything else is answered with `400
+GUARDRAIL_CONFIRMATION_INVALID`, and a missing reason that the guardrail asks for with `400
+GUARDRAIL_REASON_REQUIRED`.
 
 Switching a guardrail from observing to warning or blocking writes an audit entry. So does every key
 or password of this installation that a guardrail finds: the entry names the person, the guardrail and

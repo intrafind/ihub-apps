@@ -163,6 +163,52 @@ function hashParts(parts) {
 }
 
 /**
+ * The guardrails a person overruled in the chat for the message this request
+ * carries (`chatPrecheck.js`). The confirmation was given for that message:
+ * once the request's own message is another one (a message sent into the
+ * running answer), it no longer applies.
+ *
+ * @param {{confirmed?: string[], text?: string}|null} precheck
+ * @param {Array<{part: string, text: string}>} parts
+ * @returns {Set<string>}
+ */
+function confirmedFor(precheck, parts) {
+  const ids = Array.isArray(precheck?.confirmed) ? precheck.confirmed : [];
+  if (ids.length === 0) return new Set();
+  const text = typeof precheck.text === 'string' ? precheck.text.trim() : '';
+  const message = parts.find(part => part.part === 'userMessage')?.text || '';
+  if (text && !message.includes(text)) return new Set();
+  return new Set(ids);
+}
+
+/**
+ * The chain's outcome with the overruled guardrails let through: each one
+ * that found something reports `overridden` (its event says so) and acts no
+ * more. A guardrail whose check failed was not overruled.
+ *
+ * @param {{verdict: string, results: Object[]}} checked
+ * @param {Set<string>} confirmed
+ * @returns {{verdict: string, results: Object[]}}
+ */
+export function applyOverrides(checked, confirmed) {
+  if (!confirmed || confirmed.size === 0) return checked;
+  let verdict = 'pass';
+  const results = checked.results.map(result => {
+    const overruled =
+      confirmed.has(result.guardrailId) &&
+      result.findings.length > 0 &&
+      !result.failure &&
+      (result.configured === 'warn' || result.configured === 'block');
+    const next = overruled
+      ? { ...result, action: 'pass', unconfirmed: false, overridden: true }
+      : result;
+    verdict = stricterVerdict(verdict, next.action);
+    return next;
+  });
+  return { ...checked, verdict, results };
+}
+
+/**
  * `promise`, or the signal's reason as soon as the signal aborts (even a
  * falsy reason rejects).
  */
@@ -273,6 +319,9 @@ export function createContentGuardrails(deps = {}) {
       if (parts.length === 0) return { verdict: 'pass' };
       const hash = hashParts(parts);
       if (call.precheck?.checkedHashes?.includes(hash)) return { verdict: 'pass' };
+      // The guardrails the person overruled for this message in the chat
+      // ("Send anyway"): only while the request still carries that message.
+      const confirmed = confirmedFor(call.precheck, parts);
 
       // An agent loop sends the same user message with every step: check it
       // once per run, and count it once. The guardrails that apply are part
@@ -281,7 +330,8 @@ export function createContentGuardrails(deps = {}) {
         .map(guardrail => guardrail.id)
         .sort()
         .join(',');
-      const key = runId ? `${runId}|${identityOf()}|${applied}|${hash}` : null;
+      const overruled = [...confirmed].sort().join(',');
+      const key = runId ? `${runId}|${identityOf()}|${applied}|${overruled}|${hash}` : null;
       const cached = key ? memo.get(key) : undefined;
       if (cached) return conclude(cached, guardrails, call);
       // The same check still running in the thread (two steps of one run at
@@ -310,9 +360,12 @@ export function createContentGuardrails(deps = {}) {
         appId,
         modelId: model?.id,
         unattended: true,
+        // A guardrail that is overruled must not hide the ones after it.
+        exhaustive: confirmed.size > 0,
         guardrails
       };
-      const recordOutcome = checked => {
+      const recordOutcome = raw => {
+        const checked = applyOverrides(raw, confirmed);
         span.setAttributes({
           'ihub.guardrail.outcome': checked.verdict,
           'ihub.guardrail.ids': checked.results
@@ -368,7 +421,13 @@ export function createContentGuardrails(deps = {}) {
       }
       if (threadSecrets) {
         span.setAttributes({ 'ihub.guardrail.thread': true });
-        const payload = { guardrails, parts, unattended: true, secrets: threadSecrets };
+        const payload = {
+          guardrails,
+          parts,
+          unattended: true,
+          exhaustive: confirmed.size > 0,
+          secrets: threadSecrets
+        };
         // In the input span's context, so the thread's span is its child.
         const pending = span
           .run(() => offThread(payload, { signal: call.signal }))

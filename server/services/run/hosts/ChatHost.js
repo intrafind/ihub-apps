@@ -1125,7 +1125,8 @@ export class ChatHost {
         runId,
         messageId: turn.messageId,
         content: persist.content,
-        attachments
+        attachments,
+        guardrailOverrides: persist.message?.guardrailOverrides
       });
     }
     const settled = await settleUserTurn({
