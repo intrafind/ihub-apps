@@ -1,0 +1,164 @@
+// SPDX-FileCopyrightText: IntraFind Software AG
+// SPDX-License-Identifier: LicenseRef-iHub-Apps
+
+/**
+ * The built-in patterns of content guardrails (`shared/guardrails/patterns.js`)
+ * and the shared detection (`shared/guardrails/detect.js`): each kind finds
+ * what it should, throws out what only looks right (bad checksums, dates,
+ * order numbers), and reports offsets on the original text, also when the
+ * text hides a match behind invisible or full-width characters.
+ *
+ * All values are invented test data.
+ */
+import { describe, it } from 'node:test';
+import assert from 'node:assert/strict';
+import {
+  BUILTIN_PATTERNS,
+  deTaxIdValid,
+  ibanChecksumValid,
+  luhnValid
+} from '../../../shared/guardrails/patterns.js';
+import { detectPatterns, countKinds } from '../../../shared/guardrails/detect.js';
+import { normalizeForMatching, toOriginalRange } from '../../../shared/guardrails/normalize.js';
+import { BUILTIN_KINDS } from '../../../shared/guardrails/kinds.js';
+
+function found(kind, text) {
+  return BUILTIN_PATTERNS[kind].scan(text).map(({ start, end }) => text.slice(start, end));
+}
+
+describe('built-in patterns', () => {
+  it('has a pattern for every built-in kind, each with a bounded match length', () => {
+    assert.deepEqual(Object.keys(BUILTIN_PATTERNS).sort(), [...BUILTIN_KINDS].sort());
+    for (const pattern of Object.values(BUILTIN_PATTERNS)) {
+      assert.ok(pattern.maxMatchLength > 0 && pattern.maxMatchLength <= 256);
+    }
+  });
+
+  it('finds e-mail addresses', () => {
+    assert.deepEqual(found('email', 'Write to max.mustermann@example.com today.'), [
+      'max.mustermann@example.com'
+    ]);
+    assert.deepEqual(found('email', 'no address here: user@ and @example.com'), []);
+  });
+
+  it('finds IBANs with and without spaces, and only with a valid checksum', () => {
+    assert.deepEqual(found('iban', 'IBAN DE89 3704 0044 0532 0130 00 please'), [
+      'DE89 3704 0044 0532 0130 00'
+    ]);
+    assert.deepEqual(found('iban', 'IBAN DE89370400440532013000.'), ['DE89370400440532013000']);
+    // One digit off: the checksum fails.
+    assert.deepEqual(found('iban', 'IBAN DE89 3704 0044 0532 0130 01'), []);
+    // Does not swallow the next upper-case word.
+    assert.deepEqual(found('iban', 'GB82 WEST 1234 5698 7654 32 BIC'), [
+      'GB82 WEST 1234 5698 7654 32'
+    ]);
+    assert.equal(ibanChecksumValid('DE89370400440532013000'), true);
+  });
+
+  it('finds card numbers that pass Luhn and start like a card', () => {
+    assert.deepEqual(found('creditCard', 'Card 4111 1111 1111 1111 expires'), [
+      '4111 1111 1111 1111'
+    ]);
+    assert.deepEqual(found('creditCard', 'Card 4111 1111 1111 1112'), []);
+    // Passes Luhn but no network starts with 9.
+    assert.equal(luhnValid('9999999999999995'), true);
+    assert.deepEqual(found('creditCard', 'Order 9999 9999 9999 9995'), []);
+  });
+
+  it('finds German tax IDs only with a valid check digit', () => {
+    assert.equal(deTaxIdValid('86095742719'), true);
+    assert.equal(deTaxIdValid('86095742718'), false);
+    assert.equal(deTaxIdValid('01234567890'), false);
+    assert.deepEqual(found('deTaxId', 'Steuer-ID 86 095 742 719.'), ['86 095 742 719']);
+  });
+
+  it('finds phone numbers but not dates', () => {
+    assert.deepEqual(found('phone', 'Call +49 89 1234567 or 089 12345678.'), [
+      '+49 89 1234567',
+      '089 12345678'
+    ]);
+    assert.deepEqual(found('phone', 'On 12.03.2024 at 10:00'), []);
+  });
+
+  it('finds provider keys and private key headers', () => {
+    assert.deepEqual(found('providerKey', 'key sk-abcdefghijklmnopqrstuvwxyz123456 end'), [
+      'sk-abcdefghijklmnopqrstuvwxyz123456'
+    ]);
+    assert.deepEqual(found('providerKey', 'AKIAABCDEFGHIJKLMNOP'), ['AKIAABCDEFGHIJKLMNOP']);
+    assert.deepEqual(found('privateKey', '-----BEGIN RSA PRIVATE KEY-----\nMII'), [
+      '-----BEGIN RSA PRIVATE KEY-----'
+    ]);
+  });
+});
+
+describe('detectPatterns', () => {
+  const all = [{ type: 'builtin', patterns: [...BUILTIN_KINDS] }];
+
+  it('does not report the digits of an IBAN as a phone number too', () => {
+    const text = 'IBAN DE89 3704 0044 0532 0130 00 and phone +49 89 1234567';
+    const { findings } = detectPatterns(text, all);
+    assert.deepEqual(countKinds(findings), { iban: 1, phone: 1 });
+  });
+
+  it('finds a match hidden by a zero-width space and reports the original offsets', () => {
+    const text = 'IBAN DE89\u200B3704 0044 0532 0130 00!';
+    const { findings } = detectPatterns(text, all);
+    assert.equal(findings.length, 1);
+    assert.equal(findings[0].kind, 'iban');
+    assert.equal(
+      text.slice(findings[0].start, findings[0].end),
+      'DE89\u200B3704 0044 0532 0130 00'
+    );
+  });
+
+  it('folds full-width digits', () => {
+    const text = 'Karte ４１１１ １１１１ １１１１ １１１１';
+    const { findings } = detectPatterns(text, all);
+    assert.deepEqual(countKinds(findings), { creditCard: 1 });
+  });
+
+  it('matches word lists case-insensitively and as whole words', () => {
+    const detectors = [{ type: 'wordlist', label: 'projects', words: ['Falcon', 'red team'] }];
+    const { findings } = detectPatterns('The FALCON plan, falconry and the Red Team.', detectors);
+    assert.equal(findings.length, 2);
+    assert.ok(findings.every(finding => finding.label === 'projects' && finding.kind === 'word'));
+  });
+
+  it('runs a custom regex through the runner it is given', () => {
+    let called = 0;
+    const runRegex = (detector, text) => {
+      called += 1;
+      const at = text.indexOf('PRJ-');
+      return at === -1 ? [] : [{ start: at, end: at + 8 }];
+    };
+    const { findings } = detectPatterns(
+      'see PRJ-1234',
+      [{ type: 'regex', label: 'project', pattern: 'PRJ-\\d{4}' }],
+      { runRegex }
+    );
+    assert.equal(called, 1);
+    assert.deepEqual(findings, [
+      { kind: 'custom', detector: 'regex', label: 'project', start: 4, end: 12 }
+    ]);
+  });
+
+  it('never puts the matched text into a finding', () => {
+    const { findings } = detectPatterns('max.mustermann@example.com', all);
+    assert.ok(!JSON.stringify(findings).includes('mustermann'));
+  });
+});
+
+describe('normalizeForMatching', () => {
+  it('leaves ASCII as it is', () => {
+    const normalized = normalizeForMatching('plain text');
+    assert.equal(normalized.text, 'plain text');
+    assert.deepEqual(toOriginalRange(normalized, 1, 3), { start: 1, end: 3 });
+  });
+
+  it('drops soft hyphens and maps back across them', () => {
+    const original = 'Ge\u00ADheim';
+    const normalized = normalizeForMatching(original);
+    assert.equal(normalized.text, 'Geheim');
+    assert.deepEqual(toOriginalRange(normalized, 0, 6), { start: 0, end: 7 });
+  });
+});

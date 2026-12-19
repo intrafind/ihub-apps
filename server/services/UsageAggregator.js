@@ -33,6 +33,7 @@ import { cleanupFeedback } from '../feedbackStorage.js';
 import logger from '../utils/logger.js';
 import { getStorage, readFacet } from '../storage/bootstrap.js';
 import { renameWithRetry } from '../utils/atomicWrite.js';
+import { cleanupGuardrailEvents } from './guardrails/guardrailEvents.js';
 
 const ROLLUP_INTERVAL_MS = 60 * 60 * 1000; // 1 hour
 
@@ -405,6 +406,13 @@ async function rollUp(retentionConfig, opts) {
   let eventsDeleted = 0;
   if (retentionConfig.eventRetentionDays != null) {
     eventsDeleted = await cleanupEvents(retentionConfig.eventRetentionDays, opts.now);
+    // Guardrail events (Safety tab) follow the usage events' retention.
+    await cleanupGuardrailEvents(retentionConfig.eventRetentionDays, opts.now).catch(error =>
+      logger.warn('Guardrail event cleanup failed', {
+        component: 'UsageAggregator',
+        error: error.message
+      })
+    );
   }
   const dailyDeleted =
     retentionConfig.dailyRetentionDays != null

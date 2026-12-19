@@ -1,0 +1,256 @@
+// SPDX-FileCopyrightText: IntraFind Software AG
+// SPDX-License-Identifier: LicenseRef-iHub-Apps
+
+/**
+ * `contents/config/guardrails.json`: the content guardrails of the
+ * installation (concept `concepts/guardrails-and-ai-monitoring/`, #4432).
+ *
+ * One file of its own, not a block of platform.json (owner decision
+ * 2026-12-19), so it reloads without a restart and has its own revision.
+ *
+ * A guardrail says WHERE it applies (`appliesTo`), WHAT it reads (`stages`,
+ * `scope`), HOW it decides (`detectors`) and WHAT it does (`action`). Field
+ * rules are in the concept's engineering.md, "Configuration".
+ *
+ * @module validators/guardrailsConfigSchema
+ */
+import { z } from 'zod';
+import {
+  ACTIONS,
+  BROWSER_MODES,
+  BUILTIN_KINDS,
+  ON_ERROR,
+  SCOPES,
+  STAGES,
+  UNATTENDED_ACTIONS,
+  WARN_CHOICES
+} from '../../shared/guardrails/kinds.js';
+import { validateRegexPattern } from '../utils/safeRegex.js';
+
+/** The longest match an output pattern may have: the answer buffer holds at most this much. */
+export const MAX_OUTPUT_MATCH_LENGTH = 256;
+
+/** Limits of one guardrail. */
+export const GUARDRAIL_LIMITS = Object.freeze({
+  messageChars: 500,
+  nameChars: 120,
+  words: 2000,
+  wordChars: 100,
+  detectors: 20,
+  guardrails: 200,
+  groups: 100
+});
+
+const ID_PATTERN = /^[a-z0-9][a-z0-9-]{0,62}$/;
+const LABEL_PATTERN = /^[a-zA-Z][a-zA-Z0-9_]{0,40}$/;
+
+const localized = max =>
+  z
+    .record(z.string().regex(/^[a-z]{2}(-[A-Z]{2})?$/), z.string().trim().min(1).max(max))
+    .refine(value => typeof value.en === 'string', { message: 'An English text (en) is required' });
+
+/**
+ * Whether a regular expression can match more than `limit` characters, judged
+ * from its source without running it. Conservative: an unbounded quantifier
+ * (`*`, `+`, `{n,}`) or a bounded one above the limit counts as too long.
+ *
+ * @param {string} source
+ * @param {number} [limit=MAX_OUTPUT_MATCH_LENGTH]
+ * @returns {boolean}
+ */
+export function regexMayExceed(source, limit = MAX_OUTPUT_MATCH_LENGTH) {
+  // Escapes and character classes cannot hold a quantifier.
+  const stripped = String(source)
+    .replace(/\\./g, 'x')
+    .replace(/\[(?:[^\]\\]|\\.)*\]/g, 'x');
+  if (/[*+]/.test(stripped)) return true;
+  for (const [, min, comma, max] of stripped.matchAll(/\{(\d+)(,?)(\d*)\}/g)) {
+    if (comma && max === '') return true;
+    if (Number(max || min) > limit) return true;
+  }
+  return false;
+}
+
+const builtinDetector = z
+  .object({
+    type: z.literal('builtin'),
+    patterns: z.array(z.enum(BUILTIN_KINDS)).min(1)
+  })
+  .strict();
+
+const regexDetector = z
+  .object({
+    type: z.literal('regex'),
+    label: z.string().regex(LABEL_PATTERN),
+    pattern: z
+      .string()
+      .min(1)
+      .max(200)
+      .superRefine((pattern, ctx) => {
+        const result = validateRegexPattern(pattern);
+        if (!result.valid) ctx.addIssue({ code: 'custom', message: result.error });
+      }),
+    flags: z
+      .string()
+      .regex(/^[iu]{0,2}$/)
+      .refine(flags => new Set(flags).size === flags.length, { message: 'Repeated flag' })
+      .optional()
+  })
+  .strict();
+
+const wordlistDetector = z
+  .object({
+    type: z.literal('wordlist'),
+    label: z.string().regex(LABEL_PATTERN),
+    words: z
+      .array(z.string().trim().min(1).max(GUARDRAIL_LIMITS.wordChars))
+      .min(1)
+      .max(GUARDRAIL_LIMITS.words),
+    wholeWord: z.boolean().default(true)
+  })
+  .strict();
+
+const secretsDetector = z.object({ type: z.literal('secrets') }).strict();
+
+export const detectorSchema = z.discriminatedUnion('type', [
+  builtinDetector,
+  regexDetector,
+  wordlistDetector,
+  secretsDetector
+]);
+
+const appliesToSchema = z
+  .object({
+    platform: z.boolean().optional(),
+    models: z.array(z.string().min(1).max(200)).max(500).optional(),
+    apps: z.array(z.string().min(1).max(200)).max(500).optional(),
+    groups: z.array(z.string().min(1).max(200)).max(GUARDRAIL_LIMITS.groups).optional()
+  })
+  .strict()
+  .refine(
+    value =>
+      value.platform === true ||
+      (value.models?.length ?? 0) + (value.apps?.length ?? 0) + (value.groups?.length ?? 0) > 0,
+    {
+      message: 'Say where the guardrail applies: the platform, or at least one model, app or group'
+    }
+  );
+
+const browserSchema = z
+  .object({
+    enabled: z.boolean().default(false),
+    mode: z.enum(BROWSER_MODES).default('test'),
+    model: z.boolean().optional()
+  })
+  .strict();
+
+const overrideSchema = z
+  .object({
+    allowed: z.boolean(),
+    groups: z.array(z.string().min(1).max(200)).max(GUARDRAIL_LIMITS.groups).optional(),
+    reasonRequired: z.boolean().optional()
+  })
+  .strict();
+
+export const guardrailSchema = z
+  .object({
+    id: z.string().regex(ID_PATTERN),
+    name: localized(GUARDRAIL_LIMITS.nameChars),
+    description: localized(1000).optional(),
+    enabled: z.boolean().default(true),
+    stages: z.array(z.enum(STAGES)).min(1),
+    scope: z.array(z.enum(SCOPES)).min(1).optional(),
+    detectors: z.array(detectorSchema).min(1).max(GUARDRAIL_LIMITS.detectors),
+    action: z.enum(ACTIONS),
+    warnChoices: z.array(z.enum(WARN_CHOICES)).min(1).optional(),
+    override: overrideSchema.optional(),
+    onError: z.enum(ON_ERROR).optional(),
+    unattended: z.enum(UNATTENDED_ACTIONS).default('observe'),
+    message: localized(GUARDRAIL_LIMITS.messageChars),
+    appliesTo: appliesToSchema,
+    browser: browserSchema.optional()
+  })
+  .strict()
+  .superRefine((guardrail, ctx) => {
+    if (new Set(guardrail.stages).size !== guardrail.stages.length) {
+      ctx.addIssue({ code: 'custom', path: ['stages'], message: 'Repeated stage' });
+    }
+    if (guardrail.warnChoices && guardrail.action !== 'warn' && guardrail.action !== 'observe') {
+      // Kept on an observing guardrail for a later switch to warn.
+      ctx.addIssue({
+        code: 'custom',
+        path: ['warnChoices'],
+        message: 'Choices belong to a guardrail that warns'
+      });
+    }
+    if (guardrail.stages.includes('output')) {
+      guardrail.detectors.forEach((detector, index) => {
+        if (detector.type === 'regex' && regexMayExceed(detector.pattern)) {
+          ctx.addIssue({
+            code: 'custom',
+            path: ['detectors', index, 'pattern'],
+            message: `A pattern checked on answers must match at most ${MAX_OUTPUT_MATCH_LENGTH} characters: use bounded repeats such as {1,40} instead of * or +`
+          });
+        }
+      });
+    }
+    const onlySecrets = guardrail.detectors.every(detector => detector.type === 'secrets');
+    if (guardrail.browser?.enabled && onlySecrets) {
+      ctx.addIssue({
+        code: 'custom',
+        path: ['browser', 'enabled'],
+        message: 'Secrets of the installation are never sent to a browser'
+      });
+    }
+  });
+
+export const guardrailsConfigSchema = z
+  .object({
+    version: z.literal(1).default(1),
+    guardrails: z.array(guardrailSchema).max(GUARDRAIL_LIMITS.guardrails).default([])
+  })
+  .strict()
+  .superRefine((config, ctx) => {
+    const seen = new Set();
+    config.guardrails.forEach((guardrail, index) => {
+      if (seen.has(guardrail.id)) {
+        ctx.addIssue({
+          code: 'custom',
+          path: ['guardrails', index, 'id'],
+          message: 'Duplicate id'
+        });
+      }
+      seen.add(guardrail.id);
+    });
+  });
+
+/**
+ * The effective `onError` of a guardrail: refuse on failure for block, let
+ * through otherwise, unless the admin said.
+ *
+ * @param {{action: string, onError?: string}} guardrail
+ * @returns {'open'|'closed'}
+ */
+export function effectiveOnError(guardrail) {
+  if (guardrail.onError) return guardrail.onError;
+  return guardrail.action === 'block' ? 'closed' : 'open';
+}
+
+/**
+ * The effective override rule of a guardrail (owner decision 2026-12-19): a
+ * warning may be overruled when its choices offer "Send anyway"; a block only
+ * when the admin allowed it.
+ *
+ * @param {{action: string, warnChoices?: string[], override?: Object}} guardrail
+ * @returns {{allowed: boolean, groups: string[]|null, reasonRequired: boolean}}
+ */
+export function effectiveOverride(guardrail) {
+  const configured = guardrail.override;
+  const defaultAllowed =
+    guardrail.action === 'warn' && (guardrail.warnChoices || ['sendAnyway']).includes('sendAnyway');
+  return {
+    allowed: configured ? configured.allowed : defaultAllowed,
+    groups: configured?.groups?.length ? [...configured.groups] : null,
+    reasonRequired: configured?.reasonRequired === true
+  };
+}
