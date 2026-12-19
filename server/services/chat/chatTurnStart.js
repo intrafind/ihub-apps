@@ -48,7 +48,7 @@ import { isAnonymousUser } from '../loop/runIdentity.js';
 import { getIntegrationConnectionService } from '../integrations/auth/IntegrationConnectionService.js';
 import { resolveChatScopes, resolveChatSearches } from '../integrations/scopes/index.js';
 import { appendMcpAppContext, renderMcpAppContext } from '../mcp/mcpAppContext.js';
-import { tryHandleMentionWorkflow } from '../workflow/mentionWorkflow.js';
+import { startAgentProcedure, tryHandleMentionWorkflow } from '../workflow/mentionWorkflow.js';
 import { hydrateHistoryForPrompt, prepareTurnFiles } from '../chatFiles/ChatFileService.js';
 import { SSE_V2_EVENTS } from '../../../shared/runEvents.js';
 import { KNOWLEDGE_REFRESH_PHASE } from '../../../shared/run/knowledgeRefresh.js';
@@ -519,7 +519,12 @@ async function scopeProjects(draft) {
   // An agent chat (feature `agents`): the run carries the agent and its
   // version, and its refusals (`refusalOfAgentRun`) apply.
   draft.agent = appForChat?.agent
-    ? { id: appForChat.agent.record.id, version: appForChat.agent.version }
+    ? {
+        id: appForChat.agent.record.id,
+        version: appForChat.agent.version,
+        // A fixed agent follows the workflow its owner pinned (`handOffToWorkflow`).
+        procedure: procedureOf(appForChat.agent.record)
+      }
     : null;
   // Whoever did not write a personal app cannot allow a tool for the whole
   // chat: its instructions could repeat the tool with any arguments (design
@@ -1145,13 +1150,43 @@ function describePersistence(draft) {
 }
 
 /**
- * Hand a message that mentions a workflow (`@workflow`) to that workflow.
+ * The procedure a fixed agent follows: its pinned workflow and revision, or
+ * null for an agent that decides its own steps.
+ *
+ * @param {Object} record - The stored agent.
+ * @returns {{workflowId: string, revision: number}|null}
+ */
+function procedureOf(record) {
+  const content = record?.content || {};
+  const procedure = content.procedure;
+  if (content.mode !== 'fixed' || !procedure?.workflowId) return null;
+  return { workflowId: procedure.workflowId, revision: procedure.revision };
+}
+
+/**
+ * Hand a message that mentions a workflow (`@workflow`) to that workflow, or
+ * a message to a fixed agent to the agent's procedure.
  *
  * @param {Object} draft
  * @returns {Promise<{refusal: TurnRefusal}|{answer: Object}|null>}
  */
-async function handOffToWorkflow(draft) {
+export async function handOffToWorkflow(draft) {
   const { request } = draft;
+  const procedure = draft.agent?.procedure || null;
+  // A fixed agent's run is its workflow, never the model's own loop: a
+  // rebuilt turn, a wake, "Run again" or a resume after a connect is refused.
+  if (
+    procedure &&
+    (request.storedQuestion || request.wake || request.runAgain || draft.connectResume?.record)
+  ) {
+    return refused(
+      409,
+      'An agent with a fixed procedure starts its workflow only from a new message.',
+      {
+        code: 'AGENT_PROCEDURE_NOT_AVAILABLE'
+      }
+    );
+  }
   // A rebuilt turn was not handed to a workflow when it was posted.
   if (request.storedQuestion) return null;
   trackSession(request.chatId, {
@@ -1159,6 +1194,27 @@ async function handOffToWorkflow(draft) {
     userSessionId: request.client?.sessionId,
     userAgent: request.client?.userAgent
   });
+  if (procedure) {
+    const started = await startAgentProcedure({
+      procedure,
+      app: draft.requestApp,
+      messages: [request.message],
+      conversation: draft.conversation,
+      chatId: request.chatId,
+      appId: request.appId,
+      messageId: request.messageId,
+      modelId: draft.settings.modelId,
+      user: draft.user,
+      clientLanguage: draft.language,
+      persistence: draft.persistence
+    });
+    if (started.statusCode >= 400) {
+      return refused(started.statusCode, started.response.error ?? started.response.message, {
+        code: started.response.code
+      });
+    }
+    return { answer: started.response };
+  }
   // A project test hands nothing on: an @mention stays plain text, for
   // the workflow would run with its own projects (#3309).
   const mention = draft.projectTest
@@ -1198,6 +1254,9 @@ function resolveGoal(draft) {
   if (!request.goal) return null;
   const unavailable = message => refused(400, message, { code: 'GOAL_NOT_AVAILABLE' });
   if (!draft.agent) return unavailable('Only a chat of an agent can work until done.');
+  if (draft.agent.procedure) {
+    return unavailable('An agent with a fixed procedure follows its workflow, step by step.');
+  }
   if (!isFeatureEnabled(GOAL_RUNS_FEATURE, configCache.getFeatures?.() || {})) {
     return unavailable('Working until done is switched off.');
   }

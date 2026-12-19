@@ -207,7 +207,9 @@ async function launchMentionWorkflow({
   modelId,
   user,
   clientLanguage,
-  persistence
+  persistence,
+  revision = null,
+  stripMention = true
 }) {
   logger.info('@mention workflow triggered', {
     component: COMPONENT,
@@ -217,7 +219,7 @@ async function launchMentionWorkflow({
 
   // Strip the @mention from the input; the host item (email, page,
   // meeting) goes along as tagged blocks, the files as inputFiles.
-  const withoutMention = content.replace(/@[\w.-]+/, '').trim();
+  const withoutMention = stripMention ? content.replace(/@[\w.-]+/, '').trim() : content.trim();
   const strippedInput = renderUserMessage({
     content: withoutMention,
     hostContext: newMessage.hostContext
@@ -300,6 +302,8 @@ async function launchMentionWorkflow({
         _chatHistory: chatHistory.length > 0 ? chatHistory : undefined,
         // The files (or the image) the last message carries.
         _fileData: newMessage.fileData || newMessage.imageData || undefined,
+        // A fixed agent's run follows the revision its owner pinned.
+        ...(Number.isInteger(revision) ? { _revision: revision } : {}),
         language: clientLanguage
       })
       .then(result => {
@@ -555,5 +559,72 @@ export async function tryHandleMentionWorkflow({
     user,
     clientLanguage,
     persistence
+  });
+}
+
+/**
+ * A message in a chat of an agent in fixed mode: the agent follows its
+ * procedure, the personal workflow its owner pinned, at the pinned revision.
+ * It starts as the person who chats, after the checks every start of a
+ * personal workflow makes; the message is its input. How the run ends goes to
+ * the agent like any run of it (`agents/agentRunEnd.js`).
+ *
+ * @param {Object} params - As {@link tryHandleMentionWorkflow}, plus:
+ * @param {{workflowId: string, revision: number}} params.procedure - The pin.
+ * @param {Object|null} [params.app] - The agent's app.
+ * @returns {Promise<{handled: true, response: Object, statusCode?: number}>}
+ */
+export async function startAgentProcedure({
+  procedure,
+  app = null,
+  messages,
+  conversation,
+  chatId,
+  appId,
+  messageId,
+  modelId,
+  user,
+  clientLanguage,
+  persistence
+}) {
+  const workflowId = procedure?.workflowId;
+  let personal = null;
+  try {
+    const { personalWorkflowForChat } = await import('../../routes/userWorkflowRoutes.js');
+    personal = await personalWorkflowForChat(user, workflowId, { revision: procedure.revision });
+  } catch (error) {
+    if (!(error instanceof ServiceError)) throw error;
+    return refuseMention({
+      chatId,
+      messageId,
+      workflowId,
+      reason: error?.message || 'This workflow cannot run'
+    });
+  }
+  if (!personal) {
+    return refuseMention({
+      chatId,
+      messageId,
+      workflowId,
+      reason: 'The workflow this agent follows is no longer available to you.'
+    });
+  }
+  const newMessage = messages.at(-1);
+  return await launchMentionWorkflow({
+    workflow: personal.workflow,
+    workflowId,
+    app,
+    newMessage,
+    content: typeof newMessage?.content === 'string' ? newMessage.content : '',
+    conversation,
+    chatId,
+    appId,
+    messageId,
+    modelId,
+    user,
+    clientLanguage,
+    persistence,
+    revision: procedure.revision,
+    stripMention: false
   });
 }

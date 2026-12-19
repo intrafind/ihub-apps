@@ -58,7 +58,8 @@ import {
 } from '../services/userApps/userAppAccess.js';
 import {
   getUserWorkflowRepository,
-  isUserWorkflowId
+  isUserWorkflowId,
+  pickContent
 } from '../services/userWorkflows/UserWorkflowRepository.js';
 import {
   canHoldUserWorkflows,
@@ -504,15 +505,28 @@ export async function assertPersonalRestartAllowed(req, workflowId, definition) 
  * ones personal workflows may use, and the owner and the caller may use what
  * they need. Used by the chat's `@mention` and by the workflow runner.
  *
+ * A fixed agent (`agents`, mode `fixed`) names the `revision` its owner
+ * pinned: the run follows that saved revision, checked like the current one,
+ * while the access is the workflow's as it is now.
+ *
  * @param {Object} user - The person who chats; the run acts for them.
  * @param {string} workflowId - `uwf_…`
+ * @param {Object} [options]
+ * @param {number} [options.revision] - The saved revision to run instead of the current one.
+ * @param {boolean} [options.pinning] - The caller pins `revision` now (sets or changes
+ *   an agent's procedure): only someone who may edit the workflow may pin one
+ *   other than the current; a share to use sees no history.
  * @returns {Promise<{workflow: Object, record: Object}|null>} null when the
  *   feature is off, the caller cannot hold personal workflows, or the
  *   workflow does not exist for them (nothing confirms that it does).
  * @throws {ServiceError} With a message for the person when they may see the
  *   workflow but not run it, or a step needs what they may not use.
  */
-export async function personalWorkflowForChat(user, workflowId) {
+export async function personalWorkflowForChat(
+  user,
+  workflowId,
+  { revision = null, pinning = false } = {}
+) {
   if (!isUserWorkflowId(workflowId)) return null;
   const features = configCache.getFeatures();
   if (
@@ -531,8 +545,23 @@ export async function personalWorkflowForChat(user, workflowId) {
     if (error?.code === 'NOT_FOUND') return null;
     throw error;
   }
-  const { record, owner, permissions } = loaded;
+  const { owner, permissions } = loaded;
   if (!permissions.canRun) throw refusal('You cannot run this workflow');
+  let record = loaded.record;
+  if (Number.isInteger(revision) && revision !== record.revision) {
+    if (pinning && !permissions.canEdit) {
+      throw refusal('You can use only the current version of a workflow shared with you');
+    }
+    // The revision runs with the workflow's access and owner as they are now.
+    const version = await deps.repo.getVersion(workflowId, revision);
+    if (!version) {
+      throw refusal(
+        `Version ${revision} of this workflow is no longer kept`,
+        'USER_WORKFLOW_VERSION_GONE'
+      );
+    }
+    record = { ...record, ...pickContent(version), revision };
+  }
   const problems = structuralProblems(record.definition, userWorkflowCatalog());
   if (problems.length) {
     throw refusal(problems[0].message, 'USER_WORKFLOW_STEP_NOT_ALLOWED', { problems });

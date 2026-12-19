@@ -1415,9 +1415,13 @@ function AppChat({
   // A message while iHub is working (#3191): the feature `steering`, and the
   // server's word that this person may send into the chat's running answer.
   const steeringEnabled = featureFlags.isEnabled('steering', false);
-  // Work until done: only in a chat of an agent.
+  // Work until done: only in a chat of an agent that decides its own steps (a
+  // fixed agent follows its workflow).
   const goalRunsAvailable =
-    agentRoute && featureFlags.isEnabled(GOAL_RUNS_FEATURE, false) && !compareModeActive;
+    agentRoute &&
+    app?.agent?.mode !== 'fixed' &&
+    featureFlags.isEnabled(GOAL_RUNS_FEATURE, false) &&
+    !compareModeActive;
   const sendsGoal = goalRunsAvailable && goalActive;
   // Follow-ups (#3197): only in a stored chat that is kept, with the feature on.
   const followUps = useChatFollowUps({

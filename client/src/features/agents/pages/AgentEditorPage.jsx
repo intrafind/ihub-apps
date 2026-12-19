@@ -8,6 +8,7 @@ import Icon from '../../../shared/components/Icon';
 import Switch from '../../../shared/components/Switch';
 import { useAnnounce } from '../../../shared/announce/AnnouncerProvider';
 import { createAgent, fetchAgent, fetchModels, updateAgent } from '../../../api';
+import { fetchUserWorkflows } from '../../../api/endpoints/userWorkflows';
 import { getLocalizedContent } from '../../../utils/localizeContent';
 import NotFound from '../../../pages/error/NotFound';
 import AgentLoadError from '../components/AgentLoadError';
@@ -22,7 +23,9 @@ const EMPTY = {
   instructions: '',
   model: '',
   webSearch: false,
-  upload: false
+  upload: false,
+  mode: 'free',
+  procedure: null
 };
 
 const INPUT_CLASS =
@@ -37,7 +40,9 @@ function formOf(agent) {
     instructions: agent.instructions || '',
     model: agent.model || '',
     webSearch: agent.tools?.webSearch === true,
-    upload: agent.tools?.upload === true
+    upload: agent.tools?.upload === true,
+    mode: agent.mode === 'fixed' ? 'fixed' : 'free',
+    procedure: agent.procedure || null
   };
 }
 
@@ -49,8 +54,113 @@ function contentOf(form, agent) {
     description: form.description.trim(),
     instructions: form.instructions,
     model: form.model || null,
-    tools: { ...(agent?.tools || {}), webSearch: form.webSearch, upload: form.upload }
+    tools: { ...(agent?.tools || {}), webSearch: form.webSearch, upload: form.upload },
+    mode: form.mode,
+    // A fixed agent follows one workflow at the version chosen here.
+    procedure: form.mode === 'fixed' ? form.procedure : null
   };
+}
+
+/**
+ * How the agent works: it decides its steps itself, or it follows one of the
+ * person's workflows at a fixed version. Choosing a workflow pins its current
+ * version; a newer one is offered, never taken by itself.
+ */
+function ModeChoice({ form, setForm, workflows, error, baseId }) {
+  const { t, i18n } = useTranslation();
+  const chosen = workflows.find(workflow => workflow.id === form.procedure?.workflowId) || null;
+  const latest = chosen?.revision ?? null;
+  const pinned = form.procedure?.revision ?? null;
+  const pick = mode => setForm(prev => ({ ...prev, mode }));
+  const choose = workflowId => {
+    const workflow = workflows.find(entry => entry.id === workflowId);
+    setForm(prev => ({
+      ...prev,
+      procedure: workflow ? { workflowId: workflow.id, revision: workflow.revision } : null
+    }));
+  };
+  const selectId = `${baseId}-procedure`;
+  return (
+    <fieldset className="space-y-2">
+      <legend className="text-sm font-medium text-fg">{t('agents.editor.mode.label')}</legend>
+      {['free', 'fixed'].map(mode => {
+        const radioId = `${baseId}-mode-${mode}`;
+        return (
+          <div key={mode} className="flex items-start gap-2 text-sm text-fg">
+            <input
+              id={radioId}
+              type="radio"
+              name={`${baseId}-mode`}
+              value={mode}
+              checked={form.mode === mode}
+              onChange={() => pick(mode)}
+              aria-describedby={`${radioId}-hint`}
+              className="mt-1"
+            />
+            <div>
+              <label htmlFor={radioId} className="font-medium">
+                {t(`agents.editor.mode.${mode}`)}
+              </label>
+              <p id={`${radioId}-hint`} className="text-fg-muted">
+                {t(`agents.editor.mode.${mode}Hint`)}
+              </p>
+            </div>
+          </div>
+        );
+      })}
+      {form.mode === 'fixed' && (
+        <div className="ms-6 space-y-1" data-testid="agent-procedure">
+          <label htmlFor={selectId} className="block text-sm font-medium text-fg">
+            {t('agents.editor.mode.workflow')}
+          </label>
+          {workflows.length === 0 && !form.procedure ? (
+            <p className="text-sm text-fg-muted">{t('agents.editor.mode.noWorkflows')}</p>
+          ) : (
+            <select
+              id={selectId}
+              value={form.procedure?.workflowId || ''}
+              onChange={e => choose(e.target.value)}
+              aria-invalid={error ? 'true' : undefined}
+              aria-describedby={error ? `${selectId}-error` : undefined}
+              className={INPUT_CLASS}
+            >
+              <option value="">{t('agents.editor.mode.chooseWorkflow')}</option>
+              {workflows.map(workflow => (
+                <option key={workflow.id} value={workflow.id}>
+                  {getLocalizedContent(workflow.name, i18n.language) || workflow.id}
+                </option>
+              ))}
+              {form.procedure && !chosen && (
+                <option value={form.procedure.workflowId}>{form.procedure.workflowId}</option>
+              )}
+            </select>
+          )}
+          {pinned && (
+            <p className="text-sm text-fg-secondary">
+              {t('agents.editor.mode.pinned', { revision: pinned })}
+            </p>
+          )}
+          {pinned && latest && latest > pinned && (
+            <p className="flex flex-wrap items-center gap-2 text-sm text-fg-secondary">
+              {t('agents.editor.mode.newer', { revision: latest })}
+              <button
+                type="button"
+                onClick={() => choose(chosen.id)}
+                className="rounded-md px-2 py-0.5 text-sm font-medium text-primary-fg hover:bg-control-hover"
+              >
+                {t('agents.editor.mode.useNewer', { revision: latest })}
+              </button>
+            </p>
+          )}
+          {error && (
+            <p id={`${selectId}-error`} className="text-sm text-danger">
+              {error}
+            </p>
+          )}
+        </div>
+      )}
+    </fieldset>
+  );
 }
 
 /** A labelled text field with its error and an optional hint. */
@@ -95,6 +205,7 @@ export default function AgentEditorPage() {
   const [agent, setAgent] = useState(null);
   const [form, setForm] = useState(EMPTY);
   const [models, setModels] = useState([]);
+  const [workflows, setWorkflows] = useState([]);
   const validId = !editing || isAgentId(agentId);
   const [loading, setLoading] = useState(editing && validId);
   const [missing, setMissing] = useState(false);
@@ -141,6 +252,22 @@ export default function AgentEditorPage() {
     };
   }, []);
 
+  // The workflows a fixed agent can follow: the person's own and those shared
+  // with them to use. None when personal workflows are off.
+  useEffect(() => {
+    let cancelled = false;
+    fetchUserWorkflows('all')
+      .then(list => {
+        if (cancelled) return;
+        const items = Array.isArray(list?.items) ? list.items : [];
+        setWorkflows(items.filter(item => item.permissions?.canRun !== false));
+      })
+      .catch(() => !cancelled && setWorkflows([]));
+    return () => {
+      cancelled = true;
+    };
+  }, []);
+
   if (missing || !validId) return <NotFound />;
   if (loadFailed) {
     return (
@@ -165,8 +292,11 @@ export default function AgentEditorPage() {
     const found = {};
     if (!form.name.trim()) found.name = t('agents.editor.nameRequired');
     if (!form.goal.trim()) found.goal = t('agents.editor.goalRequired');
+    if (form.mode === 'fixed' && !form.procedure) {
+      found.procedure = t('agents.editor.mode.workflowRequired');
+    }
     setErrors(found);
-    const first = ['name', 'goal'].find(key => found[key]);
+    const first = ['name', 'goal', 'procedure'].find(key => found[key]);
     if (first) document.getElementById(fieldId(first))?.focus();
     return !first;
   }
@@ -303,6 +433,13 @@ export default function AgentEditorPage() {
                 )}
               </select>
             </Field>
+            <ModeChoice
+              form={form}
+              setForm={setForm}
+              workflows={workflows}
+              error={errors.procedure}
+              baseId={baseId}
+            />
             <fieldset className="space-y-3">
               <legend className="text-sm font-medium text-fg">
                 {t('agents.editor.worksWith')}

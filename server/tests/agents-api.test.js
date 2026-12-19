@@ -229,6 +229,37 @@ describe('agents API: an agent and its versions', () => {
     assert.equal(extra.statusCode, 400);
   });
 
+  it('refuses a fixed procedure without a workflow, or with one the owner may not run', async () => {
+    const free = await create(ADA);
+    assert.equal(free.body.procedure, null);
+    const bare = await drive(route.create, {
+      user: ADA,
+      body: { name: 'A', goal: 'B', mode: 'fixed' }
+    });
+    assert.equal(bare.statusCode, 400);
+    const unknown = await drive(route.create, {
+      user: ADA,
+      body: {
+        name: 'A',
+        goal: 'B',
+        mode: 'fixed',
+        procedure: { workflowId: 'uwf_0123456789abcdef01234567', revision: 1 }
+      }
+    });
+    assert.equal(unknown.statusCode, 400, JSON.stringify(unknown.body));
+    assert.equal(unknown.body.code, 'VALIDATION_FAILED');
+    assert.equal(unknown.body.errors[0].pointer, '/procedure');
+    const changed = await drive(route.update, {
+      user: ADA,
+      params: { agentId: free.body.id },
+      body: {
+        mode: 'fixed',
+        procedure: { workflowId: 'uwf_0123456789abcdef01234567', revision: 1 }
+      }
+    });
+    assert.equal(changed.statusCode, 400);
+  });
+
   it('refuses a model the owner may not use', async () => {
     const res = await drive(route.create, {
       user: ADA,

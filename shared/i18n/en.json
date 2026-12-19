@@ -15696,6 +15696,7 @@
     "QUOTA_USER_WORKFLOWS": "You have reached the most workflows you can keep. Delete one to make room.",
     "USER_WORKFLOW_FORBIDDEN": "You cannot do this with this workflow.",
     "USER_WORKFLOW_STEP_NOT_ALLOWED": "A step uses something a personal workflow cannot use.",
+    "USER_WORKFLOW_VERSION_GONE": "The pinned version of this workflow is no longer kept. Pin a newer version.",
     "USER_WORKFLOW_CAPABILITY_DENIED": "A step uses something that is not available here.",
     "USER_WORKFLOW_ACCESS_CHANGED": "Your access to this workflow changed. Reload the page.",
     "WORKFLOW_DRAFT_INVALID_ANSWER": "The assistant could not turn the description into steps. Try again or describe it differently.",
@@ -15720,6 +15721,7 @@
     "AGENT_UNATTENDED_NOT_ALLOWED": "This agent cannot run while you are away: you may not use unattended work.",
     "AGENT_NOT_FOUND": "This agent does not exist, or you cannot open it.",
     "GOAL_NOT_AVAILABLE": "This chat cannot work until done: it must be a chat with an agent, have a message, and the feature must be on.",
+    "AGENT_PROCEDURE_NOT_AVAILABLE": "An agent with a fixed procedure starts its workflow only from a new message.",
     "AGENT_LIMIT_REACHED": "You have as many agents as you may have ({{limit}}). Delete one to create another.",
     "AGENTS_UNAVAILABLE": "Agents cannot be stored right now. Try again later."
   },
@@ -16819,7 +16821,21 @@
       "create": "Create agent",
       "conflict": "The agent was changed somewhere else in the meantime. Reload the page and make your change again.",
       "limitReached": "You have as many agents as you can have. Delete one to create another.",
-      "saveFailed": "The agent could not be saved."
+      "saveFailed": "The agent could not be saved.",
+      "mode": {
+        "label": "How it works",
+        "free": "Free",
+        "freeHint": "The agent decides its own steps.",
+        "fixed": "Fixed procedure",
+        "fixedHint": "The agent follows one of your workflows, step by step.",
+        "workflow": "Workflow",
+        "chooseWorkflow": "Choose a workflow",
+        "noWorkflows": "You have no workflows yet. Create one under Workflows first.",
+        "pinned": "Uses version {{revision}}. Changes to the workflow apply only when you choose a newer version.",
+        "newer": "Version {{revision}} is newer.",
+        "useNewer": "Use version {{revision}}",
+        "workflowRequired": "Choose the workflow the agent follows."
+      }
     },
     "endState": {
       "done": "Done",
