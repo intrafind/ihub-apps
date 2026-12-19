@@ -272,6 +272,103 @@ export function workflowDraftFor(body) {
   return JSON.stringify({ steps: [step], note });
 }
 
+/** The line of the whole-workflow drafter's instructions (`workflowDrafter.js`, `_draft`). */
+const WHOLE_WORKFLOW_DRAFT_LINE = 'Answer format: iHub workflow draft, version 1.';
+
+/**
+ * The answer to a whole-workflow draft (`POST /api/user-workflows/_draft`), or
+ * `null` for any other request. It reads the person's latest words (between
+ * the `"""` lines) and the steps of the workflow as it stands (`- id "…", kind`
+ * lines; two spaces in front for a step inside a For each), keeps every step
+ * by its id, and adds:
+ *
+ * - on an empty workflow: a Find documents step for "find" or "search" (the
+ *   words after "about"), a For each with an Ask the assistant step for
+ *   "each", and a Write a report step for "report"; a message of three words
+ *   or fewer gets a question back and no steps;
+ * - on a workflow that has steps: one Ask the assistant step with the
+ *   person's words, inside the first For each when there is one, else above
+ *   the report.
+ *
+ * @param {Object} body - The chat request body
+ * @returns {string|null}
+ */
+export function wholeWorkflowDraftFor(body) {
+  const messages = Array.isArray(body?.messages) ? body.messages : [];
+  const system = messages.find(message => message.role === 'system');
+  if (!textOf(system?.content).includes(WHOLE_WORKFLOW_DRAFT_LINE)) return null;
+  const user = textOf(messages.findLast(message => message.role === 'user')?.content);
+  const said = (/"""\n([\s\S]*?)\n"""/.exec(user)?.[1] ?? '').trim();
+  const { top, inner } = outlineSteps(user);
+  return JSON.stringify(top.length ? followUpDraft(said, top, inner) : firstDraft(said));
+}
+
+/** The steps of an outline: the top-level ones (`{ id, kind }`) and, by id, the ones inside each. */
+function outlineSteps(user) {
+  const top = [];
+  const inner = new Map();
+  for (const match of user.matchAll(/^( {2})?- id "([^"]+)", (\w+)/gm)) {
+    const [, nested, id, kind] = match;
+    if (!nested) {
+      top.push({ id, kind });
+      inner.set(id, []);
+    } else if (top.length) {
+      inner.get(top.at(-1).id).push({ id });
+    }
+  }
+  return { top, inner };
+}
+
+/** The first draft of an empty workflow, or a question back for a few words. */
+function firstDraft(said) {
+  if (said.split(/\s+/).filter(Boolean).length <= 3) {
+    return { reply: 'Which documents should the workflow look at?' };
+  }
+  const lower = said.toLowerCase();
+  const steps = [];
+  if (/\b(find|search)\b/.test(lower)) {
+    const about = /\babout\s+([^,.;]+)/i.exec(said)?.[1]?.trim() || said;
+    steps.push({ kind: 'find', title: 'Find the documents', lookFor: about });
+  }
+  if (/\beach\b/.test(lower)) {
+    steps.push({
+      kind: 'forEach',
+      title: 'For each document',
+      inside: [{ kind: 'assistant', title: 'Summarise it', task: 'Summarise the document.' }]
+    });
+  }
+  if (/\breport\b/.test(lower)) {
+    steps.push({ kind: 'report', title: 'Write the report', task: said });
+  }
+  if (!steps.length) steps.push({ kind: 'assistant', title: 'Ask the assistant', task: said });
+  const name = said
+    .split(/\s+/)
+    .slice(0, 5)
+    .join(' ')
+    .replace(/[,.;:]$/, '');
+  return {
+    name,
+    description: said.slice(0, 200),
+    steps,
+    reply: 'I built the steps. Check them in the list.'
+  };
+}
+
+/** A follow-up: every step kept, one step added in the first For each or above the report. */
+function followUpDraft(said, top, inner) {
+  const added = { kind: 'assistant', title: 'Also do this', task: said };
+  const loop = top.find(step => step.kind === 'forEach');
+  const steps = top.map(step => ({ id: step.id }));
+  if (loop) {
+    const at = steps.findIndex(step => step.id === loop.id);
+    steps[at] = { id: loop.id, inside: [...inner.get(loop.id), added] };
+    return { steps, reply: 'I added a step for each document.' };
+  }
+  const report = top.findIndex(step => step.kind === 'report');
+  steps.splice(report === -1 ? steps.length : report, 0, added);
+  return { steps, reply: 'I added a step.' };
+}
+
 /**
  * The scripted draft for a chat request, or `null` when its last user message
  * carries none of the {@link APP_DRAFT_MARKERS}.
@@ -1030,7 +1127,12 @@ export function startLlmStub(
       const slowMs = Number(process.env.E2E_LLM_SLOW_MS) || DEFAULT_SLOW_MS;
       if (!(await waitUnlessClosed(res, slowMs))) return;
     }
-    const reply = revisionFor(last) ?? workflowDraftFor(body) ?? draftFor(last, body) ?? echo;
+    const reply =
+      revisionFor(last) ??
+      workflowDraftFor(body) ??
+      wholeWorkflowDraftFor(body) ??
+      draftFor(last, body) ??
+      echo;
 
     const plan = planFor(body, scripts);
     if (plan) {

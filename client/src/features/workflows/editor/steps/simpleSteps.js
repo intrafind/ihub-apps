@@ -25,7 +25,15 @@
  * view and the admin editors read it as they read any other.
  */
 
-import { addStep, duplicateStep, listOf } from './stepListModel';
+import {
+  addStep,
+  defaultsOf,
+  duplicateStep,
+  listOf,
+  newStepId,
+  normalizeStepWorkflow,
+  readsOf
+} from './stepListModel';
 
 /** The choices of the simple Add step menu, in their order. */
 export const SIMPLE_CHOICES = Object.freeze([
@@ -396,4 +404,159 @@ export function applyDraftSteps(workflow, drafts, parent = null, language = 'en'
     }
   }
   return { workflow: wireSimpleSteps(next), ids };
+}
+
+/** The text of a localized value in a language, or ''. */
+function textIn(value, language) {
+  if (typeof value === 'string') return value;
+  if (value && typeof value === 'object') return value[language] ?? '';
+  return '';
+}
+
+/**
+ * A step with the title, search words or task a draft entry changes; the
+ * same object when it changes nothing.
+ */
+function withDraftChanges(old, item, language) {
+  let step = old;
+  if (item.title && item.title !== textIn(old.title, language)) {
+    const titles = old.title && typeof old.title === 'object' ? old.title : {};
+    step = { ...step, title: { ...titles, [language]: item.title } };
+  }
+  const queries = Array.isArray(old.queries) ? old.queries : [];
+  const sameQuery = queries.length === 1 && queries[0] === item.lookFor;
+  if (item.lookFor && old.kind === 'find-documents' && !sameQuery) {
+    step = { ...step, queries: [item.lookFor] };
+  }
+  if (item.task && old.kind === 'agent-step' && item.task !== old.instructions) {
+    step = { ...step, instructions: item.task };
+  }
+  return step;
+}
+
+/**
+ * The ids of the steps an answer that leaves them out must keep, in list
+ * order: `mustKeep`, the steps the model never saw, the steps a kept step
+ * reads, and the For each of each of them. Ids already placed are included
+ * when another step needs them; the caller skips those.
+ */
+function stepsToKeep(all, byId, placed, mustKeep, sentSteps) {
+  const keepIds = new Set(mustKeep);
+  if (sentSteps) {
+    const sentKinds = new Map(sentSteps.map(step => [step.id, step.kind]));
+    for (const step of all) {
+      if (sentKinds.get(step.id) !== step.kind) keepIds.add(step.id);
+    }
+  }
+  const kept = id => placed.has(id) || keepIds.has(id);
+  let grew = true;
+  while (grew) {
+    grew = false;
+    for (const step of all) {
+      if (!kept(step.id)) continue;
+      const needs = [...readsOf(step), ...(step.parent ? [step.parent] : [])];
+      for (const id of needs) {
+        if (byId.has(id) && !kept(id)) {
+          keepIds.add(id);
+          grew = true;
+        }
+      }
+    }
+  }
+  return all.filter(step => keepIds.has(step.id)).map(step => step.id);
+}
+
+/**
+ * Applies a whole-workflow draft (`POST /api/user-workflows/_draft`) to the
+ * workflow as the person has it now. The draft lists every step in order: an
+ * entry with an `id` keeps that step (with the title, task or search words it
+ * changes; for a For each, the `inside` it changes, else its body as it is),
+ * an entry with a `kind` adds a new simple step, and a step the draft leaves
+ * out is removed. A draft without steps changes only the name and the
+ * description. The result is wired like steps added by hand.
+ *
+ * Only a step the request showed the model can be left out: a step the
+ * person added while the answer was on its way stays, at the end of its list.
+ * A step the answer put at another level stays where it was. A step that a
+ * kept step still reads, and the For each of a kept step, stay too.
+ *
+ * @param {Object} workflow
+ * @param {{steps: Object[]|null, name?: string, description?: string}} draft
+ * @param {string} [language='en'] - The language of the titles, the name and the description.
+ * @param {Object[]} [sentSteps] - The steps sent with the request; all steps of the workflow
+ *   when not given. A step with an id that was not sent, or that now names a step of another
+ *   kind, is one the model never saw.
+ * @returns {{workflow: Object, added: string[], changed: string[], removed: number}}
+ */
+export function applyWorkflowDraft(workflow, draft, language = 'en', sentSteps = null) {
+  let next = workflow;
+  if (draft?.name) next = { ...next, name: { [language]: draft.name } };
+  if (draft?.description) next = { ...next, description: { [language]: draft.description } };
+  if (!Array.isArray(draft?.steps)) return { workflow: next, added: [], changed: [], removed: 0 };
+
+  const base = unwireSimpleSteps(next);
+  const all = base.steps || [];
+  const byId = new Map(all.map(step => [step.id, step]));
+  const out = all.filter(step => step.kind === 'start');
+  const placed = new Set(out.map(step => step.id));
+  const added = [];
+  const changed = [];
+  const results = { ...base.results };
+  const push = step => {
+    out.push(step);
+    placed.add(step.id);
+  };
+
+  // Steps the answer cannot remove: ones it put at another level, ones it never saw.
+  const mustKeep = new Set();
+  const keep = (item, parent) => {
+    const old = byId.get(item.id);
+    if (!old || placed.has(old.id)) return;
+    if ((old.parent ?? null) !== parent) {
+      mustKeep.add(old.id);
+      return;
+    }
+    const step = withDraftChanges(old, item, language);
+    push(step);
+    if (step !== old) changed.push(step.id);
+    if (old.kind !== 'for-each') return;
+    if (Array.isArray(item.inside)) {
+      for (const inner of item.inside) one(inner, old.id);
+    } else {
+      for (const inner of listOf(all, old.id)) if (!placed.has(inner.id)) push(inner);
+    }
+  };
+
+  const create = (item, parent) => {
+    const choice = SIMPLE_CHOICES.find(entry => entry.key === item?.kind);
+    if (!choice || (parent && !SIMPLE_BODY_CHOICES.includes(choice))) return;
+    const id = newStepId([...all, ...out], choice.kind);
+    let step = { id, kind: choice.kind, ...(parent ? { parent } : {}), ...defaultsOf(choice.kind) };
+    if (choice.kind === 'find-documents') {
+      step = { ...step, content: 'full', limit: SIMPLE_FIND_LIMIT };
+    }
+    push(draftFields(step, item, language));
+    added.push(id);
+    if (choice.report) results[reportName(results)] = reportReference(id);
+    if (choice.kind === 'for-each') {
+      for (const inner of item.inside || []) one(inner, id);
+    }
+  };
+
+  const one = (item, parent) => {
+    if (!item || typeof item !== 'object') return;
+    if (typeof item.id === 'string') keep(item, parent);
+    else create(item, parent);
+  };
+
+  for (const item of draft.steps) one(item, null);
+  for (const id of stepsToKeep(all, byId, placed, mustKeep, sentSteps)) {
+    if (!placed.has(id)) push(byId.get(id));
+  }
+  const removed = all.filter(step => !placed.has(step.id)).length;
+  const normalized = normalizeStepWorkflow(
+    { ...base, steps: out, results },
+    { keepAfter: false, chain: true }
+  );
+  return { workflow: wireSimpleSteps(normalized), added, changed, removed };
 }

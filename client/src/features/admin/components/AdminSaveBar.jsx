@@ -33,6 +33,8 @@ const ACTION_CLASS =
  *   the message.
  * @param {string} [props.saveLabel] - The Save button's text; "Create" on the page of a new
  *   resource. Defaults to "Save Changes".
+ * @param {boolean} [props.saveDisabled=false] - Save waits for something else on the page to
+ *   finish, such as a draft that is still being written.
  */
 export default function AdminSaveBar({
   dirty,
@@ -41,7 +43,8 @@ export default function AdminSaveBar({
   onDiscard,
   message,
   action,
-  saveLabel
+  saveLabel,
+  saveDisabled = false
 }) {
   const { t } = useTranslation();
   const barRef = useRef(null);
@@ -90,7 +93,12 @@ export default function AdminSaveBar({
               {t('admin.ui.saveBar.discard', 'Discard')}
             </button>
           )}
-          <button type="button" onClick={onSave} disabled={saving} className={PRIMARY_BUTTON_CLASS}>
+          <button
+            type="button"
+            onClick={onSave}
+            disabled={saving || saveDisabled}
+            className={PRIMARY_BUTTON_CLASS}
+          >
             {saving
               ? t('admin.ui.saveBar.saving', 'Saving…')
               : (saveLabel ?? t('admin.ui.save', 'Save Changes'))}

@@ -83,6 +83,31 @@ export function engineWorkflowOf(id, content) {
 }
 
 /**
+ * The paths of the steps that name approver groups (`approvers`), in the
+ * workflow's steps and nested step lists.
+ *
+ * @param {Object} workflow
+ * @returns {string[]}
+ */
+function askingGroups(workflow) {
+  const found = [];
+  const visit = (value, path) => {
+    if (Array.isArray(value)) {
+      value.forEach((entry, index) => visit(entry, `${path}.${index}`));
+    } else if (value && typeof value === 'object') {
+      if (value.kind === 'ask-person' && Array.isArray(value.approvers)) {
+        found.push(`${path}.approvers`.replace(/^\./, ''));
+      }
+      for (const [key, entry] of Object.entries(value)) {
+        if (entry && typeof entry === 'object') visit(entry, `${path}.${key}`);
+      }
+    }
+  };
+  visit(workflow?.steps, 'steps');
+  return found;
+}
+
+/**
  * Check the content with the workflow schema.
  *
  * @param {string} id - The id the workflow has or will have.
@@ -92,7 +117,22 @@ export function engineWorkflowOf(id, content) {
  */
 export function validateContent(id, content) {
   const parsed = workflowConfigSchema.safeParse(engineWorkflowOf(id, content));
-  if (parsed.success) return { ok: true, workflow: parsed.data };
+  if (parsed.success) {
+    // Who answers is the person's own: a personal workflow does not put its
+    // questions into another group's approvals queue.
+    const asking = askingGroups(parsed.data);
+    if (asking.length > 0) {
+      return {
+        ok: false,
+        errors: asking.map(path => ({
+          path,
+          code: 'custom',
+          message: 'A personal workflow cannot ask a group. Leave "Who answers" empty.'
+        }))
+      };
+    }
+    return { ok: true, workflow: parsed.data };
+  }
   return {
     ok: false,
     errors: parsed.error.issues.map(issue => ({

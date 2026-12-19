@@ -16,6 +16,29 @@ instead of on local disk. Any S3-compatible service works, such as AWS S3, MinIO
 
 **Learn more:** [Stored Files: S3 and Encryption](../../stored-files.md)
 
+## Ask a Group to Approve a Workflow Step (Preview)
+
+**For:** admins · users · **Available:** with **Admin → Features → Workflows** switched on
+
+A workflow can now ask a group, not only the person who started it.
+
+- In an **Ask a person** step, tick the groups under **Who answers**, such as Legal.
+- Members of those groups see the question on their **Activity** page under **Waiting for your answer**, with the workflow's name, and answer it there.
+- One answer from any member continues the run. The run's page names the groups that answer.
+
+**Learn more:** [Workflow steps → Ask a person](../../workflow-steps.md#ask-a-person)
+
+## See What Uses a Workflow or Skill Before You Delete It
+
+**For:** admins · **Available:** on by default
+
+Deleting a workflow or a skill now tells you what loses it.
+
+- The dialog lists the apps that offer it, the agents that use it and the groups that grant it by name.
+- For a workflow, it also says that its schedules and webhooks stop.
+- Nothing is blocked: you are warned and decide.
+
+**Learn more:** [Workflows](../../workflows.md#workflows)
 
 ## Read and Change a Tool Call's Arguments Before You Approve It
 
@@ -42,6 +65,7 @@ then told that the chat shows text only, and its tools answer in text. Before, o
 **MCP server** integration had this setting.
 
 **Learn more:** [MCP integration → Enabling and disabling](../../mcp-integration.md#enabling-and-disabling)
+
 ## Let a Workflow Run by Itself, on a Schedule or When Another System Calls It (Preview)
 
 **For:** admins · users · **Available:** with **Admin → Features → Workflows** switched on
@@ -182,7 +206,7 @@ You can now write down the steps of a task you repeat, such as "find the documen
 one, write a report", and run it whenever you need it.
 
 - **Workflows → My workflows** lists your workflows and the ones shared with you.
-- **New workflow**, or **+ → Workflow** in the sidebar, opens a list of steps. You write each step in your own words; the steps pass their results down by themselves.
+- **New workflow**, or **+ → Workflow** in the sidebar, opens a conversation beside a list of steps. Say what the workflow should do, and the assistant builds the steps; ask for changes, or change the steps yourself. Each step is written in your own words; the steps pass their results down by themselves.
 - **Share** gives people or groups **Can use** (run and copy) or **Can edit**.
 - A workflow runs with the rights of the person who starts it.
 - Type **@** in a chat to start one: the rest of your message is its input, and the report is the answer. Its first step also reads the chat above, so "Summarise this conversation" works as one step.

@@ -171,17 +171,23 @@ const EMPTY_SET = new Set();
  * @param {Object<string, string[]>} [props.problems] - Step id → what the last save said about it.
  * @param {boolean} [props.simple=false] - The steps of a personal workflow: each in words, and
  *   the editor writes their references (`simpleSteps.js`).
+ * @param {Array<{id: string, name?: string}>|null} [props.approverGroups] - The groups an Ask a
+ *   person step may name as who answers (an admin workflow); null leaves that field out.
  * @param {(text: string) => Promise<{steps: Object[], note: string}>} [props.onDescribe] - Drafts
  *   simple steps from words (simple view only); without it there is no "Describe the next step".
  * @param {(error: Error) => string} [props.describeError] - The message of a failed draft.
+ * @param {Object<string, 'added'|'changed'>} [props.marks] - Steps the page marks as added or
+ *   changed in its conversation (`WorkflowConversation`), until the page clears them.
  */
 function StepListEditor({
   workflow,
   onChange: onWorkflowChange,
   problems = {},
   simple = false,
+  approverGroups = null,
   onDescribe = null,
-  describeError = error => error?.message || ''
+  describeError = error => error?.message || '',
+  marks = null
 }) {
   // A change by hand ends the marks of the steps a description added.
   const onChange = next => {
@@ -402,6 +408,17 @@ function StepListEditor({
                 {t('workflows.describeStep.newBadge', 'Added from your description')}
               </p>
             )}
+            {!drafted.has(step.id) && marks?.[step.id] && (
+              <p
+                className="text-xs font-medium text-primary-fg"
+                data-testid="conversation-step"
+                data-mark={marks[step.id]}
+              >
+                {marks[step.id] === 'added'
+                  ? t('workflows.conversation.addedBadge', 'Added in the conversation')
+                  : t('workflows.conversation.changedBadge', 'Changed in the conversation')}
+              </p>
+            )}
             {nameOf(step) !== kindLabelOf(step) && (
               <p className="text-xs text-fg-muted">{kindLabelOf(step)}</p>
             )}
@@ -495,6 +512,7 @@ function StepListEditor({
               onChange={next => onChange(updateStep(workflow, step.id, next))}
               simple={simple}
               report={simple && isReportStep(workflow, step)}
+              approverGroups={approverGroups}
             />
           </div>
         )}

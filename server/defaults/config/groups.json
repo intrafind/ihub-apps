@@ -33,6 +33,7 @@
         "prompts": ["*"],
         "models": ["*"],
         "skills": ["*"],
+        "workflows": ["*"],
         "integrations": ["*"],
         "adminAccess": false,
         "scheduledTasks": true,

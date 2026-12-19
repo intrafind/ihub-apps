@@ -11,6 +11,7 @@ import RedirectApp from '../pages/RedirectApp';
 import IframeApp from '../pages/IframeApp';
 import { PersonalAppUnavailable } from './PersonalAppNotice';
 import RetiredAppPage from './RetiredAppPage';
+import NotFound from '../../../pages/error/NotFound';
 
 /**
  * AppRouterWrapper component
@@ -22,15 +23,23 @@ function AppRouterWrapper() {
   const [app, setApp] = useState(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState(null);
+  const [notFound, setNotFound] = useState(false);
 
   useEffect(() => {
     const loadApp = async () => {
       try {
         setLoading(true);
         setError(null);
+        setNotFound(false);
         const appData = await fetchAppDetails(appId);
         setApp(appData);
       } catch (err) {
+        // An unknown app (or one the caller may not see) is a wrong URL: the
+        // 404 page fits it, a Retry button cannot help.
+        if (err?.status === 404) {
+          setNotFound(true);
+          return;
+        }
         console.error('Error loading app:', err);
         setError(err.message || t('app.error'));
       } finally {
@@ -50,6 +59,8 @@ function AppRouterWrapper() {
       </div>
     );
   }
+
+  if (notFound) return <NotFound />;
 
   if (error) {
     return (

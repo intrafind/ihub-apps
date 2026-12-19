@@ -142,6 +142,10 @@ export function interactionToCheckpoint(interaction) {
     ...(prompt.displayData !== undefined ? { displayData: prompt.displayData } : {}),
     expiresAt: policy.expiresAt ?? null,
     timeout: policy.timeoutMs ?? null,
+    // Who answers when it is not the run's person (Ask a person with approvers).
+    ...(Array.isArray(policy.approverGroups) && policy.approverGroups.length > 0
+      ? { approverGroups: policy.approverGroups }
+      : {}),
     ...(interaction.createdAt ? { createdAt: interaction.createdAt } : {})
   };
 }

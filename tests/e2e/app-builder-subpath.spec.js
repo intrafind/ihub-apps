@@ -34,10 +34,15 @@ const APP_ID = NAME.toLowerCase().replaceAll(' ', '-');
  *
  * @param {import('@playwright/test').Page} page
  * @param {string} origin - The origin of the deployment
- * @returns {string[]} The problems, filled while the page runs
+ * @returns {{ problems: string[], leave: (url: string) => Promise<void> }} The problems,
+ *   filled while the page runs, and a `page.goto` for leaving a page that is still loading
  */
 function watchRequests(page, origin) {
   const problems = [];
+  // WebKit rejects the requests of a page that it leaves with "… due to access
+  // control checks." (a cancelled fetch, not a refused one); other browsers stay
+  // silent. Only while `leave` navigates away are those dropped.
+  let leaving = false;
   page.on('request', request => {
     const url = new URL(request.url());
     if (url.origin !== origin || !BASE) return;
@@ -79,8 +84,19 @@ function watchRequests(page, origin) {
       problems.push(`${response.request().method()} ${url.pathname} answered ${response.status()}`);
     }
   });
-  page.on('pageerror', error => problems.push(`uncaught: ${error.message}`));
-  return problems;
+  page.on('pageerror', error => {
+    if (leaving && /due to access control checks\.?$/.test(error.message)) return;
+    problems.push(`uncaught: ${error.message}`);
+  });
+  const leave = async url => {
+    leaving = true;
+    try {
+      await page.goto(url);
+    } finally {
+      leaving = false;
+    }
+  };
+  return { problems, leave };
 }
 
 test.describe('The app builder under the base path', () => {
@@ -103,7 +119,7 @@ test.describe('The app builder under the base path', () => {
     page,
     baseURL
   }) => {
-    const problems = watchRequests(page, new URL(baseURL).origin);
+    const { problems, leave } = watchRequests(page, new URL(baseURL).origin);
 
     // A cold load of the create page.
     await page.goto(`${BASE}/admin/apps/new`);
@@ -138,8 +154,8 @@ test.describe('The app builder under the base path', () => {
     await page.waitForLoadState('networkidle');
     expect(problems, 'creating the app and landing in the editor').toEqual([]);
 
-    // A cold load of the editor URL.
-    await page.goto(`${BASE}/admin/apps/${APP_ID}`);
+    // A cold load of the editor URL, leaving the editor while its test panel may still load.
+    await leave(`${BASE}/admin/apps/${APP_ID}`);
     await expect(page.locator('#admin-main-content h1').first()).toHaveText(NAME);
     await expect(page.getByTestId('app-id')).toHaveText(APP_ID);
     await expect(page.getByTestId('app-status')).toHaveText('Not published');
@@ -184,7 +200,7 @@ test.describe('The app builder under the base path', () => {
       });
       expect(created.status(), await created.text()).toBe(201);
 
-      const problems = watchRequests(page, new URL(baseURL).origin);
+      const { problems } = watchRequests(page, new URL(baseURL).origin);
       await page.goto(`${BASE}/admin/apps/${id}?view=conversation`);
       const talk = page.getByTestId('conversation-panel');
       await expect(talk).toBeVisible();
