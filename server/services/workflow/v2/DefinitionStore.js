@@ -84,8 +84,17 @@ const AMEND_OUTCOME_OF_CODE = Object.freeze({
 /** The largest record stored, in bytes of its JSON. */
 export const MAX_DEFINITION_BYTES = 256 * 1024;
 
-/** The calls answered as unchanged that a record remembers, newest last. */
+/**
+ * The calls answered as unchanged that a record remembers, newest last. A
+ * replay of an older one is checked again like a new call.
+ */
 const MAX_UNCHANGED_RECEIPTS = 50;
+
+/** How often a change is checked again when other writers keep changing the record. */
+const MAX_AMEND_ATTEMPTS = 3;
+
+/** {@link DefinitionStore#_amendOnce}: another writer came first, read again. */
+const RETRY_AMEND = Symbol('retry amend');
 
 /** The fields of a workflow file that make up the definition a run executes. */
 const DEFINITION_FIELDS = Object.freeze([
@@ -249,7 +258,8 @@ export class DefinitionStore {
         throw error;
       }
     }
-    this._cache.set(executionId, record);
+    // A plan that changes is read from storage each time (`get`).
+    if (record.source.locked) this._cache.set(executionId, record);
     return structuredClone(record);
   }
 
@@ -292,7 +302,9 @@ export class DefinitionStore {
       const doc = await this._store().get(WORKFLOW_DEFINITIONS_NAMESPACE, executionId);
       record = doc?.data && doc.data.v === 1 ? doc.data : null;
       if (record) record = await this._rolledForward(record, doc.ownerId ?? null, doc.etag);
-      if (record && cache) this._cache.set(executionId, record);
+      // Only a locked definition is cached: another writer may change an
+      // unlocked one at any time, and a late writer must not keep an older plan.
+      if (record && cache && record.source?.locked !== false) this._cache.set(executionId, record);
     }
     if (!record) {
       throw codedError(
@@ -419,8 +431,24 @@ export class DefinitionStore {
     }
   }
 
+  /**
+   * {@link DefinitionStore#_amendOnce}, again when another writer changed the
+   * record between its read and its write.
+   * @private
+   */
+  async _amend(executionId, plan, options) {
+    for (let attempt = 0; attempt < MAX_AMEND_ATTEMPTS; attempt += 1) {
+      const result = await this._amendOnce(executionId, plan, options);
+      if (result !== RETRY_AMEND) return result;
+    }
+    throw new ServiceError(
+      'VERSION_CONFLICT',
+      'The plan was changed by other calls while this one was checked'
+    );
+  }
+
   /** @private */
-  async _amend(executionId, plan, { cause, expectedRevision, stepStates, limits }) {
+  async _amendOnce(executionId, plan, { cause, expectedRevision, stepStates, limits }) {
     const doc = await this._store().get(WORKFLOW_DEFINITIONS_NAMESPACE, executionId);
     if (!(doc?.data?.v === 1)) {
       throw codedError(
@@ -478,10 +506,9 @@ export class DefinitionStore {
         { callId: cause.callId, revision: record.revision }
       ].slice(-MAX_UNCHANGED_RECEIPTS);
       const kept = { ...record, unchangedCalls: receipts };
-      // Best effort: without the receipt a replay is checked again, as before.
-      if (await this._putIfCurrent(executionId, kept, ownerId, etag)) {
-        this._cache.set(executionId, kept);
-      }
+      // The receipt is stored over the version this call read, or the call is
+      // checked again against the version another writer stored meanwhile.
+      if (!(await this._putIfCurrent(executionId, kept, ownerId, etag))) return RETRY_AMEND;
       return {
         revision: record.revision,
         record: structuredClone(kept),
@@ -523,18 +550,10 @@ export class DefinitionStore {
       }
       throw error;
     }
-    let written;
-    try {
-      written = await this._putIfCurrent(executionId, next, ownerId, etag);
-    } catch (error) {
-      // The revision is stored: the next read from storage rolls forward to it.
-      this._cache.delete(executionId);
-      throw error;
-    }
-    // Another writer stored a later revision first: it built on this one, so
-    // this change is stored, but its record is not the newest any more.
-    if (written) this._cache.set(executionId, next);
-    else this._cache.delete(executionId);
+    // The revision is stored either way. When the write fails or another
+    // writer stored a later revision first, the next read from storage rolls
+    // forward to the newest one. A plan that changes is never cached (`get`).
+    await this._putIfCurrent(executionId, next, ownerId, etag);
     return {
       revision: next.revision,
       record: structuredClone(next),
@@ -578,9 +597,8 @@ export class DefinitionStore {
     const all = await this.revisions(record.executionId);
     const latest = all.at(-1);
     if (!latest || latest.revision <= record.revision) return { record, etag: known };
-    const { unchangedCalls: _receipts, ...rest } = record;
     const next = {
-      ...rest,
+      ...record,
       revision: latest.revision,
       definitionHash: latest.definitionHash,
       definition: latest.definition,
