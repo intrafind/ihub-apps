@@ -132,3 +132,65 @@ export function auditParkedCall({ principal, toolId, asked, runId, parentRunId, 
 }
 
 export default auditRefusal;
+
+/**
+ * Record what a tool rule or an admin's tool hook decided on a call (#3195):
+ * a refusal (`deny`, also counted as `tool_denied` on `ihub.security.events`),
+ * an approval a hook forced (`ask`), or a result a post hook replaced or that
+ * was withheld. Who and which tool is here, never in the metrics.
+ *
+ * @param {Object} params
+ * @param {string|null} params.principalId - whom the run acts as (as the run log keeps it)
+ * @param {string} params.ruleId - the tool's rule id (`mcp:hr:delete_file`)
+ * @param {'deny'|'ask'|'replace'|'withheld'} params.decision
+ * @param {'rule'|'hook'} params.by
+ * @param {string} [params.hookId]
+ * @param {string} [params.pattern] - the rule's pattern
+ * @param {string} [params.scope] - `platform` or `app`, for a rule
+ * @param {string} [params.code] - the tool result code the model got
+ * @param {string|null} [params.runId]
+ * @param {string} [params.runKind] - `chat`, `workflow`, `agent`, …
+ * @returns {Object|null} the entry, or null when none was written
+ */
+export function auditToolPolicyDecision({
+  principalId,
+  ruleId,
+  decision,
+  by,
+  hookId,
+  pattern,
+  scope,
+  code,
+  runId,
+  runKind
+}) {
+  if (decision === 'deny') recordSecurityEvent('tool_denied');
+  const what = by === 'rule' ? `rule "${pattern}"` : `hook "${hookId}"`;
+  const summaries = {
+    deny: `Refused tool ${ruleId}: ${what}`,
+    ask: `Asked a person before tool ${ruleId}: ${what}`,
+    replace: `Replaced the result of tool ${ruleId}: ${what}`,
+    withheld: `Withheld the result of tool ${ruleId}: ${what} failed`
+  };
+  return logAudit({
+    action: 'execute',
+    resource: 'tool',
+    resourceId: String(ruleId || ''),
+    summary: summaries[decision] || `Tool ${ruleId}: ${what}`,
+    result: decision === 'deny' || decision === 'withheld' ? 'failure' : 'success',
+    source: runKind === 'schedule' ? 'schedule' : 'web',
+    actor: principalId
+      ? { id: String(principalId), username: String(principalId), groups: [], authenticated: true }
+      : { id: 'unknown', username: 'unknown', groups: [], authenticated: false },
+    details: {
+      decision,
+      by,
+      ...(hookId ? { hookId } : {}),
+      ...(pattern ? { pattern } : {}),
+      ...(scope ? { scope } : {}),
+      ...(code ? { code } : {}),
+      ...(runId ? { runId: String(runId) } : {}),
+      ...(runKind ? { runKind } : {})
+    }
+  });
+}

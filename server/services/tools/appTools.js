@@ -507,10 +507,12 @@ async function offeredTools(app, language, context, nodeTools) {
   // `sideEffect`, `dataFlow` and `approvalSource`, resolved from the platform
   // default, the tool or installation, the action and this app. The approval
   // seam of the chat, workflow nodes and scheduled runs reads the stamp.
+  //
+  // A tool a rule denies (`toolApproval.rules.deny`, #3195) is not offered at all.
   return stampToolApproval(
     filterSchedulingTools(appTools, context.user),
     app,
     configCache.getPlatform?.() || null,
     { getInstallation: installedIntegrationById }
-  );
+  ).filter(tool => tool?.denied !== true);
 }

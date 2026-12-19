@@ -1,5 +1,20 @@
 # Features — Unreleased
 
+## Decide for Many Tools at Once, and Ask Your Own Policy Service
+
+**For:** admins · **Available:** on by default; nothing changes until you add a rule or hook
+
+In **Admin → Security → Tool approval → Rules and hooks** you can now name tools by pattern.
+
+- **Never run**, **Always ask** and **Run without asking**, for example `mcp:*:delete_*` for every delete tool on every MCP server. Never run wins.
+- A tester shows which rule matches a tool.
+- Hooks send a matching call to your policy service. Before the call it answers allow, deny or ask. After the call it can replace the result, for example to remove personal data.
+- Every refusal is written to the audit log.
+
+![Rules and hooks with the tester](../../assets/screenshots/releases/tool-rules-and-hooks.png)
+
+**Learn more:** [Tool Approval → Rules by pattern](../../tool-approval.md#rules-by-pattern)
+
 ## Let a Workflow Run by Itself, on a Schedule or When Another System Calls It (Preview)
 
 **For:** admins · users · **Available:** with **Admin → Features → Workflows** switched on

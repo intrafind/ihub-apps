@@ -110,6 +110,7 @@ import { recordToolCall } from '../../telemetry/metrics.js';
 import { toolCallOutcomeOf } from '../chat/answerOriginMetrics.js';
 import { endToolSpan, startToolSpan } from '../../telemetry/traces.js';
 import { endedChildOf, startedChildOf } from '../delegation/childRows.js';
+import { toolPolicySeam } from './seams/toolPolicySeam.js';
 
 const COMPONENT = 'AgentLoop';
 const PREVIEW_CHARS = 1024;
@@ -244,6 +245,7 @@ export class AgentLoop {
     this.runLog = opts.runLog || runLogSingleton;
     this.logger = opts.logger || defaultLogger;
     this._seams = [...(opts.seams || [])];
+    this._toolPolicySeam = opts.toolPolicySeam || toolPolicySeam();
     this.resolveNativeWebSearchFallbackTools =
       opts.resolveNativeWebSearchFallbackTools || defaultResolveNativeWebSearchFallbackTools;
   }
@@ -326,7 +328,9 @@ export class AgentLoop {
     // it finds is added to `tools` (services/tools/toolSearch.js).
     const toolSearch = request.toolSearch || null;
     const toolExecution = request.toolExecution === 'caller' ? 'caller' : 'server';
-    const seams = [...this._seams, ...(request.seams || [])];
+    // Tool rules and admin hooks (#3195) come first on every run: before a
+    // seam asks a person or announces a call.
+    const seams = [this._toolPolicySeam, ...this._seams, ...(request.seams || [])];
     const runId = request.runId || null;
     // One shape whatever the caller handed in (`loopResume.js`).
     const resume = readResume(request.resume);

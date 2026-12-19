@@ -184,6 +184,20 @@ export function justificationOf(ctx, call) {
   return '';
 }
 
+/**
+ * The policy with a person's approval forced, when an admin's `preTool` hook
+ * answered `ask` (`info.forceApproval`, set by the `tool-policy` seam, #3195):
+ * `always`, from `hook`, and no "allow for this chat" on the card.
+ *
+ * @param {Object} policy
+ * @param {Object} info
+ * @returns {Object}
+ */
+export function forcedPolicy(policy, info) {
+  if (!info?.forceApproval) return policy;
+  return { ...policy, approval: 'always', approvalSource: 'hook', noGrant: true };
+}
+
 /** The default policy lookup: the stamp `getToolsForApp` put on the tool, else the tool's own config. */
 function defaultResolvePolicy(toolDef) {
   return resolveToolApproval(toolDef, null, null);
@@ -220,7 +234,7 @@ export function approvalSeam({
       // Unregistered tools are refused by the loop; interactive ones ask
       // instead of running.
       if (!toolDef || toolDef.interactive === true) return null;
-      const policy = resolvePolicy(toolDef, ctx);
+      const policy = forcedPolicy(resolvePolicy(toolDef, ctx), info);
       if (!needsApproval(policy)) return null;
       if (await isGranted(info, ctx, policy)) return null;
 

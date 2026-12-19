@@ -31,7 +31,8 @@
  *                                        (honoured only when `canRetry`)
  *
  * Order matters for `preTool`: the first seam that returns `handled` takes the
- * call over. The `approval` seam goes first, before any seam that announces
+ * call over. The loop itself puts the `tool-policy` seam (rules and admin
+ * hooks, #3195) in front of all of them. The `approval` seam goes first, before any seam that announces
  * (`chat-tools` emits `tool/started`) or runs a call (`passthrough`), so a
  * call that waits for a person's approval never shows as started.
  *
@@ -42,6 +43,7 @@ export {
   awaitingApprovalPayload,
   noUserPayload as approvalNoUserPayload
 } from './approvalSeam.js';
+export { toolPolicySeam } from './toolPolicySeam.js';
 export { imageLiftSeam, extractImageData } from './imageLiftSeam.js';
 export { knowledgeSourceSeam } from './knowledgeSourceSeam.js';
 export { passthroughSeam } from './passthroughSeam.js';

@@ -29,14 +29,16 @@ export function toolApprovalFromForm(form) {
 
 /**
  * The JSON Merge Patch that stores what the form holds: the three defaults,
- * an empty select as `null` (which removes that default), or `null` for the
- * whole block when nothing is set, as {@link toolApprovalFromForm} decides.
+ * an empty select as `null` (which removes that default), or `defaults: null`
+ * when nothing is set, as {@link toolApprovalFromForm} decides. The rules and
+ * hooks (`ToolRulesConfig`) are never touched.
  *
  * @param {{default?: string, internal?: string, external?: string}} form
  * @returns {{toolApproval: Object|null}}
  */
 export function toolApprovalPatchFromForm(form) {
-  if (toolApprovalFromForm(form) === null) return { toolApproval: null };
+  // Only the defaults: the rules and hooks of the card below stay as they are.
+  if (toolApprovalFromForm(form) === null) return { toolApproval: { defaults: null } };
   return {
     toolApproval: {
       defaults: {

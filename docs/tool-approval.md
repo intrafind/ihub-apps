@@ -127,6 +127,124 @@ set the installation default to `never` and the stricter actions to `writes` or 
 "toolApproval": { "default": "always" }
 ```
 
+## Rules by pattern
+
+A rule names tools by pattern and decides what happens to them, across every MCP server,
+integration and tool at once. Set rules in **Admin → Security → Tool approval → Rules and hooks**
+(`toolApproval.rules` in `platform.json`).
+
+| Rule                 | Key     | What happens                                                                |
+| -------------------- | ------- | --------------------------------------------------------------------------- |
+| Never run            | `deny`  | The tool is not offered to the model. A call that arrives anyway is refused with `TOOL_DENIED_BY_RULE`. |
+| Always ask           | `ask`   | A person approves every call, as with the mode `always`.                     |
+| Run without asking   | `allow` | No approval from the platform default, the tool, the installation or the action. |
+
+**Never run** wins over **Always ask**, and **Always ask** wins over **Run without asking**. A rule
+that matches comes before the modes above. **Run without asking** does not loosen three things:
+**All tools** set to **Always ask**, an app that asks, and an action that is
+[new or changed](#new-and-changed-actions). The approvals of [runs nobody started](#runs-nobody-started)
+still apply.
+
+A pattern names tools by their **tool id**:
+
+| Tool id                                 | Tool                                         |
+| --------------------------------------- | -------------------------------------------- |
+| `mcp:<server>:<tool>`                   | A tool of a remote MCP server, by its own name |
+| `a2a:<agent>:<skill>`                   | A skill of an A2A agent                      |
+| `integration:<installation>:<action>`   | An action of any other installed integration |
+| `tool:<tool id>`                        | Every other tool, such as `tool:read_url`    |
+
+In a pattern, `*` stands for any text inside one part, and `**` for any text across parts.
+
+```json
+// platform.json
+"toolApproval": {
+  "defaults": { "external": "writes" },
+  "rules": {
+    "deny": ["mcp:*:delete_*"],
+    "ask": ["mcp:hr-server:*"],
+    "allow": ["integration:jira:search_*"]
+  }
+}
+```
+
+The card has a tester: type a tool id, and it shows which rule matches and which hooks are called.
+
+An app can add its own `deny` and `ask` rules (app → `toolApproval.rules`). An app has no `allow`:
+it can only make tools stricter.
+
+Rules apply in chats, sub-agents, workflow and agent nodes and scheduled tasks. The MCP gateway and
+the direct tool API refuse a call of a denied tool, because nobody can approve it there.
+
+## Tool hooks
+
+A tool hook sends a matching tool call to your own policy service. Set hooks in **Admin → Security →
+Tool approval → Rules and hooks** (`toolApproval.hooks` in `platform.json`).
+
+```json
+"toolApproval": {
+  "hooks": [
+    { "id": "policy", "event": "preTool", "match": "mcp:**", "url": "https://policy.example.com/pre",
+      "timeoutMs": 3000, "failMode": "closed", "credentialRef": "policy-hook-secret" },
+    { "id": "dlp", "event": "postTool", "match": "**", "url": "https://policy.example.com/post" }
+  ]
+}
+```
+
+| Field           | Meaning                                                                       |
+| --------------- | ----------------------------------------------------------------------------- |
+| `id`            | The hook's name in the audit log.                                              |
+| `event`         | `preTool`: before the call runs. `postTool`: after it returned.                |
+| `match`         | A pattern as for rules. Default `**`, every tool.                              |
+| `url`           | The policy service. Called with `POST` through the outbound proxy and the SSL settings. |
+| `timeoutMs`     | 100 to 30000. Default 3000.                                                    |
+| `failMode`      | What a failure or a timeout means. `closed` (default): refuse the call, or withhold the result. `open`: go on as if there were no hook. |
+| `credentialRef` | A credential of type **Secret** from **Admin → Credentials**. Its value signs the request. |
+| `enabled`       | `false` turns the hook off.                                                    |
+
+The request body:
+
+```json
+{
+  "event": "preTool",
+  "toolId": "mcp:hr-server:delete_file",
+  "tool": { "id": "hr-server__delete_file", "callId": "call_1" },
+  "arguments": { "path": "/salaries.xlsx" },
+  "run": { "id": "…", "kind": "chat" },
+  "user": { "id": "…" },
+  "appId": "support",
+  "chatId": "…"
+}
+```
+
+A `postTool` request adds `result` (the tool's result as text, at most 64 KB) and
+`resultTruncated`. `user.id` is the id the run log keeps; it is pseudonymized unless the run log
+records full identities.
+
+With a `credentialRef`, the request carries `X-iHub-Timestamp` (Unix seconds) and
+`X-iHub-Signature: sha256=<hex>`, the HMAC-SHA256 of `<timestamp>.<body>` with the secret. Check
+both in your service, and refuse an old timestamp.
+
+The answer is a JSON object:
+
+- **`preTool`**: `{ "decision": "allow" | "deny" | "ask", "reason": "…" }`. `deny` refuses the call
+  with `TOOL_DENIED_BY_HOOK`; the model sees the reason. `ask` makes a person approve the call,
+  even where no mode asks, and the card offers no **Approve & allow for this chat**. `allow` only
+  means no objection: the modes and rules still apply. Hooks are called in order; the first `deny`
+  ends it.
+- **`postTool`**: `{}` keeps the result. `{ "result": … }` replaces what the model and the chat get.
+  A replaced result adds no sources to the answer. A failed hook with `failMode: closed`
+  withholds the result (`TOOL_RESULT_WITHHELD`).
+
+Every refusal, forced approval and replaced or withheld result is written to the audit log
+(`execute` on the resource `tool`, with the rule's pattern or the hook's id). The metric
+`ihub.tool_policy.decisions` counts them by source and outcome ([Telemetry](telemetry.md)).
+
+Hooks apply in chats, sub-agents, workflow and agent nodes and scheduled tasks. They are not called
+for the MCP gateway or the direct tool API. A call that a person approved runs through the `preTool` hooks once
+more before it runs. A scheduled task's **Always allow for this task** still counts after a hook's
+`ask`.
+
 ## New and changed actions
 
 A vendor can add an action to an integration, or change what an existing one does, after you
@@ -313,6 +431,11 @@ be resumed after an answer (`EXECUTION_PRINCIPAL_UNKNOWN`): start it again.
   `PUT /api/admin/integrations/installed/{id}/actions/{action}`; no control in the admin UI yet).
   The mark can only be added: `false` is refused, and `null` removes the admin's own mark without
   touching what the rules above say. Nothing reads the answer at run time yet.
+- Rules and hooks (#3195): `shared/toolRules.js` (patterns, validation), `toolRuleIdOf` and
+  `toolRuleFor` in `server/utils/toolApproval.js` (a denied tool is stamped `denied: true` and
+  `getToolsForApp` leaves it out), `server/services/tools/toolHooks.js` (hook calls),
+  `server/services/loop/seams/toolPolicySeam.js` (the seam the agent loop puts in front of all
+  others). A hook's `ask` sets `info.forceApproval`, which the approval seams read.
 - Seam: `server/services/loop/seams/approvalSeam.js`, registered first in the chat turn, workflow
   nodes and scheduled runs, before the seams that announce (`tool/started`) or run a call.
 - Chat continuation: `server/services/chat/chatToolApproval.js`. The stored chat transcript holds

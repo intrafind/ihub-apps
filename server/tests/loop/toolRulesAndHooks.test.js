@@ -1,0 +1,438 @@
+// SPDX-FileCopyrightText: IntraFind Software AG
+// SPDX-License-Identifier: LicenseRef-iHub-Apps
+
+/**
+ * Tool rules by pattern and admin tool hooks (#3195):
+ *
+ * - the pattern matcher and the validation (`shared/toolRules.js`);
+ * - the rule id of each kind of tool;
+ * - the resolver: deny wins, ask is at least `always`, a platform allow drops
+ *   the classification but not a platform `always` or the new-or-changed reset,
+ *   an app can deny and ask but not allow;
+ * - the `tool-policy` seam: a denied call is refused; a `preTool` hook can deny
+ *   (with its reason), ask (the approval seam then asks, without a grant) or
+ *   fail open or closed; a `postTool` hook can replace or withhold the result;
+ *   requests are signed; every decision is audited.
+ */
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import crypto from 'node:crypto';
+import {
+  matchToolRule,
+  toolHooksProblem,
+  toolPatternMatches,
+  toolRulesProblem
+} from '../../../shared/toolRules.js';
+import {
+  resolveToolApproval,
+  stampToolApproval,
+  toolApprovalConfigProblem,
+  toolRuleIdOf
+} from '../../utils/toolApproval.js';
+import { toolPolicySeam } from '../../services/loop/seams/toolPolicySeam.js';
+import { approvalSeam } from '../../services/loop/seams/approvalSeam.js';
+import { signatureHeaders } from '../../services/tools/toolHooks.js';
+import { appConfigSchema } from '../../validators/appConfigSchema.js';
+
+const validateAppConfig = config => {
+  const result = appConfigSchema.safeParse(config);
+  return { success: result.success, errors: result.error?.issues };
+};
+
+const MCP_DELETE = {
+  id: 'files__delete_folder',
+  _mcp: { serverId: 'files', originalName: 'delete_folder' }
+};
+const JIRA_COMMENT = {
+  id: 'jira__comment',
+  _integration: { instanceId: 'jira', action: 'comment' },
+  sideEffect: 'write'
+};
+
+// ── matcher ────────────────────────────────────────────────────────────────
+
+test('patterns: * stays inside one part, ** crosses parts, the rest is literal', () => {
+  assert.equal(toolPatternMatches('mcp:*:delete_*', 'mcp:files:delete_folder'), true);
+  assert.equal(toolPatternMatches('mcp:*:delete_*', 'mcp:files:remove_folder'), false);
+  assert.equal(toolPatternMatches('mcp:*', 'mcp:files:delete_folder'), false);
+  assert.equal(toolPatternMatches('mcp:**', 'mcp:files:delete_folder'), true);
+  assert.equal(toolPatternMatches('**', 'tool:read_url'), true);
+  assert.equal(toolPatternMatches('tool:read.url', 'tool:readXurl'), false, '. is literal');
+  assert.equal(toolPatternMatches('tool:(a|b)', 'tool:a'), false, 'not a regular expression');
+});
+
+test('matchToolRule: deny wins over ask, ask over allow; decisions can be limited', () => {
+  const rules = { allow: ['mcp:**'], ask: ['mcp:files:*'], deny: ['mcp:*:delete_*'] };
+  assert.deepEqual(matchToolRule(rules, 'mcp:files:delete_folder'), {
+    decision: 'deny',
+    pattern: 'mcp:*:delete_*'
+  });
+  assert.equal(matchToolRule(rules, 'mcp:files:list').decision, 'ask');
+  assert.equal(matchToolRule(rules, 'mcp:wiki:search').decision, 'allow');
+  assert.equal(matchToolRule(rules, 'tool:read_url'), null);
+  assert.equal(matchToolRule(rules, 'mcp:wiki:search', { decisions: ['deny', 'ask'] }), null);
+});
+
+test('validation names what is wrong', () => {
+  assert.equal(toolRulesProblem({ deny: ['mcp:*:delete_*'], allow: ['**'] }), null);
+  assert.match(toolRulesProblem({ block: [] }), /not a known key/);
+  assert.match(toolRulesProblem({ deny: ['mcp:a b'] }), /may only hold/);
+  assert.match(toolRulesProblem({ deny: ['server:*'] }), /unknown namespace/);
+  assert.match(toolRulesProblem({ deny: 'mcp:**' }), /list of patterns/);
+
+  const hook = { id: 'dlp', event: 'postTool', url: 'https://policy.example/hook' };
+  assert.equal(toolHooksProblem([hook]), null);
+  assert.match(toolHooksProblem([hook, hook]), /used twice/);
+  assert.match(toolHooksProblem([{ ...hook, event: 'onTool' }]), /event/);
+  assert.match(toolHooksProblem([{ ...hook, url: 'ftp://x' }]), /http/);
+  assert.match(toolHooksProblem([{ ...hook, timeoutMs: 60000 }]), /timeoutMs/);
+  assert.match(toolHooksProblem([{ ...hook, failMode: 'maybe' }]), /failMode/);
+
+  assert.match(
+    toolApprovalConfigProblem({ rules: { deny: ['nope'] } }),
+    /toolApproval\.rules\.deny/
+  );
+  assert.equal(
+    toolApprovalConfigProblem({ defaults: { external: 'writes' }, rules: { ask: ['mcp:hr:*'] } }),
+    null
+  );
+});
+
+test('an app may deny and ask, but has no allow', () => {
+  const base = {
+    id: 'a',
+    name: { en: 'A' },
+    description: { en: 'A' },
+    system: { en: 's' },
+    color: '#000000',
+    icon: 'chat'
+  };
+  const ok = validateAppConfig({
+    ...base,
+    toolApproval: { rules: { deny: ['mcp:*:delete_*'], ask: ['integration:jira:*'] } }
+  });
+  assert.equal(ok.success, true, JSON.stringify(ok.errors));
+  const allow = validateAppConfig({ ...base, toolApproval: { rules: { allow: ['**'] } } });
+  assert.equal(allow.success, false);
+});
+
+// ── rule ids ───────────────────────────────────────────────────────────────
+
+test('rule ids: mcp, a2a, integration, tool', () => {
+  assert.equal(toolRuleIdOf(MCP_DELETE), 'mcp:files:delete_folder');
+  assert.equal(
+    toolRuleIdOf({ id: 'x', _a2a: { agentId: 'travel', skillId: 'book' } }),
+    'a2a:travel:book'
+  );
+  assert.equal(toolRuleIdOf(JIRA_COMMENT), 'integration:jira:comment');
+  // An MCP installation's tool carries both markers: it is an MCP tool.
+  assert.equal(
+    toolRuleIdOf({ ...MCP_DELETE, _integration: { instanceId: 'files', action: 'delete_folder' } }),
+    'mcp:files:delete_folder'
+  );
+  assert.equal(toolRuleIdOf({ id: 'read_url' }), 'tool:read_url');
+});
+
+// ── resolver ───────────────────────────────────────────────────────────────
+
+test('deny wins over everything and marks the tool denied', () => {
+  const platform = { toolApproval: { rules: { deny: ['mcp:*:delete_*'], allow: ['mcp:**'] } } };
+  const policy = resolveToolApproval(MCP_DELETE, null, platform);
+  assert.equal(policy.denied, true);
+  assert.equal(policy.approvalSource, 'rule');
+  assert.deepEqual(policy.rule, { decision: 'deny', pattern: 'mcp:*:delete_*', scope: 'platform' });
+
+  // The app's deny counts too, and the stamped tool keeps it.
+  const app = { id: 'support', toolApproval: { rules: { deny: ['integration:jira:*'] } } };
+  const [stamped] = stampToolApproval([JIRA_COMMENT], app, {});
+  assert.equal(stamped.denied, true);
+  assert.equal(resolveToolApproval(stamped, null, null).denied, true);
+});
+
+test('ask is at least always', () => {
+  const platform = { toolApproval: { rules: { ask: ['integration:jira:*'] } } };
+  const policy = resolveToolApproval(JIRA_COMMENT, null, platform);
+  assert.equal(policy.approval, 'always');
+  assert.equal(policy.approvalSource, 'rule');
+  // An app's ask too; an app's allow is never read.
+  const app = { toolApproval: { rules: { ask: ['tool:read_url'], allow: ['**'] } } };
+  assert.equal(resolveToolApproval({ id: 'read_url' }, app, null).approval, 'always');
+  assert.equal(
+    resolveToolApproval(JIRA_COMMENT, app, { toolApproval: { defaults: { default: 'writes' } } })
+      .approval,
+    'writes'
+  );
+});
+
+test('allow drops the classification, but not a platform always or the new-or-changed reset', () => {
+  const installation = {
+    id: 'jira',
+    approval: { default: 'always', actions: { comment: 'always' } }
+  };
+  const allowJira = { rules: { allow: ['integration:jira:*'] } };
+
+  const allowed = resolveToolApproval(
+    JIRA_COMMENT,
+    null,
+    { toolApproval: { defaults: { external: 'writes', default: 'writes' }, ...allowJira } },
+    { installation }
+  );
+  assert.equal(allowed.approval, 'never');
+  assert.equal(allowed.approvalSource, 'rule');
+
+  const platformAlways = resolveToolApproval(
+    JIRA_COMMENT,
+    null,
+    { toolApproval: { defaults: { default: 'always' }, ...allowJira } },
+    { installation }
+  );
+  assert.equal(platformAlways.approval, 'always');
+
+  // A vendor changed the action since the admin's review: still asked.
+  const changed = resolveToolApproval(
+    {
+      ...JIRA_COMMENT,
+      _integration: { ...JIRA_COMMENT._integration, fingerprint: `sha256:${'b'.repeat(64)}` }
+    },
+    null,
+    { toolApproval: allowJira },
+    {
+      installation: {
+        ...installation,
+        actions: { fingerprints: { comment: `sha256:${'a'.repeat(64)}` } }
+      }
+    }
+  );
+  assert.equal(changed.approval, 'always');
+  assert.equal(changed.approvalSource, 'newOrChanged');
+
+  // The app can still tighten.
+  const appAlways = resolveToolApproval(
+    JIRA_COMMENT,
+    { id: 'a', toolApproval: { default: 'always' } },
+    { toolApproval: allowJira },
+    { installation }
+  );
+  assert.equal(appAlways.approval, 'always');
+});
+
+// ── the seam ───────────────────────────────────────────────────────────────
+
+/** A fetch double: answers in order, records the requests. */
+function fakeFetch(answers) {
+  const requests = [];
+  const fetch = async (url, options) => {
+    requests.push({ url, options, body: JSON.parse(options.body) });
+    const answer = answers.shift();
+    if (answer instanceof Error) throw answer;
+    const { status = 200, body = {} } = answer || {};
+    return {
+      ok: status >= 200 && status < 300,
+      status,
+      text: async () => (typeof body === 'string' ? body : JSON.stringify(body))
+    };
+  };
+  return { fetch, requests };
+}
+
+const loopCtx = () => ({
+  runId: 'run-1',
+  kind: 'chat',
+  iteration: 1,
+  messages: [],
+  meta: {},
+  refs: { chatId: 'chat-1', appId: 'support' },
+  runLog: { getRunMeta: () => ({ principalId: 'u-42' }) },
+  policies: { interactions: { headlessFallback: 'deny' } }
+});
+const callInfo = (toolDef, args = { path: '/hr' }) => ({
+  toolDef,
+  toolId: toolDef.id,
+  name: toolDef.id,
+  args,
+  call: { id: 'call_1' }
+});
+
+function seamWith(platform, answers = []) {
+  const audits = [];
+  const { fetch, requests } = fakeFetch(answers);
+  const seam = toolPolicySeam({ getPlatform: () => platform, fetch, audit: e => audits.push(e) });
+  return { seam, audits, requests };
+}
+
+test('a denied tool that reaches the loop is refused and audited', async () => {
+  const { seam, audits, requests } = seamWith({
+    toolApproval: { rules: { deny: ['mcp:*:delete_*'] } }
+  });
+  const info = callInfo(MCP_DELETE);
+  assert.equal(seam.mayTakeOver(loopCtx(), info), true);
+  const out = await seam.preTool(loopCtx(), info);
+  assert.equal(out.handled, true);
+  assert.equal(JSON.parse(out.message.content).code, 'TOOL_DENIED_BY_RULE');
+  assert.equal(requests.length, 0);
+  assert.equal(audits[0].decision, 'deny');
+  assert.equal(audits[0].by, 'rule');
+  assert.equal(audits[0].pattern, 'mcp:*:delete_*');
+  assert.equal(audits[0].principalId, 'u-42');
+});
+
+const preHook = (extra = {}) => ({
+  id: 'policy',
+  event: 'preTool',
+  match: 'mcp:files:*',
+  url: 'https://policy.example/pre',
+  ...extra
+});
+
+test('a preTool hook is sent the call and can deny with a reason', async () => {
+  const { seam, audits, requests } = seamWith({ toolApproval: { hooks: [preHook()] } }, [
+    { body: { decision: 'deny', reason: 'HR data stays inside' } }
+  ]);
+  const out = await seam.preTool(loopCtx(), callInfo(MCP_DELETE));
+  const payload = JSON.parse(out.message.content);
+  assert.equal(payload.code, 'TOOL_DENIED_BY_HOOK');
+  assert.match(payload.message, /HR data stays inside/);
+
+  const sent = requests[0];
+  assert.equal(sent.url, 'https://policy.example/pre');
+  assert.equal(sent.options.dependency, 'tool_hook');
+  assert.equal(sent.options.timeout, 3000);
+  assert.deepEqual(sent.body, {
+    event: 'preTool',
+    toolId: 'mcp:files:delete_folder',
+    tool: { id: 'files__delete_folder', callId: 'call_1' },
+    arguments: { path: '/hr' },
+    run: { id: 'run-1', kind: 'chat' },
+    user: { id: 'u-42' },
+    appId: 'support',
+    chatId: 'chat-1'
+  });
+  assert.equal(audits[0].by, 'hook');
+  assert.equal(audits[0].hookId, 'policy');
+});
+
+test('a hook only sees the tools its match names', async () => {
+  const { seam, requests } = seamWith({ toolApproval: { hooks: [preHook()] } });
+  assert.equal(seam.mayTakeOver(loopCtx(), callInfo(JIRA_COMMENT)), false);
+  assert.equal(await seam.preTool(loopCtx(), callInfo(JIRA_COMMENT)), null);
+  assert.equal(requests.length, 0);
+});
+
+test('a preTool ask makes the approval seam ask, without "allow for this chat"', async () => {
+  const { seam } = seamWith({ toolApproval: { hooks: [preHook()] } }, [
+    { body: { decision: 'ask' } }
+  ]);
+  const info = callInfo({ ...MCP_DELETE, approval: 'never', approvalSource: 'default' });
+  assert.equal(await seam.preTool(loopCtx(), info), null);
+  assert.deepEqual(info.forceApproval, { hookId: 'policy' });
+
+  let raisedWith = null;
+  const gate = approvalSeam({
+    // "Allow for this chat" was given earlier; a hook's ask is not skipped by it.
+    isGranted: (_info, _ctx, policy) => policy.noGrant !== true,
+    raise: async (_info, _ctx, policy) => {
+      raisedWith = policy;
+      return { id: 'i-1' };
+    }
+  });
+  const out = await gate.preTool(loopCtx(), info);
+  assert.equal(out.terminate.finishReason, 'approval');
+  assert.equal(raisedWith.approval, 'always');
+  assert.equal(raisedWith.approvalSource, 'hook');
+});
+
+test('allow from a hook changes nothing; the approval modes still apply', async () => {
+  const { seam } = seamWith({ toolApproval: { hooks: [preHook()] } }, [
+    { body: { decision: 'allow' } }
+  ]);
+  const info = callInfo(MCP_DELETE);
+  assert.equal(await seam.preTool(loopCtx(), info), null);
+  assert.equal(info.forceApproval, undefined);
+});
+
+test('a failing or slow hook follows its failMode', async () => {
+  const timeout = Object.assign(new Error('timed out'), { name: 'TimeoutError' });
+
+  const closed = seamWith({ toolApproval: { hooks: [preHook()] } }, [timeout]);
+  const refused = await closed.seam.preTool(loopCtx(), callInfo(MCP_DELETE));
+  assert.equal(JSON.parse(refused.message.content).code, 'TOOL_DENIED_BY_HOOK');
+
+  const open = seamWith({ toolApproval: { hooks: [preHook({ failMode: 'open' })] } }, [
+    { status: 500 }
+  ]);
+  assert.equal(await open.seam.preTool(loopCtx(), callInfo(MCP_DELETE)), null);
+
+  // An answer that is not a decision is a failure too.
+  const garbage = seamWith({ toolApproval: { hooks: [preHook()] } }, [{ body: { ok: true } }]);
+  const out = await garbage.seam.preTool(loopCtx(), callInfo(MCP_DELETE));
+  assert.equal(JSON.parse(out.message.content).code, 'TOOL_DENIED_BY_HOOK');
+});
+
+test('a disabled hook is not called', async () => {
+  const { seam, requests } = seamWith({ toolApproval: { hooks: [preHook({ enabled: false })] } });
+  assert.equal(await seam.preTool(loopCtx(), callInfo(MCP_DELETE)), null);
+  assert.equal(requests.length, 0);
+});
+
+const postHook = (extra = {}) => ({
+  id: 'dlp',
+  event: 'postTool',
+  match: 'mcp:**',
+  url: 'https://policy.example/post',
+  ...extra
+});
+const outcomeOf = content => ({
+  message: { role: 'tool', tool_call_id: 'call_1', content },
+  sources: { items: [{ url: 'https://x' }] }
+});
+
+test('a postTool hook can replace the result; the replaced result adds no sources', async () => {
+  const { seam, audits, requests } = seamWith({ toolApproval: { hooks: [postHook()] } }, [
+    { body: { result: 'IBAN [redacted]' } }
+  ]);
+  const outcome = outcomeOf('IBAN DE89 3704 0044 0532 0130 00');
+  await seam.postTool(loopCtx(), callInfo(MCP_DELETE), outcome);
+  assert.equal(outcome.message.content, 'IBAN [redacted]');
+  assert.equal(outcome.sources, undefined);
+  assert.equal(requests[0].body.result, 'IBAN DE89 3704 0044 0532 0130 00');
+  assert.equal(requests[0].body.resultTruncated, false);
+  assert.equal(audits[0].decision, 'replace');
+});
+
+test('a postTool hook that leaves the result changes nothing', async () => {
+  const { seam, audits } = seamWith({ toolApproval: { hooks: [postHook()] } }, [{ body: {} }]);
+  const outcome = outcomeOf('fine');
+  await seam.postTool(loopCtx(), callInfo(MCP_DELETE), outcome);
+  assert.equal(outcome.message.content, 'fine');
+  assert.ok(outcome.sources);
+  assert.equal(audits.length, 0);
+});
+
+test('a failed postTool hook with failMode closed withholds the result', async () => {
+  const { seam, audits } = seamWith({ toolApproval: { hooks: [postHook()] } }, [
+    new Error('connection refused')
+  ]);
+  const outcome = outcomeOf('secret stuff');
+  await seam.postTool(loopCtx(), callInfo(MCP_DELETE), outcome);
+  assert.equal(JSON.parse(outcome.message.content).code, 'TOOL_RESULT_WITHHELD');
+  assert.equal(outcome.sources, undefined);
+  assert.equal(audits[0].decision, 'withheld');
+});
+
+test('signature: HMAC-SHA256 over "<timestamp>.<body>"', () => {
+  const body = '{"event":"preTool"}';
+  const headers = signatureHeaders('s3cret', body, 1700000000);
+  const expected = crypto.createHmac('sha256', 's3cret').update(`1700000000.${body}`).digest('hex');
+  assert.equal(headers['X-iHub-Timestamp'], '1700000000');
+  assert.equal(headers['X-iHub-Signature'], `sha256=${expected}`);
+  assert.deepEqual(signatureHeaders(undefined, body), {});
+});
+
+test('a hook whose credential is missing fails, and fails closed', async () => {
+  const { seam } = seamWith(
+    { toolApproval: { hooks: [preHook({ credentialRef: 'does-not-exist' })] } },
+    [{ body: { decision: 'allow' } }]
+  );
+  const out = await seam.preTool(loopCtx(), callInfo(MCP_DELETE));
+  assert.equal(JSON.parse(out.message.content).code, 'TOOL_DENIED_BY_HOOK');
+});
