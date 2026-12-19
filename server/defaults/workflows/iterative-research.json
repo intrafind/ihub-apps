@@ -5,10 +5,10 @@
     "de": "Recherche mit Prüfung: ein Thema nach dem anderen"
   },
   "description": {
-    "en": "Plans the topics of a research task, researches each on the web, and shows you the findings of each topic: you include them or have the topic researched further. Then writes a report with numbered sources. Built from steps: the rebuild of 'Iterative Research (Human Review)'.",
-    "de": "Plant die Themen einer Recherche-Aufgabe, recherchiert jedes im Web und zeigt Ihnen die Ergebnisse jedes Themas: Sie übernehmen sie oder lassen das Thema weiter recherchieren. Schreibt dann einen Bericht mit nummerierten Quellen. Aus Schritten gebaut: der Neubau von 'Iterative Recherche (Manuelle Prüfung)'."
+    "en": "Plans the topics of a research task and shows you the plan: you start the research or have the plan revised. Then it researches each on the web, and shows you the findings of each topic: you include them or have the topic researched further. Then writes a report with numbered sources. Built from steps: the rebuild of 'Iterative Research (Human Review)'.",
+    "de": "Plant die Themen einer Recherche-Aufgabe und zeigt Ihnen den Plan: Sie starten die Recherche oder lassen den Plan überarbeiten. Dann recherchiert sie jedes im Web und zeigt Ihnen die Ergebnisse jedes Themas: Sie übernehmen sie oder lassen das Thema weiter recherchieren. Schreibt dann einen Bericht mit nummerierten Quellen. Aus Schritten gebaut: der Neubau von 'Iterative Recherche (Manuelle Prüfung)'."
   },
-  "version": "1.0.0",
+  "version": "1.1.0",
   "enabled": true,
   "schemaVersion": 2,
   "chatIntegration": {
@@ -42,6 +42,28 @@
       }
     },
     {
+      "id": "planning",
+      "kind": "for-each",
+      "title": {
+        "en": "Plan and review the topics",
+        "de": "Themen planen und prüfen"
+      },
+      "items": "input.task",
+      "limit": 1,
+      "repeat": {
+        "maxRounds": 3,
+        "until": {
+          "notEquals": [
+            {
+              "ref": "steps.plan-review.output.answer"
+            },
+            "revise"
+          ]
+        }
+      },
+      "collect": "steps.plan.output.data"
+    },
+    {
       "id": "plan",
       "kind": "agent-step",
       "title": {
@@ -49,10 +71,16 @@
         "de": "Themen planen"
       },
       "system": "You are a research planner. You break a research task down into three to five specific, focused topics, each concrete enough for one research session.",
-      "instructions": "Plan the research for the task {{task}}. Answer with the topics, in the order they should be researched, and one or two sentences on the approach. Write them in the language of the task.",
+      "instructions": "Plan the research for the task {{task}}. Answer with the topics, in the order they should be researched, and one or two sentences on the approach. Write them in the language of the task.\n\nIf {{earlier}} holds a plan of an earlier round, the person sent it back: revise it and address {{feedback}}.",
       "variables": {
         "task": {
-          "ref": "input.task"
+          "ref": "item"
+        },
+        "earlier": {
+          "ref": "previous.plan.output.data"
+        },
+        "feedback": {
+          "ref": "previous.plan-feedback.output.answer"
         }
       },
       "outputSchema": {
@@ -74,7 +102,96 @@
       },
       "limits": {
         "maxTokens": 2000
-      }
+      },
+      "parent": "planning"
+    },
+    {
+      "id": "plan-review",
+      "kind": "ask-person",
+      "parent": "planning",
+      "title": {
+        "en": "Review the plan",
+        "de": "Plan prüfen"
+      },
+      "question": "Research plan for \"{{task}}\" (round {{round}} of at most 3):\n\nTopics:\n{{#each topics}}- {{this}}\n{{/each}}\nApproach: {{approach}}\n\nStart the research with this plan, or have it revised? After round 3 the research starts with the plan as it is.",
+      "variables": {
+        "task": {
+          "ref": "item"
+        },
+        "round": {
+          "ref": "round"
+        },
+        "topics": {
+          "ref": "steps.plan.output.data.topics"
+        },
+        "approach": {
+          "ref": "steps.plan.output.data.approach"
+        }
+      },
+      "answer": "choice",
+      "options": [
+        {
+          "value": "approve",
+          "label": {
+            "en": "Start the research",
+            "de": "Recherche starten"
+          }
+        },
+        {
+          "value": "revise",
+          "label": {
+            "en": "Revise the plan",
+            "de": "Plan überarbeiten"
+          }
+        }
+      ]
+    },
+    {
+      "id": "plan-needs-change",
+      "kind": "branch",
+      "parent": "planning",
+      "title": {
+        "en": "Revise the plan?",
+        "de": "Plan überarbeiten?"
+      },
+      "when": {
+        "and": [
+          {
+            "equals": [
+              {
+                "ref": "steps.plan-review.output.answer"
+              },
+              "revise"
+            ]
+          },
+          {
+            "less": [
+              {
+                "ref": "round"
+              },
+              3
+            ]
+          }
+        ]
+      },
+      "ifTrue": ["plan-feedback"]
+    },
+    {
+      "id": "plan-feedback",
+      "kind": "ask-person",
+      "parent": "planning",
+      "title": {
+        "en": "Say what to change",
+        "de": "Sagen, was sich ändern soll"
+      },
+      "question": "What should the revised plan for \"{{task}}\" change?",
+      "variables": {
+        "task": {
+          "ref": "item"
+        }
+      },
+      "answer": "text",
+      "after": ["plan-review"]
     },
     {
       "id": "research",
@@ -83,7 +200,7 @@
         "en": "Research each topic",
         "de": "Jedes Thema recherchieren"
       },
-      "items": "steps.plan.output.data.topics",
+      "items": "steps.planning.output.items.0.topics",
       "limit": 5,
       "repeat": {
         "maxRounds": 3,
@@ -116,7 +233,7 @@
           "ref": "input.task"
         },
         "approach": {
-          "ref": "steps.plan.output.data.approach"
+          "ref": "steps.planning.output.items.0.approach"
         },
         "findings": {
           "ref": "previous.investigate.output.data"
@@ -256,10 +373,10 @@
           "ref": "input.task"
         },
         "approach": {
-          "ref": "steps.plan.output.data.approach"
+          "ref": "steps.planning.output.items.0.approach"
         },
         "topics": {
-          "ref": "steps.plan.output.data.topics"
+          "ref": "steps.planning.output.items.0.topics"
         },
         "findings": {
           "ref": "steps.research.output.items"
