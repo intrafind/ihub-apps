@@ -28,6 +28,11 @@ export function agentView(agent) {
     tools: structuredClone(content.tools || {}),
     skills: content.skills === true,
     mode: content.mode || 'free',
+    // The workflow a fixed agent follows, at the revision its owner pinned.
+    procedure:
+      content.mode === 'fixed' && content.procedure
+        ? { workflowId: content.procedure.workflowId, revision: content.procedure.revision }
+        : null,
     delegation: content.delegation || 'normal',
     version: agent.version,
     createdAt: agent.createdAt,

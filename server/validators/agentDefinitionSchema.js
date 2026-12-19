@@ -17,6 +17,10 @@
  * reuse the schemas of personal apps (`userAppSchema.js`), so a connected
  * system is bound the same way in both.
  *
+ * An agent in `fixed` mode names its `procedure`: a personal workflow and the
+ * revision the owner pinned. Every run follows that revision, until the owner
+ * pins another; the routes check that the owner may run it.
+ *
  * Only the person who owns an agent changes it; an agent always runs as a
  * person, with that person's rights (`services/agents/agentAccess.js`).
  *
@@ -49,6 +53,14 @@ function text(max, { required = false } = {}) {
 
 const modelId = z.string().min(1).max(200).regex(SAFE_ID_PATTERN, 'Invalid model ID');
 
+/** The personal workflow a fixed agent follows, at the revision its owner pinned. */
+export const agentProcedureSchema = z
+  .object({
+    workflowId: z.string().regex(/^uwf_[A-Za-z0-9_-]{1,100}$/, 'Invalid workflow ID'),
+    revision: z.number().int().min(1)
+  })
+  .strict();
+
 /** What the agent works with, besides its model. */
 export const agentToolsSchema = z
   .object({
@@ -74,6 +86,7 @@ export const AGENT_CONTENT_KEYS = Object.freeze([
   'tools',
   'skills',
   'mode',
+  'procedure',
   'delegation'
 ]);
 
@@ -88,6 +101,7 @@ const contentShape = {
   tools: agentToolsSchema.prefault({}),
   skills: z.boolean().prefault(false),
   mode: z.enum(AGENT_MODES).prefault('free'),
+  procedure: agentProcedureSchema.nullish().transform(value => value ?? null),
   delegation: z.enum(AGENT_DELEGATION_LEVELS).prefault('normal')
 };
 
@@ -101,10 +115,21 @@ const contentShape = {
 export const agentContentSchema = z
   .object(contentShape)
   .strict()
+  .superRefine((value, ctx) => {
+    if (value.mode === 'fixed' && !value.procedure) {
+      ctx.addIssue({
+        code: 'custom',
+        path: ['procedure'],
+        message: 'A fixed procedure needs a workflow'
+      });
+    }
+  })
   .transform(value => {
     const out = { ...value };
     if (!out.icon) delete out.icon;
     if (!out.color) delete out.color;
+    // Free mode keeps no procedure: what the agent does is its own choice.
+    if (out.mode !== 'fixed' || !out.procedure) delete out.procedure;
     return out;
   });
 

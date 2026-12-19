@@ -92,9 +92,49 @@ describe('a message to an agent chat', () => {
     const own = await harness.as('anna').get(`/api/apps/${agent.id}`);
     assert.equal(own.status, 200, own.text);
     assert.equal(own.body.id, agent.id);
-    assert.deepEqual(own.body.agent, { id: agent.id, version: 1 });
+    assert.deepEqual(own.body.agent, { id: agent.id, version: 1, mode: 'free' });
     assert.equal(own.body.system, undefined);
     assert.equal((await harness.as('ben').get(`/api/apps/${agent.id}`)).status, 404);
+  });
+});
+
+describe('an agent with a fixed procedure', () => {
+  async function fixedAgent() {
+    const agent = await newAgent();
+    return getAgentRepository().update(
+      agent.id,
+      current => ({
+        ...current.content,
+        mode: 'fixed',
+        procedure: { workflowId: 'uwf_0123456789abcdef01234567', revision: 2 }
+      }),
+      { actor: harness.user('anna') }
+    );
+  }
+
+  it('hands the message to its workflow, never to the model', async () => {
+    const agent = await fixedAgent();
+    const res = await postChat('anna', agent.id);
+    // Personal workflows are off in this fixture: the workflow is not there to run.
+    assert.equal(res.status, 400, res.text);
+    assert.match(res.text, /no longer available/);
+    assert.equal(harness.turns.length, 0);
+  });
+
+  it('refuses to work until done', async () => {
+    agentConfig({ goalRuns: true });
+    const agent = await fixedAgent();
+    const res = await harness
+      .as('anna')
+      .post(`/api/chats/${randomUUID()}/messages`)
+      .send({
+        appId: agent.id,
+        message: { role: 'user', content: 'Go', messageId: `m-${randomUUID()}` },
+        goal: {}
+      });
+    assert.equal(res.status, 400, res.text);
+    assert.equal(res.body.code, 'GOAL_NOT_AVAILABLE');
+    assert.equal(harness.turns.length, 0);
   });
 });
 

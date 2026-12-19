@@ -817,6 +817,7 @@ goal and instructions. Every chat with it starts from those and from what it rem
 - Its page shows what each chat ended with (**Done**, **Nothing to do**, **Blocked**, **Needs attention**), what is still open, and the chats that wait for you.
 - Its **Memory** can be read and changed.
 - For a task of several steps, the agent keeps a to-do list. The answer's activity shows it as a checklist of what is done, in progress and open.
+- An agent can follow a fixed procedure: one of your workflows, at the version you chose. Every message starts the workflow.
 
 To open agents to a pilot group after the upgrade, switch on **Admin → Features → Agents** and give
 only that group **Use agents** under **Admin → Groups**.

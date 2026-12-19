@@ -111,6 +111,31 @@ function assertUsable(content, user) {
   }
 }
 
+/**
+ * Refuse a fixed procedure the caller may not run: the personal workflow
+ * must be theirs or shared with them to use, its pinned revision must be
+ * kept, and its steps must be ones they may use. Each run checks it again.
+ */
+async function assertProcedureUsable(content, user) {
+  if (content.mode !== 'fixed' || !content.procedure) return;
+  const refuse = message => {
+    throw new ServiceError('VALIDATION_FAILED', message, {
+      details: [{ path: 'procedure', code: 'NOT_ALLOWED', message }]
+    });
+  };
+  const { personalWorkflowForChat } = await import('./userWorkflowRoutes.js');
+  let found = null;
+  try {
+    found = await personalWorkflowForChat(user, content.procedure.workflowId, {
+      revision: content.procedure.revision
+    });
+  } catch (error) {
+    if (!(error instanceof ServiceError)) throw error;
+    refuse(error.message || 'You cannot run this workflow');
+  }
+  if (!found) refuse('No workflow of this id that you may run');
+}
+
 /** The content keys of a body, without anything else. */
 function contentKeysOf(body) {
   return Object.fromEntries(
@@ -257,9 +282,11 @@ export default function registerAgentRoutes(app) {
    *     description: |
    *       Body: the agent's content. `name` and `goal` are required; `description`,
    *       `instructions`, `icon`, `color`, `model`, `tools` (`webSearch`, `upload`,
-   *       `integrations`, `projects`), `skills`, `mode` (`free`) and `delegation`
-   *       (`off`, `normal`, `extensive`) have defaults. Answers 201 with the agent and its
-   *       `Location`. `AGENT_LIMIT_REACHED` (429) at `platform.agents.maxAgentsPerUser`.
+   *       `integrations`, `projects`), `skills`, `mode` (`free`, `fixed`) and `delegation`
+   *       (`off`, `normal`, `extensive`) have defaults. Mode `fixed` needs `procedure`
+   *       (`{ workflowId, revision }`): a personal workflow the caller may run, at a kept
+   *       revision; every run of the agent follows that revision. Answers 201 with the agent
+   *       and its `Location`. `AGENT_LIMIT_REACHED` (429) at `platform.agents.maxAgentsPerUser`.
    *     tags:
    *       - Agents
    */
@@ -282,6 +309,7 @@ export default function registerAgentRoutes(app) {
     const { repo, settings } = requireAgents(req);
     const content = agentContentSchema.parse(req.body || {});
     assertUsable(content, req.user);
+    await assertProcedureUsable(content, req.user);
     if (settings.maxAgentsPerUser > 0) {
       const owned = await repo.countOwned(req.user.id);
       if (owned >= settings.maxAgentsPerUser) {
@@ -331,8 +359,14 @@ export default function registerAgentRoutes(app) {
 
   app.patch(buildServerPath(`${base}/:agentId`), ...idGate, async (req, res) => {
     const { repo, settings } = requireAgents(req);
-    await loadOwned(req, repo);
+    const current = await loadOwned(req, repo);
     const body = agentPatchSchema.parse(req.body || {});
+    if (body.mode !== undefined || body.procedure !== undefined) {
+      await assertProcedureUsable(
+        agentContentSchema.parse({ ...current.content, ...contentKeysOf(body) }),
+        req.user
+      );
+    }
     const agent = await repo.update(
       req.params.agentId,
       current => {
@@ -414,6 +448,7 @@ export default function registerAgentRoutes(app) {
       const { expectedVersion } = agentRestoreSchema.parse(req.body ?? {});
       const content = agentContentSchema.parse(version.content);
       assertUsable(content, req.user);
+      await assertProcedureUsable(content, req.user);
       const restored = await repo.update(agent.id, () => content, {
         actor: req.user,
         expectedVersion,
