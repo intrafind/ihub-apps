@@ -14,6 +14,7 @@
  *
  * Run: NOTIFICATIONS_OPENSEARCH_TEST_URL=http://localhost:9200 node --test server/tests/notifications/openSearchRepository.test.js
  */
+import { randomUUID } from 'node:crypto';
 import { after, before, beforeEach, describe, it } from 'node:test';
 import assert from 'node:assert/strict';
 import express from 'express';
@@ -157,7 +158,7 @@ describe(
   'the notification API over OpenSearch',
   { skip: !url && 'NOTIFICATIONS_OPENSEARCH_TEST_URL is not set' },
   () => {
-    const suffix = Math.random().toString(36).slice(2, 8);
+    const suffix = randomUUID().slice(0, 8);
     const notificationsIndex = `ihub-test-notifications-${suffix}`;
     const statesIndex = `ihub-test-notification-states-${suffix}`;
     let client;

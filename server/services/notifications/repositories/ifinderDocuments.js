@@ -103,7 +103,7 @@ export function contextOfSource(source) {
 export function notificationIdOf(ownerId, dedupeKey) {
   const hex = createHash('sha256').update(`ihub\n${ownerId}\n${dedupeKey}`).digest('hex');
   // Version 8 (custom) and the RFC 4122 variant bits.
-  const variant = ((parseInt(hex[16], 16) & 0x3) | 0x8).toString(16);
+  const variant = ((Number.parseInt(hex[16], 16) & 0x3) | 0x8).toString(16);
   return `${hex.slice(0, 8)}-${hex.slice(8, 12)}-8${hex.slice(13, 16)}-${variant}${hex.slice(17, 20)}-${hex.slice(20, 32)}`;
 }
 
@@ -117,7 +117,7 @@ function lookup(messages, key) {
 }
 
 function interpolate(template, params) {
-  return template.replace(/\{\{\s*([A-Za-z0-9_]+)\s*\}\}/g, (_, name) =>
+  return template.replace(/\{\{\s*(\w+)\s*\}\}/g, (_, name) =>
     params[name] === undefined || params[name] === null ? '' : String(params[name])
   );
 }

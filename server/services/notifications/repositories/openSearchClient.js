@@ -18,7 +18,7 @@ export class OpenSearchError extends Error {
    * @param {string} type - OpenSearch's error type, e.g. `version_conflict_engine_exception`
    */
   constructor(status, type) {
-    super(`OpenSearch answered ${status}${type ? ` (${type})` : ''}`);
+    super(type ? `OpenSearch answered ${status} (${type})` : `OpenSearch answered ${status}`);
     this.name = 'OpenSearchError';
     this.status = status;
     this.type = type || null;
@@ -45,11 +45,13 @@ export function createOpenSearchClient({
   if (typeof url !== 'string' || !/^https?:\/\//.test(url)) {
     throw new Error('The OpenSearch notification storage needs an http(s) url');
   }
-  const base = url.replace(/\/+$/, '');
+  let base = url;
+  while (base.endsWith('/')) base = base.slice(0, -1);
   const headers = { 'Content-Type': 'application/json', Accept: 'application/json' };
   if (apiKey) headers.Authorization = `ApiKey ${apiKey}`;
   else if (username) {
-    headers.Authorization = `Basic ${Buffer.from(`${username}:${password ?? ''}`).toString('base64')}`;
+    const credentials = Buffer.from(`${username}:${password ?? ''}`).toString('base64');
+    headers.Authorization = `Basic ${credentials}`;
   }
 
   /**

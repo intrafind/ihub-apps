@@ -26,6 +26,7 @@
  * Exit code 0 when every check passed.
  */
 import { execFileSync, spawnSync } from 'node:child_process';
+import { randomUUID } from 'node:crypto';
 import { existsSync, mkdtempSync, readFileSync, rmSync } from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
@@ -43,10 +44,24 @@ const option = name => {
 const flag = name => args.includes(name);
 
 const url = option('--url') || process.env.OPENSEARCH_URL || 'http://localhost:9200';
-const ifinderDir = flag('--no-ifinder')
-  ? null
-  : option('--ifinder') ||
-    (existsSync(path.resolve(repo, '../ifinder')) ? path.resolve(repo, '../ifinder') : null);
+const siblingIFinder = path.resolve(repo, '../ifinder');
+let ifinderDir = option('--ifinder') || (existsSync(siblingIFinder) ? siblingIFinder : null);
+if (flag('--no-ifinder')) ifinderDir = null;
+
+/**
+ * The absolute path of a tool: `$<NAME>_BIN` if set, else the first match on
+ * PATH. Spawning by absolute path keeps a later PATH change from swapping it.
+ */
+function tool(name) {
+  const override = process.env[`${name.toUpperCase()}_BIN`];
+  if (override) return override;
+  for (const dir of (process.env.PATH || '').split(path.delimiter)) {
+    const candidate = path.join(dir, name);
+    if (dir && path.isAbsolute(dir) && existsSync(candidate)) return candidate;
+  }
+  console.error(`${name} is not installed (or set ${name.toUpperCase()}_BIN).`);
+  process.exit(2);
+}
 
 // The repository reads platform config lazily; give it a scratch storage and
 // keep the server quiet.
@@ -95,7 +110,7 @@ if (ifinderDir) {
   const project = path.join(here, 'ifinder-check');
   console.log(`Building iFinder's notification library from ${ifinderDir} …`);
   const build = spawnSync(
-    'mvn',
+    tool('mvn'),
     [
       '-q',
       '-B',
@@ -116,15 +131,16 @@ if (ifinderDir) {
     );
     process.exit(2);
   }
+  const java = tool('java');
   const jar = path.join(project, 'target/ifinder-notifications-check-1.0.0.jar');
   const classpath = `${jar}${path.delimiter}${readFileSync(path.join(project, 'target/classpath.txt'), 'utf8').trim()}`;
-  const commit = execFileSync('git', ['-C', ifinderDir, 'log', '-1', '--format=%h %cs %s'], {
+  const commit = execFileSync(tool('git'), ['-C', ifinderDir, 'log', '-1', '--format=%h %cs %s'], {
     encoding: 'utf8'
   }).trim();
   console.log(`iFinder: ${commit}`);
   ifinderCli = (...cliArgs) => {
     const out = execFileSync(
-      'java',
+      java,
       ['-cp', classpath, 'com.intrafind.notifications.IFinderNotificationsCli', ...cliArgs],
       {
         encoding: 'utf8',
@@ -190,7 +206,7 @@ const repository = new OpenSearchNotificationRepository({
   now: () => clock
 });
 
-const run = Math.random().toString(36).slice(2, 8);
+const run = randomUUID().slice(0, 8);
 const alice = `ihub-check-${run}-alice`;
 const bob = `ihub-check-${run}-bob`;
 

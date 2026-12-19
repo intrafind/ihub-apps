@@ -32,6 +32,7 @@
  *
  * @module services/notifications/repositories/OpenSearchNotificationRepository
  */
+import { randomInt } from 'node:crypto';
 import { MAX_PAGE, MAX_PER_OWNER, RETENTION_DAYS, markIdsRead } from '../NotificationStore.js';
 import { OpenSearchError, segment } from './openSearchClient.js';
 import {
@@ -82,6 +83,45 @@ function decodeCursor(cursor) {
 
 function sameJson(a, b) {
   return JSON.stringify(a ?? {}) === JSON.stringify(b ?? {});
+}
+
+/**
+ * A person's iFinder marks after a change: read marks for every id in `read`
+ * (and none for an id that left it, which is "mark unread"), a dismissal for
+ * every id in `removed`. Answers the new marks, the ids whose mark changed and
+ * those dismissed just now.
+ *
+ * @param {Map<string, {readAt: string|null, dismissedAt: string|null}>} current
+ * @param {Set<string>} read
+ * @param {Set<string>} removed
+ * @param {string} at - The time of the new marks
+ */
+export function applyMarks(current, read, removed, at) {
+  const states = new Map([...current].map(([id, mark]) => [id, { ...mark }]));
+  const touched = new Set();
+  const newlyDismissed = [];
+  const markOf = id => states.get(id) || { readAt: null, dismissedAt: null };
+  for (const id of read) {
+    if (!markOf(id).readAt) {
+      states.set(id, { ...markOf(id), readAt: at });
+      touched.add(id);
+    }
+  }
+  for (const [id, mark] of states) {
+    if (!mark.readAt || read.has(id)) continue;
+    // Marked unread again: iFinder's API cannot do this, its document can.
+    if (mark.dismissedAt) states.set(id, { ...mark, readAt: null });
+    else states.delete(id);
+    touched.add(id);
+  }
+  for (const id of removed) {
+    if (!markOf(id).dismissedAt) {
+      states.set(id, { ...markOf(id), dismissedAt: at });
+      touched.add(id);
+      newlyDismissed.push(id);
+    }
+  }
+  return { states, touched, newlyDismissed };
 }
 
 /**
@@ -312,46 +352,19 @@ export class OpenSearchNotificationRepository {
       const current = this.merge(remote, local);
       const next = change(structuredClone(current));
       const read = new Set(next.read || []);
-      if (next.readUpTo) {
-        const upTo = Date.parse(next.readUpTo);
-        const unread = new Set(next.unread || []);
-        for (const record of await this.listAll(ownerId)) {
-          if (Date.parse(record.createdAt) <= upTo && !unread.has(record.id)) read.add(record.id);
-        }
-      }
-      const removed = new Set(next.removed || []);
+      for (const id of await this.coveredByReadUpTo(ownerId, next)) read.add(id);
       const at = new Date(this.now()).toISOString();
-      const states = new Map([...remote.states].map(([id, s]) => [id, { ...s }]));
-      const touched = new Set();
-      const newlyDismissed = [];
-      for (const id of read) {
-        const s = states.get(id) || { readAt: null, dismissedAt: null };
-        if (!s.readAt) {
-          states.set(id, { ...s, readAt: at });
-          touched.add(id);
-        }
-      }
-      for (const [id, s] of states) {
-        if (s.readAt && !read.has(id)) {
-          // Marked unread again: iFinder's API cannot do this, its document can.
-          if (s.dismissedAt) states.set(id, { ...s, readAt: null });
-          else states.delete(id);
-          touched.add(id);
-        }
-      }
-      for (const id of removed) {
-        const s = states.get(id) || { readAt: null, dismissedAt: null };
-        if (!s.dismissedAt) {
-          states.set(id, { ...s, dismissedAt: at });
-          touched.add(id);
-          newlyDismissed.push(id);
-        }
-      }
+      const { states, touched, newlyDismissed } = applyMarks(
+        remote.states,
+        read,
+        new Set(next.removed || []),
+        at
+      );
       if (touched.size > 0) {
         if (states.size > PRUNE_THRESHOLD) await this.prune(states, touched);
         const written = await this.writeRemoteState(ownerId, states, remote.version);
         if (!written) {
-          await sleep(1 + Math.random() * BACK_OFF_MS * (attempt + 1));
+          await sleep(randomInt(1, BACK_OFF_MS * (attempt + 1) + 1));
           continue;
         }
       }
@@ -361,8 +374,8 @@ export class OpenSearchNotificationRepository {
       ) {
         await this.local.updateState(ownerId, state => ({
           ...state,
-          mutes: { ...(next.mutes || {}) },
-          announcements: { ...(next.announcements || {}) }
+          mutes: { ...next.mutes },
+          announcements: { ...next.announcements }
         }));
       }
       for (const id of newlyDismissed) await this.deleteIfAllDismissed(id, ownerId);
@@ -373,6 +386,19 @@ export class OpenSearchNotificationRepository {
       };
     }
     throw new Error('The notification state kept being changed concurrently');
+  }
+
+  /**
+   * The person's notifications a "mark all as read" time covers, without those
+   * marked unread again since: iFinder has no such time, only read marks.
+   */
+  async coveredByReadUpTo(ownerId, next) {
+    if (!next.readUpTo) return [];
+    const upTo = Date.parse(next.readUpTo);
+    const unread = new Set(next.unread || []);
+    return (await this.listAll(ownerId))
+      .filter(record => Date.parse(record.createdAt) <= upTo && !unread.has(record.id))
+      .map(record => record.id);
   }
 
   /**

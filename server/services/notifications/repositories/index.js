@@ -53,7 +53,7 @@ export function notificationStorageConfig(
   env = process.env
 ) {
   const configured = platform?.notifications?.storage || {};
-  const opensearch = { ...(configured.opensearch || {}) };
+  const opensearch = { ...configured.opensearch };
   if (env.NOTIFICATIONS_OPENSEARCH_URL) opensearch.url = env.NOTIFICATIONS_OPENSEARCH_URL;
   if (env.NOTIFICATIONS_OPENSEARCH_USERNAME) {
     opensearch.username = env.NOTIFICATIONS_OPENSEARCH_USERNAME;
