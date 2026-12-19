@@ -22,10 +22,20 @@ const KEPT_MESSAGES = 20;
  *   Drafts from the conversation and applies the answer to the step list.
  * @param {(error: Error) => string} props.errorMessage - The message of a failed draft.
  * @param {() => void} [props.onSkip] - "Start with an empty list": hides the conversation.
+ * @param {(busy: boolean) => void} [props.onBusyChange] - Told when a message is sent and
+ *   when its answer is in, so that the page can hold Create meanwhile.
+ * @param {boolean} [props.disabled=false] - No message can be sent, for example while saving.
  * @param {() => void} [props.onUndo] - "Undo last change": puts the steps back as they were
  *   before the last answer; without it there is nothing to undo.
  */
-function WorkflowConversation({ onSend, errorMessage, onSkip = null, onUndo = null }) {
+function WorkflowConversation({
+  onSend,
+  errorMessage,
+  onSkip = null,
+  onUndo = null,
+  onBusyChange = null,
+  disabled = false
+}) {
   const { t } = useTranslation();
   const announce = useAnnounce();
   const id = useId();
@@ -34,6 +44,14 @@ function WorkflowConversation({ onSend, errorMessage, onSkip = null, onUndo = nu
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState(null);
   const logRef = useRef(null);
+  // An answer that comes after the conversation is gone (Discard, leaving) says nothing.
+  const mountedRef = useRef(true);
+  useEffect(() => {
+    mountedRef.current = true;
+    return () => {
+      mountedRef.current = false;
+    };
+  }, []);
   // A key for each message of the log.
   const nextKeyRef = useRef(0);
   const keyed = message => {
@@ -74,28 +92,33 @@ function WorkflowConversation({ onSend, errorMessage, onSkip = null, onUndo = nu
   const submit = async event => {
     event?.preventDefault();
     const said = text.trim();
-    if (!said || busy) return;
+    if (!said || busy || disabled) return;
     const mine = keyed({ role: 'user', text: said });
     const asked = [...messages, mine].slice(-KEPT_MESSAGES);
     setBusy(true);
+    onBusyChange?.(true);
     setError(null);
     setMessages(asked);
     setText('');
     try {
       const answer = await onSend(asked.map(({ role, text: words }) => ({ role, text: words })));
+      if (!mountedRef.current) return;
       const summary = summaryOf(answer);
       const reply = answer.reply || summary || t('workflows.conversation.noChange', 'No change.');
       setMessages([...asked, keyed({ role: 'assistant', text: reply, summary })]);
       announce([reply, summary].filter(Boolean).join(' '));
     } catch (error_) {
-      // The message was not answered: back into the box, to send again.
+      if (!mountedRef.current) return;
+      // The message was not answered: back into the box, to send again, unless
+      // the person has started to write the next one.
       const message = errorMessage(error_);
       setMessages(current => current.filter(entry => entry !== mine));
-      setText(said);
+      setText(current => current || said);
       setError(message);
       announce(message);
     } finally {
-      setBusy(false);
+      onBusyChange?.(false);
+      if (mountedRef.current) setBusy(false);
     }
   };
 
@@ -184,7 +207,7 @@ function WorkflowConversation({ onSend, errorMessage, onSkip = null, onUndo = nu
           <button
             type="submit"
             className={SMALL_BUTTON_CLASS}
-            disabled={busy || !text.trim()}
+            disabled={busy || disabled || !text.trim()}
             aria-busy={busy || undefined}
           >
             {busy

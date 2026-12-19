@@ -121,6 +121,8 @@ function PersonalWorkflowEditor({ workflowId }) {
   const [marks, setMarks] = useState(null);
   // The workflow before the conversation's last change, for Undo; null when there is none.
   const [beforeAnswer, setBeforeAnswer] = useState(null);
+  // A conversation message waits for its answer: Create waits too, so it saves what the person sees.
+  const [drafting, setDrafting] = useState(false);
   // When it runs by itself: the triggers as saved (with their state), and as
   // the editor holds them; null until loaded, and for anyone but the owner.
   const [savedTriggers, setSavedTriggers] = useState(null);
@@ -188,7 +190,7 @@ function PersonalWorkflowEditor({ workflowId }) {
         editedRef.current,
         answer,
         i18n.language,
-        (sent.steps || []).map(step => step.id)
+        sent.steps || []
       );
       if (workflow !== editedRef.current) setBeforeAnswer(editedRef.current);
       setDraft(workflow);
@@ -243,7 +245,7 @@ function PersonalWorkflowEditor({ workflowId }) {
   );
 
   const handleSave = useCallback(async () => {
-    if (!edited) return;
+    if (!edited || drafting) return;
     const body = personalWorkflowBody(edited);
     setSaving(true);
     setSaveError(null);
@@ -280,6 +282,7 @@ function PersonalWorkflowEditor({ workflowId }) {
     }
   }, [
     edited,
+    drafting,
     draft,
     editedTriggers,
     triggersChanged,
@@ -312,6 +315,7 @@ function PersonalWorkflowEditor({ workflowId }) {
     setSaveError(null);
     setMarks(null);
     setBeforeAnswer(null);
+    setDrafting(false);
     setEditorKey(key => key + 1);
   }, []);
 
@@ -360,6 +364,8 @@ function PersonalWorkflowEditor({ workflowId }) {
                     onSend={handleConversation}
                     errorMessage={error => userWorkflowErrorMessage(error, t)}
                     onUndo={beforeAnswer ? handleUndo : null}
+                    onBusyChange={setDrafting}
+                    disabled={saving}
                     onSkip={() => {
                       setConversing(false);
                       announce(
@@ -437,6 +443,7 @@ function PersonalWorkflowEditor({ workflowId }) {
           dirty={isDirty || isNew}
           saving={saving}
           saveLabel={isNew ? t('workflows.personal.editor.create', 'Create workflow') : undefined}
+          saveDisabled={drafting}
           message={saveError || undefined}
           onSave={handleSave}
           onDiscard={handleDiscard}

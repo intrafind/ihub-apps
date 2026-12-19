@@ -319,6 +319,21 @@ describe('sanitizeWorkflowDraft', () => {
     ]);
   });
 
+  it('never turns a known id into a new step', () => {
+    const draft = sanitizeWorkflowDraft(
+      {
+        steps: [
+          { id: 'find' },
+          { id: 'find', kind: 'assistant', task: 'A copy?' },
+          { id: 'sum', kind: 'assistant', task: 'Moved out of its For each' }
+        ]
+      },
+      REPORTING
+    );
+    // The second mention is dropped; the step at another level stays a bare id.
+    assert.deepEqual(draft.steps, [{ id: 'find' }, { id: 'sum' }]);
+  });
+
   it('gives a new For each only new steps, and drops new steps without their words', () => {
     const draft = sanitizeWorkflowDraft(
       {
@@ -330,7 +345,11 @@ describe('sanitizeWorkflowDraft', () => {
       REPORTING
     );
     assert.deepEqual(draft.steps, [
-      { kind: 'forEach', title: '', inside: [{ kind: 'assistant', title: '', task: 'Check it.' }] }
+      {
+        kind: 'forEach',
+        title: '',
+        inside: [{ id: 'sum' }, { kind: 'assistant', title: '', task: 'Check it.' }]
+      }
     ]);
   });
 

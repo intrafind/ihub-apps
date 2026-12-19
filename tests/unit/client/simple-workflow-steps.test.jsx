@@ -307,7 +307,7 @@ describe('a whole workflow drafted in a conversation', () => {
 
   it('keeps a step the person added while the answer was on its way', () => {
     const built = applyWorkflowDraft(starter(), firstAnswer, 'en').workflow;
-    const sent = built.steps.map(step => step.id);
+    const sent = built.steps;
     // Added by hand after the request was sent: the model never saw it.
     const { workflow: later, id: extra } = add(built, 'assistant');
     const { workflow, removed } = applyWorkflowDraft(
@@ -324,6 +324,42 @@ describe('a whole workflow drafted in a conversation', () => {
       'agent_step',
       extra
     ]);
+  });
+
+  it('keeps a For each that has a step added meanwhile, and a step a kept step reads', () => {
+    const built = applyWorkflowDraft(starter(), firstAnswer, 'en').workflow;
+    const sent = built.steps;
+    // Added inside the For each while the answer was on its way.
+    const { workflow: later, id: inner } = add(built, 'assistant', 'for_each');
+    const answer = { steps: [{ id: 'find_documents' }, { id: 'agent_step_2' }] };
+    const { workflow } = applyWorkflowDraft(later, answer, 'en', sent);
+    expect(byId(workflow, 'for_each')).toBeDefined();
+    expect(byId(workflow, inner)).toMatchObject({ parent: 'for_each' });
+    // A step wired by hand to the Find documents step keeps it.
+    const extract = {
+      id: 'extract',
+      kind: 'extract',
+      documents: 'steps.find_documents.output.documents',
+      instructions: 'Take the end date.',
+      schema: { type: 'object', properties: { end: { type: 'string' } } }
+    };
+    const withExtract = { ...built, steps: [...built.steps, extract] };
+    const kept = applyWorkflowDraft(withExtract, { steps: [{ id: 'extract' }] }, 'en');
+    expect(byId(kept.workflow, 'find_documents')).toBeDefined();
+    expect(kept.workflow.steps.map(step => step.id).indexOf('find_documents')).toBeLessThan(
+      kept.workflow.steps.map(step => step.id).indexOf('extract')
+    );
+  });
+
+  it('keeps a step the answer put at another level where it was', () => {
+    const built = applyWorkflowDraft(starter(), firstAnswer, 'en').workflow;
+    const { workflow, removed } = applyWorkflowDraft(
+      built,
+      { steps: [{ id: 'find_documents' }, { id: 'agent_step' }, { id: 'agent_step_2' }] },
+      'en'
+    );
+    expect(removed).toBe(0);
+    expect(byId(workflow, 'agent_step')).toMatchObject({ parent: 'for_each' });
   });
 
   it('changes nothing but the name when the answer has no steps', () => {

@@ -300,6 +300,31 @@ describe('UserWorkflowEditorPage for a new workflow', () => {
     expect(screen.queryByTestId('workflow-conversation-undo')).not.toBeInTheDocument();
   });
 
+  it('holds Create while an answer is on its way, and keeps a follow-up typed meanwhile', async () => {
+    const api = jest.requireMock('../../../client/src/api');
+    api.draftUserWorkflow.mockReset();
+    let fail;
+    api.draftUserWorkflow.mockReturnValueOnce(
+      new Promise((_, reject) => {
+        fail = reject;
+      })
+    );
+    await openNew();
+    const conversation = await screen.findByTestId('workflow-conversation');
+    const box = within(conversation).getByLabelText('What should the workflow do?');
+    fireEvent.change(box, { target: { value: 'Find contracts' } });
+    fireEvent.click(within(conversation).getByRole('button', { name: 'Send' }));
+    expect(screen.getByRole('button', { name: 'Create workflow' })).toBeDisabled();
+    fireEvent.change(within(conversation).getByRole('textbox'), {
+      target: { value: 'and the end dates' }
+    });
+    await act(async () => {
+      fail(Object.assign(new Error('boom'), { status: 502 }));
+    });
+    expect(screen.getByRole('button', { name: 'Create workflow' })).toBeEnabled();
+    expect(within(conversation).getByRole('textbox')).toHaveValue('and the end dates');
+  });
+
   it('drops an answer that comes after Discard', async () => {
     const api = jest.requireMock('../../../client/src/api');
     api.draftUserWorkflow.mockReset();

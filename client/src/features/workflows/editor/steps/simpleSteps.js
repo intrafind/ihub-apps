@@ -31,7 +31,8 @@ import {
   duplicateStep,
   listOf,
   newStepId,
-  normalizeStepWorkflow
+  normalizeStepWorkflow,
+  readsOf
 } from './stepListModel';
 
 /** The choices of the simple Add step menu, in their order. */
@@ -434,6 +435,38 @@ function withDraftChanges(old, item, language) {
 }
 
 /**
+ * The ids of the steps an answer that leaves them out must keep, in list
+ * order: `mustKeep`, the steps the model never saw, the steps a kept step
+ * reads, and the For each of each of them. Ids already placed are included
+ * when another step needs them; the caller skips those.
+ */
+function stepsToKeep(all, byId, placed, mustKeep, sentSteps) {
+  const keepIds = new Set(mustKeep);
+  if (sentSteps) {
+    const sentKinds = new Map(sentSteps.map(step => [step.id, step.kind]));
+    for (const step of all) {
+      if (sentKinds.get(step.id) !== step.kind) keepIds.add(step.id);
+    }
+  }
+  const kept = id => placed.has(id) || keepIds.has(id);
+  let grew = true;
+  while (grew) {
+    grew = false;
+    for (const step of all) {
+      if (!kept(step.id)) continue;
+      const needs = [...readsOf(step), ...(step.parent ? [step.parent] : [])];
+      for (const id of needs) {
+        if (byId.has(id) && !kept(id)) {
+          keepIds.add(id);
+          grew = true;
+        }
+      }
+    }
+  }
+  return all.filter(step => keepIds.has(step.id)).map(step => step.id);
+}
+
+/**
  * Applies a whole-workflow draft (`POST /api/user-workflows/_draft`) to the
  * workflow as the person has it now. The draft lists every step in order: an
  * entry with an `id` keeps that step (with the title, task or search words it
@@ -444,15 +477,18 @@ function withDraftChanges(old, item, language) {
  *
  * Only a step the request showed the model can be left out: a step the
  * person added while the answer was on its way stays, at the end of its list.
+ * A step the answer put at another level stays where it was. A step that a
+ * kept step still reads, and the For each of a kept step, stay too.
  *
  * @param {Object} workflow
  * @param {{steps: Object[]|null, name?: string, description?: string}} draft
  * @param {string} [language='en'] - The language of the titles, the name and the description.
- * @param {Iterable<string>} [sentIds] - The ids of the steps sent with the request; all
- *   steps of the workflow when not given.
+ * @param {Object[]} [sentSteps] - The steps sent with the request; all steps of the workflow
+ *   when not given. A step with an id that was not sent, or that now names a step of another
+ *   kind, is one the model never saw.
  * @returns {{workflow: Object, added: string[], changed: string[], removed: number}}
  */
-export function applyWorkflowDraft(workflow, draft, language = 'en', sentIds = null) {
+export function applyWorkflowDraft(workflow, draft, language = 'en', sentSteps = null) {
   let next = workflow;
   if (draft?.name) next = { ...next, name: { [language]: draft.name } };
   if (draft?.description) next = { ...next, description: { [language]: draft.description } };
@@ -471,9 +507,15 @@ export function applyWorkflowDraft(workflow, draft, language = 'en', sentIds = n
     placed.add(step.id);
   };
 
+  // Steps the answer cannot remove: ones it put at another level, ones it never saw.
+  const mustKeep = new Set();
   const keep = (item, parent) => {
     const old = byId.get(item.id);
-    if (!old || placed.has(old.id) || (old.parent ?? null) !== parent) return;
+    if (!old || placed.has(old.id)) return;
+    if ((old.parent ?? null) !== parent) {
+      mustKeep.add(old.id);
+      return;
+    }
     const step = withDraftChanges(old, item, language);
     push(step);
     if (step !== old) changed.push(step.id);
@@ -508,11 +550,8 @@ export function applyWorkflowDraft(workflow, draft, language = 'en', sentIds = n
   };
 
   for (const item of draft.steps) one(item, null);
-  // Steps the model never saw: kept at the end of their list, if that list is still there.
-  const sent = sentIds ? new Set(sentIds) : null;
-  for (const step of all) {
-    const unseen = sent && !sent.has(step.id) && !placed.has(step.id);
-    if (unseen && (!step.parent || placed.has(step.parent))) push(step);
+  for (const id of stepsToKeep(all, byId, placed, mustKeep, sentSteps)) {
+    if (!placed.has(id)) push(byId.get(id));
   }
   const removed = all.filter(step => !placed.has(step.id)).length;
   const normalized = normalizeStepWorkflow(

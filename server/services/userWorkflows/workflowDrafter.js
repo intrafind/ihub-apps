@@ -384,14 +384,21 @@ export function sanitizeWorkflowDraft(answer, workflow) {
       }
       return kept;
     }
+    // A known id is never a new step: a second mention is dropped, one at another
+    // level stays a bare id, which keeps that step where it is.
+    if (existing) {
+      const misplaced = existing.kind !== 'start' && !here && !used.has(existing.id);
+      if (!misplaced) return null;
+      used.add(existing.id);
+      return { id: existing.id };
+    }
     const allowed = parent ? INSIDE_KINDS : TOP_KINDS;
     if (!allowed.has(item.kind) || budget <= 0) return null;
     const title = clean(item.title, TITLE_MAX);
     if (item.kind === 'forEach') {
       budget -= 1;
-      // The new For each holds new steps only: a step of another list moves with its own list.
+      // The new For each holds new steps only: a step of another list stays a bare id there.
       const inside = (Array.isArray(item.inside) ? item.inside : [])
-        .filter(inner => !(inner && typeof inner === 'object' && byId.has(inner.id)))
         .map(inner => one(inner, '\u0000new'))
         .filter(Boolean);
       return { kind: 'forEach', title, inside };
