@@ -348,6 +348,8 @@ export function turnRunSpec({ context, prep, caller = 'chat' }) {
  * @param {string[]} [turn.archiveRunIds]
  * @param {boolean} [turn.persistChat] - The chat is stored: its compaction
  *   checkpoints are read and written (#3192).
+ * @param {boolean} [turn.chatHistory] - false: the turn is sent without earlier turns,
+ *   so the loop gives it nothing of their checkpoints.
  * @param {Object} turn.budgets - `policies.budgets`
  * @param {AbortSignal} turn.signal
  * @param {number} [turn.timeoutMs]
@@ -1356,6 +1358,7 @@ export class RunService {
             summaryModel: chatCompactionModel({ model, user: principal }),
             ...(turn.archiveRunIds?.length ? { archiveRunIds: turn.archiveRunIds } : {}),
             ...(turn.persistChat === true ? { persistChat: true } : {}),
+            ...(turn.chatHistory === false ? { chatHistory: false } : {}),
             options: {
               maxTokens: prep.maxTokens,
               responseFormat: prep.responseFormat,
