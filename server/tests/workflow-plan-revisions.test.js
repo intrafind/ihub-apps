@@ -747,6 +747,126 @@ describe('plan revisions', () => {
     });
   });
 
+  it('keeps a stalled start from storing its first revision once a retry cleared it', async () => {
+    await withStorage(async provider => {
+      // The first start stores its definition, then stalls before its first
+      // revision; the retry stalls just before it deletes that definition.
+      const gates = {};
+      const gate = name =>
+        new Promise(resolve => {
+          gates[name] = resolve;
+        });
+      const reached = async name => {
+        while (!gates[name]) await new Promise(resolve => setImmediate(resolve));
+      };
+      let firstRevisionWrites = 0;
+      let definitionDeletes = 0;
+      const documents = new Proxy(provider.documents, {
+        get(target, prop) {
+          if (prop === 'put') {
+            return async (ns, key, data, opts) => {
+              if (
+                ns === WORKFLOW_DEFINITION_REVISIONS_NAMESPACE &&
+                !data.abandoned &&
+                firstRevisionWrites++ === 0
+              ) {
+                await gate('first');
+              }
+              return target.put(ns, key, data, opts);
+            };
+          }
+          if (prop === 'delete') {
+            return async (ns, ...rest) => {
+              if (ns === WORKFLOW_DEFINITIONS_NAMESPACE && definitionDeletes++ === 0) {
+                await gate('retry');
+              }
+              return target.delete(ns, ...rest);
+            };
+          }
+          return Reflect.get(target, prop).bind?.(target) ?? target[prop];
+        }
+      });
+      let clock = Date.now();
+      const store = new DefinitionStore({ documents: () => documents, now: () => clock });
+      const first = store.create('run-1', PLAN, { ownerId: OWNER, locked: false });
+      first.catch(() => {});
+      await reached('first');
+      clock += 2 * 60 * 1000;
+      const retry = store.create('run-1', PLAN, { ownerId: OWNER, locked: false });
+      await reached('retry');
+      // The stalled start goes on between the retry's check and its delete:
+      // its first revision is refused.
+      gates.first();
+      await assert.rejects(first);
+      gates.retry();
+      const record = await retry;
+      assert.equal(record.revision, 1);
+      const definition = await provider.documents.get(WORKFLOW_DEFINITIONS_NAMESPACE, 'run-1');
+      assert.equal(definition.data.createdAt, record.createdAt);
+      assert.deepEqual(await revisionKeys(provider, 'run-1'), ['run-1__0001']);
+      const revisions = await store.revisions('run-1');
+      assert.equal(revisions.length, 1);
+      assert.equal(revisions[0].definitionHash, record.definitionHash);
+    });
+  });
+
+  it('finishes a clear that stopped before it deleted the definition', async () => {
+    await withStorage(async provider => {
+      let failRevision = true;
+      let failDelete = true;
+      const documents = new Proxy(provider.documents, {
+        get(target, prop) {
+          if (prop === 'put') {
+            return async (ns, key, data, opts) => {
+              if (
+                ns === WORKFLOW_DEFINITION_REVISIONS_NAMESPACE &&
+                !data.abandoned &&
+                failRevision
+              ) {
+                throw new Error('storage unreachable');
+              }
+              return target.put(ns, key, data, opts);
+            };
+          }
+          if (prop === 'delete') {
+            return async (...args) => {
+              if (failDelete) throw new Error('storage unreachable');
+              return target.delete(...args);
+            };
+          }
+          return Reflect.get(target, prop).bind?.(target) ?? target[prop];
+        }
+      });
+      let clock = Date.now();
+      const store = new DefinitionStore({ documents: () => documents, now: () => clock });
+      await assert.rejects(store.create('run-1', PLAN, { ownerId: OWNER, locked: false }));
+      failRevision = false;
+      clock += 2 * 60 * 1000;
+      // The clear marks the first revision's place, then cannot delete.
+      await assert.rejects(store.create('run-1', PLAN, { ownerId: OWNER, locked: false }), {
+        message: 'storage unreachable'
+      });
+      failDelete = false;
+      const record = await store.create('run-1', PLAN, { ownerId: OWNER, locked: false });
+      assert.equal(record.revision, 1);
+      assert.equal((await store.revisions('run-1')).length, 1);
+    });
+  });
+
+  it('takes no first revision for a cleared one when it was stored in time', async () => {
+    await withStorage(async provider => {
+      let clock = Date.now();
+      const store = new DefinitionStore({ documents: () => provider.documents, now: () => clock });
+      await store.create('run-1', PLAN, { ownerId: OWNER, locked: false });
+      clock += 2 * 60 * 1000;
+      assert.equal(
+        await codeOf(store.create('run-1', PLAN, { ownerId: OWNER, locked: false })),
+        'CONFLICT'
+      );
+      assert.equal((await store.revisions('run-1')).length, 1);
+    });
+  });
+
   it('counts a For each that waits to go on with finished items as started', () => {
     const loop = { id: 'each', kind: 'for-each', items: 'input.topic', limit: 5 };
     const before = [loop, write('item', 'x', { parent: 'each' })];

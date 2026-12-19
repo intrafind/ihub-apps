@@ -96,6 +96,20 @@ const MAX_UNCHANGED_RECEIPTS = 50;
  */
 const UNFINISHED_CREATE_AFTER_MS = 60 * 1000;
 
+/** @param {unknown} error @returns {boolean} A failed conditional write. */
+function isEtagMismatch(error) {
+  return error instanceof EtagMismatchError || error?.code === 'ETAG_MISMATCH';
+}
+
+/**
+ * A stored revision of that execution; the `abandoned` marker a cleared
+ * start leaves in revision 1's place is none.
+ * @returns {boolean}
+ */
+function isRevisionOf(data, executionId) {
+  return data?.v === 1 && data.executionId === executionId && data.abandoned !== true;
+}
+
 /** How often a change is checked again when other writers keep changing the record. */
 const MAX_AMEND_ATTEMPTS = 3;
 
@@ -229,7 +243,7 @@ export class DefinitionStore {
         });
         break;
       } catch (error) {
-        if (!(error instanceof EtagMismatchError || error?.code === 'ETAG_MISMATCH')) throw error;
+        if (!isEtagMismatch(error)) throw error;
         // A start that stored its definition but neither its first revision
         // nor the take-back left an unfinished definition: clear it once.
         if (attempt === 0 && (await this._clearUnfinishedCreate(executionId))) continue;
@@ -238,10 +252,11 @@ export class DefinitionStore {
     }
     if (!record.source.locked) {
       try {
-        await this._createRevision(
+        await this._createFirstRevision(
           executionId,
           revisionOf(record, { cause: null, changes: null }),
-          owner
+          owner,
+          stored?.etag
         );
       } catch (error) {
         // Without its first revision the start failed: take back the
@@ -277,14 +292,75 @@ export class DefinitionStore {
     // moments: only a definition older than that counts as left behind.
     const age = this._now() - Date.parse(record.createdAt);
     if (!(age >= UNFINISHED_CREATE_AFTER_MS)) return false;
-    if (await this.revision(executionId, 1)) return false;
+    // Take the first revision's place before the definition goes: a start
+    // that is in fact still on its way then cannot store its first revision
+    // after this check (its create-only write fails, and it takes back its
+    // own definition). When its first revision is already there, nothing is
+    // cleared; a marker for this same definition is a clear that stopped
+    // before its delete, which this one finishes.
     try {
-      return await this._store().delete(WORKFLOW_DEFINITIONS_NAMESPACE, executionId, {
+      await this._store().put(
+        WORKFLOW_DEFINITION_REVISIONS_NAMESPACE,
+        revisionKeyOf(executionId, 1),
+        {
+          v: 1,
+          executionId,
+          revision: 1,
+          abandoned: true,
+          clearedEtag: doc.etag,
+          createdAt: new Date().toISOString()
+        },
+        { ownerId: doc.ownerId ?? null, etag: null }
+      );
+    } catch (error) {
+      if (!isEtagMismatch(error)) throw error;
+      const held = await this._store().get(
+        WORKFLOW_DEFINITION_REVISIONS_NAMESPACE,
+        revisionKeyOf(executionId, 1)
+      );
+      if (!(held?.data?.abandoned === true && held.data.clearedEtag === doc.etag)) return false;
+    }
+    try {
+      // Gone already counts as cleared: the start took back its own, and a
+      // conditional delete of a missing document reports a mismatch.
+      await this._store().delete(WORKFLOW_DEFINITIONS_NAMESPACE, executionId, {
         etag: doc.etag
       });
+      return true;
     } catch (error) {
-      if (error instanceof EtagMismatchError || error?.code === 'ETAG_MISMATCH') return false;
-      throw error;
+      if (!isEtagMismatch(error)) throw error;
+      return !(await this._store().get(WORKFLOW_DEFINITIONS_NAMESPACE, executionId));
+    }
+  }
+
+  /**
+   * Create revision 1 of a definition this call has just stored. The place
+   * may hold the `abandoned` marker of a cleared start
+   * ({@link DefinitionStore#_clearUnfinishedCreate}). The marker names the
+   * definition it cleared: a later start replaces it (only that version of
+   * it), and the cleared start itself never does.
+   * @private
+   */
+  async _createFirstRevision(executionId, entry, ownerId, definitionEtag) {
+    try {
+      await this._createRevision(executionId, entry, ownerId);
+    } catch (error) {
+      if (!isEtagMismatch(error)) throw error;
+      const key = revisionKeyOf(executionId, 1);
+      const held = await this._store().get(WORKFLOW_DEFINITION_REVISIONS_NAMESPACE, key);
+      const marker = held?.data;
+      if (
+        marker?.abandoned !== true ||
+        typeof held.etag !== 'string' ||
+        typeof definitionEtag !== 'string' ||
+        marker.clearedEtag === definitionEtag
+      ) {
+        throw error;
+      }
+      await this._store().put(WORKFLOW_DEFINITION_REVISIONS_NAMESPACE, key, entry, {
+        ownerId,
+        etag: held.etag
+      });
     }
   }
 
@@ -359,7 +435,7 @@ export class DefinitionStore {
     for await (const doc of walkDocuments(documents, WORKFLOW_DEFINITION_REVISIONS_NAMESPACE, {
       prefix: `${executionId}__`
     })) {
-      if (doc?.data?.v === 1 && doc.data.executionId === executionId) out.push(doc.data);
+      if (isRevisionOf(doc?.data, executionId)) out.push(doc.data);
     }
     return out.sort((a, b) => a.revision - b.revision);
   }
@@ -378,7 +454,7 @@ export class DefinitionStore {
       WORKFLOW_DEFINITION_REVISIONS_NAMESPACE,
       revisionKeyOf(executionId, revision)
     );
-    return doc?.data?.v === 1 && doc.data.executionId === executionId ? doc.data : null;
+    return isRevisionOf(doc?.data, executionId) ? doc.data : null;
   }
 
   /**
