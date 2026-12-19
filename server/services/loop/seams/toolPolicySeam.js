@@ -26,7 +26,7 @@
  * @module services/loop/seams/toolPolicySeam
  */
 import configCache from '../../../configCache.js';
-import { resolveToolApproval, toolRuleIdOf } from '../../../utils/toolApproval.js';
+import { resolveToolApproval, toolRuleFor, toolRuleIdOf } from '../../../utils/toolApproval.js';
 import { hooksFor, runPostToolHooks, runPreToolHooks } from '../../tools/toolHooks.js';
 import { auditToolPolicyDecision } from '../../run/runAudit.js';
 import { recordToolPolicyDecision } from '../../../telemetry/metrics.js';
@@ -108,6 +108,8 @@ function replaceResult(result, content) {
     delete result.message.imageData;
   }
   result.rawResult = resultValueOf(content);
+  // The text as the hook wrote it, for a message the loop has yet to write.
+  result.content = content;
   result.lifted = null;
   // What the tool reported on the side (passages, hits) came from the result
   // a hook replaced: the loop drops it.
@@ -137,6 +139,12 @@ function binaryOf(part) {
   return null;
 }
 
+/** Decoded size of a base64 text, without its padding. */
+function base64Bytes(data) {
+  const padding = data.endsWith('==') ? 2 : data.endsWith('=') ? 1 : 0;
+  return Math.max(0, Math.floor((data.length * 3) / 4) - padding);
+}
+
 /**
  * The result as a hook reads it: the message the model would get or, before
  * it is written, the tool's result, where a file block (an MCP tool's base64)
@@ -153,7 +161,7 @@ export function hookContentOf(result) {
         const file = binaryOf(part);
         if (!file) return part;
         const { data, ...rest } = file;
-        return { ...rest, bytes: Math.floor((data.length * 3) / 4), omitted: true };
+        return { ...rest, bytes: base64Bytes(data), omitted: true };
       })
     : raw;
   return JSON.stringify(value);
@@ -213,7 +221,14 @@ export function toolPolicySeam({
   fetch,
   audit = auditToolPolicyDecision
 } = {}) {
-  const policyOf = (toolDef, platform) => resolveToolApproval(toolDef, null, platform);
+  // The stamp a tool got when the run started, and the platform's rules as
+  // they are now: a "never run" rule saved during a run applies to its next call.
+  const policyOf = (toolDef, platform) => {
+    const policy = resolveToolApproval(toolDef, null, platform);
+    if (policy.denied === true) return policy;
+    const current = toolRuleFor(toolDef, null, platform);
+    return current?.decision === 'deny' ? { ...policy, denied: true, rule: current } : policy;
+  };
 
   return {
     name: 'tool-policy',

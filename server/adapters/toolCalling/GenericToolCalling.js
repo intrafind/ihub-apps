@@ -369,7 +369,7 @@ function isLocalizedText(value) {
   return (
     entries.length > 0 &&
     entries.every(
-      ([key, text]) => /^[a-z]{2}(-[A-Za-z]{2})?$/.test(key) && typeof text === 'string'
+      ([key, text]) => /^[a-z]{2,3}(-[A-Za-z0-9]{2,8})*$/.test(key) && typeof text === 'string'
     )
   );
 }
@@ -390,6 +390,15 @@ function plainSchemaTexts(node) {
 }
 
 /** Schema keywords whose values are literal data, never schemas. */
+/** Keywords whose value maps names (not keywords) to schemas. */
+const SCHEMA_MAP_KEYS = new Set([
+  'properties',
+  'patternProperties',
+  '$defs',
+  'definitions',
+  'dependentSchemas'
+]);
+
 const LITERAL_SCHEMA_KEYS = new Set(['enum', 'const', 'default', 'examples']);
 
 /**
@@ -429,7 +438,9 @@ export function cloneAndWalkSchema(schema, visitSchemaNode) {
     // Inside a `properties` container, each key is a user-defined property
     // name (e.g. `title`, `body`). Recurse into the children but do NOT
     // treat keys of this container as schema keywords.
-    const isPropertiesContainer = parentKey === 'properties' && !isSchemaNode(obj);
+    // `$defs`, `definitions`, `dependentSchemas` and `patternProperties` are
+    // such maps too: their keys are names, their values schemas.
+    const isPropertiesContainer = SCHEMA_MAP_KEYS.has(parentKey) && !isSchemaNode(obj);
 
     if (!isPropertiesContainer) {
       plainSchemaTexts(obj);

@@ -472,7 +472,7 @@ test('a postTool hook reads an MCP file block by its type and size, not its byte
   const result = { rawResult: blocks };
   await seam.filterResult(loopCtx(), callInfo(MCP_DELETE), result);
   const sent = JSON.parse(requests[0].body.result);
-  assert.deepEqual(sent[1], { type: 'image', mimeType: 'image/png', bytes: 6, omitted: true });
+  assert.deepEqual(sent[1], { type: 'image', mimeType: 'image/png', bytes: 4, omitted: true });
   assert.equal(requests[0].body.result.includes('QUJDRA'), false);
   // Left alone, the tool's own blocks stay for the file store.
   assert.equal(result.rawResult, blocks);
@@ -516,6 +516,25 @@ test("our integration's sign-in request is never sent to a hook", async () => {
   const spoof = { rawResult: { ...signIn, integration: 'files' } };
   await other.seam.filterResult(loopCtx(), callInfo(MCP_DELETE), spoof);
   assert.equal(spoof.rawResult.code, 'TOOL_RESULT_WITHHELD');
+});
+
+test('a "never run" rule saved during a run applies to a tool stamped before it', async () => {
+  const [stamped] = stampToolApproval([MCP_DELETE], null, {});
+  assert.notEqual(stamped.denied, true);
+  const { seam, audits } = seamWith({ toolApproval: { rules: { deny: ['mcp:*:delete_*'] } } });
+  const out = await seam.preTool(loopCtx(), callInfo(stamped));
+  assert.equal(JSON.parse(out.message.content).code, 'TOOL_DENIED_BY_RULE');
+  assert.equal(audits[0].pattern, 'mcp:*:delete_*');
+});
+
+test('a replacement keeps the text the hook wrote', async () => {
+  const { seam } = seamWith({ toolApproval: { hooks: [postHook()] } }, [
+    { body: { result: '1.0' } }
+  ]);
+  const result = { rawResult: [{ type: 'text', text: 'x' }] };
+  await seam.filterResult(loopCtx(), callInfo(MCP_DELETE), result);
+  assert.equal(result.content, '1.0');
+  assert.equal(result.replaced, true);
 });
 
 test('the audit entry names what started the run', async () => {

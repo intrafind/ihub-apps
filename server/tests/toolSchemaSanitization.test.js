@@ -290,4 +290,31 @@ describe('openai-responses — strict mode only where the schema allows it (#397
     });
     assert.deepEqual(tool.parameters.properties.mode.enum, [literal]);
   });
+
+  it('walks a definition named after a literal keyword ($defs.default)', () => {
+    const parameters = {
+      type: 'object',
+      properties: { link: { $ref: '#/$defs/default' } },
+      $defs: { default: { type: 'string', format: 'uri' } }
+    };
+    const [tool] = VLLMConverter.convertGenericToolsToVLLM([
+      { id: 'linker', name: 'linker', description: 'Links', parameters }
+    ]);
+    assert.equal(tool.function.parameters.$defs.default.format, undefined);
+  });
+
+  it('reads texts in every language a language code names (zh-Hans)', () => {
+    const [tool] = MistralConverter.convertGenericToolsToMistral([
+      {
+        id: 'search',
+        name: 'search',
+        description: 'Search',
+        parameters: {
+          type: 'object',
+          properties: { q: { type: 'string', description: { en: 'Query', 'zh-Hans': '查询' } } }
+        }
+      }
+    ]);
+    assert.equal(typeof tool.function.parameters.properties.q.description, 'string');
+  });
 });

@@ -1758,8 +1758,10 @@ export class AgentLoop {
           const filtered = { rawResult };
           await runHooks(seams, 'filterResult', ctx, info, filtered);
           rawResult = filtered.rawResult;
+          let replacedText = null;
           if (filtered.replaced) {
             resultReplaced = true;
+            if (typeof filtered.content === 'string') replacedText = filtered.content;
           } else {
             // A seam may take binary payloads out of the result (an MCP tool's
             // base64 blocks) before it is serialised and bounded, so they never
@@ -1773,7 +1775,7 @@ export class AgentLoop {
             role: 'tool',
             tool_call_id: call.id,
             name,
-            content: serializeToolContent(rawResult)
+            content: replacedText ?? serializeToolContent(rawResult)
           };
           resultFiltered = true;
         }
