@@ -24,6 +24,7 @@ import { runChain } from '../../services/guardrails/runChain.js';
 import {
   MAX_THREAD_JOBS,
   OFF_THREAD_MIN_CHARS,
+  hasCheckThread,
   resetCheckPool,
   runChainOffThread
 } from '../../services/guardrails/checkPool.js';
@@ -223,9 +224,14 @@ describe('a stuck or busy check thread', () => {
     const cancelled = runChainOffThread(job(), { signal: controller.signal }).catch(() => {});
     controller.abort(new Error('stop'));
     await cancelled;
-    const next = runChainOffThread(job());
-    // Stopped by the watchdog of the cancelled job, not after a fresh 100 ms.
-    await assert.rejects(next, error => error.code === 'THREAD_TIMEOUT');
+    // Nothing else is sent: the cancelled job alone keeps the watchdog
+    // running, and it stops the stuck thread.
+    assert.equal(hasCheckThread(), true);
+    const deadline = Date.now() + 2000;
+    while (hasCheckThread() && Date.now() < deadline) {
+      await new Promise(resolve => setTimeout(resolve, 20));
+    }
+    assert.equal(hasCheckThread(), false);
   });
 
   it('a stopped thread fails only its own jobs, not those of the thread after it', async () => {

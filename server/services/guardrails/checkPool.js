@@ -199,6 +199,11 @@ export function runChainOffThread(payload, { signal } = {}) {
   });
 }
 
+/** Whether a check thread is running now (tests). */
+export function hasCheckThread() {
+  return worker !== null;
+}
+
 /**
  * Stop the thread; the next check starts a new one (tests, shutdown).
  *

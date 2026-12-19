@@ -73,11 +73,14 @@ describe('guardrails.json on a new installation and on an update', () => {
       await assert.rejects(fs.access(GUARDRAILS), { code: 'ENOENT' });
       // The missing file then loads as the update's switched-off guardrails.
       assert.equal(isGuardrailsUpdatePending(), true);
+      // Handed to cluster workers, which run no setup of their own.
+      assert.equal(process.env.IHUB_GUARDRAILS_UPDATE_PENDING, '1');
     } finally {
       await fs.writeFile(path.join(DEFAULTS, 'guardrails.json'), shipped);
     }
     await performInitialSetup();
     assert.equal(isGuardrailsUpdatePending(), false);
+    assert.equal(process.env.IHUB_GUARDRAILS_UPDATE_PENDING, undefined);
     assert.equal(await enabledOf('installation-secrets'), false);
     const leftovers = (await fs.readdir(path.join(CONTENTS, 'config'))).filter(name =>
       name.endsWith('.tmp')

@@ -395,6 +395,12 @@ let createdFromDefaults = false;
 let guardrailsUpdatePending = false;
 
 /**
+ * Carries the pending state from the cluster primary, which runs the setup,
+ * to its workers (set before they are forked, see startup/primary.js).
+ */
+export const GUARDRAILS_UPDATE_PENDING_ENV = 'IHUB_GUARDRAILS_UPDATE_PENDING';
+
+/**
  * Entries a new, empty volume or folder can hold that belong to no installation.
  * `run-boots` holds the boot record a start writes before the setup runs
  * (`services/run/jobs/processRegister.js`).
@@ -509,7 +515,8 @@ export async function installGuardrailsForUpdate({
  * @returns {boolean}
  */
 export function isGuardrailsUpdatePending() {
-  return guardrailsUpdatePending;
+  // A cluster worker runs no setup: it learns it from the primary's environment.
+  return guardrailsUpdatePending || process.env[GUARDRAILS_UPDATE_PENDING_ENV] === '1';
 }
 
 /**
@@ -553,6 +560,7 @@ export async function performInitialSetup() {
     const hadGuardrails = await pathExists(path.join(getContentsPath(), GUARDRAILS_FILE));
     let guardrailsInstalled = false;
     guardrailsUpdatePending = false;
+    delete process.env[GUARDRAILS_UPDATE_PENDING_ENV];
     if (!freshlySeeded && !hadGuardrails) {
       try {
         await installGuardrailsForUpdate();
@@ -561,6 +569,7 @@ export async function performInitialSetup() {
         // Until a start writes the file, the missing file must not fall back
         // to the shipped secrets guardrail, which blocks (configCache).
         guardrailsUpdatePending = true;
+        process.env[GUARDRAILS_UPDATE_PENDING_ENV] = '1';
         logger.error('Could not add the guardrails of this update; the next start tries again', {
           component: 'Setup',
           error: error.code || error.name
