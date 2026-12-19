@@ -27,8 +27,17 @@ const MAX_REASON_CHARS = 500;
  * @param {Object} props.details - The refusal's `details`
  * @param {() => void} props.onEdit
  * @param {(reason: string) => void} props.onSendAnyway
+ * @param {() => void} [props.onSendMasked] - Where the browser found it
+ *   (`details.source: 'browser'`) and the guardrails allow it: send the text
+ *   with placeholders instead of what was found
  */
-export default function GuardrailWarningDialog({ code, details, onEdit, onSendAnyway }) {
+export default function GuardrailWarningDialog({
+  code,
+  details,
+  onEdit,
+  onSendAnyway,
+  onSendMasked
+}) {
   const { t, i18n } = useTranslation();
   const language = i18n?.language;
   const titleId = useId();
@@ -40,7 +49,13 @@ export default function GuardrailWarningDialog({ code, details, onEdit, onSendAn
   const [reasonMissing, setReasonMissing] = useState(false);
   const blocked = code === 'GUARDRAIL_BLOCKED';
   const guardrails = Array.isArray(details?.guardrails) ? details.guardrails : [];
-  const overridable = details?.overridable === true && Boolean(details?.confirmation);
+  // The server sends a confirmation with an overridable refusal; the browser
+  // check has none (the server asks again, and the answer given here counts).
+  const overridable =
+    details?.overridable === true &&
+    Boolean(details?.confirmation || details?.source === 'browser');
+  const maskable =
+    details?.maskable === true && !details?.inAttachments && typeof onSendMasked === 'function';
   const reasonRequired = overridable && details?.reasonRequired === true;
 
   const sendAnyway = () => {
@@ -119,6 +134,14 @@ export default function GuardrailWarningDialog({ code, details, onEdit, onSendAn
               {t('guardrails.dialog.inAttachments', 'Some of it is in an attached file.')}
             </p>
           )}
+          {maskable && (
+            <p className="mt-3 text-fg-muted">
+              {t(
+                'guardrails.dialog.maskedHint',
+                '“Send masked” replaces what was found with placeholders such as [IBAN_1]. The model and the chat get the placeholders.'
+              )}
+            </p>
+          )}
           {overridable ? (
             <>
               <p className="mt-3 text-fg-muted">
@@ -154,7 +177,7 @@ export default function GuardrailWarningDialog({ code, details, onEdit, onSendAn
                 </p>
               )}
             </>
-          ) : (
+          ) : maskable ? null : (
             <p className="mt-3 text-fg-muted">
               {t(
                 'guardrails.dialog.editOnly',
@@ -173,6 +196,16 @@ export default function GuardrailWarningDialog({ code, details, onEdit, onSendAn
               data-testid="guardrail-send-anyway"
             >
               {t('guardrails.dialog.sendAnyway', 'Send anyway')}
+            </Button>
+          )}
+          {maskable && (
+            <Button
+              type="button"
+              variant="secondary"
+              onClick={onSendMasked}
+              data-testid="guardrail-send-masked"
+            >
+              {t('guardrails.dialog.sendMasked', 'Send masked')}
             </Button>
           )}
           <Button type="button" variant="primary" onClick={onEdit} data-testid="guardrail-edit">

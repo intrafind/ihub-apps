@@ -10,9 +10,12 @@ import { createContext, use } from 'react';
 const GuardrailPromptContext = createContext(null);
 
 /**
- * `{ ask({ code, details }) }`, which shows the dialog and resolves to
- * `{ choice: 'edit' }` or `{ choice: 'sendAnyway', reason }`; or `null`
- * outside the provider (the refusal is then shown as an error).
+ * `{ ask({ code, details }), preApprove({ guardrailIds, reason }) }`: `ask`
+ * shows the dialog and resolves to `{ choice: 'edit' }`,
+ * `{ choice: 'sendAnyway', reason }` or, for the browser check,
+ * `{ choice: 'sendMasked' }`; `preApprove` keeps a "Send anyway" given to the
+ * browser check for the server's question. `null` outside the provider (the
+ * refusal is then shown as an error).
  */
 export function useGuardrailPrompt() {
   return use(GuardrailPromptContext);

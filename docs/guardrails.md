@@ -93,6 +93,35 @@ guardrail, the kinds and counts and the reason, never the matched text. Each tim
 `overridden` event to the Safety report, an audit entry, and the security event
 `guardrail_overridden`.
 
+## Check in the browser
+
+A guardrail can also check a message while it is typed, before anything leaves the browser. Set it
+under **Check in the browser** on the guardrail's edit page (`browser` in the file):
+
+| Mode | What people see |
+| --- | --- |
+| **Off** (`enabled: false`) | Nothing. Only the server checks |
+| **Test mode** (`mode: "test"`) | Nothing. **Usage Reports → Safety** counts what it would have warned about |
+| **Active** (`mode: "active"`) | A line under the message field, such as "Looks like: 1 IBAN". When the guardrail warns or blocks, a dialog asks before the message is sent |
+
+The dialog offers **Edit message**, **Send anyway** where people may overrule the guardrail, and,
+for a warning, **Send masked**. **Send masked** replaces what was found with placeholders such as
+`[IBAN_1]`: the model and the chat history get the placeholders, and the values never leave the
+browser. Turn it off by leaving **Send masked** out of the guardrail's choices (`warnChoices`).
+
+Start in test mode and look at the counts before you switch to active.
+
+Keep in mind:
+
+- The word lists and patterns of the guardrail are sent to the browsers of the people it applies
+  to, where they can read them. Secrets of this installation are never sent; a guardrail that only
+  checks those has no browser check.
+- The browser checks only the typed text. Attached files are checked on the server.
+- The server check always runs. A person who sends anyway in the browser is not asked a second time
+  by the server for the same guardrail; the server records the override as usual.
+- A custom pattern runs in the background of the page and stops after one second; the other
+  detectors of the guardrail still run.
+
 ## Large attachments
 
 A message with a large attachment is normally checked in a separate thread, so the check does not
@@ -120,9 +149,10 @@ and no tool runs.
 Nothing records the matched text. Each call record in [Usage Reporting](usage-reporting.md) says
 how many guardrails were checked, how many found something and the strongest action; a refused call
 has the outcome `blocked`. With usage tracking on, each finding also writes one event to
-`contents/data/guardrail-events/`, with the kinds and positions, never the text. The metrics
-`ihub.guardrail.checks` and `ihub.guardrail.duration` are described in
-[Telemetry](telemetry.md).
+`contents/data/guardrail-events/`, with the kinds and positions, never the text. The browser check
+reports what it would have warned about and whether a person masked or edited the message, with
+kinds and counts only. The metrics `ihub.guardrail.checks`, `ihub.guardrail.duration` and
+`ihub.guardrail.browser.events` are described in [Telemetry](telemetry.md).
 
 **Admin → Usage Reports → Safety** shows these events: counts against the previous period, events
 over time by action, each guardrail, where they fired (app, model, surface, kind) and the events
@@ -139,6 +169,8 @@ themselves, with a link to the request. See [Usage Reporting](usage-reporting.md
 | `DELETE /api/admin/guardrails/{id}` | Removes one: `204` |
 | `GET /api/admin/guardrail-templates` | Starting points: personal data, secrets, banned words |
 | `POST /api/admin/guardrails/_test` | Body `{ guardrail, text }`: the findings and the verdict, not written to the audit log |
+| `GET /api/guardrails/client-config?appId=&modelId=&language=` | For signed-in people (and anonymous ones where allowed): the guardrails with a browser check for that app and model, with their detectors and choices. Never secrets |
+| `POST /api/guardrails/browser-events` | Body `{ items: [{ guardrailId, type, kinds, appId?, modelId? }] }`, at most 20: `202`. `type` is `browser_would_warn`, `masked_in_browser` or `edited`. Only a guardrail with a browser check for that person, app and model; 30 reports a minute |
 
 A chat message a guardrail warns about or blocks is answered with `428 GUARDRAIL_WARNING` or
 `403 GUARDRAIL_BLOCKED` before its turn starts. The problem body's `details` name the guardrails,

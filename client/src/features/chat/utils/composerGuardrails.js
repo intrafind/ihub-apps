@@ -1,0 +1,155 @@
+// SPDX-FileCopyrightText: IntraFind Software AG
+// SPDX-License-Identifier: LicenseRef-iHub-Apps
+
+import {
+  countKinds,
+  detectPatterns,
+  dropOverlaps
+} from '../../../../../shared/guardrails/detect.js';
+
+/**
+ * The browser check of the content guardrails (#4432, level 1): what the
+ * guardrails the server sent (`GET /api/guardrails/client-config`) find in the
+ * text of the composer, and the text with those findings masked.
+ *
+ * The same detector code as on the server (`shared/guardrails/detect.js`), so
+ * both find the same thing. The server check always runs too; this one only
+ * lets a person see and fix a finding before anything leaves the browser.
+ */
+
+/** Longest text the browser checks; the server checks the rest. */
+export const MAX_BROWSER_CHECK_CHARS = 100_000;
+
+/** Whether a guardrail has a detector that runs an admin's own pattern. */
+export function hasCustomPattern(guardrail) {
+  return (guardrail?.detectors || []).some(detector => detector?.type === 'regex');
+}
+
+/**
+ * Check a text against the browser guardrails.
+ *
+ * @param {string} text
+ * @param {Object[]} guardrails - From the client config
+ * @param {Object} [options]
+ * @param {Map<Object, RegExp|null>} [options.compiled] - Cache of compiled word lists
+ * @returns {Array<{id: string, findings: Object[], kinds: Record<string, number>}>}
+ *   One entry per guardrail that found something
+ */
+export function checkComposerText(text, guardrails, { compiled } = {}) {
+  const value = typeof text === 'string' ? text.slice(0, MAX_BROWSER_CHECK_CHARS) : '';
+  if (!value.trim()) return [];
+  const results = [];
+  for (const guardrail of guardrails || []) {
+    const { findings } = detectPatterns(value, guardrail.detectors, { compiled });
+    if (findings.length > 0) {
+      results.push({ id: guardrail.id, findings, kinds: countKinds(findings) });
+    }
+  }
+  return results;
+}
+
+/** The word of a placeholder per kind: `[IBAN_1]`. */
+const PLACEHOLDER = Object.freeze({
+  email: 'EMAIL',
+  phone: 'PHONE',
+  iban: 'IBAN',
+  creditCard: 'CARD',
+  deTaxId: 'TAX_ID',
+  providerKey: 'API_KEY',
+  privateKey: 'PRIVATE_KEY',
+  word: 'TERM',
+  custom: 'REDACTED'
+});
+
+/**
+ * The text with every finding replaced by a numbered placeholder per kind
+ * (`[IBAN_1]`, `[EMAIL_2]`). The same value gets the same placeholder. The
+ * model sees the placeholders; the values never leave the browser.
+ *
+ * @param {string} text
+ * @param {Array<{kind: string, start: number, end: number}>} findings - Of any guardrails
+ * @returns {string}
+ */
+export function maskText(text, findings) {
+  const kept = dropOverlaps(
+    (findings || []).map(({ kind, start, end }) => ({ kind, start, end }))
+  ).sort((a, b) => a.start - b.start);
+  const numbers = new Map();
+  const counters = {};
+  let out = '';
+  let at = 0;
+  for (const finding of kept) {
+    if (finding.start < at) continue;
+    const value = text.slice(finding.start, finding.end);
+    const key = `${finding.kind}\u0000${value}`;
+    let placeholder = numbers.get(key);
+    if (!placeholder) {
+      const word = PLACEHOLDER[finding.kind] || PLACEHOLDER.custom;
+      counters[word] = (counters[word] || 0) + 1;
+      placeholder = `[${word}_${counters[word]}]`;
+      numbers.set(key, placeholder);
+    }
+    out += text.slice(at, finding.start) + placeholder;
+    at = finding.end;
+  }
+  return out + text.slice(at);
+}
+
+/**
+ * The kinds of several results added up.
+ *
+ * @param {Array<{kinds: Record<string, number>}>} results
+ * @returns {Record<string, number>}
+ */
+export function sumKinds(results) {
+  const kinds = {};
+  for (const result of results || []) {
+    for (const [kind, count] of Object.entries(result.kinds || {})) {
+      kinds[kind] = (kinds[kind] || 0) + count;
+    }
+  }
+  return kinds;
+}
+
+/**
+ * What the dialog shows for the guardrails the browser found something for,
+ * in the shape of a server refusal's `details` (`chatPrecheck.js`), so one
+ * dialog serves both.
+ *
+ * @param {Array<{id: string, kinds: Object}>} acting - Results of active guardrails that warn or block
+ * @param {Map<string, Object>} byId - The guardrails of the client config
+ * @returns {{code: string, details: Object}}
+ */
+export function browserRefusalOf(acting, byId) {
+  const guardrails = acting.map(result => {
+    const guardrail = byId.get(result.id);
+    return {
+      id: result.id,
+      name: guardrail.name,
+      message: guardrail.message,
+      action: guardrail.action,
+      kinds: result.kinds,
+      ...(guardrail.reasonRequired ? { reasonRequired: true } : {})
+    };
+  });
+  const choicesOf = result => byId.get(result.id)?.choices || ['edit'];
+  const overridable = acting.every(result => choicesOf(result).includes('sendAnyway'));
+  const maskable = acting.every(result => choicesOf(result).includes('sendMasked'));
+  return {
+    code: acting.some(result => byId.get(result.id)?.action === 'block')
+      ? 'GUARDRAIL_BLOCKED'
+      : 'GUARDRAIL_WARNING',
+    details: {
+      source: 'browser',
+      guardrails,
+      kinds: sumKinds(acting),
+      ...(overridable
+        ? {
+            overridable: true,
+            reasonRequired: acting.some(result => byId.get(result.id)?.reasonRequired === true)
+          }
+        : {}),
+      ...(maskable ? { maskable: true } : {})
+    }
+  };
+}

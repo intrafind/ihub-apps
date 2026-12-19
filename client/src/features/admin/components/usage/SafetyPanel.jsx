@@ -381,6 +381,14 @@ export default function SafetyPanel({ state }) {
     ['people', t('admin.usage.safety.kpi.people', 'People')]
   ];
 
+  const browser = data?.browser || null;
+  const browserKpis = [
+    ['wouldWarn', t('admin.usage.safety.browser.wouldWarn', 'Would have warned (test mode)')],
+    ['masked', t('admin.usage.safety.browser.masked', 'Sent masked')],
+    ['edited', t('admin.usage.safety.browser.edited', 'Edited after a warning')],
+    ['people', t('admin.usage.safety.kpi.people', 'People')]
+  ];
+
   const guardrailHeaders = [
     t('admin.usage.safety.col.guardrail', 'Guardrail'),
     t('admin.usage.safety.kpi.events', 'Events'),
@@ -533,6 +541,31 @@ export default function SafetyPanel({ state }) {
           }))}
         />
       </Panel>
+
+      {browser && browser.wouldWarn + browser.masked + browser.edited > 0 && (
+        <Panel
+          title={t('admin.usage.safety.browser.title', 'Browser check')}
+          subtitle={t(
+            'admin.usage.safety.browser.help',
+            'What the check in the browser found while people typed, before anything was sent. In test mode it warns nobody and only counts.'
+          )}
+          loading={loading}
+        >
+          <div
+            className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-4"
+            data-testid="safety-browser"
+          >
+            {browserKpis.map(([key, label]) => (
+              <Kpi
+                key={key}
+                testId={`safety-browser-${key}`}
+                label={label}
+                value={formatNumber(browser[key] || 0, lang)}
+              />
+            ))}
+          </div>
+        </Panel>
+      )}
 
       <div className="grid grid-cols-1 gap-6 lg:grid-cols-2">
         {where.map(([dimension, label]) => (

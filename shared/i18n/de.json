@@ -7834,6 +7834,13 @@
           "byModel": "Nach Modell",
           "bySurface": "Nach Oberfläche",
           "byKind": "Nach Fundart"
+        },
+        "browser": {
+          "title": "Prüfung im Browser",
+          "help": "Was die Prüfung im Browser beim Tippen gefunden hat, bevor etwas gesendet wurde. Im Testmodus warnt sie niemanden und zählt nur.",
+          "wouldWarn": "Hätte gewarnt (Testmodus)",
+          "masked": "Maskiert gesendet",
+          "edited": "Nach einer Warnung bearbeitet"
         }
       }
     },
@@ -11376,7 +11383,16 @@
         "apps": "Apps",
         "groups": "Gruppen",
         "trySection": "Ausprobieren",
-        "tryHelp": "Prüfen Sie ein Beispiel mit den Einstellungen oben, gespeichert oder nicht, bevor Nutzer sehen, was die Guardrail tut."
+        "tryHelp": "Prüfen Sie ein Beispiel mit den Einstellungen oben, gespeichert oder nicht, bevor Nutzer sehen, was die Guardrail tut.",
+        "browserSection": "Prüfung im Browser",
+        "browserHelp": "Prüft die Nachricht schon beim Tippen, bevor etwas gesendet wird, und bietet an, das Gefundene zu maskieren. Die Prüfung auf dem Server läuft trotzdem.",
+        "browserOff": "Aus",
+        "browserTest": "Testmodus",
+        "browserTestHint": "Niemand wird gewarnt. Nutzungsberichte → Sicherheit zählt, wovor sie gewarnt hätte.",
+        "browserActive": "Aktiv",
+        "browserActiveHint": "Personen sehen unter dem Nachrichtenfeld, was sie gefunden hat, und werden vor dem Senden gefragt.",
+        "browserUnavailable": "Nur für eine Guardrail, die Nachrichten mit Mustern oder Wortlisten prüft. Geheimnisse dieser Installation werden nie an einen Browser gesendet.",
+        "browserExposed": "Die Wortlisten und Muster dieser Guardrail werden an die Browser der Personen gesendet, für die sie gilt. Dort sind sie lesbar."
       },
       "tryIt": {
         "sample": "Beispieltext",
@@ -15571,7 +15587,9 @@
       "reasonMissing": "Geben Sie an, warum Sie die Nachricht trotzdem senden.",
       "editOnly": "Ändern Sie die Nachricht und senden Sie sie erneut. Ihr Text steht noch im Eingabefeld.",
       "sendAnyway": "Trotzdem senden",
-      "edit": "Nachricht bearbeiten"
+      "edit": "Nachricht bearbeiten",
+      "maskedHint": "„Maskiert senden“ ersetzt das Gefundene durch Platzhalter wie [IBAN_1]. Das Modell und der Chat erhalten die Platzhalter.",
+      "sendMasked": "Maskiert senden"
     },
     "override": {
       "sentDespite": "Trotz der Inhaltsregel {{name}} gesendet.",
@@ -15599,6 +15617,9 @@
       "word_other": "{{count}} gelistete Wörter",
       "custom_one": "{{count}} Treffer einer Regel",
       "custom_other": "{{count}} Treffer einer Regel"
+    },
+    "composer": {
+      "found": "Sieht aus wie: {{found}}"
     }
   },
   "apiErrors": {
