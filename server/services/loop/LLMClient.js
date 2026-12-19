@@ -861,24 +861,45 @@ export class LLMClient {
       summary: guardrailSummary,
       requestId: llmRequestId
     };
+    // The advertised whole-call deadline starts here, before the input
+    // check: a check that waits for the check thread counts against it.
+    let timedOut = false;
+    let timer = null;
+    let timeoutSignal = null;
+    if (Number.isFinite(timeoutMs) && timeoutMs > 0) {
+      const controller = new AbortController();
+      timer = setTimeout(() => {
+        timedOut = true;
+        controller.abort(TIMEOUT_REASON);
+      }, timeoutMs);
+      timeoutSignal = controller.signal;
+    }
+
     let outputFilter = null;
     if (guardrailsOn) {
+      const checkSignal =
+        signal && timeoutSignal
+          ? AbortSignal.any([signal, timeoutSignal])
+          : signal || timeoutSignal;
       try {
         // A long request is checked off the event loop: then a promise. A
-        // caller that gives up (or whose run deadline passes) stops waiting.
+        // caller that gives up (or whose deadline passes) stops waiting.
         await raceAbort(
           () =>
             this.contentGuardrails.checkInput({
               ...guardrailCall,
               messages,
               precheck: params.guardrails || null,
-              signal
+              signal: checkSignal || undefined
             }),
-          signal,
+          checkSignal || undefined,
           () => abortError('Aborted while the guardrails checked the request')
         );
         outputFilter = this.contentGuardrails.createOutputFilter(guardrailCall);
-      } catch (err) {
+      } catch (caught) {
+        if (timer) clearTimeout(timer);
+        // The deadline passed during the check: a timeout, not a user stop.
+        const err = timedOut ? toLLMError(caught, { model, timedOut, timeoutMs }) : caught;
         recordUsage({ err, requestId: llmRequestId });
         // The chat says which guardrail refused the message and what it found.
         if (err?.code === LLM_ERROR_CODES.GUARDRAIL_BLOCKED && err.details?.notice) {
@@ -899,20 +920,11 @@ export class LLMClient {
 
     // Abort/timeout plumbing: one signal for key resolution, request
     // construction (model discovery may hit the network), the transport and
-    // the body reader — the advertised whole-call deadline starts here.
-    let timedOut = false;
+    // the body reader, with the whole-call deadline started above.
     let streamIdleTimedOut = false;
-    let timer = null;
     let idleTimer = null;
     const signals = signal ? [signal] : [];
-    if (Number.isFinite(timeoutMs) && timeoutMs > 0) {
-      const controller = new AbortController();
-      timer = setTimeout(() => {
-        timedOut = true;
-        controller.abort(TIMEOUT_REASON);
-      }, timeoutMs);
-      signals.push(controller.signal);
-    }
+    if (timeoutSignal) signals.push(timeoutSignal);
     const streamIdleTimeoutMs = this._streamIdleTimeoutMsFor(model);
     const streamIdleEnabled = Number.isFinite(streamIdleTimeoutMs) && streamIdleTimeoutMs > 0;
     const idleController = streamIdleEnabled ? new AbortController() : null;

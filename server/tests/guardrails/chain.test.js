@@ -241,7 +241,16 @@ describe('installation secrets', () => {
       assert.equal(looksLikeWords(value), true, value);
       assert.equal(qualifiesAsSecret(value), false, value);
     }
-    for (const value of [SECRET, 'xKqPzRtWmNvBcLdFgHjK', 'a1b2c3d4e5f6a7b8c9d0']) {
+    for (const value of [
+      SECRET,
+      'xKqPzRtWmNvBcLdFgHjK',
+      'a1b2c3d4e5f6a7b8c9d0',
+      // Generated keys of letters only are checked too.
+      'qwhfkzrtmplxbvnsgdjc',
+      'kqzxwvbnmplrtgyhsdfa',
+      'mxkqjzpwtrvbnlgfhdsc',
+      'ZXQWKTRPLMNBVCGHJDSF'
+    ]) {
       assert.equal(looksLikeWords(value), false, value);
       assert.equal(qualifiesAsSecret(value), true, value);
     }

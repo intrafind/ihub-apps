@@ -95,10 +95,14 @@ function ensureWorker() {
   jobsByThread.set(thread, jobs);
   thread.on('message', ({ id, ok, result, error }) => {
     const job = jobs.get(id);
+    // A job holds its place until the thread answers it, also after its
+    // caller gave up: the thread still works on it.
+    jobs.delete(id);
     if (job) {
       if (ok) job.settle(null, result);
       else job.settle(threadError('Guardrail check failed', error?.code || 'CHECK_FAILED'));
     }
+    if (jobs.size === 0) thread.unref();
     // An answer, even to a job its caller gave up on, shows the thread works.
     watch(thread);
   });
@@ -144,50 +148,46 @@ export function runChainOffThread(payload, { signal } = {}) {
   const span = startSpan('guardrail check_thread');
   return new Promise((resolve, reject) => {
     let thread = null;
-    let jobs = null;
-    let id = 0;
     let done = false;
+    // The caller gives up: its wait ends now, whatever the reason (even a falsy one).
     const onAbort = () =>
-      settle(signal.reason ?? threadError('Guardrail check cancelled', 'THREAD_CANCELLED'));
-    function settle(error, result) {
+      settle(
+        'cancelled',
+        signal.reason ?? threadError('Guardrail check cancelled', 'THREAD_CANCELLED')
+      );
+    /** @param {'ok'|'error'|'cancelled'} kind */
+    function settle(kind, value) {
       if (done) return;
       done = true;
       signal?.removeEventListener('abort', onAbort);
-      jobs?.delete(id);
-      if (thread && jobs && jobs.size === 0) {
-        thread.unref();
-        watch(thread);
-      }
-      const outcome = error
-        ? signal?.aborted
-          ? 'cancelled'
-          : OUTCOME_OF_CODE[error.code] || 'error'
-        : 'ok';
+      const outcome = kind === 'error' ? OUTCOME_OF_CODE[value?.code] || 'error' : kind;
       recordGuardrailThreadJob(outcome, (performance.now() - started) / 1000);
       span.setAttributes({ 'ihub.guardrail.thread_outcome': outcome });
-      if (outcome === 'cancelled') span.abort();
-      else if (error) span.fail(error);
+      if (kind === 'cancelled') span.abort();
+      else if (kind === 'error') span.fail(value);
       span.end();
-      if (error) reject(error);
-      else resolve(result);
+      if (kind === 'ok') resolve(value);
+      else reject(value);
     }
     if (signal?.aborted) {
       onAbort();
       return;
     }
     if (pendingCount() >= MAX_THREAD_JOBS) {
-      settle(threadError('Guardrail check thread is busy', 'THREAD_QUEUE_FULL'));
+      settle('error', threadError('Guardrail check thread is busy', 'THREAD_QUEUE_FULL'));
       return;
     }
     try {
       thread = ensureWorker();
     } catch (error) {
-      settle(error);
+      settle('error', error);
       return;
     }
-    jobs = jobsByThread.get(thread);
-    id = ++nextId;
-    jobs.set(id, { settle });
+    const jobs = jobsByThread.get(thread);
+    const id = ++nextId;
+    jobs.set(id, {
+      settle: (error, result) => (error ? settle('error', error) : settle('ok', result))
+    });
     signal?.addEventListener('abort', onAbort, { once: true });
     // A thread stuck on one job holds every job behind it: the watchdog stops
     // it, and its jobs are checked on the event loop. The first job starts it.

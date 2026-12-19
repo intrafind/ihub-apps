@@ -8,6 +8,7 @@ import Icon from '../../../../shared/components/Icon';
 import useFocusTrap from '../../../../shared/hooks/useFocusTrap';
 import { EmptyState, ErrorNote, Panel, SmallButton } from './UsageUi';
 import { formatDateTime, formatDuration, formatNumber, formatRelative } from './usageFormat';
+import { rangeAround } from './useUsageReportState';
 
 const SURFACES = ['chat', 'agent', 'workflow', 'task', 'api', 'magic', 'system'];
 const OUTCOMES = ['ok', 'error', 'aborted', 'quota', 'rate_limited', 'blocked'];
@@ -218,7 +219,7 @@ function CallDrawer({ call, onClose, onShowGuardrails }) {
             <button
               type="button"
               className="text-sm text-link hover:underline"
-              onClick={() => onShowGuardrails(call.rid)}
+              onClick={() => onShowGuardrails(call.rid, call.ts)}
             >
               {t('admin.usage.reports.calls.showGuardrailEvents', 'Show the guardrail events')}
             </button>
@@ -481,8 +482,15 @@ export default function RequestLog({ state }) {
         <CallDrawer
           call={selected}
           onClose={clearDrawer}
-          onShowGuardrails={requestId =>
-            state.update({ tab: 'safety', f_request: requestId, f_guardrail: null, f_action: null })
+          onShowGuardrails={(requestId, ts) =>
+            state.update({
+              tab: 'safety',
+              f_request: requestId,
+              f_guardrail: null,
+              f_action: null,
+              // The input check can be on the day before the call record.
+              ...(rangeAround(ts) || {})
+            })
           }
         />
       )}

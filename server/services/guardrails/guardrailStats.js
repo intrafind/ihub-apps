@@ -19,6 +19,7 @@ import {
   readGuardrailEventDay
 } from './guardrailEvents.js';
 import { resolveRange, UsageQueryError } from '../usage/usageQuery.js';
+import { isUsageTrackingEnabled } from '../usage/usageRecorder.js';
 import { STAGES, VERDICTS } from '../../../shared/guardrails/kinds.js';
 
 const DAY_MS = 24 * 60 * 60 * 1000;
@@ -164,6 +165,9 @@ export async function getGuardrailSummary(params = {}, now = Date.now()) {
   const value = {
     ...windowInfo(resolved),
     generatedAt: new Date(now).toISOString(),
+    // Whether guardrail events are recorded now (usage tracking on): without
+    // it, no row of a guardrail does not mean that it found nothing.
+    recording: isUsageTrackingEnabled(),
     totals: totalsOf(events),
     previous: totalsOf(previous),
     series: seriesOf(events, resolved),

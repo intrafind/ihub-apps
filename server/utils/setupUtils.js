@@ -392,6 +392,7 @@ export async function syncManagedDefaultFiles({
 
 let freshlySeeded = false;
 let createdFromDefaults = false;
+let guardrailsUpdatePending = false;
 
 /**
  * Entries a new, empty volume or folder can hold that belong to no installation.
@@ -502,6 +503,16 @@ export async function installGuardrailsForUpdate({
 }
 
 /**
+ * Whether the last performInitialSetup() could not write the guardrails file
+ * that an update brings. A missing guardrails file then means "not installed
+ * yet", not "lost": its guardrails stay off as an update installs them.
+ * @returns {boolean}
+ */
+export function isGuardrailsUpdatePending() {
+  return guardrailsUpdatePending;
+}
+
+/**
  * Whether the last performInitialSetup() found no platform.json, i.e. seeded the
  * contents directory from server/defaults. False when it has not run.
  * @returns {boolean}
@@ -541,11 +552,15 @@ export async function performInitialSetup() {
     // off. Written before the copy, so the copy finds it and leaves it alone.
     const hadGuardrails = await pathExists(path.join(getContentsPath(), GUARDRAILS_FILE));
     let guardrailsInstalled = false;
+    guardrailsUpdatePending = false;
     if (!freshlySeeded && !hadGuardrails) {
       try {
         await installGuardrailsForUpdate();
         guardrailsInstalled = true;
       } catch (error) {
+        // Until a start writes the file, the missing file must not fall back
+        // to the shipped secrets guardrail, which blocks (configCache).
+        guardrailsUpdatePending = true;
         logger.error('Could not add the guardrails of this update; the next start tries again', {
           component: 'Setup',
           error: error.code || error.name

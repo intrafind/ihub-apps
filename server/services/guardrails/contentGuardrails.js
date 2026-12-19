@@ -163,6 +163,29 @@ function hashParts(parts) {
 }
 
 /**
+ * `promise`, or the signal's reason as soon as the signal aborts (even a
+ * falsy reason rejects).
+ */
+function waitUnlessAborted(promise, signal) {
+  if (!signal) return promise;
+  if (signal.aborted) return Promise.reject(signal.reason);
+  return new Promise((resolve, reject) => {
+    const onAbort = () => reject(signal.reason);
+    signal.addEventListener('abort', onAbort, { once: true });
+    promise.then(
+      value => {
+        signal.removeEventListener('abort', onAbort);
+        resolve(value);
+      },
+      error => {
+        signal.removeEventListener('abort', onAbort);
+        reject(error);
+      }
+    );
+  });
+}
+
+/**
  * @param {Object} [deps] - Seams for tests
  * @param {(stage: string, call: Object) => Object[]} [deps.resolve]
  * @param {() => string[]} [deps.secrets]
@@ -265,7 +288,9 @@ export function createContentGuardrails(deps = {}) {
       // once): wait for it, so its events are written and counted once.
       const running = key ? inFlight.get(key) : undefined;
       if (running) {
-        return running.then(
+        // This caller's own signal ends its wait; the shared check goes on
+        // for the others.
+        return waitUnlessAborted(running, call.signal).then(
           outcome => conclude(outcome, guardrails, call),
           error => {
             if (call.signal?.aborted) throw error;
@@ -326,9 +351,24 @@ export function createContentGuardrails(deps = {}) {
       // the check does not hold up every other request. A failed thread
       // falls back to the event loop: a guardrail is never skipped.
       const length = parts.reduce((sum, part) => sum + (part.text?.length || 0), 0);
+      let threadSecrets = null;
       if (offThread && length >= OFF_THREAD_MIN_CHARS) {
+        // The secrets are read only when a guardrail looks for them. A failed
+        // read is left to the event loop path, which applies the guardrail's
+        // error policy and ends the span.
+        try {
+          threadSecrets = guardrails.some(guardrail =>
+            guardrail.detectors?.some(detector => detector.type === 'secrets')
+          )
+            ? secrets()
+            : [];
+        } catch {
+          threadSecrets = null;
+        }
+      }
+      if (threadSecrets) {
         span.setAttributes({ 'ihub.guardrail.thread': true });
-        const payload = { guardrails, parts, unattended: true, secrets: secrets() };
+        const payload = { guardrails, parts, unattended: true, secrets: threadSecrets };
         // In the input span's context, so the thread's span is its child.
         const pending = span
           .run(() => offThread(payload, { signal: call.signal }))

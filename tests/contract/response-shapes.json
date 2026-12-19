@@ -4198,6 +4198,7 @@
         "warned": "number"
       },
       "range": "string",
+      "recording": "boolean",
       "series": [
         {
           "block": "number",

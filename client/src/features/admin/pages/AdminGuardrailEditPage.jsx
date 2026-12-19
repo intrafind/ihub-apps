@@ -102,6 +102,8 @@ export default function AdminGuardrailEditPage() {
     fetchGuardrailSummary({ range: '7d' })
       .then(summary => {
         if (!active) return;
+        // Not recording (usage tracking off): the impact is unknown, not zero.
+        if (summary?.recording === false) return;
         const row = (summary?.byGuardrail || []).find(entry => entry.key === guardrailId);
         // A guardrail without a row found nothing; `null` stays for "not loaded".
         setStats(

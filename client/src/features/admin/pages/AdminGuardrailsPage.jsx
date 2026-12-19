@@ -90,7 +90,12 @@ export default function AdminGuardrailsPage() {
     // The counts are a help, the list works without them (usage tracking off).
     fetchGuardrailSummary({ range: '7d' })
       .then(summary =>
-        setStats(Object.fromEntries((summary?.byGuardrail || []).map(row => [row.key, row])))
+        // Not recording (usage tracking off): the counts are unknown, not zero.
+        setStats(
+          summary?.recording === false
+            ? null
+            : Object.fromEntries((summary?.byGuardrail || []).map(row => [row.key, row]))
+        )
       )
       .catch(() => setStats(null));
   }, []);

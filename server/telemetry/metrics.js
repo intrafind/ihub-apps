@@ -1601,12 +1601,12 @@ function initializeOperationsInstruments(meter) {
   });
   guardrailThreadJobsCounter = meter.createCounter('ihub.guardrail.thread.jobs', {
     description:
-      'Long requests checked in the guardrail check thread, by outcome; any outcome but ok was checked on the event loop instead (per process: sum across workers)',
+      'Long requests checked in the guardrail check thread, by outcome; cancelled means the caller gave up, any other outcome but ok was checked on the event loop instead (per process: sum across workers)',
     unit: '{job}'
   });
   guardrailThreadDurationHistogram = meter.createHistogram('ihub.guardrail.thread.duration', {
     description:
-      'Time from handing a long request to the guardrail check thread to its answer, waiting included',
+      'Time from handing a long request to the guardrail check thread until it settled (answer, failure or cancellation), waiting included, by outcome',
     unit: 's',
     advice: { explicitBucketBoundaries: SHORT_DURATION_BUCKETS }
   });
@@ -2531,10 +2531,10 @@ export function recordGuardrailThreadJob(outcome, seconds) {
   safely('guardrail thread job', () => {
     guardrailThreadJobsCounter.add(1, { 'guardrail.thread_outcome': value });
     if (!Number.isFinite(seconds) || seconds < 0) return;
-    guardrailThreadDurationHistogram.record(
-      seconds,
-      value === 'ok' || value === 'cancelled' ? {} : { 'error.type': value }
-    );
+    guardrailThreadDurationHistogram.record(seconds, {
+      'guardrail.thread_outcome': value,
+      ...(value === 'ok' || value === 'cancelled' ? {} : { 'error.type': value })
+    });
   });
 }
 

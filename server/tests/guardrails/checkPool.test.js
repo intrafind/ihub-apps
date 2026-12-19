@@ -194,6 +194,40 @@ describe('a stuck or busy check thread', () => {
     for (const error of await Promise.all(waiting)) assert.equal(error.code, 'THREAD_STOPPED');
   });
 
+  it('a cancelled job keeps its place until the thread answers it', async () => {
+    await resetCheckPool({ workerUrl: STUCK, timeoutMs: 60_000 });
+    const reason = Object.assign(new Error('stop'), { name: 'AbortError' });
+    for (let i = 0; i < MAX_THREAD_JOBS; i++) {
+      const controller = new AbortController();
+      const pending = runChainOffThread(job(), { signal: controller.signal });
+      controller.abort(reason);
+      await assert.rejects(pending, error => error === reason);
+    }
+    // The thread still holds all of them: one more is refused.
+    await assert.rejects(runChainOffThread(job()), error => error.code === 'THREAD_QUEUE_FULL');
+    await resetCheckPool();
+  });
+
+  it('a falsy abort reason still rejects', async () => {
+    await resetCheckPool({ workerUrl: STUCK, timeoutMs: 60_000 });
+    const controller = new AbortController();
+    const pending = runChainOffThread(job(), { signal: controller.signal });
+    controller.abort(false);
+    await assert.rejects(pending, error => error === false);
+    await resetCheckPool();
+  });
+
+  it('the watchdog keeps running for a cancelled job the thread still holds', async () => {
+    await resetCheckPool({ workerUrl: STUCK, timeoutMs: 100 });
+    const controller = new AbortController();
+    const cancelled = runChainOffThread(job(), { signal: controller.signal }).catch(() => {});
+    controller.abort(new Error('stop'));
+    await cancelled;
+    const next = runChainOffThread(job());
+    // Stopped by the watchdog of the cancelled job, not after a fresh 100 ms.
+    await assert.rejects(next, error => error.code === 'THREAD_TIMEOUT');
+  });
+
   it('a stopped thread fails only its own jobs, not those of the thread after it', async () => {
     await resetCheckPool({ workerUrl: STUCK, timeoutMs: 60_000 });
     const old = runChainOffThread(job()).catch(error => error);
@@ -239,6 +273,56 @@ describe('checkInput while the thread works', () => {
     assert.deepEqual(await second, { verdict: 'pass' });
     assert.equal(calls, 1);
     assert.equal(recorded, 1); // written once, not once per caller
+  });
+
+  it('a second caller that gives up stops waiting for the shared check', async () => {
+    let release;
+    const guardrails = createContentGuardrails({
+      resolve: () => [guardrail({ action: 'observe' })],
+      secrets: () => [],
+      record: async () => 0,
+      configIdentity: () => 'fixed',
+      offThread: () =>
+        new Promise(resolve => {
+          release = () => resolve({ verdict: 'pass', results: [] });
+        })
+    });
+    const first = guardrails.checkInput(longCall());
+    const controller = new AbortController();
+    const second = guardrails.checkInput(longCall({ signal: controller.signal }));
+    controller.abort(false);
+    await assert.rejects(second, error => error === false);
+    release();
+    assert.deepEqual(await first, { verdict: 'pass' });
+  });
+
+  it('a failed secrets lookup is checked on the event loop, and only when a guardrail needs it', async () => {
+    let threadCalls = 0;
+    const lookups = [];
+    const make = detectors =>
+      createContentGuardrails({
+        resolve: () => [guardrail({ action: 'observe', detectors })],
+        secrets: () => {
+          lookups.push(detectors.length);
+          throw new Error('store down');
+        },
+        record: async () => 0,
+        configIdentity: () => Math.random(),
+        offThread: async () => {
+          threadCalls++;
+          return { verdict: 'pass', results: [] };
+        }
+      });
+    // Built-in patterns only: the secrets are not read, the thread checks.
+    await make([{ type: 'builtin', patterns: ['email'] }]).checkInput(longCall());
+    assert.equal(threadCalls, 1);
+    assert.deepEqual(lookups, []);
+    // A secrets detector whose lookup fails: the event loop path applies the
+    // guardrail's error policy instead of failing the request.
+    const outcome = await make([{ type: 'secrets' }]).checkInput(longCall({ runId: null }));
+    assert.equal(threadCalls, 1);
+    assert.ok(lookups.length >= 1);
+    assert.ok(outcome);
   });
 
   it('a caller that gives up gets its abort, and nothing is checked on the event loop', async () => {

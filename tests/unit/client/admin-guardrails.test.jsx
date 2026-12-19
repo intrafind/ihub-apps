@@ -166,6 +166,19 @@ describe('Admin → Guardrails list', () => {
     );
   });
 
+  test('without usage tracking the dialog says the impact is unknown', async () => {
+    fetchGuardrailSummary.mockResolvedValueOnce({ recording: false, byGuardrail: [] });
+    render(
+      <MemoryRouter>
+        <AdminGuardrailsPage />
+      </MemoryRouter>
+    );
+    await flush();
+    const secretsRow = screen.getByTestId('guardrail-row-installation-secrets');
+    fireEvent.click(within(secretsRow).getByRole('switch'));
+    expect(screen.getByText(/could not be loaded/)).toBeInTheDocument();
+  });
+
   test('turning one off, or on in observe mode, saves at once', async () => {
     render(
       <MemoryRouter>
@@ -256,6 +269,13 @@ describe('guardrail form helpers', () => {
     expect(sent.message.en).toBeTruthy();
     expect(sent.appliesTo).toEqual({ platform: true });
     expect(sent.detectors).toEqual(personal.detectors);
+    const german = toTestable({
+      ...personal,
+      name: { en: '', de: 'Test' },
+      message: { de: 'Nein' }
+    });
+    expect(german.name).toEqual({ en: 'Test', de: 'Test' });
+    expect(german.message).toEqual({ en: 'Nein', de: 'Nein' });
   });
 
   test('the switch dialog says the impact is unknown when the counts are not loaded', () => {

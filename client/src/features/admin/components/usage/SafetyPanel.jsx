@@ -8,10 +8,11 @@ import { fetchGuardrailEvents, fetchGuardrailSummary } from '../../../../api/usa
 import { fetchGuardrails } from '../../../../api/guardrailsAdminApi';
 import ChartSlot from './ChartSlot';
 import { Kpi } from './KpiCards';
-import useUsageQuery from './useUsageQuery';
+import useUsageQuery, { AUTO_REFRESH_MS } from './useUsageQuery';
 import { CARD, EmptyState, ErrorNote, Panel, SmallButton } from './UsageUi';
 import { downloadText, formatDateTime, formatNumber, formatRelative, toCsv } from './usageFormat';
 import { ActionBadge, guardrailName } from '../guardrails/guardrailUi';
+import { rangeAround } from './useUsageReportState';
 
 const PAGE_SIZE = 50;
 const ACTIONS = ['block', 'warn', 'observe', 'pass'];
@@ -75,7 +76,7 @@ function Table({ headers, rows, empty, testId }) {
 }
 
 /** The events of the range, newest first, filtered by guardrail, action and request. */
-function EventList({ state, nameOf, guardrailIds, refreshToken }) {
+function EventList({ state, nameOf, guardrailIds, autoRefresh }) {
   const { t, i18n } = useTranslation();
   const lang = i18n.language;
   const [items, setItems] = useState([]);
@@ -96,8 +97,7 @@ function EventList({ state, nameOf, guardrailIds, refreshToken }) {
       // A first page starts the query over: no "Load more" with the cursor of
       // the previous query while it loads.
       if (!next) setCursor(null);
-      // Rows of another range or filter are not shown while the new ones load;
-      // a live refresh of the same query keeps them until the new page is in.
+      // Rows of another range or filter are not shown while the new ones load.
       if (!next && shownKeyRef.current !== key) {
         setItems([]);
         setLoaded(false);
@@ -130,10 +130,35 @@ function EventList({ state, nameOf, guardrailIds, refreshToken }) {
     [key]
   );
 
-  // Again on each live refresh of the summary, so new events show with the counts.
   useEffect(() => {
     void load(null);
-  }, [load, refreshToken]);
+  }, [load]);
+
+  // A live refresh adds the events that came in on top and keeps what is
+  // shown, the pages loaded with "Load more" and its cursor. It runs on its
+  // own timer, so a failed summary does not stop it.
+  const refresh = useCallback(async () => {
+    if (shownKeyRef.current !== key) return;
+    try {
+      const page = await fetchGuardrailEvents({ ...JSON.parse(key), limit: PAGE_SIZE });
+      if (shownKeyRef.current !== key) return;
+      setItems(prev => {
+        const shown = new Set(prev.map(event => event.id));
+        const added = page.items.filter(event => !shown.has(event.id));
+        return added.length ? [...added, ...prev] : prev;
+      });
+    } catch {
+      // The next tick tries again; the rows shown stay.
+    }
+  }, [key]);
+
+  useEffect(() => {
+    if (!autoRefresh) return undefined;
+    const timer = setInterval(() => {
+      if (typeof document === 'undefined' || document.visibilityState === 'visible') void refresh();
+    }, AUTO_REFRESH_MS);
+    return () => clearInterval(timer);
+  }, [autoRefresh, refresh]);
 
   const anyFilter = Object.values(filters).some(Boolean);
 
@@ -271,7 +296,9 @@ function EventList({ state, nameOf, guardrailIds, refreshToken }) {
                               f_model: null,
                               f_surface: null,
                               f_outcome: null,
-                              f_origin: null
+                              f_origin: null,
+                              // The call can be recorded on the day after the input check.
+                              ...(rangeAround(event.ts) || {})
                             })
                           }
                         >
@@ -538,7 +565,7 @@ export default function SafetyPanel({ state }) {
         state={state}
         nameOf={nameOf}
         guardrailIds={guardrailIds}
-        refreshToken={live && state.auto ? data : null}
+        autoRefresh={live && state.auto}
       />
       <p className={`${CARD} px-4 py-3 text-xs text-fg-muted`}>
         {t(

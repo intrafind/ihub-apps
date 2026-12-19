@@ -616,7 +616,7 @@ iHub product counters & gauges:
   `ihub.guardrail.thread: true` and a child span `guardrail check_thread`, and a failed thread logs
   a warning and is checked on the event loop
 - `ihub.guardrail.thread.jobs` + `ihub.guardrail.thread.duration` - counter and histogram
-  (seconds, from hand-over to answer, waiting included) of the requests checked in the guardrail
+  (seconds, from hand-over until it settled, waiting included) of the requests checked in the guardrail
   check thread, by `guardrail.thread_outcome`: `ok`, `error` (the check failed in the thread),
   `thread_ended`, `timeout` (the thread answered no job for 30 s and is stopped), `queue_full` (32 waiting)
   or `cancelled` (the caller gave up). Every outcome but `ok` and `cancelled` was checked on the

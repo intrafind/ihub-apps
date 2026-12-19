@@ -66,10 +66,12 @@ export function entropyBitsPerChar(value) {
  * text, so they are not checked.
  *
  * Word-like: split at separators and at lower-to-upper case changes, every
- * piece is letters only, or a number of at most four digits (a year, a
- * region number), the letter pieces are four letters long on average, and
- * at least one has a vowel. A random key of 16 or
- * more characters almost always mixes letters and digits within a piece.
+ * piece is a number of at most four digits (a year, a region number) or
+ * letters that read like a word (a quarter of them vowels at least, and never
+ * more than three consonants in a row), and the letter pieces are four letters
+ * long on average. A random key of 16 or more characters almost always mixes
+ * letters and digits within a piece; a generated key of letters only has long
+ * runs of consonants and few vowels, so it is still checked.
  *
  * @param {string} value
  * @returns {boolean}
@@ -80,18 +82,31 @@ export function looksLikeWords(value) {
     .split(/[\s\-_.:/@+]+/)
     .filter(Boolean);
   if (pieces.length === 0) return false;
-  let vowels = false;
   let letters = 0;
   let words = 0;
   for (const piece of pieces) {
     if (/^\d{1,4}$/.test(piece)) continue;
-    if (!/^\p{L}+$/u.test(piece)) return false;
-    if (/[aeiouyäöü]/i.test(piece)) vowels = true;
+    if (!/^\p{L}+$/u.test(piece) || !readsLikeWord(piece)) return false;
     letters += piece.length;
     words += 1;
   }
   // Random letters in mixed case split into pieces of one or two letters.
-  return vowels && words > 0 && letters / words >= 4;
+  return words > 0 && letters / words >= 4;
+}
+
+const VOWEL = /[aeiouyäöüéèàâêîôûáíóú]/i;
+
+/** Letters with vowels spread like in a word, not a generated run of letters. */
+function readsLikeWord(piece) {
+  let vowels = 0;
+  let run = 0;
+  for (const char of piece) {
+    if (VOWEL.test(char)) {
+      vowels += 1;
+      run = 0;
+    } else if ((run += 1) > 3) return false;
+  }
+  return vowels > 0 && vowels / [...piece].length >= 0.25;
 }
 
 /**

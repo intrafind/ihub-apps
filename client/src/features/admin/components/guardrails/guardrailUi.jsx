@@ -197,8 +197,13 @@ export function toSaveable(guardrail) {
  */
 export function toTestable(guardrail) {
   const { id: _id, ...out } = toSaveable(guardrail);
-  if (!Object.values(out.name).some(text => text.trim())) out.name = { en: 'Try it' };
-  if (!Object.values(out.message).some(text => text.trim())) out.message = { en: 'Try it' };
+  // The schema wants English; the other languages are kept.
+  const withEnglish = text =>
+    text.en?.trim()
+      ? text
+      : { ...text, en: Object.values(text).find(value => value?.trim()) || 'Try it' };
+  out.name = withEnglish(out.name);
+  out.message = withEnglish(out.message);
   out.appliesTo = { platform: true };
   return out;
 }

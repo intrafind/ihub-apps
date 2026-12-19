@@ -24,7 +24,7 @@ fsSync.copyFileSync(
 process.env.APP_ROOT_DIR = ROOT;
 process.env.CONTENTS_DIR = 'contents';
 
-const { performInitialSetup } = await import('../utils/setupUtils.js');
+const { performInitialSetup, isGuardrailsUpdatePending } = await import('../utils/setupUtils.js');
 
 const CONTENTS = path.join(ROOT, 'contents');
 const GUARDRAILS = path.join(CONTENTS, 'config', 'guardrails.json');
@@ -71,10 +71,13 @@ describe('guardrails.json on a new installation and on an update', () => {
     try {
       await performInitialSetup();
       await assert.rejects(fs.access(GUARDRAILS), { code: 'ENOENT' });
+      // The missing file then loads as the update's switched-off guardrails.
+      assert.equal(isGuardrailsUpdatePending(), true);
     } finally {
       await fs.writeFile(path.join(DEFAULTS, 'guardrails.json'), shipped);
     }
     await performInitialSetup();
+    assert.equal(isGuardrailsUpdatePending(), false);
     assert.equal(await enabledOf('installation-secrets'), false);
     const leftovers = (await fs.readdir(path.join(CONTENTS, 'config'))).filter(name =>
       name.endsWith('.tmp')
