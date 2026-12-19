@@ -36,6 +36,8 @@ import net from 'node:net';
 import path from 'node:path';
 import { spawn } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
+// Presets the demo passwords, which the server takes on first start and setup.mjs signs in with.
+import '../config/demo-credentials.mjs';
 import { removeDisposableContents } from '../config/e2e-fresh-contents.mjs';
 import { isShare, judge } from './lib/verdict.mjs';
 

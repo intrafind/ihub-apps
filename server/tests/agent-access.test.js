@@ -117,6 +117,29 @@ describe('agent access: a run of an agent', () => {
     });
     assert.equal(refusalOfAgentRun(context)?.code, 'AGENTS_NOT_ALLOWED');
   });
+
+  it('lets a personal API key run an agent while its person is there', () => {
+    const principal = { ...person(), authMode: 'oauth_personal_key' };
+    const agentId = 'agt_0123456789abcdef0123456789abcdef';
+    const present = createRunContext({
+      principal,
+      principalType: 'client',
+      origin: 'person',
+      agentId
+    });
+    assert.equal(present.unattended, true);
+    assert.equal(refusalOfAgentRun(present, { featureConfig: ON }), null);
+    const scheduled = createRunContext({
+      principal,
+      principalType: 'client',
+      origin: 'schedule',
+      agentId
+    });
+    assert.equal(
+      refusalOfAgentRun(scheduled, { featureConfig: ON })?.code,
+      'AGENT_UNATTENDED_NOT_ALLOWED'
+    );
+  });
 });
 
 describe('agent permissions: groups', () => {
