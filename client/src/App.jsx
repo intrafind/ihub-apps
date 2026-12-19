@@ -65,6 +65,12 @@ const AdminLayout = lazyWithRetry(() => import('./features/admin/components/Admi
 const AdminOverview = lazyWithRetry(() => import('./features/admin/pages/AdminOverview'));
 // Lazy load admin Platform pages (dismantled from SystemPage)
 const AdminSecurityPage = lazyWithRetry(() => import('./features/admin/pages/AdminSecurityPage'));
+const AdminGuardrailsPage = lazyWithRetry(
+  () => import('./features/admin/pages/AdminGuardrailsPage')
+);
+const AdminGuardrailEditPage = lazyWithRetry(
+  () => import('./features/admin/pages/AdminGuardrailEditPage')
+);
 const AdminArtifactsPage = lazyWithRetry(() => import('./features/admin/pages/AdminArtifactsPage'));
 const AdminLimitsPage = lazyWithRetry(() => import('./features/admin/pages/AdminLimitsPage'));
 const AdminEuAiActPage = lazyWithRetry(() => import('./features/admin/pages/AdminEuAiActPage'));
@@ -1014,6 +1020,18 @@ function App({ router = 'browser' } = {}) {
             )}
             {showAdminPage('system') && (
               <Route path="security" element={<LazyAdminRoute component={AdminSecurityPage} />} />
+            )}
+            {showAdminPage('system') && (
+              <Route
+                path="guardrails"
+                element={<LazyAdminRoute component={AdminGuardrailsPage} />}
+              />
+            )}
+            {showAdminPage('system') && (
+              <Route
+                path="guardrails/:guardrailId"
+                element={<LazyAdminRoute component={AdminGuardrailEditPage} />}
+              />
             )}
             {showAdminPage('system') && (
               <Route path="artifacts" element={<LazyAdminRoute component={AdminArtifactsPage} />} />

@@ -59,7 +59,7 @@ import { composerLineLimits } from '../utils/composerLines';
 import { submitShortcutLabel } from '../utils/submitShortcut';
 import { entryKey } from '../utils/chatFileUpload';
 import ComposerQuote from '../../workspace/components/ComposerQuote';
-import { focusIsFree, noteAutoFocus } from '../../../shared/utils/focusPolicy';
+import { focusIsFree, modalOpenOutside, noteAutoFocus } from '../../../shared/utils/focusPolicy';
 import useMyUsage from '../../../shared/hooks/useMyUsage';
 import { formatDeletionDate, upcomingDeletion } from '../../../utils/chatDeletion';
 import './ChatInput.css';
@@ -762,6 +762,9 @@ function ChatInput({
     const suspended = autoFocusSuspendedRef.current;
     if (isProcessing || voiceModeActiveRef.current) return;
     if (typeof suspended === 'function' ? suspended() : suspended) return;
+    // A dialog the host does not know of (the project page's "Add documents"
+    // opens while its composer still loads) keeps the focus as well.
+    if (modalOpenOutside(actualInputRef.current)) return;
     if (turnEnded && !focusIsFree()) return;
     focusInputAtEnd();
     noteAutoFocus(actualInputRef.current);

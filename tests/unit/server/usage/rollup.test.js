@@ -107,6 +107,15 @@ describe('buildRollup', () => {
     expect(rollup.totals.latencyCount).toBe(3);
   });
 
+  it('leaves messages a guardrail refused before the model out of the latency figures', () => {
+    const r = buildRollup([
+      call({ st: 'blocked', err: 'GUARDRAIL_BLOCKED', pt: 0, ct: 0, lat: 3, ttft: undefined }),
+      call({ st: 'blocked', err: 'GUARDRAIL_BLOCKED', lat: 900, ttft: 300 })
+    ]);
+    expect(r.totals.latencyCount).toBe(1);
+    expect(r.totals.latencySum).toBe(900);
+  });
+
   it('ignores records of an unknown type and unsafe keys', () => {
     const r = buildRollup([{ type: 'chat_request', ts: 'x' }, call({ uid: '__proto__' })]);
     expect(r.totals.requests).toBe(1);

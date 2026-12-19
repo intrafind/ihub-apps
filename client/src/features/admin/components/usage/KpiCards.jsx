@@ -15,7 +15,16 @@ import {
  * One KPI with its change against the previous equal period. `lowerIsBetter`
  * colours a rise red (error rate, latency).
  */
-function Kpi({ label, value, title, hint, current, previous, lowerIsBetter = false, testId }) {
+export function Kpi({
+  label,
+  value,
+  title,
+  hint,
+  current,
+  previous,
+  lowerIsBetter = false,
+  testId
+}) {
   const { t, i18n } = useTranslation();
   const change = changeOf(current, previous);
   let tone = 'text-gray-500 dark:text-gray-400';

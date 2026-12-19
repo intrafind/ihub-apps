@@ -288,6 +288,8 @@ export function makeClient(opts = {}) {
     // message assertions run without it. Tests of the guardrail itself pass
     // `guardrail: guardMessagesForModel` (see loop/llmClientGuardrail.test.js).
     guardrail: opts.guardrail ?? null,
+    // Content guardrails are off unless a test passes its own (llmClientContentGuardrails.test.js).
+    contentGuardrails: opts.contentGuardrails ?? null,
     // Call telemetry is off unless a test passes its own instrumentation.
     getInstrumentation: () => opts.instrumentation ?? null
   });

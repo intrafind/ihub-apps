@@ -18,6 +18,7 @@ const STORED_ACTIVITY_FIELDS = [
   'searchSummary',
   'activeSkills',
   'knowledgeScope',
+  'guardrailNotices',
   'workflowSteps',
   'workflowResult',
   'outputFormat'

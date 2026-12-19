@@ -87,6 +87,15 @@ export async function shutdown() {
     });
   }
   try {
+    const { flushGuardrailEvents } = await import('../services/guardrails/guardrailEvents.js');
+    await flushGuardrailEvents();
+  } catch (error) {
+    logger.error('Could not flush guardrail events on shutdown', {
+      component: 'Server',
+      error: error?.message
+    });
+  }
+  try {
     const { getQuotaLedger } = await import('../services/quota/QuotaLedger.js');
     await getQuotaLedger().flush();
   } catch (error) {
