@@ -111,12 +111,23 @@ function assertUsable(content, user) {
   }
 }
 
+/** Whether two procedures name the same workflow and revision. */
+function sameProcedure(a, b) {
+  return Boolean(a && b) && a.workflowId === b.workflowId && a.revision === b.revision;
+}
+
 /**
  * Refuse a fixed procedure the caller may not run: the personal workflow
  * must be theirs or shared with them to use, its pinned revision must be
  * kept, and its steps must be ones they may use. Each run checks it again.
+ * A procedure set or changed now may pin an earlier revision only for
+ * someone who may edit the workflow; the pin the agent already has stays.
+ *
+ * @param {Object} content - the agent's content as it will be saved
+ * @param {Object} user
+ * @param {Object|null} [previous] - the procedure the agent has now
  */
-async function assertProcedureUsable(content, user) {
+async function assertProcedureUsable(content, user, previous = null) {
   if (content.mode !== 'fixed' || !content.procedure) return;
   const refuse = message => {
     throw new ServiceError('VALIDATION_FAILED', message, {
@@ -127,7 +138,8 @@ async function assertProcedureUsable(content, user) {
   let found = null;
   try {
     found = await personalWorkflowForChat(user, content.procedure.workflowId, {
-      revision: content.procedure.revision
+      revision: content.procedure.revision,
+      pinning: !sameProcedure(content.procedure, previous)
     });
   } catch (error) {
     if (!(error instanceof ServiceError)) throw error;
@@ -364,7 +376,8 @@ export default function registerAgentRoutes(app) {
     if (body.mode !== undefined || body.procedure !== undefined) {
       await assertProcedureUsable(
         agentContentSchema.parse({ ...current.content, ...contentKeysOf(body) }),
-        req.user
+        req.user,
+        current.content?.procedure
       );
     }
     const agent = await repo.update(
@@ -448,7 +461,7 @@ export default function registerAgentRoutes(app) {
       const { expectedVersion } = agentRestoreSchema.parse(req.body ?? {});
       const content = agentContentSchema.parse(version.content);
       assertUsable(content, req.user);
-      await assertProcedureUsable(content, req.user);
+      await assertProcedureUsable(content, req.user, agent.content?.procedure);
       const restored = await repo.update(agent.id, () => content, {
         actor: req.user,
         expectedVersion,

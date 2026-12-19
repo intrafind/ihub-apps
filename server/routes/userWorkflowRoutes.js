@@ -513,13 +513,20 @@ export async function assertPersonalRestartAllowed(req, workflowId, definition) 
  * @param {string} workflowId - `uwf_…`
  * @param {Object} [options]
  * @param {number} [options.revision] - The saved revision to run instead of the current one.
+ * @param {boolean} [options.pinning] - The caller pins `revision` now (sets or changes
+ *   an agent's procedure): only someone who may edit the workflow may pin one
+ *   other than the current; a share to use sees no history.
  * @returns {Promise<{workflow: Object, record: Object}|null>} null when the
  *   feature is off, the caller cannot hold personal workflows, or the
  *   workflow does not exist for them (nothing confirms that it does).
  * @throws {ServiceError} With a message for the person when they may see the
  *   workflow but not run it, or a step needs what they may not use.
  */
-export async function personalWorkflowForChat(user, workflowId, { revision = null } = {}) {
+export async function personalWorkflowForChat(
+  user,
+  workflowId,
+  { revision = null, pinning = false } = {}
+) {
   if (!isUserWorkflowId(workflowId)) return null;
   const features = configCache.getFeatures();
   if (
@@ -542,6 +549,9 @@ export async function personalWorkflowForChat(user, workflowId, { revision = nul
   if (!permissions.canRun) throw refusal('You cannot run this workflow');
   let record = loaded.record;
   if (Number.isInteger(revision) && revision !== record.revision) {
+    if (pinning && !permissions.canEdit) {
+      throw refusal('You can use only the current version of a workflow shared with you');
+    }
     // The revision runs with the workflow's access and owner as they are now.
     const version = await deps.repo.getVersion(workflowId, revision);
     if (!version) {
