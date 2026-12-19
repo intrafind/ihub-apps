@@ -173,10 +173,12 @@ The card has a tester: type a tool id, and it shows which rule matches and which
 An app can add its own `deny` and `ask` rules (app → `toolApproval.rules`). An app has no `allow`:
 it can only make tools stricter.
 
-Rules apply in chats, sub-agents, workflow and agent nodes and scheduled tasks, and to a running
-answer from its next tool call on. The MCP gateway does not list a denied tool. The gateway, A2A, the direct tool API and workflow
-action steps refuse a call of it (`TOOL_DENIED_BY_RULE`), also one a person would approve. An MCP App view in a chat is refused too, also when its
-call was waiting for approval while the rule was saved.
+Rules apply in chats, sub-agents, workflow and agent nodes and scheduled tasks. A platform rule
+saved during a running answer applies from its next tool call on; an app's own rule applies from
+the next answer. The MCP gateway does not list a denied tool. The gateway, A2A, the direct tool API
+and workflow action steps refuse a call of it (`TOOL_DENIED_BY_RULE`), also one a person would
+approve, and write the refusal to the audit log. An MCP App view in a chat is refused too, also when
+its call was waiting for approval while the rule was saved.
 
 ## Tool hooks
 

@@ -567,6 +567,14 @@ export async function buildMcpServer({ user, platform, era = 'legacy' }) {
           let approvedByPerson = false;
           // A rule saved since the list was sent: refused, never asked for.
           if (isToolDeniedByRule(tool, configCache.getPlatform?.() || platform)) {
+            auditRefusal({
+              principal: user,
+              resource: 'tool',
+              resourceId: tool.id,
+              code: TOOL_REFUSAL_CODES.DENIED_BY_RULE,
+              origin: 'mcp',
+              summary: `Refused tool ${tool.id}: an administrator's rule does not allow it`
+            });
             return toolErrorResult(DENIED_BY_RULE_TEXT);
           }
           if (gatewayCallNeedsApproval(tool, configCache.getPlatform?.() || platform)) {

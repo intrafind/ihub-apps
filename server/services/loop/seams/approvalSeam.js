@@ -187,7 +187,9 @@ export function justificationOf(ctx, call) {
 /**
  * The policy with a person's approval forced, when an admin's `preTool` hook
  * answered `ask` (`info.forceApproval`, set by the `tool-policy` seam, #3195):
- * `always`, from `hook`, and no "allow for this chat" on the card.
+ * `always`, from `hook`, and no "allow for this chat" on the card. A platform
+ * rule that asks, saved during the run (`forceApproval.rule`), gives `always`
+ * from `rule`, as a stamp made after the save would.
  *
  * @param {Object} policy
  * @param {Object} info
@@ -195,6 +197,11 @@ export function justificationOf(ctx, call) {
  */
 export function forcedPolicy(policy, info) {
   if (!info?.forceApproval) return policy;
+  if (info.forceApproval.rule === true) {
+    return policy.approval === 'always'
+      ? policy
+      : { ...policy, approval: 'always', approvalSource: 'rule' };
+  }
   return { ...policy, approval: 'always', approvalSource: 'hook', noGrant: true };
 }
 

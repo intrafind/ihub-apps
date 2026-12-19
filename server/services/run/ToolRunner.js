@@ -403,6 +403,17 @@ export class ToolRunner {
     // A "never run" rule is no approval anyone can give. In the agent loop the
     // tool-policy seam answers it (`approval: 'seam'`); here every other caller.
     if (context.approval !== 'seam' && (await this._isDeniedByRule(toolDef, context))) {
+      const { auditRefusal } = await import('./runAudit.js');
+      auditRefusal({
+        principal: context.principal ?? context.run?.principal ?? null,
+        resource: 'tool',
+        resourceId: toolId,
+        code: TOOL_REFUSAL_CODES.DENIED_BY_RULE,
+        origin: context.origin,
+        runId: context.run?.runId,
+        parentRunId: context.run?.parentRunId,
+        summary: `Refused tool ${toolId}: an administrator's rule does not allow it`
+      });
       throw new ToolCallRefusedError(
         TOOL_REFUSAL_CODES.DENIED_BY_RULE,
         `Tool '${toolId}' is not allowed here by an administrator's rule.`

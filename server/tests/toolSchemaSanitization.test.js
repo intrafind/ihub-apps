@@ -317,4 +317,42 @@ describe('openai-responses — strict mode only where the schema allows it (#397
     ]);
     assert.equal(typeof tool.function.parameters.properties.q.description, 'string');
   });
+
+  it('reads texts whose language code is written in capitals (EN)', () => {
+    const [tool] = MistralConverter.convertGenericToolsToMistral([
+      {
+        id: 'search',
+        name: 'search',
+        description: 'Search',
+        parameters: {
+          type: 'object',
+          properties: { q: { type: 'string', description: { EN: 'Query', DE: 'Suche' } } }
+        }
+      }
+    ]);
+    assert.equal(tool.function.parameters.properties.q.description, 'Query');
+  });
+
+  it('treats a parameter named $defs as a schema, not as a map of definitions', () => {
+    const [tool] = MistralConverter.convertGenericToolsToMistral([
+      {
+        id: 'store',
+        name: 'store',
+        description: 'Store',
+        parameters: {
+          type: 'object',
+          properties: {
+            $defs: {
+              type: ['object', 'null'],
+              description: { en: 'Definitions', de: 'Definitionen' },
+              properties: { title: { type: 'string' } }
+            }
+          }
+        }
+      }
+    ]);
+    const param = tool.function.parameters.properties.$defs;
+    assert.equal(param.description, 'Definitions');
+    assert.deepEqual(param.properties.title, { type: 'string' });
+  });
 });

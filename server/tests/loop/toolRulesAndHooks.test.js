@@ -32,7 +32,7 @@ import {
   toolRuleIdOf
 } from '../../utils/toolApproval.js';
 import { toolPolicySeam } from '../../services/loop/seams/toolPolicySeam.js';
-import { approvalSeam } from '../../services/loop/seams/approvalSeam.js';
+import { approvalSeam, forcedPolicy } from '../../services/loop/seams/approvalSeam.js';
 import { signatureHeaders } from '../../services/tools/toolHooks.js';
 import { appConfigSchema } from '../../validators/appConfigSchema.js';
 
@@ -554,6 +554,26 @@ test('a "never run" rule saved during a run applies to a tool stamped before it'
   const out = await seam.preTool(loopCtx(), callInfo(stamped));
   assert.equal(JSON.parse(out.message.content).code, 'TOOL_DENIED_BY_RULE');
   assert.equal(audits[0].pattern, 'mcp:*:delete_*');
+});
+
+test('an "ask first" rule saved during a run asks for a tool stamped before it', async () => {
+  const [stamped] = stampToolApproval([MCP_DELETE], null, {});
+  assert.notEqual(stamped.approval, 'always');
+  const { seam } = seamWith({ toolApproval: { rules: { ask: ['mcp:*:delete_*'] } } });
+  const info = callInfo(stamped);
+  assert.equal(seam.mayTakeOver(loopCtx(), info), true);
+  assert.equal(await seam.preTool(loopCtx(), info), null);
+  assert.deepEqual(info.forceApproval, { rule: true });
+  const policy = forcedPolicy(resolveToolApproval(stamped, null, null), info);
+  assert.equal(policy.approval, 'always');
+  assert.equal(policy.approvalSource, 'rule');
+  assert.equal(policy.noGrant, undefined);
+
+  // Nothing changes for a tool that already asks every time.
+  const [asks] = stampToolApproval([{ ...MCP_DELETE, requiresApproval: true }], null, {});
+  const plain = callInfo(asks);
+  await seam.preTool(loopCtx(), plain);
+  assert.equal(plain.forceApproval, undefined);
 });
 
 test('a replacement keeps the text the hook wrote', async () => {

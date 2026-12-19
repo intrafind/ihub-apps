@@ -12,7 +12,8 @@
  *   (`getToolsForApp`); this catches one that reached the loop another way.
  * - **`preTool` hooks**: a `deny` refuses the call (`TOOL_DENIED_BY_HOOK`, with
  *   the hook's reason). An `ask` marks the call (`info.forceApproval`) so the
- *   approval seam behind asks a person even where no mode would.
+ *   approval seam behind asks a person even where no mode would. A platform
+ *   rule that asks, saved while a run goes on, marks the call the same way.
  * - **`postTool` hooks**: may replace the result the model and the chat get.
  *   They run before an MCP tool's files are stored, so a result a hook
  *   replaced or withheld stores no file and adds no sources to the answer.
@@ -227,7 +228,12 @@ export function toolPolicySeam({
     const policy = resolveToolApproval(toolDef, null, platform);
     if (policy.denied === true) return policy;
     const current = toolRuleFor(toolDef, null, platform);
-    return current?.decision === 'deny' ? { ...policy, denied: true, rule: current } : policy;
+    if (current?.decision === 'deny') return { ...policy, denied: true, rule: current };
+    // An "ask first" rule saved during the run: asks from the next call on.
+    if (current?.decision === 'ask' && policy.approval !== 'always') {
+      return { ...policy, rule: current, askedByNewRule: true };
+    }
+    return policy;
   };
 
   return {
@@ -237,7 +243,8 @@ export function toolPolicySeam({
       const toolDef = info?.toolDef;
       if (!toolDef || toolDef.interactive === true) return false;
       const platform = getPlatform();
-      if (policyOf(toolDef, platform).denied === true) return true;
+      const policy = policyOf(toolDef, platform);
+      if (policy.denied === true || policy.askedByNewRule === true) return true;
       return hooksFor(platform, 'preTool', toolRuleIdOf(toolDef)).length > 0;
     },
 
@@ -270,6 +277,8 @@ export function toolPolicySeam({
       if (policy.rule?.decision === 'ask' || policy.rule?.decision === 'allow') {
         recordToolPolicyDecision('rule', policy.rule.decision);
       }
+      // Read by the approval seams behind this one.
+      if (policy.askedByNewRule === true) info.forceApproval = { rule: true };
 
       const hooks = hooksFor(platform, 'preTool', ruleId);
       if (!hooks.length) return null;

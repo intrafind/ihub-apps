@@ -369,7 +369,7 @@ function isLocalizedText(value) {
   return (
     entries.length > 0 &&
     entries.every(
-      ([key, text]) => /^[a-z]{2,3}(-[A-Za-z0-9]{2,8})*$/.test(key) && typeof text === 'string'
+      ([key, text]) => /^[a-z]{2,3}(-[a-z0-9]{2,8})*$/i.test(key) && typeof text === 'string'
     )
   );
 }
@@ -389,7 +389,6 @@ function plainSchemaTexts(node) {
   }
 }
 
-/** Schema keywords whose values are literal data, never schemas. */
 /** Keywords whose value maps names (not keywords) to schemas. */
 const SCHEMA_MAP_KEYS = new Set([
   'properties',
@@ -399,6 +398,7 @@ const SCHEMA_MAP_KEYS = new Set([
   'dependentSchemas'
 ]);
 
+/** Schema keywords whose values are literal data, never schemas. */
 const LITERAL_SCHEMA_KEYS = new Set(['enum', 'const', 'default', 'examples']);
 
 /**
@@ -432,15 +432,18 @@ export function cloneAndWalkSchema(schema, visitSchemaNode) {
     return obj && typeof obj === 'object' && typeof obj.type === 'string';
   }
 
-  function walk(obj, parentKey) {
+  function walk(obj, parentKey, parentIsMap = false) {
     if (!obj || typeof obj !== 'object') return obj;
 
     // Inside a `properties` container, each key is a user-defined property
     // name (e.g. `title`, `body`). Recurse into the children but do NOT
     // treat keys of this container as schema keywords.
     // `$defs`, `definitions`, `dependentSchemas` and `patternProperties` are
-    // such maps too: their keys are names, their values schemas.
-    const isPropertiesContainer = SCHEMA_MAP_KEYS.has(parentKey) && !isSchemaNode(obj);
+    // such maps too: their keys are names, their values schemas. An entry of
+    // such a map is always a schema, even when its name is `$defs` or
+    // `properties` (a parameter may be called that).
+    const isPropertiesContainer =
+      !parentIsMap && SCHEMA_MAP_KEYS.has(parentKey) && !isSchemaNode(obj);
 
     if (!isPropertiesContainer) {
       plainSchemaTexts(obj);
@@ -456,7 +459,7 @@ export function cloneAndWalkSchema(schema, visitSchemaNode) {
         if (Array.isArray(obj[key])) {
           obj[key] = obj[key].map(item => walk(item, key));
         } else {
-          obj[key] = walk(obj[key], key);
+          obj[key] = walk(obj[key], key, isPropertiesContainer);
         }
       }
     }
