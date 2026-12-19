@@ -162,6 +162,16 @@ describe('starting a workflow', () => {
     expect(options.executionId).toBeUndefined();
   });
 
+  it('never lets the caller start a run that writes its own plan', async () => {
+    await request(app)
+      .post('/api/workflows/new-wf/execute')
+      .send({ initialData: { input: 'x' }, options: { planned: true, plan: { approval: {} } } })
+      .expect(200);
+    const [, , options] = v2.start.mock.calls.at(-1);
+    expect(options.planned).toBeUndefined();
+    expect(options.plan).toBeUndefined();
+  });
+
   it('starts a legacy workflow on the legacy engine with its definition, as before', async () => {
     await request(app)
       .post('/api/workflows/legacy-wf/execute')
