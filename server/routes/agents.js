@@ -36,7 +36,7 @@
  *
  * @module routes/agents
  */
-import { requireFeature } from '../featureRegistry.js';
+import { isFeatureEnabled, requireFeature } from '../featureRegistry.js';
 import configCache from '../configCache.js';
 import { buildServerPath } from '../utils/basePath.js';
 import { ServiceError } from '../utils/ServiceError.js';
@@ -44,6 +44,7 @@ import { canUserAccessResource, enhanceUserWithPermissions } from '../utils/auth
 import { sendCreated, segment } from '../utils/created.js';
 import { logAudit } from '../services/AuditLogService.js';
 import { AGENTS_FEATURE, mayUseAgents } from '../services/agents/agentAccess.js';
+import { PLANNED_MODE_FEATURE } from '../services/agents/planToolIds.js';
 import { getAgentRepository } from '../services/agents/AgentRepository.js';
 import { currentAgentSettings } from '../services/agents/agentSettings.js';
 import { agentCounts, agentView } from '../services/agents/agentView.js';
@@ -146,6 +147,23 @@ async function assertProcedureUsable(content, user, previous = null) {
     refuse(error.message || 'You cannot run this workflow');
   }
   if (!found) refuse('No workflow of this id that you may run');
+}
+
+/**
+ * Refuse planned mode while the feature `agentPlannedMode` is off. An agent
+ * that is in planned mode already keeps it, so a change of its name does not
+ * fail; its chats then run in free mode.
+ *
+ * @param {Object} content - the agent's content as it will be saved
+ * @param {string|null} [previousMode] - the mode the agent has now
+ */
+function assertModeAvailable(content, previousMode = null) {
+  if (content.mode !== 'planned' || previousMode === 'planned') return;
+  if (isFeatureEnabled(PLANNED_MODE_FEATURE, configCache.getFeatures?.() || {})) return;
+  const message = 'Planned mode is not turned on for this installation';
+  throw new ServiceError('VALIDATION_FAILED', message, {
+    details: [{ path: 'mode', code: 'NOT_ALLOWED', message }]
+  });
 }
 
 /** The content keys of a body, without anything else. */
@@ -321,6 +339,7 @@ export default function registerAgentRoutes(app) {
     const { repo, settings } = requireAgents(req);
     const content = agentContentSchema.parse(req.body || {});
     assertUsable(content, req.user);
+    assertModeAvailable(content);
     await assertProcedureUsable(content, req.user);
     if (settings.maxAgentsPerUser > 0) {
       const owned = await repo.countOwned(req.user.id);
@@ -374,11 +393,9 @@ export default function registerAgentRoutes(app) {
     const current = await loadOwned(req, repo);
     const body = agentPatchSchema.parse(req.body || {});
     if (body.mode !== undefined || body.procedure !== undefined) {
-      await assertProcedureUsable(
-        agentContentSchema.parse({ ...current.content, ...contentKeysOf(body) }),
-        req.user,
-        current.content?.procedure
-      );
+      const next = agentContentSchema.parse({ ...current.content, ...contentKeysOf(body) });
+      assertModeAvailable(next, current.content?.mode ?? null);
+      await assertProcedureUsable(next, req.user, current.content?.procedure);
     }
     const agent = await repo.update(
       req.params.agentId,
@@ -461,6 +478,7 @@ export default function registerAgentRoutes(app) {
       const { expectedVersion } = agentRestoreSchema.parse(req.body ?? {});
       const content = agentContentSchema.parse(version.content);
       assertUsable(content, req.user);
+      assertModeAvailable(content, agent.content?.mode ?? null);
       await assertProcedureUsable(content, req.user, agent.content?.procedure);
       const restored = await repo.update(agent.id, () => content, {
         actor: req.user,

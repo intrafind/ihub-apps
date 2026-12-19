@@ -793,6 +793,20 @@ Each check is one extra model call, charged to the person in the chat.
 
 **Learn more:** [Agents](../../agents.md#let-an-agent-work-until-done)
 
+## Agents Can Plan Their Work First (Preview)
+
+**For:** users · admins · **Available:** with **Admin → Features → Agents With a Plan** switched on
+
+An agent can now work **With a plan**. It first reads what it needs with tools that change nothing,
+then writes its steps and what "done" means. The plan runs step by step, and a final check compares
+the result with it.
+
+- If you choose **Ask me to approve each plan before it runs**, the chat shows the plan with a cost estimate, and you choose **Approve**, **Request changes** or **Cancel**.
+- While a plan runs, the agent can change the steps that have not started. Your approval covers these changes unless you switch that off.
+- Scheduled runs of an agent that asks for approval wait for you each time.
+
+**Learn more:** [Agents](../../agents.md#let-an-agent-plan-its-work)
+
 ## Long Chats Keep What Earlier Turns Found
 
 **For:** users · **Available:** on by default, in every stored chat

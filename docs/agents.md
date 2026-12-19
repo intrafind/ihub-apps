@@ -50,6 +50,34 @@ A fixed agent does not offer **Work until done**: the workflow decides the steps
 no longer kept, or you lose access to the workflow, the chat says so and the workflow does not
 start.
 
+## Let an agent plan its work
+
+An agent with a plan first looks around, then writes down its steps and how it knows it is done.
+Use it for larger tasks where you want to see the steps before the agent works on them. This mode
+is a preview.
+
+1. Open the agent and select **Edit**.
+2. Under **How it works**, select **With a plan**.
+3. Optional: switch on **Ask me to approve each plan before it runs**.
+4. Select **Save**.
+
+When you send a task, the agent first reads what it needs, with tools that change nothing. Then it
+writes its plan. The plan runs step by step, and a final check compares the result with what the
+plan says "done" means.
+
+If you asked to approve plans, the chat shows the plan with its steps, the tools each step uses and
+an estimate of the cost. Choose:
+
+- **Approve** to run the plan.
+- **Request changes**, then tell the agent in the chat what to change. It writes a new plan.
+- **Cancel** to stop. Nothing of the plan runs.
+
+While a plan runs, the agent can change the steps that have not started yet. By default your
+approval covers these changes. Switch off **My approval also covers changes the agent makes while
+the plan runs** to keep the plan as you approved it.
+
+Scheduled runs of an agent that asks for approval wait for you each time.
+
 ## Give an agent a task
 
 Open the agent and type the task under **Give the agent a task**, then select **Start**. A new chat
@@ -167,6 +195,9 @@ Agents are off until you switch them on:
 
 **Work until done** is a separate preview: **Admin → Features → Work Until Done**. It needs
 Agents. Each check is one extra model call on the chat's model, charged to the person in the chat.
+
+**With a plan** is a separate preview: **Admin → Features → Agents With a Plan**. It needs Agents.
+Agents that already use a plan keep it when you switch the preview off again.
 
 How many agents a person may have, and how many earlier versions of an agent are kept, is set in
 the [platform configuration](platform.md#agents).

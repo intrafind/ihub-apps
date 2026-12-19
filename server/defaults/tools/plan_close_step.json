@@ -1,0 +1,31 @@
+{
+  "id": "plan_close_step",
+  "name": {
+    "en": "Close a step of the plan",
+    "de": "Schritt des Plans schließen"
+  },
+  "description": {
+    "en": "Take a step that has not started out of the running plan, because it is no longer needed. Give the reason. A step that later steps use cannot be closed: revise the plan with plan_set instead.",
+    "de": "Einen Schritt, der noch nicht begonnen hat, aus dem laufenden Plan nehmen, weil er nicht mehr nötig ist. Den Grund angeben. Ein Schritt, den spätere Schritte nutzen, kann nicht geschlossen werden: dann den Plan mit plan_set überarbeiten."
+  },
+  "sideEffect": "read",
+  "dataFlow": "internal",
+  "enabled": true,
+  "parameters": {
+    "type": "object",
+    "properties": {
+      "stepId": {
+        "type": "string",
+        "description": { "en": "The id of the step", "de": "Die ID des Schritts" }
+      },
+      "reason": {
+        "type": "string",
+        "description": {
+          "en": "Why the step is no longer needed",
+          "de": "Warum der Schritt nicht mehr nötig ist"
+        }
+      }
+    },
+    "required": ["stepId", "reason"]
+  }
+}

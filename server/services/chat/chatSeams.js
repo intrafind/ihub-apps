@@ -1020,6 +1020,8 @@ export function approvalRefusalPayload(outcome, toolName) {
  * @param {'chat'|'subagent'|'mcp'|'a2a'} [options.origin='chat'] - the run kind, for the runner's log
  * @param {Readonly<Object>} [options.run] - the run context of a run on the run service: the
  *   runner then checks the call against its grant (`services/run/RunContext.js`)
+ * @param {string} [options.language] - the turn's language: the default of a tool's
+ *   `language`, as for the other tools of the turn
  */
 export function chatPassthroughOptions({
   chatId,
@@ -1033,7 +1035,8 @@ export function chatPassthroughOptions({
   logInteraction,
   toolRunner,
   origin = 'chat',
-  run = null
+  run = null,
+  language
 }) {
   return {
     execute: (info, ctx) =>
@@ -1053,7 +1056,8 @@ export function chatPassthroughOptions({
           appConfig: app,
           integrationScopes,
           fileData: userFileData,
-          chatStored
+          chatStored,
+          language
         }
       }),
     onChunk(text, info, ctx) {
@@ -1101,6 +1105,18 @@ export function chatPassthroughOptions({
         'tool_error',
         buildLogData(true, { toolId: info.toolId, toolInput: info.args, error: errorResult })
       );
+    },
+    // The tool refused the call before it started anything; the turn goes on.
+    onRefused(result, info, ctx) {
+      const message = String(result?.message || 'The call was refused');
+      emit(ctx, SSE_V2_EVENTS.TOOL_COMPLETED, {
+        step: ctx.iteration,
+        callId: callIdOf(info),
+        toolId: String(info.toolId),
+        name: String(info.name || info.toolId),
+        resultPreview: { error: true, message },
+        error: { message }
+      });
     }
   };
 }

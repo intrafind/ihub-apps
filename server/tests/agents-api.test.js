@@ -260,6 +260,44 @@ describe('agents API: an agent and its versions', () => {
     assert.equal(changed.statusCode, 400);
   });
 
+  it('offers planned mode only while its flag is on, and keeps the plan approval only there', async () => {
+    const body = { name: 'A', goal: 'B', mode: 'planned' };
+    const refused = await drive(route.create, { user: ADA, body });
+    assert.equal(refused.statusCode, 400, JSON.stringify(refused.body));
+    assert.equal(refused.body.errors[0].pointer, '/mode');
+
+    configCache.setCacheEntry('config/features.json', { agents: true, agentPlannedMode: true });
+    const planned = await drive(route.create, { user: ADA, body });
+    assert.equal(planned.statusCode, 201, JSON.stringify(planned.body));
+    assert.equal(planned.body.mode, 'planned');
+    assert.deepEqual(planned.body.planApproval, { required: false, coversLaterChanges: true });
+
+    const approved = await drive(route.update, {
+      user: ADA,
+      params: { agentId: planned.body.id },
+      body: { planApproval: { required: true, coversLaterChanges: false } }
+    });
+    assert.equal(approved.statusCode, 200, JSON.stringify(approved.body));
+    assert.deepEqual(approved.body.planApproval, { required: true, coversLaterChanges: false });
+
+    // An agent that is already planned stays editable after the flag is turned off.
+    configCache.setCacheEntry('config/features.json', { agents: true });
+    const renamed = await drive(route.update, {
+      user: ADA,
+      params: { agentId: planned.body.id },
+      body: { name: 'Renamed', mode: 'planned' }
+    });
+    assert.equal(renamed.statusCode, 200, JSON.stringify(renamed.body));
+
+    const free = await drive(route.update, {
+      user: ADA,
+      params: { agentId: planned.body.id },
+      body: { mode: 'free' }
+    });
+    assert.equal(free.statusCode, 200, JSON.stringify(free.body));
+    assert.equal(free.body.planApproval, null);
+  });
+
   it('refuses a model the owner may not use', async () => {
     const res = await drive(route.create, {
       user: ADA,

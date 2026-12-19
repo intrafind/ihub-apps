@@ -23,6 +23,8 @@ import { filterBrowserToolsForUser } from '../peopleDirectory/LdapBrowserService
 import { isWebSearchEngineTool } from '../search/webSearchEngines.js';
 import logger from '../../utils/logger.js';
 import { isAgentId } from '../../../shared/agentDefinition.js';
+import { TODO_WRITE_TOOL_ID } from '../agents/agentToolIds.js';
+import { PLAN_SET_TOOL_ID } from '../agents/planToolIds.js';
 import { getLocalizedString } from '../../utils/localize.js';
 import { filterSchedulingTools } from '../scheduler/tasks/toolGate.js';
 import { hasProjectScope, knowledgeToolsFor } from '../knowledge/knowledgeTools.js';
@@ -340,6 +342,15 @@ async function offeredTools(app, language, context, nodeTools) {
       const { agentToolsFor } = await import('../agents/agentTools.js');
       const agentTools = agentToolsFor({ chatId: context.chatId, language });
       appTools = appTools.concat(agentTools.filter(t => !appTools.some(a => a.id === t.id)));
+      // An agent in planned mode writes its plan with `plan_set`; the plan
+      // takes the to-do list's place (`agents/planTools.js`).
+      if (app.plannedMode) {
+        const { planSetToolFor } = await import('../agents/planTools.js');
+        const planTools = planSetToolFor({ agent: app.plannedMode, language });
+        if (planTools.length > 0) {
+          appTools = appTools.filter(t => t.id !== TODO_WRITE_TOOL_ID).concat(planTools);
+        }
+      }
     } catch (error) {
       logger.error('Error adding the tools of agent chats', { component: 'ToolLoader', error });
     }
@@ -521,10 +532,15 @@ async function offeredTools(app, language, context, nodeTools) {
   // `sideEffect`, `dataFlow` and `approvalSource`, resolved from the platform
   // default, the tool or installation, the action and this app. The approval
   // seam of the chat, workflow nodes and scheduled runs reads the stamp.
-  return stampToolApproval(
+  const stamped = stampToolApproval(
     filterSchedulingTools(appTools, context.user),
     app,
     configCache.getPlatform?.() || null,
     { getInstallation: installedIntegrationById }
   );
+  // Before its plan, an agent in planned mode only looks around: it is
+  // offered the tools that read, and the plan's steps do the rest.
+  return stamped.some(tool => tool.id === PLAN_SET_TOOL_ID)
+    ? stamped.filter(tool => tool.sideEffect === 'read')
+    : stamped;
 }

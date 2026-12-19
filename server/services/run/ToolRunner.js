@@ -59,6 +59,7 @@ import { DELEGATE_TOOL_ID } from '../delegation/delegateToolIds.js';
 import { FOLLOWUP_TOOL_IDS } from '../followups/followUpToolIds.js';
 import { SUB_AGENT_TOOL_IDS } from '../delegation/subAgentToolIds.js';
 import { AGENT_TOOL_IDS } from '../agents/agentToolIds.js';
+import { PLAN_SET_TOOL_ID, PLAN_TOOL_IDS } from '../agents/planToolIds.js';
 import { parkingDecision, takeParkedApproval, trustOfTool } from './seams/taintGate.js';
 
 const COMPONENT = 'ToolRunner';
@@ -234,6 +235,8 @@ export function buildToolParams({ toolId, toolDef, args, toolContext }) {
   // The user's timezone, for the scheduling tools' defaults. Only when known:
   // a value the model put in `args` could only pick a default timezone.
   if (toolContext.clientTimezone) params.clientTimezone = toolContext.clientTimezone;
+  // The first plan of an agent starts a workflow run in the chat, like a workflow tool.
+  if (toolId === PLAN_SET_TOOL_ID) params._chatStored = toolContext.chatStored === true;
   if (isWorkflowTool(toolId)) {
     // The upload, for the workflow's input files.
     if (toolContext.fileData) params._fileData = toolContext.fileData;
@@ -439,14 +442,16 @@ export class ToolRunner {
     // (`delegate`) and the tools that schedule a later run of the chat
     // (follow-ups: its taint and generation), and the tools that look after the
     // chat's sub-agents (its principal), and the tools of agent chats (the
-    // run whose end `finish_run` records). An option, never a parameter:
-    // no argument can set it, and no other tool gets it.
+    // run whose end `finish_run` records), and the tools of planned mode (the
+    // run whose plan they set). An option, never a parameter: no argument can
+    // set it, and no other tool gets it.
     if (
       run !== null &&
       (toolId === DELEGATE_TOOL_ID ||
         FOLLOWUP_TOOL_IDS.includes(toolId) ||
         SUB_AGENT_TOOL_IDS.includes(toolId) ||
-        AGENT_TOOL_IDS.includes(toolId))
+        AGENT_TOOL_IDS.includes(toolId) ||
+        PLAN_TOOL_IDS.includes(toolId))
     ) {
       options.run = run;
     }

@@ -53,7 +53,7 @@ export function agentToolsFor({ chatId, language = null }) {
 }
 
 /** The chat the call runs in, when it is an agent chat of the caller. */
-async function ownAgentChat(user, chatId, deps) {
+export async function ownAgentChat(user, chatId, deps) {
   const { authorizeChat } = await import('../chat/chatAccess.js');
   const { agentOfChat } = await import('./agentChats.js');
   const repository = deps.repository;

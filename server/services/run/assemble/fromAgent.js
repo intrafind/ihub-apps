@@ -26,6 +26,9 @@
  */
 
 import { personalAppBase } from '../../../../shared/userAppContent.js';
+import configCache from '../../../configCache.js';
+import { isFeatureEnabled } from '../../../featureRegistry.js';
+import { PLANNED_MODE_FEATURE } from '../../agents/planToolIds.js';
 import { effectiveUserApp } from '../../userApps/ceiling.js';
 
 /** Characters per token for the budget. */
@@ -98,25 +101,43 @@ function noteLine(entry) {
  * @param {{body?: string}|null} [params.memory] - Its memory (`AgentMemoryStore.get`).
  * @param {Object[]} [params.entries] - Its index entries, last activity first.
  * @param {Object|null} [params.model] - The model the chat runs on, for the budget.
+ * @param {boolean} [params.planned] - The agent works with a plan (planned mode, while it is on).
  * @returns {string}
  */
-export function agentSystemPrompt({ agent, memory = null, entries = [], model = null }) {
+export function agentSystemPrompt({
+  agent,
+  memory = null,
+  entries = [],
+  model = null,
+  planned = false
+}) {
   const content = agent?.content || {};
   const budget = inputBudgetChars(model);
   const sections = [];
 
   const owner = agent?.ownerName || agent?.ownerId || 'its owner';
   sections.push(
-    [
-      `You are "${content.name}", an agent that works for ${owner}.`,
-      'You work towards your goal on your own: decide the next step, use your tools, and check',
-      'your result before you end. Say plainly what you did, what you found, and what is left.',
-      'When the user refers to earlier work, look it up with search_chats and read_chat.',
-      'For work of three steps or more, keep a to-do list with todo_write and update it as you go.',
-      'Before you start and at natural checkpoints, tell the user in one or two sentences what you',
-      'found or finished and what you do next.',
-      'Before your final answer, call finish_run with how the run ends.'
-    ].join(' ')
+    planned
+      ? [
+          `You are "${content.name}", an agent that works for ${owner}, with a plan.`,
+          'For a task of more than one step, first look around with your tools (they only read),',
+          'so you know what the task needs. Then call plan_set with the whole plan: the steps in',
+          'order and the criteria the result must meet. The plan then runs step by step in this',
+          'chat, after the user approves it when they asked for that, and its result is your',
+          'answer. A question you can answer at once, you answer directly, without a plan.',
+          'When the user asks for changes to a plan, write the whole new plan with plan_set.',
+          'When the user refers to earlier work, look it up with search_chats and read_chat.'
+        ].join(' ')
+      : [
+          `You are "${content.name}", an agent that works for ${owner}.`,
+          'You work towards your goal on your own: decide the next step, use your tools, and check',
+          'your result before you end. Say plainly what you did, what you found, and what is left.',
+          'When the user refers to earlier work, look it up with search_chats and read_chat.',
+          'For work of three steps or more, keep a to-do list with todo_write and update it as you go.',
+          'Before you start and at natural checkpoints, tell the user in one or two sentences what you',
+          'found or finished and what you do next.',
+          'Before your final answer, call finish_run with how the run ends.'
+        ].join(' ')
   );
   sections.push(`## Your goal\n${content.goal}`);
   if (content.instructions && content.instructions.trim() !== '') {
@@ -270,6 +291,15 @@ export function assembleAgentApp(
     (modelId && models.find(entry => entry?.id === modelId)) ||
     models.find(entry => entry?.default === true) ||
     null;
-  app.system = everyLanguage(agentSystemPrompt({ agent, memory, entries, model }));
+  // Planned mode (`agents/planTools.js`), while it is on: the chat offers
+  // `plan_set`, with the tools the plan's steps may name. Off, the agent
+  // works in free mode.
+  const planned =
+    content.mode === 'planned' &&
+    isFeatureEnabled(PLANNED_MODE_FEATURE, configCache.getFeatures?.() || {});
+  app.system = everyLanguage(agentSystemPrompt({ agent, memory, entries, model, planned }));
+  if (planned) {
+    app.plannedMode = { id: agent.id, content: { tools: content.tools || {} } };
+  }
   return { app, capabilities: decided.capabilities, approval: decided.approval };
 }

@@ -1557,7 +1557,8 @@ export class ChatHost {
           streaming: turn.streaming,
           buildLogData: log,
           logInteraction: svc.logInteraction,
-          toolRunner: svc.toolRunner
+          toolRunner: svc.toolRunner,
+          language: turn.language
         })
       ),
       imageLiftSeam,

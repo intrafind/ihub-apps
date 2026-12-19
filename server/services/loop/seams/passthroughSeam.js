@@ -6,6 +6,9 @@
  * (workflow tools invoked from chat) streams its own answer straight to the
  * user and ends the turn — the model gets no follow-up call. The result is
  * appended to the transcript as an assistant message tagged with `tool_source`.
+ * A tool that refuses a call before it starts anything returns
+ * `{ passthroughRefused: true, result }`: the model reads `result` as the
+ * tool's result and the turn goes on.
  *
  * The seam is constructed with the function that runs the call (the chat's
  * goes through the tool runner, `services/run/ToolRunner.js`) and an optional
@@ -94,6 +97,24 @@ async function drainToolResponse(response, emit, { limit } = {}) {
 export { drainToolResponse };
 
 /**
+ * Whether a passthrough tool refused the call before it started anything:
+ * `{ passthroughRefused: true, result }`, where `result` is what the model
+ * reads. The turn does not end.
+ *
+ * @param {unknown} response
+ * @returns {boolean}
+ */
+export function isPassthroughRefusal(response) {
+  return (
+    !!response &&
+    typeof response === 'object' &&
+    response.passthroughRefused === true &&
+    !!response.result &&
+    typeof response.result === 'object'
+  );
+}
+
+/**
  * @param {Object} [options]
  * @param {((info: Object, ctx: Object) => Promise<unknown>)|undefined} options.execute - required:
  *   runs the call and returns its response (text, an async iterable of chunks, or a fetch
@@ -101,9 +122,17 @@ export { drainToolResponse };
  * @param {Function} [options.onChunk]
  * @param {Function} [options.onComplete]
  * @param {Function} [options.onError]
+ * @param {Function} [options.onRefused] - `(result, info, ctx)`: the tool refused the call
  * @param {number} [options.maxTextChars]
  */
-export function passthroughSeam({ execute, onChunk, onComplete, onError, maxTextChars } = {}) {
+export function passthroughSeam({
+  execute,
+  onChunk,
+  onComplete,
+  onError,
+  onRefused,
+  maxTextChars
+} = {}) {
   if (typeof execute !== 'function') {
     throw new TypeError('passthroughSeam needs an execute function');
   }
@@ -118,6 +147,22 @@ export function passthroughSeam({ execute, onChunk, onComplete, onError, maxText
       if (!toolDef || toolDef.passthrough !== true) return null;
       try {
         const response = await execute(info, ctx);
+        // A call the tool refused before it started anything (a plan that is
+        // not valid, `agents/planTools.js`): the model gets the refusal as the
+        // tool's result and the turn goes on, so it can try again.
+        if (isPassthroughRefusal(response)) {
+          await onRefused?.(response.result, info, ctx);
+          return {
+            handled: true,
+            execution: 'passthrough',
+            message: {
+              role: 'tool',
+              tool_call_id: call.id,
+              name: info.name || toolId,
+              content: JSON.stringify(response.result)
+            }
+          };
+        }
         const text = await drainToolResponse(response, chunk => onChunk?.(chunk, info, ctx), {
           limit: maxTextChars
         });

@@ -300,6 +300,38 @@ export const E2E_SCRIPTS = {
     }),
     say('12 tickets are open this week. Contoso has 5, two of them wait for us.')
   ],
+  // tests/walkthrough/agent-plan.walkthrough.js: an agent in planned mode
+  // writes its plan, which waits for the owner's approval.
+  'agent-plan': [
+    say('I have what I need and write the plan.\n\n', {
+      toolCalls: [
+        {
+          name: 'plan_set',
+          args: {
+            doneCriteria: [
+              'Every open ticket of the week is in the summary',
+              'The tickets that wait for us are marked'
+            ],
+            steps: [
+              {
+                id: 'read',
+                title: 'Read the open tickets of this week',
+                kind: 'agent',
+                instructions: 'List the open support tickets of this week with customer and state.'
+              },
+              {
+                id: 'write',
+                title: 'Write the summary by customer',
+                kind: 'agent',
+                instructions: 'Group the tickets by customer and mark the ones that wait for us.',
+                uses: ['read']
+              }
+            ]
+          }
+        }
+      ]
+    })
+  ],
   // A call that needs approval and has text, a list, a switch and a nested value:
   // the approval card lists them and lets the person edit them.
   // tests/walkthrough/approval-edit.walkthrough.js.

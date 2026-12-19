@@ -56,6 +56,7 @@ import logger from '../../../utils/logger.js';
 import { isValidId } from '../../../utils/pathSecurity.js';
 import { killPoint } from '../../../utils/killPoint.js';
 import { workflowFormatProblem } from '../../../validators/workflowConfigSchema.js';
+import { planApprovalStopOf } from '../../agents/planMode.js';
 import runLog from '../../loop/RunLog.js';
 import { isAnonymousUser } from '../../loop/runIdentity.js';
 import { principalTypeOf } from '../../run/principalTypes.js';
@@ -581,6 +582,8 @@ export class WorkflowEngineV2 {
    * @param {string} [options.triggeredBy] - `schedule` or `webhook` for a trigger.
    * @param {boolean} [options.planned] - A run that writes its own plan: its
    *   definition is not locked. The server sets it, never a caller's data.
+   * @param {Object} [options.plan] - The plan context of a planned agent run
+   *   (`agents/planMode.js`), kept with the definition.
    * @returns {Promise<Object>} The started state.
    */
   async start(workflow, initialData = {}, options = {}) {
@@ -643,7 +646,8 @@ export class WorkflowEngineV2 {
     // not locked and changes by revisions (`DefinitionStore.amend`) between steps.
     const record = await this.definitions.create(executionId, workflow, {
       ownerId,
-      locked: options.planned !== true
+      locked: options.planned !== true,
+      ...(options.planned === true && options.plan ? { plan: options.plan } : {})
     });
     const steps = initialStepsOf(record.definition);
     const asJob = !options.triggeredBy && runsAsJob(options.user) && Boolean(await this.jobs());
@@ -1557,6 +1561,14 @@ export class WorkflowEngineV2 {
           return outcomeOfState(await this.stateManager.get(executionId));
         }
 
+        // A planned agent's run whose owner did not approve its plan stops
+        // before the plan's first step (`agents/planMode.js`).
+        const notApproved = planApprovalStopOf(record, ctx.steps);
+        if (notApproved) {
+          await this._fail(ctx, state, null, codedError(notApproved.code, notApproved.message));
+          return outcomeOfState(await this.stateManager.get(executionId));
+        }
+
         const skipped = skippedSteps(record.definition, ctx.steps);
         if (skipped.length > 0) {
           const steps = { ...ctx.steps };
@@ -1759,6 +1771,11 @@ export class WorkflowEngineV2 {
         // The definition the run executes: an Agent step reads the earlier
         // segments and the workflow's delegation level from it.
         definition: record.definition,
+        // A planned agent's run: its Agent steps may change the plan, and read
+        // where each step stands.
+        ...(record.source?.locked === false && record.source?.plan
+          ? { planned: true, stepStates: ctx.steps || {} }
+          : {}),
         executionId,
         language,
         // Who the step acts for: a step that reads or changes another system

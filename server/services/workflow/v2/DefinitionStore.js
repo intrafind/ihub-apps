@@ -169,9 +169,12 @@ export class DefinitionStore {
    * @param {boolean} [options.locked=true] - False for a run that writes its
    *   own plan: its definition then changes by revisions (`amend`), and
    *   revision 1 is stored with it.
+   * @param {Object|null} [options.plan] - The plan context of a planned agent
+   *   run (`agents/planMode.js#planContextOf`), kept as `source.plan`: what
+   *   the server adds to each revision. Only with `locked: false`.
    * @returns {Promise<Object>} The record.
    */
-  async create(executionId, workflow, { ownerId = null, locked = true } = {}) {
+  async create(executionId, workflow, { ownerId = null, locked = true, plan = null } = {}) {
     this._assertId(executionId);
     const definition = definitionOf(workflow);
     const now = new Date().toISOString();
@@ -185,7 +188,10 @@ export class DefinitionStore {
         kind: 'workflow',
         workflowId: String(workflow?.id || 'unknown'),
         workflowVersionHash: hashOf(workflow ?? null),
-        locked: locked !== false
+        locked: locked !== false,
+        ...(locked === false && plan && typeof plan === 'object'
+          ? { plan: structuredClone(plan) }
+          : {})
       },
       createdAt: now,
       updatedAt: now

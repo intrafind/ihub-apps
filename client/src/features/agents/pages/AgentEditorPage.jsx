@@ -14,7 +14,15 @@ import NotFound from '../../../pages/error/NotFound';
 import AgentLoadError from '../components/AgentLoadError';
 import { errorMessage } from '../../tasks/utils/taskFormat';
 import { AGENTS_PATH, agentPath } from '../utils/agentRoutes';
-import { AGENT_LIMITS, isAgentId } from '../../../../../shared/agentDefinition.js';
+import useFeatureFlags from '../../../shared/hooks/useFeatureFlags';
+import {
+  AGENT_LIMITS,
+  DEFAULT_PLAN_APPROVAL,
+  isAgentId
+} from '../../../../../shared/agentDefinition.js';
+
+/** The feature that offers planned mode. */
+const PLANNED_MODE_FEATURE = 'agentPlannedMode';
 
 const EMPTY = {
   name: '',
@@ -25,7 +33,8 @@ const EMPTY = {
   webSearch: false,
   upload: false,
   mode: 'free',
-  procedure: null
+  procedure: null,
+  planApproval: { ...DEFAULT_PLAN_APPROVAL }
 };
 
 const INPUT_CLASS =
@@ -41,8 +50,9 @@ function formOf(agent) {
     model: agent.model || '',
     webSearch: agent.tools?.webSearch === true,
     upload: agent.tools?.upload === true,
-    mode: agent.mode === 'fixed' ? 'fixed' : 'free',
-    procedure: agent.procedure || null
+    mode: ['fixed', 'planned'].includes(agent.mode) ? agent.mode : 'free',
+    procedure: agent.procedure || null,
+    planApproval: { ...DEFAULT_PLAN_APPROVAL, ...(agent.planApproval || {}) }
   };
 }
 
@@ -57,17 +67,65 @@ function contentOf(form, agent) {
     tools: { ...(agent?.tools || {}), webSearch: form.webSearch, upload: form.upload },
     mode: form.mode,
     // A fixed agent follows one workflow at the version chosen here.
-    procedure: form.mode === 'fixed' ? form.procedure : null
+    procedure: form.mode === 'fixed' ? form.procedure : null,
+    // A planned agent keeps how its plans are approved.
+    planApproval: form.mode === 'planned' ? form.planApproval : null
   };
 }
 
 /**
- * How the agent works: it decides its steps itself, or it follows one of the
- * person's workflows at a fixed version. Choosing a workflow pins its current
- * version; a newer one is offered, never taken by itself.
+ * How the plans of an agent in planned mode are approved: before they run,
+ * and whether that approval covers the changes the agent makes while a plan
+ * runs.
+ */
+function PlanApprovalChoice({ form, setForm }) {
+  const { t } = useTranslation();
+  const approval = form.planApproval || DEFAULT_PLAN_APPROVAL;
+  const set = key => value =>
+    setForm(prev => ({
+      ...prev,
+      planApproval: { ...(prev.planApproval || DEFAULT_PLAN_APPROVAL), [key]: value }
+    }));
+  return (
+    <div className="mt-2 space-y-2" data-testid="agent-plan-approval">
+      <Switch
+        checked={approval.required}
+        onChange={set('required')}
+        label={t('agents.editor.mode.approvalRequired')}
+      />
+      {approval.required && (
+        <>
+          <Switch
+            checked={approval.coversLaterChanges}
+            onChange={set('coversLaterChanges')}
+            label={t('agents.editor.mode.approvalCoversChanges')}
+          />
+          <p className="text-xs text-fg-tertiary">
+            {approval.coversLaterChanges
+              ? t('agents.editor.mode.approvalCoversChangesHint')
+              : t('agents.editor.mode.approvalFixedHint')}
+          </p>
+          <p className="text-xs text-warning" data-testid="agent-plan-approval-warning">
+            {t('agents.editor.mode.approvalScheduledWarning')}
+          </p>
+        </>
+      )}
+    </div>
+  );
+}
+
+/**
+ * How the agent works: it decides its steps itself, it writes a plan first
+ * (feature `agentPlannedMode`), or it follows one of the person's workflows at
+ * a fixed version. Choosing a workflow pins its current version; a newer one
+ * is offered, never taken by itself.
  */
 function ModeChoice({ form, setForm, workflows, error, baseId }) {
   const { t, i18n } = useTranslation();
+  const plannedOffered = useFeatureFlags().isEnabled(PLANNED_MODE_FEATURE, false);
+  // An agent that is in planned mode keeps the choice when the feature is off.
+  const modes =
+    plannedOffered || form.mode === 'planned' ? ['free', 'planned', 'fixed'] : ['free', 'fixed'];
   const chosen = workflows.find(workflow => workflow.id === form.procedure?.workflowId) || null;
   const latest = chosen?.revision ?? null;
   const pinned = form.procedure?.revision ?? null;
@@ -83,7 +141,7 @@ function ModeChoice({ form, setForm, workflows, error, baseId }) {
   return (
     <fieldset className="space-y-2">
       <legend className="text-sm font-medium text-fg">{t('agents.editor.mode.label')}</legend>
-      {['free', 'fixed'].map(mode => {
+      {modes.map(mode => {
         const radioId = `${baseId}-mode-${mode}`;
         return (
           <div key={mode} className="flex items-start gap-2 text-sm text-fg">
@@ -104,6 +162,9 @@ function ModeChoice({ form, setForm, workflows, error, baseId }) {
               <p id={`${radioId}-hint`} className="text-fg-muted">
                 {t(`agents.editor.mode.${mode}Hint`)}
               </p>
+              {mode === 'planned' && form.mode === 'planned' && (
+                <PlanApprovalChoice form={form} setForm={setForm} />
+              )}
             </div>
           </div>
         );
