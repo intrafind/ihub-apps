@@ -405,6 +405,19 @@ async function rollUp(retentionConfig, opts) {
   let eventsDeleted = 0;
   if (retentionConfig.eventRetentionDays != null) {
     eventsDeleted = await cleanupEvents(retentionConfig.eventRetentionDays, opts.now);
+    // Guardrail events (Safety tab) follow the usage events' retention.
+    // Loaded on use: the guardrail module reaches the config cache, which the
+    // aggregator's own readers do not need.
+    await import('./guardrails/guardrailEvents.js')
+      .then(({ cleanupGuardrailEvents }) =>
+        cleanupGuardrailEvents(retentionConfig.eventRetentionDays, opts.now)
+      )
+      .catch(error =>
+        logger.warn('Guardrail event cleanup failed', {
+          component: 'UsageAggregator',
+          error: error.message
+        })
+      );
   }
   const dailyDeleted =
     retentionConfig.dailyRetentionDays != null

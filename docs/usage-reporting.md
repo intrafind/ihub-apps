@@ -43,7 +43,8 @@ A record holds metadata only:
 | input, output tokens | Input includes cached tokens; output includes reasoning tokens |
 | cached, cache write, reasoning, web searches | Only when the provider reports them |
 | token source | `provider` (reported) or `estimate` (computed locally, e.g. for a failed call) |
-| outcome | `ok`, `error`, `aborted` (stopped), `quota` (refused by a usage limit), `rate_limited` |
+| outcome | `ok`, `error`, `aborted` (stopped), `quota` (refused by a usage limit), `rate_limited`, `blocked` (refused by a [content guardrail](guardrails.md)) |
+| guardrails | Content guardrails of the call: how many were checked, how many found something, and the strongest action (`pass`, `observe`, `warn`, `block`); only when one applied |
 | error code | A normalized code such as `TIMEOUT` or `CONTEXT_WINDOW_EXCEEDED`, never a message |
 | latency, time to first token | Milliseconds, from the start of the call |
 | tool calls | Tool calls the model asked for in this call |

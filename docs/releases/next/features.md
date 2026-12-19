@@ -1,5 +1,29 @@
 # Features — Unreleased
 
+## Ask a Group to Approve a Workflow Step (Preview)
+
+**For:** admins · users · **Available:** with **Admin → Features → Workflows** switched on
+
+A workflow can now ask a group, not only the person who started it.
+
+- In an **Ask a person** step, tick the groups under **Who answers**, such as Legal.
+- Members of those groups see the question on their **Activity** page under **Waiting for your answer**, with the workflow's name, and answer it there.
+- One answer from any member continues the run. The run's page names the groups that answer.
+
+**Learn more:** [Workflow steps → Ask a person](../../workflow-steps.md#ask-a-person)
+
+## See What Uses a Workflow or Skill Before You Delete It
+
+**For:** admins · **Available:** on by default
+
+Deleting a workflow or a skill now tells you what loses it.
+
+- The dialog lists the apps that offer it, the agents that use it and the groups that grant it by name.
+- For a workflow, it also says that its schedules and webhooks stop.
+- Nothing is blocked: you are warned and decide.
+
+**Learn more:** [Workflows](../../workflows.md#workflows)
+
 ## Read and Change a Tool Call's Arguments Before You Approve It
 
 **For:** users · **Available:** on by default, wherever the chat asks you to approve a tool call
@@ -25,6 +49,20 @@ then told that the chat shows text only, and its tools answer in text. Before, o
 **MCP server** integration had this setting.
 
 **Learn more:** [MCP integration → Enabling and disabling](../../mcp-integration.md#enabling-and-disabling)
+
+## Content Guardrails Check What Goes to a Model and What Comes Back
+
+**For:** admins · **Available:** on by default (secrets only)
+
+You can now stop content from reaching a model or an answer, or only watch for it.
+
+- A guardrail looks for patterns such as IBANs or e-mail addresses, words of a list, your own pattern, or the secrets of this installation.
+- It observes, warns or blocks, on the message, the answer or both, for the whole platform or for some apps, models or groups.
+- Every model call passes the guardrails: chats, workflows, agents, scheduled tasks and the API.
+- Usage Reports show calls a guardrail refused with the outcome **blocked**. Matched text is never stored.
+
+**Learn more:** [Content Guardrails](../../guardrails.md)
+
 ## Let a Workflow Run by Itself, on a Schedule or When Another System Calls It (Preview)
 
 **For:** admins · users · **Available:** with **Admin → Features → Workflows** switched on

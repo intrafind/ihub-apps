@@ -88,6 +88,26 @@ function WorkflowEditorPage() {
   const [error, setError] = useState(null);
   const [saving, setSaving] = useState(false);
   const [toast, setToast] = useState(null); // { kind: 'success'|'error', message }
+  // The groups an Ask a person step may name as who answers; [] while they load or failed.
+  const [approverGroups, setApproverGroups] = useState([]);
+  useEffect(() => {
+    let active = true;
+    Promise.resolve()
+      .then(() => apiClient.get('/admin/groups'))
+      .then(response => {
+        if (!active) return;
+        const groups = response?.data?.groups || {};
+        setApproverGroups(
+          Object.entries(groups)
+            .filter(([groupId]) => groupId !== 'anonymous')
+            .map(([groupId, group]) => ({ id: groupId, name: group?.name || groupId }))
+        );
+      })
+      .catch(() => {});
+    return () => {
+      active = false;
+    };
+  }, []);
   // Pending save waiting for an ID: { updated } while the ID dialog is open
   const [idDialog, setIdDialog] = useState(null);
   const [idValue, setIdValue] = useState('');
@@ -430,6 +450,7 @@ function WorkflowEditorPage() {
                 workflow={editedShape}
                 onChange={setStepsDraft}
                 problems={stepProblems}
+                approverGroups={approverGroups}
               />
             ) : (
               <StepListEditor
@@ -437,6 +458,7 @@ function WorkflowEditorPage() {
                 workflow={editedShape}
                 onChange={setStepsDraft}
                 problems={stepProblems}
+                approverGroups={approverGroups}
               />
             )}
             <div className="mt-8 border-t border-line pt-6">

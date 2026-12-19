@@ -8,7 +8,8 @@
     "sections": {
       "needsYou": "Wartet auf Sie",
       "running": "Läuft",
-      "scheduled": "Geplant"
+      "scheduled": "Geplant",
+      "approvals": "Wartet auf Ihre Antwort"
     },
     "empty": {
       "needsYou": "Nichts wartet auf Sie.",
@@ -80,7 +81,9 @@
     },
     "subAgents_one": "{{count}} Sub-Agent arbeitet",
     "subAgents_other": "{{count}} Sub-Agenten arbeiten",
-    "allScheduled": "Alle geplanten Aufgaben"
+    "allScheduled": "Alle geplanten Aufgaben",
+    "approvalsIntro": "Workflows fragen eine Gruppe, zu der Sie gehören. Eine Antwort eines beliebigen Mitglieds setzt den Lauf fort.",
+    "approvalWorkflow": "Workflow: {{name}}"
   },
   "product": {
     "name": "$t(product.nameShort) $t(product.nameAdditive)",
@@ -771,6 +774,7 @@
       "invalidUrl": "Für diese App ist keine gültige Webadresse hinterlegt. Nur http- und https-Links können geöffnet werden."
     },
     "appChat": {
+      "chatNotFound": "Dieser Chat wurde nicht gefunden. Vielleicht wurde er gelöscht oder der Link ist falsch. Stattdessen ist ein neuer Chat geöffnet.",
       "messagePlaceholder": "Geben Sie Ihre Nachricht hier ein...",
       "thinking": "Denkt nach...",
       "loadingChat": "Chat wird geladen...",
@@ -7704,7 +7708,8 @@
           "error": "Fehlgeschlagen",
           "aborted": "Abgebrochen",
           "quota": "Durch Limit abgewiesen",
-          "rate_limited": "Ratenbegrenzt"
+          "rate_limited": "Ratenbegrenzt",
+          "blocked": "Von einer Inhaltsregel abgelehnt"
         },
         "origin": {
           "interactive": "Interaktiv",
@@ -10151,7 +10156,17 @@
         "appPrompts": "Prompts, die sich in ihr öffnen: {{names}}",
         "appChildren": "Apps, die von ihr erben: {{names}}",
         "appWorkflows": "Workflows, die sie aufrufen: {{names}}",
-        "appGroups": "Gruppen, die sie namentlich freigeben: {{names}}"
+        "appGroups": "Gruppen, die sie namentlich freigeben: {{names}}",
+        "workflowCheckFailed": "Es konnte nicht geprüft werden, was ihn verwendet. Apps, Agenten oder Gruppen nennen ihn möglicherweise noch.",
+        "workflowApps": "Apps, die ihn anbieten (ihre Benutzer verlieren ihn): {{names}}",
+        "workflowAgents": "Agenten, die ihn ausführen (sie funktionieren nicht mehr): {{names}}",
+        "workflowGroups": "Gruppen, die ihn namentlich freigeben: {{names}}",
+        "workflowTriggers_one": "Sein Zeitplan oder Webhook endet.",
+        "workflowTriggers_other": "Seine {{count}} Zeitpläne und Webhooks enden.",
+        "skillCheckFailed": "Es konnte nicht geprüft werden, was ihn verwendet. Apps, Agenten oder Gruppen nennen ihn möglicherweise noch.",
+        "skillApps": "Apps, die ihn anbieten (sie antworten ohne ihn): {{names}}",
+        "skillAgents": "Agenten, die ihn verwenden: {{names}}",
+        "skillGroups": "Gruppen, die ihn namentlich freigeben: {{names}}"
       }
     },
     "backup": {
@@ -11685,7 +11700,8 @@
       "undo": "Rückgängig",
       "undone": "Nicht gesendet. Wählen Sie erneut.",
       "arrived": "Ihre Antwort wird gebraucht: {{question}}",
-      "skipHint": "Der Lauf geht ohne Antwort weiter."
+      "skipHint": "Der Lauf geht ohne Antwort weiter.",
+      "approvers": "Beantwortet von Mitgliedern von: {{groups}}"
     },
     "startModal": {
       "aboutTitle": "Über diesen Workflow",
@@ -12326,7 +12342,8 @@
         "value": "Wert",
         "choiceConfirm": "Diese Auswahl bestätigen lassen",
         "search": "In einer gewählten Suche",
-        "project": "Das zu durchsuchende Projekt"
+        "project": "Das zu durchsuchende Projekt",
+        "approvers": "Wer antwortet"
       },
       "hints": {
         "title": "Leer: der Name der Schrittart.",
@@ -12343,7 +12360,8 @@
         "armEmpty": "Fügen Sie zuerst darunter die Schritte hinzu, zwischen denen diese Verzweigung wählt.",
         "delegation": "Wie viel die Agentenschritte an Sub-Agenten übergeben dürfen.",
         "search": "Eine Start-Eingabe vom Typ „iFinder-Suche“. Der Schritt geht jedes Dokument durch, das sie findet, bis zu „Höchstens so viele Dokumente“; die Suchen darunter laufen zusätzlich.",
-        "project": "Eine Start-Eingabe vom Typ „Projekt“. Ohne Suchen darunter geht der Schritt jedes Dokument des Projekts durch."
+        "project": "Eine Start-Eingabe vom Typ „Projekt“. Ohne Suchen darunter geht der Schritt jedes Dokument des Projekts durch.",
+        "approvers": "Stattdessen antworten Mitglieder der angekreuzten Gruppen. Die Frage wartet auf sie unter Aktivität → Wartet auf Ihre Antwort. Die Person, die den Lauf gestartet hat, antwortet nur als Mitglied einer dieser Gruppen."
       },
       "fieldNames": {
         "instructions": "Anweisungen",
@@ -12400,7 +12418,8 @@
         "off": "Keine",
         "normal": "Normal",
         "extensive": "Umfassend"
-      }
+      },
+      "approversEmpty": "Die Person, für die der Workflow läuft, antwortet."
     },
     "flowEditor": {
       "viewSwitch": "Schritte anzeigen als",
@@ -15274,6 +15293,29 @@
       "maxChats_other": "Nur Ihre neuesten {{count}} Chats werden aufbewahrt; ältere werden gelöscht."
     }
   },
+  "guardrails": {
+    "notice": {
+      "withdrawn": "Durch eine Inhaltsregel Ihrer Organisation zurückgezogen",
+      "warningLabel": "Hinweis einer Inhaltsregel:",
+      "refused": "Nicht an das Modell gesendet, wegen einer Inhaltsregel Ihrer Organisation",
+      "refusedBecause_one": "Nicht an das Modell gesendet: Die Inhaltsregel {{names}} hat {{found}} gefunden.",
+      "refusedBecause_other": "Nicht an das Modell gesendet: Die Inhaltsregeln {{names}} haben {{found}} gefunden.",
+      "withdrawnBecause_one": "Zurückgezogen: Die Inhaltsregel {{names}} hat {{found}} gefunden.",
+      "withdrawnBecause_other": "Zurückgezogen: Die Inhaltsregeln {{names}} haben {{found}} gefunden."
+    },
+    "kinds": {
+      "email": "eine E-Mail-Adresse",
+      "phone": "eine Telefonnummer",
+      "iban": "eine IBAN",
+      "creditCard": "eine Kreditkartennummer",
+      "deTaxId": "eine Steuer-ID",
+      "providerKey": "einen API-Schlüssel",
+      "privateKey": "einen privaten Schlüssel",
+      "secret": "einen Schlüssel oder ein Passwort dieser Installation",
+      "word": "ein gelistetes Wort",
+      "custom": "Inhalt, der zu einer Regel passt"
+    }
+  },
   "apiErrors": {
     "EMBED_SIGN_IN_DISABLED": "Die Anmeldung innerhalb einer anderen Website ist nicht aktiviert. Wenden Sie sich an Ihren Administrator.",
     "EMBED_CODE_INVALID": "Die Anmeldung konnte nicht abgeschlossen werden. Bitte versuchen Sie es erneut.",
@@ -15318,6 +15360,9 @@
     "INVALID_REQUEST": "Der Modelldienst hat die Anfrage abgelehnt.",
     "ABORTED": "Die Anfrage wurde abgebrochen.",
     "QUOTA_EXCEEDED": "Ihr Nutzungslimit ist erreicht.",
+    "GUARDRAIL_BLOCKED": "Diese Nachricht wurde durch eine Inhaltsregel Ihrer Organisation gestoppt.",
+    "GUARDRAIL_WARNING": "Diese Nachricht enthält möglicherweise Angaben, die Sie laut einer Inhaltsregel Ihrer Organisation prüfen sollen.",
+    "GUARDRAIL_CONFIRMATION_INVALID": "Ihre Bestätigung ist abgelaufen oder passt nicht zur Nachricht. Senden Sie die Nachricht erneut.",
     "CHAT_SHARING_UNAVAILABLE": "Das Teilen von Chats ist gerade nicht verfügbar.",
     "ARTIFACT_SHARING_DISABLED": "Das Teilen einzelner Artefakte ist hier nicht erlaubt.",
     "SHARE_MODE_DISABLED": "Diese Art von Link ist hier nicht erlaubt.",

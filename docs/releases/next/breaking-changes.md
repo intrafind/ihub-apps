@@ -1,5 +1,23 @@
 # Breaking Changes — Unreleased
 
+## The Users Group May Run Every Workflow
+
+**For:** admins · **Action:** none, unless only some people should run workflows
+
+**Affects you if:** you use workflows and the built-in **Users** group lists no workflows in
+**Admin → Groups**.
+
+Until now no built-in group granted workflows, so only administrators could run one. The update now
+gives the **Users** group every workflow (`"workflows": ["*"]`). Its members see and run every
+enabled workflow wherever workflows are on. People only in **Authenticated**, and guests, still need
+a grant. A list you already set on **Users**, also an empty one, stays as it is.
+
+**What to do:** nothing. To limit it, open **Admin → Groups → Users** and list only the workflows
+its members may run, or none.
+
+**If you do nothing:** every member of **Users** can run every enabled workflow.
+**Learn more:** [Workflows](../../workflows.md#workflows)
+
 ## Chat Questions Are No Longer in the Log at Level Info
 
 **For:** operators · **Action:** only if you read users' questions from the server log
@@ -17,6 +35,25 @@ carries the text. Set the level back afterwards.
 
 **If you do nothing:** the server log no longer holds the text of users' questions.
 **Learn more:** [Logging](../../logging.md#json-format-default)
+
+## Messages and Answers With a Secret of This Installation Are Blocked
+
+**For:** admins · users · **Action:** none, unless people send keys to a model on purpose
+
+**Affects you if:** people paste an API key, password or signing secret of this iHub installation
+into a chat, a workflow or the API, or a model could repeat one in an answer.
+
+A new guardrail, **Secrets of this installation**, is on after the update. It knows the keys and
+secrets iHub itself uses (model keys, sign-in secrets, credentials). A message that contains one is
+not sent to the model: the chat shows the guardrail's message instead of an answer, and the `/v1`
+API returns `403` `GUARDRAIL_BLOCKED`. An answer that contains one is withdrawn and replaced by the
+message. Short or simple values are not counted as secrets.
+
+**What to do:** nothing. To turn it off, set `"enabled": false` for `installation-secrets` in
+`contents/config/guardrails.json`.
+
+**If you do nothing:** no secret of this installation reaches a model or an answer.
+**Learn more:** [Content Guardrails](../../guardrails.md)
 
 ## Activity Is On Wherever Workflows Are On
 

@@ -477,6 +477,10 @@
           "age": "number",
           "sizeApprox": "number"
         },
+        "config/guardrails.json": {
+          "age": "number",
+          "sizeApprox": "number"
+        },
         "config/installations.json": {
           "age": "number",
           "sizeApprox": "number"
@@ -1735,6 +1739,76 @@
           "name": "object"
         }
       ]
+    }
+  },
+  "GET /api/admin/guardrail-templates": {
+    "status": 200,
+    "shape": {
+      "items": [
+        {
+          "guardrail": "object",
+          "templateId": "string"
+        }
+      ]
+    }
+  },
+  "GET /api/admin/guardrails": {
+    "status": 200,
+    "shape": {
+      "items": [
+        {
+          "action": "string",
+          "appliesTo": "object",
+          "browser": "object",
+          "detectors": "array",
+          "enabled": "boolean",
+          "id": "string",
+          "message": "object",
+          "name": "object",
+          "onError": "string",
+          "override?": "object",
+          "scope": "array",
+          "stages": "array",
+          "unattended": "string",
+          "warnChoices?": "array"
+        }
+      ],
+      "nextCursor": "null"
+    }
+  },
+  "GET /api/admin/guardrails/:id": {
+    "status": 200,
+    "shape": {
+      "action": "string",
+      "appliesTo": {
+        "platform": "boolean"
+      },
+      "browser": {
+        "enabled": "boolean",
+        "mode": "string"
+      },
+      "detectors": [
+        {
+          "type": "string"
+        }
+      ],
+      "enabled": "boolean",
+      "id": "string",
+      "message": {
+        "de": "string",
+        "en": "string"
+      },
+      "name": {
+        "de": "string",
+        "en": "string"
+      },
+      "onError": "string",
+      "override": {
+        "allowed": "boolean"
+      },
+      "scope": ["string"],
+      "stages": ["string"],
+      "unattended": "string"
     }
   },
   "GET /api/admin/integrations/builder/:id": {
@@ -3697,6 +3771,14 @@
       "scripts": []
     }
   },
+  "GET /api/admin/skills/:name/_dependants": {
+    "status": 200,
+    "shape": {
+      "agents": [],
+      "apps": [],
+      "groups": []
+    }
+  },
   "GET /api/admin/skills/:name/export": {
     "skipped": "a download"
   },
@@ -4027,6 +4109,7 @@
           "app": "string",
           "cid": "string",
           "ct": "number",
+          "gr": "object",
           "grp": "array",
           "id": "string",
           "lat": "number",
@@ -4551,6 +4634,15 @@
         "version": "string"
       }
     ]
+  },
+  "GET /api/admin/workflows/:id/_dependants": {
+    "status": 200,
+    "shape": {
+      "agents": [],
+      "apps": [],
+      "groups": [],
+      "triggers": []
+    }
   },
   "GET /api/admin/workflows/executions": {
     "status": 200,

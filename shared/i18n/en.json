@@ -8,7 +8,8 @@
     "sections": {
       "needsYou": "Needs you",
       "running": "Running",
-      "scheduled": "Scheduled"
+      "scheduled": "Scheduled",
+      "approvals": "Waiting for your answer"
     },
     "empty": {
       "needsYou": "Nothing needs you.",
@@ -80,7 +81,9 @@
     },
     "subAgents_one": "{{count}} sub-agent working",
     "subAgents_other": "{{count}} sub-agents working",
-    "allScheduled": "All scheduled tasks"
+    "allScheduled": "All scheduled tasks",
+    "approvalsIntro": "Workflows ask a group you belong to. One answer from any member continues the run.",
+    "approvalWorkflow": "Workflow: {{name}}"
   },
   "product": {
     "name": "$t(product.nameShort) $t(product.nameAdditive)",
@@ -530,6 +533,7 @@
       "invalidUrl": "This app has no valid web address configured. Only http and https links can be opened."
     },
     "appChat": {
+      "chatNotFound": "This chat was not found. It may have been deleted, or the link is wrong. A new chat is open instead.",
       "messagePlaceholder": "Type your message here...",
       "thinking": "Thinking...",
       "loadingChat": "Loading chat...",
@@ -7168,7 +7172,8 @@
           "error": "Failed",
           "aborted": "Stopped",
           "quota": "Refused by limit",
-          "rate_limited": "Rate limited"
+          "rate_limited": "Rate limited",
+          "blocked": "Refused by a content rule"
         },
         "origin": {
           "interactive": "Interactive",
@@ -9615,7 +9620,17 @@
         "appPrompts": "Prompts that open in it: {{names}}",
         "appChildren": "Apps that inherit from it: {{names}}",
         "appWorkflows": "Workflows that call it: {{names}}",
-        "appGroups": "Groups that grant it by name: {{names}}"
+        "appGroups": "Groups that grant it by name: {{names}}",
+        "workflowCheckFailed": "Could not check what uses it. Apps, agents or groups may still name it.",
+        "workflowApps": "Apps that offer it (their users lose it): {{names}}",
+        "workflowAgents": "Agents that run it (they stop working): {{names}}",
+        "workflowGroups": "Groups that grant it by name: {{names}}",
+        "workflowTriggers_one": "Its schedule or webhook stops.",
+        "workflowTriggers_other": "Its {{count}} schedules and webhooks stop.",
+        "skillCheckFailed": "Could not check what uses it. Apps, agents or groups may still name it.",
+        "skillApps": "Apps that offer it (they answer without it): {{names}}",
+        "skillAgents": "Agents that use it: {{names}}",
+        "skillGroups": "Groups that grant it by name: {{names}}"
       }
     },
     "backup": {
@@ -11686,7 +11701,8 @@
       "undo": "Undo",
       "undone": "Not sent. Choose again.",
       "arrived": "Your answer is needed: {{question}}",
-      "skipHint": "The run goes on without an answer."
+      "skipHint": "The run goes on without an answer.",
+      "approvers": "Answered by members of: {{groups}}"
     },
     "startModal": {
       "aboutTitle": "About this workflow",
@@ -12327,7 +12343,8 @@
         "value": "Value",
         "choiceConfirm": "Ask the person to confirm this choice",
         "search": "Within a picked search",
-        "project": "The project to search"
+        "project": "The project to search",
+        "approvers": "Who answers"
       },
       "hints": {
         "title": "Empty: the name of the kind.",
@@ -12344,7 +12361,8 @@
         "armEmpty": "Add the steps this Branch chooses between below it first.",
         "delegation": "How much the Agent steps may hand to sub-agents.",
         "search": "A Start input of type “iFinder search”. The step goes through every document it finds, up to “At most this many documents”; the searches below run as well.",
-        "project": "A Start input of type “Project”. Without searches below, the step goes through every document of the project."
+        "project": "A Start input of type “Project”. Without searches below, the step goes through every document of the project.",
+        "approvers": "Members of the ticked groups answer instead. The question waits for them under Activity → Waiting for your answer. The person who started the run answers only as a member of one of these groups."
       },
       "fieldNames": {
         "instructions": "instructions",
@@ -12401,7 +12419,8 @@
         "off": "None",
         "normal": "Normal",
         "extensive": "Extensive"
-      }
+      },
+      "approversEmpty": "The person the workflow runs for answers."
     },
     "flowEditor": {
       "viewSwitch": "Show the steps as",
@@ -15275,6 +15294,29 @@
       "maxChats_other": "Only your newest {{count}} chats are kept; older ones are deleted."
     }
   },
+  "guardrails": {
+    "notice": {
+      "withdrawn": "Withdrawn by a content rule of your organization",
+      "warningLabel": "Content rule notice:",
+      "refused": "Not sent to the model because of a content rule of your organization",
+      "refusedBecause_one": "Not sent to the model: the content rule {{names}} found {{found}}.",
+      "refusedBecause_other": "Not sent to the model: the content rules {{names}} found {{found}}.",
+      "withdrawnBecause_one": "Withdrawn: the content rule {{names}} found {{found}}.",
+      "withdrawnBecause_other": "Withdrawn: the content rules {{names}} found {{found}}."
+    },
+    "kinds": {
+      "email": "an email address",
+      "phone": "a phone number",
+      "iban": "an IBAN",
+      "creditCard": "a credit card number",
+      "deTaxId": "a German tax ID",
+      "providerKey": "an API key",
+      "privateKey": "a private key",
+      "secret": "a key or password of this installation",
+      "word": "a listed word",
+      "custom": "content that matches a rule"
+    }
+  },
   "apiErrors": {
     "EMBED_SIGN_IN_DISABLED": "Signing in inside another site is not enabled. Ask your administrator.",
     "EMBED_CODE_INVALID": "The sign-in could not be completed. Please try again.",
@@ -15319,6 +15361,9 @@
     "INVALID_REQUEST": "The model service rejected the request.",
     "ABORTED": "The request was cancelled.",
     "QUOTA_EXCEEDED": "Your usage limit is reached.",
+    "GUARDRAIL_BLOCKED": "This message was stopped by a content rule of your organization.",
+    "GUARDRAIL_WARNING": "This message may contain information a content rule of your organization asks you to check.",
+    "GUARDRAIL_CONFIRMATION_INVALID": "Your confirmation has expired or does not match the message. Send the message again.",
     "CHAT_SHARING_UNAVAILABLE": "Chat sharing is not available right now.",
     "ARTIFACT_SHARING_DISABLED": "Sharing single artifacts is not allowed here.",
     "SHARE_MODE_DISABLED": "This kind of link is not allowed here.",
