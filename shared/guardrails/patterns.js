@@ -138,7 +138,12 @@ function scanWith(regex, text, refine) {
     }
     const kept = refine ? refine(match) : true;
     if (kept === true) ranges.push({ start: match.index, end: match.index + match[0].length });
-    else if (kept && typeof kept === 'object') ranges.push(kept);
+    else if (kept && typeof kept === 'object') {
+      ranges.push(kept);
+      // A range shorter than the match leaves the rest to scan: a second IBAN
+      // right after the first, say.
+      regex.lastIndex = kept.end;
+    }
   }
   return ranges;
 }
@@ -183,6 +188,7 @@ export const BUILTIN_PATTERNS = Object.freeze({
         const digits = value.replace(/\D/g, '');
         // A date or a version number is not a phone number.
         if (/\d{1,4}[./-]\d{1,2}[./-]\d{1,4}$/.test(value) && !/\s/.test(value)) return false;
+        if (/^\d{1,2}\.\d{1,2}\.\d{2,4}(?!\d)/.test(value)) return false;
         if ((value.match(/\(/g) || []).length > 1 || (value.match(/\)/g) || []).length > 1) {
           return false;
         }
@@ -218,10 +224,21 @@ export const BUILTIN_PATTERNS = Object.freeze({
     maxMatchLength: 23,
     scan: text =>
       scanWith(CARD, text, match => {
-        const digits = match[0].replace(/\D/g, '');
-        if (digits.length < 13 || digits.length > 19) return false;
-        if (/^(\d)\1+$/.test(digits)) return false;
-        return cardPrefixValid(digits) && luhnValid(digits);
+        // The match can run on into an expiry date or a security code
+        // ("4111 1111 1111 1111 123"): try the whole match, then each shorter
+        // prefix that ends before a separator, longest first.
+        const value = match[0];
+        for (let end = value.length; end > 0; end--) {
+          if (end < value.length && !/[ -]/.test(value[end])) continue;
+          const digits = value.slice(0, end).replace(/\D/g, '');
+          if (digits.length < 13) break;
+          if (digits.length > 19) continue;
+          if (/^(\d)\1+$/.test(digits)) continue;
+          if (cardPrefixValid(digits) && luhnValid(digits)) {
+            return { start: match.index, end: match.index + end };
+          }
+        }
+        return false;
       })
   },
   deTaxId: {

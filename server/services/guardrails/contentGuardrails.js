@@ -24,7 +24,7 @@ import { checkText } from './GuardrailChain.js';
 import { getCompiledGuardrails, resolveApplicable } from './guardrailConfig.js';
 import { recordGuardrailResults } from './guardrailEvents.js';
 import { getInstallationSecrets } from './detectors/secrets.js';
-import { holdBackLength } from './outputBuffer.js';
+import { cutAtWordStart, holdBackLength, needsWordBoundary } from './outputBuffer.js';
 import { partsFromMessages } from './messageParts.js';
 import logger from '../../utils/logger.js';
 import { startSpan } from '../../telemetry/spans.js';
@@ -343,6 +343,9 @@ export class OutputFilter {
     this.model = model;
     this.summary = summary;
     this.onResults = onResults;
+    // Held tails start at a word, so a whole-word match is never found in the
+    // end of a longer word that was already released.
+    this.wordBoundary = needsWordBoundary(guardrails);
     this.pending = '';
     this.answer = '';
     this.blocked = null;
@@ -370,11 +373,16 @@ export class OutputFilter {
     this._endSpan(this.blocked ? 'block' : 'incomplete');
   }
 
-  _check(text, final) {
+  _check(text, final, toolText = '') {
     const started = performance.now();
+    const parts = [{ part: 'answer', text }];
+    // The arguments of the model's tool calls are part of what it produced:
+    // a structured answer lifted from a tool call, or a value a tool would
+    // carry out of the installation.
+    if (toolText) parts.push({ part: 'answer', text: toolText });
     const checked = checkText(
       // A warning on an answer needs no answer from anyone: it is shown with it.
-      { stage: 'output', parts: [{ part: 'answer', text }], guardrails: this.guardrails },
+      { stage: 'output', parts, guardrails: this.guardrails },
       { secrets: this.secrets }
     );
     this.ms += performance.now() - started;
@@ -430,7 +438,8 @@ export class OutputFilter {
       holdBackLength(this.pending, this.guardrails, { secrets: this.secrets }),
       this.pending.length - verdict.touchingAt
     );
-    const cut = this.pending.length - hold;
+    let cut = this.pending.length - hold;
+    if (this.wordBoundary) cut = cutAtWordStart(this.pending, cut);
     const release = this.pending.slice(0, cut);
     this.pending = this.pending.slice(cut);
     return { release, blocked: null };
@@ -440,11 +449,12 @@ export class OutputFilter {
    * The end of the answer: checks the held tail and the whole answer once
    * (one event per guardrail, not one per chunk).
    *
+   * @param {string} [toolText] - The arguments of the turn's tool calls, checked with the answer
    * @returns {{release: string, blocked: Object|null, notice: Object|null}}
    */
-  flush() {
+  flush(toolText = '') {
     if (this.blocked) return { release: '', blocked: null, notice: null };
-    const whole = this._check(this.answer, true);
+    const whole = this._check(this.answer, true, toolText);
     if (whole.block) return { ...this._refuse(whole.block), notice: null };
     this.summary?.add(whole.results);
     this.onResults?.(whole.results);

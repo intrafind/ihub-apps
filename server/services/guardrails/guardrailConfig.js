@@ -13,6 +13,7 @@
  * @module services/guardrails/guardrailConfig
  */
 import configCache from '../../configCache.js';
+import { expandUserGroups } from '../../utils/groupInheritance.js';
 import { DEFAULT_SCOPE } from '../../../shared/guardrails/kinds.js';
 import { effectiveOnError, effectiveOverride } from '../../validators/guardrailsConfigSchema.js';
 
@@ -70,8 +71,9 @@ function matchesId(list, id) {
 
 /**
  * Whether a guardrail's `appliesTo` covers this call. Entries add up: one
- * match is enough. Groups are the user's resolved groups (inheritance applied
- * at sign-in); a call without a user matches only platform, model and app.
+ * match is enough. Groups are the user's groups with every group they
+ * inherit from (`expandUserGroups`); a call without a user matches only
+ * platform, model and app.
  *
  * @param {Object} guardrail - Compiled
  * @param {Object} call
@@ -110,7 +112,7 @@ export function resolveApplicable({
   modelId = null,
   guardrails = getCompiledGuardrails()
 }) {
-  const groups = Array.isArray(user?.groups) ? user.groups : [];
+  const groups = [...expandUserGroups(user?.groups)];
   return guardrails.filter(
     guardrail =>
       guardrail.enabled &&
@@ -130,6 +132,6 @@ export function mayOverride(guardrail, user) {
   const rule = guardrail.override;
   if (!rule?.allowed) return false;
   if (!rule.groups) return true;
-  const groups = Array.isArray(user?.groups) ? user.groups : [];
+  const groups = [...expandUserGroups(user?.groups)];
   return groups.some(group => rule.groups.includes(group));
 }

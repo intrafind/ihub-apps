@@ -7,6 +7,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {
+  cutAtWordStart,
   holdBackLength,
   longestPrefixTail,
   MAX_HOLD_BACK
@@ -92,6 +93,34 @@ test('a whole word is not refused before the next chunk shows it ends there', ()
   const end = f.flush();
   assert.equal(end.blocked, null);
   assert.equal(first.release + second.release + end.release, 'we ate food today');
+});
+
+test('a listed word at the end of a longer word is not refused', () => {
+  const f = filter([guardrail([{ type: 'wordlist', label: 'w', words: ['mord'] }])]);
+  const pieces = ['Das ist Selbst', 'mord', ' ist ein Wort.'];
+  let shown = '';
+  for (const piece of pieces) {
+    const out = f.push(piece);
+    assert.equal(out.blocked, null, piece);
+    shown += out.release;
+  }
+  const end = f.flush();
+  assert.equal(end.blocked, null);
+  assert.equal(shown + end.release, pieces.join(''));
+  // The word on its own is still refused.
+  const g = filter([guardrail([{ type: 'wordlist', label: 'w', words: ['mord'] }])]);
+  g.push('Das ist ');
+  assert.ok(g.push('mord ist').blocked);
+});
+
+test('a held tail starts at a word', () => {
+  assert.equal(cutAtWordStart('Das ist Selbst', 14), 8);
+  assert.equal(cutAtWordStart('Das ist ', 8), 8);
+  assert.equal(cutAtWordStart('Das ist Selbst', 10), 8);
+  assert.equal(cutAtWordStart('a b', 2), 2);
+  // A run longer than the bound is cut where it was.
+  const long = 'x'.repeat(MAX_HOLD_BACK * 2);
+  assert.equal(cutAtWordStart(long, long.length), long.length);
 });
 
 test('the request parts: system prompt, own words, files and history apart', () => {

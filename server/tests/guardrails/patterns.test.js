@@ -53,6 +53,11 @@ describe('built-in patterns', () => {
       'GB82 WEST 1234 5698 7654 32'
     ]);
     assert.equal(ibanChecksumValid('DE89370400440532013000'), true);
+    // Two IBANs in a row: both are found.
+    assert.deepEqual(found('iban', 'DE89 3704 0044 0532 0130 00 DE89 3704 0044 0532 0130 00'), [
+      'DE89 3704 0044 0532 0130 00',
+      'DE89 3704 0044 0532 0130 00'
+    ]);
   });
 
   it('finds card numbers that pass Luhn and start like a card', () => {
@@ -63,6 +68,11 @@ describe('built-in patterns', () => {
     // Passes Luhn but no network starts with 9.
     assert.equal(luhnValid('9999999999999995'), true);
     assert.deepEqual(found('creditCard', 'Order 9999 9999 9999 9995'), []);
+    // A card followed by its expiry or its security code is still found.
+    assert.deepEqual(found('creditCard', 'Card 4111 1111 1111 1111 12 28'), [
+      '4111 1111 1111 1111'
+    ]);
+    assert.deepEqual(found('creditCard', 'Card 4111 1111 1111 1111 123'), ['4111 1111 1111 1111']);
   });
 
   it('finds German tax IDs only with a valid check digit', () => {
@@ -78,6 +88,7 @@ describe('built-in patterns', () => {
       '089 12345678'
     ]);
     assert.deepEqual(found('phone', 'On 12.03.2024 at 10:00'), []);
+    assert.deepEqual(found('phone', 'Termin 01.02.2024 12345'), []);
   });
 
   it('finds provider keys and private key headers', () => {

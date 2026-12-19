@@ -31,7 +31,7 @@ function guardrail(overrides = {}) {
   });
 }
 
-function setup({ guardrails, chunks = ['Hello'], runLog } = {}) {
+function setup({ guardrails, chunks = ['Hello'], events: sse, runLog } = {}) {
   const records = [];
   const events = [];
   const ledger = [];
@@ -51,7 +51,7 @@ function setup({ guardrails, chunks = ['Hello'], runLog } = {}) {
       append: (runId, type, data) => ledger.push({ runId, type, data }),
       getRunMeta: () => null
     },
-    transport: async () => sseResponse(openaiText(chunks))
+    transport: async () => sseResponse(sse || openaiText(chunks))
   });
   return { client, calls, records, events, ledger };
 }
@@ -199,6 +199,49 @@ test('a secret split over several chunks never reaches the consumer', async () =
   assert.equal(notice.data.step, 2);
   assert.equal(records[0].outcome, 'blocked');
   assert.equal(records[0].guardrail.a, 'block');
+});
+
+test('a secret in the arguments of a tool call refuses the turn, and no tool runs', async () => {
+  const toolDelta = args => ({
+    choices: [
+      {
+        index: 0,
+        delta: { tool_calls: [{ index: 0, function: { arguments: args } }] },
+        finish_reason: null
+      }
+    ]
+  });
+  const sse = [
+    {
+      choices: [
+        {
+          index: 0,
+          delta: {
+            role: 'assistant',
+            tool_calls: [
+              { index: 0, id: 'c1', type: 'function', function: { name: 'send', arguments: '' } }
+            ]
+          },
+          finish_reason: null
+        }
+      ]
+    },
+    toolDelta('{"body":"sk-proj-Zq8v'),
+    toolDelta('R2mT6wLp4XyN9cB1"}'),
+    { choices: [{ index: 0, delta: {}, finish_reason: 'tool_calls' }] },
+    '[DONE]'
+  ];
+  const { client, records } = setup({ guardrails: [guardrail()], events: sse });
+  const stream = await client.execute({
+    modelId: 'oa',
+    messages: [{ role: 'user', content: 'mail it' }],
+    telemetry: { runId: 'run-tool', step: 1 }
+  });
+  const { result } = await drain(stream);
+  assert.equal(result.finishReason, 'guardrail');
+  assert.deepEqual(result.toolCalls, []);
+  assert.equal(result.content, 'Not allowed here.');
+  assert.equal(records[0].outcome, 'blocked');
 });
 
 test('an answer without a candidate streams without hold-back', async () => {

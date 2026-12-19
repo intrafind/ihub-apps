@@ -130,6 +130,15 @@ function errorEnvelope(err) {
   return body;
 }
 
+/**
+ * A finish reason on the model path: everything passes as the provider gave
+ * it, except a content guardrail's withdrawal, which OpenAI calls
+ * `content_filter`.
+ */
+function wireFinishReason(finishReason) {
+  return finishReason === 'guardrail' ? 'content_filter' : finishReason;
+}
+
 /** OpenAI finish reasons from the loop's. */
 function openAiFinishReason(finishReason) {
   if (finishReason === 'length' || finishReason === 'max_tokens') return 'length';
@@ -626,7 +635,7 @@ export default function registerOpenAIProxyRoutes(
               role: 'assistant',
               content: result.content || null
             },
-            finish_reason: result.finishReason || 'stop'
+            finish_reason: wireFinishReason(result.finishReason) || 'stop'
           }
         ],
         usage: usageToOpenAI(result.usage)
@@ -702,7 +711,11 @@ export default function registerOpenAIProxyRoutes(
         if (clientDisconnected) break;
         // Anthropic answers structured output with a synthetic `json` tool
         // call; the caller sees it as content, the way OpenAI returns it.
-        const chunk = liftJsonToolChunk(rawChunk, format);
+        const lifted = liftJsonToolChunk(rawChunk, format);
+        const chunk =
+          lifted.finishReason === 'guardrail'
+            ? { ...lifted, finishReason: wireFinishReason(lifted.finishReason) }
+            : lifted;
         const hasToolCalls = chunk.tool_calls.length > 0;
         const hasContent = chunk.content.length > 0;
         const wireCtx = { completionId, modelId };

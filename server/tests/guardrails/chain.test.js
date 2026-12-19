@@ -17,6 +17,7 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { describe, it } from 'node:test';
 import assert from 'node:assert/strict';
+import configCache from '../../configCache.js';
 import { checkText } from '../../services/guardrails/GuardrailChain.js';
 import {
   appliesTo,
@@ -284,6 +285,27 @@ describe('guardrails configuration', () => {
     assert.equal(guardrailSchema.safeParse({ ...base, appliesTo: {} }).success, false);
     assert.equal(guardrailSchema.safeParse({ ...base, message: { de: 'm' } }).success, false);
   });
+
+  it('refuses a pattern that does not compile with its flags', () => {
+    const base = {
+      id: 'x',
+      name: { en: 'X' },
+      stages: ['input'],
+      action: 'block',
+      message: { en: 'm' },
+      appliesTo: { platform: true }
+    };
+    const withPattern = (pattern, flags) =>
+      guardrailSchema.safeParse({
+        ...base,
+        detectors: [{ type: 'regex', label: 'x', pattern, flags }]
+      });
+    // An escaped hyphen is fine without flags and a syntax error with `u`.
+    const unicode = withPattern('\\d{3}\\-\\d{4}', 'u');
+    assert.equal(unicode.success, false);
+    assert.ok(unicode.error.issues.some(issue => issue.path.includes('pattern')));
+    assert.equal(withPattern('\\d{3}-\\d{4}', 'u').success, true);
+  });
 });
 
 describe('applies to and overrides', () => {
@@ -307,6 +329,29 @@ describe('applies to and overrides', () => {
     assert.equal(mayOverride(someGroups, { groups: ['users'] }), false);
     assert.equal(mayOverride(someGroups, { groups: ['editors'] }), true);
     assert.equal(someGroups.override.reasonRequired, true);
+  });
+
+  it('counts the groups a user inherits', () => {
+    const original = configCache.getGroups;
+    configCache.getGroups = () => ({
+      data: { groups: { admins: { inherits: ['editors'] }, editors: { inherits: ['users'] } } }
+    });
+    try {
+      const scoped = guardrail({ appliesTo: { groups: ['users'] } });
+      assert.equal(
+        resolveApplicable({ stage: 'input', user: { groups: ['admins'] }, guardrails: [scoped] })
+          .length,
+        1
+      );
+      const someGroups = guardrail({
+        action: 'block',
+        override: { allowed: true, groups: ['editors'] }
+      });
+      assert.equal(mayOverride(someGroups, { groups: ['admins'] }), true);
+      assert.equal(mayOverride(someGroups, { groups: ['users'] }), false);
+    } finally {
+      configCache.getGroups = original;
+    }
   });
 });
 

@@ -44,6 +44,42 @@ function trailingWord(text) {
   return text.length - wordStart(text, text.length);
 }
 
+/** A letter, digit or underscore: what whole-word matching counts as a word. */
+const WORD_CHAR = /[\p{L}\p{N}_]/u;
+
+/**
+ * Whether a detector in `guardrails` looks at word boundaries: word lists
+ * match whole words, and a custom pattern can use `\b` or lookarounds.
+ *
+ * @param {Object[]} guardrails - Compiled
+ * @returns {boolean}
+ */
+export function needsWordBoundary(guardrails) {
+  return guardrails.some(guardrail =>
+    guardrail.detectors.some(detector => detector.type === 'wordlist' || detector.type === 'regex')
+  );
+}
+
+/**
+ * Move a cut in `text` back to the start of the word it falls in, so the
+ * held tail never begins in the middle of a word: checked on its own, the
+ * end of "Selbstmord" would otherwise match the whole word "mord". A cut at
+ * the very end counts as inside a word, since the next piece can continue
+ * it. Moves back at most {@link MAX_HOLD_BACK} characters; a longer run is
+ * no word a list holds.
+ *
+ * @param {string} text
+ * @param {number} cut - Index; everything before it is released
+ * @returns {number}
+ */
+export function cutAtWordStart(text, cut) {
+  const limit = Math.max(0, cut - MAX_HOLD_BACK);
+  let i = cut;
+  if (i < text.length && !WORD_CHAR.test(text[i])) return cut;
+  while (i > limit && WORD_CHAR.test(text[i - 1])) i--;
+  return i > limit || !WORD_CHAR.test(text[i - 1] || '') ? i : cut;
+}
+
 /**
  * The longest end of `text` (at most `limit` characters) that is the
  * beginning of one of `values`.

@@ -97,7 +97,17 @@ const regexDetector = z
       .refine(flags => new Set(flags).size === flags.length, { message: 'Repeated flag' })
       .optional()
   })
-  .strict();
+  .strict()
+  // Compile with the flags the runner uses: Unicode mode refuses syntax that
+  // plain mode accepts, and a pattern that only fails at run time would refuse
+  // every message (onError closed) or check nothing (open).
+  .superRefine((detector, ctx) => {
+    try {
+      new RegExp(detector.pattern, `g${detector.flags || ''}`);
+    } catch (error) {
+      ctx.addIssue({ code: 'custom', path: ['pattern'], message: error.message });
+    }
+  });
 
 const wordlistDetector = z
   .object({

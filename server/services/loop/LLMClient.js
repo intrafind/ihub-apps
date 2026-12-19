@@ -1155,7 +1155,17 @@ export class LLMClient {
       let notice = null;
       if (chunk.complete) {
         filterDone = true;
-        const end = outputFilter.flush();
+        // Tool calls stream as deltas and only run once the turn is
+        // complete, so their whole arguments are checked here, with the answer.
+        const calls = mergeToolCallDeltas(
+          accumulator.toolCalls.map(call => ({ ...call, function: { ...call.function } })),
+          chunk.tool_calls
+        );
+        const toolText = calls
+          .map(call => call.function?.arguments)
+          .filter(args => typeof args === 'string' && args)
+          .join('\n');
+        const end = outputFilter.flush(toolText);
         if (end.blocked) return refuseAnswer(end.blocked);
         release += end.release;
         notice = end.notice;

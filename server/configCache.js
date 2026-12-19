@@ -3,6 +3,7 @@
 
 import { loadResources } from './resourceLoaders.js';
 import { loadJson, loadBuiltinLocaleJson, listBuiltinLocales } from './configLoader.js';
+import configStore from './services/config/ConfigStore.js';
 import {
   resolveGroupInheritance,
   filterResourcesByPermissions,
@@ -196,13 +197,15 @@ const CONFIG_LOADERS = {
   },
   'config/guardrails.json': {
     label: 'content guardrails',
-    // A missing file means no guardrails. An invalid one is refused here and,
-    // through `emptyOnError`, falls back to the shipped secrets guardrail alone
-    // rather than stopping every chat or turning that protection off;
-    // `loadFailed` and the log say so.
+    // A missing file means the shipped secrets guardrail alone. A file that is
+    // not valid JSON or fails the schema is refused here (readJsonStrict throws
+    // for a present but unreadable file) and, through `emptyOnError`, falls
+    // back to that guardrail too rather than stopping every chat or turning
+    // the protection off; on a refresh the last good copy stays. `loadFailed`
+    // and the log say so.
     load: async () => {
-      const raw = await loadJson('config/guardrails.json');
-      if (raw === null) return { version: 1, guardrails: [] };
+      const raw = await configStore.readJsonStrict('config/guardrails.json');
+      if (raw === null) return GUARDRAILS_FALLBACK;
       const parsed = guardrailsConfigSchema.safeParse(raw);
       if (!parsed.success) {
         throw new Error(

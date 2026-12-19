@@ -54,7 +54,11 @@ use the admin API below.
 The end of an answer that could still become a match is held back until the next piece arrives.
 Everything else is shown at once, so an answer without a candidate is not slowed down. At most
 256 characters are held back. A custom pattern on answers must therefore match at most 256
-characters.
+characters. With a word list or a custom pattern, the held part always starts at the beginning of a
+word, so a listed word is not found at the end of a longer word.
+
+When the model calls a tool, the arguments of the call are checked with the answer before the tool
+runs. A blocked finding there withdraws the answer, and no tool runs.
 
 ## What is recorded
 
