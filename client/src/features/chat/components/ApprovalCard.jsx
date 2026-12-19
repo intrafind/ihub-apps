@@ -237,7 +237,7 @@ function ApprovalCard({
             data-testid="tool-approval-edit"
             aria-pressed={Boolean(draft)}
             onClick={() => (draft ? setDraft(null) : startEditing())}
-            className="text-xs font-medium text-blue-800 underline hover:text-blue-900 dark:text-blue-300 dark:hover:text-blue-200 focus:outline-hidden focus-visible:ring-2 focus-visible:ring-action-ring disabled:opacity-50"
+            className="text-xs font-medium text-link underline focus:outline-hidden focus-visible:ring-2 focus-visible:ring-action-ring disabled:opacity-50"
           >
             {draft
               ? t('chat.toolApproval.discardEdits', 'Discard changes')
@@ -253,10 +253,7 @@ function ApprovalCard({
         labelledBy={argsId}
       />
       {approval.argsEdited && (
-        <p
-          className="mt-1 text-xs text-gray-700 dark:text-gray-300"
-          data-testid="tool-approval-edited"
-        >
+        <p className="mt-1 text-xs text-fg-muted" data-testid="tool-approval-edited">
           {t('chat.toolApproval.ranWithEdits', 'You changed these arguments before approving.')}
         </p>
       )}

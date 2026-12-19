@@ -760,7 +760,7 @@ function IntegrationInstallForm({
           )}
           {definition.protocol === 'mcp' && typeof definition.appsDefault === 'boolean' && (
             <div className="pt-2" data-testid="install-apps">
-              <label className="inline-flex items-start gap-2 text-sm text-gray-800 dark:text-gray-200">
+              <label className="inline-flex items-start gap-2 text-sm text-fg">
                 <input
                   type="checkbox"
                   className={`${CHECKBOX_CLASS} mt-0.5`}

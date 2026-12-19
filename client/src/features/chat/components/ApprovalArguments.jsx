@@ -9,7 +9,7 @@ import { editableArgKind } from '../../../../../shared/toolApproval.js';
 const LONG_TEXT_CHARS = 120;
 
 const FIELD_CLASS =
-  'mt-1 w-full rounded-md border border-gray-300 dark:border-gray-600 bg-white dark:bg-gray-900 px-2 py-1 text-sm text-gray-900 dark:text-gray-100 focus:outline-hidden focus-visible:ring-2 focus-visible:ring-action-ring';
+  'mt-1 w-full rounded-md border border-line-control bg-control px-2 py-1 text-sm text-fg focus:outline-hidden focus-visible:ring-2 focus-visible:ring-action-ring';
 
 /**
  * A readable label for an argument name: `issue_number` → "Issue number",
@@ -89,14 +89,12 @@ function Value({ value }) {
   if (kind === 'text') {
     if (value === '') {
       return (
-        <span className="italic text-gray-500 dark:text-gray-400">
-          {t('chat.toolApproval.emptyValue', '(empty)')}
-        </span>
+        <span className="italic text-fg-muted">{t('chat.toolApproval.emptyValue', '(empty)')}</span>
       );
     }
     if (isLongText(value)) {
       return (
-        <div className="max-h-48 overflow-auto whitespace-pre-wrap break-words rounded-md border border-gray-200 dark:border-gray-700 bg-white dark:bg-gray-900 p-2">
+        <div className="max-h-48 overflow-auto whitespace-pre-wrap break-words rounded-md border border-line bg-bg p-2">
           {value}
         </div>
       );
@@ -110,9 +108,7 @@ function Value({ value }) {
   if (kind === 'textList') {
     if (!value.length) {
       return (
-        <span className="italic text-gray-500 dark:text-gray-400">
-          {t('chat.toolApproval.noValues', '(none)')}
-        </span>
+        <span className="italic text-fg-muted">{t('chat.toolApproval.noValues', '(none)')}</span>
       );
     }
     return (
@@ -120,7 +116,7 @@ function Value({ value }) {
         {value.map((item, i) => (
           <li
             key={`${i}-${item}`}
-            className="rounded-sm border border-gray-200 dark:border-gray-700 bg-white dark:bg-gray-900 px-1.5 py-0.5 break-all"
+            className="rounded-sm border border-line bg-bg px-1.5 py-0.5 break-all"
           >
             {item}
           </li>
@@ -136,7 +132,7 @@ function Value({ value }) {
     json = String(value);
   }
   return (
-    <pre className="max-h-48 overflow-auto whitespace-pre-wrap break-words rounded-md border border-gray-200 dark:border-gray-700 bg-white dark:bg-gray-900 p-2 font-mono text-xs">
+    <pre className="max-h-48 overflow-auto whitespace-pre-wrap break-words rounded-md border border-line bg-bg p-2 font-mono text-xs">
       {json}
     </pre>
   );
@@ -170,7 +166,7 @@ function Field({ name, value, draft, invalid, onChange, inputId }) {
           aria-describedby={kind === 'textList' ? `${inputId}-hint` : undefined}
         />
         {kind === 'textList' && (
-          <span id={`${inputId}-hint`} className="text-xs text-gray-600 dark:text-gray-400">
+          <span id={`${inputId}-hint`} className="text-xs text-fg-muted">
             {t('chat.toolApproval.onePerLine', 'One entry per line')}
           </span>
         )}
@@ -190,7 +186,7 @@ function Field({ name, value, draft, invalid, onChange, inputId }) {
         onChange={e => onChange(name, e.target.value)}
       />
       {invalid && (
-        <span id={`${inputId}-error`} className="text-xs text-red-700 dark:text-red-400">
+        <span id={`${inputId}-error`} className="text-xs text-danger">
           {kind === 'integer'
             ? t('chat.toolApproval.needsWholeNumber', 'Enter a whole number.')
             : t('chat.toolApproval.needsNumber', 'Enter a number.')}
@@ -232,7 +228,7 @@ function ApprovalArguments({ args, draft = null, invalid = [], onChange, labelle
         <p
           data-testid="tool-approval-args"
           aria-labelledby={labelledBy}
-          className="italic text-gray-600 dark:text-gray-400"
+          className="italic text-fg-muted"
         >
           {t('chat.toolApproval.noArguments', 'No arguments')}
         </p>
@@ -240,24 +236,21 @@ function ApprovalArguments({ args, draft = null, invalid = [], onChange, labelle
         <dl
           data-testid="tool-approval-args"
           aria-labelledby={labelledBy}
-          className="divide-y divide-gray-200 dark:divide-gray-700 rounded-md border border-gray-200 dark:border-gray-700 bg-white/60 dark:bg-gray-900/40"
+          className="divide-y divide-line rounded-md border border-line bg-bg/60"
         >
           {entries.map(([name, value], i) => {
             const inputId = `${baseId}-arg-${i}`;
             const editing = draft && Object.hasOwn(draft, name) && editableArgKind(value);
             return (
               <div key={name} className="grid gap-1 px-2 py-1.5 sm:grid-cols-[10rem_1fr] sm:gap-3">
-                <dt
-                  className="text-xs font-medium text-gray-600 dark:text-gray-400 sm:pt-0.5"
-                  title={name}
-                >
+                <dt className="text-xs font-medium text-fg-muted sm:pt-0.5" title={name}>
                   {editing ? (
                     <label htmlFor={inputId}>{argumentLabel(name)}</label>
                   ) : (
                     argumentLabel(name)
                   )}
                 </dt>
-                <dd className="min-w-0 text-gray-900 dark:text-gray-100">
+                <dd className="min-w-0 text-fg">
                   {editing ? (
                     <Field
                       name={name}
@@ -282,7 +275,7 @@ function ApprovalArguments({ args, draft = null, invalid = [], onChange, labelle
             type="button"
             aria-expanded={showJson}
             onClick={() => setShowJson(v => !v)}
-            className="text-xs text-gray-600 underline hover:text-gray-900 dark:text-gray-400 dark:hover:text-gray-100 focus:outline-hidden focus-visible:ring-2 focus-visible:ring-action-ring"
+            className="text-xs text-fg-muted underline hover:text-fg focus:outline-hidden focus-visible:ring-2 focus-visible:ring-action-ring"
           >
             {showJson
               ? t('chat.toolApproval.hideJson', 'Hide the exact arguments')
@@ -291,7 +284,7 @@ function ApprovalArguments({ args, draft = null, invalid = [], onChange, labelle
           {showJson && (
             <pre
               data-testid="tool-approval-args-json"
-              className="mt-1 max-h-64 overflow-auto whitespace-pre-wrap break-words rounded-md border border-gray-200 dark:border-gray-700 bg-white dark:bg-gray-900 p-2 font-mono text-xs text-gray-800 dark:text-gray-200"
+              className="mt-1 max-h-64 overflow-auto whitespace-pre-wrap break-words rounded-md border border-line bg-bg p-2 font-mono text-xs text-fg"
             >
               {json}
             </pre>
