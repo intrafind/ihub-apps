@@ -125,6 +125,8 @@ import {
 } from '../../chat/utils/startForm';
 import SharedAppHeader from '../components/SharedAppHeader';
 import AgentChatLine from '../../agents/components/AgentChatLine';
+import GoalComposerControl from '../../agents/components/GoalComposerControl';
+import { GOAL_RUNS_FEATURE } from '../../../../../shared/goalRuns.js';
 import PersonalAppNotice from '../components/PersonalAppNotice';
 import AIDisclaimerBanner from '../../chat/components/AIDisclaimerBanner';
 import { recordAppUsage } from '../../../utils/recentApps';
@@ -398,6 +400,10 @@ function AppChat({
   const attachProjectParams = searchParams.getAll(ATTACH_PROJECT_QUERY_PARAM);
   const [app, setApp] = useState(preloadedApp);
   const [input, setInput] = useState(prefillMessage);
+  // Work until done (feature `goalRuns`): the next message of an agent chat goes
+  // as a goal. A task started from the agent's page may ask for it (`?goal=1`).
+  const [goalActive, setGoalActive] = useState(() => searchParams.get('goal') === '1');
+  const [goalDoneWhen, setGoalDoneWhen] = useState(() => searchParams.get('doneWhen') || '');
   // What the composer holds as of the last render, for a send that finishes later.
   const inputValueRef = useRef(input);
   inputValueRef.current = input;
@@ -1409,6 +1415,10 @@ function AppChat({
   // A message while iHub is working (#3191): the feature `steering`, and the
   // server's word that this person may send into the chat's running answer.
   const steeringEnabled = featureFlags.isEnabled('steering', false);
+  // Work until done: only in a chat of an agent.
+  const goalRunsAvailable =
+    agentRoute && featureFlags.isEnabled(GOAL_RUNS_FEATURE, false) && !compareModeActive;
+  const sendsGoal = goalRunsAvailable && goalActive;
   // Follow-ups (#3197): only in a stored chat that is kept, with the feature on.
   const followUps = useChatFollowUps({
     chatId,
@@ -1712,6 +1722,8 @@ function AppChat({
     const newSearch = new URLSearchParams(searchParams);
     newSearch.delete('send');
     newSearch.delete('prefill');
+    newSearch.delete('goal');
+    newSearch.delete('doneWhen');
     navigate({ search: newSearch.toString() }, { replace: true });
 
     // A start form has no composer to submit: it shows the prefilled text and
@@ -2981,6 +2993,8 @@ function AppChat({
       ...(imageQuality ? { imageQuality } : {}),
       ...(documentIds?.length ? { documentIds } : {}),
       ...(isVoiceTurn ? { voiceMode: true } : {}),
+      // The message is the goal; the server checks it after each turn.
+      ...(sendsGoal ? { goal: goalDoneWhen.trim() ? { doneWhen: goalDoneWhen.trim() } : {} } : {}),
       ...(Object.keys(integrationScopes).length > 0 ? { integrationScopes } : {}),
       // The search the chat's integrations search inside, or `{}` once removed.
       ...(Object.keys(integrationSearches || {}).length > 0 || searchesTouchedRef.current
@@ -3040,7 +3054,8 @@ function AppChat({
           rawContent: typed,
           variables:
             carriesVariables && app?.variables?.length > 0 ? { ...validatedVariables } : undefined,
-          ...(isVoiceTurn && !typedInVoiceMode ? { inputMode: 'voice' } : {})
+          ...(isVoiceTurn && !typedInVoiceMode ? { inputMode: 'voice' } : {}),
+          ...(sendsGoal ? { goal: { doneWhen: goalDoneWhen.trim() || null } } : {})
         }
       },
       apiMessage: {
@@ -3067,6 +3082,11 @@ function AppChat({
     } else {
       sendChatMessage(messageStructure);
       setSentInChatId(chatId);
+      // A goal goes with one message; the next one is a plain message again.
+      if (sendsGoal) {
+        setGoalActive(false);
+        setGoalDoneWhen('');
+      }
       adoptContainerProject();
       voiceTurnSentRef.current = true;
     }
@@ -3408,9 +3428,20 @@ function AppChat({
         onStop={backgroundSubAgents.stop}
       />
     ) : null;
+  // Work until done, while no answer runs.
+  const goalControl =
+    goalRunsAvailable && !processing ? (
+      <GoalComposerControl
+        active={goalActive}
+        onActiveChange={setGoalActive}
+        doneWhen={goalDoneWhen}
+        onDoneWhenChange={setGoalDoneWhen}
+      />
+    ) : null;
   const pendingWork =
-    subAgentChip || steeringWork || followUpWork || backgroundWork ? (
+    subAgentChip || steeringWork || followUpWork || backgroundWork || goalControl ? (
       <>
+        {goalControl}
         {subAgentChip}
         {backgroundWork}
         {followUpWork}

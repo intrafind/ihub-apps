@@ -545,6 +545,7 @@ function RowLine({ icon, children }) {
 function ActivityItem({ item, stalled = false, details = false }) {
   if (item.kind === 'skill') return <SkillRow item={item} />;
   if (item.kind === 'compaction') return <CompactionRow item={item} details={details} />;
+  if (item.kind === 'goal_check') return <GoalCheckRow item={item} />;
   // A call whose arguments were never seen to start (still being written,
   // waiting for approval, stopped or refused first) knows no query or page yet:
   // it reads as a plain call, whatever the server said it is.
@@ -703,6 +704,42 @@ function CompactionRow({ item, details }) {
             </p>
           )}
         </div>
+      )}
+    </li>
+  );
+}
+
+/**
+ * A goal check of a run that works until done: the verdict and its reason,
+ * and what followed (the agent goes on, or the goal ended). All of it is the
+ * server's.
+ */
+function GoalCheckRow({ item }) {
+  const { t } = useTranslation();
+  const running = item.status === 'running';
+  const met = item.outcome === 'met';
+  const goesOn = item.outcome === 'continue';
+  const open = !running && !met && !goesOn && item.status === 'completed';
+  let icon;
+  if (running) icon = <BusyIcon />;
+  else if (met) icon = <Icon name="check-circle" size="sm" className="text-success" />;
+  else if (open) icon = <Icon name="exclamation-triangle" size="sm" className={ATTENTION} />;
+  else icon = <Icon name="flag" size="sm" className="text-fg-muted" />;
+  let label;
+  if (running) label = t('toolActivity.goal.running', { check: item.check });
+  else if (item.status === 'stopped') label = t('toolActivity.goal.stopped', { check: item.check });
+  else label = t(`toolActivity.goal.outcome.${item.outcome || 'failed'}`, { check: item.check });
+  return (
+    <li data-testid="goal-check-row">
+      <RowLine icon={icon}>
+        <span
+          className={`min-w-0 break-words ${running ? ACTIVE_LABEL : ''} ${open ? ATTENTION : ''}`}
+        >
+          {label}
+        </span>
+      </RowLine>
+      {item.reason && !running && (
+        <p className="mt-0.5 ms-5.5 break-words text-fg-muted-strong">{item.reason}</p>
       )}
     </li>
   );

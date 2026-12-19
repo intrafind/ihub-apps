@@ -774,6 +774,21 @@ only that group **Use agents** under **Admin → Groups**.
 
 **Learn more:** [Agents](../../agents.md)
 
+## Agents Work Until Your Goal Is Reached (Preview)
+
+**For:** users · admins · **Available:** with **Admin → Features → Work Until Done** switched on, in chats with an agent
+
+In a chat with an agent, people can now select **Work until done** and send a goal, optionally with
+**Done when**. The agent keeps working on its own. After each answer a check decides whether the
+goal is met. If not, the agent gets the reason and goes on.
+
+- The agent stops when the goal is met, when it cannot be reached (**Blocked**), or when it makes no progress (**Needs attention**).
+- The answer lists every check with its reason.
+
+Each check is one extra model call, charged to the person in the chat.
+
+**Learn more:** [Agents](../../agents.md#let-an-agent-work-until-done)
+
 ## Long Chats Keep What Earlier Turns Found
 
 **For:** users · **Available:** on by default, in every stored chat

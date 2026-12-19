@@ -187,6 +187,17 @@ export const featureRegistry = [
     preview: true
   },
   {
+    id: 'goalRuns',
+    name: { en: 'Work Until Done', de: 'Bis zum Ergebnis arbeiten' },
+    description: {
+      en: 'In a chat of an agent, the user can give a goal: the agent works turn after turn, and a check after each turn decides whether the goal is met. Needs Agents',
+      de: 'Im Chat eines Agenten kann der Benutzer ein Ziel vorgeben: Der Agent arbeitet Runde um Runde, und eine Prüfung nach jeder Runde entscheidet, ob das Ziel erreicht ist. Erfordert Agenten'
+    },
+    category: 'preview',
+    default: false,
+    preview: true
+  },
+  {
     id: 'compareMode',
     name: { en: 'Compare Mode', de: 'Vergleichsmodus' },
     description: {
