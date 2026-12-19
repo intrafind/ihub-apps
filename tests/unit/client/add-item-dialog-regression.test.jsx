@@ -82,7 +82,7 @@ const CONFIG = {
 
 /**
  * Class lists exactly as origin/main renders them (commit fe8ed1a91) for an
- * ordinary tab, plus the focus ring of `AdminTabs` on the tab buttons
+ * ordinary tab, plus the focus ring of `Tabs` on the tab buttons
  * (decision of the coordinator, 2026-12-03: WCAG 2.4.7). Compared as sets:
  * the order of the class names does not matter.
  */

@@ -1,0 +1,144 @@
+// SPDX-FileCopyrightText: IntraFind Software AG
+// SPDX-License-Identifier: LicenseRef-iHub-Apps
+
+import { apiClient } from '../client';
+import { handleApiResponse } from '../utils/requestHandler';
+
+/**
+ * The agents API (`/api/agents`, feature `agents`): the agents a person
+ * creates for themselves, their chats, what their runs ended with, and their
+ * memory.
+ *
+ * Nothing here is cached. A failed call rejects with the error of
+ * `enhanceApiError`: `status`, `code` (a registry code such as
+ * `AGENT_LIMIT_REACHED` or `VERSION_CONFLICT`) and the server's body on
+ * `error.originalError.response.data`.
+ */
+
+const AGENTS_PATH = '/agents';
+
+/** Path of one agent, with the ID encoded for the URL. */
+const agentPath = agentId => `${AGENTS_PATH}/${encodeURIComponent(agentId)}`;
+
+/** One uncached call through the shared error handling. */
+const call = request => handleApiResponse(request, null, null, false);
+
+/** The items of a list answer, or none. */
+const itemsOf = data => (Array.isArray(data?.items) ? data.items : []);
+
+/**
+ * The caller's agents, newest change first, each with its `activity`
+ * (`lastActivityAt`, `openItems`, `needsYou`), and the cap on their number.
+ *
+ * @returns {Promise<{items: Array<Object>, limits: {maxAgentsPerUser: number}}>}
+ */
+export const fetchAgents = async () => {
+  const data = await call(() => apiClient.get(AGENTS_PATH));
+  return {
+    items: itemsOf(data),
+    limits: { maxAgentsPerUser: data?.limits?.maxAgentsPerUser || 0 }
+  };
+};
+
+/**
+ * One of the caller's agents, with `counts` (`chats`, `scheduledRuns`,
+ * `memory`): what goes with it when it is deleted.
+ *
+ * @param {string} agentId
+ * @returns {Promise<Object>}
+ */
+export const fetchAgent = agentId => call(() => apiClient.get(agentPath(agentId)));
+
+/**
+ * Create an agent. `name` and `goal` are required.
+ *
+ * @param {Object} content
+ * @returns {Promise<Object>} The new agent.
+ */
+export const createAgent = content => call(() => apiClient.post(AGENTS_PATH, content));
+
+/**
+ * Change an agent. The change is a new version; `expectedVersion` makes a
+ * change against an old version fail with `VERSION_CONFLICT`.
+ *
+ * @param {string} agentId
+ * @param {Object} changes - The content keys to change.
+ * @param {number} [expectedVersion]
+ * @returns {Promise<Object>} The agent after the change.
+ */
+export const updateAgent = (agentId, changes, expectedVersion) =>
+  call(() =>
+    apiClient.patch(agentPath(agentId), {
+      ...changes,
+      ...(Number.isInteger(expectedVersion) ? { expectedVersion } : {})
+    })
+  );
+
+/**
+ * Delete an agent with its versions, its chats and its memory.
+ *
+ * @param {string} agentId
+ * @returns {Promise<void>}
+ */
+export const deleteAgent = async agentId => {
+  await call(() => apiClient.delete(agentPath(agentId)));
+};
+
+/**
+ * The chats of an agent, last activity first.
+ *
+ * @param {string} agentId
+ * @param {{limit?: number, cursor?: string}} [options]
+ * @returns {Promise<{items: Array<Object>, nextCursor: string|null}>}
+ */
+export const fetchAgentChats = async (agentId, { limit, cursor } = {}) => {
+  const data = await call(() =>
+    apiClient.get(`${agentPath(agentId)}/chats`, { params: { limit, cursor } })
+  );
+  return { items: itemsOf(data), nextCursor: data?.nextCursor ?? null };
+};
+
+/**
+ * What the runs of an agent ended with, newest first.
+ *
+ * @param {string} agentId
+ * @param {{limit?: number, cursor?: string}} [options]
+ * @returns {Promise<{items: Array<Object>, nextCursor: string|null}>}
+ */
+export const fetchAgentFeed = async (agentId, { limit, cursor } = {}) => {
+  const data = await call(() =>
+    apiClient.get(`${agentPath(agentId)}/feed`, { params: { limit, cursor } })
+  );
+  return { items: itemsOf(data), nextCursor: data?.nextCursor ?? null };
+};
+
+/**
+ * Start a chat with an agent.
+ *
+ * @param {string} agentId
+ * @param {{title?: string}} [options]
+ * @returns {Promise<{chatId: string, agentId: string, agentVersion: number, kind: string}>}
+ */
+export const startAgentChat = (agentId, { title } = {}) =>
+  call(() => apiClient.post(`${agentPath(agentId)}/chats`, title ? { title } : {}));
+
+/**
+ * The memory of an agent: `{ body, version, updatedAt, updatedBy }`.
+ *
+ * @param {string} agentId
+ * @returns {Promise<Object>}
+ */
+export const fetchAgentMemory = agentId =>
+  call(() => apiClient.get(`${agentPath(agentId)}/memory`));
+
+/**
+ * Replace the memory of an agent. `expectedVersion` makes a change against
+ * an old version fail with `VERSION_CONFLICT`.
+ *
+ * @param {string} agentId
+ * @param {string} body
+ * @param {number} expectedVersion
+ * @returns {Promise<Object>} The memory after the change.
+ */
+export const saveAgentMemory = (agentId, body, expectedVersion) =>
+  call(() => apiClient.put(`${agentPath(agentId)}/memory`, { body, expectedVersion }));

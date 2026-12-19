@@ -21,7 +21,7 @@ function AgentChatLine({ app }) {
       className="flex flex-wrap items-center gap-x-2 gap-y-1 text-sm text-gray-600 dark:text-gray-300 mb-2"
       data-testid="agent-chat-line"
     >
-      <Icon name="sparkles" size="sm" className="text-indigo-600 dark:text-indigo-400" />
+      <Icon name="cpu-chip" size="sm" className="text-indigo-600 dark:text-indigo-400" />
       <span className="font-medium text-gray-900 dark:text-gray-100">{name}</span>
       <span aria-hidden="true">·</span>
       <span>{t('agents.chat.kind.conversation')}</span>

@@ -4,7 +4,7 @@
 import { useCallback, useEffect, useId, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import Icon from '../../../../shared/components/Icon';
-import AdminTabs from '../AdminTabs';
+import Tabs from '../../../../shared/components/Tabs';
 import { makeAdminApiCall } from '../../../../api/adminApi';
 import { formatBytes } from './StagedUpdatePanel';
 import { INPUT_CLASS } from '../formStyles';
@@ -189,7 +189,7 @@ function InstallFromFileCard({ status, latestVersion, busy, setBusy, onStaged })
       </p>
 
       <div className="mt-4">
-        <AdminTabs
+        <Tabs
           ariaLabel={t('admin.updates.sourceTabs', 'Where the archive is')}
           activeId={tab}
           onChange={setTab}

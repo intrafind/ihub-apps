@@ -1233,7 +1233,7 @@ workflow from discovering it at runtime. `stellungnahmen-review-ifinder` reads t
 started with a non-empty `agentProfileId`; without the file or the section it runs without a map.
 
 The admin endpoint that wrote this section went with the
-[Agent Factory](agents.md). Write the file by hand: run `iFinder_discover` (for example as a tool
+[Agent Factory](agent-factory-removed.md). Write the file by hand: run `iFinder_discover` (for example as a tool
 step of a workflow) with the search profile and `"query": "*:*"`, and put its markdown output under
 the heading `## iFinder corpus map`. Re-run discovery when the index changes significantly.
 

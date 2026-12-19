@@ -1,64 +1,96 @@
 ---
-description: "The Agent Factory, its admin pages and its API were removed. What happens to its stored files and its runs."
-audience: admin
-type: reference
+description: "Create agents that work on a goal for you, chat with them, and read what they did and what is still open."
+audience: user
+type: how-to
 ---
 
-# Agent Factory (Removed)
+# Agents
 
-The Agent Factory was a preview feature: agent profiles with their own workflow,
-memory file, inbox and approver groups, started from **Admin → Agents** or through
-`/api/agents`. It is removed. Nothing replaces it in this release.
+An agent works on a goal you give it, such as a weekly report or a research topic. You create it
+once. Every chat with it starts from its goal, its instructions and what it remembers, so you do
+not explain the work again.
 
-## What is gone
+An agent runs as you. It has your rights and your connections, and nobody else sees it.
 
-- The admin pages under **Admin → Agents**: the profile list and editor, the memory
-  editor, the inboxes, the run list and run page, and **Pending Approvals &
-  Questions**. A link to one of them shows the not-found page.
-- The API: `/api/agents/...` (start a run, list runs, read a run, its stream and its
-  artifacts, cancel, resume) and `/api/admin/agents/...` (profiles, memory, inboxes).
-  These paths answer `404` with an `application/problem+json` body and the code
-  `NOT_FOUND`.
-- The **Agent Factory** switch in **Admin → Features**. The upgrade removes its value
-  from `contents/config/features.json` (migration V278).
-- The two shipped profiles `claude-style-agent` and `claude-style-agent-phased`. A new
-  installation gets no agent profile.
+Agents are a preview. You find **Agents** in the sidebar once your administrator switched them on
+and gave you the permission.
 
-## Runs that were not finished
+![The Agents page with one agent](assets/screenshots/agents-list.png)
 
-When the server starts, it cancels every Agent Factory run that is not finished:
-running, waiting to start, or paused at an approval or a question. The run is
-stored as cancelled with the reason `AGENT_FACTORY_REMOVED`, its open approvals
-and questions are withdrawn, and it is not resumed. Finished runs stay as they
-are.
+## Create an agent
 
-Such a run is not started again either: **Restart** on its page (`POST
-/api/workflows/executions/<id>/_restart`) answers `409 CONFLICT`, also for an Agent
-Factory run that had failed. An approval or a question that such a run still holds
-(when the cancel at the start failed) is refused with `AGENT_FACTORY_REMOVED`: the
-run does not continue as the agent's identity. A workflow run that only wrote
-artifacts (its data holds `_agent.artifacts`, but no profile) is no Agent Factory
-run and is resumed as before.
+1. Select **Agents** in the sidebar, then **New agent**.
+2. Enter a **Name** and a **Goal**. The goal is what the agent works towards in every chat.
+3. Optional: a **Description**, **Instructions** (how it works: steps, sources, tone, what it must
+   not do), a **Model**, and what it **Works with** (web search, files you upload).
+4. Select **Create agent**.
 
-## Stored files
+The form says **Runs as you, with your connections.** The agent can do what you can do, and no
+more. If you lose access to something, the agent loses it too.
 
-Nothing is moved or deleted. These files stay on disk until you remove them:
+Every change you save is a new version of the agent.
 
-| What           | Where                                                                                                   |
-| -------------- | ------------------------------------------------------------------------------------------------------- |
-| Agent profiles | `contents/agents/profiles/<id>.json`                                                                    |
-| Memory files   | `contents/agents/memory/<profileId>.md`                                                                 |
-| Inboxes        | `contents/data/agent-inboxes/<id>.md`                                                                   |
-| Artifacts      | `contents/data/agent-artifacts/<executionId>/`                                                          |
-| Runs           | the `workflow-state` namespace (filesystem provider: `contents/data/workflow-state/<executionId>.json`) |
+## Give an agent a task
 
-A profile that still links an admin project keeps that link: the project lists
-the profile as a dependency, without a link to an admin page. To remove the
-link, edit or delete the profile's file.
+Open the agent and type the task under **Give the agent a task**, then select **Start**. A new chat
+with the agent opens and the task is sent. **New chat** opens an empty chat.
 
-## Workflows
+A chat with an agent works like any chat. The line above the chat names the agent and says
+**Runs as you**.
 
-Workflows keep running, also those with memory, inbox or planner steps, such as
-the shipped law consultation workflows. One thing changes: a prompt step with a
-list of `apps` offered those apps as tools only inside an Agent Factory run. In
-a workflow run it never did, and now no run does.
+![A chat with an agent](assets/screenshots/agent-chat.png)
+
+## What the agent did
+
+When a chat ends, the agent says how it went:
+
+| Shown as             | Meaning                                                    |
+| -------------------- | ---------------------------------------------------------- |
+| **Done**             | The task is finished. The result is shown with it.         |
+| **Nothing to do**    | The agent found nothing that needed work.                  |
+| **Blocked**          | The agent cannot go on without you, for example an access. |
+| **Needs attention**  | The agent needs an answer or a decision from you.          |
+
+The agent page shows:
+
+- At the top, the chats that wait for you, with what the agent needs and a link to the chat.
+- **Activity**: what each chat ended with, newest first, and the items it left open.
+- **Chats**: every chat with the agent.
+- **Scheduled**: empty for now. Agents do not run on a schedule yet.
+- **Memory**: see below.
+
+The list on the **Agents** page shows for each agent when it last worked, how many items are open
+and how many chats wait for you.
+
+![The page of an agent](assets/screenshots/agent-page.png)
+
+## Memory
+
+Every chat with an agent starts from its memory: what it learned in earlier chats, such as who
+gets the report or which sources to skip. The agent adds to it as it works. Open the **Memory**
+tab to read it, change it, and select **Save memory**.
+
+An agent also reads what its earlier chats ended with and what they left open, so it can pick up
+where it stopped.
+
+Memory belongs to an agent. A scheduled task keeps **Notes** instead; the two are separate.
+
+## Change or delete an agent
+
+- **Edit** on the agent page opens the form. If the agent was changed somewhere else in the
+  meantime, saving tells you so; reload the page and make your change again.
+- **Delete** removes the agent with its chats, its memory and all its versions. The dialog lists
+  what goes, and you type the agent's name to confirm. This cannot be undone.
+
+There is a limit to how many agents you can have (20 unless your administrator set another
+number). The **Agents** page says when you reached it.
+
+## For administrators
+
+Agents are off until you switch them on:
+
+1. **Admin → Features → Agents** (`features.agents`).
+2. Give the groups that may use them the permission **Use agents** under **Admin → Groups**.
+
+The number of agents per person and the versions kept per agent are `agents.maxAgentsPerUser`
+(default 20, 0 means no limit) and `agents.maxVersions` (default 50) in `platform.json`.
