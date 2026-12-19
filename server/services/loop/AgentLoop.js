@@ -463,6 +463,9 @@ export class AgentLoop {
 
     let forceFinish = false;
     let forceReason = null;
+    // Whether the loop forces the final answer (a limit was reached): a seam's
+    // `preStep` adds no instruction to go on then (`agents/todoList.js`).
+    Object.defineProperty(ctx, 'forceFinish', { get: () => forceFinish });
     let reactiveAttempts = 0;
     // The provider's count of the last call's prompt and how many transcript
     // messages it held: the compaction check adds what came after instead of

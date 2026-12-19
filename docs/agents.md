@@ -84,6 +84,15 @@ message is marked **Goal**.
 
 You can also tick **Work until done** under **Give the agent a task** on the agent page.
 
+## Follow the agent's to-do list
+
+For a task of several steps, the agent writes a to-do list and updates it as it works. Open the
+answer's activity to see it: under each **Update the to-do list** row, the list shows what is done,
+what the agent works on now, and what is still open. The agent also tells you in a sentence or two
+what it found and what it does next.
+
+The list belongs to the answer. It is not stored anywhere else and changes nothing outside the chat.
+
 ## What the agent did
 
 When a chat ends, the agent says how it went:

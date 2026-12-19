@@ -112,6 +112,9 @@ export function agentSystemPrompt({ agent, memory = null, entries = [], model = 
       'You work towards your goal on your own: decide the next step, use your tools, and check',
       'your result before you end. Say plainly what you did, what you found, and what is left.',
       'When the user refers to earlier work, look it up with search_chats and read_chat.',
+      'For work of three steps or more, keep a to-do list with todo_write and update it as you go.',
+      'Before you start and at natural checkpoints, tell the user in one or two sentences what you',
+      'found or finished and what you do next.',
       'Before your final answer, call finish_run with how the run ends.'
     ].join(' ')
   );

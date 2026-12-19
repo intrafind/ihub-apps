@@ -267,6 +267,39 @@ export const E2E_SCRIPTS = {
     }),
     say('I will look at ticket IT-4711 again tomorrow at 9:00.')
   ],
+  // tests/walkthrough/agent-todo-list.walkthrough.js: an agent keeps a to-do
+  // list for a task of three steps and updates it as it works.
+  'agent-todo': [
+    say('I split this into three steps and start with the open tickets.\n\n', {
+      toolCalls: [
+        {
+          name: 'todo_write',
+          args: {
+            items: [
+              { text: 'Read the open tickets of this week', status: 'in_progress' },
+              { text: 'Group them by customer', status: 'pending' },
+              { text: 'Write the summary', status: 'pending' }
+            ]
+          }
+        }
+      ]
+    }),
+    say('I read 12 tickets from 4 customers. Next I write the summary.\n\n', {
+      toolCalls: [
+        {
+          name: 'todo_write',
+          args: {
+            items: [
+              { text: 'Read the open tickets of this week', status: 'done' },
+              { text: 'Group them by customer', status: 'done' },
+              { text: 'Write the summary', status: 'in_progress' }
+            ]
+          }
+        }
+      ]
+    }),
+    say('12 tickets are open this week. Contoso has 5, two of them wait for us.')
+  ],
   // A call that needs approval and has text, a list, a switch and a nested value:
   // the approval card lists them and lets the person edit them.
   // tests/walkthrough/approval-edit.walkthrough.js.
