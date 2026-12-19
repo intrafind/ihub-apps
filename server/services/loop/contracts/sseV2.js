@@ -159,6 +159,23 @@ export const goalCheckedData = z.object({
 });
 
 /**
+ * The to-do list an agent set with `todo_write` (`services/agents/todoList.js`):
+ * the whole list, as the server checked it, for the call that set it.
+ */
+export const todoUpdatedData = z.object({
+  callId: z.string().min(1).max(200),
+  step: z.number().int().nonnegative().prefault(0),
+  items: z
+    .array(
+      z.object({
+        text: z.string().min(1).max(200),
+        status: z.enum(['pending', 'in_progress', 'done'])
+      })
+    )
+    .max(30)
+});
+
+/**
  * The `context/compacted` frame of a compaction: from the ledger's
  * `context/compaction` data (re-sync) or the loop's `onCompaction` info (live),
  * which carry the same fields. `status` defaults to `completed`.
@@ -555,6 +572,7 @@ export const sseV2EventSchema = z.discriminatedUnion('type', [
     data: contextCompactedData
   }),
   z.object({ ...base, type: z.literal(SSE_V2_EVENTS.GOAL_CHECKED), data: goalCheckedData }),
+  z.object({ ...base, type: z.literal(SSE_V2_EVENTS.TODO_UPDATED), data: todoUpdatedData }),
   z.object({
     ...base,
     type: z.literal(SSE_V2_EVENTS.INTERACTION_RAISED),
@@ -590,6 +608,7 @@ export const sseV2EventDataSchemas = Object.freeze({
   [SSE_V2_EVENTS.CONTEXT_USAGE]: contextUsageData,
   [SSE_V2_EVENTS.CONTEXT_COMPACTED]: contextCompactedData,
   [SSE_V2_EVENTS.GOAL_CHECKED]: goalCheckedData,
+  [SSE_V2_EVENTS.TODO_UPDATED]: todoUpdatedData,
   [SSE_V2_EVENTS.INTERACTION_RAISED]: interactionRaisedData,
   [SSE_V2_EVENTS.INTERACTION_ANSWERED]: interactionAnsweredData,
   [SSE_V2_EVENTS.PROGRESS_NODE]: progressNodeData,

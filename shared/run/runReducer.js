@@ -86,6 +86,9 @@ export function createRunState(runId, init = {}) {
     // The goal checks of a run that works until done (`goal/checked`), by
     // check id, in arrival order.
     goalChecks: [],
+    // An agent's to-do list as each `todo_write` call set it (`todo/updated`),
+    // by call id: the server checked the list; the row shows it.
+    todoLists: {},
     refs: init.refs || {},
     model: init.model || null,
     parentRunId: init.parentRunId || null,
@@ -1069,6 +1072,12 @@ export function reduceRunEvent(state, envelope) {
         ? list.map(c => (c.checkId === data.checkId ? entry : c))
         : [...list, entry];
       return withRun(next, { ...run, goalChecks });
+    }
+
+    case SSE_V2_EVENTS.TODO_UPDATED: {
+      if (!data?.callId || !Array.isArray(data.items)) return next;
+      const todoLists = { ...(run.todoLists || {}), [data.callId]: data.items };
+      return withRun(next, { ...run, todoLists });
     }
 
     case SSE_V2_EVENTS.SOURCES_ADDED: {

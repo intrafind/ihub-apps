@@ -579,11 +579,15 @@ function callRow(run, { tool, stream }, finished, stepped = false) {
   const url = kind === 'fetch' ? urlOf(args) : null;
   const documentId = kind === 'fetch' ? documentIdOf(args) : null;
   const title = tool?.title || stream?.title || null;
+  // The to-do list the server checked for this call (`todo/updated`); never
+  // worked out here from the call's arguments.
+  const callId = tool?.callId ?? stream.callId;
+  const todo = Array.isArray(run.todoLists?.[callId]) ? run.todoLists[callId] : null;
   return {
     // A call that announced itself appeared when its first frame did.
     at: Date.parse(stream?.firstSeenAt ?? tool?.startedAt),
     item: {
-      id: tool?.callId ?? stream.callId,
+      id: callId,
       kind,
       toolId,
       // The action as the user reads it ("Search people"), else the id the model used.
@@ -608,7 +612,9 @@ function callRow(run, { tool, stream }, finished, stepped = false) {
       query,
       url,
       documentId,
-      details: toolDetails(args, shownArgs(args, { query, url, documentId })),
+      // A to-do list shows as its checklist, not as its arguments.
+      details: todo ? [] : toolDetails(args, shownArgs(args, { query, url, documentId })),
+      ...(todo ? { todo } : {}),
       sources: Array.isArray(tool?.sources) ? tool.sources : [],
       error: tool?.error?.message || null,
       // A page read the per-turn cap (`websearch.maxPageReads`) refused.

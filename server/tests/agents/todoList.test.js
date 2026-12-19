@@ -1,0 +1,134 @@
+// SPDX-FileCopyrightText: IntraFind Software AG
+// SPDX-License-Identifier: LicenseRef-iHub-Apps
+
+/**
+ * An agent's to-do list (slice G "G1b", `agents/todoList.js`): the list a
+ * call sends is checked, the seam sends the checked list for the call that set
+ * it, and reminds the agent when open items go stale.
+ *
+ * Run: node --test server/tests/agents/todoList.test.js
+ */
+import { describe, it } from 'node:test';
+import assert from 'node:assert/strict';
+import {
+  MAX_TODO_ITEMS,
+  MAX_TODO_TEXT,
+  STALE_TODO_NUDGE,
+  normalizeTodos,
+  openCount,
+  todoSeam
+} from '../../services/agents/todoList.js';
+import { SSE_V2_EVENTS } from '../../../shared/runEvents.js';
+import { sseV2EventDataSchemas } from '../../services/loop/contracts/sseV2.js';
+
+function context() {
+  const frames = [];
+  return {
+    frames,
+    ctx: {
+      messages: [],
+      meta: { stream: { emit: (type, data) => frames.push({ type, data }) } }
+    }
+  };
+}
+
+function call(items, { id = 'call-1', iteration = 2, toolId = 'todo_write' } = {}) {
+  return { call: { id }, toolId, iteration, args: { items } };
+}
+
+describe('normalizeTodos', () => {
+  it('keeps text and status, and cleans the text', () => {
+    const checked = normalizeTodos([
+      { text: '  Read\nthe tickets ', status: 'done', extra: 1 },
+      { text: 'Write', status: 'pending' }
+    ]);
+    assert.deepEqual(checked, {
+      ok: true,
+      items: [
+        { text: 'Read the tickets', status: 'done' },
+        { text: 'Write', status: 'pending' }
+      ]
+    });
+    assert.equal(openCount(checked.items), 1);
+  });
+
+  it('cuts a long text and refuses what is not a list', () => {
+    const long = normalizeTodos([{ text: 'x'.repeat(MAX_TODO_TEXT + 50), status: 'pending' }]);
+    assert.equal(long.items[0].text.length, MAX_TODO_TEXT);
+    assert.equal(normalizeTodos('a list').ok, false);
+    assert.equal(normalizeTodos([{ text: '', status: 'done' }]).ok, false);
+    assert.equal(normalizeTodos([{ text: 'a', status: 'later' }]).ok, false);
+    const tooMany = Array.from({ length: MAX_TODO_ITEMS + 1 }, () => ({
+      text: 'a',
+      status: 'pending'
+    }));
+    assert.equal(normalizeTodos(tooMany).ok, false);
+    assert.equal(normalizeTodos([]).ok, true);
+  });
+});
+
+describe('todoSeam', () => {
+  it('sends the checked list for the call that set it, in the contract', () => {
+    const seam = todoSeam();
+    const { ctx, frames } = context();
+    seam.postTool(ctx, call([{ text: 'Read', status: 'in_progress' }]), { rawResult: {} });
+    assert.equal(frames.length, 1);
+    assert.equal(frames[0].type, SSE_V2_EVENTS.TODO_UPDATED);
+    assert.deepEqual(frames[0].data, {
+      callId: 'call-1',
+      step: 2,
+      items: [{ text: 'Read', status: 'in_progress' }]
+    });
+    assert.ok(sseV2EventDataSchemas[SSE_V2_EVENTS.TODO_UPDATED].safeParse(frames[0].data).success);
+  });
+
+  it('sends nothing for another tool, a failed call or a bad list', () => {
+    const seam = todoSeam();
+    const { ctx, frames } = context();
+    seam.postTool(ctx, call([{ text: 'a', status: 'done' }], { toolId: 'read_url' }), {});
+    seam.postTool(ctx, call([{ text: 'a', status: 'done' }]), { error: new Error('x') });
+    seam.postTool(ctx, call([{ text: 'a', status: 'done' }]), { rawResult: { error: true } });
+    seam.postTool(ctx, call([{ text: 'a', status: 'soon' }]), {});
+    assert.equal(frames.length, 0);
+    assert.equal(seam.state().items, null);
+  });
+
+  it('reminds the agent once open items went stale, and not for a finished list', () => {
+    const seam = todoSeam({ staleSteps: 2 });
+    const { ctx } = context();
+    seam.preStep(ctx);
+    assert.equal(ctx.messages.length, 0, 'no list, no reminder');
+
+    seam.postTool(ctx, call([{ text: 'Read', status: 'pending' }]), {});
+    seam.stepEnd();
+    seam.preStep(ctx);
+    assert.equal(ctx.messages.length, 0);
+    seam.stepEnd();
+    seam.preStep(ctx);
+    assert.equal(ctx.messages.length, 1);
+    assert.equal(ctx.messages[0].role, 'user');
+    assert.match(String(ctx.messages[0].content), /to-do list/);
+    assert.ok(String(ctx.messages[0].content).includes(STALE_TODO_NUDGE.slice(0, 30)));
+    seam.preStep(ctx);
+    assert.equal(ctx.messages.length, 1, 'the count starts again');
+
+    seam.postTool(ctx, call([{ text: 'Read', status: 'done' }], { id: 'call-2' }), {});
+    seam.stepEnd();
+    seam.stepEnd();
+    seam.stepEnd();
+    seam.preStep(ctx);
+    assert.equal(ctx.messages.length, 1, 'every item done');
+  });
+
+  it('reads arguments that came as text', () => {
+    const seam = todoSeam();
+    const { ctx, frames } = context();
+    seam.postTool(
+      ctx,
+      { call: { id: 'c' }, toolId: 'todo_write', args: JSON.stringify({ items: [] }) },
+      {}
+    );
+    assert.equal(frames.length, 1);
+    assert.equal(frames[0].data.step, 0);
+  });
+});

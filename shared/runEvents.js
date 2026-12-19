@@ -180,6 +180,11 @@ export const SSE_V2_EVENTS = Object.freeze({
    * The server decides both; the chat shows one row per check.
    */
   GOAL_CHECKED: 'goal/checked',
+  /**
+   * An agent replaced its to-do list (`todo_write`, `services/agents/todoList.js`):
+   * the whole list as the server stored it, for the call (`callId`) that set it.
+   */
+  TODO_UPDATED: 'todo/updated',
   INTERACTION_RAISED: 'interaction/raised',
   INTERACTION_ANSWERED: 'interaction/answered',
   PROGRESS_NODE: 'progress/node',

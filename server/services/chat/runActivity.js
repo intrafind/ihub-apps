@@ -164,6 +164,9 @@ function slim(envelope) {
     // The goal checks of a run that works until done: a row each.
     case SSE_V2_EVENTS.GOAL_CHECKED:
       return envelope;
+    // An agent's to-do list: shown with the call that set it.
+    case SSE_V2_EVENTS.TODO_UPDATED:
+      return envelope;
     case SSE_V2_EVENTS.PROGRESS_NODE:
       // A reconnecting client is sent the steps again (`replayChatWorkflowProgress`);
       // folding the replay would list every running step twice.

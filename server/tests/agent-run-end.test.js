@@ -198,6 +198,36 @@ describe('agent runs: the end state', () => {
     );
   });
 
+  it('saves a to-do list with todo_write in an agent chat, and refuses a bad one', async () => {
+    const agent = await newAgent();
+    const chat = await agentChat(agent, ADA, 'chat-todo');
+    const saved = await runAgentTool('todo_write', {
+      user: principal(ADA),
+      chatId: chat.id,
+      items: [
+        { text: 'Read the tickets', status: 'done' },
+        { text: 'Write the summary', status: 'in_progress' }
+      ]
+    });
+    assert.equal(saved.saved, true, JSON.stringify(saved));
+    assert.equal(saved.open, 1);
+
+    const bad = await runAgentTool('todo_write', {
+      user: principal(ADA),
+      chatId: chat.id,
+      items: [{ text: 'Read', status: 'maybe' }]
+    });
+    assert.equal(bad.error, true);
+    assert.equal(bad.code, 'INVALID');
+
+    const elsewhere = await runAgentTool('todo_write', {
+      user: principal(GRACE),
+      chatId: chat.id,
+      items: []
+    });
+    assert.equal(elsewhere.code, 'NOT_AVAILABLE');
+  });
+
   it('sends no notice for a watched turn, one per run, and marks a tainted run', async () => {
     const agent = await newAgent();
     const chat = await agentChat(agent, ADA, 'chat-notices');
@@ -479,7 +509,9 @@ describe('agent runs: which chats get the tools', () => {
       chatId: 'chat-1'
     });
     const ids = agentTools.map(tool => tool.id);
-    for (const id of ['finish_run', 'search_chats', 'read_chat']) assert.ok(ids.includes(id), id);
+    for (const id of ['finish_run', 'search_chats', 'read_chat', 'todo_write']) {
+      assert.ok(ids.includes(id), id);
+    }
     const plain = await getToolsForApp({ id: 'plain-app', tools: [] }, 'en', { user, chatId: 'c' });
     assert.ok(!plain.some(tool => tool.id === 'finish_run'));
     assert.deepEqual(agentToolsFor({ chatId: null }), []);
