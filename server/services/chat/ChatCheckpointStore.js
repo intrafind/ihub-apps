@@ -33,7 +33,7 @@
  *
  * @module services/chat/ChatCheckpointStore
  */
-import { createHash } from 'node:crypto';
+import { createHash, randomUUID } from 'node:crypto';
 import { getStorage, readFacet } from '../../storage/bootstrap.js';
 import { BLOB_NAMESPACES, RUNTIME_NAMESPACES } from '../../storage/namespaces.js';
 import { walkDocuments } from '../../storage/walk.js';
@@ -71,8 +71,21 @@ const COMPONENT = 'ChatCheckpointStore';
 export const resultScope = chatId =>
   `${createHash('sha256').update(String(chatId)).digest('hex').slice(0, 32)}__`;
 
+/**
+ * The key segment of one life of a chat: a chat deleted and created again
+ * under the same id is another life, and its originals never share keys
+ * with the earlier one's. Empty when the store does not know the chat (a
+ * store without `requireChat`).
+ */
+const instanceSegment = instance =>
+  instance ? `${createHash('sha256').update(String(instance)).digest('hex').slice(0, 16)}_` : '';
+
 /** The key of one original. */
-const resultKey = (chatId, ref) => `${resultScope(chatId)}${ref}`;
+const resultKey = (chatId, ref, instance = null) =>
+  `${resultScope(chatId)}${instanceSegment(instance)}${ref}`;
+
+/** Characters of the name and call id a cut original keeps. */
+const MAX_LABEL_CHARS = 500;
 
 /** The serialized original within {@link MAX_RESULT_BYTES}, as UTF-8 bytes. */
 export function boundedResult(result, ref, runId, max = MAX_RESULT_BYTES) {
@@ -82,15 +95,24 @@ export function boundedResult(result, ref, runId, max = MAX_RESULT_BYTES) {
   // The arguments are kept only while they leave room for the content.
   const argsBytes = Buffer.byteLength(JSON.stringify(result?.args ?? null), 'utf8');
   const args = argsBytes > max / 4 ? '[cut: the arguments were too long to keep]' : result?.args;
+  // A cut copy keeps only the fields the loop writes, each label bounded, so
+  // no field of any length can keep it over the limit.
+  const label = value => (value == null ? value : String(value).slice(0, MAX_LABEL_CHARS));
+  const fields = { name: label(result?.name), callId: label(result?.callId), args };
   let budget = Math.floor(max / 2);
   for (;;) {
     const kept = Buffer.from(content, 'utf8').subarray(0, budget).toString('utf8');
     const note = `\n[cut: the original was ${Buffer.byteLength(content, 'utf8')} bytes; this copy keeps the first ${budget}]`;
     const bytes = Buffer.from(
-      JSON.stringify({ ...result, args, content: `${kept}${note}`, ref, runId }),
+      JSON.stringify({ ...fields, content: `${kept}${note}`, ref, runId: label(runId) }),
       'utf8'
     );
-    if (bytes.length <= max || budget === 0) return bytes;
+    if (bytes.length <= max) return bytes;
+    if (budget === 0) {
+      // Only a limit of a few kilobytes is smaller than the bounded labels:
+      // then the copy keeps nothing but the note.
+      return Buffer.from(JSON.stringify({ content: note, ref }), 'utf8');
+    }
     budget = Math.floor(budget / 2);
   }
 }
@@ -144,12 +166,74 @@ function pendingOf(data) {
     : [];
 }
 
+/**
+ * How long refs a write reserved stay reserved: the write puts its originals
+ * and then its checkpoint, which takes seconds. Refs reserved longer ago
+ * belong to a write that never finished (the process ended) and are deleted.
+ */
+export const RESERVATION_MS = 15 * 60 * 1000;
+
+/** The reservations of a checkpoint document. */
+function reservationsOf(data) {
+  return Array.isArray(data?.reservations)
+    ? data.reservations.filter(entry => entry && Array.isArray(entry.refs) && entry.id)
+    : [];
+}
+
+/**
+ * A checkpoint document as it is written: reservations of writes that never
+ * finished become originals to delete.
+ */
+function settled(data, now = Date.now()) {
+  const live = [];
+  const abandoned = [];
+  for (const entry of reservationsOf(data)) {
+    if (now - Date.parse(entry.at || 0) > RESERVATION_MS) abandoned.push(...entry.refs);
+    else live.push(entry);
+  }
+  return {
+    ...data,
+    reservations: live,
+    pendingDeletes: [...new Set([...pendingOf(data), ...abandoned])]
+  };
+}
+
+/** An empty checkpoint document. */
+function emptyDoc(chatId, instance) {
+  return {
+    chatId,
+    nextRef: 1,
+    checkpoints: [],
+    pendingDeletes: [],
+    reservations: [],
+    ...(instance ? { chatCreatedAt: instance } : {})
+  };
+}
+
 /** The error a stop of the run ends a write with. */
 function abortError() {
   const error = new Error('The run was stopped');
   error.name = 'AbortError';
   return error;
 }
+
+/** Marks a document written in place of an earlier chat's: filed under the new owner. */
+const NEW_DOC = Symbol('newDoc');
+
+/** The owner a checkpoint document is filed under. */
+function ownerOf(next, doc, ownerId) {
+  const given = ownerId ? String(ownerId) : null;
+  return next[NEW_DOC] ? given : (doc?.ownerId ?? given);
+}
+
+/** A document without the marks that are not stored. */
+function withoutMarks(data) {
+  const { [NEW_DOC]: _mark, ...rest } = data;
+  return rest;
+}
+
+/** Conditional writes that lose are tried again this often. */
+const MAX_ATTEMPTS = 5;
 
 export class ChatCheckpointStore {
   /**
@@ -158,8 +242,10 @@ export class ChatCheckpointStore {
    * @param {Object|null} deps.blobs - The blob facet.
    * @param {Object} [deps.logger]
    * @param {boolean} [deps.requireChat=false] - Keep a checkpoint only while
-   *   its chat exists: a compaction that finishes after its chat was deleted
-   *   removes what it wrote. The store of the server sets it.
+   *   its chat exists, and only for the life of the chat it was written in: a
+   *   compaction that finishes after its chat was deleted removes what it
+   *   wrote, and a chat created again under the same id starts without the
+   *   earlier one's checkpoints. The store of the server sets it.
    */
   constructor({
     documents = null,
@@ -173,10 +259,14 @@ export class ChatCheckpointStore {
     this.requireChat = requireChat === true;
   }
 
-  /** Whether the chat a checkpoint belongs to is still there. @private */
-  async _chatGone(chatId) {
-    if (!this.requireChat) return false;
-    return !(await this.documents.get(CHATS_NAMESPACE, chatId));
+  /**
+   * The life of the chat a checkpoint belongs to: when the chat was created.
+   * `undefined` when the store does not check the chat, null when it is gone.
+   * @private
+   */
+  async _chatInstance(chatId) {
+    if (!this.requireChat) return undefined;
+    return instanceOf(await this.documents.get(CHATS_NAMESPACE, chatId));
   }
 
   isAvailable() {
@@ -184,30 +274,62 @@ export class ChatCheckpointStore {
   }
 
   /**
+   * Read, change and write the checkpoint document, conditional on what was
+   * read: a write that loses to another one reads again and tries again, so
+   * no write is lost. `change` returns the new document, or null to write
+   * nothing.
+   * @private
+   */
+  async _update(chatId, ownerId, change) {
+    for (let attempt = 1; ; attempt += 1) {
+      const doc = await this.documents.get(CHAT_CHECKPOINTS_NAMESPACE, chatId);
+      const data = doc?.data && Array.isArray(doc.data.checkpoints) ? doc.data : null;
+      const next = await change(data, doc);
+      if (!next) return null;
+      try {
+        await this.documents.put(
+          CHAT_CHECKPOINTS_NAMESPACE,
+          chatId,
+          { ...withoutMarks(settled(next)), updatedAt: new Date().toISOString() },
+          { ownerId: ownerOf(next, doc, ownerId), etag: doc ? doc.etag : null }
+        );
+        return next;
+      } catch (error) {
+        if (error?.name !== 'EtagMismatchError' || attempt >= MAX_ATTEMPTS) throw error;
+      }
+    }
+  }
+
+  /**
    * The checkpoints of a chat, or null when it has none.
    *
    * @param {string} chatId
-   * @returns {Promise<{chatId: string, nextRef: number, checkpoints: Array<{
-   *   number: number, runId: string, createdAt: string, digest: string,
-   *   refs: string[]}>}|null>}
+   * @returns {Promise<{chatId: string, nextRef: number, instance: string|null,
+   *   checkpoints: Array<{number: number, runId: string, createdAt: string,
+   *   digest: string, refs: string[]}>}|null>}
    */
   async load(chatId) {
     if (!this.isAvailable() || !isValidId(chatId)) return null;
     const doc = await this.documents.get(CHAT_CHECKPOINTS_NAMESPACE, chatId);
     if (!doc?.data || !Array.isArray(doc.data.checkpoints)) return null;
+    const instance = await this._chatInstance(chatId);
+    // Gone, or the checkpoints of an earlier chat under the same id.
+    if (instance === null || stale(doc.data, instance)) return null;
     return {
       chatId,
       nextRef: Number(doc.data.nextRef) || 1,
+      instance: doc.data.chatCreatedAt || null,
       checkpoints: doc.data.checkpoints
     };
   }
 
   /**
    * Add a checkpoint: the digest a run wrote and the originals it condensed.
-   * The originals are written first, the document last, so a checkpoint never
-   * names an original that is not there. When the document cannot be
-   * written, the originals just written are deleted again; a stop of the run
-   * before the document is written does the same.
+   * First the refs are reserved in the document, then the originals are
+   * written, then the checkpoint names them. A ref another write reserved or
+   * named already is never written again; originals of a write that does not
+   * finish are found from the reservation (deleted at once, or by the next
+   * write and the sweeps once it is {@link RESERVATION_MS} old).
    *
    * @param {string} chatId
    * @param {Object} checkpoint
@@ -221,118 +343,140 @@ export class ChatCheckpointStore {
    */
   async append(chatId, { ownerId, runId, digest, results, signal = null }) {
     if (!this.isAvailable() || !isValidId(chatId) || !ownerId) return null;
-    if (signal?.aborted || (await this._chatGone(chatId))) return null;
+    if (signal?.aborted) return null;
+    const instance = await this._chatInstance(chatId);
+    if (instance === null) return null;
     const refs = Object.keys(results || {}).filter(ref => refNumber(ref) > 0);
+    const reservation = { id: randomUUID(), refs, at: new Date().toISOString() };
+    let refused = false;
+    // 1. Reserve the refs.
+    const reserved = await this._update(chatId, ownerId, async data => {
+      if (signal?.aborted) return null;
+      let current = data;
+      if (current && stale(current, instance)) {
+        // An earlier chat under this id left its checkpoints: they go.
+        await this._deleteInstance(chatId, current.chatCreatedAt);
+        current = null;
+      }
+      current = current || { ...emptyDoc(chatId, instance), [NEW_DOC]: true };
+      const taken = new Set([
+        ...refsOf(current.checkpoints),
+        ...pendingOf(current),
+        ...reservationsOf(current).flatMap(entry => entry.refs)
+      ]);
+      if (refs.some(ref => refNumber(ref) < (Number(current.nextRef) || 1) || taken.has(ref))) {
+        refused = true;
+        return null;
+      }
+      return {
+        ...current,
+        chatId,
+        nextRef: Math.max(Number(current.nextRef) || 1, ...refs.map(ref => refNumber(ref) + 1)),
+        reservations: [...reservationsOf(current), reservation]
+      };
+    });
+    if (refused) {
+      // A run that numbered its refs from the same last ref as another run
+      // (a turn that superseded one still writing): its checkpoint is not
+      // kept, rather than replace originals the other one names.
+      this.logger.warn('Compaction checkpoint not kept: its refs are taken in the chat', {
+        component: COMPONENT,
+        chatId,
+        count: refs.length
+      });
+      return null;
+    }
+    if (!reserved) return null;
+    const key = ref => resultKey(chatId, ref, reserved.chatCreatedAt);
     const written = [];
-    let published = false;
+    let published = null;
     try {
+      // 2. The originals.
       for (const ref of refs) {
         if (signal?.aborted) throw abortError();
         await this.blobs.put(
           CHAT_CHECKPOINT_RESULTS_NAMESPACE,
-          resultKey(chatId, ref),
+          key(ref),
           boundedResult(results[ref], ref, runId),
           { contentType: 'application/json' }
         );
         written.push(ref);
       }
-      if (signal?.aborted) throw abortError();
-      const doc = await this.documents.get(CHAT_CHECKPOINTS_NAMESPACE, chatId);
-      const current = Array.isArray(doc?.data?.checkpoints)
-        ? doc.data
-        : { nextRef: 1, checkpoints: [] };
-      const number = (current.checkpoints.at(-1)?.number || 0) + 1;
-      const checkpoints = [
-        ...current.checkpoints,
-        {
-          number,
-          runId: String(runId || ''),
-          createdAt: new Date().toISOString(),
-          digest: cut(factsFirst(digest), MAX_DIGEST_CHARS),
-          refs
-        }
-      ];
-      const dropped =
-        checkpoints.length > MAX_CHECKPOINTS
-          ? checkpoints.splice(0, checkpoints.length - MAX_CHECKPOINTS)
-          : [];
-      const nextRef = Math.max(
-        Number(current.nextRef) || 1,
-        ...refs.map(ref => refNumber(ref) + 1)
-      );
-      // What goes now: the originals of dropped checkpoints, and those an
-      // earlier delete left behind.
-      const toDelete = [...refsOf(dropped), ...pendingOf(current)];
-      // A stop while the document was read still ends the write here.
-      if (signal?.aborted) throw abortError();
-      await this._writeDoc(chatId, {
-        data: { chatId, nextRef, checkpoints, pendingDeletes: toDelete },
-        ownerId
+      // 3. The checkpoint that names them.
+      let toDelete = [];
+      let number = 0;
+      published = await this._update(chatId, ownerId, data => {
+        // A stop while the document was read still ends the write here.
+        if (signal?.aborted) throw abortError();
+        const mine = reservationsOf(data).some(entry => entry.id === reservation.id);
+        if (!data || !mine) throw new Error('The reserved refs of the checkpoint are gone');
+        const base = settled(data);
+        number = (base.checkpoints.at(-1)?.number || 0) + 1;
+        const checkpoints = [
+          ...base.checkpoints,
+          {
+            number,
+            runId: String(runId || ''),
+            createdAt: new Date().toISOString(),
+            digest: cut(factsFirst(digest), MAX_DIGEST_CHARS),
+            refs
+          }
+        ];
+        const dropped =
+          checkpoints.length > MAX_CHECKPOINTS
+            ? checkpoints.splice(0, checkpoints.length - MAX_CHECKPOINTS)
+            : [];
+        // What goes now: the originals of dropped checkpoints, and those an
+        // earlier delete left behind.
+        toDelete = [...new Set([...refsOf(dropped), ...pendingOf(base)])];
+        return {
+          ...base,
+          checkpoints,
+          pendingDeletes: toDelete,
+          reservations: reservationsOf(base).filter(entry => entry.id !== reservation.id)
+        };
       });
-      published = true;
       await this._settleDeletes(chatId, toDelete);
       // The chat was deleted while this run compacted: its delete ran before
       // these writes, so they go now (the delete removes what is there).
-      if (await this._chatGone(chatId)) {
+      if ((await this._chatInstance(chatId)) === null) {
         await this.deleteChat(chatId);
         return null;
       }
-      return { number, refs, nextRef };
+      return { number, refs, nextRef: published.nextRef };
     } catch (error) {
       if (published) throw error;
-      // Nothing names the originals just written: they go again. Those that
-      // cannot go are listed in the document, so the next write, the chat's
-      // delete, the orphan sweep and the owner's delete find them.
-      const left = await this._deleteRefs(chatId, written);
-      if (left.length > 0) await this._recordPending(chatId, left, ownerId);
+      await this._release(chatId, reservation, written, reserved.chatCreatedAt);
       if (error?.name === 'AbortError') return null;
       throw error;
     }
   }
 
   /**
-   * List originals that no checkpoint names as still to delete. Without a
-   * document yet, one with no checkpoints is written for them; the next ref
-   * moves past them, so they are never named again. A failure is logged.
+   * A write that did not finish: its originals go again, and its reservation
+   * with them. Originals whose delete failed are listed to delete; when even
+   * that write fails, the reservation stays and goes once it is old.
    * @private
    */
-  async _recordPending(chatId, refs, ownerId) {
+  async _release(chatId, reservation, written, instance) {
+    const left = await this._deleteRefs(chatId, written, instance);
     try {
-      const doc = await this.documents.get(CHAT_CHECKPOINTS_NAMESPACE, chatId);
-      const current = Array.isArray(doc?.data?.checkpoints)
-        ? doc.data
-        : { chatId, nextRef: 1, checkpoints: [] };
-      const nextRef = Math.max(
-        Number(current.nextRef) || 1,
-        ...refs.map(ref => refNumber(ref) + 1)
-      );
-      await this._writeDoc(chatId, {
-        data: {
-          ...current,
-          chatId,
-          nextRef,
-          pendingDeletes: [...new Set([...pendingOf(current), ...refs])]
-        },
-        ownerId: doc?.ownerId ?? ownerId
+      await this._update(chatId, null, data => {
+        if (!data || !reservationsOf(data).some(entry => entry.id === reservation.id)) return null;
+        return {
+          ...data,
+          pendingDeletes: [...new Set([...pendingOf(data), ...left])],
+          reservations: reservationsOf(data).filter(entry => entry.id !== reservation.id)
+        };
       });
     } catch (error) {
-      this.logger.warn('Originals of a checkpoint that was not kept could not be deleted', {
+      this.logger.warn('Reserved refs of a checkpoint that was not kept stay reserved', {
         component: COMPONENT,
         chatId,
-        count: refs.length,
+        count: reservation.refs.length,
         error: error.message
       });
     }
-  }
-
-  /** Write the checkpoint document. @private */
-  async _writeDoc(chatId, { data, ownerId }) {
-    await this.documents.put(
-      CHAT_CHECKPOINTS_NAMESPACE,
-      chatId,
-      { ...data, updatedAt: new Date().toISOString() },
-      { ownerId: ownerId ? String(ownerId) : null }
-    );
   }
 
   /**
@@ -343,14 +487,18 @@ export class ChatCheckpointStore {
    */
   async _settleDeletes(chatId, refs) {
     if (refs.length === 0) return;
-    const left = await this._deleteRefs(chatId, refs);
+    const instance = (await this.documents.get(CHAT_CHECKPOINTS_NAMESPACE, chatId))?.data
+      ?.chatCreatedAt;
+    const left = await this._deleteRefs(chatId, refs, instance);
     try {
-      const doc = await this.documents.get(CHAT_CHECKPOINTS_NAMESPACE, chatId);
-      if (!doc?.data) return;
-      const still = pendingOf(doc.data).filter(ref => !refs.includes(ref) || left.includes(ref));
-      await this._writeDoc(chatId, {
-        data: { ...doc.data, pendingDeletes: still },
-        ownerId: doc.ownerId ?? null
+      await this._update(chatId, null, data => {
+        if (!data) return null;
+        const base = settled(data);
+        const still = pendingOf(base).filter(ref => !refs.includes(ref) || left.includes(ref));
+        const unchanged =
+          still.length === pendingOf(data).length &&
+          reservationsOf(base).length === reservationsOf(data).length;
+        return unchanged ? null : { ...base, pendingDeletes: still };
       });
     } catch (error) {
       this.logger.warn('Checkpoint originals still to delete not updated', {
@@ -369,16 +517,27 @@ export class ChatCheckpointStore {
   }
 
   /** Delete originals by ref; the refs whose delete failed. @private */
-  async _deleteRefs(chatId, refs) {
+  async _deleteRefs(chatId, refs, instance = null) {
     const left = [];
     for (const ref of refs) {
       try {
-        await this.blobs.delete(CHAT_CHECKPOINT_RESULTS_NAMESPACE, resultKey(chatId, ref));
+        await this.blobs.delete(
+          CHAT_CHECKPOINT_RESULTS_NAMESPACE,
+          resultKey(chatId, ref, instance)
+        );
       } catch {
         left.push(ref);
       }
     }
     return left;
+  }
+
+  /** Delete the originals of one life of a chat. @private */
+  async _deleteInstance(chatId, instance) {
+    return this.blobs.deletePrefix(
+      CHAT_CHECKPOINT_RESULTS_NAMESPACE,
+      `${resultScope(chatId)}${instanceSegment(instance)}`
+    );
   }
 
   /**
@@ -397,20 +556,19 @@ export class ChatCheckpointStore {
     if (!this.documents || !isValidId(chatId)) return 0;
     const gone = new Set((runIds || []).filter(Boolean).map(String));
     if (gone.size === 0) return 0;
-    const doc = await this.documents.get(CHAT_CHECKPOINTS_NAMESPACE, chatId);
-    const checkpoints = Array.isArray(doc?.data?.checkpoints) ? doc.data.checkpoints : [];
-    const dropped = checkpoints.filter(checkpoint => gone.has(checkpoint.runId));
-    if (dropped.length === 0) return 0;
-    const toDelete = [...refsOf(dropped), ...pendingOf(doc.data)];
-    await this._writeDoc(chatId, {
-      data: {
-        ...doc.data,
-        checkpoints: checkpoints.filter(checkpoint => !gone.has(checkpoint.runId)),
+    let dropped = [];
+    let toDelete = [];
+    await this._update(chatId, null, data => {
+      dropped = (data?.checkpoints || []).filter(checkpoint => gone.has(checkpoint.runId));
+      if (dropped.length === 0) return null;
+      toDelete = [...new Set([...refsOf(dropped), ...pendingOf(data)])];
+      return {
+        ...data,
+        checkpoints: data.checkpoints.filter(checkpoint => !gone.has(checkpoint.runId)),
         pendingDeletes: toDelete
-      },
-      ownerId: doc.ownerId ?? null
+      };
     });
-    if (this.blobs) await this._settleDeletes(chatId, toDelete);
+    if (dropped.length > 0 && this.blobs) await this._settleDeletes(chatId, toDelete);
     return dropped.length;
   }
 
@@ -427,7 +585,10 @@ export class ChatCheckpointStore {
     if (!current?.checkpoints.some(checkpoint => (checkpoint.refs || []).includes(ref))) {
       return null;
     }
-    const blob = await this.blobs.get(CHAT_CHECKPOINT_RESULTS_NAMESPACE, resultKey(chatId, ref));
+    const blob = await this.blobs.get(
+      CHAT_CHECKPOINT_RESULTS_NAMESPACE,
+      resultKey(chatId, ref, current.instance)
+    );
     if (!blob) return null;
     try {
       const entry = JSON.parse(Buffer.from(blob.data ?? blob).toString('utf8'));
@@ -438,9 +599,9 @@ export class ChatCheckpointStore {
   }
 
   /**
-   * Remove the checkpoints of a chat with their originals: the originals
-   * first, the document last, so a delete that fails leaves the document for
-   * {@link sweepOrphans} to find.
+   * Remove the checkpoints of a chat with their originals, of every life of
+   * it: the originals first, the document last, so a delete that fails
+   * leaves the document for {@link sweepOrphans} to find.
    *
    * @param {string} chatId
    * @returns {Promise<number>} What was removed.
@@ -456,8 +617,13 @@ export class ChatCheckpointStore {
   }
 
   /**
-   * Remove the checkpoints of chats that are gone: what a chat delete that
-   * failed left behind. Run by the chat retention sweep.
+   * Run by the chat retention sweep. Removes the checkpoints of chats that
+   * are gone, and of earlier chats under an id that is in use again: what a
+   * chat delete that failed left behind. Only the originals of that life of
+   * the chat go, and the document only while it is still that life's, so a
+   * chat created again meanwhile keeps its own. For chats that are there it
+   * deletes again the originals an earlier delete left listed. One chat that
+   * fails is logged and tried again by the next sweep; the others go on.
    *
    * @returns {Promise<number>} How many chats' checkpoints went.
    */
@@ -471,11 +637,38 @@ export class ChatCheckpointStore {
     }
     let removed = 0;
     for (const chatId of chatIds) {
-      if (await this.documents.get(CHATS_NAMESPACE, chatId)) continue;
-      await this.deleteChat(chatId);
-      removed += 1;
+      try {
+        if (await this._sweepChat(chatId)) removed += 1;
+      } catch (error) {
+        this.logger.warn('Compaction checkpoints of a chat not swept; the next sweep tries again', {
+          component: COMPONENT,
+          chatId,
+          error: error.message
+        });
+      }
     }
     return removed;
+  }
+
+  /** Sweep one chat's checkpoints; whether they went. @private */
+  async _sweepChat(chatId) {
+    const doc = await this.documents.get(CHAT_CHECKPOINTS_NAMESPACE, chatId);
+    if (!doc?.data) return false;
+    const instance = instanceOf(await this.documents.get(CHATS_NAMESPACE, chatId));
+    if (instance !== null && !stale(doc.data, instance)) {
+      // The chat is there: what an earlier delete left, and reservations of
+      // writes that never finished, go now.
+      const due = pendingOf(settled(doc.data));
+      if (due.length > 0) await this._settleDeletes(chatId, due);
+      return false;
+    }
+    await this._deleteInstance(chatId, doc.data.chatCreatedAt);
+    // Only while the document is still the one of that life: a chat created
+    // again meanwhile has written its own.
+    const now = await this.documents.get(CHAT_CHECKPOINTS_NAMESPACE, chatId);
+    if (now && now.etag !== doc.etag) return false;
+    await this.documents.delete(CHAT_CHECKPOINTS_NAMESPACE, chatId);
+    return true;
   }
 
   /**
@@ -497,6 +690,17 @@ export class ChatCheckpointStore {
     for (const chatId of chatIds) await this.deleteChat(chatId);
     return chatIds.length;
   }
+}
+
+/** When a chat was created: what tells one life of a chat id from the next. */
+function instanceOf(chatDoc) {
+  if (!chatDoc) return null;
+  return String(chatDoc.data?.createdAt || chatDoc.createdAt || '') || null;
+}
+
+/** Whether a checkpoint document is of an earlier life of the chat. */
+function stale(data, instance) {
+  return Boolean(instance && data?.chatCreatedAt && data.chatCreatedAt !== instance);
 }
 
 /**

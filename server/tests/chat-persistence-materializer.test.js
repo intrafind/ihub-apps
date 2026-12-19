@@ -1578,4 +1578,27 @@ describe('chatMaterializer: whether the turn has a chat to store into', () => {
     assert.equal(failing.chatStored, false);
     assert.equal((await settleUserTurn({ repository: null })).chatStored, false);
   });
+
+  it('refuses an edit that could not be stored, so the model does not answer the old branch', async () => {
+    await withRepository(async ({ repository }) => {
+      const first = await turn(repository);
+      const failing = Object.create(repository);
+      failing.appendMessage = async () => {
+        throw new Error('checkpoint store down');
+      };
+      const outcome = await settleUserTurn({
+        repository: failing,
+        chatId: CHAT_ID,
+        ownerId: OWNER,
+        identityMode: 'default',
+        appId: 'chat',
+        modelId: 'gpt-4o',
+        runId: 'chat-run-edit',
+        content: 'hello, but different',
+        replaceFromMessageId: first.message.id
+      });
+      assert.equal(outcome.message, null);
+      assert.equal(outcome.refusal?.code, 'CHAT_STORAGE_UNAVAILABLE');
+    });
+  });
 });
