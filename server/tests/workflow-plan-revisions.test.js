@@ -853,6 +853,62 @@ describe('plan revisions', () => {
     });
   });
 
+  it('recovers when a retry stopped after it cleared a start but before its own first revision', async () => {
+    await withStorage(async provider => {
+      let failFirstRevision = true;
+      let failMarkerReplace = false;
+      // Which deletes of a definition fail, counted from 1.
+      let failingDeletes = new Set([1]);
+      let deletes = 0;
+      const documents = new Proxy(provider.documents, {
+        get(target, prop) {
+          if (prop === 'put') {
+            return async (ns, key, data, opts) => {
+              if (ns === WORKFLOW_DEFINITION_REVISIONS_NAMESPACE && !data.abandoned) {
+                if (failFirstRevision) throw new Error('storage unreachable');
+                if (failMarkerReplace && typeof opts?.etag === 'string') {
+                  throw new Error('storage unreachable');
+                }
+              }
+              return target.put(ns, key, data, opts);
+            };
+          }
+          if (prop === 'delete') {
+            return async (ns, ...rest) => {
+              if (ns === WORKFLOW_DEFINITIONS_NAMESPACE && failingDeletes.has(++deletes)) {
+                throw new Error('storage unreachable');
+              }
+              return target.delete(ns, ...rest);
+            };
+          }
+          return Reflect.get(target, prop).bind?.(target) ?? target[prop];
+        }
+      });
+      let clock = Date.now();
+      const store = new DefinitionStore({ documents: () => documents, now: () => clock });
+      // The first start stores neither its first revision nor its take-back.
+      await assert.rejects(store.create('run-1', PLAN, { ownerId: OWNER, locked: false }));
+      // A retry clears it (delete 2), stores its own definition, then can
+      // neither replace the marker nor take back its definition (delete 3).
+      failFirstRevision = false;
+      failMarkerReplace = true;
+      failingDeletes = new Set([1, 3]);
+      clock += 2 * 60 * 1000;
+      await assert.rejects(store.create('run-1', PLAN, { ownerId: OWNER, locked: false }), {
+        message: 'storage unreachable'
+      });
+      assert.equal(deletes, 3);
+      // A later retry recovers once that definition is left behind too.
+      failMarkerReplace = false;
+      clock += 2 * 60 * 1000;
+      const record = await store.create('run-1', PLAN, { ownerId: OWNER, locked: false });
+      assert.equal(record.revision, 1);
+      const revisions = await store.revisions('run-1');
+      assert.equal(revisions.length, 1);
+      assert.equal(revisions[0].definitionHash, record.definitionHash);
+    });
+  });
+
   it('takes no first revision for a cleared one when it was stored in time', async () => {
     await withStorage(async provider => {
       let clock = Date.now();

@@ -304,31 +304,42 @@ export class DefinitionStore {
     if (!(age >= UNFINISHED_CREATE_AFTER_MS)) return false;
     // Take the first revision's place before the definition goes: a start
     // that is in fact still on its way then cannot store its first revision
-    // after this check (its create-only write fails, and it takes back its
-    // own definition). When its first revision is already there, nothing is
-    // cleared; a marker for this same definition is a clear that stopped
-    // before its delete, which this one finishes.
+    // after this check (its create-only write fails, and it never replaces a
+    // marker that names its own definition). When its first revision is
+    // already there, nothing is cleared.
+    const key = revisionKeyOf(executionId, 1);
+    const marker = {
+      v: 1,
+      executionId,
+      revision: 1,
+      abandoned: true,
+      clearedEtag: doc.etag,
+      createdAt: new Date().toISOString()
+    };
     try {
-      await this._store().put(
-        WORKFLOW_DEFINITION_REVISIONS_NAMESPACE,
-        revisionKeyOf(executionId, 1),
-        {
-          v: 1,
-          executionId,
-          revision: 1,
-          abandoned: true,
-          clearedEtag: doc.etag,
-          createdAt: new Date().toISOString()
-        },
-        { ownerId: doc.ownerId ?? null, etag: null }
-      );
+      await this._store().put(WORKFLOW_DEFINITION_REVISIONS_NAMESPACE, key, marker, {
+        ownerId: doc.ownerId ?? null,
+        etag: null
+      });
     } catch (error) {
       if (!isEtagMismatch(error)) throw error;
-      const held = await this._store().get(
-        WORKFLOW_DEFINITION_REVISIONS_NAMESPACE,
-        revisionKeyOf(executionId, 1)
-      );
-      if (!(held?.data?.abandoned === true && held.data.clearedEtag === doc.etag)) return false;
+      const held = await this._store().get(WORKFLOW_DEFINITION_REVISIONS_NAMESPACE, key);
+      if (held?.data?.abandoned !== true || typeof held.etag !== 'string') return false;
+      // A marker for this same definition: a clear that stopped before its
+      // delete, which this one finishes. A marker for an earlier one: a start
+      // that cleared it stopped before it replaced the marker; the marker now
+      // names this definition, so that start cannot replace it either.
+      if (held.data.clearedEtag !== doc.etag) {
+        try {
+          await this._store().put(WORKFLOW_DEFINITION_REVISIONS_NAMESPACE, key, marker, {
+            ownerId: doc.ownerId ?? null,
+            etag: held.etag
+          });
+        } catch (retake) {
+          if (isEtagMismatch(retake)) return false;
+          throw retake;
+        }
+      }
     }
     try {
       // Gone already counts as cleared: the start took back its own, and a
