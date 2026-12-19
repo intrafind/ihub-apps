@@ -14,7 +14,7 @@ iHub ships two guardrails:
 
 | Guardrail | Starts | What it does |
 | --- | --- | --- |
-| **Secrets of this installation** | On | Blocks a message or an answer that contains an API key, password or signing secret of this iHub installation |
+| **Secrets of this installation** | On in new installations, off after an update | Blocks a message or an answer that contains an API key, password or signing secret of this iHub installation |
 | **Personal data** | Off | Observes e-mail addresses, phone numbers, IBANs, credit card numbers and German tax IDs |
 
 You manage them under **Admin → Platform → Guardrails**. A change applies to the next model call;

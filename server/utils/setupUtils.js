@@ -431,6 +431,42 @@ async function pathExists(p) {
   }
 }
 
+/** The guardrails file, relative to the contents directory. */
+const GUARDRAILS_FILE = path.join('config', 'guardrails.json');
+
+/** Shipped guardrails that only new installations start with switched on. */
+export const NEW_INSTALLATION_ONLY_GUARDRAILS = ['installation-secrets'];
+
+/**
+ * An existing installation that gets the guardrails file on this update gets
+ * it with the guardrails of {@link NEW_INSTALLATION_ONLY_GUARDRAILS} switched
+ * off: a guardrail that blocks must not appear on its own after an update. A
+ * new installation keeps the shipped file as it is. Runs only right after the
+ * file was copied in, so an admin's later choice is never changed.
+ *
+ * @param {string} contentsPath - Absolute path of the contents directory
+ * @returns {Promise<string[]>} The ids switched off
+ */
+export async function switchOffNewInstallationGuardrails(contentsPath = getContentsPath()) {
+  const file = path.join(contentsPath, GUARDRAILS_FILE);
+  const config = JSON.parse(await fs.readFile(file, 'utf8'));
+  const switchedOff = [];
+  for (const guardrail of config.guardrails || []) {
+    if (NEW_INSTALLATION_ONLY_GUARDRAILS.includes(guardrail.id) && guardrail.enabled) {
+      guardrail.enabled = false;
+      switchedOff.push(guardrail.id);
+    }
+  }
+  if (switchedOff.length > 0) {
+    await fs.writeFile(file, `${JSON.stringify(config, null, 2)}\n`);
+    logger.info('Guardrails added by this update start switched off', {
+      component: 'Setup',
+      guardrails: switchedOff
+    });
+  }
+  return switchedOff;
+}
+
 /**
  * Whether the last performInitialSetup() found no platform.json, i.e. seeded the
  * contents directory from server/defaults. False when it has not run.
@@ -467,7 +503,21 @@ export async function performInitialSetup() {
     createdFromDefaults = await isEmptyDirectory(getContentsPath());
     logger.info('Checking for missing default configuration files', { component: 'Setup' });
 
+    const hadGuardrails = await pathExists(path.join(getContentsPath(), GUARDRAILS_FILE));
+
     const filesCopied = await copyDefaultConfiguration();
+
+    // An update brings the guardrails file: its blocking guardrails start off.
+    if (!freshlySeeded && !hadGuardrails) {
+      try {
+        await switchOffNewInstallationGuardrails();
+      } catch (error) {
+        logger.error('Could not adjust the guardrails of this update', {
+          component: 'Setup',
+          error: error.code || error.name
+        });
+      }
+    }
 
     // A new installation runs no migration, so the environment variables
     // migrations used to fold into the configuration are applied here.

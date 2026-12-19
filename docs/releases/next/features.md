@@ -52,7 +52,7 @@ then told that the chat shows text only, and its tools answer in text. Before, o
 
 ## Content Guardrails Check What Goes to a Model and What Comes Back
 
-**For:** admins · **Available:** on by default (secrets only)
+**For:** admins · **Available:** new installations block secrets; after an update, all guardrails are off
 
 You can now stop content from reaching a model or an answer, or only watch for it.
 
@@ -61,6 +61,7 @@ You can now stop content from reaching a model or an answer, or only watch for i
 - Every model call passes the guardrails: chats, workflows, agents, scheduled tasks and the API.
 - Manage them under **Admin → Platform → Guardrails**: start from a template, try a sample, see the hits of the last 7 days before you switch to warn or block.
 - **Usage Reports → Safety** shows what the guardrails did and where. Matched text is never stored.
+- The guardrail **Secrets of this installation** blocks a message or an answer that contains a key or password of this iHub. It is on in new installations. After an update it is off: turn it on under **Admin → Platform → Guardrails**.
 
 **Learn more:** [Content Guardrails](../../guardrails.md)
 
