@@ -398,10 +398,11 @@ describe('the maintenance banner', () => {
     expect(screen.queryByRole('region', { name: 'Maintenance announcement' })).toBeNull();
   });
 
-  it('says so itself when hiding failed', async () => {
+  it('says so itself when hiding failed, also when reading the list again fails', async () => {
     mockApi.hideAnnouncement.mockRejectedValue(new Error('offline'));
     inRouter(<MaintenanceBanner />);
     const banner = await screen.findByRole('region', { name: 'Maintenance announcement' });
+    mockApi.fetchNotifications.mockRejectedValue(new Error('offline'));
     await userEvent.click(within(banner).getByRole('button', { name: 'Hide this announcement' }));
     expect(await screen.findByTestId('maintenance-banner-failed')).toHaveTextContent(
       'The announcement could not be hidden. Please try again.'
@@ -430,6 +431,67 @@ describe('the actions', () => {
     await act(async () => {
       release(null);
       await read;
+      await unread;
+    });
+    expect(mockApi.markNotificationUnread).toHaveBeenCalledWith('n2');
+  });
+
+  it('do not send an action that waited while the account changed', async () => {
+    const view = inRouter(<NotificationBell />);
+    await waitFor(() => expect(mockApi.fetchNotifications).toHaveBeenCalled());
+    let release;
+    mockApi.markNotificationsRead.mockReturnValue(
+      new Promise(resolve => {
+        release = resolve;
+      })
+    );
+    let read;
+    let unread;
+    act(() => {
+      read = store.markRead(['n2']);
+      unread = store.markUnread('n2').catch(error => error);
+    });
+    mockViewer.user = { id: 'bea' };
+    try {
+      view.rerender(
+        <MemoryRouter>
+          <NotificationBell />
+        </MemoryRouter>
+      );
+      await act(async () => {
+        release(null);
+        await read;
+        await unread;
+      });
+      expect(mockApi.markNotificationUnread).not.toHaveBeenCalled();
+    } finally {
+      mockViewer.user = { id: 'ada' };
+    }
+  });
+
+  it('wait for every request of "mark all read" before the next action', async () => {
+    inRouter(<NotificationBell />);
+    await waitFor(() => expect(mockApi.fetchNotifications).toHaveBeenCalled());
+    let release;
+    mockApi.markNotificationsRead.mockReturnValue(
+      new Promise(resolve => {
+        release = resolve;
+      })
+    );
+    mockApi.markAnnouncementRead.mockRejectedValue(new Error('offline'));
+    let all;
+    let unread;
+    act(() => {
+      all = store.markAllRead().catch(error => error);
+      unread = store.markUnread('n2');
+    });
+    await act(async () => {
+      await Promise.resolve();
+    });
+    expect(mockApi.markNotificationUnread).not.toHaveBeenCalled();
+    await act(async () => {
+      release(null);
+      await all;
       await unread;
     });
     expect(mockApi.markNotificationUnread).toHaveBeenCalledWith('n2');

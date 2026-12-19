@@ -1,7 +1,7 @@
 // SPDX-FileCopyrightText: IntraFind Software AG
 // SPDX-License-Identifier: LicenseRef-iHub-Apps
 
-import { useCallback, useEffect, useId, useState } from 'react';
+import { useCallback, useEffect, useId, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import {
   createAnnouncement,
@@ -409,6 +409,8 @@ export default function AdminAnnouncementsPage() {
   const { blocker, markSaved, isDirty } = useUnsavedChanges(form ? openedForm : null, form);
   // Another announcement to open while this one has changes: asked first.
   const [pendingOpen, setPendingOpen] = useState(null);
+  const sessionRef = useRef(0);
+  const loadSeqRef = useRef(0);
   const [listError, setListError] = useState(null);
   // Errors show under their control and are said once through the page's one live region.
   const fail = (setError, text) => {
@@ -416,8 +418,12 @@ export default function AdminAnnouncementsPage() {
     announce(text);
   };
   const replaceForm = next => {
-    setOpenedForm(next);
-    setForm(next);
+    // Each opening is its own editing session: a new form equal to the one
+    // saved last is still unsaved.
+    sessionRef.current += 1;
+    const opened = { ...next, session: sessionRef.current };
+    setOpenedForm(opened);
+    setForm(opened);
     setFormError(null);
   };
   const openForm = next => {
@@ -426,10 +432,16 @@ export default function AdminAnnouncementsPage() {
   };
 
   const load = useCallback(async () => {
+    // Only the newest read is used: an older answer never replaces a newer list.
+    loadSeqRef.current += 1;
+    const seq = loadSeqRef.current;
     try {
-      setData(await fetchAdminAnnouncements());
+      const next = await fetchAdminAnnouncements();
+      if (seq !== loadSeqRef.current) return;
+      setData(next);
       setLoadError(null);
     } catch (error) {
+      if (seq !== loadSeqRef.current) return;
       const text = apiErrorMessage(
         error?.originalError || error,
         t,

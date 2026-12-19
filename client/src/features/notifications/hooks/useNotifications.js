@@ -160,7 +160,7 @@ export async function refreshNotifications() {
       }),
       fetchAnnouncements(language),
       fetchNotificationMutes().catch(() => null),
-      fetchNotificationSummary().catch(() => null)
+      fetchNotificationSummary(language).catch(() => null)
     ]);
     // A newer read, or a change made meanwhile, wins; the next poll reads again.
     if (stale()) return;
@@ -194,8 +194,11 @@ export async function refreshNotifications() {
 export async function loadMoreNotifications() {
   const { ownerId, nextCursor } = state;
   if (!ownerId || !nextCursor) return;
+  const head = state.items;
   const page = await fetchNotifications({ limit: LIST_LIMIT, cursor: nextCursor });
-  if (state.ownerId !== ownerId) return;
+  // A refresh replaced the list meanwhile: this page may not follow it. The
+  // cursor stays, so "Show more" asks again.
+  if (state.ownerId !== ownerId || state.items !== head) return;
   const known = new Set(state.items.map(item => item.id));
   const added = (Array.isArray(page?.items) ? page.items : []).filter(item => !known.has(item.id));
   set({ items: [...state.items, ...added], nextCursor: page?.nextCursor ?? null });
@@ -209,7 +212,7 @@ async function poll() {
   const seq = summarySeq;
   const changes = changeSeq;
   try {
-    const summary = await fetchNotificationSummary();
+    const summary = await fetchNotificationSummary(language);
     // Another account, a newer poll, or a change made meanwhile: not this answer.
     if (state.ownerId !== ownerId || seq !== summarySeq || changes !== changeSeq) return;
     const changed = summary?.latestId !== state.latestId || summary?.unread !== state.unread;
@@ -256,7 +259,13 @@ export function useNotifications({ enabled = true, withList = false, language: l
   const current = useSyncExternalStore(subscribe, snapshot, snapshot);
 
   useEffect(() => {
-    if (lang) language = lang.slice(0, 2);
+    if (!lang) return;
+    const next = lang.slice(0, 2);
+    // The first consumer to see a new language reads the announcements in it;
+    // the newer read makes one in the old language stale.
+    if (next === language) return;
+    language = next;
+    if (state.loaded && state.ownerId) void refreshNotifications();
   }, [lang]);
 
   useEffect(() => {
@@ -296,8 +305,12 @@ async function act(apply, send) {
   apply();
   // One request at a time, in the order of the actions: the last action on a
   // notification is the one the server keeps.
-  // Sent at once when nothing is under way.
-  const run = async () => send();
+  // Sent at once when nothing is under way. An action that waited while the
+  // account changed is not sent: it would go out as the new account.
+  const run = async () => {
+    if (state.ownerId !== ownerId) throw new Error('The account changed');
+    return send();
+  };
   const sent = queued === 0 ? run() : sending.then(run);
   queued += 1;
   sending = sent
@@ -358,11 +371,15 @@ export function markAllRead() {
         items: state.items.map(item => ({ ...item, read: true })),
         unread: 0
       }),
-    () =>
-      Promise.all([
+    // Every request settles before the next action is sent; then a failure counts.
+    async () => {
+      const results = await Promise.allSettled([
         markNotificationsRead({ upTo: at }),
         ...unreadAnnouncements.map(item => markAnnouncementRead(item.id))
-      ])
+      ]);
+      const failed = results.find(result => result.status === 'rejected');
+      if (failed) throw failed.reason;
+    }
   );
 }
 
@@ -419,7 +436,12 @@ export function hideAnnouncementFor(id) {
   return act(
     () => patchAnnouncement(id, item => ({ ...item, read: true, hidden: true })),
     () => hideAnnouncement(id)
-  );
+  ).catch(error => {
+    // Not hidden: it shows again, also when reading the list again fails too,
+    // so the banner can say so and be hidden once more.
+    patchAnnouncement(id, item => ({ ...item, hidden: false }));
+    throw error;
+  });
 }
 
 /** For tests: forget everything and stop polling. */
@@ -434,6 +456,7 @@ export function resetNotificationsStore() {
   sending = Promise.resolve();
   queued = 0;
   announcementsAt = 0;
+  language = 'en';
   state = EMPTY;
   emit();
 }

@@ -49,6 +49,8 @@ import {
 } from '../services/notifications/ifinderAnnouncements.js';
 
 const ID = /^[0-9a-f-]{36}$/;
+/** A full RFC 3339 time with a zone (`Z` or an offset); a date alone is not one. */
+const RFC3339 = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}(:\d{2}(\.\d+)?)?(Z|[+-]\d{2}:\d{2})$/i;
 const LANGUAGE = /^[a-z]{2}(-[A-Za-z]{2})?$/;
 
 /** The language the caller reads in: `?language=`, else the first of `Accept-Language`, else en. */
@@ -187,6 +189,8 @@ export default function registerNotificationRoutes(app, deps = {}) {
    *       announcements shown now, and the id of the newest notification, so a client asks for
    *       the list only when it changed.
    *     tags: [Notifications]
+   *     parameters:
+   *       - { in: query, name: language, schema: { type: string, example: de } }
    *     responses:
    *       200: { description: '`{ unread, latestId }`' }
    */
@@ -243,7 +247,11 @@ export default function registerNotificationRoutes(app, deps = {}) {
       if (owned.length) await store.updateState(ownerId, state => markIdsRead(state, owned));
       const wanted = new Set(owned);
       void releaseRead(ownerId, records => records.filter(record => wanted.has(record.id)));
-    } else if (typeof upTo === 'string' && Number.isFinite(Date.parse(upTo))) {
+    } else if (
+      typeof upTo === 'string' &&
+      RFC3339.test(upTo) &&
+      Number.isFinite(Date.parse(upTo))
+    ) {
       const at = new Date(Math.min(Date.parse(upTo), now())).toISOString();
       const store = storeOf();
       const covered = new Set(

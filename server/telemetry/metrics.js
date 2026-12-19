@@ -2404,7 +2404,12 @@ export function recordWorkflowInputSource({ kind, outcome } = {}) {
 // ---- retention sweeps -------------------------------------------------------
 
 /** What a retention sweep deletes (`ihub.retention.kind`). */
-export const RETENTION_KINDS = Object.freeze(['chat', 'original_file']);
+export const RETENTION_KINDS = Object.freeze([
+  'chat',
+  'original_file',
+  'notification',
+  'announcement'
+]);
 
 /** Why it was deleted (`ihub.retention.rule`): too old, over the count, a temporary chat. */
 export const RETENTION_RULES = Object.freeze(['age', 'count', 'temporary']);

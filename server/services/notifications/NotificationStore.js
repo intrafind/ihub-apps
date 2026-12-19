@@ -489,7 +489,24 @@ export class NotificationStore {
     const docs = this.documents;
     const record = (await docs.get(NOTIFICATIONS_NAMESPACE, key))?.data;
     await docs.delete(NOTIFICATIONS_NAMESPACE, key);
-    if (record?.dedupeMarker) await this.deleteMarker(record.dedupeMarker, key);
+    await this.afterRemoval(key, record);
+  }
+
+  /**
+   * After a record is gone: its marker goes, and its notice is released in
+   * the queue even when the marker could not go (the record that names the
+   * notice is gone, so no later sweep could release it). A marker left behind
+   * is an orphan, which the next creation of its event takes over.
+   */
+  async afterRemoval(key, record) {
+    if (record?.dedupeMarker) {
+      await this.deleteMarker(record.dedupeMarker, key).catch(error =>
+        logger.warn('The marker of a removed notification could not be deleted', {
+          component: COMPONENT,
+          error: error.code || error.name
+        })
+      );
+    }
     if (record) await releaseNotices(record.ownerId, [record], this.noticeDeps);
   }
 
@@ -528,9 +545,8 @@ export class NotificationStore {
     }
     for (const { key, record } of expired) {
       await docs.delete(NOTIFICATIONS_NAMESPACE, key);
-      if (record?.dedupeMarker) await this.deleteMarker(record.dedupeMarker, key);
       // An expired notice the person never read must not hold a queue slot.
-      if (record) await releaseNotices(record.ownerId, [record], this.noticeDeps);
+      await this.afterRemoval(key, record);
       deleted += 1;
     }
     return { scanned, deleted };

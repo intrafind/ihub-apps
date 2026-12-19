@@ -269,6 +269,13 @@ describe('NotificationStore', () => {
       await notify(notice(i), { store: releasing, features: ON });
     }
     assert.deepEqual(seen, ['notice-0']);
+    // A marker that cannot go does not keep the notice from being released.
+    const markerFails = Object.create(scratch.documents);
+    markerFails.delete = (namespace, key) =>
+      namespace === NOTIFICATION_DEDUPE_NAMESPACE
+        ? Promise.reject(new Error('disk'))
+        : scratch.documents.delete(namespace, key);
+    releasing.injected = markerFails;
     clock += (RETENTION_DAYS + 1) * DAY_MS;
     await releasing.sweepExpired();
     assert.equal(seen.length, MAX_PER_OWNER + 1);

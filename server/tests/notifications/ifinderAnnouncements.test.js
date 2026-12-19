@@ -292,8 +292,43 @@ describe('reading iFinder', () => {
         g.open();
       }
       await pending;
-      // The older answer was not kept, so a failure has nothing to show.
+      // The older answer is neither shown nor kept, so a failure has nothing to show.
+      assert.deepEqual(await pending, []);
       assert.deepEqual(await ifinderAnnouncementsFor(ADA, options), []);
+    });
+  });
+
+  it('keeps a failure from making an old answer fresh again', async () => {
+    let clock = Date.parse('2026-12-20T09:00:00Z');
+    const { fetch, calls } = fakeFetch(
+      { status: 200, body: { notifications: [announcement({ expires_at: null })] } },
+      { status: 503, body: null }
+    );
+    const options = { fetch, authorize, mayUse: granted, now: () => clock };
+    await inIFinder(async () => {
+      assert.equal((await ifinderAnnouncementsFor(ADA, options)).length, 1);
+      clock += CACHE_MS - 1000;
+      // Fails just before the answer gets old: the kept one still stands in.
+      assert.equal((await ifinderAnnouncementsFor(ADA, { ...options, fresh: true })).length, 1);
+      clock += 2000;
+      // The failure is still kept, but the answer behind it is old now.
+      assert.deepEqual(await ifinderAnnouncementsFor(ADA, options), []);
+      assert.equal(calls.length, 2);
+    });
+  });
+
+  it('leaves out an announcement that already ended when iFinder answers', async () => {
+    const ended = announcement({ id: 'n-2', expires_at: '2026-12-01T00:00:00Z' });
+    const { fetch } = fakeFetch({
+      status: 200,
+      body: { notifications: [announcement({ expires_at: null }), ended] }
+    });
+    await inIFinder(async () => {
+      const items = await ifinderAnnouncementsFor(ADA, { fetch, authorize, mayUse: granted });
+      assert.deepEqual(
+        items.map(item => item.id),
+        ['ifinder:n-1']
+      );
     });
   });
 

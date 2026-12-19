@@ -67,8 +67,23 @@ const defaultAuthorize = user => iFinderTokenProvider.getAuthorizationHeader(use
 /** userId → `{ at, language, items }` */
 const cache = new Map();
 
-/** person id → how many reads or hides they made; a read under way checks it before it keeps its answer. */
+/**
+ * person id → the generation of their kept answer: a read, a hide or a refusal
+ * starts a new one, and a read under way checks it before it keeps its answer.
+ * Generations come from one counter and are never used twice; a person whose
+ * entry was evicted gets the highest evicted one, so an eviction can never
+ * make an old generation current again.
+ */
 const generations = new Map();
+/** person id → the generation in which iFinder last refused them. */
+const refusals = new Map();
+let lastGeneration = 0;
+let generationFloor = 0;
+let refusalFloor = 0;
+
+const generationOf = key => generations.get(key) ?? generationFloor;
+/** Whether iFinder refused the person since this generation. */
+const refusedSince = (key, generation) => (refusals.get(key) ?? refusalFloor) > generation;
 
 /** Whether iHub shows iFinder's announcements. */
 export function ifinderAnnouncementsEnabled(
@@ -155,6 +170,9 @@ export async function ifinderAnnouncementsFor(user, options = {}) {
   const cached = cache.get(key);
   const current = item => !item.endsAt || Date.parse(item.endsAt) > now();
   if (!fresh && cached && cached.language === language && now() - cached.at < cached.ttl) {
+    // A kept failure holds back new asks, but its items only as long as the
+    // answer they came from is fresh.
+    if (cached.goodAt !== undefined && now() - cached.goodAt >= CACHE_MS) return [];
     return cached.items.filter(current);
   }
   // When iFinder fails, the kept answer stands in while it is fresh, without
@@ -167,7 +185,8 @@ export async function ifinderAnnouncementsFor(user, options = {}) {
     const usable = cached && cached.language === language;
     const goodAt = usable ? (cached.goodAt ?? cached.at) : 0;
     const items = usable && now() - goodAt < CACHE_MS ? cached.items.filter(current) : [];
-    if ((generations.get(key) || 0) === generation) {
+    if (refusedSince(key, generation)) return [];
+    if (generationOf(key) === generation) {
       remember(key, {
         at: now(),
         goodAt,
@@ -179,7 +198,7 @@ export async function ifinderAnnouncementsFor(user, options = {}) {
     return items;
   };
   // A read or hide since this request began makes its answer stale: not kept.
-  const generation = generations.get(key) || 0;
+  const generation = generationOf(key);
   const cfg = getIFinderConfig();
   const url = `${baseOf(cfg)}${MY_NOTIFICATIONS_PATH}?${new URLSearchParams({
     include_read: 'true',
@@ -208,7 +227,7 @@ export async function ifinderAnnouncementsFor(user, options = {}) {
       // iFinder no longer lets this person read them: nothing kept is shown.
       // A read under way that began before keeps nothing either.
       if (unauthorized) {
-        forget(key);
+        forget(key, { refused: true });
         return [];
       }
       return fallback();
@@ -221,7 +240,9 @@ export async function ifinderAnnouncementsFor(user, options = {}) {
       return fallback();
     }
     const list = Array.isArray(body?.notifications) ? body.notifications : [];
-    items = list.map(item => announcementOfIFinder(item, language)).filter(Boolean);
+    items = list
+      .map(item => announcementOfIFinder(item, language))
+      .filter(item => item && current(item));
   } catch (error) {
     recordNotificationSourceError('ifinder', reasonOf(error));
     logger.warn('iFinder announcements could not be read', {
@@ -230,7 +251,9 @@ export async function ifinderAnnouncementsFor(user, options = {}) {
     });
     return fallback(reasonOf(error));
   }
-  if ((generations.get(key) || 0) !== generation) return items;
+  // Refused meanwhile: what was read before is not shown either.
+  if (refusedSince(key, generation)) return [];
+  if (generationOf(key) !== generation) return items;
   remember(key, { at: now(), language, items, ttl: CACHE_MS });
   return items;
 }
@@ -291,14 +314,32 @@ export async function markIFinderAnnouncement(
 }
 
 /** Drop a person's kept answer and make every read under way not keep its own. */
-function forget(key) {
+function forget(key, { refused = false } = {}) {
   cache.delete(key);
-  generations.set(key, (generations.get(key) || 0) + 1);
-  while (generations.size > MAX_CACHED) generations.delete(generations.keys().next().value);
+  lastGeneration += 1;
+  generationFloor = bump(generations, key, lastGeneration, generationFloor);
+  if (refused) refusalFloor = bump(refusals, key, lastGeneration, refusalFloor);
+}
+
+/** Set a person's generation, newest last; returns the floor raised by what was evicted. */
+function bump(map, key, value, floor) {
+  map.delete(key);
+  map.set(key, value);
+  let raised = floor;
+  while (map.size > MAX_CACHED) {
+    const [oldest, evicted] = map.entries().next().value;
+    map.delete(oldest);
+    raised = Math.max(raised, evicted);
+  }
+  return raised;
 }
 
 /** Forget every kept answer (tests). */
 export function clearIFinderAnnouncementCache() {
   cache.clear();
   generations.clear();
+  refusals.clear();
+  lastGeneration = 0;
+  generationFloor = 0;
+  refusalFloor = 0;
 }

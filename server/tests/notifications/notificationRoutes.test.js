@@ -280,7 +280,12 @@ describe('read, unread and remove', () => {
   });
 
   it('refuses a mark-read without ids or a valid time', async () => {
-    for (const body of [{}, { ids: ['not-an-id'] }, { upTo: 'yesterday' }]) {
+    for (const body of [
+      {},
+      { ids: ['not-an-id'] },
+      { upTo: 'yesterday' },
+      { upTo: '2026-12-19' }
+    ]) {
       const res = await as('ada').post('/api/notifications/_mark-read').send(body);
       assert.equal(res.status, 400, JSON.stringify(body));
     }
