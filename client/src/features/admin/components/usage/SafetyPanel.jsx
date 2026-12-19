@@ -84,6 +84,8 @@ function EventList({ state, nameOf, guardrailIds, refreshToken }) {
   const [loaded, setLoaded] = useState(false);
   const [error, setError] = useState(null);
   const seqRef = useRef(0);
+  // The query the shown rows belong to: a new query hides them at once.
+  const shownKeyRef = useRef(null);
   const filters = state.safety;
   const key = JSON.stringify({ ...state.rangeParams, ...filters });
 
@@ -94,6 +96,12 @@ function EventList({ state, nameOf, guardrailIds, refreshToken }) {
       // A first page starts the query over: no "Load more" with the cursor of
       // the previous query while it loads.
       if (!next) setCursor(null);
+      // Rows of another range or filter are not shown while the new ones load;
+      // a live refresh of the same query keeps them until the new page is in.
+      if (!next && shownKeyRef.current !== key) {
+        setItems([]);
+        setLoaded(false);
+      }
       try {
         const page = await fetchGuardrailEvents({
           ...JSON.parse(key),
@@ -102,6 +110,7 @@ function EventList({ state, nameOf, guardrailIds, refreshToken }) {
         });
         if (mine !== seqRef.current) return;
         setItems(prev => (next ? [...prev, ...page.items] : page.items));
+        shownKeyRef.current = key;
         setCursor(page.nextCursor);
         setError(null);
         setLoaded(true);
@@ -112,6 +121,7 @@ function EventList({ state, nameOf, guardrailIds, refreshToken }) {
         if (!next) {
           setItems([]);
           setLoaded(false);
+          shownKeyRef.current = null;
         }
       } finally {
         if (mine === seqRef.current) setLoading(false);
