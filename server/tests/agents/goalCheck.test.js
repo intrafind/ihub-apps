@@ -24,9 +24,10 @@ import {
   transcriptText
 } from '../../services/agents/goalCheck.js';
 import { peekRunEnd, resetRunEnds } from '../../services/agents/agentRunEnd.js';
-import { SSE_V2_EVENTS } from '../../../shared/runEvents.js';
+import { RUN_LOG_EVENTS, SSE_V2_EVENTS } from '../../../shared/runEvents.js';
 import { goalCheckedData } from '../../services/loop/contracts/sseV2.js';
-import { makeClient, sseResponse, MODELS } from '../loop/helpers/llmFixtures.js';
+import { makeClient, sseResponse, MODELS, captureRunLog } from '../loop/helpers/llmFixtures.js';
+import { projectLedgerEvent } from '../../services/loop/RunStream.js';
 
 const model = { ...MODELS.openai, contextWindow: 200_000 };
 const usage = { prompt_tokens: 100, completion_tokens: 10, total_tokens: 110 };
@@ -72,7 +73,7 @@ const searchTool = {
   parameters: { type: 'object', properties: { query: { type: 'string' } } }
 };
 
-function makeLoop(turns) {
+function makeLoop(turns, { runLog } = {}) {
   const steps = [...turns];
   const requests = [];
   const { client } = makeClient({
@@ -86,7 +87,8 @@ function makeLoop(turns) {
   });
   const loop = new AgentLoop({
     llmClient: client,
-    logger: { debug() {}, info() {}, warn() {}, error() {} }
+    logger: { debug() {}, info() {}, warn() {}, error() {} },
+    ...(runLog ? { runLog } : {})
   });
   return { loop, requests };
 }
@@ -421,4 +423,29 @@ test('the checks and the end of a goal are counted with closed labels only', asy
       assert.doesNotMatch(JSON.stringify(labels), /Secret|supplier/i, 'no reason text');
     }
   }
+});
+
+test('each check goes into the ledger too, and a re-sync rebuilds its frame', async () => {
+  const { runLog, events } = await captureRunLog();
+  const { runId } = await runLog.startRun({ kind: 'chat', user: { id: 'user-ada' } });
+  const { loop } = makeLoop(
+    [toolTurn('c1', 'suppliers'), textTurn('A.'), toolTurn('c2', 'b'), textTurn('B.')],
+    { runLog }
+  );
+  const { check } = scripted([
+    { verdict: 'not_met', reason: 'B is missing.' },
+    { verdict: 'met', reason: 'ok' }
+  ]);
+  const { frames } = await run(loop, goalSeam({ check }), { runId });
+  const live = frames.filter(frame => frame.type === SSE_V2_EVENTS.GOAL_CHECKED);
+  const ledger = events.filter(
+    event => event.runId === runId && event.type === RUN_LOG_EVENTS.GOAL_CHECK
+  );
+  assert.equal(ledger.length, live.length);
+  const resynced = ledger.flatMap(event => projectLedgerEvent(event));
+  assert.deepEqual(
+    resynced.map(envelope => [envelope.type, envelope.data]),
+    live.map(frame => [frame.type, frame.data]),
+    'a reload shows the same rows'
+  );
 });

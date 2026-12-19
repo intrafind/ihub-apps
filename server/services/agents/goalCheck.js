@@ -31,7 +31,7 @@
  * @module services/agents/goalCheck
  */
 import logger from '../../utils/logger.js';
-import { SSE_V2_EVENTS } from '../../../shared/runEvents.js';
+import { RUN_LOG_EVENTS, SSE_V2_EVENTS } from '../../../shared/runEvents.js';
 import { recordGoalCheck, recordGoalRun } from '../../telemetry/metrics.js';
 import { peekRunEnd, rememberRunEnd } from './agentRunEnd.js';
 
@@ -289,6 +289,15 @@ export function continueGuidance(reason) {
 }
 
 function emit(ctx, data) {
+  // Into the run's ledger too, so a reload, a re-attach or a restart shows the
+  // checks made so far (`projectLedgerEvent`).
+  if (ctx?.ledgerId && typeof ctx.runLog?.append === 'function') {
+    try {
+      ctx.runLog.append(ctx.ledgerId, RUN_LOG_EVENTS.GOAL_CHECK, data);
+    } catch {
+      // The live frame still goes out; the ledger is best effort here.
+    }
+  }
   return ctx?.meta?.stream?.emit?.(SSE_V2_EVENTS.GOAL_CHECKED, data) ?? null;
 }
 
