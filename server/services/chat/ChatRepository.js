@@ -52,6 +52,7 @@ import { DELEGATE_CHAT_KIND, isDelegateChat, isListableChat } from './chatKinds.
 import { isAgentId } from '../../../shared/agentDefinition.js';
 import { AgentChatIndex } from '../agents/agentChats.js';
 import { AgentChatTextIndex } from '../agents/chatSearch.js';
+import { ChatCheckpointStore } from './ChatCheckpointStore.js';
 
 const COMPONENT = 'ChatRepository';
 
@@ -964,7 +965,8 @@ export class ChatRepository {
     artifacts = null,
     files = null,
     evidence = null,
-    shares = null
+    shares = null,
+    checkpoints = null
   } = {}) {
     this.documents = documents || null;
     this.locks = locks || null;
@@ -973,6 +975,7 @@ export class ChatRepository {
     this._files = files;
     this._evidence = evidence;
     this._shares = shares;
+    this._checkpoints = checkpoints;
     /**
      * Messages one chat may keep, or null for "ask the platform config".
      * Resolved per write rather than captured here, so an admin who lowers it
@@ -1017,6 +1020,21 @@ export class ChatRepository {
    */
   evidenceStore() {
     return this._evidence || getChatEvidenceRepository();
+  }
+
+  /**
+   * The compaction checkpoint store of this repository's chats (#3192).
+   *
+   * @returns {ChatCheckpointStore}
+   */
+  checkpointStore() {
+    return (
+      this._checkpoints ||
+      new ChatCheckpointStore({
+        documents: this.documents,
+        blobs: readFacet(getStorage(), 'blobs')
+      })
+    );
   }
 
   /**
@@ -2268,6 +2286,18 @@ export class ChatRepository {
         });
       }
     }
+    // Its compaction checkpoints and the originals they keep (#3192).
+    if (proceeded) {
+      try {
+        await this.checkpointStore().deleteChat(chatId);
+      } catch (error) {
+        this.logger.error('Compaction checkpoints of a deleted chat not removed', {
+          component: COMPONENT,
+          chatId,
+          error: error.message
+        });
+      }
+    }
     // The chat of an agent leaves the agent's index with it.
     if (proceeded && result?.agentId) {
       try {
@@ -2416,6 +2446,8 @@ export class ChatRepository {
       // payloads live in their own documents, which nothing else would ever
       // reach again: a descriptor is the only path to one.
       const discarded = [];
+      // The messages an edit cut off: the turns the person replaced.
+      const edited = [];
       if (replaceFromMessageId) {
         const index = messages.findIndex(entry => entry.id === replaceFromMessageId);
         if (index === -1) {
@@ -2424,6 +2456,7 @@ export class ChatRepository {
           });
         }
         discarded.push(...messages.slice(index));
+        edited.push(...messages.slice(index));
         messages = messages.slice(0, index);
       }
 
@@ -2540,6 +2573,7 @@ export class ChatRepository {
       }
 
       this._deleteEvidenceOf(chatId, discarded);
+      await this._dropCheckpointsOf(chatId, edited, [...messages, entry]);
       return { message: entry, messages, chat: savedChat, released };
     });
   }
@@ -2719,6 +2753,30 @@ export class ChatRepository {
    * @returns {void}
    * @private
    */
+  /**
+   * Remove the compaction checkpoints of the runs whose turns an edit cut
+   * off, before the next run of the chat reads them (#3192): it must not
+   * answer from the results of a branch the person threw away. Awaited, so
+   * the turn that follows never sees them; a failure is logged.
+   * @private
+   */
+  async _dropCheckpointsOf(chatId, edited, kept) {
+    const keptRuns = new Set(kept.map(message => message?.runId).filter(Boolean));
+    const runIds = [
+      ...new Set(edited.map(message => message?.runId).filter(id => id && !keptRuns.has(id)))
+    ];
+    if (runIds.length === 0) return;
+    try {
+      await this.checkpointStore().dropRuns(chatId, runIds);
+    } catch (error) {
+      this.logger.warn('Compaction checkpoints of edited turns not removed', {
+        component: COMPONENT,
+        chatId,
+        error: error.message
+      });
+    }
+  }
+
   _deleteEvidenceOf(chatId, messages) {
     const ids = messages
       .filter(message => message?.role === 'assistant' && message.id)

@@ -1427,6 +1427,8 @@ export class ChatHost {
       tools: turn.loopTools,
       resume: start.resume,
       archiveRunIds: turn.archiveRunIds,
+      // A stored chat keeps its compaction checkpoints (#3192).
+      persistChat: Boolean(turn.persist),
       budgets: turnBudgets(turn),
       signal: turn.controller.signal,
       timeoutMs: turn.timeoutMs,
@@ -1566,6 +1568,7 @@ export class ChatHost {
       },
       summaryModel: chatCompactionModel({ model, user }),
       ...(inputs.archiveRunIds.length ? { archiveRunIds: inputs.archiveRunIds } : {}),
+      ...(inputs.persistChat ? { persistChat: true } : {}),
       options: {
         maxTokens: turn.maxTokens,
         responseFormat: turn.responseFormat,

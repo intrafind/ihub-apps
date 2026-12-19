@@ -773,3 +773,13 @@ To open agents to a pilot group after the upgrade, switch on **Admin → Feature
 only that group **Use agents** under **Admin → Groups**.
 
 **Learn more:** [Agents](../../agents.md)
+
+## Long Chats Keep What Earlier Turns Found
+
+**For:** users · **Available:** on by default, in every stored chat
+
+When a long answer fills the model's context, iHub condenses older search and tool results into short notes. These notes and the full results are now kept with the chat. The next message in the same chat starts from them, and the assistant can read a full result again instead of searching once more. Before, they were gone once the answer was finished.
+
+Incognito chats keep nothing. Everything is deleted with the chat.
+
+**Learn more:** [Agent loop → Findings digest](../../agent-loop.md)

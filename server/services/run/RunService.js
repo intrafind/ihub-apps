@@ -346,6 +346,8 @@ export function turnRunSpec({ context, prep, caller = 'chat' }) {
  * @param {Array<Object>} turn.tools - the tools offered to the model (`markInteractiveTools`)
  * @param {Object|null} [turn.resume] - the call(s) the loop runs first (approval, connect)
  * @param {string[]} [turn.archiveRunIds]
+ * @param {boolean} [turn.persistChat] - The chat is stored: its compaction
+ *   checkpoints are read and written (#3192).
  * @param {Object} turn.budgets - `policies.budgets`
  * @param {AbortSignal} turn.signal
  * @param {number} [turn.timeoutMs]
@@ -1348,6 +1350,7 @@ export class RunService {
             },
             summaryModel: chatCompactionModel({ model, user: principal }),
             ...(turn.archiveRunIds?.length ? { archiveRunIds: turn.archiveRunIds } : {}),
+            ...(turn.persistChat === true ? { persistChat: true } : {}),
             options: {
               maxTokens: prep.maxTokens,
               responseFormat: prep.responseFormat,
