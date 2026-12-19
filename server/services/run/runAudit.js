@@ -150,6 +150,7 @@ export default auditRefusal;
  * @param {string} [params.code] - the tool result code the model got
  * @param {string|null} [params.runId]
  * @param {string} [params.runKind] - `chat`, `workflow`, `agent`, …
+ * @param {string} [params.runOrigin] - what started the run (`schedule`, `followup`, `webhook`, …): the audit source
  * @returns {Object|null} the entry, or null when none was written
  */
 export function auditToolPolicyDecision({
@@ -162,7 +163,8 @@ export function auditToolPolicyDecision({
   scope,
   code,
   runId,
-  runKind
+  runKind,
+  runOrigin
 }) {
   if (decision === 'deny') recordSecurityEvent('tool_denied');
   const what = by === 'rule' ? `rule "${pattern}"` : `hook "${hookId}"`;
@@ -178,7 +180,7 @@ export function auditToolPolicyDecision({
     resourceId: String(ruleId || ''),
     summary: summaries[decision] || `Tool ${ruleId}: ${what}`,
     result: decision === 'deny' || decision === 'withheld' ? 'failure' : 'success',
-    source: runKind === 'schedule' ? 'schedule' : 'web',
+    source: SOURCE_BY_ORIGIN[runOrigin] || 'web',
     actor: principalId
       ? { id: String(principalId), username: String(principalId), groups: [], authenticated: true }
       : { id: 'unknown', username: 'unknown', groups: [], authenticated: false },
@@ -190,7 +192,8 @@ export function auditToolPolicyDecision({
       ...(scope ? { scope } : {}),
       ...(code ? { code } : {}),
       ...(runId ? { runId: String(runId) } : {}),
-      ...(runKind ? { runKind } : {})
+      ...(runKind ? { runKind } : {}),
+      ...(runOrigin ? { runOrigin } : {})
     }
   });
 }

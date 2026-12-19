@@ -381,19 +381,22 @@ const postHook = (extra = {}) => ({
   url: 'https://policy.example/post',
   ...extra
 });
-const outcomeOf = content => ({
-  message: { role: 'tool', tool_call_id: 'call_1', content },
-  sources: { items: [{ url: 'https://x' }] }
+const resultOf = content => ({
+  rawResult: content,
+  message: { role: 'tool', tool_call_id: 'call_1', content, imageData: { data: 'QUJD' } },
+  lifted: { files: [], images: [{ id: 'img-1' }] }
 });
 
-test('a postTool hook can replace the result; the replaced result adds no sources', async () => {
+test('a postTool hook replaces the message, the raw result and the lifted images', async () => {
   const { seam, audits, requests } = seamWith({ toolApproval: { hooks: [postHook()] } }, [
-    { body: { result: 'IBAN [redacted]' } }
+    { body: { result: { iban: '[redacted]' } } }
   ]);
-  const outcome = outcomeOf('IBAN DE89 3704 0044 0532 0130 00');
-  await seam.postTool(loopCtx(), callInfo(MCP_DELETE), outcome);
-  assert.equal(outcome.message.content, 'IBAN [redacted]');
-  assert.equal(outcome.sources, undefined);
+  const outcome = resultOf('IBAN DE89 3704 0044 0532 0130 00');
+  await seam.filterResult(loopCtx(), callInfo(MCP_DELETE), outcome);
+  assert.equal(outcome.message.content, '{"iban":"[redacted]"}');
+  assert.deepEqual(outcome.rawResult, { iban: '[redacted]' });
+  assert.equal(outcome.message.imageData, undefined);
+  assert.equal(outcome.lifted, null);
   assert.equal(requests[0].body.result, 'IBAN DE89 3704 0044 0532 0130 00');
   assert.equal(requests[0].body.resultTruncated, false);
   assert.equal(audits[0].decision, 'replace');
@@ -401,10 +404,11 @@ test('a postTool hook can replace the result; the replaced result adds no source
 
 test('a postTool hook that leaves the result changes nothing', async () => {
   const { seam, audits } = seamWith({ toolApproval: { hooks: [postHook()] } }, [{ body: {} }]);
-  const outcome = outcomeOf('fine');
-  await seam.postTool(loopCtx(), callInfo(MCP_DELETE), outcome);
+  const outcome = resultOf('fine');
+  await seam.filterResult(loopCtx(), callInfo(MCP_DELETE), outcome);
   assert.equal(outcome.message.content, 'fine');
-  assert.ok(outcome.sources);
+  assert.equal(outcome.rawResult, 'fine');
+  assert.ok(outcome.lifted);
   assert.equal(audits.length, 0);
 });
 
@@ -412,11 +416,34 @@ test('a failed postTool hook with failMode closed withholds the result', async (
   const { seam, audits } = seamWith({ toolApproval: { hooks: [postHook()] } }, [
     new Error('connection refused')
   ]);
-  const outcome = outcomeOf('secret stuff');
-  await seam.postTool(loopCtx(), callInfo(MCP_DELETE), outcome);
+  const outcome = resultOf('secret stuff');
+  await seam.filterResult(loopCtx(), callInfo(MCP_DELETE), outcome);
   assert.equal(JSON.parse(outcome.message.content).code, 'TOOL_RESULT_WITHHELD');
-  assert.equal(outcome.sources, undefined);
+  assert.equal(outcome.rawResult.code, 'TOOL_RESULT_WITHHELD');
+  assert.equal(outcome.lifted, null);
   assert.equal(audits[0].decision, 'withheld');
+});
+
+test('a person stopping the answer during a hook call is no hook failure', async () => {
+  const stop = Object.assign(new Error('The operation was aborted.'), { name: 'AbortError' });
+  const pre = seamWith({ toolApproval: { hooks: [preHook()] } }, [stop]);
+  await assert.rejects(pre.seam.preTool(loopCtx(), callInfo(MCP_DELETE)), { name: 'AbortError' });
+  assert.equal(pre.audits.length, 0);
+
+  const post = seamWith({ toolApproval: { hooks: [postHook()] } }, [stop]);
+  const outcome = resultOf('secret stuff');
+  await assert.rejects(post.seam.filterResult(loopCtx(), callInfo(MCP_DELETE), outcome), {
+    name: 'AbortError'
+  });
+  assert.equal(post.audits.length, 0);
+  assert.equal(outcome.message.content, 'secret stuff');
+});
+
+test('the audit entry names what started the run', async () => {
+  const { seam, audits } = seamWith({ toolApproval: { rules: { deny: ['mcp:*:delete_*'] } } });
+  const ctx = { ...loopCtx(), meta: { run: { origin: 'schedule' } } };
+  await seam.preTool(ctx, callInfo(MCP_DELETE));
+  assert.equal(audits[0].runOrigin, 'schedule');
 });
 
 test('signature: HMAC-SHA256 over "<timestamp>.<body>"', () => {

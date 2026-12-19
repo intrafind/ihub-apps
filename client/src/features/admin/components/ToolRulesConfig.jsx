@@ -35,6 +35,13 @@ export function patternsFromText(text) {
     .filter(Boolean);
 }
 
+let nextHookKey = 0;
+
+function nextKey(prefix) {
+  nextHookKey += 1;
+  return `${prefix}-${nextHookKey}`;
+}
+
 /** The form as loaded from `platform.json` → `toolApproval`. */
 export function toolRulesFormFrom(toolApproval) {
   const rules = toolApproval?.rules || {};
@@ -42,7 +49,11 @@ export function toolRulesFormFrom(toolApproval) {
     deny: (rules.deny || []).join('\n'),
     ask: (rules.ask || []).join('\n'),
     allow: (rules.allow || []).join('\n'),
-    hooks: Array.isArray(toolApproval?.hooks) ? toolApproval.hooks.map(hook => ({ ...hook })) : []
+    // Each row gets a key of its own, so removing one does not hand its
+    // state to the row below.
+    hooks: Array.isArray(toolApproval?.hooks)
+      ? toolApproval.hooks.map(hook => ({ ...hook, _key: nextKey('saved') }))
+      : []
   };
 }
 
@@ -106,12 +117,9 @@ export function toolRulesFormProblem(form) {
   return toolRulesProblem(rules, 'rules') || toolHooksProblem(hooks, 'hooks');
 }
 
-let nextHookKey = 0;
-
 function newHook(index) {
-  nextHookKey += 1;
   return {
-    _key: `new-${nextHookKey}`,
+    _key: nextKey('new'),
     id: `hook-${index + 1}`,
     event: 'preTool',
     match: 'mcp:**',

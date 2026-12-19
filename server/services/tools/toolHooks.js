@@ -36,6 +36,7 @@ import crypto from 'node:crypto';
 import { httpFetch } from '../../utils/httpConfig.js';
 import credentialService from '../CredentialService.js';
 import logger from '../../utils/logger.js';
+import { isAbortError } from '../loop/contracts/errors.js';
 import { startSpan, SpanKind } from '../../telemetry/spans.js';
 import { recordToolPolicyDecision } from '../../telemetry/metrics.js';
 import {
@@ -185,6 +186,9 @@ async function runHook(hook, payload, { source, outcomeOf, signal, fetch }) {
     recordToolPolicyDecision(source, outcome);
     return { answer, outcome };
   } catch (error) {
+    // A person stopped the answer: not a hook failure, and no fail mode
+    // applies. The stop goes on to the loop, which ends the run.
+    if (signal?.aborted || isAbortError(error)) throw error;
     const outcome = isTimeout(error) ? 'timeout' : 'error';
     span.fail(error);
     span.setAttributes({

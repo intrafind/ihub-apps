@@ -233,8 +233,12 @@ The answer is a JSON object:
   means no objection: the modes and rules still apply. Hooks are called in order; the first `deny`
   ends it.
 - **`postTool`**: `{}` keeps the result. `{ "result": … }` replaces what the model and the chat get.
-  A replaced result adds no sources to the answer. A failed hook with `failMode: closed`
-  withholds the result (`TOOL_RESULT_WITHHELD`).
+  The hook runs before the result is shortened or stored, so the stored copy, the chat log and a
+  later re-read by the model all hold the replaced result. Images in the result are dropped. A
+  failed hook with `failMode: closed` withholds the result (`TOOL_RESULT_WITHHELD`).
+
+A person who stops the answer while a hook is called stops the run. This is no hook failure: the
+fail mode does not apply and nothing is audited.
 
 Every refusal, forced approval and replaced or withheld result is written to the audit log
 (`execute` on the resource `tool`, with the rule's pattern or the hook's id). The metric

@@ -68,6 +68,38 @@ function principalOf(ctx) {
   return ctx?.runLog?.getRunMeta?.(ctx.runId)?.principalId ?? null;
 }
 
+/** The run an audit entry names: its id, kind and what started it. */
+function runRefs(ctx) {
+  const origin = ctx?.meta?.run?.origin;
+  return {
+    runId: ctx?.runId,
+    runKind: ctx?.kind,
+    ...(typeof origin === 'string' && origin ? { runOrigin: origin } : {})
+  };
+}
+
+/** A replaced result as a value: parsed JSON when it is JSON, else the text. */
+function resultValueOf(content) {
+  if (typeof content !== 'string') return content;
+  try {
+    return JSON.parse(content);
+  } catch {
+    return content;
+  }
+}
+
+/**
+ * Put a replaced result in place of the tool's own: the message, the raw
+ * result the later seams read (chat preview, interaction log, image lift),
+ * and the binary parts lifted out of it.
+ */
+function replaceResult(result, content) {
+  result.message = { ...result.message, content };
+  delete result.message.imageData;
+  result.rawResult = resultValueOf(content);
+  result.lifted = null;
+}
+
 /** What a hook is told about the call, the run and whom it acts for. */
 function hookPayload(event, ctx, info, ruleId) {
   const refs = ctx?.refs && typeof ctx.refs === 'object' ? ctx.refs : {};
@@ -142,8 +174,7 @@ export function toolPolicySeam({
           pattern: policy.rule?.pattern,
           scope: policy.rule?.scope,
           code: TOOL_RULE_ERROR_CODES.TOOL_DENIED_BY_RULE,
-          runId: ctx?.runId,
-          runKind: ctx?.kind
+          ...runRefs(ctx)
         });
         return {
           handled: true,
@@ -171,8 +202,7 @@ export function toolPolicySeam({
           by: 'hook',
           hookId: verdict.hookId,
           code: TOOL_RULE_ERROR_CODES.TOOL_DENIED_BY_HOOK,
-          runId: ctx?.runId,
-          runKind: ctx?.kind
+          ...runRefs(ctx)
         });
         return {
           handled: true,
@@ -187,8 +217,7 @@ export function toolPolicySeam({
           decision: 'ask',
           by: 'hook',
           hookId: verdict.hookId,
-          runId: ctx?.runId,
-          runKind: ctx?.kind
+          ...runRefs(ctx)
         });
         // Read by the approval seams behind this one.
         info.forceApproval = {
@@ -199,9 +228,13 @@ export function toolPolicySeam({
       return null;
     },
 
-    async postTool(ctx, info, outcome) {
+    /**
+     * Runs before the result is bounded and spilled, so the spill, a later
+     * recall and every seam after this one hold the result the hooks left.
+     */
+    async filterResult(ctx, info, result) {
       const toolDef = info?.toolDef;
-      if (!toolDef || !outcome?.message) return;
+      if (!toolDef || !result?.message) return;
       const platform = getPlatform();
       const ruleId = toolRuleIdOf(toolDef);
       const hooks = hooksFor(platform, 'postTool', ruleId);
@@ -210,17 +243,12 @@ export function toolPolicySeam({
       const { content, changedBy, withheldBy } = await runPostToolHooks({
         hooks,
         payload: hookPayload('postTool', ctx, info, ruleId),
-        content: outcome.message.content,
+        content: result.message.content,
         signal: ctx?.signal,
         fetch
       });
       if (withheldBy) {
-        outcome.message = {
-          ...outcome.message,
-          content: JSON.stringify(withheldPayload(toolName))
-        };
-        delete outcome.message.imageData;
-        outcome.sources = undefined;
+        replaceResult(result, JSON.stringify(withheldPayload(toolName)));
         audit({
           principalId: principalOf(ctx),
           ruleId,
@@ -228,16 +256,12 @@ export function toolPolicySeam({
           by: 'hook',
           hookId: withheldBy,
           code: TOOL_RULE_ERROR_CODES.TOOL_RESULT_WITHHELD,
-          runId: ctx?.runId,
-          runKind: ctx?.kind
+          ...runRefs(ctx)
         });
         return;
       }
       if (changedBy.length) {
-        outcome.message = { ...outcome.message, content };
-        delete outcome.message.imageData;
-        // What the call found came from the result a hook replaced.
-        outcome.sources = undefined;
+        replaceResult(result, content);
         for (const hookId of changedBy) {
           audit({
             principalId: principalOf(ctx),
@@ -245,8 +269,7 @@ export function toolPolicySeam({
             decision: 'replace',
             by: 'hook',
             hookId,
-            runId: ctx?.runId,
-            runKind: ctx?.kind
+            ...runRefs(ctx)
           });
         }
       }
