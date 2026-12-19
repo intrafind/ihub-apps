@@ -99,6 +99,8 @@ function EventList({ state, nameOf, guardrailIds, autoRefresh }) {
       if (!next) setCursor(null);
       // Rows of another range or filter are not shown while the new ones load.
       if (!next && shownKeyRef.current !== key) {
+        // Also stops a live refresh of the old query that is still running.
+        shownKeyRef.current = null;
         setItems([]);
         setLoaded(false);
       }
