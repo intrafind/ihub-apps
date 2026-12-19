@@ -50,7 +50,8 @@ export function draftOf(value) {
 
 /**
  * The arguments a draft stands for, or the names whose draft is not a value
- * of the argument's kind (a number field with letters in it).
+ * of the argument's kind (a number field with letters in it). An argument
+ * whose draft is unchanged keeps its original value.
  *
  * @param {Object} args - the arguments as the assistant wrote them
  * @param {Object} draft - name → draft ({@link draftOf})
@@ -63,6 +64,10 @@ export function argsFromDraft(args, draft) {
     if (!Object.hasOwn(draft || {}, name)) continue;
     const kind = editableArgKind(value);
     const raw = draft[name];
+    // A field the person did not change keeps the value exactly as written:
+    // a list with a line break, spaces or an empty entry would not survive
+    // the round trip through one-entry-per-line text.
+    if (raw === draftOf(value)) continue;
     if (kind === 'text') out[name] = String(raw);
     else if (kind === 'boolean') out[name] = Boolean(raw);
     else if (kind === 'textList') {

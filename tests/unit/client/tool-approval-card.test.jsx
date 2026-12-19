@@ -7,6 +7,10 @@ import ApprovalCard, {
   formatApprovalArgs
 } from '../../../client/src/features/chat/components/ApprovalCard';
 import {
+  argsFromDraft,
+  draftOf
+} from '../../../client/src/features/chat/components/ApprovalArguments';
+import {
   buildToolApproval,
   projectRunToMessage
 } from '../../../client/src/features/chat/runToMessage';
@@ -422,5 +426,23 @@ describe('installation approval editing', () => {
     expect(toolApprovalPatchFromForm({ default: '', internal: '', external: '' })).toEqual({
       toolApproval: null
     });
+  });
+});
+
+describe('argsFromDraft', () => {
+  const ARGS = { title: 'Fix', steps: ['cd app\nnpm test', ' v1 '], tags: [''] };
+  const untouched = Object.fromEntries(Object.entries(ARGS).map(([k, v]) => [k, draftOf(v)]));
+
+  it('keeps untouched lists exactly as the assistant wrote them', () => {
+    expect(argsFromDraft(ARGS, untouched)).toEqual({ args: ARGS, invalid: [], changed: false });
+    const result = argsFromDraft(ARGS, { ...untouched, title: 'Fix the build' });
+    expect(result.args).toEqual({ ...ARGS, title: 'Fix the build' });
+    expect(result.changed).toBe(true);
+  });
+
+  it('converts a list the person changed, one entry per line', () => {
+    const result = argsFromDraft(ARGS, { ...untouched, tags: 'a\n b \n\n' });
+    expect(result.args.tags).toEqual(['a', 'b']);
+    expect(result.args.steps).toBe(ARGS.steps);
   });
 });
