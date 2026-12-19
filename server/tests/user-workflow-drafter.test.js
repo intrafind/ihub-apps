@@ -341,6 +341,20 @@ describe('sanitizeWorkflowDraft', () => {
       WORKFLOW_STEPS_MAX
     );
     assert.equal(sanitizeWorkflowDraft({ reply: 'Which documents?' }, REPORTING).steps, null);
+    // Kept steps never count: a long workflow loses none of them.
+    const long = {
+      steps: Array.from({ length: 25 }, (_, index) => ({
+        id: `s${index}`,
+        kind: 'agent-step',
+        instructions: 'x'
+      }))
+    };
+    const kept = sanitizeWorkflowDraft(
+      { steps: [{ kind: 'assistant', task: 'New.' }, ...long.steps.map(({ id }) => ({ id }))] },
+      long
+    );
+    assert.equal(kept.steps.length, 26);
+    assert.deepEqual(kept.steps.at(-1), { id: 's24' });
     assert.equal(sanitizeWorkflowDraft({ steps: [{ kind: 'x' }] }, REPORTING).steps, null);
   });
 });

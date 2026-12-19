@@ -305,6 +305,27 @@ describe('a whole workflow drafted in a conversation', () => {
     expect(workflow.results).toBeUndefined();
   });
 
+  it('keeps a step the person added while the answer was on its way', () => {
+    const built = applyWorkflowDraft(starter(), firstAnswer, 'en').workflow;
+    const sent = built.steps.map(step => step.id);
+    // Added by hand after the request was sent: the model never saw it.
+    const { workflow: later, id: extra } = add(built, 'assistant');
+    const { workflow, removed } = applyWorkflowDraft(
+      later,
+      { steps: [{ id: 'find_documents' }, { id: 'for_each' }] },
+      'en',
+      sent
+    );
+    expect(removed).toBe(1);
+    expect(workflow.steps.map(step => step.id)).toEqual([
+      'start',
+      'find_documents',
+      'for_each',
+      'agent_step',
+      extra
+    ]);
+  });
+
   it('changes nothing but the name when the answer has no steps', () => {
     const built = applyWorkflowDraft(starter(), firstAnswer, 'en').workflow;
     const result = applyWorkflowDraft(built, { steps: null, reply: 'Which ones?' }, 'en');

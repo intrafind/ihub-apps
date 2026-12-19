@@ -2,7 +2,7 @@
 // SPDX-License-Identifier: LicenseRef-iHub-Apps
 
 import '@testing-library/jest-dom';
-import { fireEvent, render, screen, within } from '@testing-library/react';
+import { act, fireEvent, render, screen, within } from '@testing-library/react';
 import UserWorkflowCard from '../../../client/src/features/workflows/components/UserWorkflowCard';
 import {
   userWorkflowErrorMessage,
@@ -275,6 +275,34 @@ describe('UserWorkflowEditorPage for a new workflow', () => {
       'Find contracts'
     );
     expect(screen.queryByTestId('workflow-conversation-log')).not.toBeInTheDocument();
+  });
+
+  it('drops an answer that comes after Discard', async () => {
+    const api = jest.requireMock('../../../client/src/api');
+    api.draftUserWorkflow.mockReset();
+    let answer;
+    api.draftUserWorkflow.mockReturnValueOnce(
+      new Promise(resolve => {
+        answer = resolve;
+      })
+    );
+    await openNew();
+    const conversation = await screen.findByTestId('workflow-conversation');
+    fireEvent.change(within(conversation).getByLabelText('What should the workflow do?'), {
+      target: { value: 'Find contracts and report' }
+    });
+    fireEvent.click(within(conversation).getByRole('button', { name: 'Send' }));
+    fireEvent.click(screen.getByRole('button', { name: /discard/i }));
+    await act(async () => {
+      answer({
+        name: 'Late',
+        description: '',
+        reply: 'Too late.',
+        steps: [{ kind: 'report', title: 'Late report', task: 'Report.' }]
+      });
+    });
+    expect(screen.queryByRole('button', { name: /Late report/ })).not.toBeInTheDocument();
+    expect(screen.queryByTestId('conversation-step')).not.toBeInTheDocument();
   });
 
   it('closes the conversation for "Start with an empty list" and offers Describe the next step', async () => {

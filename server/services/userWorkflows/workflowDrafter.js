@@ -233,7 +233,7 @@ export const WORKFLOW_DRAFT_FORMAT_LINE = 'Answer format: iHub workflow draft, v
 
 /** The most messages of a conversation the drafter reads. */
 export const CONVERSATION_MAX = 20;
-/** The most steps a drafted workflow may have, counting the steps inside a For each. */
+/** The most new steps one answer may add, counting the steps inside a For each. Kept steps do not count. */
 export const WORKFLOW_STEPS_MAX = 20;
 const NAME_MAX = 80;
 const DESCRIPTION_MAX = 300;
@@ -255,7 +255,7 @@ function workflowSystemPrompt(language) {
     `Write the name, description, titles, tasks and your reply in the language with the code "${language}".`,
     'You get the workflow as it stands now. The person may have changed it by hand since your last answer: keep their changes.',
     'Answer with the whole list of steps, in order. A step that exists already is written as {"id": "<its id>"} and stays as it is; add "title", "task" or "lookFor" only to change them. For an existing For each, add "inside" only to change the steps in it, again by id. A new step has "kind" and no "id". A step you leave out is removed.',
-    `At most ${WORKFLOW_STEPS_MAX} steps in all.`,
+    `Add at most ${WORKFLOW_STEPS_MAX} new steps in one answer.`,
     'If the person has not said enough to build a step, ask one short question in "reply" and leave "steps" out.',
     'If something cannot be done with these steps (sending email, changing files, calling other systems), leave it out and say so in "reply".',
     '"reply" is one to three short sentences to the person: what you built or changed, or your question.',
@@ -357,7 +357,8 @@ function newSimpleStep(item, title) {
  * search words it changes; an entry with a known `kind` and no known id is a
  * new step. A For each kept by id takes `inside` only when given. Inside a
  * For each only its own steps and new Find documents and Ask the assistant
- * steps are allowed. At most {@link WORKFLOW_STEPS_MAX} in all.
+ * steps are allowed. At most {@link WORKFLOW_STEPS_MAX} new steps; kept steps
+ * never count, so a long workflow loses none of them.
  *
  * @param {Object} answer - The parsed JSON of the model.
  * @param {Object} workflow - The workflow the answer revises.
@@ -372,12 +373,11 @@ export function sanitizeWorkflowDraft(answer, workflow) {
   const used = new Set();
   let budget = WORKFLOW_STEPS_MAX;
   const one = (item, parent) => {
-    if (!item || typeof item !== 'object' || budget <= 0) return null;
+    if (!item || typeof item !== 'object') return null;
     const existing = typeof item.id === 'string' ? byId.get(item.id) : null;
     const here = (existing?.parent ?? null) === parent;
     if (existing && existing.kind !== 'start' && here && !used.has(existing.id)) {
       used.add(existing.id);
-      budget -= 1;
       const kept = keptStep(item, existing);
       if (existing.kind === 'for-each' && Array.isArray(item.inside)) {
         kept.inside = item.inside.map(inner => one(inner, existing.id)).filter(Boolean);
@@ -385,7 +385,7 @@ export function sanitizeWorkflowDraft(answer, workflow) {
       return kept;
     }
     const allowed = parent ? INSIDE_KINDS : TOP_KINDS;
-    if (!allowed.has(item.kind)) return null;
+    if (!allowed.has(item.kind) || budget <= 0) return null;
     const title = clean(item.title, TITLE_MAX);
     if (item.kind === 'forEach') {
       budget -= 1;

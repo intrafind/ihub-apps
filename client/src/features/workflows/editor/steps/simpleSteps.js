@@ -442,12 +442,17 @@ function withDraftChanges(old, item, language) {
  * out is removed. A draft without steps changes only the name and the
  * description. The result is wired like steps added by hand.
  *
+ * Only a step the request showed the model can be left out: a step the
+ * person added while the answer was on its way stays, at the end of its list.
+ *
  * @param {Object} workflow
  * @param {{steps: Object[]|null, name?: string, description?: string}} draft
  * @param {string} [language='en'] - The language of the titles, the name and the description.
+ * @param {Iterable<string>} [sentIds] - The ids of the steps sent with the request; all
+ *   steps of the workflow when not given.
  * @returns {{workflow: Object, added: string[], changed: string[], removed: number}}
  */
-export function applyWorkflowDraft(workflow, draft, language = 'en') {
+export function applyWorkflowDraft(workflow, draft, language = 'en', sentIds = null) {
   let next = workflow;
   if (draft?.name) next = { ...next, name: { [language]: draft.name } };
   if (draft?.description) next = { ...next, description: { [language]: draft.description } };
@@ -503,6 +508,12 @@ export function applyWorkflowDraft(workflow, draft, language = 'en') {
   };
 
   for (const item of draft.steps) one(item, null);
+  // Steps the model never saw: kept at the end of their list, if that list is still there.
+  const sent = sentIds ? new Set(sentIds) : null;
+  for (const step of all) {
+    const unseen = sent && !sent.has(step.id) && !placed.has(step.id);
+    if (unseen && (!step.parent || placed.has(step.parent))) push(step);
+  }
   const removed = all.filter(step => !placed.has(step.id)).length;
   const normalized = normalizeStepWorkflow(
     { ...base, steps: out, results },

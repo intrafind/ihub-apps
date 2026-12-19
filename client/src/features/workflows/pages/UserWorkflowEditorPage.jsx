@@ -157,20 +157,27 @@ function PersonalWorkflowEditor({ workflowId }) {
       mountedRef.current = false;
     };
   }, []);
+  // Counts Discards: an answer that comes after one changes nothing.
+  const generationRef = useRef(0);
 
   const handleConversation = useCallback(
     async messages => {
+      const generation = generationRef.current;
+      const sent = editedRef.current;
       const answer = await draftUserWorkflow({
         messages,
-        workflow: editedRef.current,
+        workflow: sent,
         workflowId: isNew ? null : workflowId,
         language: i18n.language
       });
-      if (!mountedRef.current) return { reply: answer.reply };
+      if (!mountedRef.current || generation !== generationRef.current) {
+        return { reply: answer.reply };
+      }
       const { workflow, added, changed, removed } = applyWorkflowDraft(
         editedRef.current,
         answer,
-        i18n.language
+        i18n.language,
+        (sent.steps || []).map(step => step.id)
       );
       setDraft(workflow);
       setMarks(
@@ -284,6 +291,7 @@ function PersonalWorkflowEditor({ workflowId }) {
   );
 
   const handleDiscard = useCallback(() => {
+    generationRef.current += 1;
     setDraft(null);
     setTriggersDraft(null);
     setProblems({});
