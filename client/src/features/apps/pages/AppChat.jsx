@@ -125,6 +125,7 @@ import {
 } from '../../chat/utils/startForm';
 import SharedAppHeader from '../components/SharedAppHeader';
 import AgentChatLine from '../../agents/components/AgentChatLine';
+import { storedChatPath } from '../../agents/utils/chatPath.js';
 import PersonalAppNotice from '../components/PersonalAppNotice';
 import AIDisclaimerBanner from '../../chat/components/AIDisclaimerBanner';
 import { recordAppUsage } from '../../../utils/recentApps';
@@ -370,6 +371,10 @@ function AppChat({
   const chatStartPath = agentRoute ? `/agents/${appId}/chats/new` : `/apps/${appId}`;
   const routeChatId = embedded ? undefined : routeParams.chatId;
   const navigate = useNavigate();
+  // For reads that finish later: `navigate` changes with the location, and the
+  // reads must not start again for that.
+  const navigateRef = useRef(navigate);
+  navigateRef.current = navigate;
   const [urlSearchParams] = useSearchParams();
   const searchParams = embedded ? NO_SEARCH_PARAMS : urlSearchParams;
   // Embedded: where this app's own page lives, for links that must not point
@@ -868,7 +873,9 @@ function AppChat({
       freshChatRef.current = null;
       return routeChatId;
     }
-    if (!embedded && chatPersistence) {
+    // `/agents/:agentId/chats/new` says "a new chat" in its address, so it
+    // starts one whether chats are kept in a history or not.
+    if (!embedded && (chatPersistence || agentRoute)) {
       if (freshChatRef.current?.appId !== appId) {
         const minted = resetChatId(appId);
         mintedChatIdsRef.current.add(minted);
@@ -884,7 +891,7 @@ function AppChat({
     const minted = embedded ? mintChatId() : getOrCreateChatId(appId);
     mintedChatIdsRef.current.add(minted);
     return minted;
-  }, [appId, routeChatId, embedded, chatPersistence]);
+  }, [appId, routeChatId, embedded, chatPersistence, agentRoute]);
   const [chatId, setChatId] = useState(resolveChatId);
   // Ref to store variables for resend operations to avoid race condition with state updates
   const pendingVariablesRef = useRef(null);
@@ -1501,6 +1508,13 @@ function AppChat({
       try {
         const result = await fetchChat(chatId);
         if (!owns()) return;
+        // An agent's address names the agent: a chat of another agent or app
+        // opens at its own address instead of under this agent's name.
+        const storedAppId = result?.chat?.appId;
+        if (agentRoute && storedAppId && storedAppId !== appId) {
+          navigateRef.current(storedChatPath(storedAppId, chatId), { replace: true });
+          return;
+        }
         // The store is the source of truth, so it replaces whatever is here —
         // and an empty transcript still ends the loading state rather than
         // letting the greeting appear a beat late. A turn started meanwhile is
@@ -1620,6 +1634,8 @@ function AppChat({
     return undefined;
   }, [
     app,
+    appId,
+    agentRoute,
     chatId,
     routeChatId,
     messages.length,

@@ -987,3 +987,65 @@ describe('an app that starts the conversation by itself', () => {
     }
   });
 });
+
+describe('a chat with an agent (/agents/:agentId/chats/…)', () => {
+  const AGENT = 'agt_0123456789abcdef0123456789abcdef';
+
+  function renderAgentChat(path) {
+    window.history.replaceState({}, '', path);
+    const app = { ...APP, id: AGENT };
+    return render(
+      <MemoryRouter initialEntries={[path]}>
+        <Routes>
+          <Route
+            path="/agents/:agentId/chats/new"
+            element={<AppChat preloadedApp={app} agentId={AGENT} />}
+          />
+          <Route
+            path="/agents/:agentId/chats/:chatId"
+            element={<AppChat preloadedApp={app} agentId={AGENT} />}
+          />
+          <Route path="/apps/:appId/c/:chatId" element={<div>app chat</div>} />
+        </Routes>
+        <LocationProbe />
+      </MemoryRouter>
+    );
+  }
+
+  test('a new chat starts fresh, also without a chat history', async () => {
+    // The address says "new": the chat this tab held for the agent stays in
+    // the store and is not reopened.
+    mockCapability.persistence = false;
+    sessionStorage.setItem(`ai_hub_chat_id_${AGENT}`, 'chat-held');
+    renderAgentChat(`/agents/${AGENT}/chats/new`);
+
+    await waitFor(() => expect(screen.getAllByTestId('greeting')[0]).toBeInTheDocument());
+    expect(fetchChat).not.toHaveBeenCalled();
+    expect(sessionStorage.getItem(`ai_hub_chat_id_${AGENT}`)).not.toBe('chat-held');
+  });
+
+  test('a chat of another app opens at its own address, not under the agent', async () => {
+    fetchChat.mockResolvedValue({
+      chat: { id: 'chat-other', appId: 'acme' },
+      messages: STORED_MESSAGES
+    });
+    renderAgentChat(`/agents/${AGENT}/chats/chat-other`);
+
+    await waitFor(() =>
+      expect(screen.getByTestId('location')).toHaveTextContent('/apps/acme/c/chat-other')
+    );
+  });
+
+  test('a chat of the agent stays where it is', async () => {
+    fetchChat.mockResolvedValue({
+      chat: { id: 'chat-mine', appId: AGENT },
+      messages: STORED_MESSAGES
+    });
+    renderAgentChat(`/agents/${AGENT}/chats/chat-mine`);
+
+    await waitFor(() =>
+      expect(screen.getAllByTestId('transcript')[0]).toHaveTextContent('stored question')
+    );
+    expect(screen.getByTestId('location')).toHaveTextContent(`/agents/${AGENT}/chats/chat-mine`);
+  });
+});
