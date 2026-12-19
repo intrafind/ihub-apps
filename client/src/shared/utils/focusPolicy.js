@@ -229,6 +229,33 @@ function isHeading(element) {
 /** A dialog over the page: it owns the focus while it is open. */
 const DIALOG_SELECTOR = 'dialog, [role="dialog"], [role="alertdialog"]';
 
+/** A modal dialog that is open: the rest of the page is behind it. */
+const MODAL_SELECTOR = 'dialog[open]:modal, [aria-modal="true"]';
+
+/**
+ * Whether a modal dialog is open that `element` is not part of. A part of the
+ * page behind it (a composer that loads late) must not take the focus then: the
+ * dialog's focus trap only handles the keys pressed inside it, so the next key
+ * would go to the page behind (WCAG 2.4.3).
+ *
+ * @param {Element|null|undefined} element - The element that would take the focus
+ * @param {Document} [doc=document]
+ * @returns {boolean}
+ */
+export function modalOpenOutside(element, doc = typeof document === 'undefined' ? null : document) {
+  if (!doc) return false;
+  let modals;
+  try {
+    modals = doc.querySelectorAll(MODAL_SELECTOR);
+  } catch {
+    // A browser without `:modal` reads only the ARIA attribute.
+    modals = doc.querySelectorAll('[aria-modal="true"]');
+  }
+  return Array.from(modals).some(
+    modal => !modal.contains(element) && !modal.closest('[hidden]') && isShown(modal)
+  );
+}
+
 /**
  * Whether a chat that starts by itself (a test chat that opened, or restarted)
  * may move the focus to its message box once it has loaded: only while the focus
