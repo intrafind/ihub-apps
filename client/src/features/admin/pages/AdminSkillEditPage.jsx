@@ -13,6 +13,7 @@ import ContentAccessSection from '../components/ContentAccessSection';
 import SystemSkillBadge from '../components/SystemSkillBadge';
 import {
   deleteSkill,
+  fetchSkillDependants,
   exportSkill,
   fetchAdminSkillDetail,
   getAdminApiErrorMessage,
@@ -25,6 +26,7 @@ import UnsavedChangesDialog from '../components/UnsavedChangesDialog';
 import AdminSaveBar from '../components/AdminSaveBar';
 import { useConfirmAction } from '../hooks/useConfirmAction';
 import { deleteConfirmText } from '../utils/confirmText';
+import { skillDeleteConsequences } from '../utils/deleteDependants';
 import { CHECKBOX_CLASS } from '../components/formStyles';
 /**
  * AdminSkillEditPage - Detail / edit page for a single installed skill.
@@ -39,7 +41,7 @@ import { CHECKBOX_CLASS } from '../components/formStyles';
  * Follows the same layout conventions as AdminPromptEditPage.
  */
 function AdminSkillEditPage() {
-  const { t } = useTranslation();
+  const { t, i18n } = useTranslation();
   const { requestConfirm, dialogProps: confirmDialogProps } = useConfirmAction();
   const { skillName } = useParams();
   const navigate = useNavigate();
@@ -169,7 +171,9 @@ function AdminSkillEditPage() {
    * Asks for a named confirmation, deletes the skill, then navigates back to
    * the list. A failure stays in the dialog.
    */
-  const handleDelete = () => {
+  const handleDelete = async () => {
+    // What names the skill (apps, agents, groups); a failed check still opens the dialog.
+    const dependants = await fetchSkillDependants(skillName).catch(() => null);
     requestConfirm({
       ...deleteConfirmText({
         typeKey: 'skill',
@@ -177,6 +181,7 @@ function AdminSkillEditPage() {
         name: skill?.displayName || skillName,
         t
       }),
+      consequences: skillDeleteConsequences(dependants, { t, language: i18n.language }),
       action: async () => {
         await deleteSkill(skillName);
         navigate('/admin/skills');
