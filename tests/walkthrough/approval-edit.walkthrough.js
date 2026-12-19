@@ -82,7 +82,7 @@ defineWalkthrough({
       slug: '01-arguments',
       title: 'The arguments in plain words',
       description:
-        'The approval card lists each value the assistant wants to send on its own row: Name, Instructions as a text block, Schedule as JSON and Memory as Yes. Edit sits beside the Arguments heading; the link below shows the exact JSON.'
+        'The approval card lists each value the assistant wants to send on its own row: Name, Instructions as a text block, Schedule as JSON and Memory as Yes. Edit sits after Reject; the link below the buttons shows the exact JSON.'
     });
 
     // 2 · Edit: the values become fields.
