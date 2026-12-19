@@ -53,15 +53,19 @@ export default function GuardrailTryIt({ guardrail }) {
       const outcome = await testGuardrail(rest, text);
       setResult(outcome);
       setTested(text);
+      const found = outcome.findings.length;
       const count =
-        outcome.findings.length === 0
+        found === 0
           ? t('admin.guardrails.tryIt.nothing', 'Nothing found.')
           : t('admin.guardrails.tryIt.found', {
-              count: outcome.findings.length,
+              count: found,
               defaultValue: '{{count}} findings'
             });
-      // A failed check is said first: "nothing found" alone would sound like a pass.
-      announce(outcome.failure ? `${failureText(outcome.failure)} ${count}` : count);
+      // A failed check is said first, and "Nothing found" only after a check
+      // that worked: on a failure it would sound like a pass.
+      if (!outcome.failure) announce(count);
+      else
+        announce(found ? `${failureText(outcome.failure)} ${count}` : failureText(outcome.failure));
     } catch (err) {
       const message = getAdminApiErrorMessage(err);
       setResult(null);

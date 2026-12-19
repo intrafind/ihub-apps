@@ -20,6 +20,7 @@ import RequestLog from '../../../client/src/features/admin/components/usage/Requ
 import { segmentsOf } from '../../../client/src/features/admin/components/guardrails/GuardrailTryIt';
 import {
   modeSwitchText,
+  overrideModeOf,
   toSaveable
 } from '../../../client/src/features/admin/components/guardrails/guardrailUi';
 import {
@@ -231,6 +232,14 @@ describe('guardrail form helpers', () => {
       override: { allowed: true, groups: [] }
     });
     expect(saved.override).toEqual({ allowed: false });
+  });
+
+  test('removing the last group keeps "Only these groups" chosen', () => {
+    expect(overrideModeOf({ allowed: true, groups: ['sales'] })).toBe('groups');
+    expect(overrideModeOf({ allowed: true, groups: [] })).toBe('groups');
+    expect(overrideModeOf({ allowed: true })).toBe('yes');
+    expect(overrideModeOf({ allowed: false, groups: ['sales'] })).toBe('no');
+    expect(overrideModeOf(undefined)).toBe('no');
   });
 
   test('the switch dialog says the impact is unknown when the counts are not loaded', () => {

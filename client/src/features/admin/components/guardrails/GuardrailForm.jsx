@@ -1,7 +1,7 @@
 // SPDX-FileCopyrightText: IntraFind Software AG
 // SPDX-License-Identifier: LicenseRef-iHub-Apps
 
-import { useId, useState } from 'react';
+import { useId } from 'react';
 import { useTranslation } from 'react-i18next';
 import Icon from '../../../../shared/components/Icon';
 import DynamicLanguageEditor from '../../../../shared/components/DynamicLanguageEditor';
@@ -16,7 +16,7 @@ import {
   RADIO_CLASS,
   SECONDARY_BUTTON_CLASS
 } from '../formStyles';
-import { BUILTIN_EXAMPLES } from './guardrailUi';
+import { BUILTIN_EXAMPLES, overrideModeOf } from './guardrailUi';
 import GuardrailTryIt from './GuardrailTryIt';
 import {
   ACTIONS,
@@ -122,8 +122,6 @@ export default function GuardrailForm({ value, onChange, isNew, takenIds = [], c
   const { t, i18n } = useTranslation();
   const formId = useId();
   const set = changes => onChange({ ...value, ...changes });
-  // "Only these groups" stays chosen while no group is picked yet.
-  const [groupsChosen, setGroupsChosen] = useState(false);
   const detectors = value.detectors || [];
   // The schema allows several builtin detectors; the checkboxes show and keep
   // the patterns of all of them, merged into one detector on a change.
@@ -183,13 +181,8 @@ export default function GuardrailForm({ value, onChange, isNew, takenIds = [], c
   const override = value.override || {
     allowed: value.action === 'warn' && (value.warnChoices || ['sendAnyway']).includes('sendAnyway')
   };
-  const overrideMode = !override.allowed
-    ? 'no'
-    : override.groups?.length || groupsChosen
-      ? 'groups'
-      : 'yes';
+  const overrideMode = overrideModeOf(override);
   const setOverrideMode = mode => {
-    setGroupsChosen(mode === 'groups');
     set({
       override:
         mode === 'no'

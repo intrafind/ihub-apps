@@ -154,6 +154,16 @@ export function cleanLocalized(value) {
 }
 
 /** A guardrail ready to send: empty languages, lists and choices removed. */
+/**
+ * Which "People may send anyway" choice an override shows. A group list, even
+ * an empty one, keeps "Only these groups": removing the last group must not
+ * switch the form to "Yes". toSaveable() saves an empty list as "No".
+ */
+export function overrideModeOf(override) {
+  if (!override?.allowed) return 'no';
+  return Array.isArray(override.groups) ? 'groups' : 'yes';
+}
+
 export function toSaveable(guardrail) {
   const out = { ...guardrail };
   out.name = cleanLocalized(guardrail.name) || { en: '' };
