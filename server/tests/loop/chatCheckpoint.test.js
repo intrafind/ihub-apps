@@ -975,7 +975,10 @@ test('a sweep racing a chat created again leaves the new chat’s checkpoints', 
         await provider.documents.put('chats', CHAT_ID, chat('2026-12-02T00:00:00.000Z'), {
           ownerId: 'user-bob'
         });
-        await entry(CHAT_ID, store, { ownerId: 'user-bob', results: { r1: { content: 'of bob' } } });
+        await entry(CHAT_ID, store, {
+          ownerId: 'user-bob',
+          results: { r1: { content: 'of bob' } }
+        });
       }
       return provider.documents.delete(ns, key, opts);
     };
