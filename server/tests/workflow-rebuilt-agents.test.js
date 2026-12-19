@@ -95,7 +95,7 @@ describe('checked-task', () => {
     assert.deepEqual(work[1].values.gaps, ['Gap 1']);
     assert.deepEqual(work[2].values.gaps, ['Gap 2']);
     assert.equal(callsOf(service, 'review')[2].values.draft, 'Draft 3 on Compare heat pumps.');
-    assert.equal(state.results.result.text, 'Draft 3 on Compare heat pumps.\n');
+    assert.equal(state.results.answer.text, 'Draft 3 on Compare heat pumps.\n');
   });
 
   it('stops after six rounds with the last draft when the review never passes', async () => {
@@ -107,7 +107,7 @@ describe('checked-task', () => {
     });
     assert.equal(state.status, 'completed', JSON.stringify(state.error ?? state.steps));
     assert.equal(callsOf(service, 'work').length, 6);
-    assert.equal(state.results.result.text, 'Draft 6 on Compare heat pumps.\n');
+    assert.equal(state.results.answer.text, 'Draft 6 on Compare heat pumps.\n');
   });
 });
 

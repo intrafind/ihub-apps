@@ -142,6 +142,6 @@
     }
   ],
   "results": {
-    "result": "steps.result.output.artifact"
+    "answer": "steps.result.output.artifact"
   }
 }
