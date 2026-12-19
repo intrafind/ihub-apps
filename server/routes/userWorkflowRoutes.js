@@ -541,7 +541,7 @@ export async function personalWorkflowForChat(user, workflowId, { revision = nul
   const { owner, permissions } = loaded;
   if (!permissions.canRun) throw refusal('You cannot run this workflow');
   let record = loaded.record;
-  if (revision !== null && revision !== record.revision) {
+  if (Number.isInteger(revision) && revision !== record.revision) {
     // The revision runs with the workflow's access and owner as they are now.
     const version = await deps.repo.getVersion(workflowId, revision);
     if (!version) {
