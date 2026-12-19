@@ -272,6 +272,17 @@ describe('agents API: an agent and its versions', () => {
     );
     assert.equal(versions.body.nextCursor, null);
 
+    const blindRestore = await drive(route.restore, {
+      user: ADA,
+      params: { agentId: agent.id, version: '1' },
+      body: {}
+    });
+    assert.equal(
+      blindRestore.statusCode,
+      400,
+      'a restore must name the version it was chosen against'
+    );
+
     const staleRestore = await drive(route.restore, {
       user: ADA,
       params: { agentId: agent.id, version: '1' },
