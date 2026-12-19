@@ -737,7 +737,9 @@ export function createOidcCallbackHandler(providerName) {
           logger.error('OIDC callback: OAuth state verification failed', {
             component: 'OidcAuth',
             error: err,
-            query: req.query,
+            // The names of the callback's query parameters only: their values are
+            // the one-time authorization `code` and the `state`.
+            queryParams: Object.keys(req.query || {}),
             // Names only, never the raw Cookie header: it carries the authToken
             // JWT and (for providers with a logoutURL) the oidcLogoutHint ID
             // token. Which cookies arrived is what actually diagnoses a state
