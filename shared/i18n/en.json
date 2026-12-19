@@ -899,6 +899,7 @@
     },
     "wake": {
       "followUp": "Follow-up you asked for at {{time}}",
+      "goalContinued": "Continued in a new run: the run before reached a limit",
       "other": "Started by itself, without a new message",
       "subAgent_one": "Started because a sub-agent finished",
       "subAgent_other": "Started because {{count}} sub-agents finished"
@@ -10610,6 +10611,8 @@
         "autonomousMaxWallClockMinutesHint": "At the limit the agent stops and the chat shows what is still open.",
         "autonomousMaxToolRounds": "Tool rounds per goal",
         "autonomousMaxTokensPerRun": "Tokens per goal",
+        "autonomousMaxContinuations": "New runs per goal",
+        "autonomousMaxContinuationsHint": "When a run reaches a limit with its goal open, the agent goes on in a new run, this many times. 0: it stops.",
         "groupMax": "Longest a group may keep",
         "groupMaxHint": "A group can keep its members' chats and original files longer than the values above, up to this. No limit: also forever."
       },

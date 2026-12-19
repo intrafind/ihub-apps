@@ -28,7 +28,7 @@ const { getAgentRepository } = await import('../services/agents/AgentRepository.
 const { getAgentChatIndex } = await import('../services/agents/agentChats.js');
 const { AgentChatTextIndex, getAgentChatTextIndex, chatTextOf } =
   await import('../services/agents/chatSearch.js');
-const { normalizeEnd, fallbackEnd, settleAgentRun, peekRunEnd, resetRunEnds } =
+const { normalizeEnd, fallbackEnd, settleAgentRun, peekRunEnd, rememberRunEnd, resetRunEnds } =
   await import('../services/agents/agentRunEnd.js');
 const { runAgentTool, agentToolsFor } = await import('../services/agents/agentTools.js');
 const { getToolsForApp } = await import('../services/tools/appTools.js');
@@ -230,6 +230,23 @@ describe('agent runs: the end state', () => {
     await finish('run-alone');
     await settleAgentRun({ chat, runId: 'run-alone' }, { queue, agentName: 'A' });
     assert.equal(queue.created.length, 1);
+  });
+
+  it('sends no notice when the goal goes on in a new run', async () => {
+    const agent = await newAgent();
+    const chat = await agentChat(agent, ADA, 'chat-continues');
+    const queue = recordingQueue();
+    rememberRunEnd('run-continues', {
+      endState: 'needs_attention',
+      result: 'The run reached its time limit before the goal was met.',
+      open: ['30 suppliers'],
+      reason: 'budget_time',
+      action: 'Nothing yet: the agent goes on in a new run of this chat.',
+      continues: true
+    });
+    const end = await settleAgentRun({ chat, runId: 'run-continues' }, { queue, agentName: 'A' });
+    assert.equal(end.reason, 'budget_time');
+    assert.equal(queue.created.length, 0);
   });
 
   it('gets its run from the tool runner, so a real turn records its end', async () => {

@@ -59,7 +59,8 @@ const ORIGIN_KEYS = Object.freeze({
     maxWaitingPerUser: 'maxWaitingPerUser',
     maxWallClockMinutes: 'autonomous.maxWallClockMinutes',
     maxToolRounds: 'autonomous.maxToolRounds',
-    maxTokensPerRun: 'autonomous.maxTokensPerRun'
+    maxTokensPerRun: 'autonomous.maxTokensPerRun',
+    maxContinuations: 'autonomous.maxContinuations'
   }),
   subAgent: Object.freeze({
     maxPerRun: 'subAgents.maxPerRun',

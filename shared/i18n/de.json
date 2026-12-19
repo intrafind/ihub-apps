@@ -546,6 +546,7 @@
     },
     "wake": {
       "followUp": "Wiedervorlage, um die Sie um {{time}} gebeten haben",
+      "goalContinued": "In neuem Lauf fortgesetzt: Der Lauf davor hat ein Limit erreicht",
       "other": "Von selbst gestartet, ohne neue Nachricht",
       "subAgent_one": "Gestartet, weil ein Sub-Agent fertig ist",
       "subAgent_other": "Gestartet, weil {{count}} Sub-Agenten fertig sind"
@@ -11146,6 +11147,8 @@
         "autonomousMaxWallClockMinutesHint": "Beim Limit stoppt der Agent, und der Chat zeigt, was noch offen ist.",
         "autonomousMaxToolRounds": "Tool-Runden pro Ziel",
         "autonomousMaxTokensPerRun": "Tokens pro Ziel",
+        "autonomousMaxContinuations": "Neue Läufe pro Ziel",
+        "autonomousMaxContinuationsHint": "Erreicht ein Lauf ein Limit und ist das Ziel noch offen, arbeitet der Agent in einem neuen Lauf weiter, so oft wie hier angegeben. 0: Er stoppt.",
         "groupMax": "Längste Aufbewahrung durch eine Gruppe",
         "groupMaxHint": "Eine Gruppe kann Chats und Originaldateien ihrer Mitglieder länger aufbewahren als oben eingestellt, höchstens so lange. Kein Limit: auch unbegrenzt."
       },

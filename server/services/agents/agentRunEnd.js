@@ -222,8 +222,9 @@ export async function settleAgentRun(
       error: error.message
     });
   }
-  // A turn the user watched needs no notice: they saw how it ended.
-  if (end && !watched && NOTIFYING_END_STATES.includes(end.endState)) {
+  // A turn the user watched needs no notice: they saw how it ended. A goal
+  // that goes on in a new run needs none yet: that run's end tells them.
+  if (end && !watched && end.continues !== true && NOTIFYING_END_STATES.includes(end.endState)) {
     await notifyEnd({ chat, runId, end, tainted, agentName: deps.agentName }, deps).catch(error =>
       logger.warn('The notice of an agent run was not sent', {
         component: COMPONENT,

@@ -221,6 +221,18 @@ export const RUN_LIMIT_FIELDS = Object.freeze(
       editable: true
     },
     {
+      // A goal run that reaches one of the limits above with its goal open
+      // goes on in a new run of the same chat, this many times in a row.
+      key: 'autonomous.maxContinuations',
+      type: 'number',
+      default: 3,
+      range: [0, 10],
+      scope: 'chat',
+      group: true,
+      enforced: true,
+      editable: true
+    },
+    {
       key: 'subAgents.maxPerRun',
       type: 'number',
       range: [0, 50],
