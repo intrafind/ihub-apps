@@ -1,5 +1,14 @@
 # Fixes — Unreleased
 
+## Projects: the message box no longer takes the focus from a dialog
+
+**For:** users
+
+On a project page and on the start page, the message box could appear a moment after the page and
+take the keyboard focus. If you had already opened **Add documents** or moved to another control,
+your next key went to the message box instead. The message box now takes the focus only if you have
+not moved it, and never while a dialog is open.
+
 ## Telemetry and logs: no chat ids, researched pages, e-mail or tool arguments
 
 **For:** operators · admins

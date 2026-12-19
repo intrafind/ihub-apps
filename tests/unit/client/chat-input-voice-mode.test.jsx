@@ -215,6 +215,26 @@ describe('focus after an answer (a dialog over the page keeps the keyboard)', ()
     renderInput({ autoFocusSuspended: true });
     expect(composer()).not.toHaveFocus();
   });
+
+  test('does not take the focus on mount while a modal dialog of another part of the page is open', () => {
+    // The project page's "Add documents" dialog opens while the composer still loads.
+    const dialog = document.createElement('div');
+    dialog.setAttribute('role', 'dialog');
+    dialog.setAttribute('aria-modal', 'true');
+    const tab = document.createElement('button');
+    tab.textContent = 'Upload';
+    dialog.appendChild(tab);
+    document.body.appendChild(dialog);
+    tab.focus();
+    renderInput({});
+    expect(tab).toHaveFocus();
+    expect(composer()).not.toHaveFocus();
+  });
+
+  test('takes the focus on mount again once that dialog is gone', () => {
+    renderInput({});
+    expect(composer()).toHaveFocus();
+  });
 });
 
 describe('the bottom bar on a 320 px phone', () => {
