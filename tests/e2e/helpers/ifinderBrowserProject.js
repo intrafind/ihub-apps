@@ -222,12 +222,9 @@ export async function openProjectWithIFinder(
     async dispose() {
       // The server's state first: on a page that crashed, `unrouteAll` throws,
       // and a project left behind counts against the quota of every later test.
+      // User projects stay on: switched off here, they 404 the project page of a
+      // test that runs next to this one or right after it.
       const removed = await page.request.delete(projectPath);
-      if (wasOn !== true) {
-        await page.request.put(`${BASE_PATH}/api/admin/features`, {
-          data: { userProjects: false }
-        });
-      }
       await page.unrouteAll({ behavior: 'ignoreErrors' }).catch(() => {});
       expect([204, 404], 'the project of the check is deleted').toContain(removed.status());
     }
