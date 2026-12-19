@@ -1306,11 +1306,15 @@ function procedureOf(record) {
  * @param {Object} draft
  * @returns {Promise<{refusal: TurnRefusal}|{answer: Object}|null>}
  */
-async function handOffToWorkflow(draft) {
+export async function handOffToWorkflow(draft) {
   const { request } = draft;
   const procedure = draft.agent?.procedure || null;
-  // A fixed agent's run is its workflow, never the model's own loop.
-  if (procedure && (request.storedQuestion || request.wake)) {
+  // A fixed agent's run is its workflow, never the model's own loop: a
+  // rebuilt turn, a wake, "Run again" or a resume after a connect is refused.
+  if (
+    procedure &&
+    (request.storedQuestion || request.wake || request.runAgain || draft.connectResume?.record)
+  ) {
     return refused(
       409,
       'An agent with a fixed procedure starts its workflow only from a new message.',

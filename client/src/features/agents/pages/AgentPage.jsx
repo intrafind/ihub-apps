@@ -87,7 +87,7 @@ export default function AgentPage() {
   const [needsYou, setNeedsYou] = useState([]);
   const [task, setTask] = useState('');
   // Work until done (feature `goalRuns`): the task goes to the chat as a goal.
-  const goalRunsEnabled = useFeatureFlags().isEnabled(GOAL_RUNS_FEATURE, false);
+  const goalRunsFeature = useFeatureFlags().isEnabled(GOAL_RUNS_FEATURE, false);
   const [untilDone, setUntilDone] = useState(false);
   const [confirming, setConfirming] = useState(false);
   const [deleting, setDeleting] = useState(false);
@@ -140,6 +140,8 @@ export default function AgentPage() {
     );
   }
   const agent = loaded.agentId === agentId ? loaded.agent : null;
+  // A fixed agent runs its procedure once per message: it offers no goal.
+  const goalRunsEnabled = goalRunsFeature && agent?.mode !== 'fixed';
   if (!agent) {
     return (
       <div className="min-h-full px-4 sm:px-6 py-8">

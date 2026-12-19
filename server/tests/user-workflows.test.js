@@ -633,6 +633,37 @@ describe('the procedure of a fixed agent', () => {
     });
   });
 
+  it('lets only who may edit the workflow pin an earlier revision', async () => {
+    const created = await create(ADA);
+    await drive(route.update, {
+      user: ADA,
+      params: { workflowId: created.id },
+      body: { workflow: { ...REPORT, name: { en: 'Monthly report' } }, expectedRevision: 1 }
+    });
+    const grace = () => ({ ...GRACE, groups: [...GRACE.groups] });
+    await share(ADA, created.id, [{ type: 'user', id: GRACE.id, permission: 'use' }]);
+    await assert.rejects(
+      personalWorkflowForChat(grace(), created.id, { revision: 1, pinning: true }),
+      { code: 'USER_WORKFLOW_FORBIDDEN' }
+    );
+    const current = await personalWorkflowForChat(grace(), created.id, {
+      revision: 2,
+      pinning: true
+    });
+    assert.equal(current.record.revision, 2);
+    // A run keeps the pin the agent was saved with.
+    const run = await personalWorkflowForChat(grace(), created.id, { revision: 1 });
+    assert.equal(run.record.revision, 1);
+    await share(ADA, created.id, [{ type: 'user', id: GRACE.id, permission: 'edit' }]);
+    const editor = await personalWorkflowForChat(grace(), created.id, {
+      revision: 1,
+      pinning: true
+    });
+    assert.equal(editor.record.revision, 1);
+    const owner = await personalWorkflowForChat(ada(), created.id, { revision: 1, pinning: true });
+    assert.equal(owner.record.revision, 1);
+  });
+
   it('starts in the agent chat without the app offering workflows, and only for who may run it', async () => {
     const created = await create(ADA);
     const start = user =>
