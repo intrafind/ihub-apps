@@ -878,6 +878,16 @@ export const platformConfigSchema = z
       })
       .passthrough()
       .prefault({}),
+    // Agents (feature `agents`): how many one person may have (0: no limit)
+    // and how many versions of each are kept (0: all). Read through
+    // `services/agents/agentSettings.js`.
+    agents: z
+      .object({
+        maxAgentsPerUser: z.number().int().min(0).optional(),
+        maxVersions: z.number().int().min(0).optional()
+      })
+      .passthrough()
+      .optional(),
     // Personal apps (feature `userApps`): apps users build themselves. The
     // parts `limits` and `sharing` follow `projects`; `maxAppsPerUser` of zero
     // means no limit and `ownerSnapshotMaxAgeDays` of zero never distrusts an
