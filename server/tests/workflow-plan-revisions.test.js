@@ -608,6 +608,44 @@ describe('plan revisions', () => {
     });
   });
 
+  it('starts again when neither the first revision nor the take-back could be stored', async () => {
+    await withStorage(async provider => {
+      let failing = true;
+      const documents = new Proxy(provider.documents, {
+        get(target, prop) {
+          if (prop === 'put') {
+            return async (ns, key, data, opts) => {
+              if (ns === WORKFLOW_DEFINITION_REVISIONS_NAMESPACE && failing) {
+                throw new Error('storage unreachable');
+              }
+              return target.put(ns, key, data, opts);
+            };
+          }
+          if (prop === 'delete') {
+            return async (...args) => {
+              if (failing) throw new Error('storage unreachable');
+              return target.delete(...args);
+            };
+          }
+          return Reflect.get(target, prop).bind?.(target) ?? target[prop];
+        }
+      });
+      const store = new DefinitionStore({ documents: () => documents });
+      await assert.rejects(store.create('run-1', PLAN, { ownerId: OWNER, locked: false }), {
+        message: 'storage unreachable'
+      });
+      failing = false;
+      const record = await store.create('run-1', PLAN, { ownerId: OWNER, locked: false });
+      assert.equal(record.revision, 1);
+      assert.deepEqual(await revisionKeys(provider, 'run-1'), ['run-1__0001']);
+      // A complete definition is still protected.
+      assert.equal(
+        await codeOf(store.create('run-1', PLAN, { ownerId: OWNER, locked: false })),
+        'CONFLICT'
+      );
+    });
+  });
+
   it('counts a For each that waits to go on with finished items as started', () => {
     const loop = { id: 'each', kind: 'for-each', items: 'input.topic', limit: 5 };
     const before = [loop, write('item', 'x', { parent: 'each' })];

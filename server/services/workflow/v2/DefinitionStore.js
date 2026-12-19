@@ -213,16 +213,20 @@ export class DefinitionStore {
     assertSize(record);
     const owner = typeof ownerId === 'string' && ownerId ? ownerId : null;
     let stored;
-    try {
-      stored = await this._store().put(WORKFLOW_DEFINITIONS_NAMESPACE, executionId, record, {
-        ownerId: owner,
-        etag: null
-      });
-    } catch (error) {
-      if (error instanceof EtagMismatchError || error?.code === 'ETAG_MISMATCH') {
+    for (let attempt = 0; ; attempt += 1) {
+      try {
+        stored = await this._store().put(WORKFLOW_DEFINITIONS_NAMESPACE, executionId, record, {
+          ownerId: owner,
+          etag: null
+        });
+        break;
+      } catch (error) {
+        if (!(error instanceof EtagMismatchError || error?.code === 'ETAG_MISMATCH')) throw error;
+        // A start that stored its definition but neither its first revision
+        // nor the take-back left an unfinished definition: clear it once.
+        if (attempt === 0 && (await this._clearUnfinishedCreate(executionId))) continue;
         throw codedError('CONFLICT', `Execution ${executionId} already has a definition`);
       }
-      throw error;
     }
     if (!record.source.locked) {
       try {
@@ -247,6 +251,28 @@ export class DefinitionStore {
     }
     this._cache.set(executionId, record);
     return structuredClone(record);
+  }
+
+  /**
+   * Delete the definition a failed start left: one that writes its own plan
+   * and has no first revision. A complete definition is never touched.
+   * @private
+   * @returns {Promise<boolean>} Whether one was cleared.
+   */
+  async _clearUnfinishedCreate(executionId) {
+    const doc = await this._store().get(WORKFLOW_DEFINITIONS_NAMESPACE, executionId);
+    const record = doc?.data;
+    if (!(record?.v === 1) || record.source?.locked !== false || record.revision !== 1)
+      return false;
+    if (await this.revision(executionId, 1)) return false;
+    try {
+      return await this._store().delete(WORKFLOW_DEFINITIONS_NAMESPACE, executionId, {
+        etag: doc.etag
+      });
+    } catch (error) {
+      if (error instanceof EtagMismatchError || error?.code === 'ETAG_MISMATCH') return false;
+      throw error;
+    }
   }
 
   /**
