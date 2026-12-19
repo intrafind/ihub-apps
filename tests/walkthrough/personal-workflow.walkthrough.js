@@ -106,6 +106,9 @@ defineWalkthrough({
     await d.step(2, 'Write down the steps');
     await d.click(page.getByRole('link', { name: t('workflows.personal.new') }));
     await expect(page).toHaveURL(/\/workflows\/mine\/new$/);
+    // This journey writes the steps by hand; personal-workflow-from-chat builds them in a conversation.
+    await d.click(page.getByRole('button', { name: t('workflows.conversation.skip') }));
+    await expect(page.getByTestId('workflow-conversation')).toHaveCount(0);
     const list = page.getByTestId('step-list');
     await expect(list).toBeVisible();
     await fill(d, page, field('workflowName'), NAME);

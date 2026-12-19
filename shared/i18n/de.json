@@ -12486,7 +12486,8 @@
         "stepsHeading": "Schritte",
         "create": "Workflow erstellen",
         "created": "Workflow erstellt",
-        "saved": "Workflow gespeichert"
+        "saved": "Workflow gespeichert",
+        "introConversation": "Sagen Sie dem Assistenten, was der Workflow tun soll, oder fügen Sie die Schritte selbst hinzu. Gespeichert wird erst, wenn Sie den Workflow erstellen."
       },
       "errors": {
         "conflict": "Jemand anderes hat diesen Workflow inzwischen geändert. Öffnen Sie ihn erneut, um die neueste Version zu sehen.",
@@ -12547,6 +12548,32 @@
         "invalid": "Der Assistent hat nicht mit Schritten geantwortet. Versuchen Sie es erneut oder beschreiben Sie den Schritt anders.",
         "limit": "Sie haben in kurzer Zeit viele Schritte beschrieben. Warten Sie kurz und versuchen Sie es erneut."
       }
+    },
+    "conversation": {
+      "heading": "Im Gespräch erstellen",
+      "intro": "Sagen Sie, was der Workflow tun soll. Der Assistent erstellt die Schritte, und Sie können sie jederzeit selbst ändern.",
+      "question": "Was soll der Workflow tun?",
+      "followUp": "Was soll sich ändern?",
+      "hint": "Zum Beispiel: „Finde alle Dokumente zu unseren Lieferantenverträgen, fasse jedes zusammen und schreibe mir einen Bericht über die Risiken.“ Eingabe sendet, Umschalt+Eingabe beginnt eine neue Zeile.",
+      "send": "Senden",
+      "sending": "Wird erstellt…",
+      "working": "Die Schritte werden erstellt…",
+      "skip": "Mit einer leeren Liste beginnen",
+      "skipped": "Das Gespräch ist geschlossen. Fügen Sie die Schritte mit „Schritt hinzufügen“ hinzu.",
+      "log": "Gespräch",
+      "you": "Sie:",
+      "assistant": "Assistent:",
+      "noChange": "Keine Änderung.",
+      "added_one": "1 Schritt hinzugefügt.",
+      "added_other": "{{count}} Schritte hinzugefügt.",
+      "changed_one": "1 Schritt geändert.",
+      "changed_other": "{{count}} Schritte geändert.",
+      "removed_one": "1 Schritt entfernt.",
+      "removed_other": "{{count}} Schritte entfernt.",
+      "addedBadge": "Im Gespräch hinzugefügt",
+      "changedBadge": "Im Gespräch geändert",
+      "undo": "Letzte Änderung rückgängig machen",
+      "undone": "Die letzte Änderung ist rückgängig gemacht."
     },
     "run": {
       "startedAt": "Gestartet {{time}}",

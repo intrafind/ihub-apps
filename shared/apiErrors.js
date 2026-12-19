@@ -598,7 +598,8 @@ export const USER_WORKFLOW_ERROR_CODES = Object.freeze({
   /** A workflow's webhook is paused: by an admin, or because its owner may no longer run it. */
   WORKFLOW_TRIGGER_PAUSED: 409,
   /**
-   * The model's answer to `POST /api/user-workflows/_draft-steps` held no usable steps
+   * The model's answer to `POST /api/user-workflows/_draft-steps` held no usable steps, or
+   * its answer to `POST /api/user-workflows/_draft` neither steps nor a reply
    * (`details.reason`: `not-json`, `truncated`, `no-steps`). Nothing changed; trying again may help.
    */
   WORKFLOW_DRAFT_INVALID_ANSWER: 502
