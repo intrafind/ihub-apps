@@ -685,7 +685,7 @@ export const RESOURCES = [
       {
         route: 'POST /api/agents/:agentId/versions/:version/_restore',
         params: { version: 'agentVersion' },
-        data: {}
+        data: { expectedVersion: 1 }
       }
     ]
   },
