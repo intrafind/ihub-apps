@@ -193,16 +193,14 @@ export default function registerGuardrailRoutes(app) {
           throw new ServiceError(
             'VALIDATION_FAILED',
             'The browser check of this guardrail is not on here',
-            { errors: [{ path: `items.${index}.guardrailId`, message: 'Unknown guardrail' }] }
+            { details: [{ path: ['items', index, 'guardrailId'], message: 'Unknown guardrail' }] }
           );
         }
         if (item.type !== 'browser_would_warn' && offered.mode !== 'active') {
           throw new ServiceError(
             'VALIDATION_FAILED',
             'This guardrail only observes in the browser',
-            {
-              errors: [{ path: `items.${index}.type`, message: 'Not in test mode' }]
-            }
+            { details: [{ path: ['items', index, 'type'], message: 'Only in test mode' }] }
           );
         }
         accepted.push({ item, guardrail: offered });

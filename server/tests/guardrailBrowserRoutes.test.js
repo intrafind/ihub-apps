@@ -28,6 +28,10 @@ import {
   flushGuardrailEvents,
   getGuardrailEventsDir
 } from '../services/guardrails/guardrailEvents.js';
+import {
+  clearGuardrailStatsCache,
+  getGuardrailSummary
+} from '../services/guardrails/guardrailStats.js';
 import { buildClientConfig } from '../services/guardrails/clientConfig.js';
 import { compileGuardrail } from '../services/guardrails/guardrailConfig.js';
 
@@ -182,6 +186,18 @@ test('a report is recorded as a browser event with kinds, never text', async () 
   assert.equal(would.act, 'observe');
   assert.equal(would.would, 'block');
   assert.equal(would.det, 'wordlist');
+  // In the Safety report they count as what browsers did, not as hits: the
+  // server checks the same messages as well.
+  clearGuardrailStatsCache();
+  const summary = await getGuardrailSummary({ range: '24h' });
+  assert.equal(summary.browser.masked, 1);
+  assert.equal(summary.browser.wouldWarn, 1);
+  assert.equal(
+    summary.byGuardrail.some(row => row.key === 'codenames'),
+    false,
+    'a browser report is no guardrail hit'
+  );
+  assert.equal(summary.bySource.find(row => row.key === 'browser').events, 2);
 });
 
 test('the guardrails of an app the person cannot open are not sent', async () => {
@@ -209,6 +225,7 @@ test('a report about a guardrail the browser was not given is refused', async ()
   let res = await send({ guardrailId: 'no-browser', type: 'edited', kinds: { iban: 1 } });
   assert.equal(res.status, 400);
   assert.equal(res.body.code, 'VALIDATION_FAILED');
+  assert.equal(res.body.errors[0].pointer, '/items/0/guardrailId');
 
   res = await send({ guardrailId: 'nope', type: 'edited', kinds: { iban: 1 } });
   assert.equal(res.status, 400);

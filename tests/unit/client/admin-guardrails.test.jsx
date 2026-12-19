@@ -413,7 +413,26 @@ describe('Check in the browser', () => {
     render(<GuardrailForm value={secrets} onChange={() => {}} isNew={false} choices={choices} />);
     const section = screen.getByTestId('guardrail-section-browser');
     expect(within(section).getByLabelText('Active')).toBeDisabled();
+    expect(within(section).getByLabelText('Test mode')).toBeDisabled();
     expect(screen.getByTestId('guardrail-browser-unavailable')).toBeInTheDocument();
+  });
+
+  test('can still be turned off once it became impossible', () => {
+    const onChange = jest.fn();
+    render(
+      <GuardrailForm
+        value={{ ...secrets, browser: { enabled: true, mode: 'test' } }}
+        onChange={onChange}
+        isNew={false}
+        choices={choices}
+      />
+    );
+    const off = within(screen.getByTestId('guardrail-section-browser')).getByLabelText('Off');
+    expect(off).toBeEnabled();
+    fireEvent.click(off);
+    expect(onChange).toHaveBeenLastCalledWith(
+      expect.objectContaining({ browser: expect.objectContaining({ enabled: false }) })
+    );
   });
 });
 

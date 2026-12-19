@@ -178,8 +178,13 @@ export async function getGuardrailSummary(params = {}, now = Date.now()) {
   if (cached && now - cached.at < CACHE_TTL_MS) return cached.value;
   if (resolved.to >= now - DAY_MS) await flushGuardrailEvents().catch(() => {});
 
-  const events = await eventsIn(resolved.from, resolved.to);
-  const previous = await eventsIn(resolved.previous.from, resolved.previous.to);
+  const all = await eventsIn(resolved.from, resolved.to);
+  // What browsers reported is counted only as such: the server checks the
+  // same message as well, so in the hit counts it would count twice.
+  const events = all.filter(event => event.src !== 'browser');
+  const previous = (await eventsIn(resolved.previous.from, resolved.previous.to)).filter(
+    event => event.src !== 'browser'
+  );
   const value = {
     ...windowInfo(resolved),
     generatedAt: new Date(now).toISOString(),
@@ -198,8 +203,8 @@ export async function getGuardrailSummary(params = {}, now = Date.now()) {
     bySurface: rowsBy(events, event => event.surf),
     byStage: rowsBy(events, event => event.stage),
     byKind: rowsBy(events, event => Object.keys(event.kinds || {})),
-    bySource: rowsBy(events, event => event.src),
-    browser: browserOf(events)
+    bySource: rowsBy(all, event => event.src),
+    browser: browserOf(all)
   };
   cache.set(key, { at: now, value });
   while (cache.size > 50) cache.delete(cache.keys().next().value);

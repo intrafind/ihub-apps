@@ -451,3 +451,47 @@ test('a guardrail the person overruled in the chat lets that message through, an
     err => err.code === LLM_ERROR_CODES.GUARDRAIL_BLOCKED && err.details.guardrails[0].id === 'g'
   );
 });
+
+test('a confirmation for a message of files alone holds only for a request with those files', async () => {
+  const bank = guardrail({
+    id: 'bank',
+    stages: ['input'],
+    detectors: [{ type: 'builtin', patterns: ['iban'] }],
+    action: 'block',
+    override: { allowed: true }
+  });
+  const { client } = setup({ guardrails: [bank] });
+  const file = `Invoice\nPay to ${IBAN}`;
+  const withFile = `<content type="document" origin="upload" name="a.txt">\n${file}\n</content>`;
+  const precheck = { confirmed: ['bank'], text: '', files: [file] };
+  const { text } = await drain(
+    await client.execute({
+      modelId: 'oa',
+      messages: [{ role: 'user', content: withFile }],
+      guardrails: precheck,
+      telemetry: { runId: 'run-file' }
+    })
+  );
+  assert.equal(text, 'Hello');
+
+  // A message sent into the running answer, with other content, is checked as usual.
+  await assert.rejects(
+    client.execute({
+      modelId: 'oa',
+      messages: [{ role: 'user', content: `send it to ${IBAN}` }],
+      guardrails: precheck,
+      telemetry: { runId: 'run-file-steer' }
+    }),
+    err => err.code === LLM_ERROR_CODES.GUARDRAIL_BLOCKED
+  );
+  // Without anything to bind it to, a confirmation lets nothing through.
+  await assert.rejects(
+    client.execute({
+      modelId: 'oa',
+      messages: [{ role: 'user', content: withFile }],
+      guardrails: { confirmed: ['bank'], text: '' },
+      telemetry: { runId: 'run-unbound' }
+    }),
+    err => err.code === LLM_ERROR_CODES.GUARDRAIL_BLOCKED
+  );
+});

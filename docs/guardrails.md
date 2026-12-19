@@ -107,7 +107,9 @@ under **Check in the browser** on the guardrail's edit page (`browser` in the fi
 The dialog offers **Edit message**, **Send anyway** where people may overrule the guardrail, and,
 for a warning, **Send masked**. **Send masked** replaces what was found with placeholders such as
 `[IBAN_1]`: the model and the chat history get the placeholders, and the values never leave the
-browser. Turn it off by leaving **Send masked** out of the guardrail's choices (`warnChoices`).
+browser. Turn it off by leaving **Send masked** out of the guardrail's choices (`warnChoices`). The
+dialog leaves **Send masked** out when the message holds more findings than the browser can list
+(50 per pattern) or is longer than 100,000 characters.
 
 Start in test mode and look at the counts before you switch to active.
 
@@ -151,7 +153,8 @@ how many guardrails were checked, how many found something and the strongest act
 has the outcome `blocked`. With usage tracking on, each finding also writes one event to
 `contents/data/guardrail-events/`, with the kinds and positions, never the text. The browser check
 reports what it would have warned about and whether a person masked or edited the message, with
-kinds and counts only. The metrics `ihub.guardrail.checks`, `ihub.guardrail.duration` and
+kinds and counts only. **Usage Reports → Safety** shows these reports on their own card; they are
+not counted as guardrail hits, because the server checks the same message too. The metrics `ihub.guardrail.checks`, `ihub.guardrail.duration` and
 `ihub.guardrail.browser.events` are described in [Telemetry](telemetry.md).
 
 **Admin → Usage Reports → Safety** shows these events: counts against the previous period, events

@@ -304,3 +304,62 @@ test('a block only some groups may overrule offers nobody else a confirmation', 
   assert.equal(blocked.refusal.status, 403);
   assert.equal(blocked.refusal.details.overridable, undefined);
 });
+
+test('a refused message answers no open question; the confirmed one does', async t => {
+  useGuardrails(guardrail());
+  script(t, [turn.text('Done.')]);
+  const request = turnRequest();
+  const settled = [];
+  const settling = host({
+    settleClarifications: async args => {
+      settled.push(args.lastMessage);
+      return null;
+    }
+  });
+
+  const warned = await prepareTurn(request, settling);
+  assert.equal(warned.refusal.status, 428);
+  assert.equal(settled.length, 0, 'the refused message settled nothing');
+
+  const confirmed = await prepareTurn(
+    { ...request, guardrailConfirmation: { token: warned.refusal.details.confirmation } },
+    settling
+  );
+  assert.equal(confirmed.refusal, undefined);
+  assert.equal(settled.length, 1);
+  await runPreparedTurn(confirmed.turn, runHost());
+});
+
+test('a turn that continues a paused run keeps what the person confirmed for its question', async t => {
+  useGuardrails(guardrail());
+  script(t, [turn.text('Done.')]);
+  const request = turnRequest();
+  const warned = await prepareTurn(request, host());
+  const confirmed = await prepareTurn(
+    { ...request, guardrailConfirmation: { token: warned.refusal.details.confirmation } },
+    host()
+  );
+  await runPreparedTurn(confirmed.turn, runHost());
+  await env.settle();
+
+  // The answer to the run's question continues it: the question goes to the
+  // model again, with the person's confirmation.
+  const answer = await prepareTurn(
+    {
+      ...request,
+      messageId: 'msg-2',
+      message: {
+        role: 'user',
+        content: 'Yes',
+        messageId: 'msg-2',
+        clarificationResponse: { interactionId: 'q-1', value: 'Yes' }
+      }
+    },
+    host({ settleClarifications: async () => ({ runId: 'run-paused', interactionId: 'q-1' }) })
+  );
+  assert.equal(answer.refusal, undefined);
+  assert.deepEqual(answer.turn.guardrailPrecheck.confirmed, ['bank-details']);
+  assert.equal(answer.turn.guardrailPrecheck.text, QUESTION);
+  // Nothing new was overruled with the answer itself.
+  assert.equal(answer.turn.guardrailOverrides?.length ?? 0, 0);
+});

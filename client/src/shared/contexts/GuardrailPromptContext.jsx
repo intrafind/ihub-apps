@@ -9,9 +9,23 @@ import GuardrailPromptContext from './guardrailPromptContextValue';
 export const PRE_APPROVAL_TTL_MS = 2 * 60 * 1000;
 
 /**
+ * Once used, how long the same answer still stands for the other chats a
+ * message went to at once (compare mode sends it to every panel).
+ */
+const SAME_MESSAGE_MS = 5000;
+
+/** The question's identity: the same refusal about the same guardrails. */
+function questionKeyOf(code, details) {
+  const ids = (details?.guardrails || []).map(guardrail => guardrail.id).sort();
+  return `${code}|${ids.join(',')}`;
+}
+
+/**
  * Hosts the dialog a chat shows when a content guardrail warned about or
- * refused a message (#4432). One dialog at a time: a second question while
- * one is open settles the first as "Edit".
+ * refused a message (#4432). One dialog at a time. The same question asked
+ * again while it is open (compare mode sends one message to every panel, and
+ * each panel's server asks) waits for the same answer; another question
+ * settles the open one as "Edit".
  *
  * The browser check asks first, before the message is sent. When the person
  * chose "Send anyway" there (`preApprove`), the server's question about the
@@ -20,14 +34,17 @@ export const PRE_APPROVAL_TTL_MS = 2 * 60 * 1000;
  */
 export function GuardrailPromptProvider({ children }) {
   const [prompt, setPrompt] = useState(null);
-  const resolveRef = useRef(null);
+  // Who waits for the open dialog's answer, and the question it asks.
+  const waitersRef = useRef([]);
+  const openKeyRef = useRef(null);
   const preApprovalRef = useRef(null);
 
   const settle = useCallback(answer => {
-    const resolve = resolveRef.current;
-    resolveRef.current = null;
+    const waiters = waitersRef.current;
+    waitersRef.current = [];
+    openKeyRef.current = null;
     setPrompt(null);
-    resolve?.(answer);
+    for (const resolve of waiters) resolve(answer);
   }, []);
 
   const preApprove = useCallback(({ guardrailIds, reason = '' }) => {
@@ -46,7 +63,8 @@ export function GuardrailPromptProvider({ children }) {
     const ids = (details.guardrails || []).map(guardrail => guardrail.id);
     if (ids.length === 0 || !ids.every(id => approval.ids.has(id))) return null;
     if (details.reasonRequired && !approval.reason.trim()) return null;
-    preApprovalRef.current = null;
+    // Used: it stands only a moment longer, for the same message in other chats.
+    approval.until = Math.min(approval.until, Date.now() + SAME_MESSAGE_MS);
     return { choice: 'sendAnyway', reason: approval.reason };
   }, []);
 
@@ -54,9 +72,16 @@ export function GuardrailPromptProvider({ children }) {
     ({ code, details }) => {
       const answered = takePreApproval(details);
       if (answered) return Promise.resolve(answered);
+      const key = questionKeyOf(code, details);
       return new Promise(resolve => {
-        resolveRef.current?.({ choice: 'edit' });
-        resolveRef.current = resolve;
+        if (openKeyRef.current === key) {
+          waitersRef.current.push(resolve);
+          return;
+        }
+        const earlier = waitersRef.current;
+        waitersRef.current = [resolve];
+        openKeyRef.current = key;
+        for (const waiting of earlier) waiting({ choice: 'edit' });
         setPrompt({ code, details });
       });
     },

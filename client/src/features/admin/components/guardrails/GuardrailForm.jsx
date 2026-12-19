@@ -87,7 +87,7 @@ function Check({ checked, onChange, label, hint, disabled }) {
   );
 }
 
-function Radio({ name, value, current, onChange, label, hint }) {
+function Radio({ name, value, current, onChange, label, hint, disabled }) {
   return (
     <Choice
       type="radio"
@@ -98,6 +98,7 @@ function Radio({ name, value, current, onChange, label, hint }) {
       onChange={() => onChange(value)}
       label={label}
       hint={hint}
+      disabled={disabled}
     />
   );
 }
@@ -681,7 +682,8 @@ export default function GuardrailForm({ value, onChange, isNew, takenIds = [], c
           'Checks the message while it is typed, before anything is sent, and offers to mask what it found. The check on the server runs anyway.'
         )}
       >
-        <fieldset className="space-y-2" disabled={!browserPossible}>
+        {/* Off stays selectable: a guardrail whose check became impossible must be able to turn it off. */}
+        <fieldset className="space-y-2">
           <legend className="sr-only">
             {t('admin.guardrails.edit.browserSection', 'Check in the browser')}
           </legend>
@@ -697,6 +699,7 @@ export default function GuardrailForm({ value, onChange, isNew, takenIds = [], c
             value="test"
             current={browserMode}
             onChange={setBrowserMode}
+            disabled={!browserPossible}
             label={t('admin.guardrails.edit.browserTest', 'Test mode')}
             hint={t(
               'admin.guardrails.edit.browserTestHint',
@@ -708,6 +711,7 @@ export default function GuardrailForm({ value, onChange, isNew, takenIds = [], c
             value="active"
             current={browserMode}
             onChange={setBrowserMode}
+            disabled={!browserPossible}
             label={t('admin.guardrails.edit.browserActive', 'Active')}
             hint={t(
               'admin.guardrails.edit.browserActiveHint',

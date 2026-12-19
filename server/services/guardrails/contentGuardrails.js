@@ -168,7 +168,7 @@ function hashParts(parts) {
  * once the request's own message is another one (a message sent into the
  * running answer), it no longer applies.
  *
- * @param {{confirmed?: string[], text?: string}|null} precheck
+ * @param {{confirmed?: string[], text?: string, files?: string[]}|null} precheck
  * @param {Array<{part: string, text: string}>} parts
  * @returns {Set<string>}
  */
@@ -176,9 +176,15 @@ function confirmedFor(precheck, parts) {
   const ids = Array.isArray(precheck?.confirmed) ? precheck.confirmed : [];
   if (ids.length === 0) return new Set();
   const text = typeof precheck.text === 'string' ? precheck.text.trim() : '';
-  const message = parts.find(part => part.part === 'userMessage')?.text || '';
-  if (text && !message.includes(text)) return new Set();
-  return new Set(ids);
+  if (text) {
+    const message = parts.find(part => part.part === 'userMessage')?.text || '';
+    return message.includes(text) ? new Set(ids) : new Set();
+  }
+  // A message of files alone: the request must carry those files.
+  const files = Array.isArray(precheck.files) ? precheck.files.filter(Boolean) : [];
+  if (files.length === 0) return new Set();
+  const attachments = parts.find(part => part.part === 'attachments')?.text || '';
+  return files.every(probe => attachments.includes(probe)) ? new Set(ids) : new Set();
 }
 
 /**

@@ -110,6 +110,17 @@ describe('composer guardrail helpers', () => {
     );
   });
 
+  test('Send masked is not offered when the browser found more than it can list', () => {
+    const many = Array.from({ length: 60 }, (_, i) => `p${i}@example.org`).join(' ');
+    const [result] = checkComposerText(many, [bankDetails()]);
+    expect(result.complete).toBe(false);
+    const byId = new Map([['bank-details', bankDetails()]]);
+    expect(browserRefusalOf([result], byId).details.maskable).toBeUndefined();
+    const [few] = checkComposerText(`mail a@b.de`, [bankDetails()]);
+    expect(few.complete).toBe(true);
+    expect(browserRefusalOf([few], byId).details.maskable).toBe(true);
+  });
+
   test('a refusal of the browser says which choices all guardrails allow', () => {
     const byId = new Map([
       ['bank-details', bankDetails()],
@@ -280,4 +291,22 @@ test('test mode asks nobody and only reports what it would have warned about', a
       expect.objectContaining({ guardrailId: 'bank-details', type: 'browser_would_warn' })
     ])
   );
+});
+
+test('the same question from several chats at once gets one dialog and one answer', async () => {
+  renderComposer({ onSubmit: () => {} });
+  const question = {
+    code: 'GUARDRAIL_WARNING',
+    details: { guardrails: [{ id: 'bank-details' }], overridable: true, confirmation: 'token' }
+  };
+  let first;
+  let second;
+  await act(async () => {
+    first = askServer(question);
+    second = askServer({ ...question, details: { ...question.details, confirmation: 'other' } });
+  });
+  expect(screen.getAllByTestId('guardrail-warning-dialog')).toHaveLength(1);
+  fireEvent.click(screen.getByTestId('guardrail-send-anyway'));
+  await expect(first).resolves.toEqual({ choice: 'sendAnyway', reason: '' });
+  await expect(second).resolves.toEqual({ choice: 'sendAnyway', reason: '' });
 });

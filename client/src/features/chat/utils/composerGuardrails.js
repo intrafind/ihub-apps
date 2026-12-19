@@ -32,17 +32,25 @@ export function hasCustomPattern(guardrail) {
  * @param {Object[]} guardrails - From the client config
  * @param {Object} [options]
  * @param {Map<Object, RegExp|null>} [options.compiled] - Cache of compiled word lists
- * @returns {Array<{id: string, findings: Object[], kinds: Record<string, number>}>}
- *   One entry per guardrail that found something
+ * @returns {Array<{id: string, findings: Object[], kinds: Record<string, number>, complete: boolean}>}
+ *   One entry per guardrail that found something; `complete` is false when
+ *   it found more than it lists or the text is longer than the browser checks
  */
 export function checkComposerText(text, guardrails, { compiled } = {}) {
-  const value = typeof text === 'string' ? text.slice(0, MAX_BROWSER_CHECK_CHARS) : '';
+  const full = typeof text === 'string' ? text : '';
+  const value = full.slice(0, MAX_BROWSER_CHECK_CHARS);
   if (!value.trim()) return [];
   const results = [];
   for (const guardrail of guardrails || []) {
-    const { findings } = detectPatterns(value, guardrail.detectors, { compiled });
+    const { findings, truncated } = detectPatterns(value, guardrail.detectors, { compiled });
     if (findings.length > 0) {
-      results.push({ id: guardrail.id, findings, kinds: countKinds(findings) });
+      results.push({
+        id: guardrail.id,
+        findings,
+        kinds: countKinds(findings),
+        // Every finding is listed: masking them leaves none behind.
+        complete: truncated === 0 && full.length <= MAX_BROWSER_CHECK_CHARS
+      });
     }
   }
   return results;
@@ -134,7 +142,10 @@ export function browserRefusalOf(acting, byId) {
   });
   const choicesOf = result => byId.get(result.id)?.choices || ['edit'];
   const overridable = acting.every(result => choicesOf(result).includes('sendAnyway'));
-  const maskable = acting.every(result => choicesOf(result).includes('sendMasked'));
+  // Only when masking leaves nothing behind that the dialog promised to replace.
+  const maskable = acting.every(
+    result => choicesOf(result).includes('sendMasked') && result.complete !== false
+  );
   return {
     code: acting.some(result => byId.get(result.id)?.action === 'block')
       ? 'GUARDRAIL_BLOCKED'

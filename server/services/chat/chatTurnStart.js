@@ -52,6 +52,7 @@ import { tryHandleMentionWorkflow } from '../workflow/mentionWorkflow.js';
 import { hydrateHistoryForPrompt, prepareTurnFiles } from '../chatFiles/ChatFileService.js';
 import { SSE_V2_EVENTS } from '../../../shared/runEvents.js';
 import { KNOWLEDGE_REFRESH_PHASE } from '../../../shared/run/knowledgeRefresh.js';
+import { sourceText } from '../../../shared/promptContext.js';
 import { clearChatDurable, hasChatClient, locateChatClient, markChatDurable } from '../../sse.js';
 import { codeOfStatus, toErrorResponse } from '../../utils/errorResponse.js';
 import logger from '../../utils/logger.js';
@@ -542,7 +543,8 @@ async function scopeProjects(draft) {
 /**
  * A clarification (`ask_user`) is answered by the next message: settle the
  * pending interaction (channel `chat`) before the turn runs; any other
- * message supersedes clarifications the user chose not to answer.
+ * message supersedes clarifications the user chose not to answer. Runs once
+ * the message passed every check, so a refused message settles nothing.
  *
  * @param {Object} draft
  * @returns {Promise<null>}
@@ -1051,6 +1053,48 @@ async function buildConversation(draft) {
  * @param {Object} [message] - The prompt message after `readUploads`
  * @returns {string}
  */
+/** How much of a file's text binds a confirmation to the file (`confirmedFor`). */
+const FILE_PROBE_CHARS = 200;
+
+/**
+ * The start of each file's text as the model request renders it, so that a
+ * confirmation given for a message of files alone holds only for a request
+ * that carries those files (`contentGuardrails.confirmedFor`).
+ *
+ * @param {Object|Object[]|undefined} fileData
+ * @returns {string[]}
+ */
+function fileProbesOf(fileData) {
+  return [fileData]
+    .flat()
+    .map(file => (file && typeof file.content === 'string' ? sourceText(file.content) : ''))
+    .map(text => text.slice(0, FILE_PROBE_CHARS))
+    .filter(Boolean);
+}
+
+/**
+ * What the person confirmed for the question of a paused run that this turn
+ * continues (a tool decision, a clarification's answer): the overrides stored
+ * with that question, which is the last user message before this one. The
+ * continued run sends that question to the model again.
+ *
+ * @param {Object} draft
+ * @returns {{confirmed: string[], text: string, files: string[]}|null}
+ */
+function continuedPrecheckOf(draft) {
+  const continues = draft.approvals?.pausedTurn || draft.request.message?.clarificationResponse;
+  if (!continues) return null;
+  const history = Array.isArray(draft.history) ? draft.history : [];
+  const question = history.findLast(entry => entry?.role === 'user');
+  const overrides = storableOverrides(question?.guardrailOverrides);
+  if (overrides.length === 0) return null;
+  return {
+    confirmed: overrides.map(override => override.guardrailId),
+    text: typeof question.content === 'string' ? question.content : '',
+    files: fileProbesOf(question.fileData)
+  };
+}
+
 function attachmentTextOf(message) {
   return [message?.fileData]
     .flat()
@@ -1083,7 +1127,8 @@ async function checkGuardrails(draft) {
       draft.guardrailOverrides = overrides;
       draft.guardrailPrecheck = {
         confirmed: overrides.map(override => override.guardrailId),
-        text: content
+        text: content,
+        files: fileProbesOf(draft.promptMessage?.fileData)
       };
     }
     return null;
@@ -1108,7 +1153,9 @@ async function checkGuardrails(draft) {
     const { status, message, code, details } = outcome.refusal;
     return refused(status, message, { code, details });
   }
-  draft.guardrailPrecheck = outcome.precheck;
+  draft.guardrailPrecheck = outcome.precheck
+    ? { ...outcome.precheck, files: fileProbesOf(draft.promptMessage?.fileData) }
+    : continuedPrecheckOf(draft);
   draft.guardrailOverrides = outcome.overrides;
   return null;
 }
@@ -1257,7 +1304,6 @@ async function handOffToWorkflow(draft) {
 const PREPARE_STEPS = Object.freeze([
   authorizeTurn,
   scopeProjects,
-  settlePendingClarifications,
   checkStorage,
   resolveOwner,
   prepareResumes,
@@ -1266,6 +1312,9 @@ const PREPARE_STEPS = Object.freeze([
   readUploads,
   buildConversation,
   checkGuardrails,
+  // After the guardrails: a message they refuse answers no question and
+  // cancels none (the person may still edit it or send it anyway).
+  settlePendingClarifications,
   describePersistence,
   handOffToWorkflow
 ]);
