@@ -170,19 +170,26 @@ function shownItem(item, words) {
  * @param {string[]} params.actions - The titles of the actions that ask.
  * @param {unknown[]} params.items
  * @param {string} [params.language]
- * @returns {{message: string, inputType: string, options: Object[]}}
+ * @returns {{message: string, count: number, inputType: string, options: Object[]}}
+ *   `count`: the items the card lists, from the first; the approval covers those.
  */
 export function itemsPrompt({ actions, items, language = 'en' }) {
   const words = loopApprovalWords(language);
-  const lines = [words.ask(actionsText(actions), items.length), ''];
-  items.forEach((item, index) => lines.push(words.item(index + 1, shownItem(item, words))));
-  let message = lines.join('\n');
+  const lines = items.map((item, index) => words.item(index + 1, shownItem(item, words)));
+  // The card names only the items that fit on it, and the approval covers
+  // only those: an item the person did not see is held back.
+  let count = items.length;
+  const lengthOf = shown =>
+    [words.ask(actionsText(actions), shown), '', ...lines.slice(0, shown)].join('\n').length;
+  while (count > 1 && lengthOf(count) > MAX_PROMPT_CHARS) count -= 1;
+  let message = [words.ask(actionsText(actions), count), '', ...lines.slice(0, count)].join('\n');
   if (message.length > MAX_PROMPT_CHARS) message = `${message.slice(0, MAX_PROMPT_CHARS - 1)}…`;
   return {
     message,
+    count,
     inputType: 'single_select',
     options: [
-      { value: 'yes', label: words.yes(items.length) },
+      { value: 'yes', label: words.yes(count) },
       { value: 'no', label: words.no }
     ]
   };

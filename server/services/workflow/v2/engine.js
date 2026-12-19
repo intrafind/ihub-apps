@@ -426,6 +426,9 @@ export function answeredEntry(waiting, answer, interactionId, completedAt) {
       // What a loop's approval asked (`loopApproval.js`): the next run of the
       // loop reads the answer against it.
       ...(waiting.gate ? { gate: waiting.gate } : {}),
+      // The items a loop finished before it asked: they never run again.
+      ...(waiting.startedAt && waiting.gate ? { startedAt: waiting.startedAt } : {}),
+      ...(waiting.items ? { items: waiting.items } : {}),
       approval: { answer, interactionId, answeredAt: completedAt }
     };
   }
@@ -2195,11 +2198,16 @@ export class WorkflowEngineV2 {
         ...ctx.steps,
         [step.id]: {
           status: STEP_STATUS.WAITING,
-          startedAt: new Date().toISOString(),
+          startedAt: previous.startedAt || new Date().toISOString(),
+          ...(previous.attempt ? { attempt: previous.attempt } : {}),
+          // A restarted loop keeps the items it finished: they never run again.
+          ...(previous.items && Object.keys(previous.items).length
+            ? { items: previous.items }
+            : {}),
           wait: { kind: 'approval', interactionId: question.id },
           gate: tooMany
             ? { purpose: LOOP_GATE.tooMany }
-            : { purpose: LOOP_GATE.items, count: listing.items.length }
+            : { purpose: LOOP_GATE.items, count: prompt.count ?? listing.items.length }
         }
       },
       { status: WorkflowStatus.PAUSED, currentNodes: [step.id] }

@@ -20,7 +20,7 @@ import { FilesystemStorageProvider } from '../../storage/providers/filesystem/in
 import { WorkflowStateRepository } from '../../services/workflow/WorkflowStateRepository.js';
 import { StateManager, WorkflowStatus } from '../../services/workflow/StateManager.js';
 import { startControllerRun } from '../../services/run/controllerRun.js';
-import { WorkflowEngineV2 } from '../../services/workflow/v2/engine.js';
+import { WorkflowEngineV2, answeredEntry } from '../../services/workflow/v2/engine.js';
 import { DefinitionStore } from '../../services/workflow/v2/DefinitionStore.js';
 import { StepStateStore } from '../../services/workflow/v2/stepState.js';
 import { executorFor } from '../../services/workflow/v2/steps/executors.js';
@@ -88,7 +88,11 @@ function memoryInteractions() {
   };
 }
 
-async function withEngine(fn, { items = ['Acme', 'Globex', 'Initech'], approval = true } = {}) {
+async function withEngine(
+  fn,
+  { items = ['Acme', 'Globex', 'Initech'], approval = true, failOnce = [] } = {}
+) {
+  const failing = new Set(failOnce);
   const baseDir = await fsp.mkdtemp(path.join(os.tmpdir(), 'ihub-plan-loops-'));
   const provider = new FilesystemStorageProvider({ baseDir, flushIntervalMs: 25 });
   await provider.initialize();
@@ -139,7 +143,9 @@ async function withEngine(fn, { items = ['Acme', 'Globex', 'Initech'], approval 
             if (!given) {
               return { wait: { kind: 'approval', prompt: { message: 'Run it?' } } };
             }
-            calls.push({ args: valuesOf(step.with, scope), approval: given });
+            const args = valuesOf(step.with, scope);
+            if (failing.delete(args.to)) throw new Error('The mail server did not answer');
+            calls.push({ args, approval: given });
             return { output: { result: 'sent', text: 'sent' } };
           };
         }
@@ -209,6 +215,53 @@ describe('a loop of a plan whose action asks for a person', () => {
       assert.ok(calls.every(call => call.approval.interactionId === question.id));
       assert.equal(interactions.all.size, 1, 'no card per item');
     });
+  });
+
+  it('sends nothing twice when a run is started again after an item failed', async () => {
+    await withEngine(
+      async ({ engine, repository, calls, interactions }) => {
+        const started = await startPlan(engine, loopPlan());
+        await engine.settled(started.executionId);
+        await answer(engine, interactions, 'each', 'yes');
+        await engine.settled(started.executionId);
+        const failed = await repository.read(started.executionId);
+        assert.equal(failed.status, WorkflowStatus.FAILED);
+        assert.deepEqual(
+          calls.map(call => call.args.to),
+          ['Acme']
+        );
+        await engine.resumeFromTerminated(started.executionId, { user: USER });
+        await engine.settled(started.executionId);
+        const done = await repository.read(started.executionId);
+        assert.equal(done.status, WorkflowStatus.COMPLETED);
+        assert.deepEqual(
+          calls.map(call => call.args.to),
+          ['Acme', 'Globex', 'Initech'],
+          'Acme got one mail'
+        );
+        assert.equal(interactions.all.size, 1, 'the approval of the loop still holds');
+      },
+      { failOnce: ['Globex'] }
+    );
+  });
+
+  it('keeps the finished items of a loop through the answer to its approval', () => {
+    const items = { 0: { status: 'completed', steps: {} } };
+    const next = answeredEntry(
+      {
+        status: 'waiting',
+        startedAt: 't0',
+        wait: { kind: 'approval', interactionId: 'q1' },
+        gate: { purpose: 'items', count: 3 },
+        items
+      },
+      'yes',
+      'q1',
+      't1'
+    );
+    assert.equal(next.status, 'pending');
+    assert.equal(next.startedAt, 't0');
+    assert.deepEqual(next.items, items);
   });
 
   it('stops the run without sending anything when the loop is not approved', async () => {
@@ -358,6 +411,17 @@ describe('what a loop approval covers', () => {
     assert.match(prompt.message, /„?"Mail: Send"/);
     assert.match(prompt.message, /1\. A\n2\. B\n3\. x{99}…/);
     assert.equal(prompt.options[0].label, 'Für diese 3 Einträge ausführen');
+    assert.equal(prompt.count, 3);
+  });
+
+  it('names and counts only the items that fit on the card', () => {
+    const items = Array.from({ length: 200 }, (_, index) => `${index + 1} ${'y'.repeat(90)}`);
+    const prompt = itemsPrompt({ actions: ['Mail: Send'], items });
+    assert.ok(prompt.count < 200, 'not every item fits');
+    assert.ok(prompt.message.length <= 9500);
+    assert.match(prompt.message, new RegExp(`each of these ${prompt.count} items`));
+    assert.match(prompt.message, new RegExp(`\\n${prompt.count}\\. ${prompt.count} y+$`));
+    assert.equal(prompt.options[0].label, `Run it for these ${prompt.count} items`);
   });
 });
 
@@ -400,6 +464,46 @@ describe('a branch of a plan', () => {
       assert.equal(state.steps.write.status, 'completed');
     });
   });
+});
+
+describe('a branch on a yes/no question', () => {
+  const plan = {
+    doneCriteria: ['Done'],
+    steps: [
+      { id: 'tone', title: 'Formal?', kind: 'ask', question: 'Formal?', answer: 'confirm' },
+      {
+        id: 'which',
+        title: 'Which tone',
+        kind: 'branch',
+        when: { step: 'tone', equals: true },
+        ifTrue: ['formal'],
+        ifFalse: ['friendly']
+      },
+      { id: 'formal', title: 'Formal', kind: 'agent', instructions: 'Formal' },
+      { id: 'friendly', title: 'Friendly', kind: 'agent', instructions: 'Friendly' },
+      { id: 'write', title: 'Write', kind: 'agent', instructions: 'Write' }
+    ]
+  };
+
+  for (const [given, taken, skipped] of [
+    ['yes', 'formal', 'friendly'],
+    [true, 'formal', 'friendly'],
+    ['no', 'friendly', 'formal'],
+    [false, 'friendly', 'formal']
+  ]) {
+    it(`takes the ${taken} arm for the answer ${JSON.stringify(given)}`, async () => {
+      await withEngine(async ({ engine, repository }) => {
+        const started = await startPlan(engine, plan);
+        await engine.settled(started.executionId);
+        await engine.resume(started.executionId, { stepId: 'tone', answer: given });
+        await engine.settled(started.executionId);
+        const state = await repository.read(started.executionId);
+        assert.equal(state.status, WorkflowStatus.COMPLETED);
+        assert.equal(state.steps[taken].status, 'completed');
+        assert.equal(state.steps[skipped].status, 'skipped');
+      });
+    });
+  }
 });
 
 describe('a loop of a fixed workflow', () => {

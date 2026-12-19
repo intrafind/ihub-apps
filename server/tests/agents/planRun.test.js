@@ -72,7 +72,7 @@ const TOOLS_WITH_MAIL = Object.freeze({
   integrations: [{ id: 'mail', actions: ['send', 'contacts'] }]
 });
 
-async function withEngine(fn, { onAgentStep = null } = {}) {
+async function withEngine(fn, { onAgentStep = null, taintedSteps = [] } = {}) {
   const baseDir = await fsp.mkdtemp(path.join(os.tmpdir(), 'ihub-plan-run-'));
   const provider = new FilesystemStorageProvider({ baseDir, flushIntervalMs: 25 });
   await provider.initialize();
@@ -112,7 +112,11 @@ async function withEngine(fn, { onAgentStep = null } = {}) {
           return async params => {
             ran.push({ id: params.step.id, planned: params.planned === true });
             if (onAgentStep) await onAgentStep({ ...params, engine, definitions });
-            return { output: { text: `${params.step.id} done`, sources: [] } };
+            return {
+              output: { text: `${params.step.id} done`, sources: [] },
+              // The step's segment read content from outside (`RunService.runSegment`).
+              ...(taintedSteps.includes(params.step.id) ? { evidence: { tainted: true } } : {})
+            };
           };
         }
         return executorFor(kind);
@@ -465,6 +469,107 @@ describe('a step changes the plan', () => {
         }
       }
     );
+  });
+
+  it('asks before a new action when an earlier step read content from outside', async () => {
+    const results = [];
+    await withEngine(
+      async ({ engine, repository }) => {
+        const started = await startPlan(engine, { tools: TOOLS_WITH_MAIL });
+        await engine.settled(started.executionId);
+        assert.equal(results[0].awaitsApproval, true, 'the step itself is clean, the run is not');
+        const paused = await repository.read(started.executionId);
+        assert.equal(paused.steps[`${PLAN_REAPPROVAL_PREFIX}1`]?.status, 'waiting');
+      },
+      {
+        taintedSteps: ['research'],
+        onAgentStep: async ({ step, executionId, engine }) => {
+          if (step.id !== 'second') return;
+          const revised = {
+            doneCriteria: PLAN.doneCriteria,
+            steps: [
+              agentStep('research'),
+              agentStep('second'),
+              {
+                id: 'send',
+                title: 'Send it',
+                kind: 'action',
+                tool: 'mail:send',
+                with: { to: 'x' }
+              },
+              agentStep('write')
+            ]
+          };
+          results.push(await callFromStep(executionId, 'plan_set', revised, { engine }));
+        }
+      }
+    );
+  });
+
+  it('revises a plan of the most steps when the change asks nobody', async () => {
+    const most = DEFAULT_PLAN_LIMITS.maxSteps - 3;
+    const plan = {
+      doneCriteria: ['Done'],
+      steps: Array.from({ length: most }, (_, index) => agentStep(`s${index + 1}`))
+    };
+    const results = [];
+    await withEngine(
+      async ({ engine, repository }) => {
+        const started = await startPlan(engine, { plan });
+        await engine.settled(started.executionId);
+        assert.equal(results[0].revision, 2, JSON.stringify(results[0]));
+        assert.equal((await repository.read(started.executionId)).status, WorkflowStatus.COMPLETED);
+      },
+      {
+        onAgentStep: async ({ step, executionId, engine }) => {
+          if (step.id !== 's1') return;
+          const revised = structuredClone(plan);
+          revised.steps.at(-1).instructions = 'Do it better';
+          results.push(await callFromStep(executionId, 'plan_set', revised, { engine }));
+        }
+      }
+    );
+  });
+
+  it('keeps the list shape of a finished step when the loop over it is taken out', async () => {
+    const plan = {
+      doneCriteria: ['Done'],
+      steps: [
+        agentStep('customers'),
+        { id: 'ask', title: 'Ask', kind: 'ask', question: 'Go on?', answer: 'text' },
+        {
+          id: 'each',
+          title: 'Each',
+          kind: 'loop',
+          over: 'customers',
+          steps: [agentStep('greet', { uses: ['item'] })]
+        },
+        agentStep('write')
+      ]
+    };
+    await withEngine(async ({ engine, repository }) => {
+      const started = await startPlan(engine, { plan });
+      await engine.settled(started.executionId);
+      const paused = await repository.read(started.executionId);
+      assert.equal(paused.steps.customers.status, 'completed');
+      assert.equal(paused.steps.ask.status, 'waiting');
+      const result = await callFromStep(
+        started.executionId,
+        'plan_close_step',
+        {
+          stepId: 'each'
+        },
+        { engine }
+      );
+      assert.equal(result.revision, 2, JSON.stringify(result));
+      const { definition } = await engine.definitions.get(started.executionId);
+      const customers = definition.steps.find(step => step.id === 'customers');
+      assert.ok(customers.outputSchema, 'the finished step keeps its schema');
+      assert.equal(
+        definition.steps.some(step => step.id === 'each'),
+        false
+      );
+    });
   });
 
   it('is refused from another run, and in a run of a fixed definition', async () => {

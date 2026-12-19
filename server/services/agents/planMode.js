@@ -827,6 +827,34 @@ export const LOOP_ITEMS_SCHEMA = Object.freeze({
   additionalProperties: false
 });
 
+/**
+ * The stored answers of a yes/no question: the cards send `'yes'` and `'no'`,
+ * and an answer given through the API may be a boolean (`ActionStep.approves`).
+ */
+const CONFIRM_ANSWERS = Object.freeze({ true: ['yes', true], false: ['no', false] });
+
+/**
+ * The condition of a plan's branch. A yes/no question is decided with true or
+ * false and matches either stored form of that answer; a choice matches its
+ * option.
+ */
+function branchConditionOf(ref, equals) {
+  if (typeof equals !== 'boolean') return { equals: [{ ref }, equals] };
+  return { or: CONFIRM_ANSWERS[equals].map(value => ({ equals: [{ ref }, value] })) };
+}
+
+/** The question a branch reads and the answer it takes, from its condition. */
+function branchAnswerOf(when) {
+  if (Array.isArray(when?.or)) {
+    const [first] = when.or;
+    const value = first?.equals?.[1];
+    const equals = value === 'yes' || value === true;
+    return { ref: first?.equals?.[0]?.ref, equals };
+  }
+  const [left, equals] = when?.equals || [];
+  return { ref: left?.ref, equals };
+}
+
 /** Where a loop reads its list: the `items` of the Agent step it goes over. */
 function loopItemsRef(over) {
   return `steps.${over}.output.data.items`;
@@ -855,9 +883,11 @@ function readOf(ref) {
  * @param {string} [options.name] - The agent's name, for the run's heading.
  * @param {{after: string, step: Object}[]} [options.gates] - Approvals of revisions, each
  *   after the step it follows ({@link gatesOf}, {@link newGateOf}).
+ * @param {string[]} [options.listSteps] - Agent steps that answer with a list although no
+ *   loop goes over them now: started steps whose loop was taken out.
  * @returns {Object} The workflow: `id`, `schemaVersion`, `name`, `config`, `steps`, `results`.
  */
-export function buildPlanDefinition(plan, context, { name = '', gates = [] } = {}) {
+export function buildPlanDefinition(plan, context, { name = '', gates = [], listSteps = [] } = {}) {
   const steps = [];
   let previous = null;
   const pending = [...gates];
@@ -875,7 +905,10 @@ export function buildPlanDefinition(plan, context, { name = '', gates = [] } = {
   place({ id: PLAN_START_STEP_ID, kind: 'start' });
   if (context.approvalStep) place(structuredClone(context.approvalStep));
   const kinds = new Map(flatSteps(plan).map(({ step }) => [step.id, step.kind]));
-  const lists = new Set(plan.steps.filter(step => step.kind === 'loop').map(step => step.over));
+  const lists = new Set([
+    ...plan.steps.filter(step => step.kind === 'loop').map(step => step.over),
+    ...listSteps
+  ]);
   const variablesOf = (uses, inLoop) => {
     const variables = {};
     if (inLoop) variables[PLAN_ITEM] = { ref: PLAN_ITEM };
@@ -968,7 +1001,7 @@ export function buildPlanDefinition(plan, context, { name = '', gates = [] } = {
         id: step.id,
         kind: 'branch',
         title: step.title,
-        when: { equals: [{ ref: outputRefOf(step.when.step, 'ask') }, step.when.equals] },
+        when: branchConditionOf(outputRefOf(step.when.step, 'ask'), step.when.equals),
         ifTrue: [...step.ifTrue],
         ...(step.ifFalse?.length ? { ifFalse: [...step.ifFalse] } : {}),
         after: [previous]
@@ -1048,12 +1081,12 @@ function modelStepOf(step) {
     };
   }
   if (step.kind === 'branch') {
-    const [left, equals] = step.when?.equals || [];
+    const { ref, equals } = branchAnswerOf(step.when);
     return {
       id: step.id,
       title: titleOf(step.title),
       kind: 'branch',
-      when: { step: readOf(left?.ref), equals },
+      when: { step: readOf(ref), equals },
       ifTrue: [...(step.ifTrue || [])],
       ...(step.ifFalse?.length ? { ifFalse: [...step.ifFalse] } : {})
     };

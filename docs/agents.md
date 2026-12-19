@@ -83,8 +83,10 @@ A plan can contain more than steps one after the other:
   call in between.
 
 If the steps of a loop call a tool that asks for approval, the chat asks you once for the whole loop.
-The question lists every item, and your answer covers each call for these items. If a loop has more
-items than it can take, the chat asks whether to work on the first ones or to stop.
+The question lists the items, and your answer covers each call for the items it lists. If the list
+is too long for one question, it shows the first items, and the rest are held back. If a loop has more
+items than it can take, the chat asks whether to work on the first ones or to stop. When you start a
+stopped run again, the items that are done are not run again.
 
 While a plan runs, the agent can change the steps that have not started yet. What is done stays
 done. By default your approval covers these changes. Switch off **My approval also covers changes the

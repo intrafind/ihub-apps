@@ -907,7 +907,8 @@ export class RunService {
    * @param {Object} [params.budget] - `{ maxToolRounds, maxWallClockMs, maxTokensPerRun, timeoutMs, maxTokens }`
    * @param {AbortSignal} [params.signal]
    * @param {Object} [host] - Default a {@link StepHost}.
-   * @returns {Promise<Object>} What the host makes of it: `{ status, text, sources, usage, … }`
+   * @returns {Promise<Object>} What the host makes of it: `{ status, text, sources, usage, … }`,
+   *   with `tainted: true` when the segment read content from outside.
    */
   async runSegment(
     controllerRunId,
@@ -993,7 +994,7 @@ export class RunService {
     if (!assembled.ok) return host.failed({ runId, error: assembled.error });
     // The frames of the step's messages use the delimiter they were framed with.
     frameDelimiterOf(context, () => delimiter);
-    return this.run(
+    const result = await this.run(
       Object.freeze({
         ...spec,
         context,
@@ -1004,6 +1005,11 @@ export class RunService {
       }),
       host
     );
+    // Whether the segment read content from outside: the plan tools of a
+    // later step read it (`agents/planTools.js`).
+    return context.taint === true && result && typeof result === 'object'
+      ? { ...result, tainted: true }
+      : result;
   }
 
   /**

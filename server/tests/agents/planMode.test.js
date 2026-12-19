@@ -341,8 +341,12 @@ describe('loops, branches and actions in a plan (G5)', () => {
       urgent: false
     });
     assert.deepEqual(byId.get('send').after, ['draft']);
+    // A yes/no answer is stored as "yes" or "no" by the cards, as a boolean by the API.
     assert.deepEqual(byId.get('gate').when, {
-      equals: [{ ref: 'steps.confirm.output.answer' }, true]
+      or: [
+        { equals: [{ ref: 'steps.confirm.output.answer' }, 'yes'] },
+        { equals: [{ ref: 'steps.confirm.output.answer' }, true] }
+      ]
     });
     assert.deepEqual(byId.get('gate').ifTrue, ['each']);
   });
@@ -582,5 +586,26 @@ describe('closing a step (G5)', () => {
       ['list', 'end']
     );
     assert.match(withoutStep(plan, 'nope').error, /no step "nope"/);
+  });
+
+  it('refuses to close a branch, which would run both its arms', () => {
+    const branched = {
+      doneCriteria: ['Done'],
+      steps: [
+        { id: 'tone', title: 'T', kind: 'ask', question: 'Formal?', answer: 'confirm' },
+        {
+          id: 'which',
+          title: 'W',
+          kind: 'branch',
+          when: { step: 'tone', equals: true },
+          ifTrue: ['formal'],
+          ifFalse: ['friendly']
+        },
+        { id: 'formal', title: 'F', kind: 'agent', instructions: 'f' },
+        { id: 'friendly', title: 'G', kind: 'agent', instructions: 'g' },
+        { id: 'end', title: 'End', kind: 'agent', instructions: 'e' }
+      ]
+    };
+    assert.match(withoutStep(branched, 'which').error, /would run both arms/);
   });
 });

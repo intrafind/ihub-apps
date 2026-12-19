@@ -48,6 +48,7 @@ import {
   gatesOf,
   grantedStepTools,
   isPlanApprovalStepId,
+  planStepCount,
   modelPlanOf,
   PLAN_CHECK_STEP_ID,
   PLAN_START_STEP_ID,
@@ -284,6 +285,12 @@ export function withoutStep(plan, stepId) {
   if (user) {
     return { error: `Step "${user.id}" uses "${stepId}". Revise the plan with plan_set instead.` };
   }
+  // Without the branch, the steps of both its arms would run.
+  if (top?.kind === 'branch') {
+    return {
+      error: `"${stepId}" decides which of its steps run: closing it would run both arms. Revise the plan with plan_set instead.`
+    };
+  }
   if (loop && loop.steps.length === 1) {
     return {
       error: `"${stepId}" is the only step of the loop "${loop.id}": close the loop instead.`
@@ -312,6 +319,26 @@ export function withoutStep(plan, stepId) {
       return step;
     });
   return { plan: { ...plan, steps } };
+}
+
+/**
+ * Whether an earlier step of the run read content from outside: an Agent step
+ * whose segment became tainted (its evidence), an Extract step (its records
+ * are untrusted), or such a step of an item of a loop. Each step runs in a
+ * context of its own, so the calling step's context does not know of them.
+ *
+ * @param {Object<string, Object>} stepStates
+ * @returns {boolean}
+ */
+export function runReadOutsideContent(stepStates = {}) {
+  const readOutside = entry => entry?.evidence?.tainted === true || entry?.output?.tainted === true;
+  for (const entry of Object.values(stepStates || {})) {
+    if (readOutside(entry)) return true;
+    for (const item of Object.values(entry?.items || {})) {
+      if (Object.values(item?.steps || {}).some(readOutside)) return true;
+    }
+  }
+  return false;
 }
 
 /**
@@ -354,10 +381,10 @@ async function revisePlan(toolId, params, options, deps) {
     if (closed.error) return refusal('PLAN_INVALID', closed.error);
     input = closed.plan;
   }
-  const checked = checkModelPlan(input, {
-    grant: context.grant,
-    maxSteps: Math.max(1, limits.maxSteps - SERVER_STEPS - gates.length - 1)
-  });
+  // A revision that asks the owner again adds an approval step: its slot is
+  // reserved only once that is known (below).
+  const maxSteps = Math.max(1, limits.maxSteps - SERVER_STEPS - gates.length);
+  const checked = checkModelPlan(input, { grant: context.grant, maxSteps });
   if (!checked.ok) {
     return refusal('PLAN_INVALID', 'The plan is not valid. Fix each problem and try again.', {
       errors: checked.errors
@@ -365,7 +392,13 @@ async function revisePlan(toolId, params, options, deps) {
   }
   const stepStates = (await engine.stepsOf(executionId)) || {};
   // The revised plan as the definition will read back, so defaults do not count as changes.
-  const revised = modelPlanOf(buildPlanDefinition(checked.plan, context));
+  // A step that has started keeps the list shape a loop gave it, also when
+  // the loop is taken out: a started step never changes.
+  const listSteps = (record.definition?.steps || [])
+    .filter(step => step.kind === 'agent-step' && step.outputSchema)
+    .filter(step => (stepStates[step.id]?.status ?? 'pending') !== 'pending')
+    .map(step => step.id);
+  const revised = modelPlanOf(buildPlanDefinition(checked.plan, context, { listSteps }));
   // A loop that has started works through its items with the steps it began with.
   for (const loop of current.steps.filter(step => step.kind === 'loop')) {
     if ((stepStates[loop.id]?.status ?? 'pending') === 'pending') continue;
@@ -383,10 +416,21 @@ async function revisePlan(toolId, params, options, deps) {
   // when their approval of the plan does not cover changes, and when a run
   // that read content from outside adds an action.
   const approval = context.approval || {};
+  const tainted = options.run?.taint === true || runReadOutsideContent(stepStates);
   const needsApproval =
     !unchanged &&
     ((approval.required === true && approval.coversLaterChanges === false) ||
-      (options.run?.taint === true && changes.addedActions.length > 0));
+      (tainted && changes.addedActions.length > 0));
+  if (needsApproval && planStepCount(checked.plan) > maxSteps - 1) {
+    return refusal('PLAN_INVALID', 'The plan is not valid. Fix each problem and try again.', {
+      errors: [
+        {
+          pointer: '/steps',
+          message: `This change needs the owner's approval, which takes a step: the plan has at most ${Math.max(1, maxSteps - 1)} steps, the steps of its loops included`
+        }
+      ]
+    });
+  }
   const allGates = [...gates];
   if (needsApproval) {
     const statuses = {};
@@ -403,7 +447,7 @@ async function revisePlan(toolId, params, options, deps) {
       })
     });
   }
-  const workflow = buildPlanDefinition(checked.plan, context, { gates: allGates });
+  const workflow = buildPlanDefinition(checked.plan, context, { gates: allGates, listSteps });
   const callId = String(options.idempotencyKey || `${executionId}:${Date.now()}`);
   try {
     const result = await definitions.amend(
