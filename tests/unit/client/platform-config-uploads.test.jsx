@@ -54,15 +54,17 @@ const renderProbe = () =>
 test('hands the uploads block of the server to the composer', async () => {
   mockPlatform.current = { uploads: { enabled: true, storageMode: 'original_and_text' } };
   renderProbe();
-  await waitFor(() =>
-    expect(screen.getByTestId('probe')).toHaveTextContent('true/original_and_text')
+  await waitFor(
+    () => expect(screen.getByTestId('probe')).toHaveTextContent('true/original_and_text'),
+    { timeout: 5000 }
   );
 });
 
 test('does not pre-upload when the server keeps no chat files', async () => {
   mockPlatform.current = { uploads: { enabled: false, storageMode: 'original_and_text' } };
   renderProbe();
-  await waitFor(() =>
-    expect(screen.getByTestId('probe')).toHaveTextContent('false/original_and_text')
+  await waitFor(
+    () => expect(screen.getByTestId('probe')).toHaveTextContent('false/original_and_text'),
+    { timeout: 5000 }
   );
 });

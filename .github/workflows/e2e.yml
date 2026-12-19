@@ -99,7 +99,9 @@ jobs:
       ${{ !cancelled() && github.event_name == 'pull_request' && inputs.suite != 'full' &&
       needs.changes.outputs.app != 'false' }}
     runs-on: ubuntu-latest
-    timeout-minutes: 10
+    # The tests take about 6 minutes, but the browser install fetches Chromium's system
+    # packages with apt and has taken up to 9.5 minutes on a slow mirror (#4175).
+    timeout-minutes: 20
 
     env:
       CI: 'true'
