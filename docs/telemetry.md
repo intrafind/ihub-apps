@@ -719,7 +719,7 @@ iHub product counters & gauges:
   `ihub.tool_policy.source` (`rule`, `pre_tool_hook`, `post_tool_hook`) and
   `ihub.tool_policy.outcome` (`deny`, `ask`, `allow`, `replace`, `pass`, `withheld`, `error`,
   `timeout`). A rising `error` or `timeout` means the policy service is failing; with
-  `failMode: closed` that refuses calls. Each hook call is also a CLIENT span
+  `failMode: closed` that refuses calls (`preTool`) or withholds results (`postTool`). Each hook call is also a CLIENT span
   `tool_hook preTool` / `tool_hook postTool` and an `ihub.outbound.request.duration` entry with
   `ihub.dependency.kind` `tool_hook`. Which tool, user and hook is in the audit log, never here
 - `ihub.tool.calls` - search and fetch calls, labelled by `tool.origin` (`web`, `project`,

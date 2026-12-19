@@ -62,37 +62,66 @@ const PATTERN_CHARS = /^[A-Za-z0-9_.\-*:@]+$/;
 /** A hook id: what the audit log and the admin page name it by. */
 const HOOK_ID = /^[A-Za-z0-9_-]{1,64}$/;
 
-/** Compiled patterns, by pattern. Patterns come from admin config, so the cache stays small. */
-const compiled = new Map();
+/** Tokenized patterns, by pattern. Patterns come from admin config, so the cache stays small. */
+const tokenized = new Map();
 
 /**
- * The regular expression of a pattern. Only `*` and `**` are special; every
- * other character is matched literally.
+ * A pattern as tokens: `'*'` (any characters but `:`), `'**'` (any
+ * characters) or a single literal character.
  *
  * @param {string} pattern
- * @returns {RegExp}
+ * @returns {string[]}
  */
-function patternRegExp(pattern) {
-  let re = compiled.get(pattern);
-  if (re) return re;
-  let source = '';
+function patternTokens(pattern) {
+  let tokens = tokenized.get(pattern);
+  if (tokens) return tokens;
+  tokens = [];
   for (let i = 0; i < pattern.length; i++) {
-    const char = pattern[i];
-    if (char === '*') {
-      if (pattern[i + 1] === '*') {
-        source += '.*';
-        i++;
-      } else {
-        source += '[^:]*';
-      }
+    if (pattern[i] === '*') {
+      const double = pattern[i + 1] === '*';
+      if (double) i++;
+      const token = double ? '**' : '*';
+      // `***` and `* *` runs add nothing: a wildcard next to `**` is covered by it.
+      const last = tokens[tokens.length - 1];
+      if (last === '**') continue;
+      if (last === '*' && token === '**') tokens[tokens.length - 1] = '**';
+      else if (last !== '*' || token !== '*') tokens.push(token);
     } else {
-      source += char.replace(/[.*+?^${}()|[\]\\\-@/]/g, '\\$&');
+      tokens.push(pattern[i]);
     }
   }
-  re = new RegExp(`^${source}$`);
-  if (compiled.size > 1000) compiled.clear();
-  compiled.set(pattern, re);
-  return re;
+  if (tokenized.size > 1000) tokenized.clear();
+  tokenized.set(pattern, tokens);
+  return tokens;
+}
+
+/**
+ * Match tokens against a text in O(tokens × text) time: no regular
+ * expression, so no pattern can make the match backtrack.
+ *
+ * @param {string[]} tokens
+ * @param {string} text
+ * @returns {boolean}
+ */
+function tokensMatch(tokens, text) {
+  const n = text.length;
+  // dp[j]: the tokens so far match text.slice(0, j).
+  let dp = new Array(n + 1).fill(false);
+  dp[0] = true;
+  for (const token of tokens) {
+    const next = new Array(n + 1).fill(false);
+    if (token === '**') {
+      for (let j = 0; j <= n; j++) next[j] = dp[j] || (j > 0 && next[j - 1]);
+    } else if (token === '*') {
+      for (let j = 0; j <= n; j++) {
+        next[j] = dp[j] || (j > 0 && next[j - 1] && text[j - 1] !== ':');
+      }
+    } else {
+      for (let j = 0; j < n; j++) if (dp[j] && text[j] === token) next[j + 1] = true;
+    }
+    dp = next;
+  }
+  return dp[n];
 }
 
 /**
@@ -108,7 +137,7 @@ function patternRegExp(pattern) {
 export function toolPatternMatches(pattern, ruleId) {
   if (typeof pattern !== 'string' || typeof ruleId !== 'string' || !pattern) return false;
   if (!PATTERN_CHARS.test(pattern)) return false;
-  return patternRegExp(pattern).test(ruleId);
+  return tokensMatch(patternTokens(pattern), ruleId);
 }
 
 /**

@@ -255,4 +255,39 @@ describe('openai-responses — strict mode only where the schema allows it (#397
     assert.equal(tool.strict, false);
     assert.deepEqual(tool.parameters.required, ['q']);
   });
+
+  it('sends a schema with a keyword strict mode lacks, or a reference, non-strict', () => {
+    const allOf = convert({
+      type: 'object',
+      properties: { q: { type: 'string', allOf: [{ minLength: 1 }] } },
+      required: ['q']
+    });
+    assert.equal(allOf.strict, false);
+
+    const ref = convert({
+      type: 'object',
+      properties: { opts: { $ref: '#/$defs/Opts' } },
+      required: ['opts'],
+      $defs: { Opts: { type: 'object', properties: { limit: { type: 'integer' } } } }
+    });
+    assert.equal(ref.strict, false);
+    assert.equal(ref.parameters.$defs.Opts.additionalProperties, undefined);
+  });
+
+  it('keeps literal values in enum and const as written', () => {
+    const literal = { type: 'object', description: { en: 'Keep', de: 'Behalten' } };
+    const tool = convert({
+      type: 'object',
+      properties: {
+        mode: {
+          type: 'object',
+          enum: [literal],
+          properties: { x: { type: 'string' } },
+          required: ['x']
+        }
+      },
+      required: ['mode']
+    });
+    assert.deepEqual(tool.parameters.properties.mode.enum, [literal]);
+  });
 });

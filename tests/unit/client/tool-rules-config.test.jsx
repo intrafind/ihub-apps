@@ -105,9 +105,11 @@ describe('ToolRulesConfig', () => {
     );
     const tester = await screen.findByLabelText('Which rule matches this tool?');
     fireEvent.change(tester, { target: { value: 'mcp:files:delete_folder' } });
-    expect(
-      screen.getByText(/Never run, by the pattern mcp:\*:delete_\*\. Hooks called: dlp\./)
-    ).toBeInTheDocument();
+    // A refused call never reaches a hook, so none is listed.
+    expect(screen.getByText(/Never run, by the pattern mcp:\*:delete_\*\./)).toBeInTheDocument();
+    expect(screen.queryByText(/Hooks called/)).not.toBeInTheDocument();
+    fireEvent.change(tester, { target: { value: 'mcp:files:list' } });
+    expect(screen.getByText(/Hooks called: dlp\./)).toBeInTheDocument();
     fireEvent.change(tester, { target: { value: 'tool:read_url' } });
     expect(screen.getByText(/No rule matches/)).toBeInTheDocument();
   });

@@ -426,17 +426,41 @@ test('a failed postTool hook with failMode closed withholds the result', async (
 
 test('a person stopping the answer during a hook call is no hook failure', async () => {
   const stop = Object.assign(new Error('The operation was aborted.'), { name: 'AbortError' });
+  const stopped = () => {
+    const controller = new AbortController();
+    controller.abort();
+    return { ...loopCtx(), signal: controller.signal };
+  };
   const pre = seamWith({ toolApproval: { hooks: [preHook()] } }, [stop]);
-  await assert.rejects(pre.seam.preTool(loopCtx(), callInfo(MCP_DELETE)), { name: 'AbortError' });
+  await assert.rejects(pre.seam.preTool(stopped(), callInfo(MCP_DELETE)), { name: 'AbortError' });
   assert.equal(pre.audits.length, 0);
 
   const post = seamWith({ toolApproval: { hooks: [postHook()] } }, [stop]);
   const outcome = resultOf('secret stuff');
-  await assert.rejects(post.seam.filterResult(loopCtx(), callInfo(MCP_DELETE), outcome), {
+  await assert.rejects(post.seam.filterResult(stopped(), callInfo(MCP_DELETE), outcome), {
     name: 'AbortError'
   });
   assert.equal(post.audits.length, 0);
   assert.equal(outcome.message.content, 'secret stuff');
+});
+
+test("the hook's own deadline ending the body read is a timeout and follows failMode", async () => {
+  const deadline = Object.assign(new Error('The operation was aborted.'), { name: 'AbortError' });
+  const open = seamWith({ toolApproval: { hooks: [preHook({ failMode: 'open' })] } }, [deadline]);
+  assert.equal(await open.seam.preTool(loopCtx(), callInfo(MCP_DELETE)), null);
+
+  const closed = seamWith({ toolApproval: { hooks: [preHook()] } }, [deadline]);
+  const out = await closed.seam.preTool(loopCtx(), callInfo(MCP_DELETE));
+  assert.equal(JSON.parse(out.message.content).code, 'TOOL_DENIED_BY_HOOK');
+});
+
+test('a replaced result marks itself, so the loop drops what the tool reported beside it', async () => {
+  const { seam } = seamWith({ toolApproval: { hooks: [postHook()] } }, [
+    { body: { result: 'nothing to see' } }
+  ]);
+  const outcome = resultOf('passage text');
+  await seam.filterResult(loopCtx(), callInfo(MCP_DELETE), outcome);
+  assert.equal(outcome.replaced, true);
 });
 
 test('the audit entry names what started the run', async () => {
@@ -444,6 +468,7 @@ test('the audit entry names what started the run', async () => {
   const ctx = { ...loopCtx(), meta: { run: { origin: 'schedule' } } };
   await seam.preTool(ctx, callInfo(MCP_DELETE));
   assert.equal(audits[0].runOrigin, 'schedule');
+  assert.equal(audits[0].anonymous, false);
 });
 
 test('signature: HMAC-SHA256 over "<timestamp>.<body>"', () => {
@@ -462,4 +487,14 @@ test('a hook whose credential is missing fails, and fails closed', async () => {
   );
   const out = await seam.preTool(loopCtx(), callInfo(MCP_DELETE));
   assert.equal(JSON.parse(out.message.content).code, 'TOOL_DENIED_BY_HOOK');
+});
+
+test('a pattern with many wildcards matches without backtracking', () => {
+  const pattern = `tool:${'*a'.repeat(40)}b`;
+  const started = Date.now();
+  assert.equal(toolPatternMatches(pattern, `tool:${'a'.repeat(150)}`), false);
+  assert.ok(Date.now() - started < 200);
+  assert.equal(toolPatternMatches('a***b', 'aXb'), true);
+  assert.equal(toolPatternMatches('*:*', 'a:b:c'), false);
+  assert.equal(toolPatternMatches('tool:a.b', 'tool:aXb'), false);
 });

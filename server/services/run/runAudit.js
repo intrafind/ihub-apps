@@ -150,6 +150,7 @@ export default auditRefusal;
  * @param {string} [params.code] - the tool result code the model got
  * @param {string|null} [params.runId]
  * @param {string} [params.runKind] - `chat`, `workflow`, `agent`, …
+ * @param {boolean} [params.anonymous] - the run acts for nobody signed in
  * @param {string} [params.runOrigin] - what started the run (`schedule`, `followup`, `webhook`, …): the audit source
  * @returns {Object|null} the entry, or null when none was written
  */
@@ -164,7 +165,8 @@ export function auditToolPolicyDecision({
   code,
   runId,
   runKind,
-  runOrigin
+  runOrigin,
+  anonymous = false
 }) {
   if (decision === 'deny') recordSecurityEvent('tool_denied');
   const what = by === 'rule' ? `rule "${pattern}"` : `hook "${hookId}"`;
@@ -182,7 +184,12 @@ export function auditToolPolicyDecision({
     result: decision === 'deny' || decision === 'withheld' ? 'failure' : 'success',
     source: SOURCE_BY_ORIGIN[runOrigin] || 'web',
     actor: principalId
-      ? { id: String(principalId), username: String(principalId), groups: [], authenticated: true }
+      ? {
+          id: String(principalId),
+          username: String(principalId),
+          groups: [],
+          authenticated: anonymous !== true
+        }
       : { id: 'unknown', username: 'unknown', groups: [], authenticated: false },
     details: {
       decision,

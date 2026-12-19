@@ -117,10 +117,14 @@ export function toolRulesFormProblem(form) {
   return toolRulesProblem(rules, 'rules') || toolHooksProblem(hooks, 'hooks');
 }
 
-function newHook(index) {
+/** A new hook, named `hook-N` with the lowest N no other hook uses. */
+function newHook(hooks) {
+  const used = new Set(hooks.map(hook => hook.id));
+  let n = 1;
+  while (used.has(`hook-${n}`)) n += 1;
   return {
     _key: nextKey('new'),
-    id: `hook-${index + 1}`,
+    id: `hook-${n}`,
     event: 'preTool',
     match: 'mcp:**',
     url: '',
@@ -220,11 +224,16 @@ function ToolRulesConfig({ onDirtyChange }) {
     const id = testId.trim();
     if (!id) return null;
     const { rules, hooks } = toolRulesFromForm(form);
+    const rule = matchToolRule(rules, id);
     return {
-      rule: matchToolRule(rules, id),
-      hooks: (hooks || []).filter(
-        hook => hook.enabled !== false && toolPatternMatches(hook.match, id)
-      )
+      rule,
+      // A refused call never reaches a hook.
+      hooks:
+        rule?.decision === 'deny'
+          ? []
+          : (hooks || []).filter(
+              hook => hook.enabled !== false && toolPatternMatches(hook.match, id)
+            )
     };
   }, [form, testId]);
 
@@ -273,8 +282,7 @@ function ToolRulesConfig({ onDirtyChange }) {
     }));
   const removeHook = index =>
     setForm(prev => ({ ...prev, hooks: prev.hooks.filter((_, i) => i !== index) }));
-  const addHook = () =>
-    setForm(prev => ({ ...prev, hooks: [...prev.hooks, newHook(prev.hooks.length)] }));
+  const addHook = () => setForm(prev => ({ ...prev, hooks: [...prev.hooks, newHook(prev.hooks)] }));
 
   return (
     <div className="space-y-6 bg-surface rounded-lg shadow-sm p-6" data-testid="tool-rules-config">
@@ -487,9 +495,13 @@ function ToolRulesConfig({ onDirtyChange }) {
                     >
                       {TOOL_HOOK_FAIL_MODES.map(mode => (
                         <option key={mode} value={mode}>
-                          {mode === 'closed'
-                            ? t('admin.toolRules.failClosed', 'Refuse the call')
-                            : t('admin.toolRules.failOpen', 'Let the call pass')}
+                          {hook.event === 'postTool'
+                            ? mode === 'closed'
+                              ? t('admin.toolRules.failWithhold', 'Withhold the result')
+                              : t('admin.toolRules.failKeep', 'Keep the result')
+                            : mode === 'closed'
+                              ? t('admin.toolRules.failClosed', 'Refuse the call')
+                              : t('admin.toolRules.failOpen', 'Let the call pass')}
                         </option>
                       ))}
                     </select>

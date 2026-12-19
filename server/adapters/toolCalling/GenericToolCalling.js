@@ -389,6 +389,9 @@ function plainSchemaTexts(node) {
   }
 }
 
+/** Schema keywords whose values are literal data, never schemas. */
+const LITERAL_SCHEMA_KEYS = new Set(['enum', 'const', 'default', 'examples']);
+
 /**
  * Deep-clone a JSON Schema and recursively visit every schema node, letting
  * `visitSchemaNode` mutate it in place. This is the provider-agnostic part of
@@ -433,8 +436,11 @@ export function cloneAndWalkSchema(schema, visitSchemaNode) {
       visitSchemaNode(obj);
     }
 
-    // Recursively walk nested objects
+    // Recursively walk nested objects. The values of `enum`, `const`,
+    // `default` and `examples` are data the model may send, not schemas:
+    // they are kept as written (a property *named* `default` is still walked).
     for (const key in obj) {
+      if (!isPropertiesContainer && LITERAL_SCHEMA_KEYS.has(key)) continue;
       if (obj[key] && typeof obj[key] === 'object') {
         if (Array.isArray(obj[key])) {
           obj[key] = obj[key].map(item => walk(item, key));

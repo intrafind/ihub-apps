@@ -48,6 +48,22 @@ export function sanitizeSchema(schema) {
  * @param {Object} schema - Sanitized JSON schema
  * @returns {boolean}
  */
+const STRICT_UNSUPPORTED_KEYWORDS = [
+  'allOf',
+  'oneOf',
+  'not',
+  'if',
+  'then',
+  'else',
+  '$ref',
+  '$defs',
+  'definitions',
+  'dependentRequired',
+  'dependentSchemas',
+  'unevaluatedProperties',
+  'unevaluatedItems'
+];
+
 export function isStrictCompatible(schema) {
   if (!schema || typeof schema !== 'object') return false;
   let compatible = true;
@@ -56,6 +72,12 @@ export function isStrictCompatible(schema) {
     if (!compatible || !obj || typeof obj !== 'object') return;
     if (Array.isArray(obj)) {
       obj.forEach(check);
+      return;
+    }
+    // Keywords strict mode does not support, and references whose target
+    // this check does not follow: sent without strict mode.
+    if (STRICT_UNSUPPORTED_KEYWORDS.some(key => obj[key] !== undefined)) {
+      compatible = false;
       return;
     }
     if (obj.type === 'object' || (Array.isArray(obj.type) && obj.type.includes('object'))) {
@@ -80,9 +102,7 @@ export function isStrictCompatible(schema) {
       Object.values(properties).forEach(check);
     }
     if (obj.items) check(obj.items);
-    ['anyOf', 'allOf', 'oneOf'].forEach(key => {
-      if (Array.isArray(obj[key])) obj[key].forEach(check);
-    });
+    if (Array.isArray(obj.anyOf)) obj.anyOf.forEach(check);
   }
 
   check(schema);

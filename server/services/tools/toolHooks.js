@@ -146,8 +146,12 @@ export async function callToolHook(hook, payload, { signal, fetch = httpFetch } 
       code: `http_${response.status}`
     });
   }
+  const declared = Number(response.headers?.get?.('content-length'));
+  if (Number.isFinite(declared) && declared > MAX_HOOK_RESPONSE_BYTES) {
+    throw Object.assign(new Error(`Hook "${hook.id}" answered too much`), { code: 'too_large' });
+  }
   const text = await response.text();
-  if (text.length > MAX_HOOK_RESPONSE_BYTES) {
+  if (Buffer.byteLength(text, 'utf8') > MAX_HOOK_RESPONSE_BYTES) {
     throw Object.assign(new Error(`Hook "${hook.id}" answered too much`), { code: 'too_large' });
   }
   let parsed;
@@ -187,9 +191,11 @@ async function runHook(hook, payload, { source, outcomeOf, signal, fetch }) {
     return { answer, outcome };
   } catch (error) {
     // A person stopped the answer: not a hook failure, and no fail mode
-    // applies. The stop goes on to the loop, which ends the run.
-    if (signal?.aborted || isAbortError(error)) throw error;
-    const outcome = isTimeout(error) ? 'timeout' : 'error';
+    // applies. The stop goes on to the loop, which ends the run. Only the
+    // caller's signal says so: the hook's own deadline can also end the
+    // body read with an AbortError, and that is a timeout.
+    if (signal?.aborted) throw error;
+    const outcome = isTimeout(error) || isAbortError(error) ? 'timeout' : 'error';
     span.fail(error);
     span.setAttributes({
       'ihub.tool_policy.outcome': outcome,

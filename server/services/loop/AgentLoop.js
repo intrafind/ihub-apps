@@ -1780,6 +1780,8 @@ export class AgentLoop {
     const filtered = { rawResult, message, lifted };
     await runHooks(seams, 'filterResult', ctx, info, filtered);
     ({ rawResult, message, lifted } = filtered);
+    // A replaced result brings none of what the tool reported on the side.
+    if (filtered.replaced) reported.length = 0;
 
     // Whether the call failed, from the result as the tool returned it: once an
     // oversized result is bounded, the transcript holds a preview wrapper that

@@ -68,10 +68,15 @@ function principalOf(ctx) {
   return ctx?.runLog?.getRunMeta?.(ctx.runId)?.principalId ?? null;
 }
 
+function anonymousRun(ctx) {
+  return ctx?.runLog?.getRunMeta?.(ctx.runId)?.anonymous === true;
+}
+
 /** The run an audit entry names: its id, kind and what started it. */
 function runRefs(ctx) {
   const origin = ctx?.meta?.run?.origin;
   return {
+    anonymous: anonymousRun(ctx),
     runId: ctx?.runId,
     runKind: ctx?.kind,
     ...(typeof origin === 'string' && origin ? { runOrigin: origin } : {})
@@ -98,6 +103,9 @@ function replaceResult(result, content) {
   delete result.message.imageData;
   result.rawResult = resultValueOf(content);
   result.lifted = null;
+  // What the tool reported on the side (passages, hits) came from the result
+  // a hook replaced: the loop drops it.
+  result.replaced = true;
 }
 
 /** What a hook is told about the call, the run and whom it acts for. */
