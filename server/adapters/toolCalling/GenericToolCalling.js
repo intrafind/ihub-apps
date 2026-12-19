@@ -359,6 +359,37 @@ export function normalizeFinishReason(providerFinishReason, provider) {
 }
 
 /**
+ * Whether a value is a localized text, `{ en: '…', de: '…' }`.
+ * @param {unknown} value
+ * @returns {boolean}
+ */
+function isLocalizedText(value) {
+  if (!value || typeof value !== 'object' || Array.isArray(value)) return false;
+  const entries = Object.entries(value);
+  return (
+    entries.length > 0 &&
+    entries.every(
+      ([key, text]) => /^[a-z]{2}(-[A-Za-z]{2})?$/.test(key) && typeof text === 'string'
+    )
+  );
+}
+
+/**
+ * JSON Schema wants `description` and `title` as strings, and strict
+ * providers (Mistral) reject the whole request otherwise. Tools are
+ * localized before they reach a converter; a `{ en, de }` text that slipped
+ * through is resolved to English here instead of failing the turn (#3975).
+ * @param {Object} node - A schema node, changed in place
+ */
+function plainSchemaTexts(node) {
+  for (const key of ['description', 'title']) {
+    if (isLocalizedText(node[key])) {
+      node[key] = node[key].en ?? Object.values(node[key])[0];
+    }
+  }
+}
+
+/**
  * Deep-clone a JSON Schema and recursively visit every schema node, letting
  * `visitSchemaNode` mutate it in place. This is the provider-agnostic part of
  * schema sanitization; provider-specific field deletions/normalizations live
@@ -398,6 +429,7 @@ export function cloneAndWalkSchema(schema, visitSchemaNode) {
     const isPropertiesContainer = parentKey === 'properties' && !isSchemaNode(obj);
 
     if (!isPropertiesContainer) {
+      plainSchemaTexts(obj);
       visitSchemaNode(obj);
     }
 
