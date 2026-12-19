@@ -500,6 +500,7 @@ describe('the cleanup', () => {
       'runJobs',
       'scheduledTasks',
       'pendingEvents',
+      'notifications',
       'chats',
       'chatsSharedWithUser',
       'runs',
