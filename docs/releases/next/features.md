@@ -139,7 +139,7 @@ You can now write down the steps of a task you repeat, such as "find the documen
 one, write a report", and run it whenever you need it.
 
 - **Workflows → My workflows** lists your workflows and the ones shared with you.
-- **New workflow**, or **+ → Workflow** in the sidebar, opens a list of steps. You write each step in your own words; the steps pass their results down by themselves.
+- **New workflow**, or **+ → Workflow** in the sidebar, opens a conversation beside a list of steps. Say what the workflow should do, and the assistant builds the steps; ask for changes, or change the steps yourself. Each step is written in your own words; the steps pass their results down by themselves.
 - **Share** gives people or groups **Can use** (run and copy) or **Can edit**.
 - A workflow runs with the rights of the person who starts it.
 - Type **@** in a chat to start one: the rest of your message is its input, and the report is the answer. Its first step also reads the chat above, so "Summarise this conversation" works as one step.

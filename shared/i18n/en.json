@@ -12472,7 +12472,8 @@
         "stepsHeading": "Steps",
         "create": "Create workflow",
         "created": "Workflow created",
-        "saved": "Workflow saved"
+        "saved": "Workflow saved",
+        "introConversation": "Tell the assistant what the workflow should do, or add the steps yourself. Nothing is saved until you create the workflow."
       },
       "errors": {
         "conflict": "Someone else changed this workflow in the meantime. Open it again to see the latest version.",
@@ -12533,6 +12534,30 @@
         "invalid": "The assistant did not answer with steps. Try again, or describe the step in other words.",
         "limit": "You have described many steps in a short time. Wait a little and try again."
       }
+    },
+    "conversation": {
+      "heading": "Build it in a conversation",
+      "intro": "Say what the workflow should do. The assistant builds the steps, and you can change them by hand at any time.",
+      "question": "What should the workflow do?",
+      "followUp": "What should change?",
+      "hint": "For example: \"Find all documents about our supplier contracts, summarise each one and write me a report of the risks.\" Enter sends, Shift+Enter starts a new line.",
+      "send": "Send",
+      "sending": "Building…",
+      "working": "Building the steps…",
+      "skip": "Start with an empty list",
+      "skipped": "The conversation is closed. Add the steps with Add step.",
+      "log": "Conversation",
+      "you": "You:",
+      "assistant": "Assistant:",
+      "noChange": "No change.",
+      "added_one": "1 step added.",
+      "added_other": "{{count}} steps added.",
+      "changed_one": "1 step changed.",
+      "changed_other": "{{count}} steps changed.",
+      "removed_one": "1 step removed.",
+      "removed_other": "{{count}} steps removed.",
+      "addedBadge": "Added in the conversation",
+      "changedBadge": "Changed in the conversation"
     },
     "run": {
       "startedAt": "Started {{time}}",
@@ -12615,13 +12640,13 @@
         "custom": "Custom (cron pattern)"
       },
       "weekdays": {
+        "0": "Sunday",
         "1": "Monday",
         "2": "Tuesday",
         "3": "Wednesday",
         "4": "Thursday",
         "5": "Friday",
-        "6": "Saturday",
-        "0": "Sunday"
+        "6": "Saturday"
       },
       "paused": {
         "admin": "Paused by an administrator. It starts nothing until an administrator resumes it.",

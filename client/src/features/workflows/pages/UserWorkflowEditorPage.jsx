@@ -1,11 +1,12 @@
 // SPDX-FileCopyrightText: IntraFind Software AG
 // SPDX-License-Identifier: LicenseRef-iHub-Apps
 
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Link, useNavigate, useParams } from 'react-router-dom';
 import { useTranslation } from 'react-i18next';
 import {
   createUserWorkflow,
+  draftUserWorkflow,
   draftUserWorkflowSteps,
   fetchUserWorkflow,
   fetchUserWorkflowTriggers,
@@ -21,6 +22,8 @@ import UnsavedChangesDialog from '../../admin/components/UnsavedChangesDialog';
 import { useUnsavedChanges } from '../../admin/hooks/useUnsavedChanges';
 import WorkflowOutline from '../components/WorkflowOutline';
 import StepListEditor from '../editor/steps/StepListEditor';
+import WorkflowConversation from '../editor/steps/WorkflowConversation';
+import { applyWorkflowDraft } from '../editor/steps/simpleSteps';
 import { normalizeStepWorkflow } from '../editor/steps/stepListModel';
 import { userWorkflowErrorMessage, userWorkflowProblemsByStep } from '../utils/userWorkflowErrors';
 import WhenItRunsSection from '../editor/triggers/WhenItRunsSection';
@@ -83,6 +86,10 @@ function PersonalWorkflowEditor({ workflowId }) {
   const [saveError, setSaveError] = useState(null);
   const [problems, setProblems] = useState({});
   const [editorKey, setEditorKey] = useState(0);
+  // A new workflow starts with a conversation beside the steps, unless the person skips it.
+  const [conversing, setConversing] = useState(isNew);
+  // The steps the conversation added or changed, marked until the next change by hand.
+  const [marks, setMarks] = useState(null);
   // When it runs by itself: the triggers as saved (with their state), and as
   // the editor holds them; null until loaded, and for anyone but the owner.
   const [savedTriggers, setSavedTriggers] = useState(null);
@@ -118,6 +125,50 @@ function PersonalWorkflowEditor({ workflowId }) {
   }, [workflowId, isNew, isOwner]);
 
   const edited = draft ?? loaded;
+  // The workflow as it is now, for an answer that comes after the person changed it.
+  const editedRef = useRef(edited);
+  useEffect(() => {
+    editedRef.current = edited;
+  }, [edited]);
+  const mountedRef = useRef(true);
+  useEffect(() => {
+    mountedRef.current = true;
+    return () => {
+      mountedRef.current = false;
+    };
+  }, []);
+
+  const handleConversation = useCallback(
+    async messages => {
+      const answer = await draftUserWorkflow({
+        messages,
+        workflow: editedRef.current,
+        workflowId: isNew ? null : workflowId,
+        language: i18n.language
+      });
+      if (!mountedRef.current) return { reply: answer.reply };
+      const { workflow, added, changed, removed } = applyWorkflowDraft(
+        editedRef.current,
+        answer,
+        i18n.language
+      );
+      setDraft(workflow);
+      setMarks(
+        added.length || changed.length
+          ? Object.fromEntries([
+              ...changed.map(id => [id, 'changed']),
+              ...added.map(id => [id, 'added'])
+            ])
+          : null
+      );
+      return { reply: answer.reply, added: added.length, changed: changed.length, removed };
+    },
+    [isNew, workflowId, i18n.language]
+  );
+  const handleStepsChange = useCallback(next => {
+    setMarks(null);
+    setDraft(next);
+  }, []);
   const editedTriggers = triggersDraft ?? savedTriggers;
   const triggerStates = useMemo(
     () => Object.fromEntries((savedTriggers || []).map(item => [item.id, item])),
@@ -142,6 +193,7 @@ function PersonalWorkflowEditor({ workflowId }) {
       JSON.stringify(triggersToSave(editedTriggers || []));
   const { blocker, markSaved, isDirty } = useUnsavedChanges(loadedState, editedState);
   const canEdit = record?.permissions?.canEdit === true;
+  const showConversation = canEdit && isNew && conversing;
   const title = useMemo(
     () =>
       getLocalizedContent(edited?.name, i18n.language) ||
@@ -216,6 +268,7 @@ function PersonalWorkflowEditor({ workflowId }) {
     setTriggersDraft(null);
     setProblems({});
     setSaveError(null);
+    setMarks(null);
     setEditorKey(key => key + 1);
   }, []);
 
@@ -241,7 +294,7 @@ function PersonalWorkflowEditor({ workflowId }) {
   return (
     <div className="h-full min-h-0 flex flex-col">
       <div className="flex-1 min-h-0 overflow-y-auto bg-bg">
-        <div className="mx-auto max-w-4xl p-4 pb-24">
+        <div className={`mx-auto p-4 pb-24 ${showConversation ? 'max-w-6xl' : 'max-w-4xl'}`}>
           <Link to="/workflows/mine" className="text-sm text-fg-secondary hover:text-fg">
             &larr; {t('workflows.personal.editor.back', 'Back to my workflows')}
           </Link>
@@ -249,33 +302,69 @@ function PersonalWorkflowEditor({ workflowId }) {
             {isNew ? t('workflows.personal.editor.newHeading', 'New workflow') : title}
           </h1>
           <p className="mb-4 text-sm text-fg-muted">
-            {canEdit
+            {showConversation
               ? t(
-                  'workflows.personal.editor.intro',
-                  'Add the steps in the order they should run, and write in your own words what each one should do. Each step sees the results of the steps above it.'
+                  'workflows.personal.editor.introConversation',
+                  'Tell the assistant what the workflow should do, or add the steps yourself. Nothing is saved until you create the workflow.'
                 )
-              : t(
-                  'workflows.personal.editor.readOnly',
-                  'You can run this workflow and look at its steps. Make a copy to change them.'
-                )}
+              : canEdit
+                ? t(
+                    'workflows.personal.editor.intro',
+                    'Add the steps in the order they should run, and write in your own words what each one should do. Each step sees the results of the steps above it.'
+                  )
+                : t(
+                    'workflows.personal.editor.readOnly',
+                    'You can run this workflow and look at its steps. Make a copy to change them.'
+                  )}
           </p>
           {canEdit ? (
-            <StepListEditor
-              key={editorKey}
-              workflow={edited}
-              onChange={setDraft}
-              problems={problems}
-              simple
-              onDescribe={text =>
-                draftUserWorkflowSteps({
-                  text,
-                  workflow: edited,
-                  workflowId: isNew ? null : workflowId,
-                  language: i18n.language
-                })
+            <div
+              className={
+                showConversation
+                  ? 'grid gap-6 lg:grid-cols-[minmax(0,2fr)_minmax(0,3fr)] lg:items-start'
+                  : undefined
               }
-              describeError={error => userWorkflowErrorMessage(error, t)}
-            />
+            >
+              {showConversation && (
+                <div className="lg:sticky lg:top-0">
+                  <WorkflowConversation
+                    key={editorKey}
+                    onSend={handleConversation}
+                    errorMessage={error => userWorkflowErrorMessage(error, t)}
+                    onSkip={() => {
+                      setConversing(false);
+                      announce(
+                        t(
+                          'workflows.conversation.skipped',
+                          'The conversation is closed. Add the steps with Add step.'
+                        )
+                      );
+                    }}
+                  />
+                </div>
+              )}
+              <StepListEditor
+                key={editorKey}
+                workflow={edited}
+                onChange={handleStepsChange}
+                problems={problems}
+                simple
+                marks={marks}
+                // The conversation describes the steps; below the list only without it.
+                onDescribe={
+                  showConversation
+                    ? null
+                    : text =>
+                        draftUserWorkflowSteps({
+                          text,
+                          workflow: edited,
+                          workflowId: isNew ? null : workflowId,
+                          language: i18n.language
+                        })
+                }
+                describeError={error => userWorkflowErrorMessage(error, t)}
+              />
+            </div>
           ) : (
             // Someone who may only run it sees the steps, with nothing to change.
             <section

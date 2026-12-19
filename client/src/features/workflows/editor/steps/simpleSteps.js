@@ -25,7 +25,14 @@
  * view and the admin editors read it as they read any other.
  */
 
-import { addStep, duplicateStep, listOf } from './stepListModel';
+import {
+  addStep,
+  defaultsOf,
+  duplicateStep,
+  listOf,
+  newStepId,
+  normalizeStepWorkflow
+} from './stepListModel';
 
 /** The choices of the simple Add step menu, in their order. */
 export const SIMPLE_CHOICES = Object.freeze([
@@ -396,4 +403,102 @@ export function applyDraftSteps(workflow, drafts, parent = null, language = 'en'
     }
   }
   return { workflow: wireSimpleSteps(next), ids };
+}
+
+/** The text of a localized value in a language, or ''. */
+function textIn(value, language) {
+  if (typeof value === 'string') return value;
+  if (value && typeof value === 'object') return value[language] ?? '';
+  return '';
+}
+
+/**
+ * Applies a whole-workflow draft (`POST /api/user-workflows/_draft`) to the
+ * workflow as the person has it now. The draft lists every step in order: an
+ * entry with an `id` keeps that step (with the title, task or search words it
+ * changes; for a For each, the `inside` it changes, else its body as it is),
+ * an entry with a `kind` adds a new simple step, and a step the draft leaves
+ * out is removed. A draft without steps changes only the name and the
+ * description. The result is wired like steps added by hand.
+ *
+ * @param {Object} workflow
+ * @param {{steps: Object[]|null, name?: string, description?: string}} draft
+ * @param {string} [language='en'] - The language of the titles, the name and the description.
+ * @returns {{workflow: Object, added: string[], changed: string[], removed: number}}
+ */
+export function applyWorkflowDraft(workflow, draft, language = 'en') {
+  let next = workflow;
+  if (draft?.name) next = { ...next, name: { [language]: draft.name } };
+  if (draft?.description) next = { ...next, description: { [language]: draft.description } };
+  if (!Array.isArray(draft?.steps)) return { workflow: next, added: [], changed: [], removed: 0 };
+
+  const base = unwireSimpleSteps(next);
+  const all = base.steps || [];
+  const byId = new Map(all.map(step => [step.id, step]));
+  const out = all.filter(step => step.kind === 'start');
+  const placed = new Set(out.map(step => step.id));
+  const added = [];
+  const changed = [];
+  const results = { ...base.results };
+  const push = step => {
+    out.push(step);
+    placed.add(step.id);
+  };
+
+  const keep = (item, parent) => {
+    const old = byId.get(item.id);
+    if (!old || placed.has(old.id) || (old.parent ?? null) !== parent) return;
+    let step = old;
+    if (item.title && item.title !== textIn(old.title, language)) {
+      const titles = old.title && typeof old.title === 'object' ? old.title : {};
+      step = { ...step, title: { ...titles, [language]: item.title } };
+    }
+    if (item.lookFor && old.kind === 'find-documents') {
+      const queries = Array.isArray(old.queries) ? old.queries : [];
+      if (queries.length !== 1 || queries[0] !== item.lookFor) {
+        step = { ...step, queries: [item.lookFor] };
+      }
+    }
+    if (item.task && old.kind === 'agent-step' && item.task !== old.instructions) {
+      step = { ...step, instructions: item.task };
+    }
+    push(step);
+    if (step !== old) changed.push(step.id);
+    if (old.kind !== 'for-each') return;
+    if (Array.isArray(item.inside)) {
+      for (const inner of item.inside) one(inner, old.id);
+    } else {
+      for (const inner of listOf(all, old.id)) if (!placed.has(inner.id)) push(inner);
+    }
+  };
+
+  const create = (item, parent) => {
+    const choice = SIMPLE_CHOICES.find(entry => entry.key === item?.kind);
+    if (!choice || (parent && !SIMPLE_BODY_CHOICES.includes(choice))) return;
+    const id = newStepId([...all, ...out], choice.kind);
+    let step = { id, kind: choice.kind, ...(parent ? { parent } : {}), ...defaultsOf(choice.kind) };
+    if (choice.kind === 'find-documents') {
+      step = { ...step, content: 'full', limit: SIMPLE_FIND_LIMIT };
+    }
+    push(draftFields(step, item, language));
+    added.push(id);
+    if (choice.report) results[reportName(results)] = reportReference(id);
+    if (choice.kind === 'for-each') {
+      for (const inner of item.inside || []) one(inner, id);
+    }
+  };
+
+  const one = (item, parent) => {
+    if (!item || typeof item !== 'object') return;
+    if (typeof item.id === 'string') keep(item, parent);
+    else create(item, parent);
+  };
+
+  for (const item of draft.steps) one(item, null);
+  const removed = all.filter(step => !placed.has(step.id)).length;
+  const normalized = normalizeStepWorkflow(
+    { ...base, steps: out, results },
+    { keepAfter: false, chain: true }
+  );
+  return { workflow: wireSimpleSteps(normalized), added, changed, removed };
 }

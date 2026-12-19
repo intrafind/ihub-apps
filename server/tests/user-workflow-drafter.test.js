@@ -12,12 +12,17 @@ import assert from 'node:assert/strict';
 import {
   DRAFT_FORMAT_LINE,
   DRAFT_STEPS_MAX,
+  WORKFLOW_DRAFT_FORMAT_LINE,
+  WORKFLOW_STEPS_MAX,
   describeWorkflow,
   draftSteps,
-  sanitizeDraft
+  draftWorkflow,
+  outlineWorkflow,
+  sanitizeDraft,
+  sanitizeWorkflowDraft
 } from '../services/userWorkflows/workflowDrafter.js';
-import { parseStepDraftRequest } from '../routes/userWorkflowRoutes.js';
-import { workflowDraftFor } from '../../tests/config/e2e-llm-stub.mjs';
+import { parseStepDraftRequest, parseWorkflowDraftRequest } from '../routes/userWorkflowRoutes.js';
+import { wholeWorkflowDraftFor, workflowDraftFor } from '../../tests/config/e2e-llm-stub.mjs';
 
 const WORKFLOW = {
   steps: [
@@ -206,5 +211,224 @@ describe('draftSteps', () => {
     });
     assert.equal(draft.steps[0].kind, 'forEach');
     assert.match(draft.note, /email/);
+  });
+});
+
+// ---------------------------------------------------------------------------
+// A whole workflow from a conversation (`_draft`)
+// ---------------------------------------------------------------------------
+
+/** A workflow with a report: find, a For each with one step inside, and the report. */
+const REPORTING = {
+  name: { en: 'Contract risks' },
+  steps: [
+    ...WORKFLOW.steps,
+    { id: 'report', kind: 'agent-step', title: { en: 'Risk report' }, instructions: 'List risks.' }
+  ],
+  results: { report: 'steps.report.output.text' }
+};
+
+describe('parseWorkflowDraftRequest', () => {
+  const said = text => ({ role: 'user', text });
+
+  it('takes the conversation, the workflow and a language', () => {
+    const request = parseWorkflowDraftRequest({
+      messages: [said('find contracts'), { role: 'assistant', text: 'Done.' }, said('  more  ')],
+      workflow: { ...REPORTING, extra: 'dropped' },
+      workflowId: 'wf-1',
+      language: 'de'
+    });
+    assert.deepEqual(request.messages.at(-1), { role: 'user', text: 'more' });
+    assert.equal(request.messages.length, 3);
+    assert.equal(request.workflowId, 'wf-1');
+    assert.equal(request.language, 'de');
+    assert.deepEqual(request.workflow.name, { en: 'Contract risks' });
+    assert.deepEqual(request.workflow.results, REPORTING.results);
+    assert.equal(request.workflow.extra, undefined);
+  });
+
+  it("refuses an empty or long conversation, a bad message and a last message not the caller's", () => {
+    const steps = { steps: [] };
+    for (const body of [
+      { messages: [], workflow: steps },
+      { messages: Array.from({ length: 21 }, () => said('x')), workflow: steps },
+      { messages: [said('')], workflow: steps },
+      { messages: [said('x'.repeat(2001))], workflow: steps },
+      { messages: [{ role: 'system', text: 'x' }], workflow: steps },
+      { messages: [said('x'), { role: 'assistant', text: 'y' }], workflow: steps },
+      { messages: [said('x')] },
+      { messages: [said('x')], workflow: steps, workflowId: 7 },
+      { messages: [said('x')], workflow: steps, language: 'not a language' }
+    ]) {
+      assert.throws(() => parseWorkflowDraftRequest(body), { code: 'VALIDATION_FAILED' });
+    }
+  });
+});
+
+describe('outlineWorkflow', () => {
+  it('lists each step with its id, simple kind, title and own words, inner steps indented', () => {
+    const text = outlineWorkflow(REPORTING, 'en');
+    assert.match(text, /^Name: Contract risks$/m);
+    assert.match(text, /^- Start input "topics" \(lines\)$/m);
+    assert.match(text, /^- id "find", find: Find contracts \(looks for: x\)$/m);
+    assert.match(text, /^- id "loop", forEach: Each contract$/m);
+    assert.match(text, /^ {2}- id "sum", assistant \(task: secret wiring \{\{entry\}\}\)$/m);
+    assert.match(text, /^- id "report", report: Risk report \(task: List risks\.\)$/m);
+  });
+
+  it('says when there are no steps yet', () => {
+    assert.equal(
+      outlineWorkflow({ steps: [{ id: 'start', kind: 'start' }] }, 'en'),
+      '(no steps yet)'
+    );
+  });
+});
+
+describe('sanitizeWorkflowDraft', () => {
+  it('keeps steps by id once, with their changes, and adds new steps by kind', () => {
+    const draft = sanitizeWorkflowDraft(
+      {
+        name: ' Risks ',
+        reply: 'I changed the search.',
+        steps: [
+          { id: 'find', lookFor: 'supplier contracts', kind: 'assistant', task: 'ignored' },
+          { id: 'find' },
+          {
+            id: 'loop',
+            inside: [
+              { id: 'sum', task: 'Two sentences.' },
+              { kind: 'report', task: 'no' }
+            ]
+          },
+          { kind: 'assistant', title: 'Dates', task: 'List the end dates.' },
+          { id: 'start' },
+          { id: 'sum' },
+          { kind: 'send-email', task: 'no' },
+          { id: 'report' }
+        ]
+      },
+      REPORTING
+    );
+    assert.equal(draft.name, 'Risks');
+    assert.equal(draft.reply, 'I changed the search.');
+    assert.deepEqual(draft.steps, [
+      { id: 'find', lookFor: 'supplier contracts' },
+      { id: 'loop', inside: [{ id: 'sum', task: 'Two sentences.' }] },
+      { kind: 'assistant', title: 'Dates', task: 'List the end dates.' },
+      { id: 'report' }
+    ]);
+  });
+
+  it('gives a new For each only new steps, and drops new steps without their words', () => {
+    const draft = sanitizeWorkflowDraft(
+      {
+        steps: [
+          { kind: 'find', title: 'No words' },
+          { kind: 'forEach', inside: [{ id: 'sum' }, { kind: 'assistant', task: 'Check it.' }] }
+        ]
+      },
+      REPORTING
+    );
+    assert.deepEqual(draft.steps, [
+      { kind: 'forEach', title: '', inside: [{ kind: 'assistant', title: '', task: 'Check it.' }] }
+    ]);
+  });
+
+  it(`keeps at most ${WORKFLOW_STEPS_MAX} steps, and no steps when the answer has none`, () => {
+    const many = Array.from({ length: 30 }, () => ({ kind: 'assistant', task: 'x' }));
+    assert.equal(
+      sanitizeWorkflowDraft({ steps: many }, REPORTING).steps.length,
+      WORKFLOW_STEPS_MAX
+    );
+    assert.equal(sanitizeWorkflowDraft({ reply: 'Which documents?' }, REPORTING).steps, null);
+    assert.equal(sanitizeWorkflowDraft({ steps: [{ kind: 'x' }] }, REPORTING).steps, null);
+  });
+});
+
+describe('draftWorkflow', () => {
+  const params = llm => ({
+    workflow: REPORTING,
+    language: 'en',
+    user: { id: 'u' },
+    llmClient: llm,
+    pickModel: () => MODEL
+  });
+
+  it('sends the earlier turns, then the outline and the latest words, in the fixed format', async () => {
+    const llm = client('{"steps":[{"id":"find"}],"reply":"Kept the search only."}');
+    const draft = await draftWorkflow({
+      ...params(llm),
+      messages: [
+        { role: 'user', text: 'Find contracts' },
+        { role: 'assistant', text: 'Built it.' },
+        { role: 'user', text: 'Drop the rest' }
+      ]
+    });
+    assert.deepEqual(draft.steps, [{ id: 'find' }]);
+    assert.equal(draft.reply, 'Kept the search only.');
+    const [request] = llm.calls;
+    assert.equal(request.telemetry.purpose, 'workflow-draft');
+    assert.ok(request.messages[0].content.includes(WORKFLOW_DRAFT_FORMAT_LINE));
+    assert.deepEqual(request.messages[1], { role: 'user', content: 'Find contracts' });
+    assert.deepEqual(request.messages[2], { role: 'assistant', content: 'Built it.' });
+    assert.match(request.messages[3].content, /- id "report", report: Risk report/);
+    assert.ok(request.messages[3].content.endsWith('"""\nDrop the rest\n"""'));
+  });
+
+  it('refuses an answer with neither steps nor a reply', async () => {
+    for (const [content, reason] of [
+      ['Here is your workflow.', 'not-json'],
+      ['{"steps":[{"kind":"write-result"}]}', 'no-steps']
+    ]) {
+      await assert.rejects(
+        draftWorkflow({ ...params(client(content)), messages: [{ role: 'user', text: 'x' }] }),
+        error => error.code === 'WORKFLOW_DRAFT_INVALID_ANSWER' && error.details.reason === reason
+      );
+    }
+  });
+
+  it('works with the e2e model stub: a question, a build, then a change', async () => {
+    const llm = {
+      complete: async request => ({
+        content: wholeWorkflowDraftFor({ messages: request.messages })
+      })
+    };
+    const empty = { steps: [{ id: 'start', kind: 'start' }] };
+    const asked = await draftWorkflow({
+      ...params(llm),
+      workflow: empty,
+      messages: [{ role: 'user', text: 'Contracts please' }]
+    });
+    assert.equal(asked.steps, null);
+    assert.match(asked.reply, /Which documents/);
+
+    const built = await draftWorkflow({
+      ...params(llm),
+      workflow: empty,
+      messages: [
+        {
+          role: 'user',
+          text: 'Find all documents about our supplier contracts, summarise each one and write me a report of the risks'
+        }
+      ]
+    });
+    assert.deepEqual(
+      built.steps.map(step => step.kind),
+      ['find', 'forEach', 'report']
+    );
+    assert.equal(built.steps[0].lookFor, 'our supplier contracts');
+
+    const changed = await draftWorkflow({
+      ...params(llm),
+      messages: [{ role: 'user', text: 'also list the contract end dates' }]
+    });
+    assert.deepEqual(changed.steps[1], {
+      id: 'loop',
+      inside: [
+        { id: 'sum' },
+        { kind: 'assistant', title: 'Also do this', task: 'also list the contract end dates' }
+      ]
+    });
+    assert.deepEqual(changed.steps.at(-1), { id: 'report' });
   });
 });

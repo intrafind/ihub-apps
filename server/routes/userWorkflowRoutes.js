@@ -27,7 +27,12 @@ import configCache from '../configCache.js';
 import { isFeatureEnabled, requireFeature } from '../featureRegistry.js';
 import { aiAcknowledgementRequired } from '../middleware/aiAcknowledgementRequired.js';
 import { appReviseLimiter } from '../middleware/rateLimiting.js';
-import { DRAFT_TEXT_MAX, draftSteps } from '../services/userWorkflows/workflowDrafter.js';
+import {
+  CONVERSATION_MAX,
+  DRAFT_TEXT_MAX,
+  draftSteps,
+  draftWorkflow
+} from '../services/userWorkflows/workflowDrafter.js';
 import { LANGUAGE_CODE_PATTERN } from '../../shared/validationPatterns.js';
 import { buildServerPath } from '../utils/basePath.js';
 import { assertValidId } from '../utils/pathSecurity.js';
@@ -620,19 +625,83 @@ export function parseStepDraftRequest(body) {
   if (parent !== null && (typeof parent !== 'string' || parent.length > 100)) {
     throw invalidDraft('parent', 'parent must be a step id');
   }
-  const language =
-    input.language === undefined || input.language === null
-      ? configCache.getPlatform()?.defaultLanguage || 'en'
-      : input.language;
-  if (typeof language !== 'string' || !LANGUAGE_CODE_PATTERN.test(language)) {
-    throw invalidDraft('language', 'language must be a language code such as "en"');
-  }
+  const language = draftLanguage(input.language);
   return {
     text,
     workflow: { steps: steps.filter(step => step && typeof step === 'object') },
     workflowId,
     parent,
     language
+  };
+}
+
+/** The language of a draft request: the one given, or the installation's. */
+function draftLanguage(value) {
+  const language =
+    value === undefined || value === null
+      ? configCache.getPlatform()?.defaultLanguage || 'en'
+      : value;
+  if (typeof language !== 'string' || !LANGUAGE_CODE_PATTERN.test(language)) {
+    throw invalidDraft('language', 'language must be a language code such as "en"');
+  }
+  return language;
+}
+
+/**
+ * The members of a whole-workflow draft request, checked: `messages` (1 to
+ * 20 turns `{ role: 'user'|'assistant', text }`, oldest first, the last one
+ * the caller's, each 1 to 2,000 characters), `workflow` (the editor's
+ * workflow as it stands, unsaved: its name and steps are read), `workflowId`
+ * (optional) and `language` (optional).
+ *
+ * @param {Object} body
+ * @returns {{messages: Array<{role: string, text: string}>, workflow: Object,
+ *   workflowId: string|null, language: string}}
+ */
+export function parseWorkflowDraftRequest(body) {
+  const input = body && typeof body === 'object' && !Array.isArray(body) ? body : {};
+  const list = input.messages;
+  if (!Array.isArray(list) || list.length === 0 || list.length > CONVERSATION_MAX) {
+    throw invalidDraft(
+      'messages',
+      `messages must be a list of 1 to ${CONVERSATION_MAX} messages, the last one yours`
+    );
+  }
+  const messages = list.map((message, index) => {
+    const role = message?.role;
+    const text = typeof message?.text === 'string' ? message.text.trim() : '';
+    if ((role !== 'user' && role !== 'assistant') || !text || text.length > DRAFT_TEXT_MAX) {
+      throw invalidDraft(
+        `messages[${index}]`,
+        `each message needs a role "user" or "assistant" and a text of 1 to ${DRAFT_TEXT_MAX} characters`
+      );
+    }
+    return { role, text };
+  });
+  if (messages.at(-1).role !== 'user') {
+    throw invalidDraft('messages', 'the last message must be yours (role "user")');
+  }
+  const steps = input.workflow?.steps;
+  if (!Array.isArray(steps) || steps.length > 200) {
+    throw invalidDraft('workflow.steps', 'workflow.steps must be a list of at most 200 steps');
+  }
+  const workflowId =
+    input.workflowId === undefined || input.workflowId === null ? null : input.workflowId;
+  if (workflowId !== null && (typeof workflowId !== 'string' || workflowId.length > 100)) {
+    throw invalidDraft('workflowId', 'workflowId must be the id of a workflow');
+  }
+  const results = input.workflow?.results;
+  const name = input.workflow?.name;
+  return {
+    messages,
+    workflow: {
+      ...(name && typeof name === 'object' && !Array.isArray(name) ? { name } : {}),
+      ...(typeof name === 'string' ? { name } : {}),
+      steps: steps.filter(step => step && typeof step === 'object'),
+      ...(results && typeof results === 'object' && !Array.isArray(results) ? { results } : {})
+    },
+    workflowId,
+    language: draftLanguage(input.language)
   };
 }
 
@@ -744,6 +813,62 @@ export default function registerUserWorkflowRoutes(app, { llmClient = null } = {
         if (!res.writableEnded) controller.abort();
       });
       const draft = await draftSteps({
+        ...request,
+        user: req.user,
+        signal: controller.signal,
+        ...(llmClient ? { llmClient } : {})
+      });
+      res.setHeader('Cache-Control', 'private, no-store');
+      res.json(draft);
+    }
+  );
+
+  /**
+   * @swagger
+   * /api/user-workflows/_draft:
+   *   post:
+   *     summary: Revise a whole workflow from a conversation with the caller
+   *     description: |
+   *       Body `{ messages, workflow, workflowId?, language? }`: the conversation so far
+   *       (`{ role: 'user'|'assistant', text }`, oldest first, the last one the caller's),
+   *       the workflow as it stands in the editor (unsaved, with the caller's own changes;
+   *       its name, steps and results are read), the id of the stored workflow it edits,
+   *       and the language. Who may draft is as for `_draft-steps`. A model answers with the
+   *       whole list of simple steps in order: `{ name, description, steps, reply }`. An entry
+   *       `{ id }` keeps that step of the workflow (with the `title`, `task` or `lookFor` it
+   *       changes, and for a For each the `inside` it changes); an entry with `kind` is a new
+   *       step; a step left out is removed. `steps` is null when the answer keeps the steps
+   *       (a question back to the caller in `reply`). Nothing is stored. Counts against the
+   *       caller's budget of drafting turns. `WORKFLOW_DRAFT_INVALID_ANSWER` (502) when the
+   *       answer held neither steps nor a reply.
+   *     tags:
+   *       - Workflows
+   */
+  app.post(
+    buildServerPath(`${base}/_draft`),
+    ...gate,
+    aiAcknowledgementRequired,
+    // Checked before the limiter, so a refused or invalid request uses up no turn.
+    async (req, res, next) => {
+      const deps = requireUserWorkflows(req);
+      req.workflowDraft = parseWorkflowDraftRequest(req.body);
+      if (!mayCreateUserWorkflows(req.user)) {
+        const { workflowId } = req.workflowDraft;
+        if (!workflowId) throw refusal('You cannot create workflows');
+        const { permissions } = await loadWorkflow(req, deps, workflowId);
+        if (!permissions.canEdit) throw refusal('You cannot change this workflow');
+      }
+      next();
+    },
+    appReviseLimiter(configCache.getPlatform() || {}),
+    async (req, res) => {
+      const { workflowId: _workflowId, ...request } = req.workflowDraft;
+      // A closed request stops the paid model call with it.
+      const controller = new AbortController();
+      res.on('close', () => {
+        if (!res.writableEnded) controller.abort();
+      });
+      const draft = await draftWorkflow({
         ...request,
         user: req.user,
         signal: controller.signal,

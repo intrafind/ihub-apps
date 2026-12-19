@@ -2,7 +2,7 @@
 // SPDX-License-Identifier: LicenseRef-iHub-Apps
 
 import '@testing-library/jest-dom';
-import { fireEvent, render, screen } from '@testing-library/react';
+import { fireEvent, render, screen, within } from '@testing-library/react';
 import UserWorkflowCard from '../../../client/src/features/workflows/components/UserWorkflowCard';
 import {
   userWorkflowErrorMessage,
@@ -17,7 +17,7 @@ import {
 
 const mockTranslation = {
   t: (key, fallback, options) => {
-    const text = typeof fallback === 'string' ? fallback : key;
+    const text = typeof fallback === 'string' ? fallback : (fallback?.defaultValue ?? key);
     const values = typeof fallback === 'object' ? fallback : options || {};
     return text.replace(/\{\{(\w+)\}\}/g, (_, name) => values[name] ?? '');
   },
@@ -45,7 +45,9 @@ jest.mock('../../../client/src/api', () => ({
   __esModule: true,
   fetchUserWorkflow: jest.fn(),
   createUserWorkflow: jest.fn(),
-  updateUserWorkflow: jest.fn()
+  updateUserWorkflow: jest.fn(),
+  draftUserWorkflow: jest.fn(),
+  draftUserWorkflowSteps: jest.fn()
 }));
 jest.mock('../../../client/src/shared/announce/AnnouncerProvider', () => ({
   __esModule: true,
@@ -198,5 +200,87 @@ describe('UserWorkflowEditorPage for someone who may only run it', () => {
     expect(screen.getByTestId('outline-step-summary')).toBeInTheDocument();
     expect(screen.queryByRole('textbox')).not.toBeInTheDocument();
     expect(screen.queryByRole('button', { name: /remove|add step|save/i })).not.toBeInTheDocument();
+  });
+});
+
+describe('UserWorkflowEditorPage for a new workflow', () => {
+  async function openNew() {
+    const { createMemoryRouter, RouterProvider } = jest.requireActual('react-router-dom');
+    const { default: Page } =
+      await import('../../../client/src/features/workflows/pages/UserWorkflowEditorPage');
+    const router = createMemoryRouter(
+      [{ path: '/workflows/mine/:workflowId', element: <Page /> }],
+      { initialEntries: ['/workflows/mine/new'] }
+    );
+    render(<RouterProvider router={router} />);
+  }
+
+  it("builds the steps from a conversation and sends the person's edits with the next message", async () => {
+    const api = jest.requireMock('../../../client/src/api');
+    api.draftUserWorkflow.mockReset();
+    api.draftUserWorkflow
+      .mockResolvedValueOnce({
+        name: 'Contract risks',
+        description: '',
+        reply: 'I built 2 steps.',
+        steps: [
+          { kind: 'find', title: 'Find contracts', lookFor: 'supplier contracts' },
+          { kind: 'report', title: 'Risk report', task: 'Write a report of the risks.' }
+        ]
+      })
+      .mockResolvedValueOnce({ name: '', description: '', reply: 'Which risks?', steps: null });
+    await openNew();
+    const conversation = await screen.findByTestId('workflow-conversation');
+    const box = within(conversation).getByLabelText('What should the workflow do?');
+    fireEvent.change(box, { target: { value: 'Find supplier contracts and report the risks' } });
+    fireEvent.keyDown(box, { key: 'Enter' });
+
+    expect(await within(conversation).findByText('I built 2 steps.')).toBeInTheDocument();
+    expect(within(conversation).getByText('2 steps added.')).toBeInTheDocument();
+    expect(screen.getAllByTestId('conversation-step')).toHaveLength(2);
+    expect(screen.getByRole('button', { name: /Find contracts/ })).toBeInTheDocument();
+    const [request] = api.draftUserWorkflow.mock.calls[0];
+    expect(request.messages).toEqual([
+      { role: 'user', text: 'Find supplier contracts and report the risks' }
+    ]);
+    expect(request.workflowId).toBeNull();
+    // No "Describe the next step" beside the conversation.
+    expect(screen.queryByTestId('describe-step')).not.toBeInTheDocument();
+
+    const followUp = within(conversation).getByLabelText('What should change?');
+    fireEvent.change(followUp, { target: { value: 'Only high risks' } });
+    fireEvent.click(within(conversation).getByRole('button', { name: 'Send' }));
+    expect(await within(conversation).findByText('Which risks?')).toBeInTheDocument();
+    const [second] = api.draftUserWorkflow.mock.calls[1];
+    expect(second.messages.map(message => message.role)).toEqual(['user', 'assistant', 'user']);
+    expect(second.workflow.steps.map(step => step.kind)).toEqual([
+      'start',
+      'find-documents',
+      'agent-step'
+    ]);
+    expect(second.workflow.name).toEqual({ en: 'Contract risks' });
+  });
+
+  it('keeps the words of a failed message to send again', async () => {
+    const api = jest.requireMock('../../../client/src/api');
+    api.draftUserWorkflow.mockReset();
+    api.draftUserWorkflow.mockRejectedValueOnce(Object.assign(new Error('boom'), { status: 502 }));
+    await openNew();
+    const conversation = await screen.findByTestId('workflow-conversation');
+    const box = within(conversation).getByLabelText('What should the workflow do?');
+    fireEvent.change(box, { target: { value: 'Find contracts' } });
+    fireEvent.click(within(conversation).getByRole('button', { name: 'Send' }));
+    expect(await screen.findByTestId('workflow-conversation-error')).toBeInTheDocument();
+    expect(within(conversation).getByLabelText('What should the workflow do?')).toHaveValue(
+      'Find contracts'
+    );
+    expect(screen.queryByTestId('workflow-conversation-log')).not.toBeInTheDocument();
+  });
+
+  it('closes the conversation for "Start with an empty list" and offers Describe the next step', async () => {
+    await openNew();
+    fireEvent.click(await screen.findByRole('button', { name: 'Start with an empty list' }));
+    expect(screen.queryByTestId('workflow-conversation')).not.toBeInTheDocument();
+    expect(screen.getByTestId('describe-step')).toBeInTheDocument();
   });
 });
