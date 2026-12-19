@@ -142,7 +142,7 @@ const modelPlanSchema = z
 
 /** A path as a JSON pointer (`/steps/2/tools/0`). */
 function pointerOf(path) {
-  return `/${path.map(part => String(part).replace(/~/g, '~0').replace(/\//g, '~1')).join('/')}`;
+  return `/${path.map(part => String(part).replaceAll('~', '~0').replaceAll('/', '~1')).join('/')}`;
 }
 
 /**
@@ -193,12 +193,14 @@ export function expandStepTools(tools, grant) {
       out.push(entry);
       continue;
     }
-    const [id, action] = entry.split(':', 2);
+    const parts = entry.split(':', 2);
+    const id = parts[0];
+    const action = parts.length > 1 ? parts[1] : null;
     const bound = grant?.actions?.[id];
     if (!bound || bound.length === 0) {
       return { error: { index, message: `"${entry}" is not a tool of this agent` } };
     }
-    if (action === undefined) {
+    if (action === null) {
       out.push(...bound.map(name => `${id}:${name}`));
     } else if (bound.includes(action)) {
       out.push(`${id}:${action}`);
