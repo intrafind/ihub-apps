@@ -38,9 +38,12 @@ use the admin API below.
 ## What people see
 
 - **A blocked message**: the answer is not started. The chat shows the guardrail's message instead
-  of an answer. The `/v1` API returns `403` with the code `GUARDRAIL_BLOCKED`.
-- **A blocked answer**: the answer stops. Its text is replaced by the guardrail's message, with the
-  line "Withdrawn by a content rule of your organization". Nothing of the matched text is shown.
+  of an answer, with a line that names the guardrail and what it found, for example "Not sent to
+  the model: the content rule “Project code names” found a listed word." The `/v1` API returns
+  `403` with the code `GUARDRAIL_BLOCKED`.
+- **A blocked answer**: the answer stops. Its text is replaced by the guardrail's message, with a
+  line such as "Withdrawn: the content rule “Secrets of this installation” found an API key".
+  The line says what kind of content was found, never the text itself.
   The `/v1` API ends the answer with the finish reason `content_filter`.
 - **A warning on an answer**: the answer is shown, with the guardrail's message above it.
 - **A warning on a message**: for now, it acts as the guardrail's `unattended` action. The dialog

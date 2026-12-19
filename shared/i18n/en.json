@@ -15279,7 +15279,24 @@
   "guardrails": {
     "notice": {
       "withdrawn": "Withdrawn by a content rule of your organization",
-      "warningLabel": "Content rule notice:"
+      "warningLabel": "Content rule notice:",
+      "refused": "Not sent to the model because of a content rule of your organization",
+      "refusedBecause_one": "Not sent to the model: the content rule {{names}} found {{found}}.",
+      "refusedBecause_other": "Not sent to the model: the content rules {{names}} found {{found}}.",
+      "withdrawnBecause_one": "Withdrawn: the content rule {{names}} found {{found}}.",
+      "withdrawnBecause_other": "Withdrawn: the content rules {{names}} found {{found}}."
+    },
+    "kinds": {
+      "email": "an email address",
+      "phone": "a phone number",
+      "iban": "an IBAN",
+      "creditCard": "a credit card number",
+      "deTaxId": "a German tax ID",
+      "providerKey": "an API key",
+      "privateKey": "a private key",
+      "secret": "a key or password of this installation",
+      "word": "a listed word",
+      "custom": "content that matches a rule"
     }
   },
   "apiErrors": {

@@ -3041,12 +3041,49 @@
                   "type": "string"
                 }
               },
+              "guardrails": {
+                "maxItems": 20,
+                "type": "array",
+                "items": {
+                  "type": "object",
+                  "properties": {
+                    "id": {
+                      "type": "string"
+                    },
+                    "name": {
+                      "type": "string",
+                      "maxLength": 200
+                    }
+                  },
+                  "required": ["id", "name"],
+                  "additionalProperties": false
+                }
+              },
+              "kinds": {
+                "maxItems": 20,
+                "type": "array",
+                "items": {
+                  "type": "string",
+                  "enum": [
+                    "email",
+                    "phone",
+                    "iban",
+                    "creditCard",
+                    "deTaxId",
+                    "providerKey",
+                    "privateKey",
+                    "secret",
+                    "word",
+                    "custom"
+                  ]
+                }
+              },
               "message": {
                 "type": "string",
                 "maxLength": 2000
               }
             },
-            "required": ["kind", "stage", "guardrailIds", "message"],
+            "required": ["kind", "stage", "guardrailIds", "guardrails", "kinds", "message"],
             "additionalProperties": false
           }
         },
@@ -6913,12 +6950,49 @@
                   "type": "string"
                 }
               },
+              "guardrails": {
+                "maxItems": 20,
+                "type": "array",
+                "items": {
+                  "type": "object",
+                  "properties": {
+                    "id": {
+                      "type": "string"
+                    },
+                    "name": {
+                      "type": "string",
+                      "maxLength": 200
+                    }
+                  },
+                  "required": ["id", "name"],
+                  "additionalProperties": false
+                }
+              },
+              "kinds": {
+                "maxItems": 20,
+                "type": "array",
+                "items": {
+                  "type": "string",
+                  "enum": [
+                    "email",
+                    "phone",
+                    "iban",
+                    "creditCard",
+                    "deTaxId",
+                    "providerKey",
+                    "privateKey",
+                    "secret",
+                    "word",
+                    "custom"
+                  ]
+                }
+              },
               "message": {
                 "type": "string",
                 "maxLength": 2000
               }
             },
-            "required": ["kind", "stage", "guardrailIds", "message"],
+            "required": ["kind", "stage", "guardrailIds", "guardrails", "kinds", "message"],
             "additionalProperties": false
           }
         },

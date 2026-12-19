@@ -93,7 +93,7 @@ defineWalkthrough({
       slug: '01-message-refused',
       title: 'The message is refused',
       description:
-        'The chat shows the administrator\'s message instead of an answer: the message named "Project Falcon", which a guardrail blocks, so no model was called.'
+        'The chat shows the administrator\'s message instead of an answer, under a line that names the guardrail ("Project code names") and what it found (a listed word). No model was called, and there is no Retry.'
     });
 
     // 2 · The same guardrail on answers: the answer is withdrawn.
@@ -112,7 +112,7 @@ defineWalkthrough({
       slug: '02-answer-withdrawn',
       title: 'The answer is withdrawn',
       description:
-        'The answer would have repeated "Project Falcon". It is replaced by the administrator\'s message, under the line "Withdrawn by a content rule of your organization".'
+        'The answer would have repeated "Project Falcon". It is replaced by the administrator\'s message, under a line that names the guardrail and what it found.'
     });
   }
 });

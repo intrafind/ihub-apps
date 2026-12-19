@@ -855,6 +855,19 @@ export class LLMClient {
         outputFilter = this.contentGuardrails.createOutputFilter(guardrailCall);
       } catch (err) {
         recordUsage({ err });
+        // The chat says which guardrail refused the message and what it found.
+        if (err?.code === LLM_ERROR_CODES.GUARDRAIL_BLOCKED && err.details?.notice) {
+          // The step goes with it, so the chat (ChatHost) and a reattach agree.
+          err.details.notice = {
+            step: Number.isInteger(telemetry.step) ? telemetry.step : 0,
+            ...err.details.notice
+          };
+          this._ledger(
+            telemetry.runId || null,
+            RUN_LOG_EVENTS.GUARDRAIL_NOTICE,
+            err.details.notice
+          );
+        }
         throw err;
       }
     }

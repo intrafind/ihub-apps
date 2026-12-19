@@ -27,6 +27,18 @@ export const BUILTIN_KINDS = Object.freeze([
 export const SERVER_ONLY_KINDS = Object.freeze(['secret']);
 
 /**
+ * Every kind a finding can carry: the built-in patterns, this installation's
+ * secrets, a listed word, and a match of an admin's own regex. Also the i18n
+ * key suffix `guardrails.kinds.<kind>`, which says in words what was found.
+ */
+export const FINDING_KINDS = Object.freeze([
+  ...BUILTIN_KINDS,
+  ...SERVER_ONLY_KINDS,
+  'word',
+  'custom'
+]);
+
+/**
  * The detector types of this story. Later stories add `entities`, `webhook`
  * and `modelCheck` (#4434, #4435) through the detector registry.
  */

@@ -81,7 +81,20 @@ test('a blocked request is refused before it is built, sent or written to the le
     }
   );
   assert.equal(calls.length, 0, 'nothing was sent');
-  assert.equal(ledger.length, 0, 'no request header on the ledger');
+  // Only the notice that says which guardrail refused and why: no request header.
+  assert.deepEqual(
+    ledger.map(e => e.type),
+    [RUN_LOG_EVENTS.GUARDRAIL_NOTICE]
+  );
+  assert.deepEqual(ledger[0].data, {
+    step: 0,
+    kind: 'blocked',
+    stage: 'input',
+    guardrailIds: ['g'],
+    guardrails: [{ id: 'g', name: 'G' }],
+    kinds: ['secret'],
+    message: 'Hier nicht erlaubt.'
+  });
   assert.equal(records.length, 1);
   assert.equal(records[0].outcome, 'blocked');
   assert.equal(records[0].errorCode, 'GUARDRAIL_BLOCKED');
@@ -177,6 +190,8 @@ test('a secret split over several chunks never reaches the consumer', async () =
     kind: 'blocked',
     stage: 'output',
     guardrailIds: ['g'],
+    guardrails: [{ id: 'g', name: 'G' }],
+    kinds: ['secret'],
     message: 'Not allowed here.'
   });
   const notice = ledger.find(e => e.type === RUN_LOG_EVENTS.GUARDRAIL_NOTICE);

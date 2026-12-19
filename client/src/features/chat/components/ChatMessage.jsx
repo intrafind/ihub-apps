@@ -1634,8 +1634,10 @@ function ChatMessage({
           )}
           {/* A stop at the time limit is not a failure: the notice above says
               it neutrally and offers "Continue" instead of a red Retry. */}
+          {/* A message a content guardrail refused would be refused again: no Retry. */}
           {(message.finishReason === 'connection_closed' || message.finishReason === 'error') &&
-            !Number.isFinite(timeLimitMinutes) && (
+            !Number.isFinite(timeLimitMinutes) &&
+            !message.guardrailNotices?.some(notice => notice.kind === 'blocked') && (
               <>
                 <Icon name="exclamation-circle" size="sm" className="text-red-500" />
                 <button onClick={() => handleResend()} className="underline text-red-600">

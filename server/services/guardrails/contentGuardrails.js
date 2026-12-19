@@ -52,6 +52,48 @@ export function guardrailMessage(guardrail, language) {
   );
 }
 
+/** A guardrail's name in the person's language. */
+function guardrailName(guardrail, language) {
+  const name = guardrail?.name || {};
+  const base = typeof language === 'string' ? language.split('-')[0] : null;
+  return String(
+    (language && name[language]) || (base && name[base]) || name.en || guardrail?.id || ''
+  );
+}
+
+/**
+ * What the chat shows about guardrails that refused or warned: which ones (by
+ * name) and what they found (by kind). Never the text that matched.
+ *
+ * @param {Object} params
+ * @param {'blocked'|'warning'} params.kind
+ * @param {'input'|'output'} params.stage
+ * @param {Object[]} params.guardrails - The compiled guardrails that acted
+ * @param {Object[]} params.results - The chain's results
+ * @param {string} [params.language]
+ * @returns {{kind: string, stage: string, guardrailIds: string[],
+ *   guardrails: Array<{id: string, name: string}>, kinds: string[], message: string}}
+ */
+export function guardrailNotice({ kind, stage, guardrails, results, language }) {
+  const ids = new Set(guardrails.map(guardrail => guardrail.id));
+  const kinds = new Set();
+  for (const result of results || []) {
+    if (!ids.has(result.guardrailId)) continue;
+    for (const found of Object.keys(result.kinds || {})) kinds.add(found);
+  }
+  return {
+    kind,
+    stage,
+    guardrailIds: [...ids],
+    guardrails: guardrails.map(guardrail => ({
+      id: guardrail.id,
+      name: guardrailName(guardrail, language).slice(0, 200)
+    })),
+    kinds: [...kinds],
+    message: guardrailMessage(guardrails[0], language)
+  };
+}
+
 /**
  * The error of a call a guardrail refused. Carries ids, kinds and the admin's
  * message; never the text that matched.
@@ -84,7 +126,9 @@ export function guardrailBlockedError({ stage, blocking, results, language, mode
         id: guardrail.id,
         message: guardrailMessage(guardrail, language)
       })),
-      kinds
+      kinds,
+      // What the chat shows under the refused message (`guardrail/notice`).
+      notice: guardrailNotice({ kind: 'blocked', stage, guardrails: blocking, results, language })
     }
   });
 }
@@ -361,12 +405,13 @@ export class OutputFilter {
     this.onResults?.(checked.results);
     this._endSpan('block', checked.results);
     this.pending = '';
-    this.blocked = {
+    this.blocked = guardrailNotice({
       kind: 'blocked',
       stage: 'output',
-      guardrailIds: blocking.map(guardrail => guardrail.id),
-      message: guardrailMessage(blocking[0], this.language)
-    };
+      guardrails: blocking,
+      results: checked.results,
+      language: this.language
+    });
     return { release: '', blocked: this.blocked };
   }
 
@@ -406,17 +451,16 @@ export class OutputFilter {
     const release = this.pending;
     this.pending = '';
     const warned = whole.results.filter(result => result.action === 'warn');
+    const warnedIds = new Set(warned.map(result => result.guardrailId));
     const notice =
       warned.length > 0
-        ? {
+        ? guardrailNotice({
             kind: 'warning',
             stage: 'output',
-            guardrailIds: warned.map(result => result.guardrailId),
-            message: guardrailMessage(
-              this.guardrails.find(guardrail => guardrail.id === warned[0].guardrailId),
-              this.language
-            )
-          }
+            guardrails: this.guardrails.filter(guardrail => warnedIds.has(guardrail.id)),
+            results: whole.results,
+            language: this.language
+          })
         : null;
     this._endSpan(notice ? 'warn' : 'pass', whole.results);
     return { release, blocked: null, notice };

@@ -15278,7 +15278,24 @@
   "guardrails": {
     "notice": {
       "withdrawn": "Durch eine Inhaltsregel Ihrer Organisation zurückgezogen",
-      "warningLabel": "Hinweis einer Inhaltsregel:"
+      "warningLabel": "Hinweis einer Inhaltsregel:",
+      "refused": "Nicht an das Modell gesendet, wegen einer Inhaltsregel Ihrer Organisation",
+      "refusedBecause_one": "Nicht an das Modell gesendet: Die Inhaltsregel {{names}} hat {{found}} gefunden.",
+      "refusedBecause_other": "Nicht an das Modell gesendet: Die Inhaltsregeln {{names}} haben {{found}} gefunden.",
+      "withdrawnBecause_one": "Zurückgezogen: Die Inhaltsregel {{names}} hat {{found}} gefunden.",
+      "withdrawnBecause_other": "Zurückgezogen: Die Inhaltsregeln {{names}} haben {{found}} gefunden."
+    },
+    "kinds": {
+      "email": "eine E-Mail-Adresse",
+      "phone": "eine Telefonnummer",
+      "iban": "eine IBAN",
+      "creditCard": "eine Kreditkartennummer",
+      "deTaxId": "eine Steuer-ID",
+      "providerKey": "einen API-Schlüssel",
+      "privateKey": "einen privaten Schlüssel",
+      "secret": "einen Schlüssel oder ein Passwort dieser Installation",
+      "word": "ein gelistetes Wort",
+      "custom": "Inhalt, der zu einer Regel passt"
     }
   },
   "apiErrors": {

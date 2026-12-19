@@ -16,6 +16,7 @@
  *
  * @module services/loop/contracts/runLogEvents
  */
+import { FINDING_KINDS } from '../../../../shared/guardrails/kinds.js';
 import { z } from 'zod';
 import { provenanceContractSchema } from '../../provenance/provenanceSchema.js';
 import {
@@ -537,6 +538,13 @@ export const guardrailNoticeData = z.object({
   kind: z.enum(['warning', 'blocked']),
   stage: z.enum(['input', 'output']).prefault('output'),
   guardrailIds: z.array(z.string()).prefault([]),
+  /** The guardrails, with their names in the person's language, so the chat can say which. */
+  guardrails: z
+    .array(z.object({ id: z.string(), name: z.string().max(200) }))
+    .max(20)
+    .prefault([]),
+  /** What they found, as kinds (never the text), so the chat can say why. */
+  kinds: z.array(z.enum(FINDING_KINDS)).max(20).prefault([]),
   message: z.string().max(2000)
 });
 
