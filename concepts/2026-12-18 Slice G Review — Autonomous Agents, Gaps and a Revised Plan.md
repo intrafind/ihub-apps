@@ -389,7 +389,7 @@ stack branch has reached `main`. The following planned pull requests were not bu
 
 | PR | Slice | What it was meant to deliver | State |
 |---|---|---|---|
-| 35 `app-as-sub-agent` | C | An app called as a tool runs as a sub-agent; `delegate` with an app | Not built. PR 35 turned the chat's `app__<appId>` tools into sub-agents, with the app's `apps` list as the allow-list. Both were removed on 2026-11-29 (V269), so the PR has nothing to change. Open question: should a run hand work to a named app at all (`delegate` with `appId` and a new allow-list), or do named specialists come only from agents and handoff (PR 55)? `delegate` takes no app today (`task`, `context`, `files`, `background`) |
+| 35 `app-as-sub-agent` | C | An app called as a tool runs as a sub-agent; `delegate` with an app | Not built. PR 35 turned the chat's `app__<appId>` tools into sub-agents, with the app's `apps` list as the allow-list. Both were removed on 2026-11-29 (V269), so the PR has nothing to change. Decided 2026-12-19: dropped. A run does not hand work to a named app; named specialists come from agents and handoff (PR 55), and `delegate` keeps its parameters (`task`, `context`, `files`, `background`) |
 | 43 to 48 | E | Agent permissions and flag, agent definition API, agent chats, run log search, agent chat page, agents UI | Not built; now planned before slice G (D1) |
 | 51 to 56 | E | Scheduled run attached to an agent, provided agents, own identity and quota, consent for unattended runs, handoff from a chat, webhook triggers for agents | Not built; they need PRs 43 to 48 |
 | 69e `workflow-from-chat` | F | Build a personal workflow in a conversation | Not built; the plan moved it behind 69g to 69s on 2026-12-17. Decided 2026-12-19: built next, before all agent work |
@@ -400,7 +400,7 @@ not counted here: browser push (#3198).
 Sub-issues whose pull requests are merged but that are still open, because their closing pull
 requests were merged into stack branches (a `Closes` note acts only on the default branch):
 #3786, #3772, #3777, #3197 and #3774. #3781, #3787, #3780, #3785 and #3783 also have open items
-in slice E, #3196 has PR 35 open, and #3784 stays open by design until the legacy path is
+in slice E, #3196 holds PR 35, which is dropped (decided 2026-12-19), and #3784 stays open by design until the legacy path is
 removed.
 
 ## Decisions for the product owner
