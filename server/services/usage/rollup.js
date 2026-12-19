@@ -109,7 +109,11 @@ function latencyBucket(ms) {
 function addEvent(stats, event, counters = eventCounters(event)) {
   addCounters(stats, counters);
   if (event.src === 'estimate') stats.estimated += 1;
-  if (Number.isFinite(event.lat) && event.lat >= 0 && event.st !== 'quota') {
+  // Calls refused before they reached the model (a usage limit, a guardrail on
+  // the message) took no model time and would pull the latency down.
+  const neverSent =
+    event.st === 'quota' || (event.st === 'blocked' && !Number.isFinite(event.ttft));
+  if (Number.isFinite(event.lat) && event.lat >= 0 && !neverSent) {
     stats.latencySum += event.lat;
     stats.latencyCount += 1;
     stats.latencyHist[latencyBucket(event.lat)] += 1;

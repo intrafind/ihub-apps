@@ -559,7 +559,12 @@ Security:
   `jira_attachment_address_refused` counts a Jira attachment whose bytes Jira placed outside the
   user's Jira site: iHub did not send the user's token there (the attachment proxy and the
   `jira_getAttachment` tool; audited as a failed `read` of the integration `jira`, the server log
-  names the host only). Who and what is in the audit log, never on the metric
+  names the host only). `guardrail_mode_change` counts an admin switching a content guardrail
+  between observing and acting (warn or block, on or off); `guardrail_secret_hit` a key or
+  password of this installation found in a message or an answer. Reserved for the warning dialog of
+  a later version, not counted yet: `guardrail_confirmation_refused` a confirmation of a guardrail
+  warning that was expired, forged or for other content, and `guardrail_overridden` a person
+  sending a message despite a guardrail. Who and what is in the audit log, never on the metric
 
 iHub product counters & gauges:
 
@@ -601,6 +606,14 @@ iHub product counters & gauges:
   too. It does not count the reads of a size estimate (each estimate reads every item again), an
   item that is not ready yet, a stored text that cannot be read, a link to a link, or an item of an
   unknown kind. A saved search that finds nothing is not unreadable
+- `ihub.guardrail.checks` + `ihub.guardrail.duration` - counter and histogram (seconds) of the
+  content guardrail checks (`contents/config/guardrails.json`), one per guardrail and request or answer, by
+  `guardrail.stage` (`input`, `output`), `guardrail.detector` (`builtin`, `regex`, `wordlist`,
+  `secrets`, `mixed` when several fired, `none` when nothing did), `guardrail.outcome` (`pass`,
+  `hit`, `error`, `timeout`) and `guardrail.action` (`pass`, `observe`, `warn`, `block`). The
+  histogram carries the stage and, for a failed check, `error.type`. The guardrail id is not a
+  label: admins name guardrails. What was found is in the guardrail events
+  (`contents/data/guardrail-events/`) as kinds and counts, never the text
 - `ihub.ifinder.browser.requests` + `ihub.ifinder.browser.duration` - counter and histogram
   (seconds) of the interactive iFinder requests of the iFinder browser
   (`/api/integrations/ifinder/profiles…`, `/api/integrations/ifinder/documents/_search`,

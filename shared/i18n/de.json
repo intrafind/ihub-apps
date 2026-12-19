@@ -7708,7 +7708,8 @@
           "error": "Fehlgeschlagen",
           "aborted": "Abgebrochen",
           "quota": "Durch Limit abgewiesen",
-          "rate_limited": "Ratenbegrenzt"
+          "rate_limited": "Ratenbegrenzt",
+          "blocked": "Von einer Inhaltsregel abgelehnt"
         },
         "origin": {
           "interactive": "Interaktiv",
@@ -15329,6 +15330,29 @@
       "maxChats_other": "Nur Ihre neuesten {{count}} Chats werden aufbewahrt; ältere werden gelöscht."
     }
   },
+  "guardrails": {
+    "notice": {
+      "withdrawn": "Durch eine Inhaltsregel Ihrer Organisation zurückgezogen",
+      "warningLabel": "Hinweis einer Inhaltsregel:",
+      "refused": "Nicht an das Modell gesendet, wegen einer Inhaltsregel Ihrer Organisation",
+      "refusedBecause_one": "Nicht an das Modell gesendet: Die Inhaltsregel {{names}} hat {{found}} gefunden.",
+      "refusedBecause_other": "Nicht an das Modell gesendet: Die Inhaltsregeln {{names}} haben {{found}} gefunden.",
+      "withdrawnBecause_one": "Zurückgezogen: Die Inhaltsregel {{names}} hat {{found}} gefunden.",
+      "withdrawnBecause_other": "Zurückgezogen: Die Inhaltsregeln {{names}} haben {{found}} gefunden."
+    },
+    "kinds": {
+      "email": "eine E-Mail-Adresse",
+      "phone": "eine Telefonnummer",
+      "iban": "eine IBAN",
+      "creditCard": "eine Kreditkartennummer",
+      "deTaxId": "eine Steuer-ID",
+      "providerKey": "einen API-Schlüssel",
+      "privateKey": "einen privaten Schlüssel",
+      "secret": "einen Schlüssel oder ein Passwort dieser Installation",
+      "word": "ein gelistetes Wort",
+      "custom": "Inhalt, der zu einer Regel passt"
+    }
+  },
   "apiErrors": {
     "EMBED_SIGN_IN_DISABLED": "Die Anmeldung innerhalb einer anderen Website ist nicht aktiviert. Wenden Sie sich an Ihren Administrator.",
     "EMBED_CODE_INVALID": "Die Anmeldung konnte nicht abgeschlossen werden. Bitte versuchen Sie es erneut.",
@@ -15373,6 +15397,9 @@
     "INVALID_REQUEST": "Der Modelldienst hat die Anfrage abgelehnt.",
     "ABORTED": "Die Anfrage wurde abgebrochen.",
     "QUOTA_EXCEEDED": "Ihr Nutzungslimit ist erreicht.",
+    "GUARDRAIL_BLOCKED": "Diese Nachricht wurde durch eine Inhaltsregel Ihrer Organisation gestoppt.",
+    "GUARDRAIL_WARNING": "Diese Nachricht enthält möglicherweise Angaben, die Sie laut einer Inhaltsregel Ihrer Organisation prüfen sollen.",
+    "GUARDRAIL_CONFIRMATION_INVALID": "Ihre Bestätigung ist abgelaufen oder passt nicht zur Nachricht. Senden Sie die Nachricht erneut.",
     "CHAT_SHARING_UNAVAILABLE": "Das Teilen von Chats ist gerade nicht verfügbar.",
     "ARTIFACT_SHARING_DISABLED": "Das Teilen einzelner Artefakte ist hier nicht erlaubt.",
     "SHARE_MODE_DISABLED": "Diese Art von Link ist hier nicht erlaubt.",

@@ -1,0 +1,197 @@
+// SPDX-FileCopyrightText: IntraFind Software AG
+// SPDX-License-Identifier: LicenseRef-iHub-Apps
+
+/**
+ * The pattern detectors that run the same in the server and the browser:
+ * built-in patterns, word lists and custom regular expressions.
+ *
+ * A finding is `{ kind, detector, start, end, label? }` with offsets on the
+ * ORIGINAL text (the text is normalised before matching and the ranges are
+ * mapped back). A finding never carries the matched text: callers that need
+ * it slice it from their own copy, and nothing that is stored or sent to a
+ * log gets it.
+ *
+ * How a custom regex runs is the caller's choice (`runRegex`): the server
+ * runs it in a `vm` context with a time budget
+ * (`server/services/guardrails/detectors/customRegex.js`); the browser runs it
+ * in a worker. Without `runRegex`, it runs directly.
+ *
+ * @module shared/guardrails/detect
+ */
+
+import { BUILTIN_PATTERNS } from './patterns.js';
+import { normalizeForMatching, toOriginalRange } from './normalize.js';
+
+/** Most findings one detector reports for one text; the rest are counted, not listed. */
+export const MAX_FINDINGS_PER_DETECTOR = 50;
+
+/**
+ * Built-in kinds by strength. A finding inside a stronger one is dropped: the
+ * digits of an IBAN are not also a phone number.
+ */
+const BUILTIN_PRECEDENCE = [
+  'privateKey',
+  'providerKey',
+  'iban',
+  'creditCard',
+  'deTaxId',
+  'email',
+  'phone'
+];
+
+/**
+ * Drop built-in findings that overlap a stronger built-in finding.
+ *
+ * @param {Array<{kind: string, start: number, end: number}>} findings
+ * @returns {Array<{kind: string, start: number, end: number}>}
+ */
+function dropOverlaps(findings) {
+  const rank = kind => {
+    const index = BUILTIN_PRECEDENCE.indexOf(kind);
+    return index === -1 ? BUILTIN_PRECEDENCE.length : index;
+  };
+  const ordered = [...findings].sort((a, b) => rank(a.kind) - rank(b.kind));
+  const kept = [];
+  for (const finding of ordered) {
+    const overlaps = kept.some(
+      other => finding.start < other.end && other.start < finding.end && finding.kind !== other.kind
+    );
+    if (!overlaps) kept.push(finding);
+  }
+  return kept;
+}
+
+/** Characters that make up a "word" for whole-word matching of word lists. */
+const WORD_CHAR = '[\\p{L}\\p{N}_]';
+
+function escapeRegex(value) {
+  return value.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+}
+
+/**
+ * Compile a word list into one case-insensitive regular expression.
+ *
+ * @param {{words: string[], wholeWord?: boolean}} detector
+ * @returns {RegExp|null} `null` for an empty list
+ */
+export function compileWordlist({ words, wholeWord = true }) {
+  const cleaned = [
+    ...new Set(
+      (Array.isArray(words) ? words : [])
+        .map(word => (typeof word === 'string' ? normalizeForMatching(word.trim()).text : ''))
+        .filter(Boolean)
+    )
+  ]
+    // Longest first, so "data protection" wins over "data".
+    .sort((a, b) => b.length - a.length)
+    .map(escapeRegex);
+  if (cleaned.length === 0) return null;
+  const body = `(?:${cleaned.join('|')})`;
+  const source = wholeWord ? `(?<!${WORD_CHAR})${body}(?!${WORD_CHAR})` : body;
+  return new RegExp(source, 'giu');
+}
+
+/**
+ * All matches of a compiled regular expression, as ranges.
+ *
+ * @param {RegExp} regex - With the `g` flag
+ * @param {string} text
+ * @returns {Array<{start: number, end: number}>}
+ */
+export function matchAll(regex, text) {
+  const ranges = [];
+  regex.lastIndex = 0;
+  let match;
+  while ((match = regex.exec(text)) !== null) {
+    if (match[0].length === 0) {
+      regex.lastIndex++;
+      continue;
+    }
+    ranges.push({ start: match.index, end: match.index + match[0].length });
+    if (ranges.length > MAX_FINDINGS_PER_DETECTOR * 4) break;
+  }
+  return ranges;
+}
+
+/**
+ * Run the pattern detectors of one guardrail over `text`.
+ *
+ * @param {string} text - The original text
+ * @param {Array<Object>} detectors - Detector configs: `{ type: 'builtin', patterns }`,
+ *   `{ type: 'wordlist', label, words, wholeWord }`, `{ type: 'regex', label, pattern, flags }`.
+ *   Other types are skipped (the server runs them).
+ * @param {Object} [options]
+ * @param {(detector: Object, text: string) => Array<{start: number, end: number}>} [options.runRegex]
+ *   How a custom regex runs; receives the normalised text
+ * @param {Map<Object, RegExp|null>} [options.compiled] - Cache of compiled word lists, keyed by detector
+ * @returns {{findings: Array<{kind: string, detector: string, start: number, end: number, label?: string}>, truncated: number}}
+ */
+export function detectPatterns(text, detectors, { runRegex, compiled } = {}) {
+  const normalized = normalizeForMatching(typeof text === 'string' ? text : '');
+  const findings = [];
+  let truncated = 0;
+  const add = (ranges, base) => {
+    let kept = 0;
+    for (const range of ranges) {
+      if (kept >= MAX_FINDINGS_PER_DETECTOR) {
+        truncated += 1;
+        continue;
+      }
+      kept += 1;
+      findings.push({ ...base, ...toOriginalRange(normalized, range.start, range.end) });
+    }
+  };
+  for (const detector of Array.isArray(detectors) ? detectors : []) {
+    if (!detector || typeof detector !== 'object') continue;
+    if (detector.type === 'builtin') {
+      const ranges = [];
+      for (const kind of detector.patterns || []) {
+        const pattern = BUILTIN_PATTERNS[kind];
+        if (pattern)
+          for (const range of pattern.scan(normalized.text)) ranges.push({ ...range, kind });
+      }
+      for (const kind of detector.patterns || []) {
+        add(
+          dropOverlaps(ranges).filter(range => range.kind === kind),
+          { kind, detector: 'builtin' }
+        );
+      }
+    } else if (detector.type === 'wordlist') {
+      let regex = compiled?.get(detector);
+      if (regex === undefined) {
+        regex = compileWordlist(detector);
+        compiled?.set(detector, regex);
+      }
+      if (regex) {
+        add(matchAll(regex, normalized.text), {
+          kind: 'word',
+          detector: 'wordlist',
+          label: detector.label
+        });
+      }
+    } else if (detector.type === 'regex') {
+      const ranges = runRegex
+        ? runRegex(detector, normalized.text)
+        : matchAll(new RegExp(detector.pattern, `g${detector.flags || ''}`), normalized.text);
+      add(ranges, { kind: 'custom', detector: 'regex', label: detector.label });
+    }
+  }
+  findings.sort((a, b) => a.start - b.start || b.end - a.end);
+  return { findings, truncated };
+}
+
+/**
+ * Count findings by kind (`{ iban: 1, email: 2 }`): what events, metrics and
+ * warnings carry instead of the values.
+ *
+ * @param {Array<{kind: string, label?: string}>} findings
+ * @returns {Record<string, number>}
+ */
+export function countKinds(findings) {
+  const counts = {};
+  for (const finding of findings || []) {
+    const key = finding.kind;
+    counts[key] = (counts[key] || 0) + 1;
+  }
+  return counts;
+}
