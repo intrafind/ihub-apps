@@ -4,6 +4,7 @@
 import cluster from 'node:cluster';
 import { loadJson } from '../configLoader.js';
 import logger from '../utils/logger.js';
+import { GUARDRAILS_UPDATE_PENDING_ENV } from '../utils/setupUtils.js';
 import { startStickyPrimary, logStickyRoutingCaveat } from '../clusterSticky.js';
 import { initPrimaryBus, publishFromPrimary, respondInPrimary } from '../clusterBus.js';
 import { BUS_ENDED_WORKERS, BUS_WORKER_EXITED } from '../services/run/jobs/processRegister.js';
@@ -37,7 +38,10 @@ export function workerEnv(workerIndex, { workerCount, respawn = false, env = pro
   return {
     WORKER_INDEX: String(workerIndex),
     WORKERS: String(workerCount),
-    IHUB_BOOT_FORCED: !respawn && workerIndex === 0 ? env.IHUB_BOOT_FORCED || '' : ''
+    IHUB_BOOT_FORCED: !respawn && workerIndex === 0 ? env.IHUB_BOOT_FORCED || '' : '',
+    // Every worker, a replacement too: the update's guardrails file could not
+    // be written, so a missing file loads them switched off (configCache).
+    [GUARDRAILS_UPDATE_PENDING_ENV]: env[GUARDRAILS_UPDATE_PENDING_ENV] || ''
   };
 }
 

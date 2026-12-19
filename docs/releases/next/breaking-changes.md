@@ -36,25 +36,6 @@ carries the text. Set the level back afterwards.
 **If you do nothing:** the server log no longer holds the text of users' questions.
 **Learn more:** [Logging](../../logging.md#json-format-default)
 
-## Messages and Answers With a Secret of This Installation Are Blocked
-
-**For:** admins · users · **Action:** none, unless people send keys to a model on purpose
-
-**Affects you if:** people paste an API key, password or signing secret of this iHub installation
-into a chat, a workflow or the API, or a model could repeat one in an answer.
-
-A new guardrail, **Secrets of this installation**, is on after the update. It knows the keys and
-secrets iHub itself uses (model keys, sign-in secrets, credentials). A message that contains one is
-not sent to the model: the chat shows the guardrail's message instead of an answer, and the `/v1`
-API returns `403` `GUARDRAIL_BLOCKED`. An answer that contains one is withdrawn and replaced by the
-message. Short or simple values are not counted as secrets.
-
-**What to do:** nothing. To turn it off, set `"enabled": false` for `installation-secrets` in
-`contents/config/guardrails.json`.
-
-**If you do nothing:** no secret of this installation reaches a model or an answer.
-**Learn more:** [Content Guardrails](../../guardrails.md)
-
 ## Activity Is On Wherever Workflows Are On
 
 **For:** admins · **Action:** none, unless you want Activity off

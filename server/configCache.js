@@ -39,6 +39,7 @@ import { etagForIds } from './utils/etag.js';
 import { isSkillAssigned } from '../shared/appWildcards.js';
 import { guardrailsConfigSchema } from './validators/guardrailsConfigSchema.js';
 import shippedGuardrails from './defaults/config/guardrails.json' with { type: 'json' };
+import { isGuardrailsUpdatePending } from './utils/setupUtils.js';
 
 /**
  * What an unreadable `guardrails.json` falls back to: the shipped secrets
@@ -56,6 +57,16 @@ const GUARDRAILS_FALLBACK = (() => {
     return Object.freeze({ version: 1, guardrails: [] });
   }
 })();
+
+/**
+ * A missing `guardrails.json` while an update could not write it: the shipped
+ * secrets guardrail switched off, the way the update installs it. A file that
+ * is present but unreadable still falls back to {@link GUARDRAILS_FALLBACK}.
+ */
+const GUARDRAILS_UPDATE_PENDING = Object.freeze({
+  ...GUARDRAILS_FALLBACK,
+  guardrails: GUARDRAILS_FALLBACK.guardrails.map(guardrail => ({ ...guardrail, enabled: false }))
+});
 
 /**
  * How long change events from the storage provider accumulate before the
@@ -205,7 +216,12 @@ const CONFIG_LOADERS = {
     // and the log say so.
     load: async () => {
       const raw = await configStore.readJsonStrict('config/guardrails.json');
-      if (raw === null) return GUARDRAILS_FALLBACK;
+      if (raw === null) {
+        // An update that could not write its guardrails file yet: they stay
+        // off as the update would have installed them, until a start writes it.
+        if (isGuardrailsUpdatePending()) return GUARDRAILS_UPDATE_PENDING;
+        return GUARDRAILS_FALLBACK;
+      }
       const parsed = guardrailsConfigSchema.safeParse(raw);
       if (!parsed.success) {
         throw new Error(

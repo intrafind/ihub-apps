@@ -118,6 +118,9 @@ export function deTaxIdValid(digits) {
   return check === Number(digits[10]);
 }
 
+/** Most ranges one built-in pattern reports for one text. */
+export const MAX_SCAN_RANGES = 1000;
+
 /**
  * Run `regex` over `text` and keep the ranges `refine` accepts.
  *
@@ -129,6 +132,9 @@ export function deTaxIdValid(digits) {
  */
 function scanWith(regex, text, refine) {
   const ranges = [];
+  // A text with more matches than this is reported as such; listing every
+  // one of them would only cost time (`detect.js` lists 50 per detector).
+  const limit = MAX_SCAN_RANGES;
   regex.lastIndex = 0;
   let match;
   while ((match = regex.exec(text)) !== null) {
@@ -149,6 +155,7 @@ function scanWith(regex, text, refine) {
       // character. The lookbehinds keep a restart from matching mid-token.
       regex.lastIndex = match.index + 1;
     }
+    if (ranges.length >= limit) break;
   }
   return ranges;
 }
