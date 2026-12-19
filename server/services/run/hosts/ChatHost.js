@@ -127,6 +127,7 @@ import {
 import { getRunSummaryRepository } from '../../runtime/RunSummaryRepository.js';
 import { matchTool } from '../../loop/toolArgs.js';
 import { CONTEXT_WRAP_UP_NUDGE } from '../../loop/nudges.js';
+import { notifyChatTurnEnded } from '../../notifications/producers.js';
 
 const NO_STREAM = { emit: () => null, runId: null };
 
@@ -135,6 +136,30 @@ const NO_STREAM = { emit: () => null, runId: null };
  * caller's own answer when it supplied one (the inference API knows whether
  * its HTTP client is connected), else an attached SSE client.
  */
+/**
+ * Tell the owner of a kept chat that a turn answered while they had the chat
+ * closed (the notification center). Not awaited; it never fails the turn.
+ */
+function notifyAwayTurn(turn, outcome, clientConnected) {
+  const { persist } = turn;
+  if (!persist || persist.temporary === true || turn.headless) return;
+  let origin = null;
+  if (turn.wake) origin = turn.wake.origin === 'followup' ? 'followup' : null;
+  else if (turn.caller === 'chat' && !turn.user?.scheduledRun) origin = 'person';
+  if (!origin) return;
+  void notifyChatTurnEnded({
+    ownerId: persist.ownerId ? String(persist.ownerId) : null,
+    chatId: turn.chatId,
+    appId: turn.app?.id ?? null,
+    runId: turn.runId,
+    origin,
+    status: outcome?.status,
+    durationMs: Number.isFinite(turn.startedAt) ? Date.now() - turn.startedAt : 0,
+    watched: clientConnected === true,
+    chatTitle: typeof persist.chat?.title === 'string' ? persist.chat.title : null
+  });
+}
+
 function clientConnectedOf(persist, chatId) {
   if (typeof persist?.clientConnected === 'function') {
     try {
@@ -1762,16 +1787,18 @@ export class ChatHost {
     // run that is still open in its recording (`runActivity.js`).
     try {
       if (persist) {
+        const clientConnected = clientConnectedOf(persist, chatId);
         await materializeAssistantTurn({
           repository: persist.repository,
           chatId,
           runId,
           summary: result?.tainted === true ? { ...outcome, tainted: true } : outcome,
-          clientConnected: clientConnectedOf(persist, chatId),
+          clientConnected,
           message: persist.assistant,
           runLog: svc.runLog,
           takeLeftover: turn.leftover.takerFor(outcome.status, outcome.abortCause?.kind)
         });
+        notifyAwayTurn(turn, outcome, clientConnected);
       }
     } finally {
       held.flush();

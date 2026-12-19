@@ -62,6 +62,7 @@ import { principalTypeOf } from '../../run/principalTypes.js';
 import { releasesRun } from '../../run/jobs/abortCodes.js';
 import { WORKFLOW_JOB_KIND, WORKFLOW_SOURCE } from '../../run/jobs/recipes.js';
 import { resetStream } from '../../loop/RunStream.js';
+import { notifyWorkflowEnded } from '../../notifications/producers.js';
 import { getExecutionRegistry } from '../ExecutionRegistry.js';
 import { actorSnapshot } from '../executionActor.js';
 import { getStateManager, WorkflowStatus } from '../StateManager.js';
@@ -2462,6 +2463,7 @@ export class WorkflowEngineV2 {
         code: stepError.code
       }
     });
+    notifyRunEnded(state, executionId, true);
   }
 
   /**
@@ -2564,6 +2566,7 @@ export class WorkflowEngineV2 {
       // the chat, the API, MCP and A2A get the answer; `results` keeps each by name.
       output: { output: answerOfResults(results), results }
     });
+    notifyRunEnded(state, executionId, false);
 
     const startedBy = state.data?._workflow?.startedBy;
     if (startedBy && startedBy !== 'anonymous') {
@@ -2989,6 +2992,17 @@ export class WorkflowEngineV2 {
 /** Whether a step of an execution has the status `unknown`. */
 function hasUnknownStep(steps) {
   return Object.values(steps || {}).some(entry => entry?.status === STEP_STATUS.UNKNOWN);
+}
+
+/** Tell the person who started a run that it ended (the notification center); not awaited. */
+function notifyRunEnded(state, executionId, failed) {
+  void notifyWorkflowEnded({
+    ownerId: ownerOf(state),
+    executionId,
+    workflowName: state?.data?._workflow?.name ?? null,
+    failed,
+    fromChat: typeof state?.data?._chatId === 'string' && state.data._chatId !== ''
+  });
 }
 
 /** Whom an execution's records are filed under. */

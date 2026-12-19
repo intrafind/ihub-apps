@@ -13,10 +13,14 @@ import assert from 'node:assert/strict';
 import { scratchDocuments } from '../helpers/testStorage.js';
 import { NotificationStore } from '../../services/notifications/NotificationStore.js';
 import {
+  AWAY_TURN_MS,
   newUnseenRuns,
+  notifyChatTurnEnded,
   notifyNewTaskRuns,
   notifyNotice,
-  notifyTaskRunEnded
+  notifyShareReceived,
+  notifyTaskRunEnded,
+  notifyWorkflowEnded
 } from '../../services/notifications/producers.js';
 
 const TASK = { id: 'st-1', ownerId: 'ada', name: 'Weekly report', appId: 'chat', unseenRuns: [] };
@@ -135,5 +139,106 @@ describe('notify_user', () => {
     assert.equal(res.fallback, 'A task sent you a message');
     assert.equal(res.link, '/apps/chat/c/c7');
     assert.deepEqual(res.source, { type: 'chat', id: 'c7' });
+  });
+});
+
+describe('chat turns', () => {
+  const turn = fields => ({
+    ownerId: 'ada',
+    chatId: 'c9',
+    appId: 'chat',
+    runId: `run-${Math.random().toString(36).slice(2)}`,
+    origin: 'person',
+    status: 'completed',
+    durationMs: 45_000,
+    watched: false,
+    ...fields
+  });
+
+  it('tells a person of an answer that came while the chat was closed', async () => {
+    const res = await recordOf(await notifyChatTurnEnded(turn({ chatTitle: 'Q3 numbers' }), deps));
+    assert.equal(res.kind, 'chat.answered');
+    assert.deepEqual(res.params, { chatTitle: 'Q3 numbers' });
+    assert.equal(res.fallback, '"Q3 numbers" has an answer');
+    assert.equal(res.link, '/apps/chat/c/c9');
+    assert.equal(res.groupKey, 'chat:c9');
+  });
+
+  it('leaves out a watched, short, stopped or paused turn', async () => {
+    for (const fields of [
+      { watched: true },
+      { durationMs: AWAY_TURN_MS - 1 },
+      { status: 'aborted' },
+      { status: 'paused' },
+      { origin: 'schedule' }
+    ]) {
+      const res = await notifyChatTurnEnded(turn(fields), deps);
+      assert.equal(res.created, false, JSON.stringify(fields));
+    }
+    assert.equal((await store.list('ada')).items.length, 0);
+  });
+
+  it('tells of a follow-up turn whatever its length', async () => {
+    const res = await recordOf(
+      await notifyChatTurnEnded(turn({ origin: 'followup', durationMs: 2000 }), deps)
+    );
+    assert.equal(res.kind, 'followup.woke');
+    assert.equal(res.fallback, 'A follow-up answered in your chat');
+  });
+});
+
+describe('workflow runs', () => {
+  it('tells the owner of a run nobody watched, and links to the run', async () => {
+    const res = await recordOf(
+      await notifyWorkflowEnded(
+        { ownerId: 'ada', executionId: 'wf-exec-1', workflowName: 'Onboarding', failed: true },
+        deps
+      )
+    );
+    assert.equal(res.kind, 'workflow.failed');
+    assert.equal(res.fallback, '"Onboarding" failed');
+    assert.equal(res.link, '/workflows/runs/wf-exec-1');
+    assert.deepEqual(res.source, { type: 'workflow-run', id: 'wf-exec-1' });
+  });
+
+  it('leaves out a watched run, one from a chat and one without an owner', async () => {
+    const base = { ownerId: 'ada', executionId: 'wf-exec-2', failed: false };
+    for (const params of [
+      { ...base, watched: true },
+      { ...base, fromChat: true },
+      { ...base, ownerId: null }
+    ]) {
+      assert.equal((await notifyWorkflowEnded(params, deps)).created, false);
+    }
+  });
+});
+
+describe('shares', () => {
+  it('tells each named recipient but the sharer, with the name only when shown', async () => {
+    const share = {
+      id: 'sh-1',
+      mode: 'users',
+      ownerId: 'bob',
+      recipients: ['ada', 'bob', 'ada'],
+      title: 'Budget',
+      ownerName: 'Bob',
+      showOwnerName: false
+    };
+    const results = await notifyShareReceived(share, deps);
+    assert.equal(results.length, 1);
+    const res = await recordOf(results[0]);
+    assert.equal(res.kind, 'share.received');
+    assert.deepEqual(res.params, { title: 'Budget' });
+    assert.equal(res.fallback, '"Budget" was shared with you');
+    assert.equal(res.link, '/share/sh-1');
+    assert.equal((await store.list('bob')).items.length, 0);
+
+    const named = await notifyShareReceived({ ...share, id: 'sh-2', showOwnerName: true }, deps);
+    const withName = await recordOf(named[0]);
+    assert.deepEqual(withName.params, { title: 'Budget', sharer: 'Bob' });
+  });
+
+  it('leaves out a public or signed-in share', async () => {
+    assert.deepEqual(await notifyShareReceived({ id: 'sh-3', mode: 'public' }, deps), []);
   });
 });

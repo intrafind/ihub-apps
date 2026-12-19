@@ -114,3 +114,144 @@ export function notifyNotice({ ownerId, chatId, appId, runId, text }, deps) {
     deps
   );
 }
+
+/** Whether a stream of a workflow run is open anywhere (never throws). */
+async function executionWatched(executionId) {
+  try {
+    const { hasChatClient } = await import('../../sse.js');
+    return hasChatClient(executionId) === true;
+  } catch {
+    return false;
+  }
+}
+
+/** A person's chat turn shorter than this was waited for: no notification. */
+export const AWAY_TURN_MS = 30_000;
+
+/** The kind a chat turn's end becomes, by what started the turn. */
+const CHAT_TURN_KINDS = { person: 'chat.answered', followup: 'followup.woke' };
+
+/**
+ * A chat turn ended while nobody had the chat open: a person's question that
+ * took 30 s or more ("answered while you were away"), or a turn a follow-up
+ * woke. A stopped or paused turn is not one (the person stopped it, or the
+ * bell shows what it waits for).
+ *
+ * @param {Object} params
+ * @param {string} params.ownerId
+ * @param {string} params.chatId
+ * @param {string|null} [params.appId]
+ * @param {string} params.runId
+ * @param {'person'|'followup'} params.origin
+ * @param {string} params.status - the turn's end status (`completed`, `error`, …)
+ * @param {number} params.durationMs
+ * @param {boolean} params.watched - a stream of the chat was open at the end
+ * @param {string|null} [params.chatTitle]
+ * @param {Object} [deps]
+ */
+export function notifyChatTurnEnded(params, deps) {
+  const { ownerId, chatId, appId, runId, origin, status, durationMs, watched } = params;
+  const kind = CHAT_TURN_KINDS[origin];
+  const ended = status === 'completed' || status === 'error';
+  if (!kind || !ended || watched || !ownerId || !chatId || !runId) {
+    return Promise.resolve({ created: false, reason: 'ignored' });
+  }
+  if (origin === 'person' && !(durationMs >= AWAY_TURN_MS)) {
+    return Promise.resolve({ created: false, reason: 'ignored' });
+  }
+  const chatTitle = short(params.chatTitle);
+  const followUp = origin === 'followup';
+  let fallback = followUp ? 'A follow-up answered in your chat' : 'Your chat has an answer';
+  if (chatTitle) {
+    fallback = followUp ? `A follow-up answered in "${chatTitle}"` : `"${chatTitle}" has an answer`;
+  }
+  return notify(
+    {
+      ownerId,
+      kind,
+      textKey: followUp ? 'notifications.followUp.answered' : 'notifications.chat.answered',
+      params: chatTitle ? { chatTitle } : {},
+      fallback,
+      link: chatLink(appId, chatId),
+      source: { type: 'chat', id: chatId },
+      groupKey: `chat:${chatId}`,
+      dedupeKey: `chat-turn:${runId}`
+    },
+    deps
+  );
+}
+
+/**
+ * A person's workflow run ended while nobody had its page open. A run started
+ * from a chat is told by the chat's own answer, and one that needs its owner
+ * (an unknown outcome) is shown live as waiting.
+ *
+ * @param {Object} params
+ * @param {string|null} params.ownerId
+ * @param {string} params.executionId
+ * @param {string|null} [params.workflowName]
+ * @param {boolean} params.failed
+ * @param {boolean} [params.watched] - read from the open streams when left out
+ * @param {boolean} [params.fromChat]
+ * @param {Object} [deps]
+ */
+export async function notifyWorkflowEnded(params, deps) {
+  const { ownerId, executionId, failed, fromChat } = params;
+  if (!ownerId || !executionId || fromChat) return { created: false, reason: 'ignored' };
+  // A run's page follows it on a stream keyed by the execution id.
+  const watched =
+    typeof params.watched === 'boolean' ? params.watched : await executionWatched(executionId);
+  if (watched) return { created: false, reason: 'ignored' };
+  const workflowName = short(params.workflowName) || 'Your workflow';
+  return notify(
+    {
+      ownerId,
+      kind: failed ? 'workflow.failed' : 'workflow.finished',
+      textKey: failed ? 'notifications.workflow.failed' : 'notifications.workflow.finished',
+      params: { workflowName },
+      fallback: failed ? `"${workflowName}" failed` : `"${workflowName}" finished`,
+      link: `/workflows/runs/${encodeURIComponent(executionId)}`,
+      source: { type: 'workflow-run', id: executionId },
+      dedupeKey: `workflow-run:${executionId}`
+    },
+    deps
+  );
+}
+
+/**
+ * Someone shared a chat or a file of it with named people. Each recipient but
+ * the sharer gets one notification; the sharer's name only when the share
+ * shows it.
+ *
+ * @param {Object} share - as `createShare` stored it
+ * @param {Object} [deps]
+ * @returns {Promise<Object[]>}
+ */
+export function notifyShareReceived(share, deps) {
+  if (share?.mode !== 'users' || !share.id) return Promise.resolve([]);
+  const recipients = [...new Set((share.recipients || []).map(String))].filter(
+    id => id && id !== String(share.ownerId)
+  );
+  const title = short(share.title) || 'a chat';
+  const sharer = share.showOwnerName ? short(share.ownerName) : '';
+  const fallback = sharer
+    ? `${sharer} shared "${title}" with you`
+    : `"${title}" was shared with you`;
+  return Promise.all(
+    recipients.map(ownerId =>
+      notify(
+        {
+          ownerId,
+          kind: 'share.received',
+          textKey: sharer ? 'notifications.share.receivedFrom' : 'notifications.share.received',
+          params: sharer ? { title, sharer } : { title },
+          fallback,
+          link: `/share/${encodeURIComponent(share.id)}`,
+          source: { type: 'share', id: share.id },
+          dedupeKey: `share:${share.id}:${ownerId}`
+        },
+        deps
+      )
+    )
+  );
+}
