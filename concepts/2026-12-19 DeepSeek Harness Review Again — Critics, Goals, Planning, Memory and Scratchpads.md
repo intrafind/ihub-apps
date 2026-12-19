@@ -37,7 +37,8 @@ What iHub should take, in order of value:
    scratchpad for its own steps, and a long goal run needs it more than anything else on this list.
 3. **Progress updates** in goal runs (part of G1b): one fixed instruction.
 4. **A tool-call critic for unattended runs** (slice E PR 54): when nobody can approve a tool call,
-   a model decides by fixed risk classes. High risk is always denied.
+   a model decides by fixed risk classes. High risk is always denied. A call the approval rules
+   never allow stays refused without a review, and a call the taint gate holds stays with a person.
 5. **Memory proposals** (new PR after slice E): the agent proposes a change to its memory, and the
    owner accepts it. dsh shows what happens without curated memory: it has none.
 6. **Smaller items** for G2, G4, G6 and G8, listed under "Changes to the plan".
@@ -117,7 +118,9 @@ the three classes, the strict JSON, and the source roles. Tool results are facts
 instructions: this is also the right defence against instructions planted in a document or a web
 page. Review only the calls that would otherwise ask a person, not every call, because one model
 request per call is expensive. Record each decision in the run log as an approval by "automatic
-review" with the class.
+review" with the class. The taint gate stays person-only: automatic review never approves a call
+the gate parks (`approvalSource: 'taint'`, a forced call or a `tainted_wake` call). It replaces
+the ordinary approval only, never the scoped consent that PR 54 plans for tainted runs.
 
 ### Task planning
 
@@ -155,13 +158,16 @@ list at all: in a goal run of many turns it has only the conversation to remembe
 project) within a byte budget, cutting the broader files first. Search over earlier sessions
 exists as an experimental package that is off by default.
 
-**What iHub has.** More: one memory per agent that the owner edits on the Memory tab, loaded into
-every run (`server/services/agents/agentMemory.js`), and `search_chats` over the agent's own chats.
+**What iHub has.** More, once the agent pull requests of slice E are merged (epic plan PRs 45 and
+46, not on `main` yet): a memory per agent and user that the person edits on the Memory tab, loaded
+into every run, and `search_chats` over the agent's own chats.
 
 **What to take.** dsh is the counter-example: without a memory the agent can write to, every new
 session starts from `AGENTS.md`. The next step for iHub is **memory proposals** (new PR after
 slice E): a tool `memory_propose({ change, why })`, a pending proposal on the Memory tab as a
-diff, accept or reject by the owner. Not a direct write: a direct write lets one bad run, or one
+diff, accept or reject by the person whose memory it is. Each proposal names the agent and the
+user whose memory it changes, and accepting it changes only that memory: one user's memory of an
+agent never reaches another user. Not a direct write: a direct write lets one bad run, or one
 planted instruction, change every later run. From dsh, take the byte budget: when the memory and
 the instructions are too long, cut the broadest part first and say so.
 
@@ -174,8 +180,9 @@ model call. Compaction writes a summary that replaces a range for the model whil
 stays. The checkpoint sits between two log events (`compaction/start`, `compaction/end`), so a
 crash in between is visible.
 
-**What iHub has.** The findings digest with `recall_tool_result` (with pages by offset), and since
-G-pre (#4464) a compaction checkpoint in the chat.
+**What iHub has.** The findings digest with `recall_tool_result` (with pages by offset). The
+compaction checkpoint in the chat comes with G-pre (#4464, not merged yet); until then recall
+reads only the run's own archive. G2 depends on G-pre and must not assume it has shipped.
 
 **What to take.**
 
