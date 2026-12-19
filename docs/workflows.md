@@ -11,7 +11,9 @@ Workflows are multi-step automations. A new workflow is a list of [steps](workfl
 
 Default example workflows ship in `server/defaults/workflows/` and are copied into `contents/workflows/` at server startup when missing. Definitions are validated against the schema in `server/validators/workflowConfigSchema.js`.
 
-**Who can run a workflow.** The **Visible to** column of **Admin → Workflows** lists the groups whose workflow permissions grant the workflow (all workflows, or this one by its ID) in **Admin → Groups**. **Admins only** means no group grants it: only administrators can run it. A group that inherits from a listed group can run it too.
+**Who can run a workflow.** The **Visible to** column of **Admin → Workflows** lists the groups whose workflow permissions grant the workflow (all workflows, or this one by its ID) in **Admin → Groups**. **Admins only** means no group grants it: only administrators can run it. A group that inherits from a listed group can run it too. The built-in **Users** group may run every workflow (`"workflows": ["*"]`); people only in **Authenticated** need a grant. To limit Users, list the workflows in its permissions in **Admin → Groups**.
+
+**Deleting a workflow.** Before you delete a workflow, the dialog lists the apps that offer it, the agents that run it, the groups that grant it by ID, and its own schedules and webhooks, which stop with it. Nothing blocks the delete: you are warned. Skills show the same list of apps, agents and groups.
 
 **How a workflow is doing.** The **Last 30 days** column of **Admin → Workflows** shows, for each workflow on the new engine, how many runs it had, how many failed and their share, the median time a run took, and what went wrong in the last failed run. Select the number of runs to open **Observability → Runs** with only that workflow's runs. A run that needs its owner's answer after a server stop counts as failed.
 

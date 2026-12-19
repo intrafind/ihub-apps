@@ -1,5 +1,23 @@
 # Breaking Changes — Unreleased
 
+## The Users Group May Run Every Workflow
+
+**For:** admins · **Action:** none, unless only some people should run workflows
+
+**Affects you if:** you use workflows and the built-in **Users** group lists no workflows in
+**Admin → Groups**.
+
+Until now no built-in group granted workflows, so only administrators could run one. The update now
+gives the **Users** group every workflow (`"workflows": ["*"]`). Its members see and run every
+enabled workflow wherever workflows are on. People only in **Authenticated**, and guests, still need
+a grant. A list you already set on **Users**, also an empty one, stays as it is.
+
+**What to do:** nothing. To limit it, open **Admin → Groups → Users** and list only the workflows
+its members may run, or none.
+
+**If you do nothing:** every member of **Users** can run every enabled workflow.
+**Learn more:** [Workflows](../../workflows.md#workflows)
+
 ## Activity Is On Wherever Workflows Are On
 
 **For:** admins · **Action:** none, unless you want Activity off
