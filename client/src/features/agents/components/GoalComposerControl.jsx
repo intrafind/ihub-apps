@@ -74,7 +74,7 @@ export default function GoalComposerControl({
               'agents.goal.doneWhenPlaceholder',
               'Optional, for example: the report lists every supplier with a source'
             )}
-            className="min-w-0 flex-1 rounded border border-line-control bg-white px-2 py-1 text-xs text-fg dark:bg-gray-900 focus:outline-hidden focus-visible:ring-2 focus-visible:ring-focus"
+            className="min-w-0 flex-1 rounded border border-line-control bg-control px-2 py-1 text-xs text-fg focus:outline-hidden focus-visible:ring-2 focus-visible:ring-focus"
           />
         </div>
       )}

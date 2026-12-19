@@ -722,10 +722,9 @@ function GoalCheckRow({ item }) {
   const open = !running && !met && !goesOn && item.status === 'completed';
   let icon;
   if (running) icon = <BusyIcon />;
-  else if (met)
-    icon = <Icon name="check-circle" size="sm" className="text-green-600 dark:text-green-400" />;
+  else if (met) icon = <Icon name="check-circle" size="sm" className="text-success" />;
   else if (open) icon = <Icon name="exclamation-triangle" size="sm" className={ATTENTION} />;
-  else icon = <Icon name="flag" size="sm" className="text-gray-500 dark:text-gray-400" />;
+  else icon = <Icon name="flag" size="sm" className="text-fg-muted" />;
   let label;
   if (running) label = t('toolActivity.goal.running', { check: item.check });
   else if (item.status === 'stopped') label = t('toolActivity.goal.stopped', { check: item.check });
@@ -740,7 +739,7 @@ function GoalCheckRow({ item }) {
         </span>
       </RowLine>
       {item.reason && !running && (
-        <p className="mt-0.5 ms-5.5 break-words text-gray-600 dark:text-gray-300">{item.reason}</p>
+        <p className="mt-0.5 ms-5.5 break-words text-fg-muted-strong">{item.reason}</p>
       )}
     </li>
   );

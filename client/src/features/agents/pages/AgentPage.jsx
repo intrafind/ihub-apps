@@ -277,13 +277,13 @@ export default function AgentPage() {
             </button>
           </div>
           {goalRunsEnabled && (
-            <label className="mt-2 inline-flex items-center gap-2 text-sm text-gray-700 dark:text-gray-300">
+            <label className="mt-2 inline-flex items-center gap-2 text-sm text-fg-secondary">
               <input
                 type="checkbox"
                 checked={untilDone}
                 onChange={e => setUntilDone(e.target.checked)}
                 data-testid="agent-task-until-done"
-                className="h-4 w-4 rounded border-gray-300 text-indigo-600 focus:ring-indigo-500"
+                className="h-4 w-4 rounded border-line-control text-primary-fg focus:ring-focus"
               />
               {t('agents.goal.toggle')}
             </label>
