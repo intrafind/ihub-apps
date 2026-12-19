@@ -65,11 +65,12 @@ A workflow can now be a list of steps instead of a graph of nodes. The shipped w
 rebuilt this way, next to the legacy ones: the law consultation (upload and iFinder), **Corpus
 analysis** (replaces the four **Corpus Completeness Analysis** workflows), **Research with review**,
 the **Approval example**, **Knowledge Q&A**, **Document analysis**, **Autonomous research**,
-the **Research assistant** and the **Topic deep dive**.
+the **Research assistant**, the **Topic deep dive**, the **Checked task** and the **Planned research**.
 
 - The law consultation writes one table of demanded changes per statement, with paragraph and quote.
 - The corpus analysis writes a checked summary and the key statements of each document, with quotes.
-- The research with review asks you after each topic whether to include it or research it further.
+- The research with review lets you revise the plan, then asks after each topic whether to include it or research it further.
+- The checked task and the planned research have a second model try to break the result, and revise it until it holds.
 - The autonomous research researches three to five rounds on its own, one missing aspect per round.
 - **Workflows** in the docs lists what replaces each legacy default workflow.
 - An Agent step searches the web when its tools name `web-search`.
