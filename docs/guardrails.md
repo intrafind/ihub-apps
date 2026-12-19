@@ -73,7 +73,7 @@ reload and apply your change again.
 ## Large attachments
 
 A message with a large attachment is normally checked in a separate thread, so the check does not
-slow down other people's requests. If that thread fails, is busy or takes longer than 30 seconds,
+slow down other people's requests. If that thread fails, is busy or stops answering for 30 seconds,
 the message is checked as usual instead: a guardrail is never skipped, but other requests can then
 wait for the check. A custom pattern gets more time on a long text: 20 ms, plus 5 ms
 for every 100,000 characters, at most 1 second. A pattern that still runs out of time follows the
