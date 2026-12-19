@@ -344,6 +344,20 @@ export function checkpointContext(
   ].join('\n\n');
 }
 
+/**
+ * The message that carries a chat's earlier condensed results into a run:
+ * its own message after the system prompt, never in it (the digests
+ * summarise tool results, third-party text, and the system prefix stays the
+ * same for prompt caching). Marked `_checkpoint`: it is the platform's, not
+ * the person's.
+ *
+ * @param {string} text - from {@link checkpointContext}
+ * @returns {{role: 'user', content: string, _checkpoint: true}}
+ */
+export function checkpointMessage(text) {
+  return { role: 'user', content: text, _checkpoint: true };
+}
+
 let cached = null;
 let cachedProvider = null;
 

@@ -1426,7 +1426,9 @@ export function taskOf(messages) {
   const list = Array.isArray(messages) ? messages : [];
   for (let i = list.length - 1; i >= 0; i--) {
     const message = list[i];
-    if (message?.role !== 'user' || message._nudge || message._steer) continue;
+    if (message?.role !== 'user' || message._nudge || message._steer || message._checkpoint) {
+      continue;
+    }
     const text = textOf(message.content).trim();
     if (text) return truncate(text, MAX_TASK_CHARS);
   }
