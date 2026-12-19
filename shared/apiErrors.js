@@ -644,7 +644,9 @@ export const DELEGATION_ERROR_CODES = Object.freeze({
 /** The notification center (`server/routes/notifications.js`). */
 export const NOTIFICATION_ERROR_CODES = Object.freeze({
   /** No notification of the caller has this id: never one of another person. */
-  NOTIFICATION_NOT_FOUND: 404
+  NOTIFICATION_NOT_FOUND: 404,
+  /** No announcement with this id is shown to the caller now, or an admin asked for an unknown one. */
+  ANNOUNCEMENT_NOT_FOUND: 404
 });
 
 /** Every code, with its default HTTP status. */

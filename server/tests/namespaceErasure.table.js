@@ -146,6 +146,12 @@ export const RUNTIME_ERASURE_TABLE = Object.freeze({
   'user-notifications': { filedUnder: 'user', step: 'notifications' },
   'user-notification-state': { filedUnder: 'user', step: 'notifications' },
   'notification-dedupe': { filedUnder: 'user', step: 'notifications' },
+  announcements: {
+    filedUnder: 'system',
+    exempt:
+      'Announcements an admin wrote for everyone or some groups: text, link, level, audience ' +
+      'and times; no author (the audit log has it) and no reader.'
+  },
   'user-cleanups': {
     filedUnder: 'system',
     exempt:

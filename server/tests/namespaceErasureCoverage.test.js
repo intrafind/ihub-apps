@@ -206,7 +206,8 @@ const HOLDS_NO_PERSON = {
   'runtime-imports': 'import markers of the stores',
   'user-cleanups':
     'written by startUserCleanup, which this scan does not use (user-deletion-cleanup.test.js)',
-  'run-pools': 'run ids and claim epochs of a pool, filed under nobody'
+  'run-pools': 'run ids and claim epochs of a pool, filed under nobody',
+  announcements: 'what an admin wrote for everyone or some groups; no author, no reader'
 };
 
 /**

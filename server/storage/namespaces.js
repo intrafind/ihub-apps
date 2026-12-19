@@ -487,6 +487,13 @@ export const RUNTIME_NAMESPACES = Object.freeze({
    * person.
    */
   notificationDedupe: 'notification-dedupe',
+  /**
+   * Announcements an admin wrote for everyone or some groups
+   * (`services/notifications/AnnouncementStore.js`), one document per
+   * announcement, filed under `system`. Who read or hid one is in the
+   * reader's `user-notification-state`.
+   */
+  announcements: 'announcements',
   /** One-time import markers, shared by every runtime store that has one. */
   runtimeImports: 'runtime-imports'
 });

@@ -58,6 +58,12 @@ export const MAX_STATE_IDS = 400;
 /** The most sources one person can mute. */
 export const MAX_MUTES = 500;
 
+/** The most announcements whose read or hidden mark a state keeps; the oldest go first. */
+export const MAX_ANNOUNCEMENT_MARKS = 200;
+
+/** What a person did with an announcement: read it, or hid it (which reads it too). */
+export const ANNOUNCEMENT_MARKS = Object.freeze(['read', 'hidden']);
+
 /** The largest page a listing returns. */
 export const MAX_PAGE = 100;
 
@@ -101,7 +107,7 @@ export function dedupeMarkerKey(ownerId, dedupeKey) {
 
 /** An empty state document. */
 function emptyState() {
-  return { v: 1, readUpTo: null, read: [], removed: [], mutes: {} };
+  return { v: 1, readUpTo: null, read: [], removed: [], mutes: {}, announcements: {} };
 }
 
 /** A state document as read, with every field present and of the right type. */
@@ -116,6 +122,15 @@ function normalizeState(data) {
     state.removed = data.removed.filter(id => typeof id === 'string');
   if (data.mutes && typeof data.mutes === 'object' && !Array.isArray(data.mutes)) {
     state.mutes = { ...data.mutes };
+  }
+  if (
+    data.announcements &&
+    typeof data.announcements === 'object' &&
+    !Array.isArray(data.announcements)
+  ) {
+    for (const [id, mark] of Object.entries(data.announcements)) {
+      if (ANNOUNCEMENT_MARKS.includes(mark)) state.announcements[id] = mark;
+    }
   }
   return state;
 }
@@ -323,6 +338,10 @@ export class NotificationStore {
       const next = normalizeState(change(normalizeState(current)));
       next.read = next.read.slice(-MAX_STATE_IDS);
       next.removed = next.removed.slice(-MAX_STATE_IDS);
+      const marked = Object.keys(next.announcements);
+      for (const extra of marked.slice(0, Math.max(0, marked.length - MAX_ANNOUNCEMENT_MARKS))) {
+        delete next.announcements[extra];
+      }
       const muteKeys = Object.keys(next.mutes);
       if (muteKeys.length > MAX_MUTES) {
         for (const extra of muteKeys.slice(0, muteKeys.length - MAX_MUTES))

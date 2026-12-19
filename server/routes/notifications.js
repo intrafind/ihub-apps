@@ -12,6 +12,9 @@
  *   DELETE /api/notifications/{id}                    remove one from the caller's list
  *   PUT    /api/notification-mutes/{sourceType}/{sourceId}   mute a task, chat or project
  *   DELETE /api/notification-mutes/{sourceType}/{sourceId}   unmute it
+ *   GET    /api/announcements                         the announcements shown to the caller now
+ *   POST   /api/announcements/{id}/_mark-read         read one
+ *   POST   /api/announcements/{id}/_hide              hide one (a banner the caller closed)
  *
  * Nothing in a request names whose notifications these are: every call reads
  * and writes the caller's own. Behind the feature `notifications`, signed-in
@@ -35,6 +38,8 @@ import {
   getNotificationStore
 } from '../services/notifications/NotificationStore.js';
 import { NOTIFICATIONS_FEATURE, muteKey } from '../services/notifications/notify.js';
+import { getAnnouncementStore } from '../services/notifications/AnnouncementStore.js';
+import { effectiveGroups } from '../services/prompts/userPromptAccess.js';
 
 const ID = /^[0-9a-f-]{36}$/;
 const SOURCE_TYPE = /^[a-z][a-z0-9_-]{0,39}$/;
@@ -54,6 +59,22 @@ function assertNotificationId(id) {
   if (typeof id !== 'string' || !ID.test(id)) {
     throw new ServiceError('NOTIFICATION_NOT_FOUND', 'No such notification');
   }
+}
+
+/** An announcement as a reader sees it: both languages, and what the reader did with it. */
+export function announcementView(announcement, state) {
+  const mark = state.announcements?.[announcement.id] || null;
+  return {
+    id: announcement.id,
+    source: 'ihub',
+    level: announcement.level,
+    text: announcement.text,
+    link: announcement.link || null,
+    startsAt: announcement.startsAt,
+    endsAt: announcement.endsAt,
+    read: mark !== null,
+    hidden: mark === 'hidden'
+  };
 }
 
 /** A notification as the client sees it: with `read`, without the storage fields. */
@@ -82,6 +103,8 @@ export function notificationView(record, state) {
  */
 export default function registerNotificationRoutes(app, deps = {}) {
   const storeOf = () => deps.store || getNotificationStore();
+  const announcementsOf = () => deps.announcements || getAnnouncementStore();
+  const activeAnnouncements = req => announcementsOf().activeFor(effectiveGroups(req.user));
   const now = () => (deps.now ? deps.now() : Date.now());
   const guard = [authRequired, requireFeature(NOTIFICATIONS_FEATURE)];
 
@@ -128,8 +151,9 @@ export default function registerNotificationRoutes(app, deps = {}) {
    *   get:
    *     summary: How many of the caller's notifications are unread
    *     description: >-
-   *       `{ unread, latestId }`: the unread count of the newest 100 notifications, and the id
-   *       of the newest one, so a client asks for the list only when it changed.
+   *       `{ unread, latestId }`: the unread count of the newest 100 notifications and of the
+   *       announcements shown now, and the id of the newest notification, so a client asks for
+   *       the list only when it changed.
    *     tags: [Notifications]
    *     responses:
    *       200: { description: '`{ unread, latestId }`' }
@@ -137,12 +161,16 @@ export default function registerNotificationRoutes(app, deps = {}) {
   app.get(buildServerPath('/api/notifications/_summary'), ...guard, async (req, res) => {
     const ownerId = callerOf(req);
     const store = storeOf();
-    const [page, state] = await Promise.all([
+    const [page, state, announcements] = await Promise.all([
       store.list(ownerId, { limit: 100 }),
-      store.getState(ownerId)
+      store.getState(ownerId),
+      activeAnnouncements(req)
     ]);
+    const unreadAnnouncements = announcements.filter(item => !state.announcements[item.id]);
     res.json({
-      unread: page.items.filter(record => !NotificationStore.isRead(record, state)).length,
+      unread:
+        page.items.filter(record => !NotificationStore.isRead(record, state)).length +
+        unreadAnnouncements.length,
       latestId: page.items[0]?.id ?? null
     });
   });
@@ -307,4 +335,71 @@ export default function registerNotificationRoutes(app, deps = {}) {
     });
     res.status(204).end();
   });
+
+  /**
+   * @swagger
+   * /api/announcements:
+   *   get:
+   *     summary: The announcements shown to the caller now
+   *     description: >-
+   *       Active announcements for everyone or for one of the caller's groups, newest first.
+   *       Each item is `{ id, source, level, text: { en, de }, link, startsAt, endsAt, read,
+   *       hidden }`; `level` is `info` (pinned in the list) or `maintenance` (a banner).
+   *     tags: [Notifications]
+   *     responses:
+   *       200: { description: '`{ items }`' }
+   */
+  app.get(buildServerPath('/api/announcements'), ...guard, async (req, res) => {
+    const ownerId = callerOf(req);
+    const [items, state] = await Promise.all([
+      activeAnnouncements(req),
+      storeOf().getState(ownerId)
+    ]);
+    res.json({ items: items.map(item => announcementView(item, state)) });
+  });
+
+  const markAnnouncement = mark => async (req, res) => {
+    const ownerId = callerOf(req);
+    const { id } = req.params;
+    const shown = (await activeAnnouncements(req)).find(item => item.id === id);
+    if (!shown) throw new ServiceError('ANNOUNCEMENT_NOT_FOUND', 'No such announcement');
+    await storeOf().updateState(ownerId, state => {
+      const announcements = { ...state.announcements };
+      // Hidden stays hidden when it is read again.
+      const next = mark === 'hidden' || announcements[id] === 'hidden' ? 'hidden' : 'read';
+      // Put last: past the cap, the oldest marks go first.
+      delete announcements[id];
+      announcements[id] = next;
+      return { ...state, announcements };
+    });
+    res.status(204).end();
+  };
+
+  /**
+   * @swagger
+   * /api/announcements/{id}/_mark-read:
+   *   post:
+   *     summary: Mark an announcement read
+   *     tags: [Notifications]
+   *     responses:
+   *       204: { description: Marked }
+   *       404: { description: Not shown to the caller now (ANNOUNCEMENT_NOT_FOUND) }
+   */
+  app.post(
+    buildServerPath('/api/announcements/:id/_mark-read'),
+    ...guard,
+    markAnnouncement('read')
+  );
+
+  /**
+   * @swagger
+   * /api/announcements/{id}/_hide:
+   *   post:
+   *     summary: Hide an announcement for the caller (a banner they closed); reads it too
+   *     tags: [Notifications]
+   *     responses:
+   *       204: { description: Hidden }
+   *       404: { description: Not shown to the caller now (ANNOUNCEMENT_NOT_FOUND) }
+   */
+  app.post(buildServerPath('/api/announcements/:id/_hide'), ...guard, markAnnouncement('hidden'));
 }

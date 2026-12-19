@@ -15,6 +15,7 @@
 import logger from '../../utils/logger.js';
 import { isStorageReady } from '../../storage/bootstrap.js';
 import { getNotificationStore } from './NotificationStore.js';
+import { getAnnouncementStore } from './AnnouncementStore.js';
 
 const COMPONENT = 'NotificationRetention';
 const DAY_MS = 24 * 60 * 60 * 1000;
@@ -28,18 +29,25 @@ let sweeping = false;
  *
  * @param {Object} [options]
  * @param {import('./NotificationStore.js').NotificationStore} [options.store]
- * @returns {Promise<{scanned: number, deleted: number, skipped: boolean}>}
+ * @param {import('./AnnouncementStore.js').AnnouncementStore} [options.announcements]
+ * @returns {Promise<{scanned: number, deleted: number, announcements?: number, skipped: boolean}>}
  */
-export async function sweepNotifications({ store = getNotificationStore() } = {}) {
+export async function sweepNotifications({
+  store = getNotificationStore(),
+  announcements = getAnnouncementStore()
+} = {}) {
   if (!store.isAvailable()) return { scanned: 0, deleted: 0, skipped: true };
   const { scanned, deleted } = await store.sweepExpired();
-  if (deleted > 0) {
+  // Announcements that ended 30 days ago go too.
+  const ended = await announcements.sweepEnded();
+  if (deleted > 0 || ended > 0) {
     logger.info('Notification retention sweep removed expired notifications', {
       component: COMPONENT,
-      deleted
+      deleted,
+      announcements: ended
     });
   }
-  return { scanned, deleted, skipped: false };
+  return { scanned, deleted, announcements: ended, skipped: false };
 }
 
 /**

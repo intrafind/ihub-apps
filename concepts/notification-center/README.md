@@ -315,6 +315,10 @@ PUT   /api/notification-mutes/{sourceType}/{sourceId}  { mode }  -> 204
 DELETE /api/notification-mutes/{sourceType}/{sourceId}          -> 204
 GET   /api/notifications/_stream                     (SSE, later)
 
+GET   /api/announcements                             -> { items }  (active, for my groups)
+POST  /api/announcements/{id}/_mark-read             -> 204
+POST  /api/announcements/{id}/_hide                  -> 204  (a banner I closed; reads it too)
+
 GET    /api/admin/announcements           POST   /api/admin/announcements  -> 201 + Location
 PATCH  /api/admin/announcements/{id}      DELETE /api/admin/announcements/{id} -> 204
 ```

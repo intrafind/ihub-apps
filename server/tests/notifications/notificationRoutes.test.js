@@ -17,6 +17,7 @@ import configCache from '../../configCache.js';
 import errorHandler from '../../middleware/errorHandler.js';
 import registerNotificationRoutes from '../../routes/notifications.js';
 import { NotificationStore } from '../../services/notifications/NotificationStore.js';
+import { AnnouncementStore } from '../../services/notifications/AnnouncementStore.js';
 import { scratchDocuments } from '../helpers/testStorage.js';
 
 let clock = Date.parse('2026-12-19T09:00:00.000Z');
@@ -68,6 +69,9 @@ before(async () => {
   registerNotificationRoutes(app, {
     get store() {
       return store;
+    },
+    get announcements() {
+      return new AnnouncementStore({ documents: scratch.documents, now: () => clock });
     },
     now: () => clock
   });
