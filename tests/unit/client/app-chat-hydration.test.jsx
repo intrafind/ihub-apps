@@ -353,6 +353,12 @@ const STORED_MESSAGES = [
  * @param {Object} [options.app] - The app config handed in as `preloadedApp`.
  * @returns {Object} The testing-library result.
  */
+const mockToasts = { show: jest.fn() };
+jest.mock('../../../client/src/shared/components/ToastHost', () => ({
+  ...jest.requireActual('../../../client/src/shared/components/ToastHost'),
+  useToasts: () => mockToasts
+}));
+
 // In-app navigation for the tests, the way a sidebar link moves the router
 // without remounting the page.
 const mockRouter = { navigate: null };
@@ -423,6 +429,7 @@ beforeEach(() => {
   fetchRunInteractions.mockResolvedValue({ items: [] });
   keepChat.mockClear();
   deleteChat.mockClear();
+  mockToasts.show.mockClear();
 });
 
 describe('opening a stored chat', () => {
@@ -441,6 +448,30 @@ describe('opening a stored chat', () => {
       'stored question|stored answer'
     );
     expect(screen.queryByTestId('greeting')).toBeNull();
+  });
+});
+
+describe('a link to a chat that does not exist (#4387)', () => {
+  test('says the chat was not found and opens a new chat under the app URL', async () => {
+    fetchChat.mockRejectedValue(Object.assign(new Error('not found'), { status: 404 }));
+    renderChat({ path: '/apps/acme/c/chat-00000000-0000-0000-0000-000000000000' });
+
+    await waitFor(() => expect(screen.getByTestId('location')).toHaveTextContent(/^\/apps\/acme$/));
+    expect(mockToasts.show).toHaveBeenCalledWith(
+      expect.objectContaining({ text: expect.stringContaining('This chat was not found') })
+    );
+    await waitFor(() => expect(screen.getAllByTestId('greeting')[0]).toBeInTheDocument());
+  });
+
+  test('a chat this tab remembers but never sent stays quiet', async () => {
+    mockCapability.persistence = false;
+    sessionStorage.setItem('ai_hub_chat_id_acme', 'chat-never-sent');
+    fetchChat.mockRejectedValue(Object.assign(new Error('not found'), { status: 404 }));
+    renderChat();
+
+    await waitFor(() => expect(fetchChat).toHaveBeenCalledWith('chat-never-sent'));
+    await waitFor(() => expect(screen.getAllByTestId('greeting')[0]).toBeInTheDocument());
+    expect(mockToasts.show).not.toHaveBeenCalled();
   });
 });
 
