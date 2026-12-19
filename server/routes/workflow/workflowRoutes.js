@@ -104,6 +104,7 @@ import {
   withLegacyRunLabel
 } from '../../services/workflow/legacyInventory.js';
 import { readShippedWorkflowIds } from '../../services/workflow/shippedWorkflows.js';
+import { findWorkflowDependants } from '../../utils/resourceDependants.js';
 
 const checkWorkflowsFeature = requireFeature('workflows');
 
@@ -2124,6 +2125,93 @@ export default function registerWorkflowRoutes(app, deps = {}) {
         marketplaceIds
       });
       res.json({ items, nextCursor: null, totals });
+    }
+  );
+
+  /**
+   * @swagger
+   * /api/admin/workflows/{id}/_dependants:
+   *   get:
+   *     summary: What refers to a workflow
+   *     description: |
+   *       Read-only. Lists what names the workflow, so the delete dialog can say what
+   *       loses its reference before the workflow is deleted: apps that offer it, agents
+   *       that run it, groups that grant it by id, and its own schedules and webhooks,
+   *       which stop with it. Nothing here blocks a delete.
+   *     tags:
+   *       - Workflows
+   *       - Admin
+   *     security:
+   *       - contentAdminAuth: []
+   *     parameters:
+   *       - in: path
+   *         name: id
+   *         required: true
+   *         schema:
+   *           type: string
+   *     responses:
+   *       200:
+   *         description: The references
+   *         content:
+   *           application/json:
+   *             schema:
+   *               type: object
+   *               properties:
+   *                 apps:
+   *                   type: array
+   *                   items:
+   *                     type: object
+   *                     properties:
+   *                       id: { type: string }
+   *                       name: { description: "Localized name object or text" }
+   *                 agents:
+   *                   type: array
+   *                   items:
+   *                     type: object
+   *                     properties:
+   *                       id: { type: string }
+   *                       name: { description: "Localized name object or text" }
+   *                 groups:
+   *                   type: array
+   *                   items:
+   *                     type: object
+   *                     properties:
+   *                       id: { type: string }
+   *                       name: { type: string }
+   *                 triggers:
+   *                   type: array
+   *                   items:
+   *                     type: object
+   *                     properties:
+   *                       id: { type: string }
+   *                       type: { type: string, enum: [schedule, webhook] }
+   *       400:
+   *         description: "`BAD_REQUEST`: invalid workflow id"
+   *       404:
+   *         description: "`NOT_FOUND`: no such workflow"
+   */
+  app.get(
+    buildServerPath('/api/admin/workflows/:id/_dependants'),
+    checkWorkflowsFeature,
+    contentAdminAuth,
+    async (req, res) => {
+      const { id } = req.params;
+      assertValidId(id, 'workflow');
+      assertMayManageContent(req.user, 'workflows', id);
+      const workflowPath = await findWorkflowFile(id);
+      const workflow = workflowPath ? await configStore.readJson(workflowPath) : null;
+      if (!workflow) {
+        throw new ServiceError('NOT_FOUND', 'Workflow not found');
+      }
+      const dependants = findWorkflowDependants(id, {
+        apps: configCache.getApps(true)?.data ?? [],
+        agents: configCache.getAgentProfiles?.(true)?.data ?? [],
+        // The authored file: the cache's groups carry their parents' permissions as their own.
+        groupsConfig: await configStore.readJson('config/groups.json').catch(() => null),
+        workflow
+      });
+      res.setHeader('Cache-Control', 'no-store');
+      res.json(dependants);
     }
   );
 

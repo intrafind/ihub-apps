@@ -2,8 +2,9 @@
 // SPDX-License-Identifier: LicenseRef-iHub-Apps
 
 /**
- * What refers to a model or an app by its id, so that the admin is told before
- * deleting it what will lose its reference (AI-B12).
+ * What refers to a model, an app, a workflow or a skill by its id, so that the
+ * admin is told before deleting it what will lose its reference (AI-B12,
+ * AX-B13).
  *
  * Every function here is pure: it takes the configuration lists and returns
  * the references it finds. The admin routes read the lists (the config cache,
@@ -35,7 +36,7 @@ function allNodes(nodes) {
  * keeps granting whatever exists.
  *
  * @param {Object|null|undefined} groupsConfig - `groups.json` as stored (`{ groups: { [id]: group } }`)
- * @param {'apps'|'models'} kind
+ * @param {'apps'|'models'|'workflows'|'skills'} kind
  * @param {string} id
  * @returns {Array<{id: string, name: string}>}
  */
@@ -246,5 +247,81 @@ export function findAppDependants(
       )
       .map(workflow => ({ id: workflow.id, name: workflow.name })),
     groups: groupsNaming(groupsConfig, 'apps', appId)
+  };
+}
+
+/**
+ * What refers to a workflow.
+ *
+ * - `apps`: apps that offer it (`workflows`): their users lose it in the chat.
+ * - `agents`: agent profiles that run it as their external workflow.
+ * - `groups`: groups whose workflow permissions list it explicitly.
+ * - `triggers`: its own schedules and webhooks, which stop with it.
+ *
+ * @param {string} workflowId
+ * @param {Object} lists
+ * @param {Array<Object>} [lists.apps]
+ * @param {Array<Object>} [lists.agents] - Agent profiles
+ * @param {Object|null} [lists.groupsConfig] - `groups.json` as stored
+ * @param {Object|null} [lists.workflow] - The workflow itself, for its triggers
+ * @returns {{
+ *   apps: Array<{id: string, name: *}>,
+ *   agents: Array<{id: string, name: *}>,
+ *   groups: Array<{id: string, name: string}>,
+ *   triggers: Array<{id: string, type: string}>
+ * }}
+ *
+ * @example
+ * findWorkflowDependants('summarize', { apps: [{ id: 'chat', workflows: ['summarize'] }] });
+ * // { apps: [{ id: 'chat', name: undefined }], agents: [], groups: [], triggers: [] }
+ */
+export function findWorkflowDependants(
+  workflowId,
+  { apps = [], agents = [], groupsConfig, workflow = null }
+) {
+  return {
+    apps: apps
+      .filter(
+        app => Array.isArray(app?.workflows) && app.workflows.some(w => sameId(w, workflowId))
+      )
+      .map(app => ({ id: app.id, name: app.name })),
+    agents: agents
+      .filter(
+        agent =>
+          agent?.workflow?.ref === 'external' && sameId(agent.workflow.workflowId, workflowId)
+      )
+      .map(agent => ({ id: agent.id, name: agent.name })),
+    groups: groupsNaming(groupsConfig, 'workflows', workflowId),
+    triggers: (Array.isArray(workflow?.triggers) ? workflow.triggers : [])
+      .filter(trigger => typeof trigger?.id === 'string')
+      .map(trigger => ({ id: trigger.id, type: trigger.type }))
+  };
+}
+
+/**
+ * What refers to a skill.
+ *
+ * - `apps`: apps that offer it (`skills`).
+ * - `agents`: agent profiles that list it.
+ * - `groups`: groups whose skill permissions list it explicitly.
+ *
+ * @param {string} skillName
+ * @param {Object} lists
+ * @param {Array<Object>} [lists.apps]
+ * @param {Array<Object>} [lists.agents] - Agent profiles
+ * @param {Object|null} [lists.groupsConfig] - `groups.json` as stored
+ * @returns {{
+ *   apps: Array<{id: string, name: *}>,
+ *   agents: Array<{id: string, name: *}>,
+ *   groups: Array<{id: string, name: string}>
+ * }}
+ */
+export function findSkillDependants(skillName, { apps = [], agents = [], groupsConfig }) {
+  const listing = item =>
+    Array.isArray(item?.skills) && item.skills.some(s => sameId(s, skillName));
+  return {
+    apps: apps.filter(listing).map(app => ({ id: app.id, name: app.name })),
+    agents: agents.filter(listing).map(agent => ({ id: agent.id, name: agent.name })),
+    groups: groupsNaming(groupsConfig, 'skills', skillName)
   };
 }

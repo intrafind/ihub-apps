@@ -9600,7 +9600,17 @@
         "appPrompts": "Prompts that open in it: {{names}}",
         "appChildren": "Apps that inherit from it: {{names}}",
         "appWorkflows": "Workflows that call it: {{names}}",
-        "appGroups": "Groups that grant it by name: {{names}}"
+        "appGroups": "Groups that grant it by name: {{names}}",
+        "workflowCheckFailed": "Could not check what uses it. Apps, agents or groups may still name it.",
+        "workflowApps": "Apps that offer it (their users lose it): {{names}}",
+        "workflowAgents": "Agents that run it (they stop working): {{names}}",
+        "workflowGroups": "Groups that grant it by name: {{names}}",
+        "workflowTriggers_one": "Its schedule or webhook stops.",
+        "workflowTriggers_other": "Its {{count}} schedules and webhooks stop.",
+        "skillCheckFailed": "Could not check what uses it. Apps, agents or groups may still name it.",
+        "skillApps": "Apps that offer it (they answer without it): {{names}}",
+        "skillAgents": "Agents that use it: {{names}}",
+        "skillGroups": "Groups that grant it by name: {{names}}"
       }
     },
     "backup": {

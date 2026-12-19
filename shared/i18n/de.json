@@ -10136,7 +10136,17 @@
         "appPrompts": "Prompts, die sich in ihr öffnen: {{names}}",
         "appChildren": "Apps, die von ihr erben: {{names}}",
         "appWorkflows": "Workflows, die sie aufrufen: {{names}}",
-        "appGroups": "Gruppen, die sie namentlich freigeben: {{names}}"
+        "appGroups": "Gruppen, die sie namentlich freigeben: {{names}}",
+        "workflowCheckFailed": "Es konnte nicht geprüft werden, was ihn verwendet. Apps, Agenten oder Gruppen nennen ihn möglicherweise noch.",
+        "workflowApps": "Apps, die ihn anbieten (ihre Benutzer verlieren ihn): {{names}}",
+        "workflowAgents": "Agenten, die ihn ausführen (sie funktionieren nicht mehr): {{names}}",
+        "workflowGroups": "Gruppen, die ihn namentlich freigeben: {{names}}",
+        "workflowTriggers_one": "Sein Zeitplan oder Webhook endet.",
+        "workflowTriggers_other": "Seine {{count}} Zeitpläne und Webhooks enden.",
+        "skillCheckFailed": "Es konnte nicht geprüft werden, was ihn verwendet. Apps, Agenten oder Gruppen nennen ihn möglicherweise noch.",
+        "skillApps": "Apps, die ihn anbieten (sie antworten ohne ihn): {{names}}",
+        "skillAgents": "Agenten, die ihn verwenden: {{names}}",
+        "skillGroups": "Gruppen, die ihn namentlich freigeben: {{names}}"
       }
     },
     "backup": {
