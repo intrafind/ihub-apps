@@ -24,6 +24,7 @@ import { rankAppShortcuts, readAppShortcutConfig } from '../../utils/appShortcut
 import useRecentAppIds from '../hooks/useRecentAppIds';
 import { START_PAGE_PATH } from '../../utils/homePage';
 import { readChatId, resetChatId } from '../../utils/chatId';
+import { isAgentId } from '../../../../shared/agentDefinition.js';
 import useMediaQuery from '../hooks/useMediaQuery';
 import BrandTitle from './BrandTitle';
 import { isActivePath } from '../../utils/pathUtils';
@@ -556,6 +557,11 @@ export default function AppSidebar({
       // `replace`, so Back does not return to a chat that is gone.
       if (location.pathname === `/apps/${chat.appId}/c/${chat.id}`) {
         navigate(`/apps/${chat.appId}`, { replace: true });
+      } else if (
+        isAgentId(chat.appId) &&
+        location.pathname === `/agents/${chat.appId}/chats/${chat.id}`
+      ) {
+        navigate(`/agents/${chat.appId}/chats/new`, { replace: true });
       }
     },
     [location.pathname, navigate]

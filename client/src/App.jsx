@@ -29,6 +29,7 @@ const SharedChatPage = lazyWithRetry(() => import('./features/chat/pages/SharedC
 const ArtifactPage = lazyWithRetry(() => import('./features/chat/pages/ArtifactPage'));
 const TasksPage = lazyWithRetry(() => import('./features/tasks/pages/TasksPage'));
 const ActivityPage = lazyWithRetry(() => import('./features/activity/pages/ActivityPage'));
+const AgentChatPage = lazyWithRetry(() => import('./features/agents/pages/AgentChatPage'));
 const TaskDetailPage = lazyWithRetry(() => import('./features/tasks/pages/TaskDetailPage'));
 const TaskEditorPage = lazyWithRetry(() => import('./features/tasks/pages/TaskEditorPage'));
 const ProjectsPage = lazyWithRetry(() => import('./features/projects/pages/ProjectsPage'));
@@ -293,6 +294,20 @@ function ActivityRoute() {
   return (
     <Suspense fallback={<AdminLoading />}>
       <ActivityPage />
+    </Suspense>
+  );
+}
+
+// Agents (feature `agents`, a preview that ships off). Gated inside the element:
+// the feature flags arrive with the platform config, after the first render.
+function AgentsRoute({ component: Component }) {
+  const { platformConfig, isLoading } = usePlatformConfig();
+  const featureFlags = useFeatureFlags();
+  if (isLoading && !platformConfig) return <AdminLoading />;
+  if (!featureFlags.isEnabled('agents', false)) return <NotFound />;
+  return (
+    <Suspense fallback={<AdminLoading />}>
+      <Component />
     </Suspense>
   );
 }
@@ -579,6 +594,15 @@ function App({ router = 'browser' } = {}) {
           />
           {/* The pages lived under /tasks; old links and bookmarks redirect. */}
           <Route path="tasks/*" element={<LegacyTasksRedirect />} />
+          {/* Agents (feature `agents`) — gated in the element (see AgentsRoute). */}
+          <Route
+            path="agents/:agentId/chats/new"
+            element={<AgentsRoute component={AgentChatPage} />}
+          />
+          <Route
+            path="agents/:agentId/chats/:chatId"
+            element={<AgentsRoute component={AgentChatPage} />}
+          />
           {/* Activity — gated in the element (see ActivityRoute). */}
           <Route path="activity" element={<ActivityRoute />} />
           {/* User projects — gated in the element (see ProjectsRoute). */}

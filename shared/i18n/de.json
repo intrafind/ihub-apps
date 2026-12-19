@@ -16724,5 +16724,17 @@
     "done": "Ihr Passwort wurde geändert. Auf allen anderen Geräten wurden Sie abgemeldet.",
     "saving": "Wird geändert…",
     "submit": "Passwort ändern"
+  },
+  "agents": {
+    "chat": {
+      "loading": "Agent wird geladen…",
+      "loadFailed": "Der Agent konnte nicht geladen werden.",
+      "runsAsYou": "Läuft als Sie",
+      "kind": {
+        "conversation": "Unterhaltung",
+        "scheduled": "Geplant",
+        "handoff": "Übergeben"
+      }
+    }
   }
 }
