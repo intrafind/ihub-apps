@@ -232,7 +232,13 @@ function ExportDialog({
     setExportError(null);
 
     try {
-      const filteredMessages = messages.filter(m => !m.isGreeting);
+      const kept = messages.filter(m => !m.isGreeting);
+      // As for Copy: a document carries the mark of a message sent despite a
+      // content guardrail under its text; JSON keeps it as data.
+      const filteredMessages =
+        selectedFormat === 'json' || selectedFormat === 'jsonl'
+          ? kept
+          : kept.map(message => withGuardrailNote(message, t, i18n?.language));
       const exportSettings = buildMeta();
       const appName = getAppName();
 

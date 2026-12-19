@@ -198,6 +198,7 @@ export default function GuardrailForm({ value, onChange, isNew, takenIds = [], c
   // The browser sees only what a person types, and never secrets.
   const browserPossible =
     (value.stages || []).includes('input') &&
+    (value.scope || ['userMessage', 'attachments']).includes('userMessage') &&
     detectors.some(detector => ['builtin', 'wordlist', 'regex'].includes(detector.type));
   const browserMode = value.browser?.enabled ? value.browser.mode || 'test' : 'off';
   const setBrowserMode = mode =>

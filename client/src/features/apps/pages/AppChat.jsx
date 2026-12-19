@@ -1017,6 +1017,18 @@ function AppChat({
   // opens, and a chat whose history arrives a frame later greets the user first.
   const chatModeResolving = useChatPersistenceResolving();
 
+  // A send the server refused and the person took back (the AI-use notice, a
+  // content guardrail's Edit): the text and the files are theirs again, in the
+  // composer. The panels of a comparison share it.
+  const restoreRefusedSend = args => {
+    const text = args?.displayMessage?.meta?.rawContent ?? args?.apiMessage?.content;
+    if (typeof text === 'string' && text) setInput(text);
+    const files = ['imageData', 'audioData', 'fileData']
+      .flatMap(field => [args?.apiMessage?.[field]].flat())
+      .filter(Boolean);
+    if (files.length > 0) fileUploadHandler.setSelectedFile(toApiFileField(files));
+  };
+
   const {
     messages,
     hydrating,
@@ -1069,10 +1081,8 @@ function AppChat({
     toolApprovals: true,
     // The server refused the turn until the AI-use notice is confirmed and the
     // user closed the dialog: the message goes back into the composer.
-    onSendRefused: args => {
-      const text = args?.displayMessage?.meta?.rawContent ?? args?.apiMessage?.content;
-      if (typeof text === 'string' && text) setInput(text);
-    }
+    // So is what the person attached to it.
+    onSendRefused: restoreRefusedSend
   });
   const aiAcknowledgement = useAiAcknowledgement();
 
@@ -3837,6 +3847,7 @@ function AppChat({
                         onClarificationSubmit={onClarificationSubmitInChat}
                         onClarificationSkip={onClarificationSkipInChat}
                         onToolApproval={handleToolApproval}
+                        onSendRefused={restoreRefusedSend}
                         onOpenSourceInApp={handleOpenSourceInApp}
                         linkPath={appPagePath}
                         startForm={showStartForm ? renderStartForm() : null}

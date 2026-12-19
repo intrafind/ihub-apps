@@ -624,7 +624,8 @@ iHub product counters & gauges:
 - `ihub.guardrail.browser.events` - counter of the reports of the browser check of the content
   guardrails (`POST /api/guardrails/browser-events`), by `guardrail.browser_event`
   (`browser_would_warn`: a guardrail in test mode would have warned; `masked_in_browser`: the person
-  sent the message masked; `edited`: the person edited it after a warning) and `guardrail.action`
+  chose **Send masked**; `edited`: the person chose **Edit message** after a warning; neither says
+  that the message was then sent or changed) and `guardrail.action`
   (the guardrail's action; `observe` for test mode). Kinds and counts go to the guardrail events,
   never text
 - `ihub.ifinder.browser.requests` + `ihub.ifinder.browser.duration` - counter and histogram

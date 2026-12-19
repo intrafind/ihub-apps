@@ -369,9 +369,11 @@ describe('flag on: the POST streams the turn', () => {
     const firstBody = mockStreams[0].opts.body;
     await fail(mockStreams[0], guardrailWarning());
     await flush();
+    // With the refused message's text: an answer the browser check got for it may stand in.
     expect(mockGuardrailPrompt.ask).toHaveBeenCalledWith({
       code: 'GUARDRAIL_WARNING',
-      details: GUARDRAIL_DETAILS
+      details: GUARDRAIL_DETAILS,
+      text: 'pay DE89370400440532013000'
     });
     expect(mockStreams).toHaveLength(2);
     expect(mockStreams[1].opts.body).toEqual({
@@ -460,6 +462,48 @@ describe('flag on: the POST streams the turn', () => {
       questionId: 'q-1',
       value: 'blue'
     });
+  });
+
+  test('a clarification answer a guardrail refused: Edit opens the question again', async () => {
+    mockGuardrailPrompt = { ask: jest.fn().mockResolvedValue({ choice: 'edit' }) };
+    const { result } = render();
+    send(result);
+    const stream = mockStreams[0];
+    await open(stream);
+    const question = {
+      id: 'q-1',
+      runId: RUN_ID,
+      step: 0,
+      kind: 'question',
+      origin: 'tool',
+      status: 'pending',
+      prompt: { message: 'Which account?', inputType: 'text' },
+      source: { chatId: CHAT_ID },
+      policy: {},
+      createdAt: new Date().toISOString()
+    };
+    await play(
+      stream,
+      ...answerFrames(lastAssistant(result).id).slice(0, 2),
+      envelope('interaction/raised', { interaction: question }),
+      envelope('run/paused', { reason: 'interaction', interactionId: 'q-1' })
+    );
+    await end(stream);
+    const asking = lastAssistant(result).id;
+    const before = result.current.messages.length;
+    act(() => {
+      result.current.submitClarificationResponse(
+        { questionId: 'q-1', value: 'DE89370400440532013000', displayText: 'DE89…' },
+        { modelId: 'model-x' }
+      );
+    });
+    await fail(mockStreams[1], guardrailWarning());
+    await flush();
+    expect(result.current.messages).toHaveLength(before);
+    expect(result.current.clarificationPending).toBe(true);
+    const card = result.current.messages.find(m => m.id === asking);
+    expect(card.clarificationAnswered).toBe(false);
+    expect(card.awaitingInput).toBe(true);
   });
 
   test('a tool approval travels on the POST; a refused one asks again', async () => {

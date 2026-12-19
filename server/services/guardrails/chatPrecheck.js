@@ -39,6 +39,7 @@ import { logAudit } from '../AuditLogService.js';
 import { recordSecurityEvent } from '../../telemetry/metrics.js';
 import {
   MAX_OVERRIDE_REASON_CHARS,
+  MAX_OVERRIDES,
   storableOverrides
 } from '../../../shared/guardrails/overrides.js';
 import logger from '../../utils/logger.js';
@@ -188,7 +189,9 @@ export async function precheckChatMessage(
     result.findings.length > 0 &&
     !result.failure &&
     mayOverride(byId.get(result.guardrailId), user);
-  const allOverridable = acting.every(overridable);
+  // At most as many as a message stores (`MAX_OVERRIDES`): a confirmation
+  // that could not be stored whole is not offered.
+  const allOverridable = acting.length <= MAX_OVERRIDES && acting.every(overridable);
   const actingIds = acting.map(result => result.guardrailId);
   const contentHash = contentHashOf(parts);
   const bound = { userId: ownerId ?? user?.id ?? null, chatId, appId, contentHash };
@@ -253,7 +256,9 @@ export async function precheckChatMessage(
             action: 'override',
             resource: 'guardrail',
             resourceId: result.guardrailId,
-            summary: `A message was sent despite guardrail ${result.guardrailId}`,
+            // The person's decision; whether the turn then ran is in the chat
+            // and the request log.
+            summary: `A person chose to send a message despite guardrail ${result.guardrailId}`,
             source: 'web',
             ...(user ? { actor: user } : {}),
             details: {

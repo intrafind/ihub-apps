@@ -47,18 +47,22 @@ export function GuardrailPromptProvider({ children }) {
     for (const resolve of waiters) resolve(answer);
   }, []);
 
-  const preApprove = useCallback(({ guardrailIds, reason = '' }) => {
+  const preApprove = useCallback(({ guardrailIds, reason = '', text = '' }) => {
     preApprovalRef.current = {
       ids: new Set(guardrailIds || []),
       reason,
+      // The message it was given for: it answers only the server's question
+      // about that message (in compare mode, one per panel).
+      text: String(text).trim(),
       until: Date.now() + PRE_APPROVAL_TTL_MS
     };
   }, []);
 
-  /** The answer the browser check already got for this question, used once. */
-  const takePreApproval = useCallback(details => {
+  /** The answer the browser check already got for this question about this message. */
+  const takePreApproval = useCallback((details, text) => {
     const approval = preApprovalRef.current;
     if (!approval || approval.until < Date.now()) return null;
+    if (!approval.text || typeof text !== 'string' || text.trim() !== approval.text) return null;
     if (!details?.overridable || !details?.confirmation) return null;
     const ids = (details.guardrails || []).map(guardrail => guardrail.id);
     if (ids.length === 0 || !ids.every(id => approval.ids.has(id))) return null;
@@ -69,8 +73,8 @@ export function GuardrailPromptProvider({ children }) {
   }, []);
 
   const ask = useCallback(
-    ({ code, details }) => {
-      const answered = takePreApproval(details);
+    ({ code, details, text }) => {
+      const answered = takePreApproval(details, text);
       if (answered) return Promise.resolve(answered);
       const key = questionKeyOf(code, details);
       return new Promise(resolve => {

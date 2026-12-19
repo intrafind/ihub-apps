@@ -417,6 +417,20 @@ describe('Check in the browser', () => {
     expect(screen.getByTestId('guardrail-browser-unavailable')).toBeInTheDocument();
   });
 
+  test('is not offered for a guardrail that reads only files', () => {
+    render(
+      <GuardrailForm
+        value={{ ...personal, scope: ['attachments'] }}
+        onChange={() => {}}
+        isNew={false}
+        choices={choices}
+      />
+    );
+    const section = screen.getByTestId('guardrail-section-browser');
+    expect(within(section).getByLabelText('Active')).toBeDisabled();
+    expect(within(section).getByLabelText('Off')).toBeEnabled();
+  });
+
   test('can still be turned off once it became impossible', () => {
     const onChange = jest.fn();
     render(

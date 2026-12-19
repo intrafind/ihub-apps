@@ -7307,8 +7307,8 @@
           "title": "Browser check",
           "help": "What the check in the browser found while people typed, before anything was sent. In test mode it warns nobody and only counts.",
           "wouldWarn": "Would have warned (test mode)",
-          "masked": "Sent masked",
-          "edited": "Edited after a warning"
+          "masked": "Chose Send masked",
+          "edited": "Chose Edit message after a warning"
         }
       }
     },

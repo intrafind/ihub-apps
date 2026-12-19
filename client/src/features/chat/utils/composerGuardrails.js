@@ -1,11 +1,7 @@
 // SPDX-FileCopyrightText: IntraFind Software AG
 // SPDX-License-Identifier: LicenseRef-iHub-Apps
 
-import {
-  countKinds,
-  detectPatterns,
-  dropOverlaps
-} from '../../../../../shared/guardrails/detect.js';
+import { countKinds, detectPatterns } from '../../../../../shared/guardrails/detect.js';
 
 /**
  * The browser check of the content guardrails (#4432, level 1): what the
@@ -70,6 +66,34 @@ const PLACEHOLDER = Object.freeze({
 });
 
 /**
+ * The findings as ranges that cover all of them: overlapping findings become
+ * one range over their union, named by the kind of its longest finding.
+ *
+ * @param {Array<{kind: string, start: number, end: number}>} findings
+ * @returns {Array<{kind: string, start: number, end: number}>}
+ */
+function coveringRanges(findings) {
+  const sorted = (findings || [])
+    .filter(f => Number.isInteger(f?.start) && Number.isInteger(f?.end) && f.end > f.start)
+    .map(({ kind, start, end }) => ({ kind, start, end }))
+    .sort((a, b) => a.start - b.start || b.end - a.end);
+  const ranges = [];
+  for (const finding of sorted) {
+    const last = ranges.at(-1);
+    if (last && finding.start < last.end) {
+      if (finding.end > last.end) last.end = finding.end;
+      if (finding.end - finding.start > last.longest) {
+        last.longest = finding.end - finding.start;
+        last.kind = finding.kind;
+      }
+      continue;
+    }
+    ranges.push({ ...finding, longest: finding.end - finding.start });
+  }
+  return ranges.map(({ kind, start, end }) => ({ kind, start, end }));
+}
+
+/**
  * The text with every finding replaced by a numbered placeholder per kind
  * (`[IBAN_1]`, `[EMAIL_2]`). The same value gets the same placeholder. The
  * model sees the placeholders; the values never leave the browser.
@@ -79,15 +103,11 @@ const PLACEHOLDER = Object.freeze({
  * @returns {string}
  */
 export function maskText(text, findings) {
-  const kept = dropOverlaps(
-    (findings || []).map(({ kind, start, end }) => ({ kind, start, end }))
-  ).sort((a, b) => a.start - b.start);
   const numbers = new Map();
   const counters = {};
   let out = '';
   let at = 0;
-  for (const finding of kept) {
-    if (finding.start < at) continue;
+  for (const finding of coveringRanges(findings)) {
     const value = text.slice(finding.start, finding.end);
     const key = `${finding.kind}\u0000${value}`;
     let placeholder = numbers.get(key);

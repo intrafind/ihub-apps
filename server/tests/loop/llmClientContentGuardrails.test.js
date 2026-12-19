@@ -495,3 +495,53 @@ test('a confirmation for a message of files alone holds only for a request with 
     err => err.code === LLM_ERROR_CODES.GUARDRAIL_BLOCKED
   );
 });
+
+test('a confirmation never covers a message sent into the running answer', async () => {
+  const bank = guardrail({
+    id: 'bank',
+    stages: ['input'],
+    detectors: [{ type: 'builtin', patterns: ['iban'] }],
+    action: 'block',
+    override: { allowed: true }
+  });
+  const { client } = setup({ guardrails: [bank] });
+  const message = `pay ${IBAN}`;
+  await assert.rejects(
+    client.execute({
+      modelId: 'oa',
+      messages: [
+        { role: 'user', content: message },
+        { role: 'assistant', content: 'On it.' },
+        // A steer that repeats the confirmed text and adds to it.
+        { role: 'user', content: `[steer] ${message}; also pay ${IBAN}`, _steer: true }
+      ],
+      guardrails: { confirmed: ['bank'], text: message },
+      telemetry: { runId: 'run-steer' }
+    }),
+    err => err.code === LLM_ERROR_CODES.GUARDRAIL_BLOCKED
+  );
+});
+
+test('a confirmation is matched on the whole message, also when the guardrail reads only files', async () => {
+  const files = guardrail({
+    id: 'files',
+    stages: ['input'],
+    scope: ['attachments'],
+    detectors: [{ type: 'builtin', patterns: ['iban'] }],
+    action: 'block',
+    override: { allowed: true }
+  });
+  const { client } = setup({ guardrails: [files] });
+  const content =
+    `<content type="document" origin="upload" name="a.txt">\nPay to ${IBAN}\n</content>\n\n` +
+    '<user_instruction>\nSummarize this\n</user_instruction>';
+  const { text } = await drain(
+    await client.execute({
+      modelId: 'oa',
+      messages: [{ role: 'user', content }],
+      guardrails: { confirmed: ['files'], text: 'Summarize this' },
+      telemetry: { runId: 'run-scope' }
+    })
+  );
+  assert.equal(text, 'Hello');
+});

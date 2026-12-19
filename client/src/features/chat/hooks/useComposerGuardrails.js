@@ -37,7 +37,8 @@ function withoutCustomPatterns(guardrails) {
  * `report(items)` tells the server what the person did (kinds only).
  *
  * A guardrail with an admin's own pattern is checked in a worker, which is
- * stopped after a second; its other detectors then run on the page. Nothing
+ * stopped after a second; its other detectors then run on the page, and its
+ * own patterns do not run at all. Nothing
  * here decides whether a message may go: the server check always runs.
  *
  * @param {Object} params
@@ -55,13 +56,16 @@ function withoutCustomPatterns(guardrails) {
  * }}
  */
 export default function useComposerGuardrails({ appId, modelId, language, text, enabled = true }) {
-  const [loaded, setLoaded] = useState(NONE);
-  const guardrails = enabled && appId ? loaded : NONE;
+  // Kept with the app, model and language they were loaded for: while the
+  // guardrails of another model load, the previous ones are not used.
+  const [loaded, setLoaded] = useState({ key: null, guardrails: NONE });
+  const key = `${appId ?? ''}|${modelId ?? ''}|${language ?? ''}`;
+  const guardrails = enabled && appId && loaded.key === key ? loaded.guardrails : NONE;
   const [found, setFound] = useState(null);
   const workerRef = useRef(null);
   const pendingRef = useRef(new Map());
   const nextIdRef = useRef(0);
-  // The browser has no worker: everything runs on the page.
+  // The browser has no worker: the admin's own patterns do not run.
   const noWorkerRef = useRef(false);
 
   useEffect(() => {
@@ -70,14 +74,16 @@ export default function useComposerGuardrails({ appId, modelId, language, text, 
     loadApi()
       .then(api => api.fetchGuardrailClientConfig({ appId, modelId, language }))
       .then(config => {
-        if (!cancelled) setLoaded(config.guardrails.length ? config.guardrails : NONE);
+        if (!cancelled) {
+          setLoaded({ key, guardrails: config.guardrails.length ? config.guardrails : NONE });
+        }
       })
       // No browser check is no harm: the server checks every message.
-      .catch(() => !cancelled && setLoaded(NONE));
+      .catch(() => !cancelled && setLoaded({ key, guardrails: NONE }));
     return () => {
       cancelled = true;
     };
-  }, [enabled, appId, modelId, language]);
+  }, [enabled, appId, modelId, language, key]);
 
   const byId = useMemo(
     () => new Map(guardrails.map(guardrail => [guardrail.id, guardrail])),
@@ -133,18 +139,18 @@ export default function useComposerGuardrails({ appId, modelId, language, text, 
   const check = useCallback(
     async value => {
       if (guardrails.length === 0 || typeof value !== 'string' || !value.trim()) return [];
-      if (needsWorker && !noWorkerRef.current) {
-        const results = await checkInWorker(value, guardrails);
-        if (results) return results;
-        // After a failure or a timeout only the patterns that cannot hang run
-        // here; without a worker at all (tests, old browsers) everything does.
-        if (!noWorkerRef.current) {
-          return checkComposerText(value, withoutCustomPatterns(guardrails));
-        }
-      }
-      return checkComposerText(value, guardrails);
+      if (!needsWorker) return checkComposerText(value, guardrails);
+      const results = noWorkerRef.current ? null : await checkInWorker(value, guardrails);
+      if (results) return results;
+      // Without the worker (none in this browser, failed, too slow) an
+      // admin's own patterns never run on the page, where one could freeze
+      // it. What the other detectors found is then not all there is: Send
+      // masked is not offered for it (`browserRefusalOf`).
+      return checkComposerText(value, withoutCustomPatterns(guardrails)).map(result =>
+        hasCustomPattern(byId.get(result.id)) ? { ...result, complete: false } : result
+      );
     },
-    [guardrails, needsWorker, checkInWorker]
+    [guardrails, needsWorker, checkInWorker, byId]
   );
 
   useEffect(() => {

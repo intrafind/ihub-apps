@@ -7843,8 +7843,8 @@
           "title": "Prüfung im Browser",
           "help": "Was die Prüfung im Browser beim Tippen gefunden hat, bevor etwas gesendet wurde. Im Testmodus warnt sie niemanden und zählt nur.",
           "wouldWarn": "Hätte gewarnt (Testmodus)",
-          "masked": "Maskiert gesendet",
-          "edited": "Nach einer Warnung bearbeitet"
+          "masked": "„Maskiert senden“ gewählt",
+          "edited": "Nach einer Warnung „Nachricht bearbeiten“ gewählt"
         }
       }
     },

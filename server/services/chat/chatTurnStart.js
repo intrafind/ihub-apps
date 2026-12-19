@@ -1153,9 +1153,15 @@ async function checkGuardrails(draft) {
     const { status, message, code, details } = outcome.refusal;
     return refused(status, message, { code, details });
   }
+  const continued = continuedPrecheckOf(draft);
   draft.guardrailPrecheck = outcome.precheck
-    ? { ...outcome.precheck, files: fileProbesOf(draft.promptMessage?.fileData) }
-    : continuedPrecheckOf(draft);
+    ? {
+        ...outcome.precheck,
+        files: fileProbesOf(draft.promptMessage?.fileData),
+        // Each confirmation keeps its own binding (`contentGuardrails.confirmedFor`).
+        ...(continued ? { also: [continued] } : {})
+      }
+    : continued;
   draft.guardrailOverrides = outcome.overrides;
   return null;
 }

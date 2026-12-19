@@ -384,8 +384,8 @@ export default function SafetyPanel({ state }) {
   const browser = data?.browser || null;
   const browserKpis = [
     ['wouldWarn', t('admin.usage.safety.browser.wouldWarn', 'Would have warned (test mode)')],
-    ['masked', t('admin.usage.safety.browser.masked', 'Sent masked')],
-    ['edited', t('admin.usage.safety.browser.edited', 'Edited after a warning')],
+    ['masked', t('admin.usage.safety.browser.masked', 'Chose Send masked')],
+    ['edited', t('admin.usage.safety.browser.edited', 'Chose Edit message after a warning')],
     ['people', t('admin.usage.safety.kpi.people', 'People')]
   ];
 
@@ -561,6 +561,7 @@ export default function SafetyPanel({ state }) {
                 testId={`safety-browser-${key}`}
                 label={label}
                 value={formatNumber(browser[key] || 0, lang)}
+                compare={false}
               />
             ))}
           </div>

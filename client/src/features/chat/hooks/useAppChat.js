@@ -569,6 +569,31 @@ function useAppChat({
   );
 
   /**
+   * A clarification answer the server refused before its turn started (a
+   * content guardrail, and the person chose Edit): the answer and its
+   * placeholder go, and the question is open again on its card.
+   */
+  const reopenClarification = useCallback(
+    retry => {
+      if (retry.answerMessageId) removeMessage(retry.answerMessageId);
+      if (retry.placeholderId) removeMessage(retry.placeholderId);
+      const owner = messagesRef.current.find(m => m.id === retry.ownerId);
+      if (owner) {
+        updateAssistantMessage(owner.id, owner.content || '', false, {
+          clarification: owner.clarification,
+          clarificationAnswered: false,
+          awaitingInput: true,
+          loading: false
+        });
+      }
+      lastMessageIdRef.current = retry.ownerId;
+      activeClarificationRef.current = retry.clarification;
+      setClarificationPending(true);
+    },
+    [messagesRef, removeMessage, updateAssistantMessage]
+  );
+
+  /**
    * Answer a send the server refused or that failed before its turn started:
    * the AI-use acknowledgement asks and retries once, a tool approval card asks
    * again, anything else is rendered into the assistant placeholder (401 →
@@ -635,47 +660,58 @@ function useAppChat({
         const originChatId = pendingSend.chatId;
         detachEventSourceRef.current?.();
         setProcessing(false);
-        void guardrailPrompt.ask({ code: error.code, details: guardrailDetails }).then(answer => {
-          if (
-            answer?.choice === 'sendAnyway' &&
-            guardrailDetails.confirmation &&
-            currentChatIdRef.current === originChatId
-          ) {
-            pendingSend.params = {
-              ...pendingSend.params,
-              guardrailConfirmation: {
-                token: guardrailDetails.confirmation,
-                ...(answer.reason ? { reason: answer.reason } : {})
-              }
-            };
-            // The mark under the message, before the stored chat says the same.
-            if (own) {
-              const sent = messagesRef.current.find(m => m.id === own.userMessageId);
-              if (sent) {
-                updateAssistantMessage(own.userMessageId, sent.content || '', false, {
-                  guardrailOverrides: overridesOfRefusal(guardrailDetails, answer.reason)
-                });
-              }
+        void guardrailPrompt
+          .ask({
+            code: error.code,
+            details: guardrailDetails,
+            text: own?.args?.apiMessage?.content
+          })
+          .then(answer => {
+            // The person moved to another chat, or another send started, while
+            // the dialog was open: this one is over, and the chat on screen now
+            // is left as it is.
+            if (currentChatIdRef.current !== originChatId) return;
+            if (pendingMessageDataRef.current && pendingMessageDataRef.current !== pendingSend) {
+              return;
             }
-            pendingMessageDataRef.current = pendingSend;
-            setProcessing(true);
-            openTurnRef.current?.();
-            return;
-          }
-          pendingMessageDataRef.current = null;
-          if (own) {
-            removeMessage(own.userMessageId);
-            if (placeholderId) removeMessage(placeholderId);
-            const fork = pendingSend.params?.replaceFromMessageId;
-            if (fork) pendingReplaceFromRef.current = fork;
-            onSendRefusedRef.current?.(own.args);
-          } else {
-            const placeholder = messagesRef.current.find(m => m.id === placeholderId);
-            if (placeholder)
-              updateAssistantMessage(placeholderId, placeholder.content || '', false);
-            reopenToolApproval(error.code);
-          }
-        });
+            if (answer?.choice === 'sendAnyway' && guardrailDetails.confirmation) {
+              pendingSend.params = {
+                ...pendingSend.params,
+                guardrailConfirmation: {
+                  token: guardrailDetails.confirmation,
+                  ...(answer.reason ? { reason: answer.reason } : {})
+                }
+              };
+              // The mark under the message, before the stored chat says the same.
+              if (own) {
+                const sent = messagesRef.current.find(m => m.id === own.userMessageId);
+                if (sent) {
+                  updateAssistantMessage(own.userMessageId, sent.content || '', false, {
+                    guardrailOverrides: overridesOfRefusal(guardrailDetails, answer.reason)
+                  });
+                }
+              }
+              pendingMessageDataRef.current = pendingSend;
+              setProcessing(true);
+              openTurnRef.current?.();
+              return;
+            }
+            pendingMessageDataRef.current = null;
+            if (own) {
+              removeMessage(own.userMessageId);
+              if (placeholderId) removeMessage(placeholderId);
+              const fork = pendingSend.params?.replaceFromMessageId;
+              if (fork) pendingReplaceFromRef.current = fork;
+              onSendRefusedRef.current?.(own.args);
+            } else if (pendingSend.clarificationRetry) {
+              reopenClarification(pendingSend.clarificationRetry);
+            } else {
+              const placeholder = messagesRef.current.find(m => m.id === placeholderId);
+              if (placeholder)
+                updateAssistantMessage(placeholderId, placeholder.content || '', false);
+              reopenToolApproval(error.code);
+            }
+          });
         return;
       }
       // The server declined to continue the call after a connect (expired,
@@ -751,6 +787,7 @@ function useAppChat({
       messagesRef,
       updateAssistantMessage,
       reopenToolApproval,
+      reopenClarification,
       acknowledgement,
       guardrailPrompt,
       removeMessage
@@ -2027,7 +2064,7 @@ function useAppChat({
         lastMessageIdRef.current = exchangeId;
 
         // Add a user message with minimal clarification metadata (questionId links to the question in previous message)
-        addUserMessage(userMessageContent, {
+        const answerMessageId = addUserMessage(userMessageContent, {
           clarificationResponse: {
             questionId: response.questionId,
             value: response.value,
@@ -2068,6 +2105,14 @@ function useAppChat({
             // Same protocol as `sendMessage`: this path builds its own body
             // and would otherwise fork away from it.
             ...takeProtocolParams()
+          },
+          // What to put back when the server refuses the answer before its
+          // turn starts (a content guardrail, Edit): the question stays open.
+          clarificationRetry: {
+            ownerId: messageId,
+            clarification: clarificationData,
+            answerMessageId,
+            placeholderId: exchangeId
           }
         };
 

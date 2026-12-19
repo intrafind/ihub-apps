@@ -110,6 +110,21 @@ describe('composer guardrail helpers', () => {
     );
   });
 
+  test('overlapping findings are masked as their union', () => {
+    expect(
+      maskText('abcdef', [
+        { kind: 'word', start: 0, end: 4 },
+        { kind: 'word', start: 2, end: 6 }
+      ])
+    ).toBe('[TERM_1]');
+    expect(
+      maskText('x abcdef y', [
+        { kind: 'email', start: 2, end: 5 },
+        { kind: 'word', start: 4, end: 8 }
+      ])
+    ).toBe('x [TERM_1] y');
+  });
+
   test('Send masked is not offered when the browser found more than it can list', () => {
     const many = Array.from({ length: 60 }, (_, i) => `p${i}@example.org`).join(' ');
     const [result] = checkComposerText(many, [bankDetails()]);
@@ -270,11 +285,25 @@ test('Send anyway sends the text and answers the server for the same guardrail',
         overridable: true,
         reasonRequired: true,
         confirmation: 'token'
-      }
+      },
+      text: `Pay ${IBAN} please`
     });
   });
   expect(answer).toEqual({ choice: 'sendAnyway', reason: 'Customer asked' });
   expect(screen.queryByTestId('guardrail-warning-dialog')).not.toBeInTheDocument();
+
+  // Another message (files alone, say) is asked about as usual.
+  let other;
+  await act(async () => {
+    other = askServer({
+      code: 'GUARDRAIL_WARNING',
+      details: { guardrails: [{ id: 'bank-details' }], overridable: true, confirmation: 't2' },
+      text: ''
+    });
+  });
+  expect(screen.getByTestId('guardrail-warning-dialog')).toBeInTheDocument();
+  fireEvent.click(screen.getByTestId('guardrail-edit'));
+  await expect(other).resolves.toEqual({ choice: 'edit' });
 });
 
 test('test mode asks nobody and only reports what it would have warned about', async () => {

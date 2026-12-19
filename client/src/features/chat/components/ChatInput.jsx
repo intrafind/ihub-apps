@@ -333,6 +333,11 @@ function ChatInput({
   }, [guardrailFound, announce, t]);
   // The masked text waits for the page to take it, then goes out.
   const maskedSendRef = useRef(null);
+  // The browser check of a send is under way: another send waits for it, and
+  // a draft changed meanwhile is not sent or masked (`submitAfterGuardrails`).
+  const guardrailCheckRef = useRef(false);
+  const latestValueRef = useRef(value);
+  latestValueRef.current = value;
   // The answer waits for the person (a question or an approval above): the text
   // field stays focusable, but takes no text. A pause for a question is no
   // longer processing, so this does not depend on the run going on.
@@ -918,7 +923,11 @@ function ChatInput({
       !requiresAlertAcknowledgment
     ) {
       if (composerGuardrails.guardrails.length > 0 && value.trim()) {
-        void submitAfterGuardrails(e, value);
+        if (guardrailCheckRef.current) return;
+        guardrailCheckRef.current = true;
+        void submitAfterGuardrails(e, value).finally(() => {
+          guardrailCheckRef.current = false;
+        });
         return;
       }
       sendNow(e);
@@ -939,6 +948,8 @@ function ChatInput({
    * counts what it would have warned about; in active mode a guardrail that
    * warns or blocks asks first. Edit keeps the text, Send masked sends it with
    * placeholders, Send anyway sends it and answers the server's question too.
+   * A draft the person changed while the check or the dialog ran is theirs:
+   * nothing of it is sent or masked, and the next send checks it anew.
    */
   async function submitAfterGuardrails(e, text) {
     let results = [];
@@ -947,6 +958,7 @@ function ChatInput({
     } catch {
       results = [];
     }
+    if (latestValueRef.current !== text) return;
     const { byId } = composerGuardrails;
     const wouldWarn = results.filter(result => byId.get(result.id)?.mode === 'test');
     if (wouldWarn.length > 0) {
@@ -967,6 +979,7 @@ function ChatInput({
       return;
     }
     const answer = await guardrailPrompt.ask(browserRefusalOf(acting, byId));
+    if (latestValueRef.current !== text) return;
     const reportAll = type =>
       composerGuardrails.report(
         acting.map(result => ({ guardrailId: result.id, type, kinds: result.kinds }))
@@ -984,7 +997,8 @@ function ChatInput({
     if (answer?.choice === 'sendAnyway') {
       guardrailPrompt.preApprove?.({
         guardrailIds: acting.map(result => result.id),
-        reason: answer.reason || ''
+        reason: answer.reason || '',
+        text
       });
       sendNow(e);
       return;
