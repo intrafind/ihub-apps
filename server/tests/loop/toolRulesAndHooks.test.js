@@ -19,8 +19,10 @@ import assert from 'node:assert/strict';
 import crypto from 'node:crypto';
 import {
   matchToolRule,
+  toolHooksIssue,
   toolHooksProblem,
   toolPatternMatches,
+  toolRulesIssue,
   toolRulesProblem
 } from '../../../shared/toolRules.js';
 import {
@@ -85,6 +87,16 @@ test('validation names what is wrong', () => {
   assert.match(toolHooksProblem([hook, hook]), /used twice/);
   assert.match(toolHooksProblem([{ ...hook, event: 'onTool' }]), /event/);
   assert.match(toolHooksProblem([{ ...hook, url: 'ftp://x' }]), /http/);
+  // Arguments and results never travel in clear text over a network.
+  assert.match(toolHooksProblem([{ ...hook, url: 'http://policy.example/hook' }]), /https/);
+  for (const local of ['http://localhost:8080/h', 'http://127.0.0.1/h', 'http://[::1]:9/h']) {
+    assert.equal(toolHooksProblem([{ ...hook, url: local }]), null, local);
+  }
+  assert.deepEqual(toolHooksIssue([hook, { ...hook, id: 'p2', url: 'http://x.example' }]), {
+    code: 'hookUrlHttps',
+    params: { at: 'hooks[1]', hook: 2, id: 'p2' }
+  });
+  assert.equal(toolRulesIssue({ ask: ['nope'] }).params.decision, 'ask');
   assert.match(toolHooksProblem([{ ...hook, timeoutMs: 60000 }]), /timeoutMs/);
   assert.match(toolHooksProblem([{ ...hook, failMode: 'maybe' }]), /failMode/);
 
@@ -366,6 +378,23 @@ test('a failing or slow hook follows its failMode', async () => {
   const garbage = seamWith({ toolApproval: { hooks: [preHook()] } }, [{ body: { ok: true } }]);
   const out = await garbage.seam.preTool(loopCtx(), callInfo(MCP_DELETE));
   assert.equal(JSON.parse(out.message.content).code, 'TOOL_DENIED_BY_HOOK');
+});
+
+test('a hook saved with a clear-text address is never called, and fails like a down service', async () => {
+  const insecure = preHook({ url: 'http://policy.example/hook' });
+  const closed = seamWith({ toolApproval: { hooks: [insecure] } }, [
+    { body: { decision: 'allow' } }
+  ]);
+  const out = await closed.seam.preTool(loopCtx(), callInfo(MCP_DELETE));
+  assert.equal(JSON.parse(out.message.content).code, 'TOOL_DENIED_BY_HOOK');
+  assert.equal(closed.requests.length, 0);
+});
+
+test('a redirect from a hook counts as a failure', async () => {
+  const { seam, requests } = seamWith({ toolApproval: { hooks: [preHook()] } }, [{ status: 302 }]);
+  const out = await seam.preTool(loopCtx(), callInfo(MCP_DELETE));
+  assert.equal(JSON.parse(out.message.content).code, 'TOOL_DENIED_BY_HOOK');
+  assert.equal(requests[0].options.redirect, 'manual');
 });
 
 test('a disabled hook is not called', async () => {

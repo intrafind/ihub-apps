@@ -15,9 +15,10 @@ import {
   TOOL_HOOK_EVENTS,
   TOOL_HOOK_FAIL_MODES,
   matchToolRule,
-  toolHooksProblem,
+  toolConfigProblemText,
+  toolHooksIssue,
   toolPatternMatches,
-  toolRulesProblem
+  toolRulesIssue
 } from '../../../../../shared/toolRules.js';
 
 const INPUT_CLASS =
@@ -111,10 +112,64 @@ export function toolRulesPatchFromForm(form) {
   return { toolApproval: { rules: patchRules, hooks } };
 }
 
-/** What is wrong with the form, or null. */
-export function toolRulesFormProblem(form) {
+/** What is wrong with the form, as a problem code with its values, or null. */
+export function toolRulesFormIssue(form) {
   const { rules, hooks } = toolRulesFromForm(form);
-  return toolRulesProblem(rules, 'rules') || toolHooksProblem(hooks, 'hooks');
+  return toolRulesIssue(rules, 'rules') || toolHooksIssue(hooks, 'hooks');
+}
+
+/** What is wrong with the form, in English (the page shows {@link toolRulesFormIssue} translated). */
+export function toolRulesFormProblem(form) {
+  return toolConfigProblemText(toolRulesFormIssue(form));
+}
+
+/**
+ * A problem of the form in the admin's language: the field it is about (a
+ * decision's list or a hook) and what to fix.
+ *
+ * @param {{code: string, params: Object}|null} issue
+ * @param {Function} t
+ * @returns {string|null}
+ */
+export function toolRulesProblemMessage(issue, t) {
+  if (!issue) return null;
+  const { params = {} } = issue;
+  const decisions = {
+    deny: t('admin.toolRules.deny', 'Never run'),
+    ask: t('admin.toolRules.ask', 'Always ask'),
+    allow: t('admin.toolRules.allow', 'Run without asking')
+  };
+  let field = '';
+  if (params.hook) {
+    field = params.id
+      ? t('admin.toolRules.problems.hookNamed', 'Hook "{{id}}"', { id: params.id })
+      : t('admin.toolRules.problems.hookNumber', 'Hook {{n}}', { n: params.hook });
+  } else if (params.decision) {
+    field = decisions[params.decision] || params.decision;
+  }
+  const values = { ...params, field };
+  const texts = {
+    tooManyPatterns: '{{field}}: at most {{max}} patterns.',
+    patternEmpty: '{{field}}: a pattern cannot be empty.',
+    patternTooLong: '{{field}}: "{{pattern}}…" is longer than {{max}} characters.',
+    patternChars:
+      '{{field}}: "{{pattern}}" may only contain letters, digits and the characters _ . - @ : *',
+    patternStars: '{{field}}: "{{pattern}}" has more than two * in a row.',
+    patternNamespace: '{{field}}: "{{pattern}}" must start with one of {{known}}.',
+    tooManyHooks: 'At most {{max}} hooks.',
+    hookId: '{{field}}: the name may only contain letters, digits, - and _, at most 64.',
+    hookIdTwice: '{{field}}: another hook has the same name.',
+    hookUrl: '{{field}}: enter an address that starts with https://.',
+    hookUrlHttps:
+      '{{field}}: the address must use https, unless the service runs on this machine (localhost).',
+    hookTimeout: '{{field}}: the time limit must be a whole number from 100 to {{max}} ms.'
+  };
+  const fallback = texts[issue.code] || '{{field}}: this value is not valid.';
+  return t(
+    `admin.toolRules.problems.${texts[issue.code] ? issue.code : 'invalid'}`,
+    fallback,
+    values
+  );
 }
 
 /** A new hook, named `hook-N` with the lowest N no other hook uses. */
@@ -173,7 +228,7 @@ function ToolRulesConfig({ onDirtyChange }) {
     }
   });
   const ready = load.status === 'ready';
-  const problem = useMemo(() => toolRulesFormProblem(form), [form]);
+  const problem = useMemo(() => toolRulesProblemMessage(toolRulesFormIssue(form), t), [form, t]);
 
   const save = async () => {
     if (!ready) return;

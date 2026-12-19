@@ -198,7 +198,7 @@ Tool approval → Rules and hooks** (`toolApproval.hooks` in `platform.json`).
 | `id`            | The hook's name in the audit log.                                              |
 | `event`         | `preTool`: before the call runs. `postTool`: after it returned.                |
 | `match`         | A pattern as for rules. Default `**`, every tool.                              |
-| `url`           | The policy service. Called with `POST` through the outbound proxy and the SSL settings. |
+| `url`           | The policy service, an `https` address (`http` only on the same machine: `localhost`, `127.0.0.1`, `[::1]`). Called with `POST` through the outbound proxy and the SSL settings; a redirect counts as a failure. |
 | `timeoutMs`     | 100 to 30000. Default 3000.                                                    |
 | `failMode`      | What a failure or a timeout means. `closed` (default): refuse the call, or withhold the result. `open`: go on as if there were no hook. |
 | `credentialRef` | A credential of type **Secret** from **Admin → Credentials**. Its value signs the request. |

@@ -162,6 +162,98 @@ export function matchToolRule(rules, ruleId, { decisions = TOOL_RULE_DECISIONS }
 }
 
 /**
+ * English texts of the problems the checks below find, by code. `{{at}}` is
+ * where the value sits in the config; the admin page translates the codes
+ * itself (`admin.toolRules.problems.<code>`) and names the field instead.
+ */
+export const TOOL_CONFIG_PROBLEM_TEXTS = Object.freeze({
+  notObject: '{{at}} must be an object',
+  notList: '{{at}} must be a list',
+  unknownDecision: '{{at}} is not a known key ({{known}})',
+  patternsNotList: '{{at}} must be a list of patterns',
+  tooManyPatterns: '{{at}} holds more than {{max}} patterns',
+  patternEmpty: '{{at}}: a pattern must be a non-empty text',
+  patternTooLong: '{{at}}: "{{pattern}}…" is longer than {{max}} characters',
+  patternChars: '{{at}}: "{{pattern}}" may only hold letters, digits, _ . - @ : and *',
+  patternStars: '{{at}}: "{{pattern}}" has more than two * in a row',
+  patternNamespace: '{{at}}: "{{pattern}}" starts with an unknown namespace ({{known}})',
+  tooManyHooks: '{{at}} holds more than {{max}} hooks',
+  hookNotObject: '{{at}} must be an object',
+  hookId: '{{at}}.id must be 1 to 64 letters, digits, - or _',
+  hookIdTwice: '{{at}}.id "{{id}}" is used twice',
+  hookEvent: '{{at}}.event must be one of {{known}}',
+  hookUrl: '{{at}}.url must be an http(s) address',
+  hookUrlHttps: '{{at}}.url must use https, unless it is on this machine (localhost)',
+  hookTimeout: '{{at}}.timeoutMs must be a whole number from 100 to {{max}}',
+  hookFailMode: '{{at}}.failMode must be one of {{known}}',
+  hookCredential: '{{at}}.credentialRef must be the id of a credential',
+  hookEnabled: '{{at}}.enabled must be true or false'
+});
+
+/**
+ * A problem's English text.
+ *
+ * @param {{code: string, params: Object}|null} issue
+ * @returns {string|null}
+ */
+export function toolConfigProblemText(issue) {
+  if (!issue) return null;
+  const template = TOOL_CONFIG_PROBLEM_TEXTS[issue.code] || '{{at}} is not valid';
+  return template.replace(/\{\{(\w+)\}\}/g, (_, name) => String(issue.params?.[name] ?? ''));
+}
+
+const issue = (code, params) => ({ code, params });
+
+/**
+ * Whether a hook may be sent to this address: https, or http to this machine
+ * (`localhost`, `127.x.x.x`, `[::1]`), where nothing travels over a network.
+ *
+ * @param {unknown} url
+ * @returns {boolean}
+ */
+export function isSecureHookUrl(url) {
+  if (typeof url !== 'string') return false;
+  let parsed;
+  try {
+    parsed = new URL(url);
+  } catch {
+    return false;
+  }
+  if (parsed.protocol === 'https:') return true;
+  if (parsed.protocol !== 'http:') return false;
+  const host = parsed.hostname.toLowerCase();
+  return host === 'localhost' || host === '[::1]' || /^127(\.\d{1,3}){3}$/.test(host);
+}
+
+/**
+ * What is wrong with a rules block, as a problem code, or null.
+ *
+ * @param {unknown} rules
+ * @param {string} [at='rules'] - Where it sits, for the message
+ * @returns {{code: string, params: Object}|null}
+ */
+export function toolRulesIssue(rules, at = 'rules') {
+  if (rules === undefined || rules === null) return null;
+  if (typeof rules !== 'object' || Array.isArray(rules)) return issue('notObject', { at });
+  for (const [key, patterns] of Object.entries(rules)) {
+    const where = `${at}.${key}`;
+    if (!TOOL_RULE_DECISIONS.includes(key)) {
+      return issue('unknownDecision', { at: where, known: TOOL_RULE_DECISIONS.join(', ') });
+    }
+    if (patterns === undefined || patterns === null) continue;
+    if (!Array.isArray(patterns)) return issue('patternsNotList', { at: where, decision: key });
+    if (patterns.length > MAX_TOOL_RULE_PATTERNS) {
+      return issue('tooManyPatterns', { at: where, decision: key, max: MAX_TOOL_RULE_PATTERNS });
+    }
+    for (const pattern of patterns) {
+      const problem = toolPatternIssue(pattern, where);
+      if (problem) return { ...problem, params: { ...problem.params, decision: key } };
+    }
+  }
+  return null;
+}
+
+/**
  * What is wrong with a rules block, or null when it is fine.
  *
  * @param {unknown} rules
@@ -169,21 +261,30 @@ export function matchToolRule(rules, ruleId, { decisions = TOOL_RULE_DECISIONS }
  * @returns {string|null}
  */
 export function toolRulesProblem(rules, at = 'rules') {
-  if (rules === undefined || rules === null) return null;
-  if (typeof rules !== 'object' || Array.isArray(rules)) return `${at} must be an object`;
-  for (const [key, patterns] of Object.entries(rules)) {
-    if (!TOOL_RULE_DECISIONS.includes(key)) {
-      return `${at}.${key} is not a known key (${TOOL_RULE_DECISIONS.join(', ')})`;
-    }
-    if (patterns === undefined || patterns === null) continue;
-    if (!Array.isArray(patterns)) return `${at}.${key} must be a list of patterns`;
-    if (patterns.length > MAX_TOOL_RULE_PATTERNS) {
-      return `${at}.${key} holds more than ${MAX_TOOL_RULE_PATTERNS} patterns`;
-    }
-    for (const pattern of patterns) {
-      const problem = toolPatternProblem(pattern);
-      if (problem) return `${at}.${key}: ${problem}`;
-    }
+  return toolConfigProblemText(toolRulesIssue(rules, at));
+}
+
+/**
+ * What is wrong with one pattern, as a problem code, or null.
+ *
+ * @param {unknown} pattern
+ * @param {string} [at='pattern']
+ * @returns {{code: string, params: Object}|null}
+ */
+export function toolPatternIssue(pattern, at = 'pattern') {
+  if (typeof pattern !== 'string' || !pattern.trim()) return issue('patternEmpty', { at });
+  if (pattern.length > MAX_TOOL_RULE_PATTERN_LENGTH) {
+    return issue('patternTooLong', {
+      at,
+      pattern: pattern.slice(0, 40),
+      max: MAX_TOOL_RULE_PATTERN_LENGTH
+    });
+  }
+  if (!PATTERN_CHARS.test(pattern)) return issue('patternChars', { at, pattern });
+  if (pattern.includes('***')) return issue('patternStars', { at, pattern });
+  const namespace = pattern.split(':')[0];
+  if (pattern !== '**' && !namespace.includes('*') && !TOOL_RULE_NAMESPACES.includes(namespace)) {
+    return issue('patternNamespace', { at, pattern, known: TOOL_RULE_NAMESPACES.join(', ') });
   }
   return null;
 }
@@ -195,17 +296,67 @@ export function toolRulesProblem(rules, at = 'rules') {
  * @returns {string|null}
  */
 export function toolPatternProblem(pattern) {
-  if (typeof pattern !== 'string' || !pattern.trim()) return 'a pattern must be a non-empty text';
-  if (pattern.length > MAX_TOOL_RULE_PATTERN_LENGTH) {
-    return `"${pattern.slice(0, 40)}…" is longer than ${MAX_TOOL_RULE_PATTERN_LENGTH} characters`;
-  }
-  if (!PATTERN_CHARS.test(pattern)) {
-    return `"${pattern}" may only hold letters, digits, _ . - @ : and *`;
-  }
-  if (pattern.includes('***')) return `"${pattern}" has more than two * in a row`;
-  const namespace = pattern.split(':')[0];
-  if (pattern !== '**' && !namespace.includes('*') && !TOOL_RULE_NAMESPACES.includes(namespace)) {
-    return `"${pattern}" starts with an unknown namespace (${TOOL_RULE_NAMESPACES.join(', ')})`;
+  const problem = toolPatternIssue(pattern, '');
+  return problem ? toolConfigProblemText(problem).replace(/^: /, '') : null;
+}
+
+/**
+ * What is wrong with the hooks list, as a problem code, or null. A problem
+ * with one hook names it by `hook` (its place, from 1) and `id`.
+ *
+ * @param {unknown} hooks
+ * @param {string} [at='hooks']
+ * @returns {{code: string, params: Object}|null}
+ */
+export function toolHooksIssue(hooks, at = 'hooks') {
+  if (hooks === undefined || hooks === null) return null;
+  if (!Array.isArray(hooks)) return issue('notList', { at });
+  if (hooks.length > MAX_TOOL_HOOKS) return issue('tooManyHooks', { at, max: MAX_TOOL_HOOKS });
+  const ids = new Set();
+  for (const [index, hook] of hooks.entries()) {
+    const where = `${at}[${index}]`;
+    const base = { at: where, hook: index + 1, id: typeof hook?.id === 'string' ? hook.id : '' };
+    if (!hook || typeof hook !== 'object' || Array.isArray(hook)) {
+      return issue('hookNotObject', base);
+    }
+    if (typeof hook.id !== 'string' || !HOOK_ID.test(hook.id)) return issue('hookId', base);
+    if (ids.has(hook.id)) return issue('hookIdTwice', base);
+    ids.add(hook.id);
+    if (!TOOL_HOOK_EVENTS.includes(hook.event)) {
+      return issue('hookEvent', { ...base, known: TOOL_HOOK_EVENTS.join(', ') });
+    }
+    const match = hook.match ?? '**';
+    const patternProblem = toolPatternIssue(match, `${where}.match`);
+    if (patternProblem) {
+      return {
+        ...patternProblem,
+        params: { ...patternProblem.params, hook: base.hook, id: base.id }
+      };
+    }
+    if (typeof hook.url !== 'string' || !/^https?:\/\/[^\s]+$/i.test(hook.url)) {
+      return issue('hookUrl', base);
+    }
+    // Arguments and results travel to the hook: not in clear text over a network.
+    if (!isSecureHookUrl(hook.url)) return issue('hookUrlHttps', base);
+    if (
+      hook.timeoutMs !== undefined &&
+      (!Number.isInteger(hook.timeoutMs) ||
+        hook.timeoutMs < 100 ||
+        hook.timeoutMs > MAX_TOOL_HOOK_TIMEOUT_MS)
+    ) {
+      return issue('hookTimeout', { ...base, max: MAX_TOOL_HOOK_TIMEOUT_MS });
+    }
+    if (hook.failMode !== undefined && !TOOL_HOOK_FAIL_MODES.includes(hook.failMode)) {
+      return issue('hookFailMode', { ...base, known: TOOL_HOOK_FAIL_MODES.join(', ') });
+    }
+    if (hook.credentialRef !== undefined && hook.credentialRef !== null) {
+      if (typeof hook.credentialRef !== 'string' || !hook.credentialRef.trim()) {
+        return issue('hookCredential', base);
+      }
+    }
+    if (hook.enabled !== undefined && typeof hook.enabled !== 'boolean') {
+      return issue('hookEnabled', base);
+    }
   }
   return null;
 }
@@ -218,47 +369,5 @@ export function toolPatternProblem(pattern) {
  * @returns {string|null}
  */
 export function toolHooksProblem(hooks, at = 'hooks') {
-  if (hooks === undefined || hooks === null) return null;
-  if (!Array.isArray(hooks)) return `${at} must be a list`;
-  if (hooks.length > MAX_TOOL_HOOKS) return `${at} holds more than ${MAX_TOOL_HOOKS} hooks`;
-  const ids = new Set();
-  for (const [index, hook] of hooks.entries()) {
-    const where = `${at}[${index}]`;
-    if (!hook || typeof hook !== 'object' || Array.isArray(hook))
-      return `${where} must be an object`;
-    if (typeof hook.id !== 'string' || !HOOK_ID.test(hook.id)) {
-      return `${where}.id must be 1 to 64 letters, digits, - or _`;
-    }
-    if (ids.has(hook.id)) return `${where}.id "${hook.id}" is used twice`;
-    ids.add(hook.id);
-    if (!TOOL_HOOK_EVENTS.includes(hook.event)) {
-      return `${where}.event must be one of ${TOOL_HOOK_EVENTS.join(', ')}`;
-    }
-    const match = hook.match ?? '**';
-    const patternProblem = toolPatternProblem(match);
-    if (patternProblem) return `${where}.match: ${patternProblem}`;
-    if (typeof hook.url !== 'string' || !/^https?:\/\/[^\s]+$/i.test(hook.url)) {
-      return `${where}.url must be an http(s) address`;
-    }
-    if (
-      hook.timeoutMs !== undefined &&
-      (!Number.isInteger(hook.timeoutMs) ||
-        hook.timeoutMs < 100 ||
-        hook.timeoutMs > MAX_TOOL_HOOK_TIMEOUT_MS)
-    ) {
-      return `${where}.timeoutMs must be a whole number from 100 to ${MAX_TOOL_HOOK_TIMEOUT_MS}`;
-    }
-    if (hook.failMode !== undefined && !TOOL_HOOK_FAIL_MODES.includes(hook.failMode)) {
-      return `${where}.failMode must be one of ${TOOL_HOOK_FAIL_MODES.join(', ')}`;
-    }
-    if (hook.credentialRef !== undefined && hook.credentialRef !== null) {
-      if (typeof hook.credentialRef !== 'string' || !hook.credentialRef.trim()) {
-        return `${where}.credentialRef must be the id of a credential`;
-      }
-    }
-    if (hook.enabled !== undefined && typeof hook.enabled !== 'boolean') {
-      return `${where}.enabled must be true or false`;
-    }
-  }
-  return null;
+  return toolConfigProblemText(toolHooksIssue(hooks, at));
 }

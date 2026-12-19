@@ -7,7 +7,9 @@ import { MemoryRouter } from 'react-router-dom';
 import ToolRulesConfig, {
   patternsFromText,
   toolRulesFormFrom,
+  toolRulesFormIssue,
   toolRulesFormProblem,
+  toolRulesProblemMessage,
   toolRulesPatchFromForm
 } from '../../../client/src/features/admin/components/ToolRulesConfig';
 import { makeAdminApiCall, listCredentials } from '../../../client/src/api/adminApi';
@@ -81,6 +83,23 @@ describe('tool rules helpers', () => {
         hooks: [{ id: 'x', event: 'preTool', url: 'not a url' }]
       })
     ).toMatch(/http/);
+  });
+
+  it('says what is wrong in the words of the page, naming the field', () => {
+    const t = (key, fallback, values) =>
+      `${key}|${fallback.replace(/\{\{(\w+)\}\}/g, (_, name) => String(values?.[name] ?? ''))}`;
+    const rule = toolRulesFormIssue({ ...toolRulesFormFrom(null), ask: 'server:*' });
+    expect(toolRulesProblemMessage(rule, t)).toBe(
+      'admin.toolRules.problems.patternNamespace|admin.toolRules.ask|Always ask: "server:*" must start with one of mcp, a2a, integration, tool.'
+    );
+    const hook = toolRulesFormIssue({
+      ...toolRulesFormFrom(null),
+      hooks: [{ id: 'policy', event: 'preTool', url: 'http://policy.example/h' }]
+    });
+    expect(toolRulesProblemMessage(hook, t)).toMatch(
+      /^admin\.toolRules\.problems\.hookUrlHttps\|admin\.toolRules\.problems\.hookNamed\|Hook "policy": the address must use https/
+    );
+    expect(toolRulesProblemMessage(null, t)).toBeNull();
   });
 });
 

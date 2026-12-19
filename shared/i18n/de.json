@@ -11190,7 +11190,24 @@
       "hookUnsigned": "Nicht signiert",
       "hookEnabled": "An",
       "hookRemove": "Hook entfernen",
-      "hookAdd": "Hook hinzufügen"
+      "hookAdd": "Hook hinzufügen",
+      "problems": {
+        "hookNamed": "Hook „{{id}}“",
+        "hookNumber": "Hook {{n}}",
+        "tooManyPatterns": "{{field}}: höchstens {{max}} Muster.",
+        "patternEmpty": "{{field}}: Ein Muster darf nicht leer sein.",
+        "patternTooLong": "{{field}}: „{{pattern}}…“ ist länger als {{max}} Zeichen.",
+        "patternChars": "{{field}}: „{{pattern}}“ darf nur Buchstaben, Ziffern und die Zeichen _ . - @ : * enthalten",
+        "patternStars": "{{field}}: „{{pattern}}“ enthält mehr als zwei * hintereinander.",
+        "patternNamespace": "{{field}}: „{{pattern}}“ muss mit einem von {{known}} beginnen.",
+        "tooManyHooks": "Höchstens {{max}} Hooks.",
+        "hookId": "{{field}}: Der Name darf nur Buchstaben, Ziffern, - und _ enthalten, höchstens 64.",
+        "hookIdTwice": "{{field}}: Ein anderer Hook hat denselben Namen.",
+        "hookUrl": "{{field}}: Geben Sie eine Adresse ein, die mit https:// beginnt.",
+        "hookUrlHttps": "{{field}}: Die Adresse muss https verwenden, außer der Dienst läuft auf diesem Rechner (localhost).",
+        "hookTimeout": "{{field}}: Das Zeitlimit muss eine ganze Zahl von 100 bis {{max}} ms sein.",
+        "invalid": "{{field}}: Dieser Wert ist ungültig."
+      }
     }
   },
   "cloudStorage": {

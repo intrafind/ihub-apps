@@ -8,7 +8,7 @@ In **Admin → Security → Tool approval → Rules and hooks** you can now name
 
 - **Never run**, **Always ask** and **Run without asking**, for example `mcp:*:delete_*` for every delete tool on every MCP server. Never run wins.
 - A tester shows which rule matches a tool.
-- Hooks send a matching call to your policy service. Before the call it answers allow, deny or ask. After the call it can replace the result, for example to remove personal data. A sign-in request from one of your integrations is never sent to a hook.
+- Hooks send a matching call to your policy service. Before the call it answers allow, deny or ask. After the call it can replace the result, for example to remove personal data. A sign-in request from one of your integrations is never sent to a hook. A hook needs an https address, unless the service runs on the same machine.
 - Every refusal is written to the audit log.
 
 ![Rules and hooks with the tester](../../assets/screenshots/releases/tool-rules-and-hooks.png)

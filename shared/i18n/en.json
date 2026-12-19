@@ -10654,7 +10654,24 @@
       "hookUnsigned": "Not signed",
       "hookEnabled": "On",
       "hookRemove": "Remove hook",
-      "hookAdd": "Add hook"
+      "hookAdd": "Add hook",
+      "problems": {
+        "hookNamed": "Hook \"{{id}}\"",
+        "hookNumber": "Hook {{n}}",
+        "tooManyPatterns": "{{field}}: at most {{max}} patterns.",
+        "patternEmpty": "{{field}}: a pattern cannot be empty.",
+        "patternTooLong": "{{field}}: \"{{pattern}}…\" is longer than {{max}} characters.",
+        "patternChars": "{{field}}: \"{{pattern}}\" may only contain letters, digits and the characters _ . - @ : *",
+        "patternStars": "{{field}}: \"{{pattern}}\" has more than two * in a row.",
+        "patternNamespace": "{{field}}: \"{{pattern}}\" must start with one of {{known}}.",
+        "tooManyHooks": "At most {{max}} hooks.",
+        "hookId": "{{field}}: the name may only contain letters, digits, - and _, at most 64.",
+        "hookIdTwice": "{{field}}: another hook has the same name.",
+        "hookUrl": "{{field}}: enter an address that starts with https://.",
+        "hookUrlHttps": "{{field}}: the address must use https, unless the service runs on this machine (localhost).",
+        "hookTimeout": "{{field}}: the time limit must be a whole number from 100 to {{max}} ms.",
+        "invalid": "{{field}}: this value is not valid."
+      }
     }
   },
   "cloudStorage": {

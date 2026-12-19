@@ -43,6 +43,7 @@ import {
   DEFAULT_TOOL_HOOK_TIMEOUT_MS,
   MAX_TOOL_HOOK_TIMEOUT_MS,
   TOOL_HOOK_DECISIONS,
+  isSecureHookUrl,
   toolPatternMatches
 } from '../../../shared/toolRules.js';
 
@@ -127,6 +128,12 @@ export async function callToolHook(hook, payload, { signal, fetch = httpFetch } 
       code: 'HOOK_CREDENTIAL_MISSING'
     });
   }
+  // A hook saved before addresses had to be secure is not called over a network in clear text.
+  if (!isSecureHookUrl(hook.url)) {
+    throw Object.assign(new Error(`Hook "${hook.id}" has no https address`), {
+      code: 'insecure_url'
+    });
+  }
   const response = await fetch(hook.url, {
     method: 'POST',
     headers: {
@@ -138,6 +145,8 @@ export async function callToolHook(hook, payload, { signal, fetch = httpFetch } 
     },
     body,
     signal,
+    // A redirect could send the call elsewhere, or downgrade it to http: it counts as a failure.
+    redirect: 'manual',
     timeout: timeoutOf(hook),
     dependency: 'tool_hook'
   });
