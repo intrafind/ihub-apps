@@ -9,7 +9,11 @@ import { useAnnounce } from '../../../shared/announce/AnnouncerProvider';
 import { useAnnounceLabel, withAnnounceLabel } from '../announceLabel';
 import { isShown, mayTakeFocus } from '../../../shared/utils/focusPolicy';
 import { editableArgKind } from '../../../../../shared/toolApproval.js';
-import ApprovalArguments, { argsFromDraft, draftOf } from './ApprovalArguments';
+import ApprovalArguments, {
+  ApprovalArgumentsJson,
+  argsFromDraft,
+  draftOf
+} from './ApprovalArguments';
 
 /** English fallbacks of the side effect and data flow badges. */
 const SIDE_EFFECT_TEXT = {
@@ -62,7 +66,8 @@ export function formatApprovalArgs(args) {
  *
  * Keyboard: when the card appears it takes focus (it is a region named by its
  * title), so a keyboard or screen-reader user lands on the decision; Tab moves
- * through the three buttons. It does not when the person is typing
+ * through the decision buttons first, then Edit and the JSON toggle. It does
+ * not when the person is typing
  * (`mayTakeFocus`, shared/utils/focusPolicy.js): the focus stays in the
  * composer, so an Enter meant for the message never approves, and the card's
  * arrival is said through the page's live region instead ("Approval needed:
@@ -223,27 +228,13 @@ function ApprovalCard({
           : t('chat.toolApproval.introDecided', 'The assistant asked to run this tool.')}
       </p>
 
-      <div className="mt-3 flex items-center justify-between gap-2">
+      <div className="mt-3">
         <h4
           id={argsId}
           className="text-xs font-semibold uppercase tracking-wide text-gray-600 dark:text-gray-400"
         >
           {t('chat.toolApproval.arguments', 'Arguments')}
         </h4>
-        {canEdit && (
-          <button
-            type="button"
-            disabled={disabled}
-            data-testid="tool-approval-edit"
-            aria-pressed={Boolean(draft)}
-            onClick={() => (draft ? setDraft(null) : startEditing())}
-            className="text-xs font-medium text-link underline focus:outline-hidden focus-visible:ring-2 focus-visible:ring-action-ring disabled:opacity-50"
-          >
-            {draft
-              ? t('chat.toolApproval.discardEdits', 'Discard changes')
-              : t('chat.toolApproval.edit', 'Edit')}
-          </button>
-        )}
       </div>
       <ApprovalArguments
         args={approval.args}
@@ -308,6 +299,20 @@ function ApprovalCard({
           >
             {t('chat.toolApproval.reject', 'Reject')}
           </button>
+          {canEdit && (
+            <button
+              type="button"
+              disabled={disabled}
+              data-testid="tool-approval-edit"
+              aria-pressed={Boolean(draft)}
+              onClick={() => (draft ? setDraft(null) : startEditing())}
+              className="self-center px-1 text-sm font-medium text-link underline focus:outline-hidden focus-visible:ring-2 focus-visible:ring-action-ring disabled:opacity-50"
+            >
+              {draft
+                ? t('chat.toolApproval.discardEdits', 'Discard changes')
+                : t('chat.toolApproval.edit', 'Edit')}
+            </button>
+          )}
         </div>
       ) : (
         !pending && (
@@ -318,6 +323,7 @@ function ApprovalCard({
           </p>
         )
       )}
+      <ApprovalArgumentsJson args={approval.args} />
     </section>
   );
 }

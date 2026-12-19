@@ -198,9 +198,10 @@ function Field({ name, value, draft, invalid, onChange, inputId }) {
 
 /**
  * The arguments of a call on the approval card: one row per argument with a
- * readable name and its value as text (never markup), the exact JSON one
- * click away. In edit mode (`draft` given) text, numbers, switches and lists
- * of text become fields; nested objects stay as they are.
+ * readable name and its value as text (never markup). In edit mode (`draft`
+ * given) text, numbers, switches and lists of text become fields; nested
+ * objects stay as they are. The exact JSON is `ApprovalArgumentsJson`, which
+ * the card puts after its decision buttons.
  *
  * @param {Object} props
  * @param {Object} props.args - the arguments (as the assistant wrote them, or as edited)
@@ -213,14 +214,7 @@ function Field({ name, value, draft, invalid, onChange, inputId }) {
 function ApprovalArguments({ args, draft = null, invalid = [], onChange, labelledBy }) {
   const { t } = useTranslation();
   const baseId = useId();
-  const [showJson, setShowJson] = useState(false);
   const entries = Object.entries(args && typeof args === 'object' ? args : {});
-  let json;
-  try {
-    json = JSON.stringify(args ?? {}, null, 2);
-  } catch {
-    json = String(args);
-  }
 
   return (
     <div className="mt-1">
@@ -269,27 +263,49 @@ function ApprovalArguments({ args, draft = null, invalid = [], onChange, labelle
           })}
         </dl>
       )}
-      {entries.length > 0 && (
-        <div className="mt-1">
-          <button
-            type="button"
-            aria-expanded={showJson}
-            onClick={() => setShowJson(v => !v)}
-            className="text-xs text-fg-muted underline hover:text-fg focus:outline-hidden focus-visible:ring-2 focus-visible:ring-action-ring"
-          >
-            {showJson
-              ? t('chat.toolApproval.hideJson', 'Hide the exact arguments')
-              : t('chat.toolApproval.showJson', 'Show the exact arguments (JSON)')}
-          </button>
-          {showJson && (
-            <pre
-              data-testid="tool-approval-args-json"
-              className="mt-1 max-h-64 overflow-auto whitespace-pre-wrap break-words rounded-md border border-line bg-bg p-2 font-mono text-xs text-fg"
-            >
-              {json}
-            </pre>
-          )}
-        </div>
+    </div>
+  );
+}
+
+/**
+ * "Show the exact arguments (JSON)": the call's arguments exactly as they run,
+ * behind a toggle. The card renders it after its decision buttons, so the
+ * first Tab from the focused card still reaches Approve.
+ *
+ * @param {Object} props
+ * @param {Object} props.args - the arguments
+ * @returns {JSX.Element|null}
+ */
+export function ApprovalArgumentsJson({ args }) {
+  const { t } = useTranslation();
+  const [showJson, setShowJson] = useState(false);
+  const entries = Object.entries(args && typeof args === 'object' ? args : {});
+  if (entries.length === 0) return null;
+  let json;
+  try {
+    json = JSON.stringify(args ?? {}, null, 2);
+  } catch {
+    json = String(args);
+  }
+  return (
+    <div className="mt-1">
+      <button
+        type="button"
+        aria-expanded={showJson}
+        onClick={() => setShowJson(v => !v)}
+        className="text-xs text-fg-muted underline hover:text-fg focus:outline-hidden focus-visible:ring-2 focus-visible:ring-action-ring"
+      >
+        {showJson
+          ? t('chat.toolApproval.hideJson', 'Hide the exact arguments')
+          : t('chat.toolApproval.showJson', 'Show the exact arguments (JSON)')}
+      </button>
+      {showJson && (
+        <pre
+          data-testid="tool-approval-args-json"
+          className="mt-1 max-h-64 overflow-auto whitespace-pre-wrap break-words rounded-md border border-line bg-bg p-2 font-mono text-xs text-fg"
+        >
+          {json}
+        </pre>
       )}
     </div>
   );
