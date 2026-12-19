@@ -16996,5 +16996,16 @@
     "done": "Your password was changed. You were signed out on all other devices.",
     "saving": "Changing…",
     "submit": "Change password"
+  },
+  "agents": {
+    "chat": {
+      "loading": "Loading the agent…",
+      "runsAsYou": "Runs as you",
+      "kind": {
+        "conversation": "Conversation",
+        "scheduled": "Scheduled",
+        "handoff": "Handed over"
+      }
+    }
   }
 }
