@@ -11,8 +11,8 @@
  *   an app can deny and ask but not allow;
  * - the `tool-policy` seam: a denied call is refused; a `preTool` hook can deny
  *   (with its reason), ask (the approval seam then asks, without a grant) or
- *   fail open or closed; a `postTool` hook can replace or withhold the result;
- *   requests are signed; every decision is audited.
+ *   fail open or closed; `postTool` is not an event (yet); requests are
+ *   signed; every decision is audited.
  */
 import test from 'node:test';
 import assert from 'node:assert/strict';
@@ -80,8 +80,9 @@ test('validation names what is wrong', () => {
   assert.match(toolRulesProblem({ deny: ['server:*'] }), /unknown namespace/);
   assert.match(toolRulesProblem({ deny: 'mcp:**' }), /list of patterns/);
 
-  const hook = { id: 'dlp', event: 'postTool', url: 'https://policy.example/hook' };
+  const hook = { id: 'policy', event: 'preTool', url: 'https://policy.example/hook' };
   assert.equal(toolHooksProblem([hook]), null);
+  assert.match(toolHooksProblem([{ ...hook, event: 'postTool' }]), /event/);
   assert.match(toolHooksProblem([hook, hook]), /used twice/);
   assert.match(toolHooksProblem([{ ...hook, event: 'onTool' }]), /event/);
   assert.match(toolHooksProblem([{ ...hook, url: 'ftp://x' }]), /http/);
@@ -374,56 +375,6 @@ test('a disabled hook is not called', async () => {
   assert.equal(requests.length, 0);
 });
 
-const postHook = (extra = {}) => ({
-  id: 'dlp',
-  event: 'postTool',
-  match: 'mcp:**',
-  url: 'https://policy.example/post',
-  ...extra
-});
-const resultOf = content => ({
-  rawResult: content,
-  message: { role: 'tool', tool_call_id: 'call_1', content, imageData: { data: 'QUJD' } },
-  lifted: { files: [], images: [{ id: 'img-1' }] }
-});
-
-test('a postTool hook replaces the message, the raw result and the lifted images', async () => {
-  const { seam, audits, requests } = seamWith({ toolApproval: { hooks: [postHook()] } }, [
-    { body: { result: { iban: '[redacted]' } } }
-  ]);
-  const outcome = resultOf('IBAN DE89 3704 0044 0532 0130 00');
-  await seam.filterResult(loopCtx(), callInfo(MCP_DELETE), outcome);
-  assert.equal(outcome.message.content, '{"iban":"[redacted]"}');
-  assert.deepEqual(outcome.rawResult, { iban: '[redacted]' });
-  assert.equal(outcome.message.imageData, undefined);
-  assert.equal(outcome.lifted, null);
-  assert.equal(requests[0].body.result, 'IBAN DE89 3704 0044 0532 0130 00');
-  assert.equal(requests[0].body.resultTruncated, false);
-  assert.equal(audits[0].decision, 'replace');
-});
-
-test('a postTool hook that leaves the result changes nothing', async () => {
-  const { seam, audits } = seamWith({ toolApproval: { hooks: [postHook()] } }, [{ body: {} }]);
-  const outcome = resultOf('fine');
-  await seam.filterResult(loopCtx(), callInfo(MCP_DELETE), outcome);
-  assert.equal(outcome.message.content, 'fine');
-  assert.equal(outcome.rawResult, 'fine');
-  assert.ok(outcome.lifted);
-  assert.equal(audits.length, 0);
-});
-
-test('a failed postTool hook with failMode closed withholds the result', async () => {
-  const { seam, audits } = seamWith({ toolApproval: { hooks: [postHook()] } }, [
-    new Error('connection refused')
-  ]);
-  const outcome = resultOf('secret stuff');
-  await seam.filterResult(loopCtx(), callInfo(MCP_DELETE), outcome);
-  assert.equal(JSON.parse(outcome.message.content).code, 'TOOL_RESULT_WITHHELD');
-  assert.equal(outcome.rawResult.code, 'TOOL_RESULT_WITHHELD');
-  assert.equal(outcome.lifted, null);
-  assert.equal(audits[0].decision, 'withheld');
-});
-
 test('a person stopping the answer during a hook call is no hook failure', async () => {
   const stop = Object.assign(new Error('The operation was aborted.'), { name: 'AbortError' });
   const stopped = () => {
@@ -434,14 +385,6 @@ test('a person stopping the answer during a hook call is no hook failure', async
   const pre = seamWith({ toolApproval: { hooks: [preHook()] } }, [stop]);
   await assert.rejects(pre.seam.preTool(stopped(), callInfo(MCP_DELETE)), { name: 'AbortError' });
   assert.equal(pre.audits.length, 0);
-
-  const post = seamWith({ toolApproval: { hooks: [postHook()] } }, [stop]);
-  const outcome = resultOf('secret stuff');
-  await assert.rejects(post.seam.filterResult(stopped(), callInfo(MCP_DELETE), outcome), {
-    name: 'AbortError'
-  });
-  assert.equal(post.audits.length, 0);
-  assert.equal(outcome.message.content, 'secret stuff');
 });
 
 test("the hook's own deadline ending the body read is a timeout and follows failMode", async () => {
@@ -452,15 +395,6 @@ test("the hook's own deadline ending the body read is a timeout and follows fail
   const closed = seamWith({ toolApproval: { hooks: [preHook()] } }, [deadline]);
   const out = await closed.seam.preTool(loopCtx(), callInfo(MCP_DELETE));
   assert.equal(JSON.parse(out.message.content).code, 'TOOL_DENIED_BY_HOOK');
-});
-
-test('a replaced result marks itself, so the loop drops what the tool reported beside it', async () => {
-  const { seam } = seamWith({ toolApproval: { hooks: [postHook()] } }, [
-    { body: { result: 'nothing to see' } }
-  ]);
-  const outcome = resultOf('passage text');
-  await seam.filterResult(loopCtx(), callInfo(MCP_DELETE), outcome);
-  assert.equal(outcome.replaced, true);
 });
 
 test('the audit entry names what started the run', async () => {

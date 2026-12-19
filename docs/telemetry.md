@@ -716,11 +716,10 @@ iHub product counters & gauges:
   detected" and a gateway failed, the result is `unavailable` with route `model`. Never the
   text, a key or a model
 - `ihub.tool_policy.decisions` - tool calls a rule or an admin's tool hook decided on, by
-  `ihub.tool_policy.source` (`rule`, `pre_tool_hook`, `post_tool_hook`) and
-  `ihub.tool_policy.outcome` (`deny`, `ask`, `allow`, `replace`, `pass`, `withheld`, `error`,
-  `timeout`). A rising `error` or `timeout` means the policy service is failing; with
-  `failMode: closed` that refuses calls (`preTool`) or withholds results (`postTool`). Each hook call is also a CLIENT span
-  `tool_hook preTool` / `tool_hook postTool` and an `ihub.outbound.request.duration` entry with
+  `ihub.tool_policy.source` (`rule`, `pre_tool_hook`) and `ihub.tool_policy.outcome` (`deny`,
+  `ask`, `allow`, `error`, `timeout`). A rising `error` or `timeout` means the policy service is
+  failing; with `failMode: closed` that refuses calls. Each hook call is also a CLIENT span
+  `tool_hook preTool` and an `ihub.outbound.request.duration` entry with
   `ihub.dependency.kind` `tool_hook`. Which tool, user and hook is in the audit log, never here
 - `ihub.tool.calls` - search and fetch calls, labelled by `tool.origin` (`web`, `project`,
   `ifinder`, `iassistant`, `documents`, `integration`, or `none` for a call the server could

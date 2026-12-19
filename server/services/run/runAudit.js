@@ -135,14 +135,14 @@ export default auditRefusal;
 
 /**
  * Record what a tool rule or an admin's tool hook decided on a call (#3195):
- * a refusal (`deny`, also counted as `tool_denied` on `ihub.security.events`),
- * an approval a hook forced (`ask`), or a result a post hook replaced or that
- * was withheld. Who and which tool is here, never in the metrics.
+ * a refusal (`deny`, also counted as `tool_denied` on `ihub.security.events`)
+ * or an approval a hook forced (`ask`). Who and which tool is here, never in
+ * the metrics.
  *
  * @param {Object} params
  * @param {string|null} params.principalId - whom the run acts as (as the run log keeps it)
  * @param {string} params.ruleId - the tool's rule id (`mcp:hr:delete_file`)
- * @param {'deny'|'ask'|'replace'|'withheld'} params.decision
+ * @param {'deny'|'ask'} params.decision
  * @param {'rule'|'hook'} params.by
  * @param {string} [params.hookId]
  * @param {string} [params.pattern] - the rule's pattern
@@ -172,16 +172,14 @@ export function auditToolPolicyDecision({
   const what = by === 'rule' ? `rule "${pattern}"` : `hook "${hookId}"`;
   const summaries = {
     deny: `Refused tool ${ruleId}: ${what}`,
-    ask: `Asked a person before tool ${ruleId}: ${what}`,
-    replace: `Replaced the result of tool ${ruleId}: ${what}`,
-    withheld: `Withheld the result of tool ${ruleId}: ${what} failed`
+    ask: `Asked a person before tool ${ruleId}: ${what}`
   };
   return logAudit({
     action: 'execute',
     resource: 'tool',
     resourceId: String(ruleId || ''),
     summary: summaries[decision] || `Tool ${ruleId}: ${what}`,
-    result: decision === 'deny' || decision === 'withheld' ? 'failure' : 'success',
+    result: decision === 'deny' ? 'failure' : 'success',
     source: SOURCE_BY_ORIGIN[runOrigin] || 'web',
     actor: principalId
       ? {

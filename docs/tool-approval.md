@@ -178,15 +178,14 @@ the direct tool API refuse a call of a denied tool, because nobody can approve i
 
 ## Tool hooks
 
-A tool hook sends a matching tool call to your own policy service. Set hooks in **Admin → Security →
+A tool hook sends a matching tool call to your own policy service before it runs. Set hooks in **Admin → Security →
 Tool approval → Rules and hooks** (`toolApproval.hooks` in `platform.json`).
 
 ```json
 "toolApproval": {
   "hooks": [
     { "id": "policy", "event": "preTool", "match": "mcp:**", "url": "https://policy.example.com/pre",
-      "timeoutMs": 3000, "failMode": "closed", "credentialRef": "policy-hook-secret" },
-    { "id": "dlp", "event": "postTool", "match": "**", "url": "https://policy.example.com/post" }
+      "timeoutMs": 3000, "failMode": "closed", "credentialRef": "policy-hook-secret" }
   ]
 }
 ```
@@ -194,11 +193,11 @@ Tool approval → Rules and hooks** (`toolApproval.hooks` in `platform.json`).
 | Field           | Meaning                                                                       |
 | --------------- | ----------------------------------------------------------------------------- |
 | `id`            | The hook's name in the audit log.                                              |
-| `event`         | `preTool`: before the call runs. `postTool`: after it returned.                |
+| `event`         | `preTool`: before the call runs. The only value for now.                       |
 | `match`         | A pattern as for rules. Default `**`, every tool.                              |
 | `url`           | The policy service. Called with `POST` through the outbound proxy and the SSL settings. |
 | `timeoutMs`     | 100 to 30000. Default 3000.                                                    |
-| `failMode`      | What a failure or a timeout means. `closed` (default): refuse the call, or withhold the result. `open`: go on as if there were no hook. |
+| `failMode`      | What a failure or a timeout means. `closed` (default): refuse the call. `open`: go on as if there were no hook. |
 | `credentialRef` | A credential of type **Secret** from **Admin → Credentials**. Its value signs the request. |
 | `enabled`       | `false` turns the hook off.                                                    |
 
@@ -217,30 +216,26 @@ The request body:
 }
 ```
 
-A `postTool` request adds `result` (the tool's result as text, at most 64 KB) and
-`resultTruncated`. `user.id` is the id the run log keeps; it is pseudonymized unless the run log
+`user.id` is the id the run log keeps; it is pseudonymized unless the run log
 records full identities.
 
 With a `credentialRef`, the request carries `X-iHub-Timestamp` (Unix seconds) and
 `X-iHub-Signature: sha256=<hex>`, the HMAC-SHA256 of `<timestamp>.<body>` with the secret. Check
 both in your service, and refuse an old timestamp.
 
-The answer is a JSON object:
+The answer is a JSON object: `{ "decision": "allow" | "deny" | "ask", "reason": "…" }`. `deny`
+refuses the call with `TOOL_DENIED_BY_HOOK`; the model sees the reason. `ask` makes a person approve
+the call, even where no mode asks, and the card offers no **Approve & allow for this chat**. `allow`
+only means no objection: the modes and rules still apply. Hooks are called in order; the first
+`deny` ends it.
 
-- **`preTool`**: `{ "decision": "allow" | "deny" | "ask", "reason": "…" }`. `deny` refuses the call
-  with `TOOL_DENIED_BY_HOOK`; the model sees the reason. `ask` makes a person approve the call,
-  even where no mode asks, and the card offers no **Approve & allow for this chat**. `allow` only
-  means no objection: the modes and rules still apply. Hooks are called in order; the first `deny`
-  ends it.
-- **`postTool`**: `{}` keeps the result. `{ "result": … }` replaces what the model and the chat get.
-  The hook runs before the result is shortened or stored, so the stored copy, the chat log and a
-  later re-read by the model all hold the replaced result. Images in the result are dropped. A
-  failed hook with `failMode: closed` withholds the result (`TOOL_RESULT_WITHHELD`).
+Hooks do not see or change what a tool returns. To keep personal data or secrets out of answers,
+use the [content guardrails](guardrails.md), which check the answer.
 
 A person who stops the answer while a hook is called stops the run. This is no hook failure: the
 fail mode does not apply and nothing is audited.
 
-Every refusal, forced approval and replaced or withheld result is written to the audit log
+Every refusal and forced approval is written to the audit log
 (`execute` on the resource `tool`, with the rule's pattern or the hook's id). The metric
 `ihub.tool_policy.decisions` counts them by source and outcome ([Telemetry](telemetry.md)).
 

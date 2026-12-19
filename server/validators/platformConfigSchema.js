@@ -1429,9 +1429,9 @@ export const platformConfigSchema = z
           })
           .optional(),
         /**
-         * Tool hooks (#3195): an HTTP call before (`preTool`) or after
-         * (`postTool`) a matching tool runs, which can allow, deny or ask,
-         * or replace a result. Signed with the secret of `credentialRef`.
+         * Tool hooks (#3195): an HTTP call before (`preTool`) a matching
+         * tool runs, which can allow, deny or ask. Signed with the secret of
+         * `credentialRef`.
          */
         hooks: z
           .array(

@@ -17,8 +17,6 @@
  *                                        step are grouped (`parallelMode: 'readOnly'`): a call that a
  *                                        seam may take over never runs side by side with another one. A
  *                                        seam whose `preTool` can return `handled` has this hook
- *   filterResult(ctx, info, result)      after a tool ran, before its result is bounded and spilled;
- *                                        may replace `result.message`, `result.rawResult`, `result.lifted`
  *   postTool(ctx, info, outcome)         after a tool ran; may mutate `outcome.message`, set
  *                                        `outcome.knowledgeSource`
  *   stepEnd(ctx, step)                   after each model response was consumed

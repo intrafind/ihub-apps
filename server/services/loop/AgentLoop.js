@@ -251,7 +251,7 @@ export class AgentLoop {
   }
 
   /**
-   * Register a seam `{ name, preStep, preTool, liftResult, filterResult, postTool, stepEnd,
+   * Register a seam `{ name, preStep, preTool, liftResult, postTool, stepEnd,
    * onChunk, streamEnd, onHallucinated, onCircuitBroken, onCompactionStart,
    * onCompaction, onAnswer }`.
    *
@@ -1773,15 +1773,6 @@ export class AgentLoop {
         message = { role: 'tool', tool_call_id: call.id, name, content: JSON.stringify(rawResult) };
       }
     }
-
-    // A seam may replace the result before it is bounded and spilled (an
-    // admin's postTool hook, services/loop/seams/toolPolicySeam.js), so the
-    // spill, a later recall and the postTool seams all hold what it left.
-    const filtered = { rawResult, message, lifted };
-    await runHooks(seams, 'filterResult', ctx, info, filtered);
-    ({ rawResult, message, lifted } = filtered);
-    // A replaced result brings none of what the tool reported on the side.
-    if (filtered.replaced) reported.length = 0;
 
     // Whether the call failed, from the result as the tool returned it: once an
     // oversized result is bounded, the transcript holds a preview wrapper that
