@@ -29,12 +29,20 @@ import { userLogFields } from '../../telemetry/identity.js';
 import { getLocalizedString } from '../../utils/localize.js';
 import { workflowAnswerParts } from '../workflow/answerParts.js';
 import { installedIntegrationById } from '../integrations/installedRefs.js';
-import { directCallNeedsApproval, resolveSideEffect } from '../../utils/toolApproval.js';
+import {
+  directCallNeedsApproval,
+  isToolDeniedByRule,
+  resolveSideEffect
+} from '../../utils/toolApproval.js';
 import { APPROVAL_ERROR_CODES } from '../../../shared/toolApproval.js';
 import { argumentsDigest, gatewayRequestStateCodec } from './gatewayRequestState.js';
 import { attachGatewaySkills } from './gatewaySkills.js';
 import { attachGatewayTasks, clientAcceptsTasks, startGatewayTask } from './gatewayTasks.js';
 import { withMcpToolSpan } from '../../telemetry/traces.js';
+
+/** The tool error of a call an administrator's rule never runs. */
+const DENIED_BY_RULE_TEXT =
+  "TOOL_DENIED_BY_RULE: an administrator's rule does not allow this tool. It was not run.";
 
 /**
  * Whether a tool exposed through the gateway needs a person's approval
@@ -486,7 +494,10 @@ export async function buildMcpServer({ user, platform, era = 'legacy' }) {
       await import('../integrations/integrationTools.js');
     let tools = filterDirectoryToolsForUser(
       filterIntegrationToolsForUser(
-        (await discoverIntegrationTools(language)).filter(tool => isToolAllowed(tool, expose)),
+        (await discoverIntegrationTools(language)).filter(
+          // A tool an administrator's rule never runs is not offered (#3195).
+          tool => isToolAllowed(tool, expose) && !isToolDeniedByRule(tool, platform)
+        ),
         user
       ),
       user
@@ -554,6 +565,10 @@ export async function buildMcpServer({ user, platform, era = 'legacy' }) {
           // Once the person approved, the runner runs the call as the caller's
           // own act; any other call the policy gates is refused by the runner.
           let approvedByPerson = false;
+          // A rule saved since the list was sent: refused, never asked for.
+          if (isToolDeniedByRule(tool, configCache.getPlatform?.() || platform)) {
+            return toolErrorResult(DENIED_BY_RULE_TEXT);
+          }
           if (gatewayCallNeedsApproval(tool, configCache.getPlatform?.() || platform)) {
             const approval = await gatewayApproval({ server, ctx, tool, args, user });
             if (!approval.approved) return approval.result;
@@ -590,6 +605,12 @@ export async function buildMcpServer({ user, platform, era = 'legacy' }) {
               err.code === TOOL_REFUSAL_CODES.NOT_GRANTED
             ) {
               return toolErrorResult(ACCESS_DENIED_TOOL);
+            }
+            if (
+              err instanceof ToolCallRefusedError &&
+              err.code === TOOL_REFUSAL_CODES.DENIED_BY_RULE
+            ) {
+              return toolErrorResult(DENIED_BY_RULE_TEXT);
             }
             if (
               err instanceof ToolCallRefusedError &&

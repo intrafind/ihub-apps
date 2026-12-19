@@ -623,6 +623,22 @@ export function toolNeedsApproval(toolDef, app = null, platform = null) {
 }
 
 /**
+ * Whether an administrator's rule says never to run this tool (#3195): the
+ * deny it was stamped with when offered, or a platform deny saved since.
+ * Calls outside the agent loop (MCP gateway, A2A, the direct tool API,
+ * workflow action steps) refuse such a tool; no person can approve it.
+ *
+ * @param {Object|null} toolDef
+ * @param {Object|null} platform
+ * @returns {boolean}
+ */
+export function isToolDeniedByRule(toolDef, platform) {
+  if (!toolDef) return false;
+  if (resolveToolApproval(toolDef, null, platform).denied === true) return true;
+  return toolRuleFor(toolDef, null, platform)?.decision === 'deny';
+}
+
+/**
  * Whether a call that reaches a tool outside the agent loop — the MCP gateway,
  * the direct tool API for a token caller — needs a person's
  * approval. Nobody on those paths can give it, so such a call is refused

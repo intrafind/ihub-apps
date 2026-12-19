@@ -78,6 +78,8 @@ export const TOOL_REFUSAL_CODES = Object.freeze({
   APPROVAL_UNDECIDED: 'TOOL_APPROVAL_UNDECIDED',
   /** The tool needs a person's approval and nobody here can give it. */
   APPROVAL_REQUIRED_NO_USER: APPROVAL_ERROR_CODES.APPROVAL_REQUIRED_NO_USER,
+  /** An administrator's rule says never to run the tool (`toolApproval.rules.deny`). */
+  DENIED_BY_RULE: 'TOOL_DENIED_BY_RULE',
   /** The call names a run context that `createRunContext` did not build. */
   RUN_CONTEXT_INVALID: 'RUN_CONTEXT_INVALID',
   /** The tool is outside the grant of the run, or the principal may no longer use it. */
@@ -398,6 +400,15 @@ export class ToolRunner {
     const capped = context.pageReads?.admit?.(toolId);
     if (capped) return capped;
 
+    // A "never run" rule is no approval anyone can give. In the agent loop the
+    // tool-policy seam answers it (`approval: 'seam'`); here every other caller.
+    if (context.approval !== 'seam' && (await this._isDeniedByRule(toolDef, context))) {
+      throw new ToolCallRefusedError(
+        TOOL_REFUSAL_CODES.DENIED_BY_RULE,
+        `Tool '${toolId}' is not allowed here by an administrator's rule.`
+      );
+    }
+
     if (context.approval === 'refuse' && (await this._needsApproval(toolDef, context))) {
       throw new ToolCallRefusedError(
         TOOL_REFUSAL_CODES.APPROVAL_REQUIRED_NO_USER,
@@ -492,6 +503,16 @@ export class ToolRunner {
     return directCallNeedsApproval(toolDef, context.platform ?? this.getPlatform(), {
       getInstallation: installedIntegrationById
     });
+  }
+
+  /**
+   * Whether an administrator's rule says never to run the tool.
+   *
+   * @private
+   */
+  async _isDeniedByRule(toolDef, context) {
+    const { isToolDeniedByRule } = await import('../../utils/toolApproval.js');
+    return isToolDeniedByRule(toolDef, context.platform ?? this.getPlatform());
   }
 
   /**
