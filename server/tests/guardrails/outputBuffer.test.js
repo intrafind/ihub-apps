@@ -113,6 +113,31 @@ test('a listed word at the end of a longer word is not refused', () => {
   assert.ok(g.push('mord ist').blocked);
 });
 
+test('every output guardrail runs on a streamed piece, also after a tentative block', () => {
+  const g1 = compileGuardrail({
+    id: 'g1',
+    name: { en: 'G1' },
+    stages: ['output'],
+    detectors: [{ type: 'wordlist', label: 'w', words: ['foo'] }],
+    action: 'block',
+    message: { en: 'Withdrawn.' },
+    appliesTo: { platform: true }
+  });
+  const g2 = compileGuardrail({
+    id: 'g2',
+    name: { en: 'G2' },
+    stages: ['output'],
+    detectors: [{ type: 'wordlist', label: 'w', words: ['secretproject'] }],
+    action: 'block',
+    message: { en: 'Withdrawn.' },
+    appliesTo: { platform: true }
+  });
+  const f = filter([g1, g2]);
+  const out = f.push('secretproject is foo');
+  assert.ok(out.blocked, 'the second guardrail refuses at once');
+  assert.equal(out.release, '');
+});
+
 test('a held tail starts at a word', () => {
   assert.equal(cutAtWordStart('Das ist Selbst', 14), 8);
   assert.equal(cutAtWordStart('Das ist ', 8), 8);

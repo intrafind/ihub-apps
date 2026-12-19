@@ -53,6 +53,10 @@ describe('built-in patterns', () => {
       'GB82 WEST 1234 5698 7654 32'
     ]);
     assert.equal(ibanChecksumValid('DE89370400440532013000'), true);
+    // An IBAN behind a candidate that is not one is still found.
+    assert.deepEqual(found('iban', 'RG24 1234 IBAN DE89 3704 0044 0532 0130 00'), [
+      'DE89 3704 0044 0532 0130 00'
+    ]);
     // Two IBANs in a row: both are found.
     assert.deepEqual(found('iban', 'DE89 3704 0044 0532 0130 00 DE89 3704 0044 0532 0130 00'), [
       'DE89 3704 0044 0532 0130 00',
@@ -89,6 +93,12 @@ describe('built-in patterns', () => {
     ]);
     assert.deepEqual(found('phone', 'On 12.03.2024 at 10:00'), []);
     assert.deepEqual(found('phone', 'Termin 01.02.2024 12345'), []);
+    // A number behind a rejected candidate is still found, and so are two in a row.
+    assert.deepEqual(found('phone', 'Am 01.02.2024 0171 1234567'), ['0171 1234567']);
+    assert.deepEqual(found('phone', 'Tel 030 1234567 / 0171 7654321'), [
+      '030 1234567',
+      '0171 7654321'
+    ]);
   });
 
   it('finds provider keys and private key headers', () => {

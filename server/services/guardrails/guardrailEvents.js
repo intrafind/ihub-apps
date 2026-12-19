@@ -26,7 +26,8 @@ import path from 'node:path';
 import logger from '../../utils/logger.js';
 import { createJsonlAppender } from '../../utils/jsonlAppender.js';
 import { getContentsPath } from '../../utils/contentsPath.js';
-import { recordGuardrailCheck, recordSecurityEvent } from '../../telemetry/metrics.js';
+import { recordGuardrailCheck } from '../../telemetry/metrics.js';
+import { logAudit } from '../AuditLogService.js';
 import {
   getUsageTrackingMode,
   isUsageTrackingEnabled,
@@ -134,9 +135,40 @@ export function buildGuardrailEvent(result, context, identity, mode) {
   };
 }
 
+const AUDIT_SOURCES = new Set(['web', 'mcp', 'api', 'schedule']);
+
+/**
+ * An audit entry for a key or password of this installation found in a
+ * message or an answer: who, where and what kind, never the text. The audit
+ * log also counts it as the security event `guardrail_secret_hit`.
+ *
+ * @param {Object} result - One chain result whose secrets detector fired
+ * @param {Object} context - As for {@link recordGuardrailResults}
+ */
+function auditSecretHit(result, context) {
+  const kinds = {};
+  for (const finding of result.findings) kinds[finding.kind] = (kinds[finding.kind] || 0) + 1;
+  logAudit({
+    action: 'verify',
+    resource: 'guardrail',
+    resourceId: result.guardrailId,
+    result: 'failure',
+    summary: 'A content guardrail found a secret of this installation',
+    source: AUDIT_SOURCES.has(context.surface) ? context.surface : 'web',
+    ...(context.user ? { actor: context.user } : {}),
+    details: {
+      stage: context.stage,
+      action: result.action,
+      kinds,
+      ...(context.appId ? { appId: context.appId } : {}),
+      ...(context.modelId ? { modelId: context.modelId } : {})
+    }
+  });
+}
+
 /**
  * Record what a chain run did: metrics always; events while usage tracking
- * is on; a security event for each secrets hit.
+ * is on; an audit entry (and with it a security event) for each secrets hit.
  *
  * @param {Object} params
  * @param {Array<Object>} params.results - `checkText().results`
@@ -161,7 +193,7 @@ export async function recordGuardrailResults({ results, context }) {
       action: result.action,
       seconds: result.ms / 1000
     });
-    if (result.detectors.includes('secrets')) recordSecurityEvent('guardrail_secret_hit');
+    if (result.detectors.includes('secrets')) auditSecretHit(result, context);
   }
   const eventful = (results || []).filter(result => eventTypeOf(result));
   if (eventful.length === 0 || !isUsageTrackingEnabled()) return 0;

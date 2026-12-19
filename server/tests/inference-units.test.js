@@ -529,6 +529,23 @@ describe('structured output', () => {
     assert.deepEqual(rejected, [1]);
   });
 
+  it('seam: a withdrawn answer is neither validated nor retried', () => {
+    const rejected = [];
+    const seam = structuredOutputSeam({
+      validate: createOutputValidator({ kind: 'json_object' }),
+      maxRetries: 1,
+      onAttemptRejected: info => rejected.push(info.attempt)
+    });
+    const review = seam.onAnswer(
+      {},
+      { content: 'Withdrawn by a guardrail.', finishReason: 'guardrail', canRetry: true }
+    );
+    assert.equal(review, null);
+    assert.equal(seam.verdict(), null);
+    assert.equal(seam.attempts(), 0);
+    assert.deepEqual(rejected, []);
+  });
+
   it('seam: checks the final step, not prose written before a tool call', () => {
     const seam = structuredOutputSeam({
       validate: createOutputValidator({ kind: 'json_schema', schema: normalizeSchema(schema) })

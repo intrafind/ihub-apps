@@ -1133,47 +1133,59 @@ export class LLMClient {
     // shown is what passed them, and a refused answer ends with the admin's
     // message instead (the accumulator then holds only that message).
     let filterDone = !outputFilter;
-    const refuseAnswer = notice => {
+    // While the output guardrails are on, tool-call deltas are held here and
+    // released whole with the complete chunk, once their arguments passed:
+    // a streamed `/v1` client would otherwise get them unchecked, and so would
+    // a structured answer lifted from the `json` tool after this filter.
+    const heldToolCalls = [];
+    const refuseAnswer = (notice, source = null) => {
       guardrailBlocked = true;
       filterDone = true;
+      // What the model generated still counts: the provider's usage when the
+      // refusing chunk carries it, otherwise an estimate from what it wrote.
+      accumulator.withdrawnChars =
+        outputFilter.answer.length +
+        heldToolCalls.reduce((sum, call) => sum + (call.function?.arguments?.length || 0), 0);
       accumulator.content = '';
       accumulator.toolCalls.length = 0;
+      heldToolCalls.length = 0;
       this._ledger(runId, RUN_LOG_EVENTS.GUARDRAIL_NOTICE, { step, ...notice });
       guardController.abort(GUARDRAIL_REASON);
       return normalizeChunk({
         content: [notice.message],
         complete: true,
         finishReason: 'guardrail',
-        guardrail: notice
+        guardrail: notice,
+        ...(source?.usage ? { usage: source.usage } : {})
       });
     };
     const filterChunk = chunk => {
       if (filterDone) return chunk;
+      if (chunk.tool_calls.length) mergeToolCallDeltas(heldToolCalls, chunk.tool_calls);
       const pushed = outputFilter.push(chunk.content.join(''));
       let release = pushed.release;
-      if (pushed.blocked) return refuseAnswer(pushed.blocked);
+      if (pushed.blocked) return refuseAnswer(pushed.blocked, chunk);
       let notice = null;
+      let toolCalls = [];
       if (chunk.complete) {
         filterDone = true;
-        // Tool calls stream as deltas and only run once the turn is
-        // complete, so their whole arguments are checked here, with the answer.
-        const calls = mergeToolCallDeltas(
-          accumulator.toolCalls.map(call => ({ ...call, function: { ...call.function } })),
-          chunk.tool_calls
-        );
-        const toolText = calls
+        // Tool calls only run once the turn is complete, so their whole
+        // arguments are checked here, with the answer.
+        const toolText = heldToolCalls
           .map(call => call.function?.arguments)
           .filter(args => typeof args === 'string' && args)
           .join('\n');
         const end = outputFilter.flush(toolText);
-        if (end.blocked) return refuseAnswer(end.blocked);
+        if (end.blocked) return refuseAnswer(end.blocked, chunk);
         release += end.release;
         notice = end.notice;
+        toolCalls = heldToolCalls.map(call => ({ ...call, function: { ...call.function } }));
       }
       if (notice) this._ledger(runId, RUN_LOG_EVENTS.GUARDRAIL_NOTICE, { step, ...notice });
       return {
         ...chunk,
         content: release ? [release] : [],
+        tool_calls: toolCalls,
         ...(notice ? { guardrail: notice } : {})
       };
     };
@@ -2115,7 +2127,13 @@ function estimateCallUsage(messages, accumulator) {
     }
   }
   const promptTokens = Math.ceil(chars / 4);
-  const completionTokens = Math.ceil((accumulator?.content?.length || 0) / 4);
+  // A withdrawn answer holds only the guardrail's message: count what the
+  // model wrote before it was withdrawn.
+  const completionChars = Math.max(
+    accumulator?.content?.length || 0,
+    accumulator?.withdrawnChars || 0
+  );
+  const completionTokens = Math.ceil(completionChars / 4);
   return { promptTokens, completionTokens, source: 'estimate' };
 }
 

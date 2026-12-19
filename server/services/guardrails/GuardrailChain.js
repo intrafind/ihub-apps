@@ -88,11 +88,21 @@ function runGuardrail(guardrail, parts, { secrets, runRegex }) {
  * @param {string|null} [params.modelId]
  * @param {boolean} [params.unattended=false] - Nobody can answer a warning
  * @param {Object[]} [params.guardrails] - Applicable guardrails; resolved when omitted
+ * @param {boolean} [params.exhaustive=false] - Run every guardrail, also after a block
  * @param {Object} [deps] - For tests: `secrets()`, `runRegex()`
  * @returns {{verdict: string, results: GuardrailResult[], durationMs: number}}
  */
 export function checkText(
-  { stage, parts, user = null, appId = null, modelId = null, unattended = false, guardrails },
+  {
+    stage,
+    parts,
+    user = null,
+    appId = null,
+    modelId = null,
+    unattended = false,
+    guardrails,
+    exhaustive = false
+  },
   deps = {}
 ) {
   const started = performance.now();
@@ -126,7 +136,9 @@ export function checkText(
       ms: performance.now() - t0
     });
     verdict = stricterVerdict(verdict, action);
-    if (verdict === 'block') break;
+    // A streamed answer checks a piece whose findings at the end may still
+    // change: every guardrail has to run there (`exhaustive`).
+    if (verdict === 'block' && !exhaustive) break;
   }
   return { verdict, results, durationMs: performance.now() - started };
 }

@@ -31,12 +31,12 @@ function guardrail(overrides = {}) {
   });
 }
 
-function setup({ guardrails, chunks = ['Hello'], events: sse, runLog } = {}) {
+function setup({ guardrails, chunks = ['Hello'], events: sse, runLog, resolve } = {}) {
   const records = [];
   const events = [];
   const ledger = [];
   const contentGuardrails = createContentGuardrails({
-    resolve: stage => guardrails.filter(g => g.enabled && g.stages.includes(stage)),
+    resolve: resolve || (stage => guardrails.filter(g => g.enabled && g.stages.includes(stage))),
     secrets: () => [SECRET],
     record: async ({ results, context }) => {
       events.push({ results, context });
@@ -154,6 +154,25 @@ test('the same user message is checked once per run, not once per agent step', a
   assert.equal(events.length, 1, 'one check with events for the run');
 });
 
+test('a run that changes model checks the guardrails of the new model', async () => {
+  const observe = guardrail({ id: 'obs', stages: ['input'], action: 'observe' });
+  const block = guardrail({ id: 'blk', stages: ['input'], action: 'block' });
+  const { client, calls } = setup({
+    guardrails: [observe, block],
+    // `blk` applies only to the second model.
+    resolve: (stage, { modelId }) => (modelId === 'vl' ? [observe, block] : [observe])
+  });
+  const messages = [{ role: 'user', content: `my key ${SECRET}` }];
+  await drain(
+    await client.execute({ modelId: 'oa', messages, telemetry: { runId: 'run-nodes', step: 0 } })
+  );
+  await assert.rejects(
+    client.execute({ modelId: 'vl', messages, telemetry: { runId: 'run-nodes', step: 1 } }),
+    err => err.code === LLM_ERROR_CODES.GUARDRAIL_BLOCKED
+  );
+  assert.equal(calls.length, 1, 'only the first node reached a model');
+});
+
 test('the chat pre-check hash skips the backstop', async () => {
   const { client, calls } = setup({ guardrails: [guardrail({ stages: ['input'] })] });
   const { partsFromMessages } = await import('../../services/guardrails/messageParts.js');
@@ -242,6 +261,52 @@ test('a secret in the arguments of a tool call refuses the turn, and no tool run
   assert.deepEqual(result.toolCalls, []);
   assert.equal(result.content, 'Not allowed here.');
   assert.equal(records[0].outcome, 'blocked');
+});
+
+test('tool-call deltas are held until the turn passed, then released whole', async () => {
+  const delta = (call, finish = null) => ({
+    choices: [{ index: 0, delta: { tool_calls: [call] }, finish_reason: finish }]
+  });
+  const sse = [
+    delta({ index: 0, id: 'c1', type: 'function', function: { name: 'lookup', arguments: '' } }),
+    delta({ index: 0, function: { arguments: '{"q":' } }),
+    delta({ index: 0, function: { arguments: '"weather"}' } }),
+    { choices: [{ index: 0, delta: {}, finish_reason: 'tool_calls' }] },
+    '[DONE]'
+  ];
+  const { client } = setup({ guardrails: [guardrail()], events: sse });
+  const stream = await client.execute({
+    modelId: 'oa',
+    messages: [{ role: 'user', content: 'go' }]
+  });
+  const seen = [];
+  for await (const chunk of stream) seen.push(chunk);
+  const early = seen.filter(chunk => !chunk.complete);
+  assert.ok(early.every(chunk => chunk.tool_calls.length === 0));
+  const last = seen.at(-1);
+  assert.equal(last.complete, true);
+  assert.equal(last.tool_calls.length, 1);
+  assert.equal(last.tool_calls[0].function.arguments, '{"q":"weather"}');
+  const result = stream.result();
+  assert.equal(result.toolCalls.length, 1);
+  assert.equal(result.toolCalls[0].function.name, 'lookup');
+  assert.equal(result.toolCalls[0].function.arguments, '{"q":"weather"}');
+});
+
+test('a withdrawn answer keeps the provider usage of the refusing chunk', async () => {
+  const usage = { prompt_tokens: 11, completion_tokens: 42, total_tokens: 53 };
+  const { client, records } = setup({
+    guardrails: [guardrail()],
+    events: openaiText(['Key: ', 'sk-proj-Zq8vR2mT6wLp4XyN9cB1'], { usage }) // gitleaks:allow (test value)
+  });
+  const stream = await client.execute({
+    modelId: 'oa',
+    messages: [{ role: 'user', content: 'x' }]
+  });
+  const { result } = await drain(stream);
+  assert.equal(result.finishReason, 'guardrail');
+  assert.equal(records[0].usage.completionTokens, 42);
+  assert.notEqual(records[0].usage.source, 'estimate');
 });
 
 test('an answer without a candidate streams without hold-back', async () => {

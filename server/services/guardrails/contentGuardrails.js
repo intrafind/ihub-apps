@@ -231,8 +231,13 @@ export function createContentGuardrails(deps = {}) {
       if (call.precheck?.checkedHashes?.includes(hash)) return { verdict: 'pass' };
 
       // An agent loop sends the same user message with every step: check it
-      // once per run, and count it once.
-      const key = runId ? `${runId}|${identityOf()}|${hash}` : null;
+      // once per run, and count it once. The guardrails that apply are part
+      // of the key: a workflow's nodes share a run but not a model or app.
+      const applied = guardrails
+        .map(guardrail => guardrail.id)
+        .sort()
+        .join(',');
+      const key = runId ? `${runId}|${identityOf()}|${applied}|${hash}` : null;
       let outcome = key ? memo.get(key) : undefined;
       if (!outcome) {
         const span = startSpan('guardrail input', {
@@ -382,7 +387,7 @@ export class OutputFilter {
     if (toolText) parts.push({ part: 'answer', text: toolText });
     const checked = checkText(
       // A warning on an answer needs no answer from anyone: it is shown with it.
-      { stage: 'output', parts, guardrails: this.guardrails },
+      { stage: 'output', parts, guardrails: this.guardrails, exhaustive: !final },
       { secrets: this.secrets }
     );
     this.ms += performance.now() - started;

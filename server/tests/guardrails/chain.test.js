@@ -208,10 +208,27 @@ describe('installation secrets', () => {
       credentials: { c1: { type: 'bearer', token: 'Bt4Rx9Mw2Qe7Ly1Pn6Zs3Kd' } }, // gitleaks:allow (test value)
       models: [{ id: 'm', apiKey: 'Mk3Vn8Rt1Yw6Qa9Ls2Xc5Bp' }], // gitleaks:allow (test value)
       providers: [{ id: 'p', apiKey: 'short' }],
-      env: { MY_API_KEY: 'Ek2Tz7Ww4Rn9Pq1Lv6Xm3Cb', PATH: '/usr/bin:/bin:/usr/local/bin/extra' } // gitleaks:allow (test value)
+      env: { MY_API_KEY: 'Ek2Tz7Ww4Rn9Pq1Lv6Xm3Cb', PATH: '/usr/bin:/bin:/usr/local/bin/extra' }, // gitleaks:allow (test value)
+      keys: []
     });
     assert.equal(secrets.length, 4);
     assert.ok(!secrets.includes('/usr/bin:/bin:/usr/local/bin/extra'));
+  });
+
+  it('collects the encryption key, the signing secret and their environment variables', () => {
+    const secrets = collectInstallationSecrets({
+      platform: {},
+      credentials: {},
+      models: [],
+      providers: [],
+      env: {
+        TOKEN_ENCRYPTION_KEY: 'a3f9c1e7b2d84f6091ac5e3b7d2f8c41', // gitleaks:allow (test value)
+        TOKEN_ENCRYPTION_KEY_PREVIOUS: '9e8d7c6b5a4f3e2d1c0b9a8f7e6d5c4b', // gitleaks:allow (test value)
+        JWT_PUBLIC_KEY_PATH: '/etc/ihub/keys/jwt-public-key.pem'
+      },
+      keys: ['Gq5Wv1Hz8Lm3Tc6Rx9Np2Ks4Yb', null] // gitleaks:allow (test value)
+    });
+    assert.equal(secrets.length, 3);
   });
 
   it('reports every occurrence', () => {

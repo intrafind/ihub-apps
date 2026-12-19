@@ -769,7 +769,12 @@ export default function registerOpenAIProxyRoutes(
       }
       const result = liftJsonToolResult(llmStream.result(), format);
       run.finish(result);
-      if (validate && !clientDisconnected && result.toolCalls.length === 0) {
+      if (
+        validate &&
+        !clientDisconnected &&
+        result.toolCalls.length === 0 &&
+        result.finishReason !== 'guardrail'
+      ) {
         // The text is already on the wire, so there is no second attempt: an
         // answer that does not validate ends the stream with an in-band error.
         const verdict = { ...createOutputValidator(format)(result.content), attempts: 1 };

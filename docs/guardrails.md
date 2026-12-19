@@ -44,7 +44,9 @@ use the admin API below.
 - **A blocked answer**: the answer stops. Its text is replaced by the guardrail's message, with a
   line such as "Withdrawn: the content rule “Secrets of this installation” found an API key".
   The line says what kind of content was found, never the text itself.
-  The `/v1` API ends the answer with the finish reason `content_filter`.
+  The `/v1` chat completions API ends the answer with the finish reason `content_filter`; the
+  `/v1/responses` API returns an `incomplete` response with the reason `content_filter`. A withdrawn
+  answer is not checked against a requested JSON schema and is not retried.
 - **A warning on an answer**: the answer is shown, with the guardrail's message above it.
 - **A warning on a message**: for now, it acts as the guardrail's `unattended` action. The dialog
   that lets people edit or send anyway comes in a later version.
@@ -58,7 +60,8 @@ characters. With a word list or a custom pattern, the held part always starts at
 word, so a listed word is not found at the end of a longer word.
 
 When the model calls a tool, the arguments of the call are checked with the answer before the tool
-runs. A blocked finding there withdraws the answer, and no tool runs.
+runs. Tool calls are sent on only after that check. A blocked finding there withdraws the answer,
+and no tool runs.
 
 ## What is recorded
 
@@ -81,4 +84,6 @@ has the outcome `blocked`. With usage tracking on, each finding also writes one 
 | `GET /api/admin/guardrail-templates` | Starting points: personal data, secrets, banned words |
 | `POST /api/admin/guardrails/_test` | Body `{ guardrail, text }`: the findings and the verdict, not written to the audit log |
 
-Switching a guardrail from observing to warning or blocking writes an audit entry.
+Switching a guardrail from observing to warning or blocking writes an audit entry. So does every key
+or password of this installation that a guardrail finds: the entry names the person, the guardrail and
+the kind of content, never the text.

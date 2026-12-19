@@ -7,8 +7,11 @@
  *
  * Sources: the stored API keys of models and providers, the secret fields of
  * the credential store, the secrets of platform.json
- * (`utils/redactedSecrets.js` `PLATFORM_SECRET_PATHS`) and environment
- * variables whose name ends in `_API_KEY`, `_SECRET`, `_TOKEN` or `_PASSWORD`.
+ * (`utils/redactedSecrets.js` `PLATFORM_SECRET_PATHS`), the key that encrypts
+ * stored secrets and the secret that signs sign-in tokens (also when iHub
+ * generated them), and environment variables whose name ends in `_API_KEY`,
+ * `_SECRET`, `_TOKEN`, `_PASSWORD`, `_ENCRYPTION_KEY`, `_PRIVATE_KEY`,
+ * `_SECRET_KEY` or `_ACCESS_KEY`.
  *
  * Only values of at least {@link MIN_SECRET_LENGTH} characters that look
  * random ({@link MIN_ENTROPY_BITS} bits per character) count. A short or
@@ -32,7 +35,8 @@ export const MIN_SECRET_LENGTH = 16;
 /** Least Shannon entropy per character of a value that counts as a secret. */
 export const MIN_ENTROPY_BITS = 3;
 
-const ENV_SECRET_NAME = /(?:_API_KEY|_APIKEY|_SECRET|_TOKEN|_PASSWORD)$/;
+const ENV_SECRET_NAME =
+  /(?:_API_KEY|_APIKEY|_SECRET|_TOKEN|_PASSWORD|_ENCRYPTION_KEY|_ENCRYPTION_KEY_PREVIOUS|_PRIVATE_KEY|_SECRET_KEY|_ACCESS_KEY)$/;
 
 /**
  * Shannon entropy of a string in bits per character.
@@ -108,6 +112,7 @@ export function collectInstallationSecrets(sources = {}) {
   const models = sources.models ?? configCache.getModels(true)?.data ?? [];
   const providers = sources.providers ?? configCache.getProviders(true)?.data ?? [];
   const env = sources.env ?? process.env;
+  const keys = sources.keys ?? [tokenStorageService.encryptionKey, tokenStorageService.jwtSecret];
 
   const found = new Set();
   const add = value => {
@@ -122,6 +127,7 @@ export function collectInstallationSecrets(sources = {}) {
     }
   }
   for (const entry of [...(models || []), ...(providers || [])]) add(entry?.apiKey);
+  for (const value of keys || []) add(value);
   for (const [name, value] of Object.entries(env || {})) {
     if (ENV_SECRET_NAME.test(name)) add(value);
   }

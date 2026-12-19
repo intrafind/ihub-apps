@@ -143,9 +143,29 @@ function scanWith(regex, text, refine) {
       // A range shorter than the match leaves the rest to scan: a second IBAN
       // right after the first, say.
       regex.lastIndex = kept.end;
+    } else {
+      // A rejected candidate can hide a real one inside it (a date before a
+      // phone number, a word before an IBAN): scan again from the next
+      // character. The lookbehinds keep a restart from matching mid-token.
+      regex.lastIndex = match.index + 1;
     }
   }
   return ranges;
+}
+
+/** Whether a phone candidate (ending in a digit) is a phone number. */
+function phoneValid(value) {
+  const digits = value.replace(/\D/g, '');
+  // A date or a version number is not a phone number.
+  if (/\d{1,4}[./-]\d{1,2}[./-]\d{1,4}$/.test(value) && !/\s/.test(value)) return false;
+  if (/^\d{1,2}\.\d{1,2}\.\d{2,4}(?!\d)/.test(value)) return false;
+  if ((value.match(/\(/g) || []).length > 1 || (value.match(/\)/g) || []).length > 1) {
+    return false;
+  }
+  const international = value.startsWith('+') || value.startsWith('00');
+  return international
+    ? digits.length >= 8 && digits.length <= 15 + (value.startsWith('00') ? 2 : 0)
+    : digits.length >= 9 && digits.length <= 13;
 }
 
 const EMAIL =
@@ -184,18 +204,21 @@ export const BUILTIN_PATTERNS = Object.freeze({
     maxMatchLength: 30,
     scan: text =>
       scanWith(PHONE, text, match => {
+        // The candidate can run on into the next number ("030 1234567 / 0171
+        // 7654321"): try the whole match, then each shorter prefix that ends
+        // before a separator, longest first.
         const value = match[0];
-        const digits = value.replace(/\D/g, '');
-        // A date or a version number is not a phone number.
-        if (/\d{1,4}[./-]\d{1,2}[./-]\d{1,4}$/.test(value) && !/\s/.test(value)) return false;
-        if (/^\d{1,2}\.\d{1,2}\.\d{2,4}(?!\d)/.test(value)) return false;
-        if ((value.match(/\(/g) || []).length > 1 || (value.match(/\)/g) || []).length > 1) {
-          return false;
+        // Not the rest of a date or a decimal number ("01.02.2024").
+        const before = match.input.slice(Math.max(0, match.index - 2), match.index);
+        if (/\d[./,]$/.test(before)) return false;
+        for (let end = value.length; end > 0; end--) {
+          if (end < value.length && !/[ /-]/.test(value[end])) continue;
+          const candidate = value.slice(0, end).trimEnd();
+          if (!/\d$/.test(candidate)) continue;
+          if (phoneValid(candidate))
+            return { start: match.index, end: match.index + candidate.length };
         }
-        const international = value.startsWith('+') || value.startsWith('00');
-        return international
-          ? digits.length >= 8 && digits.length <= 15 + (value.startsWith('00') ? 2 : 0)
-          : digits.length >= 9 && digits.length <= 13;
+        return false;
       })
   },
   iban: {
