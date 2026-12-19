@@ -90,6 +90,12 @@ export const MAX_DEFINITION_BYTES = 256 * 1024;
  */
 const MAX_UNCHANGED_RECEIPTS = 50;
 
+/**
+ * How old a definition without its first revision must be before a new start
+ * with the same id clears it: a start still writing its revision is younger.
+ */
+const UNFINISHED_CREATE_AFTER_MS = 60 * 1000;
+
 /** How often a change is checked again when other writers keep changing the record. */
 const MAX_AMEND_ATTEMPTS = 3;
 
@@ -143,9 +149,12 @@ export class DefinitionStore {
    * @param {Object} [options]
    * @param {() => import('../../../storage/DocumentStore.js').DocumentStore} [options.documents]
    *   The document facet of the storage provider (default: the bootstrapped one).
+   * @param {() => number} [options.now] - The clock, in milliseconds (tests pass their own).
    */
-  constructor({ documents } = {}) {
+  constructor({ documents, now = () => Date.now() } = {}) {
     this._documents = documents || (() => getStorage()?.documents);
+    /** The clock, in milliseconds. @type {() => number} */
+    this._now = now;
     /**
      * The records of the executions this process is running. An entry is
      * dropped when the run ends; reads with `{ cache: false }` never add one.
@@ -274,6 +283,10 @@ export class DefinitionStore {
     const record = doc?.data;
     if (!(record?.v === 1) || record.source?.locked !== false || record.revision !== 1)
       return false;
+    // A start that is still on its way writes its first revision within
+    // moments: only a definition older than that counts as left behind.
+    const age = this._now() - Date.parse(record.createdAt);
+    if (!(age >= UNFINISHED_CREATE_AFTER_MS)) return false;
     if (await this.revision(executionId, 1)) return false;
     try {
       return await this._store().delete(WORKFLOW_DEFINITIONS_NAMESPACE, executionId, {
