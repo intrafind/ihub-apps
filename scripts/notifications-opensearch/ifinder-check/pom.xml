@@ -5,7 +5,7 @@
   and writes. Compiles the library's sources straight from an iFinder checkout: iFinder's full
   build needs IntraFind's Nexus, this needs only Maven Central.
 
-  mvn -q -Difinder.dir=/path/to/ifinder package
+  mvn -q -Difinder.dir=/path/to/ifinder package dependency:build-classpath -Dmdep.outputFile=target/classpath.txt
 -->
 <project xmlns="http://maven.apache.org/POM/4.0.0"
          xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
@@ -103,23 +103,6 @@
                 <source>${ifinder.dir}/ifinder/notifications/src/main/java</source>
                 <source>${ifinder.dir}/ifinder/core/opensearch-repository-support/src/main/java</source>
               </sources>
-            </configuration>
-          </execution>
-        </executions>
-      </plugin>
-      <plugin>
-        <groupId>org.apache.maven.plugins</groupId>
-        <artifactId>maven-dependency-plugin</artifactId>
-        <version>3.8.1</version>
-        <executions>
-          <execution>
-            <id>classpath</id>
-            <phase>package</phase>
-            <goals>
-              <goal>build-classpath</goal>
-            </goals>
-            <configuration>
-              <outputFile>${project.build.directory}/classpath.txt</outputFile>
             </configuration>
           </execution>
         </executions>

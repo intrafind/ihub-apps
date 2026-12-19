@@ -94,10 +94,21 @@ let ifinderCli = null;
 if (ifinderDir) {
   const project = path.join(here, 'ifinder-check');
   console.log(`Building iFinder's notification library from ${ifinderDir} …`);
-  const build = spawnSync('mvn', ['-q', '-B', `-Difinder.dir=${ifinderDir}`, 'package'], {
-    cwd: project,
-    encoding: 'utf8'
-  });
+  const build = spawnSync(
+    'mvn',
+    [
+      '-q',
+      '-B',
+      `-Difinder.dir=${ifinderDir}`,
+      'package',
+      'dependency:build-classpath',
+      '-Dmdep.outputFile=target/classpath.txt'
+    ],
+    {
+      cwd: project,
+      encoding: 'utf8'
+    }
+  );
   if (build.status !== 0) {
     console.error(build.stdout, build.stderr);
     console.error(
