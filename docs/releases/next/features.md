@@ -1,5 +1,29 @@
 # Features — Unreleased
 
+## Ask a Group to Approve a Workflow Step (Preview)
+
+**For:** admins · users · **Available:** with **Admin → Features → Workflows** switched on
+
+A workflow can now ask a group, not only the person who started it.
+
+- In an **Ask a person** step, tick the groups under **Who answers**, such as Legal.
+- Members of those groups see the question on their **Activity** page under **Waiting for your answer**, with the workflow's name, and answer it there.
+- One answer from any member continues the run. The run's page names the groups that answer.
+
+**Learn more:** [Workflow steps → Ask a person](../../workflow-steps.md#ask-a-person)
+
+## See What Uses a Workflow or Skill Before You Delete It
+
+**For:** admins · **Available:** on by default
+
+Deleting a workflow or a skill now tells you what loses it.
+
+- The dialog lists the apps that offer it, the agents that use it and the groups that grant it by name.
+- For a workflow, it also says that its schedules and webhooks stop.
+- Nothing is blocked: you are warned and decide.
+
+**Learn more:** [Workflows](../../workflows.md#workflows)
+
 ## Read and Change a Tool Call's Arguments Before You Approve It
 
 **For:** users · **Available:** on by default, wherever the chat asks you to approve a tool call

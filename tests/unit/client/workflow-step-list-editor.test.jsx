@@ -303,12 +303,13 @@ describe('the step list model', () => {
 });
 
 /** The editor with its workflow in state, as the page holds it. */
-function Harness({ initial, onChange = () => {} }) {
+function Harness({ initial, onChange = () => {}, approverGroups = null }) {
   const [workflow, setWorkflow] = useState(initial);
   return (
     <AnnouncerProvider>
       <StepListEditor
         workflow={workflow}
+        approverGroups={approverGroups}
         onChange={next => {
           setWorkflow(next);
           onChange(next);
@@ -511,6 +512,36 @@ describe('the step list editor', () => {
     const first = screen.getByRole('button', { name: /^Find documents/ });
     fireEvent.keyDown(first, { key: 'Escape' });
     expect(toggle).toHaveFocus();
+  });
+
+  it('names who answers an Ask a person step in an admin workflow only', () => {
+    let latest;
+    const initial = addStep(threeSteps(), 'ask-person').workflow;
+    const { unmount } = render(
+      <Harness
+        initial={initial}
+        onChange={next => (latest = next)}
+        approverGroups={[
+          { id: 'legal', name: 'Legal' },
+          { id: 'users', name: 'Users' }
+        ]}
+      />
+    );
+    fireEvent.click(screen.getByRole('button', { name: /^Step \d+: Ask a person/ }));
+    const field = screen.getByTestId('step-approvers');
+    expect(
+      within(field).getByText('The person the workflow runs for answers.')
+    ).toBeInTheDocument();
+    fireEvent.click(within(field).getByRole('checkbox', { name: 'Legal (legal)' }));
+    expect(latest.steps.find(step => step.kind === 'ask-person').approvers).toEqual(['legal']);
+    fireEvent.click(within(field).getByRole('checkbox', { name: 'Legal (legal)' }));
+    expect(latest.steps.find(step => step.kind === 'ask-person').approvers).toBeUndefined();
+    unmount();
+
+    // Without groups (a personal workflow) the field is not there.
+    render(<Harness initial={initial} />);
+    fireEvent.click(screen.getByRole('button', { name: /^Step \d+: Ask a person/ }));
+    expect(screen.queryByTestId('step-approvers')).not.toBeInTheDocument();
   });
 
   it('moves the focus to Move up when a step was moved to the end of its list', () => {

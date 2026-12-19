@@ -218,15 +218,13 @@ test.describe('Admin unsaved-changes guard', () => {
       await page.goto('/admin/workflows/approval-workflow');
       await page.getByRole('button', { name: 'Open visual editor' }).click();
       await expect(page).toHaveURL(new RegExp(EDITOR));
-      await expect(page.getByRole('searchbox', { name: 'Search steps...' })).toBeVisible({
-        timeout: 20_000
-      });
+      // A shipped workflow is an older one: its canvas has no step palette (#4347).
+      await expect(page.getByTestId('legacy-canvas-note')).toBeVisible({ timeout: 20_000 });
     }
 
-    /** Adds a step from the palette: an unsaved canvas edit. */
-    async function addStep(page) {
-      const palette = page.getByRole('searchbox', { name: 'Search steps...' }).locator('xpath=..');
-      await palette.getByRole('button').first().click();
+    /** Removes a step from the canvas: an unsaved canvas edit. */
+    async function editCanvas(page) {
+      await page.getByRole('button', { name: 'Delete node' }).first().click();
     }
 
     test('an unchanged canvas leaves through its Back button at once', async ({ page }) => {
@@ -238,7 +236,7 @@ test.describe('Admin unsaved-changes guard', () => {
 
     test('Back and the Chat integration link ask after a canvas edit', async ({ page }) => {
       await openEditor(page);
-      await addStep(page);
+      await editCanvas(page);
 
       await page.getByRole('button', { name: /Back/ }).first().click();
       await expect(leaveDialog(page)).toBeVisible();
@@ -253,7 +251,7 @@ test.describe('Admin unsaved-changes guard', () => {
 
     test('browser Back asks after a canvas edit', async ({ page }) => {
       await openEditor(page);
-      await addStep(page);
+      await editCanvas(page);
       await page.mouse.move(5, 5);
       await page.goBack();
       await expect(leaveDialog(page)).toBeVisible();

@@ -457,6 +457,13 @@ function HumanCheckpoint({ checkpoint, onRespond, displayData, takeFocus = false
           {checkpoint.nodeName && (
             <p className="text-sm text-fg-secondary">{checkpoint.nodeName}</p>
           )}
+          {Array.isArray(checkpoint.approverGroups) && checkpoint.approverGroups.length > 0 && (
+            <p className="text-sm text-fg-secondary" data-testid="checkpoint-approvers">
+              {t('workflows.checkpoint.approvers', 'Answered by members of: {{groups}}', {
+                groups: checkpoint.approverGroups.join(', ')
+              })}
+            </p>
+          )}
         </div>
       </div>
 

@@ -8,7 +8,8 @@
     "sections": {
       "needsYou": "Wartet auf Sie",
       "running": "Läuft",
-      "scheduled": "Geplant"
+      "scheduled": "Geplant",
+      "approvals": "Wartet auf Ihre Antwort"
     },
     "empty": {
       "needsYou": "Nichts wartet auf Sie.",
@@ -80,7 +81,9 @@
     },
     "subAgents_one": "{{count}} Sub-Agent arbeitet",
     "subAgents_other": "{{count}} Sub-Agenten arbeiten",
-    "allScheduled": "Alle geplanten Aufgaben"
+    "allScheduled": "Alle geplanten Aufgaben",
+    "approvalsIntro": "Workflows fragen eine Gruppe, zu der Sie gehören. Eine Antwort eines beliebigen Mitglieds setzt den Lauf fort.",
+    "approvalWorkflow": "Workflow: {{name}}"
   },
   "product": {
     "name": "$t(product.nameShort) $t(product.nameAdditive)",
@@ -771,6 +774,7 @@
       "invalidUrl": "Für diese App ist keine gültige Webadresse hinterlegt. Nur http- und https-Links können geöffnet werden."
     },
     "appChat": {
+      "chatNotFound": "Dieser Chat wurde nicht gefunden. Vielleicht wurde er gelöscht oder der Link ist falsch. Stattdessen ist ein neuer Chat geöffnet.",
       "messagePlaceholder": "Geben Sie Ihre Nachricht hier ein...",
       "thinking": "Denkt nach...",
       "loadingChat": "Chat wird geladen...",
@@ -10152,7 +10156,17 @@
         "appPrompts": "Prompts, die sich in ihr öffnen: {{names}}",
         "appChildren": "Apps, die von ihr erben: {{names}}",
         "appWorkflows": "Workflows, die sie aufrufen: {{names}}",
-        "appGroups": "Gruppen, die sie namentlich freigeben: {{names}}"
+        "appGroups": "Gruppen, die sie namentlich freigeben: {{names}}",
+        "workflowCheckFailed": "Es konnte nicht geprüft werden, was ihn verwendet. Apps, Agenten oder Gruppen nennen ihn möglicherweise noch.",
+        "workflowApps": "Apps, die ihn anbieten (ihre Benutzer verlieren ihn): {{names}}",
+        "workflowAgents": "Agenten, die ihn ausführen (sie funktionieren nicht mehr): {{names}}",
+        "workflowGroups": "Gruppen, die ihn namentlich freigeben: {{names}}",
+        "workflowTriggers_one": "Sein Zeitplan oder Webhook endet.",
+        "workflowTriggers_other": "Seine {{count}} Zeitpläne und Webhooks enden.",
+        "skillCheckFailed": "Es konnte nicht geprüft werden, was ihn verwendet. Apps, Agenten oder Gruppen nennen ihn möglicherweise noch.",
+        "skillApps": "Apps, die ihn anbieten (sie antworten ohne ihn): {{names}}",
+        "skillAgents": "Agenten, die ihn verwenden: {{names}}",
+        "skillGroups": "Gruppen, die ihn namentlich freigeben: {{names}}"
       }
     },
     "backup": {
@@ -11686,7 +11700,8 @@
       "undo": "Rückgängig",
       "undone": "Nicht gesendet. Wählen Sie erneut.",
       "arrived": "Ihre Antwort wird gebraucht: {{question}}",
-      "skipHint": "Der Lauf geht ohne Antwort weiter."
+      "skipHint": "Der Lauf geht ohne Antwort weiter.",
+      "approvers": "Beantwortet von Mitgliedern von: {{groups}}"
     },
     "startModal": {
       "aboutTitle": "Über diesen Workflow",
@@ -12327,7 +12342,8 @@
         "value": "Wert",
         "choiceConfirm": "Diese Auswahl bestätigen lassen",
         "search": "In einer gewählten Suche",
-        "project": "Das zu durchsuchende Projekt"
+        "project": "Das zu durchsuchende Projekt",
+        "approvers": "Wer antwortet"
       },
       "hints": {
         "title": "Leer: der Name der Schrittart.",
@@ -12344,7 +12360,8 @@
         "armEmpty": "Fügen Sie zuerst darunter die Schritte hinzu, zwischen denen diese Verzweigung wählt.",
         "delegation": "Wie viel die Agentenschritte an Sub-Agenten übergeben dürfen.",
         "search": "Eine Start-Eingabe vom Typ „iFinder-Suche“. Der Schritt geht jedes Dokument durch, das sie findet, bis zu „Höchstens so viele Dokumente“; die Suchen darunter laufen zusätzlich.",
-        "project": "Eine Start-Eingabe vom Typ „Projekt“. Ohne Suchen darunter geht der Schritt jedes Dokument des Projekts durch."
+        "project": "Eine Start-Eingabe vom Typ „Projekt“. Ohne Suchen darunter geht der Schritt jedes Dokument des Projekts durch.",
+        "approvers": "Stattdessen antworten Mitglieder der angekreuzten Gruppen. Die Frage wartet auf sie unter Aktivität → Wartet auf Ihre Antwort. Die Person, die den Lauf gestartet hat, antwortet nur als Mitglied einer dieser Gruppen."
       },
       "fieldNames": {
         "instructions": "Anweisungen",
@@ -12401,7 +12418,8 @@
         "off": "Keine",
         "normal": "Normal",
         "extensive": "Umfassend"
-      }
+      },
+      "approversEmpty": "Die Person, für die der Workflow läuft, antwortet."
     },
     "flowEditor": {
       "viewSwitch": "Schritte anzeigen als",

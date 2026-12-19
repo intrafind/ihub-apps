@@ -3771,6 +3771,14 @@
       "scripts": []
     }
   },
+  "GET /api/admin/skills/:name/_dependants": {
+    "status": 200,
+    "shape": {
+      "agents": [],
+      "apps": [],
+      "groups": []
+    }
+  },
   "GET /api/admin/skills/:name/export": {
     "skipped": "a download"
   },
@@ -4626,6 +4634,15 @@
         "version": "string"
       }
     ]
+  },
+  "GET /api/admin/workflows/:id/_dependants": {
+    "status": 200,
+    "shape": {
+      "agents": [],
+      "apps": [],
+      "groups": [],
+      "triggers": []
+    }
   },
   "GET /api/admin/workflows/executions": {
     "status": 200,
