@@ -17,6 +17,8 @@
  *                                        step are grouped (`parallelMode: 'readOnly'`): a call that a
  *                                        seam may take over never runs side by side with another one. A
  *                                        seam whose `preTool` can return `handled` has this hook
+ *   filterResult(ctx, info, result)      after a tool ran, before its result is bounded and spilled;
+ *                                        may replace `result.message`, `result.rawResult`, `result.lifted`
  *   postTool(ctx, info, outcome)         after a tool ran; may mutate `outcome.message`, set
  *                                        `outcome.knowledgeSource`
  *   stepEnd(ctx, step)                   after each model response was consumed
@@ -31,7 +33,8 @@
  *                                        (honoured only when `canRetry`)
  *
  * Order matters for `preTool`: the first seam that returns `handled` takes the
- * call over. The `approval` seam goes first, before any seam that announces
+ * call over. The loop itself puts the `tool-policy` seam (rules and admin
+ * hooks, #3195) in front of all of them. The `approval` seam goes first, before any seam that announces
  * (`chat-tools` emits `tool/started`) or runs a call (`passthrough`), so a
  * call that waits for a person's approval never shows as started.
  *
@@ -42,6 +45,7 @@ export {
   awaitingApprovalPayload,
   noUserPayload as approvalNoUserPayload
 } from './approvalSeam.js';
+export { toolPolicySeam } from './toolPolicySeam.js';
 export { imageLiftSeam, extractImageData } from './imageLiftSeam.js';
 export { knowledgeSourceSeam } from './knowledgeSourceSeam.js';
 export { passthroughSeam } from './passthroughSeam.js';

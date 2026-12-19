@@ -359,6 +359,49 @@ export function normalizeFinishReason(providerFinishReason, provider) {
 }
 
 /**
+ * Whether a value is a localized text, `{ en: '…', de: '…' }`.
+ * @param {unknown} value
+ * @returns {boolean}
+ */
+function isLocalizedText(value) {
+  if (!value || typeof value !== 'object' || Array.isArray(value)) return false;
+  const entries = Object.entries(value);
+  return (
+    entries.length > 0 &&
+    entries.every(
+      ([key, text]) => /^[a-z]{2,3}(-[A-Za-z0-9]{2,8})*$/.test(key) && typeof text === 'string'
+    )
+  );
+}
+
+/**
+ * JSON Schema wants `description` and `title` as strings, and strict
+ * providers (Mistral) reject the whole request otherwise. Tools are
+ * localized before they reach a converter; a `{ en, de }` text that slipped
+ * through is resolved to English here instead of failing the turn (#3975).
+ * @param {Object} node - A schema node, changed in place
+ */
+function plainSchemaTexts(node) {
+  for (const key of ['description', 'title']) {
+    if (isLocalizedText(node[key])) {
+      node[key] = node[key].en ?? Object.values(node[key])[0];
+    }
+  }
+}
+
+/** Schema keywords whose values are literal data, never schemas. */
+/** Keywords whose value maps names (not keywords) to schemas. */
+const SCHEMA_MAP_KEYS = new Set([
+  'properties',
+  'patternProperties',
+  '$defs',
+  'definitions',
+  'dependentSchemas'
+]);
+
+const LITERAL_SCHEMA_KEYS = new Set(['enum', 'const', 'default', 'examples']);
+
+/**
  * Deep-clone a JSON Schema and recursively visit every schema node, letting
  * `visitSchemaNode` mutate it in place. This is the provider-agnostic part of
  * schema sanitization; provider-specific field deletions/normalizations live
@@ -395,14 +438,20 @@ export function cloneAndWalkSchema(schema, visitSchemaNode) {
     // Inside a `properties` container, each key is a user-defined property
     // name (e.g. `title`, `body`). Recurse into the children but do NOT
     // treat keys of this container as schema keywords.
-    const isPropertiesContainer = parentKey === 'properties' && !isSchemaNode(obj);
+    // `$defs`, `definitions`, `dependentSchemas` and `patternProperties` are
+    // such maps too: their keys are names, their values schemas.
+    const isPropertiesContainer = SCHEMA_MAP_KEYS.has(parentKey) && !isSchemaNode(obj);
 
     if (!isPropertiesContainer) {
+      plainSchemaTexts(obj);
       visitSchemaNode(obj);
     }
 
-    // Recursively walk nested objects
+    // Recursively walk nested objects. The values of `enum`, `const`,
+    // `default` and `examples` are data the model may send, not schemas:
+    // they are kept as written (a property *named* `default` is still walked).
     for (const key in obj) {
+      if (!isPropertiesContainer && LITERAL_SCHEMA_KEYS.has(key)) continue;
       if (obj[key] && typeof obj[key] === 'object') {
         if (Array.isArray(obj[key])) {
           obj[key] = obj[key].map(item => walk(item, key));
