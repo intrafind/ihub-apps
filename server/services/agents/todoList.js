@@ -13,13 +13,14 @@
  *   frame for the call that set it; the chat shows it as a checklist under
  *   that call and stores it with the answer's activity.
  * - The same seam reminds the agent of its list when items are open and
- *   {@link STALE_TODO_STEPS} model steps went by without an update.
+ *   {@link STALE_TODO_STEPS} model steps went by without an update; never on
+ *   a step where the loop forces the final answer.
  *
  * In planned mode (G4) the approved plan takes the list's place.
  *
  * @module services/agents/todoList
  */
-import { SSE_V2_EVENTS } from '../../../shared/runEvents.js';
+import { RUN_LOG_EVENTS, SSE_V2_EVENTS } from '../../../shared/runEvents.js';
 import { nudgeMessage } from '../loop/nudges.js';
 import { TODO_WRITE_TOOL_ID } from './agentToolIds.js';
 
@@ -104,6 +105,8 @@ export function todoSeam({ staleSteps = STALE_TODO_STEPS } = {}) {
   return {
     name: 'todo',
     preStep(ctx) {
+      // The loop forces the final answer: no instruction to go on.
+      if (ctx?.forceFinish === true) return;
       if (!items || openCount(items) === 0 || stepsSinceUpdate < staleSteps) return;
       stepsSinceUpdate = 0;
       ctx.messages.push(nudgeMessage(STALE_TODO_NUDGE));
@@ -118,13 +121,25 @@ export function todoSeam({ staleSteps = STALE_TODO_STEPS } = {}) {
       if (!checked.ok) return;
       items = checked.items;
       stepsSinceUpdate = 0;
-      const callId = info.call?.id;
-      if (typeof callId !== 'string' || !callId) return;
-      ctx?.meta?.stream?.emit?.(SSE_V2_EVENTS.TODO_UPDATED, {
+      // The id the tool row has (`AgentLoop`): the provider's, or the call's
+      // index when the provider gave none.
+      if (!info.call) return;
+      const callId = String(info.call.id || `${info.call.index}`);
+      const data = {
         callId,
         step: Number.isInteger(info.iteration) ? info.iteration : 0,
         items
-      });
+      };
+      // Into the run's ledger too, so a reload, a re-attach or a restart shows
+      // the list (`projectLedgerEvent`).
+      if (ctx?.ledgerId && typeof ctx.runLog?.append === 'function') {
+        try {
+          ctx.runLog.append(ctx.ledgerId, RUN_LOG_EVENTS.TODO_LIST, data);
+        } catch {
+          // The live frame still goes out; the ledger is best effort here.
+        }
+      }
+      ctx?.meta?.stream?.emit?.(SSE_V2_EVENTS.TODO_UPDATED, data);
     },
     state: () => ({ items, stepsSinceUpdate })
   };

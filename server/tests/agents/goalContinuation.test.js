@@ -26,6 +26,7 @@ import {
   continuationDecider,
   continuationOf,
   handoverNote,
+  noticeLostContinuation,
   scheduleGoalContinuation
 } from '../../services/agents/goalContinuation.js';
 import { wakeOfEvent, wakeRequestOf } from '../../services/followups/followUpTurn.js';
@@ -125,17 +126,54 @@ describe('whether a goal goes on in a new run', () => {
     assert.equal(decide, null);
   });
 
-  it('a schedule that fails is logged, not thrown into the run', async () => {
-    const decide = continuationDecider(turnOf(), {
+  it('a schedule that fails is logged, not thrown into the run, and the run tells the person', async () => {
+    const withdrawn = [];
+    const decide = continuationDecider(turnOf({ runId: 'run-9' }), {
       features: FEATURES,
       platform: PLATFORM,
       groups: {},
       schedule: async () => {
         throw new Error('storage down');
-      }
+      },
+      withdraw: async params => withdrawn.push(params)
     });
     assert.equal(decide({ reason: 'budget_tokens' }), true);
     await new Promise(resolve => setImmediate(resolve));
+    assert.deepEqual(withdrawn, [{ chatId: 'chat-g', runId: 'run-9', reason: 'budget_tokens' }]);
+  });
+
+  it('goes on only for a run of the chat owner', () => {
+    const base = { features: FEATURES, platform: PLATFORM, groups: {}, schedule: async () => {} };
+    assert.equal(
+      typeof continuationDecider(turnOf({ persistence: { ownerId: 'ada' } }), base),
+      'function'
+    );
+    assert.equal(
+      continuationDecider(turnOf({ persistence: { ownerId: 'bob' } }), base),
+      null,
+      "a run of another person in the owner's chat ends at its limit"
+    );
+    assert.equal(continuationDecider(turnOf({ ownerId: 'bob' }), base), null);
+    assert.equal(
+      continuationDecider(turnOf({ persistence: { ownerId: 'ada', temporary: true } }), base),
+      null,
+      'a temporary chat, as the turn stores it'
+    );
+  });
+
+  it('a continuation that ends without its run reports the run before', async () => {
+    const withdrawn = [];
+    const withdraw = async params => withdrawn.push(params);
+    await noticeLostContinuation(
+      {
+        type: GOAL_CONTINUE_EVENT_TYPE,
+        chatId: 'chat-g',
+        payload: { fields: { continuesRun: 'run-1', reason: 'budget_rounds' } }
+      },
+      { withdraw }
+    );
+    await noticeLostContinuation({ type: 'followup', chatId: 'chat-g' }, { withdraw });
+    assert.deepEqual(withdrawn, [{ chatId: 'chat-g', runId: 'run-1', reason: 'budget_rounds' }]);
   });
 });
 

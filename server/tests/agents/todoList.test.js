@@ -18,8 +18,10 @@ import {
   openCount,
   todoSeam
 } from '../../services/agents/todoList.js';
-import { SSE_V2_EVENTS } from '../../../shared/runEvents.js';
+import { RUN_LOG_EVENTS, SSE_V2_EVENTS } from '../../../shared/runEvents.js';
 import { sseV2EventDataSchemas } from '../../services/loop/contracts/sseV2.js';
+import { runLogEventDataSchemas } from '../../services/loop/contracts/runLogEvents.js';
+import { projectLedgerEvent } from '../../services/loop/RunStream.js';
 
 function context() {
   const frames = [];
@@ -118,6 +120,44 @@ describe('todoSeam', () => {
     seam.stepEnd();
     seam.preStep(ctx);
     assert.equal(ctx.messages.length, 1, 'every item done');
+  });
+
+  it('writes the list into the run ledger, and a re-sync sends it again', () => {
+    const seam = todoSeam();
+    const { ctx, frames } = context();
+    const ledger = [];
+    ctx.ledgerId = 'run-1';
+    ctx.runLog = { append: (id, type, data) => ledger.push({ id, type, data }) };
+    seam.postTool(ctx, call([{ text: 'Read', status: 'in_progress' }]), {});
+    assert.equal(ledger.length, 1);
+    assert.equal(ledger[0].type, RUN_LOG_EVENTS.TODO_LIST);
+    assert.deepEqual(ledger[0].data, frames[0].data);
+    assert.equal(
+      runLogEventDataSchemas[RUN_LOG_EVENTS.TODO_LIST].safeParse(ledger[0].data).success,
+      true
+    );
+    const replayed = projectLedgerEvent({ type: RUN_LOG_EVENTS.TODO_LIST, data: ledger[0].data });
+    assert.equal(replayed.length, 1);
+    assert.equal(replayed[0].type, SSE_V2_EVENTS.TODO_UPDATED);
+    assert.deepEqual(replayed[0].data.items, [{ text: 'Read', status: 'in_progress' }]);
+  });
+
+  it('names a call without a provider id by its index, as the tool row does', () => {
+    const seam = todoSeam();
+    const { ctx, frames } = context();
+    seam.postTool(ctx, { call: { index: 3 }, toolId: 'todo_write', args: { items: [] } }, {});
+    assert.equal(frames[0].data.callId, '3');
+  });
+
+  it('adds no reminder on a step where the loop forces the final answer', () => {
+    const seam = todoSeam({ staleSteps: 1 });
+    const { ctx } = context();
+    seam.postTool(ctx, call([{ text: 'Read', status: 'pending' }]), {});
+    seam.stepEnd();
+    seam.preStep({ ...ctx, forceFinish: true, messages: ctx.messages });
+    assert.equal(ctx.messages.length, 0);
+    seam.preStep(ctx);
+    assert.equal(ctx.messages.length, 1, 'reminded on the next step that may go on');
   });
 
   it('reads arguments that came as text', () => {

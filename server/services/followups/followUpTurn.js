@@ -344,6 +344,11 @@ export async function followUpJobEnded(head, { code }) {
     if (!start) {
       const reason = /^[A-Z][A-Z0-9_]*$/.test(code) ? code : 'RUN_FAILED';
       if (await queue.markEndedAs(found.claim, reason)) recordChatEvent(found.event.type, 'cancel');
+      // A goal's new run that never started: the run before tells the person.
+      if (found.event.type === GOAL_CONTINUE_EVENT_TYPE) {
+        const { noticeLostContinuation } = await import('../agents/goalContinuation.js');
+        await noticeLostContinuation(found.event);
+      }
       // The other reports the wake claimed never ran either.
       if (found.event.type === REPORT_EVENT_TYPE) {
         for (const entry of await reportsOfRun(queue, chatId, head.runId)) {

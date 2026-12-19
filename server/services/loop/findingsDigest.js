@@ -1324,11 +1324,42 @@ export const RECALL_CONTEXT_LINES = 2;
 /** Longest pattern {@link recallMatches} looks for. */
 export const MAX_RECALL_PATTERN_CHARS = 200;
 
+/** A line longer than this is shown as windows around its matches. */
+const RECALL_LONG_LINE_CHARS = 600;
+/** Characters shown before and after a match in a long line. */
+const RECALL_WINDOW_CHARS = 300;
+
+/**
+ * A line of a recall by pattern: whole when short; when long (a result that is
+ * one line of JSON), the text around each match, merged where the windows
+ * touch, or for a line around a match only its start.
+ */
+function recallLine(line, needle, isHit) {
+  if (line.length <= RECALL_LONG_LINE_CHARS) return line;
+  if (!isHit) return `${line.slice(0, RECALL_WINDOW_CHARS)}…`;
+  const lower = line.toLowerCase();
+  const windows = [];
+  for (let at = lower.indexOf(needle); at !== -1; at = lower.indexOf(needle, at + needle.length)) {
+    const from = Math.max(0, at - RECALL_WINDOW_CHARS);
+    const to = Math.min(line.length, at + needle.length + RECALL_WINDOW_CHARS);
+    const last = windows.at(-1);
+    if (last && from <= last.to) last.to = Math.max(last.to, to);
+    else windows.push({ from, to });
+  }
+  return windows
+    .map(
+      ({ from, to }) =>
+        `${from > 0 ? `[char ${from}] …` : ''}${line.slice(from, to)}${to < line.length ? '…' : ''}`
+    )
+    .join(' ');
+}
+
 /**
  * The lines of a condensed result that contain `pattern`, each with
  * {@link RECALL_CONTEXT_LINES} lines around it, at most one page
  * ({@link RECALL_PAGE_CHARS}). The pattern is plain text compared without
  * case, never a regular expression, so a model cannot make the search slow.
+ * A long line shows the text around each match (`[char N] …`), not its start.
  *
  * @param {{ref: string, name: string, args: string, content: string}} entry
  * @param {string} pattern
@@ -1365,7 +1396,10 @@ export function recallMatches(entry, pattern) {
   page: for (const [index, { from, to }] of ranges.entries()) {
     if (index > 0) out.push('...');
     for (let i = from; i <= to; i++) {
-      const line = `${i + 1}: ${lines[i]}`.slice(0, RECALL_PAGE_CHARS);
+      const line = `${i + 1}: ${recallLine(lines[i], needle, hitSet.has(i))}`.slice(
+        0,
+        RECALL_PAGE_CHARS
+      );
       if (used + line.length > RECALL_PAGE_CHARS && out.length > 0) break page;
       out.push(line);
       used += line.length + 1;

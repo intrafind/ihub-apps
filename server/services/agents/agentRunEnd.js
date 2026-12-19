@@ -193,7 +193,8 @@ export async function settleAgentRun(
             openItems: end.open,
             endedAt: now,
             reason: end.reason ?? null,
-            action: end.action ?? null
+            action: end.action ?? null,
+            continues: end.continues === true
           }
         : {})
     });
@@ -279,6 +280,68 @@ async function notifyEnd({ chat, runId, end, tainted, agentName }, deps) {
       reason: end.reason
     }
   });
+}
+
+/** What the person is asked to do when a goal could not go on in a new run. */
+export const LOST_CONTINUATION_ACTION =
+  'The agent could not go on in a new run. Read what is still open and send the goal again to go on.';
+
+/**
+ * A goal that was to go on in a new run does not: its hand-over could not be
+ * written, or the new run was cancelled before it started. The run's end
+ * then tells the person after all. Still pending (the answer is not stored
+ * yet), the end loses its `continues` and the materializer notifies as for
+ * any other end; settled already, the chat's entry stops saying the agent
+ * goes on and the notice is sent here. One notice per run either way.
+ * Never throws.
+ *
+ * @param {Object} params
+ * @param {string} params.chatId
+ * @param {string|null} [params.runId] - the run that reached the limit
+ * @param {string} [params.reason] - the limit's code, as the run's end had it
+ * @param {Object} [deps] - `repository`, `index`, `queue`, `agentName` (tests)
+ * @returns {Promise<'pending'|'notified'|null>}
+ */
+export async function withdrawContinuation({ chatId, runId = null, reason }, deps = {}) {
+  const key = runId ? String(runId) : null;
+  const waiting = key ? pending.get(key) : null;
+  if (waiting?.continues) {
+    delete waiting.continues;
+    waiting.action = LOST_CONTINUATION_ACTION;
+    return 'pending';
+  }
+  try {
+    let repository = deps.repository;
+    if (!repository) {
+      const { getChatRepository } = await import('../chat/ChatRepository.js');
+      repository = getChatRepository();
+    }
+    const chat = chatId ? await repository.getChat(chatId) : null;
+    const agent = agentOfChat(chat);
+    if (!agent) return null;
+    const index = deps.index || getAgentChatIndex();
+    const entry = await index.get(agent.id, chat.id);
+    // Only the entry of a run that was to go on: a newer end stands.
+    if (!entry?.continues) return null;
+    const end = {
+      endState: 'needs_attention',
+      reason: reason || entry.reason || 'limit_reached',
+      action: LOST_CONTINUATION_ACTION
+    };
+    await index.upsert(agent.id, chat.id, {
+      continues: false,
+      action: end.action,
+      activityAt: entry.activityAt
+    });
+    await notifyEnd({ chat, runId: key, end, tainted: false, agentName: deps.agentName }, deps);
+    return 'notified';
+  } catch (error) {
+    logger.warn('A goal that could not go on was not reported', {
+      component: COMPONENT,
+      error: error.message
+    });
+    return null;
+  }
 }
 
 /** Forget every pending end (tests). */

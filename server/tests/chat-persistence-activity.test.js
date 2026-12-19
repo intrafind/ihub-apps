@@ -314,6 +314,39 @@ describe('recording what a turn did', () => {
     );
   });
 
+  it('stores the to-do list of a todo_write call, so a reopened chat shows the checklist', () => {
+    recordRunActivity(RUN_ID);
+    const stream = emitter();
+    stream.emit(SSE_V2_EVENTS.RUN_STARTED, { kind: 'chat', refs: {} });
+    stream.emit(SSE_V2_EVENTS.TOOL_STARTED, {
+      step: 1,
+      callId: 'call-todo',
+      toolId: 'todo_write',
+      name: 'todo_write',
+      args: { items: [] }
+    });
+    stream.emit(SSE_V2_EVENTS.TOOL_COMPLETED, {
+      step: 1,
+      callId: 'call-todo',
+      toolId: 'todo_write',
+      name: 'todo_write'
+    });
+    stream.emit(SSE_V2_EVENTS.TODO_UPDATED, {
+      callId: 'call-todo',
+      step: 1,
+      items: [
+        { text: 'Read the suppliers', status: 'done' },
+        { text: 'Compare the prices', status: 'in_progress' }
+      ]
+    });
+    stream.emit(SSE_V2_EVENTS.RUN_ENDED, { status: 'completed', finishReason: 'stop' });
+    const [row] = boundStoredActivity(takeRunActivity(RUN_ID)).toolActivity.items;
+    assert.deepEqual(row.todo, [
+      { text: 'Read the suppliers', status: 'done' },
+      { text: 'Compare the prices', status: 'in_progress' }
+    ]);
+  });
+
   it('records nothing for a run nobody asked to record', () => {
     emitSearchingTurn(emitter());
     assert.equal(takeRunActivity(RUN_ID), null);
