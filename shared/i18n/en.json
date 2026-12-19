@@ -17000,6 +17000,7 @@
   "agents": {
     "chat": {
       "loading": "Loading the agent…",
+      "loadFailed": "The agent could not be loaded.",
       "runsAsYou": "Runs as you",
       "kind": {
         "conversation": "Conversation",
