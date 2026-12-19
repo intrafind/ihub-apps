@@ -10,6 +10,7 @@
   },
   "sideEffect": "read",
   "dataFlow": "internal",
+  "untrustedInput": true,
   "enabled": true,
   "parameters": {
     "type": "object",

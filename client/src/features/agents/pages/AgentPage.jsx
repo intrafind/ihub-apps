@@ -6,6 +6,7 @@ import { Link, useNavigate, useParams, useSearchParams } from 'react-router-dom'
 import { useTranslation } from 'react-i18next';
 import Icon from '../../../shared/components/Icon';
 import Tabs from '../../../shared/components/Tabs';
+import { useAnnounce } from '../../../shared/announce/AnnouncerProvider';
 import ConfirmDialog from '../../../shared/components/ConfirmDialog';
 import NotFound from '../../../pages/error/NotFound';
 import { deleteAgent, fetchAgent, fetchAgentChats, fetchAgentFeed } from '../../../api';
@@ -13,6 +14,7 @@ import { errorMessage } from '../../tasks/utils/taskFormat';
 import AgentAvatar from '../components/AgentAvatar';
 import AgentChatEntry from '../components/AgentChatEntry';
 import AgentMemoryPanel from '../components/AgentMemoryPanel';
+import AgentLoadError from '../components/AgentLoadError';
 import {
   AGENTS_PATH,
   AGENT_TABS,
@@ -28,6 +30,7 @@ import useFeatureFlags from '../../../shared/hooks/useFeatureFlags';
 function ChatList({ agentId, load, empty, showAction }) {
   const { t } = useTranslation();
   const [state, setState] = useState({ items: null, error: null });
+  const announce = useAnnounce();
 
   useEffect(() => {
     let cancelled = false;
@@ -39,22 +42,19 @@ function ChatList({ agentId, load, empty, showAction }) {
     };
   }, [agentId, load]);
 
+  // A failed load is said through the page's one live region.
+  useEffect(() => {
+    if (state.error) announce(state.error);
+  }, [state.error, announce]);
+
   if (state.error) {
-    return (
-      <p role="alert" className="text-sm text-red-700 dark:text-red-300">
-        {state.error}
-      </p>
-    );
+    return <p className="text-sm text-danger-strong">{state.error}</p>;
   }
   if (!state.items) {
-    return (
-      <p className="text-sm text-gray-500" role="status">
-        {t('agents.list.loading')}
-      </p>
-    );
+    return <p className="text-sm text-fg-muted">{t('agents.list.loading')}</p>;
   }
   if (state.items.length === 0) {
-    return <p className="text-sm text-gray-600 dark:text-gray-400">{empty}</p>;
+    return <p className="text-sm text-fg-tertiary">{empty}</p>;
   }
   return (
     <ul className="space-y-3">
@@ -82,7 +82,8 @@ export default function AgentPage() {
   const baseId = useId();
   const [searchParams, setSearchParams] = useSearchParams();
   // Keyed by the agent: another agent's page starts empty without a reset.
-  const [loaded, setLoaded] = useState({ agentId: null, agent: null, missing: false });
+  const [loaded, setLoaded] = useState({ agentId: null, agent: null, failed: null });
+  const [attempt, setAttempt] = useState(0);
   const [needsYou, setNeedsYou] = useState([]);
   const [task, setTask] = useState('');
   // Work until done (feature `goalRuns`): the task goes to the chat as a goal.
@@ -99,8 +100,13 @@ export default function AgentPage() {
     if (!isAgentId(agentId)) return undefined;
     let cancelled = false;
     fetchAgent(agentId)
-      .then(found => !cancelled && setLoaded({ agentId, agent: found, missing: false }))
-      .catch(() => !cancelled && setLoaded({ agentId, agent: null, missing: true }));
+      .then(found => !cancelled && setLoaded({ agentId, agent: found, failed: null }))
+      .catch(err => {
+        if (cancelled) return;
+        // Only a 404 is a missing agent; anything else can be tried again.
+        const failed = err?.status === 404 ? 'notFound' : 'error';
+        setLoaded({ agentId, agent: null, failed });
+      });
     fetchAgentFeed(agentId, { limit: 50 })
       .then(
         page =>
@@ -111,19 +117,28 @@ export default function AgentPage() {
     return () => {
       cancelled = true;
     };
-  }, [agentId]);
+  }, [agentId, attempt]);
 
   const loadFeed = useCallback(id => fetchAgentFeed(id, { limit: 50 }), []);
   const loadChats = useCallback(id => fetchAgentChats(id, { limit: 50 }), []);
 
-  if (!isAgentId(agentId) || (loaded.agentId === agentId && loaded.missing)) return <NotFound />;
+  if (!isAgentId(agentId)) return <NotFound />;
+  if (loaded.agentId === agentId && loaded.failed === 'notFound') return <NotFound />;
+  if (loaded.agentId === agentId && loaded.failed) {
+    return (
+      <AgentLoadError
+        onRetry={() => {
+          setLoaded({ agentId: null, agent: null, failed: null });
+          setAttempt(value => value + 1);
+        }}
+      />
+    );
+  }
   const agent = loaded.agentId === agentId ? loaded.agent : null;
   if (!agent) {
     return (
       <div className="min-h-full px-4 sm:px-6 py-8">
-        <p className="max-w-5xl mx-auto text-sm text-gray-500" role="status">
-          {t('agents.list.loading')}
-        </p>
+        <p className="max-w-5xl mx-auto text-sm text-fg-muted">{t('agents.list.loading')}</p>
       </div>
     );
   }
@@ -174,7 +189,7 @@ export default function AgentPage() {
       <div className="max-w-5xl mx-auto">
         <Link
           to={AGENTS_PATH}
-          className="inline-flex items-center gap-1 text-sm text-gray-600 dark:text-gray-400 hover:text-indigo-600"
+          className="inline-flex items-center gap-1 text-sm text-fg-tertiary hover:text-primary-fg"
         >
           <Icon name="chevron-left" size="sm" />
           {t('agents.editor.backToList')}
@@ -183,15 +198,11 @@ export default function AgentPage() {
         <div className="mt-3 flex flex-wrap items-start gap-4">
           <AgentAvatar agent={agent} size="lg" />
           <div className="min-w-0 flex-1">
-            <h1 className="text-2xl font-semibold text-gray-900 dark:text-gray-100 break-words">
-              {agent.name}
-            </h1>
+            <h1 className="text-2xl font-semibold text-fg break-words">{agent.name}</h1>
             {agent.description && (
-              <p className="mt-1 text-sm text-gray-600 dark:text-gray-400 break-words">
-                {agent.description}
-              </p>
+              <p className="mt-1 text-sm text-fg-tertiary break-words">{agent.description}</p>
             )}
-            <p className="mt-1 inline-flex items-center gap-1 text-xs text-gray-600 dark:text-gray-400">
+            <p className="mt-1 inline-flex items-center gap-1 text-xs text-fg-tertiary">
               <Icon name="user" size="xs" />
               {t('agents.runsAsYou')}
             </p>
@@ -199,7 +210,7 @@ export default function AgentPage() {
           <div className="flex flex-wrap gap-2 w-full sm:w-auto">
             <Link
               to={agentEditPath(agent.id)}
-              className="inline-flex items-center gap-2 px-3 py-2 rounded-lg text-sm font-medium border border-gray-300 dark:border-gray-600 text-gray-700 dark:text-gray-200 hover:bg-gray-50 dark:hover:bg-gray-800"
+              className="inline-flex items-center gap-2 px-3 py-2 rounded-lg text-sm font-medium border border-button-secondary-border bg-button-secondary text-button-secondary-fg hover:bg-button-secondary-hover"
             >
               <Icon name="pencil" size="sm" />
               {t('common.edit')}
@@ -207,7 +218,7 @@ export default function AgentPage() {
             <button
               type="button"
               onClick={() => setConfirming(true)}
-              className="inline-flex items-center gap-2 px-3 py-2 rounded-lg text-sm font-medium border border-red-300 dark:border-red-800 text-red-700 dark:text-red-300 hover:bg-red-50 dark:hover:bg-red-900/20"
+              className="inline-flex items-center gap-2 px-3 py-2 rounded-lg text-sm font-medium border border-danger/40 text-danger-strong hover:bg-danger-subtle"
             >
               <Icon name="trash" size="sm" />
               {t('common.delete')}
@@ -215,11 +226,11 @@ export default function AgentPage() {
           </div>
         </div>
 
-        <section className="mt-4 rounded-xl bg-gray-50 dark:bg-gray-800/60 p-4">
-          <h2 className="text-xs font-semibold uppercase tracking-wide text-gray-600 dark:text-gray-400">
+        <section className="mt-4 rounded-xl bg-surface-muted p-4">
+          <h2 className="text-xs font-semibold uppercase tracking-wide text-fg-tertiary">
             {t('agents.page.goal')}
           </h2>
-          <p className="mt-1 text-sm text-gray-800 dark:text-gray-200 whitespace-pre-wrap break-words">
+          <p className="mt-1 text-sm text-fg-emphasis whitespace-pre-wrap break-words">
             {agent.goal}
           </p>
         </section>
@@ -227,13 +238,10 @@ export default function AgentPage() {
         {needsYou.length > 0 && (
           <section
             aria-labelledby={`${baseId}-needs-you`}
-            className="mt-4 rounded-xl border border-amber-300 dark:border-amber-700 bg-amber-50 dark:bg-amber-900/20 p-4"
+            className="mt-4 rounded-xl border border-warning/40 bg-warning-subtle p-4"
             data-testid="agent-needs-you"
           >
-            <h2
-              id={`${baseId}-needs-you`}
-              className="text-sm font-semibold text-amber-900 dark:text-amber-200"
-            >
+            <h2 id={`${baseId}-needs-you`} className="text-sm font-semibold text-warning">
               {t('agents.page.needsYou', { count: needsYou.length })}
             </h2>
             <ul className="mt-3 space-y-3">
@@ -245,10 +253,7 @@ export default function AgentPage() {
         )}
 
         <form onSubmit={startTask} className="mt-4">
-          <label
-            htmlFor={`${baseId}-task`}
-            className="block text-sm font-medium text-gray-900 dark:text-gray-100"
-          >
+          <label htmlFor={`${baseId}-task`} className="block text-sm font-medium text-fg">
             {t('agents.page.taskLabel')}
           </label>
           <div className="mt-1 flex flex-col sm:flex-row gap-2">
@@ -261,11 +266,11 @@ export default function AgentPage() {
                 if (e.key === 'Enter' && !e.shiftKey && !e.nativeEvent.isComposing) startTask(e);
               }}
               placeholder={t('agents.page.taskPlaceholder')}
-              className="flex-1 rounded-lg border border-gray-300 dark:border-gray-600 bg-white dark:bg-gray-900 text-gray-900 dark:text-gray-100 px-3 py-2 text-sm focus:outline-hidden focus:border-indigo-500 focus:ring-2 focus:ring-indigo-500"
+              className="flex-1 rounded-lg border border-line-control bg-control text-fg px-3 py-2 text-sm focus:outline-hidden focus:border-focus focus:ring-2 focus:ring-focus"
             />
             <button
               type="submit"
-              className="inline-flex items-center justify-center gap-2 px-4 py-2 rounded-lg text-sm font-medium text-white bg-indigo-600 hover:bg-indigo-700 sm:self-start"
+              className="inline-flex items-center justify-center gap-2 px-4 py-2 rounded-lg text-sm font-medium text-white bg-primary hover:bg-primary-hover sm:self-start"
             >
               <Icon name={task.trim() ? 'send' : 'plus'} size="sm" />
               {task.trim() ? t('agents.page.start') : t('agents.page.newChat')}
@@ -305,9 +310,7 @@ export default function AgentPage() {
               <ChatList agentId={agent.id} load={loadChats} empty={t('agents.page.chatsEmpty')} />
             )}
             {tab === 'scheduled' && (
-              <p className="text-sm text-gray-600 dark:text-gray-400">
-                {t('agents.page.scheduledEmpty')}
-              </p>
+              <p className="text-sm text-fg-tertiary">{t('agents.page.scheduledEmpty')}</p>
             )}
             {tab === 'memory' && <AgentMemoryPanel agentId={agent.id} />}
           </div>

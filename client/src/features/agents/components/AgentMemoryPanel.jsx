@@ -26,6 +26,11 @@ export default function AgentMemoryPanel({ agentId }) {
   const [error, setError] = useState(null);
   const [saving, setSaving] = useState(false);
 
+  // The error is said through the page's one live region.
+  useEffect(() => {
+    if (error) announce(error);
+  }, [error, announce]);
+
   const load = useCallback(async () => {
     try {
       const found = await fetchAgentMemory(agentId);
@@ -64,11 +69,7 @@ export default function AgentMemoryPanel({ agentId }) {
   }
 
   if (!memory && !error) {
-    return (
-      <p className="text-sm text-gray-500" role="status">
-        {t('agents.list.loading')}
-      </p>
-    );
+    return <p className="text-sm text-fg-muted">{t('agents.list.loading')}</p>;
   }
 
   const changed = draft !== (memory?.body || '');
@@ -76,13 +77,10 @@ export default function AgentMemoryPanel({ agentId }) {
   return (
     <form onSubmit={save} className="space-y-3">
       <div>
-        <label
-          htmlFor={`${id}-memory`}
-          className="block text-sm font-medium text-gray-900 dark:text-gray-100"
-        >
+        <label htmlFor={`${id}-memory`} className="block text-sm font-medium text-fg">
           {t('agents.memory.label')}
         </label>
-        <p id={`${id}-hint`} className="mt-0.5 text-xs text-gray-600 dark:text-gray-400">
+        <p id={`${id}-hint`} className="mt-0.5 text-xs text-fg-tertiary">
           {t('agents.memory.hint')}
         </p>
         <textarea
@@ -92,19 +90,16 @@ export default function AgentMemoryPanel({ agentId }) {
           maxLength={MAX_MEMORY_CHARS}
           onChange={e => setDraft(e.target.value)}
           aria-describedby={`${id}-hint`}
-          className="mt-2 block w-full rounded-lg border border-gray-300 dark:border-gray-600 bg-white dark:bg-gray-900 text-gray-900 dark:text-gray-100 px-3 py-2 text-sm font-mono focus:outline-hidden focus:border-indigo-500 focus:ring-2 focus:ring-indigo-500"
+          className="mt-2 block w-full rounded-lg border border-line-control bg-control text-fg px-3 py-2 text-sm font-mono focus:outline-hidden focus:border-focus focus:ring-2 focus:ring-focus"
         />
       </div>
       {memory?.updatedAt && (
-        <p className="text-xs text-gray-600 dark:text-gray-400">
+        <p className="text-xs text-fg-tertiary">
           {t('agents.memory.updated', { when: formatDateTime(memory.updatedAt, i18n.language) })}
         </p>
       )}
       {error && (
-        <div
-          role="alert"
-          className="rounded-lg border border-red-200 bg-red-50 dark:bg-red-900/20 dark:border-red-800 px-4 py-3 text-sm text-red-700 dark:text-red-300"
-        >
+        <div className="rounded-lg border border-danger/30 bg-danger-subtle px-4 py-3 text-sm text-danger-strong">
           {error}
         </div>
       )}
@@ -112,7 +107,7 @@ export default function AgentMemoryPanel({ agentId }) {
         <button
           type="submit"
           disabled={saving || !changed}
-          className="inline-flex items-center px-4 py-2 rounded-lg text-sm font-medium text-white bg-indigo-600 hover:bg-indigo-700 disabled:opacity-60"
+          className="inline-flex items-center px-4 py-2 rounded-lg text-sm font-medium text-white bg-primary hover:bg-primary-hover disabled:opacity-60"
         >
           {saving ? t('common.saving') : t('agents.memory.save')}
         </button>
@@ -120,7 +115,7 @@ export default function AgentMemoryPanel({ agentId }) {
           <button
             type="button"
             onClick={() => setDraft(memory?.body || '')}
-            className="inline-flex items-center px-4 py-2 rounded-lg text-sm font-medium border border-gray-300 dark:border-gray-600 text-gray-700 dark:text-gray-200 hover:bg-gray-50 dark:hover:bg-gray-800"
+            className="inline-flex items-center px-4 py-2 rounded-lg text-sm font-medium border border-button-secondary-border bg-button-secondary text-button-secondary-fg hover:bg-button-secondary-hover"
           >
             {t('agents.memory.discard')}
           </button>

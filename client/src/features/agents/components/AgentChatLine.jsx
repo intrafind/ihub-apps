@@ -18,11 +18,11 @@ function AgentChatLine({ app }) {
   const name = getLocalizedContent(app.name, i18n.language) || app.id;
   return (
     <p
-      className="flex flex-wrap items-center gap-x-2 gap-y-1 text-sm text-gray-600 dark:text-gray-300 mb-2"
+      className="flex flex-wrap items-center gap-x-2 gap-y-1 text-sm text-fg-muted-strong mb-2"
       data-testid="agent-chat-line"
     >
-      <Icon name="cpu-chip" size="sm" className="text-indigo-600 dark:text-indigo-400" />
-      <span className="font-medium text-gray-900 dark:text-gray-100">{name}</span>
+      <Icon name="cpu-chip" size="sm" className="text-primary-fg" />
+      <span className="font-medium text-fg">{name}</span>
       <span aria-hidden="true">·</span>
       <span>{t('agents.chat.kind.conversation')}</span>
       <span aria-hidden="true">·</span>

@@ -16733,6 +16733,7 @@
   "agents": {
     "chat": {
       "loading": "Agent wird geladen…",
+      "loadFailed": "Der Agent konnte nicht geladen werden.",
       "runsAsYou": "Läuft als Sie",
       "kind": {
         "conversation": "Unterhaltung",
