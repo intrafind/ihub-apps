@@ -27,18 +27,21 @@ const VERSION = 'v1';
 
 /** Only while the encryption key is not set up (tests that start no worker). */
 const PROCESS_FALLBACK_KEY = randomBytes(32);
-let derived = { from: null, key: null };
+/** The key derived last, and the encryption key it came from. */
+let derivedFrom = '';
+let derivedKey = null;
+
+/** Ids in code-unit order: the same on every server, whatever its locale. */
+const byCodeUnit = (a, b) => (a < b ? -1 : a > b ? 1 : 0);
 
 function signingKey() {
   const encryptionKey = tokenStorageService?.encryptionKey;
   if (typeof encryptionKey !== 'string' || !encryptionKey) return PROCESS_FALLBACK_KEY;
-  if (derived.from !== encryptionKey) {
-    derived = {
-      from: encryptionKey,
-      key: createHmac('sha256', Buffer.from(encryptionKey, 'hex')).update(KEY_LABEL).digest()
-    };
+  if (derivedKey === null || derivedFrom !== encryptionKey) {
+    derivedFrom = encryptionKey;
+    derivedKey = createHmac('sha256', Buffer.from(encryptionKey, 'hex')).update(KEY_LABEL).digest();
   }
-  return derived.key;
+  return derivedKey;
 }
 
 function sign(payload) {
@@ -57,7 +60,7 @@ function bound({ userId, chatId, appId, contentHash, guardrailIds, expiresAt }) 
     String(chatId ?? ''),
     String(appId ?? ''),
     String(contentHash ?? ''),
-    [...new Set(guardrailIds || [])].map(String).sort(),
+    [...new Set(guardrailIds || [])].map(String).sort(byCodeUnit),
     Number(expiresAt)
   ]);
 }
@@ -76,7 +79,7 @@ function bound({ userId, chatId, appId, contentHash, guardrailIds, expiresAt }) 
  */
 export function issueConfirmation({ now = Date.now(), ...claims }) {
   const expiresAt = now + CONFIRMATION_TTL_MS;
-  const ids = [...new Set(claims.guardrailIds || [])].sort();
+  const ids = [...new Set(claims.guardrailIds || [])].map(String).sort(byCodeUnit);
   const body = Buffer.from(JSON.stringify({ g: ids, e: expiresAt })).toString('base64url');
   const mac = sign(bound({ ...claims, guardrailIds: ids, expiresAt }));
   return `${VERSION}.${body}.${mac}`;

@@ -326,11 +326,12 @@ export function createContentGuardrails(deps = {}) {
       // An agent loop sends the same user message with every step: check it
       // once per run, and count it once. The guardrails that apply are part
       // of the key: a workflow's nodes share a run but not a model or app.
+      const byCodeUnit = (a, b) => (a < b ? -1 : a > b ? 1 : 0);
       const applied = guardrails
         .map(guardrail => guardrail.id)
-        .sort()
+        .sort(byCodeUnit)
         .join(',');
-      const overruled = [...confirmed].sort().join(',');
+      const overruled = [...confirmed].sort(byCodeUnit).join(',');
       const key = runId ? `${runId}|${identityOf()}|${applied}|${overruled}|${hash}` : null;
       const cached = key ? memo.get(key) : undefined;
       if (cached) return conclude(cached, guardrails, call);
