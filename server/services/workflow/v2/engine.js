@@ -2998,12 +2998,13 @@ function hasUnknownStep(steps) {
 }
 
 /** Tell the person who started a run that it ended (the notification center); not awaited. */
-function notifyRunEnded(state, executionId, failed) {
+function notifyRunEnded(state, executionId, failed, completedAt = new Date().toISOString()) {
   void notifyWorkflowEnded({
     ownerId: ownerOf(state),
     executionId,
     workflowName: state?.data?._workflow?.name ?? null,
     failed,
+    completedAt,
     fromChat: typeof state?.data?._chatId === 'string' && state.data._chatId !== ''
   });
 }

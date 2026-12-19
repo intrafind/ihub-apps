@@ -287,6 +287,18 @@ describe('the panel', () => {
     await waitFor(() => expect(mockApi.markAnnouncementRead).toHaveBeenCalledWith('a1'));
   });
 
+  it('does not try a failed announcement read again while the list stays open', async () => {
+    mockApi.markAnnouncementRead.mockRejectedValue(new Error('refused'));
+    inRouter(<NotificationPanel onClose={() => {}} left={0} />);
+    await screen.findByRole('dialog', { name: 'Notifications' });
+    await waitFor(() => expect(mockApi.markAnnouncementRead).toHaveBeenCalledWith('a1'));
+    // The failure reads the list again, which still shows a1 unread.
+    await act(async () => {
+      await new Promise(resolve => setTimeout(resolve, 50));
+    });
+    expect(mockApi.markAnnouncementRead).toHaveBeenCalledTimes(1);
+  });
+
   it('filters to unread ones', async () => {
     inRouter(<NotificationPanel onClose={() => {}} left={0} />);
     await waitFor(() => expect(screen.getAllByTestId('notification-row')).toHaveLength(2));

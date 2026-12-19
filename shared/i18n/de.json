@@ -16875,7 +16875,8 @@
     "project": {
       "documentsChanged": "Dokumente in „{{projectName}}“ haben sich geändert",
       "defaultAppChanged": "Die Standard-App von „{{projectName}}“ hat sich geändert",
-      "added": "Sie können jetzt „{{projectName}}“ nutzen"
+      "added": "Sie können jetzt „{{projectName}}“ nutzen",
+      "roleChanged": "Ihr Zugriff auf „{{projectName}}“ hat sich geändert"
     }
   }
 }

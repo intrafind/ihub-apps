@@ -101,10 +101,11 @@ function tellMembers(project, send) {
 /** Tell the people a members write added, or gave another role, that they have the project. */
 function tellNewMembers(result, user) {
   if (result?.project) {
-    const keys = [...(result.added || []), ...(result.changed || [])];
-    if (keys.length > 0) {
+    const added = result.added || [];
+    const changed = result.changed || [];
+    if (added.length > 0 || changed.length > 0) {
       tellMembers(result.project, project =>
-        notifyProjectMembersAdded(project, keys, actorOf(user))
+        notifyProjectMembersAdded(project, added, actorOf(user), { changedKeys: changed })
       );
     }
   }

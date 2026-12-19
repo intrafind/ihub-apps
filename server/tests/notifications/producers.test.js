@@ -206,6 +206,31 @@ describe('workflow runs', () => {
     assert.deepEqual(res.source, { type: 'workflow-run', id: 'wf-exec-1' });
   });
 
+  it('names a localized workflow, and tells each end of a restarted run', async () => {
+    const base = {
+      ownerId: 'ada',
+      executionId: 'wf-exec-9',
+      workflowName: { en: 'Approval', de: 'Freigabe' }
+    };
+    const first = await recordOf(
+      await notifyWorkflowEnded(
+        { ...base, failed: true, completedAt: '2026-12-19T08:00:00Z' },
+        deps
+      )
+    );
+    assert.equal(first.fallback, '"Approval" failed');
+    const again = await notifyWorkflowEnded(
+      { ...base, failed: false, completedAt: '2026-12-19T09:00:00Z' },
+      deps
+    );
+    assert.equal(again.created, true);
+    const retry = await notifyWorkflowEnded(
+      { ...base, failed: false, completedAt: '2026-12-19T09:00:00Z' },
+      deps
+    );
+    assert.equal(retry.created, false);
+  });
+
   it('leaves out a watched run, one from a chat and one without an owner', async () => {
     const base = { ownerId: 'ada', executionId: 'wf-exec-2', failed: false };
     for (const params of [
@@ -316,6 +341,20 @@ describe('projects', () => {
     assert.equal(items.length, 1);
     assert.equal(items[0].kind, 'project.added');
     assert.equal((await store.list('ada')).items.length, 0);
+  });
+
+  it('words a role change as a change, not as new access', async () => {
+    await notifyProjectMembersAdded(
+      { ...project, updatedAt: '2026-12-19T10:00:00Z' },
+      [],
+      { id: 'ada' },
+      { changedKeys: ['user:carl'] },
+      deps
+    );
+    const { items } = await store.list('carl');
+    assert.equal(items.length, 1);
+    assert.equal(items[0].textKey, 'notifications.project.roleChanged');
+    assert.equal(items[0].fallback, 'Your access to "Tender 2027" changed');
   });
 });
 

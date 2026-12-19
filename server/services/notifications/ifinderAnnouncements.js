@@ -47,6 +47,9 @@ export const IFINDER_ID_PREFIX = 'ifinder:';
 /** How long an answer of iFinder is kept per person. */
 export const CACHE_MS = 5 * 60 * 1000;
 
+/** How long a failed answer from iFinder is kept before iFinder is asked again. */
+export const FAILURE_CACHE_MS = 45 * 1000;
+
 /** The most people whose answer is kept at once; the oldest go first. */
 const MAX_CACHED = 2000;
 
@@ -150,15 +153,31 @@ export async function ifinderAnnouncementsFor(user, options = {}) {
   if (!mayUse(user)) return [];
   const key = String(user.id);
   const cached = cache.get(key);
-  if (!fresh && cached && cached.language === language && now() - cached.at < CACHE_MS) {
+  if (!fresh && cached && cached.language === language && now() - cached.at < cached.ttl) {
     return cached.items;
   }
   // When iFinder fails, the kept answer stands in while it is fresh, without
-  // the announcements that ended meanwhile.
-  const fallback = () =>
-    cached && now() - cached.at < CACHE_MS
-      ? cached.items.filter(item => !item.endsAt || Date.parse(item.endsAt) > now())
-      : [];
+  // the announcements that ended meanwhile. The failure is kept for a short
+  // while too, so the badge polls of every tab do not each wait on an iFinder
+  // that is down; a missing token for longer.
+  const fallback = (reason = 'failed') => {
+    // When the kept items were last read from iFinder: a failure keeps their time.
+    const goodAt = cached ? (cached.goodAt ?? cached.at) : 0;
+    const items =
+      cached && now() - goodAt < CACHE_MS
+        ? cached.items.filter(item => !item.endsAt || Date.parse(item.endsAt) > now())
+        : [];
+    if ((generations.get(key) || 0) === generation) {
+      remember(key, {
+        at: now(),
+        goodAt,
+        language,
+        items,
+        ttl: reason === 'no_token' ? CACHE_MS : FAILURE_CACHE_MS
+      });
+    }
+    return items;
+  };
   // A read or hide since this request began makes its answer stale: not kept.
   const generation = generations.get(key) || 0;
   const cfg = getIFinderConfig();
@@ -208,13 +227,18 @@ export async function ifinderAnnouncementsFor(user, options = {}) {
       component: COMPONENT,
       reason: reasonOf(error)
     });
-    return fallback();
+    return fallback(reasonOf(error));
   }
   if ((generations.get(key) || 0) !== generation) return items;
-  cache.delete(key);
-  cache.set(key, { at: now(), language, items });
-  while (cache.size > MAX_CACHED) cache.delete(cache.keys().next().value);
+  remember(key, { at: now(), language, items, ttl: CACHE_MS });
   return items;
+}
+
+/** Keep an answer, the newest last, within the cache's size. */
+function remember(key, entry) {
+  cache.delete(key);
+  cache.set(key, entry);
+  while (cache.size > MAX_CACHED) cache.delete(cache.keys().next().value);
 }
 
 /**

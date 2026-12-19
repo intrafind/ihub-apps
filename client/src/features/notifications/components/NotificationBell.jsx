@@ -31,10 +31,18 @@ export default function NotificationBell({ variant = 'header', onNavigate }) {
   const waiting = counts?.needsYou ?? 0;
   const unreadCount = unread ?? 0;
 
+  // The focus goes back to the bell once the panel is gone: on a phone the
+  // panel makes the page inert, and an inert bell cannot take the focus.
+  const refocusRef = useRef(false);
   const close = useCallback(() => {
+    refocusRef.current = true;
     setOpen(false);
-    buttonRef.current?.focus();
   }, []);
+  useEffect(() => {
+    if (open || !refocusRef.current) return;
+    refocusRef.current = false;
+    buttonRef.current?.focus();
+  }, [open]);
 
   // A new page closes the panel; the focus stays where the page puts it.
   const pathRef = useRef(location.pathname);

@@ -21,6 +21,14 @@ function short(value) {
   return text.length > MAX_PARAM_LENGTH ? `${text.slice(0, MAX_PARAM_LENGTH - 1)}…` : text;
 }
 
+/** A name that may be localized (`{ en, de }`): English first, else any language. */
+function nameOf(value) {
+  if (typeof value === 'string') return value;
+  if (!value || typeof value !== 'object') return '';
+  const text = value.en || Object.values(value).find(entry => typeof entry === 'string');
+  return typeof text === 'string' ? text : '';
+}
+
 function chatLink(appId, chatId) {
   return appId && chatId
     ? `/apps/${encodeURIComponent(appId)}/c/${encodeURIComponent(chatId)}`
@@ -200,20 +208,23 @@ export function notifyChatTurnEnded(params, deps) {
  * @param {Object} params
  * @param {string|null} params.ownerId
  * @param {string} params.executionId
- * @param {string|null} [params.workflowName]
+ * @param {string|Object|null} [params.workflowName] - may be localized
  * @param {boolean} params.failed
+ * @param {string|null} [params.completedAt] - tells a restarted run's next end from the first
  * @param {boolean} [params.watched] - read from the open streams when left out
  * @param {boolean} [params.fromChat]
  * @param {Object} [deps]
  */
 export async function notifyWorkflowEnded(params, deps) {
-  const { ownerId, executionId, failed, fromChat } = params;
+  const { ownerId, executionId, failed, fromChat, completedAt } = params;
   if (!ownerId || !executionId || fromChat) return { created: false, reason: 'ignored' };
   // A run's page follows it on a stream keyed by the execution id.
   const watched =
     typeof params.watched === 'boolean' ? params.watched : await executionWatched(executionId);
   if (watched) return { created: false, reason: 'ignored' };
-  const workflowName = short(params.workflowName) || 'Your workflow';
+  const workflowName = short(nameOf(params.workflowName)) || 'Your workflow';
+  // A restarted run keeps its execution id: each end gets its own notification.
+  const end = `${failed ? 'failed' : 'finished'}:${completedAt || ''}`;
   return notify(
     {
       ownerId,
@@ -223,7 +234,7 @@ export async function notifyWorkflowEnded(params, deps) {
       fallback: failed ? `"${workflowName}" failed` : `"${workflowName}" finished`,
       link: `/workflows/runs/${encodeURIComponent(executionId)}`,
       source: { type: 'workflow-run', id: executionId },
-      dedupeKey: `workflow-run:${executionId}`
+      dedupeKey: `workflow-run:${executionId}:${end}`
     },
     deps
   );
@@ -366,35 +377,52 @@ export function notifyProjectDefaultAppChanged(project, actor, deps) {
  * hears of it, never the one who made the change.
  *
  * @param {Object} project - as stored after the change
- * @param {string[]} memberKeys - `user:<id>` keys of added or changed members
+ * @param {string[]} memberKeys - `user:<id>` keys of added members
  * @param {Object|null} actor
  * @param {Object} [options]
  * @param {number} [options.now]
+ * @param {string[]} [options.changedKeys] - `user:<id>` keys of members whose role changed
  * @param {Object} [deps]
  */
-export function notifyProjectMembersAdded(project, memberKeys, actor, { now } = {}, deps) {
+export function notifyProjectMembersAdded(
+  project,
+  memberKeys,
+  actor,
+  { now, changedKeys = [] } = {},
+  deps
+) {
   if (!project?.id) return Promise.resolve([]);
   // One notification per stored members write: a retry of the same write keeps the key.
   const version = project.updatedAt || dayOf(now);
-  const ids = [
-    ...new Set(
-      (memberKeys || [])
-        .filter(key => typeof key === 'string' && key.startsWith('user:'))
-        .map(key => key.slice('user:'.length))
-    )
-  ].filter(id => id && id !== String(actor?.id ?? ''));
-  const fields = projectFields(
+  const idsOf = keys =>
+    [
+      ...new Set(
+        (keys || [])
+          .filter(key => typeof key === 'string' && key.startsWith('user:'))
+          .map(key => key.slice('user:'.length))
+      )
+    ].filter(id => id && id !== String(actor?.id ?? ''));
+  const added = idsOf(memberKeys);
+  const changed = idsOf(changedKeys).filter(id => !added.includes(id));
+  const addedFields = projectFields(
     project,
     'project.added',
     'notifications.project.added',
     name => `You can now use "${name}"`
   );
-  return Promise.all(
-    ids.map(ownerId =>
-      notify(
-        { ...fields, ownerId, dedupeKey: `project-member:${project.id}:${ownerId}:${version}` },
-        deps
-      )
-    )
+  const changedFields = projectFields(
+    project,
+    'project.added',
+    'notifications.project.roleChanged',
+    name => `Your access to "${name}" changed`
   );
+  const send = (ownerId, fields) =>
+    notify(
+      { ...fields, ownerId, dedupeKey: `project-member:${project.id}:${ownerId}:${version}` },
+      deps
+    );
+  return Promise.all([
+    ...added.map(ownerId => send(ownerId, addedFields)),
+    ...changed.map(ownerId => send(ownerId, changedFields))
+  ]);
 }

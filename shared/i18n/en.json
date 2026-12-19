@@ -16876,7 +16876,8 @@
     "project": {
       "documentsChanged": "Documents in \"{{projectName}}\" changed",
       "defaultAppChanged": "The default app of \"{{projectName}}\" changed",
-      "added": "You can now use \"{{projectName}}\""
+      "added": "You can now use \"{{projectName}}\"",
+      "roleChanged": "Your access to \"{{projectName}}\" changed"
     }
   }
 }

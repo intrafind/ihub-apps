@@ -32,6 +32,7 @@ import { createHash, randomUUID } from 'node:crypto';
 import { RUNTIME_NAMESPACES } from '../../storage/namespaces.js';
 import { EtagMismatchError } from '../../storage/errors.js';
 import { getStorage } from '../../storage/bootstrap.js';
+import { walkDocuments } from '../../storage/walk.js';
 import logger from '../../utils/logger.js';
 
 const COMPONENT = 'NotificationStore';
@@ -491,23 +492,23 @@ export class NotificationStore {
     const now = this.now();
     let scanned = 0;
     let deleted = 0;
-    let cursor;
-    do {
-      const page = await docs.list(NOTIFICATIONS_NAMESPACE, { limit: 500, cursor });
-      for (const doc of page.items) {
-        scanned += 1;
-        const expiresAt = Date.parse(doc.data?.expiresAt);
-        // A record without a readable expiry is older than any rule: it goes.
-        if (!Number.isFinite(expiresAt) || expiresAt <= now) {
-          await docs.delete(NOTIFICATIONS_NAMESPACE, doc.key);
-          if (doc.data?.dedupeMarker) {
-            await docs.delete(NOTIFICATION_DEDUPE_NAMESPACE, doc.data.dedupeMarker);
-          }
-          deleted += 1;
-        }
+    // One walk (`scan` where the store has it): paging `list` re-reads the
+    // whole namespace for each page on the filesystem. Deletes wait for the
+    // walk to end, so they never change what it walks.
+    const expired = [];
+    for await (const doc of walkDocuments(docs, NOTIFICATIONS_NAMESPACE, { limit: 500 })) {
+      scanned += 1;
+      const expiresAt = Date.parse(doc.data?.expiresAt);
+      // A record without a readable expiry is older than any rule: it goes.
+      if (!Number.isFinite(expiresAt) || expiresAt <= now) {
+        expired.push({ key: doc.key, marker: doc.data?.dedupeMarker });
       }
-      cursor = page.nextCursor;
-    } while (cursor);
+    }
+    for (const { key, marker } of expired) {
+      await docs.delete(NOTIFICATIONS_NAMESPACE, key);
+      if (marker) await docs.delete(NOTIFICATION_DEDUPE_NAMESPACE, marker);
+      deleted += 1;
+    }
     return { scanned, deleted };
   }
 

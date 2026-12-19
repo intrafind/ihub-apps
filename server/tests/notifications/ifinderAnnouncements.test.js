@@ -20,6 +20,7 @@ import { NotificationStore } from '../../services/notifications/NotificationStor
 import { AnnouncementStore } from '../../services/notifications/AnnouncementStore.js';
 import {
   CACHE_MS,
+  FAILURE_CACHE_MS,
   announcementOfIFinder,
   clearIFinderAnnouncementCache,
   ifinderAnnouncementsEnabled,
@@ -186,6 +187,24 @@ describe('reading iFinder', () => {
       // Refused: nothing kept is shown, and nothing is kept for the next failure.
       assert.deepEqual(await ifinderAnnouncementsFor(ADA, { ...options, fresh: true }), []);
       assert.deepEqual(await ifinderAnnouncementsFor(ADA, { ...options, fresh: true }), []);
+    });
+  });
+
+  it('keeps a failure briefly, so polls do not each wait on iFinder', async () => {
+    let clock = Date.parse('2026-12-24T09:00:00Z');
+    const { fetch, calls } = fakeFetch(
+      { status: 503, body: null },
+      { status: 200, body: { notifications: [announcement()] } }
+    );
+    const options = { fetch, authorize, now: () => clock };
+    await inIFinder(async () => {
+      assert.deepEqual(await ifinderAnnouncementsFor(ADA, options), []);
+      clock += FAILURE_CACHE_MS - 1;
+      assert.deepEqual(await ifinderAnnouncementsFor(ADA, options), []);
+      assert.equal(calls.length, 1);
+      clock += 1;
+      assert.equal((await ifinderAnnouncementsFor(ADA, options)).length, 1);
+      assert.equal(calls.length, 2);
     });
   });
 

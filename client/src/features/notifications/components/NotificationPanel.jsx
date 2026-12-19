@@ -40,15 +40,18 @@ export function SectionHeading({ id, label, count, tone = 'muted' }) {
  * @param {Object[]} shown
  */
 export function useReadShownAnnouncements(shown) {
-  // Only while a request is under way: one that failed is tried again when shown again.
   const pendingRef = useRef(new Set());
+  // One that failed is tried again only the next time the list opens: a mark
+  // that keeps failing must not turn the refresh after it into a loop.
+  const failedRef = useRef(new Set());
   useEffect(() => {
     for (const item of shown) {
-      if (item.read || pendingRef.current.has(item.id)) continue;
-      pendingRef.current.add(item.id);
-      readAnnouncement(item.id)
-        .catch(() => null)
-        .finally(() => pendingRef.current.delete(item.id));
+      const { id } = item;
+      if (item.read || pendingRef.current.has(id) || failedRef.current.has(id)) continue;
+      pendingRef.current.add(id);
+      readAnnouncement(id)
+        .catch(() => failedRef.current.add(id))
+        .finally(() => pendingRef.current.delete(id));
     }
   }, [shown]);
 }

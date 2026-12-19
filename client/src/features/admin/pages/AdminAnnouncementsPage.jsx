@@ -393,7 +393,7 @@ export default function AdminAnnouncementsPage() {
       setLoadError(null);
     } catch (error) {
       const text = apiErrorMessage(
-        error,
+        error?.originalError || error,
         t,
         t('admin.announcements.loadError', 'Announcements could not be loaded.')
       );
@@ -430,7 +430,7 @@ export default function AdminAnnouncementsPage() {
       fail(
         setFormError,
         apiErrorMessage(
-          error,
+          error?.originalError || error,
           t,
           t('admin.announcements.saveError', 'The announcement could not be saved.')
         )
@@ -451,7 +451,7 @@ export default function AdminAnnouncementsPage() {
       fail(
         setListError,
         apiErrorMessage(
-          error,
+          error?.originalError || error,
           t,
           t('admin.announcements.deleteError', 'The announcement could not be deleted.')
         )
@@ -470,7 +470,7 @@ export default function AdminAnnouncementsPage() {
       fail(
         setSettingError,
         apiErrorMessage(
-          error,
+          error?.originalError || error,
           t,
           t('admin.announcements.settingError', 'The setting could not be saved.')
         )

@@ -320,7 +320,10 @@ export function markRead(ids) {
 
 /** Mark every notification read, and every announcement shown. */
 export function markAllRead() {
-  const at = new Date().toISOString();
+  // A browser clock that runs slow must not leave the newest one unread: never
+  // earlier than the newest notification shown (the server caps it at its own now).
+  const newest = Math.max(0, ...state.items.map(item => Date.parse(item.createdAt) || 0));
+  const at = new Date(Math.max(Date.now(), newest)).toISOString();
   const unreadAnnouncements = state.announcements.filter(item => !item.read);
   return act(
     () =>
