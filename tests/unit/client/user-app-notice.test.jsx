@@ -27,6 +27,9 @@ jest.mock('../../../client/src/shared/components/Icon', () => ({
   __esModule: true,
   default: () => null
 }));
+jest.mock('../../../client/src/shared/contexts/UIConfigContext', () => ({
+  useUIConfig: () => ({ uiConfig: {} })
+}));
 jest.mock('../../../client/src/features/apps/pages/AppChat', () => ({
   __esModule: true,
   default: ({ preloadedApp }) => <div data-testid="chat">{preloadedApp.id}</div>
