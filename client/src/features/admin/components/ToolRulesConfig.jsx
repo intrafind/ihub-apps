@@ -21,9 +21,9 @@ import {
 } from '../../../../../shared/toolRules.js';
 
 const INPUT_CLASS =
-  'w-full px-3 py-2 border border-admin-control-border dark:border-admin-control-border-dark rounded-md shadow-xs focus:outline-hidden focus:ring-indigo-500 focus:border-indigo-500 bg-white dark:bg-gray-700 text-gray-900 dark:text-gray-100 text-sm';
-const LABEL_CLASS = 'block text-sm font-medium text-gray-700 dark:text-gray-300 mb-1';
-const HELP_CLASS = 'mt-1 text-xs text-gray-500 dark:text-gray-400';
+  'w-full px-3 py-2 border border-line-control rounded-md shadow-xs focus:outline-hidden focus:ring-focus focus:border-focus bg-control text-fg text-sm';
+const LABEL_CLASS = 'block text-sm font-medium text-fg-secondary mb-1';
+const HELP_CLASS = 'mt-1 text-xs text-fg-muted';
 
 const DECISIONS = ['deny', 'ask', 'allow'];
 
@@ -222,7 +222,7 @@ function ToolRulesConfig({ onDirtyChange }) {
 
   if (!ready) {
     return (
-      <div className="bg-white dark:bg-gray-800 rounded-lg shadow-sm p-6">
+      <div className="bg-surface rounded-lg shadow-sm p-6">
         <AdminLoadGate
           load={load}
           resourceLabel={t('admin.toolRules.resource', 'tool rules and hooks')}
@@ -269,15 +269,12 @@ function ToolRulesConfig({ onDirtyChange }) {
     setForm(prev => ({ ...prev, hooks: [...prev.hooks, newHook(prev.hooks.length)] }));
 
   return (
-    <div
-      className="space-y-6 bg-white dark:bg-gray-800 rounded-lg shadow-sm p-6"
-      data-testid="tool-rules-config"
-    >
+    <div className="space-y-6 bg-surface rounded-lg shadow-sm p-6" data-testid="tool-rules-config">
       <div>
-        <h2 className="text-lg font-semibold text-gray-900 dark:text-white">
+        <h2 className="text-lg font-semibold text-fg-strong">
           {t('admin.toolRules.title', 'Rules and hooks')}
         </h2>
-        <p className="mt-1 text-sm text-gray-600 dark:text-gray-400">
+        <p className="mt-1 text-sm text-fg-tertiary">
           {t(
             'admin.toolRules.description',
             'Name tools by pattern and decide what happens when the model calls them, in chats, sub-agents, workflows and scheduled tasks. A pattern is a tool id such as mcp:hr-server:delete_file, where * stands for any text inside one part and ** for anything. Never run wins over always ask, and always ask over run without asking.'
@@ -289,8 +286,8 @@ function ToolRulesConfig({ onDirtyChange }) {
         <div
           className={`rounded-md p-3 text-sm ${
             message.type === 'success'
-              ? 'bg-green-50 text-green-800 dark:bg-green-900/20 dark:text-green-300'
-              : 'bg-red-50 text-red-800 dark:bg-red-900/20 dark:text-red-300'
+              ? 'bg-success-subtle text-success'
+              : 'bg-danger-subtle text-danger-strong'
           }`}
         >
           {message.text}
@@ -326,13 +323,9 @@ function ToolRulesConfig({ onDirtyChange }) {
         ))}
       </div>
 
-      {problem && (
-        <p className="text-sm text-red-700 dark:text-red-300">
-          {problem}
-        </p>
-      )}
+      {problem && <p className="text-sm text-danger">{problem}</p>}
 
-      <div className="rounded-md border border-gray-200 dark:border-gray-700 p-4">
+      <div className="rounded-md border border-line p-4">
         <label htmlFor={`${baseId}-test`} className={LABEL_CLASS}>
           {t('admin.toolRules.tester', 'Which rule matches this tool?')}
         </label>
@@ -352,10 +345,7 @@ function ToolRulesConfig({ onDirtyChange }) {
             'Tool ids: mcp:<server>:<tool>, a2a:<agent>:<skill>, integration:<installation>:<action>, tool:<tool id>. Tests what this form holds, saved or not.'
           )}
         </p>
-        <p
-          id={`${baseId}-test-result`}
-          className="mt-2 text-sm text-gray-800 dark:text-gray-200"
-        >
+        <p id={`${baseId}-test-result`} className="mt-2 text-sm text-fg-emphasis">
           {tested &&
             (tested.rule
               ? t('admin.toolRules.testerMatch', '{{decision}}, by the pattern {{pattern}}.', {
@@ -378,10 +368,10 @@ function ToolRulesConfig({ onDirtyChange }) {
       </div>
 
       <div>
-        <h3 className="text-base font-semibold text-gray-900 dark:text-white">
+        <h3 className="text-base font-semibold text-fg-strong">
           {t('admin.toolRules.hooksTitle', 'Hooks')}
         </h3>
-        <p className="mt-1 text-sm text-gray-600 dark:text-gray-400">
+        <p className="mt-1 text-sm text-fg-tertiary">
           {t(
             'admin.toolRules.hooksDescription',
             'A hook sends a matching tool call to your policy service. Before the call, the service answers allow, deny or ask. After the call, it can replace the result, for example to remove personal data. A hook that fails or is too slow refuses the call, unless you let it pass.'
@@ -393,10 +383,10 @@ function ToolRulesConfig({ onDirtyChange }) {
             return (
               <fieldset
                 key={hook._key}
-                className="rounded-md border border-gray-200 dark:border-gray-700 p-4"
+                className="rounded-md border border-line p-4"
                 data-testid="tool-hook"
               >
-                <legend className="px-1 text-sm font-medium text-gray-700 dark:text-gray-300">
+                <legend className="px-1 text-sm font-medium text-fg-secondary">
                   {hook.id || t('admin.toolRules.hookUnnamed', 'New hook')}
                 </legend>
                 <div className="grid gap-4 md:grid-cols-3">
@@ -506,7 +496,7 @@ function ToolRulesConfig({ onDirtyChange }) {
                   />
                 </div>
                 <div className="mt-4 flex items-center justify-between">
-                  <label className="inline-flex items-center gap-2 text-sm text-gray-700 dark:text-gray-300">
+                  <label className="inline-flex items-center gap-2 text-sm text-fg-secondary">
                     <input
                       type="checkbox"
                       checked={hook.enabled !== false}
@@ -517,7 +507,7 @@ function ToolRulesConfig({ onDirtyChange }) {
                   <button
                     type="button"
                     onClick={() => removeHook(index)}
-                    className="text-sm text-red-700 hover:underline dark:text-red-300"
+                    className="text-sm text-danger hover:underline"
                   >
                     {t('admin.toolRules.hookRemove', 'Remove hook')}
                   </button>
@@ -528,7 +518,7 @@ function ToolRulesConfig({ onDirtyChange }) {
           <button
             type="button"
             onClick={addHook}
-            className="inline-flex items-center gap-1 rounded-md border border-gray-300 dark:border-gray-600 px-3 py-2 text-sm text-gray-700 dark:text-gray-200 hover:bg-gray-50 dark:hover:bg-gray-700"
+            className="inline-flex items-center gap-1 rounded-md border border-button-secondary-border px-3 py-2 text-sm text-fg-secondary-strong bg-control hover:bg-control-hover"
           >
             <Icon name="plus" size="sm" />
             {t('admin.toolRules.hookAdd', 'Add hook')}
