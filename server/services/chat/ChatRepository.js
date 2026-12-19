@@ -2286,7 +2286,8 @@ export class ChatRepository {
         });
       }
     }
-    // Its compaction checkpoints and the originals they keep (#3192).
+    // Its compaction checkpoints and the originals they keep (#3192). A
+    // failure leaves their document, which the retention sweep finds.
     if (proceeded) {
       try {
         await this.checkpointStore().deleteChat(chatId);
@@ -2499,6 +2500,10 @@ export class ChatRepository {
           cap
         });
       }
+      // The checkpoints of the turns an edit cut off go before the transcript
+      // is written: a failure fails the edit, so the next turn never reads
+      // the results of a branch the person threw away.
+      await this._dropCheckpointsOf(chatId, edited, [...messages, entry]);
       // The retired list is carried through untouched: this write replaces the
       // whole transcript document, and dropping the field here would lose the
       // overflow the delete cascade depends on.
@@ -2573,7 +2578,6 @@ export class ChatRepository {
       }
 
       this._deleteEvidenceOf(chatId, discarded);
-      await this._dropCheckpointsOf(chatId, edited, [...messages, entry]);
       return { message: entry, messages, chat: savedChat, released };
     });
   }
@@ -2756,8 +2760,9 @@ export class ChatRepository {
   /**
    * Remove the compaction checkpoints of the runs whose turns an edit cut
    * off, before the next run of the chat reads them (#3192): it must not
-   * answer from the results of a branch the person threw away. Awaited, so
-   * the turn that follows never sees them; a failure is logged.
+   * answer from the results of a branch the person threw away. Runs before
+   * the edited transcript is written; a failure is thrown, so the edit fails
+   * and nothing of it is stored.
    * @private
    */
   async _dropCheckpointsOf(chatId, edited, kept) {
@@ -2769,11 +2774,12 @@ export class ChatRepository {
     try {
       await this.checkpointStore().dropRuns(chatId, runIds);
     } catch (error) {
-      this.logger.warn('Compaction checkpoints of edited turns not removed', {
+      this.logger.warn('Compaction checkpoints of edited turns not removed; the edit fails', {
         component: COMPONENT,
         chatId,
         error: error.message
       });
+      throw error;
     }
   }
 

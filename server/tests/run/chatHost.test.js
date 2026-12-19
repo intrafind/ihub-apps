@@ -542,3 +542,24 @@ describe('the stored activity of a turn picked up after a restart', () => {
     });
   });
 });
+
+describe('ChatHost: compaction checkpoints of the turn', () => {
+  it('keeps them for a kept chat only, filed under the chat owner', () => {
+    const host = new ChatHost(new ChatService({ runTool: async () => ({}) }));
+    const turn = persist => ({
+      runId: 'chat_1',
+      chatId: 'chat-a',
+      controller: new AbortController(),
+      user: { id: 'ada' },
+      refs: { chatId: 'chat-a' },
+      persist
+    });
+    const start = { messages: [] };
+    const kept = host._loopInputs(turn({ ownerId: 'pseudo-7' }), start);
+    assert.equal(kept.persistChat, true);
+    assert.equal(kept.refs.chatOwnerId, 'pseudo-7');
+    assert.equal(kept.refs.userId, 'ada');
+    assert.equal(host._loopInputs(turn({ temporary: true }), start).persistChat, false);
+    assert.equal(host._loopInputs(turn(null), start).persistChat, false);
+  });
+});

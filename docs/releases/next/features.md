@@ -778,7 +778,7 @@ only that group **Use agents** under **Admin → Groups**.
 
 **For:** users · **Available:** on by default, in every stored chat
 
-When a long answer fills the model's context, iHub condenses older search and tool results into short notes. These notes and the full results are now kept with the chat. The next message in the same chat starts from them, and the assistant can read a full result again instead of searching once more. Before, they were gone once the answer was finished.
+When a long answer fills the model's context, iHub condenses older search and tool results into short notes. These notes and the results they came from are now kept with the chat (a very large result is kept shortened). The next message in the same chat starts from them, and the assistant can read a full result again instead of searching once more. Before, they were gone once the answer was finished.
 
 Incognito chats keep nothing. Everything is deleted with the chat.
 
