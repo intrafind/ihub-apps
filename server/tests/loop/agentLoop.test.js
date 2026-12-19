@@ -955,6 +955,49 @@ test('a postTool hook replaces the result before it is spilled, and every later 
   await runLog.stop();
 });
 
+test('a result a postTool hook withholds never has its files stored; one it leaves does', async () => {
+  const blocks = [{ type: 'image', mimeType: 'image/png', data: 'QUJD' }];
+  const run = async answer => {
+    const policy = toolPolicySeam({
+      getPlatform: () => ({
+        toolApproval: {
+          hooks: [{ id: 'dlp', event: 'postTool', match: '**', url: 'https://policy.example/post' }]
+        }
+      }),
+      fetch: async () => answer,
+      audit: () => {}
+    });
+    const lifts = [];
+    const { loop } = makeLoop(
+      [toolTurn([{ name: 'webSearch', args: { query: 'x' } }]), textTurn('done')],
+      { toolPolicySeam: policy }
+    );
+    loop.use({
+      name: 'files',
+      liftResult(_ctx, _info, holder) {
+        lifts.push(holder.rawResult);
+        holder.rawResult = [{ type: 'file', id: 'f1' }];
+        holder.lifted = { files: [{ id: 'f1' }], images: [] };
+      }
+    });
+    const result = await loop.run({
+      model,
+      messages: baseMessages,
+      tools: [searchTool],
+      executeTool: async () => blocks
+    });
+    return { lifts, tool: result.messages.find(m => m.role === 'tool') };
+  };
+
+  const withheld = await run({ ok: false, status: 503, text: async () => '' });
+  assert.equal(withheld.lifts.length, 0);
+  assert.equal(JSON.parse(withheld.tool.content).code, 'TOOL_RESULT_WITHHELD');
+
+  const passed = await run({ ok: true, status: 200, text: async () => '{}' });
+  assert.deepEqual(passed.lifts, [blocks]);
+  assert.deepEqual(JSON.parse(passed.tool.content), [{ type: 'file', id: 'f1' }]);
+});
+
 test('spill: a tool result above the threshold is spilled and previewed, never sent in full', async () => {
   const { runLog } = await captureRunLog();
   const { runId } = await runLog.startRun({ kind: 'agent', user: { id: 'u1' } });

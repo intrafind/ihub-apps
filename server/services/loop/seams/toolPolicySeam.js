@@ -14,7 +14,10 @@
  *   the hook's reason). An `ask` marks the call (`info.forceApproval`) so the
  *   approval seam behind asks a person even where no mode would.
  * - **`postTool` hooks**: may replace the result the model and the chat get.
- *   A result a hook replaced or withheld adds no sources to the answer.
+ *   They run before an MCP tool's files are stored, so a result a hook
+ *   replaced or withheld stores no file and adds no sources to the answer.
+ *   They are not called when one of our integrations asks the person to sign
+ *   in, so the Connect card and a scheduled task's Reconnect still appear.
  *
  * Every refusal, forced approval and replaced result is written to the audit
  * log (`run/runAudit.js#auditToolPolicyDecision`) and counted on
@@ -28,6 +31,7 @@ import { hooksFor, runPostToolHooks, runPreToolHooks } from '../../tools/toolHoo
 import { auditToolPolicyDecision } from '../../run/runAudit.js';
 import { recordToolPolicyDecision } from '../../../telemetry/metrics.js';
 import { TOOL_RULE_ERROR_CODES } from '../../../../shared/toolRules.js';
+import { integrationIssueOf } from '../../scheduler/tasks/runSeams.js';
 
 /** Payload of the tool result of a call a rule refused. */
 export function deniedByRulePayload(toolName) {
@@ -99,13 +103,71 @@ function resultValueOf(content) {
  * and the binary parts lifted out of it.
  */
 function replaceResult(result, content) {
-  result.message = { ...result.message, content };
-  delete result.message.imageData;
+  if (result.message) {
+    result.message = { ...result.message, content };
+    delete result.message.imageData;
+  }
   result.rawResult = resultValueOf(content);
   result.lifted = null;
   // What the tool reported on the side (passages, hits) came from the result
   // a hook replaced: the loop drops it.
   result.replaced = true;
+}
+
+/** Content blocks of an MCP result that carry a file (base64), as `toolOutputFiles` lifts them. */
+function binaryOf(part) {
+  if (!part || typeof part !== 'object') return null;
+  if ((part.type === 'image' || part.type === 'audio') && typeof part.data === 'string') {
+    return {
+      type: part.type,
+      mimeType: part.mimeType,
+      name: part.name || part.title,
+      data: part.data
+    };
+  }
+  const resource = part.type === 'resource' ? part.resource : null;
+  if (resource && typeof resource === 'object' && typeof resource.blob === 'string') {
+    return {
+      type: 'file',
+      mimeType: resource.mimeType,
+      name: resource.name || part.name,
+      data: resource.blob
+    };
+  }
+  return null;
+}
+
+/**
+ * The result as a hook reads it: the message the model would get or, before
+ * it is written, the tool's result, where a file block (an MCP tool's base64)
+ * is named with its type and size instead of its bytes.
+ */
+export function hookContentOf(result) {
+  if (typeof result?.message?.content === 'string') return result.message.content;
+  const raw = result?.rawResult;
+  if (typeof raw === 'string') return raw;
+  if (raw === undefined) return '';
+  const blocks = Array.isArray(raw) ? raw : null;
+  const value = blocks
+    ? blocks.map(part => {
+        const file = binaryOf(part);
+        if (!file) return part;
+        const { data, ...rest } = file;
+        return { ...rest, bytes: Math.floor((data.length * 3) / 4), omitted: true };
+      })
+    : raw;
+  return JSON.stringify(value);
+}
+
+/**
+ * Whether the result is one of our integrations asking the person to sign in
+ * (again). It goes through untouched: a hook must not hide the Connect card
+ * or a scheduled task's Reconnect.
+ */
+export function isIntegrationSignIn(toolDef, result) {
+  if (!toolDef?._integration) return false;
+  const raw = resultValueOf(result?.rawResult ?? result?.message?.content);
+  return integrationIssueOf(String(toolDef.id || ''), raw) !== null;
 }
 
 /** What a hook is told about the call, the run and whom it acts for. */
@@ -237,12 +299,16 @@ export function toolPolicySeam({
     },
 
     /**
-     * Runs before the result is bounded and spilled, so the spill, a later
-     * recall and every seam after this one hold the result the hooks left.
+     * Runs before an MCP tool's files are stored and before the result is
+     * bounded and spilled, so the stored files, the spill, a later recall and
+     * every seam after this one hold the result the hooks left. `result` holds
+     * `rawResult` and, when the tool already wrote it, `message`.
      */
     async filterResult(ctx, info, result) {
       const toolDef = info?.toolDef;
-      if (!toolDef || !result?.message) return;
+      if (!toolDef || !result || (result.message === undefined && result.rawResult === undefined))
+        return;
+      if (isIntegrationSignIn(toolDef, result)) return;
       const platform = getPlatform();
       const ruleId = toolRuleIdOf(toolDef);
       const hooks = hooksFor(platform, 'postTool', ruleId);
@@ -251,7 +317,7 @@ export function toolPolicySeam({
       const { content, changedBy, withheldBy } = await runPostToolHooks({
         hooks,
         payload: hookPayload('postTool', ctx, info, ruleId),
-        content: result.message.content,
+        content: hookContentOf(result),
         signal: ctx?.signal,
         fetch
       });

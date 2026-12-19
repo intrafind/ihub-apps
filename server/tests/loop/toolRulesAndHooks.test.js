@@ -463,6 +463,61 @@ test('a replaced result marks itself, so the loop drops what the tool reported b
   assert.equal(outcome.replaced, true);
 });
 
+test('a postTool hook reads an MCP file block by its type and size, not its bytes', async () => {
+  const { seam, requests } = seamWith({ toolApproval: { hooks: [postHook()] } }, [{ body: {} }]);
+  const blocks = [
+    { type: 'text', text: 'Here is the chart' },
+    { type: 'image', mimeType: 'image/png', data: 'QUJDRA==' }
+  ];
+  const result = { rawResult: blocks };
+  await seam.filterResult(loopCtx(), callInfo(MCP_DELETE), result);
+  const sent = JSON.parse(requests[0].body.result);
+  assert.deepEqual(sent[1], { type: 'image', mimeType: 'image/png', bytes: 6, omitted: true });
+  assert.equal(requests[0].body.result.includes('QUJDRA'), false);
+  // Left alone, the tool's own blocks stay for the file store.
+  assert.equal(result.rawResult, blocks);
+  assert.equal(result.replaced, undefined);
+});
+
+test('a result replaced before it is written becomes the raw result only', async () => {
+  const { seam } = seamWith({ toolApproval: { hooks: [postHook()] } }, [new Error('down')]);
+  const result = { rawResult: [{ type: 'image', mimeType: 'image/png', data: 'QUJD' }] };
+  await seam.filterResult(loopCtx(), callInfo(MCP_DELETE), result);
+  assert.equal(result.rawResult.code, 'TOOL_RESULT_WITHHELD');
+  assert.equal(result.message, undefined);
+  assert.equal(result.replaced, true);
+});
+
+test("our integration's sign-in request is never sent to a hook", async () => {
+  const hooks = [postHook({ match: '**' })];
+  const signIn = {
+    error: 'INTEGRATION_AUTH_REQUIRED',
+    integration: 'jira',
+    reason: 'expired',
+    message: 'Sign in to Jira again'
+  };
+  const structured = seamWith({ toolApproval: { hooks } }, [new Error('down')]);
+  const result = { rawResult: signIn };
+  await structured.seam.filterResult(loopCtx(), callInfo(JIRA_COMMENT), result);
+  assert.equal(result.rawResult, signIn);
+  assert.equal(structured.requests.length, 0);
+
+  // A native integration's "reconnect" message, as the scheduler reads it.
+  const native = seamWith({ toolApproval: { hooks } }, [new Error('down')]);
+  const expired = resultOf(
+    JSON.stringify({ error: true, message: 'JIRA authentication expired. Please reconnect.' })
+  );
+  await native.seam.filterResult(loopCtx(), callInfo(JIRA_COMMENT), expired);
+  assert.equal(native.requests.length, 0);
+  assert.equal(expired.replaced, undefined);
+
+  // Only our integrations: an MCP tool listed without one is checked as usual.
+  const other = seamWith({ toolApproval: { hooks } }, [new Error('down')]);
+  const spoof = { rawResult: { ...signIn, integration: 'files' } };
+  await other.seam.filterResult(loopCtx(), callInfo(MCP_DELETE), spoof);
+  assert.equal(spoof.rawResult.code, 'TOOL_RESULT_WITHHELD');
+});
+
 test('the audit entry names what started the run', async () => {
   const { seam, audits } = seamWith({ toolApproval: { rules: { deny: ['mcp:*:delete_*'] } } });
   const ctx = { ...loopCtx(), meta: { run: { origin: 'schedule' } } };

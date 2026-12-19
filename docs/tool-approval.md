@@ -218,7 +218,8 @@ The request body:
 ```
 
 A `postTool` request adds `result` (the tool's result as text, at most 64 KB) and
-`resultTruncated`. `user.id` is the id the run log keeps; it is pseudonymized unless the run log
+`resultTruncated`. A file in an MCP tool's result is named by its type, media type and size
+(`"omitted": true`), never sent as bytes. `user.id` is the id the run log keeps; it is pseudonymized unless the run log
 records full identities.
 
 With a `credentialRef`, the request carries `X-iHub-Timestamp` (Unix seconds) and
@@ -233,9 +234,14 @@ The answer is a JSON object:
   means no objection: the modes and rules still apply. Hooks are called in order; the first `deny`
   ends it.
 - **`postTool`**: `{}` keeps the result. `{ "result": … }` replaces what the model and the chat get.
-  The hook runs before the result is shortened or stored, so the stored copy, the chat log and a
-  later re-read by the model all hold the replaced result. Images in the result are dropped. A
-  failed hook with `failMode: closed` withholds the result (`TOOL_RESULT_WITHHELD`).
+  The hook runs before the result is shortened or stored, and before an MCP tool's files are
+  saved to the chat, so the stored copy, the chat log and a later re-read by the model all hold
+  the replaced result, and a replaced or withheld result leaves no file behind. Images in the
+  result are dropped. A failed hook with `failMode: closed` withholds the result
+  (`TOOL_RESULT_WITHHELD`).
+- A `postTool` hook is not called when one of your integrations asks the person to sign in (again).
+  That result always reaches the chat, so the **Connect** card and a scheduled task's
+  **Reconnect** still appear.
 
 A person who stops the answer while a hook is called stops the run. This is no hook failure: the
 fail mode does not apply and nothing is audited.
