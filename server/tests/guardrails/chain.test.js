@@ -178,7 +178,9 @@ describe('custom regex runner', () => {
   it('stops a catastrophic pattern after its budget', () => {
     const started = Date.now();
     assert.throws(
-      () => runCustomRegex({ pattern: '(a|aa)+$' }, `${'a'.repeat(40)}b`),
+      // An admin's catastrophic pattern arrives as data (guardrails.json), so
+      // the test reads it as data too rather than writing a regex literal.
+      () => runCustomRegex(JSON.parse('{"pattern":"(a|aa)+$"}'), `${'a'.repeat(40)}b`),
       error => error.code === 'GUARDRAIL_TIMEOUT'
     );
     assert.ok(Date.now() - started < CUSTOM_REGEX_TIMEOUT_MS * 50);

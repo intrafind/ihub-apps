@@ -15,7 +15,33 @@
  */
 
 /** A rendered document block, from its opening tag to its closing tag. */
-const DOCUMENT_BLOCK = /<content\s+type="document"[^>]*>[\s\S]*?<\/content>/g;
+const OPEN_TAG = '<content';
+const CLOSE_TAG = '</content>';
+const DOCUMENT_TYPE = /^<content\s+type="document"[\s>]/;
+
+/**
+ * Where the next document block starts and ends, scanned with indexOf so the
+ * cost stays linear on any input (a user writes it).
+ *
+ * @param {string} text
+ * @param {number} from
+ * @returns {{start: number, end: number}|null}
+ */
+function nextDocumentBlock(text, from) {
+  let start = text.indexOf(OPEN_TAG, from);
+  while (start !== -1) {
+    // Look only at the tag's head: `<content` + whitespace + `type="document"`.
+    if (DOCUMENT_TYPE.test(text.slice(start, start + 64))) {
+      const tagEnd = text.indexOf('>', start);
+      if (tagEnd === -1) return null;
+      const close = text.indexOf(CLOSE_TAG, tagEnd);
+      if (close === -1) return null;
+      return { start, end: close + CLOSE_TAG.length };
+    }
+    start = text.indexOf(OPEN_TAG, start + OPEN_TAG.length);
+  }
+  return null;
+}
 
 /**
  * The plain text of a message's content: a string, or the text parts of an
@@ -45,10 +71,14 @@ export function textOf(content) {
  */
 export function splitUserMessage(text) {
   const attachments = [];
-  const userMessage = text.replace(DOCUMENT_BLOCK, block => {
-    attachments.push(block);
-    return '';
-  });
+  let userMessage = '';
+  let at = 0;
+  for (let block = nextDocumentBlock(text, 0); block; block = nextDocumentBlock(text, at)) {
+    userMessage += text.slice(at, block.start);
+    attachments.push(text.slice(block.start, block.end));
+    at = block.end;
+  }
+  userMessage += text.slice(at);
   return { userMessage: userMessage.trim(), attachments: attachments.join('\n') };
 }
 

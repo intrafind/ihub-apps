@@ -113,6 +113,20 @@ test('the request parts: system prompt, own words, files and history apart', () 
   assert.deepEqual(splitUserMessage('plain'), { userMessage: 'plain', attachments: '' });
 });
 
+test('splitting a message stays fast on many unclosed document tags', () => {
+  const hostile = '<content\ttype="document"'.repeat(20000);
+  const started = Date.now();
+  assert.deepEqual(splitUserMessage(hostile), { userMessage: hostile, attachments: '' });
+  assert.ok(Date.now() - started < 500);
+  assert.deepEqual(
+    splitUserMessage('a <content type="document">x</content> b <content type="other">y</content>'),
+    {
+      userMessage: 'a  b <content type="other">y</content>',
+      attachments: '<content type="document">x</content>'
+    }
+  );
+});
+
 test('array content parts are read as text', () => {
   const parts = partsFromMessages([
     { role: 'user', content: [{ type: 'text', text: 'hello' }, { type: 'image_url' }] }
