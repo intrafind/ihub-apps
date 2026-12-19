@@ -24,21 +24,26 @@
  * retention sweep, the execution delete and the user deletion.
  *
  * A definition that is not locked (`source.locked: false`, a run that writes
- * its own plan) changes by whole-plan revisions (`amend`). Each revision is a
+ * its own plan) changes by whole-plan revisions (`amend`). The record itself
+ * is never written again: it holds revision 1, and each later revision is a
  * create-only document in `workflow-definition-revisions`, key
  * `<executionId>__<nnnn>`, filed under the same owner:
  *
  * ```json
  * { "v": 1, "executionId": "…", "revision": 2, "definitionHash": "sha256:…",
- *   "definition": { … }, "cause": { "callId": "…", "toolId": "…" } | null,
+ *   "definition": { … }, "cause": { "callId": "…", "toolId": "…" },
  *   "changes": { "added": [], "changed": [], "removed": [], "kept": [] },
  *   "createdAt": "…" }
  * ```
  *
  * The create decides which change is revision n (claim by create): a change
  * that lost the race is refused with `VERSION_CONFLICT` and stores nothing.
- * The revision is written before the definition record; a reader that finds a
- * revision ahead of the record rolls the record forward, so the revisions win.
+ * The plan a run follows is its newest revision. A call answered as
+ * unchanged leaves a create-only receipt in the same namespace, key
+ * `<executionId>__u-<hash of the call id>`, so a replay of it after a later
+ * change is not taken as a new plan. Nothing here is written over a version
+ * it read: such a write is compared under an advisory lease, which a stalled
+ * writer can outlive (`tests/run/jobs/conditionalPuts.test.js`).
  *
  * @module services/workflow/v2/DefinitionStore
  */
@@ -84,37 +89,31 @@ const AMEND_OUTCOME_OF_CODE = Object.freeze({
 /** The largest record stored, in bytes of its JSON. */
 export const MAX_DEFINITION_BYTES = 256 * 1024;
 
-/**
- * The calls answered as unchanged that a record remembers, newest last. A
- * replay of an older one is checked again like a new call.
- */
-const MAX_UNCHANGED_RECEIPTS = 50;
-
-/**
- * How old a definition without its first revision must be before a new start
- * with the same id clears it: a start still writing its revision is younger.
- */
-const UNFINISHED_CREATE_AFTER_MS = 60 * 1000;
-
-/** @param {unknown} error @returns {boolean} A failed conditional write. */
+/** @param {unknown} error @returns {boolean} A failed create-only write. */
 function isEtagMismatch(error) {
   return error instanceof EtagMismatchError || error?.code === 'ETAG_MISMATCH';
 }
 
-/**
- * A stored revision of that execution; the `abandoned` marker a cleared
- * start leaves in revision 1's place is none.
- * @returns {boolean}
- */
-function isRevisionOf(data, executionId) {
-  return data?.v === 1 && data.executionId === executionId && data.abandoned !== true;
+/** The key of the receipt of a call answered as unchanged. */
+export function receiptKeyOf(executionId, callId) {
+  const digest = crypto.createHash('sha256').update(String(callId), 'utf8').digest('hex');
+  return `${executionId}__u-${digest.slice(0, 32)}`;
 }
 
-/** How often a change is checked again when other writers keep changing the record. */
-const MAX_AMEND_ATTEMPTS = 3;
+/** @returns {boolean} A stored revision of that execution (a receipt is none). */
+function isRevisionOf(data, executionId) {
+  return (
+    data?.v === 1 &&
+    data.executionId === executionId &&
+    Number.isInteger(data.revision) &&
+    data.kind !== 'unchanged'
+  );
+}
 
-/** {@link DefinitionStore#_amendOnce}: another writer came first, read again. */
-const RETRY_AMEND = Symbol('retry amend');
+/** @returns {boolean} The receipt of a call of that execution answered as unchanged. */
+function isReceiptOf(data, executionId) {
+  return data?.v === 1 && data.executionId === executionId && data.kind === 'unchanged';
+}
 
 /** The fields of a workflow file that make up the definition a run executes. */
 const DEFINITION_FIELDS = Object.freeze([
@@ -163,12 +162,9 @@ export class DefinitionStore {
    * @param {Object} [options]
    * @param {() => import('../../../storage/DocumentStore.js').DocumentStore} [options.documents]
    *   The document facet of the storage provider (default: the bootstrapped one).
-   * @param {() => number} [options.now] - The clock, in milliseconds (tests pass their own).
    */
-  constructor({ documents, now = () => Date.now() } = {}) {
+  constructor({ documents } = {}) {
     this._documents = documents || (() => getStorage()?.documents);
-    /** The clock, in milliseconds. @type {() => number} */
-    this._now = now;
     /**
      * The records of the executions this process is running. An entry is
      * dropped when the run ends; reads with `{ cache: false }` never add one.
@@ -202,8 +198,8 @@ export class DefinitionStore {
    * @param {Object} [options]
    * @param {string|null} [options.ownerId] - Who the execution is filed under.
    * @param {boolean} [options.locked=true] - False for a run that writes its
-   *   own plan: its definition then changes by revisions (`amend`), and
-   *   revision 1 is stored with it, checked as every later revision is.
+   *   own plan: its definition then changes by revisions (`amend`), and the
+   *   record is its revision 1, checked as every later revision is.
    * @param {ReturnType<import('./planLimits.js').planLimits>} [options.limits] - The plan
    *   limits for an unlocked run; the platform's when not given.
    * @returns {Promise<Object>} The record.
@@ -234,43 +230,14 @@ export class DefinitionStore {
     };
     assertSize(record);
     const owner = typeof ownerId === 'string' && ownerId ? ownerId : null;
-    let stored;
-    for (let attempt = 0; ; attempt += 1) {
-      try {
-        stored = await this._store().put(WORKFLOW_DEFINITIONS_NAMESPACE, executionId, record, {
-          ownerId: owner,
-          etag: null
-        });
-        break;
-      } catch (error) {
-        if (!isEtagMismatch(error)) throw error;
-        // A start that stored its definition but neither its first revision
-        // nor the take-back left an unfinished definition: clear it once.
-        if (attempt === 0 && (await this._clearUnfinishedCreate(executionId))) continue;
-        throw codedError('CONFLICT', `Execution ${executionId} already has a definition`);
-      }
-    }
-    if (!record.source.locked) {
-      try {
-        await this._createFirstRevision(
-          executionId,
-          revisionOf(record, { cause: null, changes: null }),
-          owner,
-          stored?.etag
-        );
-      } catch (error) {
-        // Without its first revision the start failed: take back the
-        // definition this call wrote, so the start can be tried again. Only
-        // that version, never one written since.
-        await this._store()
-          .delete(
-            WORKFLOW_DEFINITIONS_NAMESPACE,
-            executionId,
-            typeof stored?.etag === 'string' ? { etag: stored.etag } : {}
-          )
-          .catch(() => {});
-        throw error;
-      }
+    try {
+      await this._store().put(WORKFLOW_DEFINITIONS_NAMESPACE, executionId, record, {
+        ownerId: owner,
+        etag: null
+      });
+    } catch (error) {
+      if (!isEtagMismatch(error)) throw error;
+      throw codedError('CONFLICT', `Execution ${executionId} already has a definition`);
     }
     // A plan that changes is read from storage each time (`get`).
     if (record.source.locked) this._cache.set(executionId, record);
@@ -278,105 +245,8 @@ export class DefinitionStore {
   }
 
   /**
-   * Delete the definition a failed start left: one that writes its own plan
-   * and has no first revision. A complete definition is never touched.
-   * @private
-   * @returns {Promise<boolean>} Whether one was cleared.
-   */
-  async _clearUnfinishedCreate(executionId) {
-    const doc = await this._store().get(WORKFLOW_DEFINITIONS_NAMESPACE, executionId);
-    const record = doc?.data;
-    if (!(record?.v === 1) || record.source?.locked !== false || record.revision !== 1)
-      return false;
-    // A start that is still on its way writes its first revision within
-    // moments: only a definition older than that counts as left behind.
-    const age = this._now() - Date.parse(record.createdAt);
-    if (!(age >= UNFINISHED_CREATE_AFTER_MS)) return false;
-    // Take the first revision's place before the definition goes: a start
-    // that is in fact still on its way then cannot store its first revision
-    // after this check (its create-only write fails, and it never replaces a
-    // marker that names its own definition). When its first revision is
-    // already there, nothing is cleared.
-    const key = revisionKeyOf(executionId, 1);
-    const marker = {
-      v: 1,
-      executionId,
-      revision: 1,
-      abandoned: true,
-      clearedEtag: doc.etag,
-      createdAt: new Date().toISOString()
-    };
-    try {
-      await this._store().put(WORKFLOW_DEFINITION_REVISIONS_NAMESPACE, key, marker, {
-        ownerId: doc.ownerId ?? null,
-        etag: null
-      });
-    } catch (error) {
-      if (!isEtagMismatch(error)) throw error;
-      const held = await this._store().get(WORKFLOW_DEFINITION_REVISIONS_NAMESPACE, key);
-      if (held?.data?.abandoned !== true || typeof held.etag !== 'string') return false;
-      // A marker for this same definition: a clear that stopped before its
-      // delete, which this one finishes. A marker for an earlier one: a start
-      // that cleared it stopped before it replaced the marker; the marker now
-      // names this definition, so that start cannot replace it either.
-      if (held.data.clearedEtag !== doc.etag) {
-        try {
-          await this._store().put(WORKFLOW_DEFINITION_REVISIONS_NAMESPACE, key, marker, {
-            ownerId: doc.ownerId ?? null,
-            etag: held.etag
-          });
-        } catch (retake) {
-          if (isEtagMismatch(retake)) return false;
-          throw retake;
-        }
-      }
-    }
-    try {
-      // Gone already counts as cleared: the start took back its own, and a
-      // conditional delete of a missing document reports a mismatch.
-      await this._store().delete(WORKFLOW_DEFINITIONS_NAMESPACE, executionId, {
-        etag: doc.etag
-      });
-      return true;
-    } catch (error) {
-      if (!isEtagMismatch(error)) throw error;
-      return !(await this._store().get(WORKFLOW_DEFINITIONS_NAMESPACE, executionId));
-    }
-  }
-
-  /**
-   * Create revision 1 of a definition this call has just stored. The place
-   * may hold the `abandoned` marker of a cleared start
-   * ({@link DefinitionStore#_clearUnfinishedCreate}). The marker names the
-   * definition it cleared: a later start replaces it (only that version of
-   * it), and the cleared start itself never does.
-   * @private
-   */
-  async _createFirstRevision(executionId, entry, ownerId, definitionEtag) {
-    try {
-      await this._createRevision(executionId, entry, ownerId);
-    } catch (error) {
-      if (!isEtagMismatch(error)) throw error;
-      const key = revisionKeyOf(executionId, 1);
-      const held = await this._store().get(WORKFLOW_DEFINITION_REVISIONS_NAMESPACE, key);
-      const marker = held?.data;
-      if (
-        marker?.abandoned !== true ||
-        typeof held.etag !== 'string' ||
-        typeof definitionEtag !== 'string' ||
-        marker.clearedEtag === definitionEtag
-      ) {
-        throw error;
-      }
-      await this._store().put(WORKFLOW_DEFINITION_REVISIONS_NAMESPACE, key, entry, {
-        ownerId,
-        etag: held.etag
-      });
-    }
-  }
-
-  /**
-   * The definition record of an execution.
+   * The definition record of an execution; for a plan that changes, with the
+   * newest revision as its definition.
    *
    * @param {string} executionId
    * @param {Object} [options]
@@ -389,12 +259,14 @@ export class DefinitionStore {
     this._assertId(executionId);
     let record = this._cache.get(executionId);
     if (!record) {
-      const doc = await this._store().get(WORKFLOW_DEFINITIONS_NAMESPACE, executionId);
-      record = doc?.data && doc.data.v === 1 ? doc.data : null;
-      if (record) record = await this._rolledForward(record, doc.ownerId ?? null, doc.etag);
-      // Only a locked definition is cached: another writer may change an
-      // unlocked one at any time, and a late writer must not keep an older plan.
-      if (record && cache && record.source?.locked !== false) this._cache.set(executionId, record);
+      const base = await this._base(executionId);
+      if (base?.source?.locked !== false) {
+        record = base;
+        if (record && cache) this._cache.set(executionId, record);
+      } else {
+        // Another writer may change an unlocked plan at any time: never cached.
+        record = currentOf(base, (await this._stored(executionId)).revisions);
+      }
     }
     if (!record) {
       throw codedError(
@@ -432,23 +304,18 @@ export class DefinitionStore {
   }
 
   /**
-   * The revisions of an execution's plan, oldest first. Empty for a locked
-   * definition, which has none.
+   * The revisions of an execution's plan, oldest first: revision 1 is the
+   * plan the run started with. Empty for a locked definition, which has none.
    *
    * @param {string} executionId
    * @returns {Promise<Object[]>}
    */
   async revisions(executionId) {
     this._assertId(executionId);
-    const documents = this._documents();
-    if (!documents) return [];
-    const out = [];
-    for await (const doc of walkDocuments(documents, WORKFLOW_DEFINITION_REVISIONS_NAMESPACE, {
-      prefix: `${executionId}__`
-    })) {
-      if (isRevisionOf(doc?.data, executionId)) out.push(doc.data);
-    }
-    return out.sort((a, b) => a.revision - b.revision);
+    if (!this._documents()) return [];
+    const base = await this._base(executionId);
+    if (base?.source?.locked !== false) return [];
+    return [firstRevisionOf(base), ...(await this._stored(executionId)).revisions];
   }
 
   /**
@@ -461,22 +328,25 @@ export class DefinitionStore {
   async revision(executionId, revision) {
     this._assertId(executionId);
     if (!Number.isInteger(revision) || revision < 1) return null;
+    if (revision === 1) {
+      const base = await this._base(executionId);
+      return base?.source?.locked === false ? firstRevisionOf(base) : null;
+    }
     const doc = await this._store().get(
       WORKFLOW_DEFINITION_REVISIONS_NAMESPACE,
       revisionKeyOf(executionId, revision)
     );
-    return isRevisionOf(doc?.data, executionId) ? doc.data : null;
+    return isRevisionOf(doc?.data, executionId) && doc.data.revision === revision ? doc.data : null;
   }
 
   /**
    * Change the plan of an execution whose definition is not locked: the
-   * whole new plan, checked against the last revision (`planAmend.js`) and
-   * stored as the next revision, then as the definition the engine reads at
-   * its next step.
+   * whole new plan, checked against the newest revision (`planAmend.js`) and
+   * stored as the next revision, which the engine reads at its next step.
    *
    * A call that was answered already (the same `cause.callId`) returns its
-   * revision again and stores nothing. A plan equal to the last revision
-   * stores nothing either (`unchanged`).
+   * revision again and stores nothing. A plan equal to the newest revision
+   * stores no revision either (`unchanged`), only the receipt of the call.
    *
    * @param {string} executionId
    * @param {{steps: Object[], results?: Object}} plan - The whole new plan.
@@ -521,63 +391,26 @@ export class DefinitionStore {
     }
   }
 
-  /**
-   * {@link DefinitionStore#_amendOnce}, again when another writer changed the
-   * record between its read and its write.
-   * @private
-   */
-  async _amend(executionId, plan, options) {
-    for (let attempt = 0; attempt < MAX_AMEND_ATTEMPTS; attempt += 1) {
-      const result = await this._amendOnce(executionId, plan, options);
-      if (result !== RETRY_AMEND) return result;
-    }
-    throw new ServiceError(
-      'VERSION_CONFLICT',
-      'The plan was changed by other calls while this one was checked'
-    );
-  }
-
   /** @private */
-  async _amendOnce(executionId, plan, { cause, expectedRevision, stepStates, limits }) {
-    const doc = await this._store().get(WORKFLOW_DEFINITIONS_NAMESPACE, executionId);
-    if (!(doc?.data?.v === 1)) {
+  async _amend(executionId, plan, { cause, expectedRevision, stepStates, limits }) {
+    const base = await this._base(executionId);
+    if (!base) {
       throw codedError(
         'WORKFLOW_DEFINITION_MISSING',
         `The definition of execution ${executionId} is missing`
       );
     }
-    const ownerId = doc.ownerId ?? null;
-    const { record, etag } = await this._rolledForwardWithEtag(doc.data, ownerId, doc.etag);
-    if (record.source?.locked !== false) {
+    if (base.source?.locked !== false) {
       throw new ServiceError(
         'PLAN_LOCKED',
         'This run follows a fixed definition: its plan cannot change'
       );
     }
-    // A call answered as unchanged stored no revision: its receipt is on the
-    // record, so a replay after a later change does not store its old plan.
-    const sameAgain = (record.unchangedCalls || []).find(entry => entry.callId === cause.callId);
-    if (sameAgain) {
-      return {
-        revision: sameAgain.revision,
-        record: structuredClone(record),
-        changes: null,
-        repeated: true,
-        unchanged: true
-      };
-    }
-    const answered = (await this.revisions(executionId)).find(
-      entry => entry.cause?.callId === cause.callId
-    );
-    if (answered) {
-      return {
-        revision: answered.revision,
-        record: structuredClone(record),
-        changes: answered.changes ?? null,
-        repeated: true,
-        unchanged: false
-      };
-    }
+    const ownerId = base.ownerId;
+    const { revisions, receipts } = await this._stored(executionId);
+    const record = currentOf(base, revisions);
+    const repeated = answerOf(record, revisions, receipts, cause.callId);
+    if (repeated) return repeated;
     if (expectedRevision !== undefined && expectedRevision !== record.revision) {
       throw new ServiceError(
         'VERSION_CONFLICT',
@@ -591,17 +424,39 @@ export class DefinitionStore {
     });
     const definitionHash = hashOf(definition);
     if (definitionHash === record.definitionHash) {
-      const receipts = [
-        ...(record.unchangedCalls || []),
-        { callId: cause.callId, revision: record.revision }
-      ].slice(-MAX_UNCHANGED_RECEIPTS);
-      const kept = { ...record, unchangedCalls: receipts };
-      // The receipt is stored over the version this call read, or the call is
-      // checked again against the version another writer stored meanwhile.
-      if (!(await this._putIfCurrent(executionId, kept, ownerId, etag))) return RETRY_AMEND;
+      // The receipt keeps a replay of this call, after a later change, from
+      // being taken as a plan that goes back. Create-only: a receipt already
+      // there is the same call answered by another writer.
+      const receipt = {
+        v: 1,
+        kind: 'unchanged',
+        executionId,
+        callId: cause.callId,
+        revision: record.revision,
+        createdAt: new Date().toISOString()
+      };
+      try {
+        await this._store().put(
+          WORKFLOW_DEFINITION_REVISIONS_NAMESPACE,
+          receiptKeyOf(executionId, cause.callId),
+          receipt,
+          { ownerId, etag: null }
+        );
+      } catch (error) {
+        if (!isEtagMismatch(error)) throw error;
+        const again = await this._stored(executionId);
+        const answer = answerOf(
+          currentOf(base, again.revisions),
+          again.revisions,
+          again.receipts,
+          cause.callId
+        );
+        if (answer) return answer;
+        throw error;
+      }
       return {
         revision: record.revision,
-        record: structuredClone(kept),
+        record: structuredClone(record),
         changes: null,
         repeated: false,
         unchanged: true
@@ -628,22 +483,20 @@ export class DefinitionStore {
       changes
     });
     try {
-      await this._createRevision(executionId, entry, ownerId);
+      await this._store().put(
+        WORKFLOW_DEFINITION_REVISIONS_NAMESPACE,
+        revisionKeyOf(executionId, entry.revision),
+        entry,
+        { ownerId, etag: null }
+      );
     } catch (error) {
-      if (error instanceof EtagMismatchError || error?.code === 'ETAG_MISMATCH') {
-        this._cache.delete(executionId);
-        throw new ServiceError(
-          'VERSION_CONFLICT',
-          `Revision ${next.revision} of the plan was written by another change`,
-          { details: { revision: next.revision } }
-        );
-      }
-      throw error;
+      if (!isEtagMismatch(error)) throw error;
+      throw new ServiceError(
+        'VERSION_CONFLICT',
+        `Revision ${next.revision} of the plan was written by another change`,
+        { details: { revision: next.revision } }
+      );
     }
-    // The revision is stored either way. When the write fails or another
-    // writer stored a later revision first, the next read from storage rolls
-    // forward to the newest one. A plan that changes is never cached (`get`).
-    await this._putIfCurrent(executionId, next, ownerId, etag);
     return {
       revision: next.revision,
       record: structuredClone(next),
@@ -654,73 +507,87 @@ export class DefinitionStore {
   }
 
   /**
-   * Create a revision document; create-only, so the create decides which
-   * change is revision n.
+   * The stored record as the execution started, with the owner it is filed
+   * under (`ownerId`, not part of the record), or null.
    * @private
    */
-  async _createRevision(executionId, entry, ownerId) {
-    await this._store().put(
-      WORKFLOW_DEFINITION_REVISIONS_NAMESPACE,
-      revisionKeyOf(executionId, entry.revision),
-      entry,
-      { ownerId, etag: null }
-    );
+  async _base(executionId) {
+    const doc = await this._store().get(WORKFLOW_DEFINITIONS_NAMESPACE, executionId);
+    if (!(doc?.data?.v === 1)) return null;
+    const record = structuredClone(doc.data);
+    Object.defineProperty(record, 'ownerId', { value: doc.ownerId ?? null, enumerable: false });
+    return record;
   }
 
   /**
-   * The record, rolled forward to the newest revision when one is ahead of it
-   * (a change stopped between its revision and its definition write).
+   * The revisions after the first (oldest first) and the receipts of the
+   * calls answered as unchanged, as stored.
    * @private
    */
-  async _rolledForward(record, ownerId, etag) {
-    return (await this._rolledForwardWithEtag(record, ownerId, etag)).record;
-  }
-
-  /**
-   * {@link DefinitionStore#_rolledForward}, with the etag of the stored
-   * record it returns, or null when another writer changed it meanwhile.
-   * @private
-   */
-  async _rolledForwardWithEtag(record, ownerId, etag) {
-    const known = typeof etag === 'string' ? etag : null;
-    if (record.source?.locked !== false) return { record, etag: known };
-    const all = await this.revisions(record.executionId);
-    const latest = all.at(-1);
-    if (!latest || latest.revision <= record.revision) return { record, etag: known };
-    const next = {
-      ...record,
-      revision: latest.revision,
-      definitionHash: latest.definitionHash,
-      definition: latest.definition,
-      updatedAt: latest.createdAt
-    };
-    const stored = await this._putIfCurrent(record.executionId, next, ownerId, known, {
-      withDoc: true
-    });
-    return { record: next, etag: typeof stored?.etag === 'string' ? stored.etag : null };
-  }
-
-  /**
-   * Write the definition record only over the version this writer read
-   * (`etag`), so a writer that is late never puts an older plan over a newer
-   * one. Without a known etag nothing is written.
-   * @private
-   * @returns {Promise<boolean|Object>} Whether it was written (the stored
-   *   document with `withDoc`), false when another writer came first.
-   */
-  async _putIfCurrent(executionId, record, ownerId, etag, { withDoc = false } = {}) {
-    if (typeof etag !== 'string') return false;
-    try {
-      const stored = await this._store().put(WORKFLOW_DEFINITIONS_NAMESPACE, executionId, record, {
-        ownerId,
-        etag
-      });
-      return withDoc ? stored : true;
-    } catch (error) {
-      if (error instanceof EtagMismatchError || error?.code === 'ETAG_MISMATCH') return false;
-      throw error;
+  async _stored(executionId) {
+    const revisions = [];
+    const receipts = [];
+    for await (const doc of walkDocuments(this._store(), WORKFLOW_DEFINITION_REVISIONS_NAMESPACE, {
+      prefix: `${executionId}__`
+    })) {
+      if (isReceiptOf(doc?.data, executionId)) receipts.push(doc.data);
+      else if (isRevisionOf(doc?.data, executionId) && doc.data.revision > 1) {
+        revisions.push(doc.data);
+      }
     }
+    revisions.sort((a, b) => a.revision - b.revision);
+    return { revisions, receipts };
   }
+}
+
+/**
+ * The record a run follows: the stored one, with the newest revision as its
+ * plan.
+ */
+function currentOf(base, revisions) {
+  if (!base) return null;
+  const latest = revisions.at(-1);
+  if (!latest || latest.revision <= base.revision) return base;
+  return {
+    ...base,
+    revision: latest.revision,
+    definitionHash: latest.definitionHash,
+    definition: latest.definition,
+    updatedAt: latest.createdAt
+  };
+}
+
+/** The answer given to a call before, or null for a call not seen yet. */
+function answerOf(record, revisions, receipts, callId) {
+  const receipt = receipts.find(entry => entry.callId === callId);
+  if (receipt) {
+    return {
+      revision: receipt.revision,
+      record: structuredClone(record),
+      changes: null,
+      repeated: true,
+      unchanged: true
+    };
+  }
+  const answered = revisions.find(entry => entry.cause?.callId === callId);
+  if (answered) {
+    return {
+      revision: answered.revision,
+      record: structuredClone(record),
+      changes: answered.changes ?? null,
+      repeated: true,
+      unchanged: false
+    };
+  }
+  return null;
+}
+
+/** Revision 1: the plan the run started with, as its record holds it. */
+function firstRevisionOf(record) {
+  return revisionOf(
+    { ...record, revision: 1, updatedAt: record.createdAt },
+    { cause: null, changes: null }
+  );
 }
 
 /** Refuse a record over {@link MAX_DEFINITION_BYTES}. */
