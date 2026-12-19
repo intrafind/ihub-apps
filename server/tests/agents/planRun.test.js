@@ -33,6 +33,7 @@ import {
   planToolGrantOf
 } from '../../services/agents/planMode.js';
 import { runPlanTool } from '../../services/agents/planTools.js';
+import { currentPlanOf } from '../../services/workflow/v2/steps/AgentStep.js';
 
 const USER = { id: 'ada', name: 'Ada' };
 const quiet = { debug() {}, info() {}, warn() {}, error() {} };
@@ -182,8 +183,9 @@ describe('the plan approval', () => {
         await engine.resume(started.executionId, { stepId: PLAN_APPROVAL_STEP_ID, answer });
         await engine.settled(started.executionId);
         const ended = await repository.read(started.executionId);
-        assert.equal(ended.status, WorkflowStatus.FAILED);
-        assert.equal(ended.errors.at(-1).code, code);
+        assert.equal(ended.status, WorkflowStatus.CANCELLED, 'the owner’s choice, not a failure');
+        assert.equal(ended.cancelReason, code);
+        assert.deepEqual(ended.errors || [], []);
         assert.deepEqual(ran, []);
       });
     });
@@ -224,6 +226,35 @@ describe('a step changes the plan', () => {
               { engine }
             )
           );
+        }
+      }
+    );
+  });
+
+  it('revises the plan from the current plan the step reads, ids and statuses included', async () => {
+    const results = [];
+    let shown = '';
+    await withEngine(
+      async ({ engine, ran }) => {
+        const run = await startPlan(engine);
+        await engine.settled(run.executionId);
+        assert.equal(results[0].revision, 2, JSON.stringify(results[0]));
+        assert.match(shown, /^You work on step "research"\./);
+        assert.deepEqual(
+          ran.map(entry => entry.id),
+          ['research', 'extra', 'second', 'write']
+        );
+      },
+      {
+        onAgentStep: async ({ step, executionId, engine, definition, stepStates }) => {
+          if (step.id !== 'research') return;
+          shown = currentPlanOf(definition, stepStates, step.id);
+          const plan = JSON.parse(shown.slice(shown.indexOf('\n') + 1));
+          assert.equal(plan.steps[0].id, 'research');
+          assert.equal(plan.steps[0].status, 'running');
+          assert.equal(plan.steps[1].status, 'pending');
+          plan.steps.splice(1, 0, agentStep('extra'));
+          results.push(await callFromStep(executionId, 'plan_set', plan, { engine }));
         }
       }
     );

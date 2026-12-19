@@ -1161,7 +1161,7 @@ export class WorkflowEngineV2 {
   }
 
   /** @private */
-  async _cancelHere(executionId, reason) {
+  async _cancelHere(executionId, reason, message = null) {
     const state = await this.stateManager.get(executionId);
     if (!state) throw codedError('EXECUTION_NOT_FOUND', `Execution not found: ${executionId}`);
     if (TERMINAL.has(state.status)) return state;
@@ -1183,7 +1183,7 @@ export class WorkflowEngineV2 {
     if (!stored) return this.stateManager.get(executionId);
     this._release(executionId);
     this.registry().updateStatus(executionId, WorkflowStatus.CANCELLED, { currentNode: null });
-    this._emit('workflow.cancelled', { executionId, reason });
+    this._emit('workflow.cancelled', { executionId, reason, ...(message ? { message } : {}) });
     await this._cancelOpenQuestions(executionId, 'run_cancelled');
     if (state.job === true) await this._cancelJob(executionId);
     return this.stateManager.get(executionId);
@@ -1562,10 +1562,11 @@ export class WorkflowEngineV2 {
         }
 
         // A planned agent's run whose owner did not approve its plan stops
-        // before the plan's first step (`agents/planMode.js`).
+        // before the plan's first step (`agents/planMode.js`). The owner's
+        // choice ends it as cancelled, not failed.
         const notApproved = planApprovalStopOf(record, ctx.steps);
         if (notApproved) {
-          await this._fail(ctx, state, null, codedError(notApproved.code, notApproved.message));
+          await this._cancelHere(executionId, notApproved.code, notApproved.message);
           return outcomeOfState(await this.stateManager.get(executionId));
         }
 

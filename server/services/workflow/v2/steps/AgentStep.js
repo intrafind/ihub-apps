@@ -29,7 +29,7 @@
  * @module services/workflow/v2/steps/AgentStep
  */
 import { resolveValue } from '../references.js';
-import { modelPlanOf, renderPlan } from '../../../agents/planMode.js';
+import { modelPlanOf } from '../../../agents/planMode.js';
 import { budgetOf, modelError, stepError, stepPrincipal, structuredCheck } from './modelStep.js';
 
 /** What the second call of a step with tools and a schema is asked. */
@@ -144,18 +144,27 @@ export function chatValuesOf(definition, scope, step) {
 }
 
 /**
- * The plan of a planned agent's run as a step reads it: every step with
- * where it stands.
+ * The plan of a planned agent's run as a step reads it: the step it works
+ * on, then the plan in the format `plan_set` takes, with where each step
+ * stands. A revision sends the started steps back as they are shown here;
+ * `plan_set` drops the `status` again.
  *
  * @param {Object|null} definition
  * @param {Object<string, Object>|null} stepStates
+ * @param {string|null} [stepId] - The step that reads it.
  * @returns {string}
  */
-export function currentPlanOf(definition, stepStates) {
+export function currentPlanOf(definition, stepStates, stepId = null) {
   const plan = modelPlanOf(definition);
-  const statuses = {};
-  for (const step of plan.steps) statuses[step.id] = stepStates?.[step.id]?.status || 'pending';
-  return renderPlan(plan, { statuses });
+  const shown = {
+    doneCriteria: plan.doneCriteria,
+    steps: plan.steps.map(step => ({
+      ...step,
+      status: stepStates?.[step.id]?.status || 'pending'
+    }))
+  };
+  const json = JSON.stringify(shown, null, 2);
+  return stepId ? `You work on step "${stepId}".\n${json}` : json;
 }
 
 /**
@@ -189,7 +198,9 @@ export function createAgentStep({ runService = null } = {}) {
     // A step of a planned agent's run may change the plan (`agents/planTools.js`)
     // and reads it as it stands now; a sub-agent does neither.
     const changesPlan = planned === true && !fresh;
-    const planValues = changesPlan ? { currentPlan: currentPlanOf(definition, stepStates) } : {};
+    const planValues = changesPlan
+      ? { currentPlan: currentPlanOf(definition, stepStates, step.id) }
+      : {};
     const result = await service.runSegment(executionId, {
       stepId: step.id,
       segment,

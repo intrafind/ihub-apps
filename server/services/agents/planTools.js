@@ -8,8 +8,10 @@
  * - **In the chat** of an agent in planned mode, `plan_set` takes the first
  *   plan. A plan that is not valid comes back as a tool error that names
  *   each problem, and the model writes it again; after
- *   {@link MAX_PLAN_REPAIRS} failed repairs the model is told to go on
- *   without a plan. A valid plan starts as a version 2 workflow run that
+ *   {@link MAX_PLAN_REPAIRS} failed repairs the model is told to stop
+ *   planning: it has only its read tools in this turn, so it answers with
+ *   what it found, says that nothing was changed, and asks the user to try
+ *   again. A valid plan starts as a version 2 workflow run that
  *   writes its own plan (`engine.start(…, { planned: true })`), in the chat
  *   like a workflow tool: the run's steps show in the answer, and its answer
  *   is the turn's answer. With plan approval on, its first step asks the
@@ -186,14 +188,14 @@ async function startPlan(params, options, deps) {
   if (!checked.ok) {
     const failures = countFailure(key);
     if (failures > MAX_PLAN_REPAIRS) {
-      logger.info('A first plan stayed invalid; the run goes on without a plan', {
+      logger.info('A first plan stayed invalid; the turn ends without a plan', {
         component: COMPONENT,
         failures
       });
       return passthroughRefusal(
         refusal(
           'PLAN_FALLBACK',
-          'The plan could not be written in a valid form. Do not call plan_set again in this turn: do the task without a plan, step by step with your tools, and answer the user.',
+          'The plan could not be written in a valid form. Do not call plan_set again in this turn. You have only your read tools here, so do not try to do the task. Answer the user with what you found so far, say that the plan could not be made and that nothing was changed, and ask them to try again.',
           { fallback: true, errors: checked.errors }
         )
       );
@@ -238,7 +240,16 @@ async function startPlan(params, options, deps) {
 
 /** The model's arguments without iHub's context. */
 function stripContext(params) {
-  return { doneCriteria: params.doneCriteria, steps: params.steps };
+  // A step sees the plan with each step's status (`currentPlanOf`) and may
+  // send it back so; the status is the server's, not part of the plan.
+  const steps = Array.isArray(params.steps)
+    ? params.steps.map(step => {
+        if (!step || typeof step !== 'object' || Array.isArray(step)) return step;
+        const { status: _status, ...rest } = step;
+        return rest;
+      })
+    : params.steps;
+  return { doneCriteria: params.doneCriteria, steps };
 }
 
 /**
