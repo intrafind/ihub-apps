@@ -34,7 +34,10 @@ function WorkflowConversation({ onSend, errorMessage, onSkip = null }) {
   const logRef = useRef(null);
   // A key for each message of the log.
   const nextKeyRef = useRef(0);
-  const keyed = message => ({ ...message, key: (nextKeyRef.current += 1) });
+  const keyed = message => {
+    nextKeyRef.current += 1;
+    return { ...message, key: nextKeyRef.current };
+  };
 
   useEffect(() => {
     const log = logRef.current;
@@ -70,7 +73,8 @@ function WorkflowConversation({ onSend, errorMessage, onSkip = null }) {
     event?.preventDefault();
     const said = text.trim();
     if (!said || busy) return;
-    const asked = [...messages, keyed({ role: 'user', text: said })].slice(-KEPT_MESSAGES);
+    const mine = keyed({ role: 'user', text: said });
+    const asked = [...messages, mine].slice(-KEPT_MESSAGES);
     setBusy(true);
     setError(null);
     setMessages(asked);
@@ -81,10 +85,10 @@ function WorkflowConversation({ onSend, errorMessage, onSkip = null }) {
       const reply = answer.reply || summary || t('workflows.conversation.noChange', 'No change.');
       setMessages([...asked, keyed({ role: 'assistant', text: reply, summary })]);
       announce([reply, summary].filter(Boolean).join(' '));
-    } catch (failure) {
+    } catch (error_) {
       // The message was not answered: back into the box, to send again.
-      const message = errorMessage(failure);
-      setMessages(messages);
+      const message = errorMessage(error_);
+      setMessages(current => current.filter(entry => entry !== mine));
       setText(said);
       setError(message);
       announce(message);
@@ -164,7 +168,7 @@ function WorkflowConversation({ onSend, errorMessage, onSkip = null }) {
           onChange={event => setText(event.target.value)}
           onKeyDown={event => {
             if (event.key === 'Enter' && !event.shiftKey && !event.nativeEvent.isComposing) {
-              submit(event);
+              void submit(event);
             }
           }}
           className="mt-2 w-full rounded-control border border-line bg-surface px-2 py-1.5 text-sm text-fg focus:outline-hidden focus-visible:ring-2 focus-visible:ring-focus"

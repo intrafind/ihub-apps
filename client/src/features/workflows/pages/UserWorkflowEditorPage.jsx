@@ -61,6 +61,26 @@ function starter(t) {
   };
 }
 
+/** The line under the heading: how to build the workflow, or that it can only be run. */
+function introOf(t, { showConversation, canEdit }) {
+  if (showConversation) {
+    return t(
+      'workflows.personal.editor.introConversation',
+      'Tell the assistant what the workflow should do, or add the steps yourself. Nothing is saved until you create the workflow.'
+    );
+  }
+  if (canEdit) {
+    return t(
+      'workflows.personal.editor.intro',
+      'Add the steps in the order they should run, and write in your own words what each one should do. Each step sees the results of the steps above it.'
+    );
+  }
+  return t(
+    'workflows.personal.editor.readOnly',
+    'You can run this workflow and look at its steps. Make a copy to change them.'
+  );
+}
+
 /**
  * Build or change a personal workflow in the step list editor. Opened from
  * the "My workflows" tab (`/workflows/mine/:workflowId`, `new` for a new one).
@@ -301,22 +321,7 @@ function PersonalWorkflowEditor({ workflowId }) {
           <h1 className="mt-2 mb-1 text-2xl font-semibold text-fg">
             {isNew ? t('workflows.personal.editor.newHeading', 'New workflow') : title}
           </h1>
-          <p className="mb-4 text-sm text-fg-muted">
-            {showConversation
-              ? t(
-                  'workflows.personal.editor.introConversation',
-                  'Tell the assistant what the workflow should do, or add the steps yourself. Nothing is saved until you create the workflow.'
-                )
-              : canEdit
-                ? t(
-                    'workflows.personal.editor.intro',
-                    'Add the steps in the order they should run, and write in your own words what each one should do. Each step sees the results of the steps above it.'
-                  )
-                : t(
-                    'workflows.personal.editor.readOnly',
-                    'You can run this workflow and look at its steps. Make a copy to change them.'
-                  )}
-          </p>
+          <p className="mb-4 text-sm text-fg-muted">{introOf(t, { showConversation, canEdit })}</p>
           {canEdit ? (
             <div
               className={

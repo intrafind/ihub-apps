@@ -413,6 +413,27 @@ function textIn(value, language) {
 }
 
 /**
+ * A step with the title, search words or task a draft entry changes; the
+ * same object when it changes nothing.
+ */
+function withDraftChanges(old, item, language) {
+  let step = old;
+  if (item.title && item.title !== textIn(old.title, language)) {
+    const titles = old.title && typeof old.title === 'object' ? old.title : {};
+    step = { ...step, title: { ...titles, [language]: item.title } };
+  }
+  const queries = Array.isArray(old.queries) ? old.queries : [];
+  const sameQuery = queries.length === 1 && queries[0] === item.lookFor;
+  if (item.lookFor && old.kind === 'find-documents' && !sameQuery) {
+    step = { ...step, queries: [item.lookFor] };
+  }
+  if (item.task && old.kind === 'agent-step' && item.task !== old.instructions) {
+    step = { ...step, instructions: item.task };
+  }
+  return step;
+}
+
+/**
  * Applies a whole-workflow draft (`POST /api/user-workflows/_draft`) to the
  * workflow as the person has it now. The draft lists every step in order: an
  * entry with an `id` keeps that step (with the title, task or search words it
@@ -448,20 +469,7 @@ export function applyWorkflowDraft(workflow, draft, language = 'en') {
   const keep = (item, parent) => {
     const old = byId.get(item.id);
     if (!old || placed.has(old.id) || (old.parent ?? null) !== parent) return;
-    let step = old;
-    if (item.title && item.title !== textIn(old.title, language)) {
-      const titles = old.title && typeof old.title === 'object' ? old.title : {};
-      step = { ...step, title: { ...titles, [language]: item.title } };
-    }
-    if (item.lookFor && old.kind === 'find-documents') {
-      const queries = Array.isArray(old.queries) ? old.queries : [];
-      if (queries.length !== 1 || queries[0] !== item.lookFor) {
-        step = { ...step, queries: [item.lookFor] };
-      }
-    }
-    if (item.task && old.kind === 'agent-step' && item.task !== old.instructions) {
-      step = { ...step, instructions: item.task };
-    }
+    const step = withDraftChanges(old, item, language);
     push(step);
     if (step !== old) changed.push(step.id);
     if (old.kind !== 'for-each') return;

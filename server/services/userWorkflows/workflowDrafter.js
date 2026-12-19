@@ -318,9 +318,10 @@ export function outlineWorkflow(workflow, language) {
   const line = (step, indent) => {
     const title = clean(localText(step.title, language), TITLE_MAX);
     const words = wordsOf(step);
-    return `${indent}- id "${step.id}", ${modelKindOf(step, reports)}${title ? `: ${title}` : ''}${
-      words ? ` (${step.kind === 'find-documents' ? 'looks for' : 'task'}: ${words})` : ''
-    }`;
+    const label = step.kind === 'find-documents' ? 'looks for' : 'task';
+    const named = title ? `: ${title}` : '';
+    const said = words ? ` (${label}: ${words})` : '';
+    return `${indent}- id "${step.id}", ${modelKindOf(step, reports)}${named}${said}`;
   };
   for (const step of steps) {
     if (!step || step.kind === 'start' || step.parent) continue;
@@ -330,6 +331,24 @@ export function outlineWorkflow(workflow, language) {
     }
   }
   return lines.length ? lines.join('\n') : '(no steps yet)';
+}
+
+/** A kept step of an answer: its id, with the title and words the answer changes. */
+function keptStep(item, step) {
+  const kept = { id: step.id };
+  const title = clean(item.title, TITLE_MAX);
+  if (title) kept.title = title;
+  const field = { 'find-documents': 'lookFor', 'agent-step': 'task' }[step.kind];
+  const words = field ? clean(item[field], TASK_MAX) : '';
+  if (words) kept[field] = words;
+  return kept;
+}
+
+/** A new Find documents or Ask the assistant / report step of an answer, or null without words. */
+function newSimpleStep(item, title) {
+  const field = item.kind === 'find' ? 'lookFor' : 'task';
+  const words = clean(item[field], TASK_MAX);
+  return words ? { kind: item.kind, title, [field]: words } : null;
 }
 
 /**
@@ -352,19 +371,6 @@ export function sanitizeWorkflowDraft(answer, workflow) {
   const byId = new Map(all.map(step => [step.id, step]));
   const used = new Set();
   let budget = WORKFLOW_STEPS_MAX;
-  const changes = (item, step) => {
-    const kept = { id: step.id };
-    const title = clean(item.title, TITLE_MAX);
-    if (title) kept.title = title;
-    if (step.kind === 'find-documents') {
-      const lookFor = clean(item.lookFor, TASK_MAX);
-      if (lookFor) kept.lookFor = lookFor;
-    } else if (step.kind === 'agent-step') {
-      const task = clean(item.task, TASK_MAX);
-      if (task) kept.task = task;
-    }
-    return kept;
-  };
   const one = (item, parent) => {
     if (!item || typeof item !== 'object' || budget <= 0) return null;
     const existing = typeof item.id === 'string' ? byId.get(item.id) : null;
@@ -372,7 +378,7 @@ export function sanitizeWorkflowDraft(answer, workflow) {
     if (existing && existing.kind !== 'start' && here && !used.has(existing.id)) {
       used.add(existing.id);
       budget -= 1;
-      const kept = changes(item, existing);
+      const kept = keptStep(item, existing);
       if (existing.kind === 'for-each' && Array.isArray(item.inside)) {
         kept.inside = item.inside.map(inner => one(inner, existing.id)).filter(Boolean);
       }
@@ -381,12 +387,6 @@ export function sanitizeWorkflowDraft(answer, workflow) {
     const allowed = parent ? INSIDE_KINDS : TOP_KINDS;
     if (!allowed.has(item.kind)) return null;
     const title = clean(item.title, TITLE_MAX);
-    if (item.kind === 'find') {
-      const lookFor = clean(item.lookFor, TASK_MAX);
-      if (!lookFor) return null;
-      budget -= 1;
-      return { kind: 'find', title, lookFor };
-    }
     if (item.kind === 'forEach') {
       budget -= 1;
       // The new For each holds new steps only: a step of another list moves with its own list.
@@ -396,17 +396,16 @@ export function sanitizeWorkflowDraft(answer, workflow) {
         .filter(Boolean);
       return { kind: 'forEach', title, inside };
     }
-    const task = clean(item.task, TASK_MAX);
-    if (!task) return null;
-    budget -= 1;
-    return { kind: item.kind, title, task };
+    const added = newSimpleStep(item, title);
+    if (added) budget -= 1;
+    return added;
   };
   const steps = Array.isArray(answer?.steps)
     ? answer.steps.map(item => one(item, null)).filter(Boolean)
     : null;
   return {
     // No step at all would leave only Start: the answer keeps the steps instead.
-    steps: steps && steps.length ? steps : null,
+    steps: steps?.length ? steps : null,
     name: clean(answer?.name, NAME_MAX),
     description: clean(answer?.description, DESCRIPTION_MAX),
     reply: clean(answer?.reply, REPLY_MAX)

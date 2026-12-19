@@ -299,60 +299,74 @@ export function wholeWorkflowDraftFor(body) {
   if (!textOf(system?.content).includes(WHOLE_WORKFLOW_DRAFT_LINE)) return null;
   const user = textOf(messages.findLast(message => message.role === 'user')?.content);
   const said = (/"""\n([\s\S]*?)\n"""/.exec(user)?.[1] ?? '').trim();
-  const lower = said.toLowerCase();
+  const { top, inner } = outlineSteps(user);
+  return JSON.stringify(top.length ? followUpDraft(said, top, inner) : firstDraft(said));
+}
+
+/** The steps of an outline: the top-level ones (`{ id, kind }`) and, by id, the ones inside each. */
+function outlineSteps(user) {
   const top = [];
   const inner = new Map();
   for (const match of user.matchAll(/^( {2})?- id "([^"]+)", (\w+)/gm)) {
     const [, nested, id, kind] = match;
-    if (nested && top.length) inner.get(top.at(-1).id).push({ id });
-    else if (!nested) {
+    if (!nested) {
       top.push({ id, kind });
       inner.set(id, []);
+    } else if (top.length) {
+      inner.get(top.at(-1).id).push({ id });
     }
   }
-  if (!top.length) {
-    if (said.split(/\s+/).filter(Boolean).length <= 3) {
-      return JSON.stringify({ reply: 'Which documents should the workflow look at?' });
-    }
-    const steps = [];
-    if (/\b(find|search)\b/.test(lower)) {
-      const about = /\babout\s+([^,.;]+)/i.exec(said)?.[1]?.trim() || said;
-      steps.push({ kind: 'find', title: 'Find the documents', lookFor: about });
-    }
-    if (/\beach\b/.test(lower)) {
-      steps.push({
-        kind: 'forEach',
-        title: 'For each document',
-        inside: [{ kind: 'assistant', title: 'Summarise it', task: 'Summarise the document.' }]
-      });
-    }
-    if (/\breport\b/.test(lower)) {
-      steps.push({ kind: 'report', title: 'Write the report', task: said });
-    }
-    if (!steps.length) steps.push({ kind: 'assistant', title: 'Ask the assistant', task: said });
-    const name = said
-      .split(/\s+/)
-      .slice(0, 5)
-      .join(' ')
-      .replace(/[,.;:]+$/, '');
-    return JSON.stringify({
-      name,
-      description: said.slice(0, 200),
-      steps,
-      reply: 'I built the steps. Check them in the list.'
+  return { top, inner };
+}
+
+/** The first draft of an empty workflow, or a question back for a few words. */
+function firstDraft(said) {
+  if (said.split(/\s+/).filter(Boolean).length <= 3) {
+    return { reply: 'Which documents should the workflow look at?' };
+  }
+  const lower = said.toLowerCase();
+  const steps = [];
+  if (/\b(find|search)\b/.test(lower)) {
+    const about = /\babout\s+([^,.;]+)/i.exec(said)?.[1]?.trim() || said;
+    steps.push({ kind: 'find', title: 'Find the documents', lookFor: about });
+  }
+  if (/\beach\b/.test(lower)) {
+    steps.push({
+      kind: 'forEach',
+      title: 'For each document',
+      inside: [{ kind: 'assistant', title: 'Summarise it', task: 'Summarise the document.' }]
     });
   }
+  if (/\breport\b/.test(lower)) {
+    steps.push({ kind: 'report', title: 'Write the report', task: said });
+  }
+  if (!steps.length) steps.push({ kind: 'assistant', title: 'Ask the assistant', task: said });
+  const name = said
+    .split(/\s+/)
+    .slice(0, 5)
+    .join(' ')
+    .replace(/[,.;:]$/, '');
+  return {
+    name,
+    description: said.slice(0, 200),
+    steps,
+    reply: 'I built the steps. Check them in the list.'
+  };
+}
+
+/** A follow-up: every step kept, one step added in the first For each or above the report. */
+function followUpDraft(said, top, inner) {
   const added = { kind: 'assistant', title: 'Also do this', task: said };
   const loop = top.find(step => step.kind === 'forEach');
   const steps = top.map(step => ({ id: step.id }));
   if (loop) {
     const at = steps.findIndex(step => step.id === loop.id);
     steps[at] = { id: loop.id, inside: [...inner.get(loop.id), added] };
-    return JSON.stringify({ steps, reply: 'I added a step for each document.' });
+    return { steps, reply: 'I added a step for each document.' };
   }
-  const report = steps.findIndex((step, index) => top[index].kind === 'report');
+  const report = top.findIndex(step => step.kind === 'report');
   steps.splice(report === -1 ? steps.length : report, 0, added);
-  return JSON.stringify({ steps, reply: 'I added a step.' });
+  return { steps, reply: 'I added a step.' };
 }
 
 /**
