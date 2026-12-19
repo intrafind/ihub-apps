@@ -239,6 +239,36 @@ describe('read, unread and remove', () => {
     assert.ok(released.every(entry => entry.ownerId === 'ada'));
   });
 
+  it("keeps only the caller's own ids when marking read", async () => {
+    const { record: theirs } = await add('bea');
+    await as('ada')
+      .post('/api/notifications/_mark-read')
+      .send({ ids: [theirs.id] });
+    assert.deepEqual((await store.getState('ada')).read, []);
+    assert.equal((await as('bea').get('/api/notifications/_summary')).body.unread, 1);
+  });
+
+  it('marks unread exceptions read for a time before the mark of all', async () => {
+    const { record: older } = await add();
+    clock += 60_000;
+    const before = new Date(clock).toISOString();
+    clock += 60_000;
+    await add();
+    await as('ada')
+      .post('/api/notifications/_mark-read')
+      .send({ upTo: new Date(clock).toISOString() });
+    await as('ada').post(`/api/notifications/${older.id}/_mark-unread`);
+    assert.equal((await as('ada').get('/api/notifications/_summary')).body.unread, 1);
+    await as('ada').post('/api/notifications/_mark-read').send({ upTo: before });
+    assert.equal((await as('ada').get('/api/notifications/_summary')).body.unread, 0);
+  });
+
+  it('tells caches not to keep personal answers', async () => {
+    for (const url of ['/api/notifications', '/api/notifications/_summary', '/api/announcements']) {
+      assert.equal((await as('ada').get(url)).headers['cache-control'], 'private, no-store', url);
+    }
+  });
+
   it('refuses a mark-read without ids or a valid time', async () => {
     for (const body of [{}, { ids: ['not-an-id'] }, { upTo: 'yesterday' }]) {
       const res = await as('ada').post('/api/notifications/_mark-read').send(body);

@@ -111,6 +111,30 @@ describe('notify()', () => {
     assert.equal((await store.list('ada')).items.length, 1);
   });
 
+  it('drops its record when another creation took its marker over meanwhile', async () => {
+    const event = finished({ dedupeKey: 'run.finished:run-stalled' });
+    const marker = dedupeMarkerKey('ada', event.dedupeKey);
+    // The record write stalls past the takeover age; another creation takes the marker.
+    const documents = Object.create(scratch.documents);
+    documents.put = async (namespace, key, data, options) => {
+      if (namespace === NOTIFICATIONS_NAMESPACE) {
+        await scratch.documents.put(
+          NOTIFICATION_DEDUPE_NAMESPACE,
+          marker,
+          { v: 1, notificationKey: notificationKey('other', clock), createdAt: '' },
+          { ownerId: 'ada' }
+        );
+      }
+      return scratch.documents.put(namespace, key, data, options);
+    };
+    const stalled = new NotificationStore({ documents, now: () => clock });
+    const result = await notify(event, { store: stalled, features: ON });
+    assert.equal(result.reason, 'duplicate');
+    assert.equal((await store.list('ada')).items.length, 0);
+    const held = await scratch.documents.get(NOTIFICATION_DEDUPE_NAMESPACE, marker);
+    assert.equal(held.data.notificationKey, notificationKey('other', clock));
+  });
+
   it('writes nothing while the feature is off', async () => {
     const result = await notify(finished(), { store, features: {} });
     assert.deepEqual(result, { created: false, reason: 'disabled' });
@@ -225,6 +249,29 @@ describe('NotificationStore', () => {
     });
     assert.equal(all.items.length, MAX_PER_OWNER);
     assert.equal(all.items[0].key, notificationKey(all.items[0].key.slice(10), clock));
+  });
+
+  it('releases the queue event of a notice that expires or is trimmed away', async () => {
+    const seen = [];
+    const releasing = new NotificationStore({
+      documents: scratch.documents,
+      now: () => clock,
+      noticeDeps: { markNoticesSeen: async (ownerId, { ids }) => seen.push(...ids) }
+    });
+    const notice = n =>
+      finished({
+        kind: 'notice',
+        textKey: 'notifications.notice',
+        params: { noticeId: `notice-${n}` }
+      });
+    for (let i = 0; i < MAX_PER_OWNER + 1; i += 1) {
+      clock += 1000;
+      await notify(notice(i), { store: releasing, features: ON });
+    }
+    assert.deepEqual(seen, ['notice-0']);
+    clock += (RETENTION_DAYS + 1) * DAY_MS;
+    await releasing.sweepExpired();
+    assert.equal(seen.length, MAX_PER_OWNER + 1);
   });
 
   it('forgets everything of a deleted user and nothing of others', async () => {

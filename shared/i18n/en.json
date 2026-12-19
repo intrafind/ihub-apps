@@ -10737,7 +10737,9 @@
       "text": "Text",
       "textHint": "Write it in English, German or both. People see their language, or the other one.",
       "title": "Title (optional)",
-      "until": "Until"
+      "until": "Until",
+      "groupsError": "The groups could not be loaded.",
+      "retry": "Try again"
     },
     "guardrails": {
       "title": "Guardrails",
@@ -17061,7 +17063,8 @@
     "intro": "What runs now, and what happened while you were away.",
     "banner": {
       "hide": "Hide this announcement",
-      "label": "Maintenance announcement"
+      "label": "Maintenance announcement",
+      "hideFailed": "The announcement could not be hidden. Please try again."
     },
     "bell": {
       "unread_one": "{{count}} unread",

@@ -11273,7 +11273,9 @@
       "text": "Text",
       "textHint": "Schreiben Sie auf Englisch, Deutsch oder beidem. Jede Person sieht ihre Sprache, sonst die andere.",
       "title": "Titel (optional)",
-      "until": "Bis"
+      "until": "Bis",
+      "groupsError": "Die Gruppen konnten nicht geladen werden.",
+      "retry": "Erneut versuchen"
     },
     "guardrails": {
       "title": "Guardrails",
@@ -17060,7 +17062,8 @@
     "intro": "Was gerade läuft und was passiert ist, während Sie weg waren.",
     "banner": {
       "hide": "Diese Ankündigung ausblenden",
-      "label": "Wartungsankündigung"
+      "label": "Wartungsankündigung",
+      "hideFailed": "Die Ankündigung konnte nicht ausgeblendet werden. Bitte versuchen Sie es erneut."
     },
     "bell": {
       "unread_one": "{{count}} ungelesen",

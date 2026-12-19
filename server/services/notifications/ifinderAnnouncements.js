@@ -153,8 +153,9 @@ export async function ifinderAnnouncementsFor(user, options = {}) {
   if (!mayUse(user)) return [];
   const key = String(user.id);
   const cached = cache.get(key);
+  const current = item => !item.endsAt || Date.parse(item.endsAt) > now();
   if (!fresh && cached && cached.language === language && now() - cached.at < cached.ttl) {
-    return cached.items;
+    return cached.items.filter(current);
   }
   // When iFinder fails, the kept answer stands in while it is fresh, without
   // the announcements that ended meanwhile. The failure is kept for a short
@@ -162,11 +163,10 @@ export async function ifinderAnnouncementsFor(user, options = {}) {
   // that is down; a missing token for longer.
   const fallback = (reason = 'failed') => {
     // When the kept items were last read from iFinder: a failure keeps their time.
-    const goodAt = cached ? (cached.goodAt ?? cached.at) : 0;
-    const items =
-      cached && now() - goodAt < CACHE_MS
-        ? cached.items.filter(item => !item.endsAt || Date.parse(item.endsAt) > now())
-        : [];
+    // Only an answer in the same language stands in.
+    const usable = cached && cached.language === language;
+    const goodAt = usable ? (cached.goodAt ?? cached.at) : 0;
+    const items = usable && now() - goodAt < CACHE_MS ? cached.items.filter(current) : [];
     if ((generations.get(key) || 0) === generation) {
       remember(key, {
         at: now(),
@@ -206,8 +206,9 @@ export async function ifinderAnnouncementsFor(user, options = {}) {
         status: response.status
       });
       // iFinder no longer lets this person read them: nothing kept is shown.
+      // A read under way that began before keeps nothing either.
       if (unauthorized) {
-        cache.delete(key);
+        forget(key);
         return [];
       }
       return fallback();

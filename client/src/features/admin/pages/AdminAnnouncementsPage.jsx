@@ -76,8 +76,17 @@ function formOf(item) {
     everyone: item.audience?.everyone === true,
     groups: item.audience?.groups || [],
     startsAt: toLocalInput(item.startsAt),
-    endsAt: toLocalInput(item.endsAt)
+    endsAt: toLocalInput(item.endsAt),
+    // The stored times, to the millisecond: the fields show only minutes.
+    storedStartsAt: item.startsAt || null,
+    storedEndsAt: item.endsAt || null
   };
+}
+
+/** The time of a field: the stored one while the field still shows it, so saving keeps it. */
+function timeOf(value, stored) {
+  if (stored && value === toLocalInput(stored)) return stored;
+  return fromLocalInput(value);
 }
 
 /** Only the languages that have a text; null when none has. */
@@ -95,8 +104,8 @@ function bodyOf(form) {
     text: texts(form.text) || {},
     link: form.linkUrl.trim() ? { url: form.linkUrl.trim(), ...(label ? { label } : {}) } : null,
     audience: form.everyone ? { everyone: true } : { groups: form.groups },
-    startsAt: fromLocalInput(form.startsAt) || undefined,
-    endsAt: fromLocalInput(form.endsAt)
+    startsAt: timeOf(form.startsAt, form.storedStartsAt) || undefined,
+    endsAt: timeOf(form.endsAt, form.storedEndsAt)
   };
 }
 
@@ -104,7 +113,17 @@ function bodyOf(form) {
  * The form to write or change an announcement: kind, title and text per
  * language, an optional link, who sees it, from when and until when.
  */
-function AnnouncementForm({ form, setForm, groups, saving, error, onSave, onCancel }) {
+function AnnouncementForm({
+  form,
+  setForm,
+  groups,
+  groupsError,
+  onRetryGroups,
+  saving,
+  error,
+  onSave,
+  onCancel
+}) {
   const { t } = useTranslation();
   const [language, setLanguage] = useState('en');
   const baseId = useId();
@@ -272,6 +291,21 @@ function AnnouncementForm({ form, setForm, groups, saving, error, onSave, onCanc
                 />
                 {t('admin.announcements.someGroups', 'Only these groups')}
               </label>
+              {!form.everyone && groupsError && (
+                <div
+                  className="ms-6 flex flex-wrap items-center gap-2 text-danger-strong"
+                  data-testid="announcement-groups-error"
+                >
+                  {t('admin.announcements.groupsError', 'The groups could not be loaded.')}
+                  <button
+                    type="button"
+                    onClick={onRetryGroups}
+                    className="font-semibold underline underline-offset-2 focus:outline-hidden focus-visible:ring-2 focus-visible:ring-focus rounded-sm"
+                  >
+                    {t('admin.announcements.retry', 'Try again')}
+                  </button>
+                </div>
+              )}
               {!form.everyone && (
                 <div className="ms-6 flex flex-wrap gap-x-4 gap-y-1">
                   {groups.map(group => (
@@ -358,6 +392,7 @@ export default function AdminAnnouncementsPage() {
   const [data, setData] = useState(null);
   const [loadError, setLoadError] = useState(null);
   const [groups, setGroups] = useState([]);
+  const [groupsError, setGroupsError] = useState(false);
   const [form, setForm] = useState(null);
   // The form as it was opened: leaving with changes to it asks first.
   const [openedForm, setOpenedForm] = useState(null);
@@ -402,19 +437,29 @@ export default function AdminAnnouncementsPage() {
     }
   }, [t, announce]);
 
-  useEffect(() => {
-    load();
+  const loadGroups = useCallback(() => {
     fetchAdminGroups()
-      .then(file =>
+      .then(file => {
+        setGroupsError(false);
         setGroups(
           Object.entries(file?.groups || {}).map(([id, group]) => ({
             id,
             name: localized(group?.name, language) || group?.name || id
           }))
-        )
-      )
-      .catch(() => setGroups([]));
-  }, [load, language]);
+        );
+      })
+      .catch(() => {
+        // Not an empty list: the admin is told and can try again.
+        setGroups([]);
+        setGroupsError(true);
+        announce(t('admin.announcements.groupsError', 'The groups could not be loaded.'));
+      });
+  }, [language, announce, t]);
+
+  useEffect(() => {
+    load();
+    loadGroups();
+  }, [load, loadGroups]);
 
   const save = async () => {
     setSaving(true);
@@ -550,6 +595,8 @@ export default function AdminAnnouncementsPage() {
           form={form}
           setForm={setForm}
           groups={groups}
+          groupsError={groupsError}
+          onRetryGroups={loadGroups}
           saving={saving}
           error={formError}
           onSave={save}
