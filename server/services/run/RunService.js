@@ -1005,6 +1005,80 @@ export class RunService {
   }
 
   /**
+   * The tool an Action step's action is for this principal, with its title
+   * and the run context of the call, or a refusal. Shared by
+   * {@link RunService#runAction} and {@link RunService#actionApprovalOf}.
+   * @private
+   */
+  async _resolveAction(controllerRunId, { stepId, principal, action, language, refused }) {
+    const [key, actionName] = splitAction(action);
+    if (!isValidRunId(controllerRunId) || !key || !actionName) {
+      return refused(RUN_REFUSAL_CODES.SPEC_INVALID, 'The step names no run or no action');
+    }
+    let context;
+    try {
+      context = createRunContext({ principal, runId: controllerRunId });
+    } catch (error) {
+      if (!(error instanceof RunContextError)) throw error;
+      return refused(
+        RUN_REFUSAL_CODES.CONTEXT_INVALID,
+        'The step has no principal with resolved permissions'
+      );
+    }
+    // The tools an app binding only this action offers the principal, stamped
+    // with their approval policy: no model is involved, so none is resolved.
+    const app = stepApp({ tools: [`${key}:${actionName}`] });
+    const toolsForApp = this._toolsForApp ?? (await import('../tools/appTools.js')).getToolsForApp;
+    const offered = await toolsForApp(app, language, {
+      user: context.principal,
+      chatId: `workflow:${controllerRunId}`,
+      language,
+      stepId
+    });
+    const tool = (offered || []).find(entry => entry?._integration?.action === actionName);
+    if (!tool) {
+      return refused(
+        ACTION_NOT_AVAILABLE,
+        `The action "${actionName}" of "${key}" is not installed or not available to this person`
+      );
+    }
+    // What the person sees: the integration and the action, as a chat names the call.
+    const shown = toolDisplayOf(tool);
+    const title =
+      [shown.integration, shown.title || toolTitleOf(tool, language) || actionName]
+        .filter(Boolean)
+        .filter((part, index, parts) => parts.indexOf(part) === index)
+        .join(': ') || actionName;
+    return { status: 'ok', tool, title, context };
+  }
+
+  /**
+   * Whether an Action step's action asks for a person before it is called,
+   * without calling it: what a loop of a model-written plan reads to ask once
+   * for all its items (`workflow/v2/loopApproval.js`). An action that is not
+   * available asks nothing here; its call fails as it would.
+   *
+   * @param {string} controllerRunId - The execution id.
+   * @param {Object} params
+   * @param {string} params.stepId
+   * @param {Object} params.principal
+   * @param {string} params.action - `integration:action`.
+   * @param {string} [params.language='en']
+   * @returns {Promise<{needsApproval: boolean, title: string|null}>}
+   */
+  async actionApprovalOf(controllerRunId, { stepId, principal, action, language = 'en' } = {}) {
+    const resolved = await this._resolveAction(controllerRunId, {
+      stepId,
+      principal,
+      action,
+      language,
+      refused: (code, message) => ({ status: 'error', error: { code, message } })
+    });
+    if (resolved.status !== 'ok') return { needsApproval: false, title: null };
+    return { needsApproval: needsApproval(resolved.tool), title: resolved.title };
+  }
+
+  /**
    * Call one action of an integration for a workflow step (#3774, the Action
    * step): no model, the step names the action and writes its arguments.
    *
@@ -1054,44 +1128,15 @@ export class RunService {
       });
       return { status: 'error', error: { code, message } };
     };
-    const [key, actionName] = splitAction(action);
-    if (!isValidRunId(controllerRunId) || !key || !actionName) {
-      return refused(RUN_REFUSAL_CODES.SPEC_INVALID, 'The step names no run or no action');
-    }
-    let context;
-    try {
-      context = createRunContext({ principal, runId: controllerRunId });
-    } catch (error) {
-      if (!(error instanceof RunContextError)) throw error;
-      return refused(
-        RUN_REFUSAL_CODES.CONTEXT_INVALID,
-        'The step has no principal with resolved permissions'
-      );
-    }
-    // The tools an app binding only this action offers the principal, stamped
-    // with their approval policy: no model is involved, so none is resolved.
-    const app = stepApp({ tools: [`${key}:${actionName}`] });
-    const toolsForApp = this._toolsForApp ?? (await import('../tools/appTools.js')).getToolsForApp;
-    const offered = await toolsForApp(app, language, {
-      user: context.principal,
-      chatId: `workflow:${controllerRunId}`,
+    const resolved = await this._resolveAction(controllerRunId, {
+      stepId,
+      principal,
+      action,
       language,
-      stepId
+      refused
     });
-    const tool = (offered || []).find(entry => entry?._integration?.action === actionName);
-    if (!tool) {
-      return refused(
-        ACTION_NOT_AVAILABLE,
-        `The action "${actionName}" of "${key}" is not installed or not available to this person`
-      );
-    }
-    // What the person sees: the integration and the action, as a chat names the call.
-    const shown = toolDisplayOf(tool);
-    const title =
-      [shown.integration, shown.title || toolTitleOf(tool, language) || actionName]
-        .filter(Boolean)
-        .filter((part, index, parts) => parts.indexOf(part) === index)
-        .join(': ') || actionName;
+    if (resolved.status === 'error') return resolved;
+    const { tool, title, context } = resolved;
     if (!approved && needsApproval(tool)) {
       return { status: 'approval', title, toolId: tool.id };
     }

@@ -332,6 +332,84 @@ export const E2E_SCRIPTS = {
       ]
     })
   ],
+  // tests/walkthrough/agent-plan-loop.walkthrough.js: a plan with a question, a
+  // branch on its answer and a loop over the list an earlier step returns.
+  'agent-plan-loop': [
+    say('I write the plan.\n\n', {
+      toolCalls: [
+        {
+          name: 'plan_set',
+          args: {
+            doneCriteria: [
+              'Every customer with an open ticket has a reply draft',
+              'The summary names how many drafts were written'
+            ],
+            steps: [
+              {
+                id: 'customers',
+                title: 'List the customers with open tickets',
+                kind: 'agent',
+                instructions: 'List the customers that have an open support ticket this week.'
+              },
+              {
+                id: 'tone',
+                title: 'Ask whether to write formally',
+                kind: 'ask',
+                question: 'Should the drafts be formal?',
+                answer: 'confirm'
+              },
+              {
+                id: 'which',
+                title: 'Formal or friendly',
+                kind: 'branch',
+                when: { step: 'tone', equals: true },
+                then: ['formal'],
+                else: ['friendly']
+              },
+              {
+                id: 'formal',
+                title: 'Draft a formal reply to each customer',
+                kind: 'loop',
+                over: 'customers',
+                steps: [
+                  {
+                    id: 'formal-draft',
+                    title: 'Draft the formal reply',
+                    kind: 'agent',
+                    instructions: 'Write a formal reply to this customer about their ticket.',
+                    uses: ['item']
+                  }
+                ]
+              },
+              {
+                id: 'friendly',
+                title: 'Draft a friendly reply to each customer',
+                kind: 'loop',
+                over: 'customers',
+                steps: [
+                  {
+                    id: 'friendly-draft',
+                    title: 'Draft the friendly reply',
+                    kind: 'agent',
+                    instructions:
+                      'Write a short, friendly reply to this customer about their ticket.',
+                    uses: ['item']
+                  }
+                ]
+              },
+              {
+                id: 'summary',
+                title: 'Sum up the drafts',
+                kind: 'agent',
+                instructions: 'Say how many drafts were written and for whom.',
+                uses: ['customers']
+              }
+            ]
+          }
+        }
+      ]
+    })
+  ],
   // A call that needs approval and has text, a list, a switch and a nested value:
   // the approval card lists them and lets the person edit them.
   // tests/walkthrough/approval-edit.walkthrough.js.

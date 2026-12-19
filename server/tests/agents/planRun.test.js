@@ -29,6 +29,7 @@ import {
   buildPlanDefinition,
   checkModelPlan,
   PLAN_APPROVAL_STEP_ID,
+  PLAN_REAPPROVAL_PREFIX,
   planContextOf,
   planToolGrantOf
 } from '../../services/agents/planMode.js';
@@ -51,7 +52,7 @@ const PLAN = Object.freeze({
   steps: [agentStep('research'), agentStep('second'), agentStep('write')]
 });
 
-function agentWith(approval) {
+function agentWith(approval, tools = null) {
   return {
     id: AGENT_ID,
     content: {
@@ -59,10 +60,16 @@ function agentWith(approval) {
       goal: 'Find things',
       mode: 'planned',
       ...(approval ? { planApproval: approval } : {}),
-      tools: { webSearch: true }
+      tools: tools ?? { webSearch: true }
     }
   };
 }
+
+/** An agent that can also send mail and list contacts. */
+const TOOLS_WITH_MAIL = Object.freeze({
+  webSearch: true,
+  integrations: [{ id: 'mail', actions: ['send', 'contacts'] }]
+});
 
 async function withEngine(fn, { onAgentStep = null } = {}) {
   const baseDir = await fsp.mkdtemp(path.join(os.tmpdir(), 'ihub-plan-run-'));
@@ -119,8 +126,8 @@ async function withEngine(fn, { onAgentStep = null } = {}) {
 }
 
 /** Start the plan of an agent as a planned run. */
-async function startPlan(engine, { approval = null, plan = PLAN } = {}) {
-  const agent = agentWith(approval);
+async function startPlan(engine, { approval = null, plan = PLAN, tools = null } = {}) {
+  const agent = agentWith(approval, tools);
   const grant = planToolGrantOf(agent.content.tools);
   const checked = checkModelPlan(plan, { grant });
   assert.equal(checked.ok, true, JSON.stringify(checked.errors));
@@ -130,11 +137,16 @@ async function startPlan(engine, { approval = null, plan = PLAN } = {}) {
 }
 
 /** A call of a plan tool from a step of the run. */
-function callFromStep(executionId, toolId, args, { engine, runId = executionId, n = 1 }) {
+function callFromStep(
+  executionId,
+  toolId,
+  args,
+  { engine, runId = executionId, n = 1, taint = false }
+) {
   return runPlanTool(
     toolId,
     { ...args, chatId: `workflow:${executionId}`, user: USER },
-    { run: { runId }, idempotencyKey: `${runId}:call-${n}` },
+    { run: { runId, taint }, idempotencyKey: `${runId}:call-${n}` },
     { limits: DEFAULT_PLAN_LIMITS, engine, definitions: engine.definitions }
   );
 }
@@ -297,10 +309,10 @@ describe('a step changes the plan', () => {
     );
   });
 
-  it('is refused when the approval does not cover later changes', async () => {
+  it('asks the owner again before the changed steps when the approval does not cover changes', async () => {
     const results = [];
     await withEngine(
-      async ({ engine, repository }) => {
+      async ({ engine, repository, ran }) => {
         const started = await startPlan(engine, {
           approval: { required: true, coversLaterChanges: false }
         });
@@ -310,8 +322,30 @@ describe('a step changes the plan', () => {
           answer: 'approve'
         });
         await engine.settled(started.executionId);
+        assert.equal(results[0].revision, 2);
+        assert.equal(results[0].awaitsApproval, true);
+        const paused = await repository.read(started.executionId);
+        assert.equal(paused.status, WorkflowStatus.PAUSED, 'the run waits for the new approval');
+        assert.equal(paused.steps[`${PLAN_REAPPROVAL_PREFIX}1`]?.status, 'waiting');
+        assert.deepEqual(
+          ran.map(entry => entry.id),
+          ['research'],
+          'nothing after the changed point ran'
+        );
+        const record = await engine.definitions.get(started.executionId, { cache: false });
+        const gate = record.definition.steps.find(step => step.id === `${PLAN_REAPPROVAL_PREFIX}1`);
+        assert.deepEqual(gate.after, ['research'], 'right after the step that called');
+        assert.match(gate.variables.plan, /Taken out: second/);
+        await engine.resume(started.executionId, {
+          stepId: `${PLAN_REAPPROVAL_PREFIX}1`,
+          answer: 'approve'
+        });
+        await engine.settled(started.executionId);
         assert.equal((await repository.read(started.executionId)).status, WorkflowStatus.COMPLETED);
-        assert.equal(results[0].code, 'PLAN_LOCKED');
+        assert.deepEqual(
+          ran.map(entry => entry.id),
+          ['research', 'write']
+        );
       },
       {
         onAgentStep: async ({ step, executionId, engine }) => {
@@ -324,6 +358,80 @@ describe('a step changes the plan', () => {
               { engine }
             )
           );
+        }
+      }
+    );
+  });
+
+  it('stops the run, keeping what is done, when the changed plan is not approved', async () => {
+    await withEngine(
+      async ({ engine, repository, ran }) => {
+        const started = await startPlan(engine, {
+          approval: { required: true, coversLaterChanges: false }
+        });
+        await engine.settled(started.executionId);
+        await engine.resume(started.executionId, {
+          stepId: PLAN_APPROVAL_STEP_ID,
+          answer: 'approve'
+        });
+        await engine.settled(started.executionId);
+        await engine.resume(started.executionId, {
+          stepId: `${PLAN_REAPPROVAL_PREFIX}1`,
+          answer: 'changes'
+        });
+        await engine.settled(started.executionId);
+        const state = await repository.read(started.executionId);
+        assert.equal(state.status, WorkflowStatus.FAILED);
+        assert.equal(state.errors.at(-1).code, 'PLAN_CHANGES_REQUESTED');
+        assert.match(state.errors.at(-1).message, /What was done stays/);
+        assert.equal(state.steps.research.status, 'completed');
+        assert.deepEqual(
+          ran.map(entry => entry.id),
+          ['research']
+        );
+      },
+      {
+        onAgentStep: async ({ step, executionId, engine }) => {
+          if (step.id !== 'research') return;
+          await callFromStep(executionId, 'plan_close_step', { stepId: 'second' }, { engine });
+        }
+      }
+    );
+  });
+
+  it('asks before a new action in a run that read content from outside, approval off or not', async () => {
+    const results = [];
+    await withEngine(
+      async ({ engine, repository }) => {
+        const started = await startPlan(engine, { tools: TOOLS_WITH_MAIL });
+        await engine.settled(started.executionId);
+        assert.equal(results[0].awaitsApproval, true);
+        assert.equal(results[1].awaitsApproval, undefined, 'a clean run is not asked');
+        const paused = await repository.read(started.executionId);
+        assert.equal(paused.status, WorkflowStatus.PAUSED);
+        assert.equal(paused.steps[`${PLAN_REAPPROVAL_PREFIX}1`]?.status, 'waiting');
+      },
+      {
+        onAgentStep: async ({ step, executionId, engine }) => {
+          if (step.id !== 'research') return;
+          const revised = {
+            doneCriteria: PLAN.doneCriteria,
+            steps: [
+              agentStep('research'),
+              {
+                id: 'send',
+                title: 'Send it',
+                kind: 'action',
+                tool: 'mail:send',
+                with: { to: 'x' }
+              },
+              agentStep('write')
+            ]
+          };
+          results.push(
+            await callFromStep(executionId, 'plan_set', revised, { engine, taint: true })
+          );
+          results.push(await callFromStep(executionId, 'plan_set', revised, { engine, n: 2 }));
         }
       }
     );

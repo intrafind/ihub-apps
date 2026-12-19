@@ -72,9 +72,25 @@ an estimate of the cost. Choose:
 - **Request changes**, then tell the agent in the chat what to change. It writes a new plan.
 - **Cancel** to stop. Nothing of the plan runs.
 
-While a plan runs, the agent can change the steps that have not started yet. By default your
-approval covers these changes. Switch off **My approval also covers changes the agent makes while
-the plan runs** to keep the plan as you approved it.
+A plan can contain more than steps one after the other:
+
+- **A loop** repeats steps for each item an earlier step found, for example one draft for each
+  customer. The plan shows loop steps as "4.1.", "4.2." and so on. The estimate counts each loop with
+  5 items.
+- **A choice** asks you a question and runs one set of steps for "yes" and another for "no", or one
+  for each answer you can pick.
+- **An action** calls a tool of the agent directly, for example to send an email, without a model
+  call in between.
+
+If the steps of a loop call a tool that asks for approval, the chat asks you once for the whole loop.
+The question lists every item, and your answer covers each call for these items. If a loop has more
+items than it can take, the chat asks whether to work on the first ones or to stop.
+
+While a plan runs, the agent can change the steps that have not started yet. What is done stays
+done. By default your approval covers these changes. Switch off **My approval also covers changes the
+agent makes while the plan runs**, and the chat asks you again before the changed steps run. The
+chat also asks again when the agent adds an action to a plan after it has read content from outside,
+such as a web page or an email.
 
 Scheduled runs of an agent that asks for approval wait for you each time.
 

@@ -17,15 +17,22 @@ import {
   checkModelPlan,
   estimatePlan,
   expandStepTools,
+  gateAnchorOf,
+  gatesOf,
   grantedStepTools,
   modelPlanOf,
   PLAN_APPROVAL_STEP_ID,
   PLAN_CHECK_STEP_ID,
+  PLAN_REAPPROVAL_PREFIX,
   planApprovalStopOf,
+  planChangesOf,
   planContextOf,
+  planStepCount,
   planToolGrantOf,
+  reapprovalStepOf,
   renderPlan
 } from '../../services/agents/planMode.js';
+import { withoutStep } from '../../services/agents/planTools.js';
 import { diffPlan, parsePlan } from '../../services/workflow/v2/planAmend.js';
 
 const AGENT_ID = `agt_${'a'.repeat(32)}`;
@@ -261,5 +268,319 @@ describe('the approval before the first step', () => {
     assert.ok(estimate.modelCalls >= 4);
     assert.ok(estimate.tokens > 0);
     assert.match(renderPlan(plan, { statuses: { research: 'completed' } }), /\[completed\]/);
+  });
+});
+
+describe('loops, branches and actions in a plan (G5)', () => {
+  const mailGrant = planToolGrantOf({
+    webSearch: true,
+    integrations: [{ id: 'mail', actions: ['send', 'contacts'] }]
+  });
+  const LOOPED = Object.freeze({
+    doneCriteria: ['Every supplier was asked'],
+    steps: [
+      { id: 'list', title: 'List suppliers', kind: 'agent', instructions: 'List them' },
+      {
+        id: 'confirm',
+        title: 'Ask to mail',
+        kind: 'ask',
+        question: 'Mail them all?',
+        answer: 'confirm'
+      },
+      {
+        id: 'gate',
+        title: 'Only if yes',
+        kind: 'branch',
+        when: { step: 'confirm', equals: true },
+        then: ['each']
+      },
+      {
+        id: 'each',
+        title: 'Ask each supplier',
+        kind: 'loop',
+        over: 'list',
+        steps: [
+          {
+            id: 'draft',
+            title: 'Draft the mail',
+            kind: 'agent',
+            instructions: 'Draft it',
+            uses: ['item']
+          },
+          {
+            id: 'send',
+            title: 'Send it',
+            kind: 'action',
+            tool: 'mail:send',
+            with: { to: { from: 'item' }, body: { from: 'draft' }, urgent: false }
+          }
+        ]
+      },
+      { id: 'report', title: 'Report', kind: 'agent', instructions: 'Report', uses: ['list'] }
+    ]
+  });
+
+  it('passes and becomes a valid version 2 plan with a For each, a Branch and an Action', () => {
+    const checked = checkModelPlan(LOOPED, { grant: mailGrant });
+    assert.equal(checked.ok, true, JSON.stringify(checked.errors));
+    const context = planContextOf({ agent: agentWith(), plan: checked.plan });
+    context.grant = mailGrant;
+    const workflow = buildPlanDefinition(checked.plan, context);
+    const parsed = parsePlan({ steps: workflow.steps, results: workflow.results });
+    assert.equal(parsed.errors, undefined, JSON.stringify(parsed.errors));
+    const byId = new Map(workflow.steps.map(step => [step.id, step]));
+    assert.deepEqual(byId.get('list').outputSchema.required, ['items'], 'the list a loop reads');
+    assert.equal(byId.get('each').kind, 'for-each');
+    assert.equal(byId.get('each').items, 'steps.list.output.data.items');
+    assert.equal(byId.get('each').collect, 'steps.send.output.text');
+    assert.equal(byId.get('draft').parent, 'each');
+    assert.deepEqual(byId.get('draft').variables, { item: { ref: 'item' } });
+    assert.deepEqual(byId.get('send').with, {
+      to: { ref: 'item' },
+      body: { ref: 'steps.draft.output.text' },
+      urgent: false
+    });
+    assert.deepEqual(byId.get('send').after, ['draft']);
+    assert.deepEqual(byId.get('gate').when, {
+      equals: [{ ref: 'steps.confirm.output.answer' }, true]
+    });
+    assert.deepEqual(byId.get('gate').ifTrue, ['each']);
+  });
+
+  it('reads back as the same plan', () => {
+    const checked = checkModelPlan(LOOPED, { grant: mailGrant });
+    const context = {
+      ...planContextOf({ agent: agentWith(), plan: checked.plan }),
+      grant: mailGrant
+    };
+    const workflow = buildPlanDefinition(checked.plan, context);
+    const back = checkModelPlan(modelPlanOf(workflow), { grant: mailGrant });
+    assert.equal(back.ok, true, JSON.stringify(back.errors));
+    const again = buildPlanDefinition(back.plan, context);
+    const diff = diffPlan(workflow.steps, again.steps);
+    assert.deepEqual([diff.added, diff.changed, diff.removed], [[], [], []]);
+  });
+
+  it('shows the steps of a loop under it, and what a branch decides on', () => {
+    const plan = checkModelPlan(LOOPED, { grant: mailGrant }).plan;
+    const text = renderPlan(plan, { estimate: estimatePlan(plan) });
+    assert.match(text, /4\. Ask each supplier \(for each item "List suppliers" returns\)/);
+    assert.match(text, /   4\.1\. Draft the mail\n   4\.2\. Send it \(action: mail:send\)/);
+    assert.match(text, /3\. Only if yes \(if the answer to "Ask to mail" is yes: 4\)/);
+    assert.match(text, /Each loop is counted with 5 items/);
+  });
+
+  it('refuses what a plan may not do, each with a pointer', () => {
+    const cases = [
+      [
+        'an action the agent does not bind, or named without its action',
+        { id: 'x', title: 'X', kind: 'action', tool: 'slack:post' },
+        '/steps/0/tool'
+      ],
+      [
+        'the item outside a loop',
+        { id: 'x', title: 'X', kind: 'action', tool: 'mail:send', with: { to: { from: 'item' } } },
+        '/steps/0/with/to/from'
+      ]
+    ];
+    for (const [label, step, pointer] of cases) {
+      const checked = checkModelPlan(
+        {
+          doneCriteria: ['Done'],
+          steps: [step, { id: 'end', title: 'E', kind: 'agent', instructions: 'e' }]
+        },
+        { grant: mailGrant }
+      );
+      assert.equal(checked.ok, false, label);
+      assert.ok(
+        checked.errors.some(error => error.pointer === pointer),
+        `${label}: ${JSON.stringify(checked.errors)}`
+      );
+    }
+    const bare = checkModelPlan(
+      {
+        doneCriteria: ['Done'],
+        steps: [
+          { id: 'x', title: 'X', kind: 'action', tool: 'mail' },
+          { id: 'end', title: 'E', kind: 'agent', instructions: 'e' }
+        ]
+      },
+      { grant: mailGrant }
+    );
+    assert.match(bare.errors[0].message, /An action step can call: mail:send, mail:contacts/);
+  });
+
+  it('refuses a loop over anything but an agent step before it, nesting, and reading into a loop', () => {
+    const plan = structuredClone(LOOPED);
+    plan.steps[3].over = 'confirm';
+    plan.steps[3].steps[0].uses = ['each'];
+    plan.steps[4].uses = ['draft'];
+    const checked = checkModelPlan(plan, { grant: mailGrant });
+    const pointers = checked.errors.map(error => error.pointer);
+    assert.ok(pointers.includes('/steps/3/over'), JSON.stringify(checked.errors));
+    assert.ok(pointers.includes('/steps/3/steps/0/uses/0'), 'a step reads its own loop');
+    assert.ok(pointers.includes('/steps/4/uses/0'), 'a step reads into a loop');
+    const nested = structuredClone(LOOPED);
+    nested.steps[3].steps.push({ id: 'inner', title: 'I', kind: 'loop', over: 'list', steps: [] });
+    assert.equal(checkModelPlan(nested, { grant: mailGrant }).ok, false);
+  });
+
+  it('refuses a branch on a free answer, an option the question lacks, an arm before it and the last step in an arm', () => {
+    const free = structuredClone(LOOPED);
+    delete free.steps[1].answer;
+    assert.ok(
+      checkModelPlan(free, { grant: mailGrant }).errors.some(
+        error => error.pointer === '/steps/2/when/step'
+      )
+    );
+    const wrong = structuredClone(LOOPED);
+    wrong.steps[2].when.equals = 'maybe';
+    assert.ok(
+      checkModelPlan(wrong, { grant: mailGrant }).errors.some(
+        error => error.pointer === '/steps/2/when/equals'
+      )
+    );
+    const before = structuredClone(LOOPED);
+    before.steps[2].then = ['list'];
+    assert.ok(
+      checkModelPlan(before, { grant: mailGrant }).errors.some(
+        error => error.pointer === '/steps/2/then/0'
+      )
+    );
+    const last = structuredClone(LOOPED);
+    last.steps[2].then = ['report'];
+    assert.ok(
+      checkModelPlan(last, { grant: mailGrant }).errors.some(error => error.pointer === '/steps/4')
+    );
+    const outside = structuredClone(LOOPED);
+    outside.steps[4].uses = ['each'];
+    assert.ok(
+      checkModelPlan(outside, { grant: mailGrant }).errors.some(
+        error => error.pointer === '/steps/4/uses/0' && /arm of a branch/.test(error.message)
+      )
+    );
+  });
+
+  it('counts the steps of loops against the limit', () => {
+    assert.equal(planStepCount(checkModelPlan(LOOPED, { grant: mailGrant }).plan), 7);
+    assert.equal(checkModelPlan(LOOPED, { grant: mailGrant, maxSteps: 6 }).ok, false);
+  });
+});
+
+describe('a revision that needs the owner’s approval (G5)', () => {
+  const plan = checkModelPlan(PLAN, { grant }).plan;
+  const agent = agentWith({ approval: { required: true, coversLaterChanges: false } });
+  const context = planContextOf({ agent, plan });
+
+  it('goes right after the last step that has started, after approvals already there', () => {
+    const states = { research: { status: 'completed' }, region: { status: 'running' } };
+    assert.equal(gateAnchorOf(plan, states, context), 'region');
+    assert.equal(gateAnchorOf(plan, {}, context), PLAN_APPROVAL_STEP_ID);
+    const first = reapprovalStepOf(plan, {
+      number: 1,
+      changes: { added: ['Mail'], changed: [], removed: [] }
+    });
+    const gates = [{ after: 'region', step: first }];
+    assert.equal(gateAnchorOf(plan, states, context, gates), `${PLAN_REAPPROVAL_PREFIX}1`);
+  });
+
+  it('holds what changed and the plan, and keeps its place in later revisions', () => {
+    const gate = reapprovalStepOf(plan, {
+      number: 1,
+      changes: { added: ['Mail'], changed: ['Write the comparison'], removed: ['Old'] },
+      statuses: { research: 'completed' },
+      language: 'de'
+    });
+    assert.equal(gate.id, `${PLAN_REAPPROVAL_PREFIX}1`);
+    assert.match(
+      gate.variables.plan,
+      /Neu: Mail\nGeändert: Write the comparison\nHerausgenommen: Old/
+    );
+    assert.match(gate.variables.plan, /\[completed\]/);
+    const workflow = buildPlanDefinition(plan, context, {
+      gates: [{ after: 'research', step: gate }]
+    });
+    const ids = workflow.steps.map(step => step.id);
+    assert.deepEqual(ids.slice(0, 5), [
+      'start',
+      PLAN_APPROVAL_STEP_ID,
+      'research',
+      gate.id,
+      'region'
+    ]);
+    assert.deepEqual(workflow.steps[4].after, [gate.id]);
+    assert.equal(parsePlan({ steps: workflow.steps, results: workflow.results }).errors, undefined);
+    // Read back, the gate keeps its place; the plan has none of it.
+    assert.deepEqual(
+      gatesOf(workflow).map(entry => entry.after),
+      ['research']
+    );
+    assert.equal(modelPlanOf(workflow).steps.length, 3);
+  });
+
+  it('stops the run when it is not approved, saying that what is done stays', () => {
+    const record = {
+      source: { plan: context },
+      definition: { steps: [{ id: `${PLAN_REAPPROVAL_PREFIX}1` }] }
+    };
+    const steps = {
+      [PLAN_APPROVAL_STEP_ID]: { status: 'completed', output: { answer: 'approve' } },
+      [`${PLAN_REAPPROVAL_PREFIX}1`]: { status: 'completed', output: { answer: 'cancel' } }
+    };
+    const stop = planApprovalStopOf(record, steps);
+    assert.equal(stop.code, 'PLAN_NOT_APPROVED');
+    assert.match(stop.message, /What was done stays/);
+    steps[`${PLAN_REAPPROVAL_PREFIX}1`].output.answer = 'approve';
+    assert.equal(planApprovalStopOf(record, steps), null);
+  });
+
+  it('names what a revision adds, changes and takes out, and the actions it adds', () => {
+    const revised = {
+      ...plan,
+      steps: [
+        plan.steps[0],
+        { ...plan.steps[2], title: 'Write it up' },
+        { id: 'mail', title: 'Mail', kind: 'action', tool: 'mail:send' }
+      ]
+    };
+    const changes = planChangesOf(plan, revised);
+    assert.deepEqual(changes.added, ['Mail']);
+    assert.deepEqual(changes.changed, ['Write it up']);
+    assert.deepEqual(changes.removed, ['Ask for the region']);
+    assert.deepEqual(changes.addedActions, ['mail']);
+  });
+});
+
+describe('closing a step (G5)', () => {
+  const plan = {
+    doneCriteria: ['Done'],
+    steps: [
+      { id: 'list', title: 'L', kind: 'agent', instructions: 'l' },
+      {
+        id: 'each',
+        title: 'E',
+        kind: 'loop',
+        over: 'list',
+        steps: [
+          { id: 'a', title: 'A', kind: 'agent', instructions: 'a' },
+          { id: 'b', title: 'B', kind: 'agent', instructions: 'b', uses: ['a'] }
+        ]
+      },
+      { id: 'end', title: 'End', kind: 'agent', instructions: 'e' }
+    ]
+  };
+
+  it('takes a step out of its loop, refuses one another step reads, and takes a loop with its steps', () => {
+    assert.match(withoutStep(plan, 'a').error, /Step "b" uses "a"/);
+    assert.deepEqual(
+      withoutStep(plan, 'b').plan.steps[1].steps.map(step => step.id),
+      ['a']
+    );
+    assert.match(withoutStep(plan, 'list').error, /Step "each" uses "list"/);
+    assert.deepEqual(
+      withoutStep(plan, 'each').plan.steps.map(step => step.id),
+      ['list', 'end']
+    );
+    assert.match(withoutStep(plan, 'nope').error, /no step "nope"/);
   });
 });
