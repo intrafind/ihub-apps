@@ -37,6 +37,26 @@ import { decryptCredentials, decryptPlatformSecrets } from './utils/configSecret
 import { etagForIds } from './utils/etag.js';
 import { isSkillAssigned } from '../shared/appWildcards.js';
 import { guardrailsConfigSchema } from './validators/guardrailsConfigSchema.js';
+import { readFileSync } from 'node:fs';
+
+/**
+ * What an unreadable `guardrails.json` falls back to: the shipped secrets
+ * guardrail alone, so a broken file never turns that protection off.
+ */
+const GUARDRAILS_FALLBACK = (() => {
+  try {
+    const shipped = JSON.parse(
+      readFileSync(new URL('./defaults/config/guardrails.json', import.meta.url), 'utf8')
+    );
+    const parsed = guardrailsConfigSchema.parse({
+      version: 1,
+      guardrails: (shipped.guardrails || []).filter(g => g.id === 'installation-secrets')
+    });
+    return Object.freeze(parsed);
+  } catch {
+    return Object.freeze({ version: 1, guardrails: [] });
+  }
+})();
 
 /**
  * How long change events from the storage provider accumulate before the
@@ -179,8 +199,9 @@ const CONFIG_LOADERS = {
   'config/guardrails.json': {
     label: 'content guardrails',
     // A missing file means no guardrails. An invalid one is refused here and,
-    // through `emptyOnError`, leaves the guardrails off rather than stopping
-    // every chat; `loadFailed` and the log say so.
+    // through `emptyOnError`, falls back to the shipped secrets guardrail alone
+    // rather than stopping every chat or turning that protection off;
+    // `loadFailed` and the log say so.
     load: async () => {
       const raw = await loadJson('config/guardrails.json');
       if (raw === null) return { version: 1, guardrails: [] };
@@ -196,7 +217,7 @@ const CONFIG_LOADERS = {
       return parsed.data;
     },
     count: data => (data.guardrails || []).length,
-    emptyOnError: { version: 1, guardrails: [] }
+    emptyOnError: GUARDRAILS_FALLBACK
   },
   'config/providers.json': {
     label: 'providers',

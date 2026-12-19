@@ -125,12 +125,16 @@ function errorEnvelope(err) {
   if (typeof err.details === 'string' && err.details) body.details = err.details;
   // A usage limit says which budget ran out and when it resets.
   if (err.code === LLM_ERROR_CODES.QUOTA_EXCEEDED && err.details) body.details = err.details;
+  // A guardrail names itself and the kinds it found; never the text.
+  if (err.code === LLM_ERROR_CODES.GUARDRAIL_BLOCKED && err.details) body.details = err.details;
   return body;
 }
 
 /** OpenAI finish reasons from the loop's. */
 function openAiFinishReason(finishReason) {
   if (finishReason === 'length' || finishReason === 'max_tokens') return 'length';
+  // A content guardrail withdrew the answer (services/guardrails).
+  if (finishReason === 'guardrail') return 'content_filter';
   return 'stop';
 }
 

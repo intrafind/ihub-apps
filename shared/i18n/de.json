@@ -7704,7 +7704,8 @@
           "error": "Fehlgeschlagen",
           "aborted": "Abgebrochen",
           "quota": "Durch Limit abgewiesen",
-          "rate_limited": "Ratenbegrenzt"
+          "rate_limited": "Ratenbegrenzt",
+          "blocked": "Von einer Inhaltsregel abgelehnt"
         },
         "origin": {
           "interactive": "Interaktiv",
@@ -15272,6 +15273,12 @@
       "originalsChat": "So lange wie der Chat",
       "maxChats_one": "Nur Ihr neuester Chat wird aufbewahrt; ältere werden gelöscht.",
       "maxChats_other": "Nur Ihre neuesten {{count}} Chats werden aufbewahrt; ältere werden gelöscht."
+    }
+  },
+  "guardrails": {
+    "notice": {
+      "withdrawn": "Durch eine Inhaltsregel Ihrer Organisation zurückgezogen",
+      "warningLabel": "Hinweis einer Inhaltsregel:"
     }
   },
   "apiErrors": {

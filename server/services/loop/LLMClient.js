@@ -74,6 +74,10 @@ import { raceAbort, abortError } from './abortRace.js';
 import { ledgerMessages } from './ledgerMessages.js';
 import { ledgerErrorMessage } from './llmFailureCause.js';
 import { guardMessagesForModel, resolveGuardrailRule } from '../provenance/guardrail.js';
+import {
+  contentGuardrails as defaultContentGuardrails,
+  createGuardrailSummary
+} from '../guardrails/contentGuardrails.js';
 
 /** Upper bound on runs whose last request hash is kept for request/header dedupe. */
 const MAX_TRACKED_RUN_HASHES = 5000;
@@ -90,7 +94,9 @@ const PASSTHROUGH_FIELDS = [
   'conversationTitle',
   'conversationId',
   'responseMessageId',
-  'requestMessageId'
+  'requestMessageId',
+  // The notice of a content guardrail on the answer (`guardrail/notice`).
+  'guardrail'
 ];
 
 // The deadlines abort with a `TimeoutError`, so httpFetch records a request
@@ -98,6 +104,8 @@ const PASSTHROUGH_FIELDS = [
 const TIMEOUT_REASON = new DOMException('LLM whole-call deadline expired', 'TimeoutError');
 const CONNECT_TIMEOUT_REASON = new DOMException('LLM connect deadline expired', 'TimeoutError');
 const STREAM_IDLE_REASON = Symbol('llm-stream-idle');
+// A content guardrail refused the answer: the provider call is stopped.
+const GUARDRAIL_REASON = Symbol('llm-guardrail-block');
 
 /**
  * Ceiling for establishing the connection of one provider attempt: DNS, TCP
@@ -593,6 +601,11 @@ export class LLMClient {
         ? opts.guardrail
         : (messages, model) =>
             guardMessagesForModel(messages, model, resolveGuardrailRule(configCache.getPlatform()));
+    // Content guardrails (services/guardrails, #4432): `{ checkInput, createOutputFilter }`,
+    // applied to every call here; the request before anything is sent or recorded, the
+    // answer while it streams. Tests pass `null` to keep unrelated calls untouched.
+    this.contentGuardrails =
+      opts.contentGuardrails !== undefined ? opts.contentGuardrails : defaultContentGuardrails;
     // Kept as the constructed values only; the effective ceilings are
     // resolved per call so platform.json and per-model overrides apply to the
     // module-level singleton too (see resolveTimeoutMs).
@@ -704,6 +717,8 @@ export class LLMClient {
    * @param {Object} [params.telemetry] - { runId, step, segment, purpose, toolExecution,
    *   appId, userId, chatId, reportUser }; `reportUser` names the user on the
    *   usage record when the call carries no `options.user` (workflows, agents)
+   * @param {Object|false} [params.guardrails] - What the chat's pre-check checked
+   *   already (`{ checkedHashes }`); `false` skips the content guardrails (none do today)
    * @returns {Promise<LLMStream>}
    */
   async execute(params) {
@@ -743,6 +758,11 @@ export class LLMClient {
     // sent. `quota: false` on the params exempts a call (none do today).
     const quotaUser = options.user || telemetry.user || null;
     const quota = params.quota === false ? null : this.quota;
+
+    // Content guardrails: what they checked and did goes on the call record.
+    const guardrailSummary = createGuardrailSummary();
+    const guardrailsOn = !!this.contentGuardrails && params.guardrails !== false;
+    let guardrailBlocked = false;
 
     // Usage reporting: exactly one call record per call, however it ends.
     let usageRecorded = false;
@@ -787,8 +807,9 @@ export class LLMClient {
             null,
           requestId,
           usage,
-          outcome: outcomeOf(err, { aborted }),
-          errorCode: errorCodeOf(err),
+          outcome: guardrailBlocked ? 'blocked' : outcomeOf(err, { aborted }),
+          errorCode: guardrailBlocked ? LLM_ERROR_CODES.GUARDRAIL_BLOCKED : errorCodeOf(err),
+          guardrail: guardrailSummary.toRecord(),
           latencyMs: Date.now() - callStartedAt,
           ttftMs: firstChunkAt ? firstChunkAt - callStartedAt : null,
           toolCalls,
@@ -804,6 +825,34 @@ export class LLMClient {
     if (quota && quotaUser) {
       try {
         await quota.assert(quotaUser, model);
+      } catch (err) {
+        recordUsage({ err });
+        throw err;
+      }
+    }
+
+    // Content guardrails on the request: a refused request is never built,
+    // sent, written to the run ledger or dumped.
+    const guardrailCall = {
+      model,
+      user: quotaUser || telemetry.reportUser || null,
+      appId: telemetry.appId || options.appConfig?.id || null,
+      chatId: telemetry.chatId || null,
+      runId: telemetry.runId || null,
+      surface: resolveSurface(telemetry, null),
+      language,
+      summary: guardrailSummary,
+      requestId: null
+    };
+    let outputFilter = null;
+    if (guardrailsOn) {
+      try {
+        this.contentGuardrails.checkInput({
+          ...guardrailCall,
+          messages,
+          precheck: params.guardrails || null
+        });
+        outputFilter = this.contentGuardrails.createOutputFilter(guardrailCall);
       } catch (err) {
         recordUsage({ err });
         throw err;
@@ -830,6 +879,9 @@ export class LLMClient {
     const streamIdleEnabled = Number.isFinite(streamIdleTimeoutMs) && streamIdleTimeoutMs > 0;
     const idleController = streamIdleEnabled ? new AbortController() : null;
     if (idleController) signals.push(idleController.signal);
+    // Stops the provider call when an output guardrail refuses the answer.
+    const guardController = outputFilter ? new AbortController() : null;
+    if (guardController) signals.push(guardController.signal);
     const callSignal =
       signals.length === 0
         ? undefined
@@ -884,6 +936,7 @@ export class LLMClient {
     const failEarly = err => {
       if (timer) clearTimeout(timer);
       clearStreamIdle();
+      outputFilter?.close();
       recordUsage({ err });
       throw err;
     };
@@ -938,6 +991,7 @@ export class LLMClient {
     // request's id (`X-Request-Id`), which the logger adds from the request
     // context only when the line has none of its own.
     const llmRequestId = `req-${crypto.randomUUID()}`;
+    guardrailCall.requestId = llmRequestId;
     const startedAt = Date.now();
     const runId = telemetry.runId || null;
     const step = Number.isInteger(telemetry.step) ? telemetry.step : 0;
@@ -1056,11 +1110,55 @@ export class LLMClient {
         });
       }
       this._recordError({ runId, step, err, callTelemetry });
+      outputFilter?.close();
       recordUsage({ err, requestId: llmRequestId });
       throw err;
     }
 
     const accumulator = new ResultAccumulator(meta);
+    // The output guardrails between the provider and the consumer: what is
+    // shown is what passed them, and a refused answer ends with the admin's
+    // message instead (the accumulator then holds only that message).
+    let filterDone = !outputFilter;
+    const refuseAnswer = notice => {
+      guardrailBlocked = true;
+      filterDone = true;
+      accumulator.content = '';
+      accumulator.toolCalls.length = 0;
+      this._ledger(runId, RUN_LOG_EVENTS.GUARDRAIL_NOTICE, { step, ...notice });
+      guardController.abort(GUARDRAIL_REASON);
+      return normalizeChunk({
+        content: [notice.message],
+        complete: true,
+        finishReason: 'guardrail',
+        guardrail: notice
+      });
+    };
+    const filterChunk = chunk => {
+      if (filterDone) return chunk;
+      const pushed = outputFilter.push(chunk.content.join(''));
+      let release = pushed.release;
+      if (pushed.blocked) return refuseAnswer(pushed.blocked);
+      let notice = null;
+      if (chunk.complete) {
+        filterDone = true;
+        const end = outputFilter.flush();
+        if (end.blocked) return refuseAnswer(end.blocked);
+        release += end.release;
+        notice = end.notice;
+      }
+      if (notice) this._ledger(runId, RUN_LOG_EVENTS.GUARDRAIL_NOTICE, { step, ...notice });
+      return {
+        ...chunk,
+        content: release ? [release] : [],
+        ...(notice ? { guardrail: notice } : {})
+      };
+    };
+    // A stream that ended without a `complete` chunk: release the held tail.
+    const finishFilter = () => {
+      if (filterDone) return null;
+      return filterChunk(normalizeChunk({ content: [], complete: true }));
+    };
     const client = this;
     const iterate = async function* () {
       let failure = null;
@@ -1131,9 +1229,10 @@ export class LLMClient {
                 if (!firstChunkAt) firstChunkAt = Date.now();
                 // Streamed calls only: time to the first output chunk (metric and span).
                 callTelemetry?.firstChunk();
-                accumulator.push(chunk);
-                yield chunk;
-                if (chunk.complete) break;
+                const shown = filterChunk(chunk);
+                accumulator.push(shown);
+                yield shown;
+                if (shown.complete) break;
               }
             } finally {
               clearStreamIdle();
@@ -1175,16 +1274,26 @@ export class LLMClient {
                 finishReason: null
               });
               if (!firstChunkAt) firstChunkAt = Date.now();
-              accumulator.push(partial);
-              yield partial;
-              paused = pausedBlocks;
+              const shown = filterChunk(partial);
+              accumulator.push(shown);
+              yield shown;
+              paused = guardrailBlocked ? null : pausedBlocks;
             } else {
               if (!firstChunkAt) firstChunkAt = Date.now();
-              accumulator.push(chunk);
-              yield chunk;
+              const shown = filterChunk(chunk);
+              accumulator.push(shown);
+              yield shown;
             }
           }
-          if (!paused) break;
+          if (guardrailBlocked) break;
+          if (!paused) {
+            const tail = finishFilter();
+            if (tail) {
+              accumulator.push(tail);
+              yield tail;
+            }
+            break;
+          }
 
           continuations++;
           // Each continuation is its own billable request: add, never merge.
@@ -1239,6 +1348,7 @@ export class LLMClient {
         failure = toLLMError(rawErr, errCtx());
         throw failure;
       } finally {
+        outputFilter?.close();
         // Requests before a `pause_turn` reported their own usage: it counts
         // however the call ends, a failed or stopped continuation included.
         if (priorUsage) {

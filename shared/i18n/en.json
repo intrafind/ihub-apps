@@ -7168,7 +7168,8 @@
           "error": "Failed",
           "aborted": "Stopped",
           "quota": "Refused by limit",
-          "rate_limited": "Rate limited"
+          "rate_limited": "Rate limited",
+          "blocked": "Refused by a content rule"
         },
         "origin": {
           "interactive": "Interactive",
@@ -15273,6 +15274,12 @@
       "originalsChat": "As long as the chat",
       "maxChats_one": "Only your newest chat is kept; older ones are deleted.",
       "maxChats_other": "Only your newest {{count}} chats are kept; older ones are deleted."
+    }
+  },
+  "guardrails": {
+    "notice": {
+      "withdrawn": "Withdrawn by a content rule of your organization",
+      "warningLabel": "Content rule notice:"
     }
   },
   "apiErrors": {

@@ -1,0 +1,252 @@
+// SPDX-FileCopyrightText: IntraFind Software AG
+// SPDX-License-Identifier: LicenseRef-iHub-Apps
+
+/**
+ * Content guardrails at the model call (#4432): a refused request is never
+ * built, sent or written to the ledger; a refused answer never shows the text
+ * that matched, and the call record says what happened.
+ */
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { makeClient, sseResponse, openaiText } from './helpers/llmFixtures.js';
+import { LLM_ERROR_CODES } from '../../services/loop/contracts/errors.js';
+import { createContentGuardrails } from '../../services/guardrails/contentGuardrails.js';
+import { compileGuardrail } from '../../services/guardrails/guardrailConfig.js';
+import { RUN_LOG_EVENTS } from '../../../shared/runEvents.js';
+
+const SECRET = 'sk-proj-Zq8vR2mT6wLp4XyN9cB1';
+const IBAN = 'DE89 3704 0044 0532 0130 00';
+
+function guardrail(overrides = {}) {
+  return compileGuardrail({
+    id: 'g',
+    name: { en: 'G' },
+    enabled: true,
+    stages: ['input', 'output'],
+    detectors: [{ type: 'secrets' }],
+    action: 'block',
+    message: { en: 'Not allowed here.', de: 'Hier nicht erlaubt.' },
+    appliesTo: { platform: true },
+    ...overrides
+  });
+}
+
+function setup({ guardrails, chunks = ['Hello'], runLog } = {}) {
+  const records = [];
+  const events = [];
+  const ledger = [];
+  const contentGuardrails = createContentGuardrails({
+    resolve: stage => guardrails.filter(g => g.enabled && g.stages.includes(stage)),
+    secrets: () => [SECRET],
+    record: async ({ results, context }) => {
+      events.push({ results, context });
+      return results.length;
+    },
+    configIdentity: () => guardrails
+  });
+  const { client, calls } = makeClient({
+    contentGuardrails,
+    usage: { record: call => records.push(call) },
+    runLog: runLog || {
+      append: (runId, type, data) => ledger.push({ runId, type, data }),
+      getRunMeta: () => null
+    },
+    transport: async () => sseResponse(openaiText(chunks))
+  });
+  return { client, calls, records, events, ledger };
+}
+
+async function drain(stream) {
+  const shown = [];
+  for await (const chunk of stream) shown.push(chunk.content.join(''));
+  return { text: shown.join(''), result: stream.result() };
+}
+
+test('a blocked request is refused before it is built, sent or written to the ledger', async () => {
+  const { client, calls, records, ledger } = setup({ guardrails: [guardrail()] });
+  await assert.rejects(
+    client.execute({
+      modelId: 'oa',
+      messages: [{ role: 'user', content: `my key is ${SECRET}` }],
+      language: 'de',
+      telemetry: { runId: 'run-1' }
+    }),
+    err => {
+      assert.equal(err.code, LLM_ERROR_CODES.GUARDRAIL_BLOCKED);
+      assert.equal(err.message, 'Hier nicht erlaubt.');
+      assert.deepEqual(err.details.guardrails, [{ id: 'g', message: 'Hier nicht erlaubt.' }]);
+      assert.deepEqual(err.details.kinds, { secret: 1 });
+      assert.ok(!JSON.stringify(err.details).includes(SECRET));
+      return true;
+    }
+  );
+  assert.equal(calls.length, 0, 'nothing was sent');
+  assert.equal(ledger.length, 0, 'no request header on the ledger');
+  assert.equal(records.length, 1);
+  assert.equal(records[0].outcome, 'blocked');
+  assert.equal(records[0].errorCode, 'GUARDRAIL_BLOCKED');
+  assert.deepEqual(records[0].guardrail, { c: 1, h: 1, a: 'block' });
+  assert.equal(records[0].usage, null);
+});
+
+test('a request without findings passes and the record counts the check', async () => {
+  const { client, calls, records } = setup({ guardrails: [guardrail()] });
+  const { text } = await drain(
+    await client.execute({ modelId: 'oa', messages: [{ role: 'user', content: 'hi' }] })
+  );
+  assert.equal(text, 'Hello');
+  assert.equal(calls.length, 1);
+  assert.equal(records[0].outcome, 'ok');
+  assert.deepEqual(records[0].guardrail, { c: 2, h: 0, a: 'pass' });
+});
+
+test('a warning on the request acts as the unattended action (observe by default)', async () => {
+  const pd = guardrail({
+    id: 'pd',
+    stages: ['input'],
+    detectors: [{ type: 'builtin', patterns: ['iban'] }],
+    action: 'warn'
+  });
+  const { client, calls, events } = setup({ guardrails: [pd] });
+  await drain(
+    await client.execute({
+      modelId: 'oa',
+      messages: [{ role: 'user', content: `pay to ${IBAN}` }],
+      telemetry: { runId: 'run-w' }
+    })
+  );
+  assert.equal(calls.length, 1);
+  assert.equal(events[0].results[0].action, 'observe');
+  assert.equal(events[0].results[0].unconfirmed, true);
+});
+
+test('the same user message is checked once per run, not once per agent step', async () => {
+  const pd = guardrail({
+    id: 'pd',
+    stages: ['input'],
+    detectors: [{ type: 'builtin', patterns: ['iban'] }],
+    action: 'observe'
+  });
+  const { client, events } = setup({ guardrails: [pd] });
+  const messages = [{ role: 'user', content: `pay to ${IBAN}` }];
+  for (let step = 0; step < 3; step++) {
+    await drain(
+      await client.execute({
+        modelId: 'oa',
+        messages: [...messages, ...(step ? [{ role: 'assistant', content: 'x' }] : [])],
+        telemetry: { runId: 'run-steps', step }
+      })
+    );
+  }
+  assert.equal(events.length, 1, 'one check with events for the run');
+});
+
+test('the chat pre-check hash skips the backstop', async () => {
+  const { client, calls } = setup({ guardrails: [guardrail({ stages: ['input'] })] });
+  const { partsFromMessages } = await import('../../services/guardrails/messageParts.js');
+  const crypto = await import('node:crypto');
+  const messages = [{ role: 'user', content: `key ${SECRET}` }];
+  const hash = crypto.createHash('sha256');
+  for (const { part, text } of partsFromMessages(messages).filter(p => p.part === 'userMessage')) {
+    hash.update(part).update('\0').update(text).update('\0');
+  }
+  await drain(
+    await client.execute({
+      modelId: 'oa',
+      messages,
+      guardrails: { checkedHashes: [hash.digest('hex')] }
+    })
+  );
+  assert.equal(calls.length, 1);
+});
+
+test('a secret split over several chunks never reaches the consumer', async () => {
+  const parts = ['Your key: sk-proj-', 'Zq8vR2mT', '6wLp4XyN9cB1', ' done'];
+  const { client, records, ledger } = setup({ guardrails: [guardrail()], chunks: parts });
+  const stream = await client.execute({
+    modelId: 'oa',
+    messages: [{ role: 'user', content: 'show me' }],
+    telemetry: { runId: 'run-out', step: 2 }
+  });
+  const { text, result } = await drain(stream);
+  for (const piece of ['sk-proj', 'Zq8v', '6wLp']) assert.ok(!text.includes(piece), text);
+  assert.ok(text.endsWith('Not allowed here.'));
+  assert.equal(result.content, 'Not allowed here.', 'the stored answer is the notice');
+  assert.equal(result.finishReason, 'guardrail');
+  assert.deepEqual(result.guardrail, {
+    kind: 'blocked',
+    stage: 'output',
+    guardrailIds: ['g'],
+    message: 'Not allowed here.'
+  });
+  const notice = ledger.find(e => e.type === RUN_LOG_EVENTS.GUARDRAIL_NOTICE);
+  assert.equal(notice.data.kind, 'blocked');
+  assert.equal(notice.data.step, 2);
+  assert.equal(records[0].outcome, 'blocked');
+  assert.equal(records[0].guardrail.a, 'block');
+});
+
+test('an answer without a candidate streams without hold-back', async () => {
+  const { client } = setup({
+    guardrails: [guardrail()],
+    chunks: ['Hello ', 'there ', 'friend']
+  });
+  const stream = await client.execute({
+    modelId: 'oa',
+    messages: [{ role: 'user', content: 'hi' }]
+  });
+  const seen = [];
+  for await (const chunk of stream) seen.push(chunk.content.join(''));
+  // Each word is released as soon as the next one starts: never all at the end.
+  assert.ok(seen.filter(Boolean).length >= 2, JSON.stringify(seen));
+  assert.equal(seen.join(''), 'Hello there friend');
+});
+
+test('a warning on the answer streams the text and adds one notice', async () => {
+  const pd = guardrail({
+    id: 'pd',
+    stages: ['output'],
+    detectors: [{ type: 'builtin', patterns: ['iban'] }],
+    action: 'warn',
+    message: { en: 'Check the account number.' }
+  });
+  const { client, ledger } = setup({
+    guardrails: [pd],
+    chunks: ['Send it to DE89 3704 ', '0044 0532 0130 00 today.']
+  });
+  const stream = await client.execute({
+    modelId: 'oa',
+    messages: [{ role: 'user', content: 'where?' }],
+    telemetry: { runId: 'run-warn' }
+  });
+  const { text, result } = await drain(stream);
+  assert.equal(text, `Send it to ${IBAN} today.`);
+  assert.equal(result.guardrail.kind, 'warning');
+  assert.equal(result.guardrail.message, 'Check the account number.');
+  assert.equal(ledger.filter(e => e.type === RUN_LOG_EVENTS.GUARDRAIL_NOTICE).length, 1);
+});
+
+test('no applicable guardrail leaves the call untouched', async () => {
+  const { client, records } = setup({ guardrails: [guardrail({ enabled: false })] });
+  const { text } = await drain(
+    await client.execute({ modelId: 'oa', messages: [{ role: 'user', content: SECRET }] })
+  );
+  assert.equal(text, 'Hello');
+  assert.equal(records[0].guardrail, null);
+});
+
+test('the call record carries the guardrail summary as gr', async () => {
+  const { buildCallRecord } = await import('../../services/usage/callRecord.js');
+  const record = buildCallRecord({
+    surface: 'chat',
+    uid: null,
+    modelId: 'm',
+    usage: null,
+    outcome: 'blocked',
+    guardrail: { c: 2, h: 1, a: 'block' }
+  });
+  assert.equal(record.st, 'blocked');
+  assert.deepEqual(record.gr, { c: 2, h: 1, a: 'block' });
+  const none = buildCallRecord({ surface: 'chat', uid: null, modelId: 'm', outcome: 'ok' });
+  assert.equal(none.gr, undefined);
+});

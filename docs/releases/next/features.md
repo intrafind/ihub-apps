@@ -25,6 +25,20 @@ then told that the chat shows text only, and its tools answer in text. Before, o
 **MCP server** integration had this setting.
 
 **Learn more:** [MCP integration → Enabling and disabling](../../mcp-integration.md#enabling-and-disabling)
+
+## Content Guardrails Check What Goes to a Model and What Comes Back
+
+**For:** admins · **Available:** on by default (secrets only)
+
+You can now stop content from reaching a model or an answer, or only watch for it.
+
+- A guardrail looks for patterns such as IBANs or e-mail addresses, words of a list, your own pattern, or the secrets of this installation.
+- It observes, warns or blocks, on the message, the answer or both, for the whole platform or for some apps, models or groups.
+- Every model call passes the guardrails: chats, workflows, agents, scheduled tasks and the API.
+- Usage Reports show calls a guardrail refused with the outcome **blocked**. Matched text is never stored.
+
+**Learn more:** [Content Guardrails](../../guardrails.md)
+
 ## Let a Workflow Run by Itself, on a Schedule or When Another System Calls It (Preview)
 
 **For:** admins · users · **Available:** with **Admin → Features → Workflows** switched on

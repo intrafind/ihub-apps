@@ -527,6 +527,19 @@ export const knowledgeScopeData = z.object({
     .prefault([])
 });
 
+/**
+ * A content guardrail on the answer (#4432): `warning` (the answer is shown
+ * with the notice) or `blocked` (the admin's message replaced the answer).
+ * Ids and the admin's message only; never the text that matched.
+ */
+export const guardrailNoticeData = z.object({
+  step: z.number().int().nonnegative().optional(),
+  kind: z.enum(['warning', 'blocked']),
+  stage: z.enum(['input', 'output']).prefault('output'),
+  guardrailIds: z.array(z.string()).prefault([]),
+  message: z.string().max(2000)
+});
+
 export const toolResultData = z.object({
   step: z.number().int().nonnegative(),
   callId: z.string(),
@@ -714,6 +727,11 @@ export const runLogEventSchema = z.discriminatedUnion('type', [
     type: z.literal(RUN_LOG_EVENTS.KNOWLEDGE_SCOPE),
     data: knowledgeScopeData
   }),
+  z.object({
+    ...base,
+    type: z.literal(RUN_LOG_EVENTS.GUARDRAIL_NOTICE),
+    data: guardrailNoticeData
+  }),
   z.object({ ...base, type: z.literal(RUN_LOG_EVENTS.ERROR), data: errorData })
 ]);
 
@@ -740,6 +758,7 @@ export const runLogEventDataSchemas = Object.freeze({
   [RUN_LOG_EVENTS.HUMAN_EVENT]: humanEventData,
   [RUN_LOG_EVENTS.SOURCES_ADDED]: sourcesAddedData,
   [RUN_LOG_EVENTS.KNOWLEDGE_SCOPE]: knowledgeScopeData,
+  [RUN_LOG_EVENTS.GUARDRAIL_NOTICE]: guardrailNoticeData,
   [RUN_LOG_EVENTS.ERROR]: errorData
 });
 

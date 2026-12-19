@@ -30,6 +30,7 @@ import { findTrailingSourceList, resolveCitations } from '../../../../../shared/
 import SearchStatusIndicator from './SearchStatusIndicator';
 import SearchSummary from './SearchSummary';
 import ToolActivity from './ToolActivity';
+import GuardrailNotice from './GuardrailNotice';
 import { isActivityLineBusy } from '../activityHeadline.js';
 import { settleActivity } from '../settleActivity.js';
 import { withStoredSkills } from '../../../../../shared/run/toolActivity.js';
@@ -1224,6 +1225,10 @@ function ChatMessage({
             />
             <p className="text-slate-800 dark:text-slate-200">{message.clarification.question}</p>
           </div>
+        )}
+        {/* A content guardrail's warning about the answer, or why it was withdrawn */}
+        {!isUser && message.guardrailNotices?.length > 0 && (
+          <GuardrailNotice notices={message.guardrailNotices} />
         )}
         {/* Thinking/thoughts toggle: kept above the answer so it stays put while the
             answer streams in below it, instead of being pushed down as content grows. */}
