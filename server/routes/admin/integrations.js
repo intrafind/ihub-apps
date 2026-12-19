@@ -194,6 +194,16 @@ function catalogEntryView(entry, language, instances, updates) {
     ...(def.protocol.type === 'mcp'
       ? { elicitationDefault: def.protocol.elicitation?.enabled !== false }
       : {}),
+    /**
+     * MCP servers: whether the server's interactive views (MCP Apps) render
+     * when the installation does not say (the definition's choice, else on).
+     * Absent for a definition with its own `appsEnabled` install field (the
+     * generic MCP server), which the admin sets there instead.
+     */
+    ...(def.protocol.type === 'mcp' &&
+    !(def.install || []).some(field => field?.key === 'appsEnabled')
+      ? { appsDefault: def.protocol.apps?.enabled !== false }
+      : {}),
     /** Installed at all times (iHub's own tools): no enable switch, no remove. */
     alwaysInstalled: def.alwaysInstalled === true,
     /**

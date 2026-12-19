@@ -293,6 +293,11 @@ const installedIntegrationObjectSchema = z.object({
    */
   elicitation: z.object({ enabled: z.boolean() }).strict().optional(),
   /**
+   * MCP servers only: whether the server's interactive views (MCP Apps) render
+   * in the chat. Absent: the definition decides (on unless it says otherwise).
+   */
+  apps: z.object({ enabled: z.boolean() }).strict().optional(),
+  /**
    * MCP servers only: the server's skills an admin approved, by skill name
    * (`setSkillApproval`). Only these reach a chat, as `<installation>:<name>`.
    */
