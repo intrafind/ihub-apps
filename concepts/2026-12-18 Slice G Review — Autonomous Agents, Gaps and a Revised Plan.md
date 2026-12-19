@@ -1,6 +1,6 @@
 # Slice G Review: Autonomous Agents, Gaps and a Revised Plan
 
-Status: proposal for the product owner · 2026-12-18 · reviews slice G (PRs 73 to 78) of
+Status: proposal for the product owner, D1 decided on 2026-12-19 · 2026-12-18 · reviews slice G (PRs 73 to 78) of
 `concepts/2026-11-19 Agents Epic Implementation Plan.md` and issue #3775 · code state: main at
 e50883cf · nothing here is implemented, and slice G does not start before slice F and its
 follow-up fixes are merged.
@@ -45,12 +45,14 @@ The review found the following gaps, most important first:
    that should be retried and errors that need the user, Check rounds fixed at two, no cost
    estimate on the plan approval card, no code execution (#2663).
 
-The proposal: **bring autonomy to the chat first, and let agent definitions inherit it later.**
-A revised slice G of nine pull requests starts with the goal loop and long runs, then builds
-planned mode with whole-plan revisions, the plan view, saving a plan as a workflow, and an
-evaluation suite. Fixed mode moves to slice E, because without an agent definition it adds
-nothing that workflows with triggers do not already do. The section "Decisions for the product
-owner" lists what needs a decision.
+**Decided on 2026-12-19: agent definitions first** (decision D1, option B). Slice E's core (PRs
+43 to 48: permissions, the agent definition, agent chats, run log search, the agent chat page and
+the agents UI) is built after slice F, and slice G follows on the agent definition.
+
+The proposal for slice G: ten pull requests on the agent definition. They start with the goal
+loop and long runs, then fixed mode, then planned mode with whole-plan revisions, the plan view,
+saving a plan as a workflow, and an evaluation suite. The section "Decisions for the product
+owner" lists what is decided and what is still open.
 
 ## What slice G plans today
 
@@ -327,12 +329,15 @@ include German tasks and tasks against iFinder and projects, because that is wha
 
 ## Revised slice G (proposal)
 
-The order assumes decision D1 below goes to option A. Under option B, the same pull requests
-follow slice E's PRs 43 to 48 and attach to the agent definition instead of the app.
+The order follows decision D1 (option B, decided on 2026-12-19): every pull request below
+attaches to the agent definition of slice E.
 
 ### Before slice G
 
 - Slice F merged, including the Check step (PR 66) and the follow-up fixes.
+- Slice E's core merged: PRs 43 to 48 (agent permissions, agent definition API, agent chats,
+  run log search, agent chat page, agents UI). The rest of slice E (PRs 51 to 56: Scheduled
+  link, provided agents, own identity, consent, handoff, webhooks) can run beside slice G.
 - **G-pre `chat-compaction-checkpoint`** (part of #3192): when the context fills, the loop writes a
   summary with references to the originals into the chat. The originals move from the run's spill
   store to storage that lives with the chat, so `recall_tool_result` works in a continuation run
@@ -343,19 +348,19 @@ follow slice E's PRs 43 to 48 and attach to the agent definition instead of the 
 
 | # | Name | Replaces | What it delivers |
 |---|---|---|---|
-| G1 | `goal-loop` | part of 73 | "Work until done" in the chat of any app that allows it. The user states the goal and the done criteria. After each turn, an isolated grader (the Check step's grader, on the app's or a configured small model) returns not met, met or impossible, with a reason. Not met starts the next turn with the reason; met ends `done`; impossible ends `blocked`. Bounded by the budget of G2. No-progress stop, error classes, a goal chip in the composer, the goal's status in the answer. Finishing rules of PR 73 apply: rounds, open points, `needs attention` with the expected action. Flag `goalRuns`, preview, off |
+| G1 | `goal-loop` | part of 73 | "Work until done" in an agent chat, in free mode first. The user, or the agent's standing goal, states the goal and the done criteria. After each turn, an isolated grader (the Check step's grader, on the app's or a configured small model) returns not met, met or impossible, with a reason. Not met starts the next turn with the reason; met ends `done`; impossible ends `blocked`. Bounded by the budget of G2. No-progress stop, error classes, a goal chip in the composer, the goal's status in the answer. Finishing rules of PR 73 apply: rounds, open points, `needs attention` with the expected action. Flag `goalRuns`, preview, off |
 | G2 | `autonomous-run-limits` | new | Limit class `autonomous` in `platform.runs`: token budget per run, wall clock and tool rounds with higher ceilings, maximum continuations. Handover note as an artifact and a continuation run when a limit is reached with the goal open. Pause on quota. Admin page **Limits & retention** gets the rows |
+| G2a | `agent-fixed-mode` | 73 | As planned: the agent definition's `mode: 'fixed'` names a locked version 2 workflow, the version per run, `ModeRadio` ('Frei', 'Fester Ablauf'). The finishing rules come from G1 |
 | G3 | `plan-revisions` | 74 | Revisions as today (create-only, claim by create, resume rolls forward, owner answers over the bus), but whole-plan revisions with the diff rule of Gap 5. Codes `PLAN_LOCKED`, `PLAN_LIMIT_REACHED`, `PLAN_STEP_IMMUTABLE`, `PLAN_INVALID`, `VERSION_CONFLICT` stay |
 | G4 | `planned-mode` | 75 | `plan_set` and `plan_close_step`; exploration with read-only tools before the plan; strict plan schema as specified; plan approval with "covers later changes", the cost estimate, Approve / Request changes / Cancel. A planned run also has a goal (G1), so the grader checks the whole result after the plan's last step. Flag `agentPlannedMode` |
 | G5 | `plan-loops-approval` | 76 | Unchanged |
 | G6 | `plan-view` | 77 | Unchanged, plus the goal status of G1 in the same pane |
 | G7 | `save-plan-as-workflow` | new | "Save as workflow" on a finished plan writes a personal workflow draft (PR 69b store) and opens it in the step list editor |
 | G8 | `agent-eval-suite` | part of 78 | Automated real-model tasks: on demand and nightly when keys exist; report per model with end state, rounds, tokens, time; the 9-of-10 bar becomes a check on that report |
-| G9 | `autonomous-default-app` | 78 | One default app with goal runs and planned mode on, replacing the two disabled `claude-style-agent` workflows for new use. Guard test against the legacy path. Docs `docs/agent-plans.md` |
+| G9 | `planned-default-agent` | 78 | One default agent definition in planned mode with goal runs on, replacing the two disabled `claude-style-agent` workflows for new use. Guard test against the legacy path. Docs `docs/agent-plans.md` |
 
-Fixed mode (PR 73's agent part) moves to slice E as "an agent follows a workflow", after the
-agent definition. Until then, a fixed procedure is a version 2 workflow started from the chat or
-by a trigger, which slice F delivers.
+Fixed mode stays in slice G as G2a. Until it ships, a fixed procedure is a version 2 workflow
+started from the chat or by a trigger, which slice F delivers.
 
 ### Wording (proposal)
 
@@ -378,7 +383,7 @@ as proposed above.
 
 | # | Question | Options | Recommendation |
 |---|---|---|---|
-| D1 | Where does autonomy arrive first? | A: in the chat of an app, agent definitions inherit it later. B: build slice E's core (PRs 43 to 48) first, then slice G on the agent definition | A. It reaches users sooner, needs no new entity, and matches how Claude and Codex shipped it. B keeps the decided design order but puts six pull requests before the first autonomous run |
+| D1 | Where does autonomy arrive first? | A: in the chat of an app, agent definitions inherit it later. B: build slice E's core (PRs 43 to 48) first, then slice G on the agent definition | **Decided 2026-12-19: B.** (Recommended was A.) |
 | D2 | How does a model change its plan? | Whole-plan revisions with a diff rule, or fine-grained amend operations as planned | Whole-plan revisions. Simpler for open-weight models and for the approval card. The evaluation suite can confirm it |
 | D3 | How long may an autonomous run take? | Ceilings for the `autonomous` class | Default budget 2 million tokens, 4 hours, 1,000 tool rounds, 3 continuations; ceilings 10 million, 24 hours, 5,000, 10. These are first guesses for a shared server and should be set from the evaluation suite |
 | D4 | Do Check rounds become a setting? | Fixed at 2, or a setting with default 2 and ceiling 5 | A setting |
