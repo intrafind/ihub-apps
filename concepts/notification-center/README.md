@@ -307,11 +307,12 @@ event), share creation for `users` shares, project membership changes, document 
 
 ```
 GET   /api/notifications?limit&cursor&state=unread   -> { items, nextCursor }
-GET   /api/notifications/_summary                    -> { waiting, unread, latestId }
+GET   /api/notifications/_summary                    -> { unread, latestId }  (waiting: GET /api/runs)
 POST  /api/notifications/_mark-read  { ids } | { upTo }   -> 204
 POST  /api/notifications/{id}/_mark-unread           -> 204
 DELETE /api/notifications/{id}                       -> 204  (remove from my list)
-PUT   /api/notifications/preferences/{sourceType}/{sourceId}  { mode }  -> 204
+PUT   /api/notification-mutes/{sourceType}/{sourceId}  { mode }  -> 204
+DELETE /api/notification-mutes/{sourceType}/{sourceId}          -> 204
 GET   /api/notifications/_stream                     (SSE, later)
 
 GET    /api/admin/announcements           POST   /api/admin/announcements  -> 201 + Location

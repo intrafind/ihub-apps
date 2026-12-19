@@ -1,0 +1,310 @@
+// SPDX-FileCopyrightText: IntraFind Software AG
+// SPDX-License-Identifier: LicenseRef-iHub-Apps
+
+/**
+ * The notification center's API: the caller's own notifications, and what
+ * they read, removed or muted.
+ *
+ *   GET    /api/notifications                         the caller's notifications, newest first
+ *   GET    /api/notifications/_summary                how many are unread, and the newest id
+ *   POST   /api/notifications/_mark-read              mark some read (`ids`), or all up to a time (`upTo`)
+ *   POST   /api/notifications/{id}/_mark-unread       mark one unread again
+ *   DELETE /api/notifications/{id}                    remove one from the caller's list
+ *   PUT    /api/notification-mutes/{sourceType}/{sourceId}   mute a task, chat or project
+ *   DELETE /api/notification-mutes/{sourceType}/{sourceId}   unmute it
+ *
+ * Nothing in a request names whose notifications these are: every call reads
+ * and writes the caller's own. Behind the feature `notifications`, signed-in
+ * people only.
+ *
+ * What is waiting for the person (an approval, a question) is not here: the
+ * bell reads it live from `GET /api/runs`, so the two can never disagree.
+ *
+ * @module routes/notifications
+ */
+import { requireFeature } from '../featureRegistry.js';
+import { authRequired } from '../middleware/authRequired.js';
+import { buildServerPath } from '../utils/basePath.js';
+import { ServiceError } from '../utils/ServiceError.js';
+import { limitFrom } from '../utils/pagination.js';
+import { isAnonymousUser } from '../services/loop/runIdentity.js';
+import { MUTE_MODES } from '../../shared/notifications/kinds.js';
+import {
+  MAX_PER_OWNER,
+  NotificationStore,
+  getNotificationStore
+} from '../services/notifications/NotificationStore.js';
+import { NOTIFICATIONS_FEATURE, muteKey } from '../services/notifications/notify.js';
+
+const ID = /^[0-9a-f-]{36}$/;
+const SOURCE_TYPE = /^[a-z][a-z0-9_-]{0,39}$/;
+const SOURCE_ID = /^[A-Za-z0-9_.:-]{1,200}$/;
+
+/** The most ids one mark-read call takes. */
+const MAX_IDS = 200;
+
+function callerOf(req) {
+  if (isAnonymousUser(req.user)) {
+    throw new ServiceError('FORBIDDEN', 'Notifications are for signed-in people');
+  }
+  return String(req.user.id);
+}
+
+function assertNotificationId(id) {
+  if (typeof id !== 'string' || !ID.test(id)) {
+    throw new ServiceError('NOTIFICATION_NOT_FOUND', 'No such notification');
+  }
+}
+
+/** A notification as the client sees it: with `read`, without the storage fields. */
+export function notificationView(record, state) {
+  const view = {
+    id: record.id,
+    kind: record.kind,
+    textKey: record.textKey,
+    params: record.params || {},
+    text: record.fallback,
+    link: record.link || null,
+    source: record.source,
+    groupKey: record.groupKey || null,
+    createdAt: record.createdAt,
+    read: NotificationStore.isRead(record, state)
+  };
+  if (record.modelText) view.modelText = record.modelText;
+  return view;
+}
+
+/**
+ * @param {import('express').Express} app
+ * @param {Object} [deps]
+ * @param {NotificationStore} [deps.store] - tests
+ * @param {() => number} [deps.now] - tests
+ */
+export default function registerNotificationRoutes(app, deps = {}) {
+  const storeOf = () => deps.store || getNotificationStore();
+  const now = () => (deps.now ? deps.now() : Date.now());
+  const guard = [authRequired, requireFeature(NOTIFICATIONS_FEATURE)];
+
+  /**
+   * @swagger
+   * /api/notifications:
+   *   get:
+   *     summary: List the caller's notifications
+   *     description: >-
+   *       Newest first, without expired and removed ones. Each item is `{ id, kind, textKey,
+   *       params, text, link, source, groupKey, createdAt, read }`, plus `modelText` for a
+   *       message a task wrote. `text` is the English fallback of `textKey`. With
+   *       `state=unread` only unread ones are returned. Behind the feature `notifications`.
+   *     tags: [Notifications]
+   *     parameters:
+   *       - { in: query, name: limit, schema: { type: integer, minimum: 1, maximum: 100, default: 50 } }
+   *       - { in: query, name: cursor, schema: { type: string } }
+   *       - { in: query, name: state, schema: { type: string, enum: [unread] } }
+   *     responses:
+   *       200: { description: '`{ items, nextCursor }`' }
+   *       400: { description: The cursor or a parameter is not valid }
+   *       403: { description: An anonymous caller, or the feature is off (FEATURE_DISABLED) }
+   */
+  app.get(buildServerPath('/api/notifications'), ...guard, async (req, res) => {
+    const ownerId = callerOf(req);
+    if (req.query.state !== undefined && req.query.state !== 'unread') {
+      throw new ServiceError('VALIDATION_FAILED', "state must be 'unread'");
+    }
+    const store = storeOf();
+    const limit = limitFrom(req.query.limit, { fallback: 50, max: 100 });
+    const cursor = typeof req.query.cursor === 'string' ? req.query.cursor : undefined;
+    const [page, state] = await Promise.all([
+      store.list(ownerId, { limit, cursor }),
+      store.getState(ownerId)
+    ]);
+    let items = page.items.map(record => notificationView(record, state));
+    if (req.query.state === 'unread') items = items.filter(item => !item.read);
+    res.json({ items, nextCursor: page.nextCursor });
+  });
+
+  /**
+   * @swagger
+   * /api/notifications/_summary:
+   *   get:
+   *     summary: How many of the caller's notifications are unread
+   *     description: >-
+   *       `{ unread, latestId }`: the unread count of the newest 100 notifications, and the id
+   *       of the newest one, so a client asks for the list only when it changed.
+   *     tags: [Notifications]
+   *     responses:
+   *       200: { description: '`{ unread, latestId }`' }
+   */
+  app.get(buildServerPath('/api/notifications/_summary'), ...guard, async (req, res) => {
+    const ownerId = callerOf(req);
+    const store = storeOf();
+    const [page, state] = await Promise.all([
+      store.list(ownerId, { limit: 100 }),
+      store.getState(ownerId)
+    ]);
+    res.json({
+      unread: page.items.filter(record => !NotificationStore.isRead(record, state)).length,
+      latestId: page.items[0]?.id ?? null
+    });
+  });
+
+  /**
+   * @swagger
+   * /api/notifications/_mark-read:
+   *   post:
+   *     summary: Mark notifications as read
+   *     description: >-
+   *       `{ ids: [...] }` marks those, `{ upTo: <RFC 3339 time> }` marks every notification
+   *       created up to that time ("Mark all as read"). Ids that are not the caller's change
+   *       nothing.
+   *     tags: [Notifications]
+   *     responses:
+   *       204: { description: Marked }
+   *       400: { description: Neither `ids` nor a valid `upTo` }
+   */
+  app.post(buildServerPath('/api/notifications/_mark-read'), ...guard, async (req, res) => {
+    const ownerId = callerOf(req);
+    const { ids, upTo } = req.body || {};
+    if (Array.isArray(ids)) {
+      if (ids.length > MAX_IDS || ids.some(id => typeof id !== 'string' || !ID.test(id))) {
+        throw new ServiceError(
+          'VALIDATION_FAILED',
+          `ids must be up to ${MAX_IDS} notification ids`
+        );
+      }
+      await storeOf().updateState(ownerId, state => ({
+        ...state,
+        read: [...new Set([...state.read, ...ids])]
+      }));
+    } else if (typeof upTo === 'string' && Number.isFinite(Date.parse(upTo))) {
+      const at = new Date(Math.min(Date.parse(upTo), now())).toISOString();
+      await storeOf().updateState(ownerId, state => ({
+        ...state,
+        // The mark only moves forward; ids read one by one before it are kept
+        // only while they could still be newer.
+        readUpTo:
+          state.readUpTo && Date.parse(state.readUpTo) > Date.parse(at) ? state.readUpTo : at,
+        read: state.read
+      }));
+    } else {
+      throw new ServiceError('VALIDATION_FAILED', 'Send ids or upTo');
+    }
+    res.status(204).end();
+  });
+
+  /**
+   * @swagger
+   * /api/notifications/{id}/_mark-unread:
+   *   post:
+   *     summary: Mark one notification as unread again
+   *     tags: [Notifications]
+   *     responses:
+   *       204: { description: Marked }
+   *       404: { description: No notification of the caller has this id (NOTIFICATION_NOT_FOUND) }
+   */
+  app.post(buildServerPath('/api/notifications/:id/_mark-unread'), ...guard, async (req, res) => {
+    const ownerId = callerOf(req);
+    assertNotificationId(req.params.id);
+    const store = storeOf();
+    const record = await store.findById(ownerId, req.params.id);
+    if (!record) throw new ServiceError('NOTIFICATION_NOT_FOUND', 'No such notification');
+    // A person holds at most MAX_PER_OWNER notifications, so one page is all.
+    const { items: all } = await store.list(ownerId, { limit: MAX_PER_OWNER });
+    const at = Date.parse(record.createdAt);
+    await store.updateState(ownerId, state => {
+      const read = state.read.filter(id => id !== record.id);
+      // Under a "mark all" time the record counts as read: move the time to
+      // just before it, and keep the newer ones it covered read by id.
+      if (state.readUpTo && at <= Date.parse(state.readUpTo)) {
+        const until = Date.parse(state.readUpTo);
+        const covered = all
+          .filter(other => other.id !== record.id)
+          .filter(other => {
+            const created = Date.parse(other.createdAt);
+            return created >= at && created <= until;
+          })
+          .map(other => other.id);
+        return {
+          ...state,
+          readUpTo: new Date(at - 1).toISOString(),
+          read: [...new Set([...read, ...covered])]
+        };
+      }
+      return { ...state, read };
+    });
+    res.status(204).end();
+  });
+
+  /**
+   * @swagger
+   * /api/notifications/{id}:
+   *   delete:
+   *     summary: Remove one notification from the caller's list
+   *     tags: [Notifications]
+   *     responses:
+   *       204: { description: Removed }
+   *       404: { description: No notification of the caller has this id (NOTIFICATION_NOT_FOUND) }
+   */
+  app.delete(buildServerPath('/api/notifications/:id'), ...guard, async (req, res) => {
+    const ownerId = callerOf(req);
+    assertNotificationId(req.params.id);
+    const store = storeOf();
+    const record = await store.findById(ownerId, req.params.id);
+    if (!record) throw new ServiceError('NOTIFICATION_NOT_FOUND', 'No such notification');
+    await store.updateState(ownerId, state => ({
+      ...state,
+      removed: [...new Set([...state.removed, record.id])]
+    }));
+    res.status(204).end();
+  });
+
+  /**
+   * @swagger
+   * /api/notification-mutes/{sourceType}/{sourceId}:
+   *   put:
+   *     summary: Choose which notifications of one task, chat or project the caller gets
+   *     description: >-
+   *       Body `{ mode }`: `all` (every one), `failures` (only failures) or `never`.
+   *     tags: [Notifications]
+   *     responses:
+   *       204: { description: Saved }
+   *       400: { description: Not a valid source or mode }
+   *   delete:
+   *     summary: Get every notification of the source again
+   *     tags: [Notifications]
+   *     responses:
+   *       204: { description: Removed }
+   */
+  const mutePath = buildServerPath('/api/notification-mutes/:sourceType/:sourceId');
+  const sourceOf = req => {
+    const { sourceType, sourceId } = req.params;
+    if (!SOURCE_TYPE.test(sourceType || '') || !SOURCE_ID.test(sourceId || '')) {
+      throw new ServiceError('VALIDATION_FAILED', 'Not a valid source');
+    }
+    return { type: sourceType, id: sourceId };
+  };
+  app.put(mutePath, ...guard, async (req, res) => {
+    const ownerId = callerOf(req);
+    const source = sourceOf(req);
+    const mode = req.body?.mode;
+    if (!MUTE_MODES.includes(mode)) {
+      throw new ServiceError('VALIDATION_FAILED', `mode must be one of ${MUTE_MODES.join(', ')}`);
+    }
+    await storeOf().updateState(ownerId, state => {
+      const mutes = { ...state.mutes };
+      if (mode === 'all') delete mutes[muteKey(source)];
+      else mutes[muteKey(source)] = mode;
+      return { ...state, mutes };
+    });
+    res.status(204).end();
+  });
+  app.delete(mutePath, ...guard, async (req, res) => {
+    const ownerId = callerOf(req);
+    const source = sourceOf(req);
+    await storeOf().updateState(ownerId, state => {
+      const mutes = { ...state.mutes };
+      delete mutes[muteKey(source)];
+      return { ...state, mutes };
+    });
+    res.status(204).end();
+  });
+}

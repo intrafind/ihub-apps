@@ -36,6 +36,7 @@ import registerMcpServerRoutes from '../routes/mcpServer.js';
 import registerSwaggerRoutes from '../routes/swagger.js';
 import registerWorkflowRoutes from '../routes/workflow/index.js';
 import registerRunRoutes from '../routes/runs.js';
+import registerNotificationRoutes from '../routes/notifications.js';
 import registerStoredChatRoutes from '../routes/chats.js';
 import registerChatShareRoutes from '../routes/chatShares.js';
 import registerShareEmbedPageRoutes from '../routes/shareEmbedPage.js';
@@ -134,6 +135,7 @@ const ROUTE_STEPS = [
   app => registerUserWorkflowRoutes(app),
   app => registerTriggerRoutes(app),
   app => registerRunRoutes(app),
+  app => registerNotificationRoutes(app),
   (app, { DEFAULT_TIMEOUT }) =>
     registerStoredChatRoutes(app, { getLocalizedError, DEFAULT_TIMEOUT }),
   app => registerChatShareRoutes(app),
