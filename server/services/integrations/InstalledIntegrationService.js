@@ -216,6 +216,9 @@ function parseInstancePayload(fields, existing) {
   // know it keeps it; `elicitation: null` returns to the definition's default.
   const keepsElicitation = !Object.hasOwn(fields, 'elicitation') && existing?.elicitation;
   if (fields.elicitation === null) delete fields.elicitation;
+  // And for its MCP App views switch.
+  const keepsApps = !Object.hasOwn(fields, 'apps') && existing?.apps;
+  if (fields.apps === null) delete fields.apps;
   // The approved skills of an MCP server are the skills tab's alone
   // (`setSkillApproval`): a save never sets or drops them.
   delete fields.skills;
@@ -232,6 +235,7 @@ function parseInstancePayload(fields, existing) {
     ...(existing?.migrationLog ? { migrationLog: existing.migrationLog } : {}),
     ...(keepsApproval ? { approval: existing.approval } : {}),
     ...(keepsElicitation ? { elicitation: existing.elicitation } : {}),
+    ...(keepsApps ? { apps: existing.apps } : {}),
     ...(existing?.skills ? { skills: existing.skills } : {})
   });
   if (!parsed.success) {

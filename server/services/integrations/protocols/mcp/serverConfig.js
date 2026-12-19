@@ -174,7 +174,11 @@ export function rawServerConfigFor({ definition, instance, values }) {
     allowedTools: enabled.includes('*') ? ['*'] : enabled,
     deniedTools: policy.disabled || [],
     timeoutMs: instance.timeoutMs ?? protocol.timeoutMs ?? values.timeoutMs,
-    apps: { enabled: protocol.apps?.enabled ?? values.appsEnabled ?? true },
+    // MCP App views: the admin's switch on the installation, else the
+    // definition's, else the generic definition's install field, else on.
+    apps: {
+      enabled: instance.apps?.enabled ?? protocol.apps?.enabled ?? values.appsEnabled ?? true
+    },
     // Questions the server asks the chat user mid-call (MCP elicitation):
     // the admin's switch on the installation, else the definition's.
     elicitation: {

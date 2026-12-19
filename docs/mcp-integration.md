@@ -683,8 +683,14 @@ cases list the hostname in `security.allowedHosts`.
 
 #### Enabling and disabling
 
-Per installation, the `appsEnabled` field (wizard: **Render interactive
-views (MCP Apps)**, advanced, on by default). When on, iHub advertises the
+Per installation, under **Admin → Integrations → (the installation) → Edit**:
+**Show the server's interactive views in the chat**. It starts with what the
+definition says (`protocol.apps.enabled`, on unless the definition switches
+it off) and is stored as the installation's `apps: { "enabled": false }` only
+once you change it. The generic **MCP server** definition sets it in its own
+field instead, `appsEnabled` (**Render MCP App views in the chat**, advanced,
+on by default). The order is: the installation's switch, then the definition,
+then the `appsEnabled` field, then on. When on, iHub advertises the
 extension in `initialize`:
 
 ```json
@@ -697,7 +703,8 @@ extension in `initialize`:
 
 When off the extension is not advertised, no view renders, and a
 well-behaved server returns text only (draw.io, for example, returns an
-"open in draw.io" link instead). Changing the toggle reconnects the server,
+"open in draw.io" link instead; GitHub's server runs `issue_write` and
+`create_pull_request` directly instead of showing its own form). Changing the toggle reconnects the server,
 because capabilities are negotiated once per connection. **Test connection**
 in the wizard marks each tool that renders a view.
 

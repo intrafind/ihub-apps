@@ -1747,6 +1747,7 @@
         {
           "actionCount": "number",
           "alwaysInstalled": "boolean",
+          "appsDefault?": "boolean",
           "authModes": "array",
           "builtIn": "boolean",
           "capabilities": "[]|array",
@@ -1962,6 +1963,7 @@
         "actions": [],
         "alwaysInstalled": "boolean",
         "approvalPreset": "string",
+        "appsDefault": "boolean",
         "auth": {
           "default": "string",
           "modes": "array",

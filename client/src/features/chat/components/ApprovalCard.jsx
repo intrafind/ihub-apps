@@ -1,13 +1,19 @@
 // SPDX-FileCopyrightText: IntraFind Software AG
 // SPDX-License-Identifier: LicenseRef-iHub-Apps
 
-import { useEffect, useId, useMemo, useRef } from 'react';
+import { useEffect, useId, useMemo, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import Badge from '../../../shared/components/Badge';
 import Icon from '../../../shared/components/Icon';
 import { useAnnounce } from '../../../shared/announce/AnnouncerProvider';
 import { useAnnounceLabel, withAnnounceLabel } from '../announceLabel';
 import { isShown, mayTakeFocus } from '../../../shared/utils/focusPolicy';
+import { editableArgKind } from '../../../../../shared/toolApproval.js';
+import ApprovalArguments, {
+  ApprovalArgumentsJson,
+  argsFromDraft,
+  draftOf
+} from './ApprovalArguments';
 
 /** English fallbacks of the side effect and data flow badges. */
 const SIDE_EFFECT_TEXT = {
@@ -52,9 +58,16 @@ export function formatApprovalArgs(args) {
  * sent until the user chooses Approve, Approve and allow for this chat, or
  * Reject.
  *
+ * The arguments are listed one per row with a readable name; the exact JSON
+ * is one click away. Where the surface lets the person change them
+ * (`editable`), **Edit** turns text, numbers, switches and lists of text into
+ * fields, and Approve then runs the call with the edited values (the answer's
+ * `args`; the server checks them against the shown ones).
+ *
  * Keyboard: when the card appears it takes focus (it is a region named by its
  * title), so a keyboard or screen-reader user lands on the decision; Tab moves
- * through the three buttons. It does not when the person is typing
+ * through the decision buttons first, then Edit and the JSON toggle. It does
+ * not when the person is typing
  * (`mayTakeFocus`, shared/utils/focusPolicy.js): the focus stays in the
  * composer, so an Enter meant for the message never approves, and the card's
  * arrival is said through the page's live region instead ("Approval needed:
@@ -74,6 +87,8 @@ export function formatApprovalArgs(args) {
  *   `displayData.grants: []`, sent for a personal app someone else owns) has no such button.
  * @param {'assistant'|'subAgent'} [props.writtenBy='assistant'] - Who wrote the text shown
  *   beside the call: the label of that box says so.
+ * @param {boolean} [props.editable=false] - Offer **Edit**: the person may change the
+ *   arguments before approving (a chat turn; not a view's own call or a sub-agent).
  * @returns {JSX.Element}
  */
 function ApprovalCard({
@@ -81,7 +96,8 @@ function ApprovalCard({
   onDecide = null,
   disabled = false,
   allowChatGrant = true,
-  writtenBy = 'assistant'
+  writtenBy = 'assistant',
+  editable = false
 }) {
   const { t } = useTranslation();
   const titleId = useId();
@@ -92,7 +108,16 @@ function ApprovalCard({
   const announceLabel = useAnnounceLabel();
   const decided = approval?.decision || null;
   const pending = !decided && approval?.status === 'pending';
-  const argsText = useMemo(() => formatApprovalArgs(approval?.args), [approval?.args]);
+  // Edit mode: name → draft of each argument the person may change; null when not editing.
+  const [draft, setDraft] = useState(null);
+  const edited = useMemo(
+    () => (draft ? argsFromDraft(approval?.args || {}, draft) : null),
+    [draft, approval?.args]
+  );
+  const hasEditable = useMemo(
+    () => Object.values(approval?.args || {}).some(value => editableArgKind(value) !== null),
+    [approval?.args]
+  );
 
   // Focus only when the card first asks: a re-render must not steal focus back.
   // While the person types it does not take it at all, and says it is there.
@@ -128,12 +153,23 @@ function ApprovalCard({
   // The server decides whether this chat can hold a grant; without the field it can.
   const chatGrantOffered =
     allowChatGrant && !(Array.isArray(approval.grants) && approval.grants.length === 0);
+  const editInvalid = Boolean(edited?.invalid.length);
   const decide = (decision, grant) =>
     onDecide?.({
       interactionId: approval.interactionId,
       decision,
-      ...(grant ? { grant } : {})
+      ...(grant ? { grant } : {}),
+      ...(decision === 'approve' && edited?.changed && !editInvalid ? { args: edited.args } : {})
     });
+  const startEditing = () =>
+    setDraft(
+      Object.fromEntries(
+        Object.entries(approval.args || {})
+          .filter(([, value]) => editableArgKind(value) !== null)
+          .map(([name, value]) => [name, draftOf(value)])
+      )
+    );
+  const canEdit = editable && pending && Boolean(onDecide) && hasEditable;
 
   const decidedText = {
     approved: t('chat.toolApproval.decided.approved', 'You approved this call.'),
@@ -180,26 +216,38 @@ function ApprovalCard({
 
       <p id={introId} className="mt-2 text-gray-700 dark:text-gray-300">
         {pending
-          ? t(
-              'chat.toolApproval.intro',
-              'The assistant wants to run this tool with the arguments below. Nothing is sent until you choose.'
-            )
+          ? draft
+            ? t(
+                'chat.toolApproval.introEditing',
+                'Change the values below, then approve. The tool runs with your values. Nothing is sent until you choose.'
+              )
+            : t(
+                'chat.toolApproval.intro',
+                'The assistant wants to run this tool with the arguments below. Nothing is sent until you choose.'
+              )
           : t('chat.toolApproval.introDecided', 'The assistant asked to run this tool.')}
       </p>
 
-      <h4
-        id={argsId}
-        className="mt-3 text-xs font-semibold uppercase tracking-wide text-gray-600 dark:text-gray-400"
-      >
-        {t('chat.toolApproval.arguments', 'Arguments')}
-      </h4>
-      <pre
-        aria-labelledby={argsId}
-        data-testid="tool-approval-args"
-        className="mt-1 max-h-64 overflow-auto whitespace-pre-wrap break-words rounded-md border border-gray-200 dark:border-gray-700 bg-white dark:bg-gray-900 p-2 font-mono text-xs text-gray-800 dark:text-gray-200"
-      >
-        {argsText}
-      </pre>
+      <div className="mt-3">
+        <h4
+          id={argsId}
+          className="text-xs font-semibold uppercase tracking-wide text-gray-600 dark:text-gray-400"
+        >
+          {t('chat.toolApproval.arguments', 'Arguments')}
+        </h4>
+      </div>
+      <ApprovalArguments
+        args={approval.args}
+        draft={pending ? draft : null}
+        invalid={edited?.invalid || []}
+        onChange={(name, value) => setDraft(prev => ({ ...(prev || {}), [name]: value }))}
+        labelledBy={argsId}
+      />
+      {approval.argsEdited && (
+        <p className="mt-1 text-xs text-fg-muted" data-testid="tool-approval-edited">
+          {t('chat.toolApproval.ranWithEdits', 'You changed these arguments before approving.')}
+        </p>
+      )}
 
       {approval.justification && (
         <div className="mt-3" data-testid="tool-approval-justification">
@@ -225,16 +273,18 @@ function ApprovalCard({
         <div className="mt-4 flex flex-wrap gap-2">
           <button
             type="button"
-            disabled={disabled}
+            disabled={disabled || editInvalid}
             onClick={() => decide('approve')}
             className="inline-flex items-center rounded-md bg-blue-700 px-3 py-1.5 text-sm font-medium text-white hover:bg-blue-800 focus:outline-hidden focus-visible:ring-2 focus-visible:ring-action-ring focus-visible:ring-offset-2 disabled:opacity-50 dark:focus-visible:ring-offset-gray-800"
           >
-            {t('chat.toolApproval.approve', 'Approve')}
+            {edited?.changed
+              ? t('chat.toolApproval.approveEdited', 'Approve with my changes')
+              : t('chat.toolApproval.approve', 'Approve')}
           </button>
           {chatGrantOffered && (
             <button
               type="button"
-              disabled={disabled}
+              disabled={disabled || editInvalid}
               onClick={() => decide('approve', 'chat')}
               className="inline-flex items-center rounded-md border border-blue-700 dark:border-blue-400 px-3 py-1.5 text-sm font-medium text-blue-800 dark:text-blue-300 hover:bg-blue-50 dark:hover:bg-gray-700 focus:outline-hidden focus-visible:ring-2 focus-visible:ring-action-ring focus-visible:ring-offset-2 disabled:opacity-50 dark:focus-visible:ring-offset-gray-800"
             >
@@ -249,6 +299,20 @@ function ApprovalCard({
           >
             {t('chat.toolApproval.reject', 'Reject')}
           </button>
+          {canEdit && (
+            <button
+              type="button"
+              disabled={disabled}
+              data-testid="tool-approval-edit"
+              aria-pressed={Boolean(draft)}
+              onClick={() => (draft ? setDraft(null) : startEditing())}
+              className="self-center px-1 text-sm font-medium text-link underline focus:outline-hidden focus-visible:ring-2 focus-visible:ring-action-ring disabled:opacity-50"
+            >
+              {draft
+                ? t('chat.toolApproval.discardEdits', 'Discard changes')
+                : t('chat.toolApproval.edit', 'Edit')}
+            </button>
+          )}
         </div>
       ) : (
         !pending && (
@@ -259,6 +323,7 @@ function ApprovalCard({
           </p>
         )
       )}
+      <ApprovalArgumentsJson args={approval.args} />
     </section>
   );
 }

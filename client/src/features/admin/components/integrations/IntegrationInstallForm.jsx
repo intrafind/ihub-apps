@@ -69,6 +69,23 @@ export function elicitationPayload(definition, form) {
   return { elicitation: { enabled: form.elicitationEnabled } };
 }
 
+/**
+ * The MCP App views setting of an MCP installation's payload: what the admin
+ * chose, or nothing while the form still shows the definition's default and
+ * nothing was stored, so the definition keeps deciding. Only for definitions
+ * that offer the switch (`appsDefault`); the generic MCP server sets it in
+ * its own install field.
+ *
+ * @param {Object} definition
+ * @param {Object} form
+ * @returns {{apps?: {enabled: boolean}}}
+ */
+export function appsPayload(definition, form) {
+  if (definition?.protocol !== 'mcp' || typeof definition.appsDefault !== 'boolean') return {};
+  if (!form.storedApps && form.appsEnabled === definition.appsDefault) return {};
+  return { apps: { enabled: form.appsEnabled } };
+}
+
 export function proposeInstanceId(definitionId, taken = []) {
   const base = String(definitionId || 'integration')
     .split('/')
@@ -264,6 +281,10 @@ function IntegrationInstallForm({
           // Only an admin's choice is stored; untouched, the definition decides.
           storedElicitation: instance?.elicitation || null,
           elicitationEnabled: instance?.elicitation?.enabled ?? def.elicitationDefault ?? true,
+          // MCP servers: render the server's interactive views (MCP Apps)?
+          // Stored only when the admin chose; untouched, the definition decides.
+          storedApps: instance?.apps || null,
+          appsEnabled: instance?.apps?.enabled ?? def.appsDefault ?? true,
           // A new installation starts with an approval default the admin can
           // change before saving (#2916): the server's preset for the definition.
           approvalDefault: isEdit ? undefined : def.approvalPreset || installApprovalPreset(def)
@@ -341,7 +362,8 @@ function IntegrationInstallForm({
       }),
       ...(form.storedApproval ? { approval: form.storedApproval } : {}),
       ...(!isEdit && form.approvalDefault ? { approval: { default: form.approvalDefault } } : {}),
-      ...elicitationPayload(definition, form)
+      ...elicitationPayload(definition, form),
+      ...appsPayload(definition, form)
     };
     if (secretField && form.secret.trim()) {
       payload.secrets = { [secretField.key]: form.secret.trim() };
@@ -732,6 +754,29 @@ function IntegrationInstallForm({
                 {t(
                   'admin.integrationCatalog.wizard.elicitationHelp',
                   'The server can ask for a confirmation or a missing value while one of its tools runs; the chat shows a form. Off: the server is not offered this, and goes on without asking.'
+                )}
+              </p>
+            </div>
+          )}
+          {definition.protocol === 'mcp' && typeof definition.appsDefault === 'boolean' && (
+            <div className="pt-2" data-testid="install-apps">
+              <label className="inline-flex items-start gap-2 text-sm text-fg">
+                <input
+                  type="checkbox"
+                  className={`${CHECKBOX_CLASS} mt-0.5`}
+                  checked={form.appsEnabled}
+                  aria-describedby="install-apps-help"
+                  onChange={e => setForm(prev => ({ ...prev, appsEnabled: e.target.checked }))}
+                />
+                {t(
+                  'admin.integrationCatalog.wizard.apps',
+                  "Show the server's interactive views in the chat"
+                )}
+              </label>
+              <p id="install-apps-help" className={HELP_CLASS}>
+                {t(
+                  'admin.integrationCatalog.wizard.appsHelp',
+                  'Some servers show a form or a diagram next to the answer instead of only text (MCP Apps). Off: the server is told that the chat shows text only, and its tools answer in text.'
                 )}
               </p>
             </div>

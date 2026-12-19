@@ -1999,7 +1999,8 @@ function useAppChat({
    * Answer a tool approval (#2945): Approve, Approve and allow the tool for
    * this chat, or Reject. The decision travels as the next message
    * (`approvalResponse`); the server answers the approval exactly once and,
-   * on approve, runs the stored call with the arguments shown on the card,
+   * on approve, runs the stored call with the arguments shown on the card (or
+   * as the person edited them there, `answer.args`),
    * then the assistant continues in a new answer.
    *
    * @param {Object} answer
@@ -2021,7 +2022,12 @@ function useAppChat({
       // unless the turn fails before it starts (`reopenToolApproval`).
       approvalRetryRef.current = { messageId: owner.id, toolApproval: owner.toolApproval };
       updateAssistantMessage(owner.id, owner.content || '', false, {
-        toolApproval: { ...owner.toolApproval, decision: outcome },
+        // Edited arguments are what runs: the card shows those from here on.
+        toolApproval: {
+          ...owner.toolApproval,
+          decision: outcome,
+          ...(approvalResponse.args ? { args: approvalResponse.args, argsEdited: true } : {})
+        },
         awaitingInput: false,
         loading: false
       });
@@ -2250,7 +2256,11 @@ function useAppChat({
         ended = last === RUN_EVENTS.RUN_ENDED;
         pausedAgain = last === RUN_EVENTS.RUN_PAUSED;
       } catch (err) {
-        console.warn('Could not replay the running turn:', err.message);
+        // One line: the message can carry server text.
+        console.warn(
+          'Could not replay the running turn:',
+          String(err?.message).replace(/[\r\n]+/g, ' ')
+        );
       }
 
       if (!stillCurrent()) return false;

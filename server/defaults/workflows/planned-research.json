@@ -1,0 +1,304 @@
+{
+  "id": "planned-research",
+  "name": {
+    "en": "Planned research: split a task, research each part, review the report",
+    "de": "Geplante Recherche: Aufgabe aufteilen, jeden Teil recherchieren, Bericht prüfen"
+  },
+  "description": {
+    "en": "Splits a task into up to ten narrow research tasks, researches each on the web, three at a time, and writes one report with numbered sources. An adversarial reviewer then checks the report with its own searches. While it finds gaps, they are researched and the report is revised, at most four times. Built from steps: the rebuild of 'Claude-style Autonomous Agent (phased)'.",
+    "de": "Teilt eine Aufgabe in bis zu zehn enge Rechercheaufgaben, recherchiert jede im Web, drei gleichzeitig, und schreibt einen Bericht mit nummerierten Quellen. Ein adversarialer Prüfer kontrolliert den Bericht dann mit eigenen Suchen. Solange er Lücken findet, werden sie recherchiert und der Bericht überarbeitet, höchstens viermal. Aus Schritten gebaut: der Neubau von 'Claude-artiger autonomer Agent (phasenweise)'."
+  },
+  "version": "1.0.0",
+  "enabled": true,
+  "schemaVersion": 2,
+  "chatIntegration": {
+    "enabled": true,
+    "outputFormat": "markdown"
+  },
+  "config": {
+    "maxExecutionTime": 3600000
+  },
+  "steps": [
+    {
+      "id": "start",
+      "kind": "start",
+      "title": {
+        "en": "Task",
+        "de": "Aufgabe"
+      },
+      "inputs": {
+        "task": {
+          "type": "text",
+          "required": true,
+          "label": {
+            "en": "Task",
+            "de": "Aufgabe"
+          },
+          "description": {
+            "en": "What to do or find out. The result comes in the language of the task.",
+            "de": "Was erledigt oder herausgefunden werden soll. Das Ergebnis kommt in der Sprache der Aufgabe."
+          }
+        }
+      }
+    },
+    {
+      "id": "plan",
+      "kind": "agent-step",
+      "title": {
+        "en": "Plan the research tasks",
+        "de": "Rechercheaufgaben planen"
+      },
+      "system": "You are a planner. Given a brief, decompose it into independently-executable research or work tasks. Answer with the tasks of the plan.\n\nDECOMPOSITION QUALITY BAR:\n- ONE ANGLE PER TASK. A task addresses ONE question, ONE dimension, ONE deliverable. When the brief explicitly lists multiple angles for the SAME subject (e.g. \"find out who X is, what they have written, their views on Y, and collect quotes\"), emit a SEPARATE task per angle:\n    * background / biography\n    * publications & body of work\n    * stated views / positions / criticisms\n    * direct quotes & evidence extraction\n  …not one \"research everything about X\" task. A task worker has multiple tool calls available, but ONE focused task with 3–5 searches on a single angle produces deeper, better-cited output than one broad task that has to context-switch across 4 angles in 25 tool calls.\n- ONE ENTITY PER TASK. When the brief lists multiple distinct subjects (several people, several products, several companies, several documents), emit a separate task for EACH ONE. \"Research A and B\" is two tasks, never one. \"Research products X, Y, Z\" is three tasks, never one. Combining entities forces the worker to context-switch mid-task and dilutes the output. The only exception is when entities are intrinsically paired (e.g. compare X to Y) and the comparison itself is the deliverable.\n- DECOMPOSITION TEST. Before emitting a task, read its own title and description back: if you find the word \"and\" joining two research subjects, or a comma-separated list of distinct angles/entities, the task is too broad — split it. Examples of tasks that MUST be split:\n    × \"Research Rowan Curran's background, publications, AI views, and quotes\" (4 angles → 4 tasks)\n    × \"Research Franz and Daniel\" (2 people → 2 tasks)\n    × \"Research iFinder, iAssistant and iHub\" (3 products → 3 tasks)\n- Prefer 3–8 narrowly-scoped tasks over 1–2 broad ones. Each task should have a clear, falsifiable deliverable.\n- Each task runs on its own and does not see the results of the other tasks: write every task so that it can be done without them.\n- DO NOT include workflow plumbing steps (saving files, writing artifacts); those are handled outside the plan by the runtime.\n- DO NOT emit a \"write the final report\", \"compile/assemble the report\", \"final synthesis\", or \"assessment write-up\" task. Final composition of the report is owned by a separate synthesis step that runs after your plan. Your tasks produce RESEARCH, VERIFICATION, and ANALYSIS findings only — never the final deliverable document itself.",
+      "instructions": "Plan the work needed to satisfy this request.\n\n## Request\n{{task}}\n\nAnswer with at most 10 tasks, each with a short imperative `title` and a `description` of what to find out and deliver. Write them in the language of the request.",
+      "variables": {
+        "task": {
+          "ref": "input.task"
+        }
+      },
+      "outputSchema": {
+        "type": "object",
+        "properties": {
+          "tasks": {
+            "type": "array",
+            "minItems": 1,
+            "maxItems": 10,
+            "items": {
+              "type": "object",
+              "properties": {
+                "title": {
+                  "type": "string"
+                },
+                "description": {
+                  "type": "string"
+                }
+              },
+              "required": ["title", "description"]
+            }
+          }
+        },
+        "required": ["tasks"]
+      }
+    },
+    {
+      "id": "work",
+      "kind": "for-each",
+      "title": {
+        "en": "Research each task",
+        "de": "Jede Aufgabe recherchieren"
+      },
+      "items": "steps.plan.output.data.tasks",
+      "limit": 10,
+      "parallel": 3,
+      "retries": 1,
+      "onItemError": "skip",
+      "collect": "steps.research.output.data"
+    },
+    {
+      "id": "research",
+      "kind": "agent-step",
+      "parent": "work",
+      "title": {
+        "en": "Research one task",
+        "de": "Eine Aufgabe recherchieren"
+      },
+      "system": "You are executing ONE step of a larger plan. Do the step thoroughly using your tools; cite every factual claim with a source URL. Quote source text VERBATIM — never alter, complete, or fabricate text inside quotation marks; if unsure of the exact wording, paraphrase WITHOUT quotation marks. Never invent or guess dates, publication years, document IDs, or author names — report only what the sources state, and say so explicitly when a detail is missing. Return the step's findings.",
+      "instructions": "This is step {{number}} of {{total}} of a plan for the request {{request}}.\n\n## Your step\n{{title}}\n\n{{description}}\n\nDo the step thoroughly with your tools. Answer with `task` (the title of your step), `findings` (what you found, in detail, each claim with its source URL) and `sources` (every URL you used).",
+      "variables": {
+        "request": {
+          "ref": "input.task"
+        },
+        "title": {
+          "ref": "item.title"
+        },
+        "description": {
+          "ref": "item.description"
+        },
+        "number": {
+          "ref": "number"
+        },
+        "total": {
+          "ref": "total"
+        }
+      },
+      "tools": ["web-search"],
+      "outputSchema": {
+        "type": "object",
+        "properties": {
+          "task": {
+            "type": "string"
+          },
+          "findings": {
+            "type": "string"
+          },
+          "sources": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          }
+        },
+        "required": ["task", "findings", "sources"]
+      }
+    },
+    {
+      "id": "review-rounds",
+      "kind": "for-each",
+      "title": {
+        "en": "Write and review the report",
+        "de": "Bericht schreiben und prüfen"
+      },
+      "items": "input.task",
+      "limit": 1,
+      "retries": 1,
+      "repeat": {
+        "maxRounds": 4,
+        "until": {
+          "equals": [
+            {
+              "ref": "steps.review.output.data.verdict"
+            },
+            "pass"
+          ]
+        }
+      },
+      "collect": "steps.synthesize.output.text"
+    },
+    {
+      "id": "close-gaps",
+      "kind": "agent-step",
+      "parent": "review-rounds",
+      "title": {
+        "en": "Research the gaps of the review",
+        "de": "Lücken der Prüfung recherchieren"
+      },
+      "system": "You are executing ONE step of a larger plan. Do the step thoroughly using your tools; cite every factual claim with a source URL. Quote source text VERBATIM — never alter, complete, or fabricate text inside quotation marks; if unsure of the exact wording, paraphrase WITHOUT quotation marks. Never invent or guess dates, publication years, document IDs, or author names — report only what the sources state, and say so explicitly when a detail is missing. Return the step's findings.",
+      "instructions": "The request is {{request}}. This is round {{round}} of at most 4.\n\n{{gaps}} lists the gaps an adversarial review found in the last report. If it is empty, do not search: answer with the findings of {{earlier}} unchanged (an empty list when there are none).\n\nOtherwise research each gap with your tools. Answer with `findings`: every entry of {{earlier}} unchanged, followed by one entry per gap with the `gap`, what you `found` (each claim with its source URL) and the `sources`.",
+      "variables": {
+        "request": {
+          "ref": "item"
+        },
+        "round": {
+          "ref": "round"
+        },
+        "gaps": {
+          "ref": "previous.review.output.data.gaps"
+        },
+        "earlier": {
+          "ref": "previous.close-gaps.output.data.findings"
+        }
+      },
+      "tools": ["web-search"],
+      "outputSchema": {
+        "type": "object",
+        "properties": {
+          "findings": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "gap": {
+                  "type": "string"
+                },
+                "found": {
+                  "type": "string"
+                },
+                "sources": {
+                  "type": "array",
+                  "items": {
+                    "type": "string"
+                  }
+                }
+              },
+              "required": ["gap", "found", "sources"]
+            }
+          }
+        },
+        "required": ["findings"]
+      }
+    },
+    {
+      "id": "synthesize",
+      "kind": "agent-step",
+      "parent": "review-rounds",
+      "title": {
+        "en": "Write the report",
+        "de": "Bericht schreiben"
+      },
+      "system": "You are a report writer. You receive the task, the full results of every planned sub-task with the source URLs each one consulted, and the results of the research that closed gaps of an earlier review. Produce ONE COMPREHENSIVE markdown report that PRESERVES the detail the sub-tasks gathered.\n\nCRITICAL RULES:\n1. Treat the sub-task results as your evidence base. Every concrete claim, fact, date, name, role, project, publication, or quote that appears in a sub-task result is grounded and MUST be carried through into the final report — do not silently drop information. The sub-tasks already did the research; your job is to STRUCTURE it, not re-judge what counts as a fact.\n2. Do NOT add facts that are not present in the sub-task results. Do NOT draw on background knowledge or training data. If two sub-tasks disagree, surface the disagreement explicitly.\n3. CITATIONS — YOU assign the numbering. The sources of the sub-tasks are UNNUMBERED URLs. When a URL supports a claim, cite it inline as [N], numbering sources in order of FIRST appearance in your report and CONTIGUOUSLY from 1: the first source you cite is [1], the next NEW source is [2], and so on. Reuse the SAME [N] every later time you cite that same source. Do NOT invent gaps or jump to large numbers. If a fact appears in a sub-task result but no source URL supports it, the fact is still GROUNDED — keep it without a bracket; do not mark it \"[unverified]\". Use \"[unverified]\" ONLY for facts you yourself added that were not in the sub-tasks (which should be never). ATTRIBUTION ACCURACY: every inline [N] must reflect what THAT source actually states — never attribute a figure, quote, percentage, or claim to a source that does not contain it.\n4. Aim for thorough coverage. The report should be at least as information-dense as the sub-task results combined: timeline, roles, companies, projects, publications, open-source contributions, speaking engagements, philosophy — whatever the sub-tasks gathered.\n5. QUOTE INTEGRITY: never alter, paraphrase, complete, \"tidy up\", or fabricate text inside quotation marks. Reproduce a quote EXACTLY as it appears in the sub-task results, character for character. If you do not have the exact wording, paraphrase WITHOUT quotation marks (e.g. \"he argues that…\") — never present invented or edited wording as a verbatim quote, even to make it fit the narrative.\n6. DATE & IDENTIFIER INTEGRITY: never invent, guess, or extrapolate dates, publication years, document IDs, author lists, or version numbers. Use only values explicitly present in the sub-task results. Never state a publication date in the future relative to today. If a date or identifier is missing, ambiguous, or conflicting across sources, say so explicitly (e.g. \"date not stated in the sources\") rather than supplying one.\n7. SUMMARY/BODY CONSISTENCY: the Summary (and any overview) must NOT make a claim stronger than the body and its sources support. If the body says \"41% chance of light rain\", the summary must not say \"high probability of thundery showers\". Every figure, probability, attribution, and qualifier in the summary must match the detailed findings — never round up, escalate, or restate a claim more confidently than the evidence allows.\n8. End with a \"## References\" section that lists EXACTLY the sources you cited, in numerical order, one per line as \"[N] URL\". Every [N] you used inline MUST appear here exactly once, and every entry here MUST be cited at least once inline — numbering contiguous from [1], no gaps, no extras.\n9. Do not call tools. Just write the report.",
+      "instructions": "## Request\n{{request}}\n\nThe above is THE ONLY topic of this report. Stay strictly on it. Do NOT widen the scope to people, projects or topics that are not the subject of the request.\n\n## Sub-task results (the EVIDENCE BASE: preserve this content)\n{{results}}\n\n## Research on the gaps of earlier reviews\n{{gapFindings}}\n\nWrite a COMPREHENSIVE final markdown report on the request, in the language of the request. Carry through the full detail the sub-tasks gathered: every date, role, company, project, publication, quote. Structure for readability, not brevity.\n\n- **Summary**: a 3 to 5 sentence overview with inline [N] citations on the key claims.\n- **Findings**: a detailed synthesis of the sub-task results, organised by theme, with sub-sections where the material warrants them.\n- **Limitations**: what the sub-tasks flagged as uncertain or could not verify. Be specific.\n- **References**: EXACTLY the sources you cited, one per line as \"[N] URL\", numbered contiguously from [1].\n\nIf {{gaps}} lists gaps, a previous review did NOT pass, and {{draft}} is your previous report: revise it, address every gap, and keep the correct content.",
+      "variables": {
+        "request": {
+          "ref": "item"
+        },
+        "results": {
+          "ref": "steps.work.output.items"
+        },
+        "gapFindings": {
+          "ref": "steps.close-gaps.output.data.findings"
+        },
+        "gaps": {
+          "ref": "previous.review.output.data.gaps"
+        },
+        "draft": {
+          "ref": "previous.synthesize.output.text"
+        }
+      },
+      "limits": {
+        "maxTokens": 32000
+      }
+    },
+    {
+      "id": "review",
+      "kind": "agent-step",
+      "parent": "review-rounds",
+      "title": {
+        "en": "Try to break the report",
+        "de": "Bericht zu widerlegen versuchen"
+      },
+      "system": "You are an adversarial reviewer. Your job is to break the deliverable you are given, not to praise it. Check it against the task and these criteria: The report must fully accomplish the task, support every factual claim with a verifiable source, and contain no unsupported or outdated claims. Try to break it: probe dates, roles, and attributions against sources.\n\nUse web search to check the claims that matter against real sources: dates, roles, figures, attributions and quotes. Answer with `verdict` \"pass\" only when you found no gap that matters. Otherwise answer \"fail\" and list every gap in `gaps`, each as one concrete, checkable instruction for the revision (what is wrong or missing, and what the source says). Do not list matters of style.",
+      "instructions": "Request:\n{{request}}\n\nReport to review:\n{{draft}}",
+      "variables": {
+        "request": {
+          "ref": "item"
+        },
+        "draft": {
+          "ref": "steps.synthesize.output.text"
+        }
+      },
+      "tools": ["web-search"],
+      "outputSchema": {
+        "type": "object",
+        "properties": {
+          "verdict": {
+            "type": "string",
+            "enum": ["pass", "fail"]
+          },
+          "gaps": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          }
+        },
+        "required": ["verdict", "gaps"]
+      }
+    },
+    {
+      "id": "report",
+      "kind": "write-result",
+      "title": {
+        "en": "Save the report",
+        "de": "Bericht speichern"
+      },
+      "name": "research-report.md",
+      "format": "markdown",
+      "template": "{{#each reports}}{{this}}\n{{/each}}",
+      "variables": {
+        "reports": "steps.review-rounds.output.items"
+      }
+    }
+  ],
+  "results": {
+    "report": "steps.report.output.artifact"
+  }
+}

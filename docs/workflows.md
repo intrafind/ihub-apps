@@ -116,7 +116,7 @@ These shipped workflows run on the new engine. Each ships next to the legacy wor
 | --- | --- | --- |
 | **Law consultation: review statements** (`law-consultation-upload`) | the files you upload (PDF, DOCX, TXT) | `stellungnahmen-review-v2` |
 | **Law consultation: review statements in iFinder** (`law-consultation-ifinder`) | the statements iFinder finds for your focus, with your rights | `stellungnahmen-review-ifinder-v2` |
-| **Research with review: one topic at a time** (`iterative-research`) | the web, one topic of the plan at a time, with your review | `iterative-research-human` |
+| **Research with review: one topic at a time** (`iterative-research`) | the web, one topic of the plan at a time, with your review of the plan and of each topic | `iterative-research-human` |
 | **Approval example: research, review, summarize** (`approval-example`) | the web, for a topic you name, with your approval | `approval-workflow` |
 | **Knowledge Q&A: answer from the documentation** (`knowledge-qa-steps`) | the projects `ihub-documentation` and `faq` | `knowledge-qa` |
 | **Document analysis: findings, risks and next steps** (`document-analysis-steps`) | the file you upload | `document-analysis` |
@@ -124,6 +124,8 @@ These shipped workflows run on the new engine. Each ships next to the legacy wor
 | **Research assistant: plan, search, answer** (`research-assistant-steps`) | the web, two or three planned searches | `research-assistant` |
 | **Topic deep dive: outline, analyse each section, report** (`topic-deep-dive-steps`) | what the model knows, one section of the outline at a time | `topic-deep-dive` |
 | **Corpus analysis: answer a question across iFinder** (`corpus-analysis`) | every document iFinder finds for your question and topics, with your rights | `corpus-analysis-direct`, `corpus-analysis-direct-v2`, `corpus-analysis-decomposed`, `corpus-analysis-decomposed-v2` |
+| **Checked task: do a task, then have it reviewed until it holds** (`checked-task`) | the web, for the task you name; a reviewer checks the result with its own searches | `claude-style-agent` |
+| **Planned research: split a task, research each part, review the report** (`planned-research`) | the web, one planned research task at a time, three at once; a reviewer checks the report | `claude-style-agent-phased` |
 
 - They start from **Workflows** like any other workflow. They need the **Workflows** preview feature.
 - An installation that has updated gets them at its next start; nothing replaces the old workflows.
@@ -142,7 +144,8 @@ These shipped workflows run on the new engine. Each ships next to the legacy wor
 | `iterative-research-auto`, `iterative-research-auto-v2` | `autonomous-research` |
 | `research-assistant` | `research-assistant-steps` |
 | `topic-deep-dive` | `topic-deep-dive-steps` |
-| `claude-style-agent`, `claude-style-agent-phased` | switched off; they wait for the planned mode of agents |
+| `claude-style-agent` | `checked-task` |
+| `claude-style-agent-phased` | `planned-research` |
 
 The legacy files stay and keep running. Switch one off under **Admin → Workflows** once its replacement works for you.
 
@@ -167,6 +170,17 @@ The two law consultation workflows review statements on a draft law (Stellungnah
 - The report says how many statements were found and read, how many had no readable text, and how many quotes are not found word for word in their statement.
 - A statement longer than 50,000 characters is read up to there, and the report says so.
 - The iFinder variant searches with your focus, then lets a model propose up to two more rounds of queries. A hit that cannot be loaded is counted, not a failure.
+- You can also start both from a chat, as you could start the legacy workflows. The upload variant reviews the files attached to your message.
+
+#### The checked task and the planned research
+
+Both work on a task you name and have the result checked by a second model that tries to break it.
+
+- **Checked task** does the task with web search. A reviewer then checks the result with its own searches and lists the gaps it finds. The next round revises the draft and fixes each gap. The run stops when the reviewer finds no gap, at the latest after six rounds.
+- **Planned research** splits the task into up to ten narrow research tasks and researches them on the web, three at a time. It writes one report with numbered sources from their findings. A reviewer checks the report; the next round researches each gap and revises the report, at most four rounds.
+- The result is the last draft or report, also when the last review still found gaps.
+- The legacy workflows read their task from an agent inbox and marked it done. The rebuilds take the task when you start them, or from your message in a chat.
+- In the planned research, a research task does not see the results of the other tasks. The legacy planner could make one task wait for another.
 
 #### The corpus analysis
 
@@ -185,7 +199,7 @@ The research with review plans the topics of your task and researches them on th
 - After each round on a topic, the run asks you: **Include in the report**, or **Research further**. When you research further, it asks what the next round should look at. A topic gets at most three rounds: after the third, its findings go into the report whatever you answer.
 - The next round reads the findings of the round before and your answer.
 - The report has a summary, the findings by topic and numbered sources.
-- The legacy workflow also let you send the plan back. The rebuild shows the topics on the run page and asks about each topic's findings instead.
+- Before the research starts, the run shows you the plan: **Start the research**, or **Revise the plan**. A revision asks what to change and plans again, at most twice. In the third round the research starts with the plan as it is.
 - It needs a search engine under **Admin → Integrations**, or a model with its own web search. Without one, the model answers from what it knows.
 
 ### The definition a run executes
