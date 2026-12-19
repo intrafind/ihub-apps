@@ -83,22 +83,31 @@ function ModeChoice({ form, setForm, workflows, error, baseId }) {
   return (
     <fieldset className="space-y-2">
       <legend className="text-sm font-medium text-fg">{t('agents.editor.mode.label')}</legend>
-      {['free', 'fixed'].map(mode => (
-        <label key={mode} className="flex items-start gap-2 text-sm text-fg">
-          <input
-            type="radio"
-            name={`${baseId}-mode`}
-            value={mode}
-            checked={form.mode === mode}
-            onChange={() => pick(mode)}
-            className="mt-1"
-          />
-          <span>
-            <span className="font-medium">{t(`agents.editor.mode.${mode}`)}</span>
-            <span className="block text-fg-muted">{t(`agents.editor.mode.${mode}Hint`)}</span>
-          </span>
-        </label>
-      ))}
+      {['free', 'fixed'].map(mode => {
+        const radioId = `${baseId}-mode-${mode}`;
+        return (
+          <div key={mode} className="flex items-start gap-2 text-sm text-fg">
+            <input
+              id={radioId}
+              type="radio"
+              name={`${baseId}-mode`}
+              value={mode}
+              checked={form.mode === mode}
+              onChange={() => pick(mode)}
+              aria-describedby={`${radioId}-hint`}
+              className="mt-1"
+            />
+            <div>
+              <label htmlFor={radioId} className="font-medium">
+                {t(`agents.editor.mode.${mode}`)}
+              </label>
+              <p id={`${radioId}-hint`} className="text-fg-muted">
+                {t(`agents.editor.mode.${mode}Hint`)}
+              </p>
+            </div>
+          </div>
+        );
+      })}
       {form.mode === 'fixed' && (
         <div className="ms-6 space-y-1" data-testid="agent-procedure">
           <label htmlFor={selectId} className="block text-sm font-medium text-fg">
