@@ -6,7 +6,10 @@
  * collector, then Loki or a SIEM) when `telemetry.logs.enabled` is on.
  *
  * The container log keeps the full line. What leaves the server is less:
- * - the message (already redacted by `utils/logger.js`), cut to 2000 characters;
+ * - the message, cut to 2000 characters, with e-mail addresses, phone numbers,
+ *   IBANs, JWTs, bearer tokens and key-like secrets replaced by a marker
+ *   ({@link redactLogBody}): a call site that writes a login or a token into
+ *   the message text must not carry it to the log backend;
  * - the severity, from the winston level;
  * - a short list of structured fields that carry no content or identity
  *   ({@link EXPORTED_FIELDS}): the component, codes, ids from config, counts;
@@ -21,6 +24,23 @@
 import winston from 'winston';
 import { logs, SeverityNumber } from '@opentelemetry/api';
 import { getUserIdMode, userSpanAttributes } from './identity.js';
+import { redactContent } from './contentCapture.js';
+
+/** The longest message body exported, in characters. */
+const MAX_BODY_LENGTH = 2000;
+
+/**
+ * The body of an exported log record: the message, cut, then redacted.
+ * Cut first, so the patterns run on at most {@link MAX_BODY_LENGTH} characters;
+ * a value cut in half at the end is redacted if the patterns still see it.
+ *
+ * @param {unknown} message
+ * @returns {string}
+ */
+export function redactLogBody(message) {
+  const text = typeof message === 'string' ? message : String(message);
+  return redactContent(text.slice(0, MAX_BODY_LENGTH));
+}
 
 /** A string value exported as it is: an id or a code, no blanks, at most 128 characters. */
 const CODE_LIKE = /^[\w.:@/+-]{1,128}$/;
@@ -113,11 +133,10 @@ export class OtelLogTransport extends winston.Transport {
   log(info, callback) {
     try {
       const [severityNumber, severityText] = SEVERITY[info.level] || SEVERITY.info;
-      const message = typeof info.message === 'string' ? info.message : String(info.message);
       this.otelLogger.emit({
         severityNumber,
         severityText,
-        body: message.slice(0, 2000),
+        body: redactLogBody(info.message),
         attributes: exportedLogAttributes(info)
       });
     } catch {
