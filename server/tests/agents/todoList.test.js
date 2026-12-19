@@ -160,6 +160,15 @@ describe('todoSeam', () => {
     assert.equal(ctx.messages.length, 1, 'reminded on the next step that may go on');
   });
 
+  it('adds no reminder while the loop wraps up a nearly full context', () => {
+    const seam = todoSeam({ staleSteps: 1 });
+    const { ctx } = context();
+    seam.postTool(ctx, call([{ text: 'Read', status: 'pending' }]), {});
+    seam.stepEnd();
+    seam.preStep({ ...ctx, compaction: { wrapUp: true }, messages: ctx.messages });
+    assert.equal(ctx.messages.length, 0);
+  });
+
   it('reads arguments that came as text', () => {
     const seam = todoSeam();
     const { ctx, frames } = context();
