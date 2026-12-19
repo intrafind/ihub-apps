@@ -922,6 +922,22 @@ test('recall with a pattern stays within one page and says how many hits it left
   );
 });
 
+test('recall with a pattern in one long line returns the text around each match', () => {
+  // A tool result serialized as one line of JSON, the match far past the first page.
+  const content = JSON.stringify({
+    items: 'filler '.repeat(6000),
+    supplier: 'ACME GmbH, Munich',
+    tail: 'more '.repeat(2000)
+  });
+  const at = content.indexOf('ACME');
+  assert.ok(at > 40_000);
+  const text = recallMatches({ ref: 'r5', name: 'webSearch', args: '', content }, 'acme');
+  assert.match(text, /1 of 1 lines contain "acme"\./);
+  assert.match(text, /ACME GmbH, Munich/, 'the match itself is shown');
+  assert.match(text, new RegExp(`\\[char ${at - 300}\\] …`), 'with where it is');
+  assert.ok(text.length < 2_000, 'a window, not a page of the line');
+});
+
 test('the recall tool offers the pattern as an optional argument', () => {
   const def = recallToolDefinition('en');
   assert.equal(def.parameters.properties.pattern.type, 'string');
