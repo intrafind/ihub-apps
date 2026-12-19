@@ -359,7 +359,7 @@ export function initializeMetrics(meterSource) {
 
   toolPolicyDecisionsCounter = meter.createCounter('ihub.tool_policy.decisions', {
     description:
-      'Tool calls a rule or an admin hook decided on, by source (rule or preTool hook) and outcome',
+      'Tool calls a rule or an admin hook decided on, by source (rule, preTool or postTool hook) and outcome',
     unit: '{call}'
   });
 
@@ -2020,14 +2020,25 @@ export function recordClusterBusTimeout(operation) {
 }
 
 /** Where a tool policy decision came from (#3195). */
-export const TOOL_POLICY_SOURCES = Object.freeze(['rule', 'pre_tool_hook']);
+export const TOOL_POLICY_SOURCES = Object.freeze(['rule', 'pre_tool_hook', 'post_tool_hook']);
 const TOOL_POLICY_SOURCE_SET = new Set(TOOL_POLICY_SOURCES);
 
 /**
  * What a rule or hook decided: `deny`, `ask`, `allow` (a hook had no
- * objection), `error` and `timeout` (the hook failed; its `failMode` decided).
+ * objection), `replace` (a post hook changed the result), `pass` (it left the
+ * result), `withheld` (a failed post hook with `failMode: closed`), `error`
+ * and `timeout` (the hook failed; its `failMode` decided).
  */
-export const TOOL_POLICY_OUTCOMES = Object.freeze(['deny', 'ask', 'allow', 'error', 'timeout']);
+export const TOOL_POLICY_OUTCOMES = Object.freeze([
+  'deny',
+  'ask',
+  'allow',
+  'replace',
+  'pass',
+  'withheld',
+  'error',
+  'timeout'
+]);
 const TOOL_POLICY_OUTCOME_SET = new Set(TOOL_POLICY_OUTCOMES);
 
 /**

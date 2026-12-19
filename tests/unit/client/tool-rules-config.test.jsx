@@ -45,7 +45,7 @@ jest.mock('../../../client/src/shared/components/Icon', () => ({
 
 const STORED = {
   rules: { deny: ['mcp:*:delete_*'], allow: ['integration:jira:search'] },
-  hooks: [{ id: 'dlp', event: 'preTool', match: 'mcp:**', url: 'https://policy.example/pre' }]
+  hooks: [{ id: 'dlp', event: 'postTool', match: 'mcp:**', url: 'https://policy.example/post' }]
 };
 
 describe('tool rules helpers', () => {
@@ -61,7 +61,9 @@ describe('tool rules helpers', () => {
     expect(toolRulesPatchFromForm(form)).toEqual({
       toolApproval: {
         rules: { deny: ['mcp:*:delete_*'], ask: null, allow: null },
-        hooks: [{ id: 'dlp', event: 'preTool', match: 'mcp:**', url: 'https://policy.example/pre' }]
+        hooks: [
+          { id: 'dlp', event: 'postTool', match: 'mcp:**', url: 'https://policy.example/post' }
+        ]
       }
     });
     expect(toolRulesPatchFromForm(toolRulesFormFrom(null))).toEqual({

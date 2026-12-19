@@ -13,8 +13,10 @@
  * - **`preTool` hooks**: a `deny` refuses the call (`TOOL_DENIED_BY_HOOK`, with
  *   the hook's reason). An `ask` marks the call (`info.forceApproval`) so the
  *   approval seam behind asks a person even where no mode would.
+ * - **`postTool` hooks**: may replace the result the model and the chat get.
+ *   A result a hook replaced or withheld adds no sources to the answer.
  *
- * Every refusal and forced approval is written to the audit
+ * Every refusal, forced approval and replaced result is written to the audit
  * log (`run/runAudit.js#auditToolPolicyDecision`) and counted on
  * `ihub.tool_policy.decisions`.
  *
@@ -22,7 +24,7 @@
  */
 import configCache from '../../../configCache.js';
 import { resolveToolApproval, toolRuleIdOf } from '../../../utils/toolApproval.js';
-import { hooksFor, runPreToolHooks } from '../../tools/toolHooks.js';
+import { hooksFor, runPostToolHooks, runPreToolHooks } from '../../tools/toolHooks.js';
 import { auditToolPolicyDecision } from '../../run/runAudit.js';
 import { recordToolPolicyDecision } from '../../../telemetry/metrics.js';
 import { TOOL_RULE_ERROR_CODES } from '../../../../shared/toolRules.js';
@@ -50,6 +52,17 @@ export function deniedByHookPayload(toolName, reason) {
   };
 }
 
+/** Payload of a result a failed `postTool` hook withheld. */
+export function withheldPayload(toolName) {
+  return {
+    error: true,
+    code: TOOL_RULE_ERROR_CODES.TOOL_RESULT_WITHHELD,
+    message:
+      `The tool "${toolName}" ran, but its result could not be checked by the organization's policy and is withheld. ` +
+      'Do not call it again for the same result; continue without it.'
+  };
+}
+
 /** The run's principal as the run log keeps it (pseudonymized unless the log keeps full identities). */
 function principalOf(ctx) {
   return ctx?.runLog?.getRunMeta?.(ctx.runId)?.principalId ?? null;
@@ -68,6 +81,31 @@ function runRefs(ctx) {
     runKind: ctx?.kind,
     ...(typeof origin === 'string' && origin ? { runOrigin: origin } : {})
   };
+}
+
+/** A replaced result as a value: parsed JSON when it is JSON, else the text. */
+function resultValueOf(content) {
+  if (typeof content !== 'string') return content;
+  try {
+    return JSON.parse(content);
+  } catch {
+    return content;
+  }
+}
+
+/**
+ * Put a replaced result in place of the tool's own: the message, the raw
+ * result the later seams read (chat preview, interaction log, image lift),
+ * and the binary parts lifted out of it.
+ */
+function replaceResult(result, content) {
+  result.message = { ...result.message, content };
+  delete result.message.imageData;
+  result.rawResult = resultValueOf(content);
+  result.lifted = null;
+  // What the tool reported on the side (passages, hits) came from the result
+  // a hook replaced: the loop drops it.
+  result.replaced = true;
 }
 
 /** What a hook is told about the call, the run and whom it acts for. */
@@ -196,6 +234,53 @@ export function toolPolicySeam({
         };
       }
       return null;
+    },
+
+    /**
+     * Runs before the result is bounded and spilled, so the spill, a later
+     * recall and every seam after this one hold the result the hooks left.
+     */
+    async filterResult(ctx, info, result) {
+      const toolDef = info?.toolDef;
+      if (!toolDef || !result?.message) return;
+      const platform = getPlatform();
+      const ruleId = toolRuleIdOf(toolDef);
+      const hooks = hooksFor(platform, 'postTool', ruleId);
+      if (!hooks.length) return;
+      const toolName = String(info.name || info.toolId || toolDef.id);
+      const { content, changedBy, withheldBy } = await runPostToolHooks({
+        hooks,
+        payload: hookPayload('postTool', ctx, info, ruleId),
+        content: result.message.content,
+        signal: ctx?.signal,
+        fetch
+      });
+      if (withheldBy) {
+        replaceResult(result, JSON.stringify(withheldPayload(toolName)));
+        audit({
+          principalId: principalOf(ctx),
+          ruleId,
+          decision: 'withheld',
+          by: 'hook',
+          hookId: withheldBy,
+          code: TOOL_RULE_ERROR_CODES.TOOL_RESULT_WITHHELD,
+          ...runRefs(ctx)
+        });
+        return;
+      }
+      if (changedBy.length) {
+        replaceResult(result, content);
+        for (const hookId of changedBy) {
+          audit({
+            principalId: principalOf(ctx),
+            ruleId,
+            decision: 'replace',
+            by: 'hook',
+            hookId,
+            ...runRefs(ctx)
+          });
+        }
+      }
     }
   };
 }

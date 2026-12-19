@@ -31,8 +31,8 @@ export const TOOL_RULE_DECISIONS = Object.freeze(['deny', 'ask', 'allow']);
 /** The rule id namespaces. */
 export const TOOL_RULE_NAMESPACES = Object.freeze(['mcp', 'a2a', 'integration', 'tool']);
 
-/** When a hook is called: before the call (`preTool`). Hooks on results may follow. */
-export const TOOL_HOOK_EVENTS = Object.freeze(['preTool']);
+/** When a hook is called. */
+export const TOOL_HOOK_EVENTS = Object.freeze(['preTool', 'postTool']);
 
 /** What a hook that fails or times out means: `open` lets the call go on, `closed` stops it. */
 export const TOOL_HOOK_FAIL_MODES = Object.freeze(['open', 'closed']);
@@ -43,7 +43,8 @@ export const TOOL_HOOK_DECISIONS = Object.freeze(['allow', 'deny', 'ask']);
 /** Tool result codes of a call a rule or a hook stopped. */
 export const TOOL_RULE_ERROR_CODES = Object.freeze({
   TOOL_DENIED_BY_RULE: 'TOOL_DENIED_BY_RULE',
-  TOOL_DENIED_BY_HOOK: 'TOOL_DENIED_BY_HOOK'
+  TOOL_DENIED_BY_HOOK: 'TOOL_DENIED_BY_HOOK',
+  TOOL_RESULT_WITHHELD: 'TOOL_RESULT_WITHHELD'
 });
 
 /** Most patterns per decision, and longest pattern. */

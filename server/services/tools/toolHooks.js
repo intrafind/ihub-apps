@@ -3,12 +3,13 @@
 
 /**
  * Admin tool hooks (intrafind/ihub-apps#3195): an HTTP call to a company
- * policy service before a model's tool call runs (`preTool`).
+ * policy service before a model's tool call runs (`preTool`) or after it
+ * returned (`postTool`).
  *
  * Configured in `platform.json` → `toolApproval.hooks`:
  *
  * ```json
- * { "id": "policy", "event": "preTool", "match": "mcp:**", "url": "https://policy.example/hook",
+ * { "id": "dlp", "event": "postTool", "match": "mcp:**", "url": "https://policy.example/hook",
  *   "timeoutMs": 3000, "failMode": "closed", "credentialRef": "policy-hmac" }
  * ```
  *
@@ -21,11 +22,13 @@
  *   Hooks are called in order; the first `deny` ends it, an `ask` makes a
  *   person approve the call. `allow` only means "no objection": the approval
  *   modes still apply.
+ * - `postTool` answers `{}` to leave the result, or `{ "result": … }` to
+ *   replace what the model gets.
  *
  * A hook that fails, answers with an error status or something that is not
  * one of the above, or does not answer within `timeoutMs`, follows its
- * `failMode`: `closed` (the default) refuses the call; `open` goes on as if
- * the hook had not been called.
+ * `failMode`: `closed` (the default) refuses the call, or withholds the
+ * result; `open` goes on as if the hook had not been called.
  *
  * @module services/tools/toolHooks
  */
@@ -45,6 +48,9 @@ import {
 
 const COMPONENT = 'ToolHooks';
 
+/** Most characters of a result a `postTool` hook is sent. */
+export const MAX_HOOK_RESULT_CHARS = 64 * 1024;
+
 /** Largest answer a hook may send (bytes). */
 const MAX_HOOK_RESPONSE_BYTES = 1024 * 1024;
 
@@ -52,7 +58,7 @@ const MAX_HOOK_RESPONSE_BYTES = 1024 * 1024;
  * The enabled hooks of an event whose `match` names the tool.
  *
  * @param {Object|null} platform
- * @param {'preTool'} event
+ * @param {'preTool'|'postTool'} event
  * @param {string} ruleId
  * @returns {Object[]}
  */
@@ -168,7 +174,7 @@ export async function callToolHook(hook, payload, { signal, fetch = httpFetch } 
  * @param {Object} hook
  * @param {Object} payload
  * @param {Object} options
- * @param {'pre_tool_hook'} options.source
+ * @param {'pre_tool_hook'|'post_tool_hook'} options.source
  * @param {(answer: Object) => string} options.outcomeOf - the outcome of a good answer
  * @returns {Promise<{answer?: Object, error?: Error, outcome: string}>}
  */
@@ -246,4 +252,61 @@ export async function runPreToolHooks({ hooks, payload, signal, fetch }) {
       ask = { decision, hookId: hook.id, ...(reason ? { reason } : {}) };
   }
   return ask || { decision: 'allow' };
+}
+
+/**
+ * The result text a post hook is sent: the tool message's content, cut to
+ * {@link MAX_HOOK_RESULT_CHARS}.
+ *
+ * @param {unknown} content
+ * @returns {{text: string, truncated: boolean}}
+ */
+export function hookResultOf(content) {
+  const text = typeof content === 'string' ? content : JSON.stringify(content ?? null);
+  return text.length > MAX_HOOK_RESULT_CHARS
+    ? { text: text.slice(0, MAX_HOOK_RESULT_CHARS), truncated: true }
+    : { text, truncated: false };
+}
+
+/**
+ * Run the `postTool` hooks that match a call over its result. Each hook sees
+ * the result as the one before it left it.
+ *
+ * @param {Object} params
+ * @param {Object[]} params.hooks
+ * @param {Object} params.payload - without `result`
+ * @param {string} params.content - the tool message's content
+ * @param {AbortSignal} [params.signal]
+ * @param {Function} [params.fetch]
+ * @returns {Promise<{content: string, changedBy: string[], withheldBy?: string}>}
+ */
+export async function runPostToolHooks({ hooks, payload, content, signal, fetch }) {
+  let current = content;
+  const changedBy = [];
+  for (const hook of hooks) {
+    const { text, truncated } = hookResultOf(current);
+    const { answer, error } = await runHook(
+      hook,
+      { ...payload, result: text, resultTruncated: truncated },
+      {
+        source: 'post_tool_hook',
+        outcomeOf: a => (a.result !== undefined ? 'replace' : 'pass'),
+        signal,
+        fetch
+      }
+    );
+    if (error) {
+      if (failModeOf(hook) === 'closed') {
+        recordToolPolicyDecision('post_tool_hook', 'withheld');
+        return { content: current, changedBy, withheldBy: hook.id };
+      }
+      continue;
+    }
+    if (answer.result !== undefined) {
+      current =
+        typeof answer.result === 'string' ? answer.result : JSON.stringify(answer.result ?? null);
+      changedBy.push(hook.id);
+    }
+  }
+  return { content: current, changedBy };
 }

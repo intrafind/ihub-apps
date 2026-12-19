@@ -12,6 +12,7 @@ import { useSaveSection } from './SaveSections';
 import { useAnnounce } from '../../../shared/announce/AnnouncerProvider';
 import { CredentialRefSelect } from './OpenApiToolEditor';
 import {
+  TOOL_HOOK_EVENTS,
   TOOL_HOOK_FAIL_MODES,
   matchToolRule,
   toolHooksProblem,
@@ -418,6 +419,25 @@ function ToolRulesConfig({ onDirtyChange }) {
                     />
                   </div>
                   <div>
+                    <label htmlFor={`${id}-event`} className={LABEL_CLASS}>
+                      {t('admin.toolRules.hookEvent', 'When')}
+                    </label>
+                    <select
+                      id={`${id}-event`}
+                      value={hook.event}
+                      onChange={e => setHook(index, { event: e.target.value })}
+                      className={INPUT_CLASS}
+                    >
+                      {TOOL_HOOK_EVENTS.map(event => (
+                        <option key={event} value={event}>
+                          {event === 'preTool'
+                            ? t('admin.toolRules.preTool', 'Before the tool runs')
+                            : t('admin.toolRules.postTool', 'After the tool ran')}
+                        </option>
+                      ))}
+                    </select>
+                  </div>
+                  <div>
                     <label htmlFor={`${id}-match`} className={LABEL_CLASS}>
                       {t('admin.toolRules.hookMatch', 'Tools')}
                     </label>
@@ -475,9 +495,13 @@ function ToolRulesConfig({ onDirtyChange }) {
                     >
                       {TOOL_HOOK_FAIL_MODES.map(mode => (
                         <option key={mode} value={mode}>
-                          {mode === 'closed'
-                            ? t('admin.toolRules.failClosed', 'Refuse the call')
-                            : t('admin.toolRules.failOpen', 'Let the call pass')}
+                          {hook.event === 'postTool'
+                            ? mode === 'closed'
+                              ? t('admin.toolRules.failWithhold', 'Withhold the result')
+                              : t('admin.toolRules.failKeep', 'Keep the result')
+                            : mode === 'closed'
+                              ? t('admin.toolRules.failClosed', 'Refuse the call')
+                              : t('admin.toolRules.failOpen', 'Let the call pass')}
                         </option>
                       ))}
                     </select>

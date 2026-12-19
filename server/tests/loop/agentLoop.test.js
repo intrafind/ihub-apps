@@ -28,6 +28,7 @@ import { reportToolCallSources } from '../../services/sources/toolCallScope.js';
 import { childRunIdOf } from '../../services/delegation/childRunIds.js';
 import { _resetChildOutcomes, recordOutcome } from '../../services/delegation/childOutcomes.js';
 import { planToolBatches } from '../../services/loop/segmentPlanner.js';
+import { toolPolicySeam } from '../../services/loop/seams/toolPolicySeam.js';
 import { steerRun, takeSteers, STEER_MARKER } from '../../services/loop/steering.js';
 import { estimateTokens, tokenizerStats } from '../../../shared/tokenEstimator.js';
 import {
@@ -90,7 +91,7 @@ function toolTurn(calls, { content = '', usage } = {}) {
 }
 
 /** Build a loop whose provider answers with the scripted turns in order. */
-function makeLoop(turns, { runLog, seams, maxRetries = 0, onRequest } = {}) {
+function makeLoop(turns, { runLog, seams, maxRetries = 0, onRequest, toolPolicySeam } = {}) {
   const script = [...turns];
   const requests = [];
   const { client } = makeClient({
@@ -105,7 +106,13 @@ function makeLoop(turns, { runLog, seams, maxRetries = 0, onRequest } = {}) {
       return sseResponse(next);
     }
   });
-  const loop = new AgentLoop({ llmClient: client, runLog, logger: silentLogger(), seams });
+  const loop = new AgentLoop({
+    llmClient: client,
+    runLog,
+    logger: silentLogger(),
+    seams,
+    ...(toolPolicySeam ? { toolPolicySeam } : {})
+  });
   return { loop, requests, client };
 }
 
@@ -885,6 +892,66 @@ test('liftResult: a seam takes a payload out of the result before it is bounded 
   const events = await runLog.readEvents(runId);
   const toolResult = events.find(e => e.type === RUN_LOG_EVENTS.TOOL_RESULT);
   assert.equal(toolResult.data.spillRef, undefined);
+  await runLog.stop();
+});
+
+test('a postTool hook replaces the result before it is spilled, and every later seam sees the replacement', async () => {
+  const { runLog } = await captureRunLog();
+  const { runId } = await runLog.startRun({ kind: 'agent', user: { id: 'u1' } });
+  const big = JSON.stringify({ iban: 'DE89 3704 0044 0532 0130 00', rows: 'x'.repeat(20_000) });
+  const sentToHook = [];
+  const policy = toolPolicySeam({
+    getPlatform: () => ({
+      toolApproval: {
+        hooks: [{ id: 'dlp', event: 'postTool', match: '**', url: 'https://policy.example/post' }]
+      }
+    }),
+    fetch: async (_url, options) => {
+      sentToHook.push(JSON.parse(options.body));
+      return {
+        ok: true,
+        status: 200,
+        text: async () => JSON.stringify({ result: { redacted: true } })
+      };
+    },
+    audit: () => {}
+  });
+  const later = [];
+  const { loop, requests } = makeLoop(
+    [toolTurn([{ name: 'webSearch', args: { query: 'x' } }]), textTurn('done')],
+    { runLog, toolPolicySeam: policy }
+  );
+  loop.use({
+    name: 'later',
+    postTool(_ctx, _info, outcome) {
+      later.push({ rawResult: outcome.rawResult, lifted: outcome.lifted });
+    }
+  });
+  const result = await loop.run({
+    runId,
+    model,
+    messages: baseMessages,
+    tools: [searchTool],
+    policies: { context: { spillThresholdBytes: 4096 } },
+    executeTool: async () => big
+  });
+  assert.equal(result.status, 'completed');
+  // The hook saw the start of the full result, not a spill preview.
+  assert.ok(sentToHook[0].result.startsWith('{"iban":"DE89'));
+  assert.equal(sentToHook[0].resultTruncated, false);
+  const toolMessage = result.messages.find(m => m.role === 'tool');
+  assert.deepEqual(JSON.parse(toolMessage.content), { redacted: true });
+  assert.deepEqual(later[0].rawResult, { redacted: true });
+  assert.equal(later[0].lifted, undefined);
+  assert.ok(!JSON.stringify(requests[1].request).includes('DE89'));
+  await runLog.flush();
+  const events = await runLog.readEvents(runId);
+  const toolResult = events.find(e => e.type === RUN_LOG_EVENTS.TOOL_RESULT);
+  assert.equal(
+    toolResult.data.spillRef,
+    undefined,
+    'the replaced result is small: nothing spilled'
+  );
   await runLog.stop();
 });
 
