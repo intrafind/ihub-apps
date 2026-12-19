@@ -199,6 +199,29 @@ Some parts of the chat were hard to see or to use with a screen reader:
 
 **Learn more:** [Accessibility](../../accessibility.md#chat-interface)
 
+## Apps: the app search ignores stray spaces, and every app has a category
+
+**For:** users
+
+A search with a space before or after the words, for example after copy and paste, found no app.
+The search now ignores those spaces. An app whose category is not in the category list was only
+listed under **All**. It is now also listed under **Utility**.
+
+## Language: switching the language translates the whole page at once
+
+**For:** users
+
+After you switched the language, parts of the page, such as the sidebar, stayed in the old
+language until you reloaded the page. The whole page now switches at once.
+
+## Apps: a link to an unknown app or chat says so
+
+**For:** users
+
+A link to an app that does not exist showed an error with a **Retry** button. It now shows the
+"Page Not Found" page with **Return Home**. A link to a chat that does not exist opened an empty
+chat without a word. It now says that the chat was not found and opens a new chat.
+
 ## Admin: the search keeps the keys typed right after Cmd+K
 
 **For:** admins
@@ -260,3 +283,14 @@ identity provider still change at the next sign-in.
 SSO sessions, keys and connections made before the update keep their groups. To bring them up to
 date, the user signs in again, then rotates their personal API keys and connects their OAuth apps
 again.
+
+## Models: changing the provider changes the endpoint in the URL
+
+**For:** admins
+
+When you switched a model between **OpenAI** and **OpenAI (Responses API)**, the URL kept its old
+endpoint, and chats failed with:
+
+> Missing required parameter: 'messages'.
+
+The URL now follows the provider: `…/chat/completions` becomes `…/responses`, and back.
