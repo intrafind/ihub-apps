@@ -4968,6 +4968,7 @@
         "name": "string",
         "permissions": {
           "adminAccess": "boolean",
+          "agents": "boolean",
           "apps": "object",
           "contentAdmin": "boolean",
           "integrations": "object",
@@ -4975,6 +4976,7 @@
           "projectSharing": "boolean",
           "projects": "boolean",
           "prompts": "object",
+          "publishAgents": "boolean",
           "scheduledTasks": "boolean",
           "skills": "object",
           "userAppSharing": "boolean",
@@ -5005,6 +5007,7 @@
         "name": "string",
         "permissions": {
           "adminAccess": "boolean",
+          "agents": "boolean",
           "apps": "object",
           "contentAdmin": "boolean",
           "integrations": "object",
@@ -5012,6 +5015,7 @@
           "projectSharing": "boolean",
           "projects": "boolean",
           "prompts": "object",
+          "publishAgents": "boolean",
           "scheduledTasks": "boolean",
           "skills": "object",
           "userAppSharing": "boolean",

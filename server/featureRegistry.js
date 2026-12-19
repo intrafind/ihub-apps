@@ -176,6 +176,17 @@ export const featureRegistry = [
     preview: true
   },
   {
+    id: 'agents',
+    name: { en: 'Agents', de: 'Agenten' },
+    description: {
+      en: 'Agents users create themselves: a goal, instructions and tools, with chats that keep their work. Needs the group permission Use agents',
+      de: 'Agenten, die Benutzer selbst anlegen: ein Ziel, Anweisungen und Werkzeuge, mit Chats, die ihre Arbeit behalten. Erfordert die Gruppenberechtigung Agenten nutzen'
+    },
+    category: 'preview',
+    default: false,
+    preview: true
+  },
+  {
     id: 'compareMode',
     name: { en: 'Compare Mode', de: 'Vergleichsmodus' },
     description: {
