@@ -530,6 +530,7 @@
       "invalidUrl": "This app has no valid web address configured. Only http and https links can be opened."
     },
     "appChat": {
+      "chatNotFound": "This chat was not found. It may have been deleted, or the link is wrong. A new chat is open instead.",
       "messagePlaceholder": "Type your message here...",
       "thinking": "Thinking...",
       "loadingChat": "Loading chat...",

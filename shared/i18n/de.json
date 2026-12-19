@@ -771,6 +771,7 @@
       "invalidUrl": "Für diese App ist keine gültige Webadresse hinterlegt. Nur http- und https-Links können geöffnet werden."
     },
     "appChat": {
+      "chatNotFound": "Dieser Chat wurde nicht gefunden. Vielleicht wurde er gelöscht oder der Link ist falsch. Stattdessen ist ein neuer Chat geöffnet.",
       "messagePlaceholder": "Geben Sie Ihre Nachricht hier ein...",
       "thinking": "Denkt nach...",
       "loadingChat": "Chat wird geladen...",
