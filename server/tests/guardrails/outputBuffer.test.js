@@ -15,7 +15,7 @@ import { partsFromMessages, splitUserMessage } from '../../services/guardrails/m
 import { OutputFilter } from '../../services/guardrails/contentGuardrails.js';
 import { compileGuardrail } from '../../services/guardrails/guardrailConfig.js';
 
-const SECRET = 'sk-proj-Zq8vR2mT6wLp4XyN9cB1';
+const SECRET = 'sk-proj-Zq8vR2mT6wLp4XyN9cB1'; // gitleaks:allow (test value)
 
 function guardrail(detectors, action = 'block') {
   return compileGuardrail({

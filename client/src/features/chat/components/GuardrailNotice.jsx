@@ -25,7 +25,7 @@ export default function GuardrailNotice({ notices }) {
       <p
         role="status"
         data-testid="guardrail-notice-blocked"
-        className="mb-2 flex items-center gap-1.5 text-xs text-slate-600 dark:text-slate-400"
+        className="mb-2 flex items-center gap-1.5 text-xs text-fg-muted"
       >
         <Icon name="shield-exclamation" size="sm" className="shrink-0" />
         <span>
@@ -40,9 +40,9 @@ export default function GuardrailNotice({ notices }) {
     <div
       role="status"
       data-testid="guardrail-notice-warning"
-      className="mb-2 flex items-start gap-2 rounded-md border border-amber-300 bg-amber-50 px-3 py-2 text-sm text-amber-900 dark:border-amber-700 dark:bg-amber-950/40 dark:text-amber-100"
+      className="mb-2 flex items-start gap-2 rounded-md border border-warning bg-warning-subtle px-3 py-2 text-sm text-fg"
     >
-      <Icon name="exclamation-triangle" size="sm" className="mt-0.5 shrink-0" />
+      <Icon name="exclamation-triangle" size="sm" className="mt-0.5 shrink-0 text-warning" />
       <div>
         <span className="sr-only">
           {t('guardrails.notice.warningLabel', 'Content rule notice:')}{' '}

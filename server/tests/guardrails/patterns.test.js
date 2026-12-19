@@ -84,7 +84,7 @@ describe('built-in patterns', () => {
     assert.deepEqual(found('providerKey', 'key sk-abcdefghijklmnopqrstuvwxyz123456 end'), [
       'sk-abcdefghijklmnopqrstuvwxyz123456'
     ]);
-    assert.deepEqual(found('providerKey', 'AKIAABCDEFGHIJKLMNOP'), ['AKIAABCDEFGHIJKLMNOP']);
+    assert.deepEqual(found('providerKey', 'AKIAABCDEFGHIJKLMNOP'), ['AKIAABCDEFGHIJKLMNOP']); // gitleaks:allow (AWS docs example key)
     assert.deepEqual(found('privateKey', '-----BEGIN RSA PRIVATE KEY-----\nMII'), [
       '-----BEGIN RSA PRIVATE KEY-----'
     ]);

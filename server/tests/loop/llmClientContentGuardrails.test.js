@@ -14,7 +14,7 @@ import { createContentGuardrails } from '../../services/guardrails/contentGuardr
 import { compileGuardrail } from '../../services/guardrails/guardrailConfig.js';
 import { RUN_LOG_EVENTS } from '../../../shared/runEvents.js';
 
-const SECRET = 'sk-proj-Zq8vR2mT6wLp4XyN9cB1';
+const SECRET = 'sk-proj-Zq8vR2mT6wLp4XyN9cB1'; // gitleaks:allow (test value)
 const IBAN = 'DE89 3704 0044 0532 0130 00';
 
 function guardrail(overrides = {}) {

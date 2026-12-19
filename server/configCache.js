@@ -37,7 +37,7 @@ import { decryptCredentials, decryptPlatformSecrets } from './utils/configSecret
 import { etagForIds } from './utils/etag.js';
 import { isSkillAssigned } from '../shared/appWildcards.js';
 import { guardrailsConfigSchema } from './validators/guardrailsConfigSchema.js';
-import { readFileSync } from 'node:fs';
+import shippedGuardrails from './defaults/config/guardrails.json' with { type: 'json' };
 
 /**
  * What an unreadable `guardrails.json` falls back to: the shipped secrets
@@ -45,9 +45,7 @@ import { readFileSync } from 'node:fs';
  */
 const GUARDRAILS_FALLBACK = (() => {
   try {
-    const shipped = JSON.parse(
-      readFileSync(new URL('./defaults/config/guardrails.json', import.meta.url), 'utf8')
-    );
+    const shipped = shippedGuardrails;
     const parsed = guardrailsConfigSchema.parse({
       version: 1,
       guardrails: (shipped.guardrails || []).filter(g => g.id === 'installation-secrets')

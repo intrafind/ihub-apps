@@ -56,7 +56,7 @@ function guardrail(overrides = {}) {
   return compileGuardrail(parsed);
 }
 
-const SECRET = 'q8Zr2LmXv0Tn5Kp9Wd3Yh7Bs';
+const SECRET = 'q8Zr2LmXv0Tn5Kp9Wd3Yh7Bs'; // gitleaks:allow (test value)
 const noSecrets = { secrets: () => [], runRegex: undefined };
 
 describe('checkText', () => {
@@ -201,11 +201,11 @@ describe('installation secrets', () => {
 
   it('collects model, provider, credential, platform and environment secrets', () => {
     const secrets = collectInstallationSecrets({
-      platform: { auth: { jwtSecret: 'Jw7Tq2Lm9Xc4Vb8Nz1Kp5Rs' } },
-      credentials: { c1: { type: 'bearer', token: 'Bt4Rx9Mw2Qe7Ly1Pn6Zs3Kd' } },
-      models: [{ id: 'm', apiKey: 'Mk3Vn8Rt1Yw6Qa9Ls2Xc5Bp' }],
+      platform: { auth: { jwtSecret: 'Jw7Tq2Lm9Xc4Vb8Nz1Kp5Rs' } }, // gitleaks:allow (test value)
+      credentials: { c1: { type: 'bearer', token: 'Bt4Rx9Mw2Qe7Ly1Pn6Zs3Kd' } }, // gitleaks:allow (test value)
+      models: [{ id: 'm', apiKey: 'Mk3Vn8Rt1Yw6Qa9Ls2Xc5Bp' }], // gitleaks:allow (test value)
       providers: [{ id: 'p', apiKey: 'short' }],
-      env: { MY_API_KEY: 'Ek2Tz7Ww4Rn9Pq1Lv6Xm3Cb', PATH: '/usr/bin:/bin:/usr/local/bin/extra' }
+      env: { MY_API_KEY: 'Ek2Tz7Ww4Rn9Pq1Lv6Xm3Cb', PATH: '/usr/bin:/bin:/usr/local/bin/extra' } // gitleaks:allow (test value)
     });
     assert.equal(secrets.length, 4);
     assert.ok(!secrets.includes('/usr/bin:/bin:/usr/local/bin/extra'));
