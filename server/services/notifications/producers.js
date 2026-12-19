@@ -255,3 +255,130 @@ export function notifyShareReceived(share, deps) {
     )
   );
 }
+
+/** The day of a time, for one notification per project and day. */
+function dayOf(now = Date.now()) {
+  return new Date(now).toISOString().slice(0, 10);
+}
+
+/**
+ * The people of a user project who hear of its changes: its owner and the
+ * members named one by one, without the one who made the change. Members by
+ * group or "everyone" are not resolved here: the server cannot list who is in
+ * a group of the identity provider.
+ *
+ * @param {Object} project
+ * @param {string|null} actorId
+ * @returns {string[]}
+ */
+export function projectAudience(project, actorId) {
+  const ids = new Set();
+  if (project?.owner?.id) ids.add(String(project.owner.id));
+  for (const member of Array.isArray(project?.members) ? project.members : []) {
+    if (member?.type === 'user' && member.id) ids.add(String(member.id));
+  }
+  if (actorId) ids.delete(String(actorId));
+  return [...ids];
+}
+
+function projectFields(project, kind, textKey, fallback) {
+  const projectName = short(project.name) || 'A project';
+  return {
+    kind,
+    textKey,
+    params: { projectName, projectId: project.id },
+    fallback: fallback(projectName),
+    link: `/projects/${encodeURIComponent(project.id)}`,
+    source: { type: 'project', id: project.id },
+    groupKey: `project:${project.id}`
+  };
+}
+
+/**
+ * Documents were added to or removed from a user project: one notification per
+ * person and project a day, however many changes the day brings.
+ *
+ * @param {Object} project - as stored after the change
+ * @param {Object|null} actor - who made the change
+ * @param {Object} [options]
+ * @param {number} [options.now]
+ * @param {Object} [deps]
+ */
+export function notifyProjectDocumentsChanged(project, actor, { now } = {}, deps) {
+  if (!project?.id) return Promise.resolve([]);
+  const day = dayOf(now);
+  const fields = projectFields(
+    project,
+    'project.documents_changed',
+    'notifications.project.documentsChanged',
+    name => `Documents in "${name}" changed`
+  );
+  return Promise.all(
+    projectAudience(project, actor?.id).map(ownerId =>
+      notify({ ...fields, ownerId, dedupeKey: `project-docs:${project.id}:${day}` }, deps)
+    )
+  );
+}
+
+/**
+ * The default app of a user project changed.
+ *
+ * @param {Object} project - as stored after the change
+ * @param {Object|null} actor
+ * @param {Object} [deps]
+ */
+export function notifyProjectDefaultAppChanged(project, actor, deps) {
+  if (!project?.id) return Promise.resolve([]);
+  const fields = projectFields(
+    project,
+    'project.default_app_changed',
+    'notifications.project.defaultAppChanged',
+    name => `The default app of "${name}" changed`
+  );
+  const version = project.updatedAt || String(Date.now());
+  return Promise.all(
+    projectAudience(project, actor?.id).map(ownerId =>
+      notify(
+        { ...fields, ownerId, dedupeKey: `project-default-app:${project.id}:${version}` },
+        deps
+      )
+    )
+  );
+}
+
+/**
+ * People were added to a user project, or their role changed: each of them
+ * hears of it, never the one who made the change.
+ *
+ * @param {Object} project - as stored after the change
+ * @param {string[]} memberKeys - `user:<id>` keys of added or changed members
+ * @param {Object|null} actor
+ * @param {Object} [options]
+ * @param {number} [options.now]
+ * @param {Object} [deps]
+ */
+export function notifyProjectMembersAdded(project, memberKeys, actor, { now } = {}, deps) {
+  if (!project?.id) return Promise.resolve([]);
+  const day = dayOf(now);
+  const ids = [
+    ...new Set(
+      (memberKeys || [])
+        .filter(key => typeof key === 'string' && key.startsWith('user:'))
+        .map(key => key.slice('user:'.length))
+    )
+  ].filter(id => id && id !== String(actor?.id ?? ''));
+  const fields = projectFields(
+    project,
+    'project.added',
+    'notifications.project.added',
+    name => `You can now use "${name}"`
+  );
+  return Promise.all(
+    ids.map(ownerId =>
+      notify(
+        { ...fields, ownerId, dedupeKey: `project-member:${project.id}:${ownerId}:${day}` },
+        deps
+      )
+    )
+  );
+}

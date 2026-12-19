@@ -486,7 +486,11 @@ Two to three weeks, in parallel with slice 1:
 3. **iFinder task messages**: should targeted iFinder notifications such as
    `IASSISTANT_TASK_MESSAGE` also appear in iHub later?
 4. **Large projects**: a project with 200 members and a nightly import notifies 200 people a day.
-   Proposed: one entry per project and day, and members can mute a project from the entry.
+   Built: one entry per project and day, and members can mute a project from the entry.
+5. **Members by group or "everyone"**: the server cannot list who is in a group of the identity
+   provider, so v1 tells the owner and the members named one by one. Proposed for later: a project
+   change is stored once per project and read into the lists of everyone who can open the project
+   when they load their notifications.
 
 ## Panel memos
 

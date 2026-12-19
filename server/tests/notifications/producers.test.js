@@ -18,7 +18,11 @@ import {
   notifyChatTurnEnded,
   notifyNewTaskRuns,
   notifyNotice,
+  notifyProjectDefaultAppChanged,
+  notifyProjectDocumentsChanged,
+  notifyProjectMembersAdded,
   notifyShareReceived,
+  projectAudience,
   notifyTaskRunEnded,
   notifyWorkflowEnded
 } from '../../services/notifications/producers.js';
@@ -240,5 +244,56 @@ describe('shares', () => {
 
   it('leaves out a public or signed-in share', async () => {
     assert.deepEqual(await notifyShareReceived({ id: 'sh-3', mode: 'public' }, deps), []);
+  });
+});
+
+describe('projects', () => {
+  const project = {
+    id: 'up-1',
+    name: 'Tender 2027',
+    owner: { id: 'ada', name: 'Ada' },
+    members: [
+      { type: 'user', id: 'bob', role: 'editor' },
+      { type: 'user', id: 'cy', role: 'user' },
+      { type: 'group', id: 'sales', role: 'user' },
+      { type: 'everyone', role: 'user' }
+    ],
+    updatedAt: '2026-12-19T10:00:00.000Z'
+  };
+
+  it('tells the owner and named members but the actor, once a day', async () => {
+    assert.deepEqual(projectAudience(project, 'bob').sort(), ['ada', 'cy']);
+    const now = Date.parse('2026-12-19T10:00:00.000Z');
+    await notifyProjectDocumentsChanged(project, { id: 'bob' }, { now }, deps);
+    await notifyProjectDocumentsChanged(project, { id: 'bob' }, { now: now + 3600_000 }, deps);
+    const { items } = await store.list('ada');
+    assert.equal(items.length, 1);
+    assert.equal(items[0].kind, 'project.documents_changed');
+    assert.equal(items[0].link, '/projects/up-1');
+    assert.equal((await store.list('cy')).items.length, 1);
+    assert.equal((await store.list('bob')).items.length, 0);
+    await notifyProjectDocumentsChanged(project, { id: 'bob' }, { now: now + 86_400_000 }, deps);
+    assert.equal((await store.list('ada')).items.length, 2);
+  });
+
+  it('tells of a new default app', async () => {
+    await notifyProjectDefaultAppChanged(project, { id: 'ada' }, deps);
+    const { items } = await store.list('bob');
+    assert.equal(items[0].kind, 'project.default_app_changed');
+    assert.equal(items[0].fallback, 'The default app of "Tender 2027" changed');
+  });
+
+  it('tells people added to a project, not groups and not the actor', async () => {
+    await notifyProjectMembersAdded(
+      project,
+      ['user:bob', 'group:sales', 'everyone', 'user:ada'],
+      { id: 'ada' },
+      {},
+      deps
+    );
+    const { items } = await store.list('bob');
+    assert.equal(items.length, 1);
+    assert.equal(items[0].kind, 'project.added');
+    assert.equal((await store.list('ada')).items.length, 0);
   });
 });
