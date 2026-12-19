@@ -15,9 +15,10 @@ import { startSpan } from '../../telemetry/spans.js';
  * {@link OFF_THREAD_MIN_CHARS} characters go to this thread; shorter ones stay
  * on the event loop, where a thread round trip would cost more than the check.
  *
- * The thread starts on first use and is replaced when it ends. A job has a
- * deadline ({@link THREAD_JOB_TIMEOUT_MS}; a thread that misses it is stopped)
- * and the queue a limit ({@link MAX_THREAD_JOBS}). A job that fails, misses
+ * The thread starts on first use and is replaced when it ends. A thread that
+ * has jobs but answers none for {@link THREAD_JOB_TIMEOUT_MS} is stuck and is
+ * stopped; the time a job waits behind others that are answered does not count.
+ * The queue has a limit ({@link MAX_THREAD_JOBS}). A job that fails, misses
  * its deadline or finds the queue full is checked on the event loop by the
  * caller, so a broken or busy thread never turns a guardrail off. A caller that
  * gives up (its signal aborts) stops waiting at once. The thread does not keep
@@ -29,7 +30,10 @@ import { startSpan } from '../../telemetry/spans.js';
 /** Texts at least this long (all parts together) are checked off the event loop. */
 export const OFF_THREAD_MIN_CHARS = 256 * 1024;
 
-/** A job not answered in this time stops its thread; the caller checks on the event loop. */
+/**
+ * A thread with jobs that answers none in this time is stopped; its callers
+ * check on the event loop. Each answer starts the time again.
+ */
 export const THREAD_JOB_TIMEOUT_MS = 30_000;
 
 /** Jobs waiting for the thread at most; one more is checked on the event loop. */
@@ -44,10 +48,33 @@ let nextId = 0;
 // The jobs of each thread: a thread that ends rejects only its own, never the
 // jobs of the thread that replaced it.
 const jobsByThread = new Map();
+// The stuck-thread timer of each thread, running while it has jobs.
+const watchdogs = new Map();
 
 const threadError = (message, code) => Object.assign(new Error(message), { code });
 
+/**
+ * (Re)start the timer of a thread that has jobs, or stop it when it has none.
+ * Called on every new job and every answer: only a thread that makes no
+ * progress at all for the deadline is taken for stuck.
+ */
+function watch(thread) {
+  clearTimeout(watchdogs.get(thread));
+  watchdogs.delete(thread);
+  if (!jobsByThread.get(thread)?.size) return;
+  const timer = setTimeout(() => {
+    watchdogs.delete(thread);
+    if (worker === thread) worker = null;
+    failJobs(thread, threadError('Guardrail check thread timed out', 'THREAD_TIMEOUT'));
+    void thread.terminate().catch(() => {});
+  }, jobTimeoutMs);
+  timer.unref?.();
+  watchdogs.set(thread, timer);
+}
+
 function failJobs(thread, error) {
+  clearTimeout(watchdogs.get(thread));
+  watchdogs.delete(thread);
   const jobs = jobsByThread.get(thread);
   if (!jobs) return;
   jobsByThread.delete(thread);
@@ -68,9 +95,12 @@ function ensureWorker() {
   jobsByThread.set(thread, jobs);
   thread.on('message', ({ id, ok, result, error }) => {
     const job = jobs.get(id);
-    if (!job) return;
-    if (ok) job.settle(null, result);
-    else job.settle(threadError('Guardrail check failed', error?.code || 'CHECK_FAILED'));
+    if (job) {
+      if (ok) job.settle(null, result);
+      else job.settle(threadError('Guardrail check failed', error?.code || 'CHECK_FAILED'));
+    }
+    // An answer, even to a job its caller gave up on, shows the thread works.
+    watch(thread);
   });
   const end = reason => {
     if (worker === thread) worker = null;
@@ -115,7 +145,6 @@ export function runChainOffThread(payload, { signal } = {}) {
   return new Promise((resolve, reject) => {
     let thread = null;
     let jobs = null;
-    let timer = null;
     let id = 0;
     let done = false;
     const onAbort = () =>
@@ -123,10 +152,12 @@ export function runChainOffThread(payload, { signal } = {}) {
     function settle(error, result) {
       if (done) return;
       done = true;
-      clearTimeout(timer);
       signal?.removeEventListener('abort', onAbort);
       jobs?.delete(id);
-      if (thread && jobs && jobs.size === 0) thread.unref();
+      if (thread && jobs && jobs.size === 0) {
+        thread.unref();
+        watch(thread);
+      }
       const outcome = error
         ? signal?.aborted
           ? 'cancelled'
@@ -158,15 +189,9 @@ export function runChainOffThread(payload, { signal } = {}) {
     id = ++nextId;
     jobs.set(id, { settle });
     signal?.addEventListener('abort', onAbort, { once: true });
-    // A thread stuck on one job holds every job behind it: stop it, and its
-    // jobs are checked on the event loop.
-    timer = setTimeout(() => {
-      const stuck = thread;
-      if (worker === stuck) worker = null;
-      failJobs(stuck, threadError('Guardrail check thread timed out', 'THREAD_TIMEOUT'));
-      void stuck.terminate().catch(() => {});
-    }, jobTimeoutMs);
-    timer.unref?.();
+    // A thread stuck on one job holds every job behind it: the watchdog stops
+    // it, and its jobs are checked on the event loop. The first job starts it.
+    if (!watchdogs.has(thread)) watch(thread);
     thread.ref();
     // `compiled` holds the word lists compiled on this side: the thread builds its own.
     const guardrails = payload.guardrails.map(({ compiled: _compiled, ...guardrail }) => guardrail);
@@ -178,7 +203,7 @@ export function runChainOffThread(payload, { signal } = {}) {
  * Stop the thread; the next check starts a new one (tests, shutdown).
  *
  * @param {{workerUrl?: URL, timeoutMs?: number}} [options] - `workerUrl` replaces the
- *   thread's entry and `timeoutMs` the job deadline (tests)
+ *   thread's entry and `timeoutMs` the stuck-thread deadline (tests)
  */
 export async function resetCheckPool({ workerUrl: url, timeoutMs } = {}) {
   workerUrl = url || WORKER_URL;

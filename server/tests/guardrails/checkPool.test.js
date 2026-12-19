@@ -157,6 +157,24 @@ describe('a stuck or busy check thread', () => {
     await assert.rejects(runChainOffThread(job()), error => error.code === 'THREAD_TIMEOUT');
   });
 
+  it('jobs waiting behind answered ones do not time out', async () => {
+    // Answers one job every 60 ms; five jobs take 300 ms, twice the deadline.
+    const SLOW = new URL(
+      'data:text/javascript,' +
+        encodeURIComponent(
+          "import { parentPort } from 'node:worker_threads';" +
+            'const queue = []; let busy = false;' +
+            'const next = () => { const job = queue.shift(); if (!job) { busy = false; return; }' +
+            ' busy = true; setTimeout(() => { parentPort.postMessage({ id: job.id, ok: true,' +
+            " result: { verdict: 'pass', results: [] } }); next(); }, 60); };" +
+            'parentPort.on("message", job => { queue.push(job); if (!busy) next(); });'
+        )
+    );
+    await resetCheckPool({ workerUrl: SLOW, timeoutMs: 150 });
+    const results = await Promise.all(Array.from({ length: 5 }, () => runChainOffThread(job())));
+    for (const result of results) assert.equal(result.verdict, 'pass');
+  });
+
   it('a caller that gives up stops waiting at once', async () => {
     await resetCheckPool({ workerUrl: STUCK, timeoutMs: 60_000 });
     const controller = new AbortController();
