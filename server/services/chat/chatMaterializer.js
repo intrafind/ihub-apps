@@ -516,8 +516,24 @@ export async function settleUserTurn({
       runId,
       error: error.message
     });
+    // An edit that was not stored must not run: the model would answer from
+    // the branch the person replaced (its checkpoints may still be there).
+    if (replaceFromMessageId) {
+      await repository
+        .releaseRun(chatId, runId, { activeRunId: null, status: 'active' })
+        .catch(() => {});
+      return { message: null, refusal: editRefusal(), chatStored };
+    }
     return { ...none, chatStored };
   }
+}
+
+/** The refusal of an edit that could not be stored. */
+function editRefusal() {
+  return {
+    code: 'CHAT_STORAGE_UNAVAILABLE',
+    message: 'The edited message could not be saved. Try again.'
+  };
 }
 
 /** The refusal of a turn whose chat is, by now, in another container. */
