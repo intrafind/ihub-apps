@@ -210,6 +210,10 @@ describe('mutes', () => {
     const put = await as('ada').put('/api/notification-mutes/task/task-9').send({ mode: 'never' });
     assert.equal(put.status, 204);
     assert.equal((await store.getState('ada')).mutes['task:task-9'], 'never');
+    const listed = await as('ada').get('/api/notification-mutes');
+    assert.deepEqual(listed.body.items, [
+      { sourceType: 'task', sourceId: 'task-9', mode: 'never' }
+    ]);
 
     const all = await as('ada').put('/api/notification-mutes/task/task-9').send({ mode: 'all' });
     assert.equal(all.status, 204);

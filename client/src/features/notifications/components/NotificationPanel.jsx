@@ -1,0 +1,264 @@
+// SPDX-FileCopyrightText: IntraFind Software AG
+// SPDX-License-Identifier: LicenseRef-iHub-Apps
+
+import { useEffect, useId, useRef, useState } from 'react';
+import { createPortal } from 'react-dom';
+import { Link } from 'react-router-dom';
+import { useTranslation } from 'react-i18next';
+import Icon from '../../../shared/components/Icon';
+import { useActivityAvailable, useMyActivity } from '../../activity/hooks/useMyActivity';
+import { rowsOf } from '../../activity/activityFormat';
+import { NOTIFICATIONS_PATH, groupByDay } from '../notificationFormat';
+import {
+  hideAnnouncementFor,
+  markAllRead,
+  readAnnouncement,
+  useNotifications
+} from '../hooks/useNotifications';
+import { AnnouncementRow, NotificationRow, WaitingRow } from './NotificationRows';
+
+/** A section heading of the panel and the page: small capitals, with a count. */
+export function SectionHeading({ id, label, count, tone = 'muted' }) {
+  return (
+    <h3
+      id={id}
+      className={`px-4 pt-4 pb-1.5 text-xs font-bold uppercase tracking-wide ${
+        tone === 'waiting'
+          ? 'text-amber-800 dark:text-amber-300' /* palette-ok: waiting-for-you heading amber like the needs-you badge */
+          : 'text-fg-tertiary'
+      }`}
+    >
+      {label}
+      {count != null && <span> · {count}</span>}
+    </h3>
+  );
+}
+
+/**
+ * Marks the announcements shown as read, once each, while they are shown.
+ *
+ * @param {Object[]} shown
+ */
+export function useReadShownAnnouncements(shown) {
+  const doneRef = useRef(new Set());
+  useEffect(() => {
+    for (const item of shown) {
+      if (item.read || doneRef.current.has(item.id)) continue;
+      doneRef.current.add(item.id);
+      readAnnouncement(item.id).catch(() => null);
+    }
+  }, [shown]);
+}
+
+/**
+ * The notifications panel: a non-modal dialog beside the sidebar (full screen
+ * on a phone) with what waits for the person, the announcements, and today's
+ * and earlier notifications. Escape or the close button closes it and the
+ * focus goes back to the bell.
+ *
+ * @param {Object} props
+ * @param {() => void} props.onClose
+ * @param {() => void} [props.onNavigate] - Called when a row or link opens a page
+ * @param {number} props.left - Where the panel starts on a wide screen, in px
+ */
+export default function NotificationPanel({ onClose, onNavigate, left }) {
+  const navigated = onNavigate || onClose;
+  const { t, i18n } = useTranslation();
+  const titleId = useId();
+  const waitingId = useId();
+  const announcementsId = useId();
+  const todayId = useId();
+  const earlierId = useId();
+  const panelRef = useRef(null);
+  const [filter, setFilter] = useState('all');
+  const { items, announcements, mutes, loaded, error, refresh } = useNotifications({
+    withList: true,
+    language: i18n?.language
+  });
+  const activityEnabled = useActivityAvailable();
+  const { items: activity } = useMyActivity({ enabled: activityEnabled });
+  const waiting = rowsOf(activity, 'needs_you');
+  const shownAnnouncements = announcements.filter(item => !item.hidden);
+  useReadShownAnnouncements(shownAnnouncements);
+
+  const unreadCount = items.filter(item => !item.read).length;
+  const visible = filter === 'unread' ? items.filter(item => !item.read) : items;
+  const { today, earlier } = groupByDay(visible);
+
+  useEffect(() => {
+    panelRef.current?.focus();
+  }, []);
+
+  useEffect(() => {
+    const onKey = event => {
+      if (event.key === 'Escape' && !event.defaultPrevented) onClose();
+    };
+    document.addEventListener('keydown', onKey);
+    return () => document.removeEventListener('keydown', onKey);
+  }, [onClose]);
+
+  const chip = active =>
+    `rounded-full border px-3 py-1 text-sm font-semibold focus:outline-hidden focus-visible:ring-2 focus-visible:ring-focus ${
+      active ? 'border-fg bg-fg text-bg' : 'border-line-control bg-bg text-fg hover:bg-sunken-hover'
+    }`;
+
+  const rowProps = { mutes, onOpen: navigated };
+  const nothing = loaded && !error && items.length === 0 && shownAnnouncements.length === 0;
+
+  return createPortal(
+    <section
+      ref={panelRef}
+      role="dialog"
+      aria-modal="false"
+      aria-labelledby={titleId}
+      tabIndex={-1}
+      style={{ '--np-left': `${left}px` }}
+      className="fixed inset-0 z-45 flex flex-col bg-bg text-fg shadow-xl focus:outline-hidden md:inset-y-0 md:right-auto md:left-(--np-left) md:w-[400px] md:border-r md:border-line"
+      data-testid="notification-panel"
+    >
+      <div className="flex items-center gap-1.5 px-4 pt-4 pb-2.5">
+        <h2 id={titleId} className="flex-1 text-lg font-bold">
+          {t('notifications.title', 'Notifications')}
+        </h2>
+        <button
+          type="button"
+          onClick={() => markAllRead().catch(() => null)}
+          disabled={unreadCount === 0 && !shownAnnouncements.some(item => !item.read)}
+          className="min-h-[2rem] rounded-md px-2 text-sm font-semibold text-primary-fg hover:bg-sunken-hover disabled:opacity-50 focus:outline-hidden focus-visible:ring-2 focus-visible:ring-focus"
+          data-testid="notifications-mark-all"
+        >
+          {t('notifications.markAllRead', 'Mark all as read')}
+        </button>
+        <button
+          type="button"
+          onClick={onClose}
+          aria-label={t('notifications.close', 'Close notifications')}
+          className="flex h-8 w-8 items-center justify-center rounded-md text-fg-secondary hover:bg-sunken-hover focus:outline-hidden focus-visible:ring-2 focus-visible:ring-focus"
+        >
+          <Icon name="x" size="sm" />
+        </button>
+      </div>
+      <div
+        role="group"
+        aria-label={t('notifications.filter', 'Filter')}
+        className="flex gap-1.5 border-b border-line px-4 pb-3"
+      >
+        <button
+          type="button"
+          aria-pressed={filter === 'all'}
+          onClick={() => setFilter('all')}
+          className={chip(filter === 'all')}
+        >
+          {t('notifications.filters.all', 'All')}
+        </button>
+        <button
+          type="button"
+          aria-pressed={filter === 'unread'}
+          onClick={() => setFilter('unread')}
+          className={chip(filter === 'unread')}
+          data-testid="notifications-filter-unread"
+        >
+          {t('notifications.filters.unreadCount', 'Unread · {{count}}', { count: unreadCount })}
+        </button>
+      </div>
+
+      <div className="flex-1 overflow-y-auto pb-2">
+        {waiting.length > 0 && (
+          <section aria-labelledby={waitingId}>
+            <SectionHeading
+              id={waitingId}
+              label={t('notifications.sections.waiting', 'Waiting for you')}
+              count={waiting.length}
+              tone="waiting"
+            />
+            <ul>
+              {waiting.map(row => (
+                <WaitingRow key={row.runId} row={row} onOpen={navigated} />
+              ))}
+            </ul>
+          </section>
+        )}
+
+        {shownAnnouncements.length > 0 && (
+          <section aria-labelledby={announcementsId}>
+            <SectionHeading
+              id={announcementsId}
+              label={t('notifications.sections.announcements', 'Announcements')}
+            />
+            <ul>
+              {shownAnnouncements.map(item => (
+                <AnnouncementRow
+                  key={item.id}
+                  item={item}
+                  onHide={announcement => hideAnnouncementFor(announcement.id).catch(() => null)}
+                />
+              ))}
+            </ul>
+          </section>
+        )}
+
+        {!loaded && (
+          <p className="px-4 py-3 text-sm text-fg-tertiary" aria-busy="true">
+            {t('notifications.loading', 'Loading notifications…')}
+          </p>
+        )}
+        {loaded && error && (
+          <div className="flex items-center gap-2 px-4 py-3 text-sm text-fg-secondary">
+            <span className="flex-1">
+              {t('notifications.error', 'Notifications could not be loaded.')}
+            </span>
+            <button
+              type="button"
+              onClick={refresh}
+              className="rounded-md px-2 py-1 font-semibold text-primary-fg hover:bg-sunken-hover"
+            >
+              {t('notifications.retry', 'Try again')}
+            </button>
+          </div>
+        )}
+
+        {today.length > 0 && (
+          <section aria-labelledby={todayId}>
+            <SectionHeading id={todayId} label={t('notifications.sections.today', 'Today')} />
+            <ul>
+              {today.map(item => (
+                <NotificationRow key={item.id} item={item} {...rowProps} />
+              ))}
+            </ul>
+          </section>
+        )}
+        {earlier.length > 0 && (
+          <section aria-labelledby={earlierId}>
+            <SectionHeading id={earlierId} label={t('notifications.sections.earlier', 'Earlier')} />
+            <ul>
+              {earlier.map(item => (
+                <NotificationRow key={item.id} item={item} {...rowProps} />
+              ))}
+            </ul>
+          </section>
+        )}
+        {loaded && !error && filter === 'unread' && visible.length === 0 && items.length > 0 && (
+          <p className="px-4 py-3 text-sm text-fg-tertiary">
+            {t('notifications.empty.unread', 'No unread notifications.')}
+          </p>
+        )}
+        {nothing && waiting.length === 0 && (
+          <p className="px-4 py-6 text-sm text-fg-tertiary" data-testid="notifications-empty">
+            {t(
+              'notifications.empty.all',
+              'Nothing new. When a task, workflow or chat finishes while you are away, you find it here.'
+            )}
+          </p>
+        )}
+      </div>
+      <Link
+        to={NOTIFICATIONS_PATH}
+        onClick={navigated}
+        className="block border-t border-line p-3.5 text-center text-sm font-semibold text-primary-fg hover:bg-sunken-hover focus:outline-hidden focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-focus"
+      >
+        {t('notifications.showAll', 'Show all notifications')}
+      </Link>
+    </section>,
+    document.body
+  );
+}

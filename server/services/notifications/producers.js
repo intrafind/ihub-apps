@@ -172,7 +172,7 @@ export function notifyChatTurnEnded(params, deps) {
     {
       ownerId,
       kind,
-      textKey: followUp ? 'notifications.followUp.answered' : 'notifications.chat.answered',
+      textKey: `notifications.${followUp ? 'followUp' : 'chat'}.${chatTitle ? 'answered' : 'answeredUntitled'}`,
       params: chatTitle ? { chatTitle } : {},
       fallback,
       link: chatLink(appId, chatId),

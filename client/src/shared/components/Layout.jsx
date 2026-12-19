@@ -12,6 +12,10 @@ import { localizeUiText, resolveTranslationRefs } from '../../utils/translationR
 import DisclaimerPopup from './DisclaimerPopup';
 import SmartSearch from './SmartSearch';
 import ScheduledTaskNotifier from '../../features/tasks/components/ScheduledTaskNotifier';
+import NotificationBell from '../../features/notifications/components/NotificationBell';
+import NotificationToasts from '../../features/notifications/components/NotificationToasts';
+import MaintenanceBanner from '../../features/notifications/components/MaintenanceBanner';
+import { useNotificationsAvailable } from '../../features/notifications/hooks/useNotifications';
 import { updateSettingsFromUrl, saveIntegrationSettings } from '../../utils/integrationSettings';
 import Icon from './Icon';
 import UserAuthMenu from '../../features/auth/components/UserAuthMenu';
@@ -50,6 +54,8 @@ function LayoutShell() {
   const { t, i18n } = useTranslation();
   const currentLanguage = i18n.language;
   const { headerColor, uiConfig, resetHeaderColor } = useUIConfig();
+  // The notification center replaces the toasts of scheduled runs while it is on.
+  const notificationsEnabled = useNotificationsAvailable();
   // The tagline may refer to a translation key (`$t(product.tagline)`), so it is resolved here.
   const tagline = uiConfig?.header?.tagline
     ? resolveTranslationRefs(getLocalizedContent(uiConfig.header.tagline, currentLanguage), t)
@@ -259,8 +265,9 @@ function LayoutShell() {
       {/* Global smart search overlay — not shown on admin routes (admin has its own Cmd+K) */}
       {!isAdminRoute && <SmartSearch />}
 
-      {/* Scheduled runs that finished while the user was away */}
-      {showSidebar && <ScheduledTaskNotifier />}
+      {/* Scheduled runs that finished while the user was away: the notification
+          center's toasts when it is on, the old ones of scheduled tasks when not. */}
+      {showSidebar && (notificationsEnabled ? <NotificationToasts /> : <ScheduledTaskNotifier />)}
 
       {/* Sidebar layout (non-admin, non-embedded pages) */}
       {showSidebar ? (
@@ -302,12 +309,18 @@ function LayoutShell() {
                   />
                 </Link>
               )}
+              {notificationsEnabled && (
+                <span className="ms-auto">
+                  <NotificationBell variant="topbar" />
+                </span>
+              )}
             </div>
             <main
               id="main-content"
               tabIndex={-1}
               className="flex-1 min-h-0 overflow-y-auto focus:outline-hidden"
             >
+              {notificationsEnabled && <MaintenanceBanner />}
               {isFullBleedPage ? (
                 <Outlet />
               ) : (

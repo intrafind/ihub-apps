@@ -10,6 +10,7 @@
  *   POST   /api/notifications/_mark-read              mark some read (`ids`), or all up to a time (`upTo`)
  *   POST   /api/notifications/{id}/_mark-unread       mark one unread again
  *   DELETE /api/notifications/{id}                    remove one from the caller's list
+ *   GET    /api/notification-mutes                           the caller's mutes
  *   PUT    /api/notification-mutes/{sourceType}/{sourceId}   mute a task, chat or project
  *   DELETE /api/notification-mutes/{sourceType}/{sourceId}   unmute it
  *   GET    /api/announcements                         the announcements shown to the caller now
@@ -326,6 +327,25 @@ export default function registerNotificationRoutes(app, deps = {}) {
    *     responses:
    *       204: { description: Removed }
    */
+  /**
+   * @swagger
+   * /api/notification-mutes:
+   *   get:
+   *     summary: The tasks, chats and projects the caller muted
+   *     description: '`{ items: [{ sourceType, sourceId, mode }] }`, `mode` `failures` or `never`.'
+   *     tags: [Notifications]
+   *     responses:
+   *       200: { description: '`{ items }`' }
+   */
+  app.get(buildServerPath('/api/notification-mutes'), ...guard, async (req, res) => {
+    const state = await storeOf().getState(callerOf(req));
+    const items = Object.entries(state.mutes || {}).map(([key, mode]) => {
+      const at = key.indexOf(':');
+      return { sourceType: key.slice(0, at), sourceId: key.slice(at + 1), mode };
+    });
+    res.json({ items });
+  });
+
   const mutePath = buildServerPath('/api/notification-mutes/:sourceType/:sourceId');
   const sourceOf = req => {
     const { sourceType, sourceId } = req.params;
