@@ -292,7 +292,7 @@ describe('loops, branches and actions in a plan (G5)', () => {
         title: 'Only if yes',
         kind: 'branch',
         when: { step: 'confirm', equals: true },
-        then: ['each']
+        ifTrue: ['each']
       },
       {
         id: 'each',
@@ -441,14 +441,14 @@ describe('loops, branches and actions in a plan (G5)', () => {
       )
     );
     const before = structuredClone(LOOPED);
-    before.steps[2].then = ['list'];
+    before.steps[2].ifTrue = ['list'];
     assert.ok(
       checkModelPlan(before, { grant: mailGrant }).errors.some(
-        error => error.pointer === '/steps/2/then/0'
+        error => error.pointer === '/steps/2/ifTrue/0'
       )
     );
     const last = structuredClone(LOOPED);
-    last.steps[2].then = ['report'];
+    last.steps[2].ifTrue = ['report'];
     assert.ok(
       checkModelPlan(last, { grant: mailGrant }).errors.some(error => error.pointer === '/steps/4')
     );

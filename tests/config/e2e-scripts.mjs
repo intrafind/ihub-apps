@@ -363,8 +363,8 @@ export const E2E_SCRIPTS = {
                 title: 'Formal or friendly',
                 kind: 'branch',
                 when: { step: 'tone', equals: true },
-                then: ['formal'],
-                else: ['friendly']
+                ifTrue: ['formal'],
+                ifFalse: ['friendly']
               },
               {
                 id: 'formal',

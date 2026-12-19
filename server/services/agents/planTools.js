@@ -279,7 +279,7 @@ export function withoutStep(plan, stepId) {
     };
   }
   const branch = plan.steps.find(
-    step => step.kind === 'branch' && step.then.length === 1 && step.then[0] === stepId
+    step => step.kind === 'branch' && step.ifTrue.length === 1 && step.ifTrue[0] === stepId
   );
   if (branch) {
     return {
@@ -293,9 +293,9 @@ export function withoutStep(plan, stepId) {
         return { ...step, steps: step.steps.filter(inner => inner.id !== stepId) };
       }
       if (step.kind === 'branch') {
-        const out = { ...step, then: step.then.filter(id => id !== stepId) };
-        if (step.else) out.else = step.else.filter(id => id !== stepId);
-        if (out.else?.length === 0) delete out.else;
+        const out = { ...step, ifTrue: step.ifTrue.filter(id => id !== stepId) };
+        if (step.ifFalse) out.ifFalse = step.ifFalse.filter(id => id !== stepId);
+        if (out.ifFalse?.length === 0) delete out.ifFalse;
         return out;
       }
       return step;

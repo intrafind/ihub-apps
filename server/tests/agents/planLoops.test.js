@@ -378,8 +378,8 @@ describe('a branch of a plan', () => {
         title: 'Pick',
         kind: 'branch',
         when: { step: 'region', equals: 'EU' },
-        then: ['eu'],
-        else: ['us']
+        ifTrue: ['eu'],
+        ifFalse: ['us']
       },
       { id: 'eu', title: 'EU', kind: 'agent', instructions: 'EU' },
       { id: 'us', title: 'US', kind: 'agent', instructions: 'US' },

@@ -29,7 +29,7 @@
  * | `kind: "ask"` | Ask a person, answered by the person the run runs for |
  * | `kind: "action"` | Action step: one action the agent binds (`<installation>:<action>`), its arguments as text or `{ "from": "<step>" }` |
  * | `kind: "loop"` | For each over the list an earlier Agent step returns (`over`), with its own steps; an Agent step it goes over returns `{ items }` |
- * | `kind: "branch"` | Branch on the answer to an earlier question (`when`), with the later steps of each arm (`then`, `else`) |
+ * | `kind: "branch"` | Branch on the answer to an earlier question (`when`), with the later steps of each arm (`ifTrue`, `ifFalse`) |
  * | `doneCriteria` | a Check step after the last step, which grades the last answer and revises it up to twice; its answer is the plan's result |
  * | plan approval (agent setting) | an Ask a person step before the first step, with Approve, Request changes and Cancel |
  * | a revision that needs approval | the same, before the first step that has not started (`plan-reapproval-<n>`) |
@@ -202,8 +202,8 @@ const branchStepSchema = z
     when: z
       .object({ step: stepRefSchema, equals: z.union([z.string().min(1).max(200), z.boolean()]) })
       .strict(),
-    then: z.array(stepRefSchema).min(1).max(20),
-    else: z.array(stepRefSchema).max(20).optional()
+    ifTrue: z.array(stepRefSchema).min(1).max(20),
+    ifFalse: z.array(stepRefSchema).max(20).optional()
   })
   .strict();
 
@@ -325,14 +325,14 @@ export function planStepCount(plan) {
   return flatSteps(plan).length;
 }
 
-/** The arm each step is in: `<branch>:then` or `<branch>:else`, by step id. */
+/** The arm each step is in: `<branch>:ifTrue` or `<branch>:ifFalse`, by step id. */
 function armsOf(plan) {
   const arms = new Map();
   for (const step of plan.steps) {
     if (step.kind !== 'branch') continue;
-    for (const target of step.then) if (!arms.has(target)) arms.set(target, `${step.id}:then`);
-    for (const target of step.else || [])
-      if (!arms.has(target)) arms.set(target, `${step.id}:else`);
+    for (const target of step.ifTrue) if (!arms.has(target)) arms.set(target, `${step.id}:ifTrue`);
+    for (const target of step.ifFalse || [])
+      if (!arms.has(target)) arms.set(target, `${step.id}:ifFalse`);
   }
   return arms;
 }
@@ -390,7 +390,7 @@ export function checkModelPlan(input, { grant, maxSteps = 27 } = {}) {
   const claimed = new Map();
   plan.steps.forEach((step, index) => {
     if (step.kind !== 'branch') return;
-    for (const arm of ['then', 'else']) {
+    for (const arm of ['ifTrue', 'ifFalse']) {
       (step[arm] || []).forEach((target, at) => {
         const pointer = `/steps/${index}/${arm}/${at}`;
         const position = topIndex.get(target);
@@ -659,8 +659,8 @@ export function renderPlan(plan, { language = 'en', estimate = null, statuses = 
         words.branch(
           titles.get(step.when.step) || step.when.step,
           shownAnswer(step.when.equals, words),
-          numbered(step.then),
-          step.else?.length ? numbered(step.else) : null
+          numbered(step.ifTrue),
+          step.ifFalse?.length ? numbered(step.ifFalse) : null
         )
       );
     }
@@ -968,8 +968,8 @@ export function buildPlanDefinition(plan, context, { name = '', gates = [] } = {
         kind: 'branch',
         title: step.title,
         when: { equals: [{ ref: outputRefOf(step.when.step, 'ask') }, step.when.equals] },
-        ifTrue: [...step.then],
-        ...(step.else?.length ? { ifFalse: [...step.else] } : {}),
+        ifTrue: [...step.ifTrue],
+        ...(step.ifFalse?.length ? { ifFalse: [...step.ifFalse] } : {}),
         after: [previous]
       });
       continue;
@@ -1053,8 +1053,8 @@ function modelStepOf(step) {
       title: titleOf(step.title),
       kind: 'branch',
       when: { step: readOf(left?.ref), equals },
-      then: [...(step.ifTrue || [])],
-      ...(step.ifFalse?.length ? { else: [...step.ifFalse] } : {})
+      ifTrue: [...(step.ifTrue || [])],
+      ...(step.ifFalse?.length ? { ifFalse: [...step.ifFalse] } : {})
     };
   }
   return null;
