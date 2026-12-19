@@ -801,12 +801,20 @@ export const USER_CLEANUP_STEPS = [
     }
   },
   {
-    // The user's agents go with the user, with every version of them.
+    // The user's agents go with the user, with every version of them, the
+    // index of their chats and their memory. The chats themselves are the
+    // user's and go with the user's other chats.
     name: 'agents',
     kind: 'content',
     run: async userId => {
       const { getAgentRepository } = await import('./agents/AgentRepository.js');
-      return { removed: await deleteOwned(getAgentRepository(), userId) };
+      const { deleteAgentWithData } = await import('./agents/agentDeletion.js');
+      const repository = getAgentRepository();
+      let removed = 0;
+      for (const agent of await repository.listOwned(userId)) {
+        if ((await deleteAgentWithData(agent, { repository })).deleted) removed += 1;
+      }
+      return { removed };
     }
   },
   {

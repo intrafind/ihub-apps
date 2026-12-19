@@ -4597,6 +4597,15 @@
   "GET /api/agents/:agentId": {
     "skipped": "its parent list has no entry in the seed"
   },
+  "GET /api/agents/:agentId/chats": {
+    "skipped": "its parent list has no entry in the seed"
+  },
+  "GET /api/agents/:agentId/feed": {
+    "skipped": "its parent list has no entry in the seed"
+  },
+  "GET /api/agents/:agentId/memory": {
+    "skipped": "its parent list has no entry in the seed"
+  },
   "GET /api/agents/:agentId/versions": {
     "skipped": "its parent list has no entry in the seed"
   },

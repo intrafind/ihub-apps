@@ -185,6 +185,18 @@ export function resolveRequestPrincipal(user, { origin = 'person' } = {}) {
 }
 
 /**
+ * The fields of the run context that say which agent a run belongs to; none
+ * for a run that is not an agent's.
+ *
+ * @param {{id: string, version?: number|null}|null|undefined} agent
+ * @returns {{agentId?: string, agentVersion?: number|null}}
+ */
+function agentFields(agent) {
+  if (!agent?.id) return {};
+  return { agentId: agent.id, agentVersion: agent.version ?? null };
+}
+
+/**
  * The run context of an inbound request (the MCP gateway, an A2A task): the
  * request's principal, resolved with its permissions, with the origin `person`
  * (the request comes from a person or from a program acting for one, which
@@ -197,11 +209,12 @@ export function resolveRequestPrincipal(user, { origin = 'person' } = {}) {
  * @param {Object} [options.budget]
  * @param {'person'|'deny'} [options.approvalRoute] - who answers an approval: `deny` where
  *   nobody can (an app turn of the inference API); left out, the context decides
+ * @param {{id: string, version?: number|null}|null} [options.agent] - the agent the run belongs to
  * @returns {{ok: true, context: Readonly<Object>} | {ok: false, code: string, message: string}}
  */
 export function requestRunContext(
   user,
-  { toolGrant = null, parentRunId = null, budget = {}, approvalRoute } = {}
+  { toolGrant = null, parentRunId = null, budget = {}, approvalRoute, agent = null } = {}
 ) {
   const resolved = resolveRequestPrincipal(user, { origin: 'person' });
   if (!resolved.ok) return resolved;
@@ -214,7 +227,8 @@ export function requestRunContext(
       toolGrant,
       parentRunId,
       budget,
-      ...(approvalRoute ? { approvalRoute } : {})
+      ...(approvalRoute ? { approvalRoute } : {}),
+      ...agentFields(agent)
     })
   };
 }
@@ -262,7 +276,7 @@ export function scheduledRunContext(owner, { taskId, runId }) {
  * @param {boolean} [wake.taint=false] - the run starts tainted
  * @returns {{ok: true, context: Readonly<Object>} | {ok: false, code: string, message: string}}
  */
-export function wokenRunContext(owner, { origin, generation, taint = false }) {
+export function wokenRunContext(owner, { origin, generation, taint = false, agent = null }) {
   const resolved = resolveRequestPrincipal(owner, { origin });
   if (!resolved.ok) return resolved;
   return {
@@ -273,7 +287,8 @@ export function wokenRunContext(owner, { origin, generation, taint = false }) {
       origin,
       generation: Number.isInteger(generation) && generation > 0 ? generation : 1,
       taint: taint === true,
-      approvalRoute: 'person'
+      approvalRoute: 'person',
+      ...agentFields(agent)
     })
   };
 }
