@@ -1,0 +1,354 @@
+// SPDX-FileCopyrightText: IntraFind Software AG
+// SPDX-License-Identifier: LicenseRef-iHub-Apps
+
+/**
+ * Admin → Guardrails and Usage Reports → Safety (#4432 slice 3).
+ *
+ * Pinned here: the list shows each guardrail with its hits of 7 days; turning
+ * on a guardrail that blocks asks first and saves with the revision it read;
+ * turning one off or on in observe mode saves at once; Try it marks each hit
+ * without overlaps; a guardrail is sent without empty languages; the Safety
+ * tab shows the counts and links an event to its request; the request log
+ * marks a call a guardrail fired on and links back.
+ */
+import { act, fireEvent, render, screen, within } from '@testing-library/react';
+import '@testing-library/jest-dom';
+import { MemoryRouter } from 'react-router-dom';
+import AdminGuardrailsPage from '../../../client/src/features/admin/pages/AdminGuardrailsPage';
+import SafetyPanel from '../../../client/src/features/admin/components/usage/SafetyPanel';
+import RequestLog from '../../../client/src/features/admin/components/usage/RequestLog';
+import { segmentsOf } from '../../../client/src/features/admin/components/guardrails/GuardrailTryIt';
+import { toSaveable } from '../../../client/src/features/admin/components/guardrails/guardrailUi';
+import {
+  fetchGuardrails,
+  fetchGuardrailTemplates,
+  saveGuardrail
+} from '../../../client/src/api/guardrailsAdminApi';
+import {
+  fetchGuardrailEvents,
+  fetchGuardrailSummary,
+  fetchUsageCalls
+} from '../../../client/src/api/usageReportsAdminApi';
+
+jest.mock('react-i18next', () => {
+  const interpolate = (text, values = {}) =>
+    String(text).replace(/{{(\w+)}}/g, (_, name) => String(values[name] ?? ''));
+  return {
+    useTranslation: () => ({
+      t: (key, fallback, values) =>
+        typeof fallback === 'string'
+          ? interpolate(fallback, values)
+          : interpolate(fallback?.defaultValue || key, fallback),
+      i18n: { language: 'en' }
+    })
+  };
+});
+jest.mock('../../../client/src/shared/components/Icon', () => ({
+  __esModule: true,
+  default: () => null
+}));
+jest.mock('../../../client/src/api/guardrailsAdminApi', () => ({
+  fetchGuardrails: jest.fn(),
+  fetchGuardrailTemplates: jest.fn(),
+  saveGuardrail: jest.fn(),
+  deleteGuardrail: jest.fn(),
+  testGuardrail: jest.fn()
+}));
+jest.mock('../../../client/src/api/usageReportsAdminApi', () => ({
+  fetchGuardrailSummary: jest.fn(),
+  fetchGuardrailEvents: jest.fn(),
+  fetchUsageCalls: jest.fn()
+}));
+jest.mock('../../../client/src/api/adminApi', () => ({
+  getAdminApiErrorMessage: error => error?.message || 'error'
+}));
+jest.mock('../../../client/src/features/admin/components/usage/ChartSlot', () => ({
+  __esModule: true,
+  default: () => <div data-testid="chart" />
+}));
+
+const flush = () =>
+  act(async () => {
+    for (let i = 0; i < 10; i++) await Promise.resolve();
+  });
+
+const secrets = {
+  id: 'installation-secrets',
+  name: { en: 'Secrets of this installation' },
+  enabled: false,
+  stages: ['input', 'output'],
+  detectors: [{ type: 'secrets' }],
+  action: 'block',
+  message: { en: 'No keys.' },
+  appliesTo: { platform: true }
+};
+const personal = {
+  id: 'personal-data',
+  name: { en: 'Personal data' },
+  enabled: true,
+  stages: ['input'],
+  detectors: [{ type: 'builtin', patterns: ['iban'] }],
+  action: 'observe',
+  message: { en: 'Personal data.' },
+  appliesTo: { platform: true },
+  browser: { enabled: true, mode: 'test' }
+};
+
+const row = (key, over = {}) => ({
+  key,
+  events: 0,
+  blocked: 0,
+  warned: 0,
+  observed: 0,
+  overridden: 0,
+  errors: 0,
+  people: 0,
+  ...over
+});
+
+beforeEach(() => {
+  jest.clearAllMocks();
+  fetchGuardrails.mockResolvedValue({ items: [secrets, personal], etag: '"r1"' });
+  fetchGuardrailTemplates.mockResolvedValue([]);
+  saveGuardrail.mockResolvedValue({ guardrail: {}, etag: '"r2"' });
+  fetchGuardrailSummary.mockResolvedValue({
+    byGuardrail: [
+      row('personal-data', { events: 12, observed: 12, people: 4 }),
+      row('installation-secrets', { events: 3, observed: 3, people: 2 })
+    ]
+  });
+});
+
+describe('Admin → Guardrails list', () => {
+  test('shows each guardrail with its hits and what an observing one recorded', async () => {
+    render(
+      <MemoryRouter>
+        <AdminGuardrailsPage />
+      </MemoryRouter>
+    );
+    await flush();
+    const personalRow = screen.getByTestId('guardrail-row-personal-data');
+    expect(within(personalRow).getByText('Personal data')).toBeInTheDocument();
+    expect(within(personalRow).getByText(/12 messages of 4 people/)).toBeInTheDocument();
+    expect(within(personalRow).getByText(/Recorded 12 messages/)).toBeInTheDocument();
+    expect(within(personalRow).getByText('Review hits').closest('a')).toHaveAttribute(
+      'href',
+      '/admin/usage?tab=safety&f_guardrail=personal-data'
+    );
+    const secretsRow = screen.getByTestId('guardrail-row-installation-secrets');
+    expect(within(secretsRow).getByText('Off')).toBeInTheDocument();
+    expect(within(secretsRow).getByText('Turn on in observe mode')).toBeInTheDocument();
+  });
+
+  test('turning on a guardrail that blocks asks first, with its hits, and saves with the revision', async () => {
+    render(
+      <MemoryRouter>
+        <AdminGuardrailsPage />
+      </MemoryRouter>
+    );
+    await flush();
+    const secretsRow = screen.getByTestId('guardrail-row-installation-secrets');
+    fireEvent.click(within(secretsRow).getByRole('switch'));
+    expect(saveGuardrail).not.toHaveBeenCalled();
+    expect(screen.getByText('Start blocking messages?')).toBeInTheDocument();
+    expect(screen.getByText(/would have blocked 3 messages of 2 people/)).toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: 'Save and apply' }));
+    await flush();
+    expect(saveGuardrail).toHaveBeenCalledWith(
+      'installation-secrets',
+      expect.objectContaining({ enabled: true, action: 'block' }),
+      '"r1"'
+    );
+  });
+
+  test('turning one off, or on in observe mode, saves at once', async () => {
+    render(
+      <MemoryRouter>
+        <AdminGuardrailsPage />
+      </MemoryRouter>
+    );
+    await flush();
+    fireEvent.click(within(screen.getByTestId('guardrail-row-personal-data')).getByRole('switch'));
+    await flush();
+    expect(saveGuardrail).toHaveBeenLastCalledWith(
+      'personal-data',
+      expect.objectContaining({ enabled: false }),
+      '"r1"'
+    );
+    fireEvent.click(screen.getByText('Turn on in observe mode'));
+    await flush();
+    expect(saveGuardrail).toHaveBeenLastCalledWith(
+      'installation-secrets',
+      expect.objectContaining({ enabled: true, action: 'observe' }),
+      '"r1"'
+    );
+  });
+});
+
+describe('guardrail form helpers', () => {
+  test('Try it cuts the sample at the findings and skips overlaps', () => {
+    const text = 'mail max@example.com and DE89 3704';
+    const segments = segmentsOf(text, [
+      { kind: 'iban', start: 25, end: 34 },
+      { kind: 'email', start: 5, end: 20 },
+      { kind: 'phone', start: 27, end: 34 }
+    ]);
+    expect(segments.map(segment => [segment.text, segment.finding?.kind || null])).toEqual([
+      ['mail ', null],
+      ['max@example.com', 'email'],
+      [' and ', null],
+      ['DE89 3704', 'iban']
+    ]);
+  });
+
+  test('a guardrail is sent without empty languages, empty lists or unused settings', () => {
+    const saved = toSaveable({
+      ...personal,
+      name: { en: ' Personal data ', de: '' },
+      stages: ['output'],
+      scope: ['userMessage'],
+      action: 'block',
+      warnChoices: ['edit'],
+      override: { allowed: false, groups: ['x'], reasonRequired: true },
+      appliesTo: { platform: false, models: [], apps: ['chat'], groups: [] },
+      detectors: [{ type: 'wordlist', label: 'w', words: [' a ', '', 'b'] }]
+    });
+    expect(saved.name).toEqual({ en: 'Personal data' });
+    expect(saved).not.toHaveProperty('scope');
+    expect(saved).not.toHaveProperty('warnChoices');
+    expect(saved.override).toEqual({ allowed: false });
+    expect(saved.appliesTo).toEqual({ apps: ['chat'] });
+    expect(saved.detectors[0].words).toEqual(['a', 'b']);
+  });
+});
+
+describe('Usage Reports → Safety', () => {
+  const state = {
+    range: '7d',
+    rangeParams: { range: '7d' },
+    safety: { guardrail: '', action: '', requestId: '' },
+    update: jest.fn()
+  };
+
+  test('shows the counts against the previous period and links an event to its request', async () => {
+    fetchGuardrailSummary.mockResolvedValue({
+      granularity: 'day',
+      totals: {
+        events: 5,
+        blocked: 1,
+        warned: 0,
+        observed: 3,
+        overridden: 0,
+        errors: 1,
+        people: 2
+      },
+      previous: {
+        events: 2,
+        blocked: 0,
+        warned: 0,
+        observed: 2,
+        overridden: 0,
+        errors: 0,
+        people: 1
+      },
+      series: [{ t: '2026-12-19T00:00:00.000Z', block: 1, warn: 0, observe: 3, error: 1 }],
+      byGuardrail: [row('personal-data', { events: 4, observed: 3, errors: 1, people: 2 })],
+      byApp: [row('chat', { events: 5 })],
+      byModel: [],
+      bySurface: [],
+      byKind: [row('iban', { events: 3 })]
+    });
+    fetchGuardrailEvents.mockResolvedValue({
+      items: [
+        {
+          id: 'd:1',
+          ts: new Date().toISOString(),
+          type: 'hit',
+          guardrailId: 'installation-secrets',
+          action: 'block',
+          stage: 'output',
+          kinds: { secret: 1 },
+          requestId: 'req-1'
+        },
+        {
+          id: 'd:0',
+          ts: new Date().toISOString(),
+          type: 'hit',
+          guardrailId: 'installation-secrets',
+          action: 'block',
+          stage: 'input',
+          kinds: { secret: 1 },
+          requestId: null
+        }
+      ],
+      nextCursor: null
+    });
+    render(
+      <MemoryRouter>
+        <SafetyPanel state={state} />
+      </MemoryRouter>
+    );
+    await flush();
+    expect(within(screen.getByTestId('safety-kpi-events')).getByText('5')).toBeInTheDocument();
+    expect(
+      within(screen.getByTestId('safety-guardrails')).getByText('Personal data')
+    ).toBeInTheDocument();
+    const events = screen.getByTestId('safety-events');
+    expect(
+      within(events).getAllByRole('cell', { name: 'Secrets of this installation' })
+    ).toHaveLength(2);
+    expect(within(events).getByText('Refused before the model call')).toBeInTheDocument();
+    expect(fetchGuardrailEvents).toHaveBeenCalledWith(
+      expect.objectContaining({ range: '7d', limit: 50 })
+    );
+    fireEvent.click(within(events).getByText('Open request'));
+    expect(state.update).toHaveBeenCalledWith(
+      expect.objectContaining({ tab: 'requests', f_request: 'req-1' })
+    );
+  });
+});
+
+describe('Request log', () => {
+  test('marks a call a guardrail fired on and links to its events', async () => {
+    const update = jest.fn();
+    fetchUsageCalls.mockResolvedValue({
+      items: [
+        {
+          id: 'a',
+          ts: new Date().toISOString(),
+          surf: 'chat',
+          st: 'blocked',
+          pt: 1,
+          ct: 0,
+          rid: 'req-9',
+          gr: { c: 2, h: 1, a: 'block' }
+        }
+      ],
+      nextCursor: null
+    });
+    render(
+      <RequestLog
+        state={{
+          rangeParams: { range: '7d' },
+          filters: {
+            user: '',
+            app: '',
+            model: '',
+            surface: '',
+            outcome: '',
+            origin: '',
+            requestId: ''
+          },
+          update
+        }}
+      />
+    );
+    await flush();
+    expect(screen.getByTestId('request-guardrail-mark')).toBeInTheDocument();
+    fireEvent.click(screen.getAllByRole('row')[1]);
+    fireEvent.click(screen.getByText('Show the guardrail events'));
+    expect(update).toHaveBeenCalledWith(
+      expect.objectContaining({ tab: 'safety', f_request: 'req-9' })
+    );
+  });
+});

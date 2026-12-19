@@ -40,6 +40,19 @@ function OutcomeBadge({ outcome }) {
   );
 }
 
+/** A shield next to the outcome of a call on which a guardrail found something. */
+function GuardrailMark({ call }) {
+  const { t } = useTranslation();
+  if (!(call.gr?.h > 0)) return null;
+  const label = t('admin.usage.reports.calls.guardrailHit', 'A guardrail found something');
+  return (
+    <span className="inline-flex text-warning" title={label} data-testid="request-guardrail-mark">
+      <Icon name="shield-exclamation" size="sm" aria-hidden="true" />
+      <span className="sr-only">{label}</span>
+    </span>
+  );
+}
+
 /** Text filter applied a moment after the last key. */
 function FilterInput({ label, value, onChange }) {
   const [draft, setDraft] = useState(value);
@@ -72,7 +85,7 @@ function FilterInput({ label, value, onChange }) {
 }
 
 /** Side drawer with one call's metadata. No prompt or response text exists to show. */
-function CallDrawer({ call, onClose }) {
+function CallDrawer({ call, onClose, onShowGuardrails }) {
   const { t, i18n } = useTranslation();
   const lang = i18n.language;
   const panelRef = useRef(null);
@@ -138,7 +151,18 @@ function CallDrawer({ call, onClose }) {
     [t('admin.usage.reports.calls.ttft', 'Time to first token'), formatDuration(call.ttft, lang)],
     [t('admin.usage.reports.calls.toolCalls', 'Tool calls'), formatNumber(call.tc || 0, lang)],
     [t('admin.usage.reports.calls.conversation', 'Conversation / run'), call.cid || '—'],
-    [t('admin.usage.reports.calls.requestId', 'Request id'), call.rid || '—']
+    [t('admin.usage.reports.calls.requestId', 'Request id'), call.rid || '—'],
+    [
+      t('admin.usage.reports.calls.guardrails', 'Guardrails'),
+      call.gr
+        ? t('admin.usage.reports.calls.guardrailSummary', {
+            checked: call.gr.c,
+            hits: call.gr.h,
+            action: t(`admin.guardrails.action.${call.gr.a}`, call.gr.a),
+            defaultValue: '{{checked}} checked, {{hits}} found something ({{action}})'
+          })
+        : '—'
+    ]
   ];
   return (
     <div className="fixed inset-0 z-40 flex justify-end" data-testid="usage-call-drawer">
@@ -180,6 +204,17 @@ function CallDrawer({ call, onClose }) {
             </div>
           ))}
         </dl>
+        {call.gr?.h > 0 && call.rid && onShowGuardrails && (
+          <div className="px-4 pt-3">
+            <button
+              type="button"
+              className="text-sm text-link hover:underline"
+              onClick={() => onShowGuardrails(call.rid)}
+            >
+              {t('admin.usage.reports.calls.showGuardrailEvents', 'Show the guardrail events')}
+            </button>
+          </div>
+        )}
         <p className="px-4 py-3 text-xs text-gray-500 dark:text-gray-400">
           {t(
             'admin.usage.reports.calls.noContent',
@@ -260,7 +295,8 @@ export default function RequestLog({ state }) {
                   f_model: null,
                   f_surface: null,
                   f_outcome: null,
-                  f_origin: null
+                  f_origin: null,
+                  f_request: null
                 })
               }
             >
@@ -269,7 +305,7 @@ export default function RequestLog({ state }) {
           )
         }
       >
-        <div className="mb-4 grid grid-cols-1 gap-3 sm:grid-cols-3 lg:grid-cols-6">
+        <div className="mb-4 grid grid-cols-1 gap-3 sm:grid-cols-3 lg:grid-cols-7">
           <FilterInput
             label={t('admin.usage.reports.dim.user', 'User')}
             value={filters.user}
@@ -284,6 +320,11 @@ export default function RequestLog({ state }) {
             label={t('admin.usage.reports.dim.model', 'Model')}
             value={filters.model}
             onChange={v => setFilter('model', v)}
+          />
+          <FilterInput
+            label={t('admin.usage.reports.calls.requestId', 'Request id')}
+            value={filters.requestId || ''}
+            onChange={v => state.update({ f_request: v || null })}
           />
           <label className="text-xs text-gray-600 dark:text-gray-400">
             {t('admin.usage.reports.dim.surface', 'Surface')}
@@ -397,7 +438,10 @@ export default function RequestLog({ state }) {
                       <td className={`${TD} max-w-[10rem] truncate`}>{call.app || '—'}</td>
                       <td className={`${TD} max-w-[10rem] truncate`}>{call.model || '—'}</td>
                       <td className={TD}>
-                        <OutcomeBadge outcome={call.st} />
+                        <span className="inline-flex items-center gap-1">
+                          <OutcomeBadge outcome={call.st} />
+                          <GuardrailMark call={call} />
+                        </span>
                       </td>
                       <td className={TD}>{formatNumber(call.pt, lang)}</td>
                       <td className={TD}>{formatNumber(call.ct, lang)}</td>
@@ -417,7 +461,15 @@ export default function RequestLog({ state }) {
           </>
         )}
       </Panel>
-      {selected && <CallDrawer call={selected} onClose={clearDrawer} />}
+      {selected && (
+        <CallDrawer
+          call={selected}
+          onClose={clearDrawer}
+          onShowGuardrails={requestId =>
+            state.update({ tab: 'safety', f_request: requestId, f_guardrail: null, f_action: null })
+          }
+        />
+      )}
     </div>
   );
 }

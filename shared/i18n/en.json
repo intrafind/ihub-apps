@@ -3385,7 +3385,8 @@
       "euAiAct": "EU AI Act",
       "disclaimer": "Disclaimer",
       "artifacts": "Artifacts",
-      "limits": "Limits & retention"
+      "limits": "Limits & retention",
+      "guardrails": "Guardrails"
     },
     "mcp": {
       "common": {
@@ -7052,7 +7053,8 @@
         "overview": "Overview",
         "breakdown": "Breakdown",
         "reliability": "Reliability",
-        "requests": "Requests"
+        "requests": "Requests",
+        "safety": "Safety"
       },
       "reports": {
         "dim": {
@@ -7210,7 +7212,11 @@
           "loadMore": "Load more",
           "origin": "Origin",
           "scheduledTask": "Scheduled task",
-          "trigger": "Started by"
+          "trigger": "Started by",
+          "guardrails": "Guardrails",
+          "guardrailSummary": "{{checked}} checked, {{hits}} found something ({{action}})",
+          "showGuardrailEvents": "Show the guardrail events",
+          "guardrailHit": "A guardrail found something"
         }
       },
       "title": "Usage Reports",
@@ -7243,6 +7249,56 @@
         "app": "App: {{id}}",
         "model": "Model: {{id}}",
         "noRatings": "No user ratings have been submitted yet."
+      },
+      "safety": {
+        "type": {
+          "hit": "Found",
+          "error": "Check failed",
+          "timeout": "Check timed out",
+          "overridden": "Sent anyway",
+          "unconfirmed": "Warning without a person to ask",
+          "masked_in_browser": "Masked in the browser",
+          "edited": "Edited after a warning",
+          "browser_would_warn": "Would have warned in the browser"
+        },
+        "events": {
+          "title": "Events",
+          "subtitle": "Each time a guardrail found something, failed, or was overruled. Matched text is never stored.",
+          "empty": "No events match",
+          "emptyHint": "Events appear here when a guardrail finds something in a message or an answer."
+        },
+        "col": {
+          "guardrail": "Guardrail",
+          "action": "Action",
+          "found": "Found",
+          "stage": "Where",
+          "request": "Request"
+        },
+        "inBrowser": "(browser)",
+        "openRequest": "Open request",
+        "refusedBefore": "Refused before the model call",
+        "kpi": {
+          "events": "Events",
+          "blocked": "Blocked",
+          "warned": "Warned",
+          "observed": "Recorded only",
+          "overridden": "Sent anyway",
+          "errors": "Errors and timeouts",
+          "people": "People"
+        },
+        "overTime": "Events over time",
+        "overTimeHelp": "\"Recorded only\" counts what guardrails in observe mode found: what they would have acted on.",
+        "empty": "No guardrail fired in this range",
+        "manage": "Manage guardrails",
+        "topGuardrails": "Guardrails",
+        "showEvents": "Show the events of this guardrail",
+        "privacy": "Users are shown as the tracking mode records them. Guardrail events are kept as long as the usage events.",
+        "where": {
+          "byApp": "By app",
+          "byModel": "By model",
+          "bySurface": "By surface",
+          "byKind": "By what was found"
+        }
       }
     },
     "localization": {
@@ -10616,6 +10672,192 @@
         "timeRequired": "Enter a time for every reset.",
         "partlySaved": "Budgets saved. The reset schedule was not: {{reason}}"
       }
+    },
+    "guardrails": {
+      "title": "Guardrails",
+      "subtitle": "Rules that check what people send to a model and what comes back: personal data, keys and passwords, words you name. A guardrail can only record what it finds, warn, or block. Matched text is never stored.",
+      "action": {
+        "observe": "Observe",
+        "warn": "Warn",
+        "block": "Block",
+        "pass": "Nothing found"
+      },
+      "actionHint": {
+        "observe": "Only record what it finds. People notice nothing. Start here and look at the hits first.",
+        "warn": "Show the message and let people decide what to do.",
+        "block": "Do not send the message to the model, or withdraw the answer."
+      },
+      "stage": {
+        "input": "Message",
+        "output": "Answer"
+      },
+      "detector": {
+        "builtin": "Patterns",
+        "regex": "Own pattern",
+        "wordlist": "Word list",
+        "secrets": "Secrets"
+      },
+      "applies": {
+        "platform": "Platform",
+        "models_one": "{{count}} model",
+        "models_other": "{{count}} models",
+        "apps_one": "{{count}} app",
+        "apps_other": "{{count}} apps",
+        "groups_one": "{{count}} group",
+        "groups_other": "{{count}} groups",
+        "nowhere": "Nowhere"
+      },
+      "browser": {
+        "off": "Browser: off",
+        "test": "Browser: test",
+        "active": "Browser: active"
+      },
+      "kind": {
+        "email": "E-mail addresses",
+        "phone": "Phone numbers",
+        "iban": "IBANs",
+        "creditCard": "Credit card numbers",
+        "deTaxId": "German tax IDs",
+        "providerKey": "API keys of AI providers and code hosts",
+        "privateKey": "Private keys"
+      },
+      "scope": {
+        "systemPrompt": "System prompt of the app",
+        "userMessage": "The person's message",
+        "history": "Earlier messages of the chat",
+        "attachments": "Attached files"
+      },
+      "warnChoice": {
+        "edit": "Edit the message",
+        "sendMasked": "Send with placeholders",
+        "sendAnyway": "Send anyway"
+      },
+      "switch": {
+        "title": {
+          "block": "Start blocking messages?",
+          "warn": "Start warning people?"
+        },
+        "hits": {
+          "block_one": "In the last 7 days, this would have blocked {{count}} message of {{people}}.",
+          "block_other": "In the last 7 days, this would have blocked {{count}} messages of {{people}}.",
+          "warn_one": "In the last 7 days, this would have warned about {{count}} message of {{people}}.",
+          "warn_other": "In the last 7 days, this would have warned about {{count}} messages of {{people}}."
+        },
+        "noHits": "It found nothing in the last 7 days.",
+        "consequence": {
+          "block": "From the next message on, people see the guardrail message instead of an answer when it finds something.",
+          "warn": "From the next message on, people see the guardrail message with the answer when it finds something in an answer. A warning on a message is handled as set under \"Where nobody can answer a warning\" until the chat asks people before sending."
+        },
+        "confirm": "Save and apply"
+      },
+      "list": {
+        "saved": "\"{{name}}\" saved.",
+        "conflict": "Someone else changed the guardrails in the meantime. The list shows their version now; try again.",
+        "deleted": "\"{{name}}\" deleted.",
+        "blank": "Start empty",
+        "safety": "Safety report",
+        "add": "New guardrail",
+        "loadError": "The guardrails could not be loaded",
+        "empty": "No guardrails yet. Start with a template under New guardrail.",
+        "off": "Off",
+        "hits_one": "{{count}} message of {{people}} in 7 days",
+        "hits_other": "{{count}} messages of {{people}} in 7 days",
+        "noHits": "No hits in 7 days",
+        "wouldHave_one": "Recorded {{count}} message in 7 days without acting.",
+        "wouldHave_other": "Recorded {{count}} messages in 7 days without acting.",
+        "reviewHits": "Review hits",
+        "turnOnObserve": "Turn on in observe mode",
+        "toggle": "Turn {{name}} on or off",
+        "deleteNamed": "Delete {{name}}",
+        "deleteTitle": "Delete \"{{name}}\"?",
+        "deleteConfirm": "The guardrail stops checking at once. Its events stay in the Safety report."
+      },
+      "edit": {
+        "createTitle": "New guardrail",
+        "subtitle": "Changes apply to the next model call. Try a sample at the end of the page before you switch to warn or block.",
+        "back": "Back to guardrails",
+        "loadError": "The guardrail could not be loaded",
+        "conflict": "Someone else changed the guardrails since you opened this page. Copy your changes, reload the page and apply them again.",
+        "idInvalid": "Use lower-case letters, digits and hyphens; start with a letter or digit.",
+        "idTaken": "Another guardrail has this id.",
+        "nameSection": "Name and message",
+        "nameSectionHelp": "People see the message when this guardrail blocks or warns. Write it in every language your users use.",
+        "id": "ID",
+        "idHelp": "Used in events and reports. It cannot be changed later.",
+        "enabled": "On",
+        "name": "Name",
+        "message": "Message to users",
+        "preview": "In the chat:",
+        "checkSection": "What to check",
+        "stages": "Check",
+        "stageLabel": {
+          "input": "Messages to the model",
+          "output": "Answers of the model"
+        },
+        "stageHint": {
+          "input": "Checked before the model call. A blocked message never reaches the model.",
+          "output": "Checked while the answer streams. A blocked answer is withdrawn."
+        },
+        "scope": "Parts of the request",
+        "detectSection": "How to detect",
+        "builtin": "Built-in patterns",
+        "secrets": "Keys and passwords of this installation",
+        "secretsHint": "API keys of models and providers, stored credentials and the secrets of the platform configuration. Checked on the server only.",
+        "label": "Label",
+        "pattern": "Regular expression",
+        "ignoreCase": "Ignore upper and lower case",
+        "removePattern": "Remove this pattern",
+        "words": "Words, one per line",
+        "wholeWord": "Whole words only",
+        "removeWords": "Remove this word list",
+        "addPattern": "Add a pattern",
+        "addWords": "Add a word list",
+        "outputPatternHint": "Patterns checked on answers must match at most 256 characters: use bounded repeats such as {1,40} instead of * or +.",
+        "actionSection": "What to do",
+        "action": "Action",
+        "warnChoices": "What people can do after a warning",
+        "override": "People may send anyway",
+        "overrideMode": {
+          "no": "No",
+          "yes": "Yes",
+          "groups": "Only these groups"
+        },
+        "overrideGroups": "Groups that may send anyway",
+        "reasonRequired": "Ask for a reason",
+        "reasonHint": "The reason is stored with the message in the chat.",
+        "onError": "If the check fails or runs out of time",
+        "onErrorOpen": "Let the message through",
+        "onErrorClosed": "Refuse the message",
+        "unattended": "Where nobody can answer a warning (workflows, scheduled tasks, the API)",
+        "unattendedObserve": "Only record it",
+        "unattendedBlock": "Block the call",
+        "appliesSection": "Where it applies",
+        "appliesHelp": "Everywhere, or only for some models, apps or groups. A model call is checked when any of them matches.",
+        "platform": "Everywhere on the platform",
+        "models": "Models",
+        "apps": "Apps",
+        "groups": "Groups",
+        "trySection": "Try it",
+        "tryHelp": "Check a sample with the settings above, saved or not, before people see what the guardrail does."
+      },
+      "tryIt": {
+        "sample": "Sample text",
+        "placeholder": "Paste a message as a user would write it. It is checked and then forgotten.",
+        "running": "Testing…",
+        "run": "Test",
+        "privacy": "The sample is not saved and not written to any log.",
+        "verdict": "Result:",
+        "nothing": "Nothing found.",
+        "found_one": "{{count}} finding",
+        "found_other": "{{count}} findings",
+        "failure": {
+          "timeout": "A custom pattern ran out of time.",
+          "error": "A detector failed."
+        },
+        "duration": "{{ms}} ms"
+      },
+      "people_one": "{{count}} person",
+      "people_other": "{{count}} people"
     }
   },
   "cloudStorage": {

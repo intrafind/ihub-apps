@@ -18,7 +18,8 @@ import {
   ibanChecksumValid,
   luhnValid
 } from '../../../shared/guardrails/patterns.js';
-import { detectPatterns, countKinds } from '../../../shared/guardrails/detect.js';
+import { detectPatterns, countKinds, dropOverlaps } from '../../../shared/guardrails/detect.js';
+import { performance } from 'node:perf_hooks';
 import { normalizeForMatching, toOriginalRange } from '../../../shared/guardrails/normalize.js';
 import { BUILTIN_KINDS } from '../../../shared/guardrails/kinds.js';
 
@@ -119,6 +120,32 @@ describe('detectPatterns', () => {
     const text = 'IBAN DE89 3704 0044 0532 0130 00 and phone +49 89 1234567';
     const { findings } = detectPatterns(text, all);
     assert.deepEqual(countKinds(findings), { iban: 1, phone: 1 });
+  });
+
+  it('stays fast on an attachment with thousands of numbers', () => {
+    const line =
+      'IBAN DE89 3704 0044 0532 0130 00, phone +49 89 1234567, card 4111 1111 1111 1111.\n';
+    const text = line.repeat(5000);
+    const started = performance.now();
+    const { findings, truncated } = detectPatterns(text, all);
+    const elapsed = performance.now() - started;
+    assert.equal(findings.length, 150);
+    assert.ok(truncated > 0);
+    assert.ok(elapsed < 600, `took ${Math.round(elapsed)} ms`);
+  });
+
+  it('drops a weaker finding inside a stronger one, wherever it lies', () => {
+    const findings = dropOverlaps([
+      { kind: 'phone', start: 50, end: 60 },
+      { kind: 'iban', start: 0, end: 30 },
+      { kind: 'phone', start: 5, end: 15 },
+      { kind: 'iban', start: 40, end: 70 },
+      { kind: 'email', start: 80, end: 90 }
+    ]);
+    assert.deepEqual(
+      findings.map(finding => `${finding.kind}@${finding.start}`),
+      ['iban@0', 'iban@40', 'email@80']
+    );
   });
 
   it('finds a match hidden by a zero-width space and reports the original offsets', () => {

@@ -280,6 +280,7 @@ export function createContentGuardrails(deps = {}) {
           modelId: model?.id || null,
           surface: call.surface || null,
           runId,
+          requestId: call.requestId || null,
           source: 'server'
         });
       }

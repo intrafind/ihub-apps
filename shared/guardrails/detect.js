@@ -42,21 +42,35 @@ const BUILTIN_PRECEDENCE = [
 /**
  * Drop built-in findings that overlap a stronger built-in finding.
  *
+ * Kept findings never overlap each other (findings of one kind come from one
+ * global scan, and a finding that overlaps a kept one of another kind is
+ * dropped), so they stay sorted by start and only the kept finding that starts
+ * last before a candidate ends can overlap it: one binary search per finding,
+ * not a scan over all kept ones. A long attachment with thousands of numbers
+ * stays fast.
+ *
  * @param {Array<{kind: string, start: number, end: number}>} findings
  * @returns {Array<{kind: string, start: number, end: number}>}
  */
-function dropOverlaps(findings) {
+export function dropOverlaps(findings) {
   const rank = kind => {
     const index = BUILTIN_PRECEDENCE.indexOf(kind);
     return index === -1 ? BUILTIN_PRECEDENCE.length : index;
   };
-  const ordered = [...findings].sort((a, b) => rank(a.kind) - rank(b.kind));
+  const ordered = [...findings].sort((a, b) => rank(a.kind) - rank(b.kind) || a.start - b.start);
   const kept = [];
   for (const finding of ordered) {
-    const overlaps = kept.some(
-      other => finding.start < other.end && other.start < finding.end && finding.kind !== other.kind
-    );
-    if (!overlaps) kept.push(finding);
+    // The last kept finding that starts before this one ends.
+    let low = 0;
+    let high = kept.length;
+    while (low < high) {
+      const middle = (low + high) >> 1;
+      if (kept[middle].start < finding.end) low = middle + 1;
+      else high = middle;
+    }
+    const before = kept[low - 1];
+    const overlaps = before && before.end > finding.start && before.kind !== finding.kind;
+    if (!overlaps) kept.splice(low, 0, finding);
   }
   return kept;
 }
@@ -150,9 +164,10 @@ export function detectPatterns(text, detectors, { runRegex, compiled } = {}) {
         if (pattern)
           for (const range of pattern.scan(normalized.text)) ranges.push({ ...range, kind });
       }
+      const kept = dropOverlaps(ranges);
       for (const kind of detector.patterns || []) {
         add(
-          dropOverlaps(ranges).filter(range => range.kind === kind),
+          kept.filter(range => range.kind === kind),
           { kind, detector: 'builtin' }
         );
       }

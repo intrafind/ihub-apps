@@ -14,7 +14,8 @@
  * `_SECRET_KEY` or `_ACCESS_KEY`.
  *
  * Only values of at least {@link MIN_SECRET_LENGTH} characters that look
- * random ({@link MIN_ENTROPY_BITS} bits per character) count. A short or
+ * random ({@link MIN_ENTROPY_BITS} bits per character, not made of words, see
+ * {@link looksLikeWords}) count. A short or
  * word-like password would turn every block into an oracle: a person could
  * learn whether a guess is right by whether the chat refuses it (concept
  * README, pre-mortem). For the same reason every hit is also an audit entry and
@@ -57,6 +58,42 @@ export function entropyBitsPerChar(value) {
 }
 
 /**
+ * Whether a value reads like words rather than a random key: a tenant name
+ * such as `acme-production-eu`, a passphrase such as `CorrectHorseBattery`.
+ * Such values pass the entropy check because many different letters give a
+ * high entropy per character, yet they are guessable and turn up in ordinary
+ * text, so they are not checked.
+ *
+ * Word-like: split at separators and at lower-to-upper case changes, every
+ * piece is letters only, or a number of at most four digits (a year, a
+ * region number), the letter pieces are four letters long on average, and
+ * at least one has a vowel. A random key of 16 or
+ * more characters almost always mixes letters and digits within a piece.
+ *
+ * @param {string} value
+ * @returns {boolean}
+ */
+export function looksLikeWords(value) {
+  const pieces = value
+    .replace(/([a-z])([A-Z])/g, '$1 $2')
+    .split(/[\s\-_.:/@+]+/)
+    .filter(Boolean);
+  if (pieces.length === 0) return false;
+  let vowels = false;
+  let letters = 0;
+  let words = 0;
+  for (const piece of pieces) {
+    if (/^\d{1,4}$/.test(piece)) continue;
+    if (!/^\p{L}+$/u.test(piece)) return false;
+    if (/[aeiouyäöü]/i.test(piece)) vowels = true;
+    letters += piece.length;
+    words += 1;
+  }
+  // Random letters in mixed case split into pieces of one or two letters.
+  return vowels && words > 0 && letters / words >= 4;
+}
+
+/**
  * Whether a value is long and random enough to be checked as a secret.
  *
  * @param {unknown} value
@@ -67,6 +104,7 @@ export function qualifiesAsSecret(value) {
   const trimmed = value.trim();
   if (trimmed.length < MIN_SECRET_LENGTH) return false;
   if (isEnvVarPlaceholder(trimmed) || tokenStorageService.isEncrypted(trimmed)) return false;
+  if (looksLikeWords(trimmed)) return false;
   return entropyBitsPerChar(trimmed) >= MIN_ENTROPY_BITS;
 }
 

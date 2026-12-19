@@ -33,6 +33,7 @@ import {
 import {
   collectInstallationSecrets,
   detectSecrets,
+  looksLikeWords,
   qualifiesAsSecret
 } from '../../services/guardrails/detectors/secrets.js';
 import {
@@ -155,6 +156,34 @@ describe('checkText', () => {
     assert.equal(closed.verdict, 'block');
   });
 
+  it('keeps the built-in findings of a guardrail whose custom pattern ran out of time', () => {
+    const failing = () => {
+      const error = new Error('slow');
+      error.code = 'GUARDRAIL_TIMEOUT';
+      throw error;
+    };
+    const checked = checkText(
+      {
+        stage: 'input',
+        parts: [{ part: 'userMessage', text: 'write to max@example.com' }],
+        guardrails: [
+          guardrail({
+            action: 'block',
+            onError: 'open',
+            detectors: [
+              { type: 'builtin', patterns: ['email'] },
+              { type: 'regex', label: 'x', pattern: 'x{1,3}' }
+            ]
+          })
+        ]
+      },
+      { secrets: () => [], runRegex: failing }
+    );
+    assert.equal(checked.results[0].failure, 'timeout');
+    assert.deepEqual(checked.results[0].kinds, { email: 1 });
+    assert.equal(checked.verdict, 'block');
+  });
+
   it('finds installation secrets in messages and answers', () => {
     const secrets = guardrail({
       stages: ['input', 'output'],
@@ -200,6 +229,22 @@ describe('installation secrets', () => {
     assert.equal(qualifiesAsSecret('short'), false);
     assert.equal(qualifiesAsSecret('aaaaaaaaaaaaaaaaaaaaaaaa'), false);
     assert.equal(qualifiesAsSecret('${OPENAI_API_KEY}'), false);
+  });
+
+  it('does not count values made of words, such as a tenant name or a passphrase', () => {
+    for (const value of [
+      'acme-production-eu',
+      'my-otlp-tenant-2024',
+      'CorrectHorseBatteryStaple',
+      'tenant_production_main_region'
+    ]) {
+      assert.equal(looksLikeWords(value), true, value);
+      assert.equal(qualifiesAsSecret(value), false, value);
+    }
+    for (const value of [SECRET, 'xKqPzRtWmNvBcLdFgHjK', 'a1b2c3d4e5f6a7b8c9d0']) {
+      assert.equal(looksLikeWords(value), false, value);
+      assert.equal(qualifiesAsSecret(value), true, value);
+    }
   });
 
   it('collects model, provider, credential, platform and environment secrets', () => {

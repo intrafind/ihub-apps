@@ -59,7 +59,8 @@ You can now stop content from reaching a model or an answer, or only watch for i
 - A guardrail looks for patterns such as IBANs or e-mail addresses, words of a list, your own pattern, or the secrets of this installation.
 - It observes, warns or blocks, on the message, the answer or both, for the whole platform or for some apps, models or groups.
 - Every model call passes the guardrails: chats, workflows, agents, scheduled tasks and the API.
-- Usage Reports show calls a guardrail refused with the outcome **blocked**. Matched text is never stored.
+- Manage them under **Admin → Platform → Guardrails**: start from a template, try a sample, see the hits of the last 7 days before you switch to warn or block.
+- **Usage Reports → Safety** shows what the guardrails did and where. Matched text is never stored.
 
 **Learn more:** [Content Guardrails](../../guardrails.md)
 

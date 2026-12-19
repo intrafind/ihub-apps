@@ -58,20 +58,41 @@ import { resolveApplicable } from './guardrailConfig.js';
 function runGuardrail(guardrail, parts, { secrets, runRegex }) {
   const findings = [];
   let failure = null;
+  const fail = error => {
+    // A timeout is reported as such unless another detector already failed.
+    const kind = error?.code === 'GUARDRAIL_TIMEOUT' ? 'timeout' : 'error';
+    if (failure !== 'error') failure = kind;
+  };
+  // A custom pattern that fails or runs out of time costs only its own
+  // findings: the built-in patterns, word lists and secrets of the same
+  // guardrail still report theirs.
+  const guardedRegex = (detector, text) => {
+    try {
+      return runRegex(detector, text);
+    } catch (error) {
+      fail(error);
+      return [];
+    }
+  };
+  const checksSecrets = guardrail.detectors.some(detector => detector.type === 'secrets');
   for (const { part, text } of parts) {
     if (typeof text !== 'string' || text.length === 0) continue;
     if (part !== 'answer' && !guardrail.scope.includes(part)) continue;
-    try {
-      if (guardrail.detectors.some(detector => detector.type === 'secrets')) {
+    if (checksSecrets) {
+      try {
         for (const finding of detectSecrets(text, secrets())) findings.push({ part, ...finding });
+      } catch (error) {
+        fail(error);
       }
+    }
+    try {
       const { findings: patternFindings } = detectPatterns(text, guardrail.detectors, {
-        runRegex,
+        runRegex: guardedRegex,
         compiled: guardrail.compiled
       });
       for (const finding of patternFindings) findings.push({ part, ...finding });
     } catch (error) {
-      failure = error?.code === 'GUARDRAIL_TIMEOUT' ? 'timeout' : 'error';
+      fail(error);
     }
   }
   return { findings, failure };
