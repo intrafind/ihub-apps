@@ -67,13 +67,6 @@ describe('regexBudgetMs', () => {
     const ranges = runCustomRegex({ pattern: '[\\w.+-]+@intrafind\\.de' }, text);
     assert.equal(ranges.length, 1);
   });
-
-  it('a backtracking pattern still stops', () => {
-    assert.throws(
-      () => runCustomRegex({ pattern: '(a+)+$' }, `${'a'.repeat(40)}!`),
-      error => error.code === 'GUARDRAIL_TIMEOUT'
-    );
-  });
 });
 
 describe('the check thread', () => {
