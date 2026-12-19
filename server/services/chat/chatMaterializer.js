@@ -82,6 +82,7 @@ import { cardCounts, storeGeneratedArtifacts, storeGeneratedFilesNow } from './t
 
 export { storeGeneratedArtifacts, storeGeneratedFilesNow };
 import { boundAnswerBasis } from './answerBasis.js';
+import { peekRunEnd, settleAgentRun } from '../agents/agentRunEnd.js';
 
 const COMPONENT = 'chatMaterializer';
 
@@ -624,6 +625,26 @@ export async function materializeAssistantTurn(params) {
 }
 
 /**
+ * How the run of an agent ended, as the stored answer keeps it (`agentRun`),
+ * or nothing: only a run whose model called `finish_run` has one.
+ *
+ * @param {string} runId
+ * @returns {{agentRun?: Object}}
+ */
+function agentRunOf(runId) {
+  const end = peekRunEnd(runId);
+  if (!end) return {};
+  return {
+    agentRun: {
+      endState: end.endState,
+      result: end.result,
+      open: end.open,
+      ...(end.reason ? { reason: end.reason, action: end.action } : {})
+    }
+  };
+}
+
+/**
  * The marker of an answer continued after a server restart, as the stored
  * message keeps it (`{ attempt, reason, at }`), or nothing.
  *
@@ -854,6 +875,8 @@ export async function settleAssistantTurn({
             ...(sources ? { sources } : {}),
             ...(summary?.provenance ? { provenance: summary.provenance } : {}),
             ...(answerBasis ? { answerBasis } : {}),
+            // How the run of an agent ended, when its model said so (`finish_run`).
+            ...agentRunOf(runId),
             ...resumeMarkerOf(summary)
           },
           // The end of the transcript for an ordinary turn, and the position
@@ -935,6 +958,19 @@ export async function settleAssistantTurn({
       return outcome;
     }
     outcome.message = appended?.message ?? null;
+    // A chat of an agent: how the run ended goes to the agent's index, its
+    // search and, when it needs the user, a notice. Off the answer path.
+    if (chat.agent) {
+      void settleAgentRun({
+        chat,
+        runId,
+        status,
+        content,
+        repository,
+        watched: clientConnected === true,
+        tainted
+      });
+    }
     return outcome;
   } catch (err) {
     logger.error('Chat assistant turn not materialized', {

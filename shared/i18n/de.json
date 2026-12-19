@@ -17163,5 +17163,17 @@
       "added": "Sie können jetzt „{{projectName}}“ nutzen",
       "roleChanged": "Ihr Zugriff auf „{{projectName}}“ hat sich geändert"
     }
+  },
+  "agents": {
+    "chat": {
+      "loading": "Agent wird geladen…",
+      "loadFailed": "Der Agent konnte nicht geladen werden.",
+      "runsAsYou": "Läuft als Sie",
+      "kind": {
+        "conversation": "Unterhaltung",
+        "scheduled": "Geplant",
+        "handoff": "Übergeben"
+      }
+    }
   }
 }

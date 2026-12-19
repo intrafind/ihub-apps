@@ -9,7 +9,8 @@ import { authRequired } from '../../middleware/authRequired.js';
 import { requireFeature } from '../../featureRegistry.js';
 import { findByIdCaseInsensitive } from '../../utils/resourceLookup.js';
 import { isUserAppId } from '../../../shared/userAppContent.js';
-import { resolveAppForChat } from '../../services/userApps/resolveApp.js';
+import { isStoreGrantedApp, resolveAppForChat } from '../../services/userApps/resolveApp.js';
+import { isAgentId } from '../../../shared/agentDefinition.js';
 import validate from '../../validators/validate.js';
 import { feedbackSchema } from '../../validators/index.js';
 import { buildServerPath } from '../../utils/basePath.js';
@@ -47,10 +48,12 @@ export async function requireAppFeedbackEnabled(req, res, next) {
   if (!appId) return next();
   const { data: apps = [] } = configCache.getApps(true) || {};
   const appConfig = findByIdCaseInsensitive(apps, appId);
-  if (!appConfig && isUserAppId(appId)) {
+  if (!appConfig && (isUserAppId(appId) || isAgentId(appId))) {
     try {
       const found = await resolveAppForChat(appId, req.user, { req });
-      return next(found?.userApp ? undefined : new ServiceError('NOT_FOUND', 'App not found'));
+      return next(
+        isStoreGrantedApp(found) ? undefined : new ServiceError('NOT_FOUND', 'App not found')
+      );
     } catch (error) {
       return next(error);
     }

@@ -24,6 +24,7 @@
  */
 import configCache from '../../configCache.js';
 import { isUserAppId } from '../../../shared/userAppContent.js';
+import { isAgentId } from '../../../shared/agentDefinition.js';
 
 /** The values of `scope` on `GET /api/apps`. */
 export const USER_APP_SCOPES = Object.freeze(['mine', 'shared', 'personal']);
@@ -49,7 +50,20 @@ async function loadResolution() {
  * if (isUnresolvedUserAppId(appId, found)) throw new ServiceError('NOT_FOUND', 'App not found');
  */
 export function isUnresolvedUserAppId(appId, found) {
-  return isUserAppId(appId) && !found?.app;
+  return (isUserAppId(appId) || isAgentId(appId)) && !found?.app;
+}
+
+/**
+ * Whether the app of {@link resolveAppForChat} was granted by its store and
+ * not by the group permission `apps`: a personal app (owner and shares) or an
+ * agent (its owner). A site that checks the group permission of an admin app
+ * skips that check for these.
+ *
+ * @param {Object|null|undefined} found - What {@link resolveAppForChat} answered.
+ * @returns {boolean}
+ */
+export function isStoreGrantedApp(found) {
+  return Boolean(found?.app && (found.userApp || found.agent));
 }
 
 /**
@@ -71,7 +85,11 @@ export function isUnresolvedUserAppId(appId, found) {
  * @param {Object} [options.req] - The request; the decision is memoised on it.
  * @param {Object} [options.repository] - The store of personal apps; defaults
  *   to the process-wide one.
- * @returns {Promise<{app: Object, userApp: null | {record: Object, permissions: Object,
+ * An agent id (`agt_…`) resolves through `services/agents/agentResolution.js`:
+ * the answer then carries `agent` (`{record, version, capabilities, approval}`)
+ * and `userApp` is null.
+ *
+ * @returns {Promise<{app: Object, agent?: Object, userApp: null | {record: Object, permissions: Object,
  *   capabilities: Array<{id: string, requested: boolean, granted: boolean, reason?: string}>,
  *   approval: {mode: 'writes'|'always', chatGrants: boolean}}} | null>}
  *
@@ -83,6 +101,12 @@ export function isUnresolvedUserAppId(appId, found) {
  * }
  */
 export async function resolveAppForChat(appId, user, { req, repository } = {}) {
+  // An agent (feature `agents`): only its owner chats with it. The agent shape
+  // is reserved: a config app with such an ID never answers here.
+  if (isAgentId(appId)) {
+    const { resolveAgentForChat } = await import('../agents/agentResolution.js');
+    return resolveAgentForChat(appId, user, { req });
+  }
   if (isUserAppId(appId)) {
     const { resolveUserApp } = await loadResolution();
     const personal = await resolveUserApp(appId, user, { req, repository });

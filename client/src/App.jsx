@@ -32,6 +32,7 @@ const ActivityPage = lazyWithRetry(() => import('./features/activity/pages/Activ
 const NotificationsPage = lazyWithRetry(
   () => import('./features/notifications/pages/NotificationsPage')
 );
+const AgentChatPage = lazyWithRetry(() => import('./features/agents/pages/AgentChatPage'));
 const TaskDetailPage = lazyWithRetry(() => import('./features/tasks/pages/TaskDetailPage'));
 const TaskEditorPage = lazyWithRetry(() => import('./features/tasks/pages/TaskEditorPage'));
 const ProjectsPage = lazyWithRetry(() => import('./features/projects/pages/ProjectsPage'));
@@ -323,6 +324,20 @@ function NotificationsRoute() {
   );
 }
 
+// Agents (feature `agents`, a preview that ships off). Gated inside the element:
+// the feature flags arrive with the platform config, after the first render.
+function AgentsRoute({ component: Component }) {
+  const { platformConfig, isLoading } = usePlatformConfig();
+  const featureFlags = useFeatureFlags();
+  if (isLoading && !platformConfig) return <AdminLoading />;
+  if (!featureFlags.isEnabled('agents', false)) return <NotFound />;
+  return (
+    <Suspense fallback={<AdminLoading />}>
+      <Component />
+    </Suspense>
+  );
+}
+
 // User projects (#1036). Gated inside the element for the same reason as
 // ChatHistoryRoute: `platformConfig.projects.userProjects` and the auth status
 // only resolve inside the providers.
@@ -605,6 +620,15 @@ function App({ router = 'browser' } = {}) {
           />
           {/* The pages lived under /tasks; old links and bookmarks redirect. */}
           <Route path="tasks/*" element={<LegacyTasksRedirect />} />
+          {/* Agents (feature `agents`) — gated in the element (see AgentsRoute). */}
+          <Route
+            path="agents/:agentId/chats/new"
+            element={<AgentsRoute component={AgentChatPage} />}
+          />
+          <Route
+            path="agents/:agentId/chats/:chatId"
+            element={<AgentsRoute component={AgentChatPage} />}
+          />
           {/* Activity — gated in the element (see ActivityRoute). */}
           <Route path="activity" element={<ActivityRoute />} />
           <Route path="activity/notifications" element={<NotificationsRoute />} />

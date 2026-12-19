@@ -50,7 +50,11 @@ import { buildContentDisposition } from '../utils/safeContentDisposition.js';
 import configCache from '../configCache.js';
 import { canUserAccessResource } from '../utils/authorization.js';
 import { appAllowsUserProjects } from '../../shared/appProjects.js';
-import { isUnresolvedUserAppId, resolveAppForChat } from '../services/userApps/resolveApp.js';
+import {
+  isStoreGrantedApp,
+  isUnresolvedUserAppId,
+  resolveAppForChat
+} from '../services/userApps/resolveApp.js';
 import runLog from '../services/loop/RunLog.js';
 import { isAnonymousUser, resolvePrincipal } from '../services/loop/runIdentity.js';
 import { authorizeChat } from '../services/chat/chatAccess.js';
@@ -471,7 +475,7 @@ async function appOfChat(appId, req) {
   if (isUnresolvedUserAppId(appId, found)) throw new ServiceError('NOT_FOUND', 'App not found');
   const app = found?.app || null;
   if (!app) return { app: null, personal: false };
-  if (found.userApp) return { app, personal: true };
+  if (isStoreGrantedApp(found)) return { app, personal: true };
   if (app.enabled === false && !canUserAccessResource(req.user, 'apps', app.id)) {
     return { app: null, personal: false };
   }

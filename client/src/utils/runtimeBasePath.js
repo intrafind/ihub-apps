@@ -34,6 +34,7 @@ export const KNOWN_ROUTES = [
   'scheduled', // Scheduled tasks
   'tasks', // Old path of Scheduled; redirects to /scheduled
   'activity', // Your own running and waiting work
+  'agents', // Agents: their pages and their chats
   'projects', // User projects (documents, instructions and chats)
   'search', // iFinder search page (the iFinder web UI inside iHub)
   'help', // Help: the user guide and FAQ

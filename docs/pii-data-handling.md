@@ -458,7 +458,7 @@ waiting to start or to continue, scheduled tasks), then what the user made.
 | `user-apps`, `user-app-shares`, `user-app-revisions` | Personal apps the user owns, with their stored versions; the user is taken off apps of others | Always |
 | `user-skills`, `user-skill-versions`, `user-skill-shares` | The user's skills with their versions; the user is taken off skills others shared with them | Always |
 | `user-workflows`, `user-workflow-versions`, `user-workflow-shares` | Personal workflows the user owns, with their versions; the user is taken off workflows others shared with them | Always |
-| `user-agents`, `agent-versions` | The agents the user created: name, goal, instructions, tools, and every version of them | Always |
+| `user-agents`, `agent-versions`, `agent-chats`, `agent-memory`, `agent-chat-text` | The agents the user created: name, goal, instructions, tools, every version of them, the list of their chats (titles, results, open items), the text of their newest messages for the search of earlier chats, and their memory. The chats themselves go with the user's chats | Always |
 | `workflow-triggers` | The state of the schedules and webhooks the user owns: of their personal workflows, and of workflow files where they set a trigger. In the workflow file, that trigger's owner snapshot (name, e-mail, groups) is replaced by the time of the deletion, and the trigger starts nothing until an admin saves it again | Always |
 | `integration-requests` | The user's requests for catalog integrations | Always |
 | `contents/data/quota-usage.json` | The user's usage-limit counters, with their name and groups | Up to 400 days |

@@ -19,6 +19,14 @@
  * | `DELETE /api/agents/{agentId}` | 204 |
  * | `GET /api/agents/{agentId}/versions` | `{ items, nextCursor }`, newest first |
  * | `POST /api/agents/{agentId}/versions/{version}/_restore` | the agent after the restore |
+ * | `GET /api/agents/{agentId}/chats` | `{ items, nextCursor }`: the agent's chats, last activity first |
+ * | `POST /api/agents/{agentId}/chats` | 201 with the new chat and `Location: /api/chats/{chatId}` |
+ * | `GET /api/agents/{agentId}/feed` | `{ items, nextCursor }`: what the agent's runs ended with |
+ * | `GET /api/agents/{agentId}/memory` | the agent's memory |
+ * | `PUT /api/agents/{agentId}/memory` | the memory after the change |
+ *
+ * A message to an agent chat goes through `POST /api/chats/{chatId}/messages`
+ * with the agent's id as `appId`, like any chat.
  *
  * Refusals: the feature off is `FEATURE_DISABLED` (403); a caller who may
  * not use agents `AGENTS_NOT_ALLOWED` (403); an agent the caller does not own
@@ -46,6 +54,17 @@ import {
   agentRestoreSchema
 } from '../validators/agentDefinitionSchema.js';
 import { isAgentId } from '../../shared/agentDefinition.js';
+import { randomUUID } from 'node:crypto';
+import { z } from 'zod';
+import runLog from '../services/loop/RunLog.js';
+import { resolveChatOwner } from '../services/chat/chatOwner.js';
+import { getChatRepository, MAX_TITLE_LENGTH } from '../services/chat/ChatRepository.js';
+import { deleteChatWithCascade } from '../services/chat/chatDeletion.js';
+import { getWorkflowStateRepository } from '../services/workflow/WorkflowStateRepository.js';
+import { getAgentChatIndex } from '../services/agents/agentChats.js';
+import { getAgentMemoryStore, MAX_MEMORY_CHARS } from '../services/agents/agentMemory.js';
+import { deleteAgentWithData } from '../services/agents/agentDeletion.js';
+import { stripHiddenCharacters } from '../validators/userAppSchema.js';
 
 const NOT_FOUND = 'Agent not found';
 
@@ -97,6 +116,86 @@ function contentKeysOf(body) {
   return Object.fromEntries(
     AGENT_CONTENT_KEYS.filter(key => body[key] !== undefined).map(key => [key, body[key]])
   );
+}
+
+/** The body of `POST /api/agents/{agentId}/chats`. */
+const createChatSchema = z.object({ title: z.string().max(MAX_TITLE_LENGTH).optional() }).strict();
+
+/** The body of `PUT /api/agents/{agentId}/memory`. */
+const memorySchema = z
+  .object({
+    body: z
+      .string()
+      .transform(stripHiddenCharacters)
+      .pipe(z.string().max(MAX_MEMORY_CHARS, `At most ${MAX_MEMORY_CHARS} characters`)),
+    expectedVersion: z.number().int().min(0).optional()
+  })
+  .strict();
+
+/** `limit` and `cursor` of a list: an opaque cursor over a list read whole. */
+function pageOf(items, query) {
+  const limit = Math.min(Math.max(Number.parseInt(query.limit, 10) || 50, 1), 200);
+  let start = 0;
+  if (typeof query.cursor === 'string' && query.cursor !== '') {
+    const decoded = Number.parseInt(Buffer.from(query.cursor, 'base64url').toString(), 10);
+    if (!Number.isInteger(decoded) || decoded < 0) {
+      throw new ServiceError('VALIDATION_FAILED', 'Invalid cursor');
+    }
+    start = decoded;
+  }
+  const end = start + limit;
+  return {
+    items: items.slice(start, end),
+    nextCursor: end < items.length ? Buffer.from(String(end)).toString('base64url') : null
+  };
+}
+
+/** One entry of the chat index as the routes answer it. */
+function chatEntryView(entry) {
+  return {
+    chatId: entry.chatId,
+    title: entry.title || '',
+    kind: entry.kind,
+    agentVersion: entry.agentVersion ?? null,
+    endState: entry.endState ?? null,
+    ...(entry.result ? { result: entry.result } : {}),
+    openItems: entry.openItems || [],
+    ...(entry.reason ? { reason: entry.reason } : {}),
+    ...(entry.action ? { action: entry.action } : {}),
+    createdAt: entry.createdAt,
+    activityAt: entry.activityAt,
+    ...(entry.endedAt ? { endedAt: entry.endedAt } : {})
+  };
+}
+
+/** The memory as the routes answer it. */
+function memoryView(memory) {
+  return {
+    body: memory.body || '',
+    version: memory.version || 0,
+    updatedAt: memory.updatedAt ?? null,
+    updatedBy: memory.updatedBy ?? null
+  };
+}
+
+/** The chat store, or 503 when chats cannot be stored. */
+function requireChats() {
+  const repository = getChatRepository();
+  if (!repository?.isAvailable?.()) {
+    throw new ServiceError('AGENTS_UNAVAILABLE', 'Chats cannot be stored');
+  }
+  return repository;
+}
+
+/** Delete one chat with its runs, as `DELETE /api/chats/{chatId}` does. */
+async function deleteAgentChat(repository, chatId) {
+  const { stopChatJob } = await import('../services/chat/chatTurnJob.js');
+  await stopChatJob(chatId, { code: 'CHAT_DELETED' });
+  await deleteChatWithCascade(repository, chatId, {
+    deleteRun: runId => runLog.deleteRun(runId),
+    removeWorkflowState: runId => getWorkflowStateRepository().remove(runId),
+    component: 'AgentRoutes'
+  });
 }
 
 function audit(req, action, agent) {
@@ -188,7 +287,7 @@ export default function registerAgentRoutes(app) {
    *     tags:
    *       - Agents
    *   delete:
-   *     summary: Delete an agent with its versions
+   *     summary: Delete an agent with its versions, its chats and its memory
    *     tags:
    *       - Agents
    */
@@ -227,7 +326,11 @@ export default function registerAgentRoutes(app) {
   app.delete(buildServerPath(`${base}/:agentId`), ...idGate, async (req, res) => {
     const { repo } = requireAgents(req);
     const agent = await loadOwned(req, repo);
-    await repo.delete(agent.id);
+    const chats = getChatRepository();
+    await deleteAgentWithData(agent, {
+      repository: repo,
+      deleteChat: chats?.isAvailable?.() ? chatId => deleteAgentChat(chats, chatId) : null
+    });
     audit(req, 'delete', agent);
     res.status(204).end();
   });
@@ -290,4 +393,140 @@ export default function registerAgentRoutes(app) {
       res.json(agentView(restored));
     }
   );
+
+  /**
+   * @swagger
+   * /api/agents/{agentId}/chats:
+   *   get:
+   *     summary: The chats of an agent, last activity first
+   *     description: Answers `{ items, nextCursor }` with `limit` (1–200, default 50) and `cursor`. Each item has `chatId`, `title`, `kind` (`conversation`, `scheduled`, `handoff`), `agentVersion`, `endState`, `result`, `openItems`, `createdAt` and `activityAt`.
+   *     tags:
+   *       - Agents
+   *   post:
+   *     summary: Start a chat with an agent
+   *     description: |
+   *       Body: optional `title`. Answers 201 with `{ chatId, agentId, agentVersion, kind }` and
+   *       `Location: /api/chats/{chatId}`. Send messages to the chat with
+   *       `POST /api/chats/{chatId}/messages` and the agent's id as `appId`.
+   *     tags:
+   *       - Agents
+   */
+  app.get(buildServerPath(`${base}/:agentId/chats`), ...idGate, async (req, res) => {
+    const { repo } = requireAgents(req);
+    const agent = await loadOwned(req, repo);
+    const entries = await getAgentChatIndex().list(agent.id);
+    res.setHeader('Cache-Control', 'private, no-store');
+    const page = pageOf(entries, req.query);
+    res.json({ items: page.items.map(chatEntryView), nextCursor: page.nextCursor });
+  });
+
+  app.post(buildServerPath(`${base}/:agentId/chats`), ...idGate, async (req, res) => {
+    const { repo } = requireAgents(req);
+    const agent = await loadOwned(req, repo);
+    const body = createChatSchema.parse(req.body || {});
+    const repository = requireChats();
+    const owner = await resolveChatOwner(req.user, { mode: runLog.identityMode() });
+    if (!owner) {
+      throw new ServiceError('CHAT_OWNER_REQUIRED', 'This chat has no owner to be stored under');
+    }
+    const chatId = randomUUID();
+    const chat = await repository.ensureChat({
+      chatId,
+      ownerId: owner.id,
+      identityMode: owner.mode,
+      appId: agent.id,
+      modelId: agent.content?.model || undefined,
+      title: body.title,
+      origin: { createdVia: 'ui' },
+      agent: { version: agent.version, kind: 'conversation' }
+    });
+    if (!chat) throw new ServiceError('AGENTS_UNAVAILABLE', 'Chats cannot be stored');
+    await getAgentChatIndex().upsert(agent.id, chatId, {
+      ownerId: chat.ownerId,
+      kind: 'conversation',
+      title: chat.title || '',
+      agentVersion: agent.version,
+      activityAt: chat.createdAt
+    });
+    sendCreated(res, `/api/chats/${segment(chatId)}`, {
+      chatId,
+      agentId: agent.id,
+      agentVersion: agent.version,
+      kind: 'conversation'
+    });
+  });
+
+  /**
+   * @swagger
+   * /api/agents/{agentId}/feed:
+   *   get:
+   *     summary: What the runs of an agent ended with, newest first
+   *     description: Answers `{ items, nextCursor }` with `limit` and `cursor`; only chats whose last run ended with an end state or a result. Read from the agent's index, never from the chats.
+   *     tags:
+   *       - Agents
+   */
+  app.get(buildServerPath(`${base}/:agentId/feed`), ...idGate, async (req, res) => {
+    const { repo } = requireAgents(req);
+    const agent = await loadOwned(req, repo);
+    const entries = (await getAgentChatIndex().list(agent.id)).filter(
+      entry => entry.endState || entry.result
+    );
+    res.setHeader('Cache-Control', 'private, no-store');
+    const page = pageOf(entries, req.query);
+    res.json({ items: page.items.map(chatEntryView), nextCursor: page.nextCursor });
+  });
+
+  /**
+   * @swagger
+   * /api/agents/{agentId}/memory:
+   *   get:
+   *     summary: The memory of an agent
+   *     description: Answers `{ body, version, updatedAt, updatedBy }`; version 0 and an empty body when nothing was written. Every chat of the agent starts from it.
+   *     tags:
+   *       - Agents
+   *   put:
+   *     summary: Replace the memory of an agent
+   *     description: |
+   *       Body: `body` (at most 20,000 characters) and `expectedVersion`, the version the change
+   *       was made against. `VERSION_CONFLICT` (409) when the memory moved on.
+   *     tags:
+   *       - Agents
+   */
+  app.get(buildServerPath(`${base}/:agentId/memory`), ...idGate, async (req, res) => {
+    const { repo } = requireAgents(req);
+    const agent = await loadOwned(req, repo);
+    res.setHeader('Cache-Control', 'private, no-store');
+    res.json(memoryView(await getAgentMemoryStore().get(agent.id)));
+  });
+
+  app.put(buildServerPath(`${base}/:agentId/memory`), ...idGate, async (req, res) => {
+    const { repo } = requireAgents(req);
+    const agent = await loadOwned(req, repo);
+    const body = memorySchema.parse(req.body || {});
+    const store = getAgentMemoryStore();
+    if (!store.isAvailable())
+      throw new ServiceError('AGENTS_UNAVAILABLE', 'Agents are unavailable');
+    let memory;
+    try {
+      memory = await store.put(agent.id, body.body, {
+        actor: req.user,
+        expectedVersion: body.expectedVersion
+      });
+    } catch (error) {
+      // Two saves at once both pass the version check; the store's etag then
+      // refuses the second one. Both are the same conflict to the client.
+      if (error?.code === 'VERSION_CONFLICT' || error?.code === 'ETAG_MISMATCH') {
+        throw new ServiceError('VERSION_CONFLICT', 'The memory was changed in the meantime');
+      }
+      throw error;
+    }
+    logAudit({
+      req,
+      action: 'update',
+      resource: 'agent',
+      resourceId: agent.id,
+      summary: `update memory of agent ${agent.id} (version ${memory.version})`
+    });
+    res.json(memoryView(memory));
+  });
 }
