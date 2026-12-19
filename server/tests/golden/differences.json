@@ -424,6 +424,17 @@
       "pr": "4402",
       "signedBy": null,
       "signedOn": null
+    },
+    {
+      "id": "recall-pattern",
+      "title": "The tool that reads an earlier condensed result can search it for a word",
+      "state": "proposed",
+      "decision": "Proposed: accept as an added optional argument. recall_tool_result gains pattern: plain text, compared without case and never as a regular expression, that returns only the matching lines of the condensed result with two lines around each, within one page. Its description names the option. In the compaction goldens the recorded definition of this one tool changes (its description and the new property), so the tool schema the model is sent, its hash in the ledger and the evidence record of that request change with it. No event is added, removed or moved, and no call uses the argument.",
+      "goldens": ["chat/compaction.json", "chat/compaction-post-stream.json"],
+      "parts": ["evidence", "ledger", "modelRequests", "toolSchemas"],
+      "pr": "4468",
+      "signedBy": null,
+      "signedOn": null
     }
   ]
 }
