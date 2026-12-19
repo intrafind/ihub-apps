@@ -315,6 +315,9 @@ export class AgentLoop {
    * @param {boolean} [request.persistChat] - the chat (`refs.chatId`) is stored:
    *   its compaction checkpoints are read at the start and written with each
    *   digest (`ChatCheckpointStore`, #3192)
+   * @param {boolean} [request.chatHistory=true] - the run includes the chat's earlier
+   *   turns: false (`sendChatHistory: false`) gives it neither the digests of their
+   *   checkpoints nor a recall of their results; its own are still kept
    * @param {Array} [request.seams] - per-run seams (in addition to `use()`d ones)
    * @param {string} [request.purpose='agent-step']
    * @param {number} [request.timeoutMs] - hard timeout for each model call
@@ -2457,6 +2460,9 @@ export class AgentLoop {
       // Only after the load: a run that does not know the chat's last ref
       // must not write one that an earlier checkpoint already names.
       state.chatCheckpoints = true;
+      // Sent without earlier turns: the refs go on after theirs, and that is
+      // all; nothing of them is read back.
+      state.chatRecall = ctx.request.chatHistory !== false;
     } catch (err) {
       this.logger.warn('Compaction checkpoints of the chat could not be read', {
         component: COMPONENT,
@@ -2468,6 +2474,7 @@ export class AgentLoop {
     }
     if (!current) return;
     state.nextRef = Math.max(state.nextRef, current.nextRef);
+    if (!state.chatRecall) return;
     if (!current.checkpoints.some(checkpoint => checkpoint.refs?.length > 0)) return;
     this._offerRecall(ctx);
     const text = checkpointContext(current, {
@@ -2553,7 +2560,7 @@ export class AgentLoop {
    * @private
    */
   async _readChatCheckpoint(ctx, ref) {
-    if (!ctx.compaction.chatCheckpoints) return null;
+    if (!ctx.compaction.chatCheckpoints || ctx.compaction.chatRecall !== true) return null;
     try {
       const entry = await this._checkpointStore().read(ctx.refs.chatId, ref);
       return entry ? { ...entry, fromChat: true } : null;
