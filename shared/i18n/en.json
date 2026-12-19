@@ -15613,6 +15613,7 @@
     "MCP_AUTH_REFRESH_FAILED": "The sign-in to the MCP server could not be refreshed. Try again in a moment.",
     "APPROVAL_REQUIRED_NO_USER": "This call needs a person's approval, and this client cannot ask for it.",
     "APPROVAL_ALREADY_ANSWERED": "This approval was already answered.",
+    "TOOL_DENIED_BY_RULE": "An administrator's rule does not allow this tool here.",
     "APP_NOT_FOUND": "The app does not exist or is not available to you.",
     "CHAT_BUSY": "An answer is still being written in this chat. Wait until it has finished, or stop it.",
     "CHAT_STORAGE_UNAVAILABLE": "Chats cannot be saved right now. Please try again later.",
