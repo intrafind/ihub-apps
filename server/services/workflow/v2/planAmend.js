@@ -63,13 +63,16 @@ export function parsePlan(plan) {
 
 /**
  * The first limit a parsed plan exceeds, or null. Fills in the `limit` of a
- * For each that has none, in place.
+ * For each that has none, in place: the limit the same For each had in the
+ * last revision, so an unchanged plan stays unchanged after an admin changed
+ * the default, or the default of this installation for a new one.
  *
  * @param {{steps: Object[]}} plan - A parsed plan.
  * @param {ReturnType<import('./planLimits.js').planLimits>} limits
+ * @param {Object[]} [before] - The steps of the last revision.
  * @returns {{limit: string, value: number, max: number}|null}
  */
-export function exceededLimitOf(plan, limits) {
+export function exceededLimitOf(plan, limits, before = []) {
   if (plan.steps.length > limits.maxSteps) {
     return { limit: 'maxSteps', value: plan.steps.length, max: limits.maxSteps };
   }
@@ -77,7 +80,10 @@ export function exceededLimitOf(plan, limits) {
   if (depth > limits.maxDepth) return { limit: 'maxDepth', value: depth, max: limits.maxDepth };
   for (const step of plan.steps) {
     if (step.kind !== 'for-each') continue;
-    if (step.limit === undefined) step.limit = limits.maxForEachItems;
+    if (step.limit === undefined) {
+      const was = before.find(entry => entry.id === step.id && entry.kind === 'for-each');
+      step.limit = Number.isInteger(was?.limit) ? was.limit : limits.maxForEachItems;
+    }
     if (step.limit > limits.maxForEachItems) {
       return { limit: 'maxForEachItems', value: step.limit, max: limits.maxForEachItems };
     }
@@ -86,6 +92,22 @@ export function exceededLimitOf(plan, limits) {
     }
   }
   return null;
+}
+
+/**
+ * The status of a step for what a plan may change: `pending` only for a step
+ * that has not started. A For each that waits to go on (an answer resumed it,
+ * a restart) is pending again but keeps the items it worked on: it counts as
+ * `started`.
+ *
+ * @param {Object|undefined} entry - The step's entry.
+ * @returns {string}
+ */
+export function startedStatusOf(entry) {
+  const status = entry?.status ?? STEP_STATUS.PENDING;
+  if (status !== STEP_STATUS.PENDING) return status;
+  const progressed = entry?.startedAt || Object.keys(entry?.items || {}).length > 0;
+  return progressed ? 'started' : STEP_STATUS.PENDING;
 }
 
 /**
@@ -113,7 +135,7 @@ function sameStep(a, b) {
 export function diffPlan(before, after, stepStates = {}) {
   const old = new Map(before.map(step => [step.id, step]));
   const next = new Map(after.map(step => [step.id, step]));
-  const statusOf = step => stepStates?.[step.parent ?? step.id]?.status ?? STEP_STATUS.PENDING;
+  const statusOf = step => startedStatusOf(stepStates?.[step.parent ?? step.id]);
   const out = { added: [], changed: [], removed: [], kept: [], immutable: [] };
   for (const step of after) {
     const was = old.get(step.id);
@@ -138,7 +160,7 @@ export function diffPlan(before, after, stepStates = {}) {
   const listed = new Set(out.immutable.map(entry => entry.id));
   for (const step of after) {
     if (!step.parent || listed.has(step.id)) continue;
-    const status = stepStates?.[step.parent]?.status ?? STEP_STATUS.PENDING;
+    const status = startedStatusOf(stepStates?.[step.parent]);
     if (status === STEP_STATUS.PENDING) continue;
     const was = old.get(step.id);
     if (!was) out.immutable.push({ id: step.id, status, change: 'added' });
@@ -157,12 +179,12 @@ export function diffPlan(before, after, stepStates = {}) {
  * @returns {{steps: Object[], results?: Object}}
  * @throws {ServiceError} `PLAN_INVALID` or `PLAN_LIMIT_REACHED`.
  */
-function checkedPlanOf(plan, limits) {
+function checkedPlanOf(plan, limits, before = []) {
   const parsed = parsePlan(plan);
   if (parsed.errors) {
     throw new ServiceError('PLAN_INVALID', 'The plan is not valid', { details: parsed.errors });
   }
-  const exceeded = exceededLimitOf(parsed.plan, limits);
+  const exceeded = exceededLimitOf(parsed.plan, limits, before);
   if (exceeded) {
     throw new ServiceError(
       'PLAN_LIMIT_REACHED',
@@ -210,7 +232,7 @@ export function checkFirstPlan(definition, { limits }) {
  * @throws {ServiceError} `PLAN_INVALID`, `PLAN_LIMIT_REACHED` or `PLAN_STEP_IMMUTABLE`.
  */
 export function checkPlanChange(current, plan, { limits, stepStates = {} }) {
-  const parsed = { plan: checkedPlanOf(plan, limits) };
+  const parsed = { plan: checkedPlanOf(plan, limits, current.steps || []) };
   const diff = diffPlan(current.steps || [], parsed.plan.steps, stepStates);
   if (diff.immutable.length > 0) {
     const names = diff.immutable.map(entry => `"${entry.id}" (${entry.change})`).join(', ');

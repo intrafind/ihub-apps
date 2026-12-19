@@ -28,7 +28,7 @@ import {
 } from '../services/workflow/v2/DefinitionStore.js';
 import { StepStateStore } from '../services/workflow/v2/stepState.js';
 import { executorFor } from '../services/workflow/v2/steps/executors.js';
-import { diffPlan } from '../services/workflow/v2/planAmend.js';
+import { diffPlan, startedStatusOf } from '../services/workflow/v2/planAmend.js';
 import {
   DEFAULT_PLAN_LIMITS,
   PLAN_LIMIT_CEILINGS,
@@ -508,6 +508,116 @@ describe('plan revisions', () => {
       assert.equal(await second.remove('run-1'), true);
       assert.deepEqual(await revisionKeys(provider, 'run-1'), []);
     });
+  });
+
+  it('never lets a late writer put an older plan over a newer one', async () => {
+    await withStorage(async provider => {
+      const seed = new DefinitionStore({ documents: () => provider.documents });
+      await seed.create('run-1', PLAN, { ownerId: OWNER, locked: false });
+      // Writer A stores revision 2, then stalls before its definition write;
+      // writer B rolls forward to 2 and stores revision 3 meanwhile.
+      let other = null;
+      const documents = new Proxy(provider.documents, {
+        get(target, prop) {
+          if (prop !== 'put') return Reflect.get(target, prop).bind?.(target) ?? target[prop];
+          return async (ns, key, data, opts) => {
+            if (ns === WORKFLOW_DEFINITIONS_NAMESPACE && data.revision === 2 && !other) {
+              other = new DefinitionStore({ documents: () => provider.documents });
+              await other.amend(
+                'run-1',
+                { steps: [START, write('report', 'three')] },
+                { cause: { callId: 'b' } }
+              );
+            }
+            return target.put(ns, key, data, opts);
+          };
+        }
+      });
+      const late = new DefinitionStore({ documents: () => documents });
+      const result = await late.amend(
+        'run-1',
+        { steps: [START, write('report', 'two')] },
+        { cause: { callId: 'a' } }
+      );
+      assert.equal(result.revision, 2, 'the change of A is stored as revision 2');
+      const doc = await provider.documents.get(WORKFLOW_DEFINITIONS_NAMESPACE, 'run-1');
+      assert.equal(doc.data.revision, 3, 'revision 3 stays the definition');
+      assert.equal((await late.get('run-1')).revision, 3, 'A does not keep the older plan');
+    });
+  });
+
+  it('answers a replay of an unchanged call the same, also after a later change', async () => {
+    await withStorage(async provider => {
+      const store = new DefinitionStore({ documents: () => provider.documents });
+      await store.create('run-1', PLAN, { ownerId: OWNER, locked: false });
+      const same = { steps: [START, write('report', 'first')] };
+      const first = await store.amend('run-1', same, { cause: { callId: 'same' } });
+      assert.equal(first.unchanged, true);
+      await store.amend(
+        'run-1',
+        { steps: [START, write('report', 'two')] },
+        { cause: { callId: 'c2' } }
+      );
+      const replay = await store.amend('run-1', same, { cause: { callId: 'same' } });
+      assert.equal(replay.repeated, true);
+      assert.equal(replay.revision, 1);
+      assert.equal((await store.get('run-1')).definition.steps[1].template, 'two');
+    });
+  });
+
+  it('keeps the limit a For each had when a resent plan leaves it out', async () => {
+    await withStorage(async provider => {
+      const store = new DefinitionStore({ documents: () => provider.documents });
+      const loop = { id: 'each', kind: 'for-each', items: 'input.topic' };
+      const plan = { ...PLAN, steps: [START, loop, write('item', 'x', { parent: 'each' })] };
+      await store.create('run-1', plan, { ownerId: OWNER, locked: false });
+      const lower = { ...DEFAULT_PLAN_LIMITS, maxForEachItems: 150 };
+      const again = await store.amend(
+        'run-1',
+        { steps: plan.steps },
+        { cause: { callId: 'again' }, limits: { ...lower, maxForEachItems: 250 } }
+      );
+      assert.equal(again.unchanged, true, 'a higher default changes nothing');
+      const each = (await store.get('run-1')).definition.steps.find(step => step.id === 'each');
+      assert.equal(each.limit, DEFAULT_PLAN_LIMITS.maxForEachItems);
+    });
+  });
+
+  it('takes back the definition when its first revision cannot be stored', async () => {
+    await withStorage(async provider => {
+      let fail = true;
+      const documents = new Proxy(provider.documents, {
+        get(target, prop) {
+          if (prop !== 'put') return Reflect.get(target, prop).bind?.(target) ?? target[prop];
+          return async (ns, key, data, opts) => {
+            if (ns === WORKFLOW_DEFINITION_REVISIONS_NAMESPACE && fail) {
+              fail = false;
+              throw new Error('storage unreachable');
+            }
+            return target.put(ns, key, data, opts);
+          };
+        }
+      });
+      const store = new DefinitionStore({ documents: () => documents });
+      await assert.rejects(store.create('run-1', PLAN, { ownerId: OWNER, locked: false }), {
+        message: 'storage unreachable'
+      });
+      const record = await store.create('run-1', PLAN, { ownerId: OWNER, locked: false });
+      assert.equal(record.revision, 1, 'the start can be tried again');
+      assert.deepEqual(await revisionKeys(provider, 'run-1'), ['run-1__0001']);
+    });
+  });
+
+  it('counts a For each that waits to go on with finished items as started', () => {
+    const loop = { id: 'each', kind: 'for-each', items: 'input.topic', limit: 5 };
+    const before = [loop, write('item', 'x', { parent: 'each' })];
+    const after = [loop, write('item', 'changed', { parent: 'each' })];
+    const resumed = { each: { status: 'pending', items: { 0: { status: 'completed' } } } };
+    assert.equal(startedStatusOf(resumed.each), 'started');
+    assert.equal(startedStatusOf({ status: 'pending' }), 'pending');
+    assert.deepEqual(diffPlan(before, after, resumed).immutable, [
+      { id: 'item', status: 'started', change: 'changed' }
+    ]);
   });
 });
 
