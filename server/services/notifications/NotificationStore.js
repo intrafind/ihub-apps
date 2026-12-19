@@ -34,6 +34,7 @@ import { EtagMismatchError } from '../../storage/errors.js';
 import { getStorage } from '../../storage/bootstrap.js';
 import { walkDocuments } from '../../storage/walk.js';
 import logger from '../../utils/logger.js';
+import { createNotificationRepository } from './repositories/index.js';
 
 const COMPONENT = 'NotificationStore';
 
@@ -541,9 +542,12 @@ export class NotificationStore {
 
 let defaultStore = null;
 
-/** The process-wide store. */
+/**
+ * The process-wide repository: this store (filesystem) by default, or the one
+ * `platform.notifications.storage` chooses (`repositories/index.js`).
+ */
 export function getNotificationStore() {
-  defaultStore ??= new NotificationStore();
+  defaultStore ??= createNotificationRepository();
   return defaultStore;
 }
 
