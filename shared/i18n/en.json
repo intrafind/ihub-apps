@@ -6695,6 +6695,10 @@
       "userWorkflowSharingHint": "Allow members to share the workflows they own with other users or groups.",
       "userWorkflowTriggers": "Personal workflows that run by themselves",
       "userWorkflowTriggersHint": "Allow members to let the workflows they own run on a schedule or when another system calls them. The runs act as the member.",
+      "agents": "Use agents",
+      "agentsHint": "Allow members to create agents of their own and chat with them (needs the Agents feature). An agent runs as the member; to run while the member is away it also needs Scheduled Tasks.",
+      "publishAgents": "Publish agents",
+      "publishAgentsHint": "Allow members to provide agents for other users (needs the Agents feature). Admin access includes it.",
       "retention": {
         "title": "Retention",
         "intro": "How long the members' chats and files are kept. If a person is in several groups, the group that keeps longest counts.",
@@ -15653,7 +15657,12 @@
     "WORKFLOW_LEGACY_NODE_ADD": "Old step types can no longer be added. Change or remove the existing steps, or build a new workflow from the new steps.",
     "WORKFLOW_TRIGGER_NOT_ALLOWED": "You cannot let this workflow run by itself.",
     "WORKFLOW_TRIGGER_TOO_OFTEN": "This schedule runs too often. Choose a longer time between runs.",
-    "WORKFLOW_TRIGGER_PAUSED": "This webhook is paused."
+    "WORKFLOW_TRIGGER_PAUSED": "This webhook is paused.",
+    "AGENTS_NOT_ALLOWED": "You may not use agents. Ask your administrator for the permission Use agents.",
+    "AGENT_UNATTENDED_NOT_ALLOWED": "This agent cannot run while you are away: you may not use unattended work.",
+    "AGENT_NOT_FOUND": "This agent does not exist, or you cannot open it.",
+    "AGENT_LIMIT_REACHED": "You have as many agents as you may have ({{limit}}). Delete one to create another.",
+    "AGENTS_UNAVAILABLE": "Agents cannot be stored right now. Try again later."
   },
   "workspace": {
     "backTo": "Back to {{name}}",
