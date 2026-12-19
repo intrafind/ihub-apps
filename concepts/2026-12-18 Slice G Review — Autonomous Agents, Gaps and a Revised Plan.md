@@ -1,6 +1,6 @@
 # Slice G Review: Autonomous Agents, Gaps and a Revised Plan
 
-Status: proposal for the product owner, D1 decided on 2026-12-19 · 2026-12-18 · reviews slice G (PRs 73 to 78) of
+Status: decided on 2026-12-19 (D1 to D5) · 2026-12-18 · reviews slice G (PRs 73 to 78) of
 `concepts/2026-11-19 Agents Epic Implementation Plan.md` and issue #3775 · code state: main at
 e50883cf · nothing here is implemented, and slice G does not start before slice F and its
 follow-up fixes are merged.
@@ -52,7 +52,7 @@ the agents UI) is built after slice F, and slice G follows on the agent definiti
 The proposal for slice G: ten pull requests on the agent definition. They start with the goal
 loop and long runs, then fixed mode, then planned mode with whole-plan revisions, the plan view,
 saving a plan as a workflow, and an evaluation suite. The section "Decisions for the product
-owner" lists what is decided and what is still open.
+owner" lists the decisions.
 
 ## What slice G plans today
 
@@ -384,10 +384,10 @@ as proposed above.
 | # | Question | Options | Recommendation |
 |---|---|---|---|
 | D1 | Where does autonomy arrive first? | A: in the chat of an app, agent definitions inherit it later. B: build slice E's core (PRs 43 to 48) first, then slice G on the agent definition | **Decided 2026-12-19: B.** (Recommended was A.) |
-| D2 | How does a model change its plan? | Whole-plan revisions with a diff rule, or fine-grained amend operations as planned | Whole-plan revisions. Simpler for open-weight models and for the approval card. The evaluation suite can confirm it |
-| D3 | How long may an autonomous run take? | Ceilings for the `autonomous` class | Default budget 2 million tokens, 4 hours, 1,000 tool rounds, 3 continuations; ceilings 10 million, 24 hours, 5,000, 10. These are first guesses for a shared server and should be set from the evaluation suite |
-| D4 | Do Check rounds become a setting? | Fixed at 2, or a setting with default 2 and ceiling 5 | A setting |
-| D5 | Code execution | Out of the epic, or its own slice right after G | Its own slice after G |
+| D2 | How does a model change its plan? | Whole-plan revisions with a diff rule, or fine-grained amend operations as planned | **Decided 2026-12-19: as recommended.** Whole-plan revisions. Simpler for open-weight models and for the approval card. The evaluation suite can confirm it |
+| D3 | How long may an autonomous run take? | Ceilings for the `autonomous` class | **Decided 2026-12-19: as recommended.** Default budget 2 million tokens, 4 hours, 1,000 tool rounds, 3 continuations; ceilings 10 million, 24 hours, 5,000, 10. These are first guesses for a shared server and should be set from the evaluation suite |
+| D4 | Do Check rounds become a setting? | Fixed at 2, or a setting with default 2 and ceiling 5 | **Decided 2026-12-19: as recommended.** A setting |
+| D5 | Code execution | Out of the epic, or its own slice right after G | **Decided 2026-12-19: as recommended.** Its own slice after G |
 
 ## Sources
 
