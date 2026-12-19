@@ -95,7 +95,7 @@ export class AgentChatIndex {
    * @param {string} agentId
    * @param {string} chatId
    * @param {Object} fields - `title`, `kind`, `endState`, `result`, `openItems`, `ownerId`,
-   *   `agentVersion`, `activityAt`, `endedAt`.
+   *   `agentVersion`, `activityAt`, `endedAt`, `reason`, `action`.
    * @returns {Promise<Object|null>}
    */
   async upsert(agentId, chatId, fields = {}) {
@@ -118,6 +118,9 @@ export class AgentChatIndex {
         fields.openItems !== undefined
           ? normalizeOpenItems(fields.openItems)
           : current.openItems || [],
+      // Why a run ended blocked or needing attention, and what the user should do.
+      reason: fields.reason !== undefined ? fields.reason : (current.reason ?? null),
+      action: fields.action !== undefined ? fields.action : (current.action ?? null),
       createdAt: current.createdAt || now,
       activityAt: fields.activityAt || now,
       ...(fields.endedAt || current.endedAt ? { endedAt: fields.endedAt || current.endedAt } : {})

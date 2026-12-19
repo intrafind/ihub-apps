@@ -67,8 +67,9 @@ export const RETIRED_IHUB_TOOL_FILES = Object.freeze(
  * Tool files of iHub's own features that were never in `contents/tools/` and
  * are read in place from the start: the chat context tools
  * (`services/chat/chatContextTools.js`), the `delegate` tool of sub-agents
- * (`services/delegation/delegateTools.js`) and the follow-up tools
- * (`services/followups/followUpTools.js`). Paths relative to server/defaults.
+ * (`services/delegation/delegateTools.js`), the follow-up tools
+ * (`services/followups/followUpTools.js`) and the tools of agent chats
+ * (`services/agents/agentTools.js`). Paths relative to server/defaults.
  */
 export const IN_PLACE_IHUB_TOOL_FILES = Object.freeze(
   [
@@ -79,9 +80,12 @@ export const IN_PLACE_IHUB_TOOL_FILES = Object.freeze(
     'chat_sources',
     'check_sub_agent',
     'delegate',
+    'finish_run',
     'list_sub_agents',
     'notify_user',
-    'schedule_followup'
+    'read_chat',
+    'schedule_followup',
+    'search_chats'
   ].map(id => `tools/${id}.json`)
 );
 
