@@ -372,13 +372,15 @@ Dependencies:
    single-token person span that is in the German common-noun stoplist, unless a title or a first
    name precedes it; drop spans under `minScore` (default 0.6).
 6. **Detection cache.** Per process LRU, key `sha256(text) + modelId + version`, value spans
-   (offsets and kinds only). 5,000 entries, 30 min TTL. It makes history detection flat in cost.
+   with their scores (offsets, kinds and scores only), cached before the `minScore` filter so each
+   guardrail applies its own threshold. 5,000 entries, 30 min TTL. It makes history detection flat in cost.
 7. **Pseudonymizer.** Per call:
    1. Collect detections over all outgoing text parts of the guardrails with action `mask` (system
       prompt only if in scope; user, assistant and tool messages always).
    2. Skip spans that overlap a placeholder token.
    3. Number distinct values per kind by first occurrence: `[EMAIL_1]`, `[PERSON_2]`. Skip a number
-      whose placeholder already appears literally in the transcript.
+      when any form the unmasker accepts (`[EMAIL_1]`, bare `EMAIL_1`) already appears literally in
+      the transcript.
    4. Replace detected spans, then replace known values literally in every outgoing text part
       (word boundaries, case-insensitive, length at least 3).
    5. Leave `providerContent`, thinking blocks, signatures, images and files untouched.
@@ -405,7 +407,9 @@ Dependencies:
       `message.guardrailMask = [guardrailIds]` so `LLMClient` masks it.
 11. **Loop changes** in `server/services/loop/AgentLoop.js`: after `runHooks(seams, 'preTool', …)`
     at `:1590`, set `args = info.args`; add `await runHooks(seams, 'checkResult', ctx, info, holder)`
-    right before `_boundToolMessage` at `:1783`; document the hook in
+    right before `_boundToolMessage` at `:1783`, with a holder created there for the serialized
+    `message` (`const holder = { message }`; the `holder` of the `liftResult` branch is block-scoped
+    and holds `rawResult`), and use `holder.message` afterwards; document the hook in
     `server/services/loop/seams/index.js`.
 12. **Passthrough gate.** In `passthroughSeam.js`, accept an optional `gate` (`{ write(text),
     end() }`) from `ctx.guardrails`. With only pattern detectors the gate streams with the 256-char
@@ -415,7 +419,11 @@ Dependencies:
 13. **Tool namespace.** `shared/toolNamespace.js`: `namespacedToolId(toolDef)` returns
     `mcp:<serverId>:<originalName>`, `integration:<instanceId>:<action>`, `workflow:<workflowId>`
     or `tool:<id>`. `matchesToolGlob(id, glob)` supports `*` within a segment and `**` at the end.
-14. **Webhook.** `server/services/guardrails/detectors/webhook.js`. `POST` JSON through
+14. **Webhook.** `server/services/guardrails/detectors/webhook.js`. The URL must be `https://`
+    whenever `credentialRef` or `signingCredentialRef` is set (schema rule and test). Before each
+    call the URL passes `assertPublicTarget` of `server/utils/ssrfGuard.js` (loopback, link-local
+    and metadata addresses refused), and the connection uses the addresses that check resolved,
+    through the guard's pinned lookup, so DNS rebinding cannot change the target. `POST` JSON through
     `httpFetch(url, { method: 'POST', timeout, signal, redirect: 'manual', dependency: 'guardrail' })`.
     Headers: `Content-Type: application/json`, `X-iHub-Signature: t=<unix>,v1=<hex HMAC-SHA256 of
     "<t>.<body>">` when `signingCredentialRef` is set, `Authorization` from `credentialRef`.

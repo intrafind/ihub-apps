@@ -19,7 +19,7 @@ judge finds nothing that scores detectors or models against labelled data. What 
 | "Try it" panels on admin edit pages | `client/src/features/admin/components/AppTestPanel.jsx`, `ProjectTestPanel.jsx` | UI precedent for the single-text test of #4432, not for sets. |
 | Watermark detector self-test | `server/routes/admin/watermarkDetectors.js` | Precedent for an admin "self-test" route; not reusable logic. |
 | ONNX in the browser, served by iHub (no CDN) | `client/package.json:42` (`onnxruntime-web` 1.31.1), `client/src/embed/packageAssets.js:29-31` (Silero VAD model and the ORT WASM files) | Proves that iHub already ships an ONNX runtime and a model file to the browser. #4437 reuses the packaging; this story uses it for the parity test. |
-| Worker thread pool with time and memory budget | `server/services/projects/extractionPool.js` | Where entity inference runs (concept says so; #4434). Evaluation calls the same pool. |
+| Worker thread pool with a model kept loaded | `server/services/knowledge/searchPool.js` (the model for the entity pool) | Entity inference runs in a dedicated entity pool (`entities/entityPool.js`, see engineering "The entity model"), not in `server/services/projects/extractionPool.js`, whose time budget kills the thread and would reload the model. Evaluation uses the pool's `batch` queue. |
 | Envelope encryption of stored texts | `server/services/projects/crypto/KeyProvider.js`, `server/services/projects/ItemTextStore.js:26-34` | Encrypt the texts of custom evaluation sets at rest. |
 
 ### 1.2 Claims checked
@@ -32,7 +32,7 @@ judge finds nothing that scores detectors or models against labelled data. What 
 | C4 | `POST /api/admin/guardrail-eval/runs` "returns `201` with `Location`" | **Conflicts with the API guidelines.** Long-running work answers `202` with a job resource and `Location`. | `docs/api-guidelines.md:54`, `:71` |
 | C5 | "Model checks go through `LLMClient` with surface `guardrail`" | Surface `guardrail` does not exist yet; #4435 adds it to `SURFACES`. Every call through `LLMClient` also counts against the caller's usage budget unless `quota: false` is passed. A run of 500 texts can exhaust the admin's own budget halfway. | `server/services/usage/callRecord.js:36-44`, `server/services/loop/LLMClient.js:744-770` |
 | C6 | "The texts of a set never appear in logs, spans or metrics" | **At risk in two places today.** (a) The global audit middleware writes up to 500 characters of the JSON body of every mutating admin request into the audit log when verbosity is `request` or `full`. A set upload or edit as JSON would leak texts there. (b) Opt-in content capture puts prompts on the LLM span; a model-check evaluation call would carry set texts into traces when capture is on. | `server/middleware/auditLogger.js:113-131`, `server/telemetry/contentCapture.js:1-25` |
-| C7 | "The browser model is evaluated on the server with the same ONNX file and `onnxruntime-node`" | **Unproven.** Same file is necessary but not enough: the tokenizer and the post-processing (BIO merge, score threshold) must be the same code, and a browser build may use a quantised file. `onnxruntime-node` is not a dependency yet. | `server/package.json` (no onnx), `client/package.json:42` |
+| C7 | "The browser model is evaluated on the server with the same ONNX file and `onnxruntime-node`" | **Unproven.** Same file is necessary but not enough: the tokenizer and the post-processing (BIO merge, score threshold) must be the same code, and a browser build may use a quantised file. No ONNX runtime is a server dependency yet; the server uses `onnxruntime-web`, the runtime the browser uses (`onnxruntime-node` has no musl build for the Alpine image). | `server/package.json` (no onnx), `client/package.json:42`, `docker/Dockerfile:8` |
 | C8 | Entity models are "10 to 20 MB" and "multilingual" (README section 1, engineering "The redaction app") | **Doubtful, not verified.** In multilingual encoders the embedding table of a large shared vocabulary dominates the size. Small multilingual models are usually far above 20 MB even when quantised, unless the vocabulary is pruned to German and English. The size budget must be a selection criterion, measured, not assumed. | Reasoning; no measurement in the repository |
 | C9 | "Admin → Security → Guardrails → Evaluation" | **Navigation does not exist in that form.** *Security* is one page under the *Platform* section, not a section. #4432 creates the guardrails page; its route and nav place decide this tab's route. | `client/src/features/admin/components/AdminSidebarNavData.js:336-375`, `client/src/App.jsx:980` |
 | C10 | "Scoring: overlap of at least half, same kind" | **Ambiguous.** Half of the expected span, the found span, or the union? One-to-one or many-to-one? How are split spans ("Anna" + "Schmidt") and type confusion counted? Defined in section 4.4 below. | engineering.md "Evaluation mode" |
@@ -125,7 +125,7 @@ numbers agree everywhere. Clear seams for detectors that arrive later.
 - Merge adjacent found spans of the same kind separated only by spaces, commas, hyphens or line
   breaks before matching, so `Hauptstr. 5` + `10115 Berlin` meet one expected address.
 - Store a score per finding, so one run gives precision and recall at several thresholds.
-- Run entity inference in batches of 16 texts in the extraction pool, never on the event loop.
+- Run entity inference in batches of 16 texts on the entity pool's `batch` queue, never on the event loop.
 - Model-check calls with a concurrency of 4, a per-call timeout and `quota: false`.
 
 **Would cut:** XLSX import (CSV and JSONL are enough); free-form kinds in the shipped sets.
@@ -319,7 +319,7 @@ spans, metrics, audit, events).
 | # | Question | Why it matters | Recommendation | Who |
 | --- | --- | --- | --- | --- |
 | Q1 | What are the pass criteria for choosing the entity models? | Without them the choice is opinion, and "no model is good enough" is not detectable. | Server: recall on names ≥ 0.85 and on addresses ≥ 0.75 in German and English, precision ≥ 0.80, p95 ≤ 50 ms for 2,000 characters on 2 vCPU, file ≤ 120 MB. Browser: same recall minus 0.05, file ≤ 15 MB compressed transfer, first load ≤ 5 s on a 50 Mbit/s line. Licence of model **and** training data allows commercial redistribution. | OWNER |
-| Q2 | Does this story build the candidate entity runner (`onnxruntime-node`, tokenizer, label map), or is the choice made with a separate script outside the product? | The choice needs a runner before #4434 exists (C11). | Build the runner here, unwired from the chain, in `server/services/guardrails/detectors/entities/`. #4434 adds download, config and chain wiring. The selection script uses the same runner and scoring. | DEFAULT |
+| Q2 | Does this story build the candidate entity runner (`onnxruntime-web` in the entity pool, tokenizer, label map), or is the choice made with a separate script outside the product? | The choice needs a runner before #4434 exists (C11). | Build the runner here, unwired from the chain, in `server/services/guardrails/detectors/entities/`. #4434 adds download, config and chain wiring. The selection script uses the same runner and scoring. | DEFAULT |
 | Q3 | What if no candidate passes Q1? | Phases 3, 5 and 6 depend on it. | Ship patterns plus the LLM span engine (redaction) and the model check; keep the entity model behind the flag; consider vocabulary pruning to German and English as a follow-up. Fine-tuning our own model is a separate concept. | OWNER |
 | Q4 | Is a model or dataset with a non-commercial licence ever acceptable, even for evaluation only? | Several public PII models and datasets have restrictive licences. Evaluating is fine; shipping is not. | Only Apache-2.0, MIT, BSD or similar for anything shipped or downloaded by iHub. | OWNER |
 | Q5 | Who may see custom sets: every full admin? | Sets may hold real personal data; there is no finer admin role (C12). | Every full admin, with export and view of texts audited. A finer role is out of scope. | DEFAULT |
@@ -378,9 +378,9 @@ the model-check adapter (#4435), the production entity detector (#4434), the bro
 | `server/services/guardrails/evaluation/setImport.js` | new | Parse JSONL and CSV (CSV with SheetJS `xlsx`, already a dependency), NFC-normalise, validate with Zod, locate `value`s, return errors as `{ line, path, code }` only. |
 | `server/services/guardrails/evaluation/evalSchemas.js` | new | Zod schemas: set entry, set metadata, run request, run document. |
 | `server/services/guardrails/evaluation/adapters.js` | new | `registerEvalDetector(type, adapter)`, `listEvalDetectors()`; registers `builtin`, `regex`, `wordlist`, `guardrail`. |
-| `server/services/guardrails/evaluation/EvalRunner.js` | new | Starts a run on the worker that accepted it, holds `locks.withLock('guardrail-eval:<runId>')`, processes texts in batches, writes progress every 25 texts, honours cancel, writes the result document. At boot, runs in `queued` or `running` whose heartbeat is older than 2 minutes become `interrupted`. One running run per installation at a time; others queue (max 5 queued). |
+| `server/services/guardrails/evaluation/EvalRunner.js` | new | Starts a run only after it holds the installation-wide admission lock `locks.withLock('guardrail-eval:active')`, so two processes or cluster nodes never run two evaluations at once; the run lock `guardrail-eval:<runId>` is held inside it. Each running run stores its owner (node id, process id, boot id) and a heartbeat every 30 seconds. Processes texts in batches, writes progress every 25 texts, honours cancel, writes the result document. At boot, a run in `queued` or `running` whose heartbeat is older than 2 minutes becomes `interrupted`; a run whose heartbeat is still fresh but whose owner is this node with an older boot id (the process restarted) becomes `interrupted` too, and its lock is released. One running run per installation at a time; others queue (max 5 queued). |
 | `server/services/guardrails/evaluation/runStore.js` | new | Document namespace `guardrail-eval-runs`; list with cursor; keeps the newest 50. |
-| `server/services/guardrails/detectors/entities/runner.js` | new | Loads an ONNX token classifier with `onnxruntime-node` and its tokenizer from a local directory, runs batches in the extraction pool, maps labels to kinds through a per-model `labels.json`, merges BIO pieces, returns spans with scores. Not attached to the chain. |
+| `server/services/guardrails/detectors/entities/runner.js` | new | Loads an ONNX token classifier with `onnxruntime-web` (WebAssembly, the client's pinned version) and its tokenizer from a local directory, runs batches on the entity pool's `batch` queue, maps labels to kinds through a per-model `labels.json`, merges BIO pieces, returns spans with scores. Not attached to the chain. |
 | `server/services/projects/extractionWorker.js` | change | New message type `entities` that calls the runner inside the worker. |
 | `server/storage/namespaces.js` | change | Add `guardrailEvalSets`, `guardrailEvalRuns`, and the blob namespace. |
 | `server/routes/admin/guardrailEval.js` | new | Routes of 4.3, each with an OpenAPI block, `adminAuth`, explicit `logAudit`. |
@@ -388,7 +388,7 @@ the model-check adapter (#4435), the production entity detector (#4434), the bro
 | `server/utils/setupUtils.js` | change | Add `'guardrail-eval/'` to `IMPORT_ONLY_DEFAULT_FILES`. |
 | `server/defaults/guardrail-eval/de-mixed-v1.jsonl`, `en-mixed-v1.jsonl`, `index.json` | new | Shipped sets and their metadata (name in en and de, language, version, kinds, licence note). |
 | `server/services/loop/LLMClient.js` | change | Honour `telemetry.suppressContent === true`: skip content capture on the span. Used by evaluation calls (#4435's adapter). |
-| `server/package.json` | change | Add `onnxruntime-node` (pinned) and the tokenizer library chosen in the spike (6.2). |
+| `server/package.json` | change | Add `onnxruntime-web` (pinned to the client's version; `onnxruntime-node` has no musl build for the Alpine image) and the tokenizer library chosen in the spike (6.2). |
 | `shared/apiErrors.js` | change | `GUARDRAIL_EVAL_ERROR_CODES` (4.3), spread into `API_ERROR_CODES`. |
 | `shared/guardrails/evaluation/score.js` | new | `matchFindings(expected, found, opts)`, `scoreRun(items)`, `scoreVerdicts(items)`, `thresholdTable(items, thresholds)`. Pure. |
 | `shared/guardrails/kinds.js` | change (created by #4432) | Add model kinds if #4432 has not. |
@@ -468,8 +468,10 @@ Compare is done in the client from two `GET …/runs/{runId}`.
 ### 4.4 Scoring rules
 
 - Offsets: UTF-16 indices into the NFC-normalised text, `end` exclusive.
-- Before matching, adjacent found spans of the same kind separated only by spaces, commas,
-  hyphens, full stops or one line break are merged. Expected spans are not merged.
+- Found spans are matched to expected spans first. Only found spans left unmatched are then
+  merged with adjacent found spans of the same kind (separated only by spaces, commas, hyphens,
+  full stops or one line break) and matched again. A name split in two still counts once, and two
+  adjacent names stay two. Expected spans are never merged.
 - **Match:** a found span matches an expected span when the kinds are equal and
   `overlap ≥ 0.5 × max(len(expected), len(found))`. Using the longer span stops a huge found span
   from matching a short expected one.
@@ -577,7 +579,11 @@ first non-empty `text` wins). Every occurrence of `value` is an expected span. A
 
 The run document holds ids, offsets, kinds and scores, never text. Per-item outcomes for the
 drawer are stored in a blob `runs/{runId}/items.jsonl` as `{ entryId, detector, expected:[…],
-found:[{start,end,kind,score}] }`; the text is joined from the set when the drawer asks.
+found:[{start,end,kind,score}] }`. When a run starts, the set's texts are copied into an immutable
+snapshot `runs/{runId}/set.jsonl` (encrypted with `KeyProvider` + `streamingAead` for a custom
+set, like the set itself; a shipped set is referenced by its version and content hash). The
+drawer joins the text from that snapshot, so editing or deleting the set later never shifts the
+offsets of an old result. The snapshot is deleted with the run.
 
 `state` is one of `queued`, `running`, `done`, `failed`, `cancelled`, `interrupted`.
 
@@ -603,7 +609,7 @@ events. Model calls of an evaluation carry `telemetry.purpose = 'evaluation'` an
 2. **Runs on patterns.** Set store (shipped only), adapters for patterns and guardrails, the
    runner, routes for sets (read) and runs, telemetry, the Evaluation tab with result and drawer,
    last-result badge and its use in the confirmation. Needs #4432. Walkthrough and release note.
-3. **Entity runner and model choice.** `onnxruntime-node`, runner in the extraction pool,
+3. **Entity runner and model choice.** `onnxruntime-web`, runner on the entity pool,
    `entities` adapter for locally placed candidate models, the selection script, the decision and
    numbers in `docs/guardrails-evaluation.md#model-choice`. Feeds #4434 and #4437.
 4. **Custom sets.** Upload (JSONL, CSV), encryption, export, duplicate, delete, the editor,
@@ -626,7 +632,7 @@ events. Model calls of an evaluation carry `telemetry.purpose = 'evaluation'` an
   boot marks stale runs `interrupted`, queue limit, no guardrail events and no
   `ihub.guardrail.checks` increments.
 - `server/tests/guardrails/eval-entities-runner.test.js`: with a tiny fixture ONNX model, BIO
-  merge, label map, batch in the extraction pool, timeout.
+  merge, label map, batch on the entity pool's `batch` queue, timeout.
 - `server/tests/guardrails/eval-telemetry.test.js`: labels only from the closed sets.
 - `server/tests/migrations-defaults-current.test.js` stays green (no migration).
 

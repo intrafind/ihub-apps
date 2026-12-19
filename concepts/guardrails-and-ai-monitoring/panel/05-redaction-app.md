@@ -361,21 +361,21 @@ Dependencies:
 | --- | --- |
 | `server/validators/appConfigSchema.js` | Add `'redaction'` to the `type` enum (`:606`). Add `redactionConfigSchema` (below) and `redactionConfig` to the base schema; a refine that `type: 'redaction'` requires it. |
 | `server/featureRegistry.js` | Feature `redaction` (`category: 'preview'`, `default: false`), next to `toolsService` (`:265`). |
-| `server/defaults/apps/redact-document.json` | The shipped app: `type: 'redaction'`, `requiredFeatures: ['redaction']`, engines `["patterns", "entities"]`. |
+| `server/defaults/apps/redact-document.json` | The shipped app: `type: 'redaction'`, `requiredFeatures: ['redaction']`, engines `["patterns"]`, so it works without the entity model. An administrator adds `entities` once the model is downloaded. |
 | `server/migrations/V287__add_redact_document_app.js` | Copies the app into `contents/apps/` when absent (existing installations); the feature stays off. Use the `create-migration` skill. |
 | `server/services/guardrails/redaction/documentModel.js` | The internal text model: units, characters, boxes; builders per format. |
 | `server/services/guardrails/redaction/pdfLayout.js` | Runs in the pool: per page, characters with boxes in pixel space via pdfium; page size, rotation; widget annotations with value and rect; `hasTextLayer`. |
-| `server/services/guardrails/redaction/docxText.js` | Reads every text-bearing part of a `.docx` into units with a path back to the `w:t` nodes (body, headers, footers, footnotes, endnotes, text boxes, comments only for removal). |
+| `server/services/guardrails/redaction/docxText.js` | Reads every text-bearing part of a `.docx` into units with a path back to the `w:t` nodes (body, headers, footers, footnotes, endnotes, text boxes, comments only for removal). Field codes (`w:instrText`, `w:fldSimple/@w:instr`) and hyperlink targets in the `.rels` parts (`mailto:` and other URLs) become reviewable units of their own, so an address that appears only in a link target is found and shown. |
 | `server/services/guardrails/redaction/detect.js` | Runs the engines on units and merges findings (union; overlapping findings of the same kind become one, keeping all engines in `engines[]`). |
 | `server/services/guardrails/detectors/llmSpans.js` | Builds the prompt per batch, calls `llmClient.complete` with `responseSchema`, `autoRun: false`, `purpose: 'redaction'`, locates each span on its line, drops unknown text, records `dropped` counts. |
 | `server/services/guardrails/redaction/locate.js` | Normalisation with an offset map (NFKC, soft hyphen, spaces, quotes, dashes); finds all occurrences of a text in a unit. |
 | `server/services/guardrails/redaction/applyPdf.js` | Pool task per page: render with pdfium (150 dpi default, `redactionConfig.pdfDpi`), burn boxes (black, or label text with the bundled font), return PNG; main thread builds the new PDF with `pdf-lib` from page PNGs, page sizes kept, no metadata (`Producer` and `Creator` set to "iHub Apps"), optional invisible text layer (Q9). |
-| `server/services/guardrails/redaction/applyDocx.js` | Opens with `openPackage`, replaces spans with `textRuns.js`, removes comments (`comments*.xml`, `commentRangeStart/End`, `commentReference`), accepts tracked changes (drop `w:del` and `w:delText`, unwrap `w:ins`), removes `docProps/custom.xml`, `docProps/thumbnail.*`, `word/people.xml`, `customXml/*`, `w:docVars`, the attached template relationship, writes neutral core and app properties, clears `wp:docPr/@descr` and `@title`, handles `mc:AlternateContent` by redacting both branches, rewrites `mailto:` and other hyperlink targets that contain a finding to `#`, replaces ticked pictures, calls `removeUnreachableParts`. |
+| `server/services/guardrails/redaction/applyDocx.js` | Opens with `openPackage`, replaces spans with `textRuns.js`, removes comments (`comments*.xml`, `commentRangeStart/End`, `commentReference`), accepts tracked changes (drop `w:del` and `w:delText`, unwrap `w:ins`), removes `docProps/custom.xml`, `docProps/thumbnail.*`, `word/people.xml`, `customXml/*`, `w:docVars`, the attached template relationship, writes neutral core and app properties, clears `wp:docPr/@descr` and `@title`, handles `mc:AlternateContent` by redacting both branches, rewrites `mailto:` and other hyperlink targets and field codes that contain a finding to `#`, replaces ticked pictures, removes every embedded package and OLE object (`word/embeddings/*`, `w:object`, `o:OLEObject`) with its preview image and lists each as removed in the summary (iHub does not redact inside them), calls `removeUnreachableParts`. |
 | `server/services/documents/ooxml/textRuns.js` | `replaceInParagraph` moved out of `wordTemplate.js` (`:145-180`) as a shared helper; `wordTemplate.js` imports it. |
 | `server/services/guardrails/redaction/applyText.js` | Replaces spans in UTF-8 text; refuses other encodings. |
-| `server/services/guardrails/redaction/verify.js` | Text check: extract all text of the result (PDF: pdfjs over the text layer and annotations; Word: every XML part and every `.rels`, tags stripped, entities decoded; text: the file) and search each redacted value, normalised and case-insensitive. Geometry check (PDF): every character box of every accepted finding is inside a burned box after rounding to pixels. Any hit fails the job with `REDACTION_VERIFY_FAILED`. |
+| `server/services/guardrails/redaction/verify.js` | Text check: extract all text of the result (PDF: pdfjs over the text layer and annotations; Word: every XML part and every `.rels`, tags stripped, entities decoded; text: the file) and count each redacted value, normalised and case-insensitive. A value may still appear only as often as the user kept it on purpose (occurrences they unticked), so `Anna met Anna` with the second one kept passes, and one more `Anna` fails. Each accepted finding is also checked at its location: the unit and offset after rewriting hold the placeholder, not the value. Word: no part under `word/embeddings/` remains. Geometry check (PDF): every character box of every accepted finding is inside a burned box after rounding to pixels. Any hit fails the job with `REDACTION_VERIFY_FAILED`. |
 | `server/services/guardrails/redaction/RedactionJobService.js` | Job lifecycle (`uploaded → analysing → review → applying → ready → deleted`, or `failed`), ownership, limits, retention sweep, cluster-safe state through the storage layer. |
-| `server/services/guardrails/redaction/redactionStore.js` | Job document in a new runtime namespace `redactionJobs`; original, page images and result in a new blob namespace `redaction-files`, encrypted with `getKeyProvider()` from `server/services/projects/crypto/KeyProvider.js`. |
+| `server/services/guardrails/redaction/redactionStore.js` | Job document in a new runtime namespace `redactionJobs`; original, page images and result in a new blob namespace `redaction-files`. All of them are encrypted with `getKeyProvider()` from `server/services/projects/crypto/KeyProvider.js` (envelope encryption, as `ItemTextStore`). The document store itself does not encrypt, so the job document holds only ids, state, counts, offsets and boxes; finding texts, labels and the mapping live in an encrypted blob `redaction-files/{jobId}/findings.json` with the same key provider, and the API joins them in when the owner reads the job. |
 | `server/storage/namespaces.js` | Add `redactionJobs` to `RUNTIME_NAMESPACES` and `redactionFiles: 'redaction-files'` to `BLOB_NAMESPACES` (`:481`). |
 | `server/services/projects/extractionWorker.js` and `extractionPool.js` | New tasks `redactionLayout` and `redactionRenderPage` (one page per task, so other uploads interleave); exported helpers `readRedactionLayout(bytes, page)` and `renderRedactedPage(bytes, page, boxes, options)`. |
 | `server/routes/redactionRoutes.js` | The routes below, registered in the server's route setup, `authenticatedOnly`, `requireFeature('redaction')`, app access through `configCache.getAppsForUser`. |
@@ -403,8 +403,9 @@ Dependencies:
 
 ```js
 const redactionConfigSchema = z.object({
-  engines: z.array(z.enum(['patterns', 'entities', 'llm'])).min(1).prefault(['patterns', 'entities']),
+  engines: z.array(z.enum(['patterns', 'entities', 'llm'])).min(1).prefault(['patterns']),
   llmModel: z.string().min(1).optional(),            // required when engines has 'llm' (refine)
+  requireAllEngines: z.boolean().prefault(false),     // true: refuse a job when a listed engine cannot run
   llmInstruction: localizedStringSchema.optional(),   // "Also redact health information."
   wordLists: z.array(z.string().min(1).max(64)).max(20).optional(), // guardrail ids whose patterns apply; default: all with a personal-data detector
   outputs: z.array(z.enum(['blackOut', 'labels'])).min(1).prefault(['blackOut', 'labels']),
@@ -435,7 +436,7 @@ App config (`contents/apps/redact-document.json`, shortened):
   "category": "utility",
   "requiredFeatures": ["redaction"],
   "redactionConfig": {
-    "engines": ["patterns", "entities"],
+    "engines": ["patterns"],
     "outputs": ["blackOut", "labels"],
     "maxPages": 200,
     "retentionHours": 24
@@ -541,7 +542,7 @@ New error codes in `shared/apiErrors.js`:
 | `REDACTION_ENCRYPTED_FILE` | 400 | Password-protected PDF or Word |
 | `REDACTION_JOB_NOT_FOUND` | 404 | Unknown, expired or someone else's |
 | `REDACTION_JOB_NOT_READY` | 409 | Review or result asked in the wrong state |
-| `REDACTION_ENGINE_UNAVAILABLE` | 503 | Entity model not loaded or LLM model disabled at start |
+| `REDACTION_ENGINE_UNAVAILABLE` | 503 | A listed engine cannot run and the app sets `requireAllEngines: true` (default `false`). Otherwise an unavailable engine (entity model not loaded, LLM model disabled) is skipped: the job records `engines: { ran: […], skipped: [{ engine, reason }] }`, and the review and the summary say which kinds were not checked by it. |
 | `REDACTION_VERIFY_FAILED` | 500 | Shown in the job's `error.code`; the result is deleted |
 | `REDACTION_LIMIT_REACHED` | 429 | User already has a running job |
 
@@ -679,7 +680,8 @@ Privacy and storage
 
 15. No file name, finding text, page text or LLM answer appears in logs, metric labels, span
     attributes, guardrail events, the usage report or the run ledger (test).
-16. Originals, page images and results are stored encrypted, and are deleted after
+16. Originals, page images, results and the finding texts of the job are stored encrypted (the job
+    document holds no finding text; test reads the raw document and blobs for a sentinel), and are deleted after
     `retentionHours` or when the user deletes the job.
 17. With "Delete the original now" ticked, the original and page images are gone right after the
     first successful download.

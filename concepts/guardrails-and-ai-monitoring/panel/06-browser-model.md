@@ -59,7 +59,7 @@ Premortem:
 
 Cares about: one model pipeline for browser, server evaluation (#4433) and the server entity model (#4434). Same tokenizer, same label mapping, same span decoding.
 
-Would change: put tokenizer and decoding in `shared/guardrails/entityModel/`, used by the worker and by `onnxruntime-node` on the server. Store model files in `contents/data/guardrail-models/<modelId>/`, not `contents/models/`. One store service serves both stories.
+Would change: put tokenizer and decoding in `shared/guardrails/entityModel/`, used by the worker and by `onnxruntime-web` in the server's entity pool. Store model files in `contents/data/entity-models/<modelId>/`, not `contents/models/`. One store service serves both stories.
 
 Would cut: a second platform switch. The feature flag `guardrailBrowserModel` is the kill switch.
 
@@ -190,7 +190,7 @@ Premortem:
 | Q2 | Is the size limit hard? What if the best German model is 25 MB? | Item 4 above: 7 to 15 MB multilingual may not exist. | Hard ceiling 30 MB for model files, compressed transfer counted. Quality first within that. | OWNER |
 | Q3 | Does the browser use the same model as the server entity model (#4434)? | One model means one evaluation, one download, the same findings in browser and server. | Yes if one model passes both the server's and the browser's bar. Otherwise two models, same pipeline. | OWNER |
 | Q4 | One switch or two? | The concept names a platform setting and a feature flag. | One: feature flag `guardrailBrowserModel` (preview, default off) in `features.json`. Drop `guardrails.browserModel.enabled`. | DEFAULT |
-| Q5 | Where do model files come from on a normal install? | Not in the repo (size), not from a CDN at run time. | The server downloads pinned files from the model's upstream host when the flag goes on, through `httpFetch()`. Air-gapped: admin copies them into `contents/data/guardrail-models/<modelId>/`. | DEFAULT |
+| Q5 | Where do model files come from on a normal install? | Not in the repo (size), not from a CDN at run time. | The server downloads pinned files from the model's upstream host when the flag goes on, through `httpFetch()`. Air-gapped: admin copies them into `contents/data/entity-models/<modelId>/`. | DEFAULT |
 | Q6 | Which surfaces get the model? | npm package and extension are cross-origin or host-bundled. | Main web app and the Office add-in (same origin). Patterns only in the npm package, browser extension, Teams and Nextcloud embed for v1. | DEFAULT |
 | Q7 | Should phones and weak laptops get it? | Memory and download size. | Skip when `navigator.deviceMemory < 4`, `hardwareConcurrency < 4`, data saver is on, or WebAssembly is missing. Report `skipped`. | DEFAULT |
 | Q8 | Does send wait for the model? | A slow model must not block sending; a fast one should count. | Wait at most 500 ms for a result of the current text. Then send with pattern findings only and report `model_late`. | DEFAULT |
@@ -219,7 +219,7 @@ Premortem:
 
 **Depends on:**
 - #4432: `GET /api/guardrails/client-config`, `POST /api/guardrails/browser-events`, the composer underline and warning dialog, **Send masked** with the browser-side map, the Safety tab, `guardrails.json` with `browser.model`.
-- #4433: the shipped German and English sets, the evaluation run (with `onnxruntime-node`), the model choice, the license check.
+- #4433: the shipped German and English sets, the evaluation run, the model choice, the license check. Evaluation and the parity test run the server pipeline that is selected for the model (`onnxruntime-web` in the entity pool with the shared tokenizer and decoder of `shared/guardrails/entityModel/`), not a separate runtime, so the numbers hold for what the browser runs.
 - #4434: shares the model store and the shared tokenizer if Q3 is "same model". Whichever story lands first builds `shared/guardrails/entityModel/`.
 
 ### What to build where
@@ -230,8 +230,8 @@ Premortem:
 | `shared/guardrails/entityModel/manifest.js` (new) | The pinned model manifest: `modelId`, `version`, files with `name`, `sha256`, `size`, upstream URL, `labels` map to kinds, `maxTokens`, `stride`, per-kind thresholds. |
 | `shared/guardrails/entityModel/tokenizer.js` (new) | Tokenizer for the chosen model (WordPiece or Unigram), with an offset map to the original UTF-16 string, NFC normalisation. No dependencies. |
 | `shared/guardrails/entityModel/decode.js` (new) | Logits to BIO labels to spans; window split and merge; label map to `name` / `address`; thresholds. |
-| `shared/guardrails/findings.js` (new or #4432's) | `mergeFindings(patternFindings, modelFindings)`: on overlap the pattern finding wins; adjacent model spans of the same kind join. |
-| `server/services/guardrails/models/GuardrailModelStore.js` (new) | Files in `contents/data/guardrail-models/<modelId>/`. `status()`, `ensureDownloaded()` (via `httpFetch()`, streamed to a temp file, hash verified, then renamed), `verifyOnStart()`, `openFile(name)`. Audit entry on download and on hash failure. |
+| `shared/guardrails/findings.js` (new or #4432's) | `mergeFindings(patternFindings, modelFindings)`: on overlap the masked span is the union of both spans, so no part of either is left visible, and the pattern finding sets the kind. Adjacent model spans of the same kind join. |
+| `server/services/guardrails/models/GuardrailModelStore.js` (new) | Files in `contents/data/entity-models/<modelId>/`. `status()`, `ensureDownloaded()` (via `httpFetch()`, streamed to a temp file, hash verified, then renamed), `verifyOnStart()`, `openFile(name)`. Audit entry on download and on hash failure. |
 | `server/routes/guardrails/browserModelRoutes.js` (new) | `GET /api/guardrails/browser-model` (manifest for the client) and `GET /api/guardrails/browser-model/files/{sha256}/{fileName}`. Both behind `requireFeature('guardrailBrowserModel')` and the chat's auth. Files: `Cache-Control: private, max-age=31536000, immutable`, `ETag` = sha256, `Content-Type: application/octet-stream`. OpenAPI comment in the route file. |
 | `server/routes/admin/guardrailModels.js` (new) | `GET /api/admin/guardrail-models` (status list) and `POST /api/admin/guardrail-models/{modelId}/_download` (`202` with `Location` of the status). |
 | `server/routes/guardrails/*` (#4432) | `client-config`: add `browserModel: { allowed, modelId, version }`; `allowed` only when the flag is on, the store is ready and at least one guardrail for this app has `browser.model: true`. `browser-events`: accept the model events below. |
@@ -245,7 +245,7 @@ Premortem:
 | `client/src/features/guardrails/browserModel/piiModelClient.js` (new) | Main-thread wrapper, injectable `createWorker`. Revision counter, 600 ms debounce, 500 ms send-time wait, paragraph cache. |
 | `client/src/features/guardrails/browserModel/deviceSupport.js` (new) | `canRunBrowserModel()`: WebAssembly, `deviceMemory`, `hardwareConcurrency`, `connection.saveData`, surface (npm package, extension). |
 | `client/src/features/guardrails/browserModel/modelCache.js` (new) | Delete Cache Storage entries of other versions and all entries when `allowed` is false. |
-| `client/src/features/guardrails/useBrowserGuardrails.js` (#4432) | When `browserModel.allowed`, start the client on first composer focus; merge findings with `mergeFindings`; report model events once per session and kind. |
+| `client/src/features/guardrails/useBrowserGuardrails.js` (#4432) | When `browserModel.allowed`, start the client on first composer focus; merge findings with `mergeFindings`; report a `browser_would_warn` (or warn event) for every checked message with a model finding. Only the load-status events (`browser_model_loaded`, `browser_model_failed`) are limited, to once per session and model version. |
 | `client/src/features/admin/...` guardrail edit page (#4432) | Checkbox "Also use the model in the browser": disabled with hint when the flag is off; hint when no server `entities` detector is in the guardrail. |
 | `client/src/features/admin/components/guardrails/GuardrailModelStatusCard.jsx` (new) | Status, version, size, hash check, **Download now**, manual placement path. Shown on the guardrails list page. |
 | `shared/i18n/en.json`, `shared/i18n/de.json` | Keys under `guardrails.browserModel.*` and `admin.guardrails.models.*`, `apiErrors.GUARDRAIL_MODEL_NOT_READY`, `apiErrors.GUARDRAIL_MODEL_DOWNLOAD_FAILED`. |
@@ -308,15 +308,15 @@ Flag off: `403` `application/problem+json` with `code: FEATURE_DISABLED`. Files 
 
 ```json
 {
-  "events": [
-    { "event": "browser_model_loaded", "appId": "hr-assistant", "modelVersion": "1.0.0", "cached": true, "durationMs": 840 },
-    { "event": "browser_model_failed", "appId": "hr-assistant", "reason": "csp" },
-    { "event": "browser_would_warn", "guardrailId": "personal-data", "appId": "hr-assistant", "kinds": ["name"], "sources": ["model"] }
+  "items": [
+    { "type": "browser_model_loaded", "appId": "hr-assistant", "modelVersion": "1.0.0", "cached": true, "durationMs": 840 },
+    { "type": "browser_model_failed", "appId": "hr-assistant", "reason": "csp" },
+    { "type": "browser_would_warn", "guardrailId": "personal-data", "appId": "hr-assistant", "kinds": ["name"], "sources": ["model"] }
   ]
 }
 ```
 
-Response `204`. No text, no offsets, no lengths of findings. `durationMs` is clamped to 0 to 120,000.
+Response `202`, the same contract as #4432's endpoint (`items` with a `type`, at most 20). No text, no offsets, no lengths of findings. `durationMs` is clamped to 0 to 120,000.
 
 Stored event (`contents/data/guardrail-events/`, #4432's format, stage `browser`):
 
@@ -327,7 +327,7 @@ Stored event (`contents/data/guardrail-events/`, #4432's format, stage `browser`
 `GET /api/admin/guardrail-models`:
 
 ```json
-{ "items": [{ "modelId": "pii-de-en", "version": "1.0.0", "usedBy": ["browser", "server"], "status": "ready", "sizeBytes": 13390529, "verifiedAt": "2026-12-19T09:00:00Z", "path": "contents/data/guardrail-models/pii-de-en/" }], "nextCursor": null }
+{ "items": [{ "modelId": "pii-de-en", "version": "1.0.0", "usedBy": ["browser", "server"], "status": "ready", "sizeBytes": 13390529, "verifiedAt": "2026-12-19T09:00:00Z", "path": "contents/data/entity-models/pii-de-en/" }], "nextCursor": null }
 ```
 
 `status` is one of `ready`, `missing`, `downloading`, `failed`, `hash_mismatch`.
@@ -354,9 +354,9 @@ main → worker  { type: 'cancel', rev } | { type: 'dispose' }
 **Unit (server and shared, `npm run test:server`, `server/tests/`):**
 - `server/tests/guardrails/entityModelTokenizer.test.js`: offsets for NFC and NFD input, `ß`, emoji, Windows line ends, 20,000 characters.
 - `server/tests/guardrails/entityModelDecode.test.js`: BIO to spans, windows with overlap give no duplicates, label map drops plain locations, thresholds.
-- `server/tests/guardrails/mergeFindings.test.js`: pattern wins on overlap; model-only spans kept; adjacent spans join.
+- `server/tests/guardrails/mergeFindings.test.js`: a partial overlap masks the union of both spans with the pattern's kind; model-only spans kept; adjacent spans join.
 - `server/tests/guardrails/guardrailModelStore.test.js`: download through a stub, hash mismatch refuses and audits, temp file never served, verify on start.
-- `server/tests/guardrails/browserModelParity.test.js`: the fixture model with `onnxruntime-node` gives the same spans as the expected JSON the client test uses.
+- `server/tests/guardrails/browserModelParity.test.js`: the fixture model with `onnxruntime-web` in a worker thread gives the same spans as the expected JSON the client test uses.
 - `server/tests/guardrails/modelDownloadSsl.test.js`: a whitelisted and a non-whitelisted host, as `CLAUDE.md` requires.
 - `server/tests/telemetry/guardrailBrowserModelMetrics.test.js`: labels from the closed sets, `other` for unknown reasons, no text.
 
@@ -425,9 +425,9 @@ main → worker  { type: 'cancel', rev } | { type: 'dispose' }
 2. **README.md, same section**: add a sentence: "The model runs only in the main web app and the Office add-in; the npm package, the browser extension and embeds use the patterns."
 3. **README.md, section "Not a control on its own"**: add: "When a guardrail uses the model in the browser but has no entity model on the server, the admin page says that names are then only checked in browsers."
 4. **engineering.md, "The check in the browser", bullet "The model (level 2)"**: replace "The platform setting `guardrails.browserModel.enabled` (default off) switches it on; a feature flag guards it until the evaluation is done" with "The preview feature `guardrailBrowserModel` (default off, `features.json`, no restart) is the one switch. Per guardrail, `browser.model` asks for it." Also: "Loaded on the first focus of the composer, not on page load. Send waits at most 500 ms for the model."
-5. **engineering.md, same bullet**: add "Files are pinned by `sha256` in `shared/guardrails/entityModel/manifest.js`, stored in `contents/data/guardrail-models/<modelId>/`, served by `GET /api/guardrails/browser-model/files/{sha256}/{fileName}` with `immutable` caching. The runtime reuses the `vad/` ORT files."
+5. **engineering.md, same bullet**: add "Files are pinned by `sha256` in `shared/guardrails/entityModel/manifest.js`, stored in `contents/data/entity-models/<modelId>/`, served by `GET /api/guardrails/browser-model/files/{sha256}/{fileName}` with `immutable` caching. The runtime reuses the `vad/` ORT files."
 6. **engineering.md, "Events"**: add `browser_model_loaded`, `browser_model_failed` (closed `reason` set), `browser_dismissed`, and the field `sources` (`pattern`, `model`).
-7. **engineering.md, entity model paragraph (`:341-345`)**: replace `contents/models/` with `contents/data/guardrail-models/<modelId>/`; `contents/models/` is the LLM model config namespace. Name the shared tokenizer and decoder in `shared/guardrails/entityModel/`.
+7. **engineering.md, entity model paragraph (`:341-345`)**: replace `contents/models/` with `contents/data/entity-models/<modelId>/`; `contents/models/` is the LLM model config namespace. Name the shared tokenizer and decoder in `shared/guardrails/entityModel/`.
 8. **engineering.md, "Performance budget"**: add rows for the browser model: no main-thread long task over 50 ms, keystroke-to-paint p95 under 50 ms on 4x CPU throttle, 2,000 characters analysed in under 400 ms.
 9. **engineering.md, "Tests"**: add the fixture ONNX model, the Node vs browser parity test, and the sentinel privacy e2e.
 10. **ui-design.md, step 5 "In the browser"**: add the hint when no server `entities` detector exists, and the model status card on the guardrails list page.

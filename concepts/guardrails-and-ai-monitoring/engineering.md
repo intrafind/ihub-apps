@@ -106,7 +106,7 @@ Shared code, imported by server and client:
 | --- | --- |
 | `shared/guardrails/patterns.js`, `shared/guardrails/detect.js` | Built-in patterns and validators (IBAN length per country and mod-97, Luhn with prefix and length, German tax ID check digit, provider key prefixes, private key headers), `maxMatchLength` per pattern |
 | `shared/guardrails/kinds.js` | The closed list of kinds, used by patterns, evaluation sets, model label maps, i18n and telemetry; custom labels as `custom:<label>` |
-| `shared/guardrails/findings.js` | `mergeFindings()`: on overlap the pattern finding wins |
+| `shared/guardrails/findings.js` | `mergeFindings()`: on overlap the masked span is the union of both spans and the pattern finding sets the kind |
 | `shared/guardrails/entityModel/` | One tokenizer (with an offset map to the original UTF-16 string), one decoder (logits to spans, windows, label map) and the pinned model catalogue, for server and browser |
 | `shared/guardrails/evaluation/score.js` | Scoring for evaluation, the selection script and tests |
 | `shared/toolNamespace.js` | `namespacedToolId()` and `matchesToolGlob()`, reused by #3195 |
@@ -117,7 +117,9 @@ content capture. #4432 merges it into `shared/guardrails/patterns.js`.
 ## Configuration
 
 A new file `contents/config/guardrails.json`, loaded by `configCache` (`criticalConfigs` and
-`CONFIG_LOADERS`, empty list on error) and reloaded without a restart. It is a brand-new file, so it
+`CONFIG_LOADERS`) and reloaded without a restart. An invalid file is refused, logged and marked
+as failed; until it loads, the shipped secrets guardrail alone applies, so a broken file never
+turns that protection off. It is a brand-new file, so it
 ships in `server/defaults/config/` and needs no migration. Missing default files are copied on every
 start (`server/utils/setupUtils.js:210`), so upgraded installations get the ready set too.
 
@@ -205,7 +207,7 @@ switched off, with `action: "observe"` and no `model`. Field rules (Zod,
 - `scope` narrows `input`: `systemPrompt`, `userMessage`, `history`, `attachments`; default
   `userMessage` and `attachments`. Checking only the newest message keeps the cost flat in long
   chats. Masking is the exception: it covers all outgoing text (see "Pseudonymization").
-- `action`: `observe`, `warn`, `block`, and `mask` from #4434. `warnChoices` only with `warn`. A
+- `action`: `observe`, `warn`, `block`, and `mask` from #4434. `warnChoices` only with `warn` or `observe` (kept for a later switch to warn). A
   guardrail with a `modelCheck` detector cannot `mask`: a verdict has no spans.
 - `restore: true` turns mask into pseudonymization. `restoreFor`: tool globs whose arguments get
   real values although the tool is external. `nonText`: `pass` (default, event records `skipped`)
@@ -286,7 +288,9 @@ AgentLoop (toolGuardrailSeam, first seam)
   message and choices, the findings (kind, part, offsets in the user's own message), whether the
   message can be masked, and a confirmation token. **Send anyway** resends with the token; the
   chain then turns the `warn` verdicts of the listed guardrails into `overridden` events. **Send
-  masked** resends the masked text with the token. A token lifts a `block` only for guardrails whose
+  masked** resends the masked text with a second token: the server masks the findings itself and
+  binds that token to the hash of the masked text, so only that transformation is accepted and any
+  other edit needs a new check. A token lifts a `block` only for guardrails whose
   `override` allows it for this user: the `403 GUARDRAIL_BLOCKED` body then carries
   `overridable: true`, the reason rule and a token. Without that, a token never lifts a block.
 - **The override is stored with the message.** The chat route writes a `guardrailOverrides` list
@@ -347,10 +351,16 @@ delay every answer by about 60 tokens. So the buffer holds back only the tail th
 a match:
 
 - For secrets: the longest suffix that is a prefix of a secret, found with a prefix trie.
-- For patterns: the trailing run of characters from the pattern's alphabet that contains a digit,
-  an `@` or a key prefix, capped by the pattern's `maxMatchLength`.
+- For word lists: the longest suffix that is the beginning of a listed word, case-insensitive.
+- For built-in patterns: the trailing word, and from the word of the first digit, `@` or key
+  header still within the pattern's `maxMatchLength`.
+- For custom regexes: the regex's longest match, which the schema bounds to 256 characters. The
+  alphabet of an admin's regex is not known, so its whole bound is held.
+- A finding that touches the end of the buffer waits for the next chunk: a listed word may turn out
+  to be the start of a longer word.
 
-256 characters stay the hard cap. Without such a tail nothing is held. At the end of the answer the
+256 characters stay the hard cap for patterns. The beginning of a secret is held whole, since an
+installation's keys can be longer. Without such a tail nothing is held. At the end of the answer the
 buffer is flushed and checked. On `block` the filter stops reading, aborts the provider call and
 sends `guardrail/notice` with `kind: blocked`.
 
@@ -385,7 +395,8 @@ stage.
    `LLMClient.js:1278-1290`. `AgentLoop` catches the code: the answer becomes the administrator's
    message, `finishReason = 'guardrail_blocked'`, no tools run, the loop ends normally.
 6. **Withdrawn text stays gone.** Three places could bring it back, and each drops it on
-   `withdrawn`: the reducer (`shared/run/runReducer.js`, clears text and thinking of every step),
+   `withdrawn`: the reducer (`shared/run/runReducer.js`, clears the run's text, thinking and images, and the
+   text, thinking and images of every step),
    the resume snapshot (`server/services/loop/partialRunState.js`) and the ledger projection
    (`RunStream.js`). The stored chat message holds the administrator's message and a marker
    `guardrail: { blocked: true, guardrailId }`.
@@ -433,7 +444,8 @@ function that the gate, the **Try it** panel and evaluation all call.
   is set by no shipped model and is not used. `GET /api/admin/models` gets an additive read-only
   field `structuredOutput`, so the picker can mark prompted models "by instruction" and hide
   unsupported ones.
-- **Call**: through `runPlainTurn` (`inference/plainTurn.js`) with a JSON schema format, no retry,
+- **Call**: through `runPlainTurn` (`inference/plainTurn.js`), which gains the two params below and
+  forwards them to `LLMClient.execute` (today it forwards neither), with a JSON schema format, no retry,
   `maxTokens` 256, thinking off where the model allows. Params `guardrailCall: true` and
   `quota: false` (owner decision, 2026-12-19: check calls do not count against users' usage limits; they still appear in the usage report under *Guardrails*).
 - **Telemetry**: `{ surface: 'guardrail', purpose: 'guardrail-model-check', appId, chatId }`. No
@@ -651,8 +663,10 @@ redirect: 'manual', dependency: 'guardrail' })`, which applies the SSL whitelist
   #4437, scored on the server with the exact file the browser downloads. The secrets and webhook
   detectors are never evaluated.
 - **Scoring** (`shared/guardrails/evaluation/score.js`):
-  - Adjacent found spans of the same kind, separated only by spaces, commas, hyphens, full stops or
-    one line break, are merged first.
+  - Found spans are matched to expected spans first. Only found spans left unmatched are then
+    merged with adjacent spans of the same kind (separated only by spaces, commas, hyphens, full
+    stops or one line break) and matched again, so a name split in two still counts once and two
+    adjacent names stay two.
   - A found span matches an expected span of the same kind when their overlap is at least half of
     the longer one. Pairs are assigned one-to-one, largest overlap first.
   - Right, missed and invented follow from that. A wrong kind is reported apart, and still counts
@@ -674,7 +688,10 @@ redirect: 'manual', dependency: 'guardrail' })`, which applies the SSL whitelist
 ## Storage
 
 - **Guardrail events**: one JSON line per hit, per model-check verdict and per detector error or
-  timeout (not per pass), in `contents/data/guardrail-events/YYYY-MM-DD.jsonl`. They use
+  timeout (not per pass), in `contents/data/guardrail-events/YYYY-MM-DD.jsonl`. Passes are counted,
+  not listed: one `checks` line per guardrail and stage is appended when the day's counters are
+  flushed (every minute and at shutdown), so the Safety tab can show calls checked per guardrail.
+  The guardrail id never becomes a metric label. They use
   `createJsonlAppender` like the usage event log (`server/services/UsageEventLog.js:19`), not the
   storage abstraction; they move to S3 when the usage events do.
 - Fields: `v`, `ts`, `type`, request id, run id, conversation id, user and groups (by the usage
@@ -784,8 +801,9 @@ copied into existing installations by a migration (`server/migrations/`, next fr
 feature stays off. Every place that assumes chat apps (app-as-tool, workflow app nodes, scheduled
 tasks, MCP and A2A exposure) must skip the new type.
 
-`redactionConfig`: `engines` (`patterns`, `entities`, `llm`; default patterns and entities),
-`llmModel`, `llmInstruction`, `wordLists`, `outputs` (`blackOut`, `labels`), `searchableText`,
+`redactionConfig`: `engines` (`patterns`, `entities`, `llm`; default patterns only, so the shipped
+app works without the entity model; an unavailable engine is skipped and reported, unless
+`requireAllEngines`), `llmModel`, `llmInstruction`, `wordLists`, `outputs` (`blackOut`, `labels`), `searchableText`,
 `pdfDpi` (default 150), `maxFileSizeMB` (50), `maxPages` (200), `maxFiles` (10), `retentionHours`
 (default 24, at most 168).
 
@@ -834,17 +852,23 @@ user, two per process.
      remove `docProps/custom.xml`, `docProps/thumbnail.*`, `word/people.xml`, `customXml/*`,
      `w:docVars` and the template relationship; write neutral core and app properties; clear alt
      texts (`wp:docPr/@descr`, `@title`); rewrite field codes (`w:instrText`) and hyperlink targets
-     that contain a finding; replace ticked pictures by a grey box; call `removeUnreachableParts`.
+     that contain a finding (both are extracted as reviewable units in step 1); remove embedded
+     packages and OLE objects (`word/embeddings/*`) with their preview images; replace ticked
+     pictures by a grey box; call `removeUnreachableParts`.
      Black out in Word and text uses a fixed run of six `█`.
    - Text: replace spans.
 5. **Verify** before download. Text check: extract all text of the result (PDF text layer and
-   annotations; every Word XML part and `.rels` file) and search each redacted value, normalised.
+   annotations; every Word XML part and `.rels` file) and count each redacted value, normalised. A
+   value may remain only as often as the user deliberately kept it (unticked occurrences); each
+   accepted finding's location must hold the placeholder.
    Geometry check (PDF): every character box of every accepted finding lies inside a burned box. A
    rasterised PDF has no text, so the text check alone proves nothing. Any hit fails the job with
    `REDACTION_VERIFY_FAILED` and deletes the result.
 
 **Storage**: the job document in a runtime namespace `redactionJobs`; original, page images and
-result in a blob namespace `redaction-files`, encrypted with `getKeyProvider()`. Kept
+result in a blob namespace `redaction-files`, encrypted with `getKeyProvider()`. The document store
+does not encrypt, so the job document holds no finding text: texts, labels and the mapping are an
+encrypted blob `findings.json` in the same namespace. Kept
 `retentionHours`, then swept. Only the owner sees a job; others get `404`. Chat file retention and
 the one-hour in-memory tool job store do not fit a review that can take an hour in a cluster.
 

@@ -232,8 +232,8 @@ cannot run in parallel, because the next step needs the result.
 
 **Cost control.** In observe mode a model check can run on a **sample** of requests (for example
 10 %). The sample is drawn per answer, so an answer is checked fully or not at all. The calls of a
-model check appear in the usage report as surface *Guardrails*. They are proposed not to count
-against users' usage limits (an open decision).
+model check appear in the usage report as surface *Guardrails*. They do not count against users'
+usage limits (owner decision, 2026-12-19).
 
 **It cannot be talked out of its verdict.** The checked content goes to the model as data inside a
 fixed frame with a random marker. The answer must be a structured verdict that repeats a one-time
