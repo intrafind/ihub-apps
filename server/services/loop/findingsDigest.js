@@ -995,7 +995,7 @@ export const DIGEST_FALLBACK_REASONS = Object.freeze([
  * What a digest without (all) facts tells the model. Nothing is gone: every
  * result is listed by its ref and can be read in full again.
  */
-function fallbackNote(reason) {
+export function fallbackNote(reason) {
   if (reason === 'compaction_limit' || reason === 'summary_unavailable') {
     return 'These results were condensed to their calls and sources only, without facts. When you need what one of them held, read it with recall_tool_result and its ref instead of running the call again.';
   }
