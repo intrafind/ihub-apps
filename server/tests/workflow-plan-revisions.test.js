@@ -565,6 +565,100 @@ describe('plan revisions', () => {
     });
   });
 
+  it('never keeps an older plan cached when a later writer came after its write', async () => {
+    await withStorage(async provider => {
+      const seed = new DefinitionStore({ documents: () => provider.documents });
+      await seed.create('run-1', PLAN, { ownerId: OWNER, locked: false });
+      let other = null;
+      const documents = new Proxy(provider.documents, {
+        get(target, prop) {
+          if (prop !== 'put') return Reflect.get(target, prop).bind?.(target) ?? target[prop];
+          return async (ns, key, data, opts) => {
+            const stored = await target.put(ns, key, data, opts);
+            // A's write lands; B stores revision 3 before A's call returns.
+            if (ns === WORKFLOW_DEFINITIONS_NAMESPACE && data.revision === 2 && !other) {
+              other = new DefinitionStore({ documents: () => provider.documents });
+              await other.amend(
+                'run-1',
+                { steps: [START, write('report', 'three')] },
+                { cause: { callId: 'b' } }
+              );
+            }
+            return stored;
+          };
+        }
+      });
+      const late = new DefinitionStore({ documents: () => documents });
+      await late.amend(
+        'run-1',
+        { steps: [START, write('report', 'two')] },
+        { cause: { callId: 'a' } }
+      );
+      assert.equal((await late.get('run-1')).revision, 3);
+    });
+  });
+
+  it('keeps the receipts of unchanged calls when the record rolls forward', async () => {
+    await withStorage(async provider => {
+      const store = new DefinitionStore({ documents: () => provider.documents });
+      await store.create('run-1', PLAN, { ownerId: OWNER, locked: false });
+      const same = { steps: [START, write('report', 'first')] };
+      await store.amend('run-1', same, { cause: { callId: 'same' } });
+      // A change stored its revision 2 and stopped before its definition write.
+      const one = await store.revision('run-1', 1);
+      await provider.documents.put(
+        WORKFLOW_DEFINITION_REVISIONS_NAMESPACE,
+        revisionKeyOf('run-1', 2),
+        {
+          ...one,
+          revision: 2,
+          definitionHash: 'sha256:two',
+          definition: { ...one.definition, steps: [START, write('report', 'two')] },
+          cause: { callId: 'c2', toolId: null }
+        },
+        { ownerId: OWNER, etag: null }
+      );
+      const fresh = new DefinitionStore({ documents: () => provider.documents });
+      assert.equal((await fresh.get('run-1')).revision, 2);
+      const replay = await fresh.amend('run-1', same, { cause: { callId: 'same' } });
+      assert.equal(replay.repeated, true);
+      assert.deepEqual(await revisionKeys(provider, 'run-1'), ['run-1__0001', 'run-1__0002']);
+    });
+  });
+
+  it('checks an unchanged call again when another writer changed the plan before its receipt', async () => {
+    await withStorage(async provider => {
+      const seed = new DefinitionStore({ documents: () => provider.documents });
+      await seed.create('run-1', PLAN, { ownerId: OWNER, locked: false });
+      let other = null;
+      const documents = new Proxy(provider.documents, {
+        get(target, prop) {
+          if (prop !== 'put') return Reflect.get(target, prop).bind?.(target) ?? target[prop];
+          return async (ns, key, data, opts) => {
+            if (ns === WORKFLOW_DEFINITIONS_NAMESPACE && data.unchangedCalls && !other) {
+              other = new DefinitionStore({ documents: () => provider.documents });
+              await other.amend(
+                'run-1',
+                { steps: [START, write('report', 'two')] },
+                { cause: { callId: 'b' } }
+              );
+            }
+            return target.put(ns, key, data, opts);
+          };
+        }
+      });
+      const store = new DefinitionStore({ documents: () => documents });
+      const result = await store.amend(
+        'run-1',
+        { steps: [START, write('report', 'first')] },
+        { cause: { callId: 'same' } }
+      );
+      // Against revision 2 the plan is a change: it is stored as revision 3.
+      assert.equal(result.unchanged, false);
+      assert.equal(result.revision, 3);
+    });
+  });
+
   it('keeps the limit a For each had when a resent plan leaves it out', async () => {
     await withStorage(async provider => {
       const store = new DefinitionStore({ documents: () => provider.documents });
