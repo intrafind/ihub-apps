@@ -464,8 +464,6 @@ test.describe('Accessibility — a user project page', () => {
     page
   }) => {
     test.setTimeout(150_000);
-    const features = await page.request.get('/api/admin/features');
-    const wasOn = (await features.json()).features?.find(f => f.id === 'userProjects')?.enabled;
     await page.request.put('/api/admin/features', { data: { userProjects: true } });
     let projectId = null;
     try {
@@ -479,23 +477,20 @@ test.describe('Accessibility — a user project page', () => {
       expect(new URL(page.url()).pathname).toBe(path);
       await expectNoBlockingViolations(page, 'User project page');
     } finally {
+      // User projects stay on: switched off here, they 404 the project page of a
+      // spec that runs next to this one (the iFinder browser's).
       if (projectId) await page.request.delete(`/api/projects/${projectId}`);
-      if (wasOn !== true) {
-        await page.request.put('/api/admin/features', { data: { userProjects: false } });
-      }
     }
   });
 
   /**
    * Switches user projects on, creates a project, opens its page and the
-   * "Add item" dialog, runs `body(dialog)`, and puts everything back.
+   * "Add item" dialog, runs `body(dialog)`, and deletes the project again.
    *
    * @param {import('@playwright/test').Page} page
    * @param {(dialog: import('@playwright/test').Locator) => Promise<void>} body
    */
   async function withAddDialog(page, body) {
-    const features = await page.request.get('/api/admin/features');
-    const wasOn = (await features.json()).features?.find(f => f.id === 'userProjects')?.enabled;
     await page.request.put('/api/admin/features', { data: { userProjects: true } });
     let projectId = null;
     try {
@@ -512,10 +507,9 @@ test.describe('Accessibility — a user project page', () => {
       await expect(dialog).toBeVisible();
       await body(dialog);
     } finally {
+      // User projects stay on: switched off here, they 404 the project page of a
+      // spec that runs next to this one (the iFinder browser's).
       if (projectId) await page.request.delete(`/api/projects/${projectId}`);
-      if (wasOn !== true) {
-        await page.request.put('/api/admin/features', { data: { userProjects: false } });
-      }
     }
   }
 
@@ -1203,7 +1197,10 @@ test.describe('Accessibility — the app editor', () => {
       let reached = 0;
       for (let step = 0; step < 160; step += 1) {
         await page.keyboard.press('Tab');
-        const state = await page.evaluate(() => {
+        const state = await page.evaluate(async () => {
+          // The bar moves a control it covers in the next frame (WebKit ignores the
+          // reserved scroll padding): measure after that frame, as a person sees it.
+          await new Promise(done => requestAnimationFrame(() => requestAnimationFrame(done)));
           const active = document.activeElement;
           const region = document.querySelector('[role="region"][aria-label="Save changes"]');
           if (!active || active === document.body || !region) return null;
