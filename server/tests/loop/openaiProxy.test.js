@@ -769,3 +769,89 @@ test('streaming — upstream connection drop without a finish chunk ends the str
   assert.equal(events[0].choices[0].delta.content, 'partial');
   assert.equal(events[events.length - 1], '[DONE]', 'the client is never left hanging');
 });
+
+test('model path — an answer a content guardrail withdraws ends with content_filter', async () => {
+  const { createContentGuardrails } =
+    await import('../../services/guardrails/contentGuardrails.js');
+  const { compileGuardrail } = await import('../../services/guardrails/guardrailConfig.js');
+  const words = compileGuardrail({
+    id: 'words',
+    name: { en: 'Words' },
+    enabled: true,
+    stages: ['output'],
+    detectors: [{ type: 'wordlist', words: ['Falcon'] }],
+    action: 'block',
+    message: { en: 'Withdrawn.' },
+    appliesTo: { platform: true }
+  });
+  const contentGuardrails = createContentGuardrails({
+    resolve: stage => (stage === 'output' ? [words] : []),
+    secrets: () => [],
+    record: async ({ results }) => results.length,
+    configIdentity: () => words
+  });
+  const makeGuarded = () =>
+    makeClient({
+      contentGuardrails,
+      transport: async () => sseResponse(openaiText(['About ', 'Falcon', ' today.']))
+    }).client;
+
+  const plain = await request(buildApp(makeGuarded())).post(CHAT).send(body());
+  assert.equal(plain.status, 200);
+  assert.equal(plain.body.choices[0].finish_reason, 'content_filter');
+  assert.equal(plain.body.choices[0].message.content, 'Withdrawn.');
+
+  const streamed = await request(buildApp(makeGuarded()))
+    .post(CHAT)
+    .send(body({ stream: true }));
+  const events = sseEvents(streamed.text);
+  const reasons = events
+    .filter(e => e !== '[DONE]')
+    .map(e => e.choices?.[0]?.finish_reason)
+    .filter(Boolean);
+  assert.deepEqual(reasons, ['content_filter']);
+  assert.ok(!streamed.text.includes('Falcon'), 'the listed word never reaches the client');
+});
+
+test('model path — a withdrawn structured answer is neither validated nor retried', async () => {
+  const { createContentGuardrails } =
+    await import('../../services/guardrails/contentGuardrails.js');
+  const { compileGuardrail } = await import('../../services/guardrails/guardrailConfig.js');
+  const words = compileGuardrail({
+    id: 'words',
+    name: { en: 'Words' },
+    enabled: true,
+    stages: ['output'],
+    detectors: [{ type: 'wordlist', words: ['Falcon'] }],
+    action: 'block',
+    message: { en: 'Withdrawn.' },
+    appliesTo: { platform: true }
+  });
+  const contentGuardrails = createContentGuardrails({
+    resolve: stage => (stage === 'output' ? [words] : []),
+    secrets: () => [],
+    record: async ({ results }) => results.length,
+    configIdentity: () => words
+  });
+  let upstreamCalls = 0;
+  const makeGuarded = () =>
+    makeClient({
+      contentGuardrails,
+      transport: async () => {
+        upstreamCalls += 1;
+        return sseResponse(openaiText(['{"name":', '"Falcon"}']));
+      }
+    }).client;
+  const format = { response_format: { type: 'json_object' } };
+
+  const plain = await request(buildApp(makeGuarded())).post(CHAT).send(body(format));
+  assert.equal(plain.status, 200);
+  assert.equal(plain.body.choices[0].finish_reason, 'content_filter');
+  assert.equal(upstreamCalls, 1, 'no second, paid attempt');
+
+  const streamed = await request(buildApp(makeGuarded()))
+    .post(CHAT)
+    .send(body({ ...format, stream: true }));
+  assert.ok(!/output_validation_failed/.test(streamed.text), streamed.text);
+  assert.ok(streamed.text.includes('content_filter'));
+});

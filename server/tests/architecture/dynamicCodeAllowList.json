@@ -8,6 +8,12 @@
       "removal": "#3784"
     },
     {
+      "path": "services/guardrails/detectors/customRegex.js",
+      "rules": ["vm"],
+      "reason": "An admin's custom guardrail pattern runs with a time limit: the vm context only runs a fixed script that calls re.exec(text) on a compiled RegExp, so a catastrophic pattern cannot block the event loop. No input runs as code.",
+      "removal": null
+    },
+    {
       "path": "services/inference/structuredOutput.js",
       "rules": ["vm"],
       "reason": "A pattern of an output schema is tested with a time limit: the vm context only runs re.test(text) on a compiled RegExp, so a catastrophic pattern cannot block the event loop. No input runs as code.",

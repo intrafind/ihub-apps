@@ -687,12 +687,23 @@ export default function registerResponsesRoutes(
         sendTurnError(res, error, ctx);
         return;
       }
-      const response = assembler.complete({
-        text: outcome.content || '',
-        parsed: outcome.structuredOutput?.valid ? outcome.structuredOutput.value : undefined,
-        usage: outcome.usage,
-        provenance: outcome.provenance
-      });
+      // A content guardrail withdrew the answer: the text is the guardrail's
+      // message, reported as cut short by a content filter, as OpenAI does.
+      const withdrawn = outcome.finishReason === 'guardrail';
+      const response = withdrawn
+        ? assembler.incomplete({
+            text: outcome.content || '',
+            reason: 'content_filter',
+            stopReason: 'guardrail',
+            usage: outcome.usage,
+            provenance: outcome.provenance
+          })
+        : assembler.complete({
+            text: outcome.content || '',
+            parsed: outcome.structuredOutput?.valid ? outcome.structuredOutput.value : undefined,
+            usage: outcome.usage,
+            provenance: outcome.provenance
+          });
       if (!stream) {
         if (outcome.provenance) applyProvenanceHeaders(res, outputId);
         res.json(response);
@@ -928,12 +939,21 @@ export default function registerResponsesRoutes(
         structuredOutput: result.structuredOutput,
         ...(provenance ? { provenance } : {})
       });
-      const response = assembler.complete({
-        text: result.content || '',
-        parsed: result.structuredOutput?.valid ? result.structuredOutput.value : undefined,
-        usage: result.usage,
-        provenance
-      });
+      const response =
+        result.finishReason === 'guardrail'
+          ? assembler.incomplete({
+              text: result.content || '',
+              reason: 'content_filter',
+              stopReason: 'guardrail',
+              usage: result.usage,
+              provenance
+            })
+          : assembler.complete({
+              text: result.content || '',
+              parsed: result.structuredOutput?.valid ? result.structuredOutput.value : undefined,
+              usage: result.usage,
+              provenance
+            });
       if (!stream && !disconnected) {
         if (provenance) applyProvenanceHeaders(res, outputId);
         res.json(response);

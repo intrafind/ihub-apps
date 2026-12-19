@@ -1,0 +1,585 @@
+// SPDX-FileCopyrightText: IntraFind Software AG
+// SPDX-License-Identifier: LicenseRef-iHub-Apps
+
+/**
+ * Content guardrails at the model call: the input stage before a request is
+ * built, and the output filter over the streamed answer.
+ *
+ * `LLMClient` is the one place every model call passes, so this is the
+ * backstop for every surface: chat, workflows, agents, scheduled tasks and the
+ * `/v1` API. Nobody can answer a warning there, so `warn` acts as the
+ * guardrail's `unattended` action; the chat asks the person before the turn
+ * starts (#4432 slice 4) and passes what it checked in `precheck`.
+ *
+ * Nothing here keeps matched text: results carry kinds and offsets, events
+ * are written by `guardrailEvents.js`, and errors carry the admin's message.
+ *
+ * @module services/guardrails/contentGuardrails
+ */
+import crypto from 'node:crypto';
+import { performance } from 'node:perf_hooks';
+import { stricterVerdict } from '../../../shared/guardrails/kinds.js';
+import { LLMError, LLM_ERROR_CODES } from '../loop/contracts/errors.js';
+import { checkText } from './GuardrailChain.js';
+import { getCompiledGuardrails, resolveApplicable } from './guardrailConfig.js';
+import { recordGuardrailResults } from './guardrailEvents.js';
+import { getInstallationSecrets } from './detectors/secrets.js';
+import { cutAtWordStart, holdBackLength, needsWordBoundary } from './outputBuffer.js';
+import { partsFromMessages } from './messageParts.js';
+import { OFF_THREAD_MIN_CHARS, runChainOffThread } from './checkPool.js';
+import logger from '../../utils/logger.js';
+import { startSpan } from '../../telemetry/spans.js';
+
+const COMPONENT = 'ContentGuardrails';
+
+/** Runs whose input was checked, so an agent loop's next step does not check (and count) it again. */
+const MAX_MEMO_ENTRIES = 500;
+
+/**
+ * The admin's message of a guardrail in the caller's language.
+ *
+ * @param {Object} guardrail
+ * @param {string} [language]
+ * @returns {string}
+ */
+export function guardrailMessage(guardrail, language) {
+  const message = guardrail?.message || {};
+  const base = typeof language === 'string' ? language.split('-')[0] : null;
+  return (
+    (language && message[language]) ||
+    (base && message[base]) ||
+    message.en ||
+    'This content is not allowed here.'
+  );
+}
+
+/** A guardrail's name in the person's language. */
+function guardrailName(guardrail, language) {
+  const name = guardrail?.name || {};
+  const base = typeof language === 'string' ? language.split('-')[0] : null;
+  return String(
+    (language && name[language]) || (base && name[base]) || name.en || guardrail?.id || ''
+  );
+}
+
+/**
+ * What the chat shows about guardrails that refused or warned: which ones (by
+ * name) and what they found (by kind). Never the text that matched.
+ *
+ * @param {Object} params
+ * @param {'blocked'|'warning'} params.kind
+ * @param {'input'|'output'} params.stage
+ * @param {Object[]} params.guardrails - The compiled guardrails that acted
+ * @param {Object[]} params.results - The chain's results
+ * @param {string} [params.language]
+ * @returns {{kind: string, stage: string, guardrailIds: string[],
+ *   guardrails: Array<{id: string, name: string}>, kinds: string[], message: string}}
+ */
+export function guardrailNotice({ kind, stage, guardrails, results, language }) {
+  const ids = new Set(guardrails.map(guardrail => guardrail.id));
+  const kinds = new Set();
+  for (const result of results || []) {
+    if (!ids.has(result.guardrailId)) continue;
+    for (const found of Object.keys(result.kinds || {})) kinds.add(found);
+  }
+  return {
+    kind,
+    stage,
+    guardrailIds: [...ids],
+    guardrails: guardrails.map(guardrail => ({
+      id: guardrail.id,
+      name: guardrailName(guardrail, language).slice(0, 200)
+    })),
+    kinds: [...kinds],
+    message: guardrailMessage(guardrails[0], language)
+  };
+}
+
+/**
+ * The error of a call a guardrail refused. Carries ids, kinds and the admin's
+ * message; never the text that matched.
+ *
+ * @param {Object} params
+ * @param {'input'|'output'} params.stage
+ * @param {Object[]} params.blocking - Compiled guardrails whose verdict was `block`
+ * @param {Object[]} params.results - The chain's results
+ * @param {string} [params.language]
+ * @param {Object} [params.model]
+ * @returns {LLMError}
+ */
+export function guardrailBlockedError({ stage, blocking, results, language, model }) {
+  const message = guardrailMessage(blocking[0], language);
+  const kinds = {};
+  for (const result of results) {
+    if (result.action !== 'block') continue;
+    for (const [kind, count] of Object.entries(result.kinds)) {
+      kinds[kind] = (kinds[kind] || 0) + count;
+    }
+  }
+  return new LLMError(message, {
+    code: LLM_ERROR_CODES.GUARDRAIL_BLOCKED,
+    providerCode: 'GUARDRAIL',
+    provider: model?.provider,
+    modelId: model?.id,
+    details: {
+      stage,
+      guardrails: blocking.map(guardrail => ({
+        id: guardrail.id,
+        message: guardrailMessage(guardrail, language)
+      })),
+      kinds,
+      // What the chat shows under the refused message (`guardrail/notice`).
+      notice: guardrailNotice({ kind: 'blocked', stage, guardrails: blocking, results, language })
+    }
+  });
+}
+
+/**
+ * The guardrail summary of a call record (`gr`): guardrails checked, of
+ * those with findings, and the strongest action taken.
+ */
+export function createGuardrailSummary() {
+  const summary = { checked: 0, hits: 0, action: 'pass' };
+  return {
+    add(results) {
+      for (const result of results || []) {
+        summary.checked += 1;
+        if (result.findings.length > 0 || result.failure) summary.hits += 1;
+        summary.action = stricterVerdict(summary.action, result.action);
+      }
+    },
+    /** `{ c, h, a }`, or null when no guardrail was checked. */
+    toRecord() {
+      if (summary.checked === 0) return null;
+      return { c: summary.checked, h: summary.hits, a: summary.action };
+    }
+  };
+}
+
+function hashParts(parts) {
+  const hash = crypto.createHash('sha256');
+  for (const { part, text } of parts) hash.update(part).update('\0').update(text).update('\0');
+  return hash.digest('hex');
+}
+
+/**
+ * `promise`, or the signal's reason as soon as the signal aborts (even a
+ * falsy reason rejects).
+ */
+function waitUnlessAborted(promise, signal) {
+  if (!signal) return promise;
+  if (signal.aborted) return Promise.reject(signal.reason);
+  return new Promise((resolve, reject) => {
+    const onAbort = () => reject(signal.reason);
+    signal.addEventListener('abort', onAbort, { once: true });
+    promise.then(
+      value => {
+        signal.removeEventListener('abort', onAbort);
+        resolve(value);
+      },
+      error => {
+        signal.removeEventListener('abort', onAbort);
+        reject(error);
+      }
+    );
+  });
+}
+
+/**
+ * @param {Object} [deps] - Seams for tests
+ * @param {(stage: string, call: Object) => Object[]} [deps.resolve]
+ * @param {() => string[]} [deps.secrets]
+ * @param {(params: Object) => Promise<number>} [deps.record]
+ * @param {() => *} [deps.configIdentity] - Changes when the guardrails change
+ */
+export function createContentGuardrails(deps = {}) {
+  const resolve = deps.resolve || ((stage, call) => resolveApplicable({ stage, ...call }));
+  const secrets = deps.secrets || getInstallationSecrets;
+  const record = deps.record || recordGuardrailResults;
+  const configIdentity = deps.configIdentity || (() => getCompiledGuardrails());
+  // `null` checks every text on the event loop (tests).
+  const offThread = deps.offThread === undefined ? runChainOffThread : deps.offThread;
+  const memo = new Map();
+  // Off-thread checks still running, by memo key: a second identical call waits for the first.
+  const inFlight = new Map();
+  const identities = new WeakMap();
+  let nextIdentity = 1;
+
+  const identityOf = () => {
+    const value = configIdentity();
+    if (value === null || (typeof value !== 'object' && typeof value !== 'function')) {
+      return String(value);
+    }
+    if (!identities.has(value)) identities.set(value, nextIdentity++);
+    return identities.get(value);
+  };
+
+  const remember = (key, value) => {
+    memo.set(key, value);
+    if (memo.size > MAX_MEMO_ENTRIES) memo.delete(memo.keys().next().value);
+  };
+
+  const persist = (results, context) => {
+    record({ results, context }).catch(error =>
+      logger.warn('Could not record guardrail results', {
+        component: COMPONENT,
+        error: error?.message
+      })
+    );
+  };
+
+  /** Throws when the outcome blocks; otherwise `{ verdict }`. */
+  const conclude = (outcome, guardrails, call) => {
+    if (outcome.verdict === 'block') {
+      const blockingIds = outcome.results.filter(r => r.action === 'block').map(r => r.guardrailId);
+      throw guardrailBlockedError({
+        stage: 'input',
+        blocking: guardrails.filter(guardrail => blockingIds.includes(guardrail.id)),
+        results: outcome.results,
+        language: call.language,
+        model: call.model
+      });
+    }
+    return { verdict: outcome.verdict };
+  };
+
+  return {
+    /**
+     * Check the request of a call. Throws `GUARDRAIL_BLOCKED` when it may not
+     * be sent. A long request is checked in the check thread: the result is
+     * then a promise, which rejects with the same error.
+     *
+     * @param {Object} call
+     * @param {Array} call.messages
+     * @param {Object} call.model
+     * @param {Object|null} [call.user]
+     * @param {string|null} [call.appId]
+     * @param {string|null} [call.chatId]
+     * @param {string|null} [call.runId]
+     * @param {string} [call.surface]
+     * @param {string} [call.language]
+     * @param {{checkedHashes?: string[]}} [call.precheck] - What the chat checked already
+     * @param {ReturnType<typeof createGuardrailSummary>} [call.summary]
+     * @returns {{verdict: string}|Promise<{verdict: string}>}
+     */
+    checkInput(call) {
+      const { messages, model, user = null, appId = null, runId = null, summary } = call;
+      const guardrails = resolve('input', { user, appId, modelId: model?.id });
+      if (guardrails.length === 0) return { verdict: 'pass' };
+      // Only the parts some guardrail reads: an agent step that adds a turn
+      // to the history does not make the user message new.
+      const scopes = new Set(guardrails.flatMap(guardrail => guardrail.scope));
+      const parts = partsFromMessages(messages).filter(part => scopes.has(part.part));
+      if (parts.length === 0) return { verdict: 'pass' };
+      const hash = hashParts(parts);
+      if (call.precheck?.checkedHashes?.includes(hash)) return { verdict: 'pass' };
+
+      // An agent loop sends the same user message with every step: check it
+      // once per run, and count it once. The guardrails that apply are part
+      // of the key: a workflow's nodes share a run but not a model or app.
+      const applied = guardrails
+        .map(guardrail => guardrail.id)
+        .sort()
+        .join(',');
+      const key = runId ? `${runId}|${identityOf()}|${applied}|${hash}` : null;
+      const cached = key ? memo.get(key) : undefined;
+      if (cached) return conclude(cached, guardrails, call);
+      // The same check still running in the thread (two steps of one run at
+      // once): wait for it, so its events are written and counted once.
+      const running = key ? inFlight.get(key) : undefined;
+      if (running) {
+        // This caller's own signal ends its wait; the shared check goes on
+        // for the others.
+        return waitUnlessAborted(running, call.signal).then(
+          outcome => conclude(outcome, guardrails, call),
+          error => {
+            if (call.signal?.aborted) throw error;
+            // The first caller gave up: check for this one.
+            return this.checkInput(call);
+          }
+        );
+      }
+
+      const span = startSpan('guardrail input', {
+        attributes: { 'ihub.guardrail.stage': 'input' }
+      });
+      const request = {
+        stage: 'input',
+        parts,
+        user,
+        appId,
+        modelId: model?.id,
+        unattended: true,
+        guardrails
+      };
+      const recordOutcome = checked => {
+        span.setAttributes({
+          'ihub.guardrail.outcome': checked.verdict,
+          'ihub.guardrail.ids': checked.results
+            .filter(result => result.action !== 'pass')
+            .map(result => result.guardrailId)
+        });
+        span.end();
+        const outcome = { verdict: checked.verdict, results: checked.results };
+        if (key) remember(key, outcome);
+        summary?.add(checked.results);
+        persist(checked.results, {
+          stage: 'input',
+          user,
+          chatId: call.chatId || null,
+          appId,
+          modelId: model?.id || null,
+          surface: call.surface || null,
+          runId,
+          requestId: call.requestId || null,
+          source: 'server'
+        });
+        return outcome;
+      };
+      const settle = checked => conclude(recordOutcome(checked), guardrails, call);
+      const runInline = () => {
+        try {
+          return checkText(request, { secrets });
+        } catch (error) {
+          span.fail(error);
+          span.end();
+          throw error;
+        }
+      };
+
+      // A long text (a large attachment) is checked off the event loop, so
+      // the check does not hold up every other request. A failed thread
+      // falls back to the event loop: a guardrail is never skipped.
+      const length = parts.reduce((sum, part) => sum + (part.text?.length || 0), 0);
+      let threadSecrets = null;
+      if (offThread && length >= OFF_THREAD_MIN_CHARS) {
+        // The secrets are read only when a guardrail looks for them. A failed
+        // read is left to the event loop path, which applies the guardrail's
+        // error policy and ends the span.
+        try {
+          threadSecrets = guardrails.some(guardrail =>
+            guardrail.detectors?.some(detector => detector.type === 'secrets')
+          )
+            ? secrets()
+            : [];
+        } catch {
+          threadSecrets = null;
+        }
+      }
+      if (threadSecrets) {
+        span.setAttributes({ 'ihub.guardrail.thread': true });
+        const payload = { guardrails, parts, unattended: true, secrets: threadSecrets };
+        // In the input span's context, so the thread's span is its child.
+        const pending = span
+          .run(() => offThread(payload, { signal: call.signal }))
+          .then(
+            checked => recordOutcome(checked),
+            error => {
+              // The caller gave up: nothing is checked, recorded or sent.
+              if (call.signal?.aborted) {
+                span.abort();
+                span.end();
+                throw error;
+              }
+              logger.warn('Guardrail check thread failed; checking on the event loop', {
+                component: COMPONENT,
+                error: error?.code || error?.name
+              });
+              return recordOutcome(runInline());
+            }
+          )
+          .finally(() => {
+            if (key) inFlight.delete(key);
+          });
+        if (key) inFlight.set(key, pending);
+        return pending.then(outcome => conclude(outcome, guardrails, call));
+      }
+      return settle(runInline());
+    },
+
+    /**
+     * The filter of an answer, or null when no output guardrail applies (the
+     * answer then streams untouched).
+     *
+     * @param {Object} call - As for `checkInput`, without `messages`
+     * @returns {OutputFilter|null}
+     */
+    createOutputFilter(call) {
+      const { model, user = null, appId = null, summary } = call;
+      const guardrails = resolve('output', { user, appId, modelId: model?.id });
+      if (guardrails.length === 0) return null;
+      return new OutputFilter({
+        guardrails,
+        secrets,
+        language: call.language,
+        model,
+        summary,
+        onResults: results =>
+          persist(results, {
+            stage: 'output',
+            user,
+            chatId: call.chatId || null,
+            appId,
+            modelId: model?.id || null,
+            surface: call.surface || null,
+            runId: call.runId || null,
+            requestId: call.requestId || null,
+            source: 'server'
+          })
+      });
+    }
+  };
+}
+
+/**
+ * Holds back the end of an answer that could still be the start of a match,
+ * releases the rest, and refuses the answer when an output guardrail blocks.
+ *
+ * `push()` and `flush()` return `{ release, blocked }`: the text that may be
+ * shown, and, on a block, the notice that replaces the rest of the answer.
+ * Once blocked, everything after is dropped.
+ */
+export class OutputFilter {
+  constructor({ guardrails, secrets, language, model, summary, onResults }) {
+    this.guardrails = guardrails;
+    this.secrets = secrets;
+    this.language = language;
+    this.model = model;
+    this.summary = summary;
+    this.onResults = onResults;
+    // Held tails start at a word, so a whole-word match is never found in the
+    // end of a longer word that was already released.
+    this.wordBoundary = needsWordBoundary(guardrails);
+    this.pending = '';
+    this.answer = '';
+    this.blocked = null;
+    this.ms = 0;
+    // Open while the answer streams; ended by `flush()`, a block or `close()`.
+    this.span = startSpan('guardrail output', {
+      attributes: { 'ihub.guardrail.stage': 'output' }
+    });
+  }
+
+  _endSpan(outcome, results = []) {
+    if (!this.span) return;
+    this.span.setAttributes({
+      'ihub.guardrail.outcome': outcome,
+      'ihub.guardrail.ids': results
+        .filter(result => result.action !== 'pass')
+        .map(result => result.guardrailId)
+    });
+    this.span.end();
+    this.span = null;
+  }
+
+  /** The answer ended without `flush()` (an error, a stop): end the span. */
+  close() {
+    this._endSpan(this.blocked ? 'block' : 'incomplete');
+  }
+
+  _check(text, final, toolText = '') {
+    const started = performance.now();
+    const parts = [{ part: 'answer', text }];
+    // The arguments of the model's tool calls are part of what it produced:
+    // a structured answer lifted from a tool call, or a value a tool would
+    // carry out of the installation.
+    if (toolText) parts.push({ part: 'answer', text: toolText });
+    const checked = checkText(
+      // A warning on an answer needs no answer from anyone: it is shown with it.
+      { stage: 'output', parts, guardrails: this.guardrails, exhaustive: !final },
+      { secrets: this.secrets }
+    );
+    this.ms += performance.now() - started;
+    if (final)
+      return checked.verdict === 'block' ? { block: checked } : { results: checked.results };
+    // A finding that touches the end may still grow or turn out not to be
+    // one (a listed word that is the start of a longer word, a number with
+    // more digits): keep it back until the next chunk decides.
+    let earliest = text.length;
+    let blocksNow = false;
+    for (const result of checked.results) {
+      if (result.action === 'block' && (result.failure || result.findings.length === 0)) {
+        blocksNow = true;
+      }
+      for (const finding of result.findings) {
+        if (finding.end >= text.length) earliest = Math.min(earliest, finding.start);
+        else if (result.action === 'block') blocksNow = true;
+      }
+    }
+    if (blocksNow) return { block: checked };
+    return { touchingAt: earliest };
+  }
+
+  _refuse(checked) {
+    const blockingIds = checked.results.filter(r => r.action === 'block').map(r => r.guardrailId);
+    const blocking = this.guardrails.filter(guardrail => blockingIds.includes(guardrail.id));
+    this.summary?.add(checked.results);
+    this.onResults?.(checked.results);
+    this._endSpan('block', checked.results);
+    this.pending = '';
+    this.blocked = guardrailNotice({
+      kind: 'blocked',
+      stage: 'output',
+      guardrails: blocking,
+      results: checked.results,
+      language: this.language
+    });
+    return { release: '', blocked: this.blocked };
+  }
+
+  /**
+   * @param {string} text - The next piece of the answer
+   * @returns {{release: string, blocked: Object|null}}
+   */
+  push(text) {
+    if (this.blocked) return { release: '', blocked: null };
+    if (!text) return { release: '', blocked: null };
+    this.pending += text;
+    this.answer += text;
+    const verdict = this._check(this.pending, false);
+    if (verdict.block) return this._refuse(verdict.block);
+    const hold = Math.max(
+      holdBackLength(this.pending, this.guardrails, { secrets: this.secrets }),
+      this.pending.length - verdict.touchingAt
+    );
+    let cut = this.pending.length - hold;
+    if (this.wordBoundary) cut = cutAtWordStart(this.pending, cut);
+    const release = this.pending.slice(0, cut);
+    this.pending = this.pending.slice(cut);
+    return { release, blocked: null };
+  }
+
+  /**
+   * The end of the answer: checks the held tail and the whole answer once
+   * (one event per guardrail, not one per chunk).
+   *
+   * @param {string} [toolText] - The arguments of the turn's tool calls, checked with the answer
+   * @returns {{release: string, blocked: Object|null, notice: Object|null}}
+   */
+  flush(toolText = '') {
+    if (this.blocked) return { release: '', blocked: null, notice: null };
+    const whole = this._check(this.answer, true, toolText);
+    if (whole.block) return { ...this._refuse(whole.block), notice: null };
+    this.summary?.add(whole.results);
+    this.onResults?.(whole.results);
+    const release = this.pending;
+    this.pending = '';
+    const warned = whole.results.filter(result => result.action === 'warn');
+    const warnedIds = new Set(warned.map(result => result.guardrailId));
+    const notice =
+      warned.length > 0
+        ? guardrailNotice({
+            kind: 'warning',
+            stage: 'output',
+            guardrails: this.guardrails.filter(guardrail => warnedIds.has(guardrail.id)),
+            results: whole.results,
+            language: this.language
+          })
+        : null;
+    this._endSpan(notice ? 'warn' : 'pass', whole.results);
+    return { release, blocked: null, notice };
+  }
+}
+
+/** The process-wide instance `LLMClient` uses by default. */
+export const contentGuardrails = createContentGuardrails();
