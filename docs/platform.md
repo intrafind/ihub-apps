@@ -384,6 +384,25 @@ switch **App Drafts with AI**.
   with a model they may use. A configured model that is missing or disabled is logged as a
   warning on each draft. The draft's answer and its audit entry name the model that was used.
 
+### **agents**
+Limits for the personal agents of the feature **Agents** (`features.agents`, **Admin → Features →
+Agents**). Who may create agents is the group permission **Use agents** under **Admin → Groups**.
+What agents are and how people use them: [Agents](agents.md).
+
+```json
+{
+  "agents": {
+    "maxAgentsPerUser": 20,
+    "maxVersions": 50
+  }
+}
+```
+
+- **maxAgentsPerUser** (number) – How many agents one person may have. Default: `20`. `0` means
+  no limit
+- **maxVersions** (number) – How many earlier versions of an agent are kept for restore. Default:
+  `50`
+
 ### **shortLinks**
 A short link (feature `shortLinks`) may redirect to a path on this server (`/apps/chat`) or to an
 absolute `http`/`https` URL whose host is on the SSRF allowlist (`ssrf.allowedHosts`, **Admin →

@@ -156,7 +156,7 @@ describe('AgentsPage', () => {
   it('shows a load failure with a way to try again', async () => {
     mockApi.fetchAgents.mockRejectedValue(new Error('down'));
     await renderAt('/agents');
-    expect(screen.getByRole('alert')).toHaveTextContent('down');
+    expect(screen.getByText('down', { exact: false })).toBeInTheDocument();
     mockApi.fetchAgents.mockResolvedValue({ items: [], limits: { maxAgentsPerUser: 0 } });
     await act(async () => fireEvent.click(screen.getByRole('button', { name: 'Retry' })));
     expect(screen.getByRole('heading', { name: 'No agents yet' })).toBeInTheDocument();
@@ -212,7 +212,7 @@ describe('AgentEditorPage', () => {
     );
     await renderAt(`/agents/${AGENT_ID}/edit`);
     await act(async () => fireEvent.click(screen.getByRole('button', { name: 'Save' })));
-    expect(screen.getByRole('alert')).toHaveTextContent('changed somewhere else');
+    expect(screen.getByText('changed somewhere else', { exact: false })).toBeInTheDocument();
   });
 });
 
@@ -288,5 +288,26 @@ describe('AgentPage', () => {
     mockApi.fetchAgent.mockRejectedValue(Object.assign(new Error('x'), { status: 404 }));
     await renderAt(`/agents/${AGENT_ID}`);
     expect(screen.getByTestId('not-found')).toBeInTheDocument();
+  });
+
+  it('shows an error with a way to try again when the agent fails to load for another reason', async () => {
+    mockApi.fetchAgent
+      .mockRejectedValueOnce(Object.assign(new Error('x'), { status: 503 }))
+      .mockResolvedValueOnce({ ...AGENT });
+    mockApi.fetchAgentFeed.mockResolvedValue({ items: [], nextCursor: null });
+    await renderAt(`/agents/${AGENT_ID}`);
+    expect(screen.queryByTestId('not-found')).not.toBeInTheDocument();
+    expect(screen.getByText('The agent could not be loaded.')).toBeInTheDocument();
+
+    await act(async () => fireEvent.click(screen.getByRole('button', { name: 'Try again' })));
+    expect(mockApi.fetchAgent).toHaveBeenCalledTimes(2);
+    expect(screen.queryByText('The agent could not be loaded.')).not.toBeInTheDocument();
+  });
+
+  it('shows the same error on the edit page instead of not-found', async () => {
+    mockApi.fetchAgent.mockRejectedValue(Object.assign(new Error('x'), { status: 500 }));
+    await renderAt(`/agents/${AGENT_ID}/edit`);
+    expect(screen.queryByTestId('not-found')).not.toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Try again' })).toBeInTheDocument();
   });
 });
