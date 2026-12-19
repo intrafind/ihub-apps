@@ -30,6 +30,26 @@ more. If you lose access to something, the agent loses it too.
 
 Every change you save is a new version of the agent.
 
+## Let an agent follow a fixed procedure
+
+An agent can decide its own steps, or follow one of your workflows step by step. Use a fixed
+procedure when a task must run the same way every time, for example a weekly report with fixed
+sources and checks.
+
+1. Open the agent and select **Edit**.
+2. Under **How it works**, select **Fixed procedure**.
+3. Under **Workflow**, choose one of your workflows, or one shared with you to use.
+4. Select **Save**.
+
+The agent uses the version of the workflow that was current when you chose it. If you change the
+workflow later, the agent keeps the old version until you select **Use version N** in the agent's
+settings. Every message you send in a chat with the agent starts the workflow, and your message is
+its input. How the run ended shows on the agent's page, like any chat with it.
+
+A fixed agent does not offer **Work until done**: the workflow decides the steps. If the version is
+no longer kept, or you lose access to the workflow, the chat says so and the workflow does not
+start.
+
 ## Give an agent a task
 
 Open the agent and type the task under **Give the agent a task**, then select **Start**. A new chat

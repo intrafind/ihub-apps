@@ -231,6 +231,7 @@ export function chatTextVariable(inputVars) {
  * @param {Array}  [params._chatHistory] - Prior chat messages for context
  * @param {Array}  [params._fileData] - Uploaded file data to pass to the workflow
  * @param {string} [params._typedInput] - What the person typed, without the host item
+ * @param {number} [params._revision] - A personal workflow's saved revision to run (a fixed agent's pin)
  * @param {string} [params.language] - User language for localized names
  * @returns {Promise<Object>} { status, executionId, output }
  */
@@ -248,6 +249,7 @@ export default async function workflowRunner(params = {}) {
     _chatHistory,
     _fileData,
     _typedInput,
+    _revision,
     language = 'en',
     ...extraInputVars
   } = params;
@@ -263,7 +265,12 @@ export default async function workflowRunner(params = {}) {
   let workflow;
   if (personal) {
     const { personalWorkflowForChat } = await import('../routes/userWorkflowRoutes.js');
-    workflow = (await personalWorkflowForChat(user, workflowId))?.workflow ?? null;
+    workflow =
+      (
+        await personalWorkflowForChat(user, workflowId, {
+          ...(Number.isInteger(_revision) ? { revision: _revision } : {})
+        })
+      )?.workflow ?? null;
   } else {
     workflow = configCache.getWorkflowById(workflowId);
   }

@@ -467,7 +467,12 @@ export default function registerGeneralRoutes(app, { getLocalizedError }) {
       const availability = await describeWebSearchAvailability(body, req.user);
       return res.json({
         ...body,
-        agent: { id: found.agent.record.id, version: found.agent.version },
+        agent: {
+          id: found.agent.record.id,
+          version: found.agent.version,
+          // A fixed agent follows its workflow: the chat offers no "Work until done".
+          mode: found.agent.record.content?.mode === 'fixed' ? 'fixed' : 'free'
+        },
         ...(availability ? { websearchAvailability: availability } : {})
       });
     }

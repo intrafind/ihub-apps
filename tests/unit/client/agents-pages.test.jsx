@@ -47,6 +47,12 @@ jest.mock('../../../client/src/api', () => {
   return { __esModule: true, ...api };
 });
 
+const mockFetchUserWorkflows = jest.fn();
+jest.mock('../../../client/src/api/endpoints/userWorkflows', () => ({
+  __esModule: true,
+  fetchUserWorkflows: (...args) => mockFetchUserWorkflows(...args)
+}));
+
 jest.mock('../../../client/src/pages/error/NotFound', () => ({
   __esModule: true,
   default: () => <div data-testid="not-found" />
@@ -108,6 +114,18 @@ beforeEach(() => {
   mockApi.fetchAgentFeed.mockResolvedValue({ items: [], nextCursor: null });
   mockApi.fetchAgentChats.mockResolvedValue({ items: [], nextCursor: null });
   mockApi.fetchAgent.mockResolvedValue({ ...AGENT });
+  mockFetchUserWorkflows.mockReset();
+  mockFetchUserWorkflows.mockResolvedValue({
+    items: [
+      {
+        id: 'uwf_aaaaaaaaaaaaaaaaaaaaaaaa',
+        name: { en: 'Ticket digest' },
+        revision: 4,
+        permissions: { canRun: true }
+      }
+    ],
+    nextCursor: null
+  });
 });
 
 describe('AgentsPage', () => {
@@ -203,6 +221,45 @@ describe('AgentEditorPage', () => {
     expect(version).toBe(3);
     expect(content.goal).toBe('A new goal');
     expect(content.tools.integrations).toEqual([{ id: 'jira' }]);
+  });
+
+  it('follows a workflow at its current version in fixed mode, and asks for one', async () => {
+    mockApi.createAgent.mockResolvedValue({ ...AGENT });
+    await renderAt('/agents/new');
+    fireEvent.change(screen.getByLabelText(/^Name/), { target: { value: 'Digest' } });
+    fireEvent.change(screen.getByLabelText(/^Goal/), { target: { value: 'Summarise tickets' } });
+    fireEvent.click(screen.getByRole('radio', { name: /Fixed procedure/ }));
+    await act(async () => fireEvent.click(screen.getByRole('button', { name: 'Create agent' })));
+    expect(mockApi.createAgent).not.toHaveBeenCalled();
+    const select = screen.getByLabelText('Workflow');
+    expect(select).toHaveAttribute('aria-invalid', 'true');
+    fireEvent.change(select, { target: { value: 'uwf_aaaaaaaaaaaaaaaaaaaaaaaa' } });
+    expect(screen.getByText(/Uses version 4/)).toBeInTheDocument();
+    await act(async () => fireEvent.click(screen.getByRole('button', { name: 'Create agent' })));
+    expect(mockApi.createAgent).toHaveBeenCalledWith(
+      expect.objectContaining({
+        mode: 'fixed',
+        procedure: { workflowId: 'uwf_aaaaaaaaaaaaaaaaaaaaaaaa', revision: 4 }
+      })
+    );
+  });
+
+  it('keeps the pinned version and offers a newer one', async () => {
+    mockApi.fetchAgent.mockResolvedValue({
+      ...AGENT,
+      mode: 'fixed',
+      procedure: { workflowId: 'uwf_aaaaaaaaaaaaaaaaaaaaaaaa', revision: 2 }
+    });
+    mockApi.updateAgent.mockResolvedValue({ ...AGENT, version: 4 });
+    await renderAt(`/agents/${AGENT_ID}/edit`);
+    expect(screen.getByText(/Uses version 2/)).toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: 'Use version 4' }));
+    expect(screen.getByText(/Uses version 4/)).toBeInTheDocument();
+    await act(async () => fireEvent.click(screen.getByRole('button', { name: 'Save' })));
+    expect(mockApi.updateAgent.mock.calls[0][1].procedure).toEqual({
+      workflowId: 'uwf_aaaaaaaaaaaaaaaaaaaaaaaa',
+      revision: 4
+    });
   });
 
   it('says so when the agent was changed elsewhere', async () => {
