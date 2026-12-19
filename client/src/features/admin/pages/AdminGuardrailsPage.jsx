@@ -114,7 +114,10 @@ export default function AdminGuardrailsPage() {
   const save = async (next, revision = etag) => {
     setBusy(next.id);
     try {
-      await saveGuardrail(next.id, next, revision);
+      // Every write changes the file's revision: keep the new one, so a
+      // second change before the reload is not taken for someone else's.
+      const { etag: saved } = await saveGuardrail(next.id, next, revision);
+      if (saved) setEtag(saved);
       setMessage({
         type: 'success',
         text: t('admin.guardrails.list.saved', '"{{name}}" saved.', { name: nameOf(next) })
@@ -122,8 +125,9 @@ export default function AdminGuardrailsPage() {
     } catch (error) {
       setMessage({ type: 'error', text: errorText(error) });
     } finally {
-      setBusy(null);
+      // All switches stay off until the list shows the saved state.
       await load();
+      setBusy(null);
     }
   };
 
@@ -306,7 +310,7 @@ export default function AdminGuardrailsPage() {
                     <button
                       type="button"
                       className={SECONDARY_BUTTON_CLASS}
-                      disabled={busy === guardrail.id}
+                      disabled={busy !== null}
                       onClick={() => change(guardrail, { enabled: true, action: 'observe' })}
                     >
                       <Icon name="eye" size="sm" />
@@ -316,7 +320,7 @@ export default function AdminGuardrailsPage() {
                   <Switch
                     size="sm"
                     checked={enabled}
-                    disabled={busy === guardrail.id}
+                    disabled={busy !== null}
                     onChange={on => change(guardrail, { enabled: on })}
                     aria-label={t('admin.guardrails.list.toggle', 'Turn {{name}} on or off', {
                       name: nameOf(guardrail)

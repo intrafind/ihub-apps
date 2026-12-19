@@ -370,11 +370,13 @@ export default function GuardrailForm({ value, onChange, isNew, takenIds = [], c
                     type="checkbox"
                     className={CHECKBOX_CLASS}
                     checked={(detector.flags || '').includes('i')}
-                    onChange={event =>
+                    onChange={event => {
+                      // Only "i" is toggled here; a stored "u" stays.
+                      const rest = (detector.flags || '').replace('i', '');
                       updateDetector(index, {
-                        flags: event.target.checked ? 'i' : undefined
-                      })
-                    }
+                        flags: (event.target.checked ? `i${rest}` : rest) || undefined
+                      });
+                    }}
                   />
                   {t('admin.guardrails.edit.ignoreCase', 'Ignore upper and lower case')}
                 </label>

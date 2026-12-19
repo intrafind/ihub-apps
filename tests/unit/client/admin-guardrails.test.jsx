@@ -21,7 +21,8 @@ import { segmentsOf } from '../../../client/src/features/admin/components/guardr
 import {
   modeSwitchText,
   overrideModeOf,
-  toSaveable
+  toSaveable,
+  toTestable
 } from '../../../client/src/features/admin/components/guardrails/guardrailUi';
 import {
   fetchGuardrails,
@@ -240,6 +241,21 @@ describe('guardrail form helpers', () => {
     expect(overrideModeOf({ allowed: true })).toBe('yes');
     expect(overrideModeOf({ allowed: false, groups: ['sales'] })).toBe('no');
     expect(overrideModeOf(undefined)).toBe('no');
+  });
+
+  test('Try it sends a draft without name, message or place with placeholders', () => {
+    const sent = toTestable({
+      ...personal,
+      id: 'draft',
+      name: { en: ' ' },
+      message: {},
+      appliesTo: { platform: false, models: [], apps: [], groups: [] }
+    });
+    expect(sent.id).toBeUndefined();
+    expect(sent.name.en).toBeTruthy();
+    expect(sent.message.en).toBeTruthy();
+    expect(sent.appliesTo).toEqual({ platform: true });
+    expect(sent.detectors).toEqual(personal.detectors);
   });
 
   test('the switch dialog says the impact is unknown when the counts are not loaded', () => {

@@ -8,7 +8,7 @@ import { useAnnounce } from '../../../../shared/announce/AnnouncerProvider';
 import { testGuardrail } from '../../../../api/guardrailsAdminApi';
 import { getAdminApiErrorMessage } from '../../../../api/adminApi';
 import { INPUT_CLASS, SECONDARY_BUTTON_CLASS } from '../formStyles';
-import { ActionBadge, toSaveable } from './guardrailUi';
+import { ActionBadge, toTestable } from './guardrailUi';
 
 /** The text cut at the findings: `[{ text, finding? }]`, overlapping findings skipped. */
 export function segmentsOf(text, findings) {
@@ -49,8 +49,7 @@ export default function GuardrailTryIt({ guardrail }) {
     setBusy(true);
     setError(null);
     try {
-      const { id: _id, ...rest } = toSaveable(guardrail);
-      const outcome = await testGuardrail(rest, text);
+      const outcome = await testGuardrail(toTestable(guardrail), text);
       setResult(outcome);
       setTested(text);
       const found = outcome.findings.length;
@@ -123,17 +122,25 @@ export default function GuardrailTryIt({ guardrail }) {
           <div className="space-y-3 rounded-md border border-line bg-surface-muted p-3">
             <div className="flex flex-wrap items-center gap-2 text-sm text-fg">
               <span className="font-medium">{t('admin.guardrails.tryIt.verdict', 'Result:')}</span>
-              <ActionBadge action={result.verdict} />
-              <span className="text-fg-muted">
-                {result.findings.length === 0
-                  ? t('admin.guardrails.tryIt.nothing', 'Nothing found.')
-                  : t('admin.guardrails.tryIt.found', {
-                      count: result.findings.length,
-                      defaultValue: '{{count}} findings'
-                    })}
-              </span>
-              {result.failure && (
+              {/* A failed check that let the message through is no clean pass:
+                  the failure takes the place of "Nothing found". */}
+              {result.failure && result.findings.length === 0 ? (
                 <span className="text-warning">{failureText(result.failure)}</span>
+              ) : (
+                <>
+                  <ActionBadge action={result.verdict} />
+                  <span className="text-fg-muted">
+                    {result.findings.length === 0
+                      ? t('admin.guardrails.tryIt.nothing', 'Nothing found.')
+                      : t('admin.guardrails.tryIt.found', {
+                          count: result.findings.length,
+                          defaultValue: '{{count}} findings'
+                        })}
+                  </span>
+                  {result.failure && (
+                    <span className="text-warning">{failureText(result.failure)}</span>
+                  )}
+                </>
               )}
               <span className="text-xs text-fg-muted">
                 {t('admin.guardrails.tryIt.duration', '{{ms}} ms', {

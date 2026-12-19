@@ -190,6 +190,19 @@ export function toSaveable(guardrail) {
   return out;
 }
 
+/**
+ * The guardrail as Try it sends it. A draft may not have a name, a message or a
+ * place to apply yet; none of them changes what the check finds, so they get
+ * placeholders instead of failing the check.
+ */
+export function toTestable(guardrail) {
+  const { id: _id, ...out } = toSaveable(guardrail);
+  if (!Object.values(out.name).some(text => text.trim())) out.name = { en: 'Try it' };
+  if (!Object.values(out.message).some(text => text.trim())) out.message = { en: 'Try it' };
+  out.appliesTo = { platform: true };
+  return out;
+}
+
 /** The form of a new guardrail without a template. */
 export function blankGuardrail() {
   return {

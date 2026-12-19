@@ -152,7 +152,8 @@ export async function getGuardrailSummary(params = {}, now = Date.now()) {
     resolved.from,
     Math.floor(resolved.to / CACHE_TTL_MS),
     resolved.previous.from,
-    resolved.previous.to
+    // A range that ends now has a previous end that moves with now as well.
+    Math.floor(resolved.previous.to / CACHE_TTL_MS)
   ].join('|');
   const cached = cache.get(key);
   if (cached && now - cached.at < CACHE_TTL_MS) return cached.value;

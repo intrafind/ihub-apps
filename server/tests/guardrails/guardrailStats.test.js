@@ -103,6 +103,13 @@ describe('guardrail summary', () => {
     assert.equal(summary.previous.blocked, 1);
   });
 
+  it('serves a range that ends now from the cache a second later', async () => {
+    clearGuardrailStatsCache();
+    const first = await getGuardrailSummary({ range: '7d' }, NOW);
+    const second = await getGuardrailSummary({ range: '7d' }, NOW + 1000);
+    assert.equal(second, first);
+  });
+
   it('lists every guardrail with its people and every day of the range', async () => {
     const summary = await getGuardrailSummary({ range: '7d' }, NOW);
     const personal = summary.byGuardrail.find(row => row.key === 'personal-data');
