@@ -412,9 +412,8 @@ describe('a step changes the plan', () => {
         });
         await engine.settled(started.executionId);
         const state = await repository.read(started.executionId);
-        assert.equal(state.status, WorkflowStatus.FAILED);
-        assert.equal(state.errors.at(-1).code, 'PLAN_CHANGES_REQUESTED');
-        assert.match(state.errors.at(-1).message, /What was done stays/);
+        assert.equal(state.status, WorkflowStatus.CANCELLED, 'the owner’s choice, not a failure');
+        assert.equal(state.cancelReason, 'PLAN_CHANGES_REQUESTED');
         assert.equal(state.steps.research.status, 'completed');
         assert.deepEqual(
           ran.map(entry => entry.id),
