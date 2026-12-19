@@ -724,11 +724,18 @@ describe('plan revisions', () => {
           return Reflect.get(target, prop).bind?.(target) ?? target[prop];
         }
       });
-      const store = new DefinitionStore({ documents: () => documents });
+      let clock = Date.now();
+      const store = new DefinitionStore({ documents: () => documents, now: () => clock });
       await assert.rejects(store.create('run-1', PLAN, { ownerId: OWNER, locked: false }), {
         message: 'storage unreachable'
       });
       failing = false;
+      // A start still on its way is left alone.
+      assert.equal(
+        await codeOf(store.create('run-1', PLAN, { ownerId: OWNER, locked: false })),
+        'CONFLICT'
+      );
+      clock += 2 * 60 * 1000;
       const record = await store.create('run-1', PLAN, { ownerId: OWNER, locked: false });
       assert.equal(record.revision, 1);
       assert.deepEqual(await revisionKeys(provider, 'run-1'), ['run-1__0001']);
