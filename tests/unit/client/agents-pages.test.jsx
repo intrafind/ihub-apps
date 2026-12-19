@@ -11,7 +11,7 @@
  */
 
 import '@testing-library/jest-dom';
-import { render, screen, act, fireEvent, within } from '@testing-library/react';
+import { render, screen, act, fireEvent, within, cleanup } from '@testing-library/react';
 import { MemoryRouter, Route, Routes, useLocation } from 'react-router-dom';
 
 const AGENT_ID = 'agt_' + 'b'.repeat(32);
@@ -51,6 +51,13 @@ const mockFetchUserWorkflows = jest.fn();
 jest.mock('../../../client/src/api/endpoints/userWorkflows', () => ({
   __esModule: true,
   fetchUserWorkflows: (...args) => mockFetchUserWorkflows(...args)
+}));
+
+// The flags the pages read; a test turns one on.
+const mockFlags = {};
+jest.mock('../../../client/src/shared/hooks/useFeatureFlags', () => ({
+  __esModule: true,
+  default: () => ({ isEnabled: (key, fallback) => mockFlags[key] ?? fallback })
 }));
 
 jest.mock('../../../client/src/pages/error/NotFound', () => ({
@@ -109,6 +116,7 @@ const AGENT = {
 };
 
 beforeEach(() => {
+  for (const key of Object.keys(mockFlags)) delete mockFlags[key];
   for (const fn of Object.values(mockApi)) fn.mockReset();
   mockApi.fetchModels.mockResolvedValue([{ id: 'house-model', name: 'House model' }]);
   mockApi.fetchAgentFeed.mockResolvedValue({ items: [], nextCursor: null });
@@ -323,6 +331,38 @@ describe('AgentPage', () => {
     expect(screen.getByTestId('where')).toHaveTextContent(
       `/agents/${AGENT_ID}/chats/new?prefill=Write+the+report&send=true`
     );
+  });
+
+  it('offers to work until done for a free agent and not for a fixed one', async () => {
+    mockFlags.goalRuns = true;
+    mockApi.fetchAgent.mockResolvedValue({ ...AGENT, mode: 'free' });
+    await renderAt(`/agents/${AGENT_ID}`);
+    expect(screen.getByRole('checkbox', { name: /Work until done/ })).toBeInTheDocument();
+    cleanup();
+
+    mockApi.fetchAgent.mockResolvedValue({ ...AGENT, mode: 'fixed' });
+    await renderAt(`/agents/${AGENT_ID}`);
+    expect(screen.queryByRole('checkbox', { name: /Work until done/ })).not.toBeInTheDocument();
+  });
+
+  it('does not list a chat whose goal goes on by itself as needing the person', async () => {
+    mockApi.fetchAgentFeed.mockResolvedValue({
+      items: [
+        {
+          chatId: 'chat-2',
+          title: 'Suppliers',
+          kind: 'conversation',
+          endState: 'needs_attention',
+          reason: 'budget_rounds',
+          continues: true,
+          openItems: [],
+          activityAt: new Date().toISOString()
+        }
+      ],
+      nextCursor: null
+    });
+    await renderAt(`/agents/${AGENT_ID}`);
+    expect(screen.queryByRole('region', { name: /needs you/ })).not.toBeInTheDocument();
   });
 
   it('deletes only after the name was typed, and lists what goes', async () => {

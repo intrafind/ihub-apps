@@ -1170,11 +1170,15 @@ function procedureOf(record) {
  * @param {Object} draft
  * @returns {Promise<{refusal: TurnRefusal}|{answer: Object}|null>}
  */
-async function handOffToWorkflow(draft) {
+export async function handOffToWorkflow(draft) {
   const { request } = draft;
   const procedure = draft.agent?.procedure || null;
-  // A fixed agent's run is its workflow, never the model's own loop.
-  if (procedure && (request.storedQuestion || request.wake)) {
+  // A fixed agent's run is its workflow, never the model's own loop: a
+  // rebuilt turn, a wake, "Run again" or a resume after a connect is refused.
+  if (
+    procedure &&
+    (request.storedQuestion || request.wake || request.runAgain || draft.connectResume?.record)
+  ) {
     return refused(
       409,
       'An agent with a fixed procedure starts its workflow only from a new message.',
@@ -1275,6 +1279,44 @@ function resolveGoal(draft) {
 }
 
 /**
+ * The goal of the paused run a message answers (a clarification, a tool
+ * approval): the answer carries no goal, but the run it continues still works
+ * until done. The goal is the question that started that run, with the
+ * condition stored on it (`metadata.goal`). Only for an agent chat with the
+ * feature on; anything else continues as it was.
+ *
+ * @param {Object} draft
+ * @returns {Promise<null>}
+ */
+export async function resumeGoal(draft) {
+  if (draft.goal || !draft.agent) return null;
+  const paused = draft.answeredClarification || draft.approvals?.pausedTurn || null;
+  if (!paused || !isValidRunId(paused.runId)) return null;
+  if (!isFeatureEnabled(GOAL_RUNS_FEATURE, configCache.getFeatures?.() || {})) return null;
+  const stored = await draft.repository?.getMessages?.(draft.request.chatId).catch(() => null);
+  const messages = Array.isArray(stored?.messages) ? stored.messages : [];
+  let at = -1;
+  for (let index = messages.length - 1; index >= 0; index -= 1) {
+    if (messages[index]?.runId === paused.runId) {
+      at = index;
+      break;
+    }
+  }
+  for (let index = at - 1; index >= 0; index -= 1) {
+    const message = messages[index];
+    if (message?.role === 'assistant' && message.runId && message.runId !== paused.runId) break;
+    if (message?.role !== 'user') continue;
+    if (!message.metadata?.goal) continue;
+    draft.goal = goalOf({
+      text: typeof message.content === 'string' ? message.content : '',
+      doneWhen: message.metadata.goal.doneWhen
+    });
+    break;
+  }
+  return null;
+}
+
+/**
  * The steps of the preparation, in the order they run. A step answers with a
  * refusal or an answer, which ends the preparation, or with null.
  */
@@ -1286,6 +1328,7 @@ const PREPARE_STEPS = Object.freeze([
   checkStorage,
   resolveOwner,
   prepareResumes,
+  resumeGoal,
   forkHistory,
   resolveVariablesAndScopes,
   readUploads,

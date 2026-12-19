@@ -21,6 +21,8 @@ import {
   TOOL_ROW_KINDS
 } from '../../../../shared/runEvents.js';
 import {
+  goalCheckedData,
+  todoUpdatedData,
   usageSchema,
   toolCallRecordSchema,
   sourcesAddedData,
@@ -142,38 +144,7 @@ export const contextCompactedData = z.object({
   durationMs: z.number().int().nonnegative().optional()
 });
 
-/**
- * A goal check of a run that works until done (feature `goalRuns`,
- * `services/agents/goalCheck.js`). `outcome` says what follows: the run goes
- * on (`continue`), or the goal ended met, impossible, not met with the checks
- * used up, without progress, or with a check that failed.
- */
-export const goalCheckedData = z.object({
-  checkId: z.string().min(1).max(40),
-  check: z.number().int().positive(),
-  step: z.number().int().nonnegative().prefault(0),
-  status: z.enum(['running', 'completed']),
-  verdict: z.enum(['not_met', 'met', 'impossible', 'failed']).optional(),
-  reason: z.string().max(600).optional(),
-  outcome: z.enum(['continue', 'met', 'impossible', 'not_met', 'no_progress', 'failed']).optional()
-});
-
-/**
- * The to-do list an agent set with `todo_write` (`services/agents/todoList.js`):
- * the whole list, as the server checked it, for the call that set it.
- */
-export const todoUpdatedData = z.object({
-  callId: z.string().min(1).max(200),
-  step: z.number().int().nonnegative().prefault(0),
-  items: z
-    .array(
-      z.object({
-        text: z.string().min(1).max(200),
-        status: z.enum(['pending', 'in_progress', 'done'])
-      })
-    )
-    .max(30)
-});
+export { goalCheckedData, todoUpdatedData };
 
 /**
  * The `context/compacted` frame of a compaction: from the ledger's

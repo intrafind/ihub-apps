@@ -35,6 +35,7 @@ import { announceEventWritten } from '../run/events/eventAnnounce.js';
 import { resolve as resolveRunLimits } from '../run/limits.js';
 import { chatJobs, chatOnRunService } from '../run/RunService.js';
 import { FollowUpSource } from '../followups/followUpFire.js';
+import { withdrawContinuation } from './agentRunEnd.js';
 
 const COMPONENT = 'GoalContinuation';
 
@@ -187,8 +188,8 @@ export async function scheduleGoalContinuation(params, deps = {}) {
 /**
  * The `continueGoal` of a turn's goal seam: whether its goal may go on in a
  * new run, and if so, the call that starts the hand-over. Null when it may
- * not (the setting is 0, the count is used up, a temporary chat, the feature
- * or the run service is off), so the run ends as before.
+ * not (the setting is 0, the count is used up, a temporary chat, a run of
+ * someone other than the chat's owner, the feature or the run service is off), so the run ends as before.
  *
  * @param {Object} turn - the turn: `user`, `chatId`, `goal`, `wake`, `persistence`
  * @param {Object} [deps]
@@ -198,7 +199,12 @@ export function continuationDecider(turn, deps = {}) {
   const features = deps.features || {};
   const platform = deps.platform || {};
   if (!turn?.goal || !turn.chatId || !turn.user?.id) return null;
-  if (turn.temporary === true) return null;
+  if (turn.temporary === true || turn.persistence?.temporary === true) return null;
+  // The new run acts as the person of this one, so only the chat's owner's
+  // goal goes on: a run of someone else in the chat (a shared agent, an
+  // editor) ends at its limit as before.
+  const ownerId = String(turn.persistence?.ownerId ?? turn.ownerId ?? turn.user.id);
+  if (ownerId !== String(turn.user.id)) return null;
   if (!areGoalContinuationsConfigured(features, platform)) return null;
   const limits = resolveRunLimits('autonomous', turn.user, null, {
     platform,
@@ -213,7 +219,7 @@ export function continuationDecider(turn, deps = {}) {
       {
         user: turn.user,
         chatId: turn.chatId,
-        ownerId: turn.ownerId || String(turn.user.id),
+        ownerId,
         goal: turn.goal,
         continuation: next,
         max,
@@ -222,12 +228,17 @@ export function continuationDecider(turn, deps = {}) {
         runId: turn.runId || null
       },
       deps.scheduleDeps
-    ).catch(error =>
+    ).catch(error => {
       logger.warn('The new run of a goal could not be scheduled', {
         component: COMPONENT,
         error: error.code || error.message
-      })
-    );
+      });
+      return (deps.withdraw || withdrawContinuation)({
+        chatId: turn.chatId,
+        runId: turn.runId || null,
+        reason
+      });
+    });
     return true;
   };
 }
@@ -246,6 +257,44 @@ export class GoalContinuationSource extends FollowUpSource {
 
   defaultConfigured(features, platform) {
     return areGoalContinuationsConfigured(features, platform);
+  }
+
+  /** Cancelled before it fired: the run before tells the person after all. */
+  async _cancel(event, code) {
+    await super._cancel(event, code);
+    await noticeLostContinuation(event);
+  }
+
+  /** Fired, but no run started. */
+  async _endCancelled(event, claim, code, runId) {
+    await super._endCancelled(event, claim, code, runId);
+    await noticeLostContinuation(event);
+  }
+}
+
+/**
+ * A goal continuation that ends without its new run: the run that reached
+ * the limit was ended as "goes on" and told nobody, so it does now
+ * (`agentRunEnd.withdrawContinuation`). Never throws.
+ *
+ * @param {Object} event - the stored continuation event
+ * @param {Object} [deps] - `withdraw` (tests)
+ * @returns {Promise<void>}
+ */
+export async function noticeLostContinuation(event, deps = {}) {
+  if (event?.type !== GOAL_CONTINUE_EVENT_TYPE || !event.chatId) return;
+  const fields = event.payload?.fields || {};
+  try {
+    await (deps.withdraw || withdrawContinuation)({
+      chatId: event.chatId,
+      runId: fields.continuesRun || null,
+      reason: fields.reason
+    });
+  } catch (error) {
+    logger.warn('A lost goal continuation was not reported', {
+      component: COMPONENT,
+      error: error.message
+    });
   }
 }
 

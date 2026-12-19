@@ -41,6 +41,7 @@ import { buildRunActivity } from '../../../shared/run/runActivity.js';
 import { normalizePlaces, sharablePlaces } from '../../../shared/run/places.js';
 import { observeEmittedEnvelopes, projectLedgerEvent } from '../loop/RunStream.js';
 import logger from '../../utils/logger.js';
+import { MAX_TODO_ITEMS, MAX_TODO_TEXT, TODO_STATUSES } from '../agents/todoList.js';
 
 const COMPONENT = 'runActivity';
 
@@ -461,8 +462,23 @@ function boundToolItem(item) {
     step: item.kind === 'compaction' ? undefined : integer(item.step),
     ...(item.kind === 'compaction' ? boundCompactionFields(item) : {}),
     // A `delegate` row: its sub-agent, how it ended and its report.
-    child: item.kind === 'delegate' ? boundChild(item.child) : undefined
+    child: item.kind === 'delegate' ? boundChild(item.child) : undefined,
+    // The to-do list a `todo_write` call set (`todo/updated`): a reopened chat
+    // shows the same checklist.
+    todo: boundTodo(item.todo)
   });
+}
+
+/** The to-do list of a row as it is stored: see `agents/todoList.js`. */
+function boundTodo(todo) {
+  if (!Array.isArray(todo)) return undefined;
+  return todo
+    .slice(0, MAX_TODO_ITEMS)
+    .map(entry => ({
+      text: text(entry?.text, MAX_TODO_TEXT) || '',
+      status: TODO_STATUSES.includes(entry?.status) ? entry.status : 'pending'
+    }))
+    .filter(entry => entry.text);
 }
 
 /** The sub-agent of a `delegate` row as it is stored: see `shared/run/toolActivity`. */

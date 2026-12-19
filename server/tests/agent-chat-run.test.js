@@ -17,6 +17,7 @@ import assert from 'node:assert/strict';
 import { randomUUID } from 'node:crypto';
 
 import { getAgentRepository } from '../services/agents/AgentRepository.js';
+import { handOffToWorkflow } from '../services/chat/chatTurnStart.js';
 import {
   FEATURES,
   STAFF_APP,
@@ -119,6 +120,20 @@ describe('an agent with a fixed procedure', () => {
     assert.equal(res.status, 400, res.text);
     assert.match(res.text, /no longer available/);
     assert.equal(harness.turns.length, 0);
+  });
+
+  it('refuses a rebuilt turn, a wake, Run again and a resume after a connect', async () => {
+    const procedure = { workflowId: 'uwf_0123456789abcdef01234567', revision: 2 };
+    const cases = [
+      { request: { storedQuestion: true } },
+      { request: { wake: { type: 'followup' } } },
+      { request: { runAgain: { runId: 'run-1' } } },
+      { request: {}, connectResume: { record: { id: 'resume-1' } } }
+    ];
+    for (const extra of cases) {
+      const outcome = await handOffToWorkflow({ agent: { procedure }, ...extra });
+      assert.equal(outcome?.refusal?.code, 'AGENT_PROCEDURE_NOT_AVAILABLE', JSON.stringify(extra));
+    }
   });
 
   it('refuses to work until done', async () => {

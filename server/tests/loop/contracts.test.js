@@ -124,6 +124,8 @@ test('every RunLog event type has a data schema and validates a minimal payload'
     'budget/checkpoint': { step: 1, usage: {}, runUsage: {} },
     'budget/exhausted': { step: 1, reason: 'tokens' },
     'context/compaction': { step: 1, trigger: 'proactive', collapsed: 1, freedChars: 10 },
+    'goal/check': { checkId: 'goal-1', check: 1, status: 'running' },
+    'todo/list': { callId: 'call-1', items: [] },
     'sources/added': { items: [] },
     'knowledge/scope': { projects: [{ id: 'prj_1', mode: 'loaded' }] },
     error: { code: 'PROVIDER_ERROR', message: 'x' }

@@ -111,12 +111,23 @@ function assertUsable(content, user) {
   }
 }
 
+/** Whether two procedures name the same workflow and revision. */
+function sameProcedure(a, b) {
+  return Boolean(a && b) && a.workflowId === b.workflowId && a.revision === b.revision;
+}
+
 /**
  * Refuse a fixed procedure the caller may not run: the personal workflow
  * must be theirs or shared with them to use, its pinned revision must be
  * kept, and its steps must be ones they may use. Each run checks it again.
+ * A procedure set or changed now may pin an earlier revision only for
+ * someone who may edit the workflow; the pin the agent already has stays.
+ *
+ * @param {Object} content - the agent's content as it will be saved
+ * @param {Object} user
+ * @param {Object|null} [previous] - the procedure the agent has now
  */
-async function assertProcedureUsable(content, user) {
+async function assertProcedureUsable(content, user, previous = null) {
   if (content.mode !== 'fixed' || !content.procedure) return;
   const refuse = message => {
     throw new ServiceError('VALIDATION_FAILED', message, {
@@ -127,7 +138,8 @@ async function assertProcedureUsable(content, user) {
   let found = null;
   try {
     found = await personalWorkflowForChat(user, content.procedure.workflowId, {
-      revision: content.procedure.revision
+      revision: content.procedure.revision,
+      pinning: !sameProcedure(content.procedure, previous)
     });
   } catch (error) {
     if (!(error instanceof ServiceError)) throw error;
@@ -187,6 +199,8 @@ function chatEntryView(entry) {
     openItems: entry.openItems || [],
     ...(entry.reason ? { reason: entry.reason } : {}),
     ...(entry.action ? { action: entry.action } : {}),
+    // The goal goes on in a new run by itself: nothing for the person yet.
+    ...(entry.continues ? { continues: true } : {}),
     createdAt: entry.createdAt,
     activityAt: entry.activityAt,
     ...(entry.endedAt ? { endedAt: entry.endedAt } : {})
@@ -195,6 +209,11 @@ function chatEntryView(entry) {
 
 /** The end states that wait for the person. */
 const NEEDS_YOU_STATES = new Set(['blocked', 'needs_attention']);
+
+/** Whether a chat waits for the person: not while its goal goes on by itself. */
+function needsYou(entry) {
+  return NEEDS_YOU_STATES.has(entry.endState) && entry.continues !== true;
+}
 
 /**
  * What the list says about the work of one agent, from its chat index: when
@@ -205,7 +224,7 @@ function activityOf(entries) {
   return {
     lastActivityAt: entries[0]?.activityAt ?? null,
     openItems: entries.reduce((sum, entry) => sum + (entry.openItems?.length || 0), 0),
-    needsYou: entries.filter(entry => NEEDS_YOU_STATES.has(entry.endState)).length
+    needsYou: entries.filter(needsYou).length
   };
 }
 
@@ -357,7 +376,8 @@ export default function registerAgentRoutes(app) {
     if (body.mode !== undefined || body.procedure !== undefined) {
       await assertProcedureUsable(
         agentContentSchema.parse({ ...current.content, ...contentKeysOf(body) }),
-        req.user
+        req.user,
+        current.content?.procedure
       );
     }
     const agent = await repo.update(
@@ -441,7 +461,7 @@ export default function registerAgentRoutes(app) {
       const { expectedVersion } = agentRestoreSchema.parse(req.body ?? {});
       const content = agentContentSchema.parse(version.content);
       assertUsable(content, req.user);
-      await assertProcedureUsable(content, req.user);
+      await assertProcedureUsable(content, req.user, agent.content?.procedure);
       const restored = await repo.update(agent.id, () => content, {
         actor: req.user,
         expectedVersion,
@@ -460,7 +480,7 @@ export default function registerAgentRoutes(app) {
    *   get:
    *     summary: The chats of an agent, last activity first
    *     description: >-
-   *       Answers `{ items, nextCursor }` with `limit` (1–200, default 50) and `cursor`. Each item has `chatId`, `title`, `kind` (`conversation`, `scheduled`, `handoff`), `agentVersion`, `endState`, `result`, `openItems`, `createdAt` and `activityAt`.
+   *       Answers `{ items, nextCursor }` with `limit` (1–200, default 50) and `cursor`. Each item has `chatId`, `title`, `kind` (`conversation`, `scheduled`, `handoff`), `agentVersion`, `endState`, `result`, `openItems`, `createdAt` and `activityAt`; `continues: true` when the goal goes on in a new run by itself, so the chat does not wait for the person yet.
    *     tags:
    *       - Agents
    *   post:
