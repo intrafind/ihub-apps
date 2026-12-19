@@ -375,6 +375,13 @@ describe('the scan after a user deletion', () => {
         });
       }
     );
+    defineSeed(['user-agents', 'agent-versions'], async owner => {
+      const { getAgentRepository } = await import('../services/agents/AgentRepository.js');
+      const agents = getAgentRepository();
+      const content = { name: 'Weekly report', goal: 'Summarise the week' };
+      await agents.create({ owner: person(owner), content });
+      await agents.create({ owner: person(`${owner}-colleague`), content });
+    });
     defineSeed('workflow-triggers', async owner => {
       const { getWorkflowTriggerStore } =
         await import('../services/workflow/triggers/triggerStore.js');

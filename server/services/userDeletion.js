@@ -813,6 +813,15 @@ export const USER_CLEANUP_STEPS = [
     }
   },
   {
+    // The user's agents go with the user, with every version of them.
+    name: 'agents',
+    kind: 'content',
+    run: async userId => {
+      const { getAgentRepository } = await import('./agents/AgentRepository.js');
+      return { removed: await deleteOwned(getAgentRepository(), userId) };
+    }
+  },
+  {
     // Requests for catalog integrations name the user and their groups.
     name: 'integrationRequests',
     kind: 'content',

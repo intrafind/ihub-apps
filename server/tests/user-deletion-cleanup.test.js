@@ -516,6 +516,7 @@ describe('the cleanup', () => {
       'userApps',
       'userSkills',
       'userWorkflows',
+      'agents',
       'integrationRequests',
       'usageLimitCounters',
       'shortLinks'

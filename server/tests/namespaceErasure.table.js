@@ -65,6 +65,8 @@ export const RUNTIME_ERASURE_TABLE = Object.freeze({
   'user-workflow-shares': { filedUnder: 'user', step: 'userWorkflows' },
   // Filed under the trigger's owner; a trigger set before triggers had owners under `system`.
   'workflow-triggers': { filedUnder: 'user', step: 'userWorkflows' },
+  'user-agents': { filedUnder: 'user', step: 'agents' },
+  'agent-versions': { filedUnder: 'user-agents', step: 'agents' },
   // Keyed by chat scope; a chat's artifacts go with the chat. The files a
   // workflow run produced are keyed by run scope and go with the run's state
   // (`WorkflowStateRepository.remove`, step `workflowState`).

@@ -3603,6 +3603,7 @@
         "description": "string",
         "examples": ["object"],
         "properties": {
+          "agents": "object",
           "aiAcknowledgement": "object",
           "aiDisclosure": "object",
           "anonymousAuth": "object",
@@ -4724,6 +4725,23 @@
       "total": "number"
     }
   },
+  "GET /api/agents": {
+    "status": 403,
+    "shape": {
+      "code": "string",
+      "detail": "string",
+      "requestId": "string",
+      "status": "number",
+      "title": "string",
+      "type": "string"
+    }
+  },
+  "GET /api/agents/:agentId": {
+    "skipped": "its parent list has no entry in the seed"
+  },
+  "GET /api/agents/:agentId/versions": {
+    "skipped": "its parent list has no entry in the seed"
+  },
   "GET /api/announcements": {
     "status": 403,
     "shape": {
@@ -4990,6 +5008,7 @@
         "name": "string",
         "permissions": {
           "adminAccess": "boolean",
+          "agents": "boolean",
           "apps": "object",
           "contentAdmin": "boolean",
           "integrations": "object",
@@ -4997,6 +5016,7 @@
           "projectSharing": "boolean",
           "projects": "boolean",
           "prompts": "object",
+          "publishAgents": "boolean",
           "scheduledTasks": "boolean",
           "skills": "object",
           "userAppSharing": "boolean",
@@ -5027,6 +5047,7 @@
         "name": "string",
         "permissions": {
           "adminAccess": "boolean",
+          "agents": "boolean",
           "apps": "object",
           "contentAdmin": "boolean",
           "integrations": "object",
@@ -5034,6 +5055,7 @@
           "projectSharing": "boolean",
           "projects": "boolean",
           "prompts": "object",
+          "publishAgents": "boolean",
           "scheduledTasks": "boolean",
           "skills": "object",
           "userAppSharing": "boolean",

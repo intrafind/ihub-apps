@@ -14,6 +14,7 @@ import registerIntegrationOAuthCallback from '../routes/integrations/oauthCallba
 import registerSkillRoutes from '../routes/skillRoutes.js';
 import registerUserSkillRoutes from '../routes/userSkillRoutes.js';
 import registerUserWorkflowRoutes from '../routes/userWorkflowRoutes.js';
+import registerAgentRoutes from '../routes/agents.js';
 import registerExportRoutes from '../routes/exports.js';
 import registerPageRoutes from '../routes/pageRoutes.js';
 import registerRendererRoutes from '../routes/rendererRoutes.js';
@@ -133,6 +134,7 @@ const ROUTE_STEPS = [
   app => registerSwaggerRoutes(app),
   app => registerWorkflowRoutes(app, { getLocalizedError }),
   app => registerUserWorkflowRoutes(app),
+  app => registerAgentRoutes(app),
   app => registerTriggerRoutes(app),
   app => registerRunRoutes(app),
   app => registerNotificationRoutes(app),

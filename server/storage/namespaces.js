@@ -202,6 +202,16 @@ export const RUNTIME_NAMESPACES = Object.freeze({
    */
   userWorkflowShares: 'user-workflow-shares',
   /**
+   * Agents people create for themselves (feature `agents`): one document per
+   * agent, filed under its owner, so "my agents" is an index read.
+   */
+  userAgents: 'user-agents',
+  /**
+   * Every version of an agent, a full snapshot of its content, keyed
+   * `<agentId>__<version>` and filed under the agent id.
+   */
+  agentVersions: 'agent-versions',
+  /**
    * The triggers of workflows that run without a person — schedules and
    * webhooks — one document per trigger, keyed `<workflowId>__<triggerId>`
    * and filed under the trigger's owner (the person a run acts for). It holds
