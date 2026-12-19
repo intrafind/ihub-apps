@@ -374,8 +374,10 @@ export async function aliceSnapshot(alice, ids) {
   const run = await read(`/api/runs/${ids.runId}`);
   const userApp = await read(`/api/apps/${ids.privateUserAppId}`);
   const agent = await read(`/api/agents/${ids.agentId}`);
+  const agentMemory = await read(`/api/agents/${ids.agentId}/memory`);
   return {
     agent: [agent.status, agent.body?.name, agent.body?.goal, agent.body?.version],
+    agentMemory: [agentMemory.status, agentMemory.body?.body, agentMemory.body?.version],
     userApp: [userApp.status, userAppState(userApp.body)],
     chat: [chat.status, chat.body?.chat?.title, chat.body?.messages?.length],
     chatFiles: [chatFiles.status, chatFiles.body?.items?.map(item => item.id)],
@@ -686,7 +688,12 @@ export const RESOURCES = [
         route: 'POST /api/agents/:agentId/versions/:version/_restore',
         params: { version: 'agentVersion' },
         data: {}
-      }
+      },
+      { route: 'GET /api/agents/:agentId/chats' },
+      { route: 'POST /api/agents/:agentId/chats', data: {} },
+      { route: 'GET /api/agents/:agentId/feed' },
+      { route: 'GET /api/agents/:agentId/memory' },
+      { route: 'PUT /api/agents/:agentId/memory', data: { body: 'pwned memory' } }
     ]
   },
   {

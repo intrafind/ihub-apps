@@ -409,7 +409,7 @@ export default function registerAgentRoutes(app) {
    *     tags:
    *       - Agents
    */
-  app.get(buildServerPath(`${base}/:agentId/chats`), ...gate, async (req, res) => {
+  app.get(buildServerPath(`${base}/:agentId/chats`), ...idGate, async (req, res) => {
     const { repo } = requireAgents(req);
     const agent = await loadOwned(req, repo);
     const entries = await getAgentChatIndex().list(agent.id);
@@ -418,7 +418,7 @@ export default function registerAgentRoutes(app) {
     res.json({ items: page.items.map(chatEntryView), nextCursor: page.nextCursor });
   });
 
-  app.post(buildServerPath(`${base}/:agentId/chats`), ...gate, async (req, res) => {
+  app.post(buildServerPath(`${base}/:agentId/chats`), ...idGate, async (req, res) => {
     const { repo } = requireAgents(req);
     const agent = await loadOwned(req, repo);
     const body = createChatSchema.parse(req.body || {});
@@ -463,7 +463,7 @@ export default function registerAgentRoutes(app) {
    *     tags:
    *       - Agents
    */
-  app.get(buildServerPath(`${base}/:agentId/feed`), ...gate, async (req, res) => {
+  app.get(buildServerPath(`${base}/:agentId/feed`), ...idGate, async (req, res) => {
     const { repo } = requireAgents(req);
     const agent = await loadOwned(req, repo);
     const entries = (await getAgentChatIndex().list(agent.id)).filter(
@@ -490,14 +490,14 @@ export default function registerAgentRoutes(app) {
    *     tags:
    *       - Agents
    */
-  app.get(buildServerPath(`${base}/:agentId/memory`), ...gate, async (req, res) => {
+  app.get(buildServerPath(`${base}/:agentId/memory`), ...idGate, async (req, res) => {
     const { repo } = requireAgents(req);
     const agent = await loadOwned(req, repo);
     res.setHeader('Cache-Control', 'private, no-store');
     res.json(memoryView(await getAgentMemoryStore().get(agent.id)));
   });
 
-  app.put(buildServerPath(`${base}/:agentId/memory`), ...gate, async (req, res) => {
+  app.put(buildServerPath(`${base}/:agentId/memory`), ...idGate, async (req, res) => {
     const { repo } = requireAgents(req);
     const agent = await loadOwned(req, repo);
     const body = memorySchema.parse(req.body || {});
@@ -511,7 +511,9 @@ export default function registerAgentRoutes(app) {
         expectedVersion: body.expectedVersion
       });
     } catch (error) {
-      if (error?.code === 'VERSION_CONFLICT') {
+      // Two saves at once both pass the version check; the store's etag then
+      // refuses the second one. Both are the same conflict to the client.
+      if (error?.code === 'VERSION_CONFLICT' || error?.code === 'ETAG_MISMATCH') {
         throw new ServiceError('VERSION_CONFLICT', 'The memory was changed in the meantime');
       }
       throw error;
