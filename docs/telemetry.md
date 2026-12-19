@@ -477,6 +477,14 @@ Runs that wait to start or to continue (the run executor: scheduled runs, and ch
   stopped or not taken), `lost` (a decision that came after another one) and `integrity` (a
   stored record that does not verify; it is never applied). A steady `integrity` count means
   records were edited outside iHub or the installation key was replaced.
+- `ihub.notifications` - counter of the notifications of the notification center, by
+  `ihub.notification.kind` (`run.finished`, `run.failed`, `workflow.finished`, `workflow.failed`,
+  `subagent.reported`, `followup.woke`, `notice`, `chat.answered`, `share.received`,
+  `project.added`, `project.documents_changed`, `project.default_app_changed`) and
+  `ihub.notification.outcome`: `created`, `duplicate` (another worker already told the person about
+  the same event), `muted` (the person muted the task, chat or project), `disabled` (the feature is
+  off), `invalid` (a producer sent a malformed notification: a bug) and `error` (storage failed; the
+  run that caused it is not affected). A steady `error` or `invalid` count needs a look.
 - `ihub.run_job.events` - counter by `ihub.run_job.event` (`admitted`, `refused` over the queue
   quota, `claimed`, `done`, `failed`, `cancelled`, `waiting`, `interrupted` = settled after the
   process that held the run ended, without continuing it, `recovered` = a claim that stopped

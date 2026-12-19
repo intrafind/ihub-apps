@@ -1,0 +1,420 @@
+// SPDX-FileCopyrightText: IntraFind Software AG
+// SPDX-License-Identifier: LicenseRef-iHub-Apps
+
+/**
+ * The stored notifications of the notification center: what happened while a
+ * person did not watch (a scheduled run finished, a workflow failed, a chat was
+ * shared with them), kept until they have seen it or it expires.
+ *
+ * Three namespaces of the storage provider, all filed under the person:
+ *
+ * - `user-notifications`: one record per notification, created create-only and
+ *   never changed, so two workers never race on it. The key is
+ *   `<inverted time>-<id>`, so one owner's listing is newest first.
+ * - `notification-dedupe`: one marker per event, created create-only **before**
+ *   the record. Of two workers that see the same run end, the one whose marker
+ *   create wins writes the notification; the other gets `duplicate`.
+ * - `user-notification-state`: one document per person with what they read or
+ *   removed and the sources they muted, changed by compare-and-set.
+ *
+ * Read and removed state is kept apart from the records on purpose: "mark all
+ * as read" is one write (`readUpTo`), and a record is never rewritten.
+ *
+ * Retention: a record expires after {@link RETENTION_DAYS} days, and a person
+ * keeps at most {@link MAX_PER_OWNER}; the oldest goes first. Each write trims
+ * its owner's list, and the daily sweep removes what expired.
+ *
+ * Concept: `concepts/notification-center/README.md`.
+ *
+ * @module services/notifications/NotificationStore
+ */
+import { createHash, randomUUID } from 'node:crypto';
+import { RUNTIME_NAMESPACES } from '../../storage/namespaces.js';
+import { EtagMismatchError } from '../../storage/errors.js';
+import { getStorage } from '../../storage/bootstrap.js';
+import logger from '../../utils/logger.js';
+
+const COMPONENT = 'NotificationStore';
+
+/** Where the notifications live. */
+export const NOTIFICATIONS_NAMESPACE = RUNTIME_NAMESPACES.userNotifications;
+/** Where each person's read, removed and muted state lives. */
+export const NOTIFICATION_STATE_NAMESPACE = RUNTIME_NAMESPACES.userNotificationState;
+/** Where the markers that make one notification per event live. */
+export const NOTIFICATION_DEDUPE_NAMESPACE = RUNTIME_NAMESPACES.notificationDedupe;
+
+/** Version of the stored records. */
+export const NOTIFICATION_RECORD_VERSION = 1;
+
+/** Days a notification is kept. */
+export const RETENTION_DAYS = 30;
+
+/** The most notifications one person keeps. */
+export const MAX_PER_OWNER = 200;
+
+/** The most ids the state document remembers as read or removed past `readUpTo`. */
+export const MAX_STATE_IDS = 400;
+
+/** The most sources one person can mute. */
+export const MAX_MUTES = 500;
+
+/** The largest page a listing returns. */
+export const MAX_PAGE = 100;
+
+const DAY_MS = 24 * 60 * 60 * 1000;
+
+/** Digits of the inverted time in a key (base 36): sorts newest first until the year 5188. */
+const TIME_DIGITS = 9;
+const TIME_MAX = 36 ** TIME_DIGITS - 1;
+
+/** Tries of a compare-and-set on the state document before it gives up. */
+const STATE_TRIES = 5;
+
+/**
+ * The key of a notification: its time inverted, so keys sort newest first,
+ * then its id.
+ *
+ * @param {string} id
+ * @param {number} createdAtMs
+ * @returns {string}
+ */
+export function notificationKey(id, createdAtMs) {
+  const inverted = TIME_MAX - Math.max(0, Math.min(TIME_MAX, Math.floor(createdAtMs)));
+  return `${inverted.toString(36).padStart(TIME_DIGITS, '0')}-${id}`;
+}
+
+function hashOf(...parts) {
+  const hash = createHash('sha256');
+  for (const part of parts) hash.update(String(part)).update('\n');
+  return hash.digest('hex').slice(0, 40);
+}
+
+/** The key of a person's state document: ids of external users are not always safe keys. */
+export function stateKey(ownerId) {
+  return `ns_${hashOf(ownerId)}`;
+}
+
+/** The key of the marker of one event for one person. */
+export function dedupeMarkerKey(ownerId, dedupeKey) {
+  return `nd_${hashOf(ownerId, dedupeKey)}`;
+}
+
+/** An empty state document. */
+function emptyState() {
+  return { v: 1, readUpTo: null, read: [], removed: [], mutes: {} };
+}
+
+/** A state document as read, with every field present and of the right type. */
+function normalizeState(data) {
+  const state = emptyState();
+  if (!data || typeof data !== 'object') return state;
+  if (typeof data.readUpTo === 'string' && Number.isFinite(Date.parse(data.readUpTo))) {
+    state.readUpTo = data.readUpTo;
+  }
+  if (Array.isArray(data.read)) state.read = data.read.filter(id => typeof id === 'string');
+  if (Array.isArray(data.removed))
+    state.removed = data.removed.filter(id => typeof id === 'string');
+  if (data.mutes && typeof data.mutes === 'object' && !Array.isArray(data.mutes)) {
+    state.mutes = { ...data.mutes };
+  }
+  return state;
+}
+
+/**
+ * The stored notifications, over the document facet of the storage provider.
+ */
+export class NotificationStore {
+  /**
+   * @param {Object} [options]
+   * @param {Object} [options.documents] - Default: the process-wide document facet
+   * @param {() => number} [options.now] - Default: `Date.now`
+   * @param {() => string} [options.newId] - Default: `randomUUID`
+   */
+  constructor({ documents, now = Date.now, newId = randomUUID } = {}) {
+    this.injected = documents || null;
+    this.now = now;
+    this.newId = newId;
+  }
+
+  /** The document facet, or throws when storage is not up. */
+  get documents() {
+    const store = this.injected || getStorage()?.documents;
+    if (!store) throw new Error('The notification store needs the storage provider');
+    return store;
+  }
+
+  /** Whether storage is there to write to. */
+  isAvailable() {
+    return Boolean(this.injected || getStorage()?.documents);
+  }
+
+  /**
+   * Store a notification for one event, once.
+   *
+   * The marker goes first, create-only: the caller whose create loses gets
+   * `duplicate` and writes nothing. When the record cannot be written after
+   * its marker, the marker is removed again, so the event can be told later.
+   *
+   * @param {Object} fields - A record validated by `notify()`, without `id`, `v`, `createdAt`, `expiresAt`
+   * @returns {Promise<{created: true, record: Object} | {created: false, reason: 'duplicate'}>}
+   */
+  async create(fields) {
+    const docs = this.documents;
+    const createdAtMs = this.now();
+    const id = this.newId();
+    const key = notificationKey(id, createdAtMs);
+    const marker = dedupeMarkerKey(fields.ownerId, fields.dedupeKey);
+    try {
+      await docs.put(
+        NOTIFICATION_DEDUPE_NAMESPACE,
+        marker,
+        { v: 1, notificationKey: key, createdAt: new Date(createdAtMs).toISOString() },
+        { ownerId: fields.ownerId, etag: null }
+      );
+    } catch (error) {
+      if (error instanceof EtagMismatchError) return { created: false, reason: 'duplicate' };
+      throw error;
+    }
+    const record = {
+      ...fields,
+      v: NOTIFICATION_RECORD_VERSION,
+      id,
+      key,
+      dedupeMarker: marker,
+      createdAt: new Date(createdAtMs).toISOString(),
+      expiresAt: new Date(createdAtMs + RETENTION_DAYS * DAY_MS).toISOString()
+    };
+    try {
+      await docs.put(NOTIFICATIONS_NAMESPACE, key, record, { ownerId: fields.ownerId, etag: null });
+    } catch (error) {
+      await docs.delete(NOTIFICATION_DEDUPE_NAMESPACE, marker).catch(() => {});
+      throw error;
+    }
+    await this.trim(fields.ownerId).catch(error =>
+      logger.warn('Could not trim the notifications of a person', {
+        component: COMPONENT,
+        error: error.message
+      })
+    );
+    return { created: true, record };
+  }
+
+  /**
+   * One page of a person's notifications, newest first, without the expired
+   * ones and without those they removed.
+   *
+   * @param {string} ownerId
+   * @param {Object} [options]
+   * @param {number} [options.limit]
+   * @param {string} [options.cursor]
+   * @returns {Promise<{items: Object[], nextCursor: string|null}>}
+   */
+  async list(ownerId, { limit = 50, cursor } = {}) {
+    const page = Math.max(1, Math.min(MAX_PAGE, Number(limit) || 50));
+    const state = await this.getState(ownerId);
+    const removed = new Set(state.removed);
+    const now = this.now();
+    const result = await this.documents.list(NOTIFICATIONS_NAMESPACE, {
+      ownerId,
+      limit: page,
+      cursor
+    });
+    const items = [];
+    for (const doc of result.items) {
+      const record = doc.data;
+      if (!record || record.ownerId !== ownerId) continue;
+      if (removed.has(record.id)) continue;
+      if (Date.parse(record.expiresAt) <= now) continue;
+      items.push(record);
+    }
+    return { items, nextCursor: result.nextCursor || null };
+  }
+
+  /**
+   * One notification of a person, or null.
+   *
+   * @param {string} ownerId
+   * @param {string} id
+   * @returns {Promise<Object|null>}
+   */
+  async findById(ownerId, id) {
+    let cursor;
+    do {
+      const page = await this.documents.list(NOTIFICATIONS_NAMESPACE, {
+        ownerId,
+        limit: 1000,
+        cursor,
+        includeData: false
+      });
+      const hit = page.items.find(doc => doc.key.endsWith(`-${id}`));
+      if (hit) {
+        const record = (await this.documents.get(NOTIFICATIONS_NAMESPACE, hit.key))?.data;
+        return record?.ownerId === ownerId && record.id === id ? record : null;
+      }
+      cursor = page.nextCursor;
+    } while (cursor);
+    return null;
+  }
+
+  /**
+   * Whether a notification counts as read for a person.
+   *
+   * @param {Object} record
+   * @param {Object} state - From {@link NotificationStore#getState}
+   * @returns {boolean}
+   */
+  static isRead(record, state) {
+    if (state.read.includes(record.id)) return true;
+    return Boolean(state.readUpTo && Date.parse(record.createdAt) <= Date.parse(state.readUpTo));
+  }
+
+  /**
+   * A person's state: read, removed and muted. Never null.
+   *
+   * @param {string} ownerId
+   * @returns {Promise<{v: number, readUpTo: string|null, read: string[], removed: string[], mutes: Object}>}
+   */
+  async getState(ownerId) {
+    const doc = await this.documents.get(NOTIFICATION_STATE_NAMESPACE, stateKey(ownerId));
+    if (!doc || doc.ownerId !== ownerId) return emptyState();
+    return normalizeState(doc.data);
+  }
+
+  /**
+   * Change a person's state by compare-and-set, trying again when another
+   * write came first.
+   *
+   * @param {string} ownerId
+   * @param {(state: Object) => Object} change - Returns the new state
+   * @returns {Promise<Object>} The state written
+   */
+  async updateState(ownerId, change) {
+    const docs = this.documents;
+    const key = stateKey(ownerId);
+    for (let attempt = 1; attempt <= STATE_TRIES; attempt += 1) {
+      const doc = await docs.get(NOTIFICATION_STATE_NAMESPACE, key);
+      const current = doc && doc.ownerId === ownerId ? normalizeState(doc.data) : emptyState();
+      const next = normalizeState(change(normalizeState(current)));
+      next.read = next.read.slice(-MAX_STATE_IDS);
+      next.removed = next.removed.slice(-MAX_STATE_IDS);
+      const muteKeys = Object.keys(next.mutes);
+      if (muteKeys.length > MAX_MUTES) {
+        for (const extra of muteKeys.slice(0, muteKeys.length - MAX_MUTES))
+          delete next.mutes[extra];
+      }
+      try {
+        await docs.put(NOTIFICATION_STATE_NAMESPACE, key, next, {
+          ownerId,
+          etag: doc ? doc.etag : null
+        });
+        return next;
+      } catch (error) {
+        if (!(error instanceof EtagMismatchError) || attempt === STATE_TRIES) throw error;
+      }
+    }
+    throw new Error('unreachable');
+  }
+
+  /**
+   * Remove a person's oldest notifications past {@link MAX_PER_OWNER}.
+   *
+   * @param {string} ownerId
+   * @returns {Promise<number>} How many were removed
+   */
+  async trim(ownerId) {
+    const keys = [];
+    let cursor;
+    do {
+      const page = await this.documents.list(NOTIFICATIONS_NAMESPACE, {
+        ownerId,
+        limit: 1000,
+        cursor,
+        includeData: false
+      });
+      for (const doc of page.items) keys.push(doc.key);
+      cursor = page.nextCursor;
+    } while (cursor);
+    if (keys.length <= MAX_PER_OWNER) return 0;
+    // Keys sort newest first: the tail is the oldest.
+    const surplus = keys.slice(MAX_PER_OWNER);
+    for (const key of surplus) await this.removeRecord(key);
+    return surplus.length;
+  }
+
+  /** Remove one record and its marker. */
+  async removeRecord(key) {
+    const docs = this.documents;
+    const record = (await docs.get(NOTIFICATIONS_NAMESPACE, key))?.data;
+    await docs.delete(NOTIFICATIONS_NAMESPACE, key);
+    if (record?.dedupeMarker) await docs.delete(NOTIFICATION_DEDUPE_NAMESPACE, record.dedupeMarker);
+  }
+
+  /**
+   * Remove every expired notification, whoever it is for: the daily sweep.
+   *
+   * @returns {Promise<{scanned: number, deleted: number}>}
+   */
+  async sweepExpired() {
+    const docs = this.documents;
+    const now = this.now();
+    let scanned = 0;
+    let deleted = 0;
+    let cursor;
+    do {
+      const page = await docs.list(NOTIFICATIONS_NAMESPACE, { limit: 500, cursor });
+      for (const doc of page.items) {
+        scanned += 1;
+        const expiresAt = Date.parse(doc.data?.expiresAt);
+        // A record without a readable expiry is older than any rule: it goes.
+        if (!Number.isFinite(expiresAt) || expiresAt <= now) {
+          await docs.delete(NOTIFICATIONS_NAMESPACE, doc.key);
+          if (doc.data?.dedupeMarker) {
+            await docs.delete(NOTIFICATION_DEDUPE_NAMESPACE, doc.data.dedupeMarker);
+          }
+          deleted += 1;
+        }
+      }
+      cursor = page.nextCursor;
+    } while (cursor);
+    return { scanned, deleted };
+  }
+
+  /**
+   * Remove everything of a person: notifications, markers and state. For the
+   * cleanup of a deleted user.
+   *
+   * @param {string} ownerId
+   * @returns {Promise<{removed: number}>}
+   */
+  async forgetOwner(ownerId) {
+    const docs = this.documents;
+    let removed = 0;
+    for (const ns of [NOTIFICATIONS_NAMESPACE, NOTIFICATION_DEDUPE_NAMESPACE]) {
+      let cursor;
+      const keys = [];
+      do {
+        const page = await docs.list(ns, { ownerId, limit: 1000, cursor, includeData: false });
+        for (const doc of page.items) keys.push(doc.key);
+        cursor = page.nextCursor;
+      } while (cursor);
+      for (const key of keys) {
+        if (await docs.delete(ns, key)) removed += 1;
+      }
+    }
+    if (await docs.delete(NOTIFICATION_STATE_NAMESPACE, stateKey(ownerId))) removed += 1;
+    return { removed };
+  }
+}
+
+let defaultStore = null;
+
+/** The process-wide store. */
+export function getNotificationStore() {
+  defaultStore ??= new NotificationStore();
+  return defaultStore;
+}
+
+/** Replace the process-wide store (tests). */
+export function setNotificationStore(store) {
+  defaultStore = store;
+}

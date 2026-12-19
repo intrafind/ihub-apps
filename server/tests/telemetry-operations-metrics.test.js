@@ -23,6 +23,7 @@ import {
   recordRunJobEvent,
   recordRunJobSweep,
   recordChatEvent,
+  recordNotification,
   recordRunQueued,
   runsStuckForTests,
   setRunsStuck,
@@ -184,6 +185,22 @@ describe('closed label sets', () => {
       { 'ihub.chat_event.type': 'other', 'ihub.chat_event.outcome': 'other' }
     ]);
     for (const labels of labelsOf('ihub.chat_events')) {
+      for (const key of Object.keys(labels)) expect(allowed).toContain(key);
+    }
+  });
+
+  test('notifications are counted by kind and outcome from closed sets, never a person or a title', () => {
+    recordNotification('run.finished', 'created');
+    recordNotification('run.failed', 'duplicate');
+    recordNotification('chat.answered', 'muted');
+    recordNotification('Kündigung Müller', 'ada');
+    expect(labelsOf('ihub.notifications')).toEqual([
+      { 'ihub.notification.kind': 'run.finished', 'ihub.notification.outcome': 'created' },
+      { 'ihub.notification.kind': 'run.failed', 'ihub.notification.outcome': 'duplicate' },
+      { 'ihub.notification.kind': 'chat.answered', 'ihub.notification.outcome': 'muted' },
+      { 'ihub.notification.kind': 'other', 'ihub.notification.outcome': 'other' }
+    ]);
+    for (const labels of labelsOf('ihub.notifications')) {
       for (const key of Object.keys(labels)) expect(allowed).toContain(key);
     }
   });

@@ -12,6 +12,7 @@ import logger from '../utils/logger.js';
 import { errorTypeOf } from './spans.js';
 import { SURFACES } from '../services/usage/callRecord.js';
 import { CLIENT_CHANNELS } from './channel.js';
+import { NOTIFICATION_KINDS } from '../../shared/notifications/kinds.js';
 
 // Spec buckets for the per-inference token histograms (in tokens)
 const TOKEN_USAGE_BUCKETS = [
@@ -106,6 +107,9 @@ const ALLOWED_METRIC_LABELS = new Set([
   // the events that wait for a chat (`services/run/events/EventQueue.js`): closed sets
   'ihub.chat_event.type',
   'ihub.chat_event.outcome',
+  // the notification center (`services/notifications/`): closed sets
+  'ihub.notification.kind',
+  'ihub.notification.outcome',
   // iFinder browser and project items (#4098, plan 4.8): closed sets, `other` outside them
   'ihub.ifinder.operation',
   'ihub.ifinder.outcome',
@@ -227,6 +231,7 @@ let userCleanupsCounter = null;
 let userCleanupDurationHistogram = null;
 let runJobEventsCounter = null;
 let chatEventsCounter = null;
+let notificationsCounter = null;
 let runJobSweepHistogram = null;
 let runJobQueuedHistogram = null;
 let runJobStuckGauge = null;
@@ -1468,6 +1473,11 @@ function initializeOperationsInstruments(meter) {
     unit: 's',
     advice: { explicitBucketBoundaries: TURN_DURATION_BUCKETS }
   });
+  notificationsCounter = meter.createCounter('ihub.notifications', {
+    description:
+      'Notifications of the notification center, by kind and outcome (created, duplicate, muted, disabled, invalid, error)',
+    unit: '{notification}'
+  });
   chatEventsCounter = meter.createCounter('ihub.chat_events', {
     description:
       'The events that wait for a chat, by type and what became of them (created, apply, fire, cancel, drop, lost, integrity)',
@@ -1740,6 +1750,33 @@ export function recordRunJobEvent(event, kind) {
     'run.kind': inSet(kind, RUN_JOB_KIND_SET)
   };
   safely('run job event', () => runJobEventsCounter.add(1, labels));
+}
+
+/** What became of a notification `notify()` was asked for (`ihub.notification.outcome`). */
+export const NOTIFICATION_OUTCOMES = Object.freeze([
+  'created',
+  'duplicate',
+  'muted',
+  'disabled',
+  'invalid',
+  'error'
+]);
+const NOTIFICATION_OUTCOME_SET = new Set(NOTIFICATION_OUTCOMES);
+const NOTIFICATION_KIND_SET = new Set(NOTIFICATION_KINDS);
+
+/**
+ * Record what became of a notification.
+ *
+ * @param {string} kind - One of `NOTIFICATION_KINDS`; anything else is `other`
+ * @param {string} outcome - One of {@link NOTIFICATION_OUTCOMES}; anything else is `other`
+ */
+export function recordNotification(kind, outcome) {
+  if (!notificationsCounter) return;
+  const labels = {
+    'ihub.notification.kind': inSet(kind, NOTIFICATION_KIND_SET),
+    'ihub.notification.outcome': inSet(outcome, NOTIFICATION_OUTCOME_SET)
+  };
+  safely('notification', () => notificationsCounter.add(1, labels));
 }
 
 /** The types of event that wait for a chat (`ihub.chat_event.type`). */

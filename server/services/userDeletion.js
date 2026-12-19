@@ -445,6 +445,18 @@ export const USER_CLEANUP_STEPS = [
     }
   },
   {
+    // The user's notifications, the markers that kept them to one per event,
+    // and what they read, removed or muted.
+    name: 'notifications',
+    kind: 'content',
+    run: async userId => {
+      const { getNotificationStore } = await import('./notifications/NotificationStore.js');
+      const store = getNotificationStore();
+      if (!store.isAvailable()) return { removed: 0 };
+      return store.forgetOwner(userId);
+    }
+  },
+  {
     name: 'chats',
     kind: 'content',
     run: async userId => {

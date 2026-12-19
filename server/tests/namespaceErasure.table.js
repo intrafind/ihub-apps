@@ -143,6 +143,9 @@ export const RUNTIME_ERASURE_TABLE = Object.freeze({
   'website-corpus-domains': { filedUnder: 'user', step: 'websiteCorpus' },
   'chat-evidence': { filedUnder: 'user', step: 'chats' },
   'run-evidence': { filedUnder: 'user', step: 'runEvidence' },
+  'user-notifications': { filedUnder: 'user', step: 'notifications' },
+  'user-notification-state': { filedUnder: 'user', step: 'notifications' },
+  'notification-dedupe': { filedUnder: 'user', step: 'notifications' },
   'user-cleanups': {
     filedUnder: 'system',
     exempt:

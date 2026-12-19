@@ -433,6 +433,8 @@ waiting to start or to continue, scheduled tasks), then what the user made.
 | `chat-share-recipients`, and `chat-shares` of other users | That a chat of someone else was shared with the user; the user is taken off that share (id, name, email, views), and a share that names nobody else any more ends | While shared |
 | `runs` | The record of each run of the user (chat, workflow, task, API), with its journal | Until run retention |
 | `integration-conversations`, `a2a-client-contexts` | Where a conversation with iFinder or a remote agent stands | 1 to 30 days |
+| `user-notifications`, `notification-dedupe` | The user's notifications (what finished, failed or was shared with them): the kind, the linked chat, task, run or project, and for a message from a task its text of at most 300 characters; titles are looked up when shown, not stored | 30 days, at most 200 per user; deleted with the user |
+| `user-notification-state` | Which notifications the user read or removed, and the tasks, chats or projects they muted | Deleted with the user |
 | `website-corpora`, `website-corpus-domains` | The user's Website Corpus crawls, and their requests for websites | 14 days; requests until decided |
 | `provenance-records` | Who produced an output, when `provenance.recordUser` names a user (the id, or its hash): taken off the user's records; the record itself stays and names nobody | Until `provenance.retentionDays` |
 | `run-evidence` | Evidence of the user's runs without a chat | Until retention |

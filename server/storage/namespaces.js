@@ -467,6 +467,26 @@ export const RUNTIME_NAMESPACES = Object.freeze({
    * failed, so the next start runs them again. Removed once every step ran.
    */
   userCleanups: 'user-cleanups',
+  /**
+   * Notifications of the notification center: one document per notification,
+   * created create-only and never changed, keyed `<inverted time>-<id>` so a
+   * listing of one owner's notifications is newest first, and filed under the
+   * person it is for. `services/notifications/NotificationStore.js`.
+   */
+  userNotifications: 'user-notifications',
+  /**
+   * What each person did with their notifications (read, removed) and the
+   * sources they muted: one document per person, keyed by a hash of the id,
+   * changed by compare-and-set.
+   */
+  userNotificationState: 'user-notification-state',
+  /**
+   * One marker per event that produced a notification, created create-only
+   * before the notification: of two workers that see the same event, one
+   * writes it. Keyed by a hash of the person and the event, filed under the
+   * person.
+   */
+  notificationDedupe: 'notification-dedupe',
   /** One-time import markers, shared by every runtime store that has one. */
   runtimeImports: 'runtime-imports'
 });
