@@ -831,6 +831,21 @@ export class LLMClient {
       }
     }
 
+    // The id of this one model call (run ledger, usage record, result, and
+    // the guardrail events of the call, so the Safety tab can link a hit to
+    // its request). Log lines carry it as `llmRequestId`: `requestId` on a log
+    // line is the HTTP request's id (`X-Request-Id`), which the logger adds
+    // from the request context only when the line has none of its own.
+    const llmRequestId = `req-${crypto.randomUUID()}`;
+
+    const guardrailRunMeta = () => {
+      try {
+        return telemetry.runId ? this.runLog?.getRunMeta?.(telemetry.runId) || null : null;
+      } catch {
+        return null;
+      }
+    };
+
     // Content guardrails on the request: a refused request is never built,
     // sent, written to the run ledger or dumped.
     const guardrailCall = {
@@ -839,22 +854,53 @@ export class LLMClient {
       appId: telemetry.appId || options.appConfig?.id || null,
       chatId: telemetry.chatId || null,
       runId: telemetry.runId || null,
-      surface: resolveSurface(telemetry, null),
+      // Like the usage record: the run says whether this is a chat, an agent
+      // or a scheduled task when the telemetry does not.
+      surface: resolveSurface(telemetry, guardrailRunMeta()),
       language,
       summary: guardrailSummary,
-      requestId: null
+      requestId: llmRequestId
     };
+    // The advertised whole-call deadline starts here, before the input
+    // check: a check that waits for the check thread counts against it.
+    let timedOut = false;
+    let timer = null;
+    let timeoutSignal = null;
+    if (Number.isFinite(timeoutMs) && timeoutMs > 0) {
+      const controller = new AbortController();
+      timer = setTimeout(() => {
+        timedOut = true;
+        controller.abort(TIMEOUT_REASON);
+      }, timeoutMs);
+      timeoutSignal = controller.signal;
+    }
+
     let outputFilter = null;
     if (guardrailsOn) {
+      const checkSignal =
+        signal && timeoutSignal
+          ? AbortSignal.any([signal, timeoutSignal])
+          : signal || timeoutSignal;
       try {
-        this.contentGuardrails.checkInput({
-          ...guardrailCall,
-          messages,
-          precheck: params.guardrails || null
-        });
+        // A long request is checked off the event loop: then a promise. A
+        // caller that gives up (or whose deadline passes) stops waiting.
+        await raceAbort(
+          () =>
+            this.contentGuardrails.checkInput({
+              ...guardrailCall,
+              messages,
+              precheck: params.guardrails || null,
+              signal: checkSignal || undefined
+            }),
+          checkSignal || undefined,
+          () => abortError('Aborted while the guardrails checked the request')
+        );
         outputFilter = this.contentGuardrails.createOutputFilter(guardrailCall);
-      } catch (err) {
-        recordUsage({ err });
+      } catch (caught) {
+        if (timer) clearTimeout(timer);
+        // The deadline passed during the check: a timeout, not a user stop.
+        const err = timedOut ? toLLMError(caught, { model, timedOut, timeoutMs }) : caught;
+        recordUsage({ err, requestId: llmRequestId });
         // The chat says which guardrail refused the message and what it found.
         if (err?.code === LLM_ERROR_CODES.GUARDRAIL_BLOCKED && err.details?.notice) {
           // The step goes with it, so the chat (ChatHost) and a reattach agree.
@@ -874,20 +920,11 @@ export class LLMClient {
 
     // Abort/timeout plumbing: one signal for key resolution, request
     // construction (model discovery may hit the network), the transport and
-    // the body reader — the advertised whole-call deadline starts here.
-    let timedOut = false;
+    // the body reader, with the whole-call deadline started above.
     let streamIdleTimedOut = false;
-    let timer = null;
     let idleTimer = null;
     const signals = signal ? [signal] : [];
-    if (Number.isFinite(timeoutMs) && timeoutMs > 0) {
-      const controller = new AbortController();
-      timer = setTimeout(() => {
-        timedOut = true;
-        controller.abort(TIMEOUT_REASON);
-      }, timeoutMs);
-      signals.push(controller.signal);
-    }
+    if (timeoutSignal) signals.push(timeoutSignal);
     const streamIdleTimeoutMs = this._streamIdleTimeoutMsFor(model);
     const streamIdleEnabled = Number.isFinite(streamIdleTimeoutMs) && streamIdleTimeoutMs > 0;
     const idleController = streamIdleEnabled ? new AbortController() : null;
@@ -950,7 +987,8 @@ export class LLMClient {
       if (timer) clearTimeout(timer);
       clearStreamIdle();
       outputFilter?.close();
-      recordUsage({ err });
+      // With the id, so the Safety tab's link from a guardrail event finds the call.
+      recordUsage({ err, requestId: llmRequestId });
       throw err;
     };
 
@@ -999,12 +1037,6 @@ export class LLMClient {
       );
     }
 
-    // The id of this one model call (run ledger, usage record, result). Log
-    // lines carry it as `llmRequestId`: `requestId` on a log line is the HTTP
-    // request's id (`X-Request-Id`), which the logger adds from the request
-    // context only when the line has none of its own.
-    const llmRequestId = `req-${crypto.randomUUID()}`;
-    guardrailCall.requestId = llmRequestId;
     const startedAt = Date.now();
     const runId = telemetry.runId || null;
     const step = Number.isInteger(telemetry.step) ? telemetry.step : 0;

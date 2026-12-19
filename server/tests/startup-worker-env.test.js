@@ -19,8 +19,23 @@ describe('the environment of a forked worker', () => {
     assert.deepEqual(workerEnv(0, { workerCount: 3, env }), {
       WORKER_INDEX: '0',
       WORKERS: '3',
-      IHUB_BOOT_FORCED: '1'
+      IHUB_BOOT_FORCED: '1',
+      IHUB_GUARDRAILS_UPDATE_PENDING: ''
     });
+  });
+
+  it('every worker, a replacement too, learns that the guardrails update is pending', () => {
+    const pending = { IHUB_GUARDRAILS_UPDATE_PENDING: '1' };
+    for (const [index, respawn] of [
+      [0, false],
+      [1, false],
+      [0, true]
+    ]) {
+      assert.equal(
+        workerEnv(index, { workerCount: 2, respawn, env: pending }).IHUB_GUARDRAILS_UPDATE_PENDING,
+        '1'
+      );
+    }
   });
 
   it('a respawned worker 0 and the other workers do not, so the start is audited once', () => {

@@ -4165,6 +4165,62 @@
       "total": "number"
     }
   },
+  "GET /api/admin/usage/guardrail-events": {
+    "status": 200,
+    "shape": {
+      "from": "string",
+      "items": [],
+      "nextCursor": "null",
+      "to": "string"
+    }
+  },
+  "GET /api/admin/usage/guardrails": {
+    "status": 200,
+    "shape": {
+      "byApp": [],
+      "byGuardrail": [],
+      "byKind": [],
+      "byModel": [],
+      "bySource": [],
+      "byStage": [],
+      "bySurface": [],
+      "from": "string",
+      "generatedAt": "string",
+      "granularity": "string",
+      "previous": {
+        "blocked": "number",
+        "conversations": "number",
+        "errors": "number",
+        "events": "number",
+        "observed": "number",
+        "overridden": "number",
+        "people": "number",
+        "warned": "number"
+      },
+      "range": "string",
+      "recording": "boolean",
+      "series": [
+        {
+          "block": "number",
+          "error": "number",
+          "observe": "number",
+          "t": "string",
+          "warn": "number"
+        }
+      ],
+      "to": "string",
+      "totals": {
+        "blocked": "number",
+        "conversations": "number",
+        "errors": "number",
+        "events": "number",
+        "observed": "number",
+        "overridden": "number",
+        "people": "number",
+        "warned": "number"
+      }
+    }
+  },
   "GET /api/admin/usage/limits/groups": {
     "status": 200,
     "shape": {
