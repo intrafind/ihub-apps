@@ -51,12 +51,17 @@ import { getEventQueue } from '../run/events/EventQueue.js';
 import { currentHold } from '../run/jobs/fencing.js';
 import { FOLLOWUP_EVENT_TYPE } from './followUps.js';
 import { currentAttempt } from './followUpFire.js';
+import { GOAL_CONTINUE_EVENT_TYPE } from '../../../shared/goalRuns.js';
 
 /** The type of a sub-agent's report (`delegation/reportWake.js`). */
 const REPORT_EVENT_TYPE = 'delegate.report';
 
 /** The event types that wake a chat. */
-const WAKING_TYPES = Object.freeze([FOLLOWUP_EVENT_TYPE, REPORT_EVENT_TYPE]);
+const WAKING_TYPES = Object.freeze([
+  FOLLOWUP_EVENT_TYPE,
+  REPORT_EVENT_TYPE,
+  GOAL_CONTINUE_EVENT_TYPE
+]);
 
 const COMPONENT = 'FollowUpTurn';
 
@@ -133,7 +138,18 @@ export function wakeRequestOf({ recipe, event, chat, question, user, more = [] }
     message: { content: '' },
     clientHistory: 0,
     origin: event.origin === 'child_report' ? 'child_report' : 'followup',
-    wake: wakeOfEvent(event, chat, more)
+    wake: wakeOfEvent(event, chat, more),
+    // A goal that goes on in a new run: the turn works on it again, with its
+    // checks (`agents/goalContinuation.js`). The goal is the server's copy.
+    ...(event.type === GOAL_CONTINUE_EVENT_TYPE
+      ? {
+          goal: {
+            ...(typeof event.payload?.fields?.doneWhen === 'string'
+              ? { doneWhen: event.payload.fields.doneWhen }
+              : {})
+          }
+        }
+      : {})
   };
 }
 
@@ -328,6 +344,11 @@ export async function followUpJobEnded(head, { code }) {
     if (!start) {
       const reason = /^[A-Z][A-Z0-9_]*$/.test(code) ? code : 'RUN_FAILED';
       if (await queue.markEndedAs(found.claim, reason)) recordChatEvent(found.event.type, 'cancel');
+      // A goal's new run that never started: the run before tells the person.
+      if (found.event.type === GOAL_CONTINUE_EVENT_TYPE) {
+        const { noticeLostContinuation } = await import('../agents/goalContinuation.js');
+        await noticeLostContinuation(found.event);
+      }
       // The other reports the wake claimed never ran either.
       if (found.event.type === REPORT_EVENT_TYPE) {
         for (const entry of await reportsOfRun(queue, chatId, head.runId)) {

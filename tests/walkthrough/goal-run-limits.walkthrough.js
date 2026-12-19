@@ -38,7 +38,7 @@ defineWalkthrough({
       slug: '01-goal-run-limits',
       title: 'Runs editor',
       description:
-        'Agents working until done: time limit of a goal (240 minutes), tool rounds per goal (1000) and tokens per goal (2,000,000), each with its range.'
+        'Agents working until done: time limit of a goal (240 minutes), tool rounds per goal (1000), tokens per goal (2,000,000) and new runs per goal (3), each with its range.'
     });
   }
 });

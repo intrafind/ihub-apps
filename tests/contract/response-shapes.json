@@ -3262,6 +3262,7 @@
         "owner": "boolean",
         "sources": {
           "follow-ups": "array",
+          "goal-continuations": "array",
           "scheduled-tasks": "object",
           "sub-agent-reports": "array",
           "workflow-triggers": []
