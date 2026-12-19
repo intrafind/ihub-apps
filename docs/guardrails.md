@@ -17,9 +17,28 @@ iHub ships two guardrails:
 | **Secrets of this installation** | On | Blocks a message or an answer that contains an API key, password or signing secret of this iHub installation |
 | **Personal data** | Off | Observes e-mail addresses, phone numbers, IBANs, credit card numbers and German tax IDs |
 
-The guardrails are kept in `contents/config/guardrails.json`. A change applies to the next model
-call; no restart is needed. The admin page comes in a later version; until then, edit the file or
-use the admin API below.
+You manage them under **Admin → Platform → Guardrails**. A change applies to the next model call;
+no restart is needed. The guardrails are kept in `contents/config/guardrails.json`.
+
+## The Guardrails page
+
+The list shows each guardrail with what it checks (message, answer), how it detects, where it
+applies, its action and its hits of the last 7 days. A guardrail that only observes says how many
+messages it recorded and links to them in the Safety report. A guardrail that is off offers **Turn
+on in observe mode**. **New guardrail** starts from a template (personal data, keys and passwords,
+banned words) or from an empty form.
+
+The edit page has six parts: name and message (with a preview of what people see), what to check,
+how to detect, what to do, where it applies, and **Try it**. Try it checks a sample text with the
+settings of the form, saved or not, and marks each hit with what it is. The sample is not saved and
+not written to any log.
+
+When a change makes a guardrail start warning or blocking, iHub asks first and says how many
+messages of how many people it would have acted on in the last 7 days. Start a new guardrail in
+observe mode, look at its hits, then switch.
+
+If another admin saved the guardrails while you edited, your save is refused and nothing is lost:
+reload and apply your change again.
 
 ## What a guardrail has
 
@@ -71,6 +90,10 @@ has the outcome `blocked`. With usage tracking on, each finding also writes one 
 `contents/data/guardrail-events/`, with the kinds and positions, never the text. The metrics
 `ihub.guardrail.checks` and `ihub.guardrail.duration` are described in
 [Telemetry](telemetry.md).
+
+**Admin → Usage Reports → Safety** shows these events: counts against the previous period, events
+over time by action, each guardrail, where they fired (app, model, surface, kind) and the events
+themselves, with a link to the request. See [Usage Reporting](usage-reporting.md#safety).
 
 ## Admin API
 

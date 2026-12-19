@@ -1,0 +1,162 @@
+// SPDX-FileCopyrightText: IntraFind Software AG
+// SPDX-License-Identifier: LicenseRef-iHub-Apps
+
+import { useId, useState } from 'react';
+import { useTranslation } from 'react-i18next';
+import Icon from '../../../../shared/components/Icon';
+import { testGuardrail } from '../../../../api/guardrailsAdminApi';
+import { getAdminApiErrorMessage } from '../../../../api/adminApi';
+import { INPUT_CLASS, SECONDARY_BUTTON_CLASS } from '../formStyles';
+import { ActionBadge, toSaveable } from './guardrailUi';
+
+/** The text cut at the findings: `[{ text, finding? }]`, overlapping findings skipped. */
+export function segmentsOf(text, findings) {
+  const ordered = [...(findings || [])].sort((a, b) => a.start - b.start || b.end - a.end);
+  const segments = [];
+  let at = 0;
+  for (const finding of ordered) {
+    if (finding.start < at) continue;
+    if (finding.start > at) segments.push({ text: text.slice(at, finding.start) });
+    segments.push({ text: text.slice(finding.start, finding.end), finding });
+    at = finding.end;
+  }
+  if (at < text.length) segments.push({ text: text.slice(at) });
+  return segments;
+}
+
+/**
+ * Try it: runs the guardrail as it is in the form (saved or not) over a
+ * sample text and marks each hit with what it found. The sample is not stored
+ * anywhere, not even in the audit log.
+ */
+export default function GuardrailTryIt({ guardrail }) {
+  const { t } = useTranslation();
+  const id = useId();
+  const [text, setText] = useState('');
+  const [result, setResult] = useState(null);
+  const [tested, setTested] = useState('');
+  const [error, setError] = useState(null);
+  const [busy, setBusy] = useState(false);
+
+  const run = async () => {
+    setBusy(true);
+    setError(null);
+    try {
+      const { id: _id, ...rest } = toSaveable(guardrail);
+      setResult(await testGuardrail(rest, text));
+      setTested(text);
+    } catch (err) {
+      setResult(null);
+      setError(getAdminApiErrorMessage(err));
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const kindLabel = finding =>
+    finding.label
+      ? `${t(`guardrails.kinds.${finding.kind}`, finding.kind)} (${finding.label})`
+      : t(`guardrails.kinds.${finding.kind}`, finding.kind);
+
+  return (
+    <div className="space-y-3" data-testid="guardrail-try-it">
+      <label htmlFor={`${id}-sample`} className="block text-sm font-medium text-fg">
+        {t('admin.guardrails.tryIt.sample', 'Sample text')}
+      </label>
+      <textarea
+        id={`${id}-sample`}
+        rows={4}
+        maxLength={20000}
+        className={INPUT_CLASS}
+        value={text}
+        onChange={event => setText(event.target.value)}
+        placeholder={t(
+          'admin.guardrails.tryIt.placeholder',
+          'Paste a message as a user would write it. It is checked and then forgotten.'
+        )}
+      />
+      <div className="flex flex-wrap items-center gap-3">
+        <button
+          type="button"
+          className={SECONDARY_BUTTON_CLASS}
+          onClick={run}
+          disabled={busy || !text.trim()}
+        >
+          <Icon name="play" size="sm" />
+          {busy
+            ? t('admin.guardrails.tryIt.running', 'Testing…')
+            : t('admin.guardrails.tryIt.run', 'Test')}
+        </button>
+        <span className="text-xs text-fg-muted">
+          {t(
+            'admin.guardrails.tryIt.privacy',
+            'The sample is not saved and not written to any log.'
+          )}
+        </span>
+      </div>
+      {error && (
+        <p role="alert" className="text-sm text-danger">
+          {error}
+        </p>
+      )}
+      <div aria-live="polite">
+        {result && (
+          <div className="space-y-3 rounded-md border border-line bg-surface-muted p-3">
+            <div className="flex flex-wrap items-center gap-2 text-sm text-fg">
+              <span className="font-medium">{t('admin.guardrails.tryIt.verdict', 'Result:')}</span>
+              <ActionBadge action={result.verdict} />
+              <span className="text-fg-muted">
+                {result.findings.length === 0
+                  ? t('admin.guardrails.tryIt.nothing', 'Nothing found.')
+                  : t('admin.guardrails.tryIt.found', {
+                      count: result.findings.length,
+                      defaultValue: '{{count}} findings'
+                    })}
+              </span>
+              {result.failure && (
+                <span className="text-warning">
+                  {t(`admin.guardrails.tryIt.failure.${result.failure}`, {
+                    defaultValue:
+                      result.failure === 'timeout'
+                        ? 'A custom pattern ran out of time.'
+                        : 'A detector failed.'
+                  })}
+                </span>
+              )}
+              <span className="text-xs text-fg-muted">
+                {t('admin.guardrails.tryIt.duration', '{{ms}} ms', {
+                  ms: Math.round(result.durationMs * 10) / 10
+                })}
+              </span>
+            </div>
+            {result.findings.length > 0 && (
+              <p
+                className="whitespace-pre-wrap break-words text-sm text-fg"
+                data-testid="guardrail-try-it-text"
+              >
+                {segmentsOf(tested, result.findings).map((segment, index) =>
+                  segment.finding ? (
+                    <mark
+                      // eslint-disable-next-line @eslint-react/no-array-index-key -- segments have no id
+                      key={index}
+                      className="rounded bg-warning-subtle px-0.5 text-fg ring-1 ring-warning"
+                      title={kindLabel(segment.finding)}
+                    >
+                      {segment.text}
+                      <span className="ml-1 rounded bg-surface px-1 text-xs font-medium text-warning">
+                        {kindLabel(segment.finding)}
+                      </span>
+                    </mark>
+                  ) : (
+                    // eslint-disable-next-line @eslint-react/no-array-index-key -- segments have no id
+                    <span key={index}>{segment.text}</span>
+                  )
+                )}
+              </p>
+            )}
+          </div>
+        )}
+      </div>
+    </div>
+  );
+}

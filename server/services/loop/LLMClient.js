@@ -831,6 +831,21 @@ export class LLMClient {
       }
     }
 
+    // The id of this one model call (run ledger, usage record, result, and
+    // the guardrail events of the call, so the Safety tab can link a hit to
+    // its request). Log lines carry it as `llmRequestId`: `requestId` on a log
+    // line is the HTTP request's id (`X-Request-Id`), which the logger adds
+    // from the request context only when the line has none of its own.
+    const llmRequestId = `req-${crypto.randomUUID()}`;
+
+    const guardrailRunMeta = () => {
+      try {
+        return telemetry.runId ? this.runLog?.getRunMeta?.(telemetry.runId) || null : null;
+      } catch {
+        return null;
+      }
+    };
+
     // Content guardrails on the request: a refused request is never built,
     // sent, written to the run ledger or dumped.
     const guardrailCall = {
@@ -839,10 +854,12 @@ export class LLMClient {
       appId: telemetry.appId || options.appConfig?.id || null,
       chatId: telemetry.chatId || null,
       runId: telemetry.runId || null,
-      surface: resolveSurface(telemetry, null),
+      // Like the usage record: the run says whether this is a chat, an agent
+      // or a scheduled task when the telemetry does not.
+      surface: resolveSurface(telemetry, guardrailRunMeta()),
       language,
       summary: guardrailSummary,
-      requestId: null
+      requestId: llmRequestId
     };
     let outputFilter = null;
     if (guardrailsOn) {
@@ -854,7 +871,7 @@ export class LLMClient {
         });
         outputFilter = this.contentGuardrails.createOutputFilter(guardrailCall);
       } catch (err) {
-        recordUsage({ err });
+        recordUsage({ err, requestId: llmRequestId });
         // The chat says which guardrail refused the message and what it found.
         if (err?.code === LLM_ERROR_CODES.GUARDRAIL_BLOCKED && err.details?.notice) {
           // The step goes with it, so the chat (ChatHost) and a reattach agree.
@@ -999,12 +1016,6 @@ export class LLMClient {
       );
     }
 
-    // The id of this one model call (run ledger, usage record, result). Log
-    // lines carry it as `llmRequestId`: `requestId` on a log line is the HTTP
-    // request's id (`X-Request-Id`), which the logger adds from the request
-    // context only when the line has none of its own.
-    const llmRequestId = `req-${crypto.randomUUID()}`;
-    guardrailCall.requestId = llmRequestId;
     const startedAt = Date.now();
     const runId = telemetry.runId || null;
     const step = Number.isInteger(telemetry.step) ? telemetry.step : 0;

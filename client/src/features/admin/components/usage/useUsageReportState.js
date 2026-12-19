@@ -5,7 +5,7 @@ import { useCallback, useMemo } from 'react';
 import { useSearchParams } from 'react-router-dom';
 
 export const RANGES = ['today', '24h', '7d', '30d', '90d', '12m', 'custom'];
-export const TABS = ['overview', 'breakdown', 'reliability', 'requests', 'limits'];
+export const TABS = ['overview', 'breakdown', 'reliability', 'safety', 'requests', 'limits'];
 export const DIMENSIONS = ['user', 'group', 'app', 'model', 'provider', 'surface'];
 const DATE = /^\d{4}-\d{2}-\d{2}$/;
 
@@ -21,7 +21,7 @@ const DEFAULTS = {
 /**
  * The usage reports' view state, kept in the URL so a view can be shared and
  * survives a reload: tab, range (with custom from/to), breakdown dimension
- * and sort, chart metric, auto-refresh, request-log filters.
+ * and sort, chart metric, auto-refresh, request-log and safety-event filters.
  */
 export default function useUsageReportState() {
   const [params, setParams] = useSearchParams();
@@ -52,7 +52,14 @@ export default function useUsageReportState() {
         model: params.get('f_model') || '',
         surface: params.get('f_surface') || '',
         outcome: params.get('f_outcome') || '',
-        origin: params.get('f_origin') || ''
+        origin: params.get('f_origin') || '',
+        requestId: params.get('f_request') || ''
+      },
+      // The Safety tab's event list.
+      safety: {
+        guardrail: params.get('f_guardrail') || '',
+        action: params.get('f_action') || '',
+        requestId: params.get('f_request') || ''
       }
     };
   }, [params]);
