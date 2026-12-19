@@ -179,7 +179,7 @@ async function poll() {
 }
 
 function onVisible() {
-  if (!tabHidden() && consumers > 0) poll();
+  if (!tabHidden() && consumers > 0) void poll();
 }
 
 function startPolling() {
