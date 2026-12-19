@@ -108,5 +108,24 @@ defineWalkthrough({
       description:
         'The plan lists its steps, what done means and an estimate of the cost. Approve runs it; Request changes lets you tell the agent what to change; Cancel stops it.'
     });
+
+    // 3 · The plan card of the answer: each step with its status, and its history.
+    await d.step(3, 'Follow the plan');
+    const plan = page.getByTestId('plan-card').filter({ visible: true });
+    await expect(plan).toHaveCount(1);
+    // The steps are named as the agent wrote them.
+    await expect(plan.getByTestId('plan-steps')).toContainText('Read the open tickets');
+    const history = plan.getByRole('button', { name: t('plan.history.title') });
+    await d.click(history);
+    await expect(plan.getByTestId('plan-history')).toContainText(t('plan.history.first'));
+    await plan.evaluate(element => element.scrollIntoView({ block: 'center' }));
+    await d.point(plan);
+    await d.pause();
+    await d.shot({
+      slug: '03-plan-card',
+      title: 'The plan in the answer',
+      description:
+        'One card in the answer lists the steps with their status and how many are done. History of the plan shows the first plan and each change the agent makes, with why.'
+    });
   }
 });

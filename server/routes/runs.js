@@ -85,6 +85,11 @@ import { getDefinitionStore } from '../services/workflow/v2/DefinitionStore.js';
 import { getExecutionRegistry } from '../services/workflow/ExecutionRegistry.js';
 import configCache from '../configCache.js';
 import { planOf } from '../services/workflow/v2/plan.js';
+import {
+  isPlanApprovalStepId,
+  PLAN_CHECK_STEP_ID,
+  PLAN_START_STEP_ID
+} from '../services/agents/planMode.js';
 import { getLocalizedError } from '../serverHelpers.js';
 import config from '../config.js';
 
@@ -294,6 +299,41 @@ function firstRevisionOf(record) {
     cause: null,
     changes: null,
     createdAt: record.createdAt
+  };
+}
+
+/** A step the server adds to every plan: never named as a change of the plan. */
+function isServerPlanStep(id) {
+  return id === PLAN_START_STEP_ID || id === PLAN_CHECK_STEP_ID || isPlanApprovalStepId(id);
+}
+
+/**
+ * The titles of the steps a revision added, changed and removed, in the
+ * reader's language, for the chat to say what changed in words: added and
+ * changed as the revision has them, removed as the revision before had them.
+ * The steps the server adds to a plan are left out.
+ *
+ * @param {Object} entry - A revision (`DefinitionStore#revisions`).
+ * @param {Object|null} previous - The revision before it.
+ * @param {string} language
+ * @returns {{added: string[], changed: string[], removed: string[]} | null}
+ */
+function changedTitlesOf(entry, previous, language) {
+  if (!entry?.changes) return null;
+  const titlesOf = revision => {
+    const { steps } = planOf({ definition: revision?.definition }, null, { language });
+    return new Map(steps.map(step => [step.id, step.title]));
+  };
+  const now = titlesOf(entry);
+  const before = previous ? titlesOf(previous) : new Map();
+  const named = (ids, titles) =>
+    (Array.isArray(ids) ? ids : [])
+      .filter(id => !isServerPlanStep(id) && titles.has(id))
+      .map(id => titles.get(id));
+  return {
+    added: named(entry.changes.added, now),
+    changed: named(entry.changes.changed, now),
+    removed: named(entry.changes.removed, before)
   };
 }
 
@@ -779,12 +819,16 @@ export default function registerRunRoutes(app, deps = {}) {
    *       - sessionAuth: []
    *     parameters:
    *       - { in: path, name: runId, required: true, schema: { type: string } }
+   *       - { in: query, name: lang, schema: { type: string, example: de }, description: Language of the titles (default en) }
    *     responses:
    *       200:
    *         description: >-
-   *           `{ items: [{ revision, definitionHash, cause: { callId, toolId } | null,
-   *           changes: { added, changed, removed, kept } | null, stepCount, createdAt }],
-   *           nextCursor: null, locked }`
+   *           `{ items: [{ revision, definitionHash, cause: { callId, toolId, reason? } | null,
+   *           changes: { added, changed, removed, kept } | null, titles: { added, changed,
+   *           removed } | null, stepCount, createdAt }], nextCursor: null, locked }`. `changes`
+   *           names step ids; `titles` names the same steps by their titles in the caller's
+   *           language, without the steps the server adds to every plan. `reason` is why the
+   *           agent changed the plan, in its words.
    *       403: { description: Not the caller's run (FORBIDDEN) }
    *       404: { description: No such run, or not a run of a version 2 workflow (NOT_FOUND) }
    *       409: { description: The definition of the run is missing (WORKFLOW_DEFINITION_MISSING) }
@@ -794,12 +838,14 @@ export default function registerRunRoutes(app, deps = {}) {
     const { definitions, record } = await planSourceOf(runId, req.user);
     const stored = await definitions.revisions(runId);
     const entries = stored.length > 0 ? stored : [firstRevisionOf(record)];
+    const language = planLanguageOf(req);
     res.json({
-      items: entries.map(entry => ({
+      items: entries.map((entry, index) => ({
         revision: entry.revision,
         definitionHash: entry.definitionHash,
         cause: entry.cause ?? null,
         changes: entry.changes ?? null,
+        titles: changedTitlesOf(entry, entries[index - 1] ?? null, language),
         stepCount: entry.definition?.steps?.length ?? 0,
         createdAt: entry.createdAt
       })),

@@ -494,7 +494,8 @@ export default async function workflowRunner(params = {}) {
     stream.emit(SSE_V2_EVENTS.RUN_STARTED, {
       kind: 'workflow',
       ...(parent?.runId ? { parentRunId: parent.runId } : {}),
-      refs: { chatId, executionId, workflowId }
+      // A planned agent's run writes its own plan: the answer shows its plan card.
+      refs: { chatId, executionId, workflowId, ...(planned ? { planned: true } : {}) }
     });
   }
   let bridgeStep = 0;

@@ -16921,5 +16921,34 @@
       "marker": "Ziel",
       "doneWhenMarker": "erledigt, wenn: {{condition}}"
     }
+  },
+  "plan": {
+    "title": "Plan",
+    "stepsDone": "{{done}} von {{total}} Schritten erledigt",
+    "changedTimes_one": "Einmal geändert",
+    "changedTimes_other": "{{count}}-mal geändert",
+    "unavailable": "Der Plan dieser Antwort kann nicht angezeigt werden. Er wird vielleicht nicht mehr aufbewahrt.",
+    "status": {
+      "pending": "Nicht gestartet",
+      "running": "Läuft",
+      "waiting": "Wartet auf Antwort",
+      "completed": "Fertig",
+      "failed": "Fehlgeschlagen",
+      "skipped": "Übersprungen",
+      "unknown": "Ergebnis unbekannt"
+    },
+    "history": {
+      "title": "Verlauf des Plans",
+      "first": "Erster Plan",
+      "revision": "Änderung {{number}}",
+      "added": "Hinzugefügt: {{steps}}",
+      "changed": "Geändert: {{steps}}",
+      "removed": "Herausgenommen: {{steps}}",
+      "noStepChanged": "Kein Schritt hat sich geändert.",
+      "why": "Warum:",
+      "closedStep": "Der Agent hat einen Schritt herausgenommen, den er nicht mehr braucht.",
+      "revised": "Der Agent hat den Plan während der Arbeit geändert.",
+      "unavailable": "Die Änderungen an diesem Plan können nicht angezeigt werden."
+    }
   }
 }

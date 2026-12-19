@@ -77,6 +77,7 @@ async function withEngine(fn, { onAgentStep = null, taintedSteps = [] } = {}) {
   const provider = new FilesystemStorageProvider({ baseDir, flushIntervalMs: 25 });
   await provider.initialize();
   const ran = [];
+  const startedRuns = [];
   try {
     const repository = new WorkflowStateRepository({
       documents: provider.documents,
@@ -92,7 +93,13 @@ async function withEngine(fn, { onAgentStep = null, taintedSteps = [] } = {}) {
       stepStates,
       jobs: async () => null,
       events: { emit: () => {} },
-      ledger: { startRun: async () => {}, endRun: () => {}, append: () => {} },
+      ledger: {
+        startRun: async run => {
+          startedRuns.push(run);
+        },
+        endRun: () => {},
+        append: () => {}
+      },
       registry: () => ({ updateStatus: () => {} }),
       controller: async () => ({ startControllerRun }),
       executorFor: kind => {
@@ -123,7 +130,7 @@ async function withEngine(fn, { onAgentStep = null, taintedSteps = [] } = {}) {
       },
       evidence: async () => {}
     });
-    await fn({ engine, definitions, repository, ran });
+    await fn({ engine, definitions, repository, ran, startedRuns });
   } finally {
     await provider.shutdown();
     await fsp.rm(baseDir, { recursive: true, force: true });
@@ -212,11 +219,16 @@ describe('a step changes the plan', () => {
   it('adds a step with plan_set, which then runs', async () => {
     const results = [];
     await withEngine(
-      async ({ engine, definitions, repository, ran }) => {
+      async ({ engine, definitions, repository, ran, startedRuns }) => {
         const started = await startPlan(engine);
         await engine.settled(started.executionId);
         const done = await repository.read(started.executionId);
         assert.equal(done.status, WorkflowStatus.COMPLETED);
+        // The run says it writes its own plan: the chat shows its plan card.
+        assert.equal(
+          startedRuns.find(run => run.runId === started.executionId)?.refs?.planned,
+          true
+        );
         assert.equal(results[0].revision, 2, JSON.stringify(results[0]));
         assert.deepEqual(
           ran.map(entry => entry.id),
@@ -279,13 +291,16 @@ describe('a step changes the plan', () => {
   it('closes a step that has not started with plan_close_step', async () => {
     const results = [];
     await withEngine(
-      async ({ engine, repository, ran }) => {
+      async ({ engine, definitions, repository, ran }) => {
         const started = await startPlan(engine);
         await engine.settled(started.executionId);
         const done = await repository.read(started.executionId);
         assert.equal(done.status, WorkflowStatus.COMPLETED);
         assert.equal(results[0].revision, 2, JSON.stringify(results[0]));
         assert.equal(results[0].reason, 'Already covered');
+        // The revision keeps the reason: the chat shows it as why the plan changed.
+        const revisions = await definitions.revisions(started.executionId);
+        assert.equal(revisions.at(-1).cause.reason, 'Already covered');
         assert.deepEqual(
           ran.map(entry => entry.id),
           ['research', 'write']

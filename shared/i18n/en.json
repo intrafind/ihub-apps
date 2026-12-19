@@ -16922,5 +16922,34 @@
       "marker": "Goal",
       "doneWhenMarker": "done when: {{condition}}"
     }
+  },
+  "plan": {
+    "title": "Plan",
+    "stepsDone": "{{done}} of {{total}} steps done",
+    "changedTimes_one": "Changed once",
+    "changedTimes_other": "Changed {{count}} times",
+    "unavailable": "The plan of this answer cannot be shown. It may no longer be kept.",
+    "status": {
+      "pending": "Not started",
+      "running": "Running",
+      "waiting": "Waiting for an answer",
+      "completed": "Done",
+      "failed": "Failed",
+      "skipped": "Skipped",
+      "unknown": "Outcome unknown"
+    },
+    "history": {
+      "title": "History of the plan",
+      "first": "First plan",
+      "revision": "Change {{number}}",
+      "added": "Added: {{steps}}",
+      "changed": "Changed: {{steps}}",
+      "removed": "Taken out: {{steps}}",
+      "noStepChanged": "No step changed.",
+      "why": "Why:",
+      "closedStep": "The agent took out a step it no longer needs.",
+      "revised": "The agent changed the plan while it worked.",
+      "unavailable": "The changes to this plan cannot be shown."
+    }
   }
 }

@@ -2810,6 +2810,8 @@ export class WorkflowEngineV2 {
       await controller.startControllerRun(executionId, options.user || null, {
         workflowId,
         definitionHash: record.definitionHash,
+        // A run that writes its own plan: the chat shows its plan card.
+        ...(record.source?.locked === false ? { planned: true } : {}),
         trigger: triggerOf(data, options),
         chat: {
           ...(typeof data._chatId === 'string' ? { chatId: data._chatId } : {}),

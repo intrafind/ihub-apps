@@ -30,7 +30,7 @@
  *
  * ```json
  * { "v": 1, "executionId": "…", "revision": 2, "definitionHash": "sha256:…",
- *   "definition": { … }, "cause": { "callId": "…", "toolId": "…" } | null,
+ *   "definition": { … }, "cause": { "callId": "…", "toolId": "…", "reason"?: "…" } | null,
  *   "changes": { "added": [], "changed": [], "removed": [], "kept": [] },
  *   "createdAt": "…" }
  * ```
@@ -95,6 +95,9 @@ const MAX_UNCHANGED_RECEIPTS = 50;
  * with the same id clears it: a start still writing its revision is younger.
  */
 const UNFINISHED_CREATE_AFTER_MS = 60 * 1000;
+
+/** The longest reason a revision keeps for its change. */
+export const MAX_REASON_CHARS = 500;
 
 /** @param {unknown} error @returns {boolean} A failed conditional write. */
 function isEtagMismatch(error) {
@@ -491,7 +494,8 @@ export class DefinitionStore {
    * @param {string} executionId
    * @param {{steps: Object[], results?: Object}} plan - The whole new plan.
    * @param {Object} options
-   * @param {{callId: string, toolId?: string}} options.cause - The call that asks.
+   * @param {{callId: string, toolId?: string, reason?: string}} options.cause - The call
+   *   that asks, and why in its words (kept up to {@link MAX_REASON_CHARS}).
    * @param {number} [options.expectedRevision] - The revision the plan was written against.
    * @param {Object<string, Object>} [options.stepStates] - The run's step entries.
    * @param {Object} [options.limits] - Default: `platform.workflows.plan`.
@@ -634,7 +638,14 @@ export class DefinitionStore {
     };
     assertSize(next);
     const entry = revisionOf(next, {
-      cause: { callId: cause.callId, toolId: cause.toolId ?? null },
+      cause: {
+        callId: cause.callId,
+        toolId: cause.toolId ?? null,
+        // Why, in the model's words: shown with the revision in the chat.
+        ...(typeof cause.reason === 'string' && cause.reason.trim()
+          ? { reason: cause.reason.trim().slice(0, MAX_REASON_CHARS) }
+          : {})
+      },
       changes
     });
     try {

@@ -20,7 +20,8 @@ const STORED_ACTIVITY_FIELDS = [
   'knowledgeScope',
   'workflowSteps',
   'workflowResult',
-  'outputFormat'
+  'outputFormat',
+  'planRunId'
 ];
 
 /**

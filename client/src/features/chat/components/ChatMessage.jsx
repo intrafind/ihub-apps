@@ -35,6 +35,7 @@ import { settleActivity } from '../settleActivity.js';
 import { withStoredSkills } from '../../../../../shared/run/toolActivity.js';
 import { useGracedActivity } from '../hooks/useGracedActivity';
 import WorkflowStepIndicator from './WorkflowStepIndicator';
+import PlanCard from './plan/PlanCard';
 import usePersonalWorkflowNames from '../hooks/usePersonalWorkflowNames';
 import HumanCheckpoint from '../../workflows/components/HumanCheckpoint';
 import useFeatureFlags from '../../../shared/hooks/useFeatureFlags';
@@ -1211,6 +1212,17 @@ function ChatMessage({
             currentStep={message.workflowStep}
             result={message.workflowResult}
             loading={message.loading}
+          />
+        )}
+        {/* The plan of a planned agent's run: one card, live and after a reload */}
+        {!isUser && message.planRunId && (
+          <PlanCard
+            runId={message.planRunId}
+            loading={message.loading}
+            version={(message.workflowSteps || [])
+              .map(step => `${step.nodeId || step.id}:${step.status}`)
+              .concat(message.workflowCheckpoint ? ['waiting'] : [])
+              .join('|')}
           />
         )}
         {/* Human-in-the-loop checkpoint for chat-launched workflows */}

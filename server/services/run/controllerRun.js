@@ -23,6 +23,7 @@ import logger from '../../utils/logger.js';
  * @param {Object} [options]
  * @param {string} [options.workflowId]
  * @param {string} [options.definitionHash] - `sha256:` of the definition the run executes.
+ * @param {boolean} [options.planned] - A run that writes its own plan (`refs.planned`).
  * @param {{chatId?: string, appId?: string}} [options.chat] - The chat it belongs to.
  * @param {{type: string, source?: string}} [options.trigger] - What started it.
  * @param {string} [options.language]
@@ -42,6 +43,7 @@ export async function startControllerRun(executionId, principal, options = {}) {
         engine: 'v2',
         ...(options.workflowId ? { workflowId: String(options.workflowId) } : {}),
         ...(options.definitionHash ? { definitionHash: String(options.definitionHash) } : {}),
+        ...(options.planned === true ? { planned: true } : {}),
         ...(options.chat?.chatId ? { chatId: String(options.chat.chatId) } : {}),
         ...(options.chat?.appId ? { appId: String(options.chat.appId) } : {})
       },

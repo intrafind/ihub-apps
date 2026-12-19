@@ -455,7 +455,11 @@ async function revisePlan(toolId, params, options, deps) {
       executionId,
       { steps: workflow.steps, results: workflow.results },
       {
-        cause: { callId, toolId },
+        cause: {
+          callId,
+          toolId,
+          ...(typeof params.reason === 'string' ? { reason: params.reason } : {})
+        },
         stepStates,
         limits
       }
