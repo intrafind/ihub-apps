@@ -267,6 +267,22 @@ export const E2E_SCRIPTS = {
     }),
     say('I will look at ticket IT-4711 again tomorrow at 9:00.')
   ],
+  // A call that needs approval and has text, a list, a switch and a nested value:
+  // the approval card lists them and lets the person edit them.
+  // tests/walkthrough/approval-edit.walkthrough.js.
+  'approval-edit': [
+    callTools({
+      name: 'schedule_task',
+      args: {
+        name: 'Weekly ticket digest',
+        instructions:
+          'List the support tickets that changed since {{last_successful_run_at}}.\nGroup them by customer and mark the ones waiting for us.',
+        schedule: { type: 'weekly', time: '09:00', days: ['mon'] },
+        memory: true
+      }
+    }),
+    say('E2E script approval-edit: done')
+  ],
   'delegate-ask-child': [
     callTools({
       name: 'ask_user',

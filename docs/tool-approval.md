@@ -313,13 +313,25 @@ before the upgrade keep no approval setting until you set one.
 When a call needs approval, the chat shows an approval card instead of running it:
 
 - The tool and its integration, the side effect and the data flow as badges.
-- The **exact arguments** the call will run with, as plain text, before anything else.
+- The **exact arguments** the call will run with, as plain text, before anything else: one row
+  per argument with a readable name ("Issue number" for `issue_number`), lists as single entries
+  and nested values as JSON. **Show the exact arguments (JSON)** shows them as the tool gets them.
 - Text the assistant wrote before the call, labelled as written by the assistant (it is not a
   verified reason, and it is never treated as an instruction).
 - **Approve**, **Approve & allow for this chat** and **Reject**.
 
 On **Approve**, the server runs the stored call itself with the arguments shown on the card. The
-model is not asked to issue it again, so the user approves exactly what is sent. The result takes
+model is not asked to issue it again, so the user approves exactly what is sent.
+
+**Edit** lets the user change the arguments first: text, numbers, yes/no values and lists of text
+become fields (a list takes one entry per line); nested values stay as they are. **Approve with my
+changes** then runs the call with the edited values, and the assistant sees its call as it ran. The
+server accepts an edit only for arguments the assistant sent, each with a value of the same kind,
+and refuses any other with `INVALID_APPROVAL_RESPONSE` (the approval stays open). The answer keeps
+the edited values (`answer.data.editedArgs`) beside the assistant's (`prompt.displayData.args`),
+and the card shows the values that ran. Edit is offered in a chat only: not for the call of an MCP
+App view or of a sub-agent. API: the next chat message's
+`approvalResponse` carries `args`, the whole argument object as edited. The result takes
 the place of the waiting call and the assistant continues. **Approve & allow for this chat** also
 lets that tool run without asking for the rest of the chat (stored with the chat). On **Reject**,
 or when nobody answers within 24 hours, the model gets `USER_REJECTED` or `APPROVAL_EXPIRED` as the
@@ -336,8 +348,7 @@ Admins and approver groups who see an approval in the list of pending interactio
 credentials, …) redacted; only the person who asked sees them in full. The call itself always
 runs with the full arguments.
 
-There is no persistent "always allow" per user, and the arguments cannot be edited before
-approving. Both may come later.
+There is no persistent "always allow" per user. It may come later.
 
 ### Approvals from a sub-agent
 

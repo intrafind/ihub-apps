@@ -268,3 +268,47 @@ describe('the MCP question switch (elicitation)', () => {
     expect(screen.queryByLabelText(/ask chat users questions/i)).not.toBeInTheDocument();
   });
 });
+
+describe('the MCP App views switch', () => {
+  const {
+    appsPayload
+  } = require('../../../client/src/features/admin/components/integrations/IntegrationInstallForm');
+  const GITHUB = {
+    ...PORTAL,
+    id: 'mcp/github',
+    name: 'GitHub',
+    protocol: 'mcp',
+    elicitationDefault: true,
+    appsDefault: true,
+    install: []
+  };
+
+  test('stores nothing while the form shows the definition default', () => {
+    expect(appsPayload(GITHUB, { appsEnabled: true, storedApps: null })).toEqual({});
+    expect(appsPayload({ ...GITHUB, appsDefault: false }, { appsEnabled: false })).toEqual({});
+    // The generic MCP server sets it in its own install field: no default, no switch.
+    expect(appsPayload({ ...GITHUB, appsDefault: undefined }, { appsEnabled: false })).toEqual({});
+    expect(appsPayload(PORTAL, { appsEnabled: false })).toEqual({});
+  });
+
+  test("stores the admin's choice, and keeps a stored one", () => {
+    expect(appsPayload(GITHUB, { appsEnabled: false })).toEqual({ apps: { enabled: false } });
+    expect(appsPayload(GITHUB, { appsEnabled: true, storedApps: { enabled: false } })).toEqual({
+      apps: { enabled: true }
+    });
+  });
+
+  test('is offered for an MCP server with a default and sent when switched off', async () => {
+    mockApi.fetchIntegrationDefinition.mockResolvedValue(GITHUB);
+    mockApi.testIntegrationDraft.mockResolvedValue({ ok: true });
+    renderForm();
+    const box = await screen.findByLabelText(/interactive views in the chat/i);
+    expect(box).toBeChecked();
+    fireEvent.click(box);
+    fireEvent.click(screen.getByRole('button', { name: 'Test connection' }));
+    await waitFor(() => expect(mockApi.testIntegrationDraft).toHaveBeenCalled());
+    expect(JSON.stringify(mockApi.testIntegrationDraft.mock.calls[0])).toContain(
+      '"apps":{"enabled":false}'
+    );
+  });
+});

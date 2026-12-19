@@ -12,7 +12,7 @@
   "enabled": true,
   "schemaVersion": 2,
   "chatIntegration": {
-    "enabled": false,
+    "enabled": true,
     "outputFormat": "markdown"
   },
   "config": {
