@@ -557,6 +557,14 @@ export const RESOURCES = [
         ownerSkip: 'a chat run has no plan: only a version 2 workflow run has one'
       },
       {
+        route: 'GET /api/runs/:runId/plan/revisions',
+        ownerSkip: 'a chat run has no plan: only a version 2 workflow run has one'
+      },
+      {
+        route: 'GET /api/runs/:runId/plan/revisions/:revision',
+        ownerSkip: 'a chat run has no plan: only a version 2 workflow run has one'
+      },
+      {
         route: 'POST /api/runs/:runId/interactions/:interactionId/answer',
         params: { runId: 'executionId' },
         data: { value: 'approve' }

@@ -591,6 +591,11 @@ iHub product counters & gauges:
   rising share of `no_progress` and `not_met` says the agents' goals are vague or their tools
   too weak. The check's own model call is recorded like every call of the model client.
   Per process: sum across workers
+- `ihub.workflow.plan.amends` - counter of the changes of the plan of runs that write their own
+  plan, by `ihub.plan.outcome` (`stored`: a new revision, `repeated`: the same call again,
+  `unchanged`: the plan equals the last revision, or the refusal: `locked`, `limit`, `invalid`,
+  `immutable`, `conflict`). A rising share of `invalid` and `immutable` says the model writes poor
+  plans; `conflict` says two changes raced. Per process: sum across workers
 - `ihub.projects.items.linked` - counter of items added to a project, by `ihub.item.kind`
   (`ifinder-document`, `ifinder-query`, `page`, `other`), `ihub.item.origin` (`single` for the
   user route, `admin` for the admin route and its batch, `batch` for the batch add of the user

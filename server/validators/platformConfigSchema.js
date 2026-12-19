@@ -5,6 +5,7 @@ import { z } from 'zod';
 import { LANGUAGE_CODE_PATTERN } from '../../shared/validationPatterns.js';
 import { usageLimitBucketSchema } from './common.js';
 import { runsConfigSchema } from './runLimitsSchema.js';
+import { PLAN_LIMIT_CEILINGS } from '../services/workflow/v2/planLimitValues.js';
 import {
   KNOWLEDGE_MODES,
   MAX_EXTRACTION_MEMORY_MB,
@@ -878,6 +879,34 @@ export const platformConfigSchema = z
       })
       .passthrough()
       .prefault({}),
+    // Workflows: the limits of a plan that a run writes itself (a planned
+    // agent run). Each value is a whole number from 1 to its ceiling in
+    // `services/workflow/v2/planLimits.js`; an unset value is the default.
+    workflows: z
+      .object({
+        plan: z
+          .object({
+            maxSteps: z.number().int().min(1).max(PLAN_LIMIT_CEILINGS.maxSteps).optional(),
+            maxRevisions: z.number().int().min(1).max(PLAN_LIMIT_CEILINGS.maxRevisions).optional(),
+            maxDepth: z.number().int().min(1).max(PLAN_LIMIT_CEILINGS.maxDepth).optional(),
+            maxForEachItems: z
+              .number()
+              .int()
+              .min(1)
+              .max(PLAN_LIMIT_CEILINGS.maxForEachItems)
+              .optional(),
+            maxForEachWidth: z
+              .number()
+              .int()
+              .min(1)
+              .max(PLAN_LIMIT_CEILINGS.maxForEachWidth)
+              .optional()
+          })
+          .passthrough()
+          .optional()
+      })
+      .passthrough()
+      .optional(),
     // Agents (feature `agents`): how many one person may have (0: no limit)
     // and how many versions of each are kept (0: all). Read through
     // `services/agents/agentSettings.js`.
