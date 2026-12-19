@@ -326,11 +326,7 @@ function ToolRulesConfig({ onDirtyChange }) {
         ))}
       </div>
 
-      {problem && (
-        <p className="text-sm text-red-700 dark:text-red-300">
-          {problem}
-        </p>
-      )}
+      {problem && <p className="text-sm text-red-700 dark:text-red-300">{problem}</p>}
 
       <div className="rounded-md border border-gray-200 dark:border-gray-700 p-4">
         <label htmlFor={`${baseId}-test`} className={LABEL_CLASS}>
@@ -352,10 +348,7 @@ function ToolRulesConfig({ onDirtyChange }) {
             'Tool ids: mcp:<server>:<tool>, a2a:<agent>:<skill>, integration:<installation>:<action>, tool:<tool id>. Tests what this form holds, saved or not.'
           )}
         </p>
-        <p
-          id={`${baseId}-test-result`}
-          className="mt-2 text-sm text-gray-800 dark:text-gray-200"
-        >
+        <p id={`${baseId}-test-result`} className="mt-2 text-sm text-gray-800 dark:text-gray-200">
           {tested &&
             (tested.rule
               ? t('admin.toolRules.testerMatch', '{{decision}}, by the pattern {{pattern}}.', {
