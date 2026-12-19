@@ -510,7 +510,7 @@
               "sha256:95d65b80292914727e3eda53da4ee66f62480386f63b035bd5ec1f65fc966ae8",
               "sha256:ed8f42c45cc632d140e9dbeab4d6b246065a600de9c9bc6bd8b782bdafbb9dc1",
               "sha256:63577b999bb7b927697e5351062e0ea90b34d13aa44cb5d5c3b2bf4fc0ab995e",
-              "sha256:475e7a11e1679ed7d3c03742f44e7072c80177e12f7430658f595da1419c8458"
+              "sha256:92dc7f27d60b5f24d858133a0c6fac1f291009782a1292c6c72b648601aace14"
             ]
           }
         ],
@@ -524,7 +524,6 @@
           "21de82c12132e8d266e767c503a2e1b94aabbeeda775bbfc569f30047d1d7aeb": "<id:13>",
           "281da9368bec84b87e777a671f26a4fed5eca4aaab21bd215bab5a1ec5278cc9": "<id:13>",
           "3decd8d9a8b5932cf6ac768c910ba0ab53354295538353ec92de431a5be3477a": "<id:13>",
-          "475e7a11e1679ed7d3c03742f44e7072c80177e12f7430658f595da1419c8458": "<id:13>",
           "5b7dc1b7518eb11d3b77031e8bc5ded9b7640596395743f3d01031c6809ee484": "<id:13>",
           "63577b999bb7b927697e5351062e0ea90b34d13aa44cb5d5c3b2bf4fc0ab995e": "<id:13>",
           "6c9074406eb505099bdc9167952e9363b8ec3242b7e3f207d04507233c51ad2b": "<id:13>",
@@ -532,6 +531,7 @@
           "6f581410c8ce632b3f4dc17f1d6f200129385d8be201033f270ffc10e293f90e": "<id:13>",
           "7b262bc4c38ba530a57d08e652978cb9f758b1e5a50d3a1e4606b78c00f1cd33": "<id:13>",
           "8e6d91ae2042d43bd4f2a4fd4d1516c685e16e1e41f7fb012f1f71fa4e99c23e": "<id:13>",
+          "92dc7f27d60b5f24d858133a0c6fac1f291009782a1292c6c72b648601aace14": "<id:13>",
           "959faf77bac78bec4ecba1ef8fcaac8a07e008a32987980fc3b33ca3d55822c5": "<id:13>",
           "95d65b80292914727e3eda53da4ee66f62480386f63b035bd5ec1f65fc966ae8": "<id:13>",
           "9a957f8c0886652a7d38600a3c23af385d0a3c8f21e62c49bb5023481018c0af": "<id:13>",
@@ -2164,7 +2164,7 @@
             "type": "integration"
           },
           {
-            "description": "Read the full text of an earlier tool result of this turn that was condensed to free context. Pass its ref from the condensed results (e.g. \"r3\"). A long result comes in pages: pass the offset the previous page names to read on. Use it instead of running the same call again.",
+            "description": "Read the full text of an earlier tool result of this turn that was condensed to free context. Pass its ref from the condensed results (e.g. \"r3\"). A long result comes in pages: pass the offset the previous page names to read on, or a pattern to get only the lines that contain it. Use it instead of running the same call again.",
             "id": "recall_tool_result",
             "isCompactionRecall": true,
             "isInternalTool": true,
@@ -2174,6 +2174,10 @@
                 "offset": {
                   "description": "Character offset to start reading at (default 0)",
                   "type": "integer"
+                },
+                "pattern": {
+                  "description": "Optional text to look for (not case-sensitive, not a regular expression): only the lines that contain it come back, with two lines around each",
+                  "type": "string"
                 },
                 "ref": {
                   "description": "The ref of the condensed result, e.g. \"r3\"",
@@ -2189,7 +2193,7 @@
             "sideEffect": "read"
           }
         ],
-        "toolSchemasHash": "231461c1124329ab7669a21f080bf370629a591e0efa547aec520525863aa952"
+        "toolSchemasHash": "f59e148d3949302129562f8ccc712b238cca10602c3c5f3126e72ccce8064b36"
       },
       "runId": "chat-<id:2>",
       "type": "request/header"
@@ -2459,7 +2463,7 @@
         },
         {
           "name": "recall_tool_result",
-          "schema": "c19db359c348"
+          "schema": "aaf034f06c93"
         }
       ]
     }
@@ -2766,6 +2770,26 @@
       ],
       "type": "object"
     },
+    "aaf034f06c93": {
+      "properties": {
+        "offset": {
+          "description": "Character offset to start reading at (default 0)",
+          "type": "integer"
+        },
+        "pattern": {
+          "description": "Optional text to look for (not case-sensitive, not a regular expression): only the lines that contain it come back, with two lines around each",
+          "type": "string"
+        },
+        "ref": {
+          "description": "The ref of the condensed result, e.g. \"r3\"",
+          "type": "string"
+        }
+      },
+      "required": [
+        "ref"
+      ],
+      "type": "object"
+    },
     "bd859a150cfb": {
       "properties": {
         "volume": {
@@ -2775,22 +2799,6 @@
       },
       "required": [
         "volume"
-      ],
-      "type": "object"
-    },
-    "c19db359c348": {
-      "properties": {
-        "offset": {
-          "description": "Character offset to start reading at (default 0)",
-          "type": "integer"
-        },
-        "ref": {
-          "description": "The ref of the condensed result, e.g. \"r3\"",
-          "type": "string"
-        }
-      },
-      "required": [
-        "ref"
       ],
       "type": "object"
     },

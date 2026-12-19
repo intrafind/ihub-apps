@@ -19,7 +19,12 @@ import assert from 'node:assert/strict';
 import { execFile } from 'node:child_process';
 import { promisify } from 'node:util';
 import { fileURLToPath, pathToFileURL } from 'node:url';
-import { ChatHost, loopStartOf } from '../../services/run/hosts/ChatHost.js';
+import {
+  ChatHost,
+  limitOriginOf,
+  loopStartOf,
+  turnBudgets
+} from '../../services/run/hosts/ChatHost.js';
 import { pausedTurnTranscript } from '../../services/chat/chatToolApproval.js';
 import { CONTEXT_WRAP_UP_NUDGE } from '../../services/loop/nudges.js';
 import ChatService from '../../services/chat/ChatService.js';
@@ -539,6 +544,27 @@ describe('the stored activity of a turn picked up after a restart', () => {
       });
       const { messages } = await repository.getMessages(CHAT_ID);
       assert.deepEqual(callIdsOf(messages.at(-1).activity), ['c1', 'c2']);
+    });
+  });
+});
+
+describe('ChatHost: a turn that works until its goal is met', () => {
+  it('runs under the autonomous limits', () => {
+    assert.equal(limitOriginOf({ goalRun: true }), 'autonomous');
+    assert.equal(limitOriginOf({ goalRun: true, user: { scheduledRun: true } }), 'autonomous');
+    assert.equal(limitOriginOf({}), 'interactive');
+    assert.equal(limitOriginOf({ user: { scheduledRun: true } }), 'unattended');
+  });
+
+  it('gets the tool rounds and the token budget of runs.autonomous, no wall clock in the loop', () => {
+    const budgets = turnBudgets({
+      limitOrigin: 'autonomous',
+      limits: { maxToolRounds: 1000, maxTokensPerRun: 2_000_000, maxWallClockMinutes: 240 }
+    });
+    assert.deepEqual(budgets, { maxToolRounds: 1000, maxTokensPerRun: 2_000_000 });
+    // An answer a person waits for has no token budget.
+    assert.deepEqual(turnBudgets({ limitOrigin: 'interactive', limits: { maxToolRounds: 50 } }), {
+      maxToolRounds: 50
     });
   });
 });

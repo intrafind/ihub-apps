@@ -425,6 +425,72 @@ test('the checks and the end of a goal are counted with closed labels only', asy
   }
 });
 
+test('a run that uses up its token budget ends needing attention with budget_tokens', async () => {
+  const { loop } = makeLoop([toolTurn('c1', 'suppliers'), textTurn('Supplier A so far.')]);
+  const { check } = scripted([{ verdict: 'not_met', reason: 'B and C are missing.' }]);
+  const seam = goalSeam({ check });
+  // One model call uses 110 tokens: the next answer is forced, without tools.
+  const { runId, frames } = await run(loop, seam, {
+    policies: { budgets: { maxTokensPerRun: 100 } }
+  });
+  const end = peekRunEnd(runId);
+  assert.equal(end.endState, 'needs_attention');
+  assert.equal(end.reason, 'budget_tokens');
+  assert.deepEqual(end.open, ['B and C are missing.']);
+  assert.ok(end.action);
+  assert.equal(seam.state().outcome, 'budget_tokens');
+  const last = frames.filter(f => f.type === SSE_V2_EVENTS.GOAL_CHECKED).at(-1);
+  assert.equal(last.data.outcome, 'not_met');
+  goalCheckedData.parse(last.data);
+});
+
+test('a run that uses up its tool rounds ends needing attention with budget_rounds', async () => {
+  const { loop } = makeLoop([toolTurn('c1', 'a'), textTurn('A only.')]);
+  const { check } = scripted([{ verdict: 'not_met', reason: 'B is missing.' }]);
+  const seam = goalSeam({ check });
+  const { runId } = await run(loop, seam, { policies: { budgets: { maxToolRounds: 1 } } });
+  const end = peekRunEnd(runId);
+  assert.equal(end.reason, 'budget_rounds');
+  assert.equal(end.endState, 'needs_attention');
+});
+
+test('a met goal at the budget stands; the budget does not override it', async () => {
+  const { loop } = makeLoop([toolTurn('c1', 'a'), textTurn('All three.')]);
+  const { check } = scripted([{ verdict: 'met', reason: 'Done.' }]);
+  const seam = goalSeam({ check });
+  const { runId } = await run(loop, seam, { policies: { budgets: { maxToolRounds: 1 } } });
+  assert.equal(seam.state().outcome, 'met');
+  assert.equal(peekRunEnd(runId), null);
+});
+
+test('the time limit of the run settles the goal with budget_time; a plain stop does not', async () => {
+  const { abortCause } = await import('../../services/chat/abortCause.js');
+  for (const [kind, expected] of [
+    ['time_limit', 'budget_time'],
+    ['user_stop', null]
+  ]) {
+    const { loop } = makeLoop([toolTurn('c1', 'a'), textTurn('never reached')]);
+    const { check, seen } = scripted([]);
+    const seam = goalSeam({ check });
+    const controller = new AbortController();
+    const { runId } = await run(loop, seam, {
+      signal: controller.signal,
+      executeTool: async () => {
+        controller.abort(abortCause(kind));
+        return 'partial';
+      }
+    }).catch(err => ({ runId: `run-goal-${runCounter}`, err }));
+    assert.equal(seen.length, 0, 'no answer reached the check');
+    const end = peekRunEnd(runId);
+    if (expected) {
+      assert.equal(end.reason, expected);
+      assert.equal(end.endState, 'needs_attention');
+    } else {
+      assert.equal(end, null, `${kind} leaves the end to the stop`);
+    }
+  }
+});
+
 test('each check goes into the ledger too, and a re-sync rebuilds its frame', async () => {
   const { runLog, events } = await captureRunLog();
   const { runId } = await runLog.startRun({ kind: 'chat', user: { id: 'user-ada' } });

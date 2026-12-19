@@ -34,6 +34,7 @@ import logger from '../../utils/logger.js';
 import { RUN_LOG_EVENTS, SSE_V2_EVENTS } from '../../../shared/runEvents.js';
 import { recordGoalCheck, recordGoalRun } from '../../telemetry/metrics.js';
 import { peekRunEnd, rememberRunEnd } from './agentRunEnd.js';
+import { causeOfSignal } from '../chat/abortCause.js';
 
 const COMPONENT = 'GoalCheck';
 
@@ -105,7 +106,29 @@ const ACTIONS = Object.freeze({
   goal_impossible: 'Change the goal, or give the agent what it is missing, and send it again.',
   no_progress: 'Read the answer and tell the agent how to go on.',
   goal_not_met: 'Read what is still open and tell the agent how to go on.',
-  goal_check_failed: 'Check the answer yourself, or send the goal again.'
+  goal_check_failed: 'Check the answer yourself, or send the goal again.',
+  budget_tokens: 'Read what is still open and send the goal again to go on.',
+  budget_time: 'Read what is still open and send the goal again to go on.',
+  budget_rounds: 'Read what is still open and send the goal again to go on.'
+});
+
+/**
+ * The end of a run that reached a limit of `runs.autonomous` with its goal
+ * open, by the budget the loop names (`tokens`, `rounds`) or the time limit.
+ */
+const BUDGET_ENDS = Object.freeze({
+  tokens: Object.freeze({
+    reason: 'budget_tokens',
+    result: 'The run used up its token budget before the goal was met.'
+  }),
+  rounds: Object.freeze({
+    reason: 'budget_rounds',
+    result: 'The run used up its tool rounds before the goal was met.'
+  }),
+  time: Object.freeze({
+    reason: 'budget_time',
+    result: 'The run reached its time limit before the goal was met.'
+  })
 });
 
 /** Plain text of at most `max` characters, without control characters. */
@@ -336,9 +359,39 @@ export function goalSeam({ check, maxChecks = MAX_GOAL_CHECKS, maxIdleTurns = MA
       ...data
     });
 
+  /** The run reached a limit with its goal open: it ends needing attention, with the limit's code. */
+  const settleBudget = (ctx, budget, open = []) => {
+    const end = BUDGET_ENDS[budget];
+    settle(ctx, end.reason, {
+      endState: 'needs_attention',
+      result: end.result,
+      open,
+      reason: end.reason
+    });
+  };
+
+  // The time limit stops the run like a press of Stop (`ChatHost._armCeiling`):
+  // no answer reaches the seam, so the stop itself settles the goal.
+  let watched = null;
+  const watchTime = ctx => {
+    const signal = ctx?.signal;
+    if (!signal || watched === signal) return;
+    watched = signal;
+    const onAbort = () => {
+      if (outcome || causeOfSignal(signal).kind !== 'time_limit') return;
+      settleBudget(ctx, 'time');
+    };
+    if (signal.aborted) onAbort();
+    else signal.addEventListener('abort', onAbort, { once: true });
+  };
+
   return {
     name: 'goal',
-    stepEnd(_ctx, step) {
+    preStep(ctx) {
+      watchTime(ctx);
+    },
+    stepEnd(ctx, step) {
+      watchTime(ctx);
       callsSinceAnswer += Array.isArray(step?.toolCalls) ? step.toolCalls.length : 0;
     },
     async onAnswer(ctx, info) {
@@ -412,6 +465,19 @@ export function goalSeam({ check, maxChecks = MAX_GOAL_CHECKS, maxIdleTurns = MA
           result: 'The goal could not be checked.',
           reason: 'goal_check_failed'
         });
+        return null;
+      }
+      // A limit of the run forced this answer: the goal stays open, and the
+      // end names the limit.
+      if (BUDGET_ENDS[info?.budgetReason]) {
+        frame(ctx, {
+          check: checks,
+          status: 'completed',
+          verdict: 'not_met',
+          reason,
+          outcome: 'not_met'
+        });
+        settleBudget(ctx, info.budgetReason, reason ? [reason] : []);
         return null;
       }
       if (checks >= maxChecks || info?.canRetry !== true) {

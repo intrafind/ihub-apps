@@ -78,6 +78,7 @@ import {
   kindsOf,
   recallPage,
   recallToolDefinition,
+  recallMatches,
   renderDigest,
   digestRoomOf,
   escapeCondensedPrefix,
@@ -1071,7 +1072,9 @@ export class AgentLoop {
             stepText,
             finishReason,
             iteration,
-            canRetry
+            canRetry,
+            // The budget that forced this answer (`tokens`, `rounds`, `tools_dead`), or null.
+            budgetReason: forceFinish ? forceReason : null
           });
           if (canRetry && typeof review?.retry === 'string' && review.retry) {
             if (review.error) {
@@ -2623,7 +2626,10 @@ export class AgentLoop {
       ]);
       if (original !== null) content = original;
     }
-    return recallPage({ ...entry, content: String(content ?? '') }, Number(args?.offset) || 0);
+    const full = { ...entry, content: String(content ?? '') };
+    const pattern = typeof args?.pattern === 'string' ? args.pattern.trim() : '';
+    if (pattern) return recallMatches(full, pattern);
+    return recallPage(full, Number(args?.offset) || 0);
   }
 
   /**
