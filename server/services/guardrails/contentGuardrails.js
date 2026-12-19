@@ -26,6 +26,7 @@ import { recordGuardrailResults } from './guardrailEvents.js';
 import { getInstallationSecrets } from './detectors/secrets.js';
 import { cutAtWordStart, holdBackLength, needsWordBoundary } from './outputBuffer.js';
 import { partsFromMessages } from './messageParts.js';
+import { OFF_THREAD_MIN_CHARS, runChainOffThread } from './checkPool.js';
 import logger from '../../utils/logger.js';
 import { startSpan } from '../../telemetry/spans.js';
 
@@ -162,6 +163,29 @@ function hashParts(parts) {
 }
 
 /**
+ * `promise`, or the signal's reason as soon as the signal aborts (even a
+ * falsy reason rejects).
+ */
+function waitUnlessAborted(promise, signal) {
+  if (!signal) return promise;
+  if (signal.aborted) return Promise.reject(signal.reason);
+  return new Promise((resolve, reject) => {
+    const onAbort = () => reject(signal.reason);
+    signal.addEventListener('abort', onAbort, { once: true });
+    promise.then(
+      value => {
+        signal.removeEventListener('abort', onAbort);
+        resolve(value);
+      },
+      error => {
+        signal.removeEventListener('abort', onAbort);
+        reject(error);
+      }
+    );
+  });
+}
+
+/**
  * @param {Object} [deps] - Seams for tests
  * @param {(stage: string, call: Object) => Object[]} [deps.resolve]
  * @param {() => string[]} [deps.secrets]
@@ -173,7 +197,11 @@ export function createContentGuardrails(deps = {}) {
   const secrets = deps.secrets || getInstallationSecrets;
   const record = deps.record || recordGuardrailResults;
   const configIdentity = deps.configIdentity || (() => getCompiledGuardrails());
+  // `null` checks every text on the event loop (tests).
+  const offThread = deps.offThread === undefined ? runChainOffThread : deps.offThread;
   const memo = new Map();
+  // Off-thread checks still running, by memo key: a second identical call waits for the first.
+  const inFlight = new Map();
   const identities = new WeakMap();
   let nextIdentity = 1;
 
@@ -200,10 +228,26 @@ export function createContentGuardrails(deps = {}) {
     );
   };
 
+  /** Throws when the outcome blocks; otherwise `{ verdict }`. */
+  const conclude = (outcome, guardrails, call) => {
+    if (outcome.verdict === 'block') {
+      const blockingIds = outcome.results.filter(r => r.action === 'block').map(r => r.guardrailId);
+      throw guardrailBlockedError({
+        stage: 'input',
+        blocking: guardrails.filter(guardrail => blockingIds.includes(guardrail.id)),
+        results: outcome.results,
+        language: call.language,
+        model: call.model
+      });
+    }
+    return { verdict: outcome.verdict };
+  };
+
   return {
     /**
      * Check the request of a call. Throws `GUARDRAIL_BLOCKED` when it may not
-     * be sent.
+     * be sent. A long request is checked in the check thread: the result is
+     * then a promise, which rejects with the same error.
      *
      * @param {Object} call
      * @param {Array} call.messages
@@ -216,7 +260,7 @@ export function createContentGuardrails(deps = {}) {
      * @param {string} [call.language]
      * @param {{checkedHashes?: string[]}} [call.precheck] - What the chat checked already
      * @param {ReturnType<typeof createGuardrailSummary>} [call.summary]
-     * @returns {{verdict: string}}
+     * @returns {{verdict: string}|Promise<{verdict: string}>}
      */
     checkInput(call) {
       const { messages, model, user = null, appId = null, runId = null, summary } = call;
@@ -238,38 +282,45 @@ export function createContentGuardrails(deps = {}) {
         .sort()
         .join(',');
       const key = runId ? `${runId}|${identityOf()}|${applied}|${hash}` : null;
-      let outcome = key ? memo.get(key) : undefined;
-      if (!outcome) {
-        const span = startSpan('guardrail input', {
-          attributes: { 'ihub.guardrail.stage': 'input' }
+      const cached = key ? memo.get(key) : undefined;
+      if (cached) return conclude(cached, guardrails, call);
+      // The same check still running in the thread (two steps of one run at
+      // once): wait for it, so its events are written and counted once.
+      const running = key ? inFlight.get(key) : undefined;
+      if (running) {
+        // This caller's own signal ends its wait; the shared check goes on
+        // for the others.
+        return waitUnlessAborted(running, call.signal).then(
+          outcome => conclude(outcome, guardrails, call),
+          error => {
+            if (call.signal?.aborted) throw error;
+            // The first caller gave up: check for this one.
+            return this.checkInput(call);
+          }
+        );
+      }
+
+      const span = startSpan('guardrail input', {
+        attributes: { 'ihub.guardrail.stage': 'input' }
+      });
+      const request = {
+        stage: 'input',
+        parts,
+        user,
+        appId,
+        modelId: model?.id,
+        unattended: true,
+        guardrails
+      };
+      const recordOutcome = checked => {
+        span.setAttributes({
+          'ihub.guardrail.outcome': checked.verdict,
+          'ihub.guardrail.ids': checked.results
+            .filter(result => result.action !== 'pass')
+            .map(result => result.guardrailId)
         });
-        let checked;
-        try {
-          checked = checkText(
-            {
-              stage: 'input',
-              parts,
-              user,
-              appId,
-              modelId: model?.id,
-              unattended: true,
-              guardrails
-            },
-            { secrets }
-          );
-          span.setAttributes({
-            'ihub.guardrail.outcome': checked.verdict,
-            'ihub.guardrail.ids': checked.results
-              .filter(result => result.action !== 'pass')
-              .map(result => result.guardrailId)
-          });
-        } catch (error) {
-          span.fail(error);
-          throw error;
-        } finally {
-          span.end();
-        }
-        outcome = { verdict: checked.verdict, results: checked.results };
+        span.end();
+        const outcome = { verdict: checked.verdict, results: checked.results };
         if (key) remember(key, outcome);
         summary?.add(checked.results);
         persist(checked.results, {
@@ -280,22 +331,70 @@ export function createContentGuardrails(deps = {}) {
           modelId: model?.id || null,
           surface: call.surface || null,
           runId,
+          requestId: call.requestId || null,
           source: 'server'
         });
+        return outcome;
+      };
+      const settle = checked => conclude(recordOutcome(checked), guardrails, call);
+      const runInline = () => {
+        try {
+          return checkText(request, { secrets });
+        } catch (error) {
+          span.fail(error);
+          span.end();
+          throw error;
+        }
+      };
+
+      // A long text (a large attachment) is checked off the event loop, so
+      // the check does not hold up every other request. A failed thread
+      // falls back to the event loop: a guardrail is never skipped.
+      const length = parts.reduce((sum, part) => sum + (part.text?.length || 0), 0);
+      let threadSecrets = null;
+      if (offThread && length >= OFF_THREAD_MIN_CHARS) {
+        // The secrets are read only when a guardrail looks for them. A failed
+        // read is left to the event loop path, which applies the guardrail's
+        // error policy and ends the span.
+        try {
+          threadSecrets = guardrails.some(guardrail =>
+            guardrail.detectors?.some(detector => detector.type === 'secrets')
+          )
+            ? secrets()
+            : [];
+        } catch {
+          threadSecrets = null;
+        }
       }
-      if (outcome.verdict === 'block') {
-        const blockingIds = outcome.results
-          .filter(r => r.action === 'block')
-          .map(r => r.guardrailId);
-        throw guardrailBlockedError({
-          stage: 'input',
-          blocking: guardrails.filter(guardrail => blockingIds.includes(guardrail.id)),
-          results: outcome.results,
-          language: call.language,
-          model
-        });
+      if (threadSecrets) {
+        span.setAttributes({ 'ihub.guardrail.thread': true });
+        const payload = { guardrails, parts, unattended: true, secrets: threadSecrets };
+        // In the input span's context, so the thread's span is its child.
+        const pending = span
+          .run(() => offThread(payload, { signal: call.signal }))
+          .then(
+            checked => recordOutcome(checked),
+            error => {
+              // The caller gave up: nothing is checked, recorded or sent.
+              if (call.signal?.aborted) {
+                span.abort();
+                span.end();
+                throw error;
+              }
+              logger.warn('Guardrail check thread failed; checking on the event loop', {
+                component: COMPONENT,
+                error: error?.code || error?.name
+              });
+              return recordOutcome(runInline());
+            }
+          )
+          .finally(() => {
+            if (key) inFlight.delete(key);
+          });
+        if (key) inFlight.set(key, pending);
+        return pending.then(outcome => conclude(outcome, guardrails, call));
       }
-      return { verdict: outcome.verdict };
+      return settle(runInline());
     },
 
     /**
