@@ -1036,6 +1036,12 @@ describe('a chat with an agent (/agents/:agentId/chats/…)', () => {
     );
   });
 
+  test('offers no link to the agent, which only its owner can open', async () => {
+    renderAgentChat(`/agents/${AGENT}/chats/new`);
+    await waitFor(() => expect(mockHeader.props).not.toBeNull());
+    expect(mockHeader.props.showShareButton).toBe(false);
+  });
+
   test('a chat of the agent stays where it is', async () => {
     fetchChat.mockResolvedValue({
       chat: { id: 'chat-mine', appId: AGENT },
