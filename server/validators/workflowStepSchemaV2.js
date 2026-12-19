@@ -301,6 +301,13 @@ const askPersonStep = z
     ...common,
     kind: z.literal('ask-person'),
     question: z.string().min(1).max(10000),
+    /**
+     * Who answers: the groups whose members may answer. Without it the person
+     * the run runs for answers. With it, the question waits in the approvals
+     * queue of those groups, and the run's own person answers only as one of
+     * them. Admin workflows only: a personal workflow cannot ask a group.
+     */
+    approvers: z.array(z.string().trim().min(1).max(200)).min(1).max(20).optional(),
     variables: variablesSchema.optional(),
     answer: z.enum(['text', 'choice', 'confirm']).optional(),
     options: z

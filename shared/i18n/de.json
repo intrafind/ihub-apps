@@ -8,7 +8,8 @@
     "sections": {
       "needsYou": "Wartet auf Sie",
       "running": "Läuft",
-      "scheduled": "Geplant"
+      "scheduled": "Geplant",
+      "approvals": "Wartet auf Ihre Antwort"
     },
     "empty": {
       "needsYou": "Nichts wartet auf Sie.",
@@ -80,7 +81,9 @@
     },
     "subAgents_one": "{{count}} Sub-Agent arbeitet",
     "subAgents_other": "{{count}} Sub-Agenten arbeiten",
-    "allScheduled": "Alle geplanten Aufgaben"
+    "allScheduled": "Alle geplanten Aufgaben",
+    "approvalsIntro": "Workflows fragen eine Gruppe, zu der Sie gehören. Eine Antwort eines beliebigen Mitglieds setzt den Lauf fort.",
+    "approvalWorkflow": "Workflow: {{name}}"
   },
   "product": {
     "name": "$t(product.nameShort) $t(product.nameAdditive)",
@@ -11680,7 +11683,8 @@
       "undo": "Rückgängig",
       "undone": "Nicht gesendet. Wählen Sie erneut.",
       "arrived": "Ihre Antwort wird gebraucht: {{question}}",
-      "skipHint": "Der Lauf geht ohne Antwort weiter."
+      "skipHint": "Der Lauf geht ohne Antwort weiter.",
+      "approvers": "Beantwortet von Mitgliedern von: {{groups}}"
     },
     "startModal": {
       "aboutTitle": "Über diesen Workflow",
@@ -12321,7 +12325,8 @@
         "value": "Wert",
         "choiceConfirm": "Diese Auswahl bestätigen lassen",
         "search": "In einer gewählten Suche",
-        "project": "Das zu durchsuchende Projekt"
+        "project": "Das zu durchsuchende Projekt",
+        "approvers": "Wer antwortet"
       },
       "hints": {
         "title": "Leer: der Name der Schrittart.",
@@ -12338,7 +12343,8 @@
         "armEmpty": "Fügen Sie zuerst darunter die Schritte hinzu, zwischen denen diese Verzweigung wählt.",
         "delegation": "Wie viel die Agentenschritte an Sub-Agenten übergeben dürfen.",
         "search": "Eine Start-Eingabe vom Typ „iFinder-Suche“. Der Schritt geht jedes Dokument durch, das sie findet, bis zu „Höchstens so viele Dokumente“; die Suchen darunter laufen zusätzlich.",
-        "project": "Eine Start-Eingabe vom Typ „Projekt“. Ohne Suchen darunter geht der Schritt jedes Dokument des Projekts durch."
+        "project": "Eine Start-Eingabe vom Typ „Projekt“. Ohne Suchen darunter geht der Schritt jedes Dokument des Projekts durch.",
+        "approvers": "Stattdessen antworten Mitglieder der angekreuzten Gruppen. Die Frage wartet auf sie unter Aktivität → Wartet auf Ihre Antwort. Die Person, die den Lauf gestartet hat, antwortet nur als Mitglied einer dieser Gruppen."
       },
       "fieldNames": {
         "instructions": "Anweisungen",
@@ -12395,7 +12401,8 @@
         "off": "Keine",
         "normal": "Normal",
         "extensive": "Umfassend"
-      }
+      },
+      "approversEmpty": "Die Person, für die der Workflow läuft, antwortet."
     },
     "flowEditor": {
       "viewSwitch": "Schritte anzeigen als",
