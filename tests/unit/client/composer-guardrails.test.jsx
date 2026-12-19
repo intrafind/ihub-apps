@@ -173,7 +173,24 @@ function renderComposer(props) {
 const field = () => screen.getByRole('textbox');
 const send = () => fireEvent.submit(field().closest('form'));
 
+/**
+ * Until the composer has the guardrails: the endpoints module is imported
+ * lazily, so the config arrives some ticks after the first render.
+ */
+async function configLoaded() {
+  const { fetchGuardrailClientConfig } = require('../../../client/src/api/endpoints/guardrails');
+  await waitFor(() => expect(fetchGuardrailClientConfig).toHaveBeenCalled());
+  await act(() => new Promise(resolve => setTimeout(resolve, 0)));
+}
+
+/** Until the line under the field shows the findings of the initial text. */
+async function findingsShown() {
+  await configLoaded();
+  await screen.findByTestId('composer-guardrail-findings');
+}
+
 beforeEach(() => {
+  require('../../../client/src/api/endpoints/guardrails').fetchGuardrailClientConfig.mockClear();
   mockReports.length = 0;
   mockConfig.guardrails = [bankDetails()];
 });
@@ -193,12 +210,7 @@ test('active mode: a line under the field says what it found while typing', asyn
 test('Send masked sends placeholders and reports kinds only', async () => {
   const onSubmit = jest.fn();
   renderComposer({ onSubmit, initial: `Pay ${IBAN} please` });
-  await waitFor(() =>
-    expect(
-      require('../../../client/src/api/endpoints/guardrails').fetchGuardrailClientConfig
-    ).toHaveBeenCalled()
-  );
-  await act(async () => {});
+  await findingsShown();
   send();
   fireEvent.click(await screen.findByTestId('guardrail-send-masked'));
   await waitFor(() => expect(onSubmit).toHaveBeenCalledWith('Pay [IBAN_1] please'));
@@ -217,7 +229,7 @@ test('Send masked sends placeholders and reports kinds only', async () => {
 test('Edit keeps the text and sends nothing', async () => {
   const onSubmit = jest.fn();
   renderComposer({ onSubmit, initial: `Pay ${IBAN} please` });
-  await act(async () => {});
+  await findingsShown();
   send();
   fireEvent.click(await screen.findByTestId('guardrail-edit'));
   await waitFor(() => expect(mockReports.map(report => report.type)).toEqual(['edited']));
@@ -229,7 +241,7 @@ test('Send anyway sends the text and answers the server for the same guardrail',
   mockConfig.guardrails = [bankDetails({ reasonRequired: true })];
   const onSubmit = jest.fn();
   renderComposer({ onSubmit, initial: `Pay ${IBAN} please` });
-  await act(async () => {});
+  await findingsShown();
   send();
   fireEvent.change(await screen.findByTestId('guardrail-reason'), {
     target: { value: 'Customer asked' }
@@ -258,7 +270,7 @@ test('test mode asks nobody and only reports what it would have warned about', a
   mockConfig.guardrails = [bankDetails({ mode: 'test' })];
   const onSubmit = jest.fn();
   renderComposer({ onSubmit, initial: `Pay ${IBAN} please` });
-  await act(async () => {});
+  await configLoaded();
   send();
   await waitFor(() => expect(onSubmit).toHaveBeenCalledWith(`Pay ${IBAN} please`));
   expect(screen.queryByTestId('guardrail-warning-dialog')).not.toBeInTheDocument();
