@@ -352,6 +352,39 @@ describe('the scan after a user deletion', () => {
         actor: person(`${owner}-colleague`)
       });
     });
+    defineSeed(
+      ['user-workflows', 'user-workflow-versions', 'user-workflow-shares'],
+      async owner => {
+        const { getUserWorkflowRepository } =
+          await import('../services/userWorkflows/UserWorkflowRepository.js');
+        const workflows = getUserWorkflowRepository();
+        const content = {
+          name: 'Weekly report',
+          description: '',
+          definition: { steps: [{ id: 'start', kind: 'start' }] }
+        };
+        await workflows.create({
+          owner: person(owner),
+          ownerPrincipal: { userId: owner, groups: [] },
+          content
+        });
+        const theirs = await workflows.create({ owner: person(`${owner}-colleague`), content });
+        await workflows.setShares(theirs.id, [{ type: 'user', id: owner, permission: 'use' }], {
+          actor: person(`${owner}-colleague`)
+        });
+      }
+    );
+    defineSeed('workflow-triggers', async owner => {
+      const { getWorkflowTriggerStore } =
+        await import('../services/workflow/triggers/triggerStore.js');
+      await getWorkflowTriggerStore().syncWorkflow(
+        {
+          id: `wf-of-${owner}`,
+          triggers: [{ id: 'nightly', type: 'schedule', cron: '0 2 * * *' }]
+        },
+        { personal: false, ownerOf: () => person(owner) }
+      );
+    });
     defineSeed('ai-acknowledgements', async owner => {
       const { getAiAcknowledgementRepository } =
         await import('../services/aiAcknowledgement/AiAcknowledgementRepository.js');
@@ -454,6 +487,14 @@ describe('the scan after a user deletion', () => {
         RUNTIME_NAMESPACES.workflowDefinitions,
         `wf-${owner}-def`,
         { v: 1, executionId: `wf-${owner}-def`, revision: 1, definition: { steps: [] } },
+        { ownerId: owner }
+      );
+    });
+    defineSeed('workflow-step-states', async owner => {
+      await documents.put(
+        RUNTIME_NAMESPACES.workflowStepStates,
+        `wf-${owner}-def__00000000`,
+        { v: 1, executionId: `wf-${owner}-def`, epoch: 0, steps: {} },
         { ownerId: owner }
       );
     });

@@ -2,7 +2,7 @@
 // SPDX-License-Identifier: LicenseRef-iHub-Apps
 
 import { useState, useEffect, useCallback, useMemo } from 'react';
-import { Link, useParams, useNavigate } from 'react-router-dom';
+import { Link, useParams, useNavigate, useSearchParams } from 'react-router-dom';
 import { useTranslation } from 'react-i18next';
 import { apiClient } from '../../../api/client';
 import useSurface from '../../../shared/hooks/useSurface';
@@ -10,22 +10,65 @@ import { WorkflowEditor } from '../../workflows/editor/WorkflowEditor';
 import {
   workflowToFlow,
   flowToWorkflow,
-  createStarterWorkflow,
   workflowSaveErrorMessage
 } from '../../workflows/editor/workflowEditorUtils';
+import StepListEditor from '../../workflows/editor/steps/StepListEditor';
+import FlowEditor from '../../workflows/editor/flow/FlowEditor';
+import {
+  createStepWorkflowStarter,
+  normalizeStepWorkflow,
+  stepIdOfPointer
+} from '../../workflows/editor/steps/stepListModel';
+import { isStepWorkflow } from '../../workflows/utils/workflowStart';
 import { useUnsavedChanges } from '../hooks/useUnsavedChanges';
 import UnsavedChangesDialog from '../components/UnsavedChangesDialog';
 import { APP_ID_PATTERN } from '../../../../../shared/validationPatterns.js';
 import AdminSaveBar from '../components/AdminSaveBar';
+import ConvertReport from '../../workflows/editor/ConvertReport';
+import WhenItRunsSection from '../../workflows/editor/triggers/WhenItRunsSection';
+import { triggersToSave } from '../../workflows/editor/triggers/triggerModel';
+import {
+  fetchAdminWorkflowTriggers,
+  newAdminWorkflowTriggerSecret
+} from '../../../api/endpoints/workflowTriggers';
+
+/**
+ * What a failed save said about each step: the problem's `errors[]` whose
+ * pointer names a step (`/steps/3/instructions`), by step id.
+ *
+ * @param {Error & {response?: {data?: object}}} err
+ * @param {Object[]} steps - The steps as sent.
+ * @returns {Object<string, string[]>}
+ */
+function problemsByStep(err, steps) {
+  const byStep = {};
+  for (const issue of err?.response?.data?.errors || []) {
+    const stepId = stepIdOfPointer(issue?.pointer, steps);
+    if (!stepId || !issue.message) continue;
+    byStep[stepId] ??= [];
+    byStep[stepId].push(issue.message);
+  }
+  return byStep;
+}
+
+/**
+ * The workflow as a save sends it: the triggers without what the server shows
+ * beside them (`hasSecret`, `owner`).
+ */
+function forSave(workflow) {
+  if (!Array.isArray(workflow?.triggers)) return workflow;
+  return { ...workflow, triggers: triggersToSave(workflow.triggers) };
+}
 
 /** Same character class enforced by validateIdForPath() on the server. */
 // Workflow IDs follow the app ID rule: lowercase only (workflowConfigSchema).
 const VALID_ID_PATTERN = APP_ID_PATTERN;
 
 /**
- * Admin page for visually editing a workflow using the React Flow-based editor.
- * Supports creating new workflows (id="new") and editing existing ones.
- * Saves through the workflow API.
+ * Admin page for editing a workflow. A version 2 workflow (`schemaVersion: 2`)
+ * opens in the step list editor; a legacy workflow keeps the canvas, where its
+ * nodes can be changed and removed but no node added. A new workflow is a
+ * version 2 workflow. Saves through the workflow API.
  *
  * Route: /admin/workflows/:id/edit
  */
@@ -34,7 +77,12 @@ function WorkflowEditorPage() {
   useSurface('admin');
   const { id } = useParams();
   const navigate = useNavigate();
-  const { t } = useTranslation();
+  const { t, i18n } = useTranslation();
+  const [searchParams] = useSearchParams();
+  // A new workflow made from a legacy one: /admin/workflows/new/edit?convert=<id>.
+  const convertFrom = id === 'new' ? searchParams.get('convert') : null;
+  // What the conversion said about each legacy node; null when nothing was converted.
+  const [convertReport, setConvertReport] = useState(null);
   const [workflow, setWorkflow] = useState(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState(null);
@@ -45,26 +93,42 @@ function WorkflowEditorPage() {
   const [idValue, setIdValue] = useState('');
 
   const isNew = id === 'new';
+  const isSteps = isStepWorkflow(workflow);
+  // The step list as the editor holds it right now; null until the first change.
+  const [stepsDraft, setStepsDraft] = useState(null);
+  // How a version 2 workflow is shown: as a list or as a flow. The view never
+  // changes the workflow.
+  const [stepView, setStepView] = useState('list');
+  // What the last save said about each step: step id → messages.
+  const [stepProblems, setStepProblems] = useState({});
   // The canvas as the editor holds it right now ({ nodes, edges }), reported by
   // WorkflowEditor; null until the editor mounted.
   const [flow, setFlow] = useState(null);
+  // What the server knows of each saved trigger: trigger id → its row
+  // (owner, pause, last outcome).
+  const [triggerStates, setTriggerStates] = useState({});
 
   // Unsaved-changes guard (AX-B6): compare the workflow the canvas would save
   // with the one it was opened from. Comparing the saved shape, not React
   // Flow's nodes, ignores selection and measuring. While loading, after a failed
   // load, or before the editor reported its canvas, nothing is dirty.
-  const initialFlow = useMemo(() => (workflow ? workflowToFlow(workflow) : null), [workflow]);
-  const loadedShape = useMemo(
-    () => (initialFlow ? flowToWorkflow(initialFlow.nodes, initialFlow.edges, workflow) : null),
-    [initialFlow, workflow]
+  const initialFlow = useMemo(
+    () => (workflow && !isSteps ? workflowToFlow(workflow) : null),
+    [workflow, isSteps]
   );
+  // A version 2 workflow is compared in the order the list editor keeps it, so
+  // opening a hand-written file does not count as a change.
+  const loadedShape = useMemo(() => {
+    if (workflow && isSteps) return normalizeStepWorkflow(workflow);
+    return initialFlow ? flowToWorkflow(initialFlow.nodes, initialFlow.edges, workflow) : null;
+  }, [initialFlow, workflow, isSteps]);
   // After a save the baseline is exactly what was sent.
   const [savedShapeAfterSave, setSavedShapeAfterSave] = useState(null);
   const savedShape = savedShapeAfterSave ?? loadedShape;
-  const editedShape = useMemo(
-    () => (flow && workflow ? flowToWorkflow(flow.nodes, flow.edges, workflow) : savedShape),
-    [flow, workflow, savedShape]
-  );
+  const editedShape = useMemo(() => {
+    if (isSteps) return stepsDraft ?? savedShape;
+    return flow && workflow ? flowToWorkflow(flow.nodes, flow.edges, workflow) : savedShape;
+  }, [isSteps, stepsDraft, flow, workflow, savedShape]);
   const { blocker, markSaved, isDirty } = useUnsavedChanges(savedShape, editedShape);
   // The editor mounts with the nodes and edges it is given and keeps its own copy. Discard
   // mounts a new one (a new key) from the saved workflow, which resets nodes, edges and view.
@@ -72,6 +136,40 @@ function WorkflowEditorPage() {
   // Why the last save failed, shown next to the bar as well as in the toast.
   const [saveError, setSaveError] = useState(null);
   const handleFlowChange = useCallback((nodes, edges) => setFlow({ nodes, edges }), []);
+
+  /** Loads whom each trigger runs as, its pause and its last outcome. */
+  const loadTriggerStates = useCallback(async workflowId => {
+    if (!workflowId) return;
+    try {
+      const response = await fetchAdminWorkflowTriggers({ workflow: workflowId });
+      const items = Array.isArray(response?.items) ? response.items : [];
+      setTriggerStates(
+        Object.fromEntries(items.filter(item => !item.personal).map(item => [item.triggerId, item]))
+      );
+    } catch {
+      // The section still shows the triggers; only their state is missing.
+      setTriggerStates({});
+    }
+  }, []);
+
+  // Ids of the triggers that are saved: only those can get a secret.
+  const savedTriggerIds = useMemo(
+    () => new Set((workflow?.triggers || []).map(trigger => trigger.id)),
+    [workflow]
+  );
+
+  const handleTriggersChange = useCallback(
+    triggers => setStepsDraft({ ...editedShape, triggers }),
+    [editedShape]
+  );
+
+  const handleNewSecret = useCallback(
+    async triggerId => {
+      const response = await newAdminWorkflowTriggerSecret(id, triggerId);
+      return response.secret;
+    },
+    [id]
+  );
 
   const showToast = useCallback((kind, message) => {
     setToast({ kind, message });
@@ -81,11 +179,37 @@ function WorkflowEditorPage() {
   useEffect(() => {
     const loadWorkflow = async () => {
       setFlow(null);
+      setStepsDraft(null);
+      setStepProblems({});
       setSavedShapeAfterSave(null);
+      setTriggerStates({});
+      setConvertReport(null);
+      if (isNew && convertFrom) {
+        // The converted draft is an unsaved change of an empty workflow: the
+        // bar offers Create, and leaving asks first. Nothing is saved yet.
+        try {
+          const response = await apiClient.post(
+            `/workflows/${encodeURIComponent(convertFrom)}/_convert`,
+            { language: String(i18n.language || 'en').split('-')[0] }
+          );
+          setWorkflow(createStepWorkflowStarter());
+          setStepsDraft(normalizeStepWorkflow(response.data.workflow));
+          setConvertReport(response.data.report || []);
+        } catch (err) {
+          setError(
+            err.response?.data?.detail ||
+              err.message ||
+              t('admin.workflows.convertFailed', 'The workflow could not be converted')
+          );
+        } finally {
+          setLoading(false);
+        }
+        return;
+      }
       if (isNew) {
-        // Start from the shared starter so the canvas opens with connected
-        // Start and End steps and the workflow is valid the moment it saves.
-        setWorkflow(createStarterWorkflow());
+        // A new workflow is built from the new steps: Start only, valid the
+        // moment it saves. Old node types can no longer be added.
+        setWorkflow(createStepWorkflowStarter());
         setLoading(false);
         return;
       }
@@ -93,6 +217,7 @@ function WorkflowEditorPage() {
       try {
         const response = await apiClient.get(`/workflows/${id}`);
         setWorkflow(response.data);
+        if (isStepWorkflow(response.data)) void loadTriggerStates(id);
       } catch (err) {
         setError(err.message || t('workflows.editor.loadFailed', 'Failed to load workflow'));
       } finally {
@@ -101,7 +226,7 @@ function WorkflowEditorPage() {
     };
 
     void loadWorkflow();
-  }, [id, isNew, t]);
+  }, [id, isNew, convertFrom, i18n.language, t, loadTriggerStates]);
 
   /**
    * Saves the current canvas state back to the API.
@@ -118,14 +243,17 @@ function WorkflowEditorPage() {
     async updated => {
       setSaving(true);
       setSaveError(null);
+      setStepProblems({});
       try {
         if (isNew) {
-          await apiClient.post('/workflows', updated);
+          await apiClient.post('/workflows', forSave(updated));
           // Saved: moving to the new workflow's own URL loses nothing.
           markSaved();
           navigate(`/admin/workflows/${updated.id}/edit`, { replace: true });
         } else {
-          await apiClient.put(`/workflows/${id}`, updated);
+          await apiClient.put(`/workflows/${id}`, forSave(updated));
+          // A trigger that changed now runs as the admin who saved it.
+          if (isStepWorkflow(updated)) void loadTriggerStates(id);
         }
         setWorkflow(updated);
         setSavedShapeAfterSave(updated);
@@ -137,12 +265,13 @@ function WorkflowEditorPage() {
         });
         setSaveError(failure);
         showToast('error', failure);
+        if (isStepWorkflow(updated)) setStepProblems(problemsByStep(err, updated.steps));
         return null;
       } finally {
         setSaving(false);
       }
     },
-    [isNew, id, navigate, t, showToast, markSaved]
+    [isNew, id, navigate, t, showToast, markSaved, loadTriggerStates]
   );
 
   /**
@@ -150,30 +279,37 @@ function WorkflowEditorPage() {
    * saved — either the ID dialog opened or the request failed.
    */
   const handleSave = useCallback(
-    async (rfNodes, rfEdges) => {
-      const updated = flowToWorkflow(rfNodes, rfEdges, workflow);
-      if (isNew && !updated.id) {
+    async (rfNodes, rfEdges, stepWorkflow) => {
+      const updated = stepWorkflow ?? flowToWorkflow(rfNodes, rfEdges, workflow);
+      // A converted draft proposes `<id>-steps`; the admin confirms it or
+      // picks another, since that id may be taken by an earlier conversion.
+      if (isNew && (!updated.id || convertReport)) {
         // Collect the ID via an in-app dialog (validated against the same
         // pattern as validateIdForPath() on the server).
-        setIdValue('');
+        setIdValue(updated.id || '');
         setIdDialog({ updated });
         return null;
       }
       return await persistWorkflow(updated);
     },
-    [workflow, isNew, persistWorkflow]
+    [workflow, isNew, persistWorkflow, convertReport]
   );
 
   /** The bar's Save: saves the canvas as the editor last reported it. */
   const handleBarSave = useCallback(() => {
-    if (flow) void handleSave(flow.nodes, flow.edges);
-  }, [flow, handleSave]);
+    if (isSteps) void handleSave(null, null, editedShape);
+    else if (flow) void handleSave(flow.nodes, flow.edges);
+  }, [isSteps, editedShape, flow, handleSave]);
 
   /** The bar's Discard: back to the saved workflow, canvas included. */
   const handleDiscard = useCallback(() => {
     setFlow(null);
+    setStepsDraft(null);
+    setStepProblems({});
     setSaveError(null);
     setIdDialog(null);
+    // A discarded conversion leaves the empty workflow, without its report.
+    setConvertReport(null);
     setEditorKey(key => key + 1);
   }, []);
 
@@ -213,7 +349,7 @@ function WorkflowEditorPage() {
     );
   }
 
-  const { nodes: initialNodes, edges: initialEdges } = initialFlow;
+  const { nodes: initialNodes, edges: initialEdges } = initialFlow || {};
 
   return (
     <div className="h-full min-h-0 flex flex-col">
@@ -258,13 +394,71 @@ function WorkflowEditorPage() {
         </div>
       </div>
 
-      <div className="flex-1 relative min-h-0">
-        <WorkflowEditor
-          key={editorKey}
-          initialNodes={initialNodes}
-          initialEdges={initialEdges}
-          onFlowChange={handleFlowChange}
-        />
+      <div className={`flex-1 relative min-h-0 ${isSteps ? 'overflow-y-auto bg-bg' : ''}`}>
+        {isSteps ? (
+          <div className={`mx-auto p-4 pb-24 ${stepView === 'flow' ? 'max-w-7xl' : 'max-w-4xl'}`}>
+            <fieldset
+              className="mb-4 inline-flex rounded-control border border-line-control bg-control p-0.5"
+              data-testid="step-view-switch"
+            >
+              <legend className="sr-only">
+                {t('workflows.flowEditor.viewSwitch', 'Show the steps as')}
+              </legend>
+              {[
+                ['list', t('workflows.flowEditor.viewList', 'List')],
+                ['flow', t('workflows.flowEditor.viewFlow', 'Flow')]
+              ].map(([view, label]) => (
+                <button
+                  key={view}
+                  type="button"
+                  aria-pressed={stepView === view}
+                  onClick={() => setStepView(view)}
+                  className={`rounded-control px-3 py-1 text-sm focus:outline-hidden focus-visible:ring-2 focus-visible:ring-focus ${
+                    stepView === view
+                      ? 'bg-surface font-medium text-fg shadow-sm'
+                      : 'text-fg-secondary hover:text-fg'
+                  }`}
+                >
+                  {label}
+                </button>
+              ))}
+            </fieldset>
+            {convertReport && <ConvertReport source={convertFrom} report={convertReport} />}
+            {stepView === 'flow' ? (
+              <FlowEditor
+                key={editorKey}
+                workflow={editedShape}
+                onChange={setStepsDraft}
+                problems={stepProblems}
+              />
+            ) : (
+              <StepListEditor
+                key={editorKey}
+                workflow={editedShape}
+                onChange={setStepsDraft}
+                problems={stepProblems}
+              />
+            )}
+            <div className="mt-8 border-t border-line pt-6">
+              <WhenItRunsSection
+                triggers={editedShape?.triggers || []}
+                onChange={handleTriggersChange}
+                workflowId={isNew ? null : id}
+                mode="admin"
+                states={triggerStates}
+                savedIds={savedTriggerIds}
+                onNewSecret={isNew ? undefined : handleNewSecret}
+              />
+            </div>
+          </div>
+        ) : (
+          <WorkflowEditor
+            key={editorKey}
+            initialNodes={initialNodes}
+            initialEdges={initialEdges}
+            onFlowChange={handleFlowChange}
+          />
+        )}
         {toast && (
           <div
             role="status"

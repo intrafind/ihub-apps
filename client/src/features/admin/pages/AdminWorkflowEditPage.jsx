@@ -19,10 +19,9 @@ import {
   getAdminApiErrorMessage,
   updateAdminWorkflow
 } from '../../../api/adminApi';
-import {
-  createStarterWorkflow,
-  workflowSaveErrorMessage
-} from '../../workflows/editor/workflowEditorUtils';
+import { workflowSaveErrorMessage } from '../../workflows/editor/workflowEditorUtils';
+import { createStepWorkflowStarter } from '../../workflows/editor/steps/stepListModel';
+import { isStepWorkflow } from '../../workflows/utils/workflowStart';
 import { appsUsingWorkflow, withCleanToolDescription } from '../../workflows/utils/chatIntegration';
 import AdminLoadError from '../components/AdminLoadError';
 import ConfirmDialog from '../../../shared/components/ConfirmDialog';
@@ -85,12 +84,12 @@ function AdminWorkflowEditPage() {
   );
 
   /**
-   * Returns the template used for new workflows. It already contains the
-   * Start and End steps (connected) the schema requires, so a new workflow
-   * saves successfully and can be opened in the visual editor right away.
+   * Returns the template used for new workflows: a workflow of the new steps
+   * with its Start step, so it saves right away and opens in the step list.
+   * Old node types can no longer be added.
    * @returns {Object} Default workflow configuration
    */
-  const getDefaultWorkflow = () => createStarterWorkflow();
+  const getDefaultWorkflow = () => createStepWorkflowStarter();
 
   useEffect(() => {
     if (!isNewWorkflow) {
@@ -358,7 +357,9 @@ function AdminWorkflowEditPage() {
                 className="inline-flex items-center px-4 py-2 border border-indigo-300 dark:border-indigo-700 rounded-md shadow-xs text-sm font-medium text-indigo-700 dark:text-indigo-400 bg-white dark:bg-gray-800 hover:bg-indigo-50 dark:hover:bg-indigo-900/20 focus:outline-hidden focus:ring-2 focus:ring-offset-2 focus:ring-indigo-500"
               >
                 <Icon name="edit" className="h-4 w-4 mr-2" />
-                {t('admin.workflows.openVisualEditor', 'Open visual editor')}
+                {isStepWorkflow(workflowData)
+                  ? t('admin.workflows.openStepEditor', 'Edit the steps')
+                  : t('admin.workflows.openVisualEditor', 'Open visual editor')}
               </button>
             )}
             <button

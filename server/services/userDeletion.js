@@ -148,13 +148,31 @@ const RELAYED_CANCEL_WAIT_MS = 30_000;
  */
 async function splitRunningElsewhere(ids) {
   if (ids.length === 0) return { due: [], deferred: [] };
-  const [{ getWorkflowEngine }, { relayedCancel }] = await Promise.all([
+  const [{ getWorkflowEngine }, { relayedCancel }, { engineForExecution }] = await Promise.all([
     import('./workflow/WorkflowEngine.js'),
-    import('./workflow/relayedCancel.js')
+    import('./workflow/relayedCancel.js'),
+    import('./workflow/startWorkflow.js')
   ]);
   const engine = getWorkflowEngine();
-  const deferred = ids.filter(id => relayedCancel.isRunningElsewhere(engine, id));
+  const deferred = [];
+  for (const id of ids) {
+    if (relayedCancel.isRunningElsewhere(engine, id) || (await v2RunsElsewhere(id))) {
+      deferred.push(id);
+    }
+  }
   return { due: ids.filter(id => !deferred.includes(id)), deferred };
+
+  // A new-engine execution is a job: another process may hold it.
+  async function v2RunsElsewhere(id) {
+    try {
+      const owner = await engineForExecution(id, { legacy: engine });
+      return owner !== engine && typeof owner.runningElsewhere === 'function'
+        ? await owner.runningElsewhere(id)
+        : false;
+    } catch {
+      return false;
+    }
+  }
 }
 
 /**
@@ -300,6 +318,9 @@ export const USER_CLEANUP_STEPS = [
       });
       const engine = getWorkflowEngine();
       const relayed = [];
+      // New-engine executions another process holds: that process stops at
+      // the requested stop, after the writes its loop started.
+      const heldElsewhere = [];
       const cancelled = await forEachSettled(
         unfinished,
         async executionId => {
@@ -307,7 +328,12 @@ export const USER_CLEANUP_STEPS = [
             // The engine that started it (startWorkflow.js) cancels it.
             const owner = await engineForExecution(executionId, { legacy: engine });
             const outcome = await owner.cancelAnywhere(executionId, USER_DELETED_REASON);
-            if (outcome?.cancelRelayed) relayed.push(executionId);
+            // The legacy engine relays through its presence; the new engine's
+            // relayed stop is waited for below, by its job.
+            if (outcome?.cancelRelayed && owner === engine) relayed.push(executionId);
+            if (owner !== engine && (await owner.runningElsewhere?.(executionId))) {
+              heldElsewhere.push({ owner, executionId });
+            }
           } catch (error) {
             if (error?.code !== 'EXECUTION_NOT_FOUND') throw error;
           }
@@ -325,11 +351,16 @@ export const USER_CLEANUP_STEPS = [
           })
         )
       );
-      const stillRunning = stopped.filter(done => !done).length;
+      const stoppedHeld = await Promise.all(
+        heldElsewhere.map(({ owner, executionId }) =>
+          owner.waitUntilStoppedElsewhere(executionId, { timeoutMs: RELAYED_CANCEL_WAIT_MS })
+        )
+      );
+      const stillRunning = [...stopped, ...stoppedHeld].filter(done => !done).length;
       if (stillRunning > 0) {
         throw new Error(`${stillRunning} workflow executions still run on another worker`);
       }
-      return { cancelled, relayed: relayed.length };
+      return { cancelled, relayed: relayed.length + heldElsewhere.length };
     }
   },
   {
@@ -527,16 +558,18 @@ export const USER_CLEANUP_STEPS = [
   {
     // The state of every workflow execution the user started (cancelled
     // above), with its entry in the index of unfinished executions and, for
-    // the new engine, the definition it ran on.
+    // the new engine, the definition it ran on and the state of its steps.
     name: 'workflowState',
     kind: 'content',
     run: async userId => {
       const [
         { getWorkflowStateRepository, WORKFLOW_STATE_NAMESPACE },
-        { getDefinitionStore, WORKFLOW_DEFINITIONS_NAMESPACE }
+        { getDefinitionStore, WORKFLOW_DEFINITIONS_NAMESPACE },
+        { WORKFLOW_STEP_STATES_NAMESPACE, executionIdOfKey }
       ] = await Promise.all([
         import('./workflow/WorkflowStateRepository.js'),
-        import('./workflow/v2/DefinitionStore.js')
+        import('./workflow/v2/DefinitionStore.js'),
+        import('./workflow/v2/stepState.js')
       ]);
       const owners = await ownerIdsOf(userId);
       const executionIds = await keysFiledUnder(WORKFLOW_STATE_NAMESPACE, owners);
@@ -555,6 +588,16 @@ export const USER_CLEANUP_STEPS = [
         async executionId => definitions.remove(executionId),
         'workflow definition deletions'
       );
+      // The state of their steps, one document per holder of the execution.
+      const stepStateKeys = await keysFiledUnder(WORKFLOW_STEP_STATES_NAMESPACE, owners);
+      const documents = getStorage()?.documents;
+      if (documents) {
+        await forEachSettled(
+          stepStateKeys.filter(key => !deferred.includes(executionIdOfKey(key))),
+          async key => documents.delete(WORKFLOW_STEP_STATES_NAMESPACE, key),
+          'workflow step state deletions'
+        );
+      }
       throwIfDeferred(deferred, 'workflow states');
       return { removed };
     }
@@ -729,6 +772,32 @@ export const USER_CLEANUP_STEPS = [
       // Skills other people shared with the user lose that share.
       const sharesDropped = await repository.dropShareTarget(`user:${userId}`);
       return { removed, sharesDropped };
+    }
+  },
+  {
+    // Owned personal workflows go with the user, with their saved versions;
+    // workflows other people shared with the user lose that share.
+    name: 'userWorkflows',
+    kind: 'content',
+    run: async userId => {
+      const { getUserWorkflowRepository } =
+        await import('./userWorkflows/UserWorkflowRepository.js');
+      const repository = getUserWorkflowRepository();
+      const removed = await deleteOwned(repository, userId);
+      const sharesDropped = await repository.dropShareTarget(`user:${userId}`);
+      // The triggers they owned: of their personal workflows, and of admin
+      // workflows they set. Those keep no snapshot of the user and start
+      // nothing more until an admin saves them.
+      const [{ getWorkflowTriggerStore }, { forgetAdminTriggerOwner }, { default: configCache }] =
+        await Promise.all([
+          import('./workflow/triggers/triggerStore.js'),
+          import('./workflow/triggers/adminTriggers.js'),
+          import('../configCache.js')
+        ]);
+      const adminTriggersForgotten = await forgetAdminTriggerOwner(String(userId));
+      if (adminTriggersForgotten > 0) configCache.refreshWorkflowsCache?.();
+      const triggersRemoved = await getWorkflowTriggerStore().forgetOwner(String(userId));
+      return { removed, sharesDropped, triggersRemoved, adminTriggersForgotten };
     }
   },
   {

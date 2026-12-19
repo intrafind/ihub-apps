@@ -213,11 +213,38 @@ describe('a version 2 workflow', () => {
     assert.equal(workflowFormatProblem(LAW_CONSULTATION), null);
   });
 
+  it('refuses select options that differ only in type, such as 3 and "3"', () => {
+    const select = options =>
+      stepSchemaV2.safeParse({
+        id: 'start',
+        kind: 'start',
+        inputs: { size: { type: 'select', options } }
+      }).success;
+    assert.equal(select([3, '3']), false);
+    assert.equal(select(['a', 'a']), false);
+    assert.equal(select([3, '4', 'five']), true);
+  });
+
   it('takes delegation off, normal or extensive and nothing else', () => {
     for (const level of ['off', 'normal', 'extensive']) {
       assert.deepEqual(problems({ ...LAW_CONSULTATION, delegation: level }), []);
     }
     assert.notDeepEqual(problems({ ...LAW_CONSULTATION, delegation: 'all' }), []);
+  });
+
+  it('takes a layout for the flow editor: a position per step, capped', () => {
+    const layout = { start: { x: 0, y: 0 }, fetch: { x: 10.5, y: -40 } };
+    assert.deepEqual(problems({ ...LAW_CONSULTATION, layout }), []);
+    assert.notDeepEqual(problems({ ...LAW_CONSULTATION, layout: { start: { x: 'a', y: 0 } } }), []);
+    assert.notDeepEqual(
+      problems({ ...LAW_CONSULTATION, layout: { start: { x: 0, y: 0, z: 1 } } }),
+      []
+    );
+    assert.notDeepEqual(problems({ ...LAW_CONSULTATION, layout: { start: { x: 1e9, y: 0 } } }), []);
+    const many = Object.fromEntries(
+      Array.from({ length: 101 }, (_, index) => [`s${index}`, { x: index, y: index }])
+    );
+    assert.notDeepEqual(problems({ ...LAW_CONSULTATION, layout: many }), []);
   });
 
   it('stores no edges, no assign and no credentials', () => {
@@ -267,6 +294,14 @@ describe('a version 2 workflow', () => {
       [
         steps => steps.map(s => (s.id === 'find' ? { ...s, queries: [{ ref: 'input.nope' }] } : s)),
         'no input "nope"'
+      ],
+      [
+        steps => steps.map(s => (s.id === 'find' ? { ...s, search: { ref: 'input.gone' } } : s)),
+        'no input "gone"'
+      ],
+      [
+        steps => steps.map(s => (s.id === 'find' ? { ...s, queries: undefined } : s)),
+        'a search to run in or at least one query'
       ],
       [
         steps =>
@@ -350,6 +385,16 @@ describe('a version 2 workflow', () => {
         `expected "${expected}", got ${JSON.stringify(found)}`
       );
     }
+  });
+
+  it('waits for the step a picked search comes from', () => {
+    const find = {
+      id: 'find',
+      kind: 'find-documents',
+      source: 'ifinder',
+      search: { ref: 'steps.pick.output.search' }
+    };
+    assert.deepEqual([...dependenciesOfStep(find)], ['pick']);
   });
 
   it('checks the named results', () => {

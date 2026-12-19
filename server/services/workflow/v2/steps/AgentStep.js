@@ -1,0 +1,239 @@
+// SPDX-FileCopyrightText: IntraFind Software AG
+// SPDX-License-Identifier: LicenseRef-iHub-Apps
+
+/**
+ * The Agent step (#3772): a model works on the step's instructions with the
+ * tools the step names, on the run service (`RunService.runSegment`).
+ *
+ * By default the step is a segment of the execution's controlling run: it
+ * reads the earlier Agent steps of the run (their instructions and answers,
+ * in the order of the definition) and its calls are recorded in that run.
+ * With `freshContext`, and always inside a For each, it is a sub-agent of
+ * that run instead and reads nothing earlier. The workflow's `delegation` decides whether a segment may hand
+ * work to a sub-agent (`off`: no `delegate` tool).
+ *
+ * The step's `variables` are the values it reads; a `{{name}}` of the
+ * instructions names one, and the values reach the model as data, never as
+ * instructions (`assemble/fromStep.js`). The first step of the run's conversation also
+ * reads the chat the run started from ({@link chatValuesOf}). With an `outputSchema` the answer
+ * must match it: the output then has `data` too, and an answer that does not
+ * match fails the step with `STEP_OUTPUT_INVALID`. A step with tools and an
+ * `outputSchema` works with its tools first, then a second call without
+ * tools puts its answer in the shape of the schema.
+ *
+ * The shape is asked for only after the tools, because some providers answer
+ * a request with a schema at once, without calling a tool.
+ *
+ * Output: `{ text, sources, data? }`.
+ *
+ * @module services/workflow/v2/steps/AgentStep
+ */
+import { resolveValue } from '../references.js';
+import { budgetOf, modelError, stepError, stepPrincipal, structuredCheck } from './modelStep.js';
+
+/** What the second call of a step with tools and a schema is asked. */
+const SHAPE_INSTRUCTIONS =
+  'Restate the answer in {{answer}} in the shape of the JSON schema. Keep every fact, figure and source it gives; add nothing.';
+
+/** The values a step reads, by name. */
+export function valuesOf(variables, scope) {
+  const values = {};
+  for (const [name, value] of Object.entries(variables || {})) {
+    values[name] = resolveValue(value, scope);
+  }
+  return values;
+}
+
+/**
+ * The earlier segments of the controlling run a segment step reads: every
+ * Agent step before it in the definition that ran as a segment, outside a
+ * For each, and has an answer.
+ *
+ * @param {Object|null} definition
+ * @param {Object} scope
+ * @param {Object} step
+ * @returns {Array<{instructions: string, text: string}>}
+ */
+export function transcriptOf(definition, scope, step) {
+  const transcript = [];
+  for (const earlier of definition?.steps || []) {
+    if (earlier.id === step.id) break;
+    if (!isConversationStep(earlier)) continue;
+    const text = scope?.steps?.[earlier.id]?.output?.text;
+    if (typeof text !== 'string') continue;
+    const entry = { instructions: earlier.instructions, text };
+    // The first answer of the conversation read the chat: its turns,
+    // sources and files are replayed with it, so later steps see them too.
+    if (transcript.length === 0) {
+      const values = chatPartsOf(definition, scope, earlier);
+      if (Object.keys(values).length > 0) entry.values = values;
+    }
+    transcript.push(entry);
+  }
+  return transcript;
+}
+
+/** Whether a step is part of the run's conversation: a top-level, non-fresh Agent step. */
+function isConversationStep(step) {
+  return step?.kind === 'agent-step' && !step.freshContext && !step.parent;
+}
+
+/** The names the chat's parts go by when a step reads them without asking. */
+export const CHAT_VALUE_NAMES = Object.freeze({
+  messages: 'conversation',
+  sources: 'chatSources',
+  artifacts: 'chatFiles'
+});
+
+/** Whether any step of a definition names a part of the chat itself. */
+function readsChatByHand(definition) {
+  const text = JSON.stringify(definition?.steps || []);
+  return /"chat\.(?:messages|sources|artifacts)/.test(text);
+}
+
+/**
+ * Whether a run of the definition can use the chat it starts from: a step
+ * names `chat.*`, or an Agent step of the run's conversation reads it
+ * without asking ({@link chatValuesOf}).
+ *
+ * @param {Object|null} definition
+ * @returns {boolean}
+ */
+export function usesChat(definition) {
+  return readsChatByHand(definition) || (definition?.steps || []).some(isConversationStep);
+}
+
+/** The chat's parts a conversation step reads without naming them, possibly none. */
+function chatPartsOf(definition, scope, step) {
+  const chat = scope?.chat;
+  if (!chat || !isConversationStep(step) || readsChatByHand(definition)) return {};
+  const values = {};
+  for (const [part, name] of Object.entries(CHAT_VALUE_NAMES)) {
+    if (Object.hasOwn(step.variables || {}, name)) continue;
+    if (Array.isArray(chat[part]) && chat[part].length > 0) values[name] = chat[part];
+  }
+  return values;
+}
+
+/**
+ * What a step reads of the chat the run started from without naming it: the
+ * first Agent step of the run's conversation (top level, not fresh) that
+ * runs gets the chat's turns, sources and files that are not empty, so
+ * "Summarise this conversation" works as one step. A step before it that a
+ * Branch skipped does not count. The later steps of the conversation read
+ * them in its transcript entry ({@link transcriptOf}). A workflow that names
+ * `chat.*` anywhere chose itself, and a name the step already uses is not
+ * taken.
+ *
+ * @param {Object|null} definition
+ * @param {Object} scope - With `chat` (`chatContext.js`).
+ * @param {Object} step
+ * @returns {Object} Values by name, possibly none.
+ */
+export function chatValuesOf(definition, scope, step) {
+  if (!scope?.chat || !isConversationStep(step)) return {};
+  const answeredBefore = (definition?.steps || []).some(
+    other =>
+      other.id !== step.id &&
+      isConversationStep(other) &&
+      typeof scope?.steps?.[other.id]?.output?.text === 'string'
+  );
+  if (answeredBefore) return {};
+  return chatPartsOf(definition, scope, step);
+}
+
+/**
+ * Make the Agent step with the run service it runs on (tests pass their own).
+ *
+ * @param {Object} [deps]
+ * @param {{runSegment: Function}} [deps.runService]
+ * @returns {Function}
+ */
+export function createAgentStep({ runService = null } = {}) {
+  return async function runAgentStep({
+    step,
+    scope,
+    user,
+    executionId,
+    definition = null,
+    loop = null,
+    language = 'en',
+    signal
+  }) {
+    const principal = stepPrincipal(user, 'An Agent step');
+    if (signal?.aborted) throw stepError('STEP_CANCELLED', 'The run was stopped');
+    const service = runService ?? (await import('../../../run/RunService.js')).runService;
+    // Inside a For each every item is a run of its own: items may run side by
+    // side, and one item never reads another's conversation.
+    const fresh = step.freshContext === true || loop !== null;
+    const segment = `step:${step.id}`;
+    const shapeLater = Boolean(step.outputSchema) && (step.tools || []).length > 0;
+    const result = await service.runSegment(executionId, {
+      stepId: step.id,
+      segment,
+      principal,
+      mode: fresh ? 'fresh' : 'segment',
+      instructions: step.instructions,
+      system: step.system,
+      transcript: fresh ? [] : transcriptOf(definition, scope, step),
+      // The step's own values first: a long block is cut at its far end.
+      values: { ...valuesOf(step.variables, scope), ...chatValuesOf(definition, scope, step) },
+      // With tools, the schema waits for the second call: a schema given with
+      // the tools makes some providers force the answer at once, without a
+      // single tool call (Anthropic pins its `json` tool).
+      schema: shapeLater ? null : step.outputSchema || null,
+      tools: step.tools || [],
+      modelId: step.model || null,
+      delegation: definition?.delegation || 'normal',
+      language,
+      budget: budgetOf(step),
+      signal
+    });
+    if (result?.status !== 'ok') throw modelError(result, 'The Agent step could not answer');
+    let text = String(result.text ?? '');
+    if (shapeLater) {
+      // The answer the tools found, in the shape of the schema: one more call,
+      // without tools, that only restates it.
+      const shaped = await service.runSegment(executionId, {
+        stepId: step.id,
+        segment: `${segment}:shape`,
+        principal,
+        mode: 'structured',
+        instructions: SHAPE_INSTRUCTIONS,
+        values: { answer: text },
+        schema: step.outputSchema,
+        modelId: step.model || null,
+        language,
+        budget: budgetOf(step),
+        signal
+      });
+      if (shaped?.status !== 'ok') throw modelError(shaped, 'The Agent step could not answer');
+      text = String(shaped.text ?? '');
+    }
+    const output = { text, sources: result.sources ?? [] };
+    if (step.outputSchema) {
+      const verdict = structuredCheck(step.outputSchema)(text);
+      if (!verdict.valid) {
+        throw stepError(
+          'STEP_OUTPUT_INVALID',
+          `The answer does not match the step's output schema: ${verdict.errors
+            .map(error => `${error.path} ${error.message}`)
+            .join('; ')}`
+        );
+      }
+      output.data = verdict.value;
+    }
+    return {
+      output,
+      evidence: {
+        runId: result.runId,
+        ...(fresh ? {} : { segment }),
+        ...(result.model ? { model: result.model } : {}),
+        ...(result.usage ? { usage: result.usage } : {})
+      }
+    };
+  };
+}
+
+/** The Agent step on the server's run service. */
+export const runAgentStep = createAgentStep();

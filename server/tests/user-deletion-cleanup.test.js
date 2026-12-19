@@ -514,6 +514,7 @@ describe('the cleanup', () => {
       'userProjects',
       'userApps',
       'userSkills',
+      'userWorkflows',
       'integrationRequests',
       'usageLimitCounters',
       'shortLinks'
@@ -558,6 +559,7 @@ describe('the cleanup', () => {
       'aiAcknowledgements',
       'userApps',
       'userSkills',
+      'userWorkflows',
       'integrationRequests',
       'usageLimitCounters',
       'shortLinks'

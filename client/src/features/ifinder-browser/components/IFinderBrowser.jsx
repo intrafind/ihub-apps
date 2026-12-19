@@ -337,7 +337,10 @@ function IFinderBrowserForUser({
   /** "Edit search": the meter counts the edited search as replaced, not added on top (D-4). */
   const editingUsage = usageOptionsOf(editing);
   /** Documents can be ticked; not while a saved search is edited (browse only). */
-  const selectable = !editing;
+  // A destination that takes a search only (`modes: ['search']`: a workflow's
+  // search input) offers the search alone: no checkboxes, no selection bar.
+  const searchOnly = Array.isArray(destination.modes) && destination.modes.join() === 'search';
+  const selectable = !editing && !searchOnly;
   /** The one scroll box of the select step on a phone. */
   const selectScrollRef = useRef(null);
   /** `'select'` (search and pick) or `'review'` (check and add), frontend.md 1.1. */
@@ -1123,7 +1126,9 @@ function IFinderBrowserForUser({
    * "Keep this search" of the results header; none while a saved search is edited: its
    * "Save search" is the footer's primary action there.
    */
-  const headerKeepSearch = editing ? undefined : canKeepSearch ? keepSearch : onKeepSearch;
+  // Without a selection the bar at the bottom keeps the search; the header offers it once.
+  const headerKeepSearch =
+    editing || !selectable ? undefined : canKeepSearch ? keepSearch : onKeepSearch;
   const inReview = canAdd && step === 'review';
   const inSearchReview = canKeepSearch && step === 'search' && searchReview !== null;
   /** A review step covers the results: the documents review or the search review. */

@@ -14,6 +14,11 @@ import '@testing-library/jest-dom';
 import { act, fireEvent, render, screen } from '@testing-library/react';
 
 const mockNavigate = jest.fn();
+// The triggers panel has its own test (admin-workflow-triggers-panel).
+jest.mock('../../../client/src/features/admin/components/WorkflowTriggersPanel', () => ({
+  __esModule: true,
+  default: () => null
+}));
 jest.mock('react-router-dom', () => ({
   ...jest.requireActual('react-router-dom'),
   useNavigate: () => mockNavigate

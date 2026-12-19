@@ -1530,6 +1530,25 @@ class ContentInstaller {
         safeContent = { ...rest, default: previous?.default === true };
         if (previous?.apiKey) safeContent.apiKey = previous.apiKey;
       }
+      // A workflow's triggers run as the admin who set them here, with a
+      // secret minted here: an installed item brings neither. The webhook
+      // secrets of the installed version stay.
+      if (type === 'workflow' && Array.isArray(safeContent?.triggers)) {
+        const previous = previousPath ? await configStore.readJson(previousPath) : null;
+        const secrets = new Map(
+          (Array.isArray(previous?.triggers) ? previous.triggers : [])
+            .filter(trigger => trigger?.type === 'webhook' && trigger.secret)
+            .map(trigger => [trigger.id, trigger.secret])
+        );
+        safeContent = {
+          ...safeContent,
+          triggers: safeContent.triggers.map(trigger => {
+            const { owner: _owner, secret: _secret, ...rest } = trigger || {};
+            const kept = rest.type === 'webhook' ? secrets.get(rest.id) : undefined;
+            return kept ? { ...rest, secret: kept } : rest;
+          })
+        };
+      }
 
       await configStore.writeJson(targetPath, safeContent);
       if (previousPath && previousPath !== targetPath) {

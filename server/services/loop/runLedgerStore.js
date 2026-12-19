@@ -494,6 +494,7 @@ export class RunLedgerStore {
    * @param {Object} [summary.usage] - Token usage rollup.
    * @param {string} summary.endedAt - ISO timestamp.
    * @param {Object|null} [summary.attention] - What the run needs from its owner.
+   * @param {string|null} [summary.failureCode] - The code of a failed run's error.
    * @returns {void}
    */
   recordRunEnd(summary) {
@@ -506,7 +507,9 @@ export class RunLedgerStore {
         updatedAt: summary.endedAt,
         // What the run needs from its owner (a call whose outcome is unknown);
         // an end without it clears an earlier one.
-        attention: summary.attention ?? null
+        attention: summary.attention ?? null,
+        // The code of a failed run's error; an end without one clears it.
+        failureCode: summary.failureCode ?? null
       })
     );
   }

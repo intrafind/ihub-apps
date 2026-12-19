@@ -88,6 +88,20 @@ async function typeAndEnter(page, text, input = composer(page)) {
   await input.press('Enter');
 }
 
+/**
+ * Run `send` and wait until the server took the message it sends into the run.
+ * The strip lists a message at once, before the server has it: a release or a
+ * stop before the server took it races the message, which is then read a step
+ * later or not at all.
+ */
+async function sendTaken(page, send) {
+  const response = page.waitForResponse(
+    res => res.url().includes('/human-events') && res.request().method() === 'POST'
+  );
+  await send();
+  expect((await response).ok()).toBe(true);
+}
+
 /** Scan the page with axe; fail on critical and serious violations. */
 async function expectAccessible(page, label) {
   const results = await new AxeBuilder({ page }).withTags(WCAG_TAGS).analyze();
@@ -200,7 +214,7 @@ test.describe('A message while iHub is working', () => {
       await startHeldTurn(page, question, key);
 
       const message = unique('Use the 2025 numbers');
-      await typeAndEnter(page, message);
+      await sendTaken(page, () => typeAndEnter(page, message));
       await expect(pendingItems(page)).toHaveCount(1);
       await stub.release(key);
       const done = shown(page, 'E2E script steer-two-steps: done');
@@ -234,7 +248,7 @@ test.describe('A message while iHub is working', () => {
       await startHeldTurn(page, `e2e-hang:${key}`, key);
 
       const message = unique('Use the 2025 numbers, not 2024');
-      await typeAndEnter(page, message);
+      await sendTaken(page, () => typeAndEnter(page, message));
       await expect(pendingItems(page)).toHaveCount(1);
       await visible(page.getByRole('button', { name: 'Stop answer' })).click();
 
@@ -270,7 +284,9 @@ test.describe('A message while iHub is working', () => {
       await more.click();
       await expect(more).toHaveAttribute('aria-expanded', 'true');
       await expectAccessible(page, 'composer while iHub is working, send menu open');
-      await visible(page.getByRole('menuitem', { name: /Send after this answer/ })).click();
+      await sendTaken(page, () =>
+        visible(page.getByRole('menuitem', { name: /Send after this answer/ })).click()
+      );
       await expect(pendingItems(page)).toHaveCount(1);
       await expect(pendingItems(page).first()).toContainText(
         `Will be sent as the next message: ${later}`
@@ -368,7 +384,7 @@ test.describe('A message while iHub is working', () => {
         'Bitte verwenden Sie die Zahlen aus dem Geschäftsbericht 2025 und nicht die aus dem Vorjahr';
       const tag = crypto.randomUUID().slice(0, 6);
       for (const n of [1, 2, 3, 4]) {
-        await typeAndEnter(page, `${n}-${tag}: ${text}`, composerDe(page));
+        await sendTaken(page, () => typeAndEnter(page, `${n}-${tag}: ${text}`, composerDe(page)));
         // Two rows are shown; from the third on, the rest fold behind "N ausstehend".
         if (n <= 2) await expect(pendingItems(page)).toHaveCount(n);
         else {

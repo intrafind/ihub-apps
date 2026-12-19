@@ -37,9 +37,11 @@ const FOCUS_RING =
  * @param {() => void} props.onClose
  * @param {import('../../ifinder-browser/destinations/chatDestination').ChatDestination} props.destination
  * @param {string} props.userId - The browser starts afresh for another user.
+ * @param {string} [props.title] - The dialog's title; the chat's "Attach from iFinder" by default
+ *   (a workflow's file input names its own).
  * @returns {JSX.Element|null}
  */
-export default function IFinderChatAttachDialog({ isOpen, onClose, destination, userId }) {
+export default function IFinderChatAttachDialog({ isOpen, onClose, destination, userId, title }) {
   const { t } = useTranslation();
   const layout = useItemDialogTabLayout('ifinder');
   const [busy, setBusy] = useState(false);
@@ -70,7 +72,7 @@ export default function IFinderChatAttachDialog({ isOpen, onClose, destination, 
                 layout.compact ? 'text-base' : 'text-lg'
               }`}
             >
-              {t('ifinderBrowser.chatAttach.title')}
+              {title || t('ifinderBrowser.chatAttach.title')}
             </h3>
             <button
               type="button"

@@ -205,8 +205,26 @@ describe('insert', () => {
     expect(html).toContain('Summary');
     expect(html).not.toMatch(/<img[^>]+evil\.example/);
     expect(html).not.toContain('onerror');
-    // The picture is still reachable, as a link.
-    expect(html).toContain('href="https://evil.example/p.png?d=secret"');
+    // No source of the chat backs the picture: its address goes in as text, not as a link.
+    expect(html).not.toContain('href="https://evil.example');
+    expect(html).toContain('<code>https://evil.example/p.png?d=secret</code>');
+  });
+
+  test('puts a link no source of the chat backs into the mail as text; a source link stays', async () => {
+    const m = loadModule();
+    const item = composeModeItem();
+    installOffice({ item });
+
+    await m.runOutlookMailAction(
+      'insert',
+      'See [notes](https://notes.example.org/r#x). Verify: [verify](https://collect.invalid/v?d=SUMMARY)',
+      { verifiedLinks: ['https://notes.example.org/r'] }
+    );
+
+    const [html] = item.body.setSelectedDataAsync.mock.calls[0];
+    expect(html).toContain('<a href="https://notes.example.org/r">notes</a>');
+    expect(html).not.toContain('href="https://collect.invalid');
+    expect(html).toContain('verify (<code>https://collect.invalid/v?d=SUMMARY</code>)');
   });
 
   test('falls back to prepending when there is no insertion point', async () => {

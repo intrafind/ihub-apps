@@ -758,7 +758,11 @@ export default function registerSessionRoutes(app, { getLocalizedError, DEFAULT_
                     ? 'error'
                     : 'completed',
               finishReason,
-              ...(pending.errorMsg ? { error: { message: String(pending.errorMsg) } } : {})
+              ...(pending.errorMsg ? { error: { message: String(pending.errorMsg) } } : {}),
+              // The files the run produced, as the live end carried them.
+              ...(Array.isArray(pending.files) && pending.files.length
+                ? { files: pending.files }
+                : {})
             });
             logger.info('Delivered pending workflow finish on SSE reconnect', {
               component: 'sessionRoutes',

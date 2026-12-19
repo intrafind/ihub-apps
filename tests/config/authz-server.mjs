@@ -80,7 +80,8 @@ writeJson(featuresPath, {
   toolsService: true,
   runLog: true,
   integrations: true,
-  userApps: true
+  userApps: true,
+  userWorkflows: true
 });
 
 // --- Platform: anonymous access as requested, local login on.
@@ -151,6 +152,9 @@ const allow = (extra = {}) => ({
   // them, so a refusal in the matrix is about the app and never about the group.
   userApps: true,
   userAppSharing: true,
+  // Personal workflows, likewise.
+  userWorkflows: true,
+  userWorkflowSharing: true,
   ...extra
 });
 const PUBLIC_APPS = ['chat'];

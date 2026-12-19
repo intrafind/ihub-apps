@@ -80,6 +80,12 @@
       "removal": null
     },
     {
+      "path": "services/userWorkflows/workflowDrafter.js",
+      "rules": ["role user"],
+      "reason": "A separate model call with its own fixed prompt, not a message of a run's transcript; it drafts workflow steps from the description the person typed in the personal workflow editor.",
+      "removal": null
+    },
+    {
       "path": "services/chat/chatConnectResume.js",
       "rules": ["role user"],
       "reason": "The chat's own assembly of the message the person sent (origin person, set by the chat POST; docs/agent-loop.md, 'Events and their origin'); a resume after a connect puts the paused turn's stored question back when the messages lack it.",

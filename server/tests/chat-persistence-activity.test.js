@@ -473,6 +473,7 @@ describe('recording what a turn did', () => {
     const activity = takeRunActivity(RUN_ID);
     assert.deepEqual(activity.workflowSteps, [
       {
+        nodeId: 'n1',
         nodeName: 'Extract',
         nodeType: undefined,
         status: 'error',

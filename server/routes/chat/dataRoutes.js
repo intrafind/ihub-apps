@@ -34,6 +34,7 @@ import { getSettings as getAcknowledgementSettings } from '../../services/aiAckn
 import { isEuAiActEnabled } from '../../services/euAiAct/conformity.js';
 import { artifactSettings, publicDiagramEditor } from '../../services/artifacts/artifactPolicy.js';
 import { appGeneratorSettings } from '../../../shared/appGenerator.js';
+import { unverifiedLinkMode } from '../../../shared/sources/answerLinks.js';
 
 /**
  * The default dictation model as the client sees it: its id, and whether it is
@@ -819,6 +820,8 @@ export default function registerDataRoutes(app) {
       requestBodyLimitMB: platform.requestBodyLimitMB,
       requestConcurrency: platform.requestConcurrency,
       pdfExport: platform.pdfExport,
+      // What the chat does with a link in an answer that no source backs.
+      answers: { unverifiedLinks: unverifiedLinkMode(platform.answers?.unverifiedLinks) },
       globalPromptVariables: platform.globalPromptVariables,
       telemetry: platform.telemetry
         ? {

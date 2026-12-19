@@ -13,7 +13,11 @@
  */
 
 import { jest } from '@jest/globals';
-import { initializeMetrics, recordInferenceTokens } from '../telemetry/metrics.js';
+import {
+  initializeMetrics,
+  recordInferenceTokens,
+  recordWorkflowInputSource
+} from '../telemetry/metrics.js';
 
 const INPUT = 'gen_ai.client.inference.operation.input_tokens';
 const OUTPUT = 'gen_ai.client.inference.operation.output_tokens';
@@ -132,6 +136,25 @@ describe('recordInferenceTokens', () => {
     ]);
     expect(fake.recorded['gen_ai.client.inference.usage.reasoning.output_tokens']).toEqual([
       [4, {}]
+    ]);
+  });
+});
+
+describe('recordWorkflowInputSource', () => {
+  let fake;
+
+  beforeEach(() => {
+    fake = makeFakeMeterProvider();
+    initializeMetrics(fake.provider);
+  });
+
+  test('counts a read by kind and outcome, from closed sets only', () => {
+    recordWorkflowInputSource({ kind: 'project-item', outcome: 'read' });
+    // A kind or outcome outside the sets never reaches a label: no ids, no names.
+    recordWorkflowInputSource({ kind: 'prj_secret/Contract.pdf', outcome: 'exploded' });
+    expect(fake.recorded['ihub.workflow.input_sources']).toEqual([
+      [1, { 'ihub.workflow.input_source': 'project-item', 'ihub.workflow.input_outcome': 'read' }],
+      [1, { 'ihub.workflow.input_source': 'other', 'ihub.workflow.input_outcome': 'failed' }]
     ]);
   });
 });

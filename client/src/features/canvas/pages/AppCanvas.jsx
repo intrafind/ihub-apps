@@ -26,6 +26,8 @@ import useCanvas from '../hooks/useCanvas';
 import { deleteChat, fetchAppDetails } from '../../../api';
 import { markdownToHtml, isMarkdown } from '../../../utils/markdownUtils';
 import { sanitizeUntrustedHtml } from '../../../utils/untrustedHtml';
+import { applyAnswerLinkPolicy } from '../../../utils/answerLinks';
+import { verifiedLinkMap } from '../../../../../shared/sources/answerLinks.js';
 import { getOrCreateChatId, readChatId, resetChatId } from '../../../utils/chatId';
 import useStoredChatHydration from '../../chat/hooks/useStoredChatHydration';
 
@@ -194,6 +196,9 @@ export default function AppCanvas() {
     chatId: chatId.current,
     isFreshChat: chatId.current === freshChatIdRef.current
   });
+  // The canvas chat's messages, read when an answer is inserted (its sources vouch for links).
+  const messagesRef = useRef(messages);
+  messagesRef.current = messages;
 
   /** Leave the canvas chat for a new one; the old one is listed nowhere, so it goes. */
   const resetCanvasChat = useCallback(() => {
@@ -500,7 +505,12 @@ export default function AppCanvas() {
       const quill = quillRef.current.getEditor();
       // A model's answer: Markdown is rendered (and sanitized) as in the chat;
       // anything else is pasted as HTML, so it is sanitized the same way first.
-      const html = isMarkdown(text) ? markdownToHtml(text) : sanitizeUntrustedHtml(text);
+      // The document leaves the chat (export, mail), so a link no source of the
+      // canvas chat backs becomes its text and its address (`utils/answerLinks`).
+      const links = { mode: 'text', verified: verifiedLinkMap(messagesRef.current) };
+      const html = isMarkdown(text)
+        ? markdownToHtml(text, { links })
+        : applyAnswerLinkPolicy(sanitizeUntrustedHtml(text), links);
       const index = selection ? selection.index : cursorPosition;
       if (selection && selection.length > 0) {
         quill.deleteText(selection.index, selection.length);
@@ -556,10 +566,12 @@ export default function AppCanvas() {
     const initialContent = searchParams.get('content');
     if (initialContent) {
       // Convert markdown to HTML if needed
-      // From the chat (or a link someone else made): sanitized like an answer.
+      // From the chat (or a link someone else made): sanitized like an answer. No
+      // source comes with it, so every link in it to another site becomes text.
+      const links = { mode: 'text' };
       const contentToSet = isMarkdown(initialContent)
-        ? markdownToHtml(initialContent)
-        : sanitizeUntrustedHtml(initialContent);
+        ? markdownToHtml(initialContent, { links })
+        : applyAnswerLinkPolicy(sanitizeUntrustedHtml(initialContent), links);
 
       // Use confirmation modal if there's existing content
       const loadInitialContent = async () => {

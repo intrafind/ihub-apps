@@ -822,6 +822,10 @@ export function reduceRunEvent(state, envelope) {
         provenance: data.provenance || run.provenance,
         toolName: data.toolName || run.toolName,
         output: data.output !== undefined ? data.output : run.output,
+        // Files the run as a whole produced (a workflow's results): download cards.
+        ...(Array.isArray(data.files) && data.files.length
+          ? { files: generatedFilesOf(data.files) }
+          : {}),
         error: data.error || run.error,
         // Set on an aborted run: who stopped it (see `abortCause.js` on the server).
         cause: data.cause || run.cause,
