@@ -427,6 +427,18 @@ export async function sweepChats({
       });
     }
   }
+  // Compaction checkpoints of chats that are gone: what a chat delete that
+  // failed left behind (#3192).
+  if (typeof repository?.checkpointStore === 'function') {
+    try {
+      await repository.checkpointStore().sweepOrphans();
+    } catch (error) {
+      logger.error('Chat retention failed to sweep compaction checkpoints', {
+        component: COMPONENT,
+        error: error.message
+      });
+    }
+  }
   const documents = documentsOf(repository);
   if (!documents) return { removed: 0 };
   const perOwner = typeof policyFor === 'function';
