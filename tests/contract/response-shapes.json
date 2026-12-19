@@ -3555,6 +3555,7 @@
           "description": "object",
           "enabled": "object",
           "hint": "object",
+          "hosting": "object",
           "id": "object",
           "imageGeneration": "object",
           "maxOutputTokens": "object",
