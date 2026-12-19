@@ -1,7 +1,7 @@
 // SPDX-FileCopyrightText: IntraFind Software AG
 // SPDX-License-Identifier: LicenseRef-iHub-Apps
 
-import { useEffect, useId, useState } from 'react';
+import { useEffect, useId, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { apiClient } from '../../../../api/client';
 import Icon from '../../../../shared/components/Icon';
@@ -31,9 +31,14 @@ const STATUS_FALLBACK = {
   unknown: 'Outcome unknown'
 };
 
-/** A run whose plan can still change: its card reads the plan again now and then. */
+/**
+ * A run whose plan can still change: its card reads the plan again now and
+ * then. A paused run waits for an answer and goes on when it gets one.
+ */
 function isActive(status) {
-  return status === 'running' || status === 'waiting' || status === 'pending';
+  return (
+    status === 'running' || status === 'waiting' || status === 'pending' || status === 'paused'
+  );
 }
 
 /**
@@ -127,27 +132,36 @@ function PlanCard({ runId, loading = false, version = '' }) {
   const stepsId = useId();
   const historyId = useId();
 
-  const active = loading || isActive(plan?.status);
-  useEffect(() => {
-    if (!active) return undefined;
-    const timer = setInterval(() => setTick(value => value + 1), PLAN_REFRESH_MS);
-    return () => clearInterval(timer);
-  }, [active]);
+  // The status the last read found, so a failed read keeps polling a running plan.
+  const statusRef = useRef(null);
 
+  // The next read is planned once this one has settled, so a slow answer is
+  // never thrown away by the read after it.
   useEffect(() => {
     let current = true;
+    let timer = null;
+    const again = () => {
+      if (current && (loading || isActive(statusRef.current))) {
+        timer = setTimeout(() => setTick(value => value + 1), PLAN_REFRESH_MS);
+      }
+    };
     apiClient
       .get(`/runs/${encodeURIComponent(runId)}/plan`, { params: { lang: language } })
       .then(response => {
         if (!current) return;
+        statusRef.current = response.data?.status ?? null;
         setPlan(response.data);
         setFailed(false);
+        again();
       })
       .catch(() => {
-        if (current) setFailed(true);
+        if (!current) return;
+        setFailed(true);
+        again();
       });
     return () => {
       current = false;
+      clearTimeout(timer);
     };
   }, [runId, language, tick, loading, version]);
 

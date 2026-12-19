@@ -805,7 +805,7 @@ the result with it.
 - A plan can repeat steps for each item it found, ask you to choose between two ways, and call a tool directly. A loop that calls a tool needing approval asks you once, with every item listed.
 - While a plan runs, the agent can change the steps that have not started. Your approval covers these changes unless you switch that off; then the chat asks you again.
 - Scheduled runs of an agent that asks for approval wait for you each time.
-- The answer shows the plan in one card: each step with its status, and a history of what the agent changed and why. A reopened chat shows the same.
+- The answer shows the plan in one card: each step with its status, and a history of what the agent changed and why. A reopened chat shows the same while the run is still kept.
 
 **Learn more:** [Agents](../../agents.md#let-an-agent-plan-its-work)
 

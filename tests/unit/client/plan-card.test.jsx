@@ -12,7 +12,7 @@
  *   taken out, by their titles, and why, in words a non-developer reads.
  */
 import '@testing-library/jest-dom';
-import { fireEvent, render, screen, waitFor, within } from '@testing-library/react';
+import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { createStreamState, reduceRunEvents, getRun } from '../../../shared/run/runReducer.js';
 import { buildRunActivity } from '../../../shared/run/runActivity.js';
 import { projectMessageRuns } from '../../../client/src/features/chat/runToMessage';
@@ -217,5 +217,32 @@ describe('the plan card', () => {
         'The plan of this answer cannot be shown.'
       )
     );
+  });
+
+  it('keeps a slow read and plans the next one after it, also for a paused run', async () => {
+    jest.useFakeTimers();
+    try {
+      let answer;
+      mockGet.mockImplementation(
+        () =>
+          new Promise(resolve => {
+            answer = resolve;
+          })
+      );
+      render(<PlanCard runId="plan-1" loading />);
+      // Longer than one refresh: no second read starts while the first is open.
+      act(() => {
+        jest.advanceTimersByTime(10_000);
+      });
+      expect(mockGet).toHaveBeenCalledTimes(1);
+      answer({ data: { ...PLAN, status: 'paused' } });
+      await waitFor(() => expect(screen.getByTestId('plan-steps')).toBeInTheDocument());
+      act(() => {
+        jest.advanceTimersByTime(5_000);
+      });
+      expect(mockGet).toHaveBeenCalledTimes(2);
+    } finally {
+      jest.useRealTimers();
+    }
   });
 });
