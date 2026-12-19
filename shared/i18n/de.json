@@ -7235,6 +7235,10 @@
       "userWorkflowSharingHint": "Mitglieder dürfen ihre eigenen Workflows mit anderen Benutzern oder Gruppen teilen.",
       "userWorkflowTriggers": "Persönliche Workflows, die von selbst laufen",
       "userWorkflowTriggersHint": "Mitglieder dürfen ihre eigenen Workflows nach Zeitplan oder auf Aufruf eines anderen Systems laufen lassen. Die Läufe handeln als das Mitglied.",
+      "agents": "Agenten nutzen",
+      "agentsHint": "Mitglieder dürfen eigene Agenten anlegen und mit ihnen chatten (erfordert die Funktion „Agenten“). Ein Agent läuft als das Mitglied; um zu laufen, während das Mitglied abwesend ist, braucht es zusätzlich „Geplante Aufgaben“.",
+      "publishAgents": "Agenten bereitstellen",
+      "publishAgentsHint": "Mitglieder dürfen Agenten für andere Benutzer bereitstellen (erfordert die Funktion „Agenten“). Administratorzugriff schließt das ein.",
       "retention": {
         "title": "Aufbewahrung",
         "intro": "Wie lange Chats und Dateien der Mitglieder aufbewahrt werden. Ist eine Person in mehreren Gruppen, zählt die Gruppe, die am längsten aufbewahrt.",
@@ -15670,7 +15674,12 @@
     "WORKFLOW_LEGACY_NODE_ADD": "Alte Schrittarten können nicht mehr hinzugefügt werden. Ändern oder entfernen Sie die vorhandenen Schritte oder bauen Sie einen neuen Workflow aus den neuen Schritten.",
     "WORKFLOW_TRIGGER_NOT_ALLOWED": "Sie dürfen diesen Workflow nicht von selbst laufen lassen.",
     "WORKFLOW_TRIGGER_TOO_OFTEN": "Dieser Zeitplan läuft zu oft. Wählen Sie mehr Zeit zwischen zwei Läufen.",
-    "WORKFLOW_TRIGGER_PAUSED": "Dieser Webhook ist angehalten."
+    "WORKFLOW_TRIGGER_PAUSED": "Dieser Webhook ist angehalten.",
+    "AGENTS_NOT_ALLOWED": "Sie dürfen keine Agenten nutzen. Bitten Sie Ihre Administration um die Berechtigung Agenten nutzen.",
+    "AGENT_UNATTENDED_NOT_ALLOWED": "Dieser Agent kann nicht laufen, während Sie abwesend sind: Sie dürfen keine unbeaufsichtigte Ausführung nutzen.",
+    "AGENT_NOT_FOUND": "Diesen Agenten gibt es nicht, oder Sie können ihn nicht öffnen.",
+    "AGENT_LIMIT_REACHED": "Sie haben so viele Agenten, wie Sie haben dürfen ({{limit}}). Löschen Sie einen, um einen neuen anzulegen.",
+    "AGENTS_UNAVAILABLE": "Agenten können gerade nicht gespeichert werden. Versuchen Sie es später erneut."
   },
   "workspace": {
     "backTo": "Zurück zu {{name}}",
