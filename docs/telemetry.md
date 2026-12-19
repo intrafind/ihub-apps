@@ -991,6 +991,17 @@ setup are in [Dashboards, Alerts and Collector Setup](observability/README.md).
   `…/search-profiles/{profile}/facets/{facet}/_search`, `…/search-profiles/{profile}/_search`), in any
   letter case (the routes match `/API/Integrations/IFINDER/…` too). The route family stays readable;
   which document, profile or field it was does not reach the trace backend.
+- On inbound (SERVER) spans with a route, every value the route names is replaced by its
+  placeholder in `url.path` and `http.target` (`/api/apps/{appId}/chat/{chatId}`), so the raw chat
+  id cannot be joined with the hashed `gen_ai.conversation.id`. A base path in front stays. A path
+  the route does not fit segment by segment (a wildcard route) is dropped.
+- Outbound (CLIENT) spans started inside a tool call (`execute_tool …`, at any depth) keep only
+  `scheme://host[:port]` of `url.full` and lose `url.path`: the path of a web search or a page read
+  is what the user researched. `server.address` stays. Paths of the known iFinder API stay, with
+  their ids replaced. With `events.includePrompts` on, the full URL (without query) stays.
+- Exported log records (`logs.enabled`) carry the message cut to 2000 characters, with e-mail
+  addresses, phone numbers, IBANs, JWTs, bearer tokens and key-like secrets replaced by
+  `[REDACTED:…]` markers.
 - `error.type` is always a generic classification (e.g. `rate_limit_exceeded`),
   never a raw error message. The exception object's `.message` and `.stack`
   are **not** attached to spans by default; set `spans.includeOptInAttributes:
