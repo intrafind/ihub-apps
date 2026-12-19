@@ -317,7 +317,7 @@ export class CorpusSearchNodeExecutor extends BaseNodeExecutor {
           this.logger.warn('corpus-search query failed', {
             component: 'CorpusSearchNodeExecutor',
             nodeId: node.id,
-            queryLength: String(query ?? '').length,
+            query,
             from,
             error: err.message
           });
