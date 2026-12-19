@@ -171,6 +171,8 @@ const EMPTY_SET = new Set();
  * @param {Object<string, string[]>} [props.problems] - Step id → what the last save said about it.
  * @param {boolean} [props.simple=false] - The steps of a personal workflow: each in words, and
  *   the editor writes their references (`simpleSteps.js`).
+ * @param {Array<{id: string, name?: string}>|null} [props.approverGroups] - The groups an Ask a
+ *   person step may name as who answers (an admin workflow); null leaves that field out.
  * @param {(text: string) => Promise<{steps: Object[], note: string}>} [props.onDescribe] - Drafts
  *   simple steps from words (simple view only); without it there is no "Describe the next step".
  * @param {(error: Error) => string} [props.describeError] - The message of a failed draft.
@@ -182,6 +184,7 @@ function StepListEditor({
   onChange: onWorkflowChange,
   problems = {},
   simple = false,
+  approverGroups = null,
   onDescribe = null,
   describeError = error => error?.message || '',
   marks = null
@@ -509,6 +512,7 @@ function StepListEditor({
               onChange={next => onChange(updateStep(workflow, step.id, next))}
               simple={simple}
               report={simple && isReportStep(workflow, step)}
+              approverGroups={approverGroups}
             />
           </div>
         )}

@@ -114,7 +114,7 @@ Conditions nest at most eight levels deep.
 | Extract data | `extract` | `records`, `coverage` | `documents`, `content`, `instructions`, `system`, `variables`, `schema`, `quotes`, `maxChars`, `limit`, `onItemError`, `onInvalidOutput`, `retries` |
 | For each | `for-each` | `items` in input order, `failed`, `count`; in repeat mode `rounds` (per item) | `items`, `limit`, `parallel` (up to 8), `onItemError`, `retries`, `collect`, `repeat` (`maxRounds`, `until`) |
 | Check | `check` | `verdict`, `criteria`, `value`, `revised`, `rounds` | `target`, `criteria`, `instructions`, `rounds` (0 to 2) |
-| Ask a person | `ask-person` | `answer` | `question`, `variables`, `answer` (`text`, `choice`, `confirm`), `options` |
+| Ask a person | `ask-person` | `answer` | `question`, `variables`, `answer` (`text`, `choice`, `confirm`), `options`, `approvers` |
 | Branch | `branch` | nothing; the steps of the arm not taken are skipped | `when` (a condition), `ifTrue`, `ifFalse` (step ids) |
 | Action | `action` | `result`, `text` | `action` (`integration:action` of an installed integration, or `memory.read-section`), `with`, `onError` (`fail` or `empty`) |
 | Write result | `write-result` | `artifact` (`name`, `text`, `bytes`) | `name`, `template`, `variables` (each a reference; the template sees nothing else), `format` |
@@ -240,10 +240,11 @@ Read the revision as `steps.<id>.output.value`. Route on the verdict with a Bran
 
 ### Ask a person
 
-Ask a person stops the run and asks the person who started it. Nobody else can answer: the question has no approver groups.
+Ask a person stops the run and asks the person who started it, or the groups you name under **Who answers**.
 
 - **`question`** is a template. It sees only its `variables`, such as `{ "title": { "ref": "item.title" } }`.
 - **`answer`**: `text` (default), `choice` with `options` (`value` and `label`), or `confirm`.
+- **`approvers`** (**Who answers**): group IDs, such as `["legal"]`. Members of these groups answer instead of the person who started the run. The question waits for them on their **Activity** page under **Waiting for your answer**, and one answer from any member continues the run. The person who started the run answers only as a member of one of these groups. Only workflows in **Admin → Workflows** can name groups; a personal workflow cannot.
 
 The question appears on the run's page, and in the chat when a chat started the run. The answer becomes the output `answer`: the text, the chosen option's `value`, or the confirmation. A question that was skipped gives `null`.
 

@@ -2,7 +2,7 @@
 // SPDX-License-Identifier: LicenseRef-iHub-Apps
 
 /**
- * Migration V288 — Seed the group permissions of agents
+ * Migration V289 — Seed the group permissions of agents
  *
  * Agents ship dark behind `features.agents`. Two group permissions decide who
  * may use them once an admin turns the feature on:
@@ -21,7 +21,7 @@
  * until an admin switches the feature on.
  */
 
-export const version = '288';
+export const version = '289';
 export const description = 'agent_permissions';
 
 /** The built-in groups and the two permissions a fresh installation gives them. */

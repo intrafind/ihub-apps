@@ -931,6 +931,11 @@ function AppChat({
     },
     [appId, navigate, routeChatId, embedded, chatId, projectParam, chatStartPath]
   );
+  // For work that outlives the render it started in (the hydration below).
+  const startNewChatRef = useRef(startNewChat);
+  useLayoutEffect(() => {
+    startNewChatRef.current = startNewChat;
+  }, [startNewChat]);
   // Whether the chat on screen is a temporary chat the store already holds —
   // the one `startNewChat` deletes on the way out. A ref, synced after each
   // commit further down once both halves are known.
@@ -1478,6 +1483,8 @@ function AppChat({
     }
     chatHydratedRef.current = attempt;
     hydrationPendingRef.current = true;
+    // Opened from a link (`/c/:chatId`), not a chat this tab remembers.
+    const openedByUrl = Boolean(routeChatId) && routeChatId === chatId;
 
     // Superseded only by another attempt — a different chat — never by a
     // re-render. A turn started during the round trip used to
@@ -1590,6 +1597,19 @@ function AppChat({
         if (!owns()) return;
         if (err?.status !== 404) {
           console.warn('Failed to load the stored chat, starting empty:', err.message);
+        } else if (openedByUrl) {
+          // The URL names a chat the store does not know (deleted, or a wrong or
+          // old link). Say so and leave the URL for a new chat, rather than
+          // showing an empty chat under the unknown id.
+          showToast({
+            id: `chat-not-found-${attempt}`,
+            tone: 'info',
+            text: t(
+              'pages.appChat.chatNotFound',
+              'This chat was not found. It may have been deleted, or the link is wrong. A new chat is open instead.'
+            )
+          });
+          startNewChatRef.current?.();
         }
         finishHydration();
       } finally {
@@ -1601,11 +1621,14 @@ function AppChat({
   }, [
     app,
     chatId,
+    routeChatId,
     messages.length,
     loadServerMessages,
     finishHydration,
     adoptSteering,
-    steeringRevision
+    steeringRevision,
+    showToast,
+    t
   ]);
 
   // A scheduled run that was waiting on this chat's approval finished on the

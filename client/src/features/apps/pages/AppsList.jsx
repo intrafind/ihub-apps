@@ -34,11 +34,20 @@ import {
 /** The scope chips of the apps page, in the order they are shown. */
 const SCOPES = ['all', 'mine', 'shared'];
 
+const FALLBACK_CATEGORY = 'utility';
+
 /**
  * The category an app is filed under. Categories apply to admin apps only: a
- * personal app has none and appears under "All" categories.
+ * personal app has none and appears under "All" categories. An app without a
+ * category, or with one that is not in the configured list, is filed under
+ * "utility", so every admin app can be reached through a category chip.
  */
-const categoryOf = app => (isUserApp(app) ? null : app.category || 'utility');
+const categoryOf = (app, knownCategoryIds) => {
+  if (isUserApp(app)) return null;
+  const category = app.category || FALLBACK_CATEGORY;
+  if (knownCategoryIds && !knownCategoryIds.has(category)) return FALLBACK_CATEGORY;
+  return category;
+};
 
 // Instead of fixed values, we'll calculate based on viewport
 function AppsList() {
@@ -85,6 +94,11 @@ function AppsList() {
     };
     return uiConfig?.appsList?.categories || defaultCategoriesConfig;
   }, [uiConfig]);
+
+  const knownCategoryIds = useMemo(
+    () => new Set((categoriesConfig.list || []).map(category => category.id)),
+    [categoriesConfig]
+  );
 
   // Apps come from the shared store (one request for sidebar, start page and
   // this list; refreshed together when any of them refetches).
@@ -297,7 +311,7 @@ function AppsList() {
     // If only one app exists, don't show categories
     if (apps.length <= 1) return [];
 
-    const usedCategories = new Set(apps.map(categoryOf));
+    const usedCategories = new Set(apps.map(app => categoryOf(app, knownCategoryIds)));
     const filteredCategories = categoriesConfig.list.filter(category => {
       if (category.id === 'all') return categoriesConfig.showAll;
       return usedCategories.has(category.id);
@@ -310,14 +324,14 @@ function AppsList() {
     if (specificCategories.length <= 1) return [];
 
     return filteredCategories;
-  }, [categoriesConfig, apps]);
+  }, [categoriesConfig, knownCategoryIds, apps]);
 
   useEffect(() => {
     if (selectedCategory !== 'all') {
-      const exists = apps.some(app => categoryOf(app) === selectedCategory);
+      const exists = apps.some(app => categoryOf(app, knownCategoryIds) === selectedCategory);
       if (!exists) setSelectedCategory('all');
     }
-  }, [apps, selectedCategory]);
+  }, [apps, knownCategoryIds, selectedCategory]);
 
   useEffect(() => {
     setSortMethod(sortConfig.default || 'relevance');
@@ -482,7 +496,7 @@ function AppsList() {
 
         // Category filtering (admin apps; a personal app has no category)
         if (categoriesConfig.enabled && activeScope === 'all' && selectedCategory !== 'all') {
-          if (categoryOf(app) !== selectedCategory) {
+          if (categoryOf(app, knownCategoryIds) !== selectedCategory) {
             return false;
           }
         }
@@ -495,8 +509,10 @@ function AppsList() {
           return true;
         }
 
-        // Skip filtering if search term is empty
-        if (searchTerm === '') {
+        // Skip filtering if search term is empty. Stray spaces (from copy and
+        // paste) are not part of the search.
+        const query = searchTerm.trim().toLowerCase();
+        if (query === '') {
           return true;
         }
 
@@ -507,8 +523,8 @@ function AppsList() {
           : '';
 
         // Check for matches in name or description
-        const nameMatches = appName.toLowerCase().includes(searchTerm.toLowerCase());
-        const descriptionMatches = appDescription.toLowerCase().includes(searchTerm.toLowerCase());
+        const nameMatches = appName.toLowerCase().includes(query);
+        const descriptionMatches = appDescription.toLowerCase().includes(query);
 
         return nameMatches || descriptionMatches;
       } catch (err) {
@@ -522,6 +538,7 @@ function AppsList() {
     currentLanguage,
     searchConfig.enabled,
     categoriesConfig.enabled,
+    knownCategoryIds,
     selectedCategory,
     restrictToDocumentApps,
     documentApps,

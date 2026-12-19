@@ -342,8 +342,13 @@ off.
 
 - **Scheduled** lists what has not started yet: the follow-ups that wait in your chats, and the
   next run of each of your scheduled tasks in the next 24 hours. A row opens the chat or the task.
+- **Waiting for your answer** appears when a workflow asks a group you belong to, for example to
+  approve an offer. Each card names the workflow and shows the question. Answer it on the card:
+  one answer from any member of the group continues the run. These runs belong to other people, so
+  you cannot open them; the card is all you need.
 
-The page updates itself every few seconds while it is open. You only ever see your own runs.
+The page updates itself every few seconds while it is open. Apart from the questions for your
+groups, you only ever see your own runs.
 
 ## Scheduled
 

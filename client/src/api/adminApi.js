@@ -488,6 +488,32 @@ export const fetchAppDependants = async appId => {
   return response.data;
 };
 
+/**
+ * What names a workflow: `{ apps, agents, groups, triggers }`.
+ *
+ * @param {string} workflowId
+ * @returns {Promise<Object>}
+ */
+export const fetchWorkflowDependants = async workflowId => {
+  const response = await makeAdminApiCall(
+    `/admin/workflows/${encodeURIComponent(workflowId)}/_dependants`
+  );
+  return response.data;
+};
+
+/**
+ * What names a skill: `{ apps, agents, groups }`.
+ *
+ * @param {string} skillName
+ * @returns {Promise<Object>}
+ */
+export const fetchSkillDependants = async skillName => {
+  const response = await makeAdminApiCall(
+    `/admin/skills/${encodeURIComponent(skillName)}/_dependants`
+  );
+  return response.data;
+};
+
 export const updatePage = async (pageId, pageData) => {
   const response = await makeAdminApiCall(`/admin/pages/${pageId}`, {
     method: 'PUT',
