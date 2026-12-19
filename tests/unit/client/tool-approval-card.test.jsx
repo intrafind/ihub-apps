@@ -75,11 +75,107 @@ describe('ApprovalCard', () => {
     expect(screen.getByText('Writes')).toBeInTheDocument();
     expect(screen.getByText('External')).toBeInTheDocument();
     const args = screen.getByTestId('tool-approval-args');
-    expect(args.textContent).toBe(formatApprovalArgs(APPROVAL.args));
-    expect(args.textContent).toContain('"issueKey": "ACME-12"');
+    // One row per argument, with a readable name.
+    expect(within(args).getByText('Issue key')).toBeInTheDocument();
+    expect(within(args).getByText('ACME-12')).toBeInTheDocument();
     // A model-written argument is text, never markup.
     expect(container.querySelector('img')).toBeNull();
     expect(args.textContent).toContain('<img src=x onerror=alert(1)>');
+    // The exact JSON is one click away.
+    fireEvent.click(screen.getByRole('button', { name: 'Show the exact arguments (JSON)' }));
+    expect(screen.getByTestId('tool-approval-args-json').textContent).toBe(
+      formatApprovalArgs(APPROVAL.args)
+    );
+  });
+
+  it('lists text arguments as rows, lists as entries and nested values as JSON', () => {
+    render(
+      <ApprovalCard
+        approval={{
+          ...APPROVAL,
+          args: { owner: 'acme', labels: ['bug', 'ui'], issue_number: 7, meta: { a: 1 } }
+        }}
+        onDecide={() => {}}
+      />
+    );
+    const args = screen.getByTestId('tool-approval-args');
+    expect(within(args).getByText('Issue number')).toBeInTheDocument();
+    expect(within(args).getByText('7')).toBeInTheDocument();
+    expect(within(args).getByText('bug')).toBeInTheDocument();
+    expect(within(args).getByText('ui')).toBeInTheDocument();
+    expect(args.textContent).toContain('"a": 1');
+  });
+
+  it('offers Edit only where the surface allows it', () => {
+    const { rerender } = render(<ApprovalCard approval={APPROVAL} onDecide={() => {}} />);
+    expect(screen.queryByRole('button', { name: 'Edit' })).toBeNull();
+    rerender(<ApprovalCard approval={APPROVAL} onDecide={() => {}} editable />);
+    expect(screen.getByRole('button', { name: 'Edit' })).toBeInTheDocument();
+    rerender(
+      <ApprovalCard
+        approval={{ ...APPROVAL, args: { meta: { a: 1 } } }}
+        onDecide={() => {}}
+        editable
+      />
+    );
+    expect(screen.queryByRole('button', { name: 'Edit' })).toBeNull();
+  });
+
+  it('approves with the edited values; unchanged values send no edit', () => {
+    const onDecide = jest.fn();
+    render(
+      <ApprovalCard
+        approval={{ ...APPROVAL, args: { ...APPROVAL.args, count: 2, labels: ['bug'] } }}
+        onDecide={onDecide}
+        editable
+      />
+    );
+    fireEvent.click(screen.getByRole('button', { name: 'Edit' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Approve' }));
+    expect(onDecide).toHaveBeenLastCalledWith({ interactionId: 'approve-1', decision: 'approve' });
+
+    fireEvent.change(screen.getByLabelText('Issue key'), { target: { value: 'ACME-13' } });
+    fireEvent.change(screen.getByLabelText('Labels'), { target: { value: 'bug\n ui \n' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Approve with my changes' }));
+    expect(onDecide).toHaveBeenLastCalledWith({
+      interactionId: 'approve-1',
+      decision: 'approve',
+      args: { ...APPROVAL.args, issueKey: 'ACME-13', count: 2, labels: ['bug', 'ui'] }
+    });
+
+    // A rejection never carries the edit.
+    fireEvent.click(screen.getByRole('button', { name: 'Reject' }));
+    expect(onDecide).toHaveBeenLastCalledWith({ interactionId: 'approve-1', decision: 'reject' });
+  });
+
+  it('a number field with letters in it blocks Approve until it is a number again', () => {
+    render(
+      <ApprovalCard approval={{ ...APPROVAL, args: { count: 2 } }} onDecide={() => {}} editable />
+    );
+    fireEvent.click(screen.getByRole('button', { name: 'Edit' }));
+    fireEvent.change(screen.getByLabelText('Count'), { target: { value: '2.5' } });
+    expect(screen.getByText('Enter a whole number.')).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Approve' })).toBeDisabled();
+    fireEvent.change(screen.getByLabelText('Count'), { target: { value: '3' } });
+    expect(screen.getByRole('button', { name: 'Approve with my changes' })).toBeEnabled();
+  });
+
+  it('after the decision shows the values that ran and says they were changed', () => {
+    render(
+      <ApprovalCard
+        approval={{
+          ...APPROVAL,
+          status: 'answered',
+          decision: 'approved',
+          args: { issueKey: 'ACME-13' },
+          argsEdited: true
+        }}
+      />
+    );
+    expect(screen.getByText('ACME-13')).toBeInTheDocument();
+    expect(screen.getByTestId('tool-approval-edited')).toHaveTextContent(
+      'You changed these arguments before approving.'
+    );
   });
 
   it('shows the arguments before the model-written justification, labelled as such', () => {
@@ -124,10 +220,10 @@ describe('ApprovalCard', () => {
     const { rerender } = render(
       <ApprovalCard approval={{ ...APPROVAL, decision: 'rejected' }} onDecide={() => {}} />
     );
-    expect(screen.queryByRole('button')).toBeNull();
+    expect(screen.queryByRole('button', { name: /Approve|Reject/ })).toBeNull();
     expect(screen.getByTestId('tool-approval-decision')).toHaveTextContent(/rejected this call/);
     rerender(<ApprovalCard approval={APPROVAL} />);
-    expect(screen.queryByRole('button')).toBeNull();
+    expect(screen.queryByRole('button', { name: /Approve|Reject/ })).toBeNull();
     rerender(<ApprovalCard approval={{ ...APPROVAL, status: 'expired' }} onDecide={() => {}} />);
     expect(screen.getByText(/This approval expired/)).toBeInTheDocument();
   });
@@ -175,6 +271,19 @@ describe('run projection of a chat tool approval', () => {
     });
   });
 
+  it('after an approval with edits shows the arguments that ran', () => {
+    const answered = {
+      ...interaction,
+      status: 'answered',
+      answer: { decision: 'approve', data: { editedArgs: { issueKey: 'ACME-13' } } }
+    };
+    expect(buildToolApproval(answered)).toMatchObject({
+      args: { issueKey: 'ACME-13' },
+      argsEdited: true
+    });
+    expect(buildToolApproval(interaction).argsEdited).toBeUndefined();
+  });
+
   it('a paused run waiting for approval hands control back to the user', () => {
     const run = {
       runId: 'chat-1',
@@ -211,6 +320,17 @@ describe('what a decision on the card sends', () => {
     );
     expect(toolApprovalAnswer({ interactionId: 'a-1', decision: 'maybe' })).toBeNull();
     expect(toolApprovalAnswer({ decision: 'approve' })).toBeNull();
+  });
+
+  it('carries edited arguments with an approval, never with a rejection', () => {
+    expect(
+      toolApprovalAnswer({ interactionId: 'a-1', decision: 'approve', args: { title: 'New' } })
+        .approvalResponse
+    ).toEqual({ interactionId: 'a-1', decision: 'approve', args: { title: 'New' } });
+    expect(
+      toolApprovalAnswer({ interactionId: 'a-1', decision: 'reject', args: { title: 'New' } })
+        .approvalResponse
+    ).toEqual({ interactionId: 'a-1', decision: 'reject' });
   });
 });
 

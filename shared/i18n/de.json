@@ -367,7 +367,20 @@
         "internal": "Intern",
         "external": "Extern"
       },
-      "waiting": "Freigabe erforderlich: {{tool}}"
+      "waiting": "Freigabe erforderlich: {{tool}}",
+      "introEditing": "Ändern Sie die Werte unten und genehmigen Sie dann. Das Tool läuft mit Ihren Werten. Es wird nichts gesendet, bevor Sie entscheiden.",
+      "edit": "Bearbeiten",
+      "discardEdits": "Änderungen verwerfen",
+      "approveEdited": "Mit meinen Änderungen genehmigen",
+      "ranWithEdits": "Sie haben diese Argumente vor dem Genehmigen geändert.",
+      "showJson": "Genaue Argumente anzeigen (JSON)",
+      "hideJson": "Genaue Argumente ausblenden",
+      "noArguments": "Keine Argumente",
+      "emptyValue": "(leer)",
+      "noValues": "(keine)",
+      "onePerLine": "Ein Eintrag pro Zeile",
+      "needsWholeNumber": "Geben Sie eine ganze Zahl ein.",
+      "needsNumber": "Geben Sie eine Zahl ein."
     },
     "sourcePassage": {
       "more": "mehr",
@@ -5559,7 +5572,9 @@
         "alwaysInstalledHelp": "Diese Integration ist immer installiert und aktiv; schalten Sie stattdessen unten einzelne Aktionen ab.",
         "onePerLine": "Ein Eintrag pro Zeile",
         "elicitation": "Dem Server erlauben, Chat-Nutzern während eines Aufrufs Fragen zu stellen",
-        "elicitationHelp": "Der Server kann während eines Tool-Aufrufs um eine Bestätigung oder einen fehlenden Wert bitten oder den Benutzer auf eine eigene Seite schicken; der Chat zeigt das an. Nur für Server, die über Streamable HTTP verbunden sind. Aus: Dem Server wird das nicht angeboten, und er arbeitet ohne Rückfrage weiter."
+        "elicitationHelp": "Der Server kann während eines Tool-Aufrufs um eine Bestätigung oder einen fehlenden Wert bitten oder den Benutzer auf eine eigene Seite schicken; der Chat zeigt das an. Nur für Server, die über Streamable HTTP verbunden sind. Aus: Dem Server wird das nicht angeboten, und er arbeitet ohne Rückfrage weiter.",
+        "apps": "Interaktive Ansichten des Servers im Chat anzeigen",
+        "appsHelp": "Manche Server zeigen neben der Antwort ein Formular oder ein Diagramm statt nur Text (MCP Apps). Aus: Der Server erfährt, dass der Chat nur Text anzeigt, und seine Tools antworten mit Text."
       },
       "connections": {
         "title": "Verbundene Benutzer",

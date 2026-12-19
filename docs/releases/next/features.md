@@ -1,5 +1,31 @@
 # Features — Unreleased
 
+## Read and Change a Tool Call's Arguments Before You Approve It
+
+**For:** users · **Available:** on by default, wherever the chat asks you to approve a tool call
+
+The approval card now lists what the assistant wants to send in plain words, one row per value,
+instead of JSON. Select **Edit** to change a value before it is sent, such as the title or the
+labels of a GitHub issue. Then select **Approve with my changes**. The tool runs with your values,
+and the assistant continues from there.
+
+- Text, numbers, yes/no values and lists can be changed. Nested values are shown but stay as they
+  are.
+- **Show the exact arguments (JSON)** still shows exactly what the tool gets.
+
+**Learn more:** [Tool approval → In the chat](../../tool-approval.md#in-the-chat)
+
+## Switch Off Interactive Views for One Integration
+
+**For:** admins · **Available:** under **Admin → Integrations**, on each MCP server
+
+You can now decide per integration whether its interactive views (MCP Apps) show in the chat.
+Edit the integration and clear **Show the server's interactive views in the chat**. The server is
+then told that the chat shows text only, and its tools answer in text. Before, only the generic
+**MCP server** integration had this setting.
+
+**Learn more:** [MCP integration → Enabling and disabling](../../mcp-integration.md#enabling-and-disabling)
+
 ## Approve Dynamically Registered MCP Clients
 
 **For:** admins · **Available:** when you switch it on under **Admin → MCP gateway → Client identification**

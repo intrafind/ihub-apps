@@ -1328,7 +1328,7 @@ function ChatMessage({
 
         {/* Tool approval (#2945): the call waits for the user's decision. */}
         {!isUser && message.toolApproval && (
-          <ApprovalCard approval={message.toolApproval} onDecide={onToolApproval} />
+          <ApprovalCard approval={message.toolApproval} onDecide={onToolApproval} editable />
         )}
 
         {/* What the finished turn searched for and found. Rendered here rather

@@ -39,6 +39,91 @@ export const APPROVAL_DECISIONS = Object.freeze(['approve', 'reject']);
 /** The grants a person can give with an approval ("allow for this chat"). */
 export const APPROVAL_GRANTS = Object.freeze(['chat']);
 
+/** Longest edited argument object (serialized) an approval answer may carry. */
+export const MAX_EDITED_ARGS_CHARS = 64 * 1024;
+
+/**
+ * How a person may change one argument of a call on the approval card, or
+ * null when it stays as the assistant wrote it. Text, numbers, switches and
+ * lists of text can be edited; nested objects and mixed lists cannot.
+ *
+ * @param {unknown} value - the argument as the assistant wrote it
+ * @returns {'text'|'integer'|'number'|'boolean'|'textList'|null}
+ */
+export function editableArgKind(value) {
+  if (typeof value === 'string') return 'text';
+  if (typeof value === 'number' && Number.isFinite(value)) {
+    return Number.isInteger(value) ? 'integer' : 'number';
+  }
+  if (typeof value === 'boolean') return 'boolean';
+  if (Array.isArray(value) && value.every(item => typeof item === 'string')) return 'textList';
+  return null;
+}
+
+function fitsKind(kind, value) {
+  if (kind === 'text') return typeof value === 'string';
+  if (kind === 'integer') return Number.isInteger(value);
+  if (kind === 'number') return typeof value === 'number' && Number.isFinite(value);
+  if (kind === 'boolean') return typeof value === 'boolean';
+  if (kind === 'textList') {
+    return Array.isArray(value) && value.every(item => typeof item === 'string');
+  }
+  return false;
+}
+
+function canonicalJson(value) {
+  const canonical = v => {
+    if (Array.isArray(v)) return v.map(canonical);
+    if (v && typeof v === 'object') {
+      return Object.fromEntries(
+        Object.keys(v)
+          .sort(compareCodeUnits)
+          .map(key => [key, canonical(v[key])])
+      );
+    }
+    return v;
+  };
+  return JSON.stringify(canonical(value));
+}
+
+/**
+ * The arguments a call runs with after the person edited them on the
+ * approval card. The edit may change the values the card lets them change
+ * ({@link editableArgKind}), each to a value of the same kind; it cannot add
+ * or drop an argument, nor change a nested object.
+ *
+ * @param {Object} shown - the arguments the card showed (the assistant's)
+ * @param {unknown} edited - the arguments the person sent back
+ * @returns {{ok: true, args: Object, changed: string[]} | {ok: false, reason: string}}
+ */
+export function applyEditedArgs(shown, edited) {
+  const original = shown && typeof shown === 'object' && !Array.isArray(shown) ? shown : {};
+  if (!edited || typeof edited !== 'object' || Array.isArray(edited)) {
+    return { ok: false, reason: 'The edited arguments must be an object' };
+  }
+  if (JSON.stringify(edited).length > MAX_EDITED_ARGS_CHARS) {
+    return { ok: false, reason: 'The edited arguments are too long' };
+  }
+  const keys = Object.keys(original);
+  const editedKeys = Object.keys(edited);
+  if (editedKeys.length !== keys.length || editedKeys.some(key => !Object.hasOwn(original, key))) {
+    return { ok: false, reason: 'The edited arguments must keep the same names' };
+  }
+  const changed = [];
+  for (const key of keys) {
+    const before = original[key];
+    const after = edited[key];
+    if (canonicalJson(before) === canonicalJson(after)) continue;
+    const kind = editableArgKind(before);
+    if (!kind) return { ok: false, reason: `The argument "${key}" cannot be edited` };
+    if (!fitsKind(kind, after)) {
+      return { ok: false, reason: `The argument "${key}" must stay a ${kind} value` };
+    }
+    changed.push(key);
+  }
+  return { ok: true, args: { ...original, ...edited }, changed };
+}
+
 /**
  * Error codes the model receives as a tool result when a gated call did not
  * run. The model can carry on with them instead of the turn failing.
