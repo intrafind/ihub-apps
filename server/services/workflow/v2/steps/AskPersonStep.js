@@ -9,8 +9,10 @@
  * continues it with the answer, which becomes the step's output `{ answer }`.
  *
  * The question is a template: it sees only the step's `variables`, and a
- * value that holds `{{…}}` is shown as it is. Only the owner of the run
- * answers: the interaction carries no approver groups.
+ * value that holds `{{…}}` is shown as it is. The owner of the run answers,
+ * unless the step names `approvers`: then the interaction carries them as its
+ * approver groups, and only their members answer (from the approvals queue).
+
  *
  * @module services/workflow/v2/steps/AskPersonStep
  */
@@ -64,8 +66,29 @@ export function promptOf(step, scope, language = 'en') {
  * @param {Object} params.step
  * @param {import('../references.js').ReferenceScope} params.scope
  * @param {string} [params.language]
- * @returns {Promise<{wait: {kind: 'question', prompt: Object}}>}
+ * @returns {Promise<{wait: {kind: 'question', prompt: Object, policy?: {approverGroups: string[]}}}>}
  */
 export async function runAskPersonStep({ step, scope, language = 'en' }) {
-  return { wait: { kind: 'question', prompt: promptOf(step, scope, language) } };
+  const approverGroups = approverGroupsOf(step);
+  return {
+    wait: {
+      kind: 'question',
+      prompt: promptOf(step, scope, language),
+      ...(approverGroups.length > 0 ? { policy: { approverGroups } } : {})
+    }
+  };
+}
+
+/**
+ * The groups that answer the step's question, without blanks and repeats.
+ * Empty: the person the run runs for answers.
+ *
+ * @param {Object} step
+ * @returns {string[]}
+ */
+export function approverGroupsOf(step) {
+  if (!Array.isArray(step?.approvers)) return [];
+  return [
+    ...new Set(step.approvers.filter(g => typeof g === 'string' && g.trim()).map(g => g.trim()))
+  ];
 }
