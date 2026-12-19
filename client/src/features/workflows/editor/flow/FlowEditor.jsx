@@ -122,7 +122,16 @@ function edgeLook(t, edge) {
  * The side panel of the selected step: its form, the steps it runs after, and
  * Duplicate and Remove.
  */
-function StepPanel({ workflow, step, onChange, onConnect, onDisconnect, apply, nameOf }) {
+function StepPanel({
+  workflow,
+  step,
+  onChange,
+  onConnect,
+  onDisconnect,
+  apply,
+  nameOf,
+  approverGroups = null
+}) {
   const { t } = useTranslation();
   const choices = runsAfterChoices(workflow, step.id);
   const isStart = step.kind === 'start';
@@ -172,6 +181,7 @@ function StepPanel({ workflow, step, onChange, onConnect, onDisconnect, apply, n
         workflow={workflow}
         choices={referencesFor(workflow, step.id)}
         onChange={next => onChange(updateStep(workflow, step.id, next, AS_DRAWN))}
+        approverGroups={approverGroups}
       />
       {!isStart && (
         <div className="flex flex-wrap gap-2">
@@ -226,7 +236,7 @@ function StepPanel({ workflow, step, onChange, onConnect, onDisconnect, apply, n
  * @param {(workflow: Object) => void} props.onChange
  * @param {Object<string, string[]>} [props.problems] - Step id → what the last save said about it.
  */
-function FlowEditorInner({ workflow, onChange, problems = NO_PROBLEMS }) {
+function FlowEditorInner({ workflow, onChange, problems = NO_PROBLEMS, approverGroups = null }) {
   const { t, i18n } = useTranslation();
   const announce = useAnnounce();
   const [selectedId, setSelectedId] = useState(null);
@@ -471,6 +481,7 @@ function FlowEditorInner({ workflow, onChange, problems = NO_PROBLEMS }) {
             onDisconnect={onDisconnectSteps}
             apply={apply}
             nameOf={nameOf}
+            approverGroups={approverGroups}
           />
         )}
       </div>
