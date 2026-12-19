@@ -1,0 +1,67 @@
+{
+  "id": "finish_run",
+  "name": {
+    "en": "Finish the run",
+    "de": "Lauf abschließen"
+  },
+  "description": {
+    "en": "Say how this run of the agent ends, as your last step before the final answer. endState: done (the task is finished), no_change (you checked and nothing needed doing), blocked (you cannot go on without something you do not have) or needs_attention (the user has to decide or do something). For blocked and needs_attention give the reason and the action you expect from the user. List what is still open, so a later chat can take it up.",
+    "de": "Angeben, wie dieser Lauf des Agenten endet, als letzter Schritt vor der Antwort. endState: done (die Aufgabe ist erledigt), no_change (geprüft, es war nichts zu tun), blocked (es geht ohne etwas nicht weiter, das fehlt) oder needs_attention (der Nutzer muss etwas entscheiden oder tun). Bei blocked und needs_attention den Grund und die erwartete Aktion des Nutzers angeben. Offene Punkte auflisten, damit ein späterer Chat sie aufgreifen kann."
+  },
+  "sideEffect": "read",
+  "dataFlow": "internal",
+  "enabled": true,
+  "parameters": {
+    "type": "object",
+    "properties": {
+      "endState": {
+        "type": "string",
+        "enum": ["done", "no_change", "blocked", "needs_attention"],
+        "description": {
+          "en": "How the run ends",
+          "de": "Wie der Lauf endet"
+        }
+      },
+      "result": {
+        "type": "string",
+        "description": {
+          "en": "What the run achieved or found, in one or two sentences",
+          "de": "Was der Lauf erreicht oder gefunden hat, in ein oder zwei Sätzen"
+        }
+      },
+      "open": {
+        "type": "array",
+        "items": {
+          "type": "string"
+        },
+        "description": {
+          "en": "What is still open, one short item each",
+          "de": "Was noch offen ist, je ein kurzer Punkt"
+        }
+      },
+      "reason": {
+        "type": "string",
+        "enum": [
+          "needs_input",
+          "needs_decision",
+          "missing_access",
+          "tool_failed",
+          "limit_reached",
+          "other"
+        ],
+        "description": {
+          "en": "For blocked and needs_attention: why",
+          "de": "Bei blocked und needs_attention: warum"
+        }
+      },
+      "action": {
+        "type": "string",
+        "description": {
+          "en": "For blocked and needs_attention: what the user should do",
+          "de": "Bei blocked und needs_attention: was der Nutzer tun soll"
+        }
+      }
+    },
+    "required": ["endState", "result"]
+  }
+}

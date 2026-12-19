@@ -51,6 +51,7 @@ import { ChatShareRepository } from './ChatShareRepository.js';
 import { DELEGATE_CHAT_KIND, isDelegateChat, isListableChat } from './chatKinds.js';
 import { isAgentId } from '../../../shared/agentDefinition.js';
 import { AgentChatIndex } from '../agents/agentChats.js';
+import { AgentChatTextIndex } from '../agents/chatSearch.js';
 
 const COMPONENT = 'ChatRepository';
 
@@ -209,6 +210,8 @@ const OPTIONAL_MESSAGE_FIELDS = [
   'provenance',
   // What an answer is based on — the kinds of source it used (see services/chat/answerBasis.js).
   'answerBasis',
+  // How the run of an agent ended (see services/agents/agentRunEnd.js).
+  'agentRun',
   // An answer continued after a server restart: `{ attempt, reason, at }`
   // (see services/run/jobs/resume.js).
   'resumedAfterRestart',
@@ -2269,6 +2272,7 @@ export class ChatRepository {
     if (proceeded && result?.agentId) {
       try {
         await new AgentChatIndex({ documents: this.documents }).remove(result.agentId, chatId);
+        await new AgentChatTextIndex({ documents: this.documents }).remove(result.agentId, chatId);
       } catch (error) {
         this.logger.error('Index entry of a deleted agent chat not removed', {
           component: COMPONENT,
