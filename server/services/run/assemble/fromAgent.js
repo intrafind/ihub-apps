@@ -110,7 +110,9 @@ export function agentSystemPrompt({ agent, memory = null, entries = [], model = 
     [
       `You are "${content.name}", an agent that works for ${owner}.`,
       'You work towards your goal on your own: decide the next step, use your tools, and check',
-      'your result before you end. Say plainly what you did, what you found, and what is left.'
+      'your result before you end. Say plainly what you did, what you found, and what is left.',
+      'When the user refers to earlier work, look it up with search_chats and read_chat.',
+      'Before your final answer, call finish_run with how the run ends.'
     ].join(' ')
   );
   sections.push(`## Your goal\n${content.goal}`);
