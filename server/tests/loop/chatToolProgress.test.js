@@ -237,7 +237,9 @@ function heldBody(signal) {
       controller.enqueue(
         encoder.encode(`data: ${typeof event === 'string' ? event : JSON.stringify(event)}\n\n`)
       ),
-    close: () => controller.close()
+    close: () => controller.close(),
+    /** True once the reader has taken every pushed chunk. */
+    drained: () => controller.desiredSize >= 1
   };
 }
 
@@ -251,6 +253,16 @@ const heldResponse = held =>
 
 const settle = async (rounds = 5) => {
   for (let i = 0; i < rounds; i++) await new Promise(resolve => setImmediate(resolve));
+};
+
+/**
+ * Wait until the turn has read every chunk pushed to `held`, then let it
+ * handle them. A fixed number of rounds is not enough on a slow machine.
+ */
+const untilRead = async held => {
+  for (let i = 0; i < 500 && !held.drained(); i++) await settle(1);
+  assert.ok(held.drained(), 'the turn reads the pushed chunks');
+  await settle();
 };
 
 /**
@@ -417,16 +429,18 @@ test('another tool is announced only when its arguments keep streaming past 1.5 
   const chatId = newChatId('deferred');
   const frames = captureFrames(t, chatId);
   const slow = heldBody();
-  const { service } = makeService([() => heldResponse(slow), finalAnswer]);
+  const call = reachedHeldResponse(slow);
+  const { service } = makeService([call.respond, finalAnswer]);
   const running = turn(service, { chatId, prepData: prep([WIKI_TOOL]) });
+  await call.reached;
 
   slow.push(callStart(0, 'call_w', 'mcp_wiki__create_page'));
   slow.push(callFragment(0, '{"body":"first part'));
-  await settle();
+  await untilRead(slow);
   assert.deepEqual(phases(frames, 'args'), [], 'a fast call would end here: no row yet');
   mock.timers.tick(1600);
   slow.push(callFragment(0, ' and more'));
-  await settle();
+  await untilRead(slow);
   const [announced] = phases(frames, 'args');
   assert.equal(announced.data.callId, 'call_w');
   assert.equal(announced.data.data.title, 'create_page');
