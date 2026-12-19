@@ -864,7 +864,8 @@ export class LLMClient {
     let outputFilter = null;
     if (guardrailsOn) {
       try {
-        this.contentGuardrails.checkInput({
+        // A long request is checked off the event loop: then a promise.
+        await this.contentGuardrails.checkInput({
           ...guardrailCall,
           messages,
           precheck: params.guardrails || null

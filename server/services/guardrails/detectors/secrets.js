@@ -26,13 +26,14 @@
  * @module services/guardrails/detectors/secrets
  */
 import configCache from '../../../configCache.js';
+import { findSecrets, MIN_SECRET_LENGTH } from '../runChain.js';
 import { decryptIfEncrypted } from '../../../utils/configSecrets.js';
 import { SECRET_FIELDS_BY_TYPE } from '../../../validators/credentialSchema.js';
 import { isEnvVarPlaceholder } from '../../../utils/redactedSecrets.js';
 import tokenStorageService from '../../TokenStorageService.js';
 
 /** Shortest value that counts as a secret. */
-export const MIN_SECRET_LENGTH = 16;
+export { MIN_SECRET_LENGTH };
 /** Least Shannon entropy per character of a value that counts as a secret. */
 export const MIN_ENTROPY_BITS = 3;
 
@@ -211,14 +212,5 @@ export function resetInstallationSecretsMemo() {
  * @returns {Array<{kind: 'secret', detector: 'secrets', start: number, end: number}>}
  */
 export function detectSecrets(text, secrets = getInstallationSecrets()) {
-  const findings = [];
-  if (typeof text !== 'string' || text.length < MIN_SECRET_LENGTH) return findings;
-  for (const secret of secrets) {
-    let at = text.indexOf(secret);
-    while (at !== -1) {
-      findings.push({ kind: 'secret', detector: 'secrets', start: at, end: at + secret.length });
-      at = text.indexOf(secret, at + secret.length);
-    }
-  }
-  return findings;
+  return findSecrets(text, secrets);
 }

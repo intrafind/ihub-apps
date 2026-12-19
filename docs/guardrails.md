@@ -70,6 +70,14 @@ reload and apply your change again.
 - **A warning on a message**: for now, it acts as the guardrail's `unattended` action. The dialog
   that lets people edit or send anyway comes in a later version.
 
+## Large attachments
+
+A message with a large attachment is checked in a separate thread, so the check does not slow
+down other people's requests. A custom pattern gets more time on a long text: 20 ms, plus 5 ms
+for every 100,000 characters, at most 1 second. A pattern that still runs out of time follows the
+guardrail's **On error** setting. To leave attachments out of a guardrail, clear **Attached files**
+under **What to check**.
+
 ## How answers are checked
 
 The end of an answer that could still become a match is held back until the next piece arrives.
