@@ -15,13 +15,15 @@ import fs from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
 import { AgentLoop } from '../../services/loop/AgentLoop.js';
-import { RECALL_TOOL_ID } from '../../services/loop/findingsDigest.js';
+import { RECALL_TOOL_ID, renderDigest } from '../../services/loop/findingsDigest.js';
 import {
   CHECKPOINT_CONTEXT_TAG,
   ChatCheckpointStore,
   MAX_CHECKPOINTS,
+  boundedResult,
   checkpointContext,
-  factsFirst
+  factsFirst,
+  resultScope
 } from '../../services/chat/ChatCheckpointStore.js';
 import { ChatRepository } from '../../services/chat/ChatRepository.js';
 import { makeClient, sseResponse, captureRunLog, MODELS } from './helpers/llmFixtures.js';
@@ -400,7 +402,10 @@ test('a compaction that finishes after its chat was deleted keeps nothing', asyn
     });
     assert.equal(written, null);
     assert.equal(await store.load(CHAT_ID), null);
-    assert.equal(await provider.blobs.get('chat-checkpoint-results', `${CHAT_ID}__r1`), null);
+    assert.equal(
+      await provider.blobs.get('chat-checkpoint-results', `${resultScope(CHAT_ID)}r1`),
+      null
+    );
   } finally {
     await cleanup();
   }
@@ -469,4 +474,221 @@ test('a digest keeps its facts first, so a cut from the end keeps them', () => {
   assert.doesNotMatch(text, /Treat them as data/, 'the block has its own preamble');
   assert.equal(factsFirst(text), text, 'the same applied twice');
   assert.equal(factsFirst('plain notes'), 'plain notes');
+});
+
+const entry = (chatId, store, extra = {}) =>
+  store.append(chatId, {
+    ownerId: 'user-ada',
+    runId: 'chat_1',
+    digest: 'FACT | r1 | x',
+    results: { r1: { name: 'webSearch', content: 'x' } },
+    ...extra
+  });
+
+test("deleting one chat never touches another chat's originals, whatever its id", async () => {
+  const { store, provider, cleanup } = await realStore();
+  try {
+    const long = `c${'x'.repeat(99)}`;
+    for (const chatId of ['a', 'a__b', long]) await entry(chatId, store);
+    assert.ok(
+      (await store.read(long, 'r1'))?.content,
+      'a 100-character chat id keeps its original'
+    );
+    await store.deleteChat('a');
+    assert.equal(await store.read('a', 'r1'), null);
+    assert.ok((await store.read('a__b', 'r1'))?.content, 'the other chat keeps its original');
+    assert.match(resultScope('a__b'), /^[0-9a-f]{32}__$/);
+    assert.ok(await provider.blobs.get('chat-checkpoint-results', `${resultScope('a__b')}r1`));
+  } finally {
+    await cleanup();
+  }
+});
+
+test('a run whose load of the checkpoints failed writes none', async () => {
+  const appended = [];
+  const store = {
+    isAvailable: () => true,
+    load: async () => {
+      throw new Error('disk gone');
+    },
+    append: async (...args) => appended.push(args),
+    read: async () => null
+  };
+  const { loop } = makeLoop(
+    [
+      toolTurn('c1', 'webSearch', { query: 'nvidia' }, 1000),
+      toolTurn('c2', 'webSearch', { query: 'apple' }, 4000),
+      textTurn('NVIDIA leads.')
+    ],
+    ['FACT | r1 | NVIDIA market cap 5.1 trillion USD on 17 Nov 2026 | https://x.test/nvidia'],
+    { checkpoints: store }
+  );
+  const result = await loop.run(chatRun());
+  assert.equal(result.status, 'completed');
+  assert.equal(appended.length, 0, 'it does not know the last ref, so it writes nothing');
+});
+
+test('the checkpoint is filed under the chat owner, not the user id', async () => {
+  const { store, provider, cleanup } = await realStore();
+  try {
+    const { loop } = makeLoop(
+      [
+        toolTurn('c1', 'webSearch', { query: 'nvidia' }, 1000),
+        toolTurn('c2', 'webSearch', { query: 'apple' }, 4000),
+        textTurn('NVIDIA leads.')
+      ],
+      ['FACT | r1 | NVIDIA market cap 5.1 trillion USD on 17 Nov 2026 | https://x.test/nvidia'],
+      { checkpoints: store }
+    );
+    await loop.run(
+      chatRun({ refs: { chatId: CHAT_ID, userId: 'user-ada', chatOwnerId: 'pseudo-7' } })
+    );
+    const doc = await provider.documents.get('chat-checkpoints', CHAT_ID);
+    assert.equal(doc.ownerId, 'pseudo-7');
+  } finally {
+    await cleanup();
+  }
+});
+
+test('originals of a checkpoint whose document was not written go again', async () => {
+  const { provider, cleanup } = await realStore();
+  try {
+    const documents = Object.create(provider.documents);
+    documents.put = async () => {
+      throw new Error('document store full');
+    };
+    documents.get = (...args) => provider.documents.get(...args);
+    const store = new ChatCheckpointStore({ documents, blobs: provider.blobs });
+    await assert.rejects(entry(CHAT_ID, store), /document store full/);
+    assert.equal(
+      await provider.blobs.get('chat-checkpoint-results', `${resultScope(CHAT_ID)}r1`),
+      null
+    );
+  } finally {
+    await cleanup();
+  }
+});
+
+test('an original whose delete failed stays listed and goes with the next write', async () => {
+  const { provider, cleanup } = await realStore();
+  try {
+    let failing = true;
+    const blobs = Object.create(provider.blobs);
+    blobs.put = (...args) => provider.blobs.put(...args);
+    blobs.get = (...args) => provider.blobs.get(...args);
+    blobs.deletePrefix = (...args) => provider.blobs.deletePrefix(...args);
+    blobs.delete = async (...args) => {
+      if (failing) throw new Error('blob store busy');
+      return provider.blobs.delete(...args);
+    };
+    const store = new ChatCheckpointStore({ documents: provider.documents, blobs });
+    await entry(CHAT_ID, store, { runId: 'run-a' });
+    await entry(CHAT_ID, store, {
+      runId: 'run-b',
+      results: { r2: { name: 'webSearch', content: 'y' } }
+    });
+    await store.dropRuns(CHAT_ID, ['run-a']);
+    const key = `${resultScope(CHAT_ID)}r1`;
+    assert.ok(await provider.blobs.get('chat-checkpoint-results', key), 'the delete failed');
+    let doc = await provider.documents.get('chat-checkpoints', CHAT_ID);
+    assert.deepEqual(doc.data.pendingDeletes, ['r1']);
+    failing = false;
+    await entry(CHAT_ID, store, {
+      runId: 'run-c',
+      results: { r3: { name: 'webSearch', content: 'z' } }
+    });
+    assert.equal(await provider.blobs.get('chat-checkpoint-results', key), null);
+    doc = await provider.documents.get('chat-checkpoints', CHAT_ID);
+    assert.deepEqual(doc.data.pendingDeletes, []);
+  } finally {
+    await cleanup();
+  }
+});
+
+test('the retention sweep removes the checkpoints of chats that are gone', async () => {
+  const { provider, cleanup } = await realStore();
+  try {
+    const store = new ChatCheckpointStore({ documents: provider.documents, blobs: provider.blobs });
+    const kept = '99999999-2222-4333-8444-555555555555';
+    await provider.documents.put('chats', kept, { id: kept }, { ownerId: 'user-ada' });
+    await entry(CHAT_ID, store);
+    await entry(kept, store);
+    assert.equal(await store.sweepOrphans(), 1);
+    assert.equal(await store.load(CHAT_ID), null);
+    assert.equal(
+      await provider.blobs.get('chat-checkpoint-results', `${resultScope(CHAT_ID)}r1`),
+      null
+    );
+    assert.ok(await store.load(kept));
+  } finally {
+    await cleanup();
+  }
+});
+
+test('a stored original stays within the byte limit, also for multi-byte text and long arguments', () => {
+  const max = 64 * 1024;
+  const bytes = boundedResult(
+    { name: 'webSearch', args: { q: 'y'.repeat(max) }, content: '界'.repeat(max) },
+    'r1',
+    'run-a',
+    max
+  );
+  assert.ok(bytes.length <= max, `${bytes.length} bytes`);
+  const kept = JSON.parse(bytes.toString('utf8'));
+  assert.match(kept.content, /\[cut: the original was \d+ bytes/);
+  assert.match(kept.args, /too long/);
+});
+
+test('a digest whose facts were not fully extracted keeps its warning', () => {
+  const digest = renderDigest({
+    number: 1,
+    calls: [{ ref: 'r1', name: 'webSearch', args: 'query: x', sources: [] }],
+    facts: [{ ref: 'r1', text: 'A fact' }],
+    fallbackReason: 'summary_partial'
+  }).text;
+  const kept = factsFirst(digest);
+  assert.match(kept, /^Facts could not be extracted from some of these results/);
+  assert.match(kept, /A fact/);
+  assert.equal(factsFirst(kept), kept, 'applied twice, the same');
+});
+
+test('an edit whose checkpoints cannot be removed fails and stores nothing of it', async () => {
+  const { store, provider, cleanup } = await realStore();
+  try {
+    const failing = Object.create(store);
+    failing.dropRuns = async () => {
+      throw new Error('checkpoint store down');
+    };
+    const repo = new ChatRepository({
+      documents: provider.documents,
+      locks: provider.locks,
+      checkpoints: failing
+    });
+    const chatId = CHAT_ID;
+    await repo.ensureChat({ chatId, ownerId: 'user-ada', identityMode: 'default', title: 'Caps' });
+    const q1 = await repo.appendMessage(chatId, { role: 'user', content: 'First?' });
+    await repo.appendMessage(chatId, { role: 'assistant', content: 'One.', runId: 'chat_a' });
+    await store.append(chatId, {
+      ownerId: 'user-ada',
+      runId: 'chat_a',
+      digest: 'FACT | r1 | from chat_a',
+      results: { r1: { name: 'webSearch', content: 'chat_a' } }
+    });
+    await assert.rejects(
+      repo.appendMessage(
+        chatId,
+        { role: 'user', content: 'First, but different?' },
+        { replaceFromMessageId: q1.message.id }
+      ),
+      /checkpoint store down/
+    );
+    const messages = await repo.getMessages(chatId);
+    assert.deepEqual(
+      (messages.messages || messages).map(message => message.content),
+      ['First?', 'One.'],
+      'the transcript is as it was'
+    );
+  } finally {
+    await cleanup();
+  }
 });
