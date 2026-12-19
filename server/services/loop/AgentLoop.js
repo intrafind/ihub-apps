@@ -111,6 +111,7 @@ import { toolCallOutcomeOf } from '../chat/answerOriginMetrics.js';
 import {
   CHECKPOINT_CONTEXT_TAG,
   checkpointContext,
+  checkpointMessage,
   getChatCheckpointStore
 } from '../chat/ChatCheckpointStore.js';
 import { endToolSpan, startToolSpan } from '../../telemetry/traces.js';
@@ -2487,14 +2488,12 @@ export class AgentLoop {
     ) {
       return;
     }
-    // Their own message after the system prompt, never in it: the digests
-    // summarise tool results (third-party text), and the system prefix stays
-    // the same for prompt caching.
+    // Their own message after the system prompt, never in it.
     const index = ctx.messages.findIndex(message => message?.role !== 'system');
     const at = index === -1 ? ctx.messages.length : index;
     ctx.messages = [
       ...ctx.messages.slice(0, at),
-      { role: 'user', content: text },
+      checkpointMessage(text),
       ...ctx.messages.slice(at)
     ];
   }
