@@ -17,7 +17,7 @@ export default function AgentAvatar({ agent, size = 'md' }) {
     <span
       aria-hidden="true"
       className={`${SIZES[size] || SIZES.md} shrink-0 inline-flex items-center justify-center rounded-xl text-white ${
-        agent?.color ? '' : 'bg-indigo-600'
+        agent?.color ? '' : 'bg-primary'
       }`}
       style={agent?.color ? { backgroundColor: agent.color } : undefined}
     >

@@ -59,25 +59,36 @@ export async function deleteAgentWithData(
 ) {
   const chatIndex = index || getAgentChatIndex();
   let chats = 0;
-  for (const entry of await chatIndex.list(agent.id)) {
-    if (deleteChat) {
-      try {
-        await deleteChat(entry.chatId);
-        chats += 1;
-      } catch (error) {
-        logger.error('A chat of a deleted agent was not removed', {
-          component: COMPONENT,
-          agentId: agent.id,
-          chatId: entry.chatId,
-          error: error.message
-        });
-        throw error;
-      }
-    }
-    await chatIndex.remove(agent.id, entry.chatId);
+  // A list stops at its scan limit; it is read again until no entry is left,
+  // so no chat of the agent is orphaned.
+  for (let entries = await chatIndex.list(agent.id); entries.length > 0;) {
+    if ((await deleteEntries(entries)) === 0) break;
+    entries = await chatIndex.list(agent.id);
   }
   await (textIndex || getAgentChatTextIndex()).removeAgent(agent.id);
   await (memoryStore || getAgentMemoryStore()).remove(agent.id);
   const deleted = await (repository || getAgentRepository()).delete(agent.id);
   return { deleted: Boolean(deleted), chats };
+
+  async function deleteEntries(entries) {
+    let removed = 0;
+    for (const entry of entries) {
+      if (deleteChat) {
+        try {
+          await deleteChat(entry.chatId);
+          chats += 1;
+        } catch (error) {
+          logger.error('A chat of a deleted agent was not removed', {
+            component: COMPONENT,
+            agentId: agent.id,
+            chatId: entry.chatId,
+            error: error.message
+          });
+          throw error;
+        }
+      }
+      if (await chatIndex.remove(agent.id, entry.chatId)) removed += 1;
+    }
+    return removed;
+  }
 }

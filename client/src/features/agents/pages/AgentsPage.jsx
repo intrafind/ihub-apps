@@ -5,6 +5,7 @@ import { useCallback, useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { useTranslation } from 'react-i18next';
 import Icon from '../../../shared/components/Icon';
+import { useAnnounce } from '../../../shared/announce/AnnouncerProvider';
 import { fetchAgents } from '../../../api';
 import { errorMessage, formatDateTime, formatRelative } from '../../tasks/utils/taskFormat';
 import AgentAvatar from '../components/AgentAvatar';
@@ -21,6 +22,12 @@ export default function AgentsPage() {
   const [limit, setLimit] = useState(0);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState(null);
+  const announce = useAnnounce();
+
+  // A failed load is said through the page's one live region.
+  useEffect(() => {
+    if (error) announce(error);
+  }, [error, announce]);
 
   const load = useCallback(async () => {
     setLoading(true);
@@ -49,7 +56,7 @@ export default function AgentsPage() {
       onClick={e => atLimit && e.preventDefault()}
       title={atLimit ? t('agents.list.limitReached', { limit }) : undefined}
       className={`inline-flex items-center gap-2 px-4 py-2 rounded-lg text-sm font-medium text-white ${
-        atLimit ? 'bg-indigo-300 cursor-not-allowed' : 'bg-indigo-600 hover:bg-indigo-700'
+        atLimit ? 'bg-primary/40 cursor-not-allowed' : 'bg-primary hover:bg-primary-hover'
       } ${className || ''}`}
     >
       <Icon name="plus" size="sm" />
@@ -62,27 +69,18 @@ export default function AgentsPage() {
       <div className="max-w-5xl mx-auto">
         <div className="flex flex-wrap items-start justify-between gap-4">
           <div className="min-w-0">
-            <h1 className="text-2xl font-semibold text-gray-900 dark:text-gray-100">
-              {t('agents.list.title')}
-            </h1>
-            <p className="mt-1 text-sm text-gray-600 dark:text-gray-400">
-              {t('agents.list.subtitle')}
-            </p>
+            <h1 className="text-2xl font-semibold text-fg">{t('agents.list.title')}</h1>
+            <p className="mt-1 text-sm text-fg-tertiary">{t('agents.list.subtitle')}</p>
           </div>
           {!loading && !error && agents.length > 0 && newButton()}
         </div>
 
         {atLimit && (
-          <p className="mt-4 text-sm text-amber-700 dark:text-amber-400">
-            {t('agents.list.limitReached', { limit })}
-          </p>
+          <p className="mt-4 text-sm text-warning">{t('agents.list.limitReached', { limit })}</p>
         )}
 
         {error && (
-          <div
-            role="alert"
-            className="mt-6 rounded-lg border border-red-200 bg-red-50 dark:bg-red-900/20 dark:border-red-800 px-4 py-3 text-sm text-red-700 dark:text-red-300 flex flex-wrap items-center gap-3"
-          >
+          <div className="mt-6 rounded-lg border border-danger/30 bg-danger-subtle px-4 py-3 text-sm text-danger-strong flex flex-wrap items-center gap-3">
             <span className="flex-1">{error}</span>
             <button
               type="button"
@@ -95,16 +93,12 @@ export default function AgentsPage() {
         )}
 
         {loading ? (
-          <p className="mt-10 text-sm text-gray-500" role="status">
-            {t('agents.list.loading')}
-          </p>
+          <p className="mt-10 text-sm text-fg-muted">{t('agents.list.loading')}</p>
         ) : !error && agents.length === 0 ? (
-          <div className="mt-10 rounded-xl border border-dashed border-gray-300 dark:border-gray-700 p-10 text-center">
-            <Icon name="cpu-chip" size="xl" className="mx-auto text-gray-500" />
-            <h2 className="mt-3 text-base font-semibold text-gray-900 dark:text-gray-100">
-              {t('agents.list.emptyTitle')}
-            </h2>
-            <p className="mt-1 text-sm text-gray-600 dark:text-gray-400 max-w-xl mx-auto">
+          <div className="mt-10 rounded-xl border border-dashed border-line p-10 text-center">
+            <Icon name="cpu-chip" size="xl" className="mx-auto text-fg-muted" />
+            <h2 className="mt-3 text-base font-semibold text-fg">{t('agents.list.emptyTitle')}</h2>
+            <p className="mt-1 text-sm text-fg-tertiary max-w-xl mx-auto">
               {t('agents.list.emptyText')}
             </p>
             {newButton('mt-4')}
@@ -116,11 +110,11 @@ export default function AgentsPage() {
               return (
                 <li
                   key={agent.id}
-                  className="relative bg-white dark:bg-gray-800/60 border border-gray-200 dark:border-gray-700 rounded-xl p-4 flex gap-3 hover:border-indigo-300 dark:hover:border-indigo-700 focus-within:ring-2 focus-within:ring-indigo-500"
+                  className="relative bg-surface/60 border border-line rounded-xl p-4 flex gap-3 hover:border-primary-fg/40 focus-within:ring-2 focus-within:ring-focus"
                 >
                   <AgentAvatar agent={agent} />
                   <div className="min-w-0 flex-1">
-                    <h2 className="font-medium text-gray-900 dark:text-gray-100 break-words">
+                    <h2 className="font-medium text-fg break-words">
                       <Link
                         to={agentPath(agent.id)}
                         className="focus:outline-hidden after:absolute after:inset-0 after:rounded-xl"
@@ -128,10 +122,10 @@ export default function AgentsPage() {
                         {agent.name}
                       </Link>
                     </h2>
-                    <p className="mt-1 text-sm text-gray-600 dark:text-gray-400 line-clamp-2 break-words">
+                    <p className="mt-1 text-sm text-fg-tertiary line-clamp-2 break-words">
                       {agent.goal}
                     </p>
-                    <p className="mt-2 flex flex-wrap items-center gap-x-2 gap-y-1 text-xs text-gray-600 dark:text-gray-400">
+                    <p className="mt-2 flex flex-wrap items-center gap-x-2 gap-y-1 text-xs text-fg-tertiary">
                       <span>{t('agents.runsAsYou')}</span>
                       <span aria-hidden="true">·</span>
                       {activity.lastActivityAt ? (
@@ -151,7 +145,7 @@ export default function AgentsPage() {
                       )}
                     </p>
                     {activity.needsYou > 0 && (
-                      <p className="mt-2 inline-flex items-center gap-1 rounded-full bg-amber-100 dark:bg-amber-900/40 text-amber-800 dark:text-amber-200 px-2 py-0.5 text-xs font-medium">
+                      <p className="mt-2 inline-flex items-center gap-1 rounded-full bg-warning-subtle text-warning px-2 py-0.5 text-xs font-medium">
                         <Icon name="exclamation-circle" size="xs" />
                         {t('agents.list.needsYou', { count: activity.needsYou })}
                       </p>

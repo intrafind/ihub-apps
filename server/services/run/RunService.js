@@ -134,12 +134,21 @@ let bypassLogged = false;
  * permission for unattended work (`agents/agentAccess.js`). A run that
  * belongs to no agent is never refused here.
  *
+ * "Nobody is present" is the run's origin, not `context.unattended`: a
+ * personal API key is typed as a client, so its runs are unattended for
+ * approvals, but the person behind it is the one who asked.
+ *
  * @param {Readonly<Object>} context - The run context.
+ * @param {Object} [options]
+ * @param {Object} [options.featureConfig] - Saved feature flags, for tests.
  * @returns {null | {code: string, message: string}}
  */
-export function refusalOfAgentRun(context) {
+export function refusalOfAgentRun(context, { featureConfig } = {}) {
   if (!context?.agentId) return null;
-  return agentRunRefusal(context.principal, { unattended: context.unattended === true });
+  return agentRunRefusal(context.principal, {
+    unattended: context.origin !== 'person',
+    featureConfig
+  });
 }
 
 /**

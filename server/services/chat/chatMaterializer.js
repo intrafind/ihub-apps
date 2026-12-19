@@ -960,7 +960,17 @@ export async function settleAssistantTurn({
     outcome.message = appended?.message ?? null;
     // A chat of an agent: how the run ended goes to the agent's index, its
     // search and, when it needs the user, a notice. Off the answer path.
-    if (chat.agent) void settleAgentRun({ chat, runId, status, content, repository });
+    if (chat.agent) {
+      void settleAgentRun({
+        chat,
+        runId,
+        status,
+        content,
+        repository,
+        watched: clientConnected === true,
+        tainted
+      });
+    }
     return outcome;
   } catch (err) {
     logger.error('Chat assistant turn not materialized', {

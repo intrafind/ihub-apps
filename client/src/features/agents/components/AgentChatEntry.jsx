@@ -7,10 +7,10 @@ import { formatDateTime, formatRelative } from '../../tasks/utils/taskFormat';
 import { agentChatPath } from '../utils/agentRoutes';
 
 const END_STATE_CLASS = {
-  done: 'bg-green-100 text-green-800 dark:bg-green-900/40 dark:text-green-200',
-  no_change: 'bg-gray-100 text-gray-700 dark:bg-gray-700 dark:text-gray-200',
-  blocked: 'bg-red-100 text-red-800 dark:bg-red-900/40 dark:text-red-200',
-  needs_attention: 'bg-amber-100 text-amber-800 dark:bg-amber-900/40 dark:text-amber-200'
+  done: 'bg-success-subtle text-success',
+  no_change: 'bg-subtle text-fg-secondary-strong',
+  blocked: 'bg-danger-subtle text-danger-strong',
+  needs_attention: 'bg-warning-subtle text-warning'
 };
 
 /** How a run of an agent ended, as a badge with a text. */
@@ -40,40 +40,36 @@ export default function AgentChatEntry({ agentId, entry, showAction = false }) {
   const language = i18n.language;
   const title = entry.title || t('agents.page.untitledChat');
   return (
-    <li className="bg-white dark:bg-gray-800/60 border border-gray-200 dark:border-gray-700 rounded-xl p-4">
+    <li className="bg-surface/60 border border-line rounded-xl p-4">
       <div className="flex flex-wrap items-center gap-2">
         <Link
           to={agentChatPath(agentId, entry.chatId)}
-          className="font-medium text-gray-900 dark:text-gray-100 hover:text-indigo-600 dark:hover:text-indigo-400 break-words"
+          className="font-medium text-fg hover:text-primary-fg break-words"
         >
           {title}
         </Link>
         <EndStateBadge endState={entry.endState} />
-        <span className="text-xs text-gray-600 dark:text-gray-400">
+        <span className="text-xs text-fg-tertiary">
           {t(`agents.chat.kind.${entry.kind || 'conversation'}`)}
         </span>
         <span
-          className="ml-auto text-xs text-gray-600 dark:text-gray-400"
+          className="ml-auto text-xs text-fg-tertiary"
           title={formatDateTime(entry.activityAt, language)}
         >
           {formatRelative(entry.activityAt, language)}
         </span>
       </div>
-      {entry.result && (
-        <p className="mt-1 text-sm text-gray-700 dark:text-gray-300 break-words">{entry.result}</p>
-      )}
+      {entry.result && <p className="mt-1 text-sm text-fg-secondary break-words">{entry.result}</p>}
       {showAction && entry.reason && (
-        <p className="mt-1 text-sm text-gray-700 dark:text-gray-300">
+        <p className="mt-1 text-sm text-fg-secondary">
           <span className="font-medium">{t(`agents.reason.${entry.reason}`)}</span>
           {entry.action ? ` ${entry.action}` : ''}
         </p>
       )}
       {entry.openItems?.length > 0 && (
         <div className="mt-2">
-          <p className="text-xs font-medium text-gray-600 dark:text-gray-400">
-            {t('agents.page.openItems')}
-          </p>
-          <ul className="mt-1 list-disc pl-5 text-sm text-gray-700 dark:text-gray-300">
+          <p className="text-xs font-medium text-fg-tertiary">{t('agents.page.openItems')}</p>
+          <ul className="mt-1 list-disc pl-5 text-sm text-fg-secondary">
             {entry.openItems.map((item, index) => (
               // eslint-disable-next-line @eslint-react/no-array-index-key -- open items are plain texts that may repeat
               <li key={`${index}-${item}`} className="break-words">

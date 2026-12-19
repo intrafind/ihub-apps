@@ -89,8 +89,8 @@ number). The **Agents** page says when you reached it.
 
 Agents are off until you switch them on:
 
-1. **Admin → Features → Agents** (`features.agents`).
+1. **Admin → Features → Agents**.
 2. Give the groups that may use them the permission **Use agents** under **Admin → Groups**.
 
-The number of agents per person and the versions kept per agent are `agents.maxAgentsPerUser`
-(default 20, 0 means no limit) and `agents.maxVersions` (default 50) in `platform.json`.
+How many agents a person may have, and how many earlier versions of an agent are kept, is set in
+the [platform configuration](platform.md#agents).

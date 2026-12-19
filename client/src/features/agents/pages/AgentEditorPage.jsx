@@ -6,9 +6,11 @@ import { Link, useNavigate, useParams } from 'react-router-dom';
 import { useTranslation } from 'react-i18next';
 import Icon from '../../../shared/components/Icon';
 import Switch from '../../../shared/components/Switch';
+import { useAnnounce } from '../../../shared/announce/AnnouncerProvider';
 import { createAgent, fetchAgent, fetchModels, updateAgent } from '../../../api';
 import { getLocalizedContent } from '../../../utils/localizeContent';
 import NotFound from '../../../pages/error/NotFound';
+import AgentLoadError from '../components/AgentLoadError';
 import { errorMessage } from '../../tasks/utils/taskFormat';
 import { AGENTS_PATH, agentPath } from '../utils/agentRoutes';
 import { AGENT_LIMITS, isAgentId } from '../../../../../shared/agentDefinition.js';
@@ -24,7 +26,7 @@ const EMPTY = {
 };
 
 const INPUT_CLASS =
-  'mt-1 block w-full rounded-lg border border-gray-300 dark:border-gray-600 bg-white dark:bg-gray-900 text-gray-900 dark:text-gray-100 px-3 py-2 text-sm focus:outline-hidden focus:border-indigo-500 focus:ring-2 focus:ring-indigo-500';
+  'mt-1 block w-full rounded-lg border border-line-control bg-control text-fg px-3 py-2 text-sm focus:outline-hidden focus:border-focus focus:ring-2 focus:ring-focus';
 
 /** The form state of a stored agent. */
 function formOf(agent) {
@@ -55,23 +57,23 @@ function contentOf(form, agent) {
 function Field({ id, label, hint, error, required, children }) {
   return (
     <div>
-      <label htmlFor={id} className="block text-sm font-medium text-gray-900 dark:text-gray-100">
+      <label htmlFor={id} className="block text-sm font-medium text-fg">
         {label}
         {required && (
-          <span className="text-red-600" aria-hidden="true">
+          <span className="text-danger" aria-hidden="true">
             {' '}
             *
           </span>
         )}
       </label>
       {hint && (
-        <p id={`${id}-hint`} className="mt-0.5 text-xs text-gray-600 dark:text-gray-400">
+        <p id={`${id}-hint`} className="mt-0.5 text-xs text-fg-tertiary">
           {hint}
         </p>
       )}
       {children}
       {error && (
-        <p id={`${id}-error`} className="mt-1 text-xs text-red-700 dark:text-red-400">
+        <p id={`${id}-error`} className="mt-1 text-xs text-danger">
           {error}
         </p>
       )}
@@ -96,9 +98,17 @@ export default function AgentEditorPage() {
   const validId = !editing || isAgentId(agentId);
   const [loading, setLoading] = useState(editing && validId);
   const [missing, setMissing] = useState(false);
+  const [loadFailed, setLoadFailed] = useState(false);
+  const [attempt, setAttempt] = useState(0);
   const [errors, setErrors] = useState({});
   const [saveError, setSaveError] = useState(null);
   const [saving, setSaving] = useState(false);
+  const announce = useAnnounce();
+
+  // A failed save is said through the page's one live region.
+  useEffect(() => {
+    if (saveError) announce(saveError);
+  }, [saveError, announce]);
 
   useEffect(() => {
     if (!editing || !validId) return undefined;
@@ -109,12 +119,17 @@ export default function AgentEditorPage() {
         setAgent(found);
         setForm(formOf(found));
       })
-      .catch(() => !cancelled && setMissing(true))
+      .catch(err => {
+        if (cancelled) return;
+        // Only a 404 is a missing agent; anything else can be tried again.
+        if (err?.status === 404) setMissing(true);
+        else setLoadFailed(true);
+      })
       .finally(() => !cancelled && setLoading(false));
     return () => {
       cancelled = true;
     };
-  }, [agentId, editing, validId]);
+  }, [agentId, editing, validId, attempt]);
 
   useEffect(() => {
     let cancelled = false;
@@ -127,6 +142,17 @@ export default function AgentEditorPage() {
   }, []);
 
   if (missing || !validId) return <NotFound />;
+  if (loadFailed) {
+    return (
+      <AgentLoadError
+        onRetry={() => {
+          setLoadFailed(false);
+          setLoading(true);
+          setAttempt(value => value + 1);
+        }}
+      />
+    );
+  }
 
   const set = key => value => setForm(prev => ({ ...prev, [key]: value }));
   const fieldId = key => `${baseId}-${key}`;
@@ -175,23 +201,21 @@ export default function AgentEditorPage() {
       <div className="max-w-3xl mx-auto">
         <Link
           to={backTo}
-          className="inline-flex items-center gap-1 text-sm text-gray-600 dark:text-gray-400 hover:text-indigo-600"
+          className="inline-flex items-center gap-1 text-sm text-fg-tertiary hover:text-primary-fg"
         >
           <Icon name="chevron-left" size="sm" />
           {editing ? t('agents.editor.backToAgent') : t('agents.editor.backToList')}
         </Link>
-        <h1 className="mt-3 text-2xl font-semibold text-gray-900 dark:text-gray-100">
+        <h1 className="mt-3 text-2xl font-semibold text-fg">
           {editing ? t('agents.editor.editTitle') : t('agents.editor.newTitle')}
         </h1>
-        <p className="mt-2 inline-flex items-center gap-2 text-sm text-gray-700 dark:text-gray-300">
+        <p className="mt-2 inline-flex items-center gap-2 text-sm text-fg-secondary">
           <Icon name="user" size="sm" />
           {t('agents.editor.runsAs')}
         </p>
 
         {loading ? (
-          <p className="mt-8 text-sm text-gray-500" role="status">
-            {t('agents.list.loading')}
-          </p>
+          <p className="mt-8 text-sm text-fg-muted">{t('agents.list.loading')}</p>
         ) : (
           <form onSubmit={submit} noValidate className="mt-6 space-y-5">
             <Field
@@ -280,7 +304,7 @@ export default function AgentEditorPage() {
               </select>
             </Field>
             <fieldset className="space-y-3">
-              <legend className="text-sm font-medium text-gray-900 dark:text-gray-100">
+              <legend className="text-sm font-medium text-fg">
                 {t('agents.editor.worksWith')}
               </legend>
               <Switch
@@ -296,10 +320,7 @@ export default function AgentEditorPage() {
             </fieldset>
 
             {saveError && (
-              <div
-                role="alert"
-                className="rounded-lg border border-red-200 bg-red-50 dark:bg-red-900/20 dark:border-red-800 px-4 py-3 text-sm text-red-700 dark:text-red-300"
-              >
+              <div className="rounded-lg border border-danger/30 bg-danger-subtle px-4 py-3 text-sm text-danger-strong">
                 {saveError}
               </div>
             )}
@@ -308,7 +329,7 @@ export default function AgentEditorPage() {
               <button
                 type="submit"
                 disabled={saving}
-                className="inline-flex items-center gap-2 px-4 py-2 rounded-lg text-sm font-medium text-white bg-indigo-600 hover:bg-indigo-700 disabled:opacity-60"
+                className="inline-flex items-center gap-2 px-4 py-2 rounded-lg text-sm font-medium text-white bg-primary hover:bg-primary-hover disabled:opacity-60"
               >
                 {saving
                   ? t('common.saving')
@@ -318,7 +339,7 @@ export default function AgentEditorPage() {
               </button>
               <Link
                 to={backTo}
-                className="inline-flex items-center px-4 py-2 rounded-lg text-sm font-medium border border-gray-300 dark:border-gray-600 text-gray-700 dark:text-gray-200 hover:bg-gray-50 dark:hover:bg-gray-800"
+                className="inline-flex items-center px-4 py-2 rounded-lg text-sm font-medium border border-button-secondary-border bg-button-secondary text-button-secondary-fg hover:bg-button-secondary-hover"
               >
                 {t('common.cancel')}
               </Link>

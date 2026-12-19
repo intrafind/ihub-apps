@@ -109,6 +109,14 @@ export const agentContentSchema = z
   });
 
 /**
+ * The body of `POST /api/agents/{agentId}/versions/{version}/_restore`:
+ * optionally `expectedVersion`, the version the restore was chosen against.
+ */
+export const agentRestoreSchema = z
+  .object({ expectedVersion: z.number().int().min(1).optional() })
+  .strict();
+
+/**
  * The body of `PATCH /api/agents/{agentId}`: any content keys (merged into
  * the stored content and checked whole), and `expectedVersion`, the version
  * the caller changed, which refuses the change when the agent moved on.
