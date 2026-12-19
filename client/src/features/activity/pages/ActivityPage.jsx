@@ -14,6 +14,7 @@ import ActivityRow from '../components/ActivityRow';
 import ScheduledSection from '../components/ScheduledSection';
 import ActivityTabs from '../components/ActivityTabs';
 import { useNotificationsAvailable } from '../../notifications/hooks/useNotifications';
+import ApprovalsSection from '../components/ApprovalsSection';
 import { markStopping, PAGE_POLL_MS, useMyActivity } from '../hooks/useMyActivity';
 import { rowTitle, rowsOf } from '../activityFormat';
 
@@ -61,7 +62,9 @@ function ActivitySection({ label, rows, empty = null, emptyTestId, testId, rowPr
  * `/activity` — the signed-in person's own running and waiting work: what
  * needs them (an approval, a question, a run that stopped and waits for their
  * choice) and what is running, across chats and scheduled tasks. A row opens
- * the chat or task where it is answered; the page answers nothing itself.
+ * the chat or task where it is answered. Only the questions a group of the
+ * viewer answers (`ApprovalsSection`) are answered on the page itself: the
+ * viewer may not open those runs.
  * Asks every 10 s while it is open and the tab is visible.
  *
  * @returns {JSX.Element}
@@ -171,6 +174,9 @@ export default function ActivityPage() {
             </button>
           </div>
         )}
+
+        {/* The questions a group of the viewer answers, from runs of other people too. */}
+        <ApprovalsSection />
 
         {loaded && !error && (
           <>

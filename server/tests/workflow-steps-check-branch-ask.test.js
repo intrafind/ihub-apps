@@ -40,9 +40,14 @@ import {
   gradedOf
 } from '../services/workflow/v2/steps/CheckStep.js';
 import { runBranchStep } from '../services/workflow/v2/steps/BranchStep.js';
-import { promptOf, runAskPersonStep } from '../services/workflow/v2/steps/AskPersonStep.js';
+import {
+  approverGroupsOf,
+  promptOf,
+  runAskPersonStep
+} from '../services/workflow/v2/steps/AskPersonStep.js';
 import {
   answerOf,
+  checkpointOfQuestion,
   isStepQuestion,
   questionIdOf,
   raiseQuestion,
@@ -313,6 +318,29 @@ describe('Ask a person', () => {
     assert.equal(
       promptOf({ id: 'q', kind: 'ask-person', question: 'Go?', answer: 'confirm' }, {}).inputType,
       'confirm'
+    );
+  });
+
+  it('asks the groups named under approvers, without blanks and repeats', async () => {
+    const result = await runAskPersonStep({
+      step: {
+        id: 'ok',
+        kind: 'ask-person',
+        question: 'Go?',
+        approvers: ['legal', ' legal ', 'board']
+      },
+      scope: {}
+    });
+    assert.deepEqual(result.wait.policy, { approverGroups: ['legal', 'board'] });
+    assert.deepEqual(approverGroupsOf({ approvers: [] }), []);
+    assert.equal(
+      (
+        await runAskPersonStep({
+          step: { id: 'q', kind: 'ask-person', question: 'Go?' },
+          scope: {}
+        })
+      ).wait.policy,
+      undefined
     );
   });
 
@@ -632,6 +660,33 @@ describe('Ask a person pauses and continues the run', () => {
       assert.deepEqual(done.steps.confirm.output, { answer: true });
       assert.equal(done.results.report, 'answer: true');
       assert.equal(interactions.raised.length, 1);
+    });
+  });
+
+  it('a step with approvers raises its question for those groups', async () => {
+    await withStorage(async provider => {
+      const { engine, repository, interactions } = processOver(provider);
+      const workflow = workflowOf(
+        [
+          {
+            id: 'confirm',
+            kind: 'ask-person',
+            question: 'Send it?',
+            answer: 'confirm',
+            approvers: ['legal']
+          },
+          written('report', 'answer: {{a}}', { a: 'steps.confirm.output.answer' })
+        ],
+        { report: 'steps.report.output.artifact.text' }
+      );
+      const started = await engine.start(workflow, { topic: 'rivers' }, { user: USER });
+      await settledAt(engine, repository, started.executionId, 'paused');
+      const [question] = interactions.raised;
+      assert.deepEqual(question.policy, { approverGroups: ['legal'] });
+      assert.deepEqual(checkpointOfQuestion(question).approverGroups, ['legal']);
+      interactions.answer(question.id, true);
+      const done = await settledAt(engine, repository, started.executionId, 'completed');
+      assert.equal(done.results.report, 'answer: true');
     });
   });
 

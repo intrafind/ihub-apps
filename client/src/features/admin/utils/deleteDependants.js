@@ -2,8 +2,9 @@
 // SPDX-License-Identifier: LicenseRef-iHub-Apps
 
 /**
- * The delete dialogs of models and apps say what names the item before it
- * goes (AI-B12), and that a copy stays in the change history. The server
+ * The delete dialogs of models, apps, workflows and skills say what names the
+ * item before it goes (AI-B12, AX-B13), and for models and apps that a copy
+ * stays in the change history. The server
  * answers `GET …/_dependants`; these helpers turn that answer into the
  * dialog's message and bullet list. Nothing here blocks a delete: the server
  * copes with every reference, so the admin is warned, not stopped.
@@ -174,6 +175,106 @@ export function appDeleteConsequences(dependants, { t, language }) {
       ],
       [
         'admin.confirm.dependants.appGroups',
+        'Groups that grant it by name: {{names}}',
+        dependants.groups
+      ]
+    ],
+    t,
+    language
+  );
+}
+
+/**
+ * The bullets of a workflow delete dialog: the apps that offer it, the agents
+ * that run it, the groups that grant it by id, and its own schedules and
+ * webhooks, which stop with it.
+ *
+ * @param {Object|null} dependants - `GET /admin/workflows/{id}/_dependants`, or null
+ *   when it could not be read.
+ * @param {Object} options
+ * @param {(key: string, options?: Object) => string} options.t
+ * @param {string} [options.language]
+ * @returns {string[]}
+ *
+ * @example
+ * workflowDeleteConsequences({ apps: [{ id: 'chat', name: { en: 'Chat' } }], agents: [],
+ *   groups: [], triggers: [] }, { t, language: 'en' });
+ * // ['Apps that offer it (their users lose it): Chat']
+ */
+export function workflowDeleteConsequences(dependants, { t, language }) {
+  if (!dependants) {
+    return [
+      t(
+        'admin.confirm.dependants.workflowCheckFailed',
+        'Could not check what uses it. Apps, agents or groups may still name it.'
+      )
+    ];
+  }
+  const result = bullets(
+    [
+      [
+        'admin.confirm.dependants.workflowApps',
+        'Apps that offer it (their users lose it): {{names}}',
+        dependants.apps
+      ],
+      [
+        'admin.confirm.dependants.workflowAgents',
+        'Agents that run it (they stop working): {{names}}',
+        dependants.agents
+      ],
+      [
+        'admin.confirm.dependants.workflowGroups',
+        'Groups that grant it by name: {{names}}',
+        dependants.groups
+      ]
+    ],
+    t,
+    language
+  );
+  const triggers = Array.isArray(dependants.triggers) ? dependants.triggers : [];
+  if (triggers.length > 0) {
+    result.push(
+      t('admin.confirm.dependants.workflowTriggers', {
+        count: triggers.length,
+        defaultValue_one: 'Its schedule or webhook stops.',
+        defaultValue_other: 'Its {{count}} schedules and webhooks stop.',
+        defaultValue: 'Its {{count}} schedules and webhooks stop.'
+      })
+    );
+  }
+  return result;
+}
+
+/**
+ * The bullets of a skill delete dialog: the apps and agents that offer it and
+ * the groups that grant it by name.
+ *
+ * @param {Object|null} dependants - `GET /admin/skills/{name}/_dependants`, or null
+ *   when it could not be read.
+ * @param {Object} options
+ * @param {(key: string, options?: Object) => string} options.t
+ * @param {string} [options.language]
+ * @returns {string[]}
+ */
+export function skillDeleteConsequences(dependants, { t, language }) {
+  if (!dependants) {
+    return [
+      t(
+        'admin.confirm.dependants.skillCheckFailed',
+        'Could not check what uses it. Apps, agents or groups may still name it.'
+      )
+    ];
+  }
+  return bullets(
+    [
+      [
+        'admin.confirm.dependants.skillApps',
+        'Apps that offer it (they answer without it): {{names}}',
+        dependants.apps
+      ],
+      ['admin.confirm.dependants.skillAgents', 'Agents that use it: {{names}}', dependants.agents],
+      [
+        'admin.confirm.dependants.skillGroups',
         'Groups that grant it by name: {{names}}',
         dependants.groups
       ]

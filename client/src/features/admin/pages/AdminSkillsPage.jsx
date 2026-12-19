@@ -11,6 +11,7 @@ import { SaveSectionsBar, SaveSectionsProvider } from '../components/SaveSection
 import SystemSkillBadge from '../components/SystemSkillBadge';
 import {
   deleteSkill,
+  fetchSkillDependants,
   exportSkill,
   fetchAdminSkills,
   getAdminApiErrorMessage,
@@ -22,6 +23,7 @@ import ConfirmDialog from '../../../shared/components/ConfirmDialog';
 import AdminStatusNotice from '../components/AdminStatusNotice';
 import { useConfirmAction } from '../hooks/useConfirmAction';
 import { deleteConfirmText } from '../utils/confirmText';
+import { skillDeleteConsequences } from '../utils/deleteDependants';
 /** The tabs of the page, as `?tab=` names them. */
 const TABS = ['skills', 'user'];
 
@@ -38,7 +40,7 @@ const TABS = ['skills', 'user'];
  * Follows the same layout conventions as AdminPromptsPage.
  */
 function AdminSkillsPage() {
-  const { t } = useTranslation();
+  const { t, i18n } = useTranslation();
   const navigate = useNavigate();
   const [searchParams, setSearchParams] = useSearchParams();
   const requestedTab = searchParams.get('tab');
@@ -125,10 +127,13 @@ function AdminSkillsPage() {
    * A failure stays in the dialog; success is announced in the status line.
    * @param {string} skillName - The unique name identifier of the skill
    */
-  const handleDeleteSkill = skillName => {
+  const handleDeleteSkill = async skillName => {
     setNotice('');
+    // What names the skill (apps, agents, groups); a failed check still opens the dialog.
+    const dependants = await fetchSkillDependants(skillName).catch(() => null);
     requestConfirm({
       ...deleteConfirmText({ typeKey: 'skill', typeFallback: 'skill', name: skillName, t }),
+      consequences: skillDeleteConsequences(dependants, { t, language: i18n.language }),
       action: async () => {
         await deleteSkill(skillName);
         await loadSkills();

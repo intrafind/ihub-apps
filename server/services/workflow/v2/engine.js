@@ -1789,7 +1789,8 @@ export class WorkflowEngineV2 {
             executionId,
             at: { stepId: step.id },
             title,
-            prompt: wait.prompt
+            prompt: wait.prompt,
+            ...(wait.policy ? { policy: wait.policy } : {})
           });
           wait = { kind: wait.kind || 'question', interactionId: question.id };
           this._emit('workflow.human.asked', { executionId, interaction: question });
@@ -2259,7 +2260,8 @@ export class WorkflowEngineV2 {
             executionId,
             at: { stepId: bodyStep.id, loopId: step.id, index, round },
             title: say.itemQuestion(stepTitleOf(bodyStep, language), index + 1, listing.total),
-            prompt: result.wait.prompt
+            prompt: result.wait.prompt,
+            ...(result.wait.policy ? { policy: result.wait.policy } : {})
           });
           wait.interactionId = question.id;
           this._emit('workflow.human.asked', { executionId, interaction: question });

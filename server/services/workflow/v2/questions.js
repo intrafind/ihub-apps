@@ -141,6 +141,11 @@ export function checkpointOfQuestion(interaction) {
     showData: null,
     expiresAt: interaction.policy?.expiresAt ?? null,
     timeout: null,
+    // Who answers when it is not the run's person: the run page says so.
+    ...(Array.isArray(interaction.policy?.approverGroups) &&
+    interaction.policy.approverGroups.length > 0
+      ? { approverGroups: interaction.policy.approverGroups }
+      : {}),
     createdAt: interaction.createdAt
   };
 }
@@ -155,9 +160,18 @@ export function checkpointOfQuestion(interaction) {
  * @param {{stepId: string, loopId?: string|null, index?: number|null, round?: number|null}} params.at
  * @param {string} params.title - The step's title (the item's number added inside a For each).
  * @param {Object} params.prompt - What the step asks (`AskPersonStep.promptOf`).
+ * @param {{approverGroups?: string[]}} [params.policy] - Who answers, when not the run's person.
  * @returns {Promise<Object>} The interaction.
  */
-export async function raiseQuestion({ interactions, ledger, executionId, at, title, prompt }) {
+export async function raiseQuestion({
+  interactions,
+  ledger,
+  executionId,
+  at,
+  title,
+  prompt,
+  policy = null
+}) {
   // The question a step raised before (a restart while it waited) is asked
   // again only while it is open. One that was answered, cancelled with its
   // run or expired is settled: the step asks anew, under the next id.
@@ -177,6 +191,9 @@ export async function raiseQuestion({ interactions, ledger, executionId, at, tit
     kind: 'question',
     origin: 'node',
     prompt: { ...prompt, title },
+    ...(Array.isArray(policy?.approverGroups) && policy.approverGroups.length > 0
+      ? { policy: { approverGroups: policy.approverGroups } }
+      : {}),
     source: {
       executionId,
       // The run page marks this step (a For each for a question of an item).

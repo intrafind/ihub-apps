@@ -89,7 +89,10 @@ const EXPECTED_FAILURES = [
 const IGNORED_CONSOLE = [
   /Failed to load resource/, // the failed response is reported with its URL instead
   /favicon/,
-  /Download the React DevTools/
+  /Download the React DevTools/,
+  // A report-only policy blocks nothing. Our server sends none; Firefox logs the
+  // reports of a third-party page in a frame (the embedded Wikipedia app) as errors.
+  /\(Report-Only policy\)/
 ];
 
 /** Page errors that browsers raise themselves and that are no fault of the app. */
