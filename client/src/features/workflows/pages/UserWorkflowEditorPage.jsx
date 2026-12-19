@@ -172,25 +172,37 @@ function PersonalWorkflowEditor({ workflowId }) {
   }, []);
   // Counts Discards: an answer that comes after one changes nothing.
   const generationRef = useRef(0);
+  // The steps the pending answer was asked about. A step removed by hand meanwhile leaves the
+  // list, so a new step that gets its id is one the answer never saw.
+  const sentStepsRef = useRef(null);
 
   const handleConversation = useCallback(
     async messages => {
       const generation = generationRef.current;
       const sent = editedRef.current;
-      const answer = await draftUserWorkflow({
-        messages,
-        workflow: sent,
-        workflowId: isNew ? null : workflowId,
-        language: i18n.language
-      });
+      sentStepsRef.current = sent.steps || [];
+      let answer;
+      try {
+        answer = await draftUserWorkflow({
+          messages,
+          workflow: sent,
+          workflowId: isNew ? null : workflowId,
+          language: i18n.language
+        });
+      } catch (error) {
+        if (generation === generationRef.current) sentStepsRef.current = null;
+        throw error;
+      }
       if (!mountedRef.current || generation !== generationRef.current) {
         return { reply: answer.reply };
       }
+      const sentSteps = sentStepsRef.current || [];
+      sentStepsRef.current = null;
       const { workflow, added, changed, removed } = applyWorkflowDraft(
         editedRef.current,
         answer,
         i18n.language,
-        sent.steps || []
+        sentSteps
       );
       if (workflow !== editedRef.current) setBeforeAnswer(editedRef.current);
       setDraft(workflow);
@@ -203,6 +215,10 @@ function PersonalWorkflowEditor({ workflowId }) {
     // A change by hand ends what Undo could take back.
     setBeforeAnswer(null);
     setMarks(null);
+    if (sentStepsRef.current) {
+      const present = new Set((next?.steps || []).map(step => step.id));
+      sentStepsRef.current = sentStepsRef.current.filter(step => present.has(step.id));
+    }
     setDraft(next);
   }, []);
   const handleUndo = useCallback(() => {
@@ -309,6 +325,7 @@ function PersonalWorkflowEditor({ workflowId }) {
 
   const handleDiscard = useCallback(() => {
     generationRef.current += 1;
+    sentStepsRef.current = null;
     setDraft(null);
     setTriggersDraft(null);
     setProblems({});

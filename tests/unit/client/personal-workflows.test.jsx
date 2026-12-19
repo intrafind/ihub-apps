@@ -383,6 +383,53 @@ describe('UserWorkflowEditorPage for a new workflow', () => {
     expect(screen.getByRole('button', { name: 'Create workflow' })).toBeDisabled();
   });
 
+  it('keeps a step added by hand meanwhile under the id of a step removed by hand', async () => {
+    const api = jest.requireMock('../../../client/src/api');
+    api.draftUserWorkflow.mockReset();
+    let second;
+    api.draftUserWorkflow
+      .mockResolvedValueOnce({
+        name: 'Risks',
+        description: '',
+        reply: 'I built 2 steps.',
+        steps: [
+          { kind: 'report', title: 'First report', task: 'Write the first report.' },
+          { kind: 'report', title: 'Second report', task: 'Write the second report.' }
+        ]
+      })
+      .mockReturnValueOnce(
+        new Promise(resolve => {
+          second = resolve;
+        })
+      );
+    await openNew();
+    const conversation = await screen.findByTestId('workflow-conversation');
+    fireEvent.change(within(conversation).getByLabelText('What should the workflow do?'), {
+      target: { value: 'Report the risks twice' }
+    });
+    fireEvent.click(within(conversation).getByRole('button', { name: 'Send' }));
+    await screen.findByRole('button', { name: /Second report/ });
+    const [firstId, secondId] = screen
+      .getAllByTestId(/^step-row-/)
+      .map(row => row.dataset.testid.slice('step-row-'.length))
+      .filter(id => id !== 'start');
+    fireEvent.change(within(conversation).getByLabelText('What should change?'), {
+      target: { value: 'Only one report' }
+    });
+    fireEvent.click(within(conversation).getByRole('button', { name: 'Send' }));
+    // While the answer is on its way: remove the second step, then copy the first, which
+    // gets the id the second had.
+    const rowOf = id => screen.getByTestId(`step-row-${id}`);
+    fireEvent.click(within(rowOf(secondId)).getByRole('button', { name: 'Remove' }));
+    fireEvent.click(within(rowOf(firstId)).getByRole('button', { name: 'Duplicate' }));
+    expect(screen.getByTestId(`step-row-${secondId}`)).toBeInTheDocument();
+    await act(async () => {
+      second({ name: '', description: '', reply: 'I removed a step.', steps: [{ id: firstId }] });
+    });
+    expect(screen.getByTestId(`step-row-${firstId}`)).toBeInTheDocument();
+    expect(screen.getByTestId(`step-row-${secondId}`)).toBeInTheDocument();
+  });
+
   it('closes the conversation for "Start with an empty list" and offers Describe the next step', async () => {
     await openNew();
     fireEvent.click(await screen.findByRole('button', { name: 'Start with an empty list' }));
