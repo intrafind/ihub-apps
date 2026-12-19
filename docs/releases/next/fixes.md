@@ -1,5 +1,16 @@
 # Fixes — Unreleased
 
+## Tools: chats with tools work again on strict providers
+
+**For:** admins
+
+Two tool problems made some providers reject every chat turn that offered tools:
+
+- Models on the OpenAI Responses provider failed when a tool had a free-form setting, such as the
+  Word editing tool. iHub now sends such a tool without strict checking.
+- Mistral failed when a tool had a parameter called `id`, such as reading an earlier source. Its
+  description now reaches the model as text in the chat's language.
+
 ## Chat files: an original file that could not be deleted is deleted later
 
 **For:** operators
