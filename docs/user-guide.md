@@ -15,7 +15,8 @@ described here may not be available on your installation.
 
 Depending on the installation you are signed in automatically (single sign-on), see a sign-in page
 for a local or LDAP account, or can use iHub anonymously with a limited set of apps. The first time
-you open iHub you may be asked to acknowledge a disclaimer from your administrator. Before your first
+you open iHub you may be asked to acknowledge a disclaimer from your administrator. When you are signed in,
+you are asked once, not again in every browser. Before your first
 message you are also asked once to confirm a short notice about using AI. The same confirmation counts in the
 web app, Teams, the Outlook add-in, the browser extension and Nextcloud; you can read it again later, in the
 Outlook and extension panes under the menu entry **AI-use notice**.
@@ -319,8 +320,10 @@ Details: [Prompts Library](prompts.md).
 
 ## Activity
 
-**Activity** in the sidebar shows what runs for you and what waits for you, across your chats and
-scheduled tasks. It is a preview feature: you see it once your administrator switched it on.
+**Activity** in the sidebar shows what runs for you and what waits for you, across your chats,
+scheduled tasks and workflow runs. It is a preview feature: you see it once your administrator
+switched it on. Wherever workflows are on, Activity is on too, unless your administrator turned it
+off.
 
 - **Needs you** lists what waits for you: an action to approve, a question to answer, or a run
   that stopped and needs your decision. Each row says why it waits and what you can do. The button

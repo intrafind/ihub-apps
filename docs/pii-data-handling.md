@@ -33,7 +33,7 @@ without reverse-engineering the codebase.
 | Logger user context | Pseudonymised by default (`user.hash` merged into every line of a request) | Same as above | `telemetry.spans.userIdMode` (`off` drops it, `clear` writes the login as `userId`) |
 | OpenTelemetry signals | **No** | Disabled by default; OTLP/Prometheus when enabled | `telemetry.enabled: false` |
 | Prompts/completions in telemetry | **No** | Spans only when explicitly opted in | `telemetry.events.includePrompts/includeCompletions` |
-| Files uploaded to a chat or scheduled task | **Yes** (default `uploads.storageMode: "original_and_text"`) | `chat-files` storage: the extracted text stays with its chat; the original is kept **14 d** (`uploads.originalRetentionDays`; `0` = as long as the chat), a task's files as long as the task. Quotas: 1 GB per user, 50 GB per server | **Admin → Chat History → Uploaded files**: `uploads.enabled: false`; `uploads.storageMode: "server_text_only"` (original discarded after text extraction) or `"client_text_only"` (the original never leaves the browser), also per app (`app.uploads.storageMode`). See [Chat and Task Files](chat-files.md) |
+| Files uploaded to a chat or scheduled task | **Yes** (default `uploads.storageMode: "original_and_text"`) | `chat-files` storage: the extracted text stays with its chat; the original is kept **14 d** (`uploads.originalRetentionDays`; `0` = as long as the chat), a task's files as long as the task. Quotas: 1 GB per user, 50 GB per server (**Admin → Platform → Limits & retention**) | **Admin → Chat History → Uploaded files**: `uploads.enabled: false`; `uploads.storageMode: "server_text_only"` (original discarded after text extraction) or `"client_text_only"` (the original never leaves the browser), also per app (`app.uploads.storageMode`). See [Chat and Task Files](chat-files.md) |
 | OAuth refresh tokens | Yes (hashed) | `contents/data/oauth-refresh-tokens.json`; **30 d** | `oauth.refreshTokenExpirationDays` |
 | Integration tokens | Yes (encrypted) | `contents/integrations/`; AES-256-GCM | Per-user revoke; admin disable |
 
@@ -423,6 +423,7 @@ waiting to start or to continue, scheduled tasks), then what the user made.
 | `a2a-tasks`, `a2a-contexts`, `mcp-tasks` | Tasks the A2A endpoint and the MCP gateway ran for the user (cancelled first), and their A2A conversations | Up to 7 days |
 | `interactions` | The user's pending approvals and questions (cancelled first, which ends a run waiting on one), and settled ones | Until answered and swept |
 | `workflow-state`, `workflow-active` | Workflow runs the user started (a running or paused one is cancelled first) | Until workflow retention |
+| `workflow-definitions` | The definition each workflow run the user started executes on (steps, prompts, templates) | Until workflow retention, deleted with the run |
 | `run-jobs`, `run-claims`, `run-admission` | Runs of the user that wait to start or to continue (ids only: what to run, whom it runs as, its limits; never a message or a key), each claim of them, and the user's place in the run queue. A run that is still running is stopped first: it stops at its next step and writes nothing more | Until the user is deleted (ended runs are not removed yet) |
 | `scheduled-tasks`, `scheduled-task-runs`, `scheduled-task-memory` | The user's scheduled tasks, their runs, notes and files | Always |
 | `chats`, `chat-messages`, `chat-files`, `chat-evidence`, `artifacts`, `chat-shares`, `chat-share-messages` | The user's chats with everything in them, and the links that share them | Until chat retention |
@@ -441,6 +442,8 @@ waiting to start or to continue, scheduled tasks), then what the user made.
 | `user-projects`, `user-project-shares`, `project-chats`, `project-files` | Projects the user owns, with their files; the user is taken off projects of others, and their chats are no longer listed there | Always |
 | `user-apps`, `user-app-shares`, `user-app-revisions` | Personal apps the user owns, with their stored versions; the user is taken off apps of others | Always |
 | `user-skills`, `user-skill-versions`, `user-skill-shares` | The user's skills with their versions; the user is taken off skills others shared with them | Always |
+| `user-workflows`, `user-workflow-versions`, `user-workflow-shares` | Personal workflows the user owns, with their versions; the user is taken off workflows others shared with them | Always |
+| `workflow-triggers` | The state of the schedules and webhooks the user owns: of their personal workflows, and of workflow files where they set a trigger. In the workflow file, that trigger's owner snapshot (name, e-mail, groups) is replaced by the time of the deletion, and the trigger starts nothing until an admin saves it again | Always |
 | `integration-requests` | The user's requests for catalog integrations | Always |
 | `contents/data/quota-usage.json` | The user's usage-limit counters, with their name and groups | Up to 400 days |
 | Short links | Short links the user created | Always |

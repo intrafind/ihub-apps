@@ -446,6 +446,17 @@ Workflows:
   `ihub.workflow.outcome` (`completed`, `failed`, `cancelled`, `paused` = waits for a human)
 - `ihub.workflow.node.duration` - per node attempt, by `ihub.workflow.node.type` and
   `ihub.workflow.outcome` (`ok`, `error`)
+- `ihub.workflow.input_sources` - files a run reads from elsewhere when it starts (a project, a
+  project document, an iFinder document, a connected storage), by `ihub.workflow.input_source`
+  (`project`, `project-item`, `ifinder-document`, `nextcloud`, `office365`, `google-drive`,
+  `other`) and `ihub.workflow.input_outcome` (`read`, `forbidden`, `gone`, `invalid`, `failed`)
+- `ihub.workflow.trigger.fires` - schedules and webhooks that tried to start a run, by
+  `ihub.workflow.trigger_kind` (`schedule`, `webhook`, `other`) and `ihub.workflow.trigger_outcome`
+  (`started`, `held` = unattended runs are paused, `paused` = the trigger is paused, `skipped`,
+  `failed`). No workflow, trigger or owner is a label.
+- `ihub.workflow.webhook.rejections` - webhook calls that started nothing, by
+  `ihub.workflow.webhook_rejection` (`not_found`, `no_secret`, `bad_signature`, `bad_body`,
+  `rate_limited`, `paused`, `other`)
 - `ihub.hitl.wait.duration` - how long a workflow waited for a human decision before it resumed
   (measured by the process that paused it; a restart in between loses the measurement)
 
@@ -475,7 +486,8 @@ Runs that wait to start or to continue (the run executor: scheduled runs, and ch
   life for `takeoverMs`, `lease_lost` = a process found at its next step that another one continued
   its run, and stopped, `stale_call` = such a process had a model call out since its last check,
   which may have run beside the new process's call, `parked` = still running when the drain time
-  of a pause of unattended runs ended, put back in the queue) and `run.kind` (`scheduled`, `chat`).
+  of a pause of unattended runs ended, put back in the queue) and `run.kind` (`scheduled`, `chat`,
+  `workflow`).
   Which run and whose is in the server log, never a label
 - `ihub.run_job.sweep.duration` - duration of one sweep over the admission records (every 30 s in
   every server process), by `ihub.run_job.sweep.outcome` (`ok`, `failed`)
@@ -565,6 +577,10 @@ iHub product counters & gauges:
   working set needs, which is what the knowledge index cache has to hold. In cluster
   mode both are the **union** over the workers (a project used on three workers is
   one project), refreshed about every 10 seconds
+- `ihub.retention.deleted` - counter of what the retention sweeps deleted, by
+  `ihub.retention.kind` (`chat`, `original_file`) and `ihub.retention.rule` (`age`, `count`,
+  `temporary`). A chat counts once with everything it takes along; an original file counts
+  when its original is discarded and its text kept. Per process: sum across workers
 - `ihub.projects.items.linked` - counter of items added to a project, by `ihub.item.kind`
   (`ifinder-document`, `ifinder-query`, `page`, `other`), `ihub.item.origin` (`single` for the
   user route, `admin` for the admin route and its batch, `batch` for the batch add of the user
@@ -667,7 +683,9 @@ iHub product counters & gauges:
 - `ihub.upload.requests` + `ihub.upload.size` - file upload counter and size
   histogram, labelled by `upload.kind` and `upload.outcome`; `upload.kind: mcp_app_view`
   counts the files MCP App views save to a chat (`accepted`, or `rejected_mime`,
-  `rejected_size`, `rejected_link`, `rejected_empty`, `rejected_quota`, `rejected_other`)
+  `rejected_size`, `rejected_link`, `rejected_empty`, `rejected_quota`, `rejected_other`);
+  `upload.kind: diagram_edit` counts the diagrams saved from **Edit in draw.io** (same outcomes,
+  without `rejected_link`)
 - `ihub.config.reload` + `ihub.config.reload.duration` - configuration cache
   reload counter and duration histogram, labelled by `config.file`
 - `ihub.magicprompt.usage` - magic-prompt invocation counter

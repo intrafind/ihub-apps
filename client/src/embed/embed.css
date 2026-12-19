@@ -1,0 +1,19 @@
+/*
+ * SPDX-FileCopyrightText: IntraFind Software AG
+ * SPDX-License-Identifier: LicenseRef-iHub-Apps
+ */
+
+/* <ihub-app api-base> in a host page (embedApp.jsx): the app and its sign-in
+   fill the element, which the host page sizes. */
+ihub-app {
+  position: relative;
+}
+
+ihub-app > .ihub-app-root {
+  height: 100%;
+}
+
+/* The auth gate covers the element, not the whole host page. */
+ihub-app > #auth-gate-root {
+  position: absolute;
+}

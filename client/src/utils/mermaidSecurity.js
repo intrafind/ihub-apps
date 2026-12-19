@@ -114,7 +114,38 @@ export const MERMAID_SVG_SANITIZE_OPTIONS = Object.freeze({
  * host.innerHTML = sanitizeMermaidSvg(svg);
  */
 export const sanitizeMermaidSvg = svg =>
-  sanitizeUntrustedSvg(String(svg ?? ''), MERMAID_SVG_SANITIZE_OPTIONS);
+  withoutLinkDestinations(sanitizeUntrustedSvg(String(svg ?? ''), MERMAID_SVG_SANITIZE_OPTIONS));
+
+const XLINK_NS = 'http://www.w3.org/1999/xlink';
+
+/**
+ * A link in a diagram (`click A href "…"`, an `<a>` in an HTML label) keeps only an in-page
+ * target (`#…`). The diagram is drawn after the answer's links were checked
+ * (`utils/answerLinks`), and an SVG link cannot ask before it opens, so a planted address
+ * would otherwise open with one click (`concepts/planted-links/`).
+ *
+ * @param {string} svg - Sanitized SVG markup.
+ * @returns {string}
+ */
+export const withoutLinkDestinations = svg => {
+  if (typeof document === 'undefined' || !svg || !/<a[\s>]/i.test(svg)) return svg;
+  const template = document.createElement('template');
+  template.innerHTML = svg;
+  let changed = false;
+  for (const link of template.content.querySelectorAll('a')) {
+    const href =
+      link.getAttribute('href') ??
+      link.getAttributeNS(XLINK_NS, 'href') ??
+      link.getAttribute('xlink:href');
+    if (href === null || href.trim().startsWith('#')) continue;
+    link.removeAttribute('href');
+    link.removeAttributeNS(XLINK_NS, 'href');
+    link.removeAttribute('xlink:href');
+    link.removeAttribute('target');
+    changed = true;
+  }
+  return changed ? template.innerHTML : svg;
+};
 
 /**
  * DOMPurify options Mermaid applies to the HTML inside node and edge labels (its

@@ -198,6 +198,34 @@ describe('POST /api/admin/configs/platform section persistence', () => {
     expect(saved.oauth.dcr.enabled).toBe(true);
   });
 
+  test('rejects an unknown DCR approval mode instead of storing it as auto', async () => {
+    const app = createTestApp();
+    const existing = await readPlatform();
+
+    for (const dcr of [
+      { enabled: true, approvalMode: 'Approval' },
+      { enabled: true, approvalMode: 'approval', autoApproveRedirectHosts: 'claude.ai' }
+    ]) {
+      const response = await request(app)
+        .post('/api/admin/configs/platform')
+        .send({ ...existing, oauth: { ...existing.oauth, dcr } });
+      expect(response.status).toBe(400);
+    }
+    expect((await readPlatform()).oauth.dcr).toBeUndefined();
+
+    const ok = await request(app)
+      .post('/api/admin/configs/platform')
+      .send({
+        ...existing,
+        oauth: {
+          ...existing.oauth,
+          dcr: { enabled: true, approvalMode: 'approval', autoApproveRedirectHosts: ['claude.ai'] }
+        }
+      });
+    expect(ok.status).toBe(200);
+    expect((await readPlatform()).oauth.dcr.approvalMode).toBe('approval');
+  });
+
   test('persists globalPromptVariables (edited context and a new custom variable)', async () => {
     const app = createTestApp();
     const existing = await readPlatform();
@@ -339,6 +367,31 @@ describe('POST /api/admin/configs/platform section persistence', () => {
         .send({ cookieSettings: bad });
       expect(response.status).toBe(400);
     }
+  });
+
+  test('stores answers.unverifiedLinks and keeps it when a save omits it', async () => {
+    const app = createTestApp();
+    await request(app)
+      .post('/api/admin/configs/platform')
+      .send({ answers: { unverifiedLinks: 'text' } })
+      .expect(200);
+    await request(app)
+      .post('/api/admin/configs/platform')
+      .send({ defaultLanguage: 'de' })
+      .expect(200);
+    expect((await readPlatform()).answers).toEqual({ unverifiedLinks: 'text' });
+  });
+
+  test('refuses an answers block with an unknown link mode', async () => {
+    const app = createTestApp();
+    const before = await readPlatform();
+    for (const bad of [null, 'confirm', ['x'], { unverifiedLinks: 'off' }]) {
+      const response = await request(app)
+        .post('/api/admin/configs/platform')
+        .send({ answers: bad });
+      expect(response.status).toBe(400);
+    }
+    expect(await readPlatform()).toEqual(before);
   });
 
   test('toolApproval: null removes the block instead of storing null', async () => {

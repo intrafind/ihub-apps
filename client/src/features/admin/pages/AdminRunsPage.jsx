@@ -30,6 +30,7 @@ import {
   runKindLabel
 } from '../components/runs/adminRunFormat';
 import { formatDateTime, formatRelative } from '../../tasks/utils/taskFormat';
+import { getLocalizedContent } from '../../../utils/localizeContent';
 
 const PAGE_SIZE_OPTIONS = [25, 50, 100, 200];
 const DEFAULT_PAGE_SIZE = 50;
@@ -39,7 +40,10 @@ const MAX_PAGE_SIZE = Math.max(...PAGE_SIZE_OPTIONS);
 const STALE_RUN_CODES = new Set(['RUN_NOT_ACTIVE', 'NOT_FOUND']);
 
 /** The filters the page keeps in the query string, as the API names them. */
-const FILTER_PARAMS = ['kind', 'state', 'user', 'needsAttention'];
+const FILTER_PARAMS = ['kind', 'state', 'user', 'workflow', 'needsAttention', 'failedOrStuck'];
+
+/** A name the list can be filtered by: no spaces. */
+const isFilterName = value => Boolean(value) && !/\s/.test(value);
 
 /**
  * The query of the list call for the filters in the URL: the same names, so a shared link and
@@ -55,15 +59,18 @@ export function runListQuery(get) {
   const state = get('state');
   if (RUN_LIST_STATES.includes(state)) params.set('state', state);
   const user = get('user').trim();
-  if (user && !/\s/.test(user)) params.set('user', user);
+  if (isFilterName(user)) params.set('user', user);
+  const workflow = get('workflow').trim();
+  if (isFilterName(workflow)) params.set('workflow', workflow);
   if (get('needsAttention') === 'true') params.set('needsAttention', 'true');
+  if (get('failedOrStuck') === 'true') params.set('failedOrStuck', 'true');
   return params;
 }
 
 /**
  * Admin → Runs (`/admin/runs`): every run on the run service (scheduled runs, and chat answers
- * that continue on the server), with an audited stop, and the pause of unattended runs before an
- * upgrade. Reads only `GET /api/admin/runs` and its actions (`_cancel`, `_pause-unattended`,
+ * that continue on the server) and every workflow run, with an audited stop, and the pause of
+ * unattended runs before an upgrade. Reads only `GET /api/admin/runs` and its actions (`_cancel`, `_pause-unattended`,
  * `_resume`); the details of a run open in a drawer. Workflow runs of the old engine are not on
  * the run service and keep their own page, linked here as legacy.
  *
@@ -269,10 +276,19 @@ function AdminRunsPage() {
     },
     {
       key: 'target',
-      header: t('admin.runs.columns.target', 'Chat or task'),
+      header: t('admin.runs.columns.target', 'Chat, task or workflow'),
       maxWidth: 'sm',
       render: run =>
-        run.taskId ? (
+        run.kind === 'workflow' ? (
+          <div className="min-w-0">
+            <span className="block truncate">
+              {getLocalizedContent(run.workflowName, language) || runKindLabel(t, 'workflow')}
+            </span>
+            <span className="block truncate font-mono text-xs text-admin-fg-secondary dark:text-admin-fg-secondary-dark">
+              {run.workflowId}
+            </span>
+          </div>
+        ) : run.taskId ? (
           <div className="min-w-0">
             <span className="block">{runKindLabel(t, 'scheduled')}</span>
             <span className="block truncate font-mono text-xs text-admin-fg-secondary dark:text-admin-fg-secondary-dark">
@@ -385,7 +401,7 @@ function AdminRunsPage() {
             <p className="mt-1 text-sm text-admin-fg-secondary dark:text-admin-fg-secondary-dark">
               {t(
                 'admin.runs.intro',
-                'Every run on the server that waits to start, runs, waits for an answer or has ended: the runs of scheduled tasks, and chat answers that continue on the server. Only what describes a run is shown, never what was written.'
+                'Every run on the server that waits to start, runs, waits for an answer or has ended: workflow runs, the runs of scheduled tasks, and chat answers that continue on the server. Only what describes a run is shown, never what was written.'
               )}
             </p>
             {showLegacyLink && (
@@ -462,10 +478,39 @@ function AdminRunsPage() {
             />
             {t('admin.runs.filters.needsAttention', 'Only runs that need attention')}
           </label>
+          <label className="inline-flex items-center gap-2 text-sm text-admin-fg-body dark:text-admin-fg-body-dark">
+            <input
+              type="checkbox"
+              className={CHECKBOX_CLASS}
+              checked={get('failedOrStuck') === 'true'}
+              onChange={event => setMany({ failedOrStuck: event.target.checked ? 'true' : null })}
+              data-testid="runs-filter-failed-or-stuck"
+            />
+            {t('admin.runs.filters.failedOrStuck', 'Only runs that failed or are stuck')}
+          </label>
+          {get('workflow') && (
+            <span
+              data-testid="runs-filter-workflow"
+              className="text-sm text-admin-fg-body dark:text-admin-fg-body-dark"
+            >
+              {t('admin.runs.filters.workflow', 'Only runs of the workflow {{id}}', {
+                id: get('workflow')
+              })}
+            </span>
+          )}
           {anyFilter && (
             <button
               type="button"
-              onClick={() => setMany({ kind: null, state: null, user: null, needsAttention: null })}
+              onClick={() =>
+                setMany({
+                  kind: null,
+                  state: null,
+                  user: null,
+                  workflow: null,
+                  needsAttention: null,
+                  failedOrStuck: null
+                })
+              }
               className={
                 'ml-auto text-sm font-medium text-indigo-700 underline hover:text-indigo-900 dark:text-indigo-300 dark:hover:text-indigo-200' /* palette-ok: admin link primary-700/300 with 900/200 hover, as the other admin links; no token */
               }

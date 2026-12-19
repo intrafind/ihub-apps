@@ -885,7 +885,8 @@
       "other": "Started by itself, without a new message",
       "subAgent_one": "Started because a sub-agent finished",
       "subAgent_other": "Started because {{count}} sub-agents finished"
-    }
+    },
+    "deletionNotice": "This chat will be deleted on {{date}}. Send a message to keep it."
   },
   "auth": {
     "logout": "Sign out",
@@ -939,13 +940,14 @@
         "retentionDaysHelp": "Chats with no activity for this many days are deleted by the daily sweep. 0 keeps chats forever.",
         "temporaryRetentionHours": "Temporary chats (hours)",
         "temporaryRetentionHoursHelp": "Temporary chats — incognito chats, anonymous visitors' chats, and every chat while the history is off — are deleted this many hours after their last activity, checked hourly. At least 1, at most 720 (30 days).",
-        "title": "Chat history"
+        "title": "Chat history",
+        "limitsMoved": "How long chats are kept, how many each person keeps and how long a chat may grow are set under Limits & retention."
       },
-      "description": "Configure how long stored chats and the run ledger are kept, and review what is stored.",
+      "description": "Switch the chat history, sharing and the run ledger on or off, and review what is stored. How long things are kept is set under Limits & retention.",
       "ledger": {
         "advanced": "Advanced",
         "cleanupEnabled": "Delete old runs daily",
-        "cleanupEnabledHelp": "When off, run summaries are kept regardless of the retention below. The events of finished chat and API runs are deleted 15 minutes after the run either way.",
+        "cleanupEnabledHelp": "When off, run summaries are kept regardless of the run log retention under Limits & retention. The events of finished chat and API runs are deleted 15 minutes after the run either way.",
         "description": "An append-only event log per run (chats, workflows, agents). Chats are rebuilt from it, so it records whenever chat storage is available. It is the journal of active runs: the events of a finished chat or API run are deleted 15 minutes after it ended, once its answer is stored; what the run did stays in the evidence record. Workflow and agent runs keep their events.",
         "enabled": "Record the run ledger",
         "enabledHelp": "Also requires the Run Ledger feature.",
@@ -1174,8 +1176,10 @@
           "integrationsLink": "Open Integrations",
           "engineReady": "Images and scanned pages go to {{name}}. Its own settings (address, languages) decide how well it reads them.",
           "engineNotReady": "This integration is switched off or no longer installed, so nothing is recognized: images are refused and scanned PDFs are handled as before."
-        }
-      }
+        },
+        "limitsMoved": "File size limits, storage per person and for the whole server, and how long original files are kept are set under Limits & retention."
+      },
+      "openLimits": "Open Limits & retention"
     },
     "voiceInput": {
       "title": "Voice Input (Speech-to-Text)",
@@ -2406,7 +2410,8 @@
         "editSubtitle": "Configure client credentials and permissions for external API access",
         "tokenExpirationHelp": "Default: 60 minutes, Maximum: 1440 minutes (24 hours)",
         "getStarted": "Get started by creating a new OAuth client.",
-        "tokenError": "Failed to generate token: {{error}}"
+        "tokenError": "Failed to generate token: {{error}}",
+        "approvedAt": "Approved"
       },
       "ldap": {
         "title": "LDAP Authentication Settings",
@@ -2569,7 +2574,7 @@
         "usersFile": "Users File Path",
         "jwtSecret": "JWT Secret",
         "showDemoAccounts": "Show Demo Accounts in Login Form",
-        "showDemoAccountsHelp": "Display demo account credentials on the login form for development/testing",
+        "showDemoAccountsHelp": "Shows the demo accounts admin and user with their passwords on the login form, for development and testing. Every installation generates its own passwords on first start, unless IHUB_DEMO_ADMIN_PASSWORD and IHUB_DEMO_USER_PASSWORD preset them. A password you change is no longer shown. Anyone who can open the login page can sign in with these accounts, so turn this off for an installation others can reach.",
         "lockout": "Lock accounts after repeated failed sign-ins",
         "lockoutHelp": "While an account is locked, sign-in is refused without checking the password",
         "lockoutMaxAttempts": "Failed Sign-ins Before Lockout",
@@ -3016,7 +3021,8 @@
         "proxy": "Outbound Proxy",
         "encryption": "Value Encryption",
         "rateLimits": "Rate Limits",
-        "toolApproval": "Tool approval"
+        "toolApproval": "Tool approval",
+        "answerLinks": "Links in answers"
       },
       "rateLimits": {
         "title": "Rate limits",
@@ -3361,7 +3367,8 @@
       "docs": "Documentation",
       "euAiAct": "EU AI Act",
       "disclaimer": "Disclaimer",
-      "artifacts": "Artifacts"
+      "artifacts": "Artifacts",
+      "limits": "Limits & retention"
     },
     "mcp": {
       "common": {
@@ -3427,7 +3434,13 @@
         "endpointLabel": "Endpoint:",
         "transportStateless": "Stateless mode",
         "transportStatelessDesc": "Handle every Streamable HTTP request independently instead of keeping MCP sessions in memory. Enable when $t(product.nameShort) runs behind a load balancer that spreads requests across several pods, where a session opened on one pod is unknown to the next. Trade-off: no server-initiated SSE stream.",
-        "connectionHint": "Authenticate with an OAuth client (see /admin/oauth/clients) that grants the relevant mcp:* scopes."
+        "connectionHint": "Authenticate with an OAuth client (see /admin/oauth/clients) that grants the relevant mcp:* scopes.",
+        "dcrApprovalMode": "New registered clients",
+        "dcrApprovalModeDesc": "Anyone who can reach this server can register a client. If you require approval, a new client waits until you approve it under OAuth → Clients. Users who try to connect it are told to ask an administrator. Clients that are already registered keep working.",
+        "dcrApprovalAuto": "Approve automatically",
+        "dcrApprovalRequired": "Require approval",
+        "dcrAutoApproveHosts": "Approve automatically for these hosts",
+        "dcrAutoApproveHostsDesc": "Comma-separated hostnames. A client skips the wait when all of its redirect URIs are HTTPS addresses on these hosts. Supports *.example.com for subdomains. The client name is never used, because anyone can choose it. Clients that send users back to localhost or to an app address always wait for you."
       }
     },
     "telemetry": {
@@ -3589,7 +3602,8 @@
       "dismiss": "Dismiss"
     },
     "demoAccountsAlert": {
-      "message": "The login page shows the demo accounts, and {{accounts}} still use the password they ship with. Anyone who opens the login page can sign in with them. Turn off \"Show Demo Accounts in Login Form\" or change their passwords.",
+      "message": "{{accounts}} still use the password that older versions shipped with. That password is public, so anyone can sign in with it. Change their passwords.",
+      "shown": "The login page shows the passwords of {{accounts}}, so anyone who can open it can sign in. Change their passwords, or turn off Show Demo Accounts in Login Form, before others can reach iHub.",
       "authSettings": "Authentication settings",
       "users": "Users",
       "dismiss": "Dismiss"
@@ -3601,8 +3615,8 @@
       "disableHint": "Nobody is redirected to /setup any more. An admin can still open /setup directly.",
       "saved": "Onboarding setting saved",
       "saveError": "Failed to save the onboarding setting",
-      "demoOk": "No demo account signs in with the shipped password.",
-      "demoWarn": "{{accounts}} still sign in with the shipped password. Change their passwords before you hide the onboarding.",
+      "demoOk": "No demo account has a public password or one the login page shows.",
+      "demoWarn": "Anyone can sign in as {{accounts}}: they use the shipped password, or the login page shows theirs. Change their passwords before you hide the onboarding.",
       "demoWarnHidden": "{{accounts}} still sign in with the shipped password, but the login page does not list them.",
       "usersLink": "Users",
       "stateHidden": "Hidden for everyone",
@@ -3809,6 +3823,15 @@
           "headerValue": "Header Value"
         },
         "namePlaceholder": "My Registry"
+      },
+      "workflowUses": {
+        "title": "What this workflow uses",
+        "legacy": "This workflow uses the old node types. It runs for now and stops running when the old workflow engine is removed.",
+        "actions": "Actions and tools",
+        "sources": "Searches in",
+        "results": "Writes results",
+        "nodeTypes": "Old node types",
+        "noGrant": "Installing grants no integration. An action of an integration that is not installed here fails when its step runs."
       }
     },
     "apps": {
@@ -6650,7 +6673,31 @@
         "addSelected": "Add {{count}} selected",
         "saveFirst": "Save the group first, then add its members here."
       },
-      "clone": "Clone"
+      "clone": "Clone",
+      "userWorkflows": "Personal workflows",
+      "userWorkflowsHint": "Allow members to build their own step-by-step workflows and run them.",
+      "userWorkflowSharing": "Personal workflow sharing",
+      "userWorkflowSharingHint": "Allow members to share the workflows they own with other users or groups.",
+      "userWorkflowTriggers": "Personal workflows that run by themselves",
+      "userWorkflowTriggersHint": "Allow members to let the workflows they own run on a schedule or when another system calls them. The runs act as the member.",
+      "retention": {
+        "title": "Retention",
+        "intro": "How long the members' chats and files are kept. If a person is in several groups, the group that keeps longest counts.",
+        "defaultsLink": "Change the defaults",
+        "default": "Default",
+        "defaultWith": "Default ({{value}})",
+        "keptChats": "Kept chats",
+        "keptChatsHint": "Counted from the last message of a chat.",
+        "maxChats": "Chats per person",
+        "maxChatsHint": "Each member keeps this many most recent chats.",
+        "temporaryChats": "Temporary chats",
+        "temporaryChatsHint": "Incognito chats and chats while the history is off. At most 30 days.",
+        "originalFiles": "Original files",
+        "originalFilesHint": "Afterwards only the text of a chat file stays.",
+        "chatsUnit": "chats",
+        "capNote": "This installation allows at most {{value}}.",
+        "fixErrors": "Enter a number for each retention value you set, or choose Default."
+      }
     },
     "contentAccess": {
       "title": "Group access",
@@ -6977,7 +7024,9 @@
           "subtitle": "Users above 80 % of a budget, the soonest reset first.",
           "none": "Nobody is above 80 % of a limit.",
           "more": "{{count}} more — filter the users below by \"Near limit\"."
-        }
+        },
+        "setElsewhere": "Budgets, the reset schedule and run limits are set under Limits & retention.",
+        "setElsewhereLink": "Open Limits & retention"
       },
       "tabs": {
         "limits": "Limits & quotas",
@@ -7491,7 +7540,7 @@
         "chats": "The chat history is available",
         "platform": "Scheduled tasks are enabled below"
       },
-      "intro": "Tasks users saved to run by themselves. Who may create them is the \"Scheduled tasks\" permission of a group.",
+      "intro": "Tasks that run by themselves: the ones users saved, and the ones you set up for users. Who may have them is the \"Scheduled tasks\" permission of a group.",
       "running": "Scheduled tasks are running",
       "notRunning": "Scheduled tasks are not running",
       "openFeatures": "Turn it on under Features",
@@ -7539,8 +7588,54 @@
       },
       "memoryEnabledHint": "Off: runs neither read nor update the notes of a task (the notes are kept), and \"Only when something changed\" notifies after every run.",
       "deleteConsequence": "The task stops running and its owner can no longer see it or its runs.",
-      "concurrencyMoved": "How many runs execute at once is set under Usage Reports → Limits & quotas → Run limits.",
-      "concurrencyMovedLink": "Open run limits"
+      "concurrencyMoved": "How many runs execute at once and how long run records are kept are set under Limits & retention.",
+      "concurrencyMovedLink": "Open Limits & retention",
+      "assigned": {
+        "title": "Set up for users",
+        "sectionIntro": "Tasks you give to one or many users. Each runs as its user, never as you.",
+        "new": "Set up a task for users",
+        "none": "No task is set up for users yet.",
+        "users": "Users",
+        "changed": "Last changed",
+        "andMore": "+{{count}} more",
+        "edit": "Change",
+        "editNamed": "Change \"{{name}}\"",
+        "pauseAll": "Pause for all",
+        "confirmDelete": "Delete \"{{name}}\" for every user?",
+        "deleteConsequence_one": "The task stops for {{count}} user and disappears from their Scheduled page. The chats of past runs stay in their history.",
+        "deleteConsequence_other": "The task stops for all {{count}} users and disappears from their Scheduled page. The chats of past runs stay in their history.",
+        "setUpBy": "Set up by {{name}}",
+        "editTitle": "Change a task set up for users",
+        "newTitle": "Set up a task for users",
+        "intro": "Each user gets a copy of their own. It runs as that user, with their permissions, and its results appear on their Scheduled page. Users can run, pause or delete their copy, but only an administrator can change it.",
+        "selectedCount": "{{count}} selected",
+        "searchUsers": "Search users",
+        "noUsers": "No users match.",
+        "pickUsers": "Pick at least one user.",
+        "usersHint": "Everything is checked as each user: a user needs the \"Scheduled tasks\" permission and access to the app. A user who signs in through an identity provider has the groups assigned here until their next sign-in.",
+        "removeHint": "Removing a user deletes their copy; the chats of its runs stay in their history.",
+        "toolsHelp": "A run can use only what is on here. It starts with the app's defaults. Each user's runs use their own connections; a run that would write asks that user for approval.",
+        "toolsFailed": "The app's tools could not be loaded. Try again before you save.",
+        "filesHelp": "Reference documents or templates every run can read. Every user's copy gets the same files; removing one removes it for all.",
+        "someFilesFailed": "The task was set up, but some files could not be attached:",
+        "notify": "Tell the user",
+        "memory": "Remember between runs (each user keeps their own notes)",
+        "create_one": "Set up for {{count}} user",
+        "create_other": "Set up for {{count}} users",
+        "savedNotice_one": "Saved for {{count}} user",
+        "savedNotice_other": "Saved for {{count}} users",
+        "createdNotice_one": "Set up for {{count}} user",
+        "createdNotice_other": "Set up for {{count}} users",
+        "issues": {
+          "USER_NOT_FOUND": "No such user",
+          "USER_INACTIVE": "The account is deactivated",
+          "PERMISSION_DENIED": "None of their groups has the \"Scheduled tasks\" permission",
+          "APP_NOT_ACCESSIBLE": "Their groups do not give them this app",
+          "MODEL_NOT_ACCESSIBLE": "Their groups do not give them this model",
+          "TOOL_NOT_AVAILABLE": "The app does not offer them one of the tools",
+          "INTEGRATION_SCOPE_NOT_ALLOWED": "They cannot search where the task searches"
+        }
+      }
     },
     "runs": {
       "stop": {
@@ -7590,11 +7685,13 @@
         "userPlaceholder": "User ID",
         "user": "Only runs of the user with this ID",
         "needsAttention": "Only runs that need attention",
-        "clear": "Clear filters"
+        "clear": "Clear filters",
+        "failedOrStuck": "Only runs that failed or are stuck",
+        "workflow": "Only runs of the workflow {{id}}"
       },
       "columns": {
         "user": "User",
-        "target": "Chat or task",
+        "target": "Chat, task or workflow",
         "kind": "Kind",
         "state": "State",
         "started": "Started",
@@ -7629,10 +7726,12 @@
         "reservedUntil": "Reserved until",
         "reservedUntilHint": "If its server process shows no sign of life until then, another one takes the run over.",
         "notReserved": "Not reserved: the run is not running.",
-        "timesStarted": "Times started"
+        "timesStarted": "Times started",
+        "whatWentWrong": "What went wrong",
+        "workflow": "Workflow"
       },
       "title": "Runs",
-      "intro": "Every run on the server that waits to start, runs, waits for an answer or has ended: the runs of scheduled tasks, and chat answers that continue on the server. Only what describes a run is shown, never what was written.",
+      "intro": "Every run on the server that waits to start, runs, waits for an answer or has ended: workflow runs, the runs of scheduled tasks, and chat answers that continue on the server. Only what describes a run is shown, never what was written.",
       "legacyIntro": "Workflow runs of the old engine are not listed here.",
       "legacyLink": "Workflow executions (legacy)",
       "refresh": "Refresh",
@@ -7649,7 +7748,8 @@
       "emptyMore": "More runs follow: the server looks at a limited number of runs per page. Use Next page.",
       "kinds": {
         "chat": "Chat answer",
-        "scheduled": "Scheduled task"
+        "scheduled": "Scheduled task",
+        "workflow": "Workflow"
       },
       "endReasons": {
         "DONE": "It finished",
@@ -7665,6 +7765,15 @@
       },
       "principal": {
         "anonymous": "Anonymous visitor ({{id}})"
+      },
+      "failure": {
+        "input": "A file, project or search it was given could not be read",
+        "model": "The AI model failed or refused",
+        "tool": "A tool or a connected system failed",
+        "limit": "A limit or a time limit was reached",
+        "server": "The server stopped or lost the run",
+        "needs_attention": "A step may have taken effect before the server stopped",
+        "step": "A step failed"
       }
     },
     "runLimits": {
@@ -7897,7 +8006,8 @@
         "name": "Name",
         "version": "Version",
         "nodes": "Nodes",
-        "status": "Status"
+        "status": "Status",
+        "health": "Last 30 days"
       },
       "invalidJson": "Please fix JSON errors before saving",
       "idRequired": "Workflow ID is required",
@@ -7945,7 +8055,100 @@
       "uploadConfigTitle": "Upload Workflow Config",
       "downloadError": "Failed to download workflow config: {{error}}",
       "uploadExists": "Workflow with ID \"{{id}}\" already exists",
-      "uploadError": "Failed to upload workflow config: {{error}}"
+      "uploadError": "Failed to upload workflow config: {{error}}",
+      "legacy": {
+        "chip": "Legacy",
+        "chipTitle": "Uses the old node types and stops running when the old workflow engine is removed",
+        "title_one": "{{count}} workflow uses the old node types",
+        "title_other": "{{count}} workflows use the old node types",
+        "body": "They run as before for now. A later release removes the old workflow engine, and then they stop running. Rebuild each one with steps before that.",
+        "learnMore": "How to move a workflow",
+        "show": "Show what uses them",
+        "hide": "Hide the list",
+        "colWorkflow": "Workflow",
+        "colOrigin": "Origin",
+        "colNodeTypes": "Old node types",
+        "colReferences": "Started by or used in",
+        "originDefault": "Shipped with iHub",
+        "originMarketplace": "From the marketplace",
+        "originCustom": "Built here",
+        "schedules_one": "{{count}} schedule",
+        "schedules_other": "{{count}} schedules",
+        "webhooks_one": "{{count}} webhook",
+        "webhooks_other": "{{count}} webhooks",
+        "chatTool": "Offered to chat apps as a tool",
+        "appTool": "Tool and @mention in app {{id}}",
+        "appListed": "Listed in app {{id}}, not active: chat integration is off",
+        "appMention": "Can be mentioned in app {{id}}",
+        "nothingPoints": "Only started by hand",
+        "broken": "Cannot run: the file is not a valid workflow."
+      },
+      "openStepEditor": "Edit the steps",
+      "health": {
+        "none": "No runs",
+        "runs_one": "{{count}} run",
+        "runs_other": "{{count}} runs",
+        "failed": "{{count}} failed ({{percent}} %)",
+        "median": "median {{duration}}",
+        "lastFailure": "Last: {{reason}}"
+      },
+      "convert": "Convert to steps",
+      "convertFailed": "The workflow could not be converted",
+      "convertReport": {
+        "title": "Converted from “{{source}}”",
+        "summaryOpen": "{{done}} of {{total}} parts carried over. {{open}} need you: check them below, then create the workflow. The old workflow stays as it is.",
+        "summaryDone": "All {{total}} parts carried over. Check the steps, then create the workflow. The old workflow stays as it is.",
+        "showDone": "Carried over ({{count}})",
+        "becameStep": "Step: {{step}}",
+        "outcome": {
+          "converted": "Converted",
+          "partial": "Needs a look",
+          "merged": "Merged",
+          "dropped": "Not needed",
+          "not-converted": "Rebuild by hand"
+        }
+      },
+      "convertNotes": {
+        "cycle": "Goes back to \"{{target}}\" (a cycle): the steps run once. A For each in repeat mode can redo work.",
+        "answerFields": "Reads {{names}}: a question returns one answer, not fields.",
+        "engineOnly": "Leaves out what only the old engine knew: {{names}}.",
+        "unknownValues": "Reads values no earlier step provides: {{names}}. Bind them by hand.",
+        "selfRead": "Read its own earlier answer ({{names}}): a step reads it only in repeat mode.",
+        "oneLanguage": "Keeps only the \"{{language}}\" text; a step takes one language.",
+        "webSearch": "Searched the web: the step does too, with the platform’s web search (web-search).",
+        "inputFiles": "Read uploaded files: pass them as a value of a Start input of type files.",
+        "systemTools": "Used platform tools ({{names}}), which steps do not offer.",
+        "thinking": "Its thinking setting is left out.",
+        "moreFields": "Asked for more fields (such as feedback): a question takes one answer.",
+        "showData": "Showed data next to the question: name it in the question with a value.",
+        "queryPlanMerged": "Its query plan is the refine rounds of \"{{step}}\".",
+        "extraQueries": "Its extra queries are left out.",
+        "nestedLoop": "A loop inside a loop: its steps run once per item of the outer For each.",
+        "conditionLoop": "A \"{{mode}}\" loop with a condition: not converted. Its steps run once; rebuild it as a For each in repeat mode.",
+        "unknownItems": "Goes through \"{{name}}\", which no step provides. Set its items by hand.",
+        "checkWithoutRecords": "Checked records that no step provides: not converted.",
+        "quoteCheck": "Checked every quote character by character; a Check grades with a model. Review the criterion.",
+        "toolAction": "Called the tool \"{{tool}}\": name the integration action it is now (integration:action).",
+        "unboundArguments": "Some arguments read values no step provides. Bind them by hand.",
+        "memoryWrite": "A memory \"{{operation}}\": not converted. A workflow writes no memory.",
+        "memoryRead": "Read the notes of an agent profile; the Action reads the notes of the person the run acts for.",
+        "schemaMerged": "Its schema is the output schema of \"{{step}}\".",
+        "recordWithoutPrompt": "Its input is not the answer of a prompt: not converted.",
+        "copyOnly": "Only copied values: the steps read them where they come from.",
+        "transformChanges": "Changed values (counted, pushed or computed them): not converted. A step reads values as they are.",
+        "decision": "Decided with \"{{expression}}\": not converted. Rebuild it as a Branch with a condition.",
+        "progress": "A progress message: dropped. A step can show one in its progress field.",
+        "endText": "Ended with the text \"{{text}}\": a Write result can write it.",
+        "endStatus": "Ended with the status \"{{status}}\"; a run ends done.",
+        "plannedMode": "Part of an agent that plans its own tasks: not converted.",
+        "unknownType": "A node of type \"{{type}}\": not converted.",
+        "queryPlanUnused": "A query plan no corpus search reads: not converted.",
+        "conditionalEdges": "Its edges have conditions, which are left out: the next steps always run.",
+        "severalEnds": "One of several ends: the draft returns the results of all of them.",
+        "inputType": "The input \"{{name}}\" of type \"{{type}}\" became text.",
+        "selectWithoutOptions": "The select input \"{{name}}\" has no options: it became text.",
+        "optionLabels": "The option labels of \"{{name}}\" are left out: the start dialog shows the values."
+      }
     },
     "projects": {
       "knowledgeModes": {
@@ -9329,7 +9532,7 @@
       "link": "Link",
       "linkHint": "Opened in a new tab when a visitor selects the hint: an https:// address or a path such as /pages/terms. Empty makes the hint plain text.",
       "versionTitle": "Version",
-      "versionDescription": "Visitors who confirmed an older version see the popup again.",
+      "versionDescription": "Visitors who confirmed an older version see the popup again. A signed-in user's confirmation is stored with their account, an anonymous visitor's in their browser.",
       "showAgain": "Show again to everyone",
       "showAgainNote": "Version {{version}} is saved with the next save. Everyone sees the popup again at their next visit.",
       "never": "not set",
@@ -9656,7 +9859,8 @@
         "storage": "Storage",
         "downloads": "ZIP downloads",
         "libraryKit": "Library kit",
-        "scriptHosts": "CDN hosts"
+        "scriptHosts": "CDN hosts",
+        "drawio": "draw.io editor"
       },
       "resource": "artifact settings",
       "enabled": "Keep generated files",
@@ -9687,7 +9891,14 @@
       "description": "Generated files: storage, size limits, and what HTML artifacts may load",
       "conflict": "Someone else changed the artifact settings after you opened this page, so nothing was saved. Your edits are still here: load the current settings, then make your change again.",
       "reload": "Load the current settings",
-      "reloadError": "The current settings could not be loaded."
+      "reloadError": "The current settings could not be loaded.",
+      "drawio": {
+        "enabled": "Edit draw.io diagrams in chats",
+        "enabledHint": "A .drawio file in a chat gets an \"Edit in draw.io\" button. Save keeps the edited diagram as a new file next to the original.",
+        "url": "Editor address",
+        "urlHint": "The public editor is https://embed.diagrams.net/. To keep diagrams inside your network, enter the address of your own draw.io server. The browser opens the editor directly, so users need to reach this address.",
+        "invalidUrl": "Enter the web address of the draw.io editor, such as https://drawio.example.com/."
+      }
     },
     "formErrors": {
       "title": "Please fix the following errors",
@@ -10173,6 +10384,208 @@
     },
     "restoreDeleted": {
       "action": "Restore from History"
+    },
+    "answerLinks": {
+      "title": "Links in answers",
+      "description": "A web page or document the assistant reads can ask it to add a link to an answer. Such a link can lead to a fake website or send data from the chat. Links to a source of the chat and to pages of $t(product.nameShort) always open. Choose what happens with every other link. Exported chats and emails always show these links as text.",
+      "legend": "Links that do not lead to a source",
+      "mode": {
+        "confirm": "Ask before opening (recommended)",
+        "confirmHelp": "The link is marked. A click shows the website and the full address, and the user decides whether to open it.",
+        "text": "Show as text",
+        "textHelp": "The link is shown as its text and its address. Users copy the address to open it.",
+        "allow": "Open without asking (not recommended)",
+        "allowHelp": "Every link opens with one click, as before. A link a web page asked for looks like any other link."
+      },
+      "saved": "Link settings saved.",
+      "saveError": "The link settings could not be saved.",
+      "resource": "link settings"
+    },
+    "workflowTriggers": {
+      "title": "Runs by themselves",
+      "subtitle": "Schedules and webhooks of all workflows, personal ones included. Each run acts as the person shown. A paused trigger starts nothing until you resume it.",
+      "loadError": "Could not load the triggers",
+      "pausedAnnounce": "Trigger paused",
+      "resumedAnnounce": "Trigger resumed",
+      "actionError": "The change failed",
+      "table": {
+        "workflow": "Workflow",
+        "kind": "Runs",
+        "owner": "Runs as",
+        "nextRun": "Next run",
+        "last": "Last time",
+        "status": "Status"
+      },
+      "personal": "Personal workflow",
+      "file": "Workflow file",
+      "webhook": "When another system calls it",
+      "noSecret": "No secret: every call is refused",
+      "schedule": "On a schedule",
+      "system": "System (until the workflow is saved again)",
+      "never": "Not yet",
+      "workflowDisabled": "Workflow disabled",
+      "active": "Active",
+      "pause": "Pause",
+      "resume": "Resume",
+      "empty": "No workflow runs by itself yet",
+      "emptyDescription": "Add a schedule or a webhook under \"When it runs\" in the workflow editor.",
+      "paused": {
+        "admin": "Paused by an administrator",
+        "owner_inactive": "Paused: the person it runs as is inactive",
+        "owner_no_access": "Paused: the person it runs as lost access",
+        "not_allowed": "Paused: the person it runs as may not use triggers",
+        "too_often": "Paused: runs more often than allowed",
+        "changed_by_editor": "Paused: steps changed by someone else"
+      },
+      "outcome": {
+        "started": "Started",
+        "held": "Held",
+        "paused": "Not started: paused",
+        "skipped": "Nothing to start",
+        "failed": "Could not start"
+      }
+    },
+    "limits": {
+      "moreSettings_one": "{{count}} more setting",
+      "moreSettings_other": "{{count}} more settings",
+      "title": "Limits & retention",
+      "description": "Defaults for everyone: what one person may use and store, how long things are kept, and how long runs may take. Changes apply without a restart.",
+      "groupOverrides": "Groups that change these for their members:",
+      "noGroupOverrides": "No group changes these. On its own page, a group can lower token budgets, file storage and run limits, and change retention, for its members.",
+      "monitorHint": "Who is close to a limit is shown under Usage Reports.",
+      "monitorLink": "See who is near a limit",
+      "savedMessage": "{{category}} saved. It applies right away.",
+      "resetsHint": "All token budgets reset at the same moments for everyone; monthly budgets on the 1st. A new schedule starts new windows right away.",
+      "changeThere": "Change",
+      "fixErrors": "Check the marked fields.",
+      "saveFailed": "The limits could not be saved.",
+      "usageModelsHint": "Each model can have its own budget per person, on the model page. Groups and people can only lower budgets.",
+      "more": "More",
+      "discardTitle": "Discard your changes?",
+      "discardMessage": "The changes in this editor are not saved yet.",
+      "discard": "Discard",
+      "units": {
+        "days": "days",
+        "hours": "hours",
+        "minutes": "minutes",
+        "tokens": "tokens"
+      },
+      "value": {
+        "forever": "Keep forever",
+        "withChat": "As long as the chat",
+        "noLimit": "No limit",
+        "off": "Off",
+        "on": "On",
+        "days_one": "{{count}} day",
+        "days_other": "{{count}} days",
+        "hours_one": "{{count}} hour",
+        "hours_other": "{{count}} hours",
+        "minutes_one": "{{count}} min",
+        "minutes_other": "{{count}} min",
+        "tokens": "{{value}} tokens",
+        "cleanupOff": "Cleanup off"
+      },
+      "mode": {
+        "deleteAfter": "Delete after",
+        "limitTo": "Limit to"
+      },
+      "range": "From {{min}} to {{max}}.",
+      "unit": "Unit",
+      "default": "Default: {{value}}.",
+      "errors": {
+        "required": "Enter a number.",
+        "whole": "Enter a whole number.",
+        "rangeBytes": "Enter a size above 0.",
+        "range": "Enter a number from {{min}} to {{max}}."
+      },
+      "categories": {
+        "usage": {
+          "title": "Usage",
+          "description": "How many tokens one person may use across all models, and when budgets reset."
+        },
+        "storage": {
+          "title": "Storage",
+          "description": "How much one person, one chat and the whole server may store in uploaded files."
+        },
+        "retention": {
+          "title": "Retention",
+          "description": "How long chats, files and runs are kept before the daily cleanup deletes them."
+        },
+        "runs": {
+          "title": "Runs",
+          "description": "How long one answer may take and how many scheduled runs execute at once."
+        }
+      },
+      "blocks": {
+        "allModels": "Budget across all models (per person)",
+        "perUser": "Per person",
+        "perChat": "Per chat or scheduled task",
+        "api": "Inference API files",
+        "server": "Whole server",
+        "chats": "Chats",
+        "files": "Uploaded files",
+        "runs": "Runs and projects",
+        "records": "Records",
+        "interactive": "Answers people wait for",
+        "unattended": "Scheduled tasks",
+        "groups": "Groups"
+      },
+      "fields": {
+        "allModelsDay": "Per day",
+        "allModelsWeek": "Per week",
+        "allModelsMonth": "Per month",
+        "maxUserBytes": "Files per person",
+        "maxUserBytesHint": "Everything one person has uploaded to chats, scheduled tasks and the Inference API.",
+        "evictOldestOriginals": "When full, remove the oldest originals first",
+        "evictOldestOriginalsHint": "Their text stays with the chat. Off: a new upload is refused instead.",
+        "maxChatBytes": "Files per chat",
+        "maxChatBytesHint": "All files of one chat or one scheduled task together.",
+        "maxChatFiles": "Number of files per chat",
+        "maxFileBytes": "Largest file",
+        "maxFileBytesHint": "A larger upload is refused.",
+        "maxMessagesPerChat": "Messages per chat",
+        "maxMessagesPerChatHint": "Once a chat grows past this, its oldest messages are dropped.",
+        "maxApiFiles": "Number of files per person",
+        "maxApiBytes": "Size per person",
+        "maxServerBytes": "All uploaded files",
+        "maxServerBytesHint": "All uploaded files of all people together.",
+        "keptChats": "Kept chats",
+        "keptChatsHint": "Counted from the last message of the chat.",
+        "maxChatsPerUser": "Chats per person",
+        "maxChatsPerUserHint": "Each person keeps this many most recent chats; older ones are deleted.",
+        "temporaryChats": "Temporary chats",
+        "temporaryChatsHint": "Incognito chats, guests' chats and every chat while the history is off. They always expire, at most after 30 days.",
+        "originalFiles": "Original files",
+        "originalFilesHint": "Afterwards only the text of a chat file stays, until the chat is deleted. Files of scheduled tasks stay as long as the task.",
+        "workflowRuns": "Finished workflow runs",
+        "taskRuns": "Scheduled task runs",
+        "projects": "Projects",
+        "projectsHint": "Counted from the last change of a personal project.",
+        "runLog": "Run log",
+        "runLogHint": "The step-by-step record of every run.",
+        "auditLog": "Audit log",
+        "provenance": "Provenance records",
+        "interactiveMaxWallClockMinutes": "Time limit of an answer",
+        "interactiveMaxWallClockMinutesHint": "At the limit the answer stops as with Stop answer and keeps what it wrote.",
+        "interactiveMaxToolRounds": "Tool rounds per answer",
+        "unattendedMaxConcurrent": "Runs at the same time",
+        "unattendedMaxConcurrentHint": "Runs beyond this wait in the queue.",
+        "unattendedMaxConcurrentPerUser": "Runs at the same time per person",
+        "unattendedMaxWallClockMinutes": "Longest run",
+        "groupMax": "Longest a group may keep",
+        "groupMaxHint": "A group can keep its members' chats and original files longer than the values above, up to this. No limit: also forever."
+      },
+      "cleanupOff": {
+        "turnsOn": "Cleanup is off on this installation, so nothing is deleted yet. Saving a period turns it on.",
+        "elsewhere": "Daily cleanup is off, so nothing is deleted.",
+        "turnOn": "Turn it on"
+      },
+      "setInFile": "set in platform.json",
+      "setInFileRestart": "set in platform.json, needs a restart",
+      "resets": {
+        "timeRequired": "Enter a time for every reset.",
+        "partlySaved": "Budgets saved. The reset schedule was not: {{reason}}"
+      }
     }
   },
   "cloudStorage": {
@@ -10656,6 +11069,25 @@
     "copyAnswer": "Copy answer",
     "copyOptions": "More copy options",
     "moreActions": "More actions",
+    "unverifiedLink": {
+      "name": "{{text}}, link not from a source",
+      "tooltip": "Not from a source of this chat: {{host}}",
+      "tooltipNoHost": "Not from a source of this chat",
+      "title": "Open link to {{host}}?",
+      "titleNoHost": "Use this address?",
+      "message": "The assistant wrote this link. It does not lead to a source of this chat. Open it only if you trust this website.",
+      "website": "Website",
+      "address": "Full address",
+      "userInfo": "The text before \"@\" in this address is not the website. The website is {{host}}.",
+      "punycode": "This website name uses non-Latin letters and is shown in its encoded form. It can look like a known website.",
+      "copy": "Copy address",
+      "copied": "Address copied.",
+      "copyFailed": "The address could not be copied. Select it and copy it yourself.",
+      "open": "Open link",
+      "opening": "Opening the link…",
+      "openFailed": "The link could not be opened here. Copy the address and open it in your browser.",
+      "openUnknown": "If no browser window opened, copy the address and open it in your browser."
+    },
     "useInApp": "Use in app…"
   },
   "serverErrors": {
@@ -11147,7 +11579,11 @@
     "failed": "Failed",
     "cancelled": "Cancelled",
     "viewExecution": "View execution details",
-    "waitingForInput": "Waiting for your input"
+    "waitingForInput": "Waiting for your input",
+    "stepCount_one": "{{count}} step",
+    "stepCount_other": "{{count}} steps",
+    "statusVia": "{{status}} via",
+    "fallbackName": "workflow"
   },
   "workflows": {
     "title": "Workflows",
@@ -11181,7 +11617,8 @@
     "resuming": "Resuming…",
     "tabs": {
       "available": "Available Workflows",
-      "myExecutions": "My Executions"
+      "myExecutions": "My Executions",
+      "mine": "My workflows"
     },
     "elapsedShort": "{{minutes}}m {{seconds}}s",
     "elapsedSeconds": "{{seconds}}s",
@@ -11189,7 +11626,7 @@
     "stepCounterApproxTooltip": "Total step count is approximate. Workflows may include loops, branches, or skipped steps.",
     "documentTitle": {
       "running": "● Running: {{name}}",
-      "paused": "⏸ {{name}}",
+      "paused": "◔ {{name}}",
       "completed": "✓ {{name}}",
       "failed": "⚠ {{name}}",
       "cancelled": "✕ {{name}}"
@@ -11227,13 +11664,23 @@
       "submitting": "Submitting...",
       "submit": "Submit Response",
       "skip": "Skip this question",
-      "expiresAt": "Expires"
+      "expiresAt": "Expires",
+      "needed": "Your answer is needed",
+      "holding": "Sending “{{answer}}” in 5 seconds. Undo to change it.",
+      "sending": "Sending “{{answer}}”…",
+      "undo": "Undo",
+      "undone": "Not sent. Choose again.",
+      "arrived": "Your answer is needed: {{question}}",
+      "skipHint": "The run goes on without an answer."
     },
     "startModal": {
       "aboutTitle": "About this workflow",
       "aboutSteps": "{{count}} steps",
       "aboutSteps_one": "{{count}} step",
       "fieldRequired": "This field is required",
+      "chooseFiles": "Choose files",
+      "chooseFile": "Choose a file",
+      "removeFile": "Remove {{name}}",
       "project": {
         "choose": "Select a project…",
         "loading": "Loading projects...",
@@ -11256,6 +11703,40 @@
       "starting": "Starting...",
       "start": "Start Workflow"
     },
+    "fileSources": {
+      "add": "Add files",
+      "upload": "Upload from this device",
+      "cloud": "From {{name}}",
+      "fromProject": "From a project…",
+      "fromIFinder": "From iFinder…",
+      "ifinderTitle": "Documents from iFinder for “{{name}}”",
+      "project": {
+        "title": "Files from a project",
+        "hint": "The run reads the documents when it starts, with the rights of the person who starts it.",
+        "pick": "Project",
+        "choose": "Choose a project",
+        "what": "What the workflow reads",
+        "whole": "The whole project",
+        "wholeHint": "Every document it holds when the run starts.",
+        "some": "Some of its documents",
+        "empty": "This project holds no documents yet.",
+        "loadFailed": "The project could not be loaded.",
+        "add": "Add",
+        "addCount_one": "Add {{count}} document",
+        "addCount_other": "Add {{count}} documents"
+      }
+    },
+    "searchInput": {
+      "pick": "Pick a search in iFinder",
+      "change": "Change the search",
+      "remove": "Remove the search {{name}}",
+      "allDocuments": "All documents of the search profile",
+      "filters_one": "{{count}} filter",
+      "filters_other": "{{count}} filters",
+      "unavailable": "iFinder is not available to you, so no search can be picked.",
+      "hint": "The workflow goes through every document this search finds, with your rights.",
+      "title": "Pick a search for “{{name}}”"
+    },
     "emptyState": {
       "available": {
         "title": "No workflows available yet",
@@ -11266,7 +11747,7 @@
         "title": "You haven't run a workflow yet",
         "body": "Pick one from the Available tab to get started.",
         "cta": "Browse workflows",
-        "filteredTitle": "No {{status}} runs",
+        "filteredTitle": "No runs match this filter",
         "filteredBody": "Try a different filter."
       }
     },
@@ -11296,6 +11777,24 @@
       "noResultToDownload": "This run has no result to download yet."
     },
     "sofar": "So far",
+    "plan": {
+      "title": "Steps",
+      "definition": "Version {{hash}}",
+      "definitionHint": "The version of the workflow this run started with. Changes to the workflow apply to new runs only.",
+      "unavailable": "The steps of this run cannot be shown.",
+      "status": {
+        "pending": "Not started",
+        "running": "Running",
+        "waiting": "Waiting for an answer",
+        "completed": "Done",
+        "failed": "Failed",
+        "skipped": "Skipped",
+        "unknown": "Outcome unknown"
+      },
+      "stepsDone": "{{done}} of {{total}} steps done",
+      "itemsFailed_one": "{{count}} item failed",
+      "itemsFailed_other": "{{count}} items failed"
+    },
     "checkpointNeedsInput": "This workflow needs your input",
     "live": "Live",
     "reconnecting": "Reconnecting…",
@@ -11487,10 +11986,12 @@
         "noOptions": "Add at least one option. Without one, nobody can answer this step and the run waits until it is cancelled."
       },
       "deleteNodeTitle": "Delete node \"{{name}}\"?",
-      "deleteNodeConsequence": "The node, the steps nested in it and their connections are removed. The workflow keeps its saved version until you save."
+      "deleteNodeConsequence": "The node, the steps nested in it and their connections are removed. The workflow keeps its saved version until you save.",
+      "legacyNoteTitle": "Older workflow",
+      "legacyNoteText": "You can change and remove the steps of this workflow, but not add new ones. Build new workflows from the new steps: Admin → Workflows → New workflow."
     },
     "checkpointAwaiting": "Awaiting your input",
-    "join": "Join",
+    "join": "Follow",
     "view": "View",
     "progress": {
       "parameters": "Parameters",
@@ -11511,14 +12012,25 @@
     "startError": "Failed to start workflow",
     "noDescription": "No description provided.",
     "card": {
-      "edit": "Edit workflow"
+      "edit": "Edit workflow",
+      "needs": "Needs: {{inputs}}"
+    },
+    "list": {
+      "search": "Search workflows",
+      "searchPlaceholder": "Search workflows",
+      "favorites": "Favorites",
+      "recent": "Recently used",
+      "all": "All workflows",
+      "matches_one": "{{count}} workflow found",
+      "matches": "{{count}} workflows found",
+      "noMatches": "No workflow matches your search."
     },
     "start": "Start workflow",
     "filter": {
       "all": "All",
       "running": "Running",
-      "paused": "Paused",
-      "completed": "Completed",
+      "paused": "Waiting for you",
+      "completed": "Done",
       "failed": "Failed"
     },
     "loadingExecutions": "Loading executions...",
@@ -11567,7 +12079,566 @@
     "outputTitle": "Workflow Output",
     "downloadAllJson": "Download all output as JSON",
     "downloadJson": "Download JSON",
-    "loading": "Loading workflows..."
+    "loading": "Loading workflows...",
+    "statusLabel": {
+      "pending": "Pending",
+      "running": "Running",
+      "paused": "Paused",
+      "completed": "Completed",
+      "approved": "Approved",
+      "rejected": "Rejected",
+      "failed": "Failed",
+      "cancelled": "Cancelled"
+    },
+    "outline": {
+      "label": "Steps of the workflow",
+      "body": "For every item",
+      "show": "Show the steps"
+    },
+    "forEachRun": {
+      "done": "{{done}} of {{total}} done",
+      "failed_one": "{{count}} failed",
+      "failed_other": "{{count}} failed",
+      "running_one": "{{count}} running",
+      "running_other": "{{count}} running",
+      "waiting_one": "{{count}} waiting",
+      "waiting_other": "{{count}} waiting",
+      "skipped_one": "{{count}} left out by the limit",
+      "skipped_other": "{{count}} left out by the limit",
+      "label": "Items of {{title}}",
+      "showFailed_one": "Show the failed item",
+      "showFailed_other": "Show the failed items ({{count}})",
+      "itemNamed": "Item {{number}}: {{label}}",
+      "item": "Item {{number}}",
+      "at": "at “{{step}}”",
+      "more_one": "and {{count}} more",
+      "more_other": "and {{count}} more"
+    },
+    "steps": {
+      "kinds": {
+        "start": "Start",
+        "agentStep": "Agent step",
+        "findDocuments": "Find documents",
+        "extract": "Extract data",
+        "forEach": "For each",
+        "check": "Check",
+        "askPerson": "Ask a person",
+        "branch": "Branch",
+        "action": "Action",
+        "writeResult": "Write result"
+      },
+      "options": {
+        "model": "Model",
+        "inputs": "Asks for",
+        "tools": "Can use",
+        "outputSchema": "Returns data",
+        "freshContext": "Runs on its own",
+        "source": "Searches in",
+        "queries": "Searches for",
+        "limit": "At most",
+        "content": "Reads",
+        "refine": "Search rounds",
+        "documents": "Reads",
+        "onItemError": "If one fails",
+        "items": "Goes through",
+        "parallel": "At the same time",
+        "retries": "Tries again",
+        "collect": "Collects",
+        "repeat": "Rounds per item, at most",
+        "target": "Checks",
+        "criteria": "Criteria",
+        "rounds": "Revisions",
+        "answer": "Answer",
+        "choices": "Choices",
+        "ifTrue": "If yes",
+        "ifFalse": "If no",
+        "action": "Does",
+        "onError": "If it fails",
+        "name": "File",
+        "format": "Format",
+        "search": "Within the search"
+      },
+      "values": {
+        "yes": "Yes",
+        "onItemErrorSkip": "Note it and go on",
+        "onItemErrorFail": "Stop the workflow",
+        "contentFull": "The whole text",
+        "contentSnippet": "A snippet",
+        "answerChoice": "A choice",
+        "answerConfirm": "Yes or no",
+        "answerText": "Free text",
+        "onErrorEmpty": "Go on without a result"
+      },
+      "ref": {
+        "input": "Input “{{name}}”",
+        "stepField": "{{step}} → {{field}}",
+        "step": "The result of {{step}}",
+        "itemField": "The item → {{field}}",
+        "item": "The item",
+        "chat": {
+          "messages": "Messages",
+          "sources": "Sources",
+          "artifacts": "Files"
+        },
+        "chatPart": "The chat → {{part}}",
+        "chatField": "The chat → {{part}} → {{field}}"
+      }
+    },
+    "stepEditor": {
+      "settings": "Workflow",
+      "steps": "Steps",
+      "intro": "The steps run from top to bottom. Open a step to change it.",
+      "noResult": "This workflow gives no result yet. Add a “{{step}}” step at the end, so a run has something to show and keep.",
+      "addStep": "Add step",
+      "addInside": "Add a step inside “{{step}}”",
+      "forEachBody": "For each entry, run:",
+      "emptyBody": "No steps inside yet.",
+      "moveUp": "Move up",
+      "moveDown": "Move down",
+      "duplicate": "Duplicate",
+      "remove": "Remove",
+      "removeRow": "Remove row {{number}}",
+      "actionsFor": "Actions for “{{step}}”",
+      "stepNumber": "Step {{number}}:",
+      "needs": "Still needs: {{fields}}",
+      "options": "Options",
+      "jsonInvalid": "Not a JSON object yet. The last valid value is kept.",
+      "addVariable": "Add a value",
+      "addInput": "Add an input",
+      "addQuery": "Add a search",
+      "addCriterion": "Add a criterion",
+      "addChoice": "Add a choice",
+      "announce": {
+        "added": "Added “{{step}}”",
+        "moved": "Moved “{{step}}” to position {{position}}",
+        "duplicated": "Copied “{{step}}”",
+        "removed": "Removed “{{step}}”",
+        "connectionRemoved": "This removed the connection “{{from}}” → “{{to}}” drawn in the flow view."
+      },
+      "refusals": {
+        "kindNotHere": "A {{kind}} step cannot be added here",
+        "cannotMove": "This step cannot move",
+        "moveUses": "“{{step}}” uses the result of “{{other}}” and must stay below it",
+        "cannotRemove": "The Start step stays",
+        "removeUsed": "“{{other}}” uses the result of “{{step}}”. Change that step first.",
+        "cannotDuplicate": "The Start step stays"
+      },
+      "picker": {
+        "choose": "Use result of step…",
+        "inputs": "Inputs of the workflow",
+        "item": "This For each",
+        "steps": "Results of earlier steps",
+        "stepOutput": "{{step}}: {{field}}",
+        "chat": "The chat it starts from"
+      },
+      "outputs": {
+        "text": "answer",
+        "documents": "documents",
+        "records": "records",
+        "items": "results per entry",
+        "verdict": "verdict",
+        "value": "checked result",
+        "answer": "answer",
+        "result": "result",
+        "artifact": "file"
+      },
+      "kindHelp": {
+        "agentStep": "A model works on a task, with the tools you allow.",
+        "findDocuments": "Searches a source and returns the documents it finds.",
+        "extract": "Reads each document and takes out the same fields from each.",
+        "forEach": "Runs the steps inside it once for each entry of a list.",
+        "check": "Grades a result against criteria and can ask for a revision.",
+        "askPerson": "Pauses and asks the person running it a question.",
+        "branch": "Runs one set of the steps below it or another, by a condition.",
+        "action": "Calls an action of a connected system.",
+        "writeResult": "Writes the result as a file, from a text with values in it."
+      },
+      "fields": {
+        "title": "Title",
+        "workflowName": "Name",
+        "workflowDescription": "Description",
+        "delegation": "Sub-agents",
+        "task": "What the step does",
+        "extractInstructions": "What to take out of each document",
+        "checkInstructions": "How to check",
+        "system": "Role of the model",
+        "model": "Model",
+        "tools": "Tools it may use, separated by commas",
+        "freshContext": "Run on its own, with a fresh context",
+        "outputSchema": "Shape of the data it returns (JSON schema)",
+        "source": "Where to search",
+        "queries": "What to search for",
+        "limitDocuments": "At most this many documents",
+        "limitEntries": "At most this many entries",
+        "content": "What to read of each document",
+        "documents": "Documents to read",
+        "schema": "Shape of each record (JSON schema)",
+        "quotes": "Where the quotes sit in a record",
+        "maxChars": "Read at most this many characters",
+        "onItemError": "If one item fails",
+        "retries": "Tries again",
+        "items": "Go through",
+        "parallel": "At the same time",
+        "target": "What to check",
+        "criteria": "Criteria",
+        "criterion": "Criterion {{number}}",
+        "rounds": "Revisions after a failed check",
+        "question": "Question",
+        "answer": "Answer",
+        "choices": "Choices",
+        "choice": "Choice {{number}}",
+        "when": "Condition",
+        "whenValue": "This result",
+        "whenOperator": "Holds when it",
+        "whenCompared": "Value to compare with",
+        "whenType": "Compare as",
+        "ifTrue": "If it holds, run",
+        "ifFalse": "Otherwise run",
+        "action": "Action",
+        "onError": "If it fails",
+        "name": "File name",
+        "template": "Text of the result",
+        "format": "Format",
+        "variables": "Values it uses",
+        "variableName": "Name {{number}}",
+        "variableValue": "Value {{number}}",
+        "inputs": "What the person starting it fills in",
+        "inputName": "Name {{number}}",
+        "inputLabel": "Label",
+        "inputType": "Type",
+        "inputRequired": "Required",
+        "inputOptions": "Choices, one per line",
+        "valueKind": "Entry {{number}}",
+        "value": "Value",
+        "choiceConfirm": "Ask the person to confirm this choice",
+        "search": "Within a picked search",
+        "project": "The project to search"
+      },
+      "hints": {
+        "title": "Empty: the name of the kind.",
+        "model": "Empty: the default model of the installation.",
+        "schema": "The fields each document gives, such as a summary and a date.",
+        "quotes": "Such as quotes[].text. Each quote is checked against the document.",
+        "items": "The steps inside run once for each entry of this list.",
+        "action": "An action of a connected system, such as jira.create-issue.",
+        "template": "Write the text. Put a value in double braces, such as {{example}}.",
+        "variables": "Each value gets a name. Write the name in double braces in the text, such as {{example}}.",
+        "inputName": "Letters and digits. Steps use the input by this name.",
+        "whenComplex": "This condition combines several comparisons and is edited as JSON.",
+        "nameTaken": "Another entry already has this name.",
+        "armEmpty": "Add the steps this Branch chooses between below it first.",
+        "delegation": "How much the Agent steps may hand to sub-agents.",
+        "search": "A Start input of type “iFinder search”. The step goes through every document it finds, up to “At most this many documents”; the searches below run as well.",
+        "project": "A Start input of type “Project”. Without searches below, the step goes through every document of the project."
+      },
+      "fieldNames": {
+        "instructions": "instructions",
+        "source": "source",
+        "queries": "searches",
+        "documents": "documents",
+        "schema": "shape of each record",
+        "items": "list",
+        "target": "what to check",
+        "criteria": "criteria",
+        "question": "question",
+        "when": "condition",
+        "ifTrue": "steps to run",
+        "action": "action",
+        "name": "file name",
+        "template": "text"
+      },
+      "inputTypes": {
+        "text": "Text",
+        "lines": "List of lines",
+        "number": "Number",
+        "boolean": "Yes or no",
+        "select": "Choice",
+        "files": "Files",
+        "search": "iFinder search",
+        "project": "Project"
+      },
+      "valueKinds": {
+        "text": "Text",
+        "ref": "Result of a step"
+      },
+      "operators": {
+        "exists": "exists",
+        "equals": "equals",
+        "notEquals": "does not equal",
+        "contains": "contains",
+        "greater": "is greater than",
+        "less": "is less than"
+      },
+      "comparedTypes": {
+        "text": "Text",
+        "number": "Number",
+        "boolean": "Yes or no",
+        "yes": "Yes",
+        "no": "No"
+      },
+      "contentValues": {
+        "none": "Only the title and the link"
+      },
+      "formats": {
+        "text": "Plain text"
+      },
+      "delegation": {
+        "off": "None",
+        "normal": "Normal",
+        "extensive": "Extensive"
+      }
+    },
+    "flowEditor": {
+      "viewSwitch": "Show the steps as",
+      "viewList": "List",
+      "viewFlow": "Flow",
+      "intro": "Each box is a step; an arrow means the lower step runs after the upper one. Select a step to change it and the steps it runs after. A dashed arrow means the step uses that result.",
+      "canvas": "Steps of the workflow as a flow",
+      "missing": "Needs attention",
+      "armTrue": "Yes",
+      "armFalse": "No",
+      "runsAfter": "Runs after",
+      "runsAfterNone": "Only Start comes before this step.",
+      "usesResult": "(uses its result)",
+      "connection": "“{{to}}” runs after “{{from}}”",
+      "announce": {
+        "connected": "“{{to}}” now runs after “{{from}}”",
+        "disconnected": "“{{to}}” no longer waits for “{{from}}”",
+        "disconnectedMany": "Removed {{count}} connections"
+      },
+      "refusals": {
+        "cannotConnect": "These steps cannot be connected",
+        "startFirst": "Nothing runs before Start",
+        "afterStart": "Every step already runs after Start",
+        "sameFrame": "A step inside a For each connects only to steps of the same For each",
+        "circle": "“{{step}}” already runs after “{{other}}”",
+        "startStays": "Every step runs after Start",
+        "cannotDisconnect": "This connection cannot be removed",
+        "readStays": "“{{step}}” uses the result of “{{other}}”. Change that in its form.",
+        "armStays": "Change the arms of “{{other}}” in its form."
+      }
+    },
+    "personal": {
+      "new": "New workflow",
+      "copied": "Copied as {{name}}",
+      "deleted": "Deleted {{name}}",
+      "confirmDelete": "Delete workflow \"{{name}}\"?",
+      "confirmDeleteBody": "The workflow and its saved versions are removed. People it is shared with lose it too. Past runs stay.",
+      "scope": {
+        "label": "Show",
+        "all": "All",
+        "mine": "Mine",
+        "shared": "Shared with me"
+      },
+      "empty": {
+        "title": "No workflows of your own yet",
+        "body": "Write down the steps of a task you repeat, such as \"find the documents, summarise each one, write a report\", and run it whenever you need it.",
+        "sharedTitle": "Nothing shared with you yet",
+        "sharedBody": "When someone shares a workflow with you, it shows up here."
+      },
+      "card": {
+        "steps_one": "{{count}} step",
+        "steps_other": "{{count}} steps",
+        "sharedBy": "Shared by {{name}}",
+        "sharedWith_one": "Shared with {{count}}",
+        "sharedWith_other": "Shared with {{count}}",
+        "private": "Only you",
+        "suspended": "Paused: the owner can no longer share it"
+      },
+      "actions": {
+        "more": "More actions for {{name}}",
+        "share": "Share",
+        "duplicate": "Make a copy",
+        "delete": "Delete",
+        "run": "Run",
+        "runNamed": "Run {{name}}",
+        "edit": "Edit",
+        "editNamed": "Edit {{name}}",
+        "view": "View steps",
+        "viewNamed": "View steps of {{name}}"
+      },
+      "share": {
+        "title": "Share workflow",
+        "private": "Only you — this workflow is private",
+        "help": "“Can use” lets people run the workflow and copy it. “Can edit” also lets them change its steps."
+      },
+      "editor": {
+        "title": "Workflow",
+        "newName": "My workflow",
+        "newHeading": "New workflow",
+        "back": "Back to my workflows",
+        "intro": "Add the steps in the order they should run, and write in your own words what each one should do. Each step sees the results of the steps above it.",
+        "readOnly": "You can run this workflow and look at its steps. Make a copy to change them.",
+        "stepsHeading": "Steps",
+        "create": "Create workflow",
+        "created": "Workflow created",
+        "saved": "Workflow saved"
+      },
+      "errors": {
+        "conflict": "Someone else changed this workflow in the meantime. Open it again to see the latest version.",
+        "limit": "You have reached the maximum number of workflows. Delete one to make room.",
+        "generic": "Something went wrong. Please try again."
+      }
+    },
+    "simpleSteps": {
+      "kinds": {
+        "start": "Start",
+        "find": "Find documents",
+        "forEach": "For each result",
+        "assistant": "Ask the assistant",
+        "report": "Write a report"
+      },
+      "help": {
+        "find": "Searches for documents about what you describe.",
+        "forEach": "Runs the steps inside it once for each result of the step above.",
+        "assistant": "The assistant does what you write. It sees the results of the steps above.",
+        "report": "The assistant writes a report from everything above. It is the result of the run."
+      },
+      "moreKinds": "More kinds of steps",
+      "fields": {
+        "task": "What should the assistant do?",
+        "report": "What should the report contain?",
+        "lookFor": "What should it look for?",
+        "lookIn": "Where should it look?"
+      },
+      "hints": {
+        "lookFor": "Search words, as you would type them into the search.",
+        "forEachNothing": "Add a step above it that finds documents, or a Start input that is a list.",
+        "lookInSearch": "It goes through every document of the search picked at the start, up to 1,000.",
+        "lookInProject": "It searches the documents of the project picked at the start. Without search words it goes through all of them, up to 1,000.",
+        "lookForInProject": "Search words. Leave it empty to go through every document of the project."
+      },
+      "reads": {
+        "input": "what is entered for “{{name}}”",
+        "entry": "the current entry",
+        "step": "“{{name}}”",
+        "list": "Uses: {{list}}.",
+        "none": "Uses the answers of the steps above, if any."
+      },
+      "values": {
+        "lookForWords": "Search for words",
+        "lookInSearch": "In the search “{{name}}”",
+        "lookInProject": "In the project “{{name}}”"
+      }
+    },
+    "describeStep": {
+      "label": "Describe the next step",
+      "hint": "Write what should happen next, for example \"Summarise each document in three bullets\". The steps are added below; check them before you save.",
+      "submit": "Add these steps",
+      "working": "Adding steps…",
+      "added_one": "Added 1 step.",
+      "added_other": "Added {{count}} steps.",
+      "newBadge": "Added from your description",
+      "errors": {
+        "invalid": "The assistant did not answer with steps. Try again, or describe the step in other words.",
+        "limit": "You have described many steps in a short time. Wait a little and try again."
+      }
+    },
+    "run": {
+      "startedAt": "Started {{time}}",
+      "took": "took {{duration}}",
+      "runningFor": "running for {{duration}}",
+      "backToChat": "Back to chat",
+      "cancel": "Cancel run",
+      "more": "More actions for this run",
+      "failed": "The run stopped with an error.",
+      "inputs": "What you gave",
+      "technical": "Technical details"
+    },
+    "result": {
+      "title": "Result",
+      "partialTitle": "What the run wrote before it stopped",
+      "open": "Open",
+      "ask": "Ask about this result",
+      "showAll": "Show the whole result",
+      "showLess": "Show less",
+      "files": "Files from this run",
+      "moreFiles": "More files from this run",
+      "openFile": "Open {{name}}",
+      "listCount": "{{title}} ({{count}})",
+      "missing": "This result leaves out {{failed}} of {{total}} items: they failed.",
+      "none": "This run finished without a result to show. Its steps are below."
+    },
+    "myRuns": {
+      "download": "Download the result",
+      "delete": "Delete…",
+      "label": "{{label}}: {{value}}",
+      "startedAt": "Started at {{time}}",
+      "more": "More actions for this run of {{name}}",
+      "today": "Today",
+      "yesterday": "Yesterday",
+      "noDate": "Without a date",
+      "needsYou": "Needs you"
+    },
+    "triggers": {
+      "heading": "When it runs",
+      "intro": "Anyone who may run it starts it by hand. It can also run by itself, on a schedule or when another system calls it. Then it runs as the administrator who set the trigger.",
+      "introPersonal": "You and the people you share it with start it by hand. It can also run by itself, on a schedule or when another system calls it. Then it runs as you.",
+      "byHand": "By hand, from Workflows",
+      "kinds": {
+        "webhook": "When another system calls it",
+        "schedule": "On a schedule"
+      },
+      "removeNamed": "Remove {{kind}}",
+      "remove": "Remove",
+      "addSchedule": "Add a schedule",
+      "addWebhook": "Add a webhook",
+      "secretTitle": "The secret of this webhook",
+      "secretDescription": "Give it to the system that calls the webhook. It signs each call with it.",
+      "runsAs": "Runs as {{name}}, with their rights.",
+      "runsAsNew": "Runs as you, with your rights, once you save the workflow.",
+      "runsAsYou": "Runs as you, with your rights.",
+      "howOften": "How often",
+      "day": "Day",
+      "time": "Time",
+      "cron": "Cron pattern",
+      "cronHint": "Minute, hour, day of month, month, day of week.",
+      "timezone": "Time zone",
+      "minInterval": "A schedule may run at most once every {{minutes}} minutes.",
+      "addressCopied": "Address copied",
+      "secretFailed": "The secret could not be made.",
+      "address": "Address",
+      "copy": "Copy",
+      "addressAfterSave": "The address appears once the workflow is saved.",
+      "secretSet": "A secret is set. It is not shown again.",
+      "noSecret": "No secret yet: every call is refused until you create one.",
+      "newSecret": "New secret",
+      "createSecret": "Create secret",
+      "saveFirst": "Save the workflow first.",
+      "webhookHint": "The other system sends a POST with a JSON body to this address and signs it: the header X-Hub-Signature-256 holds sha256= and the HMAC-SHA256 of the body with the secret. The body becomes the input of the run.",
+      "notAllowed": "You cannot let workflows run by themselves. Ask your administrator if you need it.",
+      "presets": {
+        "hourly": "Every hour",
+        "daily": "Every day",
+        "weekdays": "Every weekday (Monday to Friday)",
+        "weekly": "Once a week",
+        "custom": "Custom (cron pattern)"
+      },
+      "weekdays": {
+        "1": "Monday",
+        "2": "Tuesday",
+        "3": "Wednesday",
+        "4": "Thursday",
+        "5": "Friday",
+        "6": "Saturday",
+        "0": "Sunday"
+      },
+      "paused": {
+        "admin": "Paused by an administrator. It starts nothing until an administrator resumes it.",
+        "owner_inactive": "Paused: the person it runs as is deactivated, deleted, or has not signed in for a long time.",
+        "owner_no_access": "Paused: the person it runs as may no longer run this workflow or use its steps.",
+        "not_allowed": "Paused: the person it runs as may no longer let workflows run by themselves.",
+        "too_often": "Paused: this schedule runs more often than your administrator allows.",
+        "changed_by_editor": "Paused: someone you shared this workflow with changed its steps. Check the steps, then save to let it run again."
+      },
+      "outcome": {
+        "started": "Last run started {{when}}.",
+        "held": "Last time {{when}}: held, because an administrator paused unattended runs.",
+        "paused": "Last time {{when}}: did not start, because the trigger is paused.",
+        "skipped": "Last time {{when}}: nothing to start.",
+        "failed": "Last time {{when}}: the run could not start."
+      }
+    }
   },
   "documentTitle": {
     "admin": "Admin",
@@ -11681,7 +12752,7 @@
       "skipLater": "Skip, I'll configure later"
     },
     "skipConfirm": "Skip the onboarding for good? It will not be shown again to anyone. You can turn it back on under Admin → Advanced.\n\nOK: don't show it again. Cancel: skip for this session only.",
-    "skipConfirmDemo": "Warning: {{accounts}} still sign in with the shipped password.\n\n",
+    "skipConfirmDemo": "Warning: anyone can sign in as {{accounts}}. They use the shipped password, or the login page shows theirs.\n\n",
     "step2Login": {
       "title": "Sign in to continue",
       "description": "An admin account is required to complete the initial setup.",
@@ -11909,6 +12980,7 @@
     "prompts": "Prompts",
     "library": "Library",
     "browseApps": "Browse all apps",
+    "workflows": "Workflows",
     "apps": "Apps",
     "recents": "Recents",
     "allApps": "All apps",
@@ -11941,7 +13013,8 @@
       "project": "Project",
       "skill": "Skill",
       "prompt": "Prompt",
-      "task": "Scheduled task"
+      "task": "Scheduled task",
+      "workflow": "Workflow"
     },
     "activity": "Activity",
     "ifinderSearch": "Document search"
@@ -12001,7 +13074,8 @@
     "inProject": "In project {{name}}",
     "sharedFile": "File",
     "untitledFile": "Untitled file",
-    "noResultsSoFar": "No chats match your search in the ones loaded so far"
+    "noResultsSoFar": "No chats match your search in the ones loaded so far",
+    "deletesOn": "Deleted on {{date}}"
   },
   "transcription": {
     "record": "Record audio for the selected model",
@@ -13198,6 +14272,10 @@
       "loadFailed": "The app's tools could not be loaded. Try again before you create the task.",
       "loadFailedEdit": "The app's tools could not be loaded. Try again to see or change them; if you save now, the task keeps its tools.",
       "loadFailedMoved": "The app's tools could not be loaded. Try again before you save the task."
+    },
+    "managed": {
+      "badge": "Set up by an administrator",
+      "notice": "{{name}} set up this task for you. It runs as you, with your permissions, and its results are yours. You can run, pause or delete it; only an administrator can change it."
     }
   },
   "memoryEditor": {
@@ -13957,7 +15035,9 @@
     "empty": "Nothing to mention here",
     "noResults": "No results",
     "integrationOn": "Integration · on in this chat",
-    "integrationOff": "Integration · switch on for this chat"
+    "integrationOff": "Integration · switch on for this chat",
+    "myWorkflow": "My workflows",
+    "sharedWorkflow": "Shared with you"
   },
   "chatArtifacts": {
     "title": "Artifacts",
@@ -14023,7 +15103,18 @@
     "promptSend": "Send",
     "promptBusy": "An answer is still being written. Send once it is done.",
     "useInApp": "Use in app…",
-    "copyToProject": "Copy to project…"
+    "copyToProject": "Copy to project…",
+    "drawio": {
+      "edit": "Edit in draw.io",
+      "dialogTitle": "Edit {{name}} in draw.io",
+      "hint": "Save & Exit keeps your changes as a new file next to the original.",
+      "saving": "Saving…",
+      "saved": "Saved as {{name}}.",
+      "saveError": "The diagram could not be saved.",
+      "loadFailed": "The diagram could not be loaded.",
+      "noEditor": "The draw.io editor did not open. Ask your administrator to check the editor address under Admin → Artifacts.",
+      "frameTitle": "draw.io editor"
+    }
   },
   "chatFiles": {
     "deleted": "{{name}} deleted.",
@@ -14123,6 +15214,23 @@
       "exceeded": "Limit reached — new requests wait for the reset.",
       "remaining": "{{remaining}} tokens left",
       "noLimits": "No token limits apply to you."
+    },
+    "keptFor": {
+      "title": "Kept for",
+      "hint": "How long your chats and files are kept before they are deleted. A chat shows its date when it is close.",
+      "chats": "Chats",
+      "chatsDays_one": "{{count}} day after the last message",
+      "chatsDays_other": "{{count}} days after the last message",
+      "chatsForever": "Until you delete them",
+      "temporary": "Temporary chats",
+      "hours_one": "{{count}} hour after the last message",
+      "hours_other": "{{count}} hours after the last message",
+      "originals": "Original files",
+      "originalsDays_one": "{{count}} day, then only their text is kept",
+      "originalsDays_other": "{{count}} days, then only their text is kept",
+      "originalsChat": "As long as the chat",
+      "maxChats_one": "Only your newest chat is kept; older ones are deleted.",
+      "maxChats_other": "Only your newest {{count}} chats are kept; older ones are deleted."
     }
   },
   "apiErrors": {
@@ -14182,6 +15290,8 @@
     "INTERACTIVE_USER_REQUIRED": "Scheduled tasks need a signed-in person, not a token or agent.",
     "PERMISSION_DENIED": "You are not allowed to do this.",
     "TASK_NOT_FOUND": "The scheduled task was not found.",
+    "TASK_MANAGED": "An administrator set up this task for you. Only an administrator can change it.",
+    "ASSIGNMENT_NOT_FOUND": "The task set up for users was not found.",
     "RUN_NOT_FOUND": "The run was not found.",
     "TASK_LIMIT_REACHED": "You have reached the maximum number of scheduled tasks.",
     "TASK_DISABLED": "This task is disabled and cannot run.",
@@ -14297,6 +15407,8 @@
     "SKILL_NAME_RESERVED": "This name is reserved for a system skill. Choose another name.",
     "EXECUTION_NOT_FINISHED": "The workflow execution has not finished yet.",
     "EXECUTION_ACTIVE": "Cancel the workflow before deleting it.",
+    "WORKFLOW_FORMAT_UNSUPPORTED": "This workflow uses a format or a step this server cannot run.",
+    "WORKFLOW_DEFINITION_MISSING": "The definition this workflow run started with is missing. Start the workflow again.",
     "IMPORT_IN_PROGRESS": "Another configuration import is in progress. Try again once it has finished.",
     "IMPORT_FAILED": "The configuration could not be imported.",
     "CONTENT_VALIDATION_FAILED": "The item content is not valid.",
@@ -14475,6 +15587,14 @@
     "QUOTA_USER_APP_OFFERS": "Too many open offers.",
     "USER_APP_CAPABILITY_DENIED": "The app cannot use this. Remove it and save again.",
     "USER_APP_ACCESS_CHANGED": "Your access to this app changed. Reload the page.",
+    "USER_WORKFLOWS_NOT_ALLOWED": "This sign-in cannot hold personal workflows.",
+    "USER_WORKFLOWS_UNAVAILABLE": "Personal workflows are unavailable right now. Try again later.",
+    "QUOTA_USER_WORKFLOWS": "You have reached the most workflows you can keep. Delete one to make room.",
+    "USER_WORKFLOW_FORBIDDEN": "You cannot do this with this workflow.",
+    "USER_WORKFLOW_STEP_NOT_ALLOWED": "A step uses something a personal workflow cannot use.",
+    "USER_WORKFLOW_CAPABILITY_DENIED": "A step uses something that is not available here.",
+    "USER_WORKFLOW_ACCESS_CHANGED": "Your access to this workflow changed. Reload the page.",
+    "WORKFLOW_DRAFT_INVALID_ANSWER": "The assistant could not turn the description into steps. Try again or describe it differently.",
     "OCR_UNAVAILABLE": "Text recognition is not available. An administrator needs to set up a text recognition model or OCR integration.",
     "OCR_FAILED": "The text could not be recognized. Try again later.",
     "OCR_NO_TEXT": "No text was found in the image or the scanned pages.",
@@ -14487,7 +15607,11 @@
     "CURRENT_PASSWORD_INVALID": "The current password is not correct.",
     "PASSWORD_TOO_SHORT": "The new password must have at least {{minLength}} characters.",
     "PASSWORD_TOO_LONG": "The password can have at most {{maxLength}} characters.",
-    "PASSWORD_UNCHANGED": "The new password must be different from the current one."
+    "PASSWORD_UNCHANGED": "The new password must be different from the current one.",
+    "WORKFLOW_LEGACY_NODE_ADD": "Old step types can no longer be added. Change or remove the existing steps, or build a new workflow from the new steps.",
+    "WORKFLOW_TRIGGER_NOT_ALLOWED": "You cannot let this workflow run by itself.",
+    "WORKFLOW_TRIGGER_TOO_OFTEN": "This schedule runs too often. Choose a longer time between runs.",
+    "WORKFLOW_TRIGGER_PAUSED": "This webhook is paused."
   },
   "workspace": {
     "backTo": "Back to {{name}}",
@@ -14600,11 +15724,13 @@
     "firstTurnNotice": "You are chatting with an AI system, not a person. Answers can be wrong, so please check important information."
   },
   "aiAcknowledgement": {
-    "title": "Confirm your use of AI",
+    "title": "Notice: This platform uses AI",
     "policyLink": "Read the AI policy",
     "opensInNewTab": "(opens in a new tab)",
-    "confirm": "I understand",
-    "confirmAndSend": "Confirm and send",
+    "confirm": "Accept",
+    "confirmAndSend": "Accept and send",
+    "consent": "By clicking “{{button}}”, you confirm that you have read this notice. We store your confirmation.",
+    "consentEnforced": "By clicking “{{button}}”, you confirm that you have read this notice. We store your confirmation. Without confirmation, you cannot use the AI features.",
     "retry": "Try again",
     "saving": "Saving...",
     "skip": "Continue without confirming",
@@ -15366,6 +16492,56 @@
           "other": "This document could not be attached."
         },
         "searchKept": "Search attached. The chat now searches only inside it."
+      }
+    },
+    "workflow": {
+      "results": {
+        "noRoom": "No more documents can be added at once",
+        "notSelectable": "This document cannot be added to a workflow.",
+        "keepSearch": "Use this search"
+      },
+      "selection": {
+        "review": "Review and add ({{count}})",
+        "addNow": "Add now",
+        "fastPathHint": "Ctrl+Enter adds 1–3 documents right away",
+        "pageCapped": "Selected {{selected}} of {{total}}; no more can be added at once.",
+        "announceFull": "No more documents can be added at once.",
+        "nudge": "Adding many documents? Use this search instead: the workflow reads what it finds when it starts.",
+        "discardTitle": "Add documents",
+        "restoreNoRoom_one": "{{count}} document could not be added at once and was left out.",
+        "restoreNoRoom_other": "{{count}} documents could not be added at once and were left out."
+      },
+      "states": {
+        "noProfilesBody": "Ask your administrator for access to a search profile in iFinder. Until then you can upload files or use files from a project."
+      },
+      "review": {
+        "documentsHint": "Each document is read from iFinder with the rights of the person who starts the run, when the run starts.",
+        "searchLink": "Use this search instead",
+        "over": "You can add {{room}} more at once. You selected {{count}}.",
+        "duplicates_one": "{{count}} is already added and is left out.",
+        "duplicates_other": "{{count}} are already added and are left out.",
+        "submitDocuments_one": "Add {{count}} document",
+        "submitDocuments_other": "Add {{count}} documents",
+        "search": "This search, for the workflow to read",
+        "countFailed": "The documents could not be counted right now. You can still use the search.",
+        "nameLabel": "Name in the workflow",
+        "nameHint": "The start dialog shows the search under this name.",
+        "submitSearch": "Use this search",
+        "saveFailed": "The search could not be added. Please try again.",
+        "scopeHint": "When the run starts, it reads the documents this search finds then: these words, filters and search profile, with the rights of the person who starts it."
+      },
+      "outcome": {
+        "partial": "{{added}} of {{total}} added. {{failed}} could not be added.",
+        "added_one": "{{count}} document added.",
+        "added_other": "{{count}} documents added.",
+        "reason": {
+          "QUOTA": "This input takes no more files.",
+          "other": "This document could not be added."
+        },
+        "searchKept": "Search added. The run reads what it finds when it starts."
+      },
+      "editSearch": {
+        "save": "Use this search"
       }
     },
     "chatAttach": {

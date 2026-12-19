@@ -60,7 +60,14 @@ export const RUNTIME_ERASURE_TABLE = Object.freeze({
   'user-app-shares': { filedUnder: 'user', step: 'userApps' },
   // Filed under the app id, and the kept states of a deleted app under `deleted:<owner>`.
   'user-app-revisions': { filedUnder: 'user', step: 'userApps' },
-  // Keyed by chat scope; a chat's artifacts go with the chat.
+  'user-workflows': { filedUnder: 'user', step: 'userWorkflows' },
+  'user-workflow-versions': { filedUnder: 'user-workflows', step: 'userWorkflows' },
+  'user-workflow-shares': { filedUnder: 'user', step: 'userWorkflows' },
+  // Filed under the trigger's owner; a trigger set before triggers had owners under `system`.
+  'workflow-triggers': { filedUnder: 'user', step: 'userWorkflows' },
+  // Keyed by chat scope; a chat's artifacts go with the chat. The files a
+  // workflow run produced are keyed by run scope and go with the run's state
+  // (`WorkflowStateRepository.remove`, step `workflowState`).
   artifacts: { filedUnder: 'chats', step: 'chats' },
   // Keyed by the hash of an AI output and filed under nobody, but a record
   // names who produced it when `provenance.recordUser` says so.
@@ -95,6 +102,8 @@ export const RUNTIME_ERASURE_TABLE = Object.freeze({
   },
   interactions: { filedUnder: 'user', step: 'interactions' },
   'workflow-state': { filedUnder: 'user', step: 'workflowState' },
+  'workflow-definitions': { filedUnder: 'user', step: 'workflowState' },
+  'workflow-step-states': { filedUnder: 'user', step: 'workflowState' },
   // Keyed by execution id; removed with the state of the execution.
   'workflow-active': { filedUnder: 'workflow-state', step: 'workflowState' },
   'integration-conversations': { filedUnder: 'user', step: 'conversationState' },

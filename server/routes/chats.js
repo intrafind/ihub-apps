@@ -59,6 +59,7 @@ import { chatModelOf, scheduleChatTitle } from '../services/chat/chatTitles.js';
 import { getArtifactRepository } from '../services/artifacts/ArtifactRepository.js';
 import { artifactPolicy, servedMediaType } from '../services/artifacts/artifactPolicy.js';
 import { saveViewFile } from '../services/mcp/mcpAppFiles.js';
+import { saveDiagramRevision } from '../services/artifacts/diagramRevisions.js';
 import { resolveMcpApp } from './mcpAppRoutes.js';
 import { recordUpload } from '../telemetry/metrics.js';
 import { userLogFields } from '../telemetry/identity.js';
@@ -105,6 +106,7 @@ import { isProjectTestChat } from '../services/knowledge/projectTestScope.js';
 import { getLocalizedError } from '../serverHelpers.js';
 import { markRunChatSeen } from '../services/scheduler/tasks/taskService.js';
 import { publicChatView } from '../services/chat/chatToolApproval.js';
+import { chatDeletesAt, retentionForUser } from '../services/chat/chatRetention.js';
 import { sendCreated, segment } from '../utils/created.js';
 import { clientMessages } from '../services/loop/clientProjection.js';
 import { chatPendingView } from '../services/chat/chatSteering.js';
@@ -152,6 +154,12 @@ const viewFileBodySchema = z.object({
       .optional()
   })
 });
+
+/**
+ * `POST /api/chats/{chatId}/artifacts/{artifactId}/_revise`: a draw.io diagram
+ * edited in the draw.io editor, as the editor saved it.
+ */
+const diagramRevisionBodySchema = z.object({ text: z.string().min(1) }).strict();
 
 /**
  * `POST /api/chats/{chatId}/messages` as a turn request (`TurnRequest` of
@@ -326,6 +334,22 @@ function notFound(resource) {
  */
 function persistenceUnavailable() {
   return new ServiceError('CHAT_PERSISTENCE_UNAVAILABLE', 'Chat persistence is unavailable');
+}
+
+/**
+ * The caller's own retention, for the deletion date their chats show; null
+ * when it cannot be worked out, so a chat then shows none.
+ */
+function callerRetention(user) {
+  try {
+    return retentionForUser(user);
+  } catch (error) {
+    logger.warn("Could not work out the caller's retention", {
+      component: 'ChatRoutes',
+      error: error?.name
+    });
+    return null;
+  }
 }
 
 /**
@@ -595,10 +619,14 @@ export default function registerChatRoutes(app, deps = {}) {
     const settled = await settleInterruptedChats(items, { repository, runLog });
     // The run a chat has and where it stands, from its run claim and its job.
     const active = await Promise.all(settled.map(chat => chatActiveRun(chat)));
+    // When the age rule deletes each chat, decided here from the caller's
+    // retention (their groups) so the list does not have to know the rules.
+    const retention = callerRetention(req.user);
     res.json({
       items: settled.map((chat, index) => ({
         ...publicChatView(chat),
-        activeRun: active[index]
+        activeRun: active[index],
+        deletesAt: chatDeletesAt(chat, retention)
       })),
       nextCursor
     });
@@ -638,8 +666,14 @@ export default function registerChatRoutes(app, deps = {}) {
     // more: for whoever may read the chat, with the actions for its owner only.
     // Without the feature `steering` neither field is sent.
     const steering = await chatPendingView(chat, { owner: !nonOwner });
+    // The deletion date is the owner's: another reader's retention is not
+    // what applies to this chat, so they get none.
+    const view = publicChatView(seen || chat);
     res.json({
-      chat: publicChatView(seen || chat),
+      chat: {
+        ...view,
+        deletesAt: nonOwner ? null : chatDeletesAt(view, callerRetention(req.user))
+      },
       messages: clientMessages(stored.messages),
       version: stored.version,
       ...(steering || {})
@@ -889,6 +923,72 @@ export default function registerChatRoutes(app, deps = {}) {
         mimeType: descriptor.mimeType,
         bytes: descriptor.bytes,
         ...userLogFields(user.id)
+      });
+      return sendCreated(
+        res,
+        `/api/chats/${segment(chatId)}/artifacts/${segment(descriptor.id)}`,
+        descriptor
+      );
+    }
+  );
+
+  /**
+   * @swagger
+   * /api/chats/{chatId}/artifacts/{artifactId}/_revise:
+   *   post:
+   *     summary: Save an edited draw.io diagram as a new version of a chat file
+   *     description: >-
+   *       Edit in draw.io. `text` is the diagram as the draw.io editor saved it (`<mxfile>` XML).
+   *       The original file stays; the edit is stored as a new file (`name v2.drawio`, then v3, …)
+   *       on the same answer, right after the original's last version, with
+   *       `origin: { type: 'edited', from }`. Only the chat's owner, only for a `.drawio` file,
+   *       only while artifacts and the draw.io editor (`artifacts.diagramEditor`) are on.
+   *     tags: [Chats]
+   *     requestBody:
+   *       required: true
+   *       content:
+   *         application/json:
+   *           schema:
+   *             type: object
+   *             required: [text]
+   *             properties:
+   *               text: { type: string }
+   *     responses:
+   *       201: { description: The new version's artifact descriptor; `Location` is its URL }
+   *       400: { description: Empty or not a draw.io diagram (BAD_REQUEST, VALIDATION_FAILED) }
+   *       403: { description: Artifacts or the draw.io editor are turned off (FORBIDDEN) }
+   *       404: { description: No such chat or file (NOT_FOUND) }
+   *       409: { description: The answer holds the most edited files it may (CONFLICT) }
+   *       413: { description: Larger than `artifacts.maxBytes` (PAYLOAD_TOO_LARGE) }
+   *       415: { description: The file is not a draw.io diagram (UNSUPPORTED_MEDIA_TYPE) }
+   */
+  app.post(
+    buildServerPath('/api/chats/:chatId/artifacts/:artifactId/_revise'),
+    authRequired,
+    validate({ body: diagramRevisionBodySchema }),
+    async (req, res) => {
+      const { chatId, artifactId } = req.params;
+      assertValidId(chatId, 'chat');
+      assertValidId(artifactId, 'artifact');
+      const repository = requireRepository();
+      const access = await loadOwnedChat(chatId, req.user, repository, 'write');
+      if (!access || access.nonOwner) throw notFound('Chat');
+      const descriptor = await saveDiagramRevision({
+        repository,
+        chatId,
+        artifactId,
+        text: req.body.text,
+        policy: artifactPolicy(),
+        count: (outcome, bytes) => recordUpload('diagram_edit', outcome, bytes)
+      });
+      // Ids and the size only, never the file's name or content.
+      logger.info('Edited diagram saved', {
+        component: COMPONENT,
+        chatId,
+        fromArtifactId: artifactId,
+        artifactId: descriptor.id,
+        bytes: descriptor.bytes,
+        ...userLogFields(req.user?.id)
       });
       return sendCreated(
         res,

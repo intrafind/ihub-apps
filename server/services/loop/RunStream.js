@@ -551,6 +551,13 @@ export function translateInternalEvent(eventData) {
       push(SSE_V2_EVENTS.RUN_PAUSED, { reason: 'interaction', interactionId: interaction.id });
       break;
     }
+    case 'workflow.human.asked':
+      // The question of an Ask a person step (new engine): the interaction as
+      // it was raised. The run pauses with its own event once nothing else runs.
+      if (eventData.interaction?.id) {
+        push(SSE_V2_EVENTS.INTERACTION_RAISED, { interaction: eventData.interaction });
+      }
+      break;
     case 'workflow.human.responded': {
       const interactionId = String(
         eventData.checkpointId || eventData.checkpoint?.id || 'checkpoint'

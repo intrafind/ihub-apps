@@ -15,6 +15,7 @@ import { logAudit } from '../../services/AuditLogService.js';
 import { saveSnapshot } from '../../services/ChangeHistoryService.js';
 import { sharedSecretHeaderProblem } from '../../utils/proxyAuthTrust.js';
 import { toolApprovalConfigProblem } from '../../utils/toolApproval.js';
+import { UNVERIFIED_LINK_MODES } from '../../../shared/sources/answerLinks.js';
 import { platformConfigSchema } from '../../validators/platformConfigSchema.js';
 import { assertPlatformChangeKeepsAccess } from '../../utils/adminGuards.js';
 import {
@@ -25,6 +26,7 @@ import {
   redactForRead,
   restoreRedacted
 } from '../../utils/redactedSecrets.js';
+import { DCR_APPROVAL_MODES } from '../../utils/dcrApproval.js';
 import { assertIfMatch, revisionOf, setRevisionHeaders } from '../../utils/configRevision.js';
 import {
   describeSettingsChange,
@@ -67,6 +69,7 @@ export const PATCHABLE_PLATFORM_SECTIONS = Object.freeze([
   'globalPromptVariables',
   'cookieSettings',
   'toolApproval',
+  'answers',
   'appGenerator'
 ]);
 
@@ -396,6 +399,42 @@ function validatePlatformSections(newConfig) {
     );
   }
 
+  if (newConfig.answers !== undefined) {
+    const answers = newConfig.answers;
+    if (
+      answers === null ||
+      typeof answers !== 'object' ||
+      Array.isArray(answers) ||
+      (answers.unverifiedLinks !== undefined &&
+        !UNVERIFIED_LINK_MODES.includes(answers.unverifiedLinks))
+    ) {
+      throw new ServiceError(
+        'BAD_REQUEST',
+        `answers.unverifiedLinks must be one of ${UNVERIFIED_LINK_MODES.join(', ')}`
+      );
+    }
+  }
+
+  // An unknown approval mode would be read as `auto` and let every new client
+  // through, so a typo must not be stored as if it were a gate.
+  const dcr = newConfig.oauth?.dcr;
+  if (dcr?.approvalMode !== undefined && !DCR_APPROVAL_MODES.includes(dcr.approvalMode)) {
+    throw new ServiceError(
+      'BAD_REQUEST',
+      `oauth.dcr.approvalMode must be one of: ${DCR_APPROVAL_MODES.join(', ')}`
+    );
+  }
+  if (
+    dcr?.autoApproveRedirectHosts !== undefined &&
+    (!Array.isArray(dcr.autoApproveRedirectHosts) ||
+      !dcr.autoApproveRedirectHosts.every(host => typeof host === 'string'))
+  ) {
+    throw new ServiceError(
+      'BAD_REQUEST',
+      'oauth.dcr.autoApproveRedirectHosts must be a list of host names'
+    );
+  }
+
   if (newConfig.toolApproval !== undefined && newConfig.toolApproval !== null) {
     const approvalProblem = toolApprovalConfigProblem(newConfig.toolApproval);
     if (approvalProblem) throw new ServiceError('BAD_REQUEST', approvalProblem);
@@ -470,6 +509,8 @@ function mergePlatformSections(existingConfig, newConfig, { mode = 'replace' } =
     // Admin → Security → Tool approval (#2945).
     toolApproval:
       newConfig.toolApproval !== undefined ? newConfig.toolApproval : existingConfig.toolApproval,
+    // Admin → Security → Links in answers.
+    answers: newConfig.answers !== undefined ? newConfig.answers : existingConfig.answers,
     // Admin → Features → "App Drafts with AI": the model that prepares a draft.
     appGenerator:
       newConfig.appGenerator !== undefined ? newConfig.appGenerator : existingConfig.appGenerator

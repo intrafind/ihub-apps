@@ -48,7 +48,10 @@ import logger from '../../utils/logger.js';
 import { appConfigSchema } from '../../validators/appConfigSchema.js';
 import { modelConfigSchema } from '../../validators/modelConfigSchema.js';
 import { promptConfigSchema } from '../../validators/promptConfigSchema.js';
-import { workflowConfigSchema } from '../../validators/workflowConfigSchema.js';
+import {
+  workflowConfigSchema,
+  workflowFormatProblem
+} from '../../validators/workflowConfigSchema.js';
 import { getContentsPath } from '../../utils/contentsPath.js';
 import integrationRegistry from '../integrations/definitions/IntegrationRegistry.js';
 import {
@@ -205,6 +208,14 @@ const CONTENT_CONFIG = {
  * @throws {Error} Listing every problem found
  */
 function assertValidContent(type, name, content, typeConfig) {
+  // A workflow in a format this server cannot run is refused as such, before the schema.
+  const formatProblem = type === 'workflow' ? workflowFormatProblem(content) : null;
+  if (formatProblem) {
+    throw new ServiceError(
+      'WORKFLOW_FORMAT_UNSUPPORTED',
+      `Content validation failed: ${formatProblem}`
+    );
+  }
   const validation = typeConfig.validate(content);
   const errors = validation.success ? [] : [...(validation.errors || [])];
   if (typeConfig.ext && content?.id !== undefined && content.id !== name) {
@@ -1518,6 +1529,25 @@ class ContentInstaller {
         const previous = previousPath ? await configStore.readJson(previousPath) : null;
         safeContent = { ...rest, default: previous?.default === true };
         if (previous?.apiKey) safeContent.apiKey = previous.apiKey;
+      }
+      // A workflow's triggers run as the admin who set them here, with a
+      // secret minted here: an installed item brings neither. The webhook
+      // secrets of the installed version stay.
+      if (type === 'workflow' && Array.isArray(safeContent?.triggers)) {
+        const previous = previousPath ? await configStore.readJson(previousPath) : null;
+        const secrets = new Map(
+          (Array.isArray(previous?.triggers) ? previous.triggers : [])
+            .filter(trigger => trigger?.type === 'webhook' && trigger.secret)
+            .map(trigger => [trigger.id, trigger.secret])
+        );
+        safeContent = {
+          ...safeContent,
+          triggers: safeContent.triggers.map(trigger => {
+            const { owner: _owner, secret: _secret, ...rest } = trigger || {};
+            const kept = rest.type === 'webhook' ? secrets.get(rest.id) : undefined;
+            return kept ? { ...rest, secret: kept } : rest;
+          })
+        };
       }
 
       await configStore.writeJson(targetPath, safeContent);

@@ -291,6 +291,10 @@
   "GET /api/admin/artifacts/config": {
     "status": 200,
     "shape": {
+      "diagramEditor": {
+        "enabled": "boolean",
+        "url": "string"
+      },
       "enabled": "boolean",
       "libraries": [
         {
@@ -360,8 +364,9 @@
   "GET /api/admin/auth/demo-accounts": {
     "status": 200,
     "shape": {
-      "accounts": ["string"],
+      "accounts": [],
       "showDemoAccounts": "boolean",
+      "shownAccounts": ["string"],
       "warn": "boolean"
     }
   },
@@ -748,7 +753,14 @@
         "defaultGroups": ["string"],
         "enabled": "boolean"
       },
+      "answers": {
+        "unverifiedLinks": "string"
+      },
       "artifacts": {
+        "diagramEditor": {
+          "enabled": "boolean",
+          "url": "string"
+        },
         "enabled": "boolean",
         "libraryKit": {
           "enabled": "boolean"
@@ -1247,6 +1259,27 @@
           "allowGroups": "boolean",
           "allowUsers": "boolean",
           "restrictToGroups": []
+        }
+      },
+      "userWorkflows": {
+        "capabilities": {
+          "integrations": [],
+          "modelChoice": "boolean",
+          "webSearch": "boolean"
+        },
+        "limits": {
+          "maxVersions": "number",
+          "maxWorkflowsPerUser": "number",
+          "ownerSnapshotMaxAgeDays": "number"
+        },
+        "sharing": {
+          "allowEveryone": "boolean",
+          "allowGroups": "boolean",
+          "allowUsers": "boolean"
+        },
+        "triggers": {
+          "minIntervalMinutes": "number",
+          "webhookRunsPerHour": "number"
         }
       },
       "workflowState": {
@@ -1931,7 +1964,8 @@
         "approvalPreset": "string",
         "auth": {
           "default": "string",
-          "modes": "array"
+          "modes": "array",
+          "serviceAccount": "object"
         },
         "authModes": ["string"],
         "builtIn": "boolean",
@@ -1969,7 +2003,7 @@
           "name": "string"
         },
         "releaseCount": "number",
-        "releases": [],
+        "releases": ["object"],
         "requires": "string",
         "runs": "string",
         "runsCode": "boolean",
@@ -2017,7 +2051,7 @@
         },
         "locked": "boolean",
         "migration": "null",
-        "migrationLog": [],
+        "migrationLog": ["object"],
         "perUser": "boolean",
         "protocol": "string",
         "status": "null",
@@ -2169,6 +2203,56 @@
       "count": "number",
       "definitions": [],
       "installations": []
+    }
+  },
+  "GET /api/admin/legacy-workflows": {
+    "status": 200,
+    "shape": {
+      "items": [
+        {
+          "enabled": "boolean",
+          "file": "string",
+          "format": "string",
+          "id": "string",
+          "name": "object",
+          "nodeTypes": "array",
+          "origin": "string",
+          "references": "object"
+        }
+      ],
+      "nextCursor": "null",
+      "totals": {
+        "broken": "number",
+        "legacy": "number",
+        "steps": "number"
+      }
+    }
+  },
+  "GET /api/admin/limits": {
+    "status": 200,
+    "shape": {
+      "groupOverrides": [],
+      "items": [
+        {
+          "advanced": "boolean",
+          "block": "string",
+          "category": "string",
+          "cleanupAt": "null|string",
+          "cleanupOff": "boolean",
+          "cleanupTurnsOn": "boolean",
+          "default": "boolean|null|number",
+          "effective": "object",
+          "id": "string",
+          "manageAt": "null|string",
+          "max": "null|number",
+          "min": "null|number",
+          "none": "null|string",
+          "readOnly": "boolean",
+          "restartRequired": "boolean",
+          "saved": "object",
+          "unit": "string"
+        }
+      ]
     }
   },
   "GET /api/admin/llm-timeouts": {
@@ -3112,6 +3196,19 @@
   "GET /api/admin/runs/:runId/evidence/content/:sha256": {
     "skipped": "its parent list has no entry in the seed"
   },
+  "GET /api/admin/schedule-assignments": {
+    "status": 200,
+    "shape": {
+      "items": [],
+      "nextCursor": "null"
+    }
+  },
+  "GET /api/admin/schedule-assignments/:assignmentId": {
+    "skipped": "its parent list has no entry in the seed"
+  },
+  "GET /api/admin/schedule-assignments/:assignmentId/files": {
+    "skipped": "its parent list has no entry in the seed"
+  },
   "GET /api/admin/schedules": {
     "status": 200,
     "shape": {
@@ -3357,6 +3454,7 @@
           "mappings": "object",
           "name": "object",
           "permissions": "object",
+          "retention": "object",
           "runLimits": "object",
           "usageLimits": "object"
         },
@@ -3421,6 +3519,7 @@
           "aiAcknowledgement": "object",
           "aiDisclosure": "object",
           "anonymousAuth": "object",
+          "answers": "object",
           "appGenerator": "object",
           "artifacts": "object",
           "audit": "object",
@@ -3459,6 +3558,7 @@
           "userApps": "object",
           "userPrompts": "object",
           "userSkills": "object",
+          "userWorkflows": "object",
           "webSearch": "object",
           "workflowState": "object"
         },
@@ -4385,6 +4485,19 @@
       "openCount": "number"
     }
   },
+  "GET /api/admin/workflow-health": {
+    "status": 200,
+    "shape": {
+      "days": "number",
+      "items": []
+    }
+  },
+  "GET /api/admin/workflow-triggers": {
+    "status": 200,
+    "shape": {
+      "items": []
+    }
+  },
   "GET /api/admin/workflows": {
     "status": 200,
     "shape": [
@@ -4410,20 +4523,29 @@
           "observability?": "string",
           "persistence?": "string"
         },
+        "delegation?": "string",
         "description": {
           "de?": "string",
           "en": "string"
         },
-        "edges": ["object"],
+        "edges?": ["object"],
         "enabled": "boolean",
         "id": "string",
+        "legacy": "boolean",
         "name": {
           "de?": "string",
           "en": "string"
         },
-        "nodes": ["object"],
+        "nodes?": ["object"],
         "projects?": ["object"],
+        "results?": {
+          "answer?": "string",
+          "report?": "string",
+          "summary?": "string"
+        },
+        "schemaVersion?": "number",
         "status?": "string",
+        "steps?": ["object"],
         "version": "string"
       }
     ]
@@ -4648,6 +4770,7 @@
         },
         "local": {
           "allowPasswordChange": "boolean",
+          "demoAccounts": "array",
           "enabled": "boolean",
           "showDemoAccounts": "boolean"
         },
@@ -4706,6 +4829,9 @@
           "skills": "object",
           "userAppSharing": "boolean",
           "userApps": "boolean",
+          "userWorkflowSharing": "boolean",
+          "userWorkflowTriggers": "boolean",
+          "userWorkflows": "boolean",
           "workflows": "object"
         },
         "username": "string"
@@ -4740,6 +4866,9 @@
           "skills": "object",
           "userAppSharing": "boolean",
           "userApps": "boolean",
+          "userWorkflowSharing": "boolean",
+          "userWorkflowTriggers": "boolean",
+          "userWorkflows": "boolean",
           "workflows": "object"
         },
         "username": "string"
@@ -4755,6 +4884,7 @@
           "activeRunId": "null",
           "appId": "string",
           "createdAt": "string",
+          "deletesAt": "string",
           "hasUnseenActivity": "boolean",
           "id": "string",
           "identityMode": "string",
@@ -4780,6 +4910,7 @@
         "activeRunId": "null",
         "appId": "string",
         "createdAt": "string",
+        "deletesAt": "string",
         "hasUnseenActivity": "boolean",
         "id": "string",
         "identityMode": "string",
@@ -5126,7 +5257,14 @@
           "text": "object"
         }
       },
+      "answers": {
+        "unverifiedLinks": "string"
+      },
       "artifacts": {
+        "diagramEditor": {
+          "enabled": "boolean",
+          "url": "string"
+        },
         "enabled": "boolean",
         "libraryKit": {
           "enabled": "boolean"
@@ -5525,6 +5663,16 @@
         "de": "string",
         "en": "string"
       },
+      "version": "string"
+    }
+  },
+  "GET /api/disclaimer/acknowledgements/me": {
+    "status": 200,
+    "shape": {
+      "acknowledged": "boolean",
+      "acknowledgedAt": "null",
+      "enabled": "boolean",
+      "stored": "boolean",
       "version": "string"
     }
   },
@@ -6585,14 +6733,14 @@
     }
   },
   "GET /api/runs": {
-    "status": 403,
+    "status": 200,
     "shape": {
-      "code": "string",
-      "detail": "string",
-      "requestId": "string",
-      "status": "number",
-      "title": "string",
-      "type": "string"
+      "counts": {
+        "needsYou": "number",
+        "running": "number"
+      },
+      "items": [],
+      "nextCursor": "null"
     }
   },
   "GET /api/runs/:runId": {
@@ -6608,6 +6756,9 @@
     "skipped": "its parent list has no entry in the seed"
   },
   "GET /api/runs/:runId/interactions": {
+    "skipped": "its parent list has no entry in the seed"
+  },
+  "GET /api/runs/:runId/plan": {
     "skipped": "its parent list has no entry in the seed"
   },
   "GET /api/schedules": {
@@ -6926,14 +7077,9 @@
     "skipped": "its parent path is not a readable list"
   },
   "GET /api/upcoming-runs": {
-    "status": 403,
+    "status": 200,
     "shape": {
-      "code": "string",
-      "detail": "string",
-      "requestId": "string",
-      "status": "number",
-      "title": "string",
-      "type": "string"
+      "items": []
     }
   },
   "GET /api/usage/me": {
@@ -6973,6 +7119,13 @@
           "weeklyOn": "string"
         },
         "week": "string"
+      },
+      "retention": {
+        "history": "boolean",
+        "keptChatsDays": "number",
+        "maxChats": "number",
+        "originalFilesDays": "number",
+        "temporaryChatsHours": "number"
       },
       "totals": {
         "day": "number",
@@ -7110,6 +7263,48 @@
       "users": []
     }
   },
+  "GET /api/user-workflows": {
+    "status": 403,
+    "shape": {
+      "code": "string",
+      "detail": "string",
+      "requestId": "string",
+      "status": "number",
+      "title": "string",
+      "type": "string"
+    }
+  },
+  "GET /api/user-workflows/:workflowId": {
+    "skipped": "its parent list has no entry in the seed"
+  },
+  "GET /api/user-workflows/:workflowId/triggers": {
+    "skipped": "its parent list has no entry in the seed"
+  },
+  "GET /api/user-workflows/:workflowId/versions": {
+    "skipped": "its parent list has no entry in the seed"
+  },
+  "GET /api/user-workflows/settings": {
+    "status": 403,
+    "shape": {
+      "code": "string",
+      "detail": "string",
+      "requestId": "string",
+      "status": "number",
+      "title": "string",
+      "type": "string"
+    }
+  },
+  "GET /api/user-workflows/share-targets": {
+    "status": 403,
+    "shape": {
+      "code": "string",
+      "detail": "string",
+      "requestId": "string",
+      "status": "number",
+      "title": "string",
+      "type": "string"
+    }
+  },
   "GET /api/users/lookup": {
     "status": 200,
     "shape": {
@@ -7136,14 +7331,18 @@
           "canvas?": "object",
           "chatIntegration?": "object",
           "config?": "object",
+          "delegation?": "string",
           "description": "object",
-          "edges": "array",
+          "edges?": "array",
           "enabled": "boolean",
           "id": "string",
           "name": "object",
-          "nodes": "array",
+          "nodes?": "array",
           "projects?": "array",
+          "results?": "object",
+          "schemaVersion?": "number",
           "status?": "string",
+          "steps?": "array",
           "version": "string"
         }
       ]
@@ -7152,43 +7351,57 @@
   "GET /api/workflows/:id": {
     "status": 200,
     "shape": {
-      "allowedGroups": [],
-      "config": {
-        "allowCycles": "boolean",
-        "defaultModelId": "string",
-        "maxIterations": "number"
+      "chatIntegration": {
+        "enabled": "boolean",
+        "outputFormat": "string"
       },
       "description": {
         "de": "string",
         "en": "string"
       },
-      "edges": [
-        {
-          "condition?": "object",
-          "id": "string",
-          "source": "string",
-          "target": "string"
-        }
-      ],
       "enabled": "boolean",
       "id": "string",
       "name": {
         "de": "string",
         "en": "string"
       },
-      "nodes": [
+      "results": {
+        "summary": "string"
+      },
+      "schemaVersion": "number",
+      "steps": [
         {
-          "config": "object",
+          "after?": "array",
+          "answer?": "string",
+          "collect?": "string",
+          "format?": "string",
           "id": "string",
-          "name": "object",
-          "position": "object",
-          "type": "string"
+          "ifTrue?": "array",
+          "inputs?": "object",
+          "instructions?": "string",
+          "items?": "string",
+          "kind": "string",
+          "limits?": "object",
+          "name?": "string",
+          "options?": "array",
+          "parent?": "string",
+          "question?": "string",
+          "repeat?": "object",
+          "system?": "string",
+          "template?": "string",
+          "title": "object",
+          "tools?": "array",
+          "variables?": "object",
+          "when?": "object"
         }
       ],
       "version": "string"
     }
   },
   "GET /api/workflows/executions/:executionId": {
+    "skipped": "its parent path is not a readable list"
+  },
+  "GET /api/workflows/executions/:executionId/artifacts/:artifactId": {
     "skipped": "its parent path is not a readable list"
   },
   "GET /api/workflows/executions/:executionId/export": {

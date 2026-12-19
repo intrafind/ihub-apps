@@ -1,21 +1,19 @@
 # Fixes — Unreleased
 
-## Chat: Use in App Attaches the File in the Other App
+## Chat files: an original file that could not be deleted is deleted later
+
+**For:** operators
+
+When the age limit for original files deleted an original and the storage failed, iHub still
+marked the original as deleted. The file then stayed on disk for good. iHub now keeps the original
+marked as stored, and the next cleanup deletes it.
+
+## Workflows: a run that finishes quickly no longer shows as running
 
 **For:** users
 
-**Use in app…** on a generated file in a chat opened the other app without the file. The new chat
-now starts with the file attached, as it does from a project.
-
-## Apps: the global prompt context reaches apps that show the date
-
-**For:** admins
-
-An app whose system prompt used `{{date}}`, `{{year}}` or `{{day_of_week}}` did not get the global
-context from **Admin → Prompts → Variables** (`globalPromptVariables.context`), only the date it
-wrote itself. Rules you put there, such as answering in the user's language, were missing in these
-apps. Every app now gets the global context, unless its prompt places `{{platform_context}}`
-itself. This includes the shipped **iFinder Search** and **Outlook Reply** apps.
+A workflow run that finished within a second of opening it could stay on **Running** until you
+reloaded the page. The run page now shows the final status as soon as the run has ended.
 
 ## Chat: A Finished Answer Is Stored Before the Chat Says It Is Done
 

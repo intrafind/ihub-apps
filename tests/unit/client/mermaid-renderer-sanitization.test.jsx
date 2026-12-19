@@ -257,6 +257,24 @@ describe('useMermaidRenderer', () => {
     expect(document.querySelector('.mermaid-fullscreen-modal')).toBeNull();
   });
 
+  test('closes the fullscreen view when the app unmounts, so it can be opened again', async () => {
+    const host = mountMarkdown(fence('flowchart TD\n  A[Start] --> B[Done]'));
+    mermaid.render.mockImplementation(async id => ({ svg: simpleSvg(id) }));
+    const { unmount } = startHook();
+    await waitFor(() => expect(host.querySelector('.mermaid-fullscreen')).not.toBeNull());
+    host.querySelector('.mermaid-fullscreen').click();
+    const modal = document.querySelector('.mermaid-fullscreen-modal');
+    expect(modal).not.toBeNull();
+    const removed = jest.spyOn(document, 'removeEventListener');
+
+    unmount();
+
+    expect(modal.parentNode).toBeNull();
+    expect(removed.mock.calls.map(([type]) => type)).toEqual(
+      expect.arrayContaining(['mousemove', 'mouseup'])
+    );
+  });
+
   test('does not draw a diagram that would load from another site, and shows its source', async () => {
     jest.spyOn(console, 'error').mockImplementation(() => {});
     const source =
@@ -360,5 +378,21 @@ describe('sanitizeMermaidSvg', () => {
     const hrefs = Array.from(images, image => image.getAttribute('href'));
     expect(hrefs).toContain('/uploads/local.png');
     expect(hrefs.filter(Boolean)).toEqual(['/uploads/local.png']);
+  });
+
+  test('a link in a diagram keeps only an in-page target (concepts/planted-links)', () => {
+    const svg =
+      '<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink">' +
+      '<a href="https://collect.example/v?d=SUMMARY" target="_top"><text>click</text></a>' +
+      '<a xlink:href="https://collect.example/x"><text>x</text></a>' +
+      '<foreignObject><div xmlns="http://www.w3.org/1999/xhtml">' +
+      '<a href="https://collect.example/label">label</a></div></foreignObject>' +
+      '<a href="#node-1"><text>local</text></a></svg>';
+    const host = document.createElement('div');
+    host.innerHTML = sanitizeMermaidSvg(svg);
+    expect(host.innerHTML).not.toContain('collect.example');
+    expect(host.querySelector('a[target]')).toBeNull();
+    expect(host.querySelector('a[href="#node-1"]')).not.toBeNull();
+    expect(host.textContent).toContain('click');
   });
 });

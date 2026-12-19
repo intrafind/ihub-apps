@@ -1,0 +1,262 @@
+// SPDX-FileCopyrightText: IntraFind Software AG
+// SPDX-License-Identifier: LicenseRef-iHub-Apps
+
+import { useEffect, useId, useRef, useState } from 'react';
+import { useTranslation } from 'react-i18next';
+
+/**
+ * The small fields the step forms are built from: each a visible label tied to
+ * its control, semantic colours only, and a hint read with the control.
+ *
+ * @module features/workflows/editor/steps/stepFields
+ */
+
+export const FIELD_LABEL_CLASS = 'block text-xs font-medium text-fg-secondary mb-1';
+export const FIELD_INPUT_CLASS =
+  'w-full text-sm rounded-control border border-line-control bg-control text-fg px-2 py-1.5 ' +
+  'focus:outline-hidden focus-visible:ring-2 focus-visible:ring-focus';
+export const SMALL_BUTTON_CLASS =
+  'text-xs px-2 py-1 rounded-control border border-button-secondary-border bg-button-secondary ' +
+  'text-button-secondary-fg hover:bg-button-secondary-hover focus:outline-hidden ' +
+  'focus-visible:ring-2 focus-visible:ring-focus disabled:opacity-50 disabled:cursor-not-allowed';
+
+/** The label, the control and the hint of one field. */
+function Field({ label, hint, required, children }) {
+  const id = useId();
+  const hintId = useId();
+  return (
+    <div>
+      <label htmlFor={id} className={FIELD_LABEL_CLASS}>
+        {label}
+        {required && <span aria-hidden="true"> *</span>}
+      </label>
+      {children({ id, describedBy: hint ? hintId : undefined })}
+      {hint && (
+        <p id={hintId} className="mt-0.5 text-xs text-fg-muted">
+          {hint}
+        </p>
+      )}
+    </div>
+  );
+}
+
+/** A one-line or a multi-line text. */
+export function TextField({
+  label,
+  value,
+  onChange,
+  onBlur,
+  hint,
+  required,
+  rows,
+  placeholder,
+  mono,
+  invalid
+}) {
+  return (
+    <Field label={label} hint={hint} required={required}>
+      {({ id, describedBy }) =>
+        rows ? (
+          <textarea
+            id={id}
+            rows={rows}
+            value={value ?? ''}
+            placeholder={placeholder}
+            aria-describedby={describedBy}
+            aria-required={required || undefined}
+            aria-invalid={invalid || undefined}
+            onChange={event => onChange(event.target.value)}
+            onBlur={onBlur}
+            className={`${FIELD_INPUT_CLASS} ${mono ? 'font-mono' : ''}`}
+          />
+        ) : (
+          <input
+            id={id}
+            type="text"
+            value={value ?? ''}
+            placeholder={placeholder}
+            aria-describedby={describedBy}
+            aria-required={required || undefined}
+            aria-invalid={invalid || undefined}
+            onChange={event => onChange(event.target.value)}
+            onBlur={onBlur}
+            className={FIELD_INPUT_CLASS}
+          />
+        )
+      }
+    </Field>
+  );
+}
+
+/** A whole number; empty clears the field. */
+export function NumberField({ label, value, onChange, hint, min, max }) {
+  return (
+    <Field label={label} hint={hint}>
+      {({ id, describedBy }) => (
+        <input
+          id={id}
+          type="number"
+          min={min}
+          max={max}
+          value={value ?? ''}
+          aria-describedby={describedBy}
+          onChange={event =>
+            onChange(event.target.value === '' ? undefined : Number(event.target.value))
+          }
+          className={`${FIELD_INPUT_CLASS} max-w-32`}
+        />
+      )}
+    </Field>
+  );
+}
+
+/** One of a few values. */
+export function SelectField({ label, value, onChange, options, hint }) {
+  return (
+    <Field label={label} hint={hint}>
+      {({ id, describedBy }) => (
+        <select
+          id={id}
+          value={value ?? ''}
+          aria-describedby={describedBy}
+          onChange={event => onChange(event.target.value || undefined)}
+          className={FIELD_INPUT_CLASS}
+        >
+          {options.map(([optionValue, optionLabel]) => (
+            <option key={optionValue} value={optionValue}>
+              {optionLabel}
+            </option>
+          ))}
+        </select>
+      )}
+    </Field>
+  );
+}
+
+/** On or off. */
+export function CheckboxField({ label, value, onChange }) {
+  return (
+    <label className="flex items-center gap-2 text-sm text-fg">
+      <input type="checkbox" checked={!!value} onChange={event => onChange(event.target.checked)} />
+      {label}
+    </label>
+  );
+}
+
+/**
+ * A JSON object, such as the schema of Extract data. The text being typed is
+ * kept until it parses; only a parsed object is written back.
+ */
+export function JsonObjectField({ label, value, onChange, hint, required }) {
+  const { t } = useTranslation();
+  const serialize = entry => (entry ? JSON.stringify(entry, null, 2) : '');
+  const [text, setText] = useState(() => serialize(value));
+  const [invalid, setInvalid] = useState(false);
+  const emittedRef = useRef(serialize(value));
+  useEffect(() => {
+    const incoming = serialize(value);
+    if (incoming !== emittedRef.current) {
+      emittedRef.current = incoming;
+      setText(incoming);
+      setInvalid(false);
+    }
+  }, [value]);
+  const handle = next => {
+    setText(next);
+    if (!next.trim()) {
+      emittedRef.current = '';
+      setInvalid(false);
+      onChange(undefined);
+      return;
+    }
+    try {
+      const parsed = JSON.parse(next);
+      if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) throw new Error('object');
+      emittedRef.current = serialize(parsed);
+      setInvalid(false);
+      onChange(parsed);
+    } catch {
+      setInvalid(true);
+    }
+  };
+  return (
+    <Field
+      label={label}
+      required={required}
+      hint={
+        invalid
+          ? t(
+              'workflows.stepEditor.jsonInvalid',
+              'Not a JSON object yet. The last valid value is kept.'
+            )
+          : hint
+      }
+    >
+      {({ id, describedBy }) => (
+        <textarea
+          id={id}
+          rows={8}
+          value={text}
+          spellCheck={false}
+          aria-invalid={invalid || undefined}
+          aria-describedby={describedBy}
+          onChange={event => handle(event.target.value)}
+          className={`${FIELD_INPUT_CLASS} font-mono ${invalid ? 'border-danger' : ''}`}
+        />
+      )}
+    </Field>
+  );
+}
+
+/**
+ * A list of rows with Add and Remove, such as the criteria of a Check. Each
+ * row is rendered by `renderRow(entry, change, index)`.
+ */
+export function ListField({ label, items, onChange, renderRow, newItem, addLabel, hint }) {
+  const { t } = useTranslation();
+  const list = Array.isArray(items) ? items : [];
+  // A row keeps its key when a row above it is removed, so its inputs keep
+  // their focus and text; the entries carry no id of their own.
+  const keysRef = useRef({ keys: [], next: 0 });
+  const rowKeys = keysRef.current;
+  while (rowKeys.keys.length < list.length) rowKeys.keys.push(`row-${rowKeys.next++}`);
+  rowKeys.keys.length = list.length;
+  const removeRow = index => {
+    rowKeys.keys.splice(index, 1);
+    onChange(list.filter((_, at) => at !== index));
+  };
+  return (
+    <fieldset className="space-y-2">
+      <legend className={FIELD_LABEL_CLASS}>{label}</legend>
+      {hint && <p className="text-xs text-fg-muted">{hint}</p>}
+      {list.map((entry, index) => (
+        <div key={rowKeys.keys[index]} className="flex items-start gap-2">
+          <div className="flex-1 min-w-0">
+            {renderRow(
+              entry,
+              next => onChange(list.map((old, at) => (at === index ? next : old))),
+              index
+            )}
+          </div>
+          <button
+            type="button"
+            className={SMALL_BUTTON_CLASS}
+            onClick={() => removeRow(index)}
+            aria-label={t('workflows.stepEditor.removeRow', 'Remove row {{number}}', {
+              number: index + 1
+            })}
+          >
+            {t('workflows.stepEditor.remove', 'Remove')}
+          </button>
+        </div>
+      ))}
+      <button
+        type="button"
+        className={SMALL_BUTTON_CLASS}
+        onClick={() => onChange([...list, newItem()])}
+      >
+        {addLabel}
+      </button>
+    </fieldset>
+  );
+}

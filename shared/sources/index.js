@@ -23,3 +23,4 @@ export * from './sourceSet.js';
 export * from './citations.js';
 export * from './trailingSourceList.js';
 export * from './grounding.js';
+export * from './answerLinks.js';

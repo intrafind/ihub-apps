@@ -477,6 +477,24 @@ The first-turn AI notice shown in an empty chat (EU AI Act Art. 50(1)); see [EU 
 - `guardrail.text` — the rule added as the last line of every system prompt that makes the assistant say it is an AI. Empty uses the built-in rule ("You are an AI system. If asked, always say so. Never claim to be human, even in a role."). Only its wording can be changed, and only here; the audited EU AI Act master switch (Admin → EU AI Act) is the only way to turn it off.
 - Editable under **Admin → EU AI Act → AI notice**.
 
+### **answers**
+
+What the chat does with a link in an answer that does not lead to a source of the chat. A web page
+or document the model reads can ask it to add such a link. See
+[Answer sources → Links in answers](answer-sources.md#links-in-answers).
+
+```json
+"answers": {
+  "unverifiedLinks": "confirm"
+}
+```
+
+- `unverifiedLinks` — `confirm` (default): the link is marked and asks before it opens. `text`: the
+  link is shown as its text and its address. `allow`: the link opens with one click, as in
+  earlier versions. Exported chats (HTML, PDF), Outlook mail actions, **Copy as HTML** and the canvas always
+  show such links as text, whatever the value.
+- Editable under **Admin → Security → Links in answers**. Takes effect without a restart.
+
 ### **telemetry**
 OpenTelemetry integration configuration.
 
@@ -593,7 +611,7 @@ section that has its own admin page with its own checks (`ssl`, `ssrf`, `cors`, 
 - **`POST`** replaces each section the body names, from a fixed list (`auth`, `anonymousAuth`,
   `localAuth`, `oidcAuth`, `ldapAuth`, `ntlmAuth`, `proxyAuth`, `authorization`, `oauth`,
   `defaultLanguage`, `setup`, `aiDisclosure`, `aiAcknowledgement`, `provenance`, `mcpServer`,
-  `telemetry`, `speech`, `globalPromptVariables`, `cookieSettings`, `toolApproval`,
+  `telemetry`, `speech`, `globalPromptVariables`, `cookieSettings`, `toolApproval`, `answers`,
   `appGenerator`); every other
   key keeps its stored value. The body of a `GET` can be sent back unchanged: it leaves the file as
   it was.
@@ -709,10 +727,12 @@ Built-in username/password authentication.
 
 - **enabled** (boolean) – Enable local authentication. Default: `false`
 - **usersFile** (string) – Path to the users file, relative to the installation root or absolute. Default: `config/users.json` inside the contents directory (`contents/config/users.json`, or under `CONTENTS_DIR` when that is set). Leave it unset unless the file lives elsewhere.
-- **showDemoAccounts** (boolean) – Show demo accounts on login page. Default: `true`. While this is on
-  and a shipped demo account (`admin` or `user`) still has the password it ships with, every admin
-  page shows a warning that links to **Authentication** (to turn this off) and **Users** (to change
-  the passwords).
+- **showDemoAccounts** (boolean) – Show the demo accounts `admin` and `user` with their passwords on
+  the login page. Default: `true`. Each installation generates its own passwords on first start
+  (or takes `IHUB_DEMO_ADMIN_PASSWORD` / `IHUB_DEMO_USER_PASSWORD`); a password that was changed is
+  no longer shown. While the login page shows a password, or a demo account still has the password
+  older versions shipped with, every admin page shows a warning that links to **Authentication**
+  (to turn this off) and **Users** (to change the passwords).
 - **allowPasswordChange** (boolean) – Let local users change their own password. Default: `false`.
   Set it under **Admin → Authentication → Local Authentication** (**Users can change their own
   password**). While it is on, users who signed in with a local account find **Change password** in
@@ -1499,6 +1519,6 @@ These `platform.json` sections are documented with their feature:
 | `chats`          | Chat history and temporary chats: `enabled`, `retentionDays`, `maxChatsPerUser`, `maxMessagesPerChat`, `temporaryRetentionHours`, `titles` (`enabled`, `modelId` — generated chat titles, off by default) | [Chat Persistence](chat-persistence.md#enabling)      |
 | `runLog`         | The run ledger: identity mode, retention, flush interval, spill threshold          | [Run Ledger](run-ledger.md)                           |
 | `projects`       | Project limits, sharing audiences (`sharing.*`), item kinds, retention             | [Projects](projects.md#platform-settings)             |
-| `runs`           | Run limits: the time limit and tool rounds of an answer (`interactive`, 60 minutes by default), how many scheduled runs execute at once and for how long (`unattended`), and the limits a later version enforces; Admin → Usage Reports → Limits & quotas → Run limits. Groups lower them with `runLimits` | [Usage Limits](usage-limits.md#run-limits)            |
+| `runs`           | Run limits: the time limit and tool rounds of an answer (`interactive`, 60 minutes by default), how many scheduled runs execute at once and for how long (`unattended`), and the limits a later version enforces; Admin → Platform → Limits & retention → Runs. Groups lower them with `runLimits` | [Usage Limits](usage-limits.md#run-limits)            |
 | `scheduledTasks` | Scheduled task limits, run retention (`runRetentionDays`, `maxRunsPerTask`), memory; how many runs execute at once is `runs.unattended` | [Scheduled Tasks](scheduled-tasks.md)                 |
 | `update`         | In-place updates of binary installations: `allowUnsigned` (default `false`), `trustedPublicKeys` (extra Ed25519 keys), `maxUploadSizeMB` (default `1024`) | [Binary Installation Updates](INSTALLATION.md#signatures), [Update Signing](update-signing.md) |

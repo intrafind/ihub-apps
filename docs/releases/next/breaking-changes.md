@@ -1,43 +1,105 @@
 # Breaking Changes — Unreleased
 
-## Content admins manage only the apps and prompts their groups grant
+## Activity Is On Wherever Workflows Are On
 
-**For:** admins · **Action:** check, only if a content-admin group lists single apps or prompts
+**For:** admins · **Action:** none, unless you want Activity off
 
-**Affects you if:** a group with **Content Admin** lists single apps or prompts instead of `*`.
-The shipped **Content Admins** group grants `*`, so its members see no change.
+**Affects you if:** **Admin → Features → Workflows** is on and you never set **Activity**
+(`features.activity`).
 
-Content admins now see and manage only the apps and prompts their groups grant, by the same rules
-as the app catalog. Others are hidden from their lists, and opening, editing, publishing,
-unpublishing or deleting them returns 403. An app or prompt a content admin creates is added to
-their content-admin groups, so they keep it. Full administrators keep access to everything.
+**Activity** now follows **Workflows** until you set it yourself. Where workflows are on, users get
+the **Activity** entry in the sidebar, and its number counts a workflow run that waits for their
+answer. Before, Activity stayed off until you switched it on, so nothing in the sidebar pointed to a
+waiting question.
 
-**What to do:** give each content-admin group the apps and prompts its members should manage, or `*`.
+**What to do:** nothing. To keep Activity off, switch it off in **Admin → Features → Activity**.
+Your choice there wins over the default.
 
-**If you do nothing:** content admins lose access to the apps and prompts their groups do not list.
-**Learn more:** [Access control → Who can change access](../../access-control.md#who-can-change-access)
+**If you do nothing:** users see **Activity** in the sidebar wherever workflows are on.
+**Learn more:** [User guide → Activity](../../user-guide.md#activity)
 
-## Content admins also manage skills, workflows and marketplace content
+## Workflows on the Old Node Types Are Legacy and Will Be Removed
 
-**For:** admins · **Action:** check who is a content admin
+**For:** admins · **Action:** required before a later release, only if you have legacy workflows
 
-**Affects you if:** a group has the permission **Content Admin**, such as the shipped
-**Content Admins** group.
+**Affects you if:** **Admin → Workflows** shows the notice "… workflows use the old node types".
+Every workflow built with nodes and edges, shipped or your own, is such a legacy workflow.
 
-Content admins could manage apps, prompts and projects. They now also manage skills and workflows,
-and install, update and remove apps, prompts, skills and workflows from the **Marketplace**.
-Models, integrations, registries and workflow executions stay with administrators. Content
-admins manage only the skills and workflows their groups grant, and what they install or create is
-added to their content-admin groups. On a fresh install every signed-in user gets every skill, but no
-group grants workflows, so content admins start with no workflows to manage.
+Legacy workflows run as before in this release. A later release removes the old workflow engine,
+and from then on they no longer start. **Admin → Workflows** labels each one **Legacy**, and
+**Show what uses them** lists them with their origin, their node types and what starts them:
+schedules, webhooks, the chat tool and apps. Their runs are labelled too, and the server log names
+them at startup. The marketplace now refuses a workflow outside its `compatibility.ihub` range.
+Old node types can no longer be added: you can change and remove the nodes of a legacy workflow,
+but a save that adds a node or creates a legacy workflow is refused (`WORKFLOW_LEGACY_NODE_ADD`).
 
-**What to do:** in **Admin → Groups**, check which groups have **Content Admin**. Remove the
-permission from a group whose members should not get the new pages. Give a content-admin group the
-skills and workflows its members should manage, or `*`.
+**What to do:** rebuild each legacy workflow you need with steps. Then point its schedules and apps
+at the new workflow, and disable or delete the old one.
 
-**If you do nothing:** members of these groups see **Skills**, **Workflows** and **Marketplace** in
-the admin area after the update.
-**Learn more:** [Admin UI → Content admins](../../admin-ui.md)
+**If you do nothing:** nothing changes in this release. After the removal, legacy workflows,
+their schedules and the apps that use them stop working.
+**Learn more:** [Workflows → Legacy workflows](../../workflows.md#legacy-workflows)
+
+## Workflow Triggers Run as the Admin Who Set Them; Webhook Secrets Are No Longer Returned
+
+**For:** admins · API developers · **Action:** check your triggers when you next save a workflow
+
+**Affects you if:** a workflow has a `schedule` or `webhook` trigger, or a script reads a webhook's
+`secret` from `GET /api/workflows` or `GET /api/workflows/{id}`.
+
+A run that a schedule or webhook starts now acts as the trigger's owner: the admin who last saved
+the trigger, with that admin's rights. Before, it acted as the non-privileged `system` principal.
+A trigger saved before this release keeps running as `system` until someone saves the workflow.
+So does a trigger in a file that was installed from the marketplace, copied or edited by hand.
+The workflow API no longer returns a webhook's secret: it returns `hasSecret`. A new secret is made
+with **Create secret** in the editor and shown once.
+
+**What to do:** after you save a workflow with triggers, check under **Admin → Workflows → Runs by
+themselves** whom each trigger runs as. Keep the webhook secrets of your callers where they are, or
+make new ones.
+
+**If you do nothing:** triggers run as `system` until the next save of their workflow. A script
+that reads the secret from the API gets none.
+
+**Learn more:** [Workflows → When a workflow runs by itself](../../workflows.md#when-a-workflow-runs-by-itself)
+
+## A suspended MCP client stays suspended when it registers again
+
+**For:** admins · **Action:** check, only if you suspended a dynamically registered client
+
+**Affects you if:** dynamic client registration is on and you suspended a client on
+**Admin → OAuth → Clients**, for example Claude or Cursor.
+
+Until now, the same software could register again and got a new, active client. Now it gets the
+suspended client back. Users who connect it see a page that says the client is blocked.
+
+**What to do:** check the suspended dynamic clients on **Admin → OAuth → Clients** (kind filter
+**All kinds**). Activate a client people should use again, or delete it to let the software register
+anew.
+
+**If you do nothing:** software whose only client you suspended can no longer connect.
+**Learn more:** [MCP integration → De-duplication](../../mcp-integration.md#de-duplication)
+
+## New installations generate the demo account passwords
+
+**For:** operators · **Action:** check, only if you script the first sign-in of a new installation
+
+**Affects you if:** you install iHub fresh and sign in, or let a script sign in, as `admin` or
+`user` with the password older versions shipped. Existing installations keep their passwords.
+
+A new installation now gives the demo accounts `admin` and `user` random passwords on first start,
+so no two installations share one. While the login page lists the demo accounts, it shows these
+passwords, and the admin area warns that it does. They are also in `demo-credentials.txt` in the
+contents folder, readable by the server's user only (on Windows, by whoever may read that
+folder). No password is shipped any more. The admin area still warns while an older installation
+uses the old password.
+
+**What to do:** take the passwords from the login page or the file. Before others can reach iHub,
+change them under **Admin → Users** and turn off **Show Demo Accounts in Login Form**. To choose
+them yourself, set `IHUB_DEMO_ADMIN_PASSWORD` and `IHUB_DEMO_USER_PASSWORD` before the first start.
+
+**If you do nothing:** the old password does not sign in on a new installation.
+**Learn more:** [Getting started → Run the setup wizard](../../GETTING_STARTED.md#2-run-the-setup-wizard)
 
 ## Projects: the document an iFinder item links to can no longer be changed
 
@@ -241,6 +303,8 @@ details.
 | [Stop all but one server on each contents directory](#a-second-server-on-the-same-contents-directory-refuses-to-start) | you run more than one server or container on one contents directory |
 | [Move scripts from `GET /api/runs` to `GET /api/admin/runs`](#the-admin-run-list-moves-to-apiadminruns) | a script lists runs with `GET /api/runs` or stops other users' runs through `human-events` |
 | [Move scripts from `/api/scheduled-tasks` to `/api/schedules`](#api-scheduled-tasks-move-to-apischedules) | a script or custom client calls `/api/scheduled-tasks` or `/api/admin/scheduled-tasks` |
+| [Use the generated or preset demo passwords](#new-installations-generate-the-demo-account-passwords) | a script signs in to a new installation as `admin` or `user` with the old shipped password |
+| [Activate or delete suspended dynamic MCP clients](#a-suspended-mcp-client-stays-suspended-when-it-registers-again) | you suspended a dynamically registered client, such as Claude or Cursor, on **Admin → OAuth → Clients** |
 
 ### Recommended
 
@@ -253,6 +317,7 @@ details.
 | [Grant workflows and projects to the owners of scheduled tasks](#scheduled-tasks-unattended-runs-never-use-admin-rights) | an admin owns scheduled tasks that use workflows or projects |
 | [Raise the time limit for long answers; set the moved scheduled-run limits](#run-limits-move-to-platformruns-watched-answers-end-after-60-minutes) | answers take longer than an hour, or a script sets `scheduledTasks.maxConcurrentRuns` |
 | [Let scripts that post to the app chat handle `409 CHAT_BUSY`](#the-app-chat-post-waits-for-a-running-answer) | a script or custom client posts to `POST /api/apps/{appId}/chat/{chatId}` |
+| [Read the new AI-use notice text](#eu-ai-act-the-ai-use-notice-now-uses-ifinders-wording) | you kept the AI-use notice text iHub shipped |
 | [Check your proxy URL patterns](#proxy-url-patterns-are-matched-without-the-query-string) | a proxy URL pattern matches text after `?` or `#`, or ends in `$` |
 | [Back up `contents/` and check the startup log](#apps-app-and-workflow-ids-with-uppercase-letters-become-lowercase) | an app or workflow ID has an uppercase letter, such as `MyApp` |
 | [Back up `contents/` and check the startup log](#models-model-ids-with-uppercase-letters-become-lowercase) | a model ID has an uppercase letter, such as `GPT-Custom` |
@@ -662,26 +727,30 @@ app can change them.
 relative `url()` may not load.
 **Learn more:** [UI Configuration](../../ui.md#css-variables-and-custom-css)
 
-## Apps: app and workflow IDs with uppercase letters become lowercase
+## Chat: links not from a source ask before they open
 
-**For:** admins · **Action:** recommended after upgrading
+**For:** admins · **Action:** none — behaviour changes
 
-**Affects you if:** an app or workflow ID has an uppercase letter, such as `MyApp`. You can check
-with `grep -l '"id": *"[^"]*[A-Z]' contents/apps/*.json contents/workflows/*.json`.
+**Affects you if:** users open links in answers. This is every installation.
 
-Since 5.5.2 you could not save these apps and workflows in the admin pages, and they ran without
-newer default settings. The upgrade now changes their IDs to lowercase, renames their files and
-updates the configuration that names them. Links, chats and favorites that use the old case still
-open the item. MCP tool names and A2A skill IDs follow the new case, such as `app__myapp`.
+A web page or document the assistant reads can ask it to add a link to an answer. Such a link can
+lead to a fake website or send data from the chat. Now only links to a source of the chat, and
+plain links to pages of iHub, open with one click. Every other link has a dotted underline and an
+icon. A click shows the website and the full address, and the user chooses **Open link**, **Copy
+address** or **Cancel**.
 
-**What to do:**
+![The dialog "Open link to collect.example?" with the website, the full address, Copy address, Cancel and Open link](../../assets/screenshots/releases/chat-link-not-from-source-dialog.png)
 
-1. Back up `contents/` before upgrading: the upgrade rewrites and renames files.
-2. After upgrading, look for `Left the apps in` or `Left the workflows in` in the startup log.
-   Such a warning names two items whose IDs differ only in case. Rename or delete one of them.
+Exported chats (HTML, PDF), Outlook mail actions, **Copy as HTML** and the canvas show these links
+as text with their address, whatever the setting. A link to a source now opens the address stored
+with the source.
 
-**If you do nothing:** a pair of such items stays unchanged and still cannot be saved.
-**Learn more:** [Apps](../../apps.md#ids-with-uppercase-letters)
+**What to do:** nothing. To show these links as text, or to open them without asking, choose under
+**Admin → Security → Links in answers**.
+
+**If you do nothing:** users confirm before a link that is not from a source opens.
+**Configure:** `platform.answers.unverifiedLinks` (`confirm`, `text` or `allow`; default `confirm`).
+**Learn more:** [Answer sources → Links in answers](../../answer-sources.md#links-in-answers)
 
 ## Models: model IDs with uppercase letters become lowercase
 

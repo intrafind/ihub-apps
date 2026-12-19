@@ -4,6 +4,7 @@
 import { z } from 'zod';
 import { usageLimitsSchema, zSafeId } from './common.js';
 import { groupRunLimitsSchema } from './runLimitsSchema.js';
+import { groupRetentionSchema } from './groupRetentionSchema.js';
 
 export const groupConfigSchema = z
   .object({
@@ -37,7 +38,13 @@ export const groupConfigSchema = z
         // May create personal apps (feature `userApps`).
         userApps: z.boolean().prefault(false),
         // May add members to the personal apps they own or edit, and publish the ones they own.
-        userAppSharing: z.boolean().prefault(false)
+        userAppSharing: z.boolean().prefault(false),
+        // May create personal workflows (feature `userWorkflows`).
+        userWorkflows: z.boolean().prefault(false),
+        // May add members to the personal workflows they own or edit.
+        userWorkflowSharing: z.boolean().prefault(false),
+        // May let a personal workflow run on a schedule or from a webhook.
+        userWorkflowTriggers: z.boolean().prefault(false)
       })
       .prefault({}),
     mappings: z.array(z.string()).prefault([]),
@@ -46,6 +53,8 @@ export const groupConfigSchema = z
     usageLimits: usageLimitsSchema.optional(),
     // Run limits the members get below `platform.runs` (services/run/limits.js).
     runLimits: groupRunLimitsSchema.optional(),
+    // How long the members' chats and files are kept (services/retention/retentionPolicy.js).
+    retention: groupRetentionSchema.optional(),
     enabled: z.boolean().prefault(true)
   })
   .passthrough();

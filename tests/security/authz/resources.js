@@ -153,6 +153,31 @@ export async function seedAlice(alice) {
     'share skill'
   );
 
+  // A personal workflow, shared with carol for use: she may run and copy it.
+  ids.userWorkflowId = (
+    await json(
+      await alice.post('/api/user-workflows', {
+        data: {
+          workflow: {
+            name: { en: 'Alice workflow' },
+            description: { en: 'Alice workflow' },
+            steps: [
+              { id: 'start', kind: 'start' },
+              { id: 'report', kind: 'write-result', name: 'r.md', template: `${SECRET} report` }
+            ]
+          }
+        }
+      }),
+      'personal workflow'
+    )
+  ).id;
+  await json(
+    await alice.put(`/api/user-workflows/${ids.userWorkflowId}/shares`, {
+      data: { shares: [{ type: 'user', id: ids.carolId, permission: 'use' }] }
+    }),
+    'share personal workflow'
+  );
+
   // A project with one uploaded item.
   ids.projectId = (
     await json(await alice.post('/api/projects', { data: { name: 'Alice project' } }), 'project')
@@ -324,6 +349,7 @@ export async function aliceSnapshot(alice, ids) {
   const prompt = await read(`/api/prompts/${ids.promptId}`);
   const skill = await read(`/api/user-skills/${ids.skillId}`);
   const project = await read(`/api/projects/${ids.projectId}`);
+  const userWorkflow = await read(`/api/user-workflows/${ids.userWorkflowId}`);
   const task = await read(`/api/schedules/${ids.taskId}`);
   const memory = await read(`/api/schedules/${ids.taskId}/memory`);
   const taskFiles = await read(`/api/schedules/${ids.taskId}/files`);
@@ -349,6 +375,12 @@ export async function aliceSnapshot(alice, ids) {
     promptShares: prompt.body?.shares,
     skill: [skill.status, skill.body?.owner?.id, skill.body?.revision],
     skillShares: skill.body?.shares,
+    userWorkflow: [
+      userWorkflow.status,
+      userWorkflow.body?.ownerId,
+      userWorkflow.body?.revision,
+      userWorkflow.body?.shares
+    ],
     project: [
       project.status,
       project.body?.name,
@@ -438,6 +470,12 @@ export const RESOURCES = [
         ownerSkip: 'the stub model makes no artifacts: a placeholder id'
       },
       {
+        route: 'POST /api/chats/:chatId/artifacts/:artifactId/_revise',
+        params: { artifactId: 'fakeArtifactId' },
+        data: { text: '<mxfile><diagram/></mxfile>' },
+        ownerSkip: 'the stub model makes no artifacts: a placeholder id'
+      },
+      {
         route: 'GET /api/chats/:chatId/artifacts/:artifactId/provenance',
         params: { artifactId: 'fakeArtifactId' },
         ownerSkip: 'the stub model makes no artifacts: a placeholder id'
@@ -499,6 +537,10 @@ export const RESOURCES = [
         ownerSkip: 'no evidence is recorded for a stub answer'
       },
       { route: 'GET /api/runs/:runId/interactions', params: { runId: 'executionId' } },
+      {
+        route: 'GET /api/runs/:runId/plan',
+        ownerSkip: 'a chat run has no plan: only a version 2 workflow run has one'
+      },
       {
         route: 'POST /api/runs/:runId/interactions/:interactionId/answer',
         params: { runId: 'executionId' },
@@ -616,6 +658,64 @@ export const RESOURCES = [
       {
         route: 'POST /api/user-skills/:skillId/versions/:revision/restore',
         params: { revision: 'revision' },
+        data: {}
+      }
+    ]
+  },
+  {
+    name: 'personal workflow (shared with carol for use)',
+    routes: [
+      {
+        route: 'GET /api/user-workflows/:workflowId',
+        params: { workflowId: 'userWorkflowId' },
+        expect: recipient(allowed)
+      },
+      {
+        route: 'PUT /api/user-workflows/:workflowId',
+        params: { workflowId: 'userWorkflowId' },
+        data: { workflow: { name: { en: 'pwned' }, steps: [{ id: 'start', kind: 'start' }] } }
+      },
+      { route: 'DELETE /api/user-workflows/:workflowId', params: { workflowId: 'userWorkflowId' } },
+      {
+        route: 'PUT /api/user-workflows/:workflowId/shares',
+        params: { workflowId: 'userWorkflowId' },
+        data: { shares: [{ type: 'user', id: AUTHZ_USERS.bob.id, permission: 'edit' }] }
+      },
+      {
+        route: 'PUT /api/user-workflows/:workflowId/owner',
+        params: { workflowId: 'userWorkflowId' },
+        data: { ownerId: AUTHZ_USERS.bob.id }
+      },
+      {
+        // A `use` recipient may copy and run what was shared with them; both are hers.
+        route: 'POST /api/user-workflows/:workflowId/_duplicate',
+        params: { workflowId: 'userWorkflowId' },
+        data: {},
+        expect: recipient(allowed)
+      },
+      {
+        route: 'GET /api/user-workflows/:workflowId/versions',
+        params: { workflowId: 'userWorkflowId' }
+      },
+      {
+        route: 'POST /api/user-workflows/:workflowId/executions',
+        params: { workflowId: 'userWorkflowId' },
+        data: {},
+        expect: recipient(allowed)
+      },
+      // When it runs by itself is the owner's alone: a run of a trigger acts as the owner.
+      {
+        route: 'GET /api/user-workflows/:workflowId/triggers',
+        params: { workflowId: 'userWorkflowId' }
+      },
+      {
+        route: 'PUT /api/user-workflows/:workflowId/triggers',
+        params: { workflowId: 'userWorkflowId' },
+        data: { triggers: [{ id: 'webhook', type: 'webhook' }] }
+      },
+      {
+        route: 'POST /api/user-workflows/:workflowId/triggers/:triggerId/_new-secret',
+        params: { workflowId: 'userWorkflowId', triggerId: 'triggerId' },
         data: {}
       }
     ]
@@ -756,6 +856,11 @@ export const RESOURCES = [
       { route: 'DELETE /api/workflows/executions/:executionId' },
       { route: 'PATCH /api/workflows/executions/:executionId', data: { archived: true } },
       { route: 'GET /api/workflows/executions/:executionId/export' },
+      {
+        route: 'GET /api/workflows/executions/:executionId/artifacts/:artifactId',
+        params: { artifactId: 'fakeArtifactId' },
+        ownerSkip: 'the fixture run writes no file: a placeholder id'
+      },
       { route: 'GET /api/workflows/executions/:executionId/stream', stream: true }
     ]
   },
@@ -1172,7 +1277,8 @@ export const ADMIN_ONLY = [
     data: { id: WORKFLOW_ID, name: { en: 'pwned' }, nodes: [], edges: [] }
   },
   { route: 'DELETE /api/workflows/:id', params: { id: 'workflowId' } },
-  { route: 'POST /api/workflows/:id/publish', params: { id: 'workflowId' }, data: {} }
+  { route: 'POST /api/workflows/:id/publish', params: { id: 'workflowId' }, data: {} },
+  { route: 'POST /api/workflows/:id/_convert', params: { id: 'workflowId' }, data: {} }
 ];
 
 /** Values of the config ids and placeholders the matrices use. */
@@ -1184,6 +1290,7 @@ export const FIXED_IDS = {
   fakeRunId: 'run-authz-placeholder',
   revision: '1',
   toolId: 'ask_user',
+  triggerId: 'webhook',
   secretAppId: SECRET_APP_ID,
   unpublishedAppId: UNPUBLISHED_APP_ID,
   unknownAppId: UNKNOWN_APP_ID,

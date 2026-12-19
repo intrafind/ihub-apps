@@ -8,6 +8,7 @@
  *   GET    /api/runs/:runId                           run metadata (owner, admin, or anonymous-run id possession)
  *   GET    /api/runs/:runId/events?cursor=&lt;c&gt;       ledger events (`view=sse` → SSE v2 envelopes for re-sync)
  *   DELETE /api/runs/:runId                           erase a run with cascade (owner, or admin: audited)
+ *   GET    /api/runs/:runId/plan                      the steps of a version 2 workflow run
  *   GET    /api/runs/:runId/interactions              pending interactions of a run
  *   POST   /api/runs/:runId/interactions/:id/answer   THE one answer endpoint (owner or approver group)
  *   POST   /api/runs/:runId/human-events              steer / feedback / stop (owner)
@@ -79,6 +80,9 @@ import { leaveAsIs, runAgain } from '../services/run/runAgain.js';
 import { principalRefOf } from '../services/chat/chatTurnStart.js';
 import { startChatTurn } from '../services/chat/chatTurnJob.js';
 import ChatService from '../services/chat/ChatService.js';
+import { getWorkflowEngineV2, isV2State } from '../services/workflow/v2/engine.js';
+import { getDefinitionStore } from '../services/workflow/v2/DefinitionStore.js';
+import { planOf } from '../services/workflow/v2/plan.js';
 import { getLocalizedError } from '../serverHelpers.js';
 import config from '../config.js';
 
@@ -113,6 +117,40 @@ async function attentionCards(runId, user) {
   ]);
   const cards = attentionCardsOf({ attention: summary.attention, events, owner });
   return cards.length > 0 ? cards : null;
+}
+
+/**
+ * "Run again" for a run of the new workflow engine: the step whose outcome is
+ * unknown runs once more in the same run (`WorkflowEngineV2.runAgain`). Null
+ * for any other run.
+ *
+ * @param {string} runId
+ * @param {string} callId
+ * @param {Object} deps
+ * @returns {Promise<{runId: string, chatId: string|null}|null>}
+ */
+async function workflowRunAgain(runId, callId, deps, user = null) {
+  const engine = deps.workflowEngineV2 || getWorkflowEngineV2();
+  const state = await engine.getState(runId).catch(() => null);
+  if (!isV2State(state)) return null;
+  try {
+    await engine.runAgain(runId, { callId, user });
+  } catch (error) {
+    if (error?.code === 'RUN_AGAIN_NOT_AVAILABLE') {
+      throw new ServiceError('RUN_AGAIN_NOT_AVAILABLE', error.message);
+    }
+    if (error?.code === 'WORKFLOW_DEFINITION_MISSING') {
+      throw new ServiceError(
+        'WORKFLOW_DEFINITION_MISSING',
+        'The definition of this run is missing'
+      );
+    }
+    throw error;
+  }
+  return {
+    runId,
+    chatId: typeof state.data?._chatId === 'string' ? state.data._chatId : null
+  };
 }
 
 /** The call id of a "Run again" request body, or a 400. */
@@ -382,7 +420,9 @@ export default function registerRunRoutes(app, deps = {}) {
    *       id: the call passes the approval like any other call, and the new run's evidence
    *       record links both calls (`reruns`). The choice is made once; the run's owner
    *       only (an admin who is not the owner gets 403). The new run's frames come over the
-   *       chat's stream.
+   *       chat's stream. For a run of a version 2 workflow, the step whose outcome is
+   *       unknown runs once more in the same run, under a new call id, and the workflow
+   *       goes on from there: `runId` is the run itself.
    *     tags: [Runs]
    *     security:
    *       - bearerAuth: []
@@ -426,6 +466,15 @@ export default function registerRunRoutes(app, deps = {}) {
     assertValidId(runId, 'run');
     await requireRunAccess(runId, req.user, 'rerun');
     const callId = callIdOf(req.body);
+    // A run of the new workflow engine runs its step again itself, in the same run.
+    const workflowRun = await workflowRunAgain(runId, callId, deps, req.user);
+    if (workflowRun) {
+      res
+        .status(202)
+        .location(buildServerPath(`/api/runs/${encodeURIComponent(workflowRun.runId)}`))
+        .json(workflowRun);
+      return;
+    }
     const started = await runAgain({
       runId,
       callId,
@@ -617,6 +666,70 @@ export default function registerRunRoutes(app, deps = {}) {
       );
     }
   );
+
+  /**
+   * @swagger
+   * /api/runs/{runId}/plan:
+   *   get:
+   *     summary: The steps of a version 2 workflow run
+   *     description: >-
+   *       The steps of the definition the run executes, each with its title in the caller's
+   *       language, its status, the For each it belongs to (`parent`) and the steps it waits
+   *       for (`after`). The definition is the one the run started with: an admin who edits the
+   *       workflow changes new runs only. `definitionHash` names that definition, as the run's
+   *       evidence record does. For a workflow run of the new engine only; the access check is
+   *       the run's read check.
+   *     tags: [Runs]
+   *     security:
+   *       - bearerAuth: []
+   *       - sessionAuth: []
+   *     parameters:
+   *       - { in: path, name: runId, required: true, schema: { type: string } }
+   *       - { in: query, name: lang, schema: { type: string, example: de }, description: Language of the titles (default en) }
+   *     responses:
+   *       200:
+   *         description: >-
+   *           `{ runId, status, revision, definitionHash, locked, steps: [{ id, kind, title,
+   *           status, parent, after, chatVisible }] }`. A For each that listed its items
+   *           also has `progress` (`{ total, done, failed, running, waiting, skipped }`),
+   *           `failedItems` (`[{ number, label, step, stepTitle, code, message }]`, at most
+   *           100) and `failedItemsMore`.
+   *       403: { description: Not the caller's run (FORBIDDEN) }
+   *       404: { description: No such run, or not a run of a version 2 workflow (NOT_FOUND) }
+   *       409: { description: The definition of the run is missing (WORKFLOW_DEFINITION_MISSING) }
+   */
+  app.get(buildServerPath('/api/runs/:runId/plan'), authRequired, async (req, res) => {
+    const { runId } = req.params;
+    assertValidId(runId, 'run');
+    await requireRunAccess(runId, req.user, 'read');
+    const engine = deps.workflowEngineV2 || getWorkflowEngineV2();
+    const state = await engine.getState(runId);
+    if (!isV2State(state)) {
+      throw new ServiceError('NOT_FOUND', 'This run has no plan: it is not a version 2 workflow');
+    }
+    const definitions = deps.workflowDefinitions || getDefinitionStore();
+    let record;
+    try {
+      record = await definitions.get(runId, { cache: false });
+    } catch (error) {
+      if (error.code === 'WORKFLOW_DEFINITION_MISSING') {
+        throw new ServiceError(
+          'WORKFLOW_DEFINITION_MISSING',
+          'The definition of this run is missing'
+        );
+      }
+      throw error;
+    }
+    const lang = typeof req.query.lang === 'string' ? req.query.lang : '';
+    const language = /^[a-z]{2}(-[A-Za-z]{2})?$/.test(lang) ? lang.slice(0, 2) : 'en';
+    // The steps as the newest holder of the run keeps them (`v2/stepState.js`).
+    const steps = (await engine.stepsOf?.(runId)) ?? state.steps;
+    res.json({
+      runId,
+      status: state.status,
+      ...planOf(record, { ...state, steps }, { language })
+    });
+  });
 
   app.get(buildServerPath('/api/runs/:runId/interactions'), authRequired, async (req, res) => {
     const { runId } = req.params;

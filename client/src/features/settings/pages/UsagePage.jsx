@@ -39,6 +39,86 @@ function Card({ title, description, icon, children, testId }) {
 }
 
 /**
+ * How long the person's chats and original files are kept, in words: the
+ * values of their groups or the installation, as the server works them out
+ * (`retention` of `GET /api/usage/me`). 0 is forever or no limit.
+ */
+function KeptForCard({ retention, filesAvailable }) {
+  const { t } = useTranslation();
+  const rows = [];
+  if (retention.history) {
+    rows.push([
+      'chats',
+      t('usage.keptFor.chats', 'Chats'),
+      retention.keptChatsDays > 0
+        ? t('usage.keptFor.chatsDays', {
+            count: retention.keptChatsDays,
+            defaultValue_one: '{{count}} day after the last message',
+            defaultValue_other: '{{count}} days after the last message'
+          })
+        : t('usage.keptFor.chatsForever', 'Until you delete them')
+    ]);
+  }
+  rows.push([
+    'temporary',
+    retention.history
+      ? t('usage.keptFor.temporary', 'Temporary chats')
+      : t('usage.keptFor.chats', 'Chats'),
+    t('usage.keptFor.hours', {
+      count: retention.temporaryChatsHours,
+      defaultValue_one: '{{count}} hour after the last message',
+      defaultValue_other: '{{count}} hours after the last message'
+    })
+  ]);
+  if (filesAvailable) {
+    rows.push([
+      'originals',
+      t('usage.keptFor.originals', 'Original files'),
+      retention.originalFilesDays > 0
+        ? t('usage.keptFor.originalsDays', {
+            count: retention.originalFilesDays,
+            defaultValue_one: '{{count}} day, then only their text is kept',
+            defaultValue_other: '{{count}} days, then only their text is kept'
+          })
+        : t('usage.keptFor.originalsChat', 'As long as the chat')
+    ]);
+  }
+  return (
+    <Card
+      title={t('usage.keptFor.title', 'Kept for')}
+      description={t(
+        'usage.keptFor.hint',
+        'How long your chats and files are kept before they are deleted. A chat shows its date when it is close.'
+      )}
+      icon="clock"
+      testId="usage-kept-for"
+    >
+      <dl className="divide-y divide-line text-sm">
+        {rows.map(([id, label, value]) => (
+          <div
+            key={id}
+            className="flex flex-col gap-0.5 py-2 first:pt-0 last:pb-0 sm:flex-row sm:gap-4"
+            data-testid={`usage-kept-for-${id}`}
+          >
+            <dt className="text-fg-muted sm:w-40 sm:shrink-0">{label}</dt>
+            <dd className="text-fg">{value}</dd>
+          </div>
+        ))}
+      </dl>
+      {retention.history && retention.maxChats > 0 && (
+        <p className="mt-3 text-xs text-fg-muted" data-testid="usage-kept-for-max">
+          {t('usage.keptFor.maxChats', {
+            count: retention.maxChats,
+            defaultValue_one: 'Only your newest chat is kept; older ones are deleted.',
+            defaultValue_other: 'Only your newest {{count}} chats are kept; older ones are deleted.'
+          })}
+        </p>
+      )}
+    </Card>
+  );
+}
+
+/**
  * Settings → Usage: the user's token budgets — across all models and per
  * model — with what is used in the current window and when each resets,
  * this month's usage of every model they may use, and their file storage.
@@ -233,6 +313,13 @@ export default function UsagePage() {
               />
             )}
           </Card>
+
+          {data.retention && (
+            <KeptForCard
+              retention={data.retention}
+              filesAvailable={data.files?.usedBytes !== null && data.files?.usedBytes !== undefined}
+            />
+          )}
         </div>
       )}
     </div>

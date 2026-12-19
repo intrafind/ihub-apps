@@ -52,6 +52,8 @@ import logger from '../../utils/logger.js';
 import { getRunSummaryRepository } from '../runtime/RunSummaryRepository.js';
 import { WorkflowStatus } from './StateManager.js';
 import { getWorkflowStateRepository, MAX_SCAN_STATES } from './WorkflowStateRepository.js';
+import { getDefinitionStore } from './v2/DefinitionStore.js';
+import { getStepStateStore } from './v2/stepState.js';
 
 const COMPONENT = 'WorkflowRetention';
 
@@ -133,6 +135,8 @@ function stateTime(state) {
  *   keeps terminal states forever.
  * @param {number} [options.maxStates] - Hard bound on one sweep's scan.
  * @param {() => number} [options.now] - Clock, for tests.
+ * @param {import('./v2/DefinitionStore.js').DefinitionStore} [options.definitions] - The
+ *   definitions of new-engine executions (default the shared store).
  * @returns {Promise<{removed: number, scanned: number, summariesRemoved: number}>}
  */
 export async function sweepWorkflowStates({
@@ -140,8 +144,12 @@ export async function sweepWorkflowStates({
   runSummaries,
   retentionDays,
   maxStates = MAX_SCAN_STATES,
-  now = Date.now
+  now = Date.now,
+  definitions = null,
+  stepStates = null
 } = {}) {
+  const definitionStore = definitions || getDefinitionStore();
+  const stepStateStore = stepStates || getStepStateStore();
   const idle = { removed: 0, scanned: 0, summariesRemoved: 0 };
   if (!(retentionDays > 0)) return idle;
 
@@ -196,6 +204,30 @@ export async function sweepWorkflowStates({
       // that still has state but no summary is invisible in "my executions"
       // while continuing to take up space.
       continue;
+    }
+
+    // A new-engine execution keeps the definition it ran on and the state of
+    // its steps beside its state (`v2/DefinitionStore.js`, `v2/stepState.js`);
+    // they go with the state.
+    if (state.engine === 'v2') {
+      try {
+        await definitionStore.remove(entry.executionId);
+      } catch (error) {
+        logger.error('Workflow state retention failed to remove a workflow definition', {
+          component: COMPONENT,
+          executionId: entry.executionId,
+          error: error.message
+        });
+      }
+      try {
+        await stepStateStore.removeAll(entry.executionId);
+      } catch (error) {
+        logger.error('Workflow state retention failed to remove the state of the steps', {
+          component: COMPONENT,
+          executionId: entry.executionId,
+          error: error.message
+        });
+      }
     }
 
     try {

@@ -1,19 +1,171 @@
 # Features — Unreleased
 
-## Use an Answer in Another App
+## Let a Workflow Run by Itself, on a Schedule or When Another System Calls It (Preview)
 
-**For:** users · **Available:** on by default
+**For:** admins · users · **Available:** with **Admin → Features → Workflows** switched on
 
-You can now hand a chat answer to another app and continue your work there. Under the answer, open
-**More actions** and choose **Use in app…**, then pick the app.
+A workflow can now start without anyone clicking **Run**.
 
-- The app's new chat starts with the answer attached as a Markdown file.
-- Under the file name you see where it comes from: the app, the chat and the time of the answer.
-  The message you send keeps this line.
-- The file repeats its origin at the top, so the other app's model knows it too.
-- It works for your own chats and for chats shared with you.
+- Under **When it runs** in the workflow editor, add a schedule, such as every weekday at 08:00, or a webhook that another system calls. A webhook's secret is shown once.
+- Each run acts as the trigger's owner, with their rights, and shows in their **My Executions**.
+- Owners of personal workflows can do the same if a group grants **Personal workflows that run by themselves**.
+- **Admin → Workflows → Runs by themselves** lists every trigger and pauses one.
 
-**Learn more:** [User guide → Messages](../../user-guide.md)
+![When it runs with a schedule and a webhook](../../assets/screenshots/releases/workflow-triggers.png)
+
+**Learn more:** [Workflows → When a workflow runs by itself](../../workflows.md#when-a-workflow-runs-by-itself)
+
+## Your Workflow Runs, with What Needs You on Top (Preview)
+
+**For:** users · **Available:** with **Admin → Features → Workflows** switched on
+
+**My Executions** shows first what waits for you, then your runs by day.
+
+- A run that waits for your answer is on top, with **Open the question**.
+- Your other runs are grouped by day. Each row names the workflow and the value you started it with, such as the tenant or the topic.
+- Select a row to open the run. Its menu downloads the result, archives the run or deletes it.
+
+![My Executions with a run that waits for an answer on top](../../assets/screenshots/releases/workflow-my-runs.png)
+
+**Learn more:** [Workflows → Finding your runs](../../workflows.md#finding-your-runs)
+
+## See How Each Workflow Is Doing, and Find the Runs That Failed (Preview)
+
+**For:** admins · **Available:** with **Admin → Features → Workflows** switched on
+
+You can now tell at a glance which workflows work and which ones fail.
+
+- **Admin → Workflows** shows for each workflow its runs in the last 30 days, how many failed, the median time and what went wrong last.
+- Select the number of runs to open **Observability → Runs** with only that workflow's runs. Workflow runs are listed there with the kind **Workflow**.
+- **Only runs that failed or are stuck** narrows the list. The details of a failed run say what went wrong in plain words.
+
+![The Last 30 days column on Admin → Workflows](../../assets/screenshots/releases/workflow-run-health.png)
+
+**Learn more:** [Background Runs → The Runs page](../../background-runs.md#the-runs-page)
+
+## Workflows Take Files from Projects and iFinder, and Work Through a Search (Preview)
+
+**For:** users · **Available:** with **Admin → Features → Workflows** switched on
+
+A workflow now takes its documents from where they are, as a chat does.
+
+- **Add files** in the start dialog uploads from your device or takes files from a connected storage, a project or iFinder.
+- From a project, take the whole project or some of its documents.
+- A workflow can ask for an **iFinder search** instead of documents. Its **Find documents** step then goes through every document of that search, up to the step's **At most this many documents**, with your rights.
+
+![The start dialog with a picked search and two project documents](../../assets/screenshots/releases/workflow-file-sources.png)
+
+**Learn more:** [Workflows → Finding and starting a workflow](../../workflows.md#finding-and-starting-a-workflow)
+
+## Workflows Are Built from Ten Steps (Preview)
+
+**For:** admins · **Available:** with **Admin → Features → Workflows** switched on
+
+A workflow can now be a list of steps instead of a graph of nodes. The shipped workflows are
+rebuilt this way, next to the legacy ones: the law consultation (upload and iFinder), **Corpus
+analysis** (replaces the four **Corpus Completeness Analysis** workflows), **Research with review**,
+the **Approval example**, **Knowledge Q&A**, **Document analysis**, **Autonomous research**,
+the **Research assistant** and the **Topic deep dive**.
+
+- The law consultation writes one table of demanded changes per statement, with paragraph and quote.
+- The corpus analysis writes a checked summary and the key statements of each document, with quotes.
+- The research with review asks you after each topic whether to include it or research it further.
+- The autonomous research researches three to five rounds on its own, one missing aspect per round.
+- **Workflows** in the docs lists what replaces each legacy default workflow.
+- An Agent step searches the web when its tools name `web-search`.
+- The law consultation and the corpus analysis say what was found and read, and how many quotes are not in their document.
+- The workflows they rebuild keep running unchanged next to them.
+- Build your own in **Admin → Workflows → New workflow**: add steps to a list, set what each step
+  uses from a list of earlier results, and nest steps in a **For each**, all by keyboard if you like.
+- Admins switch between the **List** and a **Flow** of boxes and arrows; both edit the same steps.
+
+**Learn more:** [Workflows → Building a workflow from steps](../../workflows.md#building-a-workflow-from-steps)
+
+## Convert a Workflow on the Old Node Types into Steps (Preview)
+
+**For:** admins · **Available:** with **Admin → Features → Workflows** switched on
+
+You can now move a legacy workflow to steps without building it again from nothing.
+
+- **Admin → Workflows → Convert to steps** opens a draft of the workflow in the step editor.
+- A report above it lists each old node with what it became and what is left to do, such as a tool to name or a loop to rebuild.
+- **Create** saves the draft as a new workflow, switched off. The legacy workflow keeps running as it is.
+
+![The draft of a converted workflow with its report](../../assets/screenshots/releases/workflow-convert.png)
+
+**Learn more:** [Workflows → Converting a legacy workflow to steps](../../workflows.md#converting-a-legacy-workflow-to-steps)
+
+## A Finished Workflow Run Opens on Its Result (Preview)
+
+**For:** users · **Available:** with **Admin → Features → Workflows** switched on
+
+A finished workflow run now shows its result first, right under its name.
+
+- Open it full screen, copy it with its formatting, download it as Word, PDF, HTML or Markdown, or ask about it in a chat.
+- When items failed, the result says how many it leaves out, also in what you copy or download.
+- The run's state shows once, and the steps fold to one line you can open.
+
+**Learn more:** [Workflows → The result of a run](../../workflows.md#the-result-of-a-run)
+
+## Find Workflows from the Sidebar (Preview)
+
+**For:** users · **Available:** with **Admin → Features → Workflows** switched on
+
+**Workflows** now has its own entry in the sidebar, and every run has an address you can bookmark or share.
+
+- Each card says what a workflow needs to start. Select the card to start it.
+- Search the workflows, star the ones you use, and find the ones you used lately under **Recently used**.
+- The start dialog asks for the inputs first.
+- **Back to Workflows** returns to the tab you came from. Old links to runs keep working.
+
+**Learn more:** [Workflows → Finding and starting a workflow](../../workflows.md#finding-and-starting-a-workflow)
+
+## Answer a Workflow's Question in One Click (Preview)
+
+**For:** users · **Available:** with **Admin → Features → Workflows** switched on
+
+When a workflow run needs you, its page says **Your answer is needed**, and the run reads **Waiting for an answer** wherever it is listed.
+
+- A choice answers in one click, with 5 seconds to undo it.
+- Authors can mark a choice that cannot be undone, such as sending a mail; it asks you to confirm first.
+
+**Learn more:** [Workflows → When a run needs your answer](../../workflows.md#when-a-run-needs-your-answer)
+
+## Build and Share Workflows of Your Own (Preview)
+
+**For:** users · **Available:** when an admin switches on **Admin → Features → Personal workflows**
+
+You can now write down the steps of a task you repeat, such as "find the documents, summarise each
+one, write a report", and run it whenever you need it.
+
+- **Workflows → My workflows** lists your workflows and the ones shared with you.
+- **New workflow**, or **+ → Workflow** in the sidebar, opens a list of steps. You write each step in your own words; the steps pass their results down by themselves.
+- **Share** gives people or groups **Can use** (run and copy) or **Can edit**.
+- A workflow runs with the rights of the person who starts it.
+- Type **@** in a chat to start one: the rest of your message is its input, and the report is the answer. Its first step also reads the chat above, so "Summarise this conversation" works as one step.
+- A workflow can work through one of your projects: add a **Project** input to Start, and Find documents looks in it.
+- A file the workflow writes comes with its answer in the chat, and stays with the chat and the run.
+- Admins choose who may build and share them in **Admin → Groups**.
+
+![The My workflows tab](../../assets/screenshots/releases/personal-workflows-my-workflows.png)
+
+**Learn more:** [Personal workflows](../../personal-workflows.md)
+
+## Approve Dynamically Registered MCP Clients
+
+**For:** admins · **Available:** when you switch it on under **Admin → MCP gateway → Client identification**
+
+You can now decide which MCP clients that register themselves may be used. Set **New registered
+clients** to **Require approval**, and a new client waits until you approve it.
+
+- Waiting clients are listed first on **Admin → OAuth → Clients**. Select **Approve** to let them
+  in, or delete them.
+- A user who connects a waiting client is asked to contact an administrator. No token is issued.
+- **Approve automatically for these hosts** lets known software through: a client is approved
+  when all its redirect URIs are HTTPS addresses on a listed host. It ships with `claude.ai`.
+- The default stays **Approve automatically**, so nothing changes until you switch it.
+
+**Learn more:** [MCP integration → Administrator approval](../../mcp-integration.md#administrator-approval)
 
 ## Save Files from Interactive Views to the Chat
 
@@ -30,6 +182,25 @@ you confirm under the view.
 - Only files go in, never links. Each file is kept with the integration and the tool that made it.
 
 **Learn more:** [MCP Apps → Saving files](../../mcp-integration.md#saving-files)
+
+## Edit draw.io Diagrams from the Chat
+
+**For:** users · admins · **Available:** on by default; admins set it under **Admin → Artifacts → draw.io editor**
+
+You can now change a diagram the chat made. Open a `.drawio` file from the chat's **Files** and
+select **Edit in draw.io**. The diagram opens in the draw.io editor. **Save & Exit** keeps your
+changes as a new file next to the original, such as `plan v2.drawio`. The original stays as it was.
+
+- Only the chat's owner can edit. The new file is listed, shared and deleted with the answer,
+  like the original.
+- Admins choose the editor. The public `https://embed.diagrams.net/` is the default. Enter the
+  address of your own draw.io server to keep the editor inside your network, or switch the
+  button off.
+- With the default, users' browsers load the editor from `embed.diagrams.net` and hand it the
+  diagram. If browsers have no internet access, or diagrams must stay in your network, set your
+  own editor or switch the button off before you upgrade.
+
+**Learn more:** [Self-hosted draw.io diagrams → Edit diagrams in draw.io](../../drawio-self-hosted.md#edit-diagrams-in-drawio)
 
 ## A Chat Can Come Back to You Later (Preview)
 
@@ -459,21 +630,6 @@ when it is collapsed.
 
 **Learn more:** [iFinder inside iHub](../../iFinder-Integration.md#ifinder-inside-ihub)
 
-## Authentication: local users can change their own password
-
-**For:** admins · **Available:** off by default
-
-Users with a local account can now change their password themselves, so they no longer need an
-admin for it. Turn on **Users can change their own password** under **Admin → Authentication →
-Local Authentication** (`localAuth.allowPasswordChange`). Users who signed in with a local account
-then find **Change password** in the user menu.
-
-- Users must enter their current password. Wrong entries count towards the account lockout.
-- After a change, the user stays signed in on that device and is signed out on all other devices.
-- Accounts from single sign-on, LDAP, Windows or proxy sign-in are not affected.
-
-**Learn more:** [Local authentication](../../platform.md#localauth)
-
 ## Deployment: switch features on or off with environment variables
 
 **For:** operators · **Available:** on by default
@@ -521,6 +677,22 @@ default model) loads in full" or "… a prompt may load in full (platform limit)
   `fallback`).
 
 **Learn more:** [Projects](../../projects.md)
+
+## Show iHub inside another web application
+
+**For:** developers · admins · **Available:** preview, on by default
+
+You can now show the iHub UI inside a page of another web application, without an iframe. Add one
+script from your iHub server to the page and place the element `<ihub-app>`.
+
+- The script is at `/packages/ihub-app/umd/bundle.js` on every installed iHub server. The ES module is at
+  `/packages/ihub-app/es/ihub-app.js`.
+- The page always shows the version of the iHub server. There is nothing to copy or update.
+- The page and the iHub server must be on the same site. Only local and LDAP accounts can sign in
+  inside the element.
+
+**Set it up:** add the page's origin under **Admin → CORS**.
+**Learn more:** [The `<ihub-app>` Element](../../ihub-app-element.md)
 
 ## Server: HTTPS with a PFX certificate file
 

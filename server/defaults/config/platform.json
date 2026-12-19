@@ -163,7 +163,9 @@
     "consentMemoryDays": 90,
     "dcr": {
       "enabled": false,
-      "maxClients": 100
+      "maxClients": 100,
+      "approvalMode": "auto",
+      "autoApproveRedirectHosts": ["claude.ai"]
     },
     "cimd": {
       "enabled": false,
@@ -450,8 +452,8 @@
     "requiredVersion": 1,
     "resetAt": null,
     "text": {
-      "en": "This platform uses AI systems. Their answers can be incorrect or incomplete. Please use them responsibly and follow your organisation's AI policy.",
-      "de": "Diese Plattform nutzt KI-Systeme. Deren Antworten können falsch oder unvollständig sein. Bitte nutzen Sie sie verantwortungsvoll und beachten Sie die KI-Richtlinie Ihrer Organisation."
+      "en": "Some features work with artificial intelligence (AI). This means the answers are created by a computer, not a person.\n\nAI can make mistakes. Check the results.\n\nMake your own decisions. Do not make decisions about people based on AI alone.\n\nSharing text written by the AI? Then say that it comes from an AI.\n\nOnly enter data that you are allowed to use for your work.",
+      "de": "Einige Funktionen arbeiten mit künstlicher Intelligenz (KI). Das bedeutet: Die Antworten erstellt ein Computer, nicht ein Mensch.\n\nKI kann Fehler machen. Prüfen Sie die Ergebnisse.\n\nEntscheiden Sie selbst. Treffen Sie keine Entscheidungen über Menschen allein auf Grundlage von KI.\n\nSie teilen einen Text, den die KI geschrieben hat? Dann geben Sie an, dass er von einer KI stammt.\n\nGeben Sie nur Daten ein, die Sie für Ihre Arbeit verwenden dürfen."
     },
     "policyUrl": ""
   },
@@ -475,6 +477,9 @@
       "enabled": true,
       "text": {}
     }
+  },
+  "answers": {
+    "unverifiedLinks": "confirm"
   },
   "chats": {
     "enabled": true,
@@ -559,6 +564,27 @@
     },
     "blockedOwners": []
   },
+  "userWorkflows": {
+    "limits": {
+      "maxWorkflowsPerUser": 20,
+      "maxVersions": 20,
+      "ownerSnapshotMaxAgeDays": 30
+    },
+    "sharing": {
+      "allowUsers": true,
+      "allowGroups": true,
+      "allowEveryone": false
+    },
+    "capabilities": {
+      "modelChoice": true,
+      "webSearch": false,
+      "integrations": []
+    },
+    "triggers": {
+      "minIntervalMinutes": 60,
+      "webhookRunsPerHour": 20
+    }
+  },
   "artifacts": {
     "enabled": true,
     "maxBytes": 10485760,
@@ -568,6 +594,10 @@
     "scriptHosts": ["cdnjs.cloudflare.com", "cdn.jsdelivr.net", "unpkg.com"],
     "libraryKit": {
       "enabled": true
+    },
+    "diagramEditor": {
+      "enabled": true,
+      "url": "https://embed.diagrams.net/"
     }
   },
   "workflowState": {

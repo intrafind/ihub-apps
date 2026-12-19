@@ -136,11 +136,13 @@ administrator configures and reviews stored chats and the run ledger:
 - **Evidence record** — whether each stored answer keeps a record of what went
   into and came out of every model call and tool call (on by default); see
   [Chat Evidence Record](chat-evidence.md).
-- **Settings** — `platform.chats` (including the temporary-chat window) and
-  `platform.runLog` (enabled, identity mode,
-  retention, daily cleanup, spill threshold, flush interval). Changes apply
-  without a restart, except `runLog.flushIntervalMs`. Only changed values are
-  written, and every save is audit-logged.
+- **Settings** — whether chats are kept (`chats.enabled`) and `platform.runLog`
+  (enabled, identity mode, daily cleanup, spill threshold, flush interval).
+  Changes apply without a restart, except `runLog.flushIntervalMs`. Only changed
+  values are written, and every save is audit-logged. How long chats are kept,
+  the temporary-chat window, chats per user, messages per chat and the run log
+  retention are set under **Admin → Platform → Limits & retention**
+  ([Limits and Retention](limits-and-retention.md)).
 - **Run retention now** — applies the saved rules immediately instead of waiting
   for the sweep, under the same guards: expired temporary chats always go, kept
   chats only follow the history rules while the history is on, and the ledger
@@ -1211,7 +1213,7 @@ therefore shows what the live one showed, in the same components.
   pages read by the page reader included, as it can reach intranet hosts on the
   SSL whitelist.
 - **The workflow result links its execution.** A finished workflow in the chat
-  links to `/workflows/executions/:id`, which keeps every step and its output.
+  links to `/workflows/runs/:id`, which keeps every step and its output.
   In the other direction, a chat-launched execution records its chat on its
   ledger run (`refs.chatId`, `refs.appId`), so **My Executions** and the
   execution page link back to the chat.
@@ -1221,7 +1223,7 @@ The badge is what the server named on `run/ended` (see
 the rest of the message: answers stored before this existed have no `activity`
 and show no badge, because nothing recorded what they were based on.
 
-**Chat with Results** on a finished execution creates a stored chat the same
+**Ask about this result** on a finished run creates a stored chat the same
 way (`POST /api/workflows/executions/:executionId/chat/:appId`): the execution's
 input is the question, its output the answer, read from the execution rather
 than posted by the browser, with the workflow result attached. The chat has a

@@ -10,15 +10,19 @@ const turndownService = new TurndownService();
 /**
  * Convert markdown text to HTML suitable for ReactQuill
  * @param {string} markdown - The markdown text to convert
+ * @param {Object} [options]
+ * @param {Object} [options.links] - The link policy for a model's answer (`utils/answerLinks`),
+ *   as for `renderMarkdown`. HTML that leaves the chat (the clipboard, the canvas) uses
+ *   `mode: 'text'`: it cannot ask before a link opens.
  * @returns {string} HTML string
  */
-export const markdownToHtml = markdown => {
+export const markdownToHtml = (markdown, { links } = {}) => {
   if (!markdown || typeof markdown !== 'string') {
     return '';
   }
 
   try {
-    return renderMarkdown(markdown);
+    return renderMarkdown(markdown, links ? { links } : {});
   } catch (error) {
     console.error('Error converting markdown to HTML:', error);
     // Never hand the raw text back as HTML: it is rendered with innerHTML by callers.

@@ -56,13 +56,6 @@ const FAVORITE_APPS_KEY = 'ihub_favorite_apps';
 
 // Navigation entries are real links (open-in-new-tab, middle click, history)
 // like the header links they replace; external targets open in a new tab.
-/**
- * The marker of the active navigation row: an inset bar in the primary colour
- * on the left. Its width is a token (`--if-nav-marker`): 0 in the Classic look,
- * 4 px in the IntraFind look, so the active row is not told by colour alone.
- */
-const ACTIVE_ROW_MARKER = 'shadow-[inset_var(--if-nav-marker)_0_0_var(--if-primary)]';
-
 /** The weight of the active row's label (`--if-nav-active-weight`: 500 Classic, 600 IntraFind). */
 const ACTIVE_ROW_WEIGHT = 'font-(weight:--if-nav-active-weight)';
 
@@ -82,7 +75,7 @@ function NavItem({
 }) {
   const className = `flex items-center gap-3 w-full px-3 py-2 rounded-lg text-sm transition-colors text-left ${
     active
-      ? `bg-nav-active text-nav-active-primary-strong ${ACTIVE_ROW_WEIGHT} ${ACTIVE_ROW_MARKER}`
+      ? `bg-nav-active text-nav-active-primary-strong ${ACTIVE_ROW_WEIGHT}`
       : 'font-medium text-fg-secondary hover:bg-sunken-hover'
   }`;
   const content = (
@@ -619,6 +612,10 @@ export default function AppSidebar({
   const isOnTasks = location.pathname.startsWith(SCHEDULED_PATH);
   const isOnProjects = location.pathname.startsWith('/projects');
   const isOnActivity = location.pathname.startsWith('/activity');
+  // Workflows: one entry with no count (Activity counts what waits).
+  const workflowsEnabled = featureFlags.isEnabled('workflows', true);
+  const isOnWorkflows = location.pathname.startsWith('/workflows');
+  const workflowsLabel = t('sidebar.workflows', 'Workflows');
   const activityLabel = t('sidebar.activity', 'Activity');
   const needsYouCount = activityCounts?.needsYou ?? 0;
   const runningCount = activityCounts?.running ?? 0;
@@ -657,12 +654,14 @@ export default function AppSidebar({
     return links.filter(link => {
       if (!link?.url) return false;
       if (link.url === '/' || link.url === '/apps') return false;
+      // The Workflows entry has its own place in the sidebar.
+      if (link.url === '/workflows' && workflowsEnabled) return false;
       if (link.url.startsWith('/prompts') && !promptsEnabled) return false;
       const featureId = FEATURE_ROUTES[link.url];
       if (featureId && !featureFlags.isEnabled(featureId, true)) return false;
       return canAccessLink(link, { uiConfig, isAuthenticated, user });
     });
-  }, [uiConfig, featureFlags, isAuthenticated, user, promptsEnabled]);
+  }, [uiConfig, featureFlags, isAuthenticated, user, promptsEnabled, workflowsEnabled]);
 
   const logoSrc = uiConfig?.header?.logo?.url ? buildAssetUrl(uiConfig.header.logo.url) : null;
   const logoAlt =
@@ -785,6 +784,19 @@ export default function AppSidebar({
         >
           <Icon name="home" size="md" />
         </Link>
+
+        {workflowsEnabled && (
+          <Link
+            to="/workflows"
+            title={workflowsLabel}
+            aria-label={workflowsLabel}
+            aria-current={isOnWorkflows ? 'page' : undefined}
+            className={railItemClass(isOnWorkflows)}
+            data-testid="sidebar-workflows-rail"
+          >
+            <Icon name="workflow" size="md" />
+          </Link>
+        )}
 
         {/* Collapsing must not lose the history: the rail carries the same
             "All chats" destination the expanded Recents section ends with, and
@@ -1045,6 +1057,16 @@ export default function AppSidebar({
             onClick={onMobileClose}
             active={isOnApps}
           />
+          {workflowsEnabled && (
+            <NavItem
+              icon="workflow"
+              label={workflowsLabel}
+              to="/workflows"
+              onClick={onMobileClose}
+              active={isOnWorkflows}
+              testId="sidebar-workflows"
+            />
+          )}
           {tasksEnabled && (
             <NavItem
               icon="calendar"
@@ -1120,7 +1142,7 @@ export default function AppSidebar({
                 <div
                   key={app.id}
                   className={`flex items-center rounded-lg transition-colors ${
-                    isActive ? `bg-nav-active ${ACTIVE_ROW_MARKER}` : 'hover:bg-sunken-hover'
+                    isActive ? 'bg-nav-active' : 'hover:bg-sunken-hover'
                   }`}
                 >
                   <Link
@@ -1209,7 +1231,7 @@ export default function AppSidebar({
                     <div
                       key={chat.id}
                       className={`group flex items-center rounded-lg transition-colors ${
-                        isActive ? `bg-nav-active ${ACTIVE_ROW_MARKER}` : 'hover:bg-sunken-hover'
+                        isActive ? 'bg-nav-active' : 'hover:bg-sunken-hover'
                       }`}
                     >
                       {renamingChatId === chat.id ? (

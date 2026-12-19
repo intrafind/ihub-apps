@@ -107,6 +107,68 @@ describe('chat file foundation', () => {
       assert.equal(u.hasOriginal, false);
       assert.equal(t.hasOriginal, true);
     });
+
+    it('keeps an original whose delete failed, and the next sweep deletes it', async () => {
+      const scope = { type: 'chat', id: 'chat-retry' };
+      const file = await repo.put(scope, {
+        ownerId: 'ada',
+        name: 'report.pdf',
+        mimeType: 'application/pdf',
+        text: 'text',
+        originalBuffer: Buffer.from('ORIGINAL'),
+        createdAt: '2026-01-01T00:00:00.000Z'
+      });
+      const sweep = () =>
+        repo.discardExpiredOriginals({
+          originalRetentionDays: 14,
+          now: () => Date.parse('2026-11-03T00:00:00Z')
+        });
+      const realDelete = provider.blobs.delete.bind(provider.blobs);
+      provider.blobs.delete = async () => {
+        throw new Error('disk unavailable');
+      };
+      try {
+        assert.deepEqual(await sweep(), { discarded: 0, failed: 1 });
+      } finally {
+        provider.blobs.delete = realDelete;
+      }
+      const [kept] = await repo.list(scope);
+      assert.equal(kept.hasOriginal, true);
+      assert.equal(kept.originalDeletedAt, undefined);
+
+      assert.deepEqual(await sweep(), { discarded: 1, failed: 0 });
+      const [gone] = await repo.list(scope);
+      assert.equal(gone.hasOriginal, false);
+      assert.equal((await repo.getOriginal(scope, file.id))?.data ?? null, null);
+    });
+
+    it("discards each owner's originals after their own period when groups change it", async () => {
+      const old = '2026-10-01T00:00:00.000Z';
+      for (const ownerId of ['ada', 'bob', 'cyd']) {
+        await repo.put(
+          { type: 'chat', id: `chat-${ownerId}` },
+          {
+            ownerId,
+            name: `${ownerId}.pdf`,
+            mimeType: 'application/pdf',
+            text: 'text',
+            originalBuffer: Buffer.from('ORIGINAL'),
+            createdAt: old
+          }
+        );
+      }
+      // 33 days old: ada keeps 60 days, bob 7, cyd as long as the chat (0).
+      const days = { ada: 60, bob: 7, cyd: 0 };
+      const swept = await repo.discardExpiredOriginals({
+        originalRetentionDays: 14,
+        originalRetentionDaysFor: ownerId => days[ownerId],
+        now: () => Date.parse('2026-11-03T00:00:00Z')
+      });
+      assert.equal(swept.discarded, 1);
+      const has = async ownerId =>
+        (await repo.list({ type: 'chat', id: `chat-${ownerId}` }))[0].hasOriginal;
+      assert.deepEqual([await has('ada'), await has('bob'), await has('cyd')], [true, false, true]);
+    });
   });
 
   describe('meta, source and origin', () => {

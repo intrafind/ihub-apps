@@ -89,6 +89,27 @@ const chat = (chatId, ownerId = 'alice', title = 'Quarterly report') => ({
 });
 
 describe('listMyActivity', () => {
+  it('a running workflow run: titled by the workflow, also in every language it has', async () => {
+    const deps = sourcesOf({
+      summaries: [
+        {
+          runId: 'wf-exec-1',
+          kind: 'workflow',
+          ownerId: 'alice',
+          status: 'running',
+          startedAt: at(-3),
+          workflowId: 'lease-review',
+          workflowName: { en: 'Lease review', de: 'Mietvertragsprüfung' }
+        }
+      ]
+    });
+    const [row] = (await listMyActivity(ME, deps)).rows;
+    assert.equal(row.kind, 'workflow');
+    assert.equal(row.title, 'Lease review');
+    assert.deepEqual(row.titles, { en: 'Lease review', de: 'Mietvertragsprüfung' });
+    assert.deepEqual(row.target, { type: 'workflow', executionId: 'wf-exec-1' });
+  });
+
   it('a running chat answer on the run service: Running, Stop, the chat as target', async () => {
     const deps = sourcesOf({
       entries: [{ runId: 'r-1', state: 'running', kind: 'chat' }],

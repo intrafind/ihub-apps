@@ -450,6 +450,93 @@ function GroupFormEditor({
               <div className="col-span-6">
                 <div className="flex items-center">
                   <input
+                    id="group-permission-user-workflows"
+                    type="checkbox"
+                    checked={group.permissions?.userWorkflows || false}
+                    onChange={e => handlePermissionChange('userWorkflows', e.target.checked)}
+                    aria-describedby="group-permission-user-workflows-hint"
+                    className={CHECKBOX_CLASS}
+                  />
+                  <label
+                    htmlFor="group-permission-user-workflows"
+                    className="ml-2 block text-sm text-admin-fg dark:text-admin-fg-dark"
+                  >
+                    {t('admin.groups.userWorkflows', 'Personal workflows')}
+                  </label>
+                </div>
+                <p
+                  id="group-permission-user-workflows-hint"
+                  className="mt-1 text-xs text-admin-fg-muted dark:text-admin-fg-muted-dark"
+                >
+                  {t(
+                    'admin.groups.userWorkflowsHint',
+                    'Allow members to build their own step-by-step workflows and run them.'
+                  )}
+                </p>
+              </div>
+
+              <div className="col-span-6">
+                <div className="flex items-center">
+                  <input
+                    id="group-permission-user-workflow-sharing"
+                    type="checkbox"
+                    checked={group.permissions?.userWorkflowSharing || false}
+                    onChange={e => handlePermissionChange('userWorkflowSharing', e.target.checked)}
+                    aria-describedby="group-permission-user-workflow-sharing-hint"
+                    className={CHECKBOX_CLASS}
+                  />
+                  <label
+                    htmlFor="group-permission-user-workflow-sharing"
+                    className="ml-2 block text-sm text-admin-fg dark:text-admin-fg-dark"
+                  >
+                    {t('admin.groups.userWorkflowSharing', 'Personal workflow sharing')}
+                  </label>
+                </div>
+                <p
+                  id="group-permission-user-workflow-sharing-hint"
+                  className="mt-1 text-xs text-admin-fg-muted dark:text-admin-fg-muted-dark"
+                >
+                  {t(
+                    'admin.groups.userWorkflowSharingHint',
+                    'Allow members to share the workflows they own with other users or groups.'
+                  )}
+                </p>
+              </div>
+
+              <div className="col-span-6">
+                <div className="flex items-center">
+                  <input
+                    id="group-permission-user-workflow-triggers"
+                    type="checkbox"
+                    checked={group.permissions?.userWorkflowTriggers || false}
+                    onChange={e => handlePermissionChange('userWorkflowTriggers', e.target.checked)}
+                    aria-describedby="group-permission-user-workflow-triggers-hint"
+                    className={CHECKBOX_CLASS}
+                  />
+                  <label
+                    htmlFor="group-permission-user-workflow-triggers"
+                    className="ml-2 block text-sm text-admin-fg dark:text-admin-fg-dark"
+                  >
+                    {t(
+                      'admin.groups.userWorkflowTriggers',
+                      'Personal workflows that run by themselves'
+                    )}
+                  </label>
+                </div>
+                <p
+                  id="group-permission-user-workflow-triggers-hint"
+                  className="mt-1 text-xs text-admin-fg-muted dark:text-admin-fg-muted-dark"
+                >
+                  {t(
+                    'admin.groups.userWorkflowTriggersHint',
+                    'Allow members to let the workflows they own run on a schedule or when another system calls them. The runs act as the member.'
+                  )}
+                </p>
+              </div>
+
+              <div className="col-span-6">
+                <div className="flex items-center">
+                  <input
                     type="checkbox"
                     checked={group.enabled !== false}
                     onChange={e => handleInputChange('enabled', e.target.checked)}

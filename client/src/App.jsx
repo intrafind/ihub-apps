@@ -2,10 +2,20 @@
 // SPDX-License-Identifier: LicenseRef-iHub-Apps
 
 import { useEffect, useState, useSyncExternalStore, Suspense } from 'react';
-import { BrowserRouter, Routes, Route, Navigate, useNavigate } from 'react-router-dom';
+import {
+  BrowserRouter,
+  HashRouter,
+  Routes,
+  Route,
+  Navigate,
+  useLocation,
+  useNavigate,
+  useParams
+} from 'react-router-dom';
 import { useTranslation } from 'react-i18next';
 import './App.css';
 import { initializeBasePath, getBasePath } from './utils/runtimeBasePath';
+import { isOutsideElementEmbed } from './utils/elementEmbed';
 import { isTeamsEnvironment } from './utils/teamsEnvironment';
 import lazyWithRetry from './utils/lazyWithRetry';
 import Layout from './shared/components/Layout';
@@ -33,6 +43,9 @@ const SetupWizard = lazyWithRetry(() => import('./features/setup/SetupWizard'));
 const WorkflowExecutionPage = lazyWithRetry(
   () => import('./features/workflows/pages/WorkflowExecutionPage')
 );
+const UserWorkflowEditorPage = lazyWithRetry(
+  () => import('./features/workflows/pages/UserWorkflowEditorPage')
+);
 // Lazy load canvas (pulls in react-quill-new/ajv — vendor-forms chunk, ~370KB)
 const AppCanvas = lazyWithRetry(() => import('./features/canvas/pages/AppCanvas'));
 import NotFound from './pages/error/NotFound';
@@ -48,6 +61,7 @@ const AdminOverview = lazyWithRetry(() => import('./features/admin/pages/AdminOv
 // Lazy load admin Platform pages (dismantled from SystemPage)
 const AdminSecurityPage = lazyWithRetry(() => import('./features/admin/pages/AdminSecurityPage'));
 const AdminArtifactsPage = lazyWithRetry(() => import('./features/admin/pages/AdminArtifactsPage'));
+const AdminLimitsPage = lazyWithRetry(() => import('./features/admin/pages/AdminLimitsPage'));
 const AdminEuAiActPage = lazyWithRetry(() => import('./features/admin/pages/AdminEuAiActPage'));
 const AdminBackupPage = lazyWithRetry(() => import('./features/admin/pages/AdminBackupPage'));
 const AdminUpdatesPage = lazyWithRetry(() => import('./features/admin/pages/AdminUpdatesPage'));
@@ -135,6 +149,9 @@ const AdminSystemResourcesPage = lazyWithRetry(
 );
 const AdminScheduledTasksPage = lazyWithRetry(
   () => import('./features/admin/pages/AdminScheduledTasksPage')
+);
+const AdminScheduleAssignmentEditPage = lazyWithRetry(
+  () => import('./features/admin/pages/AdminScheduleAssignmentEditPage')
 );
 const AdminRunsPage = lazyWithRetry(() => import('./features/admin/pages/AdminRunsPage'));
 const AdminChatHistoryPage = lazyWithRetry(
@@ -399,7 +416,24 @@ function HomeRoute() {
   return <Navigate to={resolveHomePath(uiConfig)} replace />;
 }
 
-function App() {
+// A run's page moved from /workflows/executions/:id to /workflows/runs/:id; the
+// old address still opens the run, with its query and anchor.
+function WorkflowRunRedirect() {
+  const { executionId } = useParams();
+  const { search, hash } = useLocation();
+  return (
+    <Navigate to={`/workflows/runs/${encodeURIComponent(executionId)}${search}${hash}`} replace />
+  );
+}
+
+/**
+ * @param {Object} props
+ * @param {'browser'|'hash'} [props.router] - `browser` (default): routes are
+ *   paths under the deployment base path. `hash`: routes live in the URL hash
+ *   (`#/apps/…`), for `<ihub-app>` embedded in a host page whose path belongs
+ *   to the host (src/embed/index.js).
+ */
+function App({ router = 'browser' } = {}) {
   // Use the custom hook for session management
   useSessionManagement();
   const { uiConfig } = useUIConfig();
@@ -414,9 +448,11 @@ function App() {
     initializeBasePath();
   }, []);
 
-  // Prevent default drag and drop behavior globally to avoid files opening in browser
+  // Prevent default drag and drop behavior globally to avoid files opening in browser.
+  // In a host page (<ihub-app>), drops outside the element are the host's.
   useEffect(() => {
     const preventDefaults = e => {
+      if (isOutsideElementEmbed(e)) return;
       e.preventDefault();
       e.stopPropagation();
     };
@@ -433,6 +469,9 @@ function App() {
 
   // Get base path for React Router
   const basename = getBasePath();
+  // A hash router has no base path: the hash belongs to the app alone.
+  const Router = router === 'hash' ? HashRouter : BrowserRouter;
+  const routerProps = router === 'hash' ? {} : { basename };
 
   const loadingSpinner = (
     <div className="flex items-center justify-center min-h-screen">
@@ -442,7 +481,7 @@ function App() {
 
   // Router content shared between Teams and non-Teams paths
   const routerContent = (
-    <BrowserRouter basename={basename}>
+    <Router {...routerProps}>
       {/* Global markdown renderer for Mermaid diagrams and other markdown features */}
       <MarkdownRenderer />
       {/* Document title management - must be inside Router for useLocation/useParams */}
@@ -556,10 +595,20 @@ function App() {
           {/* Workflow routes - conditionally rendered based on feature flag */}
           {featureFlags.isEnabled('workflows', true) && (
             <>
+              {/* The tabs are addresses: Back returns to the tab you came from */}
               <Route path="workflows" element={<LazyAdminRoute component={WorkflowsPage} />} />
+              <Route path="workflows/mine" element={<LazyAdminRoute component={WorkflowsPage} />} />
+              <Route path="workflows/runs" element={<LazyAdminRoute component={WorkflowsPage} />} />
               <Route
-                path="workflows/executions/:executionId"
+                path="workflows/runs/:executionId"
                 element={<LazyAdminRoute component={WorkflowExecutionPage} />}
+              />
+              {/* Earlier address of a run: links in chats and bookmarks keep working */}
+              <Route path="workflows/executions/:executionId" element={<WorkflowRunRedirect />} />
+              {/* Personal workflows: the server refuses when the feature is off */}
+              <Route
+                path="workflows/mine/:workflowId"
+                element={<LazyAdminRoute component={UserWorkflowEditorPage} />}
               />
             </>
           )}
@@ -906,6 +955,10 @@ function App() {
               path="scheduled-tasks"
               element={<LazyAdminRoute component={AdminScheduledTasksPage} />}
             />
+            <Route
+              path="scheduled-tasks/assigned/:assignmentId"
+              element={<LazyAdminRoute component={AdminScheduleAssignmentEditPage} />}
+            />
             <Route path="runs" element={<LazyAdminRoute component={AdminRunsPage} />} />
             {showAdminPage('system') && (
               <Route
@@ -928,6 +981,9 @@ function App() {
             )}
             {showAdminPage('system') && (
               <Route path="artifacts" element={<LazyAdminRoute component={AdminArtifactsPage} />} />
+            )}
+            {showAdminPage('system') && (
+              <Route path="limits" element={<LazyAdminRoute component={AdminLimitsPage} />} />
             )}
             {showAdminPage('system') && (
               <Route path="eu-ai-act" element={<LazyAdminRoute component={AdminEuAiActPage} />} />
@@ -962,7 +1018,7 @@ function App() {
           <Route path="*" element={<NotFound />} />
         </Route>
       </Routes>
-    </BrowserRouter>
+    </Router>
   );
 
   return (

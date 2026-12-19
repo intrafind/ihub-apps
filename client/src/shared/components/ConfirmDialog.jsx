@@ -11,6 +11,7 @@ import useOverlayStack from '../hooks/useOverlayStack';
 import { ExclamationTriangleIcon } from '@heroicons/react/24/outline';
 import Button from './Button';
 import { writeClipboardText } from '../utils/clipboard';
+import { usePortalContainer } from '../contexts/PortalContainerContext';
 
 const DANGER_CALLOUT_CLASS =
   'rounded-md border border-red-200 dark:border-red-800 bg-red-50 dark:bg-red-900/30 p-3 text-sm text-red-800 dark:text-red-200';
@@ -27,7 +28,8 @@ const TOKEN_INPUT_CLASS =
  *   - closes on backdrop click and Escape — Escape only when it is the
  *     topmost overlay (shared overlay stack), so a confirmation opened over a
  *     modal never closes the modal too;
- *   - renders into `document.body`, so a sticky or scrolling ancestor can
+ *   - renders into the portal container (`document.body`, or `<ihub-app>`
+ *     in a host page), so a sticky or scrolling ancestor can
  *     neither clip it nor paint over it;
  *   - gets unique element ids per instance (`useId`), so two open dialogs
  *     never share an accessible name.
@@ -44,6 +46,9 @@ const TOKEN_INPUT_CLASS =
  * @param {React.ReactNode} [props.message] - Scope and consequence of the action.
  * @param {React.ReactNode[]} [props.consequences] - Bulleted list of what will happen
  *   or what is affected.
+ * @param {React.ReactNode} [props.details] - Content below the message that is not part of the
+ *   dialog's description (it is not read out when the dialog opens): a long address, a copy
+ *   button.
  * @param {boolean} [props.irreversible=false] - Shows the "This can't be undone." callout.
  * @param {{ token: string, label?: React.ReactNode }} [props.typedConfirmation] - When set,
  *   the confirm button stays disabled until the user types `token` exactly
@@ -99,6 +104,7 @@ function ConfirmDialog({ isOpen, ...props }) {
 function ConfirmDialogPanel({
   title,
   message,
+  details = null,
   consequences,
   irreversible = false,
   typedConfirmation,
@@ -114,6 +120,7 @@ function ConfirmDialogPanel({
   onConfirm,
   onDeny
 }) {
+  const portalContainer = usePortalContainer();
   const { t } = useTranslation();
   const containerRef = useRef(null);
   const denyButtonRef = useRef(null);
@@ -242,6 +249,8 @@ function ConfirmDialogPanel({
                   )}
                 </div>
 
+                {!blocked && details && <div className="mt-3">{details}</div>}
+
                 {requiredToken && (
                   <div className="mt-4">
                     <div className="flex flex-wrap items-center gap-1.5 text-sm font-medium text-fg-secondary">
@@ -324,7 +333,7 @@ function ConfirmDialogPanel({
         </div>
       </div>
     </div>,
-    document.body
+    portalContainer
   );
 }
 
