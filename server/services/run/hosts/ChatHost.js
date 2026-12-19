@@ -1442,12 +1442,19 @@ export class ChatHost {
       tools: turn.loopTools,
       resume: start.resume,
       archiveRunIds: turn.archiveRunIds,
-      // A stored chat keeps its compaction checkpoints (#3192).
-      persistChat: Boolean(turn.persist),
+      // A stored chat keeps its compaction checkpoints (#3192); a temporary
+      // (incognito) one keeps nothing.
+      persistChat: Boolean(turn.persist) && turn.persist.temporary !== true,
       budgets: turnBudgets(turn),
       signal: turn.controller.signal,
       timeoutMs: turn.timeoutMs,
-      refs: { ...turn.refs, userId: turn.user?.id }
+      refs: {
+        ...turn.refs,
+        userId: turn.user?.id,
+        // Who the chat is stored under, which can differ from the user's id
+        // (pseudonymized identity mode): the checkpoints are filed under it.
+        ...(turn.persist?.ownerId ? { chatOwnerId: turn.persist.ownerId } : {})
+      }
     };
   }
 
