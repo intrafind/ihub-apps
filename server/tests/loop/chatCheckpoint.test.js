@@ -951,6 +951,48 @@ test('a chat created again under the same id starts without the earlier one’s 
   }
 });
 
+test('a sweep racing a chat created again leaves the new chat’s checkpoints', async () => {
+  const { provider, cleanup } = await realStore();
+  try {
+    const store = new ChatCheckpointStore({
+      documents: provider.documents,
+      blobs: provider.blobs,
+      requireChat: true
+    });
+    const chat = createdAt => ({ id: CHAT_ID, createdAt });
+    await provider.documents.put('chats', CHAT_ID, chat('2026-12-01T00:00:00.000Z'), {
+      ownerId: 'user-ada'
+    });
+    await entry(CHAT_ID, store, { results: { r1: { content: 'of ada' } } });
+    await provider.documents.delete('chats', CHAT_ID);
+    // The new chat writes its checkpoint between the sweep's last look at the
+    // old document and its delete of it.
+    const documents = Object.create(provider.documents);
+    let raced = false;
+    documents.delete = async (ns, key, opts) => {
+      if (ns === 'chat-checkpoints' && !raced) {
+        raced = true;
+        await provider.documents.put('chats', CHAT_ID, chat('2026-12-02T00:00:00.000Z'), {
+          ownerId: 'user-bob'
+        });
+        await entry(CHAT_ID, store, { ownerId: 'user-bob', results: { r1: { content: 'of bob' } } });
+      }
+      return provider.documents.delete(ns, key, opts);
+    };
+    const sweeper = new ChatCheckpointStore({
+      documents,
+      blobs: provider.blobs,
+      requireChat: true
+    });
+    assert.equal(await sweeper.sweepOrphans(), 0, 'the new chat’s document stays');
+    assert.ok(raced, 'the new chat wrote inside the sweep');
+    assert.equal((await store.read(CHAT_ID, 'r1')).content, 'of bob');
+    assert.equal((await store.load(CHAT_ID)).checkpoints.length, 1);
+  } finally {
+    await cleanup();
+  }
+});
+
 test('an edit at an answer drops the checkpoints of that run, although its question stays', async () => {
   const { store, provider, cleanup } = await realStore();
   try {

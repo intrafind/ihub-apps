@@ -686,6 +686,32 @@ export function runProviderConformance({
           );
           assert.deepEqual(await shared.documents.get(ns, 'doc'), stored);
         });
+
+        it('a delete carrying the current etag removes the document', async () => {
+          const ns = nextId('cas');
+          const stored = await shared.documents.put(ns, 'doc', { v: 1 });
+          assert.equal(await shared.documents.delete(ns, 'doc', { etag: stored.etag }), true);
+          assert.equal(await shared.documents.get(ns, 'doc'), null);
+        });
+
+        it('a delete carrying a stale etag throws and leaves the document', async () => {
+          const ns = nextId('cas');
+          const first = await shared.documents.put(ns, 'doc', { v: 1 });
+          const second = await shared.documents.put(ns, 'doc', { v: 2 });
+          await assert.rejects(
+            () => shared.documents.delete(ns, 'doc', { etag: first.etag }),
+            EtagMismatchError
+          );
+          assert.deepEqual(await shared.documents.get(ns, 'doc'), second);
+        });
+
+        it('a conditional delete of a missing key throws EtagMismatchError', async () => {
+          const ns = nextId('cas');
+          await assert.rejects(
+            () => shared.documents.delete(ns, 'never-written', { etag: contractEtag({ v: 0 }) }),
+            EtagMismatchError
+          );
+        });
       });
     });
 
