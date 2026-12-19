@@ -11,7 +11,7 @@ import { authRequired } from '../middleware/authRequired.js';
 import { buildServerPath, getRelativeRequestPath } from '../utils/basePath.js';
 import { ServiceError } from '../utils/ServiceError.js';
 import { responseEtag } from '../utils/etag.js';
-import { getStorage, isStorageReady } from '../storage/bootstrap.js';
+import { describeBlobStorage, getStorage, isStorageReady } from '../storage/bootstrap.js';
 import { getTelemetryHealth } from '../telemetry/exportStatus.js';
 import { getAppVersion } from '../utils/versionHelper.js';
 import { describeWebSearchAvailability } from '../services/tools/webSearchResolver.js';
@@ -398,7 +398,12 @@ export default function registerGeneralRoutes(app, { getLocalizedError }) {
       // `chats.persistence` reports false, which is indistinguishable from
       // the feature being switched off. The probe stays green and, once the
       // boot log has rotated, there is nothing left to query.
-      storage: { ready: isStorageReady(), provider: getStorage()?.name ?? null },
+      storage: {
+        ready: isStorageReady(),
+        provider: getStorage()?.name ?? null,
+        // Where blobs are stored (`default` or `s3`) and the last check of it.
+        blobs: describeBlobStorage()
+      },
       // Whether telemetry is on and exporting, so "dashboards are flat" can be
       // told apart from "telemetry is off" or "the collector is unreachable".
       // The probe is public: state per signal only, no endpoint, header,
