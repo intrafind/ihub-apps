@@ -38,6 +38,7 @@ export const PLAN_SET = 'plan_set';
 export const BAR = Object.freeze({ required: 9, of: 10 });
 
 const GRADE_SEGMENT = /^step:plan-check:grade:(\d+)$/;
+const WORKFLOW_STEP = 'workflow-step.';
 
 /** The text of a value, for matching: strings as they are, anything else as JSON. */
 function textOf(value) {
@@ -56,47 +57,73 @@ export function measureRuns(runs) {
   const tokens = { prompt: 0, completion: 0, total: 0 };
   let modelCalls = 0;
   let toolErrors = 0;
-  let named = false;
+  let steps = 0;
+  let finishRun = false;
   let planSet = false;
   let planRefusals = 0;
   let planFormatError = false;
   let checkRounds = 0;
   let goalChecks = 0;
+  const planCalls = new Set();
+  const refusedPlans = new Set();
+  let planCompleted = false;
   for (const run of runs) {
     for (const event of run.events || []) {
       const data = event.data || {};
+      const tool = data.toolId || data.name || 'unknown';
       if (event.type === 'request/header') modelCalls += 1;
       else if (event.type === 'goal/check') goalChecks += 1;
       else if (event.type === 'budget/checkpoint') {
         tokens.prompt += Number(data.usage?.promptTokens) || 0;
         tokens.completion += Number(data.usage?.completionTokens) || 0;
         tokens.total += Number(data.usage?.totalTokens) || 0;
+      } else if (event.type === 'tool/call' && tool.startsWith(WORKFLOW_STEP)) {
+        // A step of the plan's run, not a tool the agent called.
+        steps += 1;
       } else if (event.type === 'tool/call') {
-        const tool = data.toolId || data.name || 'unknown';
         toolCalls[tool] = (toolCalls[tool] || 0) + 1;
-        if (tool === FINISH_RUN) named = true;
-        if (tool === PLAN_SET) planSet = true;
-      } else if (event.type === 'tool/result' && data.error) {
-        toolErrors += 1;
-      }
-      if (event.type === 'tool/result' && (data.toolId || data.name) === PLAN_SET) {
-        const result = textOf(data.resultPreview);
+        if (tool === FINISH_RUN) finishRun = true;
+        if (tool === PLAN_SET) {
+          planSet = true;
+          planCalls.add(`${run.runId}:${data.callId}`);
+        }
+      } else if (event.type === 'tool/result' && tool === PLAN_SET) {
+        // A plan the server refused: its refusal is the call's result.
+        const result = textOf(data.resultPreview) + textOf(data.error?.code);
         if (result.includes('PLAN_FALLBACK')) planFormatError = true;
         else if (result.includes('PLAN_INVALID')) planRefusals += 1;
+        if (data.error || /PLAN_(FALLBACK|INVALID)/.test(result)) {
+          refusedPlans.add(`${run.runId}:${data.callId}`);
+        }
+      } else if (event.type === 'tool/result' && data.error && !tool.startsWith(WORKFLOW_STEP)) {
+        toolErrors += 1;
       } else if (event.type === 'segment/start') {
         const grade = GRADE_SEGMENT.exec(String(data.segment || ''));
         if (grade) checkRounds = Math.max(checkRounds, Number(grade[1]));
+      } else if (
+        event.type === 'run/end' &&
+        run.kind === 'workflow' &&
+        data.status === 'completed'
+      ) {
+        planCompleted = true;
       }
     }
   }
+  const planAccepted = [...planCalls].some(id => !refusedPlans.has(id));
   return {
     modelCalls,
     toolCalls,
     toolCallCount: Object.values(toolCalls).reduce((sum, count) => sum + count, 0),
     toolErrors,
+    steps,
     tokens,
-    named,
+    // A named end: the agent called `finish_run`, or its accepted plan ran to the end. An
+    // accepted plan ends the chat's turn, so the chat itself has no later step to call it in.
+    named: finishRun || (planAccepted && planCompleted),
+    finishRun,
     planSet,
+    planAccepted,
+    planCompleted,
     planRefusals,
     planFormatError,
     checkRounds,

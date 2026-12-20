@@ -381,8 +381,10 @@ async function main() {
     );
     const broken = report.models[0].tasks.filter(task => {
       if (!AGENT_END_STATES.includes(task.endState) || task.modelCalls === 0) return true;
+      // Every stub task plans, and its plan must run to the end: that is its named end.
+      if (!task.planAccepted || !task.planCompleted || !task.named) return true;
       if (ifinderTasks.has(task.id)) return !task.toolCalls[IFINDER_SEARCH] || task.toolErrors > 0;
-      return !task.planSet || task.runIds.length < 2;
+      return false;
     });
     if (broken.length > 0) {
       console.error(

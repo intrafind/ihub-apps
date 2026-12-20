@@ -1331,6 +1331,38 @@ test('passthrough seam streams the tool answer and ends the turn without a model
   assert.equal(last.tool_source, 'workflow_report');
 });
 
+test('passthrough seam: a refused call has its refusal as the result, in the messages and the ledger', async () => {
+  const { runLog, events } = await captureRunLog();
+  const { runId } = await runLog.startRun({ kind: 'chat', user: { id: 'u1' } });
+  const planTool = { id: 'plan_set', passthrough: true, parameters: {} };
+  const refusal = { error: true, code: 'PLAN_INVALID', message: 'The plan is not valid.' };
+  const { loop, requests } = makeLoop(
+    [toolTurn([{ name: 'plan_set', args: { steps: [] } }]), textTurn('I will fix the plan.')],
+    {
+      runLog,
+      seams: [
+        passthroughSeam({ execute: async () => ({ passthroughRefused: true, result: refusal }) })
+      ]
+    }
+  );
+  const result = await loop.run({
+    runId,
+    model,
+    messages: baseMessages,
+    tools: [planTool],
+    executeTool: async () => ({})
+  });
+  assert.equal(requests.length, 2, 'the model reads the refusal and goes on');
+  assert.equal(result.status, 'completed');
+  const results = events.filter(e => e.type === RUN_LOG_EVENTS.TOOL_RESULT);
+  assert.equal(results.length, 1);
+  assert.equal(results[0].data.toolId, 'plan_set');
+  assert.equal(results[0].data.error.code, 'PLAN_INVALID');
+  assert.match(String(results[0].data.resultPreview), /PLAN_INVALID/);
+  const call = events.find(e => e.type === RUN_LOG_EVENTS.TOOL_CALL);
+  assert.equal(results[0].data.callId, call.data.callId);
+});
+
 test('question seam pauses the segment with a pending interaction and enforces the cap', async () => {
   const askUser = { id: 'ask_user', interactive: true, parameters: {} };
   const raised = [];

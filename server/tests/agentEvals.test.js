@@ -29,49 +29,68 @@ import { FINISH_RUN_TOOL_ID } from '../services/agents/agentToolIds.js';
 import { PLAN_SET_TOOL_ID } from '../services/agents/planToolIds.js';
 import { FINISH_RUN, PLAN_SET } from '../../tests/evals/agents/measure.mjs';
 
-const call = toolId => ({ type: 'tool/call', data: { toolId, name: toolId } });
+let nextCall = 0;
+const call = toolId => ({
+  type: 'tool/call',
+  data: { toolId, name: toolId, callId: `call-${(nextCall += 1)}` }
+});
+/** A refused passthrough call, as the loop writes it: the refusal is the call's result. */
+const refused = (callEvent, code) => ({
+  type: 'tool/result',
+  data: {
+    toolId: callEvent.data.toolId,
+    name: callEvent.data.name,
+    callId: callEvent.data.callId,
+    resultPreview: JSON.stringify({ error: true, code, message: 'The plan is not valid.' }),
+    error: { message: 'The tool refused the call', code, rateLimited: false }
+  }
+});
 const usage = total => ({
   type: 'budget/checkpoint',
   data: { usage: { promptTokens: total - 10, completionTokens: 10, totalTokens: total } }
 });
 
-/** The runs of a task that planned, checked once and named its end. */
-function plannedRuns({ refusals = 0, fallback = false, named = true } = {}) {
-  const chat = [
-    { type: 'request/header', data: {} },
-    usage(100),
-    ...Array.from({ length: refusals }, () => [
-      call('plan_set'),
-      {
-        type: 'tool/result',
-        data: { toolId: 'plan_set', resultPreview: { error: true, code: 'PLAN_INVALID' } }
-      },
-      { type: 'request/header', data: {} }
-    ]).flat(),
-    call('plan_set'),
-    ...(fallback
-      ? [
-          {
-            type: 'tool/result',
-            data: { toolId: 'plan_set', resultPreview: '{"code":"PLAN_FALLBACK"}' }
-          }
-        ]
-      : []),
-    ...(named ? [call('finish_run')] : [])
-  ];
-  const plan = [
-    call('workflow-step.agent-step'),
-    { type: 'request/header', data: {} },
-    usage(50),
-    { type: 'segment/start', data: { segment: 'step:plan-check:grade:1' } },
-    { type: 'segment/start', data: { segment: 'step:plan-check:grade:2' } },
-    { type: 'request/header', data: {} },
-    usage(30)
-  ];
-  return [
-    { runId: 'chat-1', kind: 'chat', events: chat },
-    { runId: 'wf-exec-1', kind: 'workflow', events: plan }
-  ];
+/**
+ * The runs of a planned task, in the order the server writes them: the chat's plan calls (each
+ * refusal is the call's result, and the model is asked again), and the plan's run. An accepted
+ * plan ends the chat's turn, so `finish_run` can only follow a plan that never became valid.
+ */
+function plannedRuns({
+  refusals = 0,
+  fallback = false,
+  finish = false,
+  planEnd = 'completed'
+} = {}) {
+  const chat = [{ type: 'request/header', data: {} }, usage(100)];
+  for (let index = 0; index < refusals; index += 1) {
+    const planCall = call('plan_set');
+    chat.push(planCall, refused(planCall, 'PLAN_INVALID'), { type: 'request/header', data: {} });
+  }
+  const lastPlan = call('plan_set');
+  chat.push(lastPlan);
+  if (fallback) {
+    chat.push(refused(lastPlan, 'PLAN_FALLBACK'), { type: 'request/header', data: {} });
+    if (finish) chat.push(call('finish_run'));
+  }
+  chat.push({ type: 'run/end', data: { status: 'completed' } });
+  const runs = [{ runId: 'chat-1', kind: 'chat', events: chat }];
+  if (!fallback) {
+    runs.push({
+      runId: 'wf-exec-1',
+      kind: 'workflow',
+      events: [
+        call('workflow-step.agent-step'),
+        { type: 'request/header', data: {} },
+        usage(50),
+        { type: 'segment/start', data: { segment: 'step:plan-check:grade:1' } },
+        { type: 'segment/start', data: { segment: 'step:plan-check:grade:2' } },
+        { type: 'request/header', data: {} },
+        usage(30),
+        ...(planEnd ? [{ type: 'run/end', data: { status: planEnd } }] : [])
+      ]
+    });
+  }
+  return runs;
 }
 
 describe('agent evaluation tasks', () => {
@@ -132,8 +151,11 @@ describe('measureRuns', () => {
     assert.equal(measured.modelCalls, 4);
     assert.deepEqual(measured.tokens, { prompt: 150, completion: 30, total: 180 });
     assert.equal(measured.toolCalls.plan_set, 2);
-    assert.equal(measured.toolCallCount, 4);
-    assert.equal(measured.named, true);
+    assert.equal(measured.toolCallCount, 2, 'the steps of the plan are not tool calls');
+    assert.equal(measured.steps, 1);
+    assert.equal(measured.toolErrors, 0, 'a refused plan counts as a plan refusal only');
+    assert.equal(measured.named, true, 'an accepted plan that ran to its end is a named end');
+    assert.equal(measured.finishRun, false);
     assert.equal(measured.planSet, true);
     assert.equal(measured.planRefusals, 1);
     assert.equal(measured.planFormatError, false);
@@ -157,6 +179,16 @@ describe('measureRuns', () => {
   it('sees a plan that never became valid', () => {
     const measured = measureRuns(plannedRuns({ fallback: true }));
     assert.equal(measured.planFormatError, true);
+    assert.equal(measured.planAccepted, false);
+    assert.equal(measured.named, false);
+    const finished = measureRuns(plannedRuns({ fallback: true, finish: true }));
+    assert.equal(finished.named, true, 'finish_run after the fallback names the end');
+    assert.equal(finished.planFormatError, true);
+  });
+
+  it('names no end for a plan that failed or has not ended', () => {
+    assert.equal(measureRuns(plannedRuns({ planEnd: 'failed' })).named, false);
+    assert.equal(measureRuns(plannedRuns({ planEnd: null })).named, false);
   });
 
   it('measures nothing for no runs', () => {
@@ -223,7 +255,7 @@ describe('checkAnswer and taskResult', () => {
   it('misses the bar without a named end, after a plan-format error, on a timeout', () => {
     const task = TASKS[0];
     assert.equal(
-      taskResult(task, { endState: 'done', runs: plannedRuns({ named: false }) }).meetsBar,
+      taskResult(task, { endState: 'done', runs: plannedRuns({ planEnd: 'failed' }) }).meetsBar,
       false
     );
     assert.equal(
@@ -255,7 +287,7 @@ describe('summary, bar and report', () => {
     taskResult(TASKS[index], {
       endState: index === 0 ? 'timeout' : 'done',
       seconds: index + 1,
-      runs: plannedRuns({ named: index !== 1 })
+      runs: plannedRuns({ planEnd: index === 1 ? 'failed' : 'completed' })
     })
   );
 

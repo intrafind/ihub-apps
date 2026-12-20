@@ -1642,9 +1642,10 @@ export class AgentLoop {
     // pre-tool seams may take the call over (approval gate, question, passthrough)
     const handled = await runHooks(seams, 'preTool', ctx, info);
     if (handled) {
+      const handledCallId = call.id || `${call.index}`;
       this._ledger(ledgerId, RUN_LOG_EVENTS.TOOL_CALL, {
         step: iteration,
-        callId: call.id || `${call.index}`,
+        callId: handledCallId,
         toolId,
         name,
         ...display,
@@ -1654,6 +1655,24 @@ export class AgentLoop {
         parallelGroup: groupIndex,
         ...(sideBySide ? { callIndex: position } : {})
       });
+      // A call a seam refused (a passthrough plan that is not valid) has a result
+      // the model reads; without it the call would stand open in the ledger.
+      if (handled.refusal) {
+        this._ledger(ledgerId, RUN_LOG_EVENTS.TOOL_RESULT, {
+          step: iteration,
+          callId: handledCallId,
+          toolId,
+          name,
+          resultPreview: previewValue(handled.refusal.content),
+          resultBytes: handled.refusal.content.length,
+          error: {
+            message: 'The tool refused the call',
+            ...(handled.refusal.code ? { code: String(handled.refusal.code) } : {}),
+            rateLimited: false
+          },
+          durationMs: 0
+        });
+      }
       if (handled.message) messages.push(handled.message);
       if (Array.isArray(handled.messages)) messages.push(...handled.messages);
       return { position, messages, terminate: handled.terminate || null };

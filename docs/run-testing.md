@@ -623,9 +623,9 @@ The runner writes `agent-eval-report/`:
 
 Every number comes from the ledger events of the task's runs, read as the demo administrator. Keys, and endpoints given through `urlEnv`, are replaced before anything is written. An endpoint written inline as `url` is not secret and stays in the report as given. A task that breaks the runner counts as failed, and the report is still written.
 
-**The bar.** On the reference model, 9 of every 10 tasks end in a named end state (the agent called `finish_run`) without a plan that stayed invalid after its repairs: 11 of the 12 tasks. The run exits with 1 when the bar is missed.
+**The bar.** On the reference model, 9 of every 10 tasks end in a named end state without a plan that stayed invalid after its repairs: 11 of the 12 tasks. A named end is either a call of `finish_run`, or a plan the agent set that ran to its end: an accepted plan ends the chat's turn, so the chat has no later step to call `finish_run` in. The run exits with 1 when the bar is missed.
 
-**With the stub** (`--stub`) every task writes a plan through the stub's script; an iFinder task's plan has one step that searches the stand-in. The run fails when a plan or its run was not found, or the iFinder search failed.
+**With the stub** (`--stub`) every task writes a plan through the stub's script; an iFinder task's plan has one step that searches the stand-in. The run fails when a plan was refused, its run did not end as completed, or the iFinder search failed.
 
 **In CI.** `.github/workflows/agent-evals.yml` runs every night and by hand (Actions, "Agent evaluation", "Run workflow", optionally with task ids). It first proves the runner against the model stub, which also runs on every pull request that changes `tests/evals/agents/`. Then it runs the models of the repository variable `AGENT_EVAL_MODELS`, with private endpoints in the secrets `AGENT_EVAL_URL_1` to `AGENT_EVAL_URL_3` and keys in `AGENT_EVAL_KEY_1` to `AGENT_EVAL_KEY_3`, `OPENAI_API_KEY` or `ANTHROPIC_API_KEY`. Without a model that job is skipped. The report is the job summary and the artifact `agent-eval-report`.
 
