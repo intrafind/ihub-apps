@@ -33,7 +33,8 @@ import {
   MicrophoneIcon,
   StarIcon,
   ChatBubbleLeftRightIcon,
-  ServerStackIcon
+  ServerStackIcon,
+  ShieldExclamationIcon
 } from '@heroicons/react/24/outline';
 
 /**
@@ -364,6 +365,13 @@ export function getAdminNavSections({ t, showAdminPage, featureFlags, badges = {
           label: t('admin.nav.limits', 'Limits & retention'),
           href: '/admin/limits',
           icon: ScaleIcon,
+          visible: showAdminPage('system')
+        },
+        {
+          key: 'guardrails',
+          label: t('admin.nav.guardrails', 'Guardrails'),
+          href: '/admin/guardrails',
+          icon: ShieldExclamationIcon,
           visible: showAdminPage('system')
         },
         {

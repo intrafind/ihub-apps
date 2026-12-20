@@ -206,13 +206,17 @@ const silent = { debug() {}, info() {}, warn() {}, error() {} };
  * An app over a scripted provider. `script` items are SSE event lists (or
  * functions returning a Response), consumed one per provider call.
  */
-function setup(script, { user = ADA, realRequest = false, onPrepare = null } = {}) {
+function setup(
+  script,
+  { user = ADA, realRequest = false, onPrepare = null, contentGuardrails = undefined } = {}
+) {
   const queue = [...script];
   const requests = [];
   const { client } = makeClient({
     models: MODEL_LIST,
     realRequest,
     runLog: ledger.runLog,
+    ...(contentGuardrails ? { contentGuardrails } : {}),
     transport: async (req, ctx) => {
       requests.push(req);
       const next = queue.shift();
@@ -1339,6 +1343,52 @@ const timeLimit = () =>
     limit: { key: 'runs.interactive.maxWallClockMinutes', value: 60, unit: 'minutes' }
   });
 const userStop = () => abortCause('user_stop', { via: 'test' });
+
+describe('an answer a content guardrail withdrew', () => {
+  async function wordGuard() {
+    const { createContentGuardrails } =
+      await import('../../services/guardrails/contentGuardrails.js');
+    const { compileGuardrail } = await import('../../services/guardrails/guardrailConfig.js');
+    const words = compileGuardrail({
+      id: 'words',
+      name: { en: 'Words' },
+      enabled: true,
+      stages: ['output'],
+      detectors: [{ type: 'wordlist', words: ['Falcon'] }],
+      action: 'block',
+      message: { en: 'Withdrawn.' },
+      appliesTo: { platform: true }
+    });
+    return createContentGuardrails({
+      resolve: stage => (stage === 'output' ? [words] : []),
+      secrets: () => [],
+      record: async ({ results }) => results.length,
+      configIdentity: () => words
+    });
+  }
+
+  it('responses on a model: incomplete with reason content_filter', async () => {
+    const { app } = setup([openaiText(['About ', 'Falcon', '.'])], {
+      contentGuardrails: await wordGuard()
+    });
+    const res = await request(app).post(RESPONSES).send({ model: 'oa', input: 'q' });
+    assert.equal(res.status, 200, JSON.stringify(res.body));
+    assert.equal(res.body.status, 'incomplete');
+    assert.deepEqual(res.body.incomplete_details, { reason: 'content_filter' });
+    assert.equal(res.body.ihub_stop_reason, 'guardrail');
+    assert.ok(!JSON.stringify(res.body).includes('Falcon'));
+  });
+
+  it('responses on an app: incomplete with reason content_filter', async () => {
+    const { app } = setup([openaiText(['About ', 'Falcon', '.'])], {
+      contentGuardrails: await wordGuard()
+    });
+    const res = await request(app).post(RESPONSES).send({ model: 'app:summarizer', input: 'q' });
+    assert.equal(res.status, 200, JSON.stringify(res.body));
+    assert.equal(res.body.status, 'incomplete');
+    assert.deepEqual(res.body.incomplete_details, { reason: 'content_filter' });
+  });
+});
 
 describe('an app answer at the time limit', () => {
   it('chat completions: keeps the text, cut short with finish_reason "length"', async () => {

@@ -59,7 +59,7 @@ defineWalkthrough({
     const features = await page.request.get('/api/admin/features');
     expect(features.ok()).toBe(true);
     featureWasOn =
-      (await features.json()).features?.find(feature => feature.id === 'agents')?.enabled === true;
+      (await features.json()).items?.find(feature => feature.id === 'agents')?.enabled === true;
     const switched = await page.request.put('/api/admin/features', { data: { agents: true } });
     expect(switched.ok()).toBe(true);
     const existing = await page.request.get('/api/agents');

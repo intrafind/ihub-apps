@@ -52,3 +52,11 @@ export async function downloadUsageExport(params, format = 'csv') {
   link.click();
   setTimeout(() => URL.revokeObjectURL(url), 1000);
 }
+
+/** What the content guardrails did in a range (Safety tab, guardrail hit counts). */
+export const fetchGuardrailSummary = async params =>
+  (await makeAdminApiCall(`/admin/usage/guardrails?${query(params)}`)).data;
+
+/** One page of guardrail events, newest first (`cursor` from the previous page). */
+export const fetchGuardrailEvents = async params =>
+  (await makeAdminApiCall(`/admin/usage/guardrail-events?${query(params)}`)).data;

@@ -40,7 +40,46 @@ import { setConnectResumeStatus } from '../../integrations/connect/connectResume
 import useRunSteering, { isSteerFrame } from './useRunSteering';
 
 import useFeatureFlags from '../../../shared/hooks/useFeatureFlags';
+import { useGuardrailPrompt } from '../../../shared/contexts/guardrailPromptContextValue';
 import { usePlatformConfig } from '../../../shared/contexts/platformConfigContextValue';
+
+/** Refusals of a content guardrail before a turn started (#4432). */
+const GUARDRAIL_CODES = new Set(['GUARDRAIL_WARNING', 'GUARDRAIL_BLOCKED']);
+
+/**
+ * The `details` of a content guardrail's refusal of a message, or null: a
+ * `GUARDRAIL_WARNING` or `GUARDRAIL_BLOCKED` of the pre-check, which names the
+ * guardrails that acted.
+ *
+ * @param {Error} error - As `enhanceApiError` makes it
+ * @returns {Object|null}
+ */
+export function guardrailRefusalOf(error) {
+  if (!GUARDRAIL_CODES.has(error?.code)) return null;
+  const details = error.originalError?.response?.data?.details ?? error.details;
+  if (!details || typeof details !== 'object' || !Array.isArray(details.guardrails)) return null;
+  return details.guardrails.length > 0 ? details : null;
+}
+
+/**
+ * The overrides the person makes with "Send anyway", as the server will store
+ * them with the message, for the mark under it until the chat is read again.
+ *
+ * @param {Object} details
+ * @param {string} [reason]
+ * @returns {Object[]}
+ */
+function overridesOfRefusal(details, reason) {
+  const at = new Date().toISOString();
+  return details.guardrails.map(guardrail => ({
+    guardrailId: guardrail.id,
+    name: guardrail.name || guardrail.id,
+    action: guardrail.action === 'block' ? 'block' : 'warn',
+    kinds: guardrail.kinds || {},
+    ...(reason ? { reason } : {}),
+    at
+  }));
+}
 
 /** Feature flag: send a turn and read its frames on one POST (`featureRegistry`). */
 export const CHAT_POST_STREAM_FEATURE = 'chatPostStream';
@@ -234,6 +273,8 @@ function useAppChat({
   const { t } = useTranslation();
   // The AI-use acknowledgement gate; null outside its provider (then the server decides).
   const acknowledgement = useAiAcknowledgement();
+  // The content guardrail dialog; null outside its provider (the refusal is then shown as an error).
+  const guardrailPrompt = useGuardrailPrompt();
   // The last send, to roll back and retry once when the server answers 428.
   const lastSendRef = useRef(null);
   // Sends the queued turn: on its own POST stream, or GET-then-POST (`openTurn`).
@@ -528,6 +569,31 @@ function useAppChat({
   );
 
   /**
+   * A clarification answer the server refused before its turn started (a
+   * content guardrail, and the person chose Edit): the answer and its
+   * placeholder go, and the question is open again on its card.
+   */
+  const reopenClarification = useCallback(
+    retry => {
+      if (retry.answerMessageId) removeMessage(retry.answerMessageId);
+      if (retry.placeholderId) removeMessage(retry.placeholderId);
+      const owner = messagesRef.current.find(m => m.id === retry.ownerId);
+      if (owner) {
+        updateAssistantMessage(owner.id, owner.content || '', false, {
+          clarification: owner.clarification,
+          clarificationAnswered: false,
+          awaitingInput: true,
+          loading: false
+        });
+      }
+      lastMessageIdRef.current = retry.ownerId;
+      activeClarificationRef.current = retry.clarification;
+      setClarificationPending(true);
+    },
+    [messagesRef, removeMessage, updateAssistantMessage]
+  );
+
+  /**
    * Answer a send the server refused or that failed before its turn started:
    * the AI-use acknowledgement asks and retries once, a tool approval card asks
    * again, anything else is rendered into the assistant placeholder (401 →
@@ -583,6 +649,71 @@ function useAppChat({
         });
         return;
       }
+      // A content guardrail warned about the message or refused it before its
+      // turn started (#4432): ask the person. "Send anyway" sends the very same
+      // prepared request again with the confirmation the server gave; "Edit"
+      // takes the turn back and puts the text into the composer.
+      const guardrailDetails = guardrailRefusalOf(error);
+      if (guardrailDetails && guardrailPrompt && pendingSend) {
+        const own = lastSendRef.current?.pending === pendingSend ? lastSendRef.current : null;
+        const placeholderId = lastMessageIdRef.current;
+        const originChatId = pendingSend.chatId;
+        detachEventSourceRef.current?.();
+        setProcessing(false);
+        void guardrailPrompt
+          .ask({
+            code: error.code,
+            details: guardrailDetails,
+            text: own?.args?.apiMessage?.content
+          })
+          .then(answer => {
+            // The person moved to another chat, or another send started, while
+            // the dialog was open: this one is over, and the chat on screen now
+            // is left as it is.
+            if (currentChatIdRef.current !== originChatId) return;
+            if (pendingMessageDataRef.current && pendingMessageDataRef.current !== pendingSend) {
+              return;
+            }
+            if (answer?.choice === 'sendAnyway' && guardrailDetails.confirmation) {
+              pendingSend.params = {
+                ...pendingSend.params,
+                guardrailConfirmation: {
+                  token: guardrailDetails.confirmation,
+                  ...(answer.reason ? { reason: answer.reason } : {})
+                }
+              };
+              // The mark under the message, before the stored chat says the same.
+              if (own) {
+                const sent = messagesRef.current.find(m => m.id === own.userMessageId);
+                if (sent) {
+                  updateAssistantMessage(own.userMessageId, sent.content || '', false, {
+                    guardrailOverrides: overridesOfRefusal(guardrailDetails, answer.reason)
+                  });
+                }
+              }
+              pendingMessageDataRef.current = pendingSend;
+              setProcessing(true);
+              openTurnRef.current?.();
+              return;
+            }
+            pendingMessageDataRef.current = null;
+            if (own) {
+              removeMessage(own.userMessageId);
+              if (placeholderId) removeMessage(placeholderId);
+              const fork = pendingSend.params?.replaceFromMessageId;
+              if (fork) pendingReplaceFromRef.current = fork;
+              onSendRefusedRef.current?.(own.args);
+            } else if (pendingSend.clarificationRetry) {
+              reopenClarification(pendingSend.clarificationRetry);
+            } else {
+              const placeholder = messagesRef.current.find(m => m.id === placeholderId);
+              if (placeholder)
+                updateAssistantMessage(placeholderId, placeholder.content || '', false);
+              reopenToolApproval(error.code);
+            }
+          });
+        return;
+      }
       // The server declined to continue the call after a connect (expired,
       // already continued, not connected yet): nothing ran, no error bubble —
       // the Connect card says what happened and the placeholder goes away.
@@ -617,6 +748,9 @@ function useAppChat({
           debugLog('🔐 Session expired during chat message send');
           // The authTokenExpired event should already be dispatched by the API client
           // which will trigger the auto-redirect flow in AuthContext
+        } else if (GUARDRAIL_CODES.has(error.code) && error.originalMessage) {
+          // The administrator's message of the guardrail, not a generic 403 text.
+          errorMessage = error.originalMessage;
         } else if (CHAT_REFUSAL_MESSAGES[error.code]) {
           // A refusal of the chat itself, not of this message: the server's
           // English reason would tell the user nothing they can act on.
@@ -648,7 +782,16 @@ function useAppChat({
       setProcessing(false);
       reopenToolApproval(error?.code);
     },
-    [t, messagesRef, updateAssistantMessage, reopenToolApproval, acknowledgement, removeMessage]
+    [
+      t,
+      messagesRef,
+      updateAssistantMessage,
+      reopenToolApproval,
+      reopenClarification,
+      acknowledgement,
+      guardrailPrompt,
+      removeMessage
+    ]
   );
 
   /**
@@ -1921,7 +2064,7 @@ function useAppChat({
         lastMessageIdRef.current = exchangeId;
 
         // Add a user message with minimal clarification metadata (questionId links to the question in previous message)
-        addUserMessage(userMessageContent, {
+        const answerMessageId = addUserMessage(userMessageContent, {
           clarificationResponse: {
             questionId: response.questionId,
             value: response.value,
@@ -1962,6 +2105,14 @@ function useAppChat({
             // Same protocol as `sendMessage`: this path builds its own body
             // and would otherwise fork away from it.
             ...takeProtocolParams()
+          },
+          // What to put back when the server refuses the answer before its
+          // turn starts (a content guardrail, Edit): the question stays open.
+          clarificationRetry: {
+            ownerId: messageId,
+            clarification: clarificationData,
+            answerMessageId,
+            placeholderId: exchangeId
           }
         };
 
