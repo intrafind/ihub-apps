@@ -42,8 +42,13 @@ export function extractLanguageFromObject(obj, language = 'en', fallbackLanguage
   if (obj && typeof obj === 'object') {
     const result = {};
     for (const [key, value] of Object.entries(obj)) {
-      // Skip processing for certain fields that should remain unchanged
-      if (key === 'id' || key === 'script' || key === 'enabled') {
+      // Skip processing for certain fields that should remain unchanged. Only
+      // plain values: a parameter can be named `id` too, and its schema still
+      // needs its description localized (issue #3975).
+      if (
+        (key === 'id' || key === 'script' || key === 'enabled') &&
+        (value === null || typeof value !== 'object')
+      ) {
         result[key] = value;
       } else if (
         (key === 'description' || key === 'title' || key === 'name') &&

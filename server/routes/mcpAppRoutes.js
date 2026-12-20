@@ -44,7 +44,8 @@ import { authorizeInteraction as loadInteractionAccess } from '../services/loop/
 import {
   answerViewToolApproval,
   isViewToolApproval,
-  requestViewToolCall
+  requestViewToolCall,
+  isViewToolCallDenied
 } from '../services/mcp/mcpViewToolApproval.js';
 import { isAuthRequiredError, isTokenRefreshError } from '../services/mcp/McpUserOAuthProvider.js';
 import { isUserOAuthServer } from '../services/mcp/mcpOAuthService.js';
@@ -416,7 +417,13 @@ export default function registerMcpAppRoutes(app) {
     validate({ body: approvalBodySchema }),
     async (req, res) => {
       const { appId, toolId, interactionId, decision } = req.body;
-      const { run, user } = await resolveMcpApp(req, appId, toolId);
+      const {
+        app: appConfig,
+        run,
+        user,
+        serverId,
+        tool: viewTool
+      } = await resolveMcpApp(req, appId, toolId);
       const interaction = await interactionService.get(interactionId);
       if (interaction) {
         const view = interaction.source?.viewCall;
@@ -438,8 +445,25 @@ export default function registerMcpAppRoutes(app) {
         call: (callName, callArgs) =>
           run(async conn => {
             // Still a tool this view may call (the server may have changed).
-            if (!(await conn.getAppTool(callName))) {
+            const target = await conn.getAppTool(callName);
+            if (!target) {
               throw new McpAppAccessError(403, `Tool ${callName} is not callable from this app`);
+            }
+            // A "never run" rule saved while the call waited applies too.
+            if (
+              isViewToolCallDenied({
+                serverId,
+                name: callName,
+                target,
+                viewTool,
+                app: appConfig,
+                platform: configCache.getPlatform?.() || null
+              })
+            ) {
+              throw new ServiceError(
+                'TOOL_DENIED_BY_RULE',
+                `Tool ${callName} is not allowed here by an administrator's rule`
+              );
             }
             logger.info('MCP App tool call (approved)', {
               component: COMPONENT,
