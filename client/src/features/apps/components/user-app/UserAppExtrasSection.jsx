@@ -6,7 +6,6 @@ import { useTranslation } from 'react-i18next';
 import { getLocalizedContent } from '../../../../utils/localizeContent';
 import {
   CALLOUT_CLASS,
-  CHECKBOX_CLASS,
   HELP_CLASS,
   INPUT_CLASS,
   LABEL_CLASS,
@@ -14,52 +13,11 @@ import {
 } from '../../../admin/components/formStyles';
 import { USER_APP_LIMITS } from '../../../../../../shared/userAppContent.js';
 import { WITHHELD_MODEL, stillAsksFor } from './userAppForm';
+import ConnectedSystemsField, {
+  CheckboxSwitch as Switch
+} from '../../../../shared/components/ConnectedSystemsField';
 
 const isPlainObject = value => Boolean(value) && typeof value === 'object' && !Array.isArray(value);
-
-/** The names of the actions an installation offers personal apps, as strings. */
-const actionNames = system =>
-  (Array.isArray(system?.actions) ? system.actions : [])
-    .map(action => (typeof action === 'string' ? action : action?.name))
-    .filter(Boolean);
-
-/**
- * One switch with its label and an optional line under it.
- *
- * @param {object} props
- * @param {boolean} props.checked
- * @param {(checked: boolean) => void} props.onChange
- * @param {string} props.label
- * @param {string} [props.help]
- * @param {boolean} [props.disabled=false]
- * @returns {JSX.Element}
- */
-function Switch({ checked, onChange, label, help, disabled = false }) {
-  const id = useId();
-  return (
-    <div>
-      <div className="flex items-center">
-        <input
-          id={id}
-          type="checkbox"
-          checked={checked}
-          onChange={event => onChange(event.target.checked)}
-          aria-describedby={help ? `${id}-help` : undefined}
-          disabled={disabled}
-          className={CHECKBOX_CLASS}
-        />
-        <label htmlFor={id} className="ml-2 block text-sm text-gray-900 dark:text-gray-100">
-          {label}
-        </label>
-      </div>
-      {help && (
-        <p id={`${id}-help`} className={`${HELP_CLASS} ml-6`}>
-          {help}
-        </p>
-      )}
-    </div>
-  );
-}
 
 /**
  * "What the app may use": the preferred AI model and the switches for files,
@@ -126,32 +84,6 @@ function UserAppExtrasSection({
   const systems = (Array.isArray(may.integrations) ? may.integrations : []).filter(
     system => typeof system?.id === 'string' && !goneSystems.has(system.id)
   );
-  const bindingOf = id => capabilities.integrations.find(binding => binding.id === id);
-
-  const toggleSystem = (system, checked) =>
-    setIntegrations(
-      checked
-        ? [
-            ...capabilities.integrations.filter(binding => binding.id !== system.id),
-            { id: system.id, actions: actionNames(system) }
-          ]
-        : capabilities.integrations.filter(binding => binding.id !== system.id)
-    );
-  const toggleAction = (system, action, checked) => {
-    const binding = bindingOf(system.id);
-    const actions = checked
-      ? actionNames(system).filter(name => name === action || binding.actions.includes(name))
-      : binding.actions.filter(name => name !== action);
-    // A binding names its actions; without one the system is not bound.
-    setIntegrations(
-      actions.length === 0
-        ? capabilities.integrations.filter(entry => entry.id !== system.id)
-        : capabilities.integrations.map(entry =>
-            entry.id === system.id ? { ...entry, actions } : entry
-          )
-    );
-  };
-
   const chosenModel = form.preferredModel === WITHHELD_MODEL ? '' : form.preferredModel || '';
   const modelOptions =
     chosenModel && !models.some(model => model.id === chosenModel)
@@ -410,43 +342,14 @@ function UserAppExtrasSection({
         />
       )}
 
-      {systems.length > 0 && (
-        <fieldset className="space-y-3">
-          <legend className={LABEL_CLASS}>{t('userApps.edit.extras.integrations')}</legend>
-          <p className={HELP_CLASS}>{t('userApps.edit.extras.approvalHelp')}</p>
-          {systems.map(system => {
-            const binding = bindingOf(system.id);
-            const label = system.label || system.id;
-            return (
-              <div key={system.id} data-testid={`user-app-system-${system.id}`}>
-                <Switch
-                  checked={Boolean(binding)}
-                  onChange={checked => toggleSystem(system, checked)}
-                  label={label}
-                />
-                {binding && (
-                  <fieldset className="ml-6 mt-2 space-y-1.5">
-                    <legend className="sr-only">{label}</legend>
-                    {(Array.isArray(system.actions) ? system.actions : []).map(action => {
-                      const name = typeof action === 'string' ? action : action?.name;
-                      if (!name) return null;
-                      return (
-                        <Switch
-                          key={name}
-                          checked={binding.actions.includes(name)}
-                          onChange={checked => toggleAction(system, name, checked)}
-                          label={name}
-                          help={typeof action === 'object' ? action.description : undefined}
-                        />
-                      );
-                    })}
-                  </fieldset>
-                )}
-              </div>
-            );
-          })}
-        </fieldset>
-      )}
+      <ConnectedSystemsField
+        systems={systems}
+        bindings={capabilities.integrations}
+        onChange={setIntegrations}
+        legend={t('userApps.edit.extras.integrations')}
+        help={t('userApps.edit.extras.approvalHelp')}
+        testIdPrefix="user-app-system"
+      />
 
       {nothing && (
         <p className="text-sm text-gray-600 dark:text-gray-400">{t('userApps.create.limits')}</p>

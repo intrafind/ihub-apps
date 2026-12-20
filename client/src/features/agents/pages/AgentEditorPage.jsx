@@ -12,6 +12,7 @@ import { fetchUserWorkflows } from '../../../api/endpoints/userWorkflows';
 import { getLocalizedContent } from '../../../utils/localizeContent';
 import NotFound from '../../../pages/error/NotFound';
 import AgentLoadError from '../components/AgentLoadError';
+import AgentToolsSection from '../components/AgentToolsSection';
 import { errorMessage } from '../../tasks/utils/taskFormat';
 import { AGENTS_PATH, agentPath } from '../utils/agentRoutes';
 import useFeatureFlags from '../../../shared/hooks/useFeatureFlags';
@@ -32,6 +33,9 @@ const EMPTY = {
   model: '',
   webSearch: false,
   upload: false,
+  skills: false,
+  integrations: [],
+  projects: [],
   mode: 'free',
   procedure: null,
   planApproval: { ...DEFAULT_PLAN_APPROVAL }
@@ -50,6 +54,9 @@ function formOf(agent) {
     model: agent.model || '',
     webSearch: agent.tools?.webSearch === true,
     upload: agent.tools?.upload === true,
+    skills: agent.skills === true,
+    integrations: Array.isArray(agent.tools?.integrations) ? agent.tools.integrations : [],
+    projects: Array.isArray(agent.tools?.projects) ? agent.tools.projects : [],
     mode: ['fixed', 'planned'].includes(agent.mode) ? agent.mode : 'free',
     procedure: agent.procedure || null,
     planApproval: { ...DEFAULT_PLAN_APPROVAL, ...(agent.planApproval || {}) }
@@ -64,7 +71,14 @@ function contentOf(form, agent) {
     description: form.description.trim(),
     instructions: form.instructions,
     model: form.model || null,
-    tools: { ...(agent?.tools || {}), webSearch: form.webSearch, upload: form.upload },
+    tools: {
+      ...(agent?.tools || {}),
+      webSearch: form.webSearch,
+      upload: form.upload,
+      integrations: form.integrations,
+      projects: form.projects
+    },
+    skills: form.skills,
     mode: form.mode,
     // A fixed agent follows one workflow at the version chosen here.
     procedure: form.mode === 'fixed' ? form.procedure : null,
@@ -141,7 +155,8 @@ function ModeChoice({ form, setForm, workflows, error, baseId, savedMode }) {
   const selectId = `${baseId}-procedure`;
   return (
     <fieldset className="space-y-2">
-      <legend className="text-sm font-medium text-fg">{t('agents.editor.mode.label')}</legend>
+      {/* The section's heading says it; the group keeps its name for screen readers. */}
+      <legend className="sr-only">{t('agents.editor.mode.label')}</legend>
       {modes.map(mode => {
         const radioId = `${baseId}-mode-${mode}`;
         return (
@@ -409,115 +424,111 @@ export default function AgentEditorPage() {
         {loading ? (
           <p className="mt-8 text-sm text-fg-muted">{t('agents.list.loading')}</p>
         ) : (
-          <form onSubmit={submit} noValidate className="mt-6 space-y-5">
-            <Field
-              id={fieldId('name')}
-              label={t('agents.editor.name')}
-              error={errors.name}
-              required
-            >
-              <input
+          <form onSubmit={submit} noValidate className="mt-6 space-y-8">
+            <section aria-labelledby={`${baseId}-about`} className="space-y-5">
+              <h2 id={`${baseId}-about`} className="text-base font-semibold text-fg">
+                {t('agents.editor.sections.about')}
+              </h2>
+              <Field
                 id={fieldId('name')}
-                type="text"
-                value={form.name}
-                maxLength={AGENT_LIMITS.name}
-                onChange={e => set('name')(e.target.value)}
-                aria-required="true"
-                aria-invalid={errors.name ? 'true' : undefined}
-                aria-describedby={describedBy('name')}
-                className={INPUT_CLASS}
-              />
-            </Field>
-            <Field
-              id={fieldId('goal')}
-              label={t('agents.editor.goal')}
-              hint={t('agents.editor.goalHint')}
-              error={errors.goal}
-              required
-            >
-              <textarea
-                id={fieldId('goal')}
-                rows={3}
-                value={form.goal}
-                maxLength={AGENT_LIMITS.goal}
-                onChange={e => set('goal')(e.target.value)}
-                aria-required="true"
-                aria-invalid={errors.goal ? 'true' : undefined}
-                aria-describedby={describedBy('goal', true)}
-                className={INPUT_CLASS}
-              />
-            </Field>
-            <Field
-              id={fieldId('description')}
-              label={t('agents.editor.description')}
-              hint={t('agents.editor.descriptionHint')}
-            >
-              <input
-                id={fieldId('description')}
-                type="text"
-                value={form.description}
-                maxLength={AGENT_LIMITS.description}
-                onChange={e => set('description')(e.target.value)}
-                aria-describedby={describedBy('description', true)}
-                className={INPUT_CLASS}
-              />
-            </Field>
-            <Field
-              id={fieldId('instructions')}
-              label={t('agents.editor.instructions')}
-              hint={t('agents.editor.instructionsHint')}
-            >
-              <textarea
-                id={fieldId('instructions')}
-                rows={8}
-                value={form.instructions}
-                maxLength={AGENT_LIMITS.instructions}
-                onChange={e => set('instructions')(e.target.value)}
-                aria-describedby={describedBy('instructions', true)}
-                className={INPUT_CLASS}
-              />
-            </Field>
-            <Field id={fieldId('model')} label={t('agents.editor.model')}>
-              <select
-                id={fieldId('model')}
-                value={form.model}
-                onChange={e => set('model')(e.target.value)}
-                className={INPUT_CLASS}
+                label={t('agents.editor.name')}
+                error={errors.name}
+                required
               >
-                <option value="">{t('agents.editor.defaultModel')}</option>
-                {models.map(model => (
-                  <option key={model.id} value={model.id}>
-                    {getLocalizedContent(model.name, i18n.language) || model.id}
-                  </option>
-                ))}
-                {form.model && !models.some(model => model.id === form.model) && (
-                  <option value={form.model}>{form.model}</option>
-                )}
-              </select>
-            </Field>
-            <ModeChoice
-              form={form}
-              setForm={setForm}
-              workflows={workflows}
-              error={errors.procedure}
-              baseId={baseId}
-              savedMode={agent?.mode ?? null}
-            />
-            <fieldset className="space-y-3">
-              <legend className="text-sm font-medium text-fg">
-                {t('agents.editor.worksWith')}
-              </legend>
-              <Switch
-                checked={form.webSearch}
-                onChange={set('webSearch')}
-                label={t('agents.editor.webSearch')}
+                <input
+                  id={fieldId('name')}
+                  type="text"
+                  value={form.name}
+                  maxLength={AGENT_LIMITS.name}
+                  onChange={e => set('name')(e.target.value)}
+                  aria-required="true"
+                  aria-invalid={errors.name ? 'true' : undefined}
+                  aria-describedby={describedBy('name')}
+                  className={INPUT_CLASS}
+                />
+              </Field>
+              <Field
+                id={fieldId('goal')}
+                label={t('agents.editor.goal')}
+                hint={t('agents.editor.goalHint')}
+                error={errors.goal}
+                required
+              >
+                <textarea
+                  id={fieldId('goal')}
+                  rows={3}
+                  value={form.goal}
+                  maxLength={AGENT_LIMITS.goal}
+                  onChange={e => set('goal')(e.target.value)}
+                  aria-required="true"
+                  aria-invalid={errors.goal ? 'true' : undefined}
+                  aria-describedby={describedBy('goal', true)}
+                  className={INPUT_CLASS}
+                />
+              </Field>
+              <Field
+                id={fieldId('description')}
+                label={t('agents.editor.description')}
+                hint={t('agents.editor.descriptionHint')}
+              >
+                <input
+                  id={fieldId('description')}
+                  type="text"
+                  value={form.description}
+                  maxLength={AGENT_LIMITS.description}
+                  onChange={e => set('description')(e.target.value)}
+                  aria-describedby={describedBy('description', true)}
+                  className={INPUT_CLASS}
+                />
+              </Field>
+              <Field
+                id={fieldId('instructions')}
+                label={t('agents.editor.instructions')}
+                hint={t('agents.editor.instructionsHint')}
+              >
+                <textarea
+                  id={fieldId('instructions')}
+                  rows={8}
+                  value={form.instructions}
+                  maxLength={AGENT_LIMITS.instructions}
+                  onChange={e => set('instructions')(e.target.value)}
+                  aria-describedby={describedBy('instructions', true)}
+                  className={INPUT_CLASS}
+                />
+              </Field>
+            </section>
+            <section aria-labelledby={`${baseId}-how`} className="space-y-5">
+              <h2 id={`${baseId}-how`} className="text-base font-semibold text-fg">
+                {t('agents.editor.mode.label')}
+              </h2>
+              <ModeChoice
+                form={form}
+                setForm={setForm}
+                workflows={workflows}
+                error={errors.procedure}
+                baseId={baseId}
+                savedMode={agent?.mode ?? null}
               />
-              <Switch
-                checked={form.upload}
-                onChange={set('upload')}
-                label={t('agents.editor.upload')}
-              />
-            </fieldset>
+              <Field id={fieldId('model')} label={t('agents.editor.model')}>
+                <select
+                  id={fieldId('model')}
+                  value={form.model}
+                  onChange={e => set('model')(e.target.value)}
+                  className={INPUT_CLASS}
+                >
+                  <option value="">{t('agents.editor.defaultModel')}</option>
+                  {models.map(model => (
+                    <option key={model.id} value={model.id}>
+                      {getLocalizedContent(model.name, i18n.language) || model.id}
+                    </option>
+                  ))}
+                  {form.model && !models.some(model => model.id === form.model) && (
+                    <option value={form.model}>{form.model}</option>
+                  )}
+                </select>
+              </Field>
+            </section>
+            <AgentToolsSection form={form} set={set} />
 
             {saveError && (
               <div className="rounded-lg border border-danger/30 bg-danger-subtle px-4 py-3 text-sm text-danger-strong">

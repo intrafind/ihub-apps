@@ -21,9 +21,21 @@ and gave you the permission.
 
 1. Select **Agents** in the sidebar, then **New agent**.
 2. Enter a **Name** and a **Goal**. The goal is what the agent works towards in every chat.
-3. Optional: a **Description**, **Instructions** (how it works: steps, sources, tone, what it must
-   not do), a **Model**, and what it **Works with** (web search, files you upload).
-4. Select **Create agent**.
+3. Optional: a **Description** and **Instructions** (how it works: steps, sources, tone, what it
+   must not do).
+4. Under **How it works**, choose how the agent works and its **Model**.
+5. Under **What it can use**, switch on what the agent may use (see below).
+6. Select **Create agent**.
+
+### What it can use
+
+- **Web search** and **Files you upload**.
+- **Projects it answers from**: at most 3. The agent finds documents only in projects you may use.
+- **Skills**, when skills are switched on for your installation.
+- **Connected systems**: at most 5, such as Jira or an MCP server. Switch a system on, then switch
+  off the actions the agent must not call. The agent gets only the actions you leave on.
+
+The lists show only what you may use yourself.
 
 The form says **Runs as you, with your connections.** The agent can do what you can do, and no
 more. If you lose access to something, the agent loses it too.
