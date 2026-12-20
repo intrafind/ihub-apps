@@ -11651,6 +11651,7 @@
           "valueMismatch": "An diesen Positionen steht nicht der angegebene Wert.",
           "invalidTags": "Schlagwörter müssen eine Liste kurzer Wörter sein.",
           "tooManyEntries": "Es sind mehr als 2.000 Texte.",
+          "fileTooLarge": "Die Datei ist größer als 5 MB.",
           "noEntries": "Es gibt keine Texte.",
           "invalidJson": "Diese Zeile ist kein gültiges JSON.",
           "unclosedQuote": "Ein hier geöffnetes Anführungszeichen wird nie geschlossen.",

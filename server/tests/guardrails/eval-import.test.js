@@ -13,6 +13,7 @@ import {
   MAX_TEXT_CHARS,
   isEvalKind,
   kindsOf,
+  MAX_SET_BYTES,
   parseCsv,
   parseEntries,
   parseJsonl,
@@ -79,6 +80,11 @@ describe('parseJsonl', () => {
     const long = JSON.stringify({ text: 'x'.repeat(MAX_TEXT_CHARS + 1) });
     assert.equal(parseJsonl(long).errors[0].code, 'textTooLong');
     assert.equal(parseJsonl('\n\n').errors[0].code, 'noEntries');
+  });
+
+  it('refuses CSV text longer than the upload limit before splitting it', () => {
+    const huge = 'id,text\n' + 'x'.repeat(MAX_SET_BYTES + 1);
+    assert.equal(parseCsv(huge).errors[0].code, 'fileTooLarge');
   });
 });
 

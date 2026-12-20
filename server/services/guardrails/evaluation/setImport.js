@@ -227,10 +227,12 @@ export function parseJsonl(body) {
  * quotes) into rows, each with the line it starts on.
  *
  * @param {string} body
- * @returns {{rows: Array<{line: number, cells: string[]}>, unclosedAt: number|null}}
+ * @returns {{rows: Array<{line: number, cells: string[]}>, unclosedAt: number|null, tooLarge?: boolean}}
  */
 export function splitCsv(body) {
   const text = String(body).replace(/^\uFEFF/, '');
+  // Uploads are capped at MAX_SET_BYTES already; bound the loop here as well.
+  if (text.length > MAX_SET_BYTES) return { rows: [], unclosedAt: null, tooLarge: true };
   const rows = [];
   let cells = [];
   let cell = '';
@@ -292,7 +294,11 @@ function unescapeCell(cell) {
  */
 export function parseCsv(body) {
   const problems = new Problems();
-  const { rows, unclosedAt } = splitCsv(body);
+  const { rows, unclosedAt, tooLarge } = splitCsv(body);
+  if (tooLarge) {
+    problems.add(0, '', 'fileTooLarge');
+    return result([], problems);
+  }
   if (unclosedAt !== null) {
     problems.add(unclosedAt, '', 'unclosedQuote');
     return result([], problems);

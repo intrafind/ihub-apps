@@ -107,7 +107,9 @@ function invalidRequest(parsed, what) {
  */
 function entriesOrThrow({ entries, errors, errorCount }) {
   if (errorCount === 0) return entries;
-  const tooLarge = errors.some(error => ['tooManyEntries', 'textTooLong'].includes(error.code));
+  const tooLarge = errors.some(error =>
+    ['tooManyEntries', 'textTooLong', 'fileTooLarge'].includes(error.code)
+  );
   throw new ServiceError(
     tooLarge ? 'GUARDRAIL_EVAL_SET_TOO_LARGE' : 'GUARDRAIL_EVAL_SET_INVALID',
     'The sample texts have problems',

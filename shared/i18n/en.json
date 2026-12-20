@@ -11115,6 +11115,7 @@
           "valueMismatch": "The passage at these positions is not the value given.",
           "invalidTags": "Tags must be a list of short words.",
           "tooManyEntries": "There are more than 2,000 texts.",
+          "fileTooLarge": "The file is larger than 5 MB.",
           "noEntries": "There are no texts.",
           "invalidJson": "This line is not valid JSON.",
           "unclosedQuote": "A quote opened here is never closed.",
