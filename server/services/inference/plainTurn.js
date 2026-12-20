@@ -164,7 +164,11 @@ export async function runPlainTurn({
     }
     const result = liftJsonToolResult(stream.result(), format);
     usage = result.usage ? addUsage(usage, result.usage) : usage;
-    if (!validator || result.toolCalls.length > 0) return { ...result, usage, attempts };
+    // A withdrawn answer is the guardrail's message: nothing to validate, and
+    // asking the model again would only pay for the same answer.
+    if (!validator || result.toolCalls.length > 0 || result.finishReason === 'guardrail') {
+      return { ...result, usage, attempts };
+    }
 
     const verdict = validator(result.content);
     if (verdict.valid) {
