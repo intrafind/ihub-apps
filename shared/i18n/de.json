@@ -16090,6 +16090,7 @@
     "QUOTA_USER_WORKFLOWS": "Sie haben die höchste Zahl an Workflows erreicht. Löschen Sie einen, um Platz zu schaffen.",
     "USER_WORKFLOW_FORBIDDEN": "Das können Sie mit diesem Workflow nicht tun.",
     "USER_WORKFLOW_STEP_NOT_ALLOWED": "Ein Schritt nutzt etwas, das ein persönlicher Workflow nicht nutzen kann.",
+    "USER_WORKFLOW_VERSION_GONE": "Die festgelegte Version dieses Workflows wird nicht mehr aufbewahrt. Legen Sie eine neuere Version fest.",
     "USER_WORKFLOW_CAPABILITY_DENIED": "Ein Schritt nutzt etwas, das hier nicht verfügbar ist.",
     "USER_WORKFLOW_ACCESS_CHANGED": "Ihr Zugriff auf diesen Workflow hat sich geändert. Laden Sie die Seite neu.",
     "WORKFLOW_DRAFT_INVALID_ANSWER": "Der Assistent konnte aus der Beschreibung keine Schritte machen. Versuchen Sie es erneut oder beschreiben Sie es anders.",
@@ -16114,6 +16115,7 @@
     "AGENT_UNATTENDED_NOT_ALLOWED": "Dieser Agent kann nicht laufen, während Sie abwesend sind: Sie dürfen keine unbeaufsichtigte Ausführung nutzen.",
     "AGENT_NOT_FOUND": "Diesen Agenten gibt es nicht, oder Sie können ihn nicht öffnen.",
     "GOAL_NOT_AVAILABLE": "Dieser Chat kann nicht bis zum Ziel arbeiten: Er muss ein Chat mit einem Agenten sein und eine Nachricht haben, und die Funktion muss eingeschaltet sein.",
+    "AGENT_PROCEDURE_NOT_AVAILABLE": "Ein Agent mit festem Ablauf startet seinen Workflow nur mit einer neuen Nachricht.",
     "AGENT_LIMIT_REACHED": "Sie haben so viele Agenten, wie Sie haben dürfen ({{limit}}). Löschen Sie einen, um einen neuen anzulegen.",
     "AGENTS_UNAVAILABLE": "Agenten können gerade nicht gespeichert werden. Versuchen Sie es später erneut."
   },
@@ -17213,7 +17215,21 @@
       "create": "Agent anlegen",
       "conflict": "Der Agent wurde inzwischen an anderer Stelle geändert. Laden Sie die Seite neu und ändern Sie ihn noch einmal.",
       "limitReached": "Sie haben so viele Agenten, wie Sie haben dürfen. Löschen Sie einen, um einen neuen anzulegen.",
-      "saveFailed": "Der Agent konnte nicht gespeichert werden."
+      "saveFailed": "Der Agent konnte nicht gespeichert werden.",
+      "mode": {
+        "label": "Arbeitsweise",
+        "free": "Frei",
+        "freeHint": "Der Agent entscheidet seine Schritte selbst.",
+        "fixed": "Fester Ablauf",
+        "fixedHint": "Der Agent folgt Schritt für Schritt einem Ihrer Workflows.",
+        "workflow": "Workflow",
+        "chooseWorkflow": "Workflow auswählen",
+        "noWorkflows": "Sie haben noch keine Workflows. Legen Sie zuerst einen unter Workflows an.",
+        "pinned": "Nutzt Version {{revision}}. Änderungen am Workflow gelten erst, wenn Sie eine neuere Version wählen.",
+        "newer": "Version {{revision}} ist neuer.",
+        "useNewer": "Version {{revision}} verwenden",
+        "workflowRequired": "Wählen Sie den Workflow, dem der Agent folgt."
+      }
     },
     "endState": {
       "done": "Erledigt",

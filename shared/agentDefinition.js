@@ -33,10 +33,11 @@ export function isAgentId(id) {
 }
 
 /**
- * Who decides the steps of an agent's run. Only `free` exists before slice G
- * adds `fixed` and `planned`.
+ * Who decides the steps of an agent's run: `free`, the agent itself; `fixed`,
+ * a personal workflow the owner pinned at one version (its `procedure`).
+ * Slice G adds `planned` later.
  */
-export const AGENT_MODES = Object.freeze(['free']);
+export const AGENT_MODES = Object.freeze(['free', 'fixed']);
 
 /** How much of its work an agent may hand to sub-agents (`delegate`). */
 export const AGENT_DELEGATION_LEVELS = Object.freeze(['off', 'normal', 'extensive']);

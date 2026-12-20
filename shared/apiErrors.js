@@ -597,6 +597,11 @@ export const USER_WORKFLOW_ERROR_CODES = Object.freeze({
    */
   USER_WORKFLOW_STEP_NOT_ALLOWED: 400,
   /**
+   * The saved revision a run asked for (a fixed agent's pinned version) is no longer kept: the
+   * workflow keeps `limits.maxVersions` revisions. Pin a newer one.
+   */
+  USER_WORKFLOW_VERSION_GONE: 409,
+  /**
    * A step would use what the installation, the owner or the caller may not use
    * (`details.denied`: `[{ capability, kind, reason, steps }]`). At a run start nothing runs.
    */
@@ -639,9 +644,15 @@ export const AGENT_ERROR_CODES = Object.freeze({
   AGENTS_UNAVAILABLE: 503,
   /**
    * A message asked to work until done (`goal`), but the chat is not a chat of an
-   * agent, the feature `goalRuns` is off, or the message has no text to be the goal.
+   * agent, the agent follows a fixed procedure, the feature `goalRuns` is off, or the
+   * message has no text to be the goal.
    */
-  GOAL_NOT_AVAILABLE: 400
+  GOAL_NOT_AVAILABLE: 400,
+  /**
+   * An agent with a fixed procedure starts its workflow only from a new message: a turn
+   * run again or woken by an event has no procedure run to repeat.
+   */
+  AGENT_PROCEDURE_NOT_AVAILABLE: 409
 });
 
 /** Codes of a local user changing their own password (`POST /api/auth/user/_change-password`). */
