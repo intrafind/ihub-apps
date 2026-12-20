@@ -32,8 +32,9 @@ and gave you the permission.
 - **Web search** and **Files you upload**.
 - **Projects it answers from**: at most 3. The agent finds documents only in projects you may use.
 - **Skills**, when skills are switched on for your installation.
-- **Connected systems**: at most 5, such as Jira or an MCP server. Switch a system on, then switch
-  off the actions the agent must not call. The agent gets only the actions you leave on.
+- **Connected systems**: at most 5, such as Jira or an MCP server, each with at most 30 actions.
+  Switch a system on, then switch off the actions the agent must not call. The agent gets only the
+  actions you leave on.
 
 The lists show only what you may use yourself.
 

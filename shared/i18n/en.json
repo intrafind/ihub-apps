@@ -17251,7 +17251,7 @@
         "projects": "Projects it answers from",
         "projectsHint": "At most {{max}}. The agent finds documents only in projects you may use.",
         "integrations": "Connected systems",
-        "integrationsHint": "At most {{max}}. The agent gets only the actions you switch on."
+        "integrationsHint": "At most {{max}}, each with at most {{maxActions}} actions. The agent gets only the actions you switch on."
       }
     },
     "endState": {

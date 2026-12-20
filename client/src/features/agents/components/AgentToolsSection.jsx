@@ -151,7 +151,10 @@ export default function AgentToolsSection({ form, set }) {
         bindings={form.integrations}
         onChange={set('integrations')}
         legend={t('agents.editor.tools.integrations')}
-        help={t('agents.editor.tools.integrationsHint', { max: USER_APP_LIMITS.integrations })}
+        help={t('agents.editor.tools.integrationsHint', {
+          max: USER_APP_LIMITS.integrations,
+          maxActions: USER_APP_LIMITS.integrationActions
+        })}
         testIdPrefix="agent-system"
         max={USER_APP_LIMITS.integrations}
         maxActions={USER_APP_LIMITS.integrationActions}
