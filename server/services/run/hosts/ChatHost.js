@@ -392,14 +392,17 @@ export function turnBudgets(turn) {
   }
   // A turn that works until its goal is reached: the rounds and the token
   // budget of `runs.autonomous`. Its time limit is the ceiling, as above. A
-  // turn that continues its run after an approval gets what the run has not
-  // spent yet: the token budget is the run's, not each part's.
+  // turn that continues its run after an approval carries what the run spent
+  // so far: the token budget is the run's, not each part's.
   if (turn.limitOrigin === 'autonomous') {
     const carried = spentTokens(turn.carriedUsage);
     return {
       maxToolRounds: limits.maxToolRounds ?? CHAT_MAX_TOOL_ROUNDS,
       ...(limits.maxTokensPerRun > 0
-        ? { maxTokensPerRun: Math.max(1, limits.maxTokensPerRun - carried) }
+        ? {
+            maxTokensPerRun: limits.maxTokensPerRun,
+            ...(carried > 0 ? { spentTokens: carried } : {})
+          }
         : {})
     };
   }
