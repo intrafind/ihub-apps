@@ -28,6 +28,7 @@ jobs:
     name: Observability guidelines
     if: github.event_name == 'pull_request'
     runs-on: ubuntu-latest
+    timeout-minutes: 10
 
     steps:
       - name: Checkout PR head

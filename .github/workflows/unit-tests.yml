@@ -37,6 +37,7 @@ jobs:
     # (`npm run test:docs`), which holds the checks of docs/ and of file names.
     if: ${{ !cancelled() }}
     runs-on: ubuntu-latest
+    timeout-minutes: 30
 
     env:
       CI: 'true'
