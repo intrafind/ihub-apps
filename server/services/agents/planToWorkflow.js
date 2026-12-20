@@ -47,6 +47,51 @@ function rewired(after, removed) {
 }
 
 /**
+ * The approval steps of a plan, each with what it waited for: its own `after`,
+ * else the step listed before it (the first approval follows the start).
+ *
+ * @param {Object[]} steps
+ * @returns {Map<string, string[]>}
+ */
+function approvalsOf(steps) {
+  const removed = new Map();
+  steps.forEach((step, index) => {
+    if (step.kind !== 'ask-person' || !isPlanApprovalStepId(step.id)) return;
+    const before = index > 0 ? [steps[index - 1].id] : [];
+    removed.set(step.id, Array.isArray(step.after) && step.after.length ? step.after : before);
+  });
+  return removed;
+}
+
+/**
+ * A plan step as a workflow step: `after` rewired past the approvals, and for
+ * an agent step no prompt of the agent and the web search engine in place of
+ * the plan's web search.
+ *
+ * @returns {{step: Object}|{error: string}}
+ */
+function workflowStepOf(step, removed, engine) {
+  const copy = structuredClone(step);
+  if (Array.isArray(copy.after)) {
+    const after = rewired(copy.after, removed);
+    if (after.length) copy.after = after;
+    else delete copy.after;
+  }
+  if (copy.kind !== 'agent-step') return { step: copy };
+  delete copy.system;
+  if (!copy.tools?.includes(WEB_SEARCH_STEP_TOOL)) return { step: copy };
+  if (!engine) {
+    return {
+      error: `Step "${copy.id}" searches the web, and this installation has no web search engine for workflows`
+    };
+  }
+  copy.tools = [
+    ...new Set(copy.tools.map(tool => (tool === WEB_SEARCH_STEP_TOOL ? engine : tool)))
+  ];
+  return { step: copy };
+}
+
+/**
  * The workflow of a finished plan.
  *
  * @param {Object} definition - The run's current definition (`record.definition`).
@@ -57,38 +102,14 @@ function rewired(after, removed) {
  */
 export function workflowOfPlan(definition, { name = '', catalog = null } = {}) {
   const steps = Array.isArray(definition?.steps) ? definition.steps : [];
-  // Each approval left out, with what it waited for: its own `after`, else the
-  // step listed before it (the first approval follows the start).
-  const removed = new Map();
-  steps.forEach((step, index) => {
-    if (step.kind !== 'ask-person' || !isPlanApprovalStepId(step.id)) return;
-    const before = index > 0 ? [steps[index - 1].id] : [];
-    removed.set(step.id, Array.isArray(step.after) && step.after.length ? step.after : before);
-  });
+  const removed = approvalsOf(steps);
   const engine = webSearchEngineOf(catalog);
   const kept = [];
   for (const step of steps) {
     if (removed.has(step.id)) continue;
-    const copy = structuredClone(step);
-    if (Array.isArray(copy.after)) {
-      const after = rewired(copy.after, removed);
-      if (after.length) copy.after = after;
-      else delete copy.after;
-    }
-    if (copy.kind === 'agent-step') {
-      delete copy.system;
-      if (copy.tools?.includes(WEB_SEARCH_STEP_TOOL)) {
-        if (!engine) {
-          return {
-            error: `Step "${copy.id}" searches the web, and this installation has no web search engine for workflows`
-          };
-        }
-        copy.tools = [
-          ...new Set(copy.tools.map(tool => (tool === WEB_SEARCH_STEP_TOOL ? engine : tool)))
-        ];
-      }
-    }
-    kept.push(copy);
+    const converted = workflowStepOf(step, removed, engine);
+    if (converted.error) return { error: converted.error };
+    kept.push(converted.step);
   }
   const own = typeof definition?.name === 'string' ? definition.name : '';
   const title = (String(name || '').trim() || own || 'Plan').slice(0, MAX_SAVED_NAME_CHARS);

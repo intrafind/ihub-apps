@@ -131,9 +131,9 @@ function SaveAsWorkflow({ runId }) {
     try {
       const response = await apiClient.post('/user-workflows/_from-plan', { runId });
       navigate(`/workflows/mine/${encodeURIComponent(response.data.id)}`);
-    } catch (failure) {
+    } catch (error_) {
       const message =
-        failure?.response?.data?.detail ||
+        error_?.response?.data?.detail ||
         t('plan.saveAsWorkflow.failed', 'The plan could not be saved as a workflow.');
       setError(message);
       announce(message);
