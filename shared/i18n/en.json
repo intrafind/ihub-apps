@@ -10981,7 +10981,10 @@
           "incomplete_other": "Incomplete: {{count}} texts not checked",
           "none": "This guardrail was never measured on sample texts.",
           "evaluateFirst": "Evaluate first"
-        }
+        },
+        "entityModel": "Entity model \"{{name}}\"",
+        "entityService": "NER service \"{{name}}\"",
+        "licence": "Licence: {{licence}}"
       }
     }
   },

@@ -70,6 +70,15 @@ export function detectorLabel(detector, { guardrails = [], language, t }) {
       kinds: (snapshot.patterns || []).map(kind => kindLabel(kind, t)).join(', ')
     });
   }
+  if (snapshot.type === 'entities') {
+    return t(
+      snapshot.service
+        ? 'admin.guardrails.evaluation.entityService'
+        : 'admin.guardrails.evaluation.entityModel',
+      snapshot.service ? 'NER service "{{name}}"' : 'Entity model "{{name}}"',
+      { name: snapshot.name || snapshot.model }
+    );
+  }
   if (snapshot.type === 'wordlist' || snapshot.type === 'regex') {
     return t(`admin.guardrails.evaluation.detector.${snapshot.type}`, '{{label}}', {
       label: snapshot.label

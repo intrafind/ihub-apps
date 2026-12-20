@@ -56,6 +56,83 @@ Some things to know when you read the numbers:
 - **Characters hidden** is the share of expected characters inside a find. **Texts that would
   leak** counts texts where a passage was not hidden completely. Both matter if you mask.
 
+## Measure an entity model or an NER service
+
+Patterns cannot find names and addresses. An entity model can. Before a guardrail uses one, measure
+it here on the same sample texts.
+
+iHub ships no entity model and downloads none. You choose the model, and its licence is your
+decision. Put it on the server in its own folder under `contents/data/entity-models/`, for example
+`contents/data/entity-models/eu-pii/`. The folder name is the model's id: lowercase letters,
+digits, dots, hyphens and underscores.
+
+**A model file.** The folder holds the model in ONNX format and its tokenizer:
+
+| File | What it is |
+| --- | --- |
+| `model.onnx` | A token classifier in ONNX format. An int8 file is smaller and faster. |
+| `tokenizer.json`, `tokenizer_config.json` | The model's tokenizer, as on the model's page. |
+| `config.json` | The model's configuration with `id2label`. |
+| `labels.json` | Which of the model's entity types is which kind in iHub, and its licence. |
+
+**An NER service.** If you already run an NER model as a service, put only `labels.json` in the
+folder and name the service in it. iHub speaks the `/pooling` contract of the vLLM NER plugin, the
+same one the iFinder NER client uses. The service gets the text in pieces of at most 2,000
+characters. The SSL whitelist and the proxy of **Admin → Platform** apply to the call.
+
+```json
+{
+  "name": "EU PII, multilingual",
+  "kinds": {
+    "PERSON_NAME": "name",
+    "POSTAL_ADDRESS": "address",
+    "ORGANIZATION_NAME": "organisation",
+    "DATE_OF_BIRTH": "dateOfBirth"
+  },
+  "licence": {
+    "model": "Apache-2.0",
+    "trainingData": ["ai4privacy openpii-1m (CC-BY-4.0)", "nvidia/Nemotron-PII (CC-BY-4.0)"]
+  },
+  "service": { "url": "http://ner:8000", "model": "bardsai/eu-pii-anonimization-multilang" }
+}
+```
+
+Leave out `service` for a model file. Under `kinds`, write the model's entity type without `B-`
+or `I-`. A type that is not listed is ignored. The kinds are `name`, `address`, `organisation` and
+`dateOfBirth`. Optional: `minScore` (0 to 1) drops passages the model is unsure of.
+
+The model then shows under **What to measure** with its licence. A model file runs in a thread of
+its own on the server, so chats do not wait for it. Measuring a model does not use it in any
+guardrail yet.
+
+## Model choice
+
+We measured these models on the shipped sample texts. A model is good enough for the server when,
+in German and in English, it finds at least 85 % of names and 75 % of addresses, at least 80 % of
+what it finds is right, it checks 2,000 characters in at most 50 ms (95th percentile, 2 CPUs), and
+the file is at most 120 MB. For the browser, recall may be 5 points lower and the download at most
+15 MB.
+
+Measured in December 2026 on a 4-core Intel Xeon (2.3 GHz). Recall is shown as German / English.
+Speed is the 95th percentile for 2,000 characters with the model file on the server, on 1 CPU.
+
+| Model | Size | Names | Addresses | Precision | Speed | Model licence | Training data |
+| --- | --- | --- | --- | --- | --- | --- | --- |
+| [PrivAiTe PII MiniLM](https://huggingface.co/crp4222/privaite-pii-minilm) ¹ | 118 MB | 100 % / 98 % | 100 % / 100 % | 91 % / 96 % | 780 ms | BSD-3-Clause | Commercial use allowed (CC-BY-4.0, Apache-2.0, MIT, CC0) |
+| [Ritual PII MiniLM](https://huggingface.co/Ritual-Net/ritual-pii-minilm) | 118 MB | 100 % / 100 % | 100 % / 12 % | 90 % / 69 % | 810 ms | BSD-3-Clause | Same as above |
+| [bardsai EU PII](https://huggingface.co/bardsai/eu-pii-anonimization-multilang) ¹ | 279 MB | 100 % / 100 % | 100 % / 100 % | 79 % / 86 % | 2,410 ms | Apache-2.0 | CC-BY-4.0, MIT |
+| [Davlan multilingual NER (DistilBERT)](https://huggingface.co/Davlan/distilbert-base-multilingual-cased-ner-hrl) | 135 MB | 100 % / 96 % | none | 94 % / 96 % | 1,380 ms | AFL-3.0 | Research-only news corpora |
+| [openmasq NER multilingual](https://huggingface.co/openmasq/ner-multilingual) | 98 MB | 100 % / 98 % | none | 88 % / 96 % | 1,370 ms | Apache-2.0 | Learned from the Davlan model |
+
+¹ Its `LOCATION` type is counted as an address (`"LOCATION": "address"` under `kinds`).
+
+**Result:** PrivAiTe PII MiniLM meets every bar except speed. On the same CPU, the same model takes
+about 66 ms with a native runtime and 2 threads, against about 360 ms in the server's runtime with
+2 threads. To get closer to 50 ms, run it as an NER service on a native runtime or a GPU. If you use
+it, name the training data sets as its licences ask (CC-BY-4.0 needs attribution). The Davlan models
+find no addresses, and their training data allows research use only. iHub ships none of these
+models.
+
 ## Act on a result
 
 - **Low recall:** the guardrail misses content. Add a built-in pattern, a word list or your own

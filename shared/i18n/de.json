@@ -11517,7 +11517,10 @@
           "incomplete_other": "Unvollständig: {{count}} Texte nicht geprüft",
           "none": "Diese Schutzregel wurde noch nie an Beispieltexten gemessen.",
           "evaluateFirst": "Erst auswerten"
-        }
+        },
+        "entityModel": "Entitätenmodell „{{name}}“",
+        "entityService": "NER-Dienst „{{name}}“",
+        "licence": "Lizenz: {{licence}}"
       }
     }
   },

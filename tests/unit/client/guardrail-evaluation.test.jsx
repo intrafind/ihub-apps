@@ -235,6 +235,55 @@ describe('AdminGuardrailEvaluationPage', () => {
   });
 });
 
+describe('AdminGuardrailEvaluationPage with entity models', () => {
+  it('offers a placed entity model with its licence and starts a run on it', async () => {
+    fetchEvalSets.mockResolvedValue([
+      {
+        id: 'shipped-de-mixed-v1',
+        name: { en: 'German mixed texts' },
+        language: 'de',
+        shipped: true,
+        entries: 100,
+        kinds: {}
+      }
+    ]);
+    fetchEvalDetectors.mockResolvedValue([
+      { kind: 'detector', type: 'builtin', patterns: ['email'] },
+      {
+        kind: 'detector',
+        type: 'entities',
+        model: 'eu-pii',
+        name: 'EU PII',
+        kinds: ['address', 'name'],
+        service: false,
+        licence: { model: 'Apache-2.0' }
+      }
+    ]);
+    fetchEvalRuns.mockResolvedValue({ items: [], nextCursor: null });
+    startEvalRun.mockResolvedValue({ id: 'run_abc', state: 'queued' });
+    render(
+      <MemoryRouter initialEntries={['/admin/guardrails/evaluation']}>
+        <Routes>
+          <Route path="/admin/guardrails/evaluation" element={<AdminGuardrailEvaluationPage />} />
+          <Route path="/admin/guardrails/evaluation/runs/:runId" element={<div>Run page</div>} />
+        </Routes>
+      </MemoryRouter>
+    );
+    await flush();
+    const choice = screen.getByRole('checkbox', { name: /Entity model "EU PII"/ });
+    expect(screen.getByText(/Licence: Apache-2.0/)).toBeInTheDocument();
+    // Without a guardrail the built-in patterns are picked first: measure only the model.
+    fireEvent.click(screen.getByRole('checkbox', { name: /All built-in patterns/ }));
+    fireEvent.click(choice);
+    fireEvent.click(screen.getByRole('button', { name: 'Start evaluation' }));
+    await flush();
+    expect(startEvalRun).toHaveBeenCalledWith({
+      setId: 'shipped-de-mixed-v1',
+      detectors: [{ kind: 'detector', type: 'entities', model: 'eu-pii' }]
+    });
+  });
+});
+
 describe('AdminGuardrailEvalRunPage', () => {
   afterEach(() => jest.useRealTimers());
 

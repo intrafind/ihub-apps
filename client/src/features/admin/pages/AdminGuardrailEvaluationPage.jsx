@@ -121,6 +121,7 @@ export default function AdminGuardrailEvaluationPage() {
 
   const guardrailItems = detectors.filter(item => item.kind === 'guardrail');
   const builtin = detectors.find(item => item.type === 'builtin');
+  const entityModels = detectors.filter(item => item.type === 'entities');
   const setsById = useMemo(() => new Map((sets || []).map(set => [set.id, set])), [sets]);
 
   const toggle = key =>
@@ -134,11 +135,15 @@ export default function AdminGuardrailEvaluationPage() {
   const start = async () => {
     const request = {
       setId,
-      detectors: [...chosen].map(key =>
-        key === BUILTIN_KEY
-          ? { kind: 'detector', type: 'builtin', patterns: builtin?.patterns || [] }
-          : { kind: 'guardrail', guardrailId: key.slice('guardrail:'.length) }
-      )
+      detectors: [...chosen].map(key => {
+        if (key === BUILTIN_KEY) {
+          return { kind: 'detector', type: 'builtin', patterns: builtin?.patterns || [] };
+        }
+        if (key.startsWith('entities:')) {
+          return { kind: 'detector', type: 'entities', model: key.slice('entities:'.length) };
+        }
+        return { kind: 'guardrail', guardrailId: key.slice('guardrail:'.length) };
+      })
     };
     setStarting(true);
     try {
@@ -175,6 +180,9 @@ export default function AdminGuardrailEvaluationPage() {
       return item
         ? guardrailName({ id: item.guardrailId, name: item.name }, i18n.language)
         : detector.snapshot.guardrailId;
+    }
+    if (detector.snapshot?.type === 'entities') {
+      return detector.snapshot.name || detector.snapshot.model;
     }
     return t('admin.guardrails.evaluation.builtinShort', 'Built-in patterns');
   };
@@ -267,6 +275,34 @@ export default function AdminGuardrailEvaluationPage() {
                           i18n.language
                         )}
                         hint={item.kinds.map(kind => kindLabel(kind, t)).join(', ')}
+                      />
+                    );
+                  })}
+                  {entityModels.map(item => {
+                    const key = `entities:${item.model}`;
+                    return (
+                      <Choice
+                        key={key}
+                        type="checkbox"
+                        checked={chosen.has(key)}
+                        onChange={() => toggle(key)}
+                        title={t(
+                          item.service
+                            ? 'admin.guardrails.evaluation.entityService'
+                            : 'admin.guardrails.evaluation.entityModel',
+                          item.service ? 'NER service "{{name}}"' : 'Entity model "{{name}}"',
+                          { name: item.name }
+                        )}
+                        hint={[
+                          item.kinds.map(kind => kindLabel(kind, t)).join(', '),
+                          item.licence?.model
+                            ? t('admin.guardrails.evaluation.licence', 'Licence: {{licence}}', {
+                                licence: item.licence.model
+                              })
+                            : null
+                        ]
+                          .filter(Boolean)
+                          .join(' · ')}
                       />
                     );
                   })}

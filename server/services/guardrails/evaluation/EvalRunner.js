@@ -28,6 +28,7 @@ import { getStorage, readFacet } from '../../../storage/bootstrap.js';
 import { startSpan } from '../../../telemetry/spans.js';
 import { recordGuardrailEvalDetector, recordGuardrailEvalRun } from '../../../telemetry/metrics.js';
 import { resolveEvalDetector } from './adapters.js';
+import './entityAdapter.js';
 import { getSet, readEntries } from './setStore.js';
 import { getRunStore, newRunId } from './runStore.js';
 
@@ -148,7 +149,7 @@ export class EvalRunner {
         { details: { setId: set.id } }
       );
     }
-    const resolved = request.detectors.map(resolveEvalDetector);
+    const resolved = await Promise.all(request.detectors.map(resolveEvalDetector));
     const keys = new Set();
     const detectors = [];
     for (const detector of resolved) {
@@ -356,7 +357,7 @@ export class EvalRunner {
             let found = [];
             let error = null;
             try {
-              found = detector.detect(entry.text);
+              found = await detector.detect(entry.text);
             } catch (failure) {
               errors += 1;
               error = failure?.name === 'GuardrailTimeoutError' ? 'timeout' : 'error';

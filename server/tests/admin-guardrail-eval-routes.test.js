@@ -15,6 +15,7 @@
  * no guardrail event.
  */
 import fs from 'node:fs';
+import http from 'node:http';
 import os from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -37,6 +38,8 @@ const { EvalRunner, _setEvalRunnerForTests, MAX_QUEUED } =
 const { getRunStore, newRunId } = await import('../services/guardrails/evaluation/runStore.js');
 const { readEntries } = await import('../services/guardrails/evaluation/setStore.js');
 const { initializeMetrics } = await import('../telemetry/metrics.js');
+const { _setEntityModelsDirForTests } =
+  await import('../services/guardrails/detectors/entities/modelInfo.js');
 
 const routes = [];
 registerRoutes(
@@ -244,6 +247,82 @@ describe('guardrail evaluation routes', () => {
     const entries = await readEntries('shipped-de-mixed-v1');
     const stored = JSON.stringify(run);
     for (const entry of entries.slice(0, 20)) assert.ok(!stored.includes(entry.text));
+  });
+
+  it('measures an NER service an admin placed as an entity model', async () => {
+    const entries = await readEntries('shipped-de-mixed-v1');
+    const names = new Set(
+      entries.flatMap(entry => entry.expect.filter(span => span.kind === 'name').map(s => s.value))
+    );
+    const received = [];
+    // A stand-in for the vLLM NER plugin: finds exactly the expected names.
+    const service = http.createServer((req, res) => {
+      let body = '';
+      req.on('data', chunk => (body += chunk));
+      req.on('end', () => {
+        const { model, data } = JSON.parse(body);
+        received.push({ path: req.url, model });
+        const entities = [];
+        for (const name of names) {
+          const at = data.text.indexOf(name);
+          if (at >= 0) {
+            entities.push({
+              entity: 'B-PER',
+              score: 0.99,
+              text: name,
+              start: at,
+              end: at + name.length
+            });
+          }
+        }
+        res.setHeader('Content-Type', 'application/json');
+        res.end(JSON.stringify({ data: { entities } }));
+      });
+    });
+    await new Promise(resolve => service.listen(0, '127.0.0.1', resolve));
+    const modelsDir = path.join(ROOT, 'entity-models');
+    const dir = path.join(modelsDir, 'ner-service');
+    fs.mkdirSync(dir, { recursive: true });
+    _setEntityModelsDirForTests(modelsDir);
+    fs.writeFileSync(
+      path.join(dir, 'labels.json'),
+      JSON.stringify({
+        name: 'Test NER service',
+        kinds: { PER: 'name' },
+        licence: { model: 'Apache-2.0' },
+        service: { url: `http://127.0.0.1:${service.address().port}`, model: 'test/ner' }
+      })
+    );
+    try {
+      const listed = await call('get', '/detectors');
+      const item = listed.body.items.find(entry => entry.type === 'entities');
+      assert.deepEqual(
+        { model: item.model, kinds: item.kinds, service: item.service },
+        { model: 'ner-service', kinds: ['name'], service: true }
+      );
+      const run = await finishedRun([{ kind: 'detector', type: 'entities', model: 'ner-service' }]);
+      assert.equal(run.state, 'done');
+      const result = run.detectors[0];
+      assert.equal(result.key, 'entities:ner-service');
+      assert.equal(result.byKind.name.recall, 1);
+      assert.equal(result.byKind.address.covered, false);
+      assert.equal(result.errors, 0);
+      // The run keeps no address of the service.
+      assert.ok(!JSON.stringify(run).includes('127.0.0.1'));
+      assert.equal(received.length, 100);
+      assert.ok(received.every(call => call.path === '/pooling' && call.model === 'test/ner'));
+      const unknown = await call('post', '/runs', {
+        body: {
+          setId: 'shipped-de-mixed-v1',
+          detectors: [{ kind: 'detector', type: 'entities', model: '../ner-service' }]
+        }
+      });
+      assert.equal(unknown.statusCode, 400);
+    } finally {
+      service.close();
+      _setEntityModelsDirForTests(null);
+      fs.rmSync(modelsDir, { recursive: true, force: true });
+    }
   });
 
   it('refuses a detector that cannot be evaluated and an unknown set', async () => {

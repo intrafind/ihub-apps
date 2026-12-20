@@ -178,7 +178,7 @@ export default function registerAdminGuardrailEvalRoutes(app) {
    * /api/admin/guardrail-eval/detectors:
    *   get:
    *     summary: What can be evaluated now
-   *     description: "`{ items }`: the built-in patterns, and every guardrail of guardrails.json with a detector that can be evaluated (`{ kind: 'guardrail', guardrailId, name, kinds }`)."
+   *     description: "`{ items }`: the built-in patterns, every guardrail of guardrails.json with a detector that can be evaluated (`{ kind: 'guardrail', guardrailId, name, kinds }`), and every entity model or NER service placed under contents/data/entity-models (`{ kind: 'detector', type: 'entities', model, name, kinds, service, bytes, licence }`)."
    *     tags: [Admin - Guardrails]
    *     security:
    *       - bearerAuth: []
@@ -187,8 +187,8 @@ export default function registerAdminGuardrailEvalRoutes(app) {
    *       200:
    *         description: The detectors
    */
-  app.get(buildServerPath(`${BASE}/detectors`), adminAuth, (req, res) => {
-    res.json({ items: listEvalDetectors() });
+  app.get(buildServerPath(`${BASE}/detectors`), adminAuth, async (req, res) => {
+    res.json({ items: await listEvalDetectors() });
   });
 
   /**

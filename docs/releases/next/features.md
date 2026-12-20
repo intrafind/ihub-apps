@@ -94,6 +94,7 @@ You can now test a guardrail on sample texts before it acts on real messages.
 - The result shows per kind how much was found, missed or found by mistake, as precision and recall.
 - Select a number to read the texts behind it.
 - The guardrail list and the switch to warn or block show the last result, and **Stale** after a change.
+- Measure an entity model or an NER service you run yourself, for names and addresses. iHub ships none.
 
 The sample texts are made up. Nothing of a real chat is used.
 

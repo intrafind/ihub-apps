@@ -37,8 +37,8 @@ const PATTERN_TYPES = new Set(['builtin', 'regex', 'wordlist']);
  * @property {string[]} kinds - Kinds it can find; other kinds are "not covered"
  * @property {Object} snapshot - What was measured, without words or patterns
  * @property {string} configHash - Changes when what was measured changes
- * @property {(text: string) => Array<{start: number, end: number, kind: string, score?: number}>} detect
- *   Throws when the detector fails on this text
+ * @property {(text: string) => Array<Object>|Promise<Array<{start: number, end: number, kind: string, score?: number}>>} detect
+ *   Throws (or rejects) when the detector fails on this text
  */
 
 /** @type {Map<string, {resolve: (spec: Object) => ResolvedDetector, list?: () => Array<Object>}>} */
@@ -48,7 +48,7 @@ const registry = new Map();
  * Register an adapter for a detector type.
  *
  * @param {string} type
- * @param {{resolve: (spec: Object) => ResolvedDetector, list?: () => Array<Object>}} adapter
+ * @param {{resolve: (spec: Object) => ResolvedDetector|Promise<ResolvedDetector>, list?: () => Array<Object>|Promise<Array<Object>>}} adapter
  */
 export function registerEvalDetector(type, adapter) {
   registry.set(type, adapter);
@@ -198,10 +198,10 @@ registerEvalDetector('guardrail', {
  * Resolve one detector spec of a run request.
  *
  * @param {Object} spec - `{ kind: 'guardrail', guardrailId }` or `{ kind: 'detector', type, ... }`
- * @returns {ResolvedDetector}
+ * @returns {Promise<ResolvedDetector>}
  * @throws {ServiceError} `GUARDRAIL_EVAL_DETECTOR_UNAVAILABLE`
  */
-export function resolveEvalDetector(spec) {
+export async function resolveEvalDetector(spec) {
   const type = spec?.kind === 'guardrail' ? 'guardrail' : spec?.type;
   const adapter = typeof type === 'string' ? registry.get(type) : null;
   if (!adapter) throw unavailable('This detector cannot be evaluated', { type: type ?? null });
@@ -212,11 +212,11 @@ export function resolveEvalDetector(spec) {
  * What can be evaluated now: the detectors with a ready-made spec and every
  * guardrail that has a pattern detector.
  *
- * @returns {Array<Object>}
+ * @returns {Promise<Array<Object>>}
  */
-export function listEvalDetectors() {
+export async function listEvalDetectors() {
   const items = [];
-  for (const adapter of registry.values()) if (adapter.list) items.push(...adapter.list());
+  for (const adapter of registry.values()) if (adapter.list) items.push(...(await adapter.list()));
   return items;
 }
 
