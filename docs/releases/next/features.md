@@ -1,5 +1,21 @@
 # Features — Unreleased
 
+## Keep Stored Files in S3, Encrypted
+
+**For:** operators · **Available:** when you configure it
+
+iHub can now keep uploaded files, extracted text, artifacts and answer evidence in an S3 bucket
+instead of on local disk. Any S3-compatible service works, such as AWS S3, MinIO or Ceph. Set
+`storage.blobs.provider` to `s3` in `platform.json` and restart.
+
+- With `storage.encryption.enabled`, every stored file is encrypted before it is written, on local
+  disk and in the bucket, with the installation's master key.
+- `npm run storage:check` checks the settings before a restart and names what is wrong.
+- `npm run storage:copy-blobs` copies the files already on disk into the bucket.
+- `npm run storage:encrypt` encrypts files that were stored before encryption was on.
+
+**Learn more:** [Stored Files: S3 and Encryption](../../stored-files.md)
+
 ## Ask a Group to Approve a Workflow Step (Preview)
 
 **For:** admins · users · **Available:** with **Admin → Features → Workflows** switched on
@@ -789,3 +805,19 @@ export certificates. You no longer need OpenSSL to convert it to PEM files first
 - `SSL_CA` works with a PFX file too.
 
 **Learn more:** [Running with SSL/HTTPS](../../ssl-https-setup.md#using-a-pfx--pkcs12-file-for-example-on-windows)
+
+## Agents That Work on a Goal for You (Preview)
+
+**For:** users · admins · **Available:** with **Admin → Features → Agents** switched on and the group permission **Use agents**
+
+People can now create agents of their own under **Agents** in the sidebar. An agent has a name, a
+goal and instructions. Every chat with it starts from those and from what it remembers.
+
+- An agent runs as the person who created it, with their rights and connections. Nobody else sees it.
+- Its page shows what each chat ended with (**Done**, **Nothing to do**, **Blocked**, **Needs attention**), what is still open, and the chats that wait for you.
+- Its **Memory** can be read and changed.
+
+To open agents to a pilot group after the upgrade, switch on **Admin → Features → Agents** and give
+only that group **Use agents** under **Admin → Groups**.
+
+**Learn more:** [Agents](../../agents.md)

@@ -507,6 +507,23 @@ the errors and the registry, and it is the one place that calls
 registry side effects, so importing one from a test or a tool cannot change
 which backend the process resolves.
 
+### The blob backend
+
+The blob facet can be served by another backend than the provider's own:
+`storage.blobs.provider` (`default` or `s3`, overridden by
+`IHUB_STORAGE_BLOBS_PROVIDER`). `initializeStorage()` always wraps the
+provider in a `ComposedStorageProvider` whose `blobs` is an
+`EncryptingBlobStore` over the backend's store (`storage/blobBackends.js`,
+`storage/localBlobBackend.js`, `storage/providers/s3/`). Documents, append-logs,
+locks and notifications stay with the provider.
+
+With `storage.encryption.enabled` every blob is written as an envelope
+(`crypto/blobEnvelope.js`: header with the wrapped data key, then the
+streaming AEAD of `crypto/streamingAead.js`, associated data bound to the
+namespace and key). Plaintext blobs are read only until the local store is
+recorded as converted (`atRest/state.js`); a bucket is always strict.
+Operator guide: [Stored Files: S3 and Encryption](stored-files.md).
+
 ## Errors
 
 | Class                  | `code`                  | `httpStatus` |

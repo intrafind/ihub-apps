@@ -37,6 +37,12 @@ The page lists only what you can find in the product today. A feature that is ad
 | sample texts | Beispieltexte | Made-up texts with the passages a guardrail should find marked, used to measure a guardrail before it warns or blocks. | **Admin → Platform → Guardrails → Evaluation**, `/admin/guardrails/evaluation` |
 | precision | Genauigkeit | How often a find of a guardrail is right: right finds divided by all finds. | The result of an evaluation, `/admin/guardrails/evaluation` |
 | recall | Trefferquote | How much of what is there a guardrail finds: right finds divided by everything it should have found. | The result of an evaluation, `/admin/guardrails/evaluation` |
+| agent | Agent | Works on a goal its owner gave it, in chats that start from that goal, its instructions and its memory. It belongs to the person who created it and nobody else sees it. A preview feature, off until an admin switches it on. | **Agents** in the sidebar, `/agents`. **Admin → Features → Agents**, `/admin/features` |
+| Runs as you | Läuft als Sie | Whose rights and connections an agent uses: those of the person who created it. It can do what that person can do, and no more. | An agent's card and page, `/agents`. The line above a chat with an agent |
+| memory | Gedächtnis | The text every chat of an agent starts from. The agent adds to it as it works; its owner can change it. A scheduled task keeps **Notes** instead, which are not called memory. | The **Memory** tab of an agent, `/agents/{id}` |
+| Done | Erledigt | How a chat with an agent ended: the agent did what was asked. | The **Activity** tab of an agent, `/agents/{id}` |
+| Nothing to do | Nichts zu tun | How a chat with an agent ended: the agent found nothing new to do. | The **Activity** tab of an agent, `/agents/{id}` |
+| Blocked | Blockiert | How a chat with an agent ended: the agent could not go on without something it lacks, such as access. A chat that waits for an answer or a decision shows **Needs attention** instead. | The **Activity** tab of an agent, `/agents/{id}` |
 
 Which of app, workflow and scheduled task fits a use case is the subject of [App, workflow or scheduled task: when to use which](concepts.md#app-workflow-or-scheduled-task-when-to-use-which). The pages behind the terms: [Apps](apps.md), [Workflows](workflows.md), [Scheduled Tasks](scheduled-tasks.md), [Chat Persistence](chat-persistence.md).
 

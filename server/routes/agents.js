@@ -12,7 +12,7 @@
  *
  * | Route | Answers |
  * | --- | --- |
- * | `GET /api/agents` | `{ items, nextCursor }`: the caller's agents |
+ * | `GET /api/agents` | `{ items, nextCursor }`: the caller's agents, each with its `activity` |
  * | `POST /api/agents` | 201 with the agent and its `Location` |
  * | `GET /api/agents/{agentId}` | the agent, with the counts the delete dialog shows |
  * | `PATCH /api/agents/{agentId}` | the agent after the change (a new version) |
@@ -168,6 +168,22 @@ function chatEntryView(entry) {
   };
 }
 
+/** The end states that wait for the person. */
+const NEEDS_YOU_STATES = new Set(['blocked', 'needs_attention']);
+
+/**
+ * What the list says about the work of one agent, from its chat index: when
+ * it last did something, how many items its chats left open, and how many
+ * chats wait for the person.
+ */
+function activityOf(entries) {
+  return {
+    lastActivityAt: entries[0]?.activityAt ?? null,
+    openItems: entries.reduce((sum, entry) => sum + (entry.openItems?.length || 0), 0),
+    needsYou: entries.filter(entry => NEEDS_YOU_STATES.has(entry.endState)).length
+  };
+}
+
 /** The memory as the routes answer it. */
 function memoryView(memory) {
   return {
@@ -225,7 +241,8 @@ export default function registerAgentRoutes(app) {
    * /api/agents:
    *   get:
    *     summary: The caller's agents
-   *     description: Answers `{ items, nextCursor }`, newest change first. Needs the feature `agents` and the group permission `agents`.
+   *     description: >-
+   *       Answers `{ items, nextCursor }`, newest change first. Each item has `activity` (`lastActivityAt`, `openItems`, `needsYou`); `limits.maxAgentsPerUser` is the cap (0: none). Needs the feature `agents` and the group permission `agents`.
    *     tags:
    *       - Agents
    *   post:
@@ -240,11 +257,18 @@ export default function registerAgentRoutes(app) {
    *       - Agents
    */
   app.get(buildServerPath(base), ...gate, async (req, res) => {
-    const { repo } = requireAgents(req);
+    const { repo, settings } = requireAgents(req);
     const agents = await repo.listOwned(req.user.id);
     agents.sort((a, b) => String(b.updatedAt).localeCompare(String(a.updatedAt)));
+    const index = getAgentChatIndex();
+    const items = await Promise.all(
+      agents.map(async agent => ({
+        ...agentView(agent),
+        activity: activityOf(await index.list(agent.id))
+      }))
+    );
     res.setHeader('Cache-Control', 'private, no-store');
-    res.json({ items: agents.map(agent => agentView(agent)), nextCursor: null });
+    res.json({ items, nextCursor: null, limits: { maxAgentsPerUser: settings.maxAgentsPerUser } });
   });
 
   app.post(buildServerPath(base), ...gate, async (req, res) => {
@@ -340,7 +364,8 @@ export default function registerAgentRoutes(app) {
    * /api/agents/{agentId}/versions:
    *   get:
    *     summary: The versions of an agent, newest first
-   *     description: Answers `{ items, nextCursor }`; each item has `version`, `name`, `savedAt`, `savedBy` and, for a restore, `restoredFrom`.
+   *     description: >-
+   *       Answers `{ items, nextCursor }`; each item has `version`, `name`, `savedAt`, `savedBy` and, for a restore, `restoredFrom`.
    *     tags:
    *       - Agents
    */
@@ -399,7 +424,8 @@ export default function registerAgentRoutes(app) {
    * /api/agents/{agentId}/chats:
    *   get:
    *     summary: The chats of an agent, last activity first
-   *     description: Answers `{ items, nextCursor }` with `limit` (1–200, default 50) and `cursor`. Each item has `chatId`, `title`, `kind` (`conversation`, `scheduled`, `handoff`), `agentVersion`, `endState`, `result`, `openItems`, `createdAt` and `activityAt`.
+   *     description: >-
+   *       Answers `{ items, nextCursor }` with `limit` (1–200, default 50) and `cursor`. Each item has `chatId`, `title`, `kind` (`conversation`, `scheduled`, `handoff`), `agentVersion`, `endState`, `result`, `openItems`, `createdAt` and `activityAt`.
    *     tags:
    *       - Agents
    *   post:
@@ -461,7 +487,8 @@ export default function registerAgentRoutes(app) {
    * /api/agents/{agentId}/feed:
    *   get:
    *     summary: What the runs of an agent ended with, newest first
-   *     description: Answers `{ items, nextCursor }` with `limit` and `cursor`; only chats whose last run ended with an end state or a result. Read from the agent's index, never from the chats.
+   *     description: >-
+   *       Answers `{ items, nextCursor }` with `limit` and `cursor`; only chats whose last run ended with an end state or a result. Read from the agent's index, never from the chats.
    *     tags:
    *       - Agents
    */

@@ -1,5 +1,35 @@
 # Breaking Changes — Unreleased
 
+## New installations encrypt stored files
+
+**For:** operators · **Action:** check, only if you install iHub fresh
+
+**Affects you if:** you install iHub fresh. Existing installations keep their setting.
+
+A new installation now encrypts uploaded files, extracted text, artifacts and answer evidence on
+disk (`storage.encryption.enabled` is `true` in the shipped `platform.json`). They are encrypted
+with the master key in `contents/.encryption-key` or `TOKEN_ENCRYPTION_KEY`.
+
+**What to do:** back up the master key with the contents folder. To encrypt the files of an
+existing installation too, see the guide below.
+
+**If you do nothing:** a new installation whose master key is lost cannot read its stored files.
+**Learn more:** [Stored Files: S3 and Encryption](../../stored-files.md)
+
+## An unknown key provider for project documents stops ingestion
+
+**For:** operators · **Action:** check, only if you changed `projects.encryption.keyProvider`
+
+**Affects you if:** `projects.encryption.keyProvider` in `platform.json` names anything other
+than `local-file`. Until now iHub quietly used `local-file` instead.
+
+**What to do:** set `projects.encryption.keyProvider` to `local-file`, the only key provider in
+this version.
+
+**If you do nothing:** adding documents to a project fails with an error that names the unknown key
+provider. Documents already stored stay readable.
+**Learn more:** [Encryption Key Management](../../encryption-key-management.md)
+
 ## The Users Group May Run Every Workflow
 
 **For:** admins · **Action:** none, unless only some people should run workflows
@@ -468,7 +498,7 @@ them. A workflow that reads a profile's memory file (the iFinder corpus map of
 `stellungnahmen-review-ifinder`) keeps reading it; edit that file on disk from now on. The help
 text of that workflow's **agentProfileId** start field still names the removed endpoint
 `POST /api/admin/agents/profiles/<id>/memory/from-tool`; ignore it. See
-[Agent Factory (Removed)](../../agents.md).
+[Agent Factory (Removed)](../../agent-factory-removed.md).
 
 Upgrade with the procedure in [Background Runs → Upgrading](../../background-runs.md#upgrading):
 pause unattended runs, let them drain, upgrade, resume.

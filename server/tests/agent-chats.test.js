@@ -126,6 +126,7 @@ async function drive(handlers, { params = {}, body = {}, user } = {}) {
 
 const route = {
   create: handlersFor('post', '/api/agents'),
+  list: handlersFor('get', '/api/agents'),
   get: handlersFor('get', '/api/agents/:agentId'),
   remove: handlersFor('delete', '/api/agents/:agentId'),
   chats: handlersFor('get', '/api/agents/:agentId/chats'),
@@ -365,6 +366,41 @@ describe('agent chats: the routes', () => {
     assert.equal(feed.body.items.length, 1);
     assert.equal(feed.body.items[0].endState, 'done');
     assert.equal(feed.body.items[0].result, 'Report written');
+  });
+
+  it('says in the list when each agent last worked, what is open and what waits', async () => {
+    const agent = await newAgent();
+    const quiet = await newAgent(ADA, { name: 'Quiet one' });
+    await getAgentChatIndex().upsert(agent.id, 'chat-a', {
+      ownerId: ADA.id,
+      kind: 'conversation',
+      title: 'Monday',
+      endState: 'blocked',
+      openItems: ['Send the report', 'Book the room'],
+      activityAt: '2026-12-01T10:00:00.000Z'
+    });
+    await getAgentChatIndex().upsert(agent.id, 'chat-b', {
+      ownerId: ADA.id,
+      kind: 'conversation',
+      title: 'Tuesday',
+      endState: 'done',
+      openItems: ['Call Grace'],
+      activityAt: '2026-12-02T10:00:00.000Z'
+    });
+    const list = await drive(route.list, { user: ADA });
+    assert.equal(list.statusCode, 200);
+    assert.equal(typeof list.body.limits.maxAgentsPerUser, 'number');
+    const byId = new Map(list.body.items.map(item => [item.id, item]));
+    assert.deepEqual(byId.get(agent.id).activity, {
+      lastActivityAt: '2026-12-02T10:00:00.000Z',
+      openItems: 3,
+      needsYou: 1
+    });
+    assert.deepEqual(byId.get(quiet.id).activity, {
+      lastActivityAt: null,
+      openItems: 0,
+      needsYou: 0
+    });
   });
 
   it('keeps the memory with a version and refuses a change against an old one', async () => {
