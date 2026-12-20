@@ -353,7 +353,9 @@ describe('saving a finished plan as a workflow', () => {
       </MemoryRouter>
     );
     fireEvent.click(await screen.findByRole('button', { name: 'Save as workflow' }));
-    expect(await screen.findByRole('alert')).toHaveTextContent('Web search is not available');
+    expect(await screen.findByTestId('plan-save-as-workflow-error')).toHaveTextContent(
+      'Web search is not available'
+    );
     expect(mockNavigate).not.toHaveBeenCalled();
   });
 

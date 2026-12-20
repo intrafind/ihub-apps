@@ -7,6 +7,7 @@ import { useInRouterContext, useNavigate } from 'react-router-dom';
 import { apiClient } from '../../../../api/client';
 import { useOptionalAuth } from '../../../../shared/contexts/authContextValue';
 import { useFeatureFlags } from '../../../../shared/hooks/useFeatureFlags';
+import { useAnnounce } from '../../../../shared/announce/AnnouncerProvider';
 import Icon from '../../../../shared/components/Icon';
 import { numberedSteps, revisionText } from './planRevisionText';
 
@@ -123,6 +124,7 @@ function SaveAsWorkflow({ runId }) {
   const navigate = useNavigate();
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState('');
+  const announce = useAnnounce();
   const save = async () => {
     setSaving(true);
     setError('');
@@ -130,10 +132,11 @@ function SaveAsWorkflow({ runId }) {
       const response = await apiClient.post('/user-workflows/_from-plan', { runId });
       navigate(`/workflows/mine/${encodeURIComponent(response.data.id)}`);
     } catch (failure) {
-      setError(
+      const message =
         failure?.response?.data?.detail ||
-          t('plan.saveAsWorkflow.failed', 'The plan could not be saved as a workflow.')
-      );
+        t('plan.saveAsWorkflow.failed', 'The plan could not be saved as a workflow.');
+      setError(message);
+      announce(message);
       setSaving(false);
     }
   };
@@ -152,7 +155,7 @@ function SaveAsWorkflow({ runId }) {
           : t('plan.saveAsWorkflow.button', 'Save as workflow')}
       </button>
       {error && (
-        <p role="alert" className="text-sm text-danger">
+        <p className="text-sm text-danger" data-testid="plan-save-as-workflow-error">
           {error}
         </p>
       )}
