@@ -101,6 +101,22 @@ describe('FollowUpStrip', () => {
 });
 
 describe('WakeLine', () => {
+  test('says that a goal went on in a new run', () => {
+    render(
+      <WakeLine
+        wake={{
+          type: 'goal.continue',
+          origin: 'followup',
+          scheduledAt: '2026-12-19T09:00:00.000Z',
+          continuation: 1
+        }}
+      />
+    );
+    expect(screen.getByTestId('wake-line')).toHaveTextContent(
+      'Continued in a new run: the run before reached a limit'
+    );
+  });
+
   test('says when the person asked for the follow-up', () => {
     const scheduledAt = new Date();
     scheduledAt.setHours(12, 30, 0, 0);

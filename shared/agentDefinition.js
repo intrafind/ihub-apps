@@ -33,10 +33,20 @@ export function isAgentId(id) {
 }
 
 /**
- * Who decides the steps of an agent's run. Only `free` exists before slice G
- * adds `fixed` and `planned`.
+ * Who decides the steps of an agent's run: `free`, the agent itself; `fixed`,
+ * a personal workflow the owner pinned at one version (its `procedure`);
+ * `planned`, the agent writes a plan first and the plan runs step by step
+ * (feature `agentPlannedMode`).
  */
-export const AGENT_MODES = Object.freeze(['free']);
+export const AGENT_MODES = Object.freeze(['free', 'fixed', 'planned']);
+
+/**
+ * The plan approval of an agent in planned mode: `required`, nothing of a plan
+ * runs before its owner approves it; `coversLaterChanges`, the approval also
+ * covers the changes the agent makes to the plan while it runs. Without it a
+ * running plan cannot change.
+ */
+export const DEFAULT_PLAN_APPROVAL = Object.freeze({ required: false, coversLaterChanges: true });
 
 /** How much of its work an agent may hand to sub-agents (`delegate`). */
 export const AGENT_DELEGATION_LEVELS = Object.freeze(['off', 'normal', 'extensive']);

@@ -166,6 +166,7 @@ export function build({ interactions, structuredOutput = null, host, bindings })
     buildLogData,
     logInteraction,
     toolRunner,
+    language,
     origin = 'subagent',
     question = {},
     questionGate = null,
@@ -211,7 +212,8 @@ export function build({ interactions, structuredOutput = null, host, bindings })
         logInteraction,
         toolRunner,
         origin,
-        run
+        run,
+        language
       })
     ),
     imageLiftSeam,

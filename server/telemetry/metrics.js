@@ -143,6 +143,8 @@ const ALLOWED_METRIC_LABELS = new Set([
   // the goal checks of agent runs ("Work until done"): closed sets, see GOAL_VERDICTS / GOAL_OUTCOMES
   'ihub.goal.verdict',
   'ihub.goal.outcome',
+  // the plan changes of planned runs: closed set, see PLAN_AMEND_OUTCOMES
+  'ihub.plan.outcome',
   // content guardrails (#4432): closed sets, see GUARDRAIL_STAGES / GUARDRAIL_DETECTORS /
   // GUARDRAIL_OUTCOMES / GUARDRAIL_ACTIONS. Never a guardrail id: admins name those.
   'guardrail.stage',
@@ -152,7 +154,9 @@ const ALLOWED_METRIC_LABELS = new Set([
   // what one job of the guardrail check thread came to: GUARDRAIL_THREAD_OUTCOMES
   'guardrail.thread_outcome',
   // what a person did after the browser check: GUARDRAIL_BROWSER_EVENTS
-  'guardrail.browser_event'
+  'guardrail.browser_event',
+  // how a guardrail evaluation run ended (#4433): GUARDRAIL_EVAL_OUTCOMES
+  'guardrail_eval.outcome'
 ]);
 
 /** The label keys metrics may carry (tests and docs read it). */
@@ -279,6 +283,10 @@ let guardrailDurationHistogram = null;
 let guardrailThreadJobsCounter = null;
 let guardrailThreadDurationHistogram = null;
 let guardrailBrowserEventsCounter = null;
+// guardrail evaluation (#4433)
+let guardrailEvalRunsCounter = null;
+let guardrailEvalDurationHistogram = null;
+let guardrailEvalDetectorDurationHistogram = null;
 let pendingFilesystemProvider = null;
 
 // iFinder browser and project items (#4098, plan 4.8)
@@ -294,6 +302,7 @@ let workflowWebhookRejectionsCounter = null;
 let retentionDeletedCounter = null;
 let goalChecksCounter = null;
 let goalRunsCounter = null;
+let planAmendsCounter = null;
 
 /**
  * Initialize metrics from a meter source. Accepts anything with a
@@ -1340,6 +1349,8 @@ function attachTelemetryStatusObservers() {
 
 /** A whole turn, seconds: a short answer to several tool rounds. */
 const TURN_DURATION_BUCKETS = [0.25, 0.5, 1, 2.5, 5, 10, 20, 40, 80, 160, 320, 640];
+/** An evaluation run: patterns take well under a second, an entity model or NER service minutes. */
+const GUARDRAIL_EVAL_DURATION_BUCKETS = [0.1, 0.5, 1, 5, 15, 30, 60, 120, 300, 600, 1200, 3600];
 
 /** Waits for a human, seconds: a minute to a week. */
 const HITL_WAIT_BUCKETS = [60, 300, 900, 3600, 14400, 43200, 86400, 259200, 604800];
@@ -1655,6 +1666,25 @@ function initializeOperationsInstruments(meter) {
       'What the browser check of the content guardrails reported: a warning in test mode, a message masked or edited after a warning, by event and the guardrail action',
     unit: '{event}'
   });
+  guardrailEvalRunsCounter = meter.createCounter('ihub.guardrail_eval.runs', {
+    description:
+      'Guardrail evaluation runs an admin started, by how they ended (per process: sum across workers)',
+    unit: '{run}'
+  });
+  guardrailEvalDurationHistogram = meter.createHistogram('ihub.guardrail_eval.duration', {
+    description: 'Time one guardrail evaluation run took, from start to end, by how it ended',
+    unit: 's',
+    advice: { explicitBucketBoundaries: GUARDRAIL_EVAL_DURATION_BUCKETS }
+  });
+  guardrailEvalDetectorDurationHistogram = meter.createHistogram(
+    'ihub.guardrail_eval.detector.duration',
+    {
+      description:
+        'Time one detector or guardrail took over all texts of an evaluation set, by detector type',
+      unit: 's',
+      advice: { explicitBucketBoundaries: GUARDRAIL_EVAL_DURATION_BUCKETS }
+    }
+  );
   ifinderBrowserRequestsCounter = meter.createCounter('ihub.ifinder.browser.requests', {
     description:
       'Interactive iFinder requests of the project picker and browser, by operation and outcome (per process: sum across workers)',
@@ -1698,6 +1728,11 @@ function initializeOperationsInstruments(meter) {
     description:
       'Agent runs that worked until done, by how the goal ended (per process: sum across workers)',
     unit: '{run}'
+  });
+  planAmendsCounter = meter.createCounter('ihub.workflow.plan.amends', {
+    description:
+      'Changes of the plan of planned runs, by outcome (per process: sum across workers)',
+    unit: '{change}'
   });
   projectItemsUnreadableCounter = meter.createCounter('ihub.projects.items.unreadable', {
     description:
@@ -1901,6 +1936,7 @@ export const CHAT_EVENT_TYPES = Object.freeze([
   'steer',
   'followup',
   'delegate.report',
+  'goal.continue',
   'trigger',
   'handoff',
   'notice'
@@ -2567,6 +2603,40 @@ export function recordGoalRun(outcome) {
   );
 }
 
+/**
+ * How a change of a plan ended (`ihub.plan.outcome`): `stored` (a new
+ * revision), `repeated` (the same call again, its revision returned),
+ * `unchanged` (the plan equals the last revision), or the refusal: `locked`,
+ * `limit`, `invalid`, `immutable`, `conflict`.
+ */
+export const PLAN_AMEND_OUTCOMES = Object.freeze([
+  'stored',
+  'repeated',
+  'unchanged',
+  'locked',
+  'limit',
+  'invalid',
+  'immutable',
+  'conflict'
+]);
+
+const PLAN_AMEND_OUTCOME_SET = new Set(PLAN_AMEND_OUTCOMES);
+
+/**
+ * Count one change of a plan (`ihub.workflow.plan.amends`).
+ *
+ * @param {string} outcome - One of {@link PLAN_AMEND_OUTCOMES}; else `other`
+ *
+ * @example
+ * recordPlanAmend('stored');
+ */
+export function recordPlanAmend(outcome) {
+  if (!planAmendsCounter) return;
+  safely('plan amend', () =>
+    planAmendsCounter.add(1, { 'ihub.plan.outcome': inSet(outcome, PLAN_AMEND_OUTCOME_SET) })
+  );
+}
+
 /** Forget the dependency states (tests only). */
 export function resetDependencyStatesForTests() {
   dependencyStates.clear();
@@ -2745,6 +2815,67 @@ export function recordGuardrailThreadJob(outcome, seconds) {
       ...(value === 'ok' || value === 'cancelled' ? {} : { 'error.type': value })
     });
   });
+}
+
+/** How a guardrail evaluation run ended (#4433). */
+export const GUARDRAIL_EVAL_OUTCOMES = Object.freeze([
+  'done',
+  'failed',
+  'cancelled',
+  'interrupted'
+]);
+const GUARDRAIL_EVAL_OUTCOME_SET = new Set(GUARDRAIL_EVAL_OUTCOMES);
+
+/** What an evaluation run measures: one detector type, or a whole guardrail. */
+export const GUARDRAIL_EVAL_DETECTORS = Object.freeze([
+  'builtin',
+  'regex',
+  'wordlist',
+  'guardrail',
+  'entities'
+]);
+const GUARDRAIL_EVAL_DETECTOR_SET = new Set(GUARDRAIL_EVAL_DETECTORS);
+
+/**
+ * Record how one guardrail evaluation run ended (`ihub.guardrail_eval.runs`,
+ * `ihub.guardrail_eval.duration`). Never a set or guardrail id: admins name those.
+ *
+ * @param {string} outcome - One of {@link GUARDRAIL_EVAL_OUTCOMES}
+ * @param {number} [seconds]
+ *
+ * @example
+ * recordGuardrailEvalRun('done', 0.42);
+ */
+export function recordGuardrailEvalRun(outcome, seconds) {
+  if (!guardrailEvalRunsCounter) return;
+  const value = inSet(outcome, GUARDRAIL_EVAL_OUTCOME_SET);
+  safely('guardrail evaluation run', () => {
+    guardrailEvalRunsCounter.add(1, { 'guardrail_eval.outcome': value });
+    if (!Number.isFinite(seconds) || seconds < 0) return;
+    guardrailEvalDurationHistogram.record(seconds, { 'guardrail_eval.outcome': value });
+  });
+}
+
+/**
+ * Record the time one detector of an evaluation run took over the whole set
+ * (`ihub.guardrail_eval.detector.duration`).
+ *
+ * @param {string} detector - One of {@link GUARDRAIL_EVAL_DETECTORS}
+ * @param {number} seconds
+ * @param {string} [errorType] - Set when the detector failed on some texts
+ *
+ * @example
+ * recordGuardrailEvalDetector('builtin', 0.004);
+ */
+export function recordGuardrailEvalDetector(detector, seconds, errorType) {
+  if (!guardrailEvalDetectorDurationHistogram) return;
+  if (!Number.isFinite(seconds) || seconds < 0) return;
+  safely('guardrail evaluation detector', () =>
+    guardrailEvalDetectorDurationHistogram.record(seconds, {
+      'guardrail.detector': inSet(detector, GUARDRAIL_EVAL_DETECTOR_SET),
+      ...(errorType ? { 'error.type': inSet(errorType, new Set(['error', 'timeout'])) } : {})
+    })
+  );
 }
 
 /** The action a guardrail took on the call (`pass` when it took none). */

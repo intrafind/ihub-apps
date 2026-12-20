@@ -103,6 +103,22 @@ export function workflowResultOf(run) {
 }
 
 /**
+ * The run id of the plan the message shows: the first of its runs that writes
+ * its own plan (`refs.planned`, a planned agent's run), or null. The chat
+ * reads that run's plan and its revisions (`GET /api/runs/{runId}/plan`).
+ *
+ * @param {Object|null} run - RunState of the message's own run
+ * @param {Object[]} [childRuns] - Workflow runs a tool launched inside it
+ * @returns {string|null}
+ */
+export function planRunIdOf(run, childRuns = []) {
+  for (const candidate of [run, ...(childRuns || [])]) {
+    if (candidate?.refs?.planned === true && candidate.runId) return candidate.runId;
+  }
+  return null;
+}
+
+/**
  * The tool activity kept with a stored answer: the rows, and nothing that is
  * only true while the turn runs. `reading` is the page a search is fetching
  * right now: never true of a finished run, and meaningless once stored. The
@@ -158,6 +174,8 @@ export function buildRunActivity(run, childRuns = []) {
     }
   }
   if (steps.length) activity.workflowSteps = steps;
+  const planRunId = planRunIdOf(run, childRuns);
+  if (planRunId) activity.planRunId = planRunId;
 
   return Object.keys(activity).length ? activity : null;
 }

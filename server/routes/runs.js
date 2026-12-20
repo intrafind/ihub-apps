@@ -85,6 +85,11 @@ import { getDefinitionStore } from '../services/workflow/v2/DefinitionStore.js';
 import { getExecutionRegistry } from '../services/workflow/ExecutionRegistry.js';
 import configCache from '../configCache.js';
 import { planOf } from '../services/workflow/v2/plan.js';
+import {
+  isPlanApprovalStepId,
+  PLAN_CHECK_STEP_ID,
+  PLAN_START_STEP_ID
+} from '../services/agents/planMode.js';
 import { getLocalizedError } from '../serverHelpers.js';
 import config from '../config.js';
 
@@ -282,6 +287,56 @@ export async function queuedChatRun(
  * @param {{limit?: number, windowMs?: number}} [deps.steerRateLimit] - The limit on
  *   messages into a running answer (tests)
  */
+/**
+ * The one revision of a locked definition, which keeps no revision documents:
+ * the definition the run started with.
+ */
+function firstRevisionOf(record) {
+  return {
+    revision: 1,
+    definitionHash: record.definitionHash,
+    definition: record.definition,
+    cause: null,
+    changes: null,
+    createdAt: record.createdAt
+  };
+}
+
+/** A step the server adds to every plan: never named as a change of the plan. */
+function isServerPlanStep(id) {
+  return id === PLAN_START_STEP_ID || id === PLAN_CHECK_STEP_ID || isPlanApprovalStepId(id);
+}
+
+/**
+ * The titles of the steps a revision added, changed and removed, in the
+ * reader's language, for the chat to say what changed in words: added and
+ * changed as the revision has them, removed as the revision before had them.
+ * The steps the server adds to a plan are left out.
+ *
+ * @param {Object} entry - A revision (`DefinitionStore#revisions`).
+ * @param {Object|null} previous - The revision before it.
+ * @param {string} language
+ * @returns {{added: string[], changed: string[], removed: string[]} | null}
+ */
+function changedTitlesOf(entry, previous, language) {
+  if (!entry?.changes) return null;
+  const titlesOf = revision => {
+    const { steps } = planOf({ definition: revision?.definition }, null, { language });
+    return new Map(steps.map(step => [step.id, step.title]));
+  };
+  const now = titlesOf(entry);
+  const before = previous ? titlesOf(previous) : new Map();
+  const named = (ids, titles) =>
+    (Array.isArray(ids) ? ids : [])
+      .filter(id => !isServerPlanStep(id) && titles.has(id))
+      .map(id => titles.get(id));
+  return {
+    added: named(entry.changes.added, now),
+    changed: named(entry.changes.changed, now),
+    removed: named(entry.changes.removed, before)
+  };
+}
+
 export default function registerRunRoutes(app, deps = {}) {
   const steerLimiter = createRunSteerLimiter(deps.steerRateLimit);
 
@@ -700,19 +755,22 @@ export default function registerRunRoutes(app, deps = {}) {
    *       404: { description: No such run, or not a run of a version 2 workflow (NOT_FOUND) }
    *       409: { description: The definition of the run is missing (WORKFLOW_DEFINITION_MISSING) }
    */
-  app.get(buildServerPath('/api/runs/:runId/plan'), authRequired, async (req, res) => {
-    const { runId } = req.params;
+  /**
+   * The engine, state and definition record of a version 2 run the caller may
+   * read; refuses everything else.
+   */
+  async function planSourceOf(runId, user) {
     assertValidId(runId, 'run');
-    await requireRunAccess(runId, req.user, 'read');
+    await requireRunAccess(runId, user, 'read');
     const engine = deps.workflowEngineV2 || getWorkflowEngineV2();
     const state = await engine.getState(runId);
     if (!isV2State(state)) {
       throw new ServiceError('NOT_FOUND', 'This run has no plan: it is not a version 2 workflow');
     }
     const definitions = deps.workflowDefinitions || getDefinitionStore();
-    let record;
     try {
-      record = await definitions.get(runId, { cache: false });
+      const record = await definitions.get(runId, { cache: false });
+      return { engine, state, definitions, record };
     } catch (error) {
       if (error.code === 'WORKFLOW_DEFINITION_MISSING') {
         throw new ServiceError(
@@ -722,8 +780,18 @@ export default function registerRunRoutes(app, deps = {}) {
       }
       throw error;
     }
+  }
+
+  /** The language of step titles from `?lang`, else English. */
+  function planLanguageOf(req) {
     const lang = typeof req.query.lang === 'string' ? req.query.lang : '';
-    const language = /^[a-z]{2}(-[A-Za-z]{2})?$/.test(lang) ? lang.slice(0, 2) : 'en';
+    return /^[a-z]{2}(-[A-Za-z]{2})?$/.test(lang) ? lang.slice(0, 2) : 'en';
+  }
+
+  app.get(buildServerPath('/api/runs/:runId/plan'), authRequired, async (req, res) => {
+    const { runId } = req.params;
+    const { engine, state, record } = await planSourceOf(runId, req.user);
+    const language = planLanguageOf(req);
     // The steps as the newest holder of the run keeps them (`v2/stepState.js`).
     const steps = (await engine.stepsOf?.(runId)) ?? state.steps;
     res.json({
@@ -732,6 +800,119 @@ export default function registerRunRoutes(app, deps = {}) {
       ...planOf(record, { ...state, steps }, { language })
     });
   });
+
+  /**
+   * @swagger
+   * /api/runs/{runId}/plan/revisions:
+   *   get:
+   *     summary: The revisions of the plan of a version 2 workflow run
+   *     description: >-
+   *       Every revision of the run's plan, oldest first. A run that writes its own plan (a
+   *       planned agent run) has one revision per change, each naming the call that caused it
+   *       and what it changed. A run that follows a fixed definition (`locked`) has one
+   *       revision, the definition it started with, with `cause` and `changes` null. The list
+   *       is never longer than `platform.workflows.plan.maxRevisions` (at most 50), so it has
+   *       one page. The access check is the run's read check.
+   *     tags: [Runs]
+   *     security:
+   *       - bearerAuth: []
+   *       - sessionAuth: []
+   *     parameters:
+   *       - { in: path, name: runId, required: true, schema: { type: string } }
+   *       - { in: query, name: lang, schema: { type: string, example: de }, description: Language of the titles (default en) }
+   *     responses:
+   *       200:
+   *         description: >-
+   *           `{ items: [{ revision, definitionHash, cause: { callId, toolId, reason? } | null,
+   *           changes: { added, changed, removed, kept } | null, titles: { added, changed,
+   *           removed } | null, stepCount, createdAt }], nextCursor: null, locked }`. `changes`
+   *           names step ids; `titles` names the same steps by their titles in the caller's
+   *           language, without the steps the server adds to every plan. `reason` is why the
+   *           agent changed the plan, in its words.
+   *       403: { description: Not the caller's run (FORBIDDEN) }
+   *       404: { description: No such run, or not a run of a version 2 workflow (NOT_FOUND) }
+   *       409: { description: The definition of the run is missing (WORKFLOW_DEFINITION_MISSING) }
+   */
+  app.get(buildServerPath('/api/runs/:runId/plan/revisions'), authRequired, async (req, res) => {
+    const { runId } = req.params;
+    const { definitions, record } = await planSourceOf(runId, req.user);
+    const stored = await definitions.revisions(runId);
+    const entries = stored.length > 0 ? stored : [firstRevisionOf(record)];
+    const language = planLanguageOf(req);
+    res.json({
+      items: entries.map((entry, index) => ({
+        revision: entry.revision,
+        definitionHash: entry.definitionHash,
+        cause: entry.cause ?? null,
+        changes: entry.changes ?? null,
+        titles: changedTitlesOf(entry, entries[index - 1] ?? null, language),
+        stepCount: entry.definition?.steps?.length ?? 0,
+        createdAt: entry.createdAt
+      })),
+      nextCursor: null,
+      locked: record.source?.locked !== false
+    });
+  });
+
+  /**
+   * @swagger
+   * /api/runs/{runId}/plan/revisions/{revision}:
+   *   get:
+   *     summary: One revision of the plan of a version 2 workflow run
+   *     description: >-
+   *       The steps of the plan as revision `revision` had them, each with its title in the
+   *       caller's language, the For each it belongs to (`parent`) and the steps it waits for
+   *       (`after`), with the call that caused the revision and what it changed. The statuses
+   *       of the steps are those of the run now (`GET /api/runs/{runId}/plan`), not part of a
+   *       revision. The access check is the run's read check.
+   *     tags: [Runs]
+   *     security:
+   *       - bearerAuth: []
+   *       - sessionAuth: []
+   *     parameters:
+   *       - { in: path, name: runId, required: true, schema: { type: string } }
+   *       - { in: path, name: revision, required: true, schema: { type: integer, minimum: 1 } }
+   *       - { in: query, name: lang, schema: { type: string, example: de }, description: Language of the titles (default en) }
+   *     responses:
+   *       200:
+   *         description: >-
+   *           `{ runId, revision, definitionHash, cause, changes, createdAt, steps: [{ id, kind,
+   *           title, parent, after, chatVisible }] }`
+   *       400: { description: The revision is not a whole number of at least 1 (VALIDATION_FAILED) }
+   *       403: { description: Not the caller's run (FORBIDDEN) }
+   *       404: { description: No such run or revision, or not a run of a version 2 workflow (NOT_FOUND) }
+   *       409: { description: The definition of the run is missing (WORKFLOW_DEFINITION_MISSING) }
+   */
+  app.get(
+    buildServerPath('/api/runs/:runId/plan/revisions/:revision'),
+    authRequired,
+    async (req, res) => {
+      const { runId } = req.params;
+      const number = /^[1-9]\d{0,3}$/.test(req.params.revision)
+        ? Number(req.params.revision)
+        : null;
+      if (number === null) {
+        throw new ServiceError('VALIDATION_FAILED', 'The revision is a whole number of at least 1');
+      }
+      const { definitions, record } = await planSourceOf(runId, req.user);
+      const entry =
+        (await definitions.revision(runId, number)) ??
+        (number === 1 && record.source?.locked !== false ? firstRevisionOf(record) : null);
+      if (!entry) throw new ServiceError('NOT_FOUND', `The plan has no revision ${number}`);
+      const { steps } = planOf({ ...record, definition: entry.definition }, null, {
+        language: planLanguageOf(req)
+      });
+      res.json({
+        runId,
+        revision: entry.revision,
+        definitionHash: entry.definitionHash,
+        cause: entry.cause ?? null,
+        changes: entry.changes ?? null,
+        createdAt: entry.createdAt,
+        steps: steps.map(({ status: _status, ...step }) => step)
+      });
+    }
+  );
 
   app.get(buildServerPath('/api/runs/:runId/interactions'), authRequired, async (req, res) => {
     const { runId } = req.params;

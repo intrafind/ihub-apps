@@ -35,6 +35,7 @@ import { RUN_LOG_EVENTS, SSE_V2_EVENTS } from '../../../shared/runEvents.js';
 import { recordGoalCheck, recordGoalRun } from '../../telemetry/metrics.js';
 import { peekRunEnd, rememberRunEnd } from './agentRunEnd.js';
 import { causeOfSignal } from '../chat/abortCause.js';
+import { TODO_WRITE_TOOL_ID } from './agentToolIds.js';
 
 const COMPONENT = 'GoalCheck';
 
@@ -109,7 +110,9 @@ const ACTIONS = Object.freeze({
   goal_check_failed: 'Check the answer yourself, or send the goal again.',
   budget_tokens: 'Read what is still open and send the goal again to go on.',
   budget_time: 'Read what is still open and send the goal again to go on.',
-  budget_rounds: 'Read what is still open and send the goal again to go on.'
+  budget_rounds: 'Read what is still open and send the goal again to go on.',
+  // A run that goes on by itself: nothing for the person to do yet.
+  continues: 'Nothing yet: the agent goes on in a new run of this chat.'
 });
 
 /**
@@ -317,7 +320,8 @@ function journaledEnd(end) {
     endState: end.endState,
     reason: end.reason,
     result: plain(end.result, 600),
-    open: (Array.isArray(end.open) ? end.open : []).slice(0, 10).map(item => plain(item, 600))
+    open: (Array.isArray(end.open) ? end.open : []).slice(0, 10).map(item => plain(item, 600)),
+    ...(end.continues === true ? { continues: true } : {})
   };
 }
 
@@ -344,7 +348,8 @@ export function restoreGoalEnd(runId, events) {
       result: plain(end.result, 600),
       open: Array.isArray(end.open) ? end.open.map(item => plain(item, 600)) : [],
       reason: end.reason,
-      action: ACTIONS[end.reason]
+      ...(end.continues === true ? { continues: true } : {}),
+      action: end.continues === true ? ACTIONS.continues : ACTIONS[end.reason]
     };
     rememberRunEnd(runId, restored);
     return restored;
@@ -372,9 +377,18 @@ function emit(ctx, data) {
  * @param {(messages: Array<Object>, signal?: AbortSignal) => Promise<{verdict: string, reason: string}>} params.check
  * @param {number} [params.maxChecks]
  * @param {number} [params.maxIdleTurns]
+ * @param {(handover: {reason: string, result: string, open: string[]}) => boolean} [params.continueGoal]
+ *   A run that reached a limit with its goal open: asked whether the goal goes
+ *   on in a new run (`goalContinuation.js`); true when it does. Synchronous:
+ *   it decides and starts the hand-over, the end of this run says so.
  * @returns {Object} The seam, plus `state()` (tests).
  */
-export function goalSeam({ check, maxChecks = MAX_GOAL_CHECKS, maxIdleTurns = MAX_IDLE_TURNS }) {
+export function goalSeam({
+  check,
+  maxChecks = MAX_GOAL_CHECKS,
+  maxIdleTurns = MAX_IDLE_TURNS,
+  continueGoal = null
+}) {
   let checks = 0;
   let callsSinceAnswer = 0;
   let idleTurns = 0;
@@ -388,7 +402,7 @@ export function goalSeam({ check, maxChecks = MAX_GOAL_CHECKS, maxIdleTurns = MA
       rememberRunEnd(String(ctx.runId), {
         open: [],
         ...end,
-        action: ACTIONS[end.reason] || ACTIONS.goal_not_met
+        action: end.continues ? ACTIONS.continues : ACTIONS[end.reason] || ACTIONS.goal_not_met
       });
     }
   };
@@ -412,7 +426,24 @@ export function goalSeam({ check, maxChecks = MAX_GOAL_CHECKS, maxIdleTurns = MA
   /** The end of a run that reached a limit with its goal open, needing attention. */
   const budgetEnd = (budget, open = []) => {
     const end = BUDGET_ENDS[budget];
-    return { endState: 'needs_attention', result: end.result, open, reason: end.reason };
+    let continues = false;
+    if (typeof continueGoal === 'function') {
+      try {
+        continues = continueGoal({ reason: end.reason, result: end.result, open }) === true;
+      } catch (error) {
+        logger.warn('A goal that reached a limit could not go on in a new run', {
+          component: COMPONENT,
+          error: error.message
+        });
+      }
+    }
+    return {
+      endState: 'needs_attention',
+      result: end.result,
+      open,
+      reason: end.reason,
+      ...(continues ? { continues: true } : {})
+    };
   };
 
   /** The run reached a limit with its goal open: it ends needing attention, with the limit's code. */
@@ -448,7 +479,11 @@ export function goalSeam({ check, maxChecks = MAX_GOAL_CHECKS, maxIdleTurns = MA
     },
     stepEnd(ctx, step) {
       watchTime(ctx);
-      callsSinceAnswer += Array.isArray(step?.toolCalls) ? step.toolCalls.length : 0;
+      // Keeping the to-do list up to date is bookkeeping, not work toward the
+      // goal: it does not keep an idle run going.
+      callsSinceAnswer += Array.isArray(step?.toolCalls)
+        ? step.toolCalls.filter(call => call?.function?.name !== TODO_WRITE_TOOL_ID).length
+        : 0;
     },
     async onAnswer(ctx, info) {
       if (outcome) return null;

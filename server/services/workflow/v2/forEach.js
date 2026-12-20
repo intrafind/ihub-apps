@@ -331,6 +331,9 @@ export function restartLoopEntry(entry) {
     status: STEP_STATUS.PENDING,
     ...(entry?.attempt ? { attempt: entry.attempt } : {}),
     ...(entry?.startedAt ? { startedAt: entry.startedAt } : {}),
+    // The approval of a loop of a model-written plan stays: the person
+    // approved these items, and asking again would list the finished ones.
+    ...(entry?.loopApproval ? { loopApproval: entry.loopApproval } : {}),
     items
   };
 }

@@ -28,6 +28,20 @@ export function agentView(agent) {
     tools: structuredClone(content.tools || {}),
     skills: content.skills === true,
     mode: content.mode || 'free',
+    // The workflow a fixed agent follows, at the revision its owner pinned.
+    procedure:
+      content.mode === 'fixed' && content.procedure
+        ? { workflowId: content.procedure.workflowId, revision: content.procedure.revision }
+        : null,
+    // Whether a planned agent's plan waits for its owner, and whether that
+    // approval also covers the changes the agent makes to the plan later.
+    planApproval:
+      content.mode === 'planned' && content.planApproval
+        ? {
+            required: content.planApproval.required === true,
+            coversLaterChanges: content.planApproval.coversLaterChanges !== false
+          }
+        : null,
     delegation: content.delegation || 'normal',
     version: agent.version,
     createdAt: agent.createdAt,

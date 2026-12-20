@@ -11,7 +11,7 @@
  */
 
 import '@testing-library/jest-dom';
-import { render, screen, act, fireEvent, within } from '@testing-library/react';
+import { render, screen, act, fireEvent, within, cleanup } from '@testing-library/react';
 import { MemoryRouter, Route, Routes, useLocation } from 'react-router-dom';
 
 const AGENT_ID = 'agt_' + 'b'.repeat(32);
@@ -46,6 +46,19 @@ jest.mock('../../../client/src/api', () => {
   }
   return { __esModule: true, ...api };
 });
+
+const mockFetchUserWorkflows = jest.fn();
+jest.mock('../../../client/src/api/endpoints/userWorkflows', () => ({
+  __esModule: true,
+  fetchUserWorkflows: (...args) => mockFetchUserWorkflows(...args)
+}));
+
+// The flags the pages read; a test turns one on.
+const mockFlags = {};
+jest.mock('../../../client/src/shared/hooks/useFeatureFlags', () => ({
+  __esModule: true,
+  default: () => ({ isEnabled: (key, fallback) => mockFlags[key] ?? fallback })
+}));
 
 jest.mock('../../../client/src/pages/error/NotFound', () => ({
   __esModule: true,
@@ -103,11 +116,24 @@ const AGENT = {
 };
 
 beforeEach(() => {
+  for (const key of Object.keys(mockFlags)) delete mockFlags[key];
   for (const fn of Object.values(mockApi)) fn.mockReset();
   mockApi.fetchModels.mockResolvedValue([{ id: 'house-model', name: 'House model' }]);
   mockApi.fetchAgentFeed.mockResolvedValue({ items: [], nextCursor: null });
   mockApi.fetchAgentChats.mockResolvedValue({ items: [], nextCursor: null });
   mockApi.fetchAgent.mockResolvedValue({ ...AGENT });
+  mockFetchUserWorkflows.mockReset();
+  mockFetchUserWorkflows.mockResolvedValue({
+    items: [
+      {
+        id: 'uwf_aaaaaaaaaaaaaaaaaaaaaaaa',
+        name: { en: 'Ticket digest' },
+        revision: 4,
+        permissions: { canRun: true }
+      }
+    ],
+    nextCursor: null
+  });
 });
 
 describe('AgentsPage', () => {
@@ -205,6 +231,83 @@ describe('AgentEditorPage', () => {
     expect(content.tools.integrations).toEqual([{ id: 'jira' }]);
   });
 
+  it('follows a workflow at its current version in fixed mode, and asks for one', async () => {
+    mockApi.createAgent.mockResolvedValue({ ...AGENT });
+    await renderAt('/agents/new');
+    fireEvent.change(screen.getByLabelText(/^Name/), { target: { value: 'Digest' } });
+    fireEvent.change(screen.getByLabelText(/^Goal/), { target: { value: 'Summarise tickets' } });
+    fireEvent.click(screen.getByRole('radio', { name: /Fixed procedure/ }));
+    await act(async () => fireEvent.click(screen.getByRole('button', { name: 'Create agent' })));
+    expect(mockApi.createAgent).not.toHaveBeenCalled();
+    const select = screen.getByLabelText('Workflow');
+    expect(select).toHaveAttribute('aria-invalid', 'true');
+    fireEvent.change(select, { target: { value: 'uwf_aaaaaaaaaaaaaaaaaaaaaaaa' } });
+    expect(screen.getByText(/Uses version 4/)).toBeInTheDocument();
+    await act(async () => fireEvent.click(screen.getByRole('button', { name: 'Create agent' })));
+    expect(mockApi.createAgent).toHaveBeenCalledWith(
+      expect.objectContaining({
+        mode: 'fixed',
+        procedure: { workflowId: 'uwf_aaaaaaaaaaaaaaaaaaaaaaaa', revision: 4 }
+      })
+    );
+  });
+
+  it('does not offer planned mode while its flag is off', async () => {
+    await renderAt('/agents/new');
+    expect(screen.queryByRole('radio', { name: /With a plan/ })).not.toBeInTheDocument();
+  });
+
+  it('asks for plan approval in planned mode and warns that scheduled runs wait', async () => {
+    mockFlags.agentPlannedMode = true;
+    mockApi.createAgent.mockResolvedValue({ ...AGENT });
+    await renderAt('/agents/new');
+    fireEvent.change(screen.getByLabelText(/^Name/), { target: { value: 'Planner' } });
+    fireEvent.change(screen.getByLabelText(/^Goal/), { target: { value: 'Plan my week' } });
+    fireEvent.click(screen.getByRole('radio', { name: /With a plan/ }));
+    expect(screen.queryByTestId('agent-plan-approval-warning')).not.toBeInTheDocument();
+    fireEvent.click(screen.getByRole('switch', { name: /approve each plan/ }));
+    expect(screen.getByTestId('agent-plan-approval-warning')).toBeInTheDocument();
+    fireEvent.click(screen.getByRole('switch', { name: /also covers changes/ }));
+    await act(async () => fireEvent.click(screen.getByRole('button', { name: 'Create agent' })));
+    expect(mockApi.createAgent).toHaveBeenCalledWith(
+      expect.objectContaining({
+        mode: 'planned',
+        planApproval: { required: true, coversLaterChanges: false }
+      })
+    );
+  });
+
+  it('keeps planned mode for a planned agent when the flag is off', async () => {
+    mockApi.fetchAgent.mockResolvedValue({
+      ...AGENT,
+      mode: 'planned',
+      planApproval: { required: false, coversLaterChanges: true }
+    });
+    await renderAt(`/agents/${AGENT_ID}/edit`);
+    expect(screen.getByRole('radio', { name: /With a plan/ })).toBeChecked();
+    // Picking another mode in this edit keeps the way back.
+    fireEvent.click(screen.getByRole('radio', { name: /^Free/ }));
+    expect(screen.getByRole('radio', { name: /With a plan/ })).toBeInTheDocument();
+  });
+
+  it('keeps the pinned version and offers a newer one', async () => {
+    mockApi.fetchAgent.mockResolvedValue({
+      ...AGENT,
+      mode: 'fixed',
+      procedure: { workflowId: 'uwf_aaaaaaaaaaaaaaaaaaaaaaaa', revision: 2 }
+    });
+    mockApi.updateAgent.mockResolvedValue({ ...AGENT, version: 4 });
+    await renderAt(`/agents/${AGENT_ID}/edit`);
+    expect(screen.getByText(/Uses version 2/)).toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: 'Use version 4' }));
+    expect(screen.getByText(/Uses version 4/)).toBeInTheDocument();
+    await act(async () => fireEvent.click(screen.getByRole('button', { name: 'Save' })));
+    expect(mockApi.updateAgent.mock.calls[0][1].procedure).toEqual({
+      workflowId: 'uwf_aaaaaaaaaaaaaaaaaaaaaaaa',
+      revision: 4
+    });
+  });
+
   it('says so when the agent was changed elsewhere', async () => {
     mockApi.fetchAgent.mockResolvedValue({ ...AGENT });
     mockApi.updateAgent.mockRejectedValue(
@@ -266,6 +369,38 @@ describe('AgentPage', () => {
     expect(screen.getByTestId('where')).toHaveTextContent(
       `/agents/${AGENT_ID}/chats/new?prefill=Write+the+report&send=true`
     );
+  });
+
+  it('offers to work until done for a free agent and not for a fixed one', async () => {
+    mockFlags.goalRuns = true;
+    mockApi.fetchAgent.mockResolvedValue({ ...AGENT, mode: 'free' });
+    await renderAt(`/agents/${AGENT_ID}`);
+    expect(screen.getByRole('checkbox', { name: /Work until done/ })).toBeInTheDocument();
+    cleanup();
+
+    mockApi.fetchAgent.mockResolvedValue({ ...AGENT, mode: 'fixed' });
+    await renderAt(`/agents/${AGENT_ID}`);
+    expect(screen.queryByRole('checkbox', { name: /Work until done/ })).not.toBeInTheDocument();
+  });
+
+  it('does not list a chat whose goal goes on by itself as needing the person', async () => {
+    mockApi.fetchAgentFeed.mockResolvedValue({
+      items: [
+        {
+          chatId: 'chat-2',
+          title: 'Suppliers',
+          kind: 'conversation',
+          endState: 'needs_attention',
+          reason: 'budget_rounds',
+          continues: true,
+          openItems: [],
+          activityAt: new Date().toISOString()
+        }
+      ],
+      nextCursor: null
+    });
+    await renderAt(`/agents/${AGENT_ID}`);
+    expect(screen.queryByRole('region', { name: /needs you/ })).not.toBeInTheDocument();
   });
 
   it('deletes only after the name was typed, and lists what goes', async () => {

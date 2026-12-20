@@ -21,6 +21,7 @@ import { ScheduledTaskSource } from './tasks/taskSource.js';
 import { applyApprovalAnswer, applyApprovalExpiry } from './tasks/taskService.js';
 import { FollowUpSource, setFollowUpSource } from '../followups/followUpFire.js';
 import { ReportWakeSource, setReportWakeSource } from '../delegation/reportWake.js';
+import { GoalContinuationSource, setGoalContinuationSource } from '../agents/goalContinuation.js';
 import { onEventWritten } from '../run/events/eventAnnounce.js';
 
 const COMPONENT = 'Scheduler';
@@ -61,9 +62,14 @@ export function initScheduler() {
   setReportWakeSource(reports);
   scheduler.registerSource(reports);
 
+  // A goal run that reached a limit goes on in a new run (`agents/goalContinuation.js`).
+  const continuations = new GoalContinuationSource({ poke: () => scheduler.poke() });
+  setGoalContinuationSource(continuations);
+  scheduler.registerSource(continuations);
+
   // Events written on another worker reach the source that holds the lock.
   unwatchEvents = onEventWritten(written => {
-    for (const source of [followUps, reports]) {
+    for (const source of [followUps, reports, continuations]) {
       source.noteWritten(written).catch(error =>
         logger.warn('An event written elsewhere could not be looked at', {
           component: COMPONENT,
@@ -109,6 +115,7 @@ export function stopScheduler() {
   unwatchEvents = null;
   setFollowUpSource(null);
   setReportWakeSource(null);
+  setGoalContinuationSource(null);
   resetScheduler();
 }
 

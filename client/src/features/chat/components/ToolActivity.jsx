@@ -885,10 +885,68 @@ function ToolRow({ item, stalled, details }) {
       </RowLine>
       <ProgressLine item={item} />
       {stalled && <ActivityHint kind="stalled" />}
+      {item.todo && <TodoChecklist items={item.todo} />}
       <ItemOutcome item={item} />
       <ItemDetails item={item} show={details} />
       <ItemError item={item} />
     </li>
+  );
+}
+
+/**
+ * An agent's to-do list as the call set it: the server checked the list and
+ * sent it with the call (`todo/updated`).
+ */
+function TodoChecklist({ items }) {
+  const { t } = useTranslation();
+  const done = items.filter(entry => entry.status === 'done').length;
+  return (
+    <div className="mt-1 ms-5.5" data-testid="todo-checklist">
+      <p className="text-fg-muted">
+        {t('toolActivity.todo.label')} ·{' '}
+        {t('toolActivity.todo.summary', { done, total: items.length })}
+      </p>
+      <ul className="mt-0.5 space-y-0.5">
+        {items.map((entry, index) => {
+          const status = ['done', 'in_progress'].includes(entry.status) ? entry.status : 'pending';
+          let icon;
+          if (status === 'done')
+            icon = <Icon name="check-circle" size="sm" className="text-success" />;
+          else if (status === 'in_progress')
+            icon = <Icon name="arrow-right" size="sm" className="text-fg-muted-strong" />;
+          else
+            icon = (
+              <span
+                aria-hidden="true"
+                className="inline-block h-3 w-3 rounded-full border border-current text-fg-muted"
+              />
+            );
+          return (
+            <li
+              key={`${index}:${entry.text}`}
+              className="flex items-start gap-1.5"
+              data-status={status}
+            >
+              <span className="mt-0.5 flex h-4 w-4 shrink-0 items-center justify-center">
+                {icon}
+              </span>
+              <span className="sr-only">{t(`toolActivity.todo.status.${status}`)}: </span>
+              <span
+                className={`min-w-0 break-words ${
+                  status === 'done'
+                    ? 'text-fg-muted line-through'
+                    : status === 'in_progress'
+                      ? ACTIVE_LABEL
+                      : 'text-fg-muted-strong'
+                }`}
+              >
+                {entry.text}
+              </span>
+            </li>
+          );
+        })}
+      </ul>
+    </div>
   );
 }
 

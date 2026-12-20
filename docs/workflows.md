@@ -212,6 +212,17 @@ A run of a version 2 workflow keeps a copy of the workflow as it was when the ru
 - A failed run started again with **Restart** continues from the step that failed. Steps that finished keep their output.
 - If the copy is missing, the run cannot continue: it fails, and the plan returns `409 WORKFLOW_DEFINITION_MISSING`. Start the workflow again.
 
+#### Plan revisions
+
+A workflow run keeps the version it started with. A run that writes its own plan, such as a planned agent run, can change its plan while it runs. Each change is a new revision of the whole plan:
+
+- A step that has started stays as it is. A change that would alter or remove it is refused with `PLAN_STEP_IMMUTABLE`. A finished step keeps its result, and new or changed open steps run.
+- A plan that is not valid is refused with `400 PLAN_INVALID` and stores nothing.
+- A plan over a limit of [`workflows.plan`](platform.md#workflows) is refused with `PLAN_LIMIT_REACHED`.
+- A change written against an older revision is refused with `409 VERSION_CONFLICT`. A run that follows a fixed workflow refuses every change with `409 PLAN_LOCKED`.
+- `GET /api/runs/{runId}/plan/revisions` returns every revision, oldest first, with the call that caused it and what it changed. `GET /api/runs/{runId}/plan/revisions/{revision}` returns the steps of one revision. A run of a fixed workflow has one revision: the version it started with.
+- The revisions are deleted with the run.
+
 ### Finding and starting a workflow
 
 **Workflows** in the sidebar, under the apps, opens the list of the workflows you may run. It shows whenever **Admin → Features → Workflows** is on.

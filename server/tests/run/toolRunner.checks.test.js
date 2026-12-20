@@ -711,7 +711,8 @@ describe('the passthrough seam runs through the tool runner', () => {
       streaming: false,
       buildLogData: () => ({}),
       logInteraction: async () => {},
-      toolRunner: runner
+      toolRunner: runner,
+      language: 'de'
     });
     const controller = new AbortController();
     const toolDef = { id: 'workflow_report', passthrough: true };
@@ -731,6 +732,8 @@ describe('the passthrough seam runs through the tool runner', () => {
     assert.equal(params.chatId, 'chat-1');
     assert.deepEqual(params._fileData, [{ name: 'upload.pdf' }]);
     assert.equal(params._chatStored, true);
+    // The turn's language, as for the turn's other tools.
+    assert.equal(params.language, 'de');
     assert.equal('runId' in params, false);
     assert.equal('_chatHistory' in params, false);
     assert.equal(runOptions.signal, controller.signal);

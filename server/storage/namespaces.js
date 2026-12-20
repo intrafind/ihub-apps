@@ -336,6 +336,14 @@ export const RUNTIME_NAMESPACES = Object.freeze({
    */
   workflowDefinitions: 'workflow-definitions',
   /**
+   * The revisions of the plan of a new-engine execution whose definition is
+   * not locked (a planned agent run), one create-only document per revision
+   * (`<executionId>__<nnnn>`), filed under the execution's owner. The create
+   * decides which change is revision n (claim by create); the definition is
+   * rebuilt from the newest one. Deleted with the definition.
+   */
+  workflowDefinitionRevisions: 'workflow-definition-revisions',
+  /**
    * The state of each step of a new-engine workflow execution (#3788), one
    * document per holder of the execution's job (`<executionId>__<epoch>`,
    * epoch 0 before any job held it), filed under the execution's owner. A
@@ -530,6 +538,13 @@ export const RUNTIME_NAMESPACES = Object.freeze({
    * reader's `user-notification-state`.
    */
   announcements: 'announcements',
+  /**
+   * Guardrail evaluation runs (#4433): one document per run (state, progress,
+   * scores; offsets and kinds only, never text), and per run one blob
+   * `<runId>__items` with the outcome of every text for the drill-down. The
+   * newest 50 runs are kept.
+   */
+  guardrailEvalRuns: 'guardrail-eval-runs',
   /** One-time import markers, shared by every runtime store that has one. */
   runtimeImports: 'runtime-imports'
 });
@@ -595,7 +610,8 @@ export const INTERNAL_BLOB_NAMESPACE = '_ihub';
 export const STORED_BLOB_NAMESPACES = Object.freeze([
   ...Object.values(BLOB_NAMESPACES),
   RUNTIME_NAMESPACES.artifacts,
-  RUNTIME_NAMESPACES.websiteCorpora
+  RUNTIME_NAMESPACES.websiteCorpora,
+  RUNTIME_NAMESPACES.guardrailEvalRuns
 ]);
 
 /**

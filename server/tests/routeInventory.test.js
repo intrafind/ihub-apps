@@ -130,7 +130,10 @@ before(async () => {
           definitionHash: 'sha256:probe',
           definition: { steps: [{ id: 'start', kind: 'start' }] },
           source: { locked: true }
-        })
+        }),
+        // A locked run keeps no revisions: the routes answer its first one.
+        revisions: async () => [],
+        revision: async () => null
       }
     }
   });
@@ -283,7 +286,8 @@ describe('route inventory: the probed rows are true', () => {
           const url = template
             .replace(':runId', run.runId)
             .replace(':interactionId', interactionId)
-            .replace(':id', messageId);
+            .replace(':id', messageId)
+            .replace(':revision', '1');
           assert.equal(url.includes(':'), false, `${row.route}: a parameter has no value`);
           const res = await h.send(method.toLowerCase(), url, as, entry.probe.body);
           assert.equal(

@@ -30,6 +30,85 @@ more. If you lose access to something, the agent loses it too.
 
 Every change you save is a new version of the agent.
 
+## Let an agent follow a fixed procedure
+
+An agent can decide its own steps, or follow one of your workflows step by step. Use a fixed
+procedure when a task must run the same way every time, for example a weekly report with fixed
+sources and checks.
+
+1. Open the agent and select **Edit**.
+2. Under **How it works**, select **Fixed procedure**.
+3. Under **Workflow**, choose one of your workflows, or one shared with you to use.
+4. Select **Save**.
+
+The agent uses the version of the workflow that was current when you chose it. If you change the
+workflow later, the agent keeps the old version until you select **Use version N** in the agent's
+settings. Every message you send in a chat with the agent starts the workflow, and your message is
+its input. How the run ended shows on the agent's page, like any chat with it.
+
+A fixed agent does not offer **Work until done**: the workflow decides the steps. If the version is
+no longer kept, or you lose access to the workflow, the chat says so and the workflow does not
+start.
+
+## Let an agent plan its work
+
+An agent with a plan first looks around, then writes down its steps and how it knows it is done.
+Use it for larger tasks where you want to see the steps before the agent works on them. This mode
+is a preview.
+
+1. Open the agent and select **Edit**.
+2. Under **How it works**, select **With a plan**.
+3. Optional: switch on **Ask me to approve each plan before it runs**.
+4. Select **Save**.
+
+When you send a task, the agent first reads what it needs, with tools that change nothing. Then it
+writes its plan. The plan runs step by step, and a final check compares the result with what the
+plan says "done" means.
+
+If you asked to approve plans, the chat shows the plan with its steps, the tools each step uses and
+an estimate of the cost. Choose:
+
+- **Approve** to run the plan.
+- **Request changes**, then tell the agent in the chat what to change. It writes a new plan.
+- **Cancel** to stop. Nothing of the plan runs.
+
+A plan can contain more than steps one after the other:
+
+- **A loop** repeats steps for each item an earlier step found, for example one draft for each
+  customer. The plan shows loop steps as "4.1.", "4.2." and so on. The estimate counts each loop with
+  5 items.
+- **A choice** asks you a question and runs one set of steps for "yes" and another for "no", or one
+  for each answer you can pick.
+- **An action** calls a tool of the agent directly, for example to send an email, without a model
+  call in between.
+
+If the steps of a loop call a tool that asks for approval, the chat asks you once for the whole loop.
+The question lists the items, and your answer covers each call for the items it lists. If the list
+is too long for one question, it shows the first items, and the rest are held back. If a loop has more
+items than it can take, the chat asks whether to work on the first ones or to stop. When you start a
+stopped run again, the items that are done are not run again.
+
+While a plan runs, the agent can change the steps that have not started yet. What is done stays
+done. By default your approval covers these changes. Switch off **My approval also covers changes the
+agent makes while the plan runs**, and the chat asks you again before the changed steps run. The
+chat also asks again when the agent adds an action to a plan after it has read content from outside,
+such as a web page or an email.
+
+Scheduled runs of an agent that asks for approval wait for you each time.
+
+### Follow the plan
+
+The answer shows the plan in one card, under the heading **Plan**. The card lists the steps in the
+order they run, each with its status: **Not started**, **Running**, **Waiting for an answer**,
+**Done**, **Failed** or **Skipped**. Steps of a loop are numbered under the loop, for example "2.1.".
+The card says how many steps are done and how often the agent changed the plan.
+
+Select **History of the plan** to see each change: the steps the agent added, changed or took out,
+and why. The first entry is the plan the agent started with.
+
+When you open the chat again later, the card shows the plan as it ended and its history. After the
+run is deleted, the card says that the plan is no longer kept.
+
 ## Give an agent a task
 
 Open the agent and type the task under **Give the agent a task**, then select **Start**. A new chat
@@ -64,12 +143,18 @@ The agent also stops and the chat ends as **Needs attention** when:
 
 - it answers twice in a row without doing anything new,
 - 20 checks were not enough,
-- it reached one of its limits: 4 hours, 1000 tool rounds or 2 million tokens by default. The
-  chat says which one. Send the goal again to go on,
+- it reached one of its limits: 4 hours, 1000 tool rounds or 2 million tokens by default, and it
+  may not go on by itself any more (see below). The chat says which limit. Send the goal again to
+  go on,
 - the check itself failed.
 
-These limits are larger than those of a normal answer. Your administrator sets them under
-**Admin → Platform → Limits & retention → Runs**, in **Agents working until done**.
+These limits are larger than those of a normal answer. When the agent reaches one with the goal
+still open, it goes on by itself in a new run of the same chat, up to 3 times by default. The new
+answer is marked **Continued in a new run** and starts from a note of what is still open. It reads
+what the run before found in the chat. To stop it, select **Stop**.
+
+Your administrator sets these limits under **Admin → Platform → Limits & retention → Runs**, in
+**Agents working until done**.
 
 The answer lists each check with its reason, and its summary says where the goal stands. Your
 message is marked **Goal**.
@@ -77,6 +162,15 @@ message is marked **Goal**.
 ![An answer that worked until done, with two goal checks](assets/screenshots/agent-goal-run.png)
 
 You can also tick **Work until done** under **Give the agent a task** on the agent page.
+
+## Follow the agent's to-do list
+
+For a task of several steps, the agent writes a to-do list and updates it as it works. Open the
+answer's activity to see it: under each **Update the to-do list** row, the list shows what is done,
+what the agent works on now, and what is still open. The agent also tells you in a sentence or two
+what it found and what it does next.
+
+The list belongs to the answer. It is not stored anywhere else and changes nothing outside the chat.
 
 ## What the agent did
 
@@ -132,6 +226,11 @@ Agents are off until you switch them on:
 
 **Work until done** is a separate preview: **Admin → Features → Work Until Done**. It needs
 Agents. Each check is one extra model call on the chat's model, charged to the person in the chat.
+
+**With a plan** is a separate preview: **Admin → Features → Agents With a Plan**. It needs Agents.
+When you switch the preview off again, agents keep the setting and their owners can still edit
+it, but their chats run without a plan, as agents that decide their own steps, until you switch it
+on again.
 
 How many agents a person may have, and how many earlier versions of an agent are kept, is set in
 the [platform configuration](platform.md#agents).

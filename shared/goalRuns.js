@@ -26,6 +26,13 @@ export const GOAL_VERDICTS = Object.freeze(['not_met', 'met', 'impossible', 'fai
 export const GOAL_BUDGET_REASONS = Object.freeze(['budget_tokens', 'budget_time', 'budget_rounds']);
 
 /**
+ * The event a run writes to its chat when it reached a limit with its goal
+ * open and may go on: the chat wakes in a new run with the handover note
+ * (`server/services/agents/goalContinuation.js`).
+ */
+export const GOAL_CONTINUE_EVENT_TYPE = 'goal.continue';
+
+/**
  * Why a run that worked until done stopped without its goal met, as the
  * reason of its end (`agents.reason.*` in the chat): the check found the goal
  * impossible; turns without progress; the checks ran out; the check failed;

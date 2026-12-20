@@ -95,7 +95,8 @@ export class AgentChatIndex {
    * @param {string} agentId
    * @param {string} chatId
    * @param {Object} fields - `title`, `kind`, `endState`, `result`, `openItems`, `ownerId`,
-   *   `agentVersion`, `activityAt`, `endedAt`, `reason`, `action`.
+   *   `agentVersion`, `activityAt`, `endedAt`, `reason`, `action`, `continues` (the goal
+   *   goes on in a new run: the end needs nobody yet).
    * @returns {Promise<Object|null>}
    */
   async upsert(agentId, chatId, fields = {}) {
@@ -121,6 +122,8 @@ export class AgentChatIndex {
       // Why a run ended blocked or needing attention, and what the user should do.
       reason: fields.reason !== undefined ? fields.reason : (current.reason ?? null),
       action: fields.action !== undefined ? fields.action : (current.action ?? null),
+      continues:
+        fields.continues !== undefined ? fields.continues === true : current.continues === true,
       createdAt: current.createdAt || now,
       activityAt: fields.activityAt || now,
       ...(fields.endedAt || current.endedAt ? { endedAt: fields.endedAt || current.endedAt } : {})

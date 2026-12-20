@@ -167,7 +167,9 @@ A scheduled run ends after the task's `maxRunMinutes` or `runs.unattended.maxWal
 
 ### The limits of an agent that works until done
 
-A chat with an agent that has a goal works until the goal is met, so it gets larger limits of its own: `runs.autonomous.maxWallClockMinutes` (**240 minutes**), `runs.autonomous.maxToolRounds` (1000) and `runs.autonomous.maxTokensPerRun` (2,000,000 tokens). They replace the limits of an answer for that run only. When the run reaches one of them, it stops, keeps what it has done, and the chat needs you: it says which limit it reached (`budget_time`, `budget_rounds` or `budget_tokens` in the run's goal result). Send the goal again to go on. The ceilings are 1,440 minutes, 5,000 tool rounds and 10,000,000 tokens.
+A chat with an agent that has a goal works until the goal is met, so it gets larger limits of its own: `runs.autonomous.maxWallClockMinutes` (**240 minutes**), `runs.autonomous.maxToolRounds` (1000) and `runs.autonomous.maxTokensPerRun` (2,000,000 tokens). They replace the limits of an answer for that run only. When the run reaches one of them, it stops, keeps what it has done, and the chat needs you: it says which limit it reached (`budget_time`, `budget_rounds` or `budget_tokens` in the run's goal result). The ceilings are 1,440 minutes, 5,000 tool rounds and 10,000,000 tokens.
+
+While `runs.autonomous.maxContinuations` (3, at most 10) allows it, such a run does not need you yet: the chat goes on by itself in a new run, with the same goal, its checks and these limits, and starts from a note of the goal and what is still open. The new run waits until the run before has stored its answer, runs as the chat's owner in the scheduled-run pool, and counts against `runs.maxWakesPerChatPerHour`. With chat turns not running as jobs on the run service (`runs.chatJobs`, `runs.chatOnRunService`), no new run starts. Only when the count is used up does the chat need you; send the goal again to go on.
 
 The token limit counts the agent's own model calls. A wait for your approval does not start the limits again: the run goes on with what it has not used yet. The goal checks are not counted, because they run on their own model call after each answer. If the server restarts during a run, the run that is picked up again starts its time and token limits from zero.
 
@@ -216,6 +218,7 @@ Every key is below `platform.json → runs`. *Scope* says what a limit is counte
 | `autonomous.maxWallClockMinutes` | `240` | 1–1440 | run | yes | Minutes one chat may work on its goal before it stops and shows what is still open |
 | `autonomous.maxToolRounds` | `1000` | 1–5000 | run | yes | Tool rounds one chat may use while it works on its goal |
 | `autonomous.maxTokensPerRun` | `2000000` | 1–10000000 | run | yes | Tokens one chat may use while it works on its goal |
+| `autonomous.maxContinuations` | `3` | 0–10 | chat | yes | New runs a chat starts by itself, one after the other, when a run reaches a limit above with its goal open; `0`: none |
 | `maxConcurrent` | — | 1–1000 | installation | no | Not enforced yet: runs that execute at once |
 | `maxConcurrentPerUser` | — | 1–100 | user | yes | Not enforced yet: runs of one user that execute at once |
 | `maxQueuedPerUser` | — | 1–1000 | user | yes | Runs of one user that wait for a free place or execute; over it a new run is refused (`429 RUN_QUEUE_FULL`) |

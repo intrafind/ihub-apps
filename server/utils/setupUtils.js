@@ -68,8 +68,9 @@ export const RETIRED_IHUB_TOOL_FILES = Object.freeze(
  * are read in place from the start: the chat context tools
  * (`services/chat/chatContextTools.js`), the `delegate` tool of sub-agents
  * (`services/delegation/delegateTools.js`), the follow-up tools
- * (`services/followups/followUpTools.js`) and the tools of agent chats
- * (`services/agents/agentTools.js`). Paths relative to server/defaults.
+ * (`services/followups/followUpTools.js`), the tools of agent chats
+ * (`services/agents/agentTools.js`) and of planned mode
+ * (`services/agents/planTools.js`). Paths relative to server/defaults.
  */
 export const IN_PLACE_IHUB_TOOL_FILES = Object.freeze(
   [
@@ -83,9 +84,12 @@ export const IN_PLACE_IHUB_TOOL_FILES = Object.freeze(
     'finish_run',
     'list_sub_agents',
     'notify_user',
+    'plan_close_step',
+    'plan_set',
     'read_chat',
     'schedule_followup',
-    'search_chats'
+    'search_chats',
+    'todo_write'
   ].map(id => `tools/${id}.json`)
 );
 
@@ -113,7 +117,9 @@ export const IMPORT_ONLY_DEFAULT_FILES = [
   'tools/iFinder.json',
   ...RETIRED_IHUB_TOOL_FILES,
   ...IN_PLACE_IHUB_TOOL_FILES,
-  'config/mcpServers.json'
+  'config/mcpServers.json',
+  // Shipped guardrail evaluation sets are read in place from server/defaults.
+  'guardrail-eval/'
 ];
 
 /**

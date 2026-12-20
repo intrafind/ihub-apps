@@ -550,6 +550,7 @@
     },
     "wake": {
       "followUp": "Wiedervorlage, um die Sie um {{time}} gebeten haben",
+      "goalContinued": "In neuem Lauf fortgesetzt: Der Lauf davor hat ein Limit erreicht",
       "other": "Von selbst gestartet, ohne neue Nachricht",
       "subAgent_one": "Gestartet, weil ein Sub-Agent fertig ist",
       "subAgent_other": "Gestartet, weil {{count}} Sub-Agenten fertig sind"
@@ -11215,6 +11216,8 @@
         "autonomousMaxWallClockMinutesHint": "Beim Limit stoppt der Agent, und der Chat zeigt, was noch offen ist.",
         "autonomousMaxToolRounds": "Tool-Runden pro Ziel",
         "autonomousMaxTokensPerRun": "Tokens pro Ziel",
+        "autonomousMaxContinuations": "Neue Läufe pro Ziel",
+        "autonomousMaxContinuationsHint": "Erreicht ein Lauf ein Limit und ist das Ziel noch offen, arbeitet der Agent in einem neuen Lauf weiter, so oft wie hier angegeben. 0: Er stoppt.",
         "groupMax": "Längste Aufbewahrung durch eine Gruppe",
         "groupMaxHint": "Eine Gruppe kann Chats und Originaldateien ihrer Mitglieder länger aufbewahren als oben eingestellt, höchstens so lange. Kein Limit: auch unbegrenzt."
       },
@@ -11397,7 +11400,14 @@
         "creditCard": "Kreditkartennummern",
         "deTaxId": "Steuer-IDs",
         "providerKey": "API-Schlüssel von KI-Anbietern und Code-Hostern",
-        "privateKey": "Private Schlüssel"
+        "privateKey": "Private Schlüssel",
+        "name": "Namen",
+        "address": "Adressen",
+        "organisation": "Organisationen",
+        "dateOfBirth": "Geburtsdaten",
+        "word": "Gelistete Wörter",
+        "custom": "Eigene Muster",
+        "secret": "Schlüssel und Passwörter dieser Installation"
       },
       "scope": {
         "systemPrompt": "Systemprompt der App",
@@ -11546,7 +11556,106 @@
         "duration": "{{ms}} ms"
       },
       "people_one": "{{count}} Person",
-      "people_other": "{{count}} Personen"
+      "people_other": "{{count}} Personen",
+      "evaluation": {
+        "title": "Auswertung",
+        "subtitle": "Messen Sie eine Schutzregel an Beispieltexten, bevor sie warnt oder blockiert: wie viel sie findet (Trefferquote) und wie oft sie richtig liegt (Genauigkeit). Die Beispieltexte sind erfunden; nichts aus echten Chats wird verwendet.",
+        "loadError": "Die Auswertung konnte nicht geladen werden",
+        "runLoadError": "Der Lauf konnte nicht geladen werden",
+        "newRun": "Neue Auswertung",
+        "pickSet": "Beispieltexte",
+        "pickDetectors": "Was gemessen wird",
+        "allBuiltin": "Alle eingebauten Muster",
+        "allBuiltinHint": "Zum Vergleich: jedes Muster, das iHub mitbringt, ohne Ihre eigenen Wörter und Muster.",
+        "secretsHint": "Schlüssel und Passwörter dieser Installation werden nie gemessen: Die Beispieltexte können sie nicht enthalten.",
+        "start": "Auswertung starten",
+        "started": "Auswertung gestartet.",
+        "finished": "Auswertung fertig.",
+        "runs": "Auswertungen",
+        "noRuns": "Noch nichts ausgewertet.",
+        "runsError": "Die Auswertungen konnten nicht geladen werden: {{error}}",
+        "retry": "Erneut versuchen",
+        "deleteRun": "Diesen Lauf löschen",
+        "deleted": "Lauf gelöscht.",
+        "sets": "Beispieltexte",
+        "shipped": "Mitgeliefert",
+        "setFacts_one": "{{count}} Text",
+        "setFacts_other": "{{count}} Texte",
+        "howToRead": "So lesen Sie die Zahlen",
+        "builtinShort": "Eingebaute Muster",
+        "customKind": "Eigenes Muster „{{label}}“",
+        "na": "k. A.",
+        "cancel": "Abbrechen",
+        "progress": "Fortschritt",
+        "progressText": "{{done}} von {{total}} geprüft",
+        "resultTitle": "Ergebnis der Auswertung",
+        "resultOn": "Mit „{{set}}“, gestartet {{when}}",
+        "readHint": "Richtig: wie erwartet gefunden. Übersehen: im Beispiel, aber nicht gefunden; solcher Text ginge ungeprüft hinaus. Erfunden: gefunden, wo das Beispiel nichts hat; jemand würde grundlos gewarnt. Klicken Sie auf eine Zahl, um die Texte zu sehen.",
+        "itemError": "Der Detektor ist bei diesem Text fehlgeschlagen; er zählt, als wäre nichts gefunden worden.",
+        "state": {
+          "queued": "Wartet",
+          "running": "Läuft",
+          "done": "Fertig",
+          "failed": "Fehlgeschlagen",
+          "cancelled": "Abgebrochen",
+          "interrupted": "Unterbrochen"
+        },
+        "ended": {
+          "failed": "Dieser Lauf ist fehlgeschlagen. Starten Sie ihn erneut.",
+          "cancelled": "Dieser Lauf wurde abgebrochen.",
+          "interrupted": "Dieser Lauf wurde beim Neustart des Servers unterbrochen. Starten Sie ihn erneut."
+        },
+        "detector": {
+          "guardrail": "Schutzregel „{{name}}“",
+          "builtin": "Eingebaute Muster: {{kinds}}",
+          "wordlist": "Wortliste „{{label}}“",
+          "regex": "Eigenes Muster „{{label}}“"
+        },
+        "outcome": {
+          "right": "Richtig",
+          "missed": "Übersehen",
+          "invented": "Erfunden",
+          "wrongKind": "Falsche Art",
+          "wrongKindNote": "als andere Art gefunden"
+        },
+        "legend": {
+          "sample": "Text",
+          "expected": "erwartet",
+          "found": "gefunden"
+        },
+        "drawer": {
+          "hint": "Unterstrichen: was laut Beispiel gefunden werden soll. Umrahmt: was gefunden wurde.",
+          "empty": "Keine Texte.",
+          "more": "Weitere Texte zeigen"
+        },
+        "table": {
+          "kind": "Art",
+          "expected": "Erwartet",
+          "precision": "Genauigkeit",
+          "recall": "Trefferquote",
+          "total": "Abgedeckte Arten",
+          "all": "alle Arten",
+          "notCovered": "Nicht abgedeckt",
+          "few": "Wenige Beispiele: nur ein grober Anhaltspunkt",
+          "summary": "Genauigkeit {{precision}} · Trefferquote {{recall}} · Verdeckte Zeichen {{chars}} · Texte mit Lücken: {{leaking}}",
+          "openCount": "{{outcome}}: {{count}} bei {{kind}}. Texte zeigen",
+          "errors_one": "{{count}} Text fehlgeschlagen",
+          "errors_other": "{{count}} Texte fehlgeschlagen"
+        },
+        "badge": {
+          "label": "Letzte Auswertung",
+          "numbers": "Genauigkeit {{precision}}, Trefferquote {{recall}}",
+          "stale": "Veraltet",
+          "staleHint": "Die Detektoren wurden nach dieser Auswertung geändert. Werten Sie erneut aus.",
+          "incomplete_one": "Unvollständig: {{count}} Text nicht geprüft",
+          "incomplete_other": "Unvollständig: {{count}} Texte nicht geprüft",
+          "none": "Diese Schutzregel wurde noch nie an Beispieltexten gemessen.",
+          "evaluateFirst": "Erst auswerten"
+        },
+        "entityModel": "Entitätenmodell „{{name}}“",
+        "entityService": "NER-Dienst „{{name}}“",
+        "licence": "Lizenz: {{licence}}"
+      }
     }
   },
   "cloudStorage": {
@@ -13794,6 +13903,15 @@
         "no_progress": "Kein Fortschritt zum Ziel",
         "failed": "Ziel nicht geprüft"
       }
+    },
+    "todo": {
+      "label": "To-do-Liste",
+      "summary": "{{done}} von {{total}} erledigt",
+      "status": {
+        "pending": "Offen",
+        "in_progress": "In Arbeit",
+        "done": "Erledigt"
+      }
     }
   },
   "mcpApps": {
@@ -15966,6 +16084,10 @@
     "EXECUTION_ACTIVE": "Brechen Sie den Workflow ab, bevor Sie ihn löschen.",
     "WORKFLOW_FORMAT_UNSUPPORTED": "Dieser Workflow nutzt ein Format oder einen Schritt, den dieser Server nicht ausführen kann.",
     "WORKFLOW_DEFINITION_MISSING": "Die Definition, mit der dieser Workflow-Lauf gestartet wurde, fehlt. Starten Sie den Workflow neu.",
+    "PLAN_LOCKED": "Dieser Lauf folgt einem festen Ablauf. Sein Plan kann nicht geändert werden.",
+    "PLAN_LIMIT_REACHED": "Der Plan überschreitet eine Grenze, die Ihre Administration festgelegt hat.",
+    "PLAN_INVALID": "Der Plan ist ungültig.",
+    "PLAN_STEP_IMMUTABLE": "Ein Schritt, der schon begonnen hat, kann nicht geändert oder entfernt werden.",
     "IMPORT_IN_PROGRESS": "Es läuft bereits ein Konfigurationsimport. Versuchen Sie es erneut, sobald dieser beendet ist.",
     "IMPORT_FAILED": "Die Konfiguration konnte nicht importiert werden.",
     "CONTENT_VALIDATION_FAILED": "Der Inhalt des Eintrags ist ungültig.",
@@ -16150,6 +16272,7 @@
     "QUOTA_USER_WORKFLOWS": "Sie haben die höchste Zahl an Workflows erreicht. Löschen Sie einen, um Platz zu schaffen.",
     "USER_WORKFLOW_FORBIDDEN": "Das können Sie mit diesem Workflow nicht tun.",
     "USER_WORKFLOW_STEP_NOT_ALLOWED": "Ein Schritt nutzt etwas, das ein persönlicher Workflow nicht nutzen kann.",
+    "USER_WORKFLOW_VERSION_GONE": "Die festgelegte Version dieses Workflows wird nicht mehr aufbewahrt. Legen Sie eine neuere Version fest.",
     "USER_WORKFLOW_CAPABILITY_DENIED": "Ein Schritt nutzt etwas, das hier nicht verfügbar ist.",
     "USER_WORKFLOW_ACCESS_CHANGED": "Ihr Zugriff auf diesen Workflow hat sich geändert. Laden Sie die Seite neu.",
     "WORKFLOW_DRAFT_INVALID_ANSWER": "Der Assistent konnte aus der Beschreibung keine Schritte machen. Versuchen Sie es erneut oder beschreiben Sie es anders.",
@@ -16174,8 +16297,14 @@
     "AGENT_UNATTENDED_NOT_ALLOWED": "Dieser Agent kann nicht laufen, während Sie abwesend sind: Sie dürfen keine unbeaufsichtigte Ausführung nutzen.",
     "AGENT_NOT_FOUND": "Diesen Agenten gibt es nicht, oder Sie können ihn nicht öffnen.",
     "GOAL_NOT_AVAILABLE": "Dieser Chat kann nicht bis zum Ziel arbeiten: Er muss ein Chat mit einem Agenten sein und eine Nachricht haben, und die Funktion muss eingeschaltet sein.",
+    "AGENT_PROCEDURE_NOT_AVAILABLE": "Ein Agent mit festem Ablauf startet seinen Workflow nur mit einer neuen Nachricht.",
     "AGENT_LIMIT_REACHED": "Sie haben so viele Agenten, wie Sie haben dürfen ({{limit}}). Löschen Sie einen, um einen neuen anzulegen.",
-    "AGENTS_UNAVAILABLE": "Agenten können gerade nicht gespeichert werden. Versuchen Sie es später erneut."
+    "AGENTS_UNAVAILABLE": "Agenten können gerade nicht gespeichert werden. Versuchen Sie es später erneut.",
+    "GUARDRAIL_EVAL_SET_NOT_FOUND": "Diese Beispieltexte gibt es nicht.",
+    "GUARDRAIL_EVAL_RUN_NOT_FOUND": "Diese Auswertung gibt es nicht.",
+    "GUARDRAIL_EVAL_DETECTOR_UNAVAILABLE": "Das lässt sich nicht auswerten. Prüfen Sie, ob die Schutzregel noch existiert und eine Wortliste oder ein Muster hat.",
+    "GUARDRAIL_EVAL_RUN_STATE": "Diese Auswertung lässt sich in ihrem jetzigen Zustand nicht ändern.",
+    "GUARDRAIL_EVAL_QUEUE_FULL": "Es warten schon fünf Auswertungen. Versuchen Sie es in einer Minute erneut."
   },
   "workspace": {
     "backTo": "Zurück zu {{name}}",
@@ -17369,7 +17498,28 @@
       "create": "Agent anlegen",
       "conflict": "Der Agent wurde inzwischen an anderer Stelle geändert. Laden Sie die Seite neu und ändern Sie ihn noch einmal.",
       "limitReached": "Sie haben so viele Agenten, wie Sie haben dürfen. Löschen Sie einen, um einen neuen anzulegen.",
-      "saveFailed": "Der Agent konnte nicht gespeichert werden."
+      "saveFailed": "Der Agent konnte nicht gespeichert werden.",
+      "mode": {
+        "label": "Arbeitsweise",
+        "free": "Frei",
+        "freeHint": "Der Agent entscheidet seine Schritte selbst.",
+        "fixed": "Fester Ablauf",
+        "fixedHint": "Der Agent folgt Schritt für Schritt einem Ihrer Workflows.",
+        "workflow": "Workflow",
+        "chooseWorkflow": "Workflow auswählen",
+        "noWorkflows": "Sie haben noch keine Workflows. Legen Sie zuerst einen unter Workflows an.",
+        "pinned": "Nutzt Version {{revision}}. Änderungen am Workflow gelten erst, wenn Sie eine neuere Version wählen.",
+        "newer": "Version {{revision}} ist neuer.",
+        "useNewer": "Version {{revision}} verwenden",
+        "workflowRequired": "Wählen Sie den Workflow, dem der Agent folgt.",
+        "planned": "Mit Plan",
+        "plannedHint": "Der Agent sieht sich zuerst um, schreibt einen Plan aus Schritten mit den Kriterien, die das Ergebnis erfüllen muss, und arbeitet ihn dann ab.",
+        "approvalRequired": "Jeden Plan vor dem Start von mir freigeben lassen",
+        "approvalCoversChanges": "Meine Freigabe gilt auch für Änderungen, die der Agent während des Laufs macht",
+        "approvalCoversChangesHint": "Der Agent kann Schritte, die noch nicht begonnen haben, ändern, ohne Sie erneut zu fragen.",
+        "approvalFixedHint": "Ein Plan läuft so, wie Sie ihn freigegeben haben: Der Agent kann ihn während des Laufs nicht ändern.",
+        "approvalScheduledWarning": "Geplante Läufe warten jedes Mal auf Sie."
+      }
     },
     "endState": {
       "done": "Erledigt",
@@ -17444,6 +17594,35 @@
       "doneWhenPlaceholder": "Optional, zum Beispiel: Der Bericht nennt jeden Lieferanten mit Quelle",
       "marker": "Ziel",
       "doneWhenMarker": "erledigt, wenn: {{condition}}"
+    }
+  },
+  "plan": {
+    "title": "Plan",
+    "stepsDone": "{{done}} von {{total}} Schritten erledigt",
+    "changedTimes_one": "Einmal geändert",
+    "changedTimes_other": "{{count}}-mal geändert",
+    "unavailable": "Der Plan dieser Antwort kann nicht angezeigt werden. Er wird vielleicht nicht mehr aufbewahrt.",
+    "status": {
+      "pending": "Nicht gestartet",
+      "running": "Läuft",
+      "waiting": "Wartet auf Antwort",
+      "completed": "Fertig",
+      "failed": "Fehlgeschlagen",
+      "skipped": "Übersprungen",
+      "unknown": "Ergebnis unbekannt"
+    },
+    "history": {
+      "title": "Verlauf des Plans",
+      "first": "Erster Plan",
+      "revision": "Änderung {{number}}",
+      "added": "Hinzugefügt: {{steps}}",
+      "changed": "Geändert: {{steps}}",
+      "removed": "Herausgenommen: {{steps}}",
+      "noStepChanged": "Kein Schritt hat sich geändert.",
+      "why": "Warum:",
+      "closedStep": "Der Agent hat einen Schritt herausgenommen, den er nicht mehr braucht.",
+      "revised": "Der Agent hat den Plan während der Arbeit geändert.",
+      "unavailable": "Die Änderungen an diesem Plan können nicht angezeigt werden."
     }
   }
 }

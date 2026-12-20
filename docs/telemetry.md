@@ -472,8 +472,8 @@ Runs that wait to start or to continue (the run executor: scheduled runs, and ch
 `platform.runs.chatJobs` is on, the default):
 
 - `ihub.chat_events` - counter of the events that wait for a chat (a message sent into a running
-  answer), by `ihub.chat_event.type` (`steer`, `followup`, `delegate.report`, `trigger`,
-  `handoff`, `notice`) and `ihub.chat_event.outcome`: `created` (stored), `apply` (read at a step), `fire`
+  answer), by `ihub.chat_event.type` (`steer`, `followup`, `delegate.report`,
+  `goal.continue`, `trigger`, `handoff`, `notice`) and `ihub.chat_event.outcome`: `created` (stored), `apply` (read at a step), `fire`
   (sent as the next turn), `cancel` (removed by its owner or by chat retention), `drop` (expired,
   stopped or not taken), `lost` (a decision that came after another one) and `integrity` (a
   stored record that does not verify; it is never applied). A steady `integrity` count means
@@ -616,6 +616,11 @@ iHub product counters & gauges:
   rising share of `no_progress` and `not_met` says the agents' goals are vague or their tools
   too weak. The check's own model call is recorded like every call of the model client.
   Per process: sum across workers
+- `ihub.workflow.plan.amends` - counter of the changes of the plan of runs that write their own
+  plan, by `ihub.plan.outcome` (`stored`: a new revision, `repeated`: the same call again,
+  `unchanged`: the plan equals the last revision, or the refusal: `locked`, `limit`, `invalid`,
+  `immutable`, `conflict`). A rising share of `invalid` and `immutable` says the model writes poor
+  plans; `conflict` says two changes raced. Per process: sum across workers
 - `ihub.projects.items.linked` - counter of items added to a project, by `ihub.item.kind`
   (`ifinder-document`, `ifinder-query`, `page`, `other`), `ihub.item.origin` (`single` for the
   user route, `admin` for the admin route and its batch, `batch` for the batch add of the user
@@ -658,6 +663,18 @@ iHub product counters & gauges:
   that the message was then sent or changed) and `guardrail.action`
   (the guardrail's action; `observe` for test mode). Kinds and counts go to the guardrail events,
   never text
+- `ihub.guardrail_eval.runs` + `ihub.guardrail_eval.duration` - counter and histogram (seconds) of
+  the guardrail evaluation runs an admin started (**Admin → Platform → Guardrails → Evaluation**), by
+  `guardrail_eval.outcome` (`done`, `failed`, `cancelled`, `interrupted`: the worker stopped while
+  it ran). Each run has a root span `guardrail_eval.run` with `guardrail_eval.entries`,
+  `guardrail_eval.detectors` and `guardrail_eval.outcome`, and a child span
+  `guardrail_eval.detect {detector}` per detector; an entity detector's span also has
+  `guardrail_eval.runtime` (`native-gpu`, `native-cpu`, `wasm` or `service`). The buckets reach
+  one hour, because a run over a large set takes minutes. No set id, guardrail id or text is a label or an
+  attribute. An evaluation never counts in `ihub.guardrail.checks` and writes no guardrail event
+- `ihub.guardrail_eval.detector.duration` - histogram (seconds) of the time one detector of an
+  evaluation run took over the whole set, by `guardrail.detector` (`builtin`, `regex`, `wordlist`,
+  `guardrail` for a whole guardrail, `entities`) and `error.type` when it failed on some texts
 - `ihub.ifinder.browser.requests` + `ihub.ifinder.browser.duration` - counter and histogram
   (seconds) of the interactive iFinder requests of the iFinder browser
   (`/api/integrations/ifinder/profiles…`, `/api/integrations/ifinder/documents/_search`,

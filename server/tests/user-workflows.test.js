@@ -44,7 +44,8 @@ const {
   assertPersonalRestartAllowed,
   personalWorkflowForChat
 } = await import('../routes/userWorkflowRoutes.js');
-const { tryHandleMentionWorkflow } = await import('../services/workflow/mentionWorkflow.js');
+const { startAgentProcedure, tryHandleMentionWorkflow } =
+  await import('../services/workflow/mentionWorkflow.js');
 const { getUserWorkflowRepository } =
   await import('../services/userWorkflows/UserWorkflowRepository.js');
 const { default: errorHandler } = await import('../middleware/errorHandler.js');
@@ -607,6 +608,84 @@ describe('a personal workflow started from a chat', () => {
 
     // Someone it was not shared with: the mention stays ordinary text.
     assert.deepEqual(await mention(GRACE, created.id, ['any-workflow']), { handled: false });
+  });
+});
+
+describe('the procedure of a fixed agent', () => {
+  const ada = () => ({ ...ADA, groups: [...ADA.groups] });
+
+  it('runs the revision the agent pinned, and refuses one that is no longer kept', async () => {
+    const created = await create(ADA);
+    const saved = await drive(route.update, {
+      user: ADA,
+      params: { workflowId: created.id },
+      body: { workflow: { ...REPORT, name: { en: 'Monthly report' } }, expectedRevision: 1 }
+    });
+    assert.equal(saved.statusCode, 200, JSON.stringify(saved.body));
+
+    const pinned = await personalWorkflowForChat(ada(), created.id, { revision: 1 });
+    assert.deepEqual(pinned.workflow.name, { en: 'Weekly report' });
+    assert.equal(pinned.record.revision, 1);
+    const current = await personalWorkflowForChat(ada(), created.id, { revision: 2 });
+    assert.deepEqual(current.workflow.name, { en: 'Monthly report' });
+    await assert.rejects(personalWorkflowForChat(ada(), created.id, { revision: 9 }), {
+      code: 'USER_WORKFLOW_VERSION_GONE'
+    });
+  });
+
+  it('lets only who may edit the workflow pin an earlier revision', async () => {
+    const created = await create(ADA);
+    await drive(route.update, {
+      user: ADA,
+      params: { workflowId: created.id },
+      body: { workflow: { ...REPORT, name: { en: 'Monthly report' } }, expectedRevision: 1 }
+    });
+    const grace = () => ({ ...GRACE, groups: [...GRACE.groups] });
+    await share(ADA, created.id, [{ type: 'user', id: GRACE.id, permission: 'use' }]);
+    await assert.rejects(
+      personalWorkflowForChat(grace(), created.id, { revision: 1, pinning: true }),
+      { code: 'USER_WORKFLOW_FORBIDDEN' }
+    );
+    const current = await personalWorkflowForChat(grace(), created.id, {
+      revision: 2,
+      pinning: true
+    });
+    assert.equal(current.record.revision, 2);
+    // A run keeps the pin the agent was saved with.
+    const run = await personalWorkflowForChat(grace(), created.id, { revision: 1 });
+    assert.equal(run.record.revision, 1);
+    await share(ADA, created.id, [{ type: 'user', id: GRACE.id, permission: 'edit' }]);
+    const editor = await personalWorkflowForChat(grace(), created.id, {
+      revision: 1,
+      pinning: true
+    });
+    assert.equal(editor.record.revision, 1);
+    const owner = await personalWorkflowForChat(ada(), created.id, { revision: 1, pinning: true });
+    assert.equal(owner.record.revision, 1);
+  });
+
+  it('starts in the agent chat without the app offering workflows, and only for who may run it', async () => {
+    const created = await create(ADA);
+    const start = user =>
+      startAgentProcedure({
+        procedure: { workflowId: created.id, revision: 1 },
+        app: { id: 'agt_x' },
+        messages: [{ role: 'user', content: 'Rivers to ada@example.org' }],
+        conversation: [{ role: 'user', content: 'Rivers to ada@example.org' }],
+        chatId: `chat-procedure-${user.id}`,
+        appId: 'agt_x',
+        messageId: null,
+        user: { ...user, groups: [...user.groups] },
+        clientLanguage: 'en',
+        persistence: null
+      });
+    const started = await start(ADA);
+    assert.equal(started.handled, true);
+    assert.equal(started.response.status, 'streaming');
+
+    const refused = await start(GRACE);
+    assert.equal(refused.statusCode, 400);
+    assert.match(refused.response.message, /no longer available/);
   });
 });
 

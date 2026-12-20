@@ -195,6 +195,13 @@ export function limitFieldText(t, id) {
     'runs.autonomous.maxTokensPerRun': [
       t('admin.limits.fields.autonomousMaxTokensPerRun', 'Tokens per goal'),
       ''
+    ],
+    'runs.autonomous.maxContinuations': [
+      t('admin.limits.fields.autonomousMaxContinuations', 'New runs per goal'),
+      t(
+        'admin.limits.fields.autonomousMaxContinuationsHint',
+        'When a run reaches a limit with its goal open, the agent goes on in a new run, this many times. 0: it stops.'
+      )
     ]
   };
   const [label, hint] = texts[id] || [id, ''];

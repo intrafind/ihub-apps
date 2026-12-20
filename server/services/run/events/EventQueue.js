@@ -71,6 +71,8 @@ export const QUEUE_EVENT_TYPES = Object.freeze([
   'followup',
   'steer',
   'delegate.report',
+  // A goal run that reached a limit goes on in a new run (`agents/goalContinuation.js`).
+  'goal.continue',
   'trigger',
   'handoff',
   // A notice for the person (`notify_user`): it waits until they saw it.

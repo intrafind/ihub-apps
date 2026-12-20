@@ -78,6 +78,12 @@ export const RUNTIME_ERASURE_TABLE = Object.freeze({
   // Keyed by the hash of an AI output and filed under nobody, but a record
   // names who produced it when `provenance.recordUser` says so.
   'provenance-records': { filedUnder: 'system', step: 'provenanceRecords' },
+  'guardrail-eval-runs': {
+    filedUnder: 'system',
+    exempt:
+      'Evaluation runs of shipped sets: numbers and detector settings, no person in them; ' +
+      'who started a run is in the audit log only.'
+  },
   'provenance-meta': {
     filedUnder: 'system',
     exempt: 'One document: the installation id.'
@@ -109,6 +115,7 @@ export const RUNTIME_ERASURE_TABLE = Object.freeze({
   interactions: { filedUnder: 'user', step: 'interactions' },
   'workflow-state': { filedUnder: 'user', step: 'workflowState' },
   'workflow-definitions': { filedUnder: 'user', step: 'workflowState' },
+  'workflow-definition-revisions': { filedUnder: 'user', step: 'workflowState' },
   'workflow-step-states': { filedUnder: 'user', step: 'workflowState' },
   // Keyed by execution id; removed with the state of the execution.
   'workflow-active': { filedUnder: 'workflow-state', step: 'workflowState' },

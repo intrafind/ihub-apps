@@ -903,6 +903,7 @@
     },
     "wake": {
       "followUp": "Follow-up you asked for at {{time}}",
+      "goalContinued": "Continued in a new run: the run before reached a limit",
       "other": "Started by itself, without a new message",
       "subAgent_one": "Started because a sub-agent finished",
       "subAgent_other": "Started because {{count}} sub-agents finished"
@@ -10679,6 +10680,8 @@
         "autonomousMaxWallClockMinutesHint": "At the limit the agent stops and the chat shows what is still open.",
         "autonomousMaxToolRounds": "Tool rounds per goal",
         "autonomousMaxTokensPerRun": "Tokens per goal",
+        "autonomousMaxContinuations": "New runs per goal",
+        "autonomousMaxContinuationsHint": "When a run reaches a limit with its goal open, the agent goes on in a new run, this many times. 0: it stops.",
         "groupMax": "Longest a group may keep",
         "groupMaxHint": "A group can keep its members' chats and original files longer than the values above, up to this. No limit: also forever."
       },
@@ -10861,7 +10864,14 @@
         "creditCard": "Credit card numbers",
         "deTaxId": "German tax IDs",
         "providerKey": "API keys of AI providers and code hosts",
-        "privateKey": "Private keys"
+        "privateKey": "Private keys",
+        "name": "Names",
+        "address": "Addresses",
+        "organisation": "Organisations",
+        "dateOfBirth": "Dates of birth",
+        "word": "Listed words",
+        "custom": "Own patterns",
+        "secret": "Keys and passwords of this installation"
       },
       "scope": {
         "systemPrompt": "System prompt of the app",
@@ -11010,7 +11020,106 @@
         "duration": "{{ms}} ms"
       },
       "people_one": "{{count}} person",
-      "people_other": "{{count}} people"
+      "people_other": "{{count}} people",
+      "evaluation": {
+        "title": "Evaluation",
+        "subtitle": "Measure a guardrail on sample texts before it warns or blocks: how much it finds (recall) and how often it is right (precision). The sample texts are made up; nothing of a real chat is used.",
+        "loadError": "The evaluation could not be loaded",
+        "runLoadError": "The run could not be loaded",
+        "newRun": "New evaluation",
+        "pickSet": "Sample texts",
+        "pickDetectors": "What to measure",
+        "allBuiltin": "All built-in patterns",
+        "allBuiltinHint": "For comparison: every pattern iHub ships, without your own words or patterns.",
+        "secretsHint": "Keys and passwords of this installation are never measured: the sample texts cannot hold them.",
+        "start": "Start evaluation",
+        "started": "Evaluation started.",
+        "finished": "Evaluation finished.",
+        "runs": "Evaluations",
+        "noRuns": "Nothing evaluated yet.",
+        "runsError": "The evaluations could not be loaded: {{error}}",
+        "retry": "Try again",
+        "deleteRun": "Delete this run",
+        "deleted": "Run deleted.",
+        "sets": "Sample texts",
+        "shipped": "Shipped",
+        "setFacts_one": "{{count}} text",
+        "setFacts_other": "{{count}} texts",
+        "howToRead": "How to read the numbers",
+        "builtinShort": "Built-in patterns",
+        "customKind": "Own pattern \"{{label}}\"",
+        "na": "n/a",
+        "cancel": "Cancel",
+        "progress": "Progress",
+        "progressText": "{{done}} of {{total}} checked",
+        "resultTitle": "Evaluation result",
+        "resultOn": "On \"{{set}}\", started {{when}}",
+        "readHint": "Right: found as expected. Missed: in the sample but not found; such text would leave unchecked. Invented: found where the sample has nothing; a person would be warned for nothing. Click a number to see the texts.",
+        "itemError": "The detector failed on this text; it counts as nothing found.",
+        "state": {
+          "queued": "Waiting",
+          "running": "Running",
+          "done": "Done",
+          "failed": "Failed",
+          "cancelled": "Cancelled",
+          "interrupted": "Interrupted"
+        },
+        "ended": {
+          "failed": "This run failed. Start it again.",
+          "cancelled": "This run was cancelled.",
+          "interrupted": "This run stopped when the server restarted. Start it again."
+        },
+        "detector": {
+          "guardrail": "Guardrail \"{{name}}\"",
+          "builtin": "Built-in patterns: {{kinds}}",
+          "wordlist": "Word list \"{{label}}\"",
+          "regex": "Own pattern \"{{label}}\""
+        },
+        "outcome": {
+          "right": "Right",
+          "missed": "Missed",
+          "invented": "Invented",
+          "wrongKind": "Wrong kind",
+          "wrongKindNote": "found as another kind"
+        },
+        "legend": {
+          "sample": "Text",
+          "expected": "expected",
+          "found": "found"
+        },
+        "drawer": {
+          "hint": "Underlined: what the sample says should be found. Outlined: what was found.",
+          "empty": "No texts.",
+          "more": "Show more texts"
+        },
+        "table": {
+          "kind": "Kind",
+          "expected": "Expected",
+          "precision": "Precision",
+          "recall": "Recall",
+          "total": "Covered kinds",
+          "all": "all kinds",
+          "notCovered": "Not covered",
+          "few": "Few examples: treat as a rough guide",
+          "summary": "Precision {{precision}} · Recall {{recall}} · Characters hidden {{chars}} · Texts that would leak: {{leaking}}",
+          "openCount": "{{outcome}}: {{count}} for {{kind}}. Show the texts",
+          "errors_one": "{{count}} text failed",
+          "errors_other": "{{count}} texts failed"
+        },
+        "badge": {
+          "label": "Last evaluation",
+          "numbers": "Precision {{precision}}, recall {{recall}}",
+          "stale": "Stale",
+          "staleHint": "The detectors changed after this evaluation. Run it again.",
+          "incomplete_one": "Incomplete: {{count}} text not checked",
+          "incomplete_other": "Incomplete: {{count}} texts not checked",
+          "none": "This guardrail was never measured on sample texts.",
+          "evaluateFirst": "Evaluate first"
+        },
+        "entityModel": "Entity model \"{{name}}\"",
+        "entityService": "NER service \"{{name}}\"",
+        "licence": "Licence: {{licence}}"
+      }
     }
   },
   "cloudStorage": {
@@ -13795,6 +13904,15 @@
         "no_progress": "No progress toward the goal",
         "failed": "Goal not checked"
       }
+    },
+    "todo": {
+      "label": "To-do list",
+      "summary": "{{done}} of {{total}} done",
+      "status": {
+        "pending": "Open",
+        "in_progress": "In progress",
+        "done": "Done"
+      }
     }
   },
   "mcpApps": {
@@ -15967,6 +16085,10 @@
     "EXECUTION_ACTIVE": "Cancel the workflow before deleting it.",
     "WORKFLOW_FORMAT_UNSUPPORTED": "This workflow uses a format or a step this server cannot run.",
     "WORKFLOW_DEFINITION_MISSING": "The definition this workflow run started with is missing. Start the workflow again.",
+    "PLAN_LOCKED": "This run follows a fixed procedure. Its plan cannot change.",
+    "PLAN_LIMIT_REACHED": "The plan exceeds a limit set by your administrator.",
+    "PLAN_INVALID": "The plan is not valid.",
+    "PLAN_STEP_IMMUTABLE": "A step that has already started cannot be changed or removed.",
     "IMPORT_IN_PROGRESS": "Another configuration import is in progress. Try again once it has finished.",
     "IMPORT_FAILED": "The configuration could not be imported.",
     "CONTENT_VALIDATION_FAILED": "The item content is not valid.",
@@ -16151,6 +16273,7 @@
     "QUOTA_USER_WORKFLOWS": "You have reached the most workflows you can keep. Delete one to make room.",
     "USER_WORKFLOW_FORBIDDEN": "You cannot do this with this workflow.",
     "USER_WORKFLOW_STEP_NOT_ALLOWED": "A step uses something a personal workflow cannot use.",
+    "USER_WORKFLOW_VERSION_GONE": "The pinned version of this workflow is no longer kept. Pin a newer version.",
     "USER_WORKFLOW_CAPABILITY_DENIED": "A step uses something that is not available here.",
     "USER_WORKFLOW_ACCESS_CHANGED": "Your access to this workflow changed. Reload the page.",
     "WORKFLOW_DRAFT_INVALID_ANSWER": "The assistant could not turn the description into steps. Try again or describe it differently.",
@@ -16175,8 +16298,14 @@
     "AGENT_UNATTENDED_NOT_ALLOWED": "This agent cannot run while you are away: you may not use unattended work.",
     "AGENT_NOT_FOUND": "This agent does not exist, or you cannot open it.",
     "GOAL_NOT_AVAILABLE": "This chat cannot work until done: it must be a chat with an agent, have a message, and the feature must be on.",
+    "AGENT_PROCEDURE_NOT_AVAILABLE": "An agent with a fixed procedure starts its workflow only from a new message.",
     "AGENT_LIMIT_REACHED": "You have as many agents as you may have ({{limit}}). Delete one to create another.",
-    "AGENTS_UNAVAILABLE": "Agents cannot be stored right now. Try again later."
+    "AGENTS_UNAVAILABLE": "Agents cannot be stored right now. Try again later.",
+    "GUARDRAIL_EVAL_SET_NOT_FOUND": "This set of sample texts does not exist.",
+    "GUARDRAIL_EVAL_RUN_NOT_FOUND": "This evaluation does not exist.",
+    "GUARDRAIL_EVAL_DETECTOR_UNAVAILABLE": "This cannot be evaluated. Check that the guardrail still exists and has a word list or a pattern.",
+    "GUARDRAIL_EVAL_RUN_STATE": "This evaluation cannot be changed in its current state.",
+    "GUARDRAIL_EVAL_QUEUE_FULL": "Five evaluations are waiting already. Try again in a minute."
   },
   "workspace": {
     "backTo": "Back to {{name}}",
@@ -17370,7 +17499,28 @@
       "create": "Create agent",
       "conflict": "The agent was changed somewhere else in the meantime. Reload the page and make your change again.",
       "limitReached": "You have as many agents as you can have. Delete one to create another.",
-      "saveFailed": "The agent could not be saved."
+      "saveFailed": "The agent could not be saved.",
+      "mode": {
+        "label": "How it works",
+        "free": "Free",
+        "freeHint": "The agent decides its own steps.",
+        "fixed": "Fixed procedure",
+        "fixedHint": "The agent follows one of your workflows, step by step.",
+        "workflow": "Workflow",
+        "chooseWorkflow": "Choose a workflow",
+        "noWorkflows": "You have no workflows yet. Create one under Workflows first.",
+        "pinned": "Uses version {{revision}}. Changes to the workflow apply only when you choose a newer version.",
+        "newer": "Version {{revision}} is newer.",
+        "useNewer": "Use version {{revision}}",
+        "workflowRequired": "Choose the workflow the agent follows.",
+        "planned": "With a plan",
+        "plannedHint": "The agent looks around first, writes a plan of steps with the criteria the result must meet, and then works through it.",
+        "approvalRequired": "Ask me to approve each plan before it runs",
+        "approvalCoversChanges": "My approval also covers changes the agent makes while the plan runs",
+        "approvalCoversChangesHint": "The agent can change steps that have not started yet without asking you again.",
+        "approvalFixedHint": "A plan runs as you approved it: the agent cannot change it while it runs.",
+        "approvalScheduledWarning": "Scheduled runs will wait for you each time."
+      }
     },
     "endState": {
       "done": "Done",
@@ -17445,6 +17595,35 @@
       "doneWhenPlaceholder": "Optional, for example: the report lists every supplier with a source",
       "marker": "Goal",
       "doneWhenMarker": "done when: {{condition}}"
+    }
+  },
+  "plan": {
+    "title": "Plan",
+    "stepsDone": "{{done}} of {{total}} steps done",
+    "changedTimes_one": "Changed once",
+    "changedTimes_other": "Changed {{count}} times",
+    "unavailable": "The plan of this answer cannot be shown. It may no longer be kept.",
+    "status": {
+      "pending": "Not started",
+      "running": "Running",
+      "waiting": "Waiting for an answer",
+      "completed": "Done",
+      "failed": "Failed",
+      "skipped": "Skipped",
+      "unknown": "Outcome unknown"
+    },
+    "history": {
+      "title": "History of the plan",
+      "first": "First plan",
+      "revision": "Change {{number}}",
+      "added": "Added: {{steps}}",
+      "changed": "Changed: {{steps}}",
+      "removed": "Taken out: {{steps}}",
+      "noStepChanged": "No step changed.",
+      "why": "Why:",
+      "closedStep": "The agent took out a step it no longer needs.",
+      "revised": "The agent changed the plan while it worked.",
+      "unavailable": "The changes to this plan cannot be shown."
     }
   }
 }

@@ -21,7 +21,8 @@ const STORED_ACTIVITY_FIELDS = [
   'guardrailNotices',
   'workflowSteps',
   'workflowResult',
-  'outputFormat'
+  'outputFormat',
+  'planRunId'
 ];
 
 /**

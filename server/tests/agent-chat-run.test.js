@@ -17,6 +17,7 @@ import assert from 'node:assert/strict';
 import { randomUUID } from 'node:crypto';
 
 import { getAgentRepository } from '../services/agents/AgentRepository.js';
+import { handOffToWorkflow } from '../services/chat/chatTurnStart.js';
 import {
   FEATURES,
   STAFF_APP,
@@ -92,9 +93,63 @@ describe('a message to an agent chat', () => {
     const own = await harness.as('anna').get(`/api/apps/${agent.id}`);
     assert.equal(own.status, 200, own.text);
     assert.equal(own.body.id, agent.id);
-    assert.deepEqual(own.body.agent, { id: agent.id, version: 1 });
+    assert.deepEqual(own.body.agent, { id: agent.id, version: 1, mode: 'free' });
     assert.equal(own.body.system, undefined);
     assert.equal((await harness.as('ben').get(`/api/apps/${agent.id}`)).status, 404);
+  });
+});
+
+describe('an agent with a fixed procedure', () => {
+  async function fixedAgent() {
+    const agent = await newAgent();
+    return getAgentRepository().update(
+      agent.id,
+      current => ({
+        ...current.content,
+        mode: 'fixed',
+        procedure: { workflowId: 'uwf_0123456789abcdef01234567', revision: 2 }
+      }),
+      { actor: harness.user('anna') }
+    );
+  }
+
+  it('hands the message to its workflow, never to the model', async () => {
+    const agent = await fixedAgent();
+    const res = await postChat('anna', agent.id);
+    // Personal workflows are off in this fixture: the workflow is not there to run.
+    assert.equal(res.status, 400, res.text);
+    assert.match(res.text, /no longer available/);
+    assert.equal(harness.turns.length, 0);
+  });
+
+  it('refuses a rebuilt turn, a wake, Run again and a resume after a connect', async () => {
+    const procedure = { workflowId: 'uwf_0123456789abcdef01234567', revision: 2 };
+    const cases = [
+      { request: { storedQuestion: true } },
+      { request: { wake: { type: 'followup' } } },
+      { request: { runAgain: { runId: 'run-1' } } },
+      { request: {}, connectResume: { record: { id: 'resume-1' } } }
+    ];
+    for (const extra of cases) {
+      const outcome = await handOffToWorkflow({ agent: { procedure }, ...extra });
+      assert.equal(outcome?.refusal?.code, 'AGENT_PROCEDURE_NOT_AVAILABLE', JSON.stringify(extra));
+    }
+  });
+
+  it('refuses to work until done', async () => {
+    agentConfig({ goalRuns: true });
+    const agent = await fixedAgent();
+    const res = await harness
+      .as('anna')
+      .post(`/api/chats/${randomUUID()}/messages`)
+      .send({
+        appId: agent.id,
+        message: { role: 'user', content: 'Go', messageId: `m-${randomUUID()}` },
+        goal: {}
+      });
+    assert.equal(res.status, 400, res.text);
+    assert.equal(res.body.code, 'GOAL_NOT_AVAILABLE');
+    assert.equal(harness.turns.length, 0);
   });
 });
 
@@ -115,8 +170,12 @@ describe('work until done (feature goalRuns)', () => {
     const res = await postMessage('anna', agent.id, { goal: { doneWhen: 'each has a source' } });
     assert.ok([200, 202].includes(res.status), res.text);
     const turn = harness.turns.at(-1);
-    assert.equal(turn.extraSeams.length, 1);
-    assert.equal(turn.extraSeams[0].name, 'goal');
+    // The agent's to-do list, then the goal loop.
+    assert.deepEqual(
+      turn.extraSeams.map(seam => seam.name),
+      ['todo', 'goal']
+    );
+    assert.equal(turn.goalRun, true);
     // The stored question keeps the condition, so the chat shows it and a job rebuilds it.
     assert.deepEqual(turn.persistence.message, {
       metadata: { goal: { doneWhen: 'each has a source' } }
@@ -139,11 +198,16 @@ describe('work until done (feature goalRuns)', () => {
     assert.equal(harness.turns.length, 0);
   });
 
-  it('a message without a goal runs no goal loop', async () => {
+  it('a message without a goal runs no goal loop, only the to-do list', async () => {
     agentConfig({ goalRuns: true });
     const agent = await newAgent();
     const res = await postMessage('anna', agent.id);
     assert.ok([200, 202].includes(res.status), res.text);
-    assert.deepEqual(harness.turns.at(-1).extraSeams ?? [], []);
+    const turn = harness.turns.at(-1);
+    assert.deepEqual(
+      (turn.extraSeams ?? []).map(seam => seam.name),
+      ['todo']
+    );
+    assert.equal(turn.goalRun, undefined);
   });
 });

@@ -47,7 +47,7 @@ function textTurn(content) {
   ];
 }
 
-function toolTurn(id, query) {
+function toolTurn(id, query, name = 'webSearch') {
   return [
     {
       choices: [
@@ -60,7 +60,10 @@ function toolTurn(id, query) {
                 index: 0,
                 id,
                 type: 'function',
-                function: { name: 'webSearch', arguments: JSON.stringify({ query }) }
+                function: {
+                  name,
+                  arguments: JSON.stringify(name === 'webSearch' ? { query } : query)
+                }
               }
             ]
           },
@@ -226,6 +229,27 @@ test('answers without a tool call after a check stop the loop as no progress', a
   assert.equal(end.reason, 'no_progress');
   const last = frames.filter(f => f.type === SSE_V2_EVENTS.GOAL_CHECKED).at(-1);
   assert.equal(last.data.outcome, 'no_progress');
+});
+
+test('an update of the to-do list alone does not keep an idle run going', async () => {
+  const { loop } = makeLoop([
+    textTurn('Working on it.'),
+    toolTurn('t1', { items: [{ text: 'Find suppliers', status: 'in_progress' }] }, 'todo_write'),
+    textTurn(' Still working.'),
+    textTurn(' Almost.')
+  ]);
+  const { check, seen } = scripted([
+    { verdict: 'not_met', reason: 'Nothing found yet.' },
+    { verdict: 'not_met', reason: 'Nothing found yet.' }
+  ]);
+  const seam = goalSeam({ check });
+  const todoTool = { id: 'todo_write', name: 'todo_write', description: 'list', parameters: {} };
+  const { runId } = await run(loop, seam, {
+    tools: [searchTool, todoTool],
+    executeTool: async () => 'Saved.'
+  });
+  assert.equal(seen.length, 2);
+  assert.equal(peekRunEnd(runId).reason, 'no_progress');
 });
 
 test('the checks run out: needs attention, with what is still open', async () => {
@@ -522,6 +546,47 @@ test('the time limit of the run settles the goal with budget_time; a plain stop 
   }
 });
 
+test('a goal that may go on in a new run says so in its end', async () => {
+  const { loop } = makeLoop([toolTurn('c1', 'a'), textTurn('A only.')]);
+  const { check } = scripted([{ verdict: 'not_met', reason: 'B is missing.' }]);
+  const asked = [];
+  const seam = goalSeam({
+    check,
+    continueGoal: handover => {
+      asked.push(handover);
+      return true;
+    }
+  });
+  const { runId } = await run(loop, seam, { policies: { budgets: { maxToolRounds: 1 } } });
+  const end = peekRunEnd(runId);
+  assert.equal(end.reason, 'budget_rounds');
+  assert.equal(end.continues, true);
+  assert.match(end.action, /goes on in a new run/);
+  assert.deepEqual(asked, [
+    {
+      reason: 'budget_rounds',
+      result: 'The run used up its tool rounds before the goal was met.',
+      open: ['B is missing.']
+    }
+  ]);
+});
+
+test('a goal whose hand-over fails ends as before', async () => {
+  const { loop } = makeLoop([toolTurn('c1', 'a'), textTurn('A only.')]);
+  const { check } = scripted([{ verdict: 'not_met', reason: 'B is missing.' }]);
+  const seam = goalSeam({
+    check,
+    continueGoal: () => {
+      throw new Error('no queue');
+    }
+  });
+  const { runId } = await run(loop, seam, { policies: { budgets: { maxToolRounds: 1 } } });
+  const end = peekRunEnd(runId);
+  assert.equal(end.reason, 'budget_rounds');
+  assert.equal(end.continues, undefined);
+  assert.match(end.action, /send the goal again/);
+});
+
 test('the time limit is watched from the first call a resumed run makes, before any step', async () => {
   const { abortCause } = await import('../../services/chat/abortCause.js');
   const { check } = scripted([]);
@@ -589,6 +654,27 @@ test('a ledger whose last check carries no end restores nothing', () => {
   ];
   assert.equal(restoreGoalEnd('run-restore-none', ledger), null);
   assert.equal(peekRunEnd('run-restore-none'), null);
+});
+
+test('a goal that goes on in a new run is restored as going on', async () => {
+  const { runLog, events } = await captureRunLog();
+  const { runId } = await runLog.startRun({ kind: 'chat', user: { id: 'user-ada' } });
+  const { loop } = makeLoop([toolTurn('c1', 'a'), textTurn('A only.')], { runLog });
+  const { check } = scripted([{ verdict: 'not_met', reason: 'B is missing.' }]);
+  await run(loop, goalSeam({ check, continueGoal: () => true }), {
+    runId,
+    policies: { budgets: { maxToolRounds: 1 } }
+  });
+  const live = peekRunEnd(runId);
+  assert.equal(live.continues, true);
+
+  resetRunEnds();
+  const restored = restoreGoalEnd(
+    runId,
+    events.filter(event => event.runId === runId)
+  );
+  assert.equal(restored.continues, true, 'a restart does not notify a goal that goes on');
+  assert.equal(restored.action, live.action);
 });
 
 test('a run that used up its tokens before an approval gets the approved result, then answers without tools', async () => {

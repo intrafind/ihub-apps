@@ -7,9 +7,10 @@ import { wakeTime } from '../utils/followUpFormat';
 
 /**
  * Why an answer started without a message: the wake marker the server stored
- * on it (`wake`: `{ eventId, origin, type, scheduledAt, dueAt?, reports? }`). A
- * follow-up says when the person asked for it; the reports of background
- * sub-agents say how many finished.
+ * on it (`wake`: `{ eventId, origin, type, scheduledAt, dueAt?, reports?,
+ * continuation? }`). A follow-up says when the person asked for it; the
+ * reports of background sub-agents say how many finished; a goal that went on
+ * in a new run says that the run before reached a limit.
  *
  * @param {Object} props
  * @param {{origin?: string, type?: string, scheduledAt?: string}} props.wake
@@ -31,7 +32,9 @@ export default function WakeLine({ wake }) {
                 ? 'Started because a sub-agent finished'
                 : 'Started because {{count}} sub-agents finished'
           })
-        : t('chat.wake.other', 'Started by itself, without a new message');
+        : wake.type === 'goal.continue'
+          ? t('chat.wake.goalContinued', 'Continued in a new run: the run before reached a limit')
+          : t('chat.wake.other', 'Started by itself, without a new message');
   return (
     <p
       className="mb-1 flex items-center gap-1.5 text-xs text-fg-muted-strong"

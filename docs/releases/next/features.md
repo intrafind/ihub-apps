@@ -113,6 +113,24 @@ You can now stop content from reaching a model or an answer, or only watch for i
 
 **Learn more:** [Content Guardrails](../../guardrails.md)
 
+
+## Measure a Guardrail Before It Warns or Blocks
+
+**For:** admins · **Available:** under **Admin → Platform → Guardrails → Evaluation**
+
+You can now test a guardrail on sample texts before it acts on real messages.
+
+- Pick a set of sample texts, German or English, and the guardrails to measure.
+- The result shows per kind how much was found, missed or found by mistake, as precision and recall.
+- Select a number to read the texts behind it.
+- The guardrail list and the switch to warn or block show the last result, and **Stale** after a change.
+- Measure an entity model or an NER service you run yourself, for names and addresses. iHub ships none.
+
+The sample texts are made up. Nothing of a real chat is used.
+
+![Result of the guardrail Personal data on the German sample texts: per kind the expected, right, missed and invented passages, precision and recall](../../assets/screenshots/releases/guardrail-evaluation-result.png)
+
+**Learn more:** [Evaluate a Guardrail](../../guardrails-evaluation.md)
 ## Let a Workflow Run by Itself, on a Schedule or When Another System Calls It (Preview)
 
 **For:** admins · users · **Available:** with **Admin → Features → Workflows** switched on
@@ -831,6 +849,8 @@ goal and instructions. Every chat with it starts from those and from what it rem
 - An agent runs as the person who created it, with their rights and connections. Nobody else sees it.
 - Its page shows what each chat ended with (**Done**, **Nothing to do**, **Blocked**, **Needs attention**), what is still open, and the chats that wait for you.
 - Its **Memory** can be read and changed.
+- For a task of several steps, the agent keeps a to-do list. The answer's activity shows it as a checklist of what is done, in progress and open.
+- An agent can follow a fixed procedure: one of your workflows, at the version you chose. Every message starts the workflow.
 
 To open agents to a pilot group after the upgrade, switch on **Admin → Features → Agents** and give
 only that group **Use agents** under **Admin → Groups**.
@@ -847,12 +867,28 @@ goal is met. If not, the agent gets the reason and goes on.
 
 - The agent stops when the goal is met, when it cannot be reached (**Blocked**), or when it makes no progress (**Needs attention**).
 - The answer lists every check with its reason.
-- A goal has larger limits than a normal answer: 4 hours, 1000 tool rounds and 2 million tokens by default, set under **Admin → Platform → Limits & retention → Runs**. At a limit the chat needs attention and says which limit it reached.
+- A goal has larger limits than a normal answer: 4 hours, 1000 tool rounds and 2 million tokens by default, set under **Admin → Platform → Limits & retention → Runs**. At a limit the agent goes on by itself in a new run, up to 3 times. Only then does the chat need attention, and it says which limit it reached.
 - The agent can search an earlier, shortened tool result for a word instead of reading it again in full.
 
 Each check is one extra model call, charged to the person in the chat.
 
 **Learn more:** [Agents](../../agents.md#let-an-agent-work-until-done)
+
+## Agents Can Plan Their Work First (Preview)
+
+**For:** users · admins · **Available:** with **Admin → Features → Agents With a Plan** switched on
+
+An agent can now work **With a plan**. It first reads what it needs with tools that change nothing,
+then writes its steps and what "done" means. The plan runs step by step, and a final check compares
+the result with it.
+
+- If you choose **Ask me to approve each plan before it runs**, the chat shows the plan with a cost estimate, and you choose **Approve**, **Request changes** or **Cancel**.
+- A plan can repeat steps for each item it found, ask you to choose between two ways, and call a tool directly. A loop that calls a tool needing approval asks you once, with every item listed.
+- While a plan runs, the agent can change the steps that have not started. Your approval covers these changes unless you switch that off; then the chat asks you again.
+- Scheduled runs of an agent that asks for approval wait for you each time.
+- The answer shows the plan in one card: each step with its status, and a history of what the agent changed and why. A reopened chat shows the same while the run is still kept.
+
+**Learn more:** [Agents](../../agents.md#let-an-agent-plan-its-work)
 
 ## Long Chats Keep What Earlier Turns Found
 

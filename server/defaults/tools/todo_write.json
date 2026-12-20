@@ -1,0 +1,49 @@
+{
+  "id": "todo_write",
+  "name": {
+    "en": "Update the to-do list",
+    "de": "To-do-Liste aktualisieren"
+  },
+  "description": {
+    "en": "Keep your own to-do list for this run, for work of three steps or more. Each call replaces the whole list: send every item with its status, pending, in_progress or done. Keep one item in_progress at a time, and mark an item done as soon as it is finished. The user sees the list. It changes nothing outside this run.",
+    "de": "Eine eigene To-do-Liste für diesen Lauf führen, bei Arbeit mit drei oder mehr Schritten. Jeder Aufruf ersetzt die ganze Liste: alle Punkte mit ihrem Status senden, pending, in_progress oder done. Immer nur einen Punkt in_progress halten und einen Punkt sofort als done markieren, wenn er erledigt ist. Der Nutzer sieht die Liste. Sie ändert nichts außerhalb dieses Laufs."
+  },
+  "sideEffect": "read",
+  "dataFlow": "internal",
+  "enabled": true,
+  "parameters": {
+    "type": "object",
+    "properties": {
+      "items": {
+        "type": "array",
+        "maxItems": 30,
+        "items": {
+          "type": "object",
+          "properties": {
+            "text": {
+              "type": "string",
+              "description": {
+                "en": "The step, in a few words",
+                "de": "Der Schritt, in wenigen Worten"
+              }
+            },
+            "status": {
+              "type": "string",
+              "enum": ["pending", "in_progress", "done"],
+              "description": {
+                "en": "Where the step stands",
+                "de": "Wo der Schritt steht"
+              }
+            }
+          },
+          "required": ["text", "status"]
+        },
+        "description": {
+          "en": "The whole list, in order",
+          "de": "Die ganze Liste, in Reihenfolge"
+        }
+      }
+    },
+    "required": ["items"]
+  }
+}

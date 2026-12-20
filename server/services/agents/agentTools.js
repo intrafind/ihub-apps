@@ -2,8 +2,8 @@
 // SPDX-License-Identifier: LicenseRef-iHub-Apps
 
 /**
- * The tools of agent chats (feature `agents`): `finish_run`, `search_chats`
- * and `read_chat`.
+ * The tools of agent chats (feature `agents`): `finish_run`, `search_chats`,
+ * `read_chat` and `todo_write`.
  *
  * Their definitions are shipped and read in place
  * (`server/defaults/tools/<id>.json`), like the follow-up tools. They are
@@ -20,7 +20,8 @@ import {
   AGENT_TOOL_IDS,
   FINISH_RUN_TOOL_ID,
   READ_CHAT_TOOL_ID,
-  SEARCH_CHATS_TOOL_ID
+  SEARCH_CHATS_TOOL_ID,
+  TODO_WRITE_TOOL_ID
 } from './agentToolIds.js';
 
 const DEFINITIONS = readShippedToolDefinitions(AGENT_TOOL_IDS);
@@ -52,7 +53,7 @@ export function agentToolsFor({ chatId, language = null }) {
 }
 
 /** The chat the call runs in, when it is an agent chat of the caller. */
-async function ownAgentChat(user, chatId, deps) {
+export async function ownAgentChat(user, chatId, deps) {
   const { authorizeChat } = await import('../chat/chatAccess.js');
   const { agentOfChat } = await import('./agentChats.js');
   const repository = deps.repository;
@@ -90,6 +91,20 @@ export async function runAgentTool(toolId, params = {}, options = {}, deps = {})
       recorded: true,
       endState: checked.end.endState,
       message: 'Recorded. Now give your final answer to the user.'
+    };
+  }
+
+  if (toolId === TODO_WRITE_TOOL_ID) {
+    // The list lives in the call's arguments; the run's seam shows it
+    // (`todoList.js`). Nothing is stored here.
+    const { normalizeTodos, openCount } = await import('./todoList.js');
+    const checked = normalizeTodos(params.items);
+    if (!checked.ok) return refuse('INVALID', checked.message);
+    const open = openCount(checked.items);
+    return {
+      saved: true,
+      open,
+      message: open ? `Saved. ${open} item(s) open.` : 'Saved. Every item is done.'
     };
   }
 

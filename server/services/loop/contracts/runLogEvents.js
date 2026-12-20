@@ -675,9 +675,27 @@ export const goalCheckedData = z.object({
         'budget_rounds'
       ]),
       result: z.string().max(600),
-      open: z.array(z.string().max(600)).max(10).prefault([])
+      open: z.array(z.string().max(600)).max(10).prefault([]),
+      continues: z.boolean().optional()
     })
     .optional()
+});
+
+/**
+ * The to-do list an agent set with `todo_write` (`services/agents/todoList.js`):
+ * the whole list, as the server checked it, for the call that set it.
+ */
+export const todoUpdatedData = z.object({
+  callId: z.string().min(1).max(200),
+  step: z.number().int().nonnegative().prefault(0),
+  items: z
+    .array(
+      z.object({
+        text: z.string().min(1).max(200),
+        status: z.enum(['pending', 'in_progress', 'done'])
+      })
+    )
+    .max(30)
 });
 
 /** Calls a compaction condensed, per activity kind (server `utils/toolDisplay`). */
@@ -783,6 +801,7 @@ export const runLogEventSchema = z.discriminatedUnion('type', [
     data: contextCompactionData
   }),
   z.object({ ...base, type: z.literal(RUN_LOG_EVENTS.GOAL_CHECK), data: goalCheckedData }),
+  z.object({ ...base, type: z.literal(RUN_LOG_EVENTS.TODO_LIST), data: todoUpdatedData }),
   z.object({ ...base, type: z.literal(RUN_LOG_EVENTS.HUMAN_EVENT), data: humanEventData }),
   z.object({ ...base, type: z.literal(RUN_LOG_EVENTS.SOURCES_ADDED), data: sourcesAddedData }),
   z.object({
@@ -819,6 +838,7 @@ export const runLogEventDataSchemas = Object.freeze({
   [RUN_LOG_EVENTS.BUDGET_EXHAUSTED]: budgetExhaustedData,
   [RUN_LOG_EVENTS.CONTEXT_COMPACTION]: contextCompactionData,
   [RUN_LOG_EVENTS.GOAL_CHECK]: goalCheckedData,
+  [RUN_LOG_EVENTS.TODO_LIST]: todoUpdatedData,
   [RUN_LOG_EVENTS.HUMAN_EVENT]: humanEventData,
   [RUN_LOG_EVENTS.SOURCES_ADDED]: sourcesAddedData,
   [RUN_LOG_EVENTS.KNOWLEDGE_SCOPE]: knowledgeScopeData,

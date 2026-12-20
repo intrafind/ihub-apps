@@ -48,7 +48,7 @@ import { isAnonymousUser } from '../loop/runIdentity.js';
 import { getIntegrationConnectionService } from '../integrations/auth/IntegrationConnectionService.js';
 import { resolveChatScopes, resolveChatSearches } from '../integrations/scopes/index.js';
 import { appendMcpAppContext, renderMcpAppContext } from '../mcp/mcpAppContext.js';
-import { tryHandleMentionWorkflow } from '../workflow/mentionWorkflow.js';
+import { startAgentProcedure, tryHandleMentionWorkflow } from '../workflow/mentionWorkflow.js';
 import { hydrateHistoryForPrompt, prepareTurnFiles } from '../chatFiles/ChatFileService.js';
 import { SSE_V2_EVENTS } from '../../../shared/runEvents.js';
 import { KNOWLEDGE_REFRESH_PHASE } from '../../../shared/run/knowledgeRefresh.js';
@@ -84,7 +84,9 @@ import { isVoiceTurn, VOICE_INPUT_MODE } from './voiceMode.js';
 import { getChatRunClaims, isClaimableChatId } from './chatRunClaim.js';
 import { afterAttentionOf } from '../run/needsAttention.js';
 import { goalOf, goalSeam, runGoalCheck } from '../agents/goalCheck.js';
-import { GOAL_RUNS_FEATURE } from '../../../shared/goalRuns.js';
+import { continuationDecider } from '../agents/goalContinuation.js';
+import { todoSeam } from '../agents/todoList.js';
+import { GOAL_CONTINUE_EVENT_TYPE, GOAL_RUNS_FEATURE } from '../../../shared/goalRuns.js';
 import { isFeatureEnabled } from '../../featureRegistry.js';
 import { precheckChatMessage, storableOverrides } from '../guardrails/chatPrecheck.js';
 import { holdTurnPrecheck } from '../guardrails/turnPrechecks.js';
@@ -527,7 +529,12 @@ async function scopeProjects(draft) {
   // An agent chat (feature `agents`): the run carries the agent and its
   // version, and its refusals (`refusalOfAgentRun`) apply.
   draft.agent = appForChat?.agent
-    ? { id: appForChat.agent.record.id, version: appForChat.agent.version }
+    ? {
+        id: appForChat.agent.record.id,
+        version: appForChat.agent.version,
+        // A fixed agent follows the workflow its owner pinned (`handOffToWorkflow`).
+        procedure: procedureOf(appForChat.agent.record)
+      }
     : null;
   // Whoever did not write a personal app cannot allow a tool for the whole
   // chat: its instructions could repeat the tool with any arguments (design
@@ -1279,13 +1286,43 @@ function describePersistence(draft) {
 }
 
 /**
- * Hand a message that mentions a workflow (`@workflow`) to that workflow.
+ * The procedure a fixed agent follows: its pinned workflow and revision, or
+ * null for an agent that decides its own steps.
+ *
+ * @param {Object} record - The stored agent.
+ * @returns {{workflowId: string, revision: number}|null}
+ */
+function procedureOf(record) {
+  const content = record?.content || {};
+  const procedure = content.procedure;
+  if (content.mode !== 'fixed' || !procedure?.workflowId) return null;
+  return { workflowId: procedure.workflowId, revision: procedure.revision };
+}
+
+/**
+ * Hand a message that mentions a workflow (`@workflow`) to that workflow, or
+ * a message to a fixed agent to the agent's procedure.
  *
  * @param {Object} draft
  * @returns {Promise<{refusal: TurnRefusal}|{answer: Object}|null>}
  */
-async function handOffToWorkflow(draft) {
+export async function handOffToWorkflow(draft) {
   const { request } = draft;
+  const procedure = draft.agent?.procedure || null;
+  // A fixed agent's run is its workflow, never the model's own loop: a
+  // rebuilt turn, a wake, "Run again" or a resume after a connect is refused.
+  if (
+    procedure &&
+    (request.storedQuestion || request.wake || request.runAgain || draft.connectResume?.record)
+  ) {
+    return refused(
+      409,
+      'An agent with a fixed procedure starts its workflow only from a new message.',
+      {
+        code: 'AGENT_PROCEDURE_NOT_AVAILABLE'
+      }
+    );
+  }
   // A rebuilt turn was not handed to a workflow when it was posted.
   if (request.storedQuestion) return null;
   trackSession(request.chatId, {
@@ -1293,6 +1330,27 @@ async function handOffToWorkflow(draft) {
     userSessionId: request.client?.sessionId,
     userAgent: request.client?.userAgent
   });
+  if (procedure) {
+    const started = await startAgentProcedure({
+      procedure,
+      app: draft.requestApp,
+      messages: [request.message],
+      conversation: draft.conversation,
+      chatId: request.chatId,
+      appId: request.appId,
+      messageId: request.messageId,
+      modelId: draft.settings.modelId,
+      user: draft.user,
+      clientLanguage: draft.language,
+      persistence: draft.persistence
+    });
+    if (started.statusCode >= 400) {
+      return refused(started.statusCode, started.response.error ?? started.response.message, {
+        code: started.response.code
+      });
+    }
+    return { answer: started.response };
+  }
   // A project test hands nothing on: an @mention stays plain text, for
   // the workflow would run with its own projects (#3309).
   const mention = draft.projectTest
@@ -1332,11 +1390,23 @@ function resolveGoal(draft) {
   if (!request.goal) return null;
   const unavailable = message => refused(400, message, { code: 'GOAL_NOT_AVAILABLE' });
   if (!draft.agent) return unavailable('Only a chat of an agent can work until done.');
+  if (draft.agent.procedure) {
+    return unavailable('An agent with a fixed procedure follows its workflow, step by step.');
+  }
   if (!isFeatureEnabled(GOAL_RUNS_FEATURE, configCache.getFeatures?.() || {})) {
     return unavailable('Working until done is switched off.');
   }
+  // A goal that goes on in a new run has no message: its text is the one the
+  // server stored with the event that woke the chat.
+  const continued =
+    request.wake?.type === GOAL_CONTINUE_EVENT_TYPE && typeof request.wake.fields?.goal === 'string'
+      ? request.wake.fields.goal
+      : '';
   const goal = goalOf({
-    text: typeof request.message?.content === 'string' ? request.message.content : '',
+    text:
+      typeof request.message?.content === 'string' && request.message.content
+        ? request.message.content
+        : continued,
     doneWhen: request.goal.doneWhen
   });
   if (!goal) return unavailable('A goal needs a message that says it.');
@@ -1453,6 +1523,8 @@ function preparedTurnOf(draft) {
     agent: draft.agent ?? null,
     // Work until done: the goal the turn's checks read.
     goal: draft.goal ?? null,
+    // A temporary chat never goes on by itself (`agents/goalContinuation.js`).
+    temporary: draft.temporary === true,
     auditSubject: draft.auditSubject,
     persistence: draft.persistence,
     toolApproval: draft.toolApproval,
@@ -1740,20 +1812,33 @@ export function wakeMarkerOf(wake) {
     scheduledAt: wake.createdAt,
     ...(wake.dueAt ? { dueAt: wake.dueAt } : {}),
     // How many sub-agent reports the wake took in.
-    ...(wake.type === 'delegate.report' ? { reports: 1 + more } : {})
+    ...(wake.type === 'delegate.report' ? { reports: 1 + more } : {}),
+    // Which new run of a goal this is (`agents/goalContinuation.js`).
+    ...(wake.type === GOAL_CONTINUE_EVENT_TYPE && Number.isInteger(wake.fields?.continuation)
+      ? { continuation: wake.fields.continuation }
+      : {})
   };
 }
 
 /**
  * The seam of the goal loop of a turn: its checks run on the turn's model, as
- * the turn's principal.
+ * the turn's principal. A goal that reaches a limit of the run goes on in a
+ * new run of the chat while `runs.autonomous.maxContinuations` allows it.
  *
  * @param {Object} turn
  * @param {Object} prep
+ * @param {string} runId
  * @returns {Object}
  */
-function goalLoopSeam(turn, prep) {
+function goalLoopSeam(turn, prep, runId) {
   return goalSeam({
+    continueGoal: continuationDecider(
+      { ...turn, runId },
+      {
+        features: configCache.getFeatures?.() || {},
+        platform: configCache.getPlatform?.() || {}
+      }
+    ),
     check: (messages, signal) =>
       runGoalCheck({
         goal: turn.goal,
@@ -2036,7 +2121,16 @@ async function runModelTurn(run) {
       ...(host.releaseOnAbort ? { releaseOnAbort: host.releaseOnAbort } : {}),
       // Work until done: the goal loop, checked after each answer, under the
       // limits of a run that works on its own (`runs.autonomous`).
-      ...(turn.goal ? { goalRun: true, extraSeams: [goalLoopSeam(turn, prep)] } : {})
+      ...(turn.goal ? { goalRun: true } : {}),
+      // The agent's to-do list (`todo_write`) and, for a goal, the goal loop.
+      ...(turn.agent || turn.goal
+        ? {
+            extraSeams: [
+              ...(turn.agent ? [todoSeam()] : []),
+              ...(turn.goal ? [goalLoopSeam(turn, prep, run.runId)] : [])
+            ]
+          }
+        : {})
     });
   } finally {
     releasePrecheck();

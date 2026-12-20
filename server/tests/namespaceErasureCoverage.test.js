@@ -207,7 +207,8 @@ const HOLDS_NO_PERSON = {
   'user-cleanups':
     'written by startUserCleanup, which this scan does not use (user-deletion-cleanup.test.js)',
   'run-pools': 'run ids and claim epochs of a pool, filed under nobody',
-  announcements: 'what an admin wrote for everyone or some groups; no author, no reader'
+  announcements: 'what an admin wrote for everyone or some groups; no author, no reader',
+  'guardrail-eval-runs': 'numbers and detector settings of evaluation runs on shipped sets'
 };
 
 /**
@@ -523,6 +524,14 @@ describe('the scan after a user deletion', () => {
         RUNTIME_NAMESPACES.workflowDefinitions,
         `wf-${owner}-def`,
         { v: 1, executionId: `wf-${owner}-def`, revision: 1, definition: { steps: [] } },
+        { ownerId: owner }
+      );
+    });
+    defineSeed('workflow-definition-revisions', async owner => {
+      await documents.put(
+        RUNTIME_NAMESPACES.workflowDefinitionRevisions,
+        `wf-${owner}-orphan__0002`,
+        { v: 1, executionId: `wf-${owner}-orphan`, revision: 2, definition: { steps: [] } },
         { ownerId: owner }
       );
     });

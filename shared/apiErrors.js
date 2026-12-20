@@ -90,6 +90,20 @@ export const GUARDRAIL_ERROR_CODES = Object.freeze({
   GUARDRAIL_REASON_REQUIRED: 400
 });
 
+/** Codes of guardrail evaluation (#4433). */
+export const GUARDRAIL_EVAL_ERROR_CODES = Object.freeze({
+  /** No evaluation set with this id. */
+  GUARDRAIL_EVAL_SET_NOT_FOUND: 404,
+  /** No evaluation run with this id. */
+  GUARDRAIL_EVAL_RUN_NOT_FOUND: 404,
+  /** A detector type that cannot be evaluated, or a guardrail that does not exist. */
+  GUARDRAIL_EVAL_DETECTOR_UNAVAILABLE: 400,
+  /** Cancel or delete of a run in a state that does not allow it. */
+  GUARDRAIL_EVAL_RUN_STATE: 409,
+  /** Five runs are already waiting. */
+  GUARDRAIL_EVAL_QUEUE_FULL: 429
+});
+
 /**
  * Codes of one feature that the client already tells apart today (a specific
  * message, or a branch on the code). Everything else uses a generic code.
@@ -253,6 +267,20 @@ export const WORKFLOW_ERROR_CODES = Object.freeze({
   WORKFLOW_FORMAT_UNSUPPORTED: 400,
   /** A version 2 run whose stored definition is gone: it cannot continue or show its plan. */
   WORKFLOW_DEFINITION_MISSING: 409,
+  /** A change of the plan of a run that follows a fixed definition (a workflow, a fixed agent). */
+  PLAN_LOCKED: 409,
+  /**
+   * A plan change over a limit of `platform.workflows.plan`
+   * (`details`: `{ limit, value, max }`).
+   */
+  PLAN_LIMIT_REACHED: 409,
+  /** A plan that is not a valid list of steps; one entry in `errors` per problem. */
+  PLAN_INVALID: 400,
+  /**
+   * A plan change that would change or remove a step that has started
+   * (`details.steps`: `[{ id, status, change }]`).
+   */
+  PLAN_STEP_IMMUTABLE: 409,
   /** A save that adds an old node type to a legacy workflow, or creates a legacy workflow. */
   WORKFLOW_LEGACY_NODE_ADD: 400
 });
@@ -597,6 +625,11 @@ export const USER_WORKFLOW_ERROR_CODES = Object.freeze({
    */
   USER_WORKFLOW_STEP_NOT_ALLOWED: 400,
   /**
+   * The saved revision a run asked for (a fixed agent's pinned version) is no longer kept: the
+   * workflow keeps `limits.maxVersions` revisions. Pin a newer one.
+   */
+  USER_WORKFLOW_VERSION_GONE: 409,
+  /**
    * A step would use what the installation, the owner or the caller may not use
    * (`details.denied`: `[{ capability, kind, reason, steps }]`). At a run start nothing runs.
    */
@@ -639,9 +672,15 @@ export const AGENT_ERROR_CODES = Object.freeze({
   AGENTS_UNAVAILABLE: 503,
   /**
    * A message asked to work until done (`goal`), but the chat is not a chat of an
-   * agent, the feature `goalRuns` is off, or the message has no text to be the goal.
+   * agent, the agent follows a fixed procedure, the feature `goalRuns` is off, or the
+   * message has no text to be the goal.
    */
-  GOAL_NOT_AVAILABLE: 400
+  GOAL_NOT_AVAILABLE: 400,
+  /**
+   * An agent with a fixed procedure starts its workflow only from a new message: a turn
+   * run again or woken by an event has no procedure run to repeat.
+   */
+  AGENT_PROCEDURE_NOT_AVAILABLE: 409
 });
 
 /** Codes of a local user changing their own password (`POST /api/auth/user/_change-password`). */
@@ -699,6 +738,7 @@ export const API_ERROR_CODES = Object.freeze({
   ...STORAGE_ERROR_CODES,
   ...LLM_API_ERROR_CODES,
   ...GUARDRAIL_ERROR_CODES,
+  ...GUARDRAIL_EVAL_ERROR_CODES,
   ...FEATURE_ERROR_CODES,
   ...SCHEDULED_TASK_ERROR_CODES,
   ...PROMPT_ERROR_CODES,

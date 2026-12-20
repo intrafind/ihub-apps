@@ -1755,6 +1755,100 @@
       ]
     }
   },
+  "GET /api/admin/guardrail-eval/detectors": {
+    "status": 200,
+    "shape": {
+      "items": [
+        {
+          "guardrailId?": "string",
+          "kind": "string",
+          "kinds?": "array",
+          "name?": "object",
+          "patterns?": "array",
+          "type?": "string"
+        }
+      ]
+    }
+  },
+  "GET /api/admin/guardrail-eval/guardrails/:guardrailId/last-result": {
+    "skipped": "its parent path is not a readable list"
+  },
+  "GET /api/admin/guardrail-eval/runs": {
+    "status": 200,
+    "shape": {
+      "items": [],
+      "nextCursor": "null"
+    }
+  },
+  "GET /api/admin/guardrail-eval/runs/:runId": {
+    "skipped": "its parent list has no entry in the seed"
+  },
+  "GET /api/admin/guardrail-eval/runs/:runId/items": {
+    "skipped": "its parent list has no entry in the seed"
+  },
+  "GET /api/admin/guardrail-eval/sets": {
+    "status": 200,
+    "shape": {
+      "items": [
+        {
+          "contentHash": "string",
+          "entries": "number",
+          "id": "string",
+          "kinds": "object",
+          "language": "string",
+          "licence": "string",
+          "name": "object",
+          "shipped": "boolean",
+          "type": "string",
+          "version": "number"
+        }
+      ],
+      "nextCursor": "null"
+    }
+  },
+  "GET /api/admin/guardrail-eval/sets/:setId": {
+    "status": 200,
+    "shape": {
+      "contentHash": "string",
+      "entries": "number",
+      "id": "string",
+      "kinds": {
+        "address": "number",
+        "creditCard": "number",
+        "dateOfBirth": "number",
+        "deTaxId": "number",
+        "email": "number",
+        "iban": "number",
+        "name": "number",
+        "organisation": "number",
+        "phone": "number",
+        "providerKey": "number"
+      },
+      "language": "string",
+      "licence": "string",
+      "name": {
+        "de": "string",
+        "en": "string"
+      },
+      "shipped": "boolean",
+      "type": "string",
+      "version": "number"
+    }
+  },
+  "GET /api/admin/guardrail-eval/sets/:setId/entries": {
+    "status": 200,
+    "shape": {
+      "items": [
+        {
+          "expect": "[]|array",
+          "id": "string",
+          "tags": "array",
+          "text": "string"
+        }
+      ],
+      "nextCursor": "string"
+    }
+  },
   "GET /api/admin/guardrail-templates": {
     "status": 200,
     "shape": {
@@ -3350,6 +3444,7 @@
         "owner": "boolean",
         "sources": {
           "follow-ups": "array",
+          "goal-continuations": "array",
           "scheduled-tasks": "object",
           "sub-agent-reports": "array",
           "workflow-triggers": []
@@ -3651,7 +3746,8 @@
           "userSkills": "object",
           "userWorkflows": "object",
           "webSearch": "object",
-          "workflowState": "object"
+          "workflowState": "object",
+          "workflows": "object"
         },
         "title": "string",
         "type": "string"
@@ -7015,6 +7111,12 @@
     "skipped": "its parent list has no entry in the seed"
   },
   "GET /api/runs/:runId/plan": {
+    "skipped": "its parent list has no entry in the seed"
+  },
+  "GET /api/runs/:runId/plan/revisions": {
+    "skipped": "its parent list has no entry in the seed"
+  },
+  "GET /api/runs/:runId/plan/revisions/:revision": {
     "skipped": "its parent list has no entry in the seed"
   },
   "GET /api/schedules": {
