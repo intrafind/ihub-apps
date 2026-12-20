@@ -120,7 +120,7 @@ function PlanApprovalChoice({ form, setForm }) {
  * a fixed version. Choosing a workflow pins its current version; a newer one
  * is offered, never taken by itself.
  */
-function ModeChoice({ form, setForm, workflows, error, baseId, savedMode = null }) {
+function ModeChoice({ form, setForm, workflows, error, baseId, savedMode }) {
   const { t, i18n } = useTranslation();
   const plannedOffered = useFeatureFlags().isEnabled(PLANNED_MODE_FEATURE, false);
   // An agent that was saved in planned mode keeps the choice when the feature
