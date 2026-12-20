@@ -108,9 +108,13 @@ defineWalkthrough({
     await expect(page.getByTestId('goal-message-marker').filter({ visible: true })).toContainText(
       text.doneWhen
     );
-    await d.click(headline);
+    // The answer is drawn again when the run ends, which can close the
+    // activity right after the click; open it again until the checks show.
     const rows = page.getByTestId('goal-check-row').filter({ visible: true });
-    await expect(rows).toHaveCount(2);
+    await expect(async () => {
+      if ((await headline.getAttribute('aria-expanded')) !== 'true') await d.click(headline);
+      await expect(rows).toHaveCount(2, { timeout: 2_000 });
+    }).toPass({ timeout: 20_000 });
     await d.point(rows.last());
     await d.pause();
     await d.shot({
