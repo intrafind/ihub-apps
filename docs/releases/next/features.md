@@ -854,6 +854,7 @@ the result with it.
 - While a plan runs, the agent can change the steps that have not started. Your approval covers these changes unless you switch that off; then the chat asks you again.
 - Scheduled runs of an agent that asks for approval wait for you each time.
 - The answer shows the plan in one card: each step with its status, and a history of what the agent changed and why. A reopened chat shows the same while the run is still kept.
+- When a plan has finished, **Save as workflow** on its card keeps it as one of your own workflows and opens it in the step editor (with **Admin → Features → Personal workflows** switched on).
 
 **Learn more:** [Agents](../../agents.md#let-an-agent-plan-its-work)
 

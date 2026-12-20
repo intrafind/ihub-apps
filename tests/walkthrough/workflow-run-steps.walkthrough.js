@@ -40,7 +40,9 @@ const WORKFLOW = {
       id: 'review',
       kind: 'check',
       target: 'steps.report.output.artifact.text',
-      criteria: ['Names the topic']
+      // The marker makes the test model answer the grading with no grading,
+      // so Check fails as this journey shows.
+      criteria: ['Names the topic e2e-check-unshaped']
     }
   ]
 };

@@ -46,6 +46,12 @@ leaves out what steps cannot do, such as sending email, and says so.
 
 To build the steps yourself, select **Start with an empty list**.
 
+## Keep the plan of an agent
+
+When an agent that works with a plan has finished, select **Save as workflow** on the plan card in
+its answer. The plan becomes one of your workflows and opens here. See
+[Keep a plan as a workflow](agents.md#keep-a-plan-as-a-workflow).
+
 ## Build a workflow by hand
 
 1. Select **New workflow** on the tab, or **+ → Workflow** in the sidebar, then **Start with an

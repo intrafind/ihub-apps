@@ -886,3 +886,110 @@ describe('the capability check', () => {
     );
   });
 });
+
+describe('a finished plan saved as a personal workflow', () => {
+  const RUN_ID = 'wf-plan-1';
+  let state;
+  let record;
+
+  async function fromPlanRoutes() {
+    const { buildPlanDefinition, checkModelPlan, planContextOf, planToolGrantOf } =
+      await import('../services/agents/planMode.js');
+    const agent = {
+      id: `agt_${'b'.repeat(32)}`,
+      content: {
+        name: 'Scout',
+        goal: 'Find tickets',
+        instructions: 'Be brief.',
+        mode: 'planned',
+        planApproval: { required: true },
+        tools: { integrations: [{ id: 'jira', actions: ['search'] }] }
+      }
+    };
+    const checked = checkModelPlan(
+      {
+        doneCriteria: ['Lists the open tickets'],
+        steps: [
+          {
+            id: 'find',
+            title: 'Find tickets',
+            kind: 'agent',
+            instructions: 'Search',
+            tools: ['jira']
+          },
+          {
+            id: 'write',
+            title: 'Write it up',
+            kind: 'agent',
+            instructions: 'Write',
+            uses: ['find']
+          }
+        ]
+      },
+      { grant: planToolGrantOf(agent.content.tools) }
+    );
+    assert.equal(checked.ok, true, JSON.stringify(checked.errors));
+    const context = planContextOf({ agent, plan: checked.plan, modelId: 'house-model' });
+    record = {
+      definition: buildPlanDefinition(checked.plan, context, { name: 'Scout' }),
+      source: { locked: false },
+      revision: 1
+    };
+    state = { engine: 'v2', status: 'completed', data: { _workflow: { startedBy: ADA.id } } };
+    const engine = { getState: async id => (id === RUN_ID ? state : null) };
+    const definitions = { get: async () => record };
+    return captureRoutes(app =>
+      registerUserWorkflowRoutes(app, {
+        workflowEngineV2: engine,
+        workflowDefinitions: definitions
+      })
+    ).find(entry => entry.method === 'post' && entry.routePath.endsWith('/_from-plan')).handlers;
+  }
+
+  it('creates a workflow of the plan without its approval, owned by the person who ran it', async () => {
+    const handlers = await fromPlanRoutes();
+    const res = await drive(handlers, {
+      user: ADA,
+      body: { runId: RUN_ID, name: 'Ticket digest' }
+    });
+    assert.equal(res.statusCode, 201, JSON.stringify(res.body));
+    assert.match(res.headers.location, /\/api\/user-workflows\/uwf_/);
+    assert.equal(res.body.ownerId, ADA.id);
+    assert.deepEqual(res.body.name, { en: 'Ticket digest' });
+    const steps = res.body.workflow.steps;
+    assert.deepEqual(
+      steps.map(step => step.id),
+      ['start', 'find', 'write', 'plan-check']
+    );
+    assert.ok(steps.every(step => step.system === undefined));
+    const stored = await getUserWorkflowRepository().get(res.body.id);
+    assert.deepEqual(stored.copiedFrom, { scope: 'run', id: RUN_ID });
+  });
+
+  it('refuses a run of someone else as unknown, and a run that did not finish or follows a workflow', async () => {
+    const handlers = await fromPlanRoutes();
+    const other = await drive(handlers, { user: GRACE, body: { runId: RUN_ID } });
+    assert.equal(other.statusCode, 404);
+    assert.equal(
+      (await drive(handlers, { user: ADA, body: { runId: 'wf-nope' } })).statusCode,
+      404
+    );
+    state.status = 'running';
+    const running = await drive(handlers, { user: ADA, body: { runId: RUN_ID } });
+    assert.equal(running.statusCode, 400);
+    assert.match(running.body.detail, /finished/);
+    state.status = 'completed';
+    record.source.locked = true;
+    const fixed = await drive(handlers, { user: ADA, body: { runId: RUN_ID } });
+    assert.equal(fixed.statusCode, 400);
+    assert.match(fixed.body.detail, /follows a workflow/);
+  });
+
+  it('holds the plan to what a personal workflow may use', async () => {
+    const handlers = await fromPlanRoutes();
+    setGroups({ adaJira: false });
+    const res = await drive(handlers, { user: ADA, body: { runId: RUN_ID } });
+    assert.equal(res.statusCode, 403, JSON.stringify(res.body));
+    assert.equal(res.body.code, 'USER_WORKFLOW_CAPABILITY_DENIED');
+  });
+});

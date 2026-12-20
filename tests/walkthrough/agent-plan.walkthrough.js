@@ -25,8 +25,9 @@ const TEXTS = {
   }
 };
 
-const FEATURES = ['agents', 'agentPlannedMode'];
+const FEATURES = ['agents', 'agentPlannedMode', 'workflows', 'userWorkflows'];
 const created = [];
+const savedWorkflows = [];
 const restore = {};
 
 defineWalkthrough({
@@ -36,6 +37,10 @@ defineWalkthrough({
   cleanup: async ({ request }) => {
     while (created.length > 0) {
       const removed = await request.delete(`/api/agents/${created.pop()}`);
+      if (removed.status() === 401) return;
+    }
+    while (savedWorkflows.length > 0) {
+      const removed = await request.delete(`/api/user-workflows/${savedWorkflows.pop()}`);
       if (removed.status() === 401) return;
     }
     const back = Object.entries(restore).filter(([, on]) => on === false);
@@ -126,6 +131,31 @@ defineWalkthrough({
       title: 'The plan in the answer',
       description:
         'One card in the answer lists the steps with their status and how many are done. History of the plan shows the first plan and each change the agent makes, with why.'
+    });
+
+    // 4 · Approved and finished, the plan can be kept as a workflow of your own.
+    await d.step(4, 'Keep the plan as a workflow');
+    await d.click(card.first().getByRole('button', { name: /^(Approve|Freigeben)$/ }));
+    const save = plan.getByRole('button', { name: t('plan.saveAsWorkflow.button') });
+    await expect(save).toBeVisible({ timeout: 90_000 });
+    await save.evaluate(element => element.scrollIntoView({ block: 'center' }));
+    await d.point(save);
+    await d.pause();
+    await d.shot({
+      slug: '04-save-as-workflow',
+      title: 'Keep the plan as a workflow',
+      description:
+        'When the plan has finished, Save as workflow keeps its steps as one of your own workflows, without the approvals.'
+    });
+    await d.click(save);
+    await expect(page).toHaveURL(/\/workflows\/mine\/uwf_/, { timeout: 30_000 });
+    savedWorkflows.push(page.url().split('/workflows/mine/')[1].split(/[?#]/)[0]);
+    await d.pause();
+    await d.shot({
+      slug: '05-saved-workflow',
+      title: 'The plan as a workflow',
+      description:
+        "The plan's steps open in the step editor, in their order, with the final check. Run it again whenever you need it."
     });
   }
 });

@@ -32,6 +32,9 @@
  *   `e2e-goal-impossible`, `not_met` until the agent was sent on once, then `met`
  *   (see {@link goalVerdictFor}). The agent's turn after a `not_met` answers
  *   `E2E continued the goal (turn N)`.
+ * - The grading of a Check step (recognised by its instructions) meets every
+ *   criterion (see {@link checkGradingFor}); a criterion that says
+ *   `e2e-check-unshaped` gets the default reply, so that Check fails.
  * - `GET /v1/models` lists the stub's models.
  * - `GET /__last-request` returns the body of the last chat request the stub got
  *   (`{ body, aborted }`, or `{ body: null, aborted: false }`), so a spec can assert
@@ -575,6 +578,33 @@ export function goalVerdictFor(body) {
     });
   }
   return JSON.stringify({ verdict: 'met', reason: 'The answer covers every part of the goal.' });
+}
+
+/** The first sentence of the Check step's grading instructions (`CheckStep.js`). */
+const CHECK_GRADE_LINE = 'Grade the text in the data block "target" against each criterion';
+/** A criterion with this marker gets a reply that is not a grading, so the Check fails. */
+const CHECK_UNSHAPED_MARKER = 'e2e-check-unshaped';
+
+/**
+ * The grading of a Check step, or `null` for any other request: every
+ * criterion the request names (`"id": "c1"` in its data block) is met, so a
+ * workflow or a plan that ends with a Check finishes.
+ *
+ * @param {Object} body - The chat request body
+ * @returns {string|null}
+ */
+export function checkGradingFor(body) {
+  const messages = Array.isArray(body?.messages) ? body.messages : [];
+  const text = messages.map(message => textOf(message.content)).join('\n');
+  if (!text.includes(CHECK_GRADE_LINE) || text.includes(CHECK_UNSHAPED_MARKER)) return null;
+  const ids = [...new Set([...text.matchAll(/"id":\s*"(c\d+)"/g)].map(match => match[1]))];
+  return JSON.stringify({
+    criteria: (ids.length ? ids : ['c1']).map(id => ({
+      id,
+      met: true,
+      reason: 'The text meets this criterion.'
+    }))
+  });
 }
 
 function readBody(req) {
@@ -1172,6 +1202,7 @@ export function startLlmStub(
     }
     const reply =
       goalVerdictFor(body) ??
+      checkGradingFor(body) ??
       revisionFor(last) ??
       workflowDraftFor(body) ??
       wholeWorkflowDraftFor(body) ??
