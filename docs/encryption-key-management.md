@@ -36,6 +36,10 @@ The system uses a 3-tier priority system for the encryption key:
    - If neither above exists, a new key is generated
    - The new key is automatically persisted to `contents/.encryption-key`
 
+iHub does not start without a key it can keep. If the key file exists but cannot be read or is
+not a 64-character hex string, or if a new key cannot be saved, the server stops with a
+`Cannot start:` line in the log that names the file and the fix.
+
 ### First Server Start
 
 On the first server start (or if the key file is missing), you'll see:
@@ -189,6 +193,24 @@ because the key check object does not open. Rotate as follows:
 1. Choose one key to use across all instances
 2. Set `TOKEN_ENCRYPTION_KEY` environment variable on all instances
 3. OR copy the same `.encryption-key` file to all instances
+
+### "Cannot start: A new encryption key could not be saved"
+
+**Cause:** There is no key yet, and iHub cannot write `contents/.encryption-key`, for example
+because the contents directory is read-only.
+
+**Solutions:**
+1. Make the contents directory writable for the iHub user, or
+2. Set `TOKEN_ENCRYPTION_KEY` (generate one with `openssl rand -hex 32`) and back it up.
+
+### "Cannot start: The encryption key file … exists, but …"
+
+**Cause:** `contents/.encryption-key` cannot be read, or it does not hold a 64-character hex
+string. iHub does not replace it, because the data encrypted with the old key would be lost.
+
+**Solutions:**
+1. Restore the file from a backup, or
+2. Set `TOKEN_ENCRYPTION_KEY` to the key the file held.
 
 ## Migration Scenarios
 

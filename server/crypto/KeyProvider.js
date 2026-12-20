@@ -320,7 +320,7 @@ export function getKeyProvider(id = 'local-file') {
  * check and a status page. Never the key itself.
  *
  * @returns {{initialized: boolean, source: string|null, fingerprint: string|null, keyId: string|null}}
- *   `source` is `env`, `file`, `generated` or `generated-unpersisted`
+ *   `source` is `env`, `file` or `generated`
  *   (`TokenStorageService.keySource`); `keyId` is the id new wraps record.
  */
 export function describeMasterKey() {

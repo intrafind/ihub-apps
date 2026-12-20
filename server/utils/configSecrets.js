@@ -153,15 +153,7 @@ export async function encryptPlatformSecrets(platformData) {
       }
     };
   }
-  if (s3SecretNeedsEncryption && tokenStorageService.keySource === 'generated-unpersisted') {
-    // The storage bootstrap opens this secret before anything else after a
-    // restart; sealed with a key that dies with this process, the server
-    // could not start. It stays plain and is sealed on a later save.
-    logger.warn(
-      'The S3 secret key is saved unencrypted: the master key could not be persisted. Make the contents directory writable or set TOKEN_ENCRYPTION_KEY.',
-      { component: 'ConfigSecrets' }
-    );
-  } else if (s3SecretNeedsEncryption) {
+  if (s3SecretNeedsEncryption) {
     // Never decrypted into the cache (see `decryptPlatformSecrets`): the
     // storage bootstrap reads the raw file and opens the secret itself.
     next = {

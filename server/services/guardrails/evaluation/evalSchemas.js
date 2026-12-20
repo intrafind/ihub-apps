@@ -8,6 +8,8 @@
  */
 import { z } from 'zod';
 import { MAX_DETECTORS } from './EvalRunner.js';
+import { MAX_SET_ENTRIES } from './setImport.js';
+import { SET_LANGUAGES } from './setStore.js';
 
 const id = z.string().min(1).max(100);
 
@@ -28,3 +30,28 @@ export const runRequestSchema = z
 
 /** The outcomes the drill-down filters by. */
 export const ITEM_OUTCOMES = Object.freeze(['right', 'missed', 'invented', 'wrongKind']);
+
+/** Name and language of an own set. */
+const setFields = {
+  name: z.string().trim().min(1).max(100),
+  language: z.enum(SET_LANGUAGES)
+};
+
+/**
+ * `POST /api/admin/guardrail-eval/sets` from the editor, and `PUT …/sets/{setId}`.
+ * The entries are checked one by one by `parseEntries`, which says where a
+ * problem is without repeating the text.
+ */
+export const setBodySchema = z
+  .object({ ...setFields, entries: z.array(z.unknown()).max(MAX_SET_ENTRIES) })
+  .strict();
+
+/** The fields next to the file of an upload (`multipart/form-data`). */
+export const setUploadSchema = z
+  .object({ ...setFields, format: z.enum(['jsonl', 'csv']) })
+  .strict();
+
+/** `POST …/sets/{setId}/_duplicate` */
+export const setDuplicateSchema = z
+  .object({ name: setFields.name.optional(), language: setFields.language.optional() })
+  .strict();

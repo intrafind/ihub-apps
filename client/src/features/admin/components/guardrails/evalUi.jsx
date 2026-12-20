@@ -96,3 +96,67 @@ export const canEvaluate = guardrail =>
 
 /** Whether a run is still going. */
 export const isActiveRun = run => run?.state === 'queued' || run?.state === 'running';
+
+/** Languages of own sample texts, as the server accepts them. */
+export const SET_LANGUAGES = ['de', 'en', 'fr', 'es', 'it', 'nl', 'other'];
+
+/** The name of a set language. */
+export function languageLabel(language, t) {
+  return t(`admin.guardrails.evaluation.language.${language}`, language);
+}
+
+/** Whether a set is the admin's own (can be changed and deleted). */
+export const isOwnSet = set => Boolean(set) && set.shipped === false;
+
+/**
+ * One problem of a set file or the editor, in words: where (line or text
+ * number, field) and what is wrong. The server never sends the text itself.
+ *
+ * @param {{line: number, path: string, code: string}} problem
+ * @param {Function} t
+ * @param {{unit?: 'line'|'text'}} [options] - A file counts lines, the editor texts
+ */
+export function importProblemText(problem, t, { unit = 'line' } = {}) {
+  const what = t(`admin.guardrails.evaluation.problem.${problem.code}`, problem.code);
+  if (!problem.line) return what;
+  const where =
+    unit === 'text'
+      ? t('admin.guardrails.evaluation.problemText', 'Text {{line}}', { line: problem.line })
+      : t('admin.guardrails.evaluation.problemLine', 'Line {{line}}', { line: problem.line });
+  const field = problem.path ? ` (${problem.path})` : '';
+  return `${where}${field}: ${what}`;
+}
+
+/**
+ * The problems an import or a save was refused with, as a list; nothing when
+ * the error has none.
+ *
+ * @param {Object} props
+ * @param {Object} props.error - The request's error
+ * @param {'line'|'text'} [props.unit]
+ */
+export function ImportProblems({ error, unit = 'line' }) {
+  const { t } = useTranslation();
+  const problems = error?.response?.data?.details?.errors;
+  if (!Array.isArray(problems) || problems.length === 0) return null;
+  const total = error.response.data.details.errorCount || problems.length;
+  return (
+    <div className="mt-2 text-sm" data-testid="eval-set-problems">
+      <ul className="list-disc space-y-1 pl-5">
+        {problems.map(problem => (
+          <li key={`${problem.line}:${problem.path}:${problem.code}`}>
+            {importProblemText(problem, t, { unit })}
+          </li>
+        ))}
+      </ul>
+      {total > problems.length && (
+        <p className="mt-1 text-fg-muted">
+          {t('admin.guardrails.evaluation.moreProblems', {
+            count: total - problems.length,
+            defaultValue: 'And {{count}} more problems.'
+          })}
+        </p>
+      )}
+    </div>
+  );
+}

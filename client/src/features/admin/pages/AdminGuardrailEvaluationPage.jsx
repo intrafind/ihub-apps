@@ -8,15 +8,21 @@ import Icon from '../../../shared/components/Icon';
 import { useAnnounce } from '../../../shared/announce/AnnouncerProvider';
 import AdminLoadError from '../components/AdminLoadError';
 import AdminPageSkeleton from '../components/AdminPageSkeleton';
+import ConfirmDialog from '../../../shared/components/ConfirmDialog';
+import EvalSetUploadDialog from '../components/guardrails/EvalSetUploadDialog';
 import {
   CALLOUT_CLASS,
   CHECKBOX_CLASS,
   DANGER_BUTTON_CLASS,
   PRIMARY_BUTTON_CLASS,
-  RADIO_CLASS
+  RADIO_CLASS,
+  SECONDARY_BUTTON_CLASS
 } from '../components/formStyles';
 import {
   deleteEvalRun,
+  deleteEvalSet,
+  downloadEvalSet,
+  duplicateEvalSet,
   fetchEvalDetectors,
   fetchEvalRuns,
   fetchEvalSets,
@@ -26,6 +32,8 @@ import { getAdminApiErrorMessage } from '../../../api/adminApi';
 import {
   RunStateBadge,
   isActiveRun,
+  isOwnSet,
+  languageLabel,
   kindLabel,
   percent,
   setName
@@ -69,12 +77,14 @@ export default function AdminGuardrailEvaluationPage() {
   const [runsError, setRunsError] = useState(null);
   const [loadError, setLoadError] = useState(null);
   const [notice, setNotice] = useState(null);
-  const [setId, setSetId] = useState(null);
+  const [setId, setSetId] = useState(() => params.get('setId'));
   const [chosen, setChosen] = useState(() => {
     const guardrail = params.get('guardrail');
     return new Set(guardrail ? [`guardrail:${guardrail}`] : []);
   });
   const [starting, setStarting] = useState(false);
+  const [uploadOpen, setUploadOpen] = useState(false);
+  const [setToDelete, setSetToDelete] = useState(null);
 
   // A refresh by hand can overlap a poll: only the newest request may set the
   // list or its error. Each settled request counts up `polls`, which
@@ -103,7 +113,7 @@ export default function AdminGuardrailEvaluationPage() {
       setSets(setList);
       setDetectors(detectorList);
       setSetId(current => {
-        if (current) return current;
+        if (current && setList.some(set => set.id === current)) return current;
         const own = setList.find(set => set.language === i18n.language?.slice(0, 2));
         return (own || setList[0])?.id ?? null;
       });
@@ -197,6 +207,44 @@ export default function AdminGuardrailEvaluationPage() {
     await loadRuns();
   };
 
+  const reportError = error => {
+    const text = getAdminApiErrorMessage(error);
+    setNotice({ type: 'error', text });
+    announce(text);
+  };
+
+  const copySet = async set => {
+    try {
+      const copy = await duplicateEvalSet(set.id);
+      navigate(`/admin/guardrails/evaluation/sets/${encodeURIComponent(copy.id)}`);
+    } catch (error) {
+      reportError(error);
+    }
+  };
+
+  const download = async (set, format) => {
+    try {
+      await downloadEvalSet(set.id, format);
+    } catch (error) {
+      reportError(error);
+    }
+  };
+
+  const confirmDeleteSet = async () => {
+    const set = setToDelete;
+    setSetToDelete(null);
+    try {
+      await deleteEvalSet(set.id);
+      const text = t('admin.guardrails.evaluation.setDeleted', 'Sample texts deleted.');
+      setNotice({ type: 'success', text });
+      announce(text);
+      if (setId === set.id) setSetId(null);
+    } catch (error) {
+      reportError(error);
+    }
+    await load();
+  };
+
   const nameOfDetector = detector => {
     if (detector.snapshot?.type === 'guardrail') {
       const item = guardrailItems.find(g => g.guardrailId === detector.snapshot.guardrailId);
@@ -227,7 +275,7 @@ export default function AdminGuardrailEvaluationPage() {
         <p className="mt-1 max-w-3xl text-sm text-fg-muted">
           {t(
             'admin.guardrails.evaluation.subtitle',
-            'Measure a guardrail on sample texts before it warns or blocks: how much it finds (recall) and how often it is right (precision). The sample texts are made up; nothing of a real chat is used.'
+            'Measure a guardrail on sample texts before it warns or blocks: how much it finds (recall) and how often it is right (precision). Use the shipped texts, which are made up, or write or upload your own. Nothing from real chats is used.'
           )}
         </p>
       </div>
@@ -435,9 +483,25 @@ export default function AdminGuardrailEvaluationPage() {
           </section>
 
           <section aria-labelledby="eval-sets">
-            <h2 id="eval-sets" className="text-lg font-semibold text-fg-strong">
-              {t('admin.guardrails.evaluation.sets', 'Sample texts')}
-            </h2>
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <h2 id="eval-sets" className="text-lg font-semibold text-fg-strong">
+                {t('admin.guardrails.evaluation.sets', 'Sample texts')}
+              </h2>
+              <div className="flex flex-wrap gap-2">
+                <Link to="/admin/guardrails/evaluation/sets/new" className={SECONDARY_BUTTON_CLASS}>
+                  <Icon name="plus" size="sm" />
+                  {t('admin.guardrails.evaluation.newSet', 'Write sample texts')}
+                </Link>
+                <button
+                  type="button"
+                  onClick={() => setUploadOpen(true)}
+                  className={SECONDARY_BUTTON_CLASS}
+                >
+                  <Icon name="upload" size="sm" />
+                  {t('admin.guardrails.evaluation.uploadSet', 'Upload a file')}
+                </button>
+              </div>
+            </div>
             <ul className="mt-3 grid gap-3 md:grid-cols-2">
               {sets.map(set => (
                 <li
@@ -449,9 +513,13 @@ export default function AdminGuardrailEvaluationPage() {
                     <span className="font-medium text-fg-strong">
                       {setName(set, i18n.language)}
                     </span>
-                    {set.shipped && (
+                    {set.shipped ? (
                       <span className="rounded-full bg-surface-muted px-2 py-0.5 text-xs font-medium text-fg-muted">
                         {t('admin.guardrails.evaluation.shipped', 'Shipped')}
+                      </span>
+                    ) : (
+                      <span className="rounded-full border border-line px-2 py-0.5 text-xs font-medium text-fg-muted">
+                        {t('admin.guardrails.evaluation.own', 'Own')}
                       </span>
                     )}
                   </div>
@@ -460,12 +528,91 @@ export default function AdminGuardrailEvaluationPage() {
                       count: set.entries,
                       defaultValue: '{{count}} texts'
                     })}
+                    {' · '}
+                    {languageLabel(set.language, t)}
                   </p>
                   <p className="mt-2 text-xs text-fg-muted">
                     {Object.entries(set.kinds || {})
                       .map(([kind, count]) => `${kindLabel(kind, t)}: ${count}`)
                       .join(' · ')}
                   </p>
+                  <div className="mt-3 flex flex-wrap gap-x-4 gap-y-1 text-sm">
+                    {isOwnSet(set) && (
+                      <Link
+                        to={`/admin/guardrails/evaluation/sets/${encodeURIComponent(set.id)}`}
+                        className="underline"
+                        aria-label={t(
+                          'admin.guardrails.evaluation.editSetNamed',
+                          'Edit "{{name}}"',
+                          {
+                            name: setName(set, i18n.language)
+                          }
+                        )}
+                      >
+                        {t('admin.guardrails.evaluation.editSet', 'Edit')}
+                      </Link>
+                    )}
+                    <button
+                      type="button"
+                      onClick={() => copySet(set)}
+                      className="underline"
+                      aria-label={t(
+                        'admin.guardrails.evaluation.copySetNamed',
+                        'Make a copy of "{{name}}"',
+                        {
+                          name: setName(set, i18n.language)
+                        }
+                      )}
+                    >
+                      {t('admin.guardrails.evaluation.copySet', 'Make a copy')}
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => download(set, 'jsonl')}
+                      className="underline"
+                      aria-label={t(
+                        'admin.guardrails.evaluation.downloadNamed',
+                        'Download "{{name}}" as {{format}}',
+                        {
+                          name: setName(set, i18n.language),
+                          format: 'JSONL'
+                        }
+                      )}
+                    >
+                      JSONL
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => download(set, 'csv')}
+                      className="underline"
+                      aria-label={t(
+                        'admin.guardrails.evaluation.downloadNamed',
+                        'Download "{{name}}" as {{format}}',
+                        {
+                          name: setName(set, i18n.language),
+                          format: 'CSV'
+                        }
+                      )}
+                    >
+                      CSV
+                    </button>
+                    {isOwnSet(set) && (
+                      <button
+                        type="button"
+                        onClick={() => setSetToDelete(set)}
+                        className="text-danger-strong underline"
+                        aria-label={t(
+                          'admin.guardrails.evaluation.deleteSetNamed',
+                          'Delete "{{name}}"',
+                          {
+                            name: setName(set, i18n.language)
+                          }
+                        )}
+                      >
+                        {t('common.delete', 'Delete')}
+                      </button>
+                    )}
+                  </div>
                 </li>
               ))}
             </ul>
@@ -477,6 +624,42 @@ export default function AdminGuardrailEvaluationPage() {
           </section>
         </div>
       )}
+      {uploadOpen && (
+        <EvalSetUploadDialog
+          defaultLanguage={i18n.language?.slice(0, 2)}
+          onClose={() => setUploadOpen(false)}
+          onUploaded={set => {
+            setUploadOpen(false);
+            const text = t(
+              'admin.guardrails.evaluation.uploaded',
+              '"{{name}}" added with {{count}} texts.',
+              {
+                name: set.name,
+                count: set.entries
+              }
+            );
+            setNotice({ type: 'success', text });
+            announce(text);
+            setSetId(set.id);
+            void load();
+          }}
+        />
+      )}
+      <ConfirmDialog
+        isOpen={setToDelete !== null}
+        title={t('admin.guardrails.evaluation.deleteSetTitle', 'Delete "{{name}}"?', {
+          name: setToDelete ? setName(setToDelete, i18n.language) : ''
+        })}
+        message={t(
+          'admin.guardrails.evaluation.deleteSetConfirm',
+          'The texts and every evaluation of them are deleted. This cannot be undone.'
+        )}
+        confirmLabel={t('common.delete', 'Delete')}
+        denyLabel={t('common.cancel', 'Cancel')}
+        danger
+        onConfirm={confirmDeleteSet}
+        onDeny={() => setSetToDelete(null)}
+      />
     </div>
   );
 }

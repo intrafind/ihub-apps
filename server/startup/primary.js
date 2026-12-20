@@ -18,7 +18,7 @@ import { confirmUpdateOnStartup, isUpdateAwaitingConfirmation } from '../service
 import { initSystemResources } from '../services/systemResources.js';
 import { shutdownStorageBootstrap } from '../storage/bootstrap.js';
 import config from '../config.js';
-import { prepareContents, bootstrapStorageOrExit } from './bootstrap.js';
+import { prepareContents, bootstrapStorageOrExit, initMasterKeyOrExit } from './bootstrap.js';
 import { describeWorkerSizing, workerExecArgv } from '../utils/workerSizing.js';
 
 /**
@@ -94,6 +94,11 @@ export async function startPrimary({ workerCount, stickyRouting }) {
     await bootstrapStorageOrExit(primaryPlatformConfig);
     await shutdownStorageBootstrap();
   }
+
+  // The same for the master key: a worker without one exits. Loading it here
+  // also creates it once on a fresh install, so the workers all read the file.
+  const tokenStorageService = (await import('../services/TokenStorageService.js')).default;
+  await initMasterKeyOrExit(tokenStorageService);
 
   // Start the repeater before forking so a worker's first presence
   // announcement — sent as soon as its module graph loads — is never dropped.

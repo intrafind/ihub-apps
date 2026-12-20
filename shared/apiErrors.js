@@ -101,7 +101,21 @@ export const GUARDRAIL_EVAL_ERROR_CODES = Object.freeze({
   /** Cancel or delete of a run in a state that does not allow it. */
   GUARDRAIL_EVAL_RUN_STATE: 409,
   /** Five runs are already waiting. */
-  GUARDRAIL_EVAL_QUEUE_FULL: 429
+  GUARDRAIL_EVAL_QUEUE_FULL: 429,
+  /** A set file or the editor's entries have problems; `details.errors` says where, never what. */
+  GUARDRAIL_EVAL_SET_INVALID: 400,
+  /** A set over 5 MB, 2,000 texts or 20,000 characters per text. */
+  GUARDRAIL_EVAL_SET_TOO_LARGE: 413,
+  /** A change or delete of a shipped set. */
+  GUARDRAIL_EVAL_SET_READ_ONLY: 409,
+  /** More than 50 own sets. */
+  GUARDRAIL_EVAL_SET_LIMIT: 409,
+  /** The set was changed since it was read (`If-Match`). */
+  GUARDRAIL_EVAL_SET_CHANGED: 412,
+  /** A set an evaluation is waiting for or measuring now cannot be changed or deleted. */
+  GUARDRAIL_EVAL_SET_IN_USE: 409,
+  /** A change of an own set without `If-Match`. */
+  GUARDRAIL_EVAL_SET_IF_MATCH_REQUIRED: 428
 });
 
 /**
