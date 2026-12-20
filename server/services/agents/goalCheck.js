@@ -313,6 +313,49 @@ export function continueGuidance(reason) {
   );
 }
 
+/** An end as a check's frame keeps it in the journal. */
+function journaledEnd(end) {
+  return {
+    endState: end.endState,
+    reason: end.reason,
+    result: plain(end.result, 600),
+    open: (Array.isArray(end.open) ? end.open : []).slice(0, 10).map(item => plain(item, 600)),
+    ...(end.continues === true ? { continues: true } : {})
+  };
+}
+
+/**
+ * Put back the end a goal left its run with, from the run's journal: for an
+ * answer stored by another process than the one that ran the goal (a pickup
+ * after a restart, `chatRecovery.js`), whose ends live in memory only. An end
+ * this process already holds for the run stands.
+ *
+ * @param {string} runId
+ * @param {Array<Object>} events - The run's journal
+ * @returns {Object|null} The end put back, or null
+ */
+export function restoreGoalEnd(runId, events) {
+  if (typeof runId !== 'string' || !runId || !Array.isArray(events)) return null;
+  if (peekRunEnd(runId)) return null;
+  for (let index = events.length - 1; index >= 0; index -= 1) {
+    const event = events[index];
+    if (event?.type !== RUN_LOG_EVENTS.GOAL_CHECK) continue;
+    const end = event.data?.end;
+    if (!end || !ACTIONS[end.reason]) return null;
+    const restored = {
+      endState: end.endState,
+      result: plain(end.result, 600),
+      open: Array.isArray(end.open) ? end.open.map(item => plain(item, 600)) : [],
+      reason: end.reason,
+      ...(end.continues === true ? { continues: true } : {}),
+      action: end.continues === true ? ACTIONS.continues : ACTIONS[end.reason]
+    };
+    rememberRunEnd(runId, restored);
+    return restored;
+  }
+  return null;
+}
+
 function emit(ctx, data) {
   // Into the run's ledger too, so a reload, a re-attach or a restart shows the
   // checks made so far (`projectLedgerEvent`).
@@ -370,8 +413,17 @@ export function goalSeam({
       ...data
     });
 
-  /** The run reached a limit with its goal open: it ends needing attention, with the limit's code. */
-  const settleBudget = (ctx, budget, open = []) => {
+  /**
+   * The last frame of a check and the goal's end, together: the frame carries
+   * an end that leaves the goal open, so the journal keeps it with the answer.
+   */
+  const conclude = (ctx, data, result, end = null) => {
+    frame(ctx, end ? { ...data, end: journaledEnd(end) } : data);
+    settle(ctx, result, end);
+  };
+
+  /** The end of a run that reached a limit with its goal open, needing attention. */
+  const budgetEnd = (budget, open = []) => {
     const end = BUDGET_ENDS[budget];
     let continues = false;
     if (typeof continueGoal === 'function') {
@@ -384,13 +436,18 @@ export function goalSeam({
         });
       }
     }
-    settle(ctx, end.reason, {
+    return {
       endState: 'needs_attention',
       result: end.result,
       open,
       reason: end.reason,
       ...(continues ? { continues: true } : {})
-    });
+    };
+  };
+
+  /** The run reached a limit with its goal open: it ends needing attention, with the limit's code. */
+  const settleBudget = (ctx, budget, open = []) => {
+    settle(ctx, BUDGET_ENDS[budget].reason, budgetEnd(budget, open));
   };
 
   // The time limit stops the run like a press of Stop (`ChatHost._armCeiling`):
@@ -413,6 +470,12 @@ export function goalSeam({
     preStep(ctx) {
       watchTime(ctx);
     },
+    // A run continued after an approval runs the approved call before its
+    // first step: the time limit is watched from that call on.
+    preTool(ctx) {
+      watchTime(ctx);
+      return null;
+    },
     stepEnd(ctx, step) {
       watchTime(ctx);
       callsSinceAnswer += Array.isArray(step?.toolCalls) ? step.toolCalls.length : 0;
@@ -432,8 +495,7 @@ export function goalSeam({
       if (checks > 0) idleTurns = madeProgress ? 0 : idleTurns + 1;
       const next = checks + 1;
       if (idleTurns >= maxIdleTurns) {
-        frame(ctx, { check: next, status: 'completed', outcome: 'no_progress' });
-        settle(ctx, 'no_progress', {
+        conclude(ctx, { check: next, status: 'completed', outcome: 'no_progress' }, 'no_progress', {
           endState: 'needs_attention',
           result: 'The agent stopped making progress toward the goal.',
           reason: 'no_progress'
@@ -467,56 +529,60 @@ export function goalSeam({
         return null;
       }
       if (result.verdict === 'impossible') {
-        frame(ctx, {
-          check: checks,
-          status: 'completed',
-          verdict: 'impossible',
-          reason,
-          outcome: 'impossible'
-        });
-        settle(ctx, 'impossible', {
-          endState: 'blocked',
-          result: reason || 'The goal cannot be reached.',
-          reason: 'goal_impossible'
-        });
+        conclude(
+          ctx,
+          {
+            check: checks,
+            status: 'completed',
+            verdict: 'impossible',
+            reason,
+            outcome: 'impossible'
+          },
+          'impossible',
+          {
+            endState: 'blocked',
+            result: reason || 'The goal cannot be reached.',
+            reason: 'goal_impossible'
+          }
+        );
         return null;
       }
       if (result.verdict !== 'not_met') {
-        frame(ctx, { check: checks, status: 'completed', verdict: 'failed', outcome: 'failed' });
-        settle(ctx, 'failed', {
-          endState: 'needs_attention',
-          result: 'The goal could not be checked.',
-          reason: 'goal_check_failed'
-        });
+        conclude(
+          ctx,
+          { check: checks, status: 'completed', verdict: 'failed', outcome: 'failed' },
+          'failed',
+          {
+            endState: 'needs_attention',
+            result: 'The goal could not be checked.',
+            reason: 'goal_check_failed'
+          }
+        );
         return null;
       }
       // A limit of the run forced this answer: the goal stays open, and the
       // end names the limit.
       if (BUDGET_ENDS[info?.budgetReason]) {
-        frame(ctx, {
-          check: checks,
-          status: 'completed',
-          verdict: 'not_met',
-          reason,
-          outcome: 'not_met'
-        });
-        settleBudget(ctx, info.budgetReason, reason ? [reason] : []);
+        conclude(
+          ctx,
+          { check: checks, status: 'completed', verdict: 'not_met', reason, outcome: 'not_met' },
+          BUDGET_ENDS[info.budgetReason].reason,
+          budgetEnd(info.budgetReason, reason ? [reason] : [])
+        );
         return null;
       }
       if (checks >= maxChecks || info?.canRetry !== true) {
-        frame(ctx, {
-          check: checks,
-          status: 'completed',
-          verdict: 'not_met',
-          reason,
-          outcome: 'not_met'
-        });
-        settle(ctx, 'not_met', {
-          endState: 'needs_attention',
-          result: 'The goal is not met yet, and the run used up its checks.',
-          open: reason ? [reason] : [],
-          reason: 'goal_not_met'
-        });
+        conclude(
+          ctx,
+          { check: checks, status: 'completed', verdict: 'not_met', reason, outcome: 'not_met' },
+          'not_met',
+          {
+            endState: 'needs_attention',
+            result: 'The goal is not met yet, and the run used up its checks.',
+            open: reason ? [reason] : [],
+            reason: 'goal_not_met'
+          }
+        );
         return null;
       }
       frame(ctx, {

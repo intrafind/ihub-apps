@@ -2697,6 +2697,44 @@
               "outcome": {
                 "type": "string",
                 "enum": ["continue", "met", "impossible", "not_met", "no_progress", "failed"]
+              },
+              "end": {
+                "type": "object",
+                "properties": {
+                  "endState": {
+                    "type": "string",
+                    "enum": ["needs_attention", "blocked"]
+                  },
+                  "reason": {
+                    "type": "string",
+                    "enum": [
+                      "goal_impossible",
+                      "no_progress",
+                      "goal_not_met",
+                      "goal_check_failed",
+                      "budget_tokens",
+                      "budget_time",
+                      "budget_rounds"
+                    ]
+                  },
+                  "result": {
+                    "type": "string",
+                    "maxLength": 600
+                  },
+                  "open": {
+                    "maxItems": 10,
+                    "type": "array",
+                    "items": {
+                      "type": "string",
+                      "maxLength": 600
+                    }
+                  },
+                  "continues": {
+                    "type": "boolean"
+                  }
+                },
+                "required": ["endState", "reason", "result", "open"],
+                "additionalProperties": false
               }
             },
             "required": ["checkId", "check", "step", "status"],
@@ -7350,6 +7388,44 @@
               "outcome": {
                 "type": "string",
                 "enum": ["continue", "met", "impossible", "not_met", "no_progress", "failed"]
+              },
+              "end": {
+                "type": "object",
+                "properties": {
+                  "endState": {
+                    "type": "string",
+                    "enum": ["needs_attention", "blocked"]
+                  },
+                  "reason": {
+                    "type": "string",
+                    "enum": [
+                      "goal_impossible",
+                      "no_progress",
+                      "goal_not_met",
+                      "goal_check_failed",
+                      "budget_tokens",
+                      "budget_time",
+                      "budget_rounds"
+                    ]
+                  },
+                  "result": {
+                    "type": "string",
+                    "maxLength": 600
+                  },
+                  "open": {
+                    "maxItems": 10,
+                    "type": "array",
+                    "items": {
+                      "type": "string",
+                      "maxLength": 600
+                    }
+                  },
+                  "continues": {
+                    "type": "boolean"
+                  }
+                },
+                "required": ["endState", "reason", "result", "open"],
+                "additionalProperties": false
               }
             },
             "required": ["checkId", "check", "step", "status"],
