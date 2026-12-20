@@ -21,8 +21,12 @@ defineWalkthrough({
   looks: ['phone', 'de'],
   cleanup: async ({ request }) => {
     while (created.length > 0) {
-      const removed = await request.delete(`/api/agents/${created.pop()}`);
+      const removed = await request.delete(`/api/agents/${created.at(-1)}`);
       if (removed.status() === 401) return;
+      if (!removed.ok() && removed.status() !== 404) {
+        throw new Error(`Deleting the agent failed: HTTP ${removed.status()}`);
+      }
+      created.pop();
     }
     const back = Object.entries(restore).filter(([, on]) => on === false);
     if (back.length > 0) {

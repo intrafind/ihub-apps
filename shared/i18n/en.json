@@ -17566,6 +17566,7 @@
     "templates": {
       "title": "Start from a template",
       "use": "Use this template",
+      "filled": "The form is filled from the template “{{name}}”. Change anything before you create the agent.",
       "startFrom": "Or start from the template “{{name}}”",
       "planning-assistant": {
         "name": "Planning assistant",

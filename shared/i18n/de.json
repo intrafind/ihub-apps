@@ -17565,6 +17565,7 @@
     "templates": {
       "title": "Mit einer Vorlage beginnen",
       "use": "Vorlage verwenden",
+      "filled": "Das Formular ist mit der Vorlage „{{name}}“ ausgefüllt. Ändern Sie, was Sie möchten, bevor Sie den Agenten anlegen.",
       "startFrom": "Oder mit der Vorlage „{{name}}“ beginnen",
       "planning-assistant": {
         "name": "Planungsassistent",

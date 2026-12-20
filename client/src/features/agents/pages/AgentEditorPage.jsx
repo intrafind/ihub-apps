@@ -478,13 +478,21 @@ export default function AgentEditorPage() {
           {t('agents.editor.runsAs')}
         </p>
 
-        {!loading && !templateUsed && templates.length > 0 && (
+        {/* Offered only on an untouched form, so a template never replaces what was typed. */}
+        {!loading && !templateUsed && form === EMPTY && templates.length > 0 && (
           <TemplateOffer
             templates={templates}
             onUse={template => {
               setForm(formOfTemplate(template, EMPTY, t));
               setErrors({});
               setTemplateUsed(true);
+              // The offer and its focused button go away: move focus to the filled form.
+              requestAnimationFrame(() => document.getElementById(fieldId('name'))?.focus());
+              announce(
+                t('agents.templates.filled', {
+                  name: t(`agents.templates.${template.id}.name`)
+                })
+              );
             }}
           />
         )}

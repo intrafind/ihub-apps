@@ -905,6 +905,8 @@ the result with it.
 - To start quickly, select **New agent** and use the **Planning assistant** template. It fills the form with a planning agent that you can change before you save it.
 - When a plan has finished, **Save as workflow** on its card keeps it as one of your own workflows and opens it in the step editor (with **Admin → Features → Personal workflows** switched on).
 
+![The form for a new agent offers the Planning assistant template](../../assets/screenshots/releases/agents-planning-assistant-template.png)
+
 **Learn more:** [Agents](../../agents.md#let-an-agent-plan-its-work)
 
 ## Long Chats Keep What Earlier Turns Found

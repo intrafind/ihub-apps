@@ -11,7 +11,7 @@
  */
 
 import '@testing-library/jest-dom';
-import { render, screen, act, fireEvent, within, cleanup } from '@testing-library/react';
+import { render, screen, act, fireEvent, within, cleanup, waitFor } from '@testing-library/react';
 import { MemoryRouter, Route, Routes, useLocation } from 'react-router-dom';
 
 const AGENT_ID = 'agt_' + 'b'.repeat(32);
@@ -372,6 +372,8 @@ describe('AgentEditorPage', () => {
     fireEvent.click(within(offer).getByRole('button', { name: 'Use this template' }));
     expect(screen.queryByTestId('agent-templates')).not.toBeInTheDocument();
     expect(screen.getByLabelText(/^Name/)).toHaveValue('Planning assistant');
+    // Focus moves from the vanished button to the filled form.
+    await waitFor(() => expect(screen.getByLabelText(/^Name/)).toHaveFocus());
     expect(screen.getByRole('radio', { name: /With a plan/ })).toBeChecked();
     // A template only fills the form: the person can change it before saving.
     fireEvent.change(screen.getByLabelText(/^Name/), { target: { value: 'My planner' } });
@@ -386,6 +388,14 @@ describe('AgentEditorPage', () => {
         tools: { webSearch: true, upload: true, integrations: [], projects: [] }
       })
     );
+  });
+
+  it('stops offering a template once the person started typing', async () => {
+    mockFlags.agentPlannedMode = true;
+    await renderAt('/agents/new');
+    expect(screen.getByTestId('agent-templates')).toBeInTheDocument();
+    fireEvent.change(screen.getByLabelText(/^Name/), { target: { value: 'Mine' } });
+    expect(screen.queryByTestId('agent-templates')).not.toBeInTheDocument();
   });
 
   it('starts from the template the address names, and ignores an unknown one', async () => {

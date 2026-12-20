@@ -79,6 +79,8 @@ template** next to **Planning assistant**. The form is filled with a goal, instr
 mode, web search and uploads. Change what you like, then select **Create agent**. The agent is yours
 like any other, and a later change of the template does not change it.
 
+![The form for a new agent offers the Planning assistant template](assets/screenshots/agents-template-offer.png)
+
 When you send a task, the agent first reads what it needs, with tools that change nothing. Then it
 writes its plan. The plan runs step by step, and a final check compares the result with what the
 plan says "done" means.
