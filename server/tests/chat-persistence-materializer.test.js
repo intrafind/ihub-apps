@@ -1578,4 +1578,53 @@ describe('chatMaterializer: whether the turn has a chat to store into', () => {
     assert.equal(failing.chatStored, false);
     assert.equal((await settleUserTurn({ repository: null })).chatStored, false);
   });
+
+  it('refuses an edit that could not be stored, so the model does not answer the old branch', async () => {
+    await withRepository(async ({ repository }) => {
+      const first = await turn(repository);
+      const failing = Object.create(repository);
+      failing.appendMessage = async () => {
+        throw new Error('checkpoint store down');
+      };
+      const outcome = await settleUserTurn({
+        repository: failing,
+        chatId: CHAT_ID,
+        ownerId: OWNER,
+        identityMode: 'default',
+        appId: 'chat',
+        modelId: 'gpt-4o',
+        runId: 'chat-run-edit',
+        content: 'hello, but different',
+        replaceFromMessageId: first.message.id
+      });
+      assert.equal(outcome.message, null);
+      assert.equal(outcome.refusal?.code, 'CHAT_STORAGE_UNAVAILABLE');
+    });
+  });
+
+  it('runs an edit whose transcript was written before the failure, without refusing it', async () => {
+    await withRepository(async ({ repository }) => {
+      const first = await turn(repository);
+      const failing = Object.create(repository);
+      failing.appendMessage = async () => {
+        const error = new Error('chat document not written');
+        error.transcriptCommitted = true;
+        error.committedMessage = { id: 'm-edit', role: 'user', content: 'hello, but different' };
+        throw error;
+      };
+      const outcome = await settleUserTurn({
+        repository: failing,
+        chatId: CHAT_ID,
+        ownerId: OWNER,
+        identityMode: 'default',
+        appId: 'chat',
+        modelId: 'gpt-4o',
+        runId: 'chat-run-edit-committed',
+        content: 'hello, but different',
+        replaceFromMessageId: first.message.id
+      });
+      assert.equal(outcome.refusal, null);
+      assert.equal(outcome.message?.id, 'm-edit', 'the stored message, which a stored job needs');
+    });
+  });
 });

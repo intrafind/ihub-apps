@@ -53,6 +53,7 @@ import { storableOverrides } from '../../../shared/guardrails/overrides.js';
 import { isAgentId } from '../../../shared/agentDefinition.js';
 import { AgentChatIndex } from '../agents/agentChats.js';
 import { AgentChatTextIndex } from '../agents/chatSearch.js';
+import { ChatCheckpointStore, chatInstanceOf } from './ChatCheckpointStore.js';
 
 const COMPONENT = 'ChatRepository';
 
@@ -971,7 +972,8 @@ export class ChatRepository {
     artifacts = null,
     files = null,
     evidence = null,
-    shares = null
+    shares = null,
+    checkpoints = null
   } = {}) {
     this.documents = documents || null;
     this.locks = locks || null;
@@ -980,6 +982,7 @@ export class ChatRepository {
     this._files = files;
     this._evidence = evidence;
     this._shares = shares;
+    this._checkpoints = checkpoints;
     /**
      * Messages one chat may keep, or null for "ask the platform config".
      * Resolved per write rather than captured here, so an admin who lowers it
@@ -1024,6 +1027,21 @@ export class ChatRepository {
    */
   evidenceStore() {
     return this._evidence || getChatEvidenceRepository();
+  }
+
+  /**
+   * The compaction checkpoint store of this repository's chats (#3192).
+   *
+   * @returns {ChatCheckpointStore}
+   */
+  checkpointStore() {
+    return (
+      this._checkpoints ||
+      new ChatCheckpointStore({
+        documents: this.documents,
+        blobs: readFacet(getStorage(), 'blobs')
+      })
+    );
   }
 
   /**
@@ -2220,10 +2238,15 @@ export class ChatRepository {
   async deleteChat(chatId, { onlyIf } = {}) {
     if (!this._usable(chatId, 'deleteChat')) return { deleted: false, runIds: [] };
     let proceeded = false;
+    // The life of the chat this delete removes: a chat created again under
+    // the same id once the lock is released keeps its own checkpoints.
+    let instance = null;
     const result = await this._withChatLock(chatId, async () => {
-      const existing = await this._readChat(chatId);
+      const existingDoc = await this.documents.get(CHATS_NAMESPACE, chatId);
+      const existing = toChat(existingDoc);
       if (onlyIf && !onlyIf(existing)) return { deleted: false, runIds: [] };
       proceeded = true;
+      instance = chatInstanceOf(existingDoc);
       // Both halves: the chat document's recent runs and whatever outgrew it
       // and moved to the transcript. Read before either document is removed.
       const retired = (await this._readMessages(chatId)).retiredRunIds;
@@ -2269,6 +2292,19 @@ export class ChatRepository {
         await this.evidenceStore().deleteChat(chatId);
       } catch (error) {
         this.logger.error('Evidence of a deleted chat not removed', {
+          component: COMPONENT,
+          chatId,
+          error: error.message
+        });
+      }
+    }
+    // Its compaction checkpoints and the originals they keep (#3192). A
+    // failure leaves their document, which the retention sweep finds.
+    if (proceeded) {
+      try {
+        await this.checkpointStore().deleteChat(chatId, { instance });
+      } catch (error) {
+        this.logger.error('Compaction checkpoints of a deleted chat not removed', {
           component: COMPONENT,
           chatId,
           error: error.message
@@ -2423,6 +2459,8 @@ export class ChatRepository {
       // payloads live in their own documents, which nothing else would ever
       // reach again: a descriptor is the only path to one.
       const discarded = [];
+      // The messages an edit cut off: the turns the person replaced.
+      const edited = [];
       if (replaceFromMessageId) {
         const index = messages.findIndex(entry => entry.id === replaceFromMessageId);
         if (index === -1) {
@@ -2431,6 +2469,7 @@ export class ChatRepository {
           });
         }
         discarded.push(...messages.slice(index));
+        edited.push(...messages.slice(index));
         messages = messages.slice(0, index);
       }
 
@@ -2473,6 +2512,10 @@ export class ChatRepository {
           cap
         });
       }
+      // The checkpoints of the turns an edit cut off go before the transcript
+      // is written: a failure fails the edit, so the next turn never reads
+      // the results of a branch the person threw away.
+      await this._dropCheckpointsOf(chatId, edited, entry);
       // The retired list is carried through untouched: this write replaces the
       // whole transcript document, and dropping the field here would lose the
       // overflow the delete cascade depends on.
@@ -2494,13 +2537,24 @@ export class ChatRepository {
         const derived = deriveChatTitle(entry.content);
         if (derived) patch.title = derived;
       }
-      const savedChat = await this._writeChat(
-        applyChatPatch(
-          chat,
-          released ? { ...patch, ...releasePatchOf(release.patch, storedChat) } : patch
-        ),
-        chatEtag
-      );
+      let savedChat;
+      try {
+        savedChat = await this._writeChat(
+          applyChatPatch(
+            chat,
+            released ? { ...patch, ...releasePatchOf(release.patch, storedChat) } : patch
+          ),
+          chatEtag
+        );
+      } catch (error) {
+        // The transcript is written already: the caller must not report the
+        // message as not saved (an edit is stored, only the chat's summary is not).
+        if (error && typeof error === 'object') {
+          error.transcriptCommitted = true;
+          error.committedMessage = entry;
+        }
+        throw error;
+      }
 
       // After the transcript is written, never before: an artifact that is
       // gone while the descriptor is still stored renders as a broken picture
@@ -2572,6 +2626,10 @@ export class ChatRepository {
       if (index === -1) return { deleted: false, chat };
       const removed = stored.messages[index];
       const messages = [...stored.messages.slice(0, index), ...stored.messages.slice(index + 1)];
+      // The checkpoints of the message's run go first, as with an edit: a
+      // failure fails the delete, so no later turn reads what the deleted
+      // answer found. A question of the run that stays does not keep them.
+      await this._dropCheckpointsOf(chatId, [removed], null);
       await this._writeMessages(chatId, {
         ownerId: chat.ownerId,
         messages,
@@ -2714,6 +2772,34 @@ export class ChatRepository {
       });
       return { attached: true };
     });
+  }
+
+  /**
+   * Remove the compaction checkpoints of the runs whose turns an edit cut
+   * off, before the next run of the chat reads them (#3192): it must not
+   * answer from the results of a branch the person threw away. Runs before
+   * the edited transcript is written; a failure is thrown, so the edit fails
+   * and nothing of it is stored.
+   * @private
+   */
+  async _dropCheckpointsOf(chatId, edited, entry) {
+    // Every run the cut touches, also one whose question stays (a cut at its
+    // answer or at a steer): a checkpoint cannot tell which part of its run
+    // it came from. Only the run that writes the new entry keeps its own.
+    const runIds = [
+      ...new Set(edited.map(message => message?.runId).filter(id => id && id !== entry?.runId))
+    ];
+    if (runIds.length === 0) return;
+    try {
+      await this.checkpointStore().dropRuns(chatId, runIds);
+    } catch (error) {
+      this.logger.warn('Compaction checkpoints of removed turns not removed; the change fails', {
+        component: COMPONENT,
+        chatId,
+        error: error.message
+      });
+      throw error;
+    }
   }
 
   /**

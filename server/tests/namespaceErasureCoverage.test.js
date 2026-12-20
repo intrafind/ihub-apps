@@ -270,6 +270,7 @@ describe('the scan after a user deletion', () => {
       'chat-messages',
       'chat-files',
       'chat-evidence',
+      'chat-checkpoints',
       'artifacts',
       'chat-shares',
       'chat-share-messages',
@@ -313,6 +314,13 @@ describe('the scan after a user deletion', () => {
         new Map(),
         { ownerId: owner }
       );
+      const { getChatCheckpointStore } = await import('../services/chat/ChatCheckpointStore.js');
+      await getChatCheckpointStore().append(chatId, {
+        ownerId: owner,
+        runId: `chat_${owner}`,
+        digest: 'FACT | r1 | Hello',
+        results: { r1: { name: 'web_search', args: {}, content: 'Hello' } }
+      });
     });
     // Prompts: an own prompt, a preference, and a share of the other user's prompt.
     const promptParts = [

@@ -45,7 +45,7 @@ import { atomicWriteFile } from '../../../utils/atomicWrite.js';
 import { withFileLock, removeIfExists } from '../../../utils/fileLock.js';
 import { isValidId } from '../../../utils/pathSecurity.js';
 import logger from '../../../utils/logger.js';
-import { DocumentStore } from '../../DocumentStore.js';
+import { DocumentStore, deleteEtagOf } from '../../DocumentStore.js';
 import { documentEtag } from '../../etag.js';
 import { EtagMismatchError, NotSupportedError, StorageError } from '../../errors.js';
 import { CONFIG_NAMESPACES, RAW_DOC_EXT } from '../../namespaces.js';
@@ -441,17 +441,28 @@ export class RawDocumentStore extends DocumentStore {
    *
    * @param {string} ns - Raw namespace
    * @param {string} key - Document key
+   * @param {{etag?: string}} [opts] - A string etag makes the delete conditional
    * @returns {Promise<boolean>} True when a file was actually removed
    * @throws {InvalidKeyError} When `key` is not a safe id
    * @throws {StorageError} Code `UNKNOWN_NAMESPACE` when `ns` is not raw
+   * @throws {EtagMismatchError} When the conditional delete does not hold
    */
-  async delete(ns, key) {
+  async delete(ns, key, opts = {}) {
     this._assertNamespace(ns);
     assertValidKey(key);
+    const expectedEtag = deleteEtagOf(opts);
 
     const removed = await withFileLock(
       this._lockPath(ns, key),
-      async () => removeIfExists(this._docPath(ns, key)),
+      async () => {
+        if (expectedEtag !== undefined) {
+          const existing = await this._readFile(ns, key);
+          if (!existing || documentEtag(existing.bytes) !== expectedEtag) {
+            throw new EtagMismatchError(`Etag mismatch for document ${ns}/${key}`);
+          }
+        }
+        return removeIfExists(this._docPath(ns, key));
+      },
       { component: COMPONENT }
     );
 
