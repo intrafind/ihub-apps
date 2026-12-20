@@ -180,8 +180,8 @@ async function refreshOwnerSnapshot(req, repo, agent) {
   const stored = agent.ownerPrincipal;
   const same =
     stored &&
-    JSON.stringify([...(stored.groups || [])].sort()) ===
-      JSON.stringify([...(snapshot.groups || [])].sort()) &&
+    JSON.stringify([...(stored.groups || [])].sort((a, b) => a.localeCompare(b))) ===
+      JSON.stringify([...(snapshot.groups || [])].sort((a, b) => a.localeCompare(b))) &&
     (stored.authMode || null) === (snapshot.authMode || null);
   if (same) return agent;
   return (await repo.refreshOwnerSnapshot(agent.id, snapshot)) || agent;
