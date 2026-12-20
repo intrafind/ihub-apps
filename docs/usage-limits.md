@@ -169,6 +169,8 @@ A scheduled run ends after the task's `maxRunMinutes` or `runs.unattended.maxWal
 
 A chat with an agent that has a goal works until the goal is met, so it gets larger limits of its own: `runs.autonomous.maxWallClockMinutes` (**240 minutes**), `runs.autonomous.maxToolRounds` (1000) and `runs.autonomous.maxTokensPerRun` (2,000,000 tokens). They replace the limits of an answer for that run only. When the run reaches one of them, it stops, keeps what it has done, and the chat needs you: it says which limit it reached (`budget_time`, `budget_rounds` or `budget_tokens` in the run's goal result). Send the goal again to go on. The ceilings are 1,440 minutes, 5,000 tool rounds and 10,000,000 tokens.
 
+The token limit counts the agent's own model calls. A wait for your approval does not start the limits again: the run goes on with what it has not used yet. The goal checks are not counted, because they run on their own model call after each answer. If the server restarts during a run, the run that is picked up again starts its time and token limits from zero.
+
 ### Scheduled runs at the same time
 
 `runs.unattended.maxConcurrent` (4) scheduled runs execute at once across the installation, `runs.unattended.maxConcurrentPerModel` (not set) on one model, and `runs.unattended.maxConcurrentPerUser` (1) per owner; the others wait for a free place and start in whichever server process has one. The places are counted in storage, so the limits hold for all server processes together. A run that waits for an approval holds no place. These were `scheduledTasks.maxConcurrentRuns` and `scheduledTasks.maxConcurrentRunsPerUser` before migration V279, which moved an admin's values one to one.
