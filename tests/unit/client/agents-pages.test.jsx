@@ -181,6 +181,15 @@ describe('AgentsPage', () => {
     expect(screen.getByRole('link', { name: 'New agent' })).toBeInTheDocument();
   });
 
+  it('offers the planning assistant on the empty list when planned mode is on', async () => {
+    mockFlags.agentPlannedMode = true;
+    mockApi.fetchAgents.mockResolvedValue({ items: [], limits: { maxAgentsPerUser: 0 } });
+    await renderAt('/agents');
+    expect(
+      screen.getByRole('link', { name: /start from the template .Planning assistant/ })
+    ).toHaveAttribute('href', '/agents/new?template=planning-assistant');
+  });
+
   it('says when the limit is reached and does not offer a new agent', async () => {
     mockApi.fetchAgents.mockResolvedValue({
       items: [{ ...AGENT, activity: { lastActivityAt: null, openItems: 0, needsYou: 0 } }],
@@ -348,6 +357,46 @@ describe('AgentEditorPage', () => {
         planApproval: { required: true, coversLaterChanges: false }
       })
     );
+  });
+
+  it('offers the planning assistant only with planned mode on, and fills the form from it', async () => {
+    await renderAt('/agents/new');
+    expect(screen.queryByTestId('agent-templates')).not.toBeInTheDocument();
+    cleanup();
+
+    mockFlags.agentPlannedMode = true;
+    mockApi.createAgent.mockResolvedValue({ ...AGENT });
+    await renderAt('/agents/new');
+    const offer = screen.getByTestId('agent-templates');
+    expect(offer).toHaveTextContent('Planning assistant');
+    fireEvent.click(within(offer).getByRole('button', { name: 'Use this template' }));
+    expect(screen.queryByTestId('agent-templates')).not.toBeInTheDocument();
+    expect(screen.getByLabelText(/^Name/)).toHaveValue('Planning assistant');
+    expect(screen.getByRole('radio', { name: /With a plan/ })).toBeChecked();
+    // A template only fills the form: the person can change it before saving.
+    fireEvent.change(screen.getByLabelText(/^Name/), { target: { value: 'My planner' } });
+    await act(async () => fireEvent.click(screen.getByRole('button', { name: 'Create agent' })));
+    expect(mockApi.createAgent).toHaveBeenCalledWith(
+      expect.objectContaining({
+        name: 'My planner',
+        goal: expect.stringContaining('from start to finish'),
+        instructions: expect.stringContaining('write a plan first'),
+        mode: 'planned',
+        planApproval: { required: false, coversLaterChanges: true },
+        tools: { webSearch: true, upload: true, integrations: [], projects: [] }
+      })
+    );
+  });
+
+  it('starts from the template the address names, and ignores an unknown one', async () => {
+    mockFlags.agentPlannedMode = true;
+    await renderAt('/agents/new?template=planning-assistant');
+    expect(screen.getByLabelText(/^Name/)).toHaveValue('Planning assistant');
+    expect(screen.queryByTestId('agent-templates')).not.toBeInTheDocument();
+    cleanup();
+    await renderAt('/agents/new?template=nope');
+    expect(screen.getByLabelText(/^Name/)).toHaveValue('');
+    expect(screen.getByTestId('agent-templates')).toBeInTheDocument();
   });
 
   it('keeps planned mode for a planned agent when the flag is off', async () => {
