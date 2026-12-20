@@ -5,7 +5,26 @@ import { useCallback, useMemo } from 'react';
 import { useSearchParams } from 'react-router-dom';
 
 export const RANGES = ['today', '24h', '7d', '30d', '90d', '12m', 'custom'];
-export const TABS = ['overview', 'breakdown', 'reliability', 'requests', 'limits'];
+
+const DAY_MS = 24 * 60 * 60 * 1000;
+const utcDay = ms => new Date(ms).toISOString().slice(0, 10);
+
+/**
+ * A custom range from the day before to the day after a time: a request's
+ * guardrail event and its call record can fall on two days (a call that
+ * starts before midnight UTC and ends after it). The drill-downs between the
+ * Safety tab and the request log use it, so the report range never hides the
+ * linked record. Null for a missing or unreadable time.
+ *
+ * @param {string|number|null|undefined} ts
+ * @returns {{range: 'custom', from: string, to: string}|null}
+ */
+export function rangeAround(ts) {
+  const ms = typeof ts === 'number' ? ts : Date.parse(ts || '');
+  if (!Number.isFinite(ms)) return null;
+  return { range: 'custom', from: utcDay(ms - DAY_MS), to: utcDay(ms + DAY_MS) };
+}
+export const TABS = ['overview', 'breakdown', 'reliability', 'safety', 'requests', 'limits'];
 export const DIMENSIONS = ['user', 'group', 'app', 'model', 'provider', 'surface'];
 const DATE = /^\d{4}-\d{2}-\d{2}$/;
 
@@ -21,7 +40,7 @@ const DEFAULTS = {
 /**
  * The usage reports' view state, kept in the URL so a view can be shared and
  * survives a reload: tab, range (with custom from/to), breakdown dimension
- * and sort, chart metric, auto-refresh, request-log filters.
+ * and sort, chart metric, auto-refresh, request-log and safety-event filters.
  */
 export default function useUsageReportState() {
   const [params, setParams] = useSearchParams();
@@ -52,7 +71,14 @@ export default function useUsageReportState() {
         model: params.get('f_model') || '',
         surface: params.get('f_surface') || '',
         outcome: params.get('f_outcome') || '',
-        origin: params.get('f_origin') || ''
+        origin: params.get('f_origin') || '',
+        requestId: params.get('f_request') || ''
+      },
+      // The Safety tab's event list.
+      safety: {
+        guardrail: params.get('f_guardrail') || '',
+        action: params.get('f_action') || '',
+        requestId: params.get('f_request') || ''
       }
     };
   }, [params]);

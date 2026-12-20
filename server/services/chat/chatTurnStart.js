@@ -52,6 +52,7 @@ import { tryHandleMentionWorkflow } from '../workflow/mentionWorkflow.js';
 import { hydrateHistoryForPrompt, prepareTurnFiles } from '../chatFiles/ChatFileService.js';
 import { SSE_V2_EVENTS } from '../../../shared/runEvents.js';
 import { KNOWLEDGE_REFRESH_PHASE } from '../../../shared/run/knowledgeRefresh.js';
+import { sourceText } from '../../../shared/promptContext.js';
 import { clearChatDurable, hasChatClient, locateChatClient, markChatDurable } from '../../sse.js';
 import { codeOfStatus, toErrorResponse } from '../../utils/errorResponse.js';
 import logger from '../../utils/logger.js';
@@ -86,6 +87,8 @@ import { goalOf, goalSeam, runGoalCheck } from '../agents/goalCheck.js';
 import { continuationDecider } from '../agents/goalContinuation.js';
 import { GOAL_CONTINUE_EVENT_TYPE, GOAL_RUNS_FEATURE } from '../../../shared/goalRuns.js';
 import { isFeatureEnabled } from '../../featureRegistry.js';
+import { precheckChatMessage, storableOverrides } from '../guardrails/chatPrecheck.js';
+import { holdTurnPrecheck } from '../guardrails/turnPrechecks.js';
 
 const COMPONENT = 'chatTurnStart';
 
@@ -186,6 +189,11 @@ const COMPONENT = 'chatTurnStart';
  * @property {string|null} [clientTimezone] - The sender's IANA time zone, handed to the
  *   tools and to the scheduling note of the prompt. The chat POST carries none.
  * @property {boolean} [toolApprovalCapable] - The sender's client draws tool approval cards.
+ * @property {{token: string, reason?: string}} [guardrailConfirmation] - The person's
+ *   "Send anyway" to a content guardrail's warning or overridable refusal: the
+ *   confirmation the server gave with it, and their reason.
+ * @property {Object[]} [storedGuardrailOverrides] - A turn rebuilt from its job: the
+ *   guardrails the person overruled when the question was posted, as stored with it.
  * @property {'person'} origin - What started the turn. A message somebody sent is `person`,
  *   and that is the only origin so far: the turn carries it and decides nothing by it yet.
  * @property {*} [bypassAppPrompts]
@@ -544,7 +552,8 @@ async function scopeProjects(draft) {
 /**
  * A clarification (`ask_user`) is answered by the next message: settle the
  * pending interaction (channel `chat`) before the turn runs; any other
- * message supersedes clarifications the user chose not to answer.
+ * message supersedes clarifications the user chose not to answer. Runs once
+ * the message passed every check, so a refused message settles nothing.
  *
  * @param {Object} draft
  * @returns {Promise<null>}
@@ -1049,27 +1058,151 @@ async function buildConversation(draft) {
 }
 
 /**
- * What the stored question carries besides its text: that it was spoken in
- * voice mode (only when voice mode is on, like the request builder), and the
- * goal's condition of a message sent to work until done.
+ * The text of the files that came with the new message, for the guardrails.
+ *
+ * @param {Object} [message] - The prompt message after `readUploads`
+ * @returns {string}
+ */
+/** How much of a file's text binds a confirmation to the file (`confirmedFor`). */
+const FILE_PROBE_CHARS = 200;
+
+/**
+ * The start of each file's text as the model request renders it, so that a
+ * confirmation given for a message of files alone holds only for a request
+ * that carries those files (`contentGuardrails.confirmedFor`).
+ *
+ * @param {Object|Object[]|undefined} fileData
+ * @returns {string[]}
+ */
+function fileProbesOf(fileData) {
+  return [fileData]
+    .flat()
+    .map(file => (file && typeof file.content === 'string' ? sourceText(file.content) : ''))
+    .map(text => text.slice(0, FILE_PROBE_CHARS))
+    .filter(Boolean);
+}
+
+/**
+ * What the person confirmed for the question of a paused run that this turn
+ * continues (a tool decision, a clarification's answer): the overrides stored
+ * with that question, which is the last user message before this one. The
+ * continued run sends that question to the model again.
  *
  * @param {Object} draft
- * @returns {{metadata: Object}|undefined}
+ * @returns {{confirmed: string[], text: string, files: string[]}|null}
  */
-function storedMessageMetadata(draft) {
+function continuedPrecheckOf(draft) {
+  const continues = draft.approvals?.pausedTurn || draft.request.message?.clarificationResponse;
+  if (!continues) return null;
+  const history = Array.isArray(draft.history) ? draft.history : [];
+  const question = history.findLast(entry => entry?.role === 'user');
+  const overrides = storableOverrides(question?.guardrailOverrides);
+  if (overrides.length === 0) return null;
+  return {
+    confirmed: overrides.map(override => override.guardrailId),
+    text: typeof question.content === 'string' ? question.content : '',
+    files: fileProbesOf(question.fileData)
+  };
+}
+
+function attachmentTextOf(message) {
+  return [message?.fileData]
+    .flat()
+    .map(file => (file && typeof file.content === 'string' ? file.content : ''))
+    .filter(Boolean)
+    .join('\n\n');
+}
+
+/**
+ * The content guardrails, asked before anything is stored or sent
+ * (`guardrails/chatPrecheck.js`): a guardrail that warns refuses the message
+ * with 428, one that blocks with 403, each with what the person may do. A
+ * message the person confirmed ("Send anyway") goes on, and its overrides are
+ * stored with it.
+ *
+ * A turn without a new message (a resume, "Run again", a woken turn) has
+ * nothing to check here. A turn rebuilt from its job was checked when it was
+ * posted: the overrides stored with its question stand.
+ *
+ * @param {Object} draft
+ * @returns {Promise<{refusal: TurnRefusal}|null>}
+ */
+async function checkGuardrails(draft) {
   const { request } = draft;
-  const metadata = {};
-  if (
-    isVoiceTurn({
-      voiceMode: request.voiceMode,
-      platform: configCache.getPlatform(),
-      features: configCache.getFeatures()
-    })
-  ) {
-    metadata.inputMode = VOICE_INPUT_MODE;
+  if (request.runAgain || request.wake || draft.connectResume?.record) return null;
+  const content = typeof request.message?.content === 'string' ? request.message.content : '';
+  if (request.storedQuestion) {
+    const overrides = storableOverrides(request.storedGuardrailOverrides);
+    if (overrides.length > 0) {
+      draft.guardrailOverrides = overrides;
+      draft.guardrailPrecheck = {
+        confirmed: overrides.map(override => override.guardrailId),
+        text: content,
+        files: fileProbesOf(draft.promptMessage?.fileData)
+      };
+    }
+    return null;
   }
+  const models = configCache.getModels()?.data || [];
+  const outcome = await precheckChatMessage({
+    user: draft.user,
+    ownerId: draft.owner?.id ?? null,
+    chatId: request.chatId,
+    appId: request.appId,
+    modelId:
+      draft.settings.modelId ||
+      draft.chatApp?.preferredModel ||
+      models.find(model => model.default)?.id ||
+      null,
+    content,
+    attachments: attachmentTextOf(draft.promptMessage),
+    language: draft.language,
+    confirmation: request.guardrailConfirmation
+  });
+  if (outcome.refusal) {
+    const { status, message, code, details } = outcome.refusal;
+    return refused(status, message, { code, details });
+  }
+  const continued = continuedPrecheckOf(draft);
+  draft.guardrailPrecheck = outcome.precheck
+    ? {
+        ...outcome.precheck,
+        files: fileProbesOf(draft.promptMessage?.fileData),
+        // Each confirmation keeps its own binding (`contentGuardrails.confirmedFor`).
+        ...(continued ? { also: [continued] } : {})
+      }
+    : continued;
+  draft.guardrailOverrides = outcome.overrides;
+  return null;
+}
+
+/**
+ * What the stored user message carries besides its text: whether it was
+ * spoken in voice mode (only when voice mode is on, like the request
+ * builder), the goal's condition of a message sent to work until done, and
+ * the guardrails the person overruled to send it.
+ *
+ * @param {Object} draft
+ * @returns {Object|undefined}
+ */
+function userMessageExtrasOf(draft) {
+  const { request } = draft;
+  const voice = isVoiceTurn({
+    voiceMode: request.voiceMode,
+    platform: configCache.getPlatform(),
+    features: configCache.getFeatures()
+  });
+  const metadata = {};
+  if (voice) metadata.inputMode = VOICE_INPUT_MODE;
+  // A message sent to work until done: the goal's condition.
   if (draft.goal) metadata.goal = { doneWhen: draft.goal.doneWhen };
-  return Object.keys(metadata).length > 0 ? { metadata } : undefined;
+  const overrides = draft.guardrailOverrides?.length ? draft.guardrailOverrides : null;
+  const hasMetadata = Object.keys(metadata).length > 0;
+  if (!hasMetadata && !overrides) return undefined;
+  return {
+    ...(hasMetadata ? { metadata } : {}),
+    ...(overrides ? { guardrailOverrides: overrides } : {})
+  };
 }
 
 /**
@@ -1101,7 +1234,7 @@ function describePersistence(draft) {
     replaceFromMessageId: draft.forkStoredId,
     // A message spoken in voice mode is marked, so the history can show
     // it. Only when voice mode is on, like the request builder.
-    message: storedMessageMetadata(draft),
+    message: userMessageExtrasOf(draft),
     // The container project and the attached projects this turn
     // names (`chatProjects`): written with the question under the
     // chat lock, against the chat as it stands then — a container
@@ -1267,7 +1400,6 @@ const PREPARE_STEPS = Object.freeze([
   authorizeTurn,
   scopeProjects,
   resolveGoal,
-  settlePendingClarifications,
   checkStorage,
   resolveOwner,
   prepareResumes,
@@ -1276,6 +1408,10 @@ const PREPARE_STEPS = Object.freeze([
   resolveVariablesAndScopes,
   readUploads,
   buildConversation,
+  checkGuardrails,
+  // After the guardrails: a message they refuse answers no question and
+  // cancels none (the person may still edit it or send it anyway).
+  settlePendingClarifications,
   describePersistence,
   handOffToWorkflow
 ]);
@@ -1346,6 +1482,8 @@ function preparedTurnOf(draft) {
     priorContext: draft.priorContext,
     resendsHistory: draft.resendsHistory,
     includesHistory: draft.includesHistory !== false,
+    // What the person confirmed of the guardrails (`checkGuardrails`), for the model calls.
+    guardrailPrecheck: draft.guardrailPrecheck || null,
     promptMessage: draft.promptMessage,
     mcpAppContext: request.mcpAppContext,
     // Only a client that draws the approval card can answer one.
@@ -1875,50 +2013,59 @@ async function runModelTurn(run) {
   const buildLogData = logDataOf(run);
   await logInteraction('chat_request', buildLogData(true));
 
-  const result = await host.chatService.runTurn({
-    ...(run.spec ? { spec: run.spec } : {}),
-    onRunService: run.onRunService,
-    prep,
-    chatId: turn.chatId,
-    messageId: turn.messageId,
-    runId: run.runId,
-    ...(run.continuesRun ? { continueRun: { interactionId: turn.pausedTurn.interactionId } } : {}),
-    activatedSkills,
-    streaming: true,
-    buildLogData,
-    timeoutMs: host.timeoutMs,
-    getLocalizedError: host.getLocalizedError,
-    language: turn.language,
-    user: turn.user,
-    persistence: turn.persistence,
-    toolApproval: turn.toolApproval,
-    connectResume: run.connectResume,
-    canApproveTools: turn.canApproveTools,
-    ...(turn.clientTimezone ? { clientTimezone: turn.clientTimezone } : {}),
-    priorContext: historyFilesOmitted ? null : turn.priorContext,
-    promptResent: turn.resendsHistory && !historyFilesOmitted && !turnOnlyContext,
-    historyIncluded: turn.includesHistory !== false,
-    startsLeftover: Boolean(host.leftover),
-    // A next turn made of a leftover runs as the run the chat was claimed for,
-    // and yields to a newer turn instead of superseding it.
-    claimed: Boolean(host.runId),
-    // The job the turn runs as was stopped: the turn stops, also when that
-    // came before it registered.
-    ...(host.abortSignal ? { abortSignal: host.abortSignal } : {}),
-    // The job is continued after a restart, from its journal.
-    ...(host.restartResume ? { restartResume: host.restartResume } : {}),
-    // "Run again": the transcript of the run that stopped, with its call again.
-    ...(turn.runAgain ? { runAgain: turn.runAgain } : {}),
-    // A woken turn: the event that woke it enters the transcript as data.
-    ...(turn.wake ? { wake: turn.wake } : {}),
-    // A message instead of that choice: the model is told the outcome is unknown.
-    ...(turn.afterAttention ? { afterAttention: turn.afterAttention } : {}),
-    // The job is put back at a shutdown: an abort for it stores no answer.
-    ...(host.releaseOnAbort ? { releaseOnAbort: host.releaseOnAbort } : {}),
-    // Work until done: the goal loop, checked after each answer, under the
-    // limits of a run that works on its own (`runs.autonomous`).
-    ...(turn.goal ? { goalRun: true, extraSeams: [goalLoopSeam(turn, prep, run.runId)] } : {})
-  });
+  // The model calls of this run read what the person confirmed.
+  const releasePrecheck = holdTurnPrecheck(run.runId, turn.guardrailPrecheck);
+  let result;
+  try {
+    result = await host.chatService.runTurn({
+      ...(run.spec ? { spec: run.spec } : {}),
+      onRunService: run.onRunService,
+      prep,
+      chatId: turn.chatId,
+      messageId: turn.messageId,
+      runId: run.runId,
+      ...(run.continuesRun
+        ? { continueRun: { interactionId: turn.pausedTurn.interactionId } }
+        : {}),
+      activatedSkills,
+      streaming: true,
+      buildLogData,
+      timeoutMs: host.timeoutMs,
+      getLocalizedError: host.getLocalizedError,
+      language: turn.language,
+      user: turn.user,
+      persistence: turn.persistence,
+      toolApproval: turn.toolApproval,
+      connectResume: run.connectResume,
+      canApproveTools: turn.canApproveTools,
+      ...(turn.clientTimezone ? { clientTimezone: turn.clientTimezone } : {}),
+      priorContext: historyFilesOmitted ? null : turn.priorContext,
+      promptResent: turn.resendsHistory && !historyFilesOmitted && !turnOnlyContext,
+      historyIncluded: turn.includesHistory !== false,
+      startsLeftover: Boolean(host.leftover),
+      // A next turn made of a leftover runs as the run the chat was claimed for,
+      // and yields to a newer turn instead of superseding it.
+      claimed: Boolean(host.runId),
+      // The job the turn runs as was stopped: the turn stops, also when that
+      // came before it registered.
+      ...(host.abortSignal ? { abortSignal: host.abortSignal } : {}),
+      // The job is continued after a restart, from its journal.
+      ...(host.restartResume ? { restartResume: host.restartResume } : {}),
+      // "Run again": the transcript of the run that stopped, with its call again.
+      ...(turn.runAgain ? { runAgain: turn.runAgain } : {}),
+      // A woken turn: the event that woke it enters the transcript as data.
+      ...(turn.wake ? { wake: turn.wake } : {}),
+      // A message instead of that choice: the model is told the outcome is unknown.
+      ...(turn.afterAttention ? { afterAttention: turn.afterAttention } : {}),
+      // The job is put back at a shutdown: an abort for it stores no answer.
+      ...(host.releaseOnAbort ? { releaseOnAbort: host.releaseOnAbort } : {}),
+      // Work until done: the goal loop, checked after each answer, under the
+      // limits of a run that works on its own (`runs.autonomous`).
+      ...(turn.goal ? { goalRun: true, extraSeams: [goalLoopSeam(turn, prep, run.runId)] } : {})
+    });
+  } finally {
+    releasePrecheck();
+  }
   // Claimed for this turn, but a newer turn took the chat first: nothing of it
   // was stored or told.
   if (result?.superseded) return { status: 'superseded', told: false, result };

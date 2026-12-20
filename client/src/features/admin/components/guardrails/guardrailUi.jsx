@@ -1,0 +1,225 @@
+// SPDX-FileCopyrightText: IntraFind Software AG
+// SPDX-License-Identifier: LicenseRef-iHub-Apps
+
+import { useTranslation } from 'react-i18next';
+import { getLocalizedContent } from '../../../../utils/localizeContent';
+
+/**
+ * Pieces of Admin → Guardrails that the list, the edit page and the Safety
+ * tab share: the action badge, the stage chips, the summaries of detectors and
+ * of where a guardrail applies, and the confirmation of a switch from
+ * observing to acting.
+ */
+
+/** Badge colours per action: a text label always goes with the colour. */
+const ACTION_TONE = {
+  observe: 'bg-info-subtle text-info',
+  warn: 'bg-warning-subtle text-warning',
+  block: 'bg-danger-subtle text-danger',
+  pass: 'bg-surface-muted text-fg-muted'
+};
+
+/** One example per built-in pattern, shown next to its toggle. */
+export const BUILTIN_EXAMPLES = Object.freeze({
+  email: 'max.mustermann@example.com',
+  phone: '+49 89 1234567',
+  iban: 'DE89 3704 0044 0532 0130 00',
+  creditCard: '4111 1111 1111 1111',
+  deTaxId: '12 345 678 903',
+  providerKey: 'sk-proj-…',
+  privateKey: '-----BEGIN PRIVATE KEY-----'
+});
+
+/** Whether a guardrail acts (warns or blocks) rather than only records. */
+export function isActing(guardrail) {
+  return Boolean(guardrail && guardrail.enabled !== false && guardrail.action !== 'observe');
+}
+
+/** The name of a guardrail in the UI language, or its id. */
+export function guardrailName(guardrail, language) {
+  return getLocalizedContent(guardrail?.name, language) || guardrail?.id || '';
+}
+
+export function ActionBadge({ action }) {
+  const { t } = useTranslation();
+  return (
+    <span
+      className={`inline-flex items-center rounded-full px-2 py-0.5 text-xs font-medium ${
+        ACTION_TONE[action] || ACTION_TONE.pass
+      }`}
+    >
+      {t(`admin.guardrails.action.${action}`, action)}
+    </span>
+  );
+}
+
+export function StageChips({ stages }) {
+  const { t } = useTranslation();
+  return (stages || []).map(stage => (
+    <span
+      key={stage}
+      className="inline-flex rounded border border-line px-1.5 py-0.5 text-xs text-fg-muted"
+    >
+      {t(`admin.guardrails.stage.${stage}`, stage)}
+    </span>
+  ));
+}
+
+/** "Patterns, Word list" — how a guardrail detects. */
+export function detectorSummary(guardrail, t) {
+  const types = [...new Set((guardrail?.detectors || []).map(detector => detector.type))];
+  return types.map(type => t(`admin.guardrails.detector.${type}`, type)).join(', ');
+}
+
+/** "Platform", "3 models, 2 apps" — where a guardrail applies. */
+export function appliesSummary(appliesTo, t) {
+  if (appliesTo?.platform) return t('admin.guardrails.applies.platform', 'Platform');
+  const parts = [];
+  for (const [key, defaultValue] of [
+    ['models', '{{count}} models'],
+    ['apps', '{{count}} apps'],
+    ['groups', '{{count}} groups']
+  ]) {
+    const count = appliesTo?.[key]?.length || 0;
+    if (count) parts.push(t(`admin.guardrails.applies.${key}`, { count, defaultValue }));
+  }
+  return parts.join(', ') || t('admin.guardrails.applies.nowhere', 'Nowhere');
+}
+
+/** "1 person", "4 people". */
+export function peopleText(count, t) {
+  return t('admin.guardrails.people', {
+    count,
+    defaultValue: count === 1 ? '{{count}} person' : '{{count}} people'
+  });
+}
+
+/**
+ * What the confirmation of a switch to warn or block says, from the hits of
+ * the last seven days: "This would have blocked 132 messages of 41 people."
+ *
+ * @param {Object} params
+ * @param {Object} params.next - The guardrail as it will be saved
+ * @param {{events?: number, people?: number}|null} params.stats - `null` when the
+ *   counts are not loaded (still loading, failed, usage tracking off): the
+ *   impact is then unknown, never "found nothing"
+ * @param {Function} params.t
+ * @returns {{title: string, message: string, consequence: string}}
+ */
+export function modeSwitchText({ next, stats, t }) {
+  const action = next.action === 'block' ? 'block' : 'warn';
+  const messages = stats?.events || 0;
+  const people = stats?.people || 0;
+  const unknown = !stats;
+  const title = t(`admin.guardrails.switch.title.${action}`, {
+    defaultValue: action === 'block' ? 'Start blocking messages?' : 'Start warning people?'
+  });
+  const message = unknown
+    ? t(
+        'admin.guardrails.switch.unknown',
+        'The hits of the last 7 days could not be loaded, so it is unknown what this would have done.'
+      )
+    : messages > 0
+      ? t(`admin.guardrails.switch.hits.${action}`, {
+          count: messages,
+          people: peopleText(people, t),
+          defaultValue:
+            action === 'block'
+              ? 'In the last 7 days, this would have blocked {{count}} messages of {{people}}.'
+              : 'In the last 7 days, this would have warned about {{count}} messages of {{people}}.'
+        })
+      : t('admin.guardrails.switch.noHits', 'It found nothing in the last 7 days.');
+  const consequence =
+    action === 'block'
+      ? t(
+          'admin.guardrails.switch.consequence.block',
+          'From the next message on, people see the guardrail message instead of an answer when it finds something.'
+        )
+      : t(
+          'admin.guardrails.switch.consequence.warn',
+          'From the next message on, people see the guardrail message with the answer when it finds something in an answer. A warning on a message is handled as set under "Where nobody can answer a warning" until the chat asks people before sending.'
+        );
+  return { title, message, consequence };
+}
+
+/** A localized map without empty languages; `null` when nothing is left. */
+export function cleanLocalized(value) {
+  if (!value || typeof value !== 'object') return null;
+  const entries = Object.entries(value).filter(
+    ([, text]) => typeof text === 'string' && text.trim()
+  );
+  return entries.length
+    ? Object.fromEntries(entries.map(([lang, text]) => [lang, text.trim()]))
+    : null;
+}
+
+/** A guardrail ready to send: empty languages, lists and choices removed. */
+/**
+ * Which "People may send anyway" choice an override shows. A group list, even
+ * an empty one, keeps "Only these groups": removing the last group must not
+ * switch the form to "Yes". toSaveable() saves an empty list as "No".
+ */
+export function overrideModeOf(override) {
+  if (!override?.allowed) return 'no';
+  return Array.isArray(override.groups) ? 'groups' : 'yes';
+}
+
+export function toSaveable(guardrail) {
+  const out = { ...guardrail };
+  out.name = cleanLocalized(guardrail.name) || { en: '' };
+  out.message = cleanLocalized(guardrail.message) || { en: '' };
+  const description = cleanLocalized(guardrail.description);
+  if (description) out.description = description;
+  else delete out.description;
+  if (!out.stages?.includes('input')) delete out.scope;
+  if (out.action === 'block') delete out.warnChoices;
+  if (out.override && !out.override.allowed) out.override = { allowed: false };
+  // "Only these groups" with no group picked lets nobody send anyway, never everybody.
+  if (out.override?.groups && out.override.groups.length === 0) out.override = { allowed: false };
+  const appliesTo = {};
+  if (guardrail.appliesTo?.platform) appliesTo.platform = true;
+  for (const key of ['models', 'apps', 'groups']) {
+    if (guardrail.appliesTo?.[key]?.length) appliesTo[key] = [...guardrail.appliesTo[key]];
+  }
+  out.appliesTo = appliesTo;
+  out.detectors = (guardrail.detectors || []).map(detector =>
+    detector.type === 'wordlist'
+      ? { ...detector, words: detector.words.map(word => word.trim()).filter(Boolean) }
+      : detector
+  );
+  return out;
+}
+
+/**
+ * The guardrail as Try it sends it. A draft may not have a name, a message or a
+ * place to apply yet; none of them changes what the check finds, so they get
+ * placeholders instead of failing the check.
+ */
+export function toTestable(guardrail) {
+  const { id: _id, ...out } = toSaveable(guardrail);
+  // The schema wants English; the other languages are kept.
+  const withEnglish = text =>
+    text.en?.trim()
+      ? text
+      : { ...text, en: Object.values(text).find(value => value?.trim()) || 'Try it' };
+  out.name = withEnglish(out.name);
+  out.message = withEnglish(out.message);
+  out.appliesTo = { platform: true };
+  return out;
+}
+
+/** The form of a new guardrail without a template. */
+export function blankGuardrail() {
+  return {
+    id: '',
+    name: { en: '' },
+    message: { en: '' },
+    enabled: true,
+    stages: ['input'],
+    scope: ['userMessage', 'attachments'],
+    detectors: [{ type: 'builtin', patterns: ['email', 'iban'] }],
+    action: 'observe',
+    unattended: 'observe',
+    appliesTo: { platform: true }
+  };
+}

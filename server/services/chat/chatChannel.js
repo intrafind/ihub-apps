@@ -110,6 +110,10 @@ export function createChatChannel({ chatId, runId = null, stream }) {
           data: chunk.groundingMetadata
         });
       }
+      // A content guardrail's notice on this answer (the ledger has it from `LLMClient`).
+      if (chunk.guardrail?.kind) {
+        emit(SSE_V2_EVENTS.GUARDRAIL_NOTICE, { step, ...chunk.guardrail });
+      }
       emitConversationEvents(chunk, ctx.stream?.meta?.request, ctx);
     },
     // Every producer's sources — tool calls, the iAssistant adapter,

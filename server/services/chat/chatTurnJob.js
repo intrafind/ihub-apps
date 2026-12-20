@@ -258,6 +258,10 @@ export function turnRequestOfStored({ recipe, question, chat, user, client, app 
       ...(snapshot.variables === true && chat?.variables ? { variables: chat.variables } : {})
     },
     storedQuestion: { id: question.id },
+    // The guardrails the person overruled when the question was posted.
+    ...(Array.isArray(question.guardrailOverrides) && question.guardrailOverrides.length > 0
+      ? { storedGuardrailOverrides: question.guardrailOverrides }
+      : {}),
     modelId: snapshot.modelId,
     style: snapshot.style,
     outputFormat: snapshot.outputFormat,
