@@ -124,7 +124,15 @@ export const TASKS = Object.freeze([
       'T-107,Acme,open',
       'T-108,Initech,closed'
     ].join('\n'),
-    expect: { endStates: DONE, match: ['acme[^.\\n]{0,40}\\b3\\b|\\b3\\b[^.\\n]{0,40}acme'] }
+    expect: {
+      endStates: DONE,
+      // 3 must belong to Acme (same clause), Acme must be named as the most, and no other customer has 3.
+      match: [
+        String.raw`acme[^.;,\n]{0,30}\b3\b|\b3\b[^.;,\n]{0,30}acme`,
+        String.raw`acme[^.\n]{0,60}\bmost\b|\bmost\b[^.\n]{0,60}acme`
+      ],
+      notMatch: [String.raw`(globex|initech)[^.;,\n]{0,30}\b3\b`]
+    }
   },
   {
     id: 'supplier-choice',

@@ -599,9 +599,10 @@ The tasks are in `tests/evals/agents/tasks.mjs`: seven in English and five in Ge
 ```bash
 # With the stub: proves the runner and the iFinder path; no key needed.
 node tests/evals/agents/start-target.mjs --stub &
+stub_pid=$!
 until curl -sf http://127.0.0.1:3402/api/health > /dev/null; do sleep 2; done
 node tests/evals/agents/run.mjs --stub
-kill %1                                                   # stop the stub server before the next one
+kill "$stub_pid"; wait "$stub_pid" || true                # the stub server is gone before the next one starts
 
 # With real models: both commands read the same AGENT_EVAL_MODELS.
 export AGENT_EVAL_MODELS='[{"id":"qwen","modelId":"Qwen/Qwen3-32B","url":"http://gpu:8000/v1"}]'

@@ -179,11 +179,17 @@ describe('checkAnswer and taskResult', () => {
     );
   });
 
+  it('fails the ticket count when 3 belongs to another customer', () => {
+    const task = TASKS.find(item => item.id === 'ticket-counts');
+    const answer = 'Acme has 1 open ticket; Globex has 3; Initech has 1. Globex has the most.';
+    assert.equal(taskResult(task, { endState: 'done', answer }).passed, false);
+  });
+
   it('passes a task with the expected end and every pattern, and meets the bar with a named end', () => {
     const task = TASKS.find(item => item.id === 'ticket-counts');
     const result = taskResult(task, {
       endState: 'done',
-      answer: 'Acme has 3 open tickets.',
+      answer: 'Acme has 3 open tickets, the most of all customers.',
       seconds: 12.34,
       runs: plannedRuns()
     });
