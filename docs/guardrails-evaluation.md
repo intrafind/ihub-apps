@@ -15,6 +15,7 @@ You find it under **Admin → Platform → Guardrails → Evaluation** (`/admin/
 
 1. Open **Admin → Platform → Guardrails** and select **Evaluation**.
 2. Under **Sample texts**, pick a set. iHub ships one in German and one in English, 100 texts each.
+   You can also [use your own sample texts](#use-your-own-sample-texts).
 3. Under **What to measure**, tick one or more guardrails. Tick **All built-in patterns** to
    compare them with every pattern iHub ships.
 4. Select **Start evaluation**. The result page opens and shows the progress. A run of the shipped
@@ -173,11 +174,60 @@ was evaluated. **Stale** means its word lists or patterns changed since: evaluat
 guardrail that was never evaluated is switched to warn or block, the confirmation offers
 **Evaluate first**.
 
+## Use your own sample texts
+
+The shipped texts are general. To measure a guardrail on texts like the ones your users send, add
+your own. They show up under **Sample texts** with the label **Own**.
+
+**Write them in iHub:**
+
+1. Under **Sample texts**, select **Write sample texts**.
+2. Give the set a name and say which language the texts are in.
+3. Paste or type a text. Select a passage a guardrail should find, choose what it is, such as
+   **Names** or **IBANs**, and select **Mark**. Choose **Own label…** for a kind of your own.
+4. Mark every such passage. A text with nothing marked says that a guardrail should find nothing
+   in it, which is how you test for false alarms.
+5. Add more texts with **Add a text**, then select **Save**.
+6. Select **Evaluate with these texts** to start an evaluation with them.
+
+A mark follows its passage when you change the text. When the passage is no longer in the text,
+the mark is removed and the page says so.
+
+![Editor of own sample texts: a pasted support ticket with an IBAN and a name marked](assets/screenshots/guardrails-evaluation-own-texts.png)
+
+**Upload a file:** select **Upload a file**, pick a JSONL or CSV file, and give the set a name and
+a language. A file can hold up to 2,000 texts of up to 20,000 characters each, and is at most 5 MB.
+
+- **JSONL:** one text per line, as the shipped sets are written:
+  `{"id":"t-1","text":"Bitte auf DE89 3704 0044 0532 0130 00 überweisen.","expect":[{"start":9,"end":36,"kind":"iban"}]}`.
+  `id` is optional. `value` in a passage is optional; when it is there, it must be the text at
+  those positions.
+- **CSV:** the columns `id`, `text`, `kind` and `value`. Rows with the same `id` belong to one
+  text; write the text on the first of them. Every place the `value` occurs in the text is
+  marked. A row with an empty `kind` and `value` is a text with nothing to find.
+
+When a file has problems, nothing is added. The page lists each problem with its line and field,
+such as "Line 3 (expect[0].kind): This kind is not known". It never shows the text of the file.
+
+**Change, copy, download and delete:** under each set, **Edit** opens your own sets in the editor.
+**Make a copy** turns any set, also a shipped one, into an own set you can change. **JSONL** and
+**CSV** download a set. In a CSV download, a cell that starts with `=`, `+`, `-` or `@` gets a
+leading `'`, so a spreadsheet does not run it as a formula; an upload reads it back as it was.
+**Delete** removes an own set together with every evaluation of it. Shipped sets cannot be changed
+or deleted.
+
+You can keep up to 50 own sets.
+
 ## Who can see what
 
-Only full admins can open the evaluation. Reading sample texts or the texts behind a number writes
-an entry to the audit log with the set or run and the number of texts, never the texts. Runs keep
-only positions and kinds, not text. iHub keeps the newest 50 runs.
+Only full admins can open the evaluation. Reading sample texts, downloading them or reading the
+texts behind a number writes an entry to the audit log with the set or run and the number of
+texts, never the texts. Adding, saving and deleting own sets is in the audit log too, again
+without the texts. Runs keep only positions and kinds, not text. iHub keeps the newest 50 runs.
+
+Your own sample texts are stored encrypted, with the same key provider as the texts of projects.
+They record no person: who added or changed a set is only in the audit log. Use made-up or
+anonymised texts where you can; a set is not deleted when a user is deleted.
 
 ## The shipped sample texts
 

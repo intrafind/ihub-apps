@@ -277,7 +277,10 @@ async function request(base, cookie, routePath) {
       signal: AbortSignal.timeout(15_000)
     });
     const type = response.headers.get('content-type') || '';
-    if (!/json/.test(type)) return { status: response.status, type: type.split(';')[0] || 'none' };
+    // JSON and its `+json` kinds (problem+json); not JSON Lines (`x-ndjson`), a download.
+    if (!/^application\/([\w.-]+\+)?json$/.test(type.split(';')[0].trim())) {
+      return { status: response.status, type: type.split(';')[0] || 'none' };
+    }
     return { status: response.status, type: 'json', body: await response.json() };
   } catch (error) {
     return { status: 0, type: `error: ${error.name}` };

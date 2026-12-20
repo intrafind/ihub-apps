@@ -1831,6 +1831,10 @@
       "version": "number"
     }
   },
+  "GET /api/admin/guardrail-eval/sets/:setId/_export": {
+    "status": 200,
+    "type": "application/x-ndjson"
+  },
   "GET /api/admin/guardrail-eval/sets/:setId/entries": {
     "status": 200,
     "shape": {

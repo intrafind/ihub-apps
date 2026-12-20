@@ -113,3 +113,98 @@ export async function fetchLastEvalResults() {
     (response.data?.items || []).map(({ guardrailId, ...result }) => [guardrailId, result])
   );
 }
+
+/** @returns {Promise<Object>} One set's metadata (counts, content hash). */
+export async function fetchEvalSet(setId) {
+  const response = await makeAdminApiCall(`${BASE}/sets/${enc(setId)}`);
+  return response.data;
+}
+
+/**
+ * Every text of a set, page by page. Each page read is an audit entry.
+ *
+ * @returns {Promise<Object[]>} `{ id, text, expect, tags }`
+ */
+export async function fetchEvalSetEntries(setId) {
+  const entries = [];
+  let cursor = null;
+  do {
+    const response = await makeAdminApiCall(
+      `${BASE}/sets/${enc(setId)}/entries${query({ limit: 100, cursor })}`
+    );
+    entries.push(...(response.data?.items || []));
+    cursor = response.data?.nextCursor ?? null;
+  } while (cursor);
+  return entries;
+}
+
+/**
+ * Add own sample texts from the editor.
+ *
+ * @param {{name: string, language: string, entries: Object[]}} set
+ * @returns {Promise<Object>} The set's metadata
+ */
+export async function createEvalSet(set) {
+  const response = await makeAdminApiCall(`${BASE}/sets`, { method: 'POST', body: set });
+  return response.data;
+}
+
+/**
+ * Add own sample texts from a JSONL or CSV file.
+ *
+ * @param {{file: File, name: string, language: string, format: 'jsonl'|'csv'}} upload
+ * @returns {Promise<Object>} The set's metadata
+ */
+export async function uploadEvalSet({ file, name, language, format }) {
+  const form = new FormData();
+  form.append('name', name);
+  form.append('language', language);
+  form.append('format', format);
+  form.append('file', file);
+  const response = await makeAdminApiCall(`${BASE}/sets`, { method: 'POST', body: form });
+  return response.data;
+}
+
+/**
+ * Save own sample texts.
+ *
+ * @param {string} setId
+ * @param {{name: string, language: string, entries: Object[]}} set
+ * @param {string} contentHash - What the change was made on
+ * @returns {Promise<Object>} The set's metadata
+ */
+export async function saveEvalSet(setId, set, contentHash) {
+  const response = await makeAdminApiCall(`${BASE}/sets/${enc(setId)}`, {
+    method: 'PUT',
+    body: set,
+    headers: contentHash ? { 'If-Match': `"${contentHash}"` } : {}
+  });
+  return response.data;
+}
+
+/** @returns {Promise<Object>} The copy's metadata. */
+export async function duplicateEvalSet(setId, { name } = {}) {
+  const response = await makeAdminApiCall(`${BASE}/sets/${enc(setId)}/_duplicate`, {
+    method: 'POST',
+    body: name ? { name } : {}
+  });
+  return response.data;
+}
+
+export async function deleteEvalSet(setId) {
+  await makeAdminApiCall(`${BASE}/sets/${enc(setId)}`, { method: 'DELETE' });
+}
+
+/** Download a set as JSONL or CSV. */
+export async function downloadEvalSet(setId, format = 'jsonl') {
+  const response = await makeAdminApiCall(
+    `${BASE}/sets/${enc(setId)}/_export${query({ format })}`,
+    { responseType: 'blob' }
+  );
+  const url = URL.createObjectURL(response.data);
+  const link = document.createElement('a');
+  link.href = url;
+  link.download = `${setId}.${format}`;
+  link.click();
+  setTimeout(() => URL.revokeObjectURL(url), 1000);
+}
