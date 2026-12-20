@@ -31,7 +31,7 @@
  *
  * ```json
  * { "v": 1, "executionId": "…", "revision": 2, "definitionHash": "sha256:…",
- *   "definition": { … }, "cause": { "callId": "…", "toolId": "…" },
+ *   "definition": { … }, "cause": { "callId": "…", "toolId": "…", "reason"?: "…" },
  *   "changes": { "added": [], "changed": [], "removed": [], "kept": [] },
  *   "createdAt": "…" }
  * ```
@@ -88,6 +88,9 @@ const AMEND_OUTCOME_OF_CODE = Object.freeze({
 
 /** The largest record stored, in bytes of its JSON. */
 export const MAX_DEFINITION_BYTES = 256 * 1024;
+
+/** The longest reason a revision keeps for its change. */
+export const MAX_REASON_CHARS = 500;
 
 /** @param {unknown} error @returns {boolean} A failed create-only write. */
 function isEtagMismatch(error) {
@@ -361,7 +364,8 @@ export class DefinitionStore {
    * @param {string} executionId
    * @param {{steps: Object[], results?: Object}} plan - The whole new plan.
    * @param {Object} options
-   * @param {{callId: string, toolId?: string}} options.cause - The call that asks.
+   * @param {{callId: string, toolId?: string, reason?: string}} options.cause - The call
+   *   that asks, and why in its words (kept up to {@link MAX_REASON_CHARS}).
    * @param {number} [options.expectedRevision] - The revision the plan was written against.
    * @param {Object<string, Object>} [options.stepStates] - The run's step entries.
    * @param {Object} [options.limits] - Default: `platform.workflows.plan`.
@@ -489,7 +493,14 @@ export class DefinitionStore {
     };
     assertSize(next);
     const entry = revisionOf(next, {
-      cause: { callId: cause.callId, toolId: cause.toolId ?? null },
+      cause: {
+        callId: cause.callId,
+        toolId: cause.toolId ?? null,
+        // Why, in the model's words: shown with the revision in the chat.
+        ...(typeof cause.reason === 'string' && cause.reason.trim()
+          ? { reason: cause.reason.trim().slice(0, MAX_REASON_CHARS) }
+          : {})
+      },
       changes
     });
     try {

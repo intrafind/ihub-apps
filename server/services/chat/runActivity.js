@@ -617,6 +617,10 @@ export function boundStoredActivity(activity) {
   if (typeof activity.outputFormat === 'string' && activity.outputFormat) {
     out.outputFormat = text(activity.outputFormat, 50);
   }
+  // The run of a planned agent the answer shows the plan of (its plan card).
+  if (typeof activity.planRunId === 'string' && activity.planRunId) {
+    out.planRunId = text(activity.planRunId, 200);
+  }
   // Which projects the turn reached and how (#1036): the badge of the stored
   // answer. Counts and modes only; the names are what the badge shows.
   const scopeProjects = activity.knowledgeScope?.projects;
@@ -671,12 +675,13 @@ export function boundStoredActivity(activity) {
       item.todo && i !== latest ? { ...item, todo: undefined } : item
     );
   }
-  // The ceiling holds whatever the run did. Past it only what the answer badge
-  // and the execution link read is kept, and nothing when even that is over.
+  // The ceiling holds whatever the run did. Past it only what the answer badge,
+  // the execution link and the plan card read is kept, and nothing when even that is over.
   if (jsonBytes(out) > MAX_STORED_ACTIVITY_BYTES) {
     const minimal = compact({
       workflowResult: out.workflowResult,
-      outputFormat: out.outputFormat
+      outputFormat: out.outputFormat,
+      planRunId: out.planRunId
     });
     return Object.keys(minimal).length > 0 && jsonBytes(minimal) <= MAX_STORED_ACTIVITY_BYTES
       ? minimal
@@ -773,6 +778,8 @@ export function shareableActivity(activity) {
     const { executionId: _execution, ...result } = activity.workflowResult;
     out.workflowResult = result;
   }
+  // The plan is read from the owner's run, which a viewer cannot open.
+  delete out.planRunId;
   // A user project's id and name are the owner's; a viewer of the shared
   // chat learns that a project was used and how, not which one.
   if (Array.isArray(activity.knowledgeScope?.projects)) {

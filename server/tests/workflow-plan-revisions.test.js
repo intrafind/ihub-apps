@@ -21,6 +21,7 @@ import { startControllerRun } from '../services/run/controllerRun.js';
 import { WorkflowEngineV2 } from '../services/workflow/v2/engine.js';
 import {
   DefinitionStore,
+  MAX_REASON_CHARS,
   WORKFLOW_DEFINITIONS_NAMESPACE,
   WORKFLOW_DEFINITION_REVISIONS_NAMESPACE,
   executionIdOfRevisionKey,
@@ -117,6 +118,29 @@ describe('plan revisions', () => {
       );
       assert.equal(code, 'PLAN_LOCKED');
       assert.equal((await store.get('locked-1')).revision, 1);
+    });
+  });
+
+  it('keeps why the agent changed the plan, cut to its length', async () => {
+    await withStorage(async provider => {
+      const store = new DefinitionStore({ documents: () => provider.documents });
+      await store.create('run-1', PLAN, { ownerId: OWNER, locked: false });
+      await store.amend(
+        'run-1',
+        { steps: [START, write('report', 'first'), write('extra', 'more')] },
+        { cause: { callId: 'call-1', toolId: 'plan_set', reason: '  Found a second source.  ' } }
+      );
+      assert.deepEqual((await store.revision('run-1', 2)).cause, {
+        callId: 'call-1',
+        toolId: 'plan_set',
+        reason: 'Found a second source.'
+      });
+      await store.amend(
+        'run-1',
+        { steps: [START, write('report', 'first')] },
+        { cause: { callId: 'call-2', toolId: 'plan_close_step', reason: 'x'.repeat(900) } }
+      );
+      assert.equal((await store.revision('run-1', 3)).cause.reason.length, MAX_REASON_CHARS);
     });
   });
 

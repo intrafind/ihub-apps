@@ -486,7 +486,11 @@ async function revisePlan(toolId, params, options, deps) {
       executionId,
       { steps: workflow.steps, results: workflow.results },
       {
-        cause: { callId, toolId },
+        cause: {
+          callId,
+          toolId,
+          ...(typeof params.reason === 'string' ? { reason: params.reason } : {})
+        },
         // Closing a step changes the plan read above: a change stored in
         // between is not overwritten.
         ...(toolId === PLAN_CLOSE_STEP_TOOL_ID && Number.isInteger(record.revision)

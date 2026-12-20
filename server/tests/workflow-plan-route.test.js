@@ -219,6 +219,7 @@ describe('GET /api/runs/:runId/plan/revisions', () => {
           definitionHash: 'sha256:one',
           cause: null,
           changes: null,
+          titles: null,
           stepCount: 2,
           createdAt: '2026-12-19T10:00:00.000Z'
         },
@@ -227,6 +228,7 @@ describe('GET /api/runs/:runId/plan/revisions', () => {
           definitionHash: 'sha256:two',
           cause: { callId: 'call-1', toolId: 'plan_set' },
           changes: { added: ['tidy'], changed: [], removed: [], kept: ['start', 'report'] },
+          titles: { added: ['Write result'], changed: [], removed: [] },
           stepCount: 3,
           createdAt: '2026-12-19T10:01:00.000Z'
         }
@@ -245,9 +247,43 @@ describe('GET /api/runs/:runId/plan/revisions', () => {
         definitionHash: 'sha256:abc',
         cause: null,
         changes: null,
+        titles: null,
         stepCount: 3
       }
     ]);
+  });
+
+  it('names what each revision changed by step titles in the language asked for, with the reason', async () => {
+    stored.record = { ...PLANNED, revision: 3 };
+    stored.revisions = [
+      ...REVISIONS,
+      {
+        v: 1,
+        executionId: 'run1',
+        revision: 3,
+        definitionHash: 'sha256:three',
+        definition: {
+          steps: [
+            RECORD.definition.steps[0],
+            { ...RECORD.definition.steps[2], title: { en: 'Tidy up', de: 'Aufräumen' } },
+            { id: 'plan-reapproval-1', kind: 'ask-person', question: 'Go on?' }
+          ]
+        },
+        cause: { callId: 'call-2', toolId: 'plan_close_step', reason: 'The report exists.' },
+        changes: {
+          added: ['plan-reapproval-1'],
+          changed: ['tidy'],
+          removed: ['report'],
+          kept: ['start']
+        },
+        createdAt: '2026-12-19T10:02:00.000Z'
+      }
+    ];
+    const res = await request(app).get('/api/runs/run1/plan/revisions?lang=de').expect(200);
+    const third = res.body.items[2];
+    expect(third.cause.reason).toBe('The report exists.');
+    // The approval the server adds is no change of the plan a person reads.
+    expect(third.titles).toEqual({ added: [], changed: ['Aufräumen'], removed: ['Bericht'] });
   });
 
   it('shows one revision with its steps, without statuses', async () => {

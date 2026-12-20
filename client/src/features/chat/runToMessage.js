@@ -26,6 +26,7 @@ import { buildToolActivity } from '../../../../shared/run/toolActivity.js';
 import {
   buildWorkflowSteps,
   settleWorkflowSteps,
+  planRunIdOf,
   workflowResultOf
 } from '../../../../shared/run/runActivity.js';
 import { insertSupportMarkers } from '../../../../shared/sources/index.js';
@@ -192,6 +193,9 @@ function addWorkflowState(extras, run, interactions, finished) {
           }
         : null;
   }
+
+  const planRunId = planRunIdOf(run);
+  if (planRunId) extras.planRunId = planRunId;
 
   const steps = buildWorkflowSteps(run);
   if (steps.length) {
@@ -403,6 +407,8 @@ export function projectMessageRuns(run, childRuns = [], options = {}) {
     mergeChildExtras(extras, c);
   }
   if (steps.length) extras.workflowSteps = steps;
+  const planRunId = planRunIdOf(run, childRuns);
+  if (planRunId) extras.planRunId = planRunId;
   // Questions and approvals of the turn's sub-agents: answered on their own cards.
   const subAgentInteractions = subAgentInteractionsOf(childRuns);
   extras.subAgentInteractions = subAgentInteractions.length ? subAgentInteractions : undefined;

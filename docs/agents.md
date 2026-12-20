@@ -96,6 +96,19 @@ such as a web page or an email.
 
 Scheduled runs of an agent that asks for approval wait for you each time.
 
+### Follow the plan
+
+The answer shows the plan in one card, under the heading **Plan**. The card lists the steps in the
+order they run, each with its status: **Not started**, **Running**, **Waiting for an answer**,
+**Done**, **Failed** or **Skipped**. Steps of a loop are numbered under the loop, for example "2.1.".
+The card says how many steps are done and how often the agent changed the plan.
+
+Select **History of the plan** to see each change: the steps the agent added, changed or took out,
+and why. The first entry is the plan the agent started with.
+
+When you open the chat again later, the card shows the plan as it ended and its history. After the
+run is deleted, the card says that the plan is no longer kept.
+
 ## Give an agent a task
 
 Open the agent and type the task under **Give the agent a task**, then select **Start**. A new chat

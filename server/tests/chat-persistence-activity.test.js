@@ -591,6 +591,11 @@ describe('recording what a turn did', () => {
 });
 
 describe('the stored form of the activity', () => {
+  it('keeps the run the plan card reads', () => {
+    assert.equal(boundStoredActivity({ planRunId: 'plan-1' }).planRunId, 'plan-1');
+    assert.equal(boundStoredActivity({ planRunId: 42 }), null);
+  });
+
   it('bounds lists and strings and keeps only known fields', () => {
     const long = 'x'.repeat(5000);
     const items = Array.from({ length: MAX_STORED_TOOL_ITEMS + 20 }, (_, i) => ({
@@ -691,7 +696,7 @@ describe('the stored form of the activity', () => {
     assert.equal(stored.workflowResult.executionId, 'wf-1');
   });
 
-  it('keeps only the answer source and the workflow result when nothing else fits', () => {
+  it("keeps only the workflow result and the plan card's run when nothing else fits", () => {
     const label = 'l'.repeat(500);
     const items = Array.from({ length: MAX_STORED_TOOL_ITEMS }, (_, i) => ({
       id: `${i}${label}`,
@@ -707,11 +712,13 @@ describe('the stored form of the activity', () => {
     }));
     const stored = boundStoredActivity({
       toolActivity: { items },
-      workflowResult: { status: 'failed', executionId: 'wf-2', workflowName: 'Review' }
+      workflowResult: { status: 'failed', executionId: 'wf-2', workflowName: 'Review' },
+      planRunId: 'plan-1'
     });
 
     assert.deepEqual(stored, {
-      workflowResult: { status: 'failed', executionId: 'wf-2', workflowName: 'Review' }
+      workflowResult: { status: 'failed', executionId: 'wf-2', workflowName: 'Review' },
+      planRunId: 'plan-1'
     });
   });
 
@@ -782,6 +789,12 @@ describe('the stored form of the activity', () => {
 });
 
 describe('what a share carries of the activity', () => {
+  it('leaves out the run of the plan, which a viewer cannot open', () => {
+    const shared = shareableActivity({ planRunId: 'plan-1', outputFormat: 'markdown' });
+    assert.equal(shared.planRunId, undefined);
+    assert.equal(shared.outputFormat, 'markdown');
+  });
+
   const activity = {
     toolActivity: {
       items: [
