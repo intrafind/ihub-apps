@@ -59,7 +59,7 @@ function formOf(agent) {
     projects: Array.isArray(agent.tools?.projects) ? agent.tools.projects : [],
     mode: ['fixed', 'planned'].includes(agent.mode) ? agent.mode : 'free',
     procedure: agent.procedure || null,
-    planApproval: { ...DEFAULT_PLAN_APPROVAL, ...(agent.planApproval || {}) }
+    planApproval: { ...DEFAULT_PLAN_APPROVAL, ...agent.planApproval }
   };
 }
 
@@ -72,7 +72,7 @@ function contentOf(form, agent) {
     instructions: form.instructions,
     model: form.model || null,
     tools: {
-      ...(agent?.tools || {}),
+      ...agent?.tools,
       webSearch: form.webSearch,
       upload: form.upload,
       integrations: form.integrations,
