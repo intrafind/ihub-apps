@@ -66,6 +66,7 @@ export default function AdminGuardrailEvaluationPage() {
   const [sets, setSets] = useState(null);
   const [detectors, setDetectors] = useState([]);
   const [runs, setRuns] = useState([]);
+  const [runsError, setRunsError] = useState(null);
   const [loadError, setLoadError] = useState(null);
   const [notice, setNotice] = useState(null);
   const [setId, setSetId] = useState(null);
@@ -78,8 +79,10 @@ export default function AdminGuardrailEvaluationPage() {
   const loadRuns = useCallback(async () => {
     try {
       setRuns((await fetchEvalRuns()).items);
-    } catch {
+      setRunsError(null);
+    } catch (error) {
       // The list of runs is a help; starting a run works without it.
+      setRunsError(getAdminApiErrorMessage(error));
     }
   }, []);
 
@@ -305,7 +308,21 @@ export default function AdminGuardrailEvaluationPage() {
             <h2 id="eval-runs" className="text-lg font-semibold text-fg-strong">
               {t('admin.guardrails.evaluation.runs', 'Evaluations')}
             </h2>
-            {runs.length === 0 ? (
+            {runsError && (
+              <div className={`${CALLOUT_CLASS.danger} mt-2 flex flex-wrap items-center gap-3`}>
+                <span>
+                  {t(
+                    'admin.guardrails.evaluation.runsError',
+                    'The evaluations could not be loaded: {{error}}',
+                    { error: runsError }
+                  )}
+                </span>
+                <button type="button" className="underline hover:no-underline" onClick={loadRuns}>
+                  {t('admin.guardrails.evaluation.retry', 'Try again')}
+                </button>
+              </div>
+            )}
+            {runsError ? null : runs.length === 0 ? (
               <p className="mt-2 text-sm text-fg-muted">
                 {t('admin.guardrails.evaluation.noRuns', 'Nothing evaluated yet.')}
               </p>

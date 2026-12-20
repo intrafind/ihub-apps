@@ -35,19 +35,28 @@ function EvalItemsDrawer({ runId, filter, onClose, title }) {
   const [cursor, setCursor] = useState(null);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState(null);
+  // Bumped for each new selection: an answer for an earlier one is dropped.
+  const generationRef = useRef(0);
 
   const loadPage = useCallback(
     async next => {
+      if (!next) {
+        generationRef.current += 1;
+        setItems([]);
+        setCursor(null);
+      }
+      const generation = generationRef.current;
       setLoading(true);
       try {
         const page = await fetchEvalRunItems(runId, { ...filter, cursor: next || undefined });
+        if (generation !== generationRef.current) return;
         setItems(current => (next ? [...current, ...page.items] : page.items));
         setCursor(page.nextCursor);
         setError(null);
       } catch (failure) {
-        setError(getAdminApiErrorMessage(failure));
+        if (generation === generationRef.current) setError(getAdminApiErrorMessage(failure));
       } finally {
-        setLoading(false);
+        if (generation === generationRef.current) setLoading(false);
       }
     },
     [runId, filter]
@@ -116,12 +125,23 @@ export default function AdminGuardrailEvalRunPage() {
   const [filter, setFilter] = useState(null);
   const [cancelling, setCancelling] = useState(false);
 
+  // One poll at a time, and only the newest answer counts: a slow `running`
+  // must not replace a `done` or a cancel that arrived after it.
+  const requestRef = useRef(0);
+  const inFlightRef = useRef(false);
   const load = useCallback(async () => {
+    if (inFlightRef.current) return;
+    inFlightRef.current = true;
+    const request = ++requestRef.current;
     try {
-      setRun(await fetchEvalRun(runId));
+      const next = await fetchEvalRun(runId);
+      if (request !== requestRef.current) return;
+      setRun(next);
       setError(null);
     } catch (failure) {
-      setError(getAdminApiErrorMessage(failure));
+      if (request === requestRef.current) setError(getAdminApiErrorMessage(failure));
+    } finally {
+      inFlightRef.current = false;
     }
   }, [runId]);
 
@@ -156,7 +176,10 @@ export default function AdminGuardrailEvalRunPage() {
   const cancel = async () => {
     setCancelling(true);
     try {
-      setRun(await cancelEvalRun(runId));
+      const cancelled = await cancelEvalRun(runId);
+      // Newer than any poll still under way.
+      requestRef.current += 1;
+      setRun(cancelled);
     } catch (failure) {
       setError(getAdminApiErrorMessage(failure));
     } finally {

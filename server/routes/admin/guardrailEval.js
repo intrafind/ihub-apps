@@ -449,7 +449,7 @@ export default function registerAdminGuardrailEvalRoutes(app) {
    * /api/admin/guardrail-eval/guardrails/{guardrailId}/last-result:
    *   get:
    *     summary: The newest evaluation result of a guardrail
-   *     description: "`{ lastResult }`: `{ runId, setId, endedAt, overall, stale }` of the newest finished run that measured this guardrail, or `null` when it was never evaluated. `stale` is true when its detectors changed since."
+   *     description: "`{ lastResult }`: `{ runId, setId, endedAt, overall, errors, stale }` of the newest finished run that measured this guardrail, or `null` when it was never evaluated. `stale` is true when its detectors changed since."
    *     tags: [Admin - Guardrails]
    *     security:
    *       - bearerAuth: []
@@ -480,6 +480,8 @@ export default function registerAdminGuardrailEvalRoutes(app) {
           setId: run.setId,
           endedAt: run.endedAt,
           overall: result.overall,
+          // Texts the guardrail could not check: the numbers are then incomplete.
+          errors: result.errors || 0,
           stale: !guardrail || guardrailConfigHash(guardrail) !== result.configHash
         }
       });

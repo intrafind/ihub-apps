@@ -310,6 +310,7 @@ describe('guardrail evaluation routes', () => {
     assert.equal(fresh.body.lastResult.runId, run.id);
     assert.equal(fresh.body.lastResult.stale, false);
     assert.equal(fresh.body.lastResult.overall.recall, 1);
+    assert.equal(fresh.body.lastResult.errors, 0);
     // A change of action does not make it stale; a change of detectors does.
     guardrails = {
       version: 1,

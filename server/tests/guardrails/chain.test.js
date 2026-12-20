@@ -319,6 +319,20 @@ describe('guardrails configuration', () => {
     assert.equal(result.success, false);
   });
 
+  it('refuses an id that names an admin page', () => {
+    const guardrail = id => ({
+      id,
+      name: { en: 'X' },
+      stages: ['input'],
+      detectors: [{ type: 'builtin', patterns: ['email'] }],
+      action: 'warn',
+      message: { en: 'm' },
+      appliesTo: { platform: true }
+    });
+    assert.equal(guardrailSchema.safeParse(guardrail('evaluation')).success, false);
+    assert.equal(guardrailSchema.safeParse(guardrail('evaluation-2')).success, true);
+  });
+
   it('refuses a browser check on a secrets-only guardrail, and duplicate ids', () => {
     const base = {
       name: { en: 'X' },

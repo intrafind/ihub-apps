@@ -11439,6 +11439,8 @@
         "finished": "Auswertung fertig.",
         "runs": "Auswertungen",
         "noRuns": "Noch nichts ausgewertet.",
+        "runsError": "Die Auswertungen konnten nicht geladen werden: {{error}}",
+        "retry": "Erneut versuchen",
         "deleteRun": "Diesen Lauf löschen",
         "deleted": "Lauf gelöscht.",
         "sets": "Beispieltexte",
@@ -11511,6 +11513,8 @@
           "numbers": "Genauigkeit {{precision}}, Trefferquote {{recall}}",
           "stale": "Veraltet",
           "staleHint": "Die Detektoren wurden nach dieser Auswertung geändert. Werten Sie erneut aus.",
+          "incomplete_one": "Unvollständig: {{count}} Text nicht geprüft",
+          "incomplete_other": "Unvollständig: {{count}} Texte nicht geprüft",
           "none": "Diese Schutzregel wurde noch nie an Beispieltexten gemessen.",
           "evaluateFirst": "Erst auswerten"
         }

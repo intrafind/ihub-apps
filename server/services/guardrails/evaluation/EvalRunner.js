@@ -105,12 +105,15 @@ export class EvalRunner {
       if (!ACTIVE_STATES.has(run.state)) continue;
       if (this.isLocal(run.id)) continue;
       if (Date.parse(run.heartbeatAt || run.createdAt) > limit) continue;
-      await this.store.update(run.id, current =>
-        ACTIVE_STATES.has(current.state)
+      let interrupted = false;
+      await this.store.update(run.id, current => {
+        interrupted = ACTIVE_STATES.has(current.state);
+        return interrupted
           ? { ...current, state: 'interrupted', endedAt: now(), cancelRequested: false }
-          : null
-      );
-      recordGuardrailEvalRun('interrupted');
+          : null;
+      });
+      // Another worker may have ended it first: count only this transition.
+      if (interrupted) recordGuardrailEvalRun('interrupted');
     }
   }
 
@@ -303,14 +306,20 @@ export class EvalRunner {
     // Set when the run ends here; a throw is recorded as `failed` by `drain`.
     let outcome = null;
     try {
-      run = await store.save({
-        ...run,
-        state: 'running',
-        startedAt: now(),
-        heartbeatAt: now(),
-        progress: { done: 0, total: entries.length * detectors.length }
-      });
-      if (!run) return;
+      // Every write below is conditional on the stored state, so a cancel or a
+      // recovery that ended the run is never overwritten by this worker.
+      run = await store.update(runId, current =>
+        current.state === 'queued' && !current.cancelRequested
+          ? {
+              ...current,
+              state: 'running',
+              startedAt: now(),
+              heartbeatAt: now(),
+              progress: { done: 0, total: entries.length * detectors.length }
+            }
+          : null
+      );
+      if (run?.state !== 'running') return;
       const items = [];
       const results = [];
       let done = 0;
@@ -351,24 +360,25 @@ export class EvalRunner {
             if (done % PROGRESS_EVERY === 0) {
               // Let chats and other requests in between two batches.
               await new Promise(resolve => setImmediate(resolve));
-              const current = await store.get(runId);
-              if (!current) return;
-              if (current.cancelRequested) {
-                outcome = 'cancelled';
-                await store.save({
-                  ...current,
-                  state: 'cancelled',
-                  endedAt: now(),
-                  progress: { done, total: current.progress.total }
-                });
-                return;
-              }
-              run = await store.save({
-                ...current,
-                heartbeatAt: now(),
-                progress: { done, total: current.progress.total }
+              let cancelled = false;
+              run = await store.update(runId, current => {
+                if (current.state !== 'running') return null;
+                cancelled = Boolean(current.cancelRequested);
+                return cancelled
+                  ? {
+                      ...current,
+                      state: 'cancelled',
+                      endedAt: now(),
+                      progress: { done, total: current.progress.total }
+                    }
+                  : {
+                      ...current,
+                      heartbeatAt: now(),
+                      progress: { done, total: current.progress.total }
+                    };
               });
-              if (!run) return;
+              if (cancelled) outcome = 'cancelled';
+              if (run?.state !== 'running') return;
             }
           }
         } finally {
@@ -390,18 +400,29 @@ export class EvalRunner {
         });
       }
       await store.putItems(runId, items);
-      const current = await store.get(runId);
-      if (!current) return;
-      outcome = 'done';
-      await store.save({
-        ...current,
-        state: 'done',
-        endedAt: now(),
-        heartbeatAt: now(),
-        cancelRequested: false,
-        progress: { done, total: current.progress.total },
-        detectors: results
+      // A cancel accepted after the last batch check still wins.
+      let ended = null;
+      await store.update(runId, current => {
+        if (current.state !== 'running') return null;
+        ended = current.cancelRequested ? 'cancelled' : 'done';
+        return ended === 'cancelled'
+          ? {
+              ...current,
+              state: 'cancelled',
+              endedAt: now(),
+              progress: { done, total: current.progress.total }
+            }
+          : {
+              ...current,
+              state: 'done',
+              endedAt: now(),
+              heartbeatAt: now(),
+              cancelRequested: false,
+              progress: { done, total: current.progress.total },
+              detectors: results
+            };
       });
+      outcome = ended;
     } catch (error) {
       span.fail(error);
       throw error;

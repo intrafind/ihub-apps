@@ -42,6 +42,27 @@ import {
  * save that makes a guardrail start warning or blocking asks first and shows
  * what it found in the last 7 days.
  */
+/** Detector types an evaluation measures; their settings make a result stale. */
+const EVALUATED_TYPES = new Set(['builtin', 'regex', 'wordlist']);
+
+function canonical(value) {
+  if (Array.isArray(value)) return `[${value.map(canonical).join(',')}]`;
+  if (value && typeof value === 'object') {
+    return `{${Object.keys(value)
+      .sort()
+      .map(key => `${JSON.stringify(key)}:${canonical(value[key])}`)
+      .join(',')}}`;
+  }
+  return JSON.stringify(value);
+}
+
+/** Whether the form changed what the last evaluation measured (not only the action). */
+function patternDetectorsChanged(saved, edited) {
+  const evaluated = guardrail =>
+    canonical((guardrail?.detectors || []).filter(detector => EVALUATED_TYPES.has(detector.type)));
+  return evaluated(saved) !== evaluated(edited);
+}
+
 export default function AdminGuardrailEditPage() {
   const { t, i18n } = useTranslation();
   const { guardrailId } = useParams();
@@ -254,7 +275,13 @@ export default function AdminGuardrailEditPage() {
         details={
           <LastEvaluationBadge
             guardrailId={guardrailId}
-            result={isNew ? undefined : lastResult}
+            result={
+              isNew
+                ? undefined
+                : lastResult && patternDetectorsChanged(initialData, guardrail)
+                  ? { ...lastResult, stale: true }
+                  : lastResult
+            }
             variant="confirm"
           />
         }

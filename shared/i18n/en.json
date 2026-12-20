@@ -10903,6 +10903,8 @@
         "finished": "Evaluation finished.",
         "runs": "Evaluations",
         "noRuns": "Nothing evaluated yet.",
+        "runsError": "The evaluations could not be loaded: {{error}}",
+        "retry": "Try again",
         "deleteRun": "Delete this run",
         "deleted": "Run deleted.",
         "sets": "Sample texts",
@@ -10975,6 +10977,8 @@
           "numbers": "Precision {{precision}}, recall {{recall}}",
           "stale": "Stale",
           "staleHint": "The detectors changed after this evaluation. Run it again.",
+          "incomplete_one": "Incomplete: {{count}} text not checked",
+          "incomplete_other": "Incomplete: {{count}} texts not checked",
           "none": "This guardrail was never measured on sample texts.",
           "evaluateFirst": "Evaluate first"
         }

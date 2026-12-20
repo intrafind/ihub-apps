@@ -37,7 +37,7 @@ export default function LastEvaluationBadge({ guardrailId, result, variant = 'ro
       </p>
     );
   }
-  const { overall = {}, stale, runId } = result;
+  const { overall = {}, stale, runId, errors = 0 } = result;
   const numbers = t(
     'admin.guardrails.evaluation.badge.numbers',
     'Precision {{precision}}, recall {{recall}}',
@@ -58,6 +58,14 @@ export default function LastEvaluationBadge({ guardrailId, result, variant = 'ro
         {t('admin.guardrails.evaluation.badge.label', 'Last evaluation')}
       </Link>
       <span>{numbers}</span>
+      {errors > 0 && (
+        <span className="rounded-full bg-warning-subtle px-2 py-0.5 text-xs font-medium text-warning">
+          {t('admin.guardrails.evaluation.badge.incomplete', {
+            count: errors,
+            defaultValue: 'Incomplete: {{count}} texts not checked'
+          })}
+        </span>
+      )}
       {stale && (
         <span
           className="rounded-full bg-warning-subtle px-2 py-0.5 text-xs font-medium text-warning"

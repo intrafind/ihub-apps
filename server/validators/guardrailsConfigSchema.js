@@ -163,9 +163,17 @@ const overrideSchema = z
   })
   .strict();
 
+/** Ids that name an admin page under /admin/guardrails/ and so cannot name a guardrail. */
+export const RESERVED_GUARDRAIL_IDS = Object.freeze(['evaluation']);
+
 export const guardrailSchema = z
   .object({
-    id: z.string().regex(ID_PATTERN),
+    id: z
+      .string()
+      .regex(ID_PATTERN)
+      .refine(id => !RESERVED_GUARDRAIL_IDS.includes(id), {
+        message: 'This id is reserved for an admin page'
+      }),
     name: localized(GUARDRAIL_LIMITS.nameChars),
     description: localized(1000).optional(),
     enabled: z.boolean().default(true),
