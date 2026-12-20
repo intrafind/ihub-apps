@@ -39,6 +39,19 @@ export const FINDING_KINDS = Object.freeze([
 ]);
 
 /**
+ * Kinds an entity model finds (#4433, #4434). Evaluation sets annotate them
+ * already, so a set written today scores the entity model of tomorrow; the
+ * pattern detectors show them as "not covered".
+ */
+export const ENTITY_KINDS = Object.freeze(['name', 'address', 'organisation', 'dateOfBirth']);
+
+/**
+ * Every kind an evaluation set may annotate. An admin's own label is
+ * `custom:<label>` and is accepted besides these.
+ */
+export const EVAL_KINDS = Object.freeze([...FINDING_KINDS, ...ENTITY_KINDS]);
+
+/**
  * The detector types of this story. Later stories add `entities`, `webhook`
  * and `modelCheck` (#4434, #4435) through the detector registry.
  */

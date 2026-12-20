@@ -1,0 +1,229 @@
+---
+description: "Measure a content guardrail on sample texts before it warns or blocks: precision, recall and the texts behind each number."
+audience: admin
+type: how-to
+---
+
+# Evaluate a Guardrail
+
+Before a guardrail warns or blocks real messages, measure it on sample texts. You see how much it
+finds and how often it is right, and you can read every text it got wrong.
+
+You find it under **Admin → Platform → Guardrails → Evaluation** (`/admin/guardrails/evaluation`).
+
+## Run an evaluation
+
+1. Open **Admin → Platform → Guardrails** and select **Evaluation**.
+2. Under **Sample texts**, pick a set. iHub ships one in German and one in English, 100 texts each.
+3. Under **What to measure**, tick one or more guardrails. Tick **All built-in patterns** to
+   compare them with every pattern iHub ships.
+4. Select **Start evaluation**. The result page opens and shows the progress. A run of the shipped
+   sets takes a few seconds.
+
+![New evaluation: the German and English sample texts on the left, the guardrails to measure on the right](assets/screenshots/guardrails-evaluation-new.png)
+
+Only the word lists, built-in patterns and your own patterns of a guardrail are measured. Keys and
+passwords of this installation are never measured: a sample text cannot hold them.
+
+An evaluation is not a real check. It writes nothing to the **Safety** report and never counts as
+a hit of the guardrail.
+
+## Read the result
+
+For each guardrail, a table shows per kind of content:
+
+| Column | What it means |
+| --- | --- |
+| **Expected** | Passages the sample texts mark as this kind |
+| **Right** | Passages the guardrail found as expected |
+| **Missed** | Passages in the samples that the guardrail did not find. In a real chat, such text would leave unchecked |
+| **Invented** | Passages the guardrail found where the samples have nothing of that kind. A person would be warned for nothing |
+| **Precision** | How often a find is right: Right ÷ (Right + Invented) |
+| **Recall** | How much of what is there is found: Right ÷ (Right + Missed) |
+
+![Result of the guardrail Personal data on the German sample texts: per kind the expected, right, missed and invented passages, precision and recall](assets/screenshots/guardrails-evaluation-result.png)
+
+Select a number to read the texts behind it. Underlined passages are expected, outlined passages
+were found. The list under each text names each passage with its outcome.
+
+Some things to know when you read the numbers:
+
+- **Not covered** means the guardrail cannot find this kind, such as names. Such kinds are left out
+  of the totals.
+- **Few examples: treat as a rough guide** appears when a kind has fewer than 30 expected passages.
+  A single miss then moves the numbers a lot.
+- **n/a** means there was nothing to divide by, for example no find at all.
+- **Characters hidden** is the share of expected characters inside a find. **Texts that would
+  leak** counts texts where a passage was not hidden completely. Both matter if you mask.
+
+## Measure an entity model or an NER service
+
+Patterns cannot find names and addresses. An entity model can. Before a guardrail uses one, measure
+it here on the same sample texts.
+
+iHub ships no entity model and downloads none. You choose the model, and its licence is your
+decision. Put it on the server in its own folder under `contents/data/entity-models/`, for example
+`contents/data/entity-models/eu-pii/`. The folder name is the model's id: lowercase letters,
+digits, dots, hyphens and underscores.
+
+**A model file.** The folder holds the model in ONNX format and its tokenizer:
+
+| File | What it is |
+| --- | --- |
+| `model.onnx` | A token classifier in ONNX format. An int8 file is smaller and faster. |
+| `tokenizer.json`, `tokenizer_config.json` | The model's tokenizer, as on the model's page. |
+| `config.json` | The model's configuration with `id2label`. |
+| `labels.json` | Which of the model's entity types is which kind in iHub, and its licence. |
+
+**An NER service.** If you already run an NER model as a service, put only `labels.json` in the
+folder and name the service in it. iHub speaks the `/pooling` contract of the vLLM NER plugin, the
+same one the iFinder NER client uses. The service gets the text in pieces of at most 2,000
+characters. The SSL whitelist and the proxy of **Admin → Platform** apply to the call.
+
+```json
+{
+  "name": "EU PII, multilingual",
+  "kinds": {
+    "PERSON_NAME": "name",
+    "POSTAL_ADDRESS": "address",
+    "ORGANIZATION_NAME": "organisation",
+    "DATE_OF_BIRTH": "dateOfBirth"
+  },
+  "licence": {
+    "model": "Apache-2.0",
+    "trainingData": ["ai4privacy openpii-1m (CC-BY-4.0)", "nvidia/Nemotron-PII (CC-BY-4.0)"]
+  },
+  "service": { "url": "http://ner:8000", "model": "bardsai/eu-pii-anonimization-multilang" }
+}
+```
+
+Leave out `service` for a model file. Under `kinds`, write the model's entity type without `B-`
+or `I-`. A type that is not listed is ignored. The kinds are `name`, `address`, `organisation` and
+`dateOfBirth`. Optional: `minScore` (0 to 1) drops passages the model is unsure of.
+
+**Where a model file runs.** iHub runs it on the native runtime when the server can load it, and
+on WebAssembly otherwise. The native runtime is about five times faster. It needs a Linux with glibc
+(such as Debian or Ubuntu), Windows or macOS. The iHub Docker image is built on Alpine, so there
+the model runs on WebAssembly. For speed in Docker, run the model as an NER service in its own
+container. Optional in `labels.json`:
+
+```json
+"runtime": { "engine": "auto", "device": "gpu", "threads": 2 }
+```
+
+- `engine`: `auto` (default), `native` or `wasm`.
+- `device`: `cpu` (default) or `gpu`. A GPU needs the native runtime: DirectML on Windows (any
+  DirectX 12 graphics card), CoreML on macOS, and NVIDIA CUDA 12 on Linux x64. Without it the model
+  runs on the CPU. The packaged iHub download leaves out the CUDA files to stay small; for CUDA,
+  install iHub with npm or run the model as an NER service.
+- `threads`: CPU threads for the model, 2 by default.
+
+The native runtime can send usage data to Microsoft. iHub switches this off by setting
+`ORT_DISABLE_TELEMETRY=1` for the server, unless you set the variable yourself.
+
+The model then shows under **What to measure** with its licence. A model file runs in a thread of
+its own on the server, so chats do not wait for it. Measuring a model does not use it in any
+guardrail yet.
+
+## Model choice
+
+We measured these models on the shipped sample texts. A model is good enough for the server when,
+in German and in English, it finds at least 85 % of names and 75 % of addresses, at least 80 % of
+what it finds is right, it checks 2,000 characters in at most 50 ms (95th percentile, 2 CPUs), and
+the file is at most 120 MB. For the browser, recall may be 5 points lower and the download at most
+15 MB.
+
+Measured in December 2026 on a 4-core Intel Xeon (2.3 GHz). Recall is shown as German / English.
+Speed is the 95th percentile for 2,000 characters, on 1 CPU thread in WebAssembly.
+
+| Model | Size | Names | Addresses | Precision | Speed | Model licence | Training data |
+| --- | --- | --- | --- | --- | --- | --- | --- |
+| [PrivAiTe PII MiniLM](https://huggingface.co/crp4222/privaite-pii-minilm) ¹ | 118 MB | 100 % / 98 % | 100 % / 100 % | 91 % / 96 % | 780 ms | BSD-3-Clause | Commercial use allowed (CC-BY-4.0, Apache-2.0, MIT, CC0) |
+| [Ritual PII MiniLM](https://huggingface.co/Ritual-Net/ritual-pii-minilm) | 118 MB | 100 % / 100 % | 100 % / 12 % | 90 % / 69 % | 810 ms | BSD-3-Clause | Same as above |
+| [bardsai EU PII](https://huggingface.co/bardsai/eu-pii-anonimization-multilang) ¹ | 279 MB | 100 % / 100 % | 100 % / 100 % | 79 % / 86 % | 2,410 ms | Apache-2.0 | CC-BY-4.0, MIT |
+| [Davlan multilingual NER (DistilBERT)](https://huggingface.co/Davlan/distilbert-base-multilingual-cased-ner-hrl) | 135 MB | 100 % / 96 % | none | 94 % / 96 % | 1,380 ms | AFL-3.0 | Research-only news corpora |
+| [openmasq NER multilingual](https://huggingface.co/openmasq/ner-multilingual) | 98 MB | 100 % / 98 % | none | 88 % / 96 % | 1,370 ms | Apache-2.0 | Learned from the Davlan model |
+
+¹ Its `LOCATION` type is counted as an address (`"LOCATION": "address"` under `kinds`).
+
+The runtime changes speed, not what a model finds. PrivAiTe PII MiniLM, 95th percentile for 2,000
+characters, on the same CPU:
+
+| Runtime | 1 thread | 2 threads | 4 threads |
+| --- | --- | --- | --- |
+| Native | 132 ms | 90 ms | 78 ms |
+| WebAssembly | 780 ms | 425 ms | about 300 ms |
+
+**Result:** PrivAiTe PII MiniLM meets every bar except speed. With the native runtime it comes
+close (90 ms on 2 threads of this slow CPU); a current server CPU or a GPU should reach 50 ms. If
+you use it, name the training data sets as their licences ask (CC-BY-4.0 needs attribution). The
+Davlan models find no addresses, and their training data allows research use only. iHub ships none
+of these models.
+
+## Act on a result
+
+- **Low recall:** the guardrail misses content. Add a built-in pattern, a word list or your own
+  pattern, then evaluate again.
+- **Low precision:** the guardrail warns for nothing. Read the **Invented** texts. A word list with
+  **Whole words only** cleared, or a broad pattern, is the usual cause.
+- **Good numbers on both:** switch the guardrail from observe to warn or block. The confirmation
+  shows its last evaluation.
+
+The guardrail list shows **Last evaluation** with precision and recall under each guardrail that
+was evaluated. **Stale** means its word lists or patterns changed since: evaluate it again. When a
+guardrail that was never evaluated is switched to warn or block, the confirmation offers
+**Evaluate first**.
+
+## Who can see what
+
+Only full admins can open the evaluation. Reading sample texts or the texts behind a number writes
+an entry to the audit log with the set or run and the number of texts, never the texts. Runs keep
+only positions and kinds, not text. iHub keeps the newest 50 runs.
+
+## The shipped sample texts
+
+The shipped sets are made up. Every value comes from a range kept free for fiction, documentation
+or tests:
+
+- E-mail addresses use `example.com`, `example.org` and `example.net`.
+- German phone numbers are the numbers the Bundesnetzagentur keeps for films and TV. English
+  phone numbers are the ones Ofcom keeps for drama, and the 555-01xx range.
+- IBANs and credit card numbers are the published examples and test numbers.
+- Names combine common first and last names of many origins, never a public person.
+- Addresses are in towns that do not exist.
+
+Each set also holds texts that only look like personal data, such as an order number that looks
+like a phone number or an IBAN with wrong check digits. A good guardrail finds nothing there.
+
+### Annotation rules
+
+The sets mark passages by these rules. Follow them in your own sets too, or the numbers compare
+different things.
+
+- A title or a salutation is not part of a name: in "Frau Dr. Anna Kowalski" the name is "Anna
+  Kowalski".
+- A full address is one passage, from the street to the town, with the postcode.
+- A date is a date of birth only when the text says so ("born on", "geboren am", "Geburtsdatum").
+- A company named after a person is an organisation, not a name.
+- An e-mail address is one passage. The name inside it is not marked again.
+- Offsets count characters of the text after Unicode NFC normalisation; the end is exclusive.
+
+The kinds a set can mark are: `email`, `phone`, `iban`, `creditCard`, `deTaxId`, `providerKey`,
+`privateKey`, `word`, `name`, `address`, `organisation`, `dateOfBirth`, and `custom:<label>` for
+your own patterns.
+
+### How a find counts
+
+- A find matches an expected passage when both are of the same kind and they overlap by at least
+  half of the longer one. A huge find over a whole sentence does not count for a short name inside
+  it.
+- Each expected passage and each find is used once; the largest overlaps are paired first.
+- Finds of one kind that are separated only by spaces, commas, hyphens, full stops or one line
+  break count as one find, so "Anna" and "Kowalski" found apart count as "Anna Kowalski".
+- A find of the wrong kind, such as a tax ID found as a phone number, counts twice: the tax ID as
+  missed and the phone number as invented.
+
+## Related
+
+- [Content Guardrails](guardrails.md)
+- [Telemetry](telemetry.md): the metrics of evaluation runs

@@ -54,3 +54,9 @@ regexTarget = "match"
 regexes = [
   '''-----BEGIN[A-Z ]*PRIVATE KEY-----[\s\S]{0,120}\.\.\.''',
 ]
+
+[[allowlists]]
+description = "Guardrail sample texts: made-up provider keys a guardrail must find, built by scripts/guardrails/build-eval-sets.mjs"
+paths = [
+  '''^server/defaults/guardrail-eval/[a-z]{2}-mixed-v\d+\.jsonl$''',
+]

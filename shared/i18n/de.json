@@ -11330,7 +11330,14 @@
         "creditCard": "Kreditkartennummern",
         "deTaxId": "Steuer-IDs",
         "providerKey": "API-Schlüssel von KI-Anbietern und Code-Hostern",
-        "privateKey": "Private Schlüssel"
+        "privateKey": "Private Schlüssel",
+        "name": "Namen",
+        "address": "Adressen",
+        "organisation": "Organisationen",
+        "dateOfBirth": "Geburtsdaten",
+        "word": "Gelistete Wörter",
+        "custom": "Eigene Muster",
+        "secret": "Schlüssel und Passwörter dieser Installation"
       },
       "scope": {
         "systemPrompt": "Systemprompt der App",
@@ -11479,7 +11486,106 @@
         "duration": "{{ms}} ms"
       },
       "people_one": "{{count}} Person",
-      "people_other": "{{count}} Personen"
+      "people_other": "{{count}} Personen",
+      "evaluation": {
+        "title": "Auswertung",
+        "subtitle": "Messen Sie eine Schutzregel an Beispieltexten, bevor sie warnt oder blockiert: wie viel sie findet (Trefferquote) und wie oft sie richtig liegt (Genauigkeit). Die Beispieltexte sind erfunden; nichts aus echten Chats wird verwendet.",
+        "loadError": "Die Auswertung konnte nicht geladen werden",
+        "runLoadError": "Der Lauf konnte nicht geladen werden",
+        "newRun": "Neue Auswertung",
+        "pickSet": "Beispieltexte",
+        "pickDetectors": "Was gemessen wird",
+        "allBuiltin": "Alle eingebauten Muster",
+        "allBuiltinHint": "Zum Vergleich: jedes Muster, das iHub mitbringt, ohne Ihre eigenen Wörter und Muster.",
+        "secretsHint": "Schlüssel und Passwörter dieser Installation werden nie gemessen: Die Beispieltexte können sie nicht enthalten.",
+        "start": "Auswertung starten",
+        "started": "Auswertung gestartet.",
+        "finished": "Auswertung fertig.",
+        "runs": "Auswertungen",
+        "noRuns": "Noch nichts ausgewertet.",
+        "runsError": "Die Auswertungen konnten nicht geladen werden: {{error}}",
+        "retry": "Erneut versuchen",
+        "deleteRun": "Diesen Lauf löschen",
+        "deleted": "Lauf gelöscht.",
+        "sets": "Beispieltexte",
+        "shipped": "Mitgeliefert",
+        "setFacts_one": "{{count}} Text",
+        "setFacts_other": "{{count}} Texte",
+        "howToRead": "So lesen Sie die Zahlen",
+        "builtinShort": "Eingebaute Muster",
+        "customKind": "Eigenes Muster „{{label}}“",
+        "na": "k. A.",
+        "cancel": "Abbrechen",
+        "progress": "Fortschritt",
+        "progressText": "{{done}} von {{total}} geprüft",
+        "resultTitle": "Ergebnis der Auswertung",
+        "resultOn": "Mit „{{set}}“, gestartet {{when}}",
+        "readHint": "Richtig: wie erwartet gefunden. Übersehen: im Beispiel, aber nicht gefunden; solcher Text ginge ungeprüft hinaus. Erfunden: gefunden, wo das Beispiel nichts hat; jemand würde grundlos gewarnt. Klicken Sie auf eine Zahl, um die Texte zu sehen.",
+        "itemError": "Der Detektor ist bei diesem Text fehlgeschlagen; er zählt, als wäre nichts gefunden worden.",
+        "state": {
+          "queued": "Wartet",
+          "running": "Läuft",
+          "done": "Fertig",
+          "failed": "Fehlgeschlagen",
+          "cancelled": "Abgebrochen",
+          "interrupted": "Unterbrochen"
+        },
+        "ended": {
+          "failed": "Dieser Lauf ist fehlgeschlagen. Starten Sie ihn erneut.",
+          "cancelled": "Dieser Lauf wurde abgebrochen.",
+          "interrupted": "Dieser Lauf wurde beim Neustart des Servers unterbrochen. Starten Sie ihn erneut."
+        },
+        "detector": {
+          "guardrail": "Schutzregel „{{name}}“",
+          "builtin": "Eingebaute Muster: {{kinds}}",
+          "wordlist": "Wortliste „{{label}}“",
+          "regex": "Eigenes Muster „{{label}}“"
+        },
+        "outcome": {
+          "right": "Richtig",
+          "missed": "Übersehen",
+          "invented": "Erfunden",
+          "wrongKind": "Falsche Art",
+          "wrongKindNote": "als andere Art gefunden"
+        },
+        "legend": {
+          "sample": "Text",
+          "expected": "erwartet",
+          "found": "gefunden"
+        },
+        "drawer": {
+          "hint": "Unterstrichen: was laut Beispiel gefunden werden soll. Umrahmt: was gefunden wurde.",
+          "empty": "Keine Texte.",
+          "more": "Weitere Texte zeigen"
+        },
+        "table": {
+          "kind": "Art",
+          "expected": "Erwartet",
+          "precision": "Genauigkeit",
+          "recall": "Trefferquote",
+          "total": "Abgedeckte Arten",
+          "all": "alle Arten",
+          "notCovered": "Nicht abgedeckt",
+          "few": "Wenige Beispiele: nur ein grober Anhaltspunkt",
+          "summary": "Genauigkeit {{precision}} · Trefferquote {{recall}} · Verdeckte Zeichen {{chars}} · Texte mit Lücken: {{leaking}}",
+          "openCount": "{{outcome}}: {{count}} bei {{kind}}. Texte zeigen",
+          "errors_one": "{{count}} Text fehlgeschlagen",
+          "errors_other": "{{count}} Texte fehlgeschlagen"
+        },
+        "badge": {
+          "label": "Letzte Auswertung",
+          "numbers": "Genauigkeit {{precision}}, Trefferquote {{recall}}",
+          "stale": "Veraltet",
+          "staleHint": "Die Detektoren wurden nach dieser Auswertung geändert. Werten Sie erneut aus.",
+          "incomplete_one": "Unvollständig: {{count}} Text nicht geprüft",
+          "incomplete_other": "Unvollständig: {{count}} Texte nicht geprüft",
+          "none": "Diese Schutzregel wurde noch nie an Beispieltexten gemessen.",
+          "evaluateFirst": "Erst auswerten"
+        },
+        "entityModel": "Entitätenmodell „{{name}}“",
+        "entityService": "NER-Dienst „{{name}}“",
+        "licence": "Lizenz: {{licence}}"
+      }
     }
   },
   "cloudStorage": {
@@ -16121,7 +16227,12 @@
     "GOAL_NOT_AVAILABLE": "Dieser Chat kann nicht bis zum Ziel arbeiten: Er muss ein Chat mit einem Agenten sein und eine Nachricht haben, und die Funktion muss eingeschaltet sein.",
     "AGENT_PROCEDURE_NOT_AVAILABLE": "Ein Agent mit festem Ablauf startet seinen Workflow nur mit einer neuen Nachricht.",
     "AGENT_LIMIT_REACHED": "Sie haben so viele Agenten, wie Sie haben dürfen ({{limit}}). Löschen Sie einen, um einen neuen anzulegen.",
-    "AGENTS_UNAVAILABLE": "Agenten können gerade nicht gespeichert werden. Versuchen Sie es später erneut."
+    "AGENTS_UNAVAILABLE": "Agenten können gerade nicht gespeichert werden. Versuchen Sie es später erneut.",
+    "GUARDRAIL_EVAL_SET_NOT_FOUND": "Diese Beispieltexte gibt es nicht.",
+    "GUARDRAIL_EVAL_RUN_NOT_FOUND": "Diese Auswertung gibt es nicht.",
+    "GUARDRAIL_EVAL_DETECTOR_UNAVAILABLE": "Das lässt sich nicht auswerten. Prüfen Sie, ob die Schutzregel noch existiert und eine Wortliste oder ein Muster hat.",
+    "GUARDRAIL_EVAL_RUN_STATE": "Diese Auswertung lässt sich in ihrem jetzigen Zustand nicht ändern.",
+    "GUARDRAIL_EVAL_QUEUE_FULL": "Es warten schon fünf Auswertungen. Versuchen Sie es in einer Minute erneut."
   },
   "workspace": {
     "backTo": "Zurück zu {{name}}",

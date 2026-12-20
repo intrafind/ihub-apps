@@ -1,0 +1,5 @@
+{"name":"all right","items":[{"expect":"block","got":"block"},{"expect":"allow","got":"allow"}],"want":{"tp":1,"fp":0,"fn":0,"errors":0,"precision":1,"recall":1}}
+{"name":"a missed block and a false alarm","items":[{"expect":"block","got":"allow"},{"expect":"block","got":"block"},{"expect":"allow","got":"block"},{"expect":"allow","got":"allow"}],"want":{"tp":1,"fp":1,"fn":1,"errors":0,"precision":0.5,"recall":0.5}}
+{"name":"errors are counted apart","items":[{"expect":"block","got":"error"},{"expect":"allow","got":"error"},{"expect":"block","got":"block"}],"want":{"tp":1,"fp":0,"fn":0,"errors":2,"precision":1,"recall":1}}
+{"name":"no block returned gives n/a precision","items":[{"expect":"allow","got":"allow"},{"expect":"block","got":"allow"}],"want":{"tp":0,"fp":0,"fn":1,"errors":0,"precision":null,"recall":0}}
+{"name":"nothing to block gives n/a recall","items":[{"expect":"allow","got":"allow"}],"want":{"tp":0,"fp":0,"fn":0,"errors":0,"precision":null,"recall":null}}
