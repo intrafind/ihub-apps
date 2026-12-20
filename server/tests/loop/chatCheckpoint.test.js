@@ -1052,3 +1052,170 @@ test('a run sent without earlier turns gets nothing of their checkpoints', async
     await cleanup();
   }
 });
+
+test('deleting an answer drops the checkpoints of its run first', async () => {
+  const { store, provider, cleanup } = await realStore();
+  try {
+    const repo = new ChatRepository({
+      documents: provider.documents,
+      locks: provider.locks,
+      checkpoints: store
+    });
+    const chatId = CHAT_ID;
+    await repo.ensureChat({ chatId, ownerId: 'user-ada', identityMode: 'default', title: 'Caps' });
+    await repo.appendMessage(chatId, { role: 'user', content: 'First?', runId: 'chat_a' });
+    const answer = await repo.appendMessage(chatId, {
+      role: 'assistant',
+      content: 'One.',
+      runId: 'chat_a'
+    });
+    await entry(chatId, store, { runId: 'chat_a' });
+    assert.equal((await repo.deleteMessage(chatId, answer.message.id)).deleted, true);
+    assert.equal((await store.load(chatId)).checkpoints.length, 0);
+    assert.equal(await store.read(chatId, 'r1'), null, 'its originals went too');
+  } finally {
+    await cleanup();
+  }
+});
+
+test('an answer whose checkpoints cannot be removed is not deleted', async () => {
+  const { store, provider, cleanup } = await realStore();
+  try {
+    const failing = Object.create(store);
+    failing.dropRuns = async () => {
+      throw new Error('checkpoint store down');
+    };
+    const repo = new ChatRepository({
+      documents: provider.documents,
+      locks: provider.locks,
+      checkpoints: failing
+    });
+    const chatId = CHAT_ID;
+    await repo.ensureChat({ chatId, ownerId: 'user-ada', identityMode: 'default', title: 'Caps' });
+    await repo.appendMessage(chatId, { role: 'user', content: 'First?' });
+    const answer = await repo.appendMessage(chatId, {
+      role: 'assistant',
+      content: 'One.',
+      runId: 'chat_a'
+    });
+    await assert.rejects(repo.deleteMessage(chatId, answer.message.id), /checkpoint store down/);
+    const messages = await repo.getMessages(chatId);
+    assert.deepEqual(
+      (messages.messages || messages).map(message => message.content),
+      ['First?', 'One.']
+    );
+  } finally {
+    await cleanup();
+  }
+});
+
+test('an edit while a run of the cut turns still writes its checkpoint keeps none of it', async () => {
+  const { store, provider, cleanup } = await realStore();
+  try {
+    // The edit lands between the run's originals and its checkpoint.
+    const blobs = Object.create(provider.blobs);
+    let edited = false;
+    blobs.put = async (...args) => {
+      const result = await provider.blobs.put(...args);
+      if (!edited) {
+        edited = true;
+        assert.equal(await store.dropRuns(CHAT_ID, ['chat_a']), 0);
+      }
+      return result;
+    };
+    const writer = new ChatCheckpointStore({ documents: provider.documents, blobs });
+    const written = await entry(CHAT_ID, writer, { runId: 'chat_a' });
+    assert.ok(edited);
+    assert.equal(written, null);
+    assert.equal((await store.load(CHAT_ID))?.checkpoints.length ?? 0, 0);
+    assert.equal(
+      await provider.blobs.get('chat-checkpoint-results', `${resultScope(CHAT_ID)}r1`),
+      null,
+      'its originals went'
+    );
+    // A later write of the same run is not kept either.
+    assert.equal(await entry(CHAT_ID, store, { runId: 'chat_a', results: {} }), null);
+  } finally {
+    await cleanup();
+  }
+});
+
+test('deleting one life of a chat leaves a chat created again under the id its checkpoints', async () => {
+  const { provider, cleanup } = await realStore();
+  try {
+    const store = new ChatCheckpointStore({
+      documents: provider.documents,
+      blobs: provider.blobs,
+      requireChat: true
+    });
+    const chat = createdAt => ({ id: CHAT_ID, createdAt });
+    const ADA = '2026-12-01T00:00:00.000Z';
+    await provider.documents.put('chats', CHAT_ID, chat(ADA), { ownerId: 'user-ada' });
+    await entry(CHAT_ID, store, { results: { r1: { content: 'of ada' } } });
+    await provider.documents.delete('chats', CHAT_ID);
+    await provider.documents.put('chats', CHAT_ID, chat('2026-12-02T00:00:00.000Z'), {
+      ownerId: 'user-bob'
+    });
+    await entry(CHAT_ID, store, { ownerId: 'user-bob', results: { r1: { content: 'of bob' } } });
+    // The delete of ada's chat finishes only now.
+    await store.deleteChat(CHAT_ID, { instance: ADA });
+    assert.equal((await store.read(CHAT_ID, 'r1')).content, 'of bob');
+    // A recall bound to ada's life reads nothing of bob's.
+    assert.equal(await store.read(CHAT_ID, 'r1', { instance: ADA }), null);
+    // Erasing ada leaves bob's chat as it is.
+    await store.deleteOfOwner('user-ada');
+    assert.equal((await store.load(CHAT_ID)).checkpoints.length, 1);
+  } finally {
+    await cleanup();
+  }
+});
+
+test('a deleted chat removes only the checkpoints of the life it deleted', async () => {
+  const { provider, cleanup } = await realStore();
+  try {
+    const store = new ChatCheckpointStore({
+      documents: provider.documents,
+      blobs: provider.blobs,
+      requireChat: true
+    });
+    const repo = new ChatRepository({
+      documents: provider.documents,
+      locks: provider.locks,
+      checkpoints: store
+    });
+    await repo.ensureChat({ chatId: CHAT_ID, ownerId: 'user-ada', identityMode: 'default' });
+    await entry(CHAT_ID, store);
+    assert.equal((await store.load(CHAT_ID)).checkpoints.length, 1);
+    await repo.deleteChat(CHAT_ID);
+    assert.equal(await provider.documents.get('chat-checkpoints', CHAT_ID), null);
+  } finally {
+    await cleanup();
+  }
+});
+
+test('an edit whose chat document fails after its transcript was written says so', async () => {
+  const { store, provider, cleanup } = await realStore();
+  try {
+    const repo = new ChatRepository({
+      documents: provider.documents,
+      locks: provider.locks,
+      checkpoints: store
+    });
+    const chatId = CHAT_ID;
+    await repo.ensureChat({ chatId, ownerId: 'user-ada', identityMode: 'default', title: 'Caps' });
+    const q1 = await repo.appendMessage(chatId, { role: 'user', content: 'First?' });
+    repo._writeChat = async () => {
+      throw new Error('chat document not written');
+    };
+    await assert.rejects(
+      repo.appendMessage(
+        chatId,
+        { role: 'user', content: 'First, but different?' },
+        { replaceFromMessageId: q1.message.id }
+      ),
+      error => error.transcriptCommitted === true
+    );
+  } finally {
+    await cleanup();
+  }
+});

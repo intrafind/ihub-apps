@@ -227,6 +227,8 @@ export async function prepareAppTurn({
  * @param {import('../loop/RunStream.js').RunStreamEmitter} options.emitter - Receives the frames.
  * @param {Function} [options.onAttemptRejected]
  * @param {Object|null} [options.persistence] - `runTurn`'s persistence context.
+ * @param {boolean} [options.historyIncluded=true] - The request replays the conversation's
+ *   earlier turns; without them the turn reads no earlier checkpoints.
  * @param {number} [options.timeoutMs]
  * @param {Function} [options.getLocalizedError]
  * @returns {Promise<Object>} `runTurn`'s summary.
@@ -243,6 +245,7 @@ export async function executeAppTurn({
   emitter,
   onAttemptRejected = null,
   persistence = null,
+  historyIncluded = true,
   timeoutMs,
   getLocalizedError,
   outputId
@@ -280,6 +283,9 @@ export async function executeAppTurn({
     user,
     runId,
     persistence,
+    // Whether the request replays the conversation: without it, the turn
+    // reads no earlier checkpoints either (it still keeps its own).
+    historyIncluded,
     structuredOutput,
     ...(outputId ? { outputId } : {})
   });
