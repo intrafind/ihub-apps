@@ -204,7 +204,7 @@ describe('own sample texts', () => {
     assert.equal(stale.body.code, 'GUARDRAIL_EVAL_SET_CHANGED');
     const saved = await call('put', '/sets/:setId', {
       params: { setId: set.id },
-      headers: { 'If-Match': `"${set.contentHash}"` },
+      headers: { 'If-Match': `"${set.revision}"` },
       body: { name: 'Renamed', language: 'de', entries: changed }
     });
     assert.equal(saved.statusCode, 200, JSON.stringify(saved.body));
@@ -219,6 +219,74 @@ describe('own sample texts', () => {
       b => b.key
     );
     assert.equal(keys.length, 1);
+  });
+
+  it('needs If-Match, and a rename made meanwhile conflicts too', async () => {
+    const set = await createOwn();
+    const body = { name: 'Renamed', language: 'de', entries: ENTRIES };
+    const without = await call('put', '/sets/:setId', { params: { setId: set.id }, body });
+    assert.equal(without.statusCode, 428);
+    assert.equal(without.body.code, 'GUARDRAIL_EVAL_SET_IF_MATCH_REQUIRED');
+    const renamed = await call('put', '/sets/:setId', {
+      params: { setId: set.id },
+      headers: { 'If-Match': `"${set.revision}"` },
+      body
+    });
+    assert.equal(renamed.statusCode, 200);
+    assert.equal(renamed.headers.etag, `"${renamed.body.revision}"`);
+    // Same texts, so the same contentHash: the old revision still conflicts.
+    const late = await call('put', '/sets/:setId', {
+      params: { setId: set.id },
+      headers: { 'If-Match': `"${set.revision}"` },
+      body: { ...body, name: 'Other name' }
+    });
+    assert.equal(late.statusCode, 412);
+  });
+
+  it('refuses a change while an evaluation waits for or measures the set', async () => {
+    const set = await createOwn();
+    await call('post', '/runs', {
+      body: {
+        setId: set.id,
+        detectors: [{ kind: 'detector', type: 'builtin', patterns: ['iban'] }]
+      }
+    });
+    const busy = await call('put', '/sets/:setId', {
+      params: { setId: set.id },
+      headers: { 'If-Match': `"${set.revision}"` },
+      body: { name: 'x', language: 'de', entries: ENTRIES }
+    });
+    assert.equal(busy.statusCode, 409);
+    assert.equal(busy.body.code, 'GUARDRAIL_EVAL_SET_IN_USE');
+    await runner.idle();
+  });
+
+  it('keeps marks made on decomposed accents and Windows line breaks', async () => {
+    // As a browser textarea or a tool counts: on the text as it was pasted.
+    const text = 'Zeile eins\r\nHerr Mu\u0308ller ruft an.';
+    const start = text.indexOf('Mu');
+    const set = await createOwn([
+      {
+        text,
+        expect: [
+          { start, end: start + 7, kind: 'name', value: 'Mu\u0308ller' },
+          { start, end: start + 7, kind: 'name', value: 'Mu\u0308ller' }
+        ]
+      }
+    ]);
+    const entries = await call('get', '/sets/:setId/entries', { params: { setId: set.id } });
+    const [entry] = entries.body.items;
+    assert.equal(entry.text, 'Zeile eins\nHerr Müller ruft an.');
+    // One mark: the same passage twice would always count once as missed.
+    assert.deepEqual(entry.expect, [{ start: 16, end: 22, kind: 'name', value: 'Müller' }]);
+  });
+
+  it('refuses editor sets larger than an upload may be', async () => {
+    const long = 'x'.repeat(19000);
+    const entries = Array.from({ length: 300 }, () => ({ text: long }));
+    const res = await call('post', '/sets', { body: { name: 'Big', language: 'de', entries } });
+    assert.equal(res.statusCode, 413);
+    assert.equal(res.body.code, 'GUARDRAIL_EVAL_SET_TOO_LARGE');
   });
 
   it('keeps shipped sets as they are, but copies them', async () => {
@@ -249,7 +317,7 @@ describe('own sample texts', () => {
       query: { format: 'csv' }
     });
     assert.match(csv.headers['content-type'], /^text\/csv/);
-    assert.ok(csv.body.startsWith('id,text,kind,value'));
+    assert.ok(csv.body.startsWith('id,text,kind,value,start,end,tags'));
     await flushAuditLog();
     const entries = JSON.stringify(await queryAuditLog({ limit: 200 }));
     assert.ok(entries.includes(set.id));
@@ -347,6 +415,14 @@ describe('uploading a file', () => {
     );
     assert.equal(csv.status, 201, JSON.stringify(csv.body));
     assert.deepEqual(csv.body.kinds, { email: 1 });
+  });
+
+  it('refuses a file that is not UTF-8', async () => {
+    // "Müller" as Windows-1252, the default of a CSV saved by German Excel.
+    const latin1 = Buffer.from('id,text,kind,value\n1,Herr M\xfcller,name,M\xfcller\n', 'latin1');
+    const res = await upload(latin1, { format: 'csv' });
+    assert.equal(res.status, 400);
+    assert.deepEqual(res.body.details.errors, [{ line: 0, path: '', code: 'notUtf8' }]);
   });
 
   it('reports a bad line by number and refuses a file over 5 MB before reading it', async () => {

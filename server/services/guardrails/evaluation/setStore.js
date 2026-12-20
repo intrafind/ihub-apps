@@ -65,6 +65,7 @@ const entriesCache = new Map();
  * @property {number} entries
  * @property {Record<string, number>} kinds - Expected findings by kind
  * @property {string} contentHash
+ * @property {string} [revision] - Own sets: the version a change names in `If-Match`
  * @property {number} [version]
  * @property {string} [licence]
  */
@@ -174,10 +175,24 @@ async function openEntries(doc) {
     .map(line => JSON.parse(line));
 }
 
+/**
+ * The version of an own set as a whole (name, language and texts): what a
+ * change must name in `If-Match`, so a rename made meanwhile conflicts too.
+ */
+export function revisionOf(doc) {
+  return createHash('sha256')
+    .update(JSON.stringify([doc.name, doc.language, doc.contentHash, doc.updatedAt]))
+    .digest('hex')
+    .slice(0, 32);
+}
+
 function customMeta(doc) {
   const { texts: _texts, ...meta } = doc;
-  return meta;
+  return { ...meta, revision: revisionOf(doc) };
 }
+
+/** Creates run one after another, so two at once cannot pass the limit together. */
+let createChain = Promise.resolve();
 
 async function customDocs() {
   const docs = [];
@@ -239,7 +254,13 @@ function notFound(setId) {
  * @param {{name: string, language: string, entries: Array<Object>}} input - Checked entries
  * @returns {Promise<EvalSetMeta>}
  */
-export async function createSet({ name, language, entries }) {
+export function createSet(input) {
+  const next = createChain.then(() => createSetNow(input));
+  createChain = next.catch(() => {});
+  return next;
+}
+
+async function createSetNow({ name, language, entries }) {
   if ((await customDocs()).length >= MAX_CUSTOM_SETS) {
     throw new ServiceError('GUARDRAIL_EVAL_SET_LIMIT', 'Too many own evaluation sets', {
       details: { max: MAX_CUSTOM_SETS }
@@ -277,17 +298,17 @@ export async function createSet({ name, language, entries }) {
  *
  * @param {string} setId
  * @param {{name: string, language: string, entries: Array<Object>}} input
- * @param {{ifMatch?: string|null}} [options] - The content hash the change was made on
+ * @param {{ifMatch: string}} options - The revision the change was made on
  * @returns {Promise<EvalSetMeta>}
  */
-export async function updateSet(setId, { name, language, entries }, { ifMatch = null } = {}) {
+export async function updateSet(setId, { name, language, entries }, { ifMatch }) {
   if (!isCustomSetId(setId)) {
     if (await getSet(setId)) throw readOnly(setId);
     throw notFound(setId);
   }
   const current = await documents().get(SETS_NAMESPACE, setId);
   if (!current?.data) throw notFound(setId);
-  if (ifMatch && ifMatch !== current.data.contentHash) {
+  if (ifMatch !== revisionOf(current.data)) {
     throw new ServiceError('GUARDRAIL_EVAL_SET_CHANGED', 'The set changed meanwhile', {
       details: { setId }
     });
@@ -342,10 +363,13 @@ export async function deleteSet(setId) {
   if (!current?.data) return false;
   // The record first: a set whose texts are gone is never listed.
   await documents().delete(SETS_NAMESPACE, setId);
+  // The set is gone once its record is: a blob left behind is unreadable
+  // without the record's wrapped key, and is not worth failing the delete.
   if (current.data.texts?.blobKey) {
-    await blobs().delete(SETS_NAMESPACE, current.data.texts.blobKey);
+    await blobs()
+      .delete(SETS_NAMESPACE, current.data.texts.blobKey)
+      .catch(() => {});
   }
-  entriesCache.delete(setId);
   return true;
 }
 
@@ -360,14 +384,10 @@ export async function deleteSet(setId) {
 export async function readEntries(setId) {
   if (typeof setId !== 'string') return null;
   if (isCustomSetId(setId)) {
+    // Own texts are decrypted for each run and never kept in memory.
     const doc = (await documents().get(SETS_NAMESPACE, setId))?.data;
     if (!doc) return null;
-    const cached = entriesCache.get(setId);
-    if (cached && cached.contentHash === doc.contentHash) return cached.entries;
-    const entries = await openEntries(doc);
-    if (!entries) return null;
-    entriesCache.set(setId, { contentHash: doc.contentHash, entries });
-    return entries;
+    return openEntries(doc);
   }
   const found = (await loadShippedIndex()).find(set => set.id === setId);
   if (!found) return null;

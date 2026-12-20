@@ -149,6 +149,22 @@ describe('export', () => {
     assert.deepEqual(back.entries, entries);
   });
 
+  it('reads back exactly the exported passages, quotes and tags', () => {
+    const tricky = [
+      {
+        id: 'r1',
+        text: 'Max and Max',
+        expect: [{ start: 8, end: 11, kind: 'name', value: 'Max' }],
+        tags: ['letter', 'de']
+      },
+      { id: 'r2', text: 'aaa', expect: [{ start: 1, end: 3, kind: 'word', value: 'aa' }] },
+      { id: 'r3', text: "'=not a formula", expect: [] }
+    ];
+    const back = parseCsv(toCsv(tricky));
+    assert.equal(back.errorCount, 0, JSON.stringify(back.errors));
+    assert.deepEqual(back.entries, tricky);
+  });
+
   it('writes JSONL that reads back the same', () => {
     assert.deepEqual(parseJsonl(toJsonl(entries)).entries, entries);
   });

@@ -173,11 +173,11 @@ export async function uploadEvalSet({ file, name, language, format }) {
  * @param {string} contentHash - What the change was made on
  * @returns {Promise<Object>} The set's metadata
  */
-export async function saveEvalSet(setId, set, contentHash) {
+export async function saveEvalSet(setId, set, revision) {
   const response = await makeAdminApiCall(`${BASE}/sets/${enc(setId)}`, {
     method: 'PUT',
     body: set,
-    headers: contentHash ? { 'If-Match': `"${contentHash}"` } : {}
+    headers: { 'If-Match': `"${revision}"` }
   });
   return response.data;
 }
@@ -197,10 +197,23 @@ export async function deleteEvalSet(setId) {
 
 /** Download a set as JSONL or CSV. */
 export async function downloadEvalSet(setId, format = 'jsonl') {
-  const response = await makeAdminApiCall(
-    `${BASE}/sets/${enc(setId)}/_export${query({ format })}`,
-    { responseType: 'blob' }
-  );
+  let response;
+  try {
+    response = await makeAdminApiCall(`${BASE}/sets/${enc(setId)}/_export${query({ format })}`, {
+      responseType: 'blob'
+    });
+  } catch (error) {
+    // A problem+json body arrives as a Blob here: read it, so the message is the server's.
+    const data = error?.response?.data;
+    if (data instanceof Blob) {
+      try {
+        error.response.data = JSON.parse(await data.text());
+      } catch {
+        // Not JSON: keep the generic message.
+      }
+    }
+    throw error;
+  }
   const url = URL.createObjectURL(response.data);
   const link = document.createElement('a');
   link.href = url;

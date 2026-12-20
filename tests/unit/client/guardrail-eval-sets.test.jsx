@@ -10,13 +10,14 @@
  * save lists the problems by text number; the upload dialog lists a file's
  * problems by line; a shipped set opens read-only with "Make a copy".
  */
-import { act, fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import '@testing-library/jest-dom';
 import { MemoryRouter, Route, Routes } from 'react-router-dom';
 import AdminGuardrailEvalSetPage from '../../../client/src/features/admin/pages/AdminGuardrailEvalSetPage';
 import EvalSetUploadDialog from '../../../client/src/features/admin/components/guardrails/EvalSetUploadDialog';
 import {
   createEvalSet,
+  duplicateEvalSet,
   fetchEvalSet,
   fetchEvalSetEntries,
   saveEvalSet,
@@ -108,7 +109,8 @@ describe('sample texts editor', () => {
       name: 'Own',
       language: 'de',
       shipped: false,
-      contentHash: 'sha256:a'
+      contentHash: 'sha256:a',
+      revision: 'rev-1'
     });
     fetchEvalSetEntries.mockResolvedValue([
       { id: 't1', text: 'Herr Li zahlt.', expect: [{ start: 5, end: 7, kind: 'name' }] }
@@ -137,7 +139,7 @@ describe('sample texts editor', () => {
       expect.objectContaining({
         entries: [{ id: 't1', text: 'Heute zahlt niemand.', expect: [] }]
       }),
-      'sha256:a'
+      'rev-1'
     );
     expect(screen.getByTestId('eval-set-problems')).toHaveTextContent('Text 1 (text)');
   });
@@ -153,6 +155,49 @@ describe('sample texts editor', () => {
     expect(await screen.findByRole('button', { name: 'Make a copy' })).toBeInTheDocument();
     expect(screen.queryByRole('button', { name: 'Save' })).not.toBeInTheDocument();
     expect(fetchEvalSetEntries).not.toHaveBeenCalled();
+  });
+
+  it('shows why a copy of shipped texts failed', async () => {
+    fetchEvalSet.mockResolvedValue({
+      id: 'shipped-de-mixed-v1',
+      name: { en: 'German mixed' },
+      language: 'de',
+      shipped: true
+    });
+    duplicateEvalSet.mockRejectedValue({
+      response: { status: 409, data: { detail: 'Too many own evaluation sets' } }
+    });
+    renderEditor('shipped-de-mixed-v1');
+    const copy = await screen.findByRole('button', { name: 'Make a copy' });
+    await act(async () => {
+      fireEvent.click(copy);
+    });
+    expect(screen.getByText('Too many own evaluation sets')).toBeInTheDocument();
+  });
+
+  it('keeps one mark when two marks end on the same passage', async () => {
+    fetchEvalSet.mockResolvedValue({
+      id: 'set_own',
+      name: 'Own',
+      language: 'de',
+      shipped: false,
+      contentHash: 'sha256:a',
+      revision: 'rev-1'
+    });
+    fetchEvalSetEntries.mockResolvedValue([
+      {
+        id: 't1',
+        text: 'Max Max',
+        expect: [
+          { start: 0, end: 3, kind: 'name' },
+          { start: 4, end: 7, kind: 'name' }
+        ]
+      }
+    ]);
+    renderEditor('set_own');
+    const area = await screen.findByLabelText('Text 1');
+    fireEvent.change(area, { target: { value: 'Max' } });
+    expect(within(screen.getByTestId('eval-set-marks')).getAllByRole('listitem')).toHaveLength(1);
   });
 });
 

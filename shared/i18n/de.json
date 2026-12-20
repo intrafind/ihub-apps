@@ -11652,6 +11652,7 @@
           "invalidTags": "Schlagwörter müssen eine Liste kurzer Wörter sein.",
           "tooManyEntries": "Es sind mehr als 2.000 Texte.",
           "fileTooLarge": "Die Datei ist größer als 5 MB.",
+          "notUtf8": "Die Datei ist nicht als UTF-8 gespeichert. Speichern Sie sie als UTF-8 und laden Sie sie erneut hoch.",
           "noEntries": "Es gibt keine Texte.",
           "invalidJson": "Diese Zeile ist kein gültiges JSON.",
           "unclosedQuote": "Ein hier geöffnetes Anführungszeichen wird nie geschlossen.",
@@ -16354,7 +16355,8 @@
     "GUARDRAIL_EVAL_SET_READ_ONLY": "Mitgelieferte Beispieltexte lassen sich nicht ändern oder löschen. Legen Sie eine Kopie an, um sie zu ändern.",
     "GUARDRAIL_EVAL_SET_LIMIT": "Es gibt schon 50 Sätze eigener Beispieltexte. Löschen Sie zuerst einen.",
     "GUARDRAIL_EVAL_SET_CHANGED": "Jemand hat diese Beispieltexte inzwischen geändert. Öffnen Sie sie erneut, um die Änderungen zu sehen.",
-    "GUARDRAIL_EVAL_SET_IN_USE": "Eine Auswertung misst diese Beispieltexte gerade. Warten Sie, bis sie endet, oder brechen Sie sie ab."
+    "GUARDRAIL_EVAL_SET_IN_USE": "Eine Auswertung wartet auf diese Beispieltexte oder misst sie gerade. Warten Sie, bis sie endet, oder brechen Sie sie ab.",
+    "GUARDRAIL_EVAL_SET_IF_MATCH_REQUIRED": "Geben Sie die Version der Beispieltexte an, die Sie geändert haben (If-Match)."
   },
   "workspace": {
     "backTo": "Zurück zu {{name}}",

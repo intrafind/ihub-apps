@@ -191,20 +191,31 @@ your own. They show up under **Sample texts** with the label **Own**.
 6. Select **Evaluate with these texts** to start an evaluation with them.
 
 A mark follows its passage when you change the text. When the passage is no longer in the text,
-the mark is removed and the page says so.
+the mark is removed and the page says so. Two marks that end on the same passage become one.
+
+While an evaluation of a set is waiting or running, you cannot save or delete the set. Wait until
+the evaluation ends, or cancel it.
 
 ![Editor of own sample texts: a pasted support ticket with an IBAN and a name marked](assets/screenshots/guardrails-evaluation-own-texts.png)
 
 **Upload a file:** select **Upload a file**, pick a JSONL or CSV file, and give the set a name and
 a language. A file can hold up to 2,000 texts of up to 20,000 characters each, and is at most 5 MB.
+Save the file as UTF-8; a file in another encoding, such as the Windows encoding of older Excel
+versions, is refused. Sets you write in iHub have the same limits, so you can always upload a
+download again.
 
 - **JSONL:** one text per line, as the shipped sets are written:
   `{"id":"t-1","text":"Bitte auf DE89 3704 0044 0532 0130 00 überweisen.","expect":[{"start":9,"end":36,"kind":"iban"}]}`.
   `id` is optional. `value` in a passage is optional; when it is there, it must be the text at
-  those positions.
-- **CSV:** the columns `id`, `text`, `kind` and `value`. Rows with the same `id` belong to one
-  text; write the text on the first of them. Every place the `value` occurs in the text is
-  marked. A row with an empty `kind` and `value` is a text with nothing to find.
+  those positions. Positions count characters as JavaScript does (UTF-16 code units). iHub stores
+  every text with Windows line breaks turned into plain ones and accents composed (NFC). When
+  that changes a text, positions may refer to the text as written in the file or to the stored
+  text; with `value`, iHub takes the one that matches.
+- **CSV:** the columns `id`, `text`, `kind` and `value`, and optionally `start`, `end` and `tags`.
+  Rows with the same `id` belong to one text; write the text on the first of them. A row with
+  `start` and `end` marks that passage. Without them, every place the `value` occurs in the text
+  is marked. A row with an empty `kind` and `value` is a text with nothing to find. Separate
+  tags with spaces.
 
 When a file has problems, nothing is added. The page lists each problem with its line and field,
 such as "Line 3 (expect[0].kind): This kind is not known". It never shows the text of the file.
@@ -212,7 +223,8 @@ such as "Line 3 (expect[0].kind): This kind is not known". It never shows the te
 **Change, copy, download and delete:** under each set, **Edit** opens your own sets in the editor.
 **Make a copy** turns any set, also a shipped one, into an own set you can change. **JSONL** and
 **CSV** download a set. In a CSV download, a cell that starts with `=`, `+`, `-` or `@` gets a
-leading `'`, so a spreadsheet does not run it as a formula; an upload reads it back as it was.
+leading `'`, so a spreadsheet does not run it as a formula; an upload reads it back as it was. A
+CSV download has the `start` and `end` columns, so an upload marks exactly the same passages.
 **Delete** removes an own set together with every evaluation of it. Shipped sets cannot be changed
 or deleted.
 

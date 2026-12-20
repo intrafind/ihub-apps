@@ -11116,6 +11116,7 @@
           "invalidTags": "Tags must be a list of short words.",
           "tooManyEntries": "There are more than 2,000 texts.",
           "fileTooLarge": "The file is larger than 5 MB.",
+          "notUtf8": "The file is not saved as UTF-8. Save it as UTF-8 and upload it again.",
           "noEntries": "There are no texts.",
           "invalidJson": "This line is not valid JSON.",
           "unclosedQuote": "A quote opened here is never closed.",
@@ -16355,7 +16356,8 @@
     "GUARDRAIL_EVAL_SET_READ_ONLY": "Shipped sample texts cannot be changed or deleted. Make a copy to change them.",
     "GUARDRAIL_EVAL_SET_LIMIT": "There are 50 sets of own sample texts already. Delete one first.",
     "GUARDRAIL_EVAL_SET_CHANGED": "Someone changed these sample texts meanwhile. Open them again to see the changes.",
-    "GUARDRAIL_EVAL_SET_IN_USE": "An evaluation is measuring these sample texts now. Wait until it ends or cancel it."
+    "GUARDRAIL_EVAL_SET_IN_USE": "An evaluation is waiting for or measuring these sample texts now. Wait until it ends or cancel it.",
+    "GUARDRAIL_EVAL_SET_IF_MATCH_REQUIRED": "Name the version of the sample texts you changed (If-Match)."
   },
   "workspace": {
     "backTo": "Back to {{name}}",

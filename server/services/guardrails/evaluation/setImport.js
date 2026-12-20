@@ -53,6 +53,30 @@ class Problems {
 }
 
 /**
+ * The stored form of a text: line breaks as `\n`, composed characters (NFC).
+ * Offsets always count UTF-16 code units of this form.
+ *
+ * @param {string} value
+ * @returns {string}
+ */
+export function canonicalText(value) {
+  return String(value).replace(/\r\n?/g, '\n').normalize('NFC');
+}
+
+/**
+ * Where a span given on the text as written lies in its stored form. A tool
+ * (or a browser textarea) counts on the text it has; the stored text may be
+ * shorter after NFC or CRLF folding.
+ */
+function canonicalSpan(rawText, start, end) {
+  if (end > rawText.length) return null;
+  return {
+    start: canonicalText(rawText.slice(0, start)).length,
+    end: canonicalText(rawText.slice(0, end)).length
+  };
+}
+
+/**
  * Check one entry and bring it into the stored shape.
  *
  * @param {Object} raw - `{ id?, text, expect?, tags? }`
@@ -74,7 +98,8 @@ function normaliseEntry(raw, line, problems) {
     problems.add(line, 'text', 'missingText');
     return null;
   }
-  const text = raw.text.normalize('NFC');
+  const text = canonicalText(raw.text);
+  const folded = text !== raw.text;
   if (text.length > MAX_TEXT_CHARS) {
     problems.add(line, 'text', 'textTooLong');
     return null;
@@ -101,16 +126,33 @@ function normaliseEntry(raw, line, problems) {
       problems.add(line, at, 'invalidOffsets');
       return;
     }
-    if (end > text.length) {
+    // Offsets may count the text as written or its stored form; when the two
+    // differ, the passage (`value`) decides, else the text as written.
+    const candidates = [];
+    if (folded) {
+      const mapped = canonicalSpan(raw.text, start, end);
+      if (mapped && mapped.end > mapped.start) candidates.push(mapped);
+    }
+    if (end <= text.length) candidates.push({ start, end });
+    if (candidates.length === 0) {
       problems.add(line, at, 'outsideText');
       return;
     }
-    const value = text.slice(start, end);
-    if (span.value !== undefined && String(span.value).normalize('NFC') !== value) {
+    const wanted = span.value === undefined ? null : canonicalText(span.value);
+    const chosen =
+      wanted === null
+        ? candidates[0]
+        : candidates.find(candidate => text.slice(candidate.start, candidate.end) === wanted);
+    if (!chosen) {
       problems.add(line, `${at}.value`, 'valueMismatch');
       return;
     }
-    expect.push({ start, end, kind: span.kind, value });
+    expect.push({
+      start: chosen.start,
+      end: chosen.end,
+      kind: span.kind,
+      value: text.slice(chosen.start, chosen.end)
+    });
   });
   let tags;
   if (raw.tags !== undefined) {
@@ -124,7 +166,17 @@ function normaliseEntry(raw, line, problems) {
   }
   if (problems.count > before) return null;
   expect.sort((a, b) => a.start - b.start || a.end - b.end);
-  return { id, text, expect, ...(tags ? { tags } : {}) };
+  // The same passage marked twice as the same kind would always count once as missed.
+  const unique = expect.filter(
+    (span, index) =>
+      index === 0 ||
+      !expect
+        .slice(0, index)
+        .some(
+          other => other.start === span.start && other.end === span.end && other.kind === span.kind
+        )
+  );
+  return { id, text, expect: unique, ...(tags ? { tags } : {}) };
 }
 
 /**
@@ -281,14 +333,16 @@ export function splitCsv(body) {
  * before `=`, `+`, `-`, `@`) is read back as it was.
  */
 function unescapeCell(cell) {
-  return /^'[=+\-@\t\r]/.test(cell) ? cell.slice(1) : cell;
+  return /^'[=+\-@\t\r']/.test(cell) ? cell.slice(1) : cell;
 }
 
 /**
- * A CSV file with the columns `id,text,kind,value` (a header row first).
- * Rows with the same `id` share the text: the first non-empty `text` wins.
- * Every occurrence of `value` in the text is an expected span of `kind`. A
- * row with empty `kind` and `value` is a text with nothing to find.
+ * A CSV file with the columns `id,text,kind,value` (a header row first) and
+ * the optional columns `start`, `end` and `tags`. Rows with the same `id`
+ * share the text: the first non-empty `text` wins. A row with `start` and
+ * `end` marks that passage; without them every occurrence of `value` in the
+ * text is an expected span of `kind`. A row with empty `kind` and `value` is
+ * a text with nothing to find. `tags` are separated by spaces.
  *
  * @param {string} body
  */
@@ -319,10 +373,12 @@ export function parseCsv(body) {
       problems.add(line, 'id', 'missingId');
       continue;
     }
-    const group = byId.get(id) || { line, text: null, marks: [] };
+    const group = byId.get(id) || { line, text: null, marks: [], tags: null };
     byId.set(id, group);
     const text = unescapeCell(cells[col('text')] ?? '');
     if (group.text === null && text.trim()) group.text = text;
+    const tags = col('tags') >= 0 ? cellOf('tags') : '';
+    if (group.tags === null && tags) group.tags = tags.split(/\s+/);
     const kind = cellOf('kind');
     const value = unescapeCell(cells[col('value')] ?? '');
     if (!kind && !value) continue;
@@ -334,7 +390,13 @@ export function parseCsv(body) {
       problems.add(line, 'value', 'missingValue');
       continue;
     }
-    group.marks.push({ line, kind, value: value.normalize('NFC') });
+    const startCell = col('start') >= 0 ? cellOf('start') : '';
+    const endCell = col('end') >= 0 ? cellOf('end') : '';
+    const at =
+      /^\d+$/.test(startCell) && /^\d+$/.test(endCell)
+        ? { start: Number(startCell), end: Number(endCell) }
+        : null;
+    group.marks.push({ line, kind, value: canonicalText(value), at });
   }
   if (byId.size > MAX_SET_ENTRIES) {
     problems.add(0, '', 'tooManyEntries');
@@ -347,10 +409,14 @@ export function parseCsv(body) {
       problems.add(group.line, 'text', 'missingText');
       continue;
     }
-    const text = group.text.normalize('NFC');
+    const text = canonicalText(group.text);
     const expect = [];
     const taken = new Set();
     for (const mark of group.marks) {
+      if (mark.at) {
+        expect.push({ ...mark.at, kind: mark.kind, value: mark.value });
+        continue;
+      }
       let from = 0;
       let found = false;
       for (;;) {
@@ -366,7 +432,11 @@ export function parseCsv(body) {
       }
       if (!found) problems.add(mark.line, 'value', 'valueNotInText');
     }
-    const entry = normaliseEntry({ id, text, expect }, group.line, problems);
+    const entry = normaliseEntry(
+      { id, text, expect, ...(group.tags ? { tags: group.tags } : {}) },
+      group.line,
+      problems
+    );
     if (entry) {
       entries.push(entry);
       lines.push(group.line);
@@ -400,29 +470,35 @@ export function toJsonl(entries) {
  */
 function csvCell(value) {
   let cell = String(value ?? '');
-  if (/^[=+\-@\t\r]/.test(cell)) cell = `'${cell}`;
+  // A leading quote is doubled too, so the import strips exactly one.
+  if (/^[=+\-@\t\r']/.test(cell)) cell = `'${cell}`;
   return /[",\r\n]/.test(cell) ? `"${cell.replace(/"/g, '""')}"` : cell;
 }
 
 /**
- * A set as CSV (`id,text,kind,value`): one row per expected span, one row
- * with empty `kind` and `value` for a text with nothing to find. The text is
- * written on the first row of each entry only.
+ * A set as CSV (`id,text,kind,value,start,end,tags`): one row per expected
+ * span, one row with empty `kind` and `value` for a text with nothing to
+ * find. The text and tags are written on the first row of each entry only.
+ * `start` and `end` make the import mark exactly the exported passages.
  *
  * @param {Array<Object>} entries
  * @returns {string}
  */
 export function toCsv(entries) {
-  const rows = [['id', 'text', 'kind', 'value']];
+  const rows = [['id', 'text', 'kind', 'value', 'start', 'end', 'tags']];
   for (const entry of entries) {
     const spans = entry.expect || [];
-    if (spans.length === 0) rows.push([entry.id, entry.text, '', '']);
+    const tags = (entry.tags || []).join(' ');
+    if (spans.length === 0) rows.push([entry.id, entry.text, '', '', '', '', tags]);
     spans.forEach((span, index) => {
       rows.push([
         entry.id,
         index === 0 ? entry.text : '',
         span.kind,
-        entry.text.slice(span.start, span.end)
+        entry.text.slice(span.start, span.end),
+        span.start,
+        span.end,
+        index === 0 ? tags : ''
       ]);
     });
   }

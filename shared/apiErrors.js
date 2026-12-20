@@ -112,8 +112,10 @@ export const GUARDRAIL_EVAL_ERROR_CODES = Object.freeze({
   GUARDRAIL_EVAL_SET_LIMIT: 409,
   /** The set was changed since it was read (`If-Match`). */
   GUARDRAIL_EVAL_SET_CHANGED: 412,
-  /** A set an evaluation is measuring now cannot be deleted. */
-  GUARDRAIL_EVAL_SET_IN_USE: 409
+  /** A set an evaluation is waiting for or measuring now cannot be changed or deleted. */
+  GUARDRAIL_EVAL_SET_IN_USE: 409,
+  /** A change of an own set without `If-Match`. */
+  GUARDRAIL_EVAL_SET_IF_MATCH_REQUIRED: 428
 });
 
 /**

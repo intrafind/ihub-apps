@@ -31,6 +31,7 @@
  * @module routes/admin/guardrailEval
  */
 import { adminAuth } from '../../middleware/adminAuth.js';
+import logger from '../../utils/logger.js';
 import { buildServerPath } from '../../utils/basePath.js';
 import { logAudit } from '../../services/AuditLogService.js';
 import { ServiceError } from '../../utils/ServiceError.js';
@@ -123,13 +124,46 @@ function plainName(name, language = 'en') {
   return name?.[language] || name?.en || Object.values(name || {})[0] || 'Sample texts';
 }
 
-/** `If-Match` without quotes or a weak prefix: the content hash the change was made on. */
+/** `If-Match` without quotes or a weak prefix: the revision the change was made on. */
 function ifMatchOf(req) {
   const value = req.get?.('If-Match') || req.headers?.['if-match'];
-  if (!value || value === '*') return null;
+  if (!value || value === '*') {
+    throw new ServiceError('GUARDRAIL_EVAL_SET_IF_MATCH_REQUIRED', 'If-Match is required', {
+      details: { header: 'If-Match' }
+    });
+  }
   return String(value)
     .replace(/^W\//, '')
     .replace(/^"(.*)"$/, '$1');
+}
+
+/**
+ * What a set will be stored as must fit in a file an upload accepts, so an
+ * export can always be uploaded again.
+ */
+function withinUploadLimit(entries) {
+  const bytes = Buffer.byteLength(toJsonl(entries), 'utf8');
+  if (bytes > MAX_SET_BYTES) {
+    throw new ServiceError('GUARDRAIL_EVAL_SET_TOO_LARGE', 'The sample texts are too large', {
+      details: {
+        maxBytes: MAX_SET_BYTES,
+        errors: [{ line: 0, path: '', code: 'fileTooLarge' }],
+        errorCount: 1
+      }
+    });
+  }
+  return entries;
+}
+
+/** A file's text; one that is not UTF-8 is a problem instead of damaged characters. */
+function decodeUpload(buffer) {
+  try {
+    return new TextDecoder('utf-8', { fatal: true }).decode(buffer);
+  } catch {
+    throw new ServiceError('GUARDRAIL_EVAL_SET_INVALID', 'The file is not UTF-8', {
+      details: { errors: [{ line: 0, path: '', code: 'notUtf8' }], errorCount: 1 }
+    });
+  }
 }
 
 /** Runs of a set that are waiting or running. */
@@ -325,7 +359,7 @@ export default function registerAdminGuardrailEvalRoutes(app) {
           details: [{ path: ['file'], message: 'Required' }]
         });
       }
-      const body = req.file.buffer.toString('utf8');
+      const body = decodeUpload(req.file.buffer);
       const entries = entriesOrThrow(
         parsed.data.format === 'csv' ? parseCsv(body) : parseJsonl(body)
       );
@@ -334,7 +368,10 @@ export default function registerAdminGuardrailEvalRoutes(app) {
     } else {
       const parsed = setBodySchema.safeParse(req.body || {});
       if (!parsed.success) throw invalidRequest(parsed, 'set');
-      input = { ...parsed.data, entries: entriesOrThrow(parseEntries(parsed.data.entries)) };
+      input = {
+        ...parsed.data,
+        entries: withinUploadLimit(entriesOrThrow(parseEntries(parsed.data.entries)))
+      };
       source = 'editor';
     }
     const set = await createSet(input);
@@ -345,6 +382,7 @@ export default function registerAdminGuardrailEvalRoutes(app) {
       summary: `Added evaluation set ${set.id} with ${set.entries} texts`,
       details: { setId: set.id, texts: set.entries, source }
     });
+    res.setHeader('ETag', `"${set.revision}"`);
     sendWithLocation(res, 201, `${BASE}/sets/${segment(set.id)}`, set);
   });
 
@@ -353,7 +391,7 @@ export default function registerAdminGuardrailEvalRoutes(app) {
    * /api/admin/guardrail-eval/sets/{setId}:
    *   put:
    *     summary: Save own sample texts
-   *     description: "JSON `{ name, language, entries }`, the whole set. `If-Match` with the `contentHash` the change was made on. Shipped sets answer `GUARDRAIL_EVAL_SET_READ_ONLY`."
+   *     description: "JSON `{ name, language, entries }`, the whole set. `If-Match` with the `revision` (or `ETag`) the change was made on; without it `GUARDRAIL_EVAL_SET_IF_MATCH_REQUIRED`. Shipped sets answer `GUARDRAIL_EVAL_SET_READ_ONLY`; a set an evaluation is waiting for or measuring answers `GUARDRAIL_EVAL_SET_IN_USE`."
    *     tags: [Admin - Guardrails]
    *     security:
    *       - bearerAuth: []
@@ -369,16 +407,27 @@ export default function registerAdminGuardrailEvalRoutes(app) {
    *         description: "`GUARDRAIL_EVAL_SET_READ_ONLY`"
    *       412:
    *         description: "`GUARDRAIL_EVAL_SET_CHANGED`"
+   *       428:
+   *         description: "`GUARDRAIL_EVAL_SET_IF_MATCH_REQUIRED`"
    */
   app.put(buildServerPath(`${BASE}/sets/:setId`), adminAuth, async (req, res) => {
     req._auditLogged = true;
     const parsed = setBodySchema.safeParse(req.body || {});
     if (!parsed.success) throw invalidRequest(parsed, 'set');
-    const entries = entriesOrThrow(parseEntries(parsed.data.entries));
+    const entries = withinUploadLimit(entriesOrThrow(parseEntries(parsed.data.entries)));
+    // Shipped and unknown ids answer READ_ONLY / NOT_FOUND, not a missing If-Match.
+    const ifMatch = isCustomSetId(req.params.setId) ? ifMatchOf(req) : null;
+    // A run records the texts' hash when it is queued and reads them when it
+    // starts: a change in between would measure texts it does not name.
+    if (isCustomSetId(req.params.setId) && (await activeRunsOf(req.params.setId)).length > 0) {
+      throw new ServiceError('GUARDRAIL_EVAL_SET_IN_USE', 'An evaluation is measuring this set', {
+        details: { setId: req.params.setId }
+      });
+    }
     const set = await updateSet(
       req.params.setId,
       { name: parsed.data.name, language: parsed.data.language, entries },
-      { ifMatch: ifMatchOf(req) }
+      { ifMatch }
     );
     audit(req, {
       action: 'update',
@@ -387,6 +436,7 @@ export default function registerAdminGuardrailEvalRoutes(app) {
       summary: `Saved evaluation set ${set.id} with ${set.entries} texts`,
       details: { setId: set.id, texts: set.entries }
     });
+    res.setHeader('ETag', `"${set.revision}"`);
     res.json(set);
   });
 
@@ -511,7 +561,7 @@ export default function registerAdminGuardrailEvalRoutes(app) {
     }
     await deleteSet(setId);
     const runs = (await getRunStore().all()).filter(run => run.setId === setId);
-    for (const run of runs) await getRunStore().remove(run.id);
+    // The set is gone now: its audit entry is written whatever happens to its runs.
     audit(req, {
       action: 'delete',
       resource: 'guardrailEvalSet',
@@ -519,6 +569,15 @@ export default function registerAdminGuardrailEvalRoutes(app) {
       summary: `Deleted evaluation set ${setId} and ${runs.length} evaluations of it`,
       details: { setId, texts: set.entries, runs: runs.length }
     });
+    const removed = await Promise.allSettled(runs.map(run => getRunStore().remove(run.id)));
+    const failed = removed.filter(outcome => outcome.status === 'rejected').length;
+    if (failed > 0) {
+      logger.warn('Evaluations of a deleted set could not be removed', {
+        component: 'GuardrailEval',
+        setId,
+        failed
+      });
+    }
     res.status(204).end();
   });
 

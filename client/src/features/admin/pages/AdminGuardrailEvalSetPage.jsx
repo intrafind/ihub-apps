@@ -160,7 +160,15 @@ function EntryEditor({ draft, index, onChange, onRemove, canRemove }) {
   };
 
   const changeText = text => {
-    const marks = draft.marks.map(m => relocate(m, text)).filter(Boolean);
+    const marks = [];
+    for (const moved of draft.marks.map(m => relocate(m, text))) {
+      // Two marks that end on the same passage as the same kind are one:
+      // a duplicate would always count once as missed.
+      const twin =
+        moved &&
+        marks.some(m => m.start === moved.start && m.end === moved.end && m.kind === moved.kind);
+      if (moved && !twin) marks.push(moved);
+    }
     onChange({ ...draft, text, marks });
     setSelection(null);
   };
@@ -348,6 +356,11 @@ export default function AdminGuardrailEvalSetPage() {
     isNew ? snapshotOf('', defaultLanguage(i18n.language), [toDraft({ text: '' })]) : null
   );
 
+  // The UI language only names shipped sets; switching it must not reload
+  // (and so throw away) what is being edited.
+  const languageRef = useRef(i18n.language);
+  languageRef.current = i18n.language;
+
   const load = useCallback(async () => {
     if (isNew) return;
     try {
@@ -355,17 +368,17 @@ export default function AdminGuardrailEvalSetPage() {
       // Shipped texts are not shown here: reading them is an audit entry for nothing.
       const entries = isOwnSet(set) ? await fetchEvalSetEntries(setId) : [];
       setMeta(set);
-      setName(nameOfSet(set, i18n.language));
+      setName(nameOfSet(set, languageRef.current));
       setLanguage(set.language);
       const loaded = entries.map(toDraft);
       setDrafts(loaded);
-      setSavedValue(snapshotOf(nameOfSet(set, i18n.language), set.language, loaded));
+      setSavedValue(snapshotOf(nameOfSet(set, languageRef.current), set.language, loaded));
       setSaveError(null);
       setLoadError(null);
     } catch (error) {
       setLoadError(getAdminApiErrorMessage(error));
     }
-  }, [isNew, setId, i18n.language]);
+  }, [isNew, setId]);
 
   useEffect(() => {
     void load();
@@ -411,11 +424,11 @@ export default function AdminGuardrailEvalSetPage() {
   const save = async event => {
     event?.preventDefault();
     if (!canSaveNow()) return;
-    const body = {
-      name: name.trim(),
-      language,
-      entries: drafts.filter(draft => draft.text.trim()).map(toEntry)
-    };
+    // Empty texts are left out, and out of the editor too, so a problem's
+    // number ("Text 3") is the number the admin sees.
+    const kept = drafts.filter(draft => draft.text.trim());
+    if (kept.length !== drafts.length) setDrafts(kept);
+    const body = { name: name.trim(), language, entries: kept.map(toEntry) };
     setSaving(true);
     setSaveError(null);
     try {
@@ -427,9 +440,9 @@ export default function AdminGuardrailEvalSetPage() {
           replace: true
         });
       } else {
-        const saved = await saveEvalSet(setId, body, meta?.contentHash);
+        const saved = await saveEvalSet(setId, body, meta?.revision);
         setMeta(saved);
-        setSavedValue(currentValue);
+        setSavedValue(snapshotOf(name, language, kept));
         announce(t('admin.guardrails.evaluation.editor.saved', 'Sample texts saved.'));
       }
     } catch (error) {
@@ -514,7 +527,13 @@ export default function AdminGuardrailEvalSetPage() {
             {t('admin.guardrails.evaluation.copySet', 'Make a copy')}
           </button>
         </div>
-      ) : (
+      ) : null}
+      {readOnly && saveError && (
+        <div className={`${CALLOUT_CLASS.danger} mt-4`}>
+          <p>{getAdminApiErrorMessage(saveError)}</p>
+        </div>
+      )}
+      {readOnly ? null : (
         <form onSubmit={save} noValidate className="mt-6 space-y-6">
           <ImplicitSubmit disabled={!canSave} />
           <div className="grid gap-4 sm:grid-cols-[2fr_1fr]">
