@@ -24,12 +24,16 @@ import StartPage from './features/apps/pages/StartPage';
 import PromptsList from './features/prompts/pages/PromptsList';
 import AppRouterWrapper from './features/apps/components/AppRouterWrapper';
 import LegacyTasksRedirect from './features/tasks/components/LegacyTasksRedirect';
+import { useAgentsRouteState } from './features/agents/hooks/useAgentsAvailable';
 const ChatHistoryPage = lazyWithRetry(() => import('./features/chat/pages/ChatHistoryPage'));
 const SharedChatPage = lazyWithRetry(() => import('./features/chat/pages/SharedChatPage'));
 const ArtifactPage = lazyWithRetry(() => import('./features/chat/pages/ArtifactPage'));
 const TasksPage = lazyWithRetry(() => import('./features/tasks/pages/TasksPage'));
 const ActivityPage = lazyWithRetry(() => import('./features/activity/pages/ActivityPage'));
 const AgentChatPage = lazyWithRetry(() => import('./features/agents/pages/AgentChatPage'));
+const AgentsPage = lazyWithRetry(() => import('./features/agents/pages/AgentsPage'));
+const AgentPage = lazyWithRetry(() => import('./features/agents/pages/AgentPage'));
+const AgentEditorPage = lazyWithRetry(() => import('./features/agents/pages/AgentEditorPage'));
 const TaskDetailPage = lazyWithRetry(() => import('./features/tasks/pages/TaskDetailPage'));
 const TaskEditorPage = lazyWithRetry(() => import('./features/tasks/pages/TaskEditorPage'));
 const ProjectsPage = lazyWithRetry(() => import('./features/projects/pages/ProjectsPage'));
@@ -305,13 +309,14 @@ function ActivityRoute() {
   );
 }
 
-// Agents (feature `agents`, a preview that ships off). Gated inside the element:
-// the feature flags arrive with the platform config, after the first render.
+// Agents (feature `agents`, a preview that ships off, and the group permission
+// `agents`). Gated inside the element: the feature flags arrive with the
+// platform config and the permissions with the auth status, after the first render.
 function AgentsRoute({ component: Component }) {
   const { platformConfig, isLoading } = usePlatformConfig();
-  const featureFlags = useFeatureFlags();
-  if (isLoading && !platformConfig) return <AdminLoading />;
-  if (!featureFlags.isEnabled('agents', false)) return <NotFound />;
+  const state = useAgentsRouteState();
+  if ((isLoading && !platformConfig) || state === 'loading') return <AdminLoading />;
+  if (state === 'unavailable') return <NotFound />;
   return (
     <Suspense fallback={<AdminLoading />}>
       <Component />
@@ -602,6 +607,13 @@ function App({ router = 'browser' } = {}) {
           {/* The pages lived under /tasks; old links and bookmarks redirect. */}
           <Route path="tasks/*" element={<LegacyTasksRedirect />} />
           {/* Agents (feature `agents`) — gated in the element (see AgentsRoute). */}
+          <Route path="agents" element={<AgentsRoute component={AgentsPage} />} />
+          <Route path="agents/new" element={<AgentsRoute component={AgentEditorPage} />} />
+          <Route path="agents/:agentId" element={<AgentsRoute component={AgentPage} />} />
+          <Route
+            path="agents/:agentId/edit"
+            element={<AgentsRoute component={AgentEditorPage} />}
+          />
           <Route
             path="agents/:agentId/chats/new"
             element={<AgentsRoute component={AgentChatPage} />}

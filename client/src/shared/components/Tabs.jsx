@@ -15,7 +15,7 @@ let pendingFocus = null;
 const PENDING_FOCUS_MS = 5000;
 
 /**
- * Tab bar for admin pages that group related sub-pages.
+ * Tab bar for pages that group related sub-pages (admin pages, an agent's page).
  *
  * Controlled component — the parent owns the active tab and routing. Each tab
  * is rendered as a button; the parent decides what to mount in the content
@@ -33,7 +33,7 @@ const PENDING_FOCUS_MS = 5000;
  * @param {(id: string) => void} props.onChange
  * @param {string} [props.ariaLabel='Tabs']
  */
-function AdminTabs({ tabs = [], activeId, onChange, ariaLabel = 'Tabs' }) {
+function Tabs({ tabs = [], activeId, onChange, ariaLabel = 'Tabs' }) {
   const { t } = useTranslation();
   useEffect(() => {
     if (!pendingFocus || pendingFocus.id !== activeId) return;
@@ -110,4 +110,4 @@ function AdminTabs({ tabs = [], activeId, onChange, ariaLabel = 'Tabs' }) {
   );
 }
 
-export default AdminTabs;
+export default Tabs;

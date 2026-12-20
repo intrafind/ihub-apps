@@ -774,3 +774,19 @@ export certificates. You no longer need OpenSSL to convert it to PEM files first
 - `SSL_CA` works with a PFX file too.
 
 **Learn more:** [Running with SSL/HTTPS](../../ssl-https-setup.md#using-a-pfx--pkcs12-file-for-example-on-windows)
+
+## Agents That Work on a Goal for You (Preview)
+
+**For:** users · admins · **Available:** with **Admin → Features → Agents** switched on and the group permission **Use agents**
+
+People can now create agents of their own under **Agents** in the sidebar. An agent has a name, a
+goal and instructions. Every chat with it starts from those and from what it remembers.
+
+- An agent runs as the person who created it, with their rights and connections. Nobody else sees it.
+- Its page shows what each chat ended with (**Done**, **Nothing to do**, **Blocked**, **Needs attention**), what is still open, and the chats that wait for you.
+- Its **Memory** can be read and changed.
+
+To open agents to a pilot group after the upgrade, switch on **Admin → Features → Agents** and give
+only that group **Use agents** under **Admin → Groups**.
+
+**Learn more:** [Agents](../../agents.md)

@@ -9,7 +9,7 @@ import LoadingSpinner from '../../../shared/components/LoadingSpinner';
 import ConfirmDialog from '../../../shared/components/ConfirmDialog';
 import Badge from '../../../shared/components/Badge';
 import AdminBreadcrumb from '../components/AdminBreadcrumb';
-import AdminTabs from '../components/AdminTabs';
+import Tabs from '../../../shared/components/Tabs';
 import AdminLoadError from '../components/AdminLoadError';
 import IntegrationTestResults from '../components/IntegrationTestResults';
 import IntegrationConnectionsDialog from '../components/integrations/IntegrationConnectionsDialog';
@@ -755,7 +755,7 @@ function InstallationPageContent({ instanceId }) {
             </div>
           )}
 
-          <AdminTabs
+          <Tabs
             tabs={tabs}
             activeId={tab}
             onChange={setTab}
