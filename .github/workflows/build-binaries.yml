@@ -30,6 +30,7 @@ jobs:
   build-check:
     name: Build Check
     runs-on: ubuntu-latest
+    timeout-minutes: 20
     needs: changes
     # Only on push or pull_request events, and on a pull request only when it changes
     # what the build packs (not for concepts or other Markdown outside docs/).
@@ -85,6 +86,7 @@ jobs:
   build:
     name: Build for ${{ matrix.os }}
     runs-on: ${{ matrix.os }}
+    timeout-minutes: 60
     # Only run on release or workflow_dispatch events
     if: github.event_name == 'release' || github.event_name == 'workflow_dispatch'
     # Holds UPDATE_SIGNING_PRIVATE_KEY(_NEXT); protect it with a required
@@ -318,6 +320,7 @@ jobs:
   commit-version:
     name: Commit Version Changes
     runs-on: ubuntu-latest
+    timeout-minutes: 20
     # Only commit version changes for real releases; workflow_dispatch inputs
     # are not guaranteed to be valid release tags (see #1765). Prereleases (v5.6.0-RC3) are for
     # testing only: no version-bump PR, `main` keeps the last final version.
@@ -427,6 +430,7 @@ jobs:
     name: Attach to Release
     needs: [build, commit-version]
     runs-on: ubuntu-latest
+    timeout-minutes: 30
     # Runs after commit-version but does not depend on its outcome: a failed or skipped
     # commit-back (workflow_dispatch skips it) must not keep the binaries off the release.
     if: |

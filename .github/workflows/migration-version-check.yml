@@ -36,6 +36,7 @@ jobs:
     name: Migration versions
     if: github.event_name == 'pull_request'
     runs-on: ubuntu-latest
+    timeout-minutes: 10
 
     steps:
       - name: Checkout PR head
@@ -66,6 +67,7 @@ jobs:
     name: Re-check open PRs
     if: github.event_name == 'push'
     runs-on: ubuntu-latest
+    timeout-minutes: 15
     permissions:
       actions: write
       pull-requests: read

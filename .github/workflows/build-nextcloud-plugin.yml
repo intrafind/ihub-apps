@@ -33,6 +33,7 @@ jobs:
   build:
     name: Build plugin
     runs-on: ubuntu-latest
+    timeout-minutes: 15
     permissions:
       contents: read
     steps:
@@ -84,6 +85,7 @@ jobs:
     # permissions, and the tarball reaches the release only once it is attested.
     if: github.event_name == 'release' && github.event.release.tag_name != ''
     runs-on: ubuntu-latest
+    timeout-minutes: 10
     permissions:
       contents: write  # upload the tarball to the release (gh release upload)
       id-token: write

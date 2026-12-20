@@ -40,6 +40,7 @@ jobs:
     # Only when the server changed (server/, shared/, docker/ or what every job depends on).
     if: ${{ !cancelled() && needs.changes.outputs.server != 'false' }}
     runs-on: ubuntu-latest
+    timeout-minutes: 20
 
     env:
       CI: 'true'
@@ -72,6 +73,7 @@ jobs:
     # Only when the server changed.
     if: ${{ !cancelled() && needs.changes.outputs.server != 'false' }}
     runs-on: ubuntu-latest
+    timeout-minutes: 15
 
     env:
       CI: 'true'
