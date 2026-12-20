@@ -11,9 +11,10 @@ iHub cannot write one, for example because the contents folder is read-only. Unt
 started with a key that was lost at the next restart, together with every secret, token and file
 encrypted under it.
 
-**What to do:** run `npm run storage:check`: it fails on both cases. Restore a damaged key file
-from a backup, or set `TOKEN_ENCRYPTION_KEY` to the key it held. Without a key file, make the
+**What to do:** restore a damaged key file from a backup, or set `TOKEN_ENCRYPTION_KEY` to the
+key it held; `npm run storage:check` fails on a damaged key file. Without a key file, make the
 contents folder writable or set `TOKEN_ENCRYPTION_KEY` (generate one with `openssl rand -hex 32`).
+The check does not test whether the folder is writable, so it can pass in this case.
 
 **If you do nothing:** the server stops at start with a `Cannot start:` line in the log that names
 the problem.
