@@ -3664,6 +3664,7 @@
           "connectTimeoutMs": "object",
           "contentMarking": "object",
           "contextWindow": "object",
+          "dataHandling": "object",
           "default": "object",
           "description": "object",
           "enabled": "object",
