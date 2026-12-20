@@ -814,8 +814,8 @@ Each check is one extra model call, charged to the person in the chat.
 
 **For:** users · **Available:** on by default, in every stored chat
 
-When a long answer fills the model's context, iHub condenses older search and tool results into short notes. These notes and the results they came from are now kept with the chat (a very large result is kept shortened). The next message in the same chat starts from them, and the assistant can read a full result again instead of searching once more. Before, they were gone once the answer was finished.
+When a long answer fills the model's context, iHub condenses older search and tool results into short notes. These notes and the results they came from are now kept with the chat (a large result is kept shortened). When the app sends the chat history, the next message in the same chat starts from them, and the assistant can read a full result again instead of searching once more. Before, they were gone once the answer was finished.
 
-Incognito chats keep nothing. Everything is deleted with the chat.
+Incognito chats keep no notes or results for later messages. Their messages are stored only until the chat is deleted or its retention ends.
 
 **Learn more:** [Agent loop → Findings digest](../../agent-loop.md)

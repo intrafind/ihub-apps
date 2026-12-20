@@ -1601,4 +1601,28 @@ describe('chatMaterializer: whether the turn has a chat to store into', () => {
       assert.equal(outcome.refusal?.code, 'CHAT_STORAGE_UNAVAILABLE');
     });
   });
+
+  it('runs an edit whose transcript was written before the failure, without refusing it', async () => {
+    await withRepository(async ({ repository }) => {
+      const first = await turn(repository);
+      const failing = Object.create(repository);
+      failing.appendMessage = async () => {
+        const error = new Error('chat document not written');
+        error.transcriptCommitted = true;
+        throw error;
+      };
+      const outcome = await settleUserTurn({
+        repository: failing,
+        chatId: CHAT_ID,
+        ownerId: OWNER,
+        identityMode: 'default',
+        appId: 'chat',
+        modelId: 'gpt-4o',
+        runId: 'chat-run-edit-committed',
+        content: 'hello, but different',
+        replaceFromMessageId: first.message.id
+      });
+      assert.equal(outcome.refusal, null);
+    });
+  });
 });
