@@ -36,6 +36,11 @@ export const toolSpecSchema = z
 export const budgetPoliciesSchema = z.object({
   /** 0 = unlimited. Run-level token spend across every step/node. */
   maxTokensPerRun: z.number().int().nonnegative().prefault(0),
+  /**
+   * Tokens the run spent before this invocation: a run continued after an
+   * approval counts them against `maxTokensPerRun`.
+   */
+  spentTokens: z.number().int().nonnegative().prefault(0),
   /** Hard cap on tool rounds per loop invocation. */
   maxToolRounds: z.number().int().positive().prefault(10),
   /** Wall-clock deadline for one invocation, suspended while paused. */
