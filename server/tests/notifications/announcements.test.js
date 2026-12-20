@@ -135,11 +135,29 @@ describe('admin API', () => {
       { text: { en: 'x' }, endsAt: iso(NOW + DAY_MS), level: 'urgent' },
       { text: { en: 'x' }, endsAt: iso(NOW + DAY_MS), audience: { groups: [] } },
       { text: { en: 'x' }, endsAt: iso(NOW + DAY_MS), link: { url: 'javascript:alert(1)' } },
-      { text: { en: 'x' }, endsAt: iso(NOW + DAY_MS), link: { url: '//evil.example' } }
+      { text: { en: 'x' }, endsAt: iso(NOW + DAY_MS), link: { url: '//evil.example' } },
+      { text: { en: 'x' }, endsAt: '2027-02-30T09:00:00Z' },
+      { text: { en: 'x' }, endsAt: '2027-04-31T09:00:00.000Z' }
     ]) {
       const res = await as('admin').post('/api/admin/announcements').send(body);
       assert.equal(res.status, 400, JSON.stringify(body));
     }
+  });
+
+  it('names the field it refuses, so the form can mark it', async () => {
+    const invalid = await as('admin')
+      .post('/api/admin/announcements')
+      .send({ text: { en: 'x' }, endsAt: iso(NOW + DAY_MS), audience: { groups: [] } });
+    assert.equal(invalid.body.code, 'VALIDATION_FAILED');
+    assert.ok(invalid.body.errors.some(entry => entry.pointer.startsWith('/audience')));
+    const backwards = await as('admin')
+      .post('/api/admin/announcements')
+      .send({ text: { en: 'x' }, startsAt: iso(NOW + 2 * DAY_MS), endsAt: iso(NOW + DAY_MS) });
+    assert.equal(backwards.status, 400);
+    assert.deepEqual(
+      backwards.body.errors.map(entry => entry.pointer),
+      ['/endsAt']
+    );
   });
 
   it('changes and deletes one, and answers 404 for an unknown id', async () => {

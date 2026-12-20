@@ -39,7 +39,7 @@ import {
   getNotificationStore
 } from '../services/notifications/NotificationStore.js';
 import { NOTIFICATIONS_FEATURE, muteKey } from '../services/notifications/notify.js';
-import { getAnnouncementStore } from '../services/notifications/AnnouncementStore.js';
+import { getAnnouncementStore, isTimestamp } from '../services/notifications/AnnouncementStore.js';
 import { releaseNotices } from '../services/notifications/noticeRelease.js';
 import { effectiveGroups } from '../services/prompts/userPromptAccess.js';
 import {
@@ -50,17 +50,6 @@ import {
 
 const ID = /^[0-9a-f-]{36}$/;
 /** A full RFC 3339 time with a zone (`Z` or an offset); a date alone is not one. */
-const RFC3339 =
-  /^(\d{4})-(\d{2})-(\d{2})T([01]\d|2[0-3]):[0-5]\d:[0-5]\d(\.\d+)?(Z|[+-]([01]\d|2[0-3]):[0-5]\d)$/i;
-
-/** A full RFC 3339 time with a date that exists (no 30 February). */
-function isTimestamp(value) {
-  const match = typeof value === 'string' ? RFC3339.exec(value) : null;
-  if (!match) return false;
-  const [year, month, day] = [Number(match[1]), Number(match[2]), Number(match[3])];
-  const date = new Date(Date.UTC(year, month - 1, day));
-  return date.getUTCMonth() === month - 1 && date.getUTCDate() === day;
-}
 const LANGUAGE = /^[a-z]{2}(-[A-Za-z]{2})?$/;
 
 /** The language the caller reads in: `?language=`, else the first of `Accept-Language`, else en. */
@@ -108,13 +97,20 @@ export function announcementView(announcement, state) {
   };
 }
 
+/** Parameters the client sees: not the queue owner a notice is released under. */
+function visibleParams(params) {
+  if (!params || typeof params !== 'object') return {};
+  const { queueOwnerId: _queueOwner, ...visible } = params;
+  return visible;
+}
+
 /** A notification as the client sees it: with `read`, without the storage fields. */
 export function notificationView(record, state) {
   const view = {
     id: record.id,
     kind: record.kind,
     textKey: record.textKey,
-    params: record.params || {},
+    params: visibleParams(record.params),
     text: record.fallback,
     link: record.link || null,
     source: record.source,

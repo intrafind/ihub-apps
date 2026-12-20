@@ -10721,6 +10721,13 @@
       "editOne": "Change \"{{title}}\"",
       "editShort": "Change",
       "empty": "No announcements yet.",
+      "errors": {
+        "text": "Write a text in at least one language.",
+        "url": "Use a path that starts with / or an address that starts with https://.",
+        "groups": "Choose at least one group.",
+        "time": "Enter a valid date and time.",
+        "until": "Choose an end after the start."
+      },
       "everyone": "Everyone who signs in",
       "everyoneShort": "Everyone",
       "fewer": "Fewer than 5 people",

@@ -250,6 +250,47 @@ describe('agent runs: the end state', () => {
     assert.equal(elsewhere.code, 'NOT_AVAILABLE');
   });
 
+  it('files the notice of a pseudonymized chat under the person, never the pseudonym', async () => {
+    const agent = await newAgent();
+    const stored = await agentChat(agent, ADA, 'chat-pseudonym');
+    const chat = { ...stored, ownerId: 'pseudo-ada', identityMode: 'pseudonymized' };
+    const finish = runId =>
+      runAgentTool(
+        'finish_run',
+        {
+          user: principal(ADA),
+          chatId: stored.id,
+          endState: 'blocked',
+          result: 'Stuck',
+          reason: 'missing_access',
+          action: 'Connect Jira.'
+        },
+        { run: { runId } }
+      );
+    const deps = () => ({
+      queue: recordingQueue(),
+      agentName: 'A',
+      notificationDeps: { features: { notifications: true } }
+    });
+    const keptFor = async ownerId =>
+      (await getNotificationStore().listAll(ownerId)).filter(item => item.source?.id === stored.id);
+
+    // Without the person's id nobody can be told in the center.
+    await finish('run-unknown');
+    await settleAgentRun({ chat, runId: 'run-unknown' }, deps());
+    assert.equal((await keptFor('pseudo-ada')).length, 0);
+    assert.equal((await keptFor(ADA.id)).length, 0);
+
+    await finish('run-known');
+    const known = deps();
+    await settleAgentRun({ chat, runId: 'run-known', personId: ADA.id }, known);
+    assert.equal(known.queue.created[0].ownerId, 'pseudo-ada');
+    const kept = await keptFor(ADA.id);
+    assert.equal(kept.length, 1);
+    assert.equal(kept[0].params.queueOwnerId, 'pseudo-ada');
+    assert.equal((await keptFor('pseudo-ada')).length, 0);
+  });
+
   it('sends no notice for a watched turn, one per run, and marks a tainted run', async () => {
     const agent = await newAgent();
     const chat = await agentChat(agent, ADA, 'chat-notices');

@@ -73,9 +73,21 @@ const linkUrl = z
     'A link is a path starting with / or an https address'
   );
 
+const RFC3339 =
+  /^(\d{4})-(\d{2})-(\d{2})T([01]\d|2[0-3]):[0-5]\d:[0-5]\d(\.\d+)?(Z|[+-]([01]\d|2[0-3]):[0-5]\d)$/i;
+
+/** A full RFC 3339 time with a date that exists (no 30 February). */
+export function isTimestamp(value) {
+  const match = typeof value === 'string' ? RFC3339.exec(value) : null;
+  if (!match) return false;
+  const [year, month, day] = [Number(match[1]), Number(match[2]), Number(match[3])];
+  const date = new Date(Date.UTC(year, month - 1, day));
+  return date.getUTCMonth() === month - 1 && date.getUTCDate() === day;
+}
+
 const isoTime = z
   .string()
-  .refine(value => Number.isFinite(Date.parse(value)), 'Not a valid time')
+  .refine(value => isTimestamp(value) && Number.isFinite(Date.parse(value)), 'Not a valid time')
   .transform(value => new Date(Date.parse(value)).toISOString());
 
 /** A short title per language, optional. */
@@ -160,6 +172,7 @@ function checkTimes(announcement) {
   if (Date.parse(announcement.endsAt) <= Date.parse(announcement.startsAt)) {
     const error = new Error('The end must come after the start');
     error.code = 'VALIDATION_FAILED';
+    error.issues = [{ path: ['endsAt'], message: error.message }];
     throw error;
   }
   return announcement;

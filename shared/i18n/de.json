@@ -11257,6 +11257,13 @@
       "editOne": "„{{title}}“ ändern",
       "editShort": "Ändern",
       "empty": "Noch keine Ankündigungen.",
+      "errors": {
+        "text": "Schreiben Sie einen Text in mindestens einer Sprache.",
+        "url": "Verwenden Sie einen Pfad, der mit / beginnt, oder eine Adresse, die mit https:// beginnt.",
+        "groups": "Wählen Sie mindestens eine Gruppe.",
+        "time": "Geben Sie ein gültiges Datum mit Uhrzeit ein.",
+        "until": "Wählen Sie ein Ende nach dem Beginn."
+      },
       "everyone": "Alle, die sich anmelden",
       "everyoneShort": "Alle",
       "fewer": "Weniger als 5 Personen",

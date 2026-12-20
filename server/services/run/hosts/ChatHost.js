@@ -1865,6 +1865,8 @@ export class ChatHost {
           clientConnected,
           message: persist.assistant,
           runLog: svc.runLog,
+          // The person (the chat's owner can be a pseudonym of them).
+          personId: turn.user?.id,
           takeLeftover: turn.leftover.takerFor(outcome.status, outcome.abortCause?.kind)
         });
         // Only an answer that is in the chat is worth telling about.
@@ -2252,7 +2254,8 @@ export class ChatHost {
         summary,
         clientConnected: hasChatClient(turn.chatId),
         onlyIfUnanswered: true,
-        runLog: this.svc.runLog
+        runLog: this.svc.runLog,
+        personId: turn.user?.id
       });
     }
     return { runId: turn.runId, ...summary };
@@ -2298,6 +2301,7 @@ export class ChatHost {
           },
           clientConnected: clientConnectedOf(persist, chatId),
           runLog: svc.runLog,
+          personId: turn.user?.id,
           takeLeftover: turn.leftover.takerFor('error')
         });
       }

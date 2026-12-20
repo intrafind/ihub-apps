@@ -249,6 +249,27 @@ describe('read, unread and remove', () => {
     assert.ok(released.every(entry => entry.ownerId === 'ada'));
   });
 
+  it('releases a notice under the pseudonym the queue filed it under, and never shows it', async () => {
+    const { record } = await add('ada', {
+      kind: 'notice',
+      textKey: 'notifications.notice',
+      params: { noticeId: 'ev-9', queueOwnerId: 'pseudo-ada' },
+      dedupeKey: 'n:9'
+    });
+    const listed = (await as('ada').get('/api/notifications')).body.items;
+    const shown = listed.find(item => item.id === record.id);
+    assert.equal(shown.params.noticeId, 'ev-9');
+    assert.equal(shown.params.queueOwnerId, undefined);
+    const releasedOnce = new Promise(resolve => {
+      onRelease = resolve;
+    });
+    await as('ada')
+      .post('/api/notifications/_mark-read')
+      .send({ ids: [record.id] });
+    await releasedOnce;
+    assert.deepEqual(released, [{ ownerId: 'pseudo-ada', ids: ['ev-9'] }]);
+  });
+
   it("keeps only the caller's own ids when marking read", async () => {
     const { record: theirs } = await add('bea');
     await as('ada')

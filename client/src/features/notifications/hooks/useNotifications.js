@@ -269,7 +269,8 @@ export function useNotifications({ enabled = true, withList = false, language: l
     // the newer read makes one in the old language stale.
     if (next === language) return;
     language = next;
-    if (state.loaded && state.ownerId) void refreshNotifications();
+    // Also while the first read is under way: this read makes that one stale.
+    if (state.ownerId) void refreshNotifications();
   }, [lang]);
 
   useEffect(() => {

@@ -20,6 +20,7 @@ import { localized } from '../../notifications/notificationFormat';
 import AdminBreadcrumb from '../components/AdminBreadcrumb';
 import UnsavedChangesDialog from '../components/UnsavedChangesDialog';
 import { useUnsavedChanges } from '../hooks/useUnsavedChanges';
+import { fieldErrorsOf } from '../utils/announcementFieldErrors';
 
 const LANGUAGES = [
   { id: 'en', label: 'English' },
@@ -125,10 +126,12 @@ function AnnouncementForm({
   onRetryGroups,
   saving,
   error,
+  fieldErrors,
   onSave,
   onCancel
 }) {
   const { t } = useTranslation();
+
   const [language, setLanguage] = useState('en');
   const baseId = useId();
   const ids = {
@@ -140,6 +143,20 @@ function AnnouncementForm({
     until: `${baseId}-until`,
     heading: `${baseId}-heading`
   };
+  const errors = fieldErrors || {};
+  // A refused field says why under itself and is linked to that text.
+  const invalid = field =>
+    errors[field] ? { 'aria-invalid': true, 'aria-describedby': `${baseId}-${field}-error` } : {};
+  const fieldError = field =>
+    errors[field] ? (
+      <p
+        id={`${baseId}-${field}-error`}
+        className="mt-1 text-xs text-danger-strong"
+        data-testid={`announcement-${field}-error`}
+      >
+        {errors[field]}
+      </p>
+    ) : null;
   const set = patch => setForm(current => ({ ...current, ...patch }));
   const setText = (field, value) =>
     setForm(current => ({ ...current, [field]: { ...current[field], [language]: value } }));
@@ -238,7 +255,9 @@ function AnnouncementForm({
                   maxLength={500}
                   value={form.text[language]}
                   onChange={event => setText('text', event.target.value)}
+                  {...invalid('text')}
                 />
+                {fieldError('text')}
                 <p className="mt-1 text-xs text-fg-tertiary">
                   {t(
                     'admin.announcements.textHint',
@@ -260,7 +279,9 @@ function AnnouncementForm({
                     )}
                     value={form.linkUrl}
                     onChange={event => set({ linkUrl: event.target.value })}
+                    {...invalid('url')}
                   />
+                  {fieldError('url')}
                 </div>
                 <div>
                   <label htmlFor={ids.label} className={LABEL}>
@@ -333,6 +354,7 @@ function AnnouncementForm({
                   ))}
                 </div>
               )}
+              {!form.everyone && fieldError('groups')}
             </div>
           </fieldset>
 
@@ -347,7 +369,9 @@ function AnnouncementForm({
                 className={INPUT}
                 value={form.startsAt}
                 onChange={event => set({ startsAt: event.target.value })}
+                {...invalid('from')}
               />
+              {fieldError('from')}
             </div>
             <div>
               <label htmlFor={ids.until} className={LABEL}>
@@ -360,7 +384,9 @@ function AnnouncementForm({
                 className={INPUT}
                 value={form.endsAt}
                 onChange={event => set({ endsAt: event.target.value })}
+                {...invalid('until')}
               />
+              {fieldError('until')}
             </div>
           </div>
 
@@ -405,6 +431,7 @@ export default function AdminAnnouncementsPage() {
   const [openedForm, setOpenedForm] = useState(null);
   const [saving, setSaving] = useState(false);
   const [formError, setFormError] = useState(null);
+  const [fieldErrors, setFieldErrors] = useState(null);
   const [deleting, setDeleting] = useState(null);
   const [settingError, setSettingError] = useState(null);
   const ifinderHeadingId = useId();
@@ -415,6 +442,11 @@ export default function AdminAnnouncementsPage() {
   const [pendingOpen, setPendingOpen] = useState(null);
   const sessionRef = useRef(0);
   const loadSeqRef = useRef(0);
+  // The language the page shows now: an answer read in another one is dropped.
+  const languageRef = useRef(language);
+  useEffect(() => {
+    languageRef.current = language;
+  }, [language]);
   const [listError, setListError] = useState(null);
   // Errors show under their control and are said once through the page's one live region.
   const fail = (setError, text) => {
@@ -429,6 +461,7 @@ export default function AdminAnnouncementsPage() {
     setOpenedForm(opened);
     setForm(opened);
     setFormError(null);
+    setFieldErrors(null);
   };
   const openForm = next => {
     if (form && isDirty) setPendingOpen(next);
@@ -441,7 +474,7 @@ export default function AdminAnnouncementsPage() {
     const seq = loadSeqRef.current;
     try {
       const next = await fetchAdminAnnouncements(language);
-      if (seq !== loadSeqRef.current) return;
+      if (seq !== loadSeqRef.current || language !== languageRef.current) return;
       setData(next);
       setLoadError(null);
     } catch (error) {
@@ -459,6 +492,8 @@ export default function AdminAnnouncementsPage() {
   const loadGroups = useCallback(() => {
     fetchAdminGroups()
       .then(file => {
+        // Named in a language the page no longer shows: the newer read follows.
+        if (language !== languageRef.current) return;
         setGroupsError(false);
         setGroups(
           Object.entries(file?.groups || {}).map(([id, group]) => ({
@@ -483,6 +518,7 @@ export default function AdminAnnouncementsPage() {
   const save = async () => {
     setSaving(true);
     setFormError(null);
+    setFieldErrors(null);
     try {
       const body = bodyOf(form);
       if (form.id) await updateAnnouncement(form.id, body);
@@ -491,6 +527,7 @@ export default function AdminAnnouncementsPage() {
       setForm(null);
       await load();
     } catch (error) {
+      setFieldErrors(fieldErrorsOf(error, t));
       fail(
         setFormError,
         apiErrorMessage(
@@ -618,10 +655,12 @@ export default function AdminAnnouncementsPage() {
           onRetryGroups={loadGroups}
           saving={saving}
           error={formError}
+          fieldErrors={fieldErrors}
           onSave={save}
           onCancel={() => {
             setForm(null);
             setFormError(null);
+            setFieldErrors(null);
           }}
         />
       )}
