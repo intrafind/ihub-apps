@@ -82,10 +82,24 @@ import {
   rerunLoopEntry
 } from './forEach.js';
 import { STEP_STATUS, itemLabelOf, stepTitleOf } from './plan.js';
+import { BUILT_IN_ACTIONS } from './steps/ActionStep.js';
 import { resolveReference } from './references.js';
 import { chatRootOf } from './chatContext.js';
 import { evaluateCondition } from './conditions.js';
 import { answerOf, raiseQuestion, waitingQuestionsOf } from './questions.js';
+import {
+  ITEM_PARKED,
+  LOOP_GATE,
+  LOOP_TOO_LARGE,
+  TOO_MANY_ANSWERS,
+  answerValueOf,
+  coverageFor,
+  coverageOf,
+  isModelWrittenRun,
+  itemsPrompt,
+  loopApprovalWords,
+  tooManyPrompt
+} from './loopApproval.js';
 import {
   allSettled,
   dependencyMapAmong,
@@ -200,6 +214,12 @@ async function defaultJobs() {
 async function defaultInteractions() {
   const { default: interactionService } = await import('../../loop/InteractionService.js');
   return interactionService;
+}
+
+/** Whether an action asks for a person before it is called (`RunService.actionApprovalOf`). */
+async function defaultActionApproval(executionId, params) {
+  const { runService } = await import('../../run/RunService.js');
+  return runService.actionApprovalOf(executionId, params);
 }
 
 /** The run summaries, loaded on demand. */
@@ -403,6 +423,12 @@ export function answeredEntry(waiting, answer, interactionId, completedAt) {
     return {
       status: STEP_STATUS.PENDING,
       ...(waiting.attempt ? { attempt: waiting.attempt } : {}),
+      // What a loop's approval asked (`loopApproval.js`): the next run of the
+      // loop reads the answer against it.
+      ...(waiting.gate ? { gate: waiting.gate } : {}),
+      // The items a loop finished before it asked: they never run again.
+      ...(waiting.startedAt && waiting.gate ? { startedAt: waiting.startedAt } : {}),
+      ...(waiting.items ? { items: waiting.items } : {}),
       approval: { answer, interactionId, answeredAt: completedAt }
     };
   }
@@ -502,6 +528,9 @@ export class WorkflowEngineV2 {
    *   null when executions run in process (default the process-wide executor).
    * @param {() => Promise<Object>} [options.interactions] - The interaction service, where an
    *   Ask a person step raises its question (default the shared one).
+   * @param {Function} [options.actionApproval] - Whether an action asks for a person before
+   *   it is called, for the approval of a loop of a model-written plan (default
+   *   `RunService.actionApprovalOf`).
    * @param {() => Promise<Object>} [options.summaries] - The run summaries (default
    *   `RunSummaryRepository`), for the choice about a step whose outcome is unknown.
    */
@@ -528,6 +557,8 @@ export class WorkflowEngineV2 {
     /** Where the files a run produced are kept (`() => ArtifactRepository`). */
     this.artifacts = options.artifacts || getArtifactRepository;
     this.interactions = options.interactions || defaultInteractions;
+    /** Whether an action asks for a person before it is called (`RunService.actionApprovalOf`). */
+    this.actionApproval = options.actionApproval || defaultActionApproval;
     /** The loops running in this process, by execution id. @type {Map<string, Promise<void>>} */
     this.loops = new Map();
     /**
@@ -1920,6 +1951,20 @@ export class WorkflowEngineV2 {
       return 'stopped';
     }
     const startedAt = previous.startedAt || new Date().toISOString();
+    // A loop of a model-written plan whose actions ask for a person asks once
+    // for all its items, before the first one runs (`loopApproval.js`).
+    let coverage = previous.loopApproval ?? null;
+    if (!coverage && isModelWrittenRun(record)) {
+      const gate = await this._loopApproval(ctx, step, body, listing, previous, title, language);
+      if (gate.waiting) return STEP_STATUS.WAITING;
+      if (gate.stopped) return 'stopped';
+      if (gate.error) {
+        await this._fail(ctx, await this.stateManager.get(executionId), step, gate.error);
+        return STEP_STATUS.FAILED;
+      }
+      coverage = gate.coverage;
+      if (gate.listing) listing = gate.listing;
+    }
     const entries = structuredClone(previous.items || {});
     const loop = {
       step,
@@ -1929,13 +1974,15 @@ export class WorkflowEngineV2 {
       entries,
       scope,
       title,
-      language
+      language,
+      coverage
     };
     const entryNow = (status = STEP_STATUS.RUNNING) => ({
       status,
       startedAt,
       total: listing.total,
       ...(listing.cut > 0 ? { cut: listing.cut } : {}),
+      ...(coverage ? { loopApproval: coverage } : {}),
       items: entries
     });
     // Items save one after another: each save writes the whole entry as it
@@ -1989,6 +2036,7 @@ export class WorkflowEngineV2 {
           const index = todo[next];
           next += 1;
           const outcome = await this._runItem(ctx, record, loop, index);
+          // A held-back item is listed as such; the other items go on.
           if (outcome.stopped) stop = stop || { stopped: true };
           else if (outcome.error && (step.onItemError || 'fail') === 'fail') {
             stop = stop || { error: outcome.error };
@@ -2065,6 +2113,110 @@ export class WorkflowEngineV2 {
   }
 
   /**
+   * The approval of a loop of a model-written plan (`loopApproval.js`): what
+   * it covers once approved, or that the loop waits for it, or why it stops.
+   * Nothing to approve (no action of the loop asks for a person) gives no
+   * coverage: each call follows its own policy.
+   * @private
+   * @returns {Promise<{coverage?: Object|null, listing?: Object, waiting?: true, stopped?: true, error?: Error}>}
+   */
+  async _loopApproval(ctx, step, body, listing, previous, title, language) {
+    const { executionId } = ctx;
+    const words = loopApprovalWords(language);
+    const principal = ctx.principal ?? this.principals.get(executionId) ?? null;
+    const asking = [];
+    for (const bodyStep of body) {
+      if (bodyStep.kind !== 'action' || BUILT_IN_ACTIONS.includes(bodyStep.action)) continue;
+      const answer = await this.actionApproval(executionId, {
+        stepId: bodyStep.id,
+        principal,
+        action: bodyStep.action,
+        language
+      });
+      if (answer?.needsApproval)
+        asking.push({ step: bodyStep, title: answer.title || bodyStep.action });
+    }
+    if (asking.length === 0) return { coverage: null };
+    const actions = asking.map(entry => entry.title);
+    const gate = previous.approval && previous.gate ? previous.gate : null;
+    const value = gate ? answerValueOf(previous.approval.answer) : null;
+    if (gate?.purpose === LOOP_GATE.items) {
+      if (value !== 'yes')
+        return { error: codedError('STEP_ACTION_NOT_APPROVED', words.notApproved) };
+      const items = listing.items.slice(0, gate.count ?? listing.items.length);
+      return {
+        coverage: coverageOf({
+          items,
+          actions: asking.map(entry => entry.step),
+          interactionId: previous.approval.interactionId,
+          approvedAt: previous.approval.answeredAt || new Date().toISOString()
+        }),
+        listing: {
+          ...listing,
+          items,
+          total: items.length,
+          cut: listing.cut + (listing.items.length - items.length)
+        }
+      };
+    }
+    if (gate?.purpose === LOOP_GATE.tooMany && value !== TOO_MANY_ANSWERS.first) {
+      return { error: codedError(LOOP_TOO_LARGE, words.tooLarge) };
+    }
+    const tooMany = listing.cut > 0 && gate?.purpose !== LOOP_GATE.tooMany;
+    const prompt = tooMany
+      ? tooManyPrompt({
+          actions,
+          total: listing.total + listing.cut,
+          max: listing.total,
+          language
+        })
+      : itemsPrompt({ actions, items: listing.items, language });
+    let question;
+    try {
+      question = await raiseQuestion({
+        interactions: await this.interactions(),
+        ledger: this.ledger,
+        executionId,
+        at: { stepId: step.id },
+        title: tooMany ? words.tooManyTitle(title) : words.title(title),
+        prompt
+      });
+    } catch (error) {
+      return {
+        error: codedError(
+          'STEP_QUESTION_NOT_RAISED',
+          `The question could not be asked: ${error.message}`
+        )
+      };
+    }
+    const current = await this.stateManager.get(executionId);
+    if (current?.status !== WorkflowStatus.RUNNING) return { stopped: true };
+    this._emit('workflow.human.asked', { executionId, interaction: question });
+    await this._saveSteps(
+      ctx,
+      {
+        ...ctx.steps,
+        [step.id]: {
+          status: STEP_STATUS.WAITING,
+          startedAt: previous.startedAt || new Date().toISOString(),
+          ...(previous.attempt ? { attempt: previous.attempt } : {}),
+          // A restarted loop keeps the items it finished: they never run again.
+          ...(previous.items && Object.keys(previous.items).length
+            ? { items: previous.items }
+            : {}),
+          wait: { kind: 'approval', interactionId: question.id },
+          gate: tooMany
+            ? { purpose: LOOP_GATE.tooMany }
+            : { purpose: LOOP_GATE.items, count: prompt.count ?? listing.items.length }
+        }
+      },
+      { status: WorkflowStatus.PAUSED, currentNodes: [step.id] }
+    );
+    await this._paused(ctx, step);
+    return { waiting: true };
+  }
+
+  /**
    * Run the body of a For each for one item, from the first body step that
    * has not finished. A step in the arm a Branch did not take is skipped. A
    * failed item is tried again `retries` times from the step that failed. A
@@ -2128,6 +2280,20 @@ export class WorkflowEngineV2 {
           const outcome = await this._runItemStep(ctx, record, loop, index, bodyStep);
           if (outcome.stopped) return outcome;
           if (outcome.waiting) return waits();
+          if (outcome.parked) {
+            // The loop's approval does not cover this item: its action is not
+            // called, and the item is listed as held back.
+            const words = loopApprovalWords(language);
+            entries[key] = {
+              ...entries[key],
+              status: ITEM_STATUS.FAILED,
+              step: bodyStep.id,
+              error: { code: ITEM_PARKED, message: words.parked },
+              label: itemLabelOf(loop.listing.items[index])
+            };
+            await loop.save();
+            return { parked: true };
+          }
           if (!outcome.error) break;
           // A "no" to an action is the person's answer, not a fault: asking
           // again on a retry would show them the same card once more.
@@ -2208,7 +2374,19 @@ export class WorkflowEngineV2 {
     }
     const startedAt = new Date().toISOString();
     const before = entries[key].steps[bodyStep.id];
-    const approval = before?.approval ?? null;
+    let approval = before?.approval ?? null;
+    if (bodyStep.kind === 'action') {
+      // The loop's one approval covers this call, or holds it back.
+      const covered = coverageFor(loop.coverage, bodyStep, listing.items[index]);
+      if (covered === 'parked') return { parked: true };
+      if (covered === 'covered') {
+        approval = {
+          answer: 'yes',
+          interactionId: loop.coverage.interactionId,
+          answeredAt: loop.coverage.approvedAt
+        };
+      }
+    }
     const entry = { status: STEP_STATUS.RUNNING, startedAt };
     let callId = null;
     if (!readOnly) {

@@ -19,10 +19,11 @@
  * - **In a step** of that run, `plan_set` revises the whole plan and
  *   `plan_close_step` takes out a step that is no longer needed. Each is one
  *   revision of the run's definition (`DefinitionStore.amend`), with the
- *   rules of `planAmend.js`: a step that has started stays as it is. When
- *   the owner's approval does not cover later changes, the plan cannot
- *   change while it runs (a new approval of a revision comes with slice G
- *   "G5").
+ *   rules of `planAmend.js`: a step that has started stays as it is, and so
+ *   do the steps of a loop that has started. When the owner's approval does
+ *   not cover later changes, and when a run that read content from outside
+ *   adds an action, the revision carries an approval of its own before the
+ *   first step that has not started (`planMode.js#reapprovalStepOf`).
  * - A run that follows a fixed definition (an agent in fixed mode, any
  *   workflow) is offered neither tool, and a call is refused with
  *   `PLAN_LOCKED`.
@@ -34,6 +35,7 @@ import logger from '../../utils/logger.js';
 import { isFeatureEnabled } from '../../featureRegistry.js';
 import { readShippedToolDefinitions } from '../tools/shippedToolDefinitions.js';
 import { localizeTools, platformDefaultLanguage } from '../../utils/toolLocalization.js';
+import { startedStatusOf } from '../workflow/v2/planAmend.js';
 import {
   PLAN_CLOSE_STEP_TOOL_ID,
   PLAN_SET_TOOL_ID,
@@ -44,14 +46,21 @@ import {
   approvalTextOf,
   buildPlanDefinition,
   checkModelPlan,
+  gateAnchorOf,
+  gatesOf,
   grantedStepTools,
+  isPlanApprovalStepId,
+  planStepCount,
   MAX_APPROVAL_CHARS,
   modelPlanOf,
-  PLAN_APPROVAL_STEP_ID,
   PLAN_CHECK_STEP_ID,
   PLAN_START_STEP_ID,
+  planChangesOf,
   planContextOf,
+  planReadsOf,
   planToolGrantOf,
+  reapprovalStepOf,
+  reapprovalTextOf,
   renderPlan
 } from './planMode.js';
 
@@ -271,6 +280,88 @@ function stripContext(params) {
 }
 
 /**
+ * The plan without one of its steps, for `plan_close_step`: a step of a loop
+ * leaves the loop, a step in an arm leaves the arm, a loop goes with its
+ * steps. Refused while another step reads it, or when a loop or an arm would
+ * be left empty.
+ *
+ * @param {{doneCriteria: string[], steps: Object[]}} plan
+ * @param {string} stepId
+ * @returns {{plan: Object}|{error: string}}
+ */
+export function withoutStep(plan, stepId) {
+  const loop = plan.steps.find(
+    step => step.kind === 'loop' && step.steps.some(inner => inner.id === stepId)
+  );
+  const top = plan.steps.find(step => step.id === stepId);
+  if (!top && !loop) return { error: `The plan has no step "${stepId}".` };
+  const gone = new Set([stepId, ...(top?.kind === 'loop' ? top.steps.map(step => step.id) : [])]);
+  const everyStep = plan.steps.flatMap(step =>
+    step.kind === 'loop' ? [step, ...step.steps] : [step]
+  );
+  const user = everyStep.find(
+    step => !gone.has(step.id) && planReadsOf(step).some(id => gone.has(id))
+  );
+  if (user) {
+    return { error: `Step "${user.id}" uses "${stepId}". Revise the plan with plan_set instead.` };
+  }
+  // Without the branch, the steps of both its arms would run.
+  if (top?.kind === 'branch') {
+    return {
+      error: `"${stepId}" decides which of its steps run: closing it would run both arms. Revise the plan with plan_set instead.`
+    };
+  }
+  if (loop && loop.steps.length === 1) {
+    return {
+      error: `"${stepId}" is the only step of the loop "${loop.id}": close the loop instead.`
+    };
+  }
+  const branch = plan.steps.find(
+    step => step.kind === 'branch' && step.ifTrue.length === 1 && step.ifTrue[0] === stepId
+  );
+  if (branch) {
+    return {
+      error: `"${stepId}" is the only step of an arm of "${branch.id}". Revise the plan with plan_set instead.`
+    };
+  }
+  const steps = plan.steps
+    .filter(step => step.id !== stepId)
+    .map(step => {
+      if (step.kind === 'loop') {
+        return { ...step, steps: step.steps.filter(inner => inner.id !== stepId) };
+      }
+      if (step.kind === 'branch') {
+        const out = { ...step, ifTrue: step.ifTrue.filter(id => id !== stepId) };
+        if (step.ifFalse) out.ifFalse = step.ifFalse.filter(id => id !== stepId);
+        if (out.ifFalse?.length === 0) delete out.ifFalse;
+        return out;
+      }
+      return step;
+    });
+  return { plan: { ...plan, steps } };
+}
+
+/**
+ * Whether an earlier step of the run read content from outside: an Agent step
+ * whose segment became tainted (its evidence), an Extract step (its records
+ * are untrusted), or such a step of an item of a loop. Each step runs in a
+ * context of its own, so the calling step's context does not know of them.
+ *
+ * @param {Object<string, Object>} stepStates
+ * @returns {boolean}
+ */
+export function runReadOutsideContent(stepStates = {}) {
+  const readOutside = entry => entry?.evidence?.tainted === true || entry?.output?.tainted === true;
+  for (const entry of Object.values(stepStates || {})) {
+    if (readOutside(entry)) return true;
+    for (const item of Object.values(entry?.items || {})) {
+      if (Object.values(item?.steps || {}).some(readOutside)) return true;
+    }
+  }
+  return false;
+}
+
+/**
  * Change the plan of the planned run a step belongs to.
  * @private
  */
@@ -295,44 +386,100 @@ async function revisePlan(toolId, params, options, deps) {
   if (record.source?.locked !== false || !context) {
     return refusal('PLAN_LOCKED', 'This run follows a fixed definition: its plan cannot change.');
   }
-  if (context.approval?.required && context.approval.coversLaterChanges === false) {
-    return refusal(
-      'PLAN_LOCKED',
-      'The owner approved this plan as it is, so it cannot change while it runs. Do your step as planned and say in your answer what does not fit.'
-    );
-  }
   const limits = await limitsOf(deps);
+  const current = modelPlanOf(record.definition);
+  const gates = gatesOf(record.definition);
   let input;
   if (toolId === PLAN_SET_TOOL_ID) {
     input = stripContext(params);
   } else {
     const stepId = typeof params.stepId === 'string' ? params.stepId : '';
-    const current = modelPlanOf(record.definition);
-    if ([PLAN_START_STEP_ID, PLAN_APPROVAL_STEP_ID, PLAN_CHECK_STEP_ID].includes(stepId)) {
+    if ([PLAN_START_STEP_ID, PLAN_CHECK_STEP_ID].includes(stepId) || isPlanApprovalStepId(stepId)) {
       return refusal('PLAN_INVALID', `"${stepId}" is a step of the server and stays.`);
     }
-    if (!current.steps.some(step => step.id === stepId)) {
-      return refusal('PLAN_INVALID', `The plan has no step "${stepId}".`);
-    }
-    const users = current.steps.filter(step => (step.uses || []).includes(stepId));
-    if (users.length > 0) {
-      return refusal(
-        'PLAN_INVALID',
-        `Step "${users[0].id}" uses "${stepId}". Revise the plan with plan_set instead.`
-      );
-    }
-    input = { ...current, steps: current.steps.filter(step => step.id !== stepId) };
+    const closed = withoutStep(current, stepId);
+    if (closed.error) return refusal('PLAN_INVALID', closed.error);
+    input = closed.plan;
   }
-  const checked = checkModelPlan(input, {
-    grant: context.grant,
-    maxSteps: Math.max(1, limits.maxSteps - SERVER_STEPS)
-  });
+  // A revision that asks the owner again adds an approval step: its slot is
+  // reserved only once that is known (below).
+  const maxSteps = Math.max(1, limits.maxSteps - SERVER_STEPS - gates.length);
+  const checked = checkModelPlan(input, { grant: context.grant, maxSteps });
   if (!checked.ok) {
     return refusal('PLAN_INVALID', 'The plan is not valid. Fix each problem and try again.', {
       errors: checked.errors
     });
   }
-  const workflow = buildPlanDefinition(checked.plan, context);
+  const stepStates = (await engine.stepsOf(executionId)) || {};
+  // The revised plan as the definition will read back, so defaults do not count as changes.
+  // A step that has started keeps the list shape a loop gave it, also when
+  // the loop is taken out: a started step never changes.
+  const listSteps = (record.definition?.steps || [])
+    .filter(step => step.kind === 'agent-step' && step.outputSchema)
+    .filter(step => startedStatusOf(stepStates[step.id]) !== 'pending')
+    .map(step => step.id);
+  const revised = modelPlanOf(buildPlanDefinition(checked.plan, context, { listSteps }));
+  // A loop that has started works through its items with the steps it began with.
+  for (const loop of current.steps.filter(step => step.kind === 'loop')) {
+    if (startedStatusOf(stepStates[loop.id]) === 'pending') continue;
+    const next = revised.steps.find(step => step.id === loop.id);
+    if (next && JSON.stringify(next) !== JSON.stringify(loop)) {
+      return refusal(
+        'PLAN_STEP_IMMUTABLE',
+        `The loop "${loop.id}" has started: it keeps its steps. Change what comes after it.`
+      );
+    }
+  }
+  const changes = planChangesOf(current, revised);
+  const unchanged = JSON.stringify(current) === JSON.stringify(revised);
+  // The owner approves the change before anything that has not started runs:
+  // when their approval of the plan does not cover changes, and when a run
+  // that read content from outside adds an action.
+  const approval = context.approval || {};
+  const tainted = options.run?.taint === true || runReadOutsideContent(stepStates);
+  const needsApproval =
+    !unchanged &&
+    ((approval.required === true && approval.coversLaterChanges === false) ||
+      (tainted && changes.addedActions.length > 0));
+  if (needsApproval && planStepCount(checked.plan) > maxSteps - 1) {
+    return refusal('PLAN_INVALID', 'The plan is not valid. Fix each problem and try again.', {
+      errors: [
+        {
+          pointer: '/steps',
+          message: `This change needs the owner's approval, which takes a step: the plan has at most ${Math.max(1, maxSteps - 1)} steps, the steps of its loops included`
+        }
+      ]
+    });
+  }
+  const allGates = [...gates];
+  if (needsApproval) {
+    const statuses = {};
+    for (const step of checked.plan.steps) {
+      statuses[step.id] = stepStates[step.id]?.status || 'pending';
+    }
+    const shown = {
+      changes,
+      statuses,
+      language: typeof params.language === 'string' ? params.language : 'en'
+    };
+    // The owner approves every step and tool the revision lists: a text too
+    // long for the question is refused, never cut.
+    if (reapprovalTextOf(checked.plan, shown).length > MAX_APPROVAL_CHARS) {
+      return refusal('PLAN_INVALID', 'The plan is not valid. Fix each problem and try again.', {
+        errors: [
+          {
+            pointer: '/steps',
+            message: 'The changed plan is too long to show for approval. Write a shorter plan.'
+          }
+        ]
+      });
+    }
+    allGates.push({
+      after: gateAnchorOf(checked.plan, stepStates, context, gates),
+      step: reapprovalStepOf(checked.plan, { number: gates.length + 1, ...shown })
+    });
+  }
+  const workflow = buildPlanDefinition(checked.plan, context, { gates: allGates, listSteps });
   const callId = String(options.idempotencyKey || `${executionId}:${Date.now()}`);
   try {
     const result = await definitions.amend(
@@ -345,7 +492,7 @@ async function revisePlan(toolId, params, options, deps) {
         ...(toolId === PLAN_CLOSE_STEP_TOOL_ID && Number.isInteger(record.revision)
           ? { expectedRevision: record.revision }
           : {}),
-        stepStates: (await engine.stepsOf(executionId)) || {},
+        stepStates,
         limits
       }
     );
@@ -357,9 +504,12 @@ async function revisePlan(toolId, params, options, deps) {
         ? { reason: params.reason.slice(0, 500) }
         : {}),
       plan: renderPlan(checked.plan),
+      ...(needsApproval && !result.unchanged ? { awaitsApproval: true } : {}),
       message: result.unchanged
         ? 'The plan is unchanged.'
-        : `Stored as revision ${result.revision}. Go on with your step.`
+        : needsApproval
+          ? `Stored as revision ${result.revision}. The owner approves the changed plan before its next step runs. Go on with your step.`
+          : `Stored as revision ${result.revision}. Go on with your step.`
     };
   } catch (error) {
     return refusalOfError(error);

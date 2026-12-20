@@ -229,6 +229,7 @@ export function createAgentStep({ runService = null } = {}) {
     });
     if (result?.status !== 'ok') throw modelError(result, 'The Agent step could not answer');
     let text = String(result.text ?? '');
+    const tainted = result.tainted === true;
     if (shapeLater) {
       // The answer the tools found, in the shape of the schema: one more call,
       // without tools, that only restates it.
@@ -267,7 +268,9 @@ export function createAgentStep({ runService = null } = {}) {
         runId: result.runId,
         ...(fresh ? {} : { segment }),
         ...(result.model ? { model: result.model } : {}),
-        ...(result.usage ? { usage: result.usage } : {})
+        ...(result.usage ? { usage: result.usage } : {}),
+        // The step read content from outside: a later change of a plan asks again.
+        ...(tainted ? { tainted: true } : {})
       }
     };
   };
