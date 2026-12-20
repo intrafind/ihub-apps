@@ -11590,7 +11590,7 @@
       "people_other": "{{count}} Personen",
       "evaluation": {
         "title": "Auswertung",
-        "subtitle": "Messen Sie eine Schutzregel an Beispieltexten, bevor sie warnt oder blockiert: wie viel sie findet (Trefferquote) und wie oft sie richtig liegt (Genauigkeit). Die Beispieltexte sind erfunden; nichts aus echten Chats wird verwendet.",
+        "subtitle": "Messen Sie eine Schutzregel an Beispieltexten, bevor sie warnt oder blockiert: wie viel sie findet (Trefferquote) und wie oft sie richtig liegt (Genauigkeit). Nutzen Sie die mitgelieferten, erfundenen Texte oder schreiben oder laden Sie eigene hoch. Nichts aus echten Chats wird verwendet.",
         "loadError": "Die Auswertung konnte nicht geladen werden",
         "runLoadError": "Der Lauf konnte nicht geladen werden",
         "newRun": "Neue Auswertung",
@@ -11685,7 +11685,99 @@
         },
         "entityModel": "Entitätenmodell „{{name}}“",
         "entityService": "NER-Dienst „{{name}}“",
-        "licence": "Lizenz: {{licence}}"
+        "licence": "Lizenz: {{licence}}",
+        "setNameLabel": "Name",
+        "setLanguageLabel": "Sprache der Texte",
+        "copySet": "Kopie anlegen",
+        "setDeleted": "Beispieltexte gelöscht.",
+        "newSet": "Beispieltexte schreiben",
+        "uploadSet": "Datei hochladen",
+        "own": "Eigene",
+        "editSetNamed": "„{{name}}“ bearbeiten",
+        "editSet": "Bearbeiten",
+        "copySetNamed": "Kopie von „{{name}}“ anlegen",
+        "downloadNamed": "„{{name}}“ als {{format}} herunterladen",
+        "deleteSetNamed": "„{{name}}“ löschen",
+        "uploaded_one": "„{{name}}“ mit {{count}} Text hinzugefügt.",
+        "uploaded_other": "„{{name}}“ mit {{count}} Texten hinzugefügt.",
+        "deleteSetTitle": "„{{name}}“ löschen?",
+        "deleteSetConfirm": "Die Texte und alle Auswertungen damit werden gelöscht. Das lässt sich nicht rückgängig machen.",
+        "problemText": "Text {{line}}",
+        "problemLine": "Zeile {{line}}",
+        "moreProblems_one": "Und {{count}} weiterer Fehler.",
+        "moreProblems_other": "Und {{count}} weitere Fehler.",
+        "language": {
+          "de": "Deutsch",
+          "en": "Englisch",
+          "fr": "Französisch",
+          "es": "Spanisch",
+          "it": "Italienisch",
+          "nl": "Niederländisch",
+          "other": "Andere oder gemischt"
+        },
+        "problem": {
+          "notAnObject": "Das ist kein Texteintrag.",
+          "invalidId": "Die ID darf Buchstaben, Ziffern, Punkte, Doppelpunkte, Binde- und Unterstriche enthalten, höchstens 64.",
+          "missingText": "Der Text fehlt.",
+          "textTooLong": "Der Text ist länger als 20.000 Zeichen.",
+          "notAList": "Das muss eine Liste sein.",
+          "tooManySpans": "Ein Text kann höchstens 200 markierte Stellen haben.",
+          "unknownKind": "Diese Art ist unbekannt. Nutzen Sie eine Art aus der Dokumentation oder custom:<Bezeichnung>.",
+          "invalidOffsets": "Anfang und Ende müssen ganze Zahlen sein, das Ende nach dem Anfang.",
+          "outsideText": "Die Stelle endet nach dem Text.",
+          "valueMismatch": "An diesen Positionen steht nicht der angegebene Wert.",
+          "invalidTags": "Schlagwörter müssen eine Liste kurzer Wörter sein.",
+          "tooManyEntries": "Es sind mehr als 2.000 Texte.",
+          "fileTooLarge": "Die Datei ist größer als 5 MB.",
+          "notUtf8": "Die Datei ist nicht als UTF-8 gespeichert. Speichern Sie sie als UTF-8 und laden Sie sie erneut hoch.",
+          "noEntries": "Es gibt keine Texte.",
+          "invalidJson": "Diese Zeile ist kein gültiges JSON.",
+          "unclosedQuote": "Ein hier geöffnetes Anführungszeichen wird nie geschlossen.",
+          "missingColumn": "Diese Spalte fehlt.",
+          "missingId": "Die ID fehlt.",
+          "missingValue": "Der Wert fehlt.",
+          "valueNotInText": "Der Wert kommt im Text nicht vor.",
+          "duplicateId": "Diese ID kommt zweimal vor.",
+          "verdictSet": "Nur Beispieltexte mit markierten Stellen lassen sich kopieren."
+        },
+        "upload": {
+          "title": "Beispieltexte hochladen",
+          "hint": "Eine JSONL-Datei mit einem Text pro Zeile oder eine CSV-Datei mit den Spalten id, text, kind und value. Höchstens 5 MB und 2.000 Texte.",
+          "file": "Datei",
+          "tooLarge": "Die Datei ist größer als 5 MB.",
+          "format": "Format",
+          "busy": "Wird hochgeladen …",
+          "submit": "Hochladen"
+        },
+        "editor": {
+          "textLabel": "Text {{number}}",
+          "removeText": "Text entfernen",
+          "markHint": "Markieren Sie eine Stelle im Text, wählen Sie, was sie ist, und klicken Sie auf Markieren.",
+          "kindLabel": "Was die Stelle ist",
+          "ownLabel": "Eigene Bezeichnung …",
+          "ownLabelName": "Eigene Bezeichnung",
+          "ownLabelPlaceholder": "z. B. projekt-code",
+          "markSelection": "„{{passage}}“ markieren",
+          "mark": "Markieren",
+          "create": "Anlegen",
+          "marksDropped_one": "{{count}} markierte Stelle steht nicht mehr im Text und wurde entfernt.",
+          "marksDropped_other": "{{count}} markierte Stellen stehen nicht mehr im Text und wurden entfernt.",
+          "marksTitle": "Markierte Stellen",
+          "noMarks": "Nichts markiert: Eine Schutzregel sollte in diesem Text nichts finden.",
+          "removeMark": "Markierung auf „{{passage}}“ entfernen",
+          "saved": "Beispieltexte gespeichert.",
+          "loadError": "Die Beispieltexte konnten nicht geladen werden",
+          "newTitle": "Neue Beispieltexte",
+          "editTitle": "Beispieltexte bearbeiten",
+          "intro": "Schreiben oder fügen Sie Texte ein, wie Ihre Nutzer sie senden, und markieren Sie jede Stelle, die eine Schutzregel finden soll. Eine Auswertung zeigt dann, wie viel davon die Schutzregel findet. Die Texte werden verschlüsselt gespeichert.",
+          "shippedHint": "Mitgelieferte Beispieltexte lassen sich nicht ändern. Legen Sie eine Kopie an, um sie zu ändern.",
+          "addText": "Text hinzufügen",
+          "reload": "Aktuelle Fassung laden",
+          "saving": "Wird gespeichert …",
+          "save": "Speichern",
+          "evaluate": "Mit diesen Texten auswerten",
+          "unsaved": "Noch nicht gespeichert."
+        }
       }
     }
   },
@@ -16336,7 +16428,14 @@
     "GUARDRAIL_EVAL_RUN_NOT_FOUND": "Diese Auswertung gibt es nicht.",
     "GUARDRAIL_EVAL_DETECTOR_UNAVAILABLE": "Das lässt sich nicht auswerten. Prüfen Sie, ob die Schutzregel noch existiert und eine Wortliste oder ein Muster hat.",
     "GUARDRAIL_EVAL_RUN_STATE": "Diese Auswertung lässt sich in ihrem jetzigen Zustand nicht ändern.",
-    "GUARDRAIL_EVAL_QUEUE_FULL": "Es warten schon fünf Auswertungen. Versuchen Sie es in einer Minute erneut."
+    "GUARDRAIL_EVAL_QUEUE_FULL": "Es warten schon fünf Auswertungen. Versuchen Sie es in einer Minute erneut.",
+    "GUARDRAIL_EVAL_SET_INVALID": "Die Beispieltexte haben Fehler. Die Liste zeigt, wo.",
+    "GUARDRAIL_EVAL_SET_TOO_LARGE": "Diese Beispieltexte sind zu groß: höchstens 5 MB, 2.000 Texte und 20.000 Zeichen pro Text.",
+    "GUARDRAIL_EVAL_SET_READ_ONLY": "Mitgelieferte Beispieltexte lassen sich nicht ändern oder löschen. Legen Sie eine Kopie an, um sie zu ändern.",
+    "GUARDRAIL_EVAL_SET_LIMIT": "Es gibt schon 50 Sätze eigener Beispieltexte. Löschen Sie zuerst einen.",
+    "GUARDRAIL_EVAL_SET_CHANGED": "Jemand hat diese Beispieltexte inzwischen geändert. Öffnen Sie sie erneut, um die Änderungen zu sehen.",
+    "GUARDRAIL_EVAL_SET_IN_USE": "Eine Auswertung wartet auf diese Beispieltexte oder misst sie gerade. Warten Sie, bis sie endet, oder brechen Sie sie ab.",
+    "GUARDRAIL_EVAL_SET_IF_MATCH_REQUIRED": "Geben Sie die Version der Beispieltexte an, die Sie geändert haben (If-Match)."
   },
   "workspace": {
     "backTo": "Zurück zu {{name}}",
@@ -17523,7 +17622,6 @@
       "instructionsHint": "Wie der Agent arbeitet: Schritte, Quellen, Ton, was er nicht tun darf.",
       "model": "Modell",
       "defaultModel": "Standardmodell",
-      "worksWith": "Arbeitet mit",
       "webSearch": "Websuche",
       "upload": "Dateien, die Sie hochladen",
       "save": "Speichern",
@@ -17551,6 +17649,18 @@
         "approvalCoversChangesHint": "Der Agent kann Schritte, die noch nicht begonnen haben, ändern, ohne Sie erneut zu fragen.",
         "approvalFixedHint": "Ein Plan läuft so, wie Sie ihn freigegeben haben: Der Agent kann ihn während des Laufs nicht ändern.",
         "approvalScheduledWarning": "Geplante Läufe warten jedes Mal auf Sie."
+      },
+      "sections": {
+        "about": "Über den Agenten"
+      },
+      "tools": {
+        "title": "Was er nutzen kann",
+        "hint": "Der Agent nutzt nur, was Sie hier einschalten, und nur, was Sie selbst nutzen dürfen.",
+        "skills": "Skills",
+        "projects": "Projekte, aus denen er antwortet",
+        "projectsHint": "Höchstens {{max}}. Der Agent findet Dokumente nur in Projekten, die Sie nutzen dürfen.",
+        "integrations": "Angebundene Systeme",
+        "integrationsHint": "Höchstens {{max}}, jedes mit höchstens {{maxActions}} Aktionen. Der Agent bekommt nur die Aktionen, die Sie einschalten."
       }
     },
     "endState": {
@@ -17655,6 +17765,11 @@
       "closedStep": "Der Agent hat einen Schritt herausgenommen, den er nicht mehr braucht.",
       "revised": "Der Agent hat den Plan während der Arbeit geändert.",
       "unavailable": "Die Änderungen an diesem Plan können nicht angezeigt werden."
+    },
+    "saveAsWorkflow": {
+      "button": "Als Workflow speichern",
+      "saving": "Wird gespeichert…",
+      "failed": "Der Plan konnte nicht als Workflow gespeichert werden."
     }
   }
 }

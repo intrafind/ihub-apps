@@ -84,6 +84,12 @@ export const RUNTIME_ERASURE_TABLE = Object.freeze({
       'Evaluation runs of shipped sets: numbers and detector settings, no person in them; ' +
       'who started a run is in the audit log only.'
   },
+  'guardrail-eval-sets': {
+    filedUnder: 'system',
+    exempt:
+      "An admin's own evaluation sets: sample texts, encrypted, filed under nobody; " +
+      'who made or changed a set is in the audit log only.'
+  },
   'provenance-meta': {
     filedUnder: 'system',
     exempt: 'One document: the installation id.'

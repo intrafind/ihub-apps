@@ -545,6 +545,13 @@ export const RUNTIME_NAMESPACES = Object.freeze({
    * newest 50 runs are kept.
    */
   guardrailEvalRuns: 'guardrail-eval-runs',
+  /**
+   * An admin's own guardrail evaluation sets (#4433): one document per set
+   * (name, language, counts, content hash, the wrapped key) and one blob per
+   * version of its texts, encrypted (`<setId>__<versionId>`). No person is
+   * recorded; who made or changed a set is in the audit log.
+   */
+  guardrailEvalSets: 'guardrail-eval-sets',
   /** One-time import markers, shared by every runtime store that has one. */
   runtimeImports: 'runtime-imports'
 });
@@ -611,7 +618,8 @@ export const STORED_BLOB_NAMESPACES = Object.freeze([
   ...Object.values(BLOB_NAMESPACES),
   RUNTIME_NAMESPACES.artifacts,
   RUNTIME_NAMESPACES.websiteCorpora,
-  RUNTIME_NAMESPACES.guardrailEvalRuns
+  RUNTIME_NAMESPACES.guardrailEvalRuns,
+  RUNTIME_NAMESPACES.guardrailEvalSets
 ]);
 
 /**

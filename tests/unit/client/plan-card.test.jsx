@@ -34,9 +34,31 @@ jest.mock('react-i18next', () => ({
   useTranslation: () => ({ t, i18n: { language: 'en' } })
 }));
 const mockGet = jest.fn();
+const mockPost = jest.fn();
 jest.mock('../../../client/src/api/client', () => ({
   __esModule: true,
-  apiClient: { get: (...args) => mockGet(...args) }
+  apiClient: { get: (...args) => mockGet(...args), post: (...args) => mockPost(...args) }
+}));
+let mockAuth = null;
+jest.mock('../../../client/src/shared/contexts/authContextValue', () => ({
+  __esModule: true,
+  useOptionalAuth: () => mockAuth
+}));
+let mockFlags = {};
+jest.mock('../../../client/src/shared/hooks/useFeatureFlags', () => ({
+  __esModule: true,
+  useFeatureFlags: () => ({ isEnabled: (key, fallback) => mockFlags[key] ?? fallback })
+}));
+const mockNavigate = jest.fn();
+let mockWorkflowSettings = null;
+jest.mock('../../../client/src/features/workflows/hooks/useUserWorkflows', () => ({
+  __esModule: true,
+  useUserWorkflowSettings: () => ({ settings: mockWorkflowSettings, loading: false })
+}));
+jest.mock('react-router-dom', () => ({
+  __esModule: true,
+  ...jest.requireActual('react-router-dom'),
+  useNavigate: () => mockNavigate
 }));
 // `debugLog` reads `import.meta`, which this jest setup cannot load.
 jest.mock('../../../client/src/utils/debugLog', () => ({
@@ -299,5 +321,86 @@ describe('the plan card', () => {
     } finally {
       jest.useRealTimers();
     }
+  });
+});
+
+describe('saving a finished plan as a workflow', () => {
+  const { MemoryRouter } = jest.requireActual('react-router-dom');
+  const DONE = { ...PLAN, status: 'completed', locked: false };
+
+  beforeEach(() => {
+    mockAuth = { isAuthenticated: true };
+    mockFlags = { workflows: true, userWorkflows: true };
+    mockWorkflowSettings = { canCreate: true };
+    mockPost.mockReset();
+    mockNavigate.mockReset();
+    mockGet.mockImplementation(url =>
+      Promise.resolve({ data: url.endsWith('/plan/revisions') ? REVISIONS : DONE })
+    );
+  });
+
+  it('saves the plan and opens the new workflow in the editor', async () => {
+    mockPost.mockResolvedValue({ data: { id: 'uwf_abc' } });
+    render(
+      <MemoryRouter>
+        <PlanCard runId="plan-1" />
+      </MemoryRouter>
+    );
+    fireEvent.click(await screen.findByRole('button', { name: 'Save as workflow' }));
+    await waitFor(() => expect(mockNavigate).toHaveBeenCalledWith('/workflows/mine/uwf_abc'));
+    expect(mockPost).toHaveBeenCalledWith('/user-workflows/_from-plan', { runId: 'plan-1' });
+  });
+
+  it('says why when the plan cannot be saved', async () => {
+    mockPost.mockRejectedValue({ response: { data: { detail: 'Web search is not available' } } });
+    render(
+      <MemoryRouter>
+        <PlanCard runId="plan-1" />
+      </MemoryRouter>
+    );
+    fireEvent.click(await screen.findByRole('button', { name: 'Save as workflow' }));
+    expect(await screen.findByTestId('plan-save-as-workflow-error')).toHaveTextContent(
+      'Web search is not available'
+    );
+    expect(mockNavigate).not.toHaveBeenCalled();
+  });
+
+  it('is not offered while the plan runs, without personal workflows, or outside a router', async () => {
+    mockGet.mockImplementation(() => Promise.resolve({ data: { ...DONE, status: 'running' } }));
+    const { unmount } = render(
+      <MemoryRouter>
+        <PlanCard runId="plan-1" />
+      </MemoryRouter>
+    );
+    await screen.findByTestId('plan-steps');
+    expect(screen.queryByTestId('plan-save-as-workflow')).toBeNull();
+    unmount();
+
+    mockGet.mockImplementation(() => Promise.resolve({ data: DONE }));
+    mockFlags = { workflows: true, userWorkflows: false };
+    const second = render(
+      <MemoryRouter>
+        <PlanCard runId="plan-1" />
+      </MemoryRouter>
+    );
+    await screen.findByTestId('plan-steps');
+    expect(screen.queryByTestId('plan-save-as-workflow')).toBeNull();
+    second.unmount();
+
+    mockFlags = { workflows: true, userWorkflows: true };
+    render(<PlanCard runId="plan-1" />);
+    await screen.findByTestId('plan-steps');
+    expect(screen.queryByTestId('plan-save-as-workflow')).toBeNull();
+  });
+
+  it('is not offered to a person who may not create workflows', async () => {
+    mockWorkflowSettings = { canCreate: false };
+    render(
+      <MemoryRouter>
+        <PlanCard runId="plan-1" />
+      </MemoryRouter>
+    );
+    await screen.findByTestId('plan-steps');
+    expect(screen.queryByTestId('plan-save-as-workflow')).toBeNull();
   });
 });

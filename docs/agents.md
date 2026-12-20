@@ -21,9 +21,22 @@ and gave you the permission.
 
 1. Select **Agents** in the sidebar, then **New agent**.
 2. Enter a **Name** and a **Goal**. The goal is what the agent works towards in every chat.
-3. Optional: a **Description**, **Instructions** (how it works: steps, sources, tone, what it must
-   not do), a **Model**, and what it **Works with** (web search, files you upload).
-4. Select **Create agent**.
+3. Optional: a **Description** and **Instructions** (how it works: steps, sources, tone, what it
+   must not do).
+4. Under **How it works**, choose how the agent works and its **Model**.
+5. Under **What it can use**, switch on what the agent may use (see below).
+6. Select **Create agent**.
+
+### What it can use
+
+- **Web search** and **Files you upload**.
+- **Projects it answers from**: at most 3. The agent finds documents only in projects you may use.
+- **Skills**, when skills are switched on for your installation.
+- **Connected systems**: at most 5, such as Jira or an MCP server, each with at most 30 actions.
+  Switch a system on, then switch off the actions the agent must not call. The agent gets only the
+  actions you leave on.
+
+The lists show only what you may use yourself.
 
 The form says **Runs as you, with your connections.** The agent can do what you can do, and no
 more. If you lose access to something, the agent loses it too.
@@ -108,6 +121,24 @@ and why. The first entry is the plan the agent started with.
 
 When you open the chat again later, the card shows the plan as it ended and its history. After the
 run is deleted, the card says that the plan is no longer kept.
+
+### Keep a plan as a workflow
+
+When a plan has finished, select **Save as workflow** on its card. iHub saves the plan as one of
+your own workflows and opens it in the step editor, so you can run the same steps again without the
+agent planning them. The button is there when personal workflows are switched on and you may create
+them.
+
+The workflow has the plan's steps in the same order, and its final check tests what "done" meant.
+Some things stay behind:
+
+- The approvals of the plan. You run your own workflow, so nobody needs to approve it.
+- The agent's own instructions. You can share the workflow without sharing the agent.
+- Web search becomes the first web search engine you may use, as a workflow step names one. If
+  there is none, the plan cannot be saved, and the card says why.
+
+A step that uses something you may not use in your own workflows, such as a model or an action, is
+refused with the reason, and nothing is saved.
 
 ## Give an agent a task
 

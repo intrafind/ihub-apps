@@ -86,11 +86,18 @@ import {
   validateContent
 } from '../services/userWorkflows/userWorkflowDefinition.js';
 import { startWorkflow } from '../services/workflow/startWorkflow.js';
+import { getWorkflowEngineV2, isV2State } from '../services/workflow/v2/engine.js';
+import { getDefinitionStore } from '../services/workflow/v2/DefinitionStore.js';
+import { planSearchesTheWeb, workflowOfPlan } from '../services/agents/planToWorkflow.js';
+import { resolveWebSearchEngine } from '../services/tools/webSearchResolver.js';
+import { loadTools } from '../services/tools/catalog.js';
+import { AUTO_ENGINE } from '../services/search/webSearchEngines.js';
 import { getExecutionRegistry } from '../services/workflow/ExecutionRegistry.js';
 import { assertProjectInputs } from '../services/workflow/projectNodes.js';
 import {
   userWorkflowBodySchema,
   userWorkflowDuplicateSchema,
+  userWorkflowFromPlanSchema,
   userWorkflowRunSchema,
   userWorkflowSharesSchema,
   userWorkflowTransferSchema
@@ -738,8 +745,13 @@ export function parseWorkflowDraftRequest(body) {
  * @param {import('express').Express} app
  * @param {Object} [dependencies]
  * @param {{complete: Function}} [dependencies.llmClient] - The model client of the step draft.
+ * @param {Object} [dependencies.workflowEngineV2] - Tests: the engine a saved plan is read from.
+ * @param {Object} [dependencies.workflowDefinitions] - Tests: the store of the run's plan.
  */
-export default function registerUserWorkflowRoutes(app, { llmClient = null } = {}) {
+export default function registerUserWorkflowRoutes(
+  app,
+  { llmClient = null, workflowEngineV2 = null, workflowDefinitions = null } = {}
+) {
   const gate = [
     requireFeature(WORKFLOWS_FEATURE),
     requireFeature(USER_WORKFLOWS_FEATURE),
@@ -907,6 +919,75 @@ export default function registerUserWorkflowRoutes(app, { llmClient = null } = {
       res.json(draft);
     }
   );
+
+  /**
+   * @swagger
+   * /api/user-workflows/_from-plan:
+   *   post:
+   *     summary: Save the finished plan of a planned agent's run as a personal workflow
+   *     description: |
+   *       Body `{ runId, name? }`: a completed run of the caller that wrote its own plan.
+   *       The new workflow has the plan's steps in their order and its done criteria as
+   *       the Check step. The approvals of the plan and the agent's own prompt are left
+   *       out; web search becomes the first web search engine the caller may use. Answers 201
+   *       with the workflow and its `Location`. 404 `NOT_FOUND` for a run that is not the
+   *       caller's; 400 `VALIDATION_FAILED` for a run that is not a finished plan.
+   *     tags:
+   *       - Workflows
+   */
+  app.post(buildServerPath(`${base}/_from-plan`), ...gate, async (req, res) => {
+    const deps = requireUserWorkflows(req);
+    if (!mayCreateUserWorkflows(req.user)) {
+      throw refusal('You cannot create workflows');
+    }
+    const body = userWorkflowFromPlanSchema.parse(req.body || {});
+    assertValidId(body.runId, 'run');
+    const engine = workflowEngineV2 || getWorkflowEngineV2();
+    const state = await engine.getState(body.runId);
+    // Only the person who ran it keeps a plan: anyone else learns nothing of the run.
+    const startedBy = state?.data?._workflow?.startedBy;
+    if (!isV2State(state) || !startedBy || String(startedBy) !== String(req.user.id)) {
+      throw new ServiceError('NOT_FOUND', 'Run not found');
+    }
+    const definitions = workflowDefinitions || getDefinitionStore();
+    let record;
+    try {
+      record = await definitions.get(body.runId, { cache: false });
+    } catch (error) {
+      if (error.code === 'WORKFLOW_DEFINITION_MISSING') {
+        throw new ServiceError(
+          'WORKFLOW_DEFINITION_MISSING',
+          'The plan of this run is no longer kept'
+        );
+      }
+      throw error;
+    }
+    if (record.source?.locked !== false) {
+      throw new ServiceError(
+        'VALIDATION_FAILED',
+        'This run follows a workflow, not a plan of its own'
+      );
+    }
+    if (state.status !== 'completed') {
+      throw new ServiceError('VALIDATION_FAILED', 'Only a plan that finished can be saved');
+    }
+    // The engine the plan's own web search took for this person (`auto`).
+    const searchEngine = planSearchesTheWeb(record.definition)
+      ? (resolveWebSearchEngine(AUTO_ENGINE, { user: req.user, tools: await loadTools() })?.id ??
+        null)
+      : null;
+    const built = workflowOfPlan(record.definition, { name: body.name, engine: searchEngine });
+    if (built.error) throw refusal(built.error, 'USER_WORKFLOW_STEP_NOT_ALLOWED');
+    const content = checkedContent('uwf_new', { workflow: built.workflow });
+    await createOwned(
+      req,
+      res,
+      deps,
+      content,
+      { scope: 'run', id: body.runId },
+      copy => `Saved the plan of run ${body.runId} as personal workflow ${copy.id}`
+    );
+  });
 
   /**
    * @swagger

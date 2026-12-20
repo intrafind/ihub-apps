@@ -11054,7 +11054,7 @@
       "people_other": "{{count}} people",
       "evaluation": {
         "title": "Evaluation",
-        "subtitle": "Measure a guardrail on sample texts before it warns or blocks: how much it finds (recall) and how often it is right (precision). The sample texts are made up; nothing of a real chat is used.",
+        "subtitle": "Measure a guardrail on sample texts before it warns or blocks: how much it finds (recall) and how often it is right (precision). Use the shipped texts, which are made up, or write or upload your own. Nothing from real chats is used.",
         "loadError": "The evaluation could not be loaded",
         "runLoadError": "The run could not be loaded",
         "newRun": "New evaluation",
@@ -11149,7 +11149,99 @@
         },
         "entityModel": "Entity model \"{{name}}\"",
         "entityService": "NER service \"{{name}}\"",
-        "licence": "Licence: {{licence}}"
+        "licence": "Licence: {{licence}}",
+        "setNameLabel": "Name",
+        "setLanguageLabel": "Language of the texts",
+        "copySet": "Make a copy",
+        "setDeleted": "Sample texts deleted.",
+        "newSet": "Write sample texts",
+        "uploadSet": "Upload a file",
+        "own": "Own",
+        "editSetNamed": "Edit \"{{name}}\"",
+        "editSet": "Edit",
+        "copySetNamed": "Make a copy of \"{{name}}\"",
+        "downloadNamed": "Download \"{{name}}\" as {{format}}",
+        "deleteSetNamed": "Delete \"{{name}}\"",
+        "uploaded_one": "\"{{name}}\" added with {{count}} text.",
+        "uploaded_other": "\"{{name}}\" added with {{count}} texts.",
+        "deleteSetTitle": "Delete \"{{name}}\"?",
+        "deleteSetConfirm": "The texts and every evaluation of them are deleted. This cannot be undone.",
+        "problemText": "Text {{line}}",
+        "problemLine": "Line {{line}}",
+        "moreProblems_one": "And {{count}} more problem.",
+        "moreProblems_other": "And {{count}} more problems.",
+        "language": {
+          "de": "German",
+          "en": "English",
+          "fr": "French",
+          "es": "Spanish",
+          "it": "Italian",
+          "nl": "Dutch",
+          "other": "Other or mixed"
+        },
+        "problem": {
+          "notAnObject": "This is not a text entry.",
+          "invalidId": "The id may hold letters, digits, dots, colons, hyphens and underscores, at most 64.",
+          "missingText": "The text is missing.",
+          "textTooLong": "The text is longer than 20,000 characters.",
+          "notAList": "This must be a list.",
+          "tooManySpans": "A text can have at most 200 marked passages.",
+          "unknownKind": "This kind is not known. Use a kind from the documentation or custom:<label>.",
+          "invalidOffsets": "Start and end must be whole numbers, with end after start.",
+          "outsideText": "The passage ends after the text.",
+          "valueMismatch": "The passage at these positions is not the value given.",
+          "invalidTags": "Tags must be a list of short words.",
+          "tooManyEntries": "There are more than 2,000 texts.",
+          "fileTooLarge": "The file is larger than 5 MB.",
+          "notUtf8": "The file is not saved as UTF-8. Save it as UTF-8 and upload it again.",
+          "noEntries": "There are no texts.",
+          "invalidJson": "This line is not valid JSON.",
+          "unclosedQuote": "A quote opened here is never closed.",
+          "missingColumn": "This column is missing.",
+          "missingId": "The id is missing.",
+          "missingValue": "The value is missing.",
+          "valueNotInText": "The value does not occur in the text.",
+          "duplicateId": "This id is used twice.",
+          "verdictSet": "Only sample texts with marked passages can be copied."
+        },
+        "upload": {
+          "title": "Upload sample texts",
+          "hint": "A JSONL file with one text per line, or a CSV file with the columns id, text, kind and value. At most 5 MB and 2,000 texts.",
+          "file": "File",
+          "tooLarge": "The file is larger than 5 MB.",
+          "format": "Format",
+          "busy": "Uploading…",
+          "submit": "Upload"
+        },
+        "editor": {
+          "textLabel": "Text {{number}}",
+          "removeText": "Remove text",
+          "markHint": "Select a passage in the text, choose what it is and press Mark.",
+          "kindLabel": "What the passage is",
+          "ownLabel": "Own label…",
+          "ownLabelName": "Own label",
+          "ownLabelPlaceholder": "e.g. project-code",
+          "markSelection": "Mark \"{{passage}}\"",
+          "mark": "Mark",
+          "create": "Create",
+          "marksDropped_one": "{{count}} marked passage is no longer in the text and was removed.",
+          "marksDropped_other": "{{count}} marked passages are no longer in the text and were removed.",
+          "marksTitle": "Marked passages",
+          "noMarks": "Nothing marked: a guardrail should find nothing in this text.",
+          "removeMark": "Remove the mark on \"{{passage}}\"",
+          "saved": "Sample texts saved.",
+          "loadError": "The sample texts could not be loaded",
+          "newTitle": "New sample texts",
+          "editTitle": "Edit sample texts",
+          "intro": "Write or paste texts like the ones your users send, and mark every passage a guardrail should find. An evaluation then shows how much of it the guardrail finds. The texts are stored encrypted.",
+          "shippedHint": "Shipped sample texts cannot be changed. Make a copy to change them.",
+          "addText": "Add a text",
+          "reload": "Load the current version",
+          "saving": "Saving…",
+          "save": "Save",
+          "evaluate": "Evaluate with these texts",
+          "unsaved": "Not saved yet."
+        }
       }
     }
   },
@@ -16337,7 +16429,14 @@
     "GUARDRAIL_EVAL_RUN_NOT_FOUND": "This evaluation does not exist.",
     "GUARDRAIL_EVAL_DETECTOR_UNAVAILABLE": "This cannot be evaluated. Check that the guardrail still exists and has a word list or a pattern.",
     "GUARDRAIL_EVAL_RUN_STATE": "This evaluation cannot be changed in its current state.",
-    "GUARDRAIL_EVAL_QUEUE_FULL": "Five evaluations are waiting already. Try again in a minute."
+    "GUARDRAIL_EVAL_QUEUE_FULL": "Five evaluations are waiting already. Try again in a minute.",
+    "GUARDRAIL_EVAL_SET_INVALID": "The sample texts have problems. The list shows where.",
+    "GUARDRAIL_EVAL_SET_TOO_LARGE": "These sample texts are too large: at most 5 MB, 2,000 texts and 20,000 characters per text.",
+    "GUARDRAIL_EVAL_SET_READ_ONLY": "Shipped sample texts cannot be changed or deleted. Make a copy to change them.",
+    "GUARDRAIL_EVAL_SET_LIMIT": "There are 50 sets of own sample texts already. Delete one first.",
+    "GUARDRAIL_EVAL_SET_CHANGED": "Someone changed these sample texts meanwhile. Open them again to see the changes.",
+    "GUARDRAIL_EVAL_SET_IN_USE": "An evaluation is waiting for or measuring these sample texts now. Wait until it ends or cancel it.",
+    "GUARDRAIL_EVAL_SET_IF_MATCH_REQUIRED": "Name the version of the sample texts you changed (If-Match)."
   },
   "workspace": {
     "backTo": "Back to {{name}}",
@@ -17524,7 +17623,6 @@
       "instructionsHint": "How the agent works: steps, sources, tone, what it must not do.",
       "model": "Model",
       "defaultModel": "Default model",
-      "worksWith": "Works with",
       "webSearch": "Web search",
       "upload": "Files you upload",
       "save": "Save",
@@ -17552,6 +17650,18 @@
         "approvalCoversChangesHint": "The agent can change steps that have not started yet without asking you again.",
         "approvalFixedHint": "A plan runs as you approved it: the agent cannot change it while it runs.",
         "approvalScheduledWarning": "Scheduled runs will wait for you each time."
+      },
+      "sections": {
+        "about": "About the agent"
+      },
+      "tools": {
+        "title": "What it can use",
+        "hint": "The agent uses only what you switch on here, and only what you may use yourself.",
+        "skills": "Skills",
+        "projects": "Projects it answers from",
+        "projectsHint": "At most {{max}}. The agent finds documents only in projects you may use.",
+        "integrations": "Connected systems",
+        "integrationsHint": "At most {{max}}, each with at most {{maxActions}} actions. The agent gets only the actions you switch on."
       }
     },
     "endState": {
@@ -17656,6 +17766,11 @@
       "closedStep": "The agent took out a step it no longer needs.",
       "revised": "The agent changed the plan while it worked.",
       "unavailable": "The changes to this plan cannot be shown."
+    },
+    "saveAsWorkflow": {
+      "button": "Save as workflow",
+      "saving": "Saving…",
+      "failed": "The plan could not be saved as a workflow."
     }
   }
 }

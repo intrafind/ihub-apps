@@ -380,7 +380,14 @@ export class EvalRunner {
         detector.spec ? resolveEvalDetector(detector.spec) : detector
       )
     );
-    const entries = (await readEntries(run.setId)) || [];
+    const entries = await readEntries(run.setId);
+    // A set deleted or replaced since the run was queued: fail instead of
+    // finishing "done" with nothing measured.
+    if (!entries) {
+      const error = new Error('The sample texts of this run cannot be read');
+      error.name = 'EvalSetUnavailableError';
+      throw error;
+    }
     const started = performance.now();
     const span = startSpan('guardrail_eval.run', {
       root: true,

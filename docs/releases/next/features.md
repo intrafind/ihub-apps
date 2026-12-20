@@ -149,12 +149,13 @@ You can now stop content from reaching a model or an answer, or only watch for i
 You can now test a guardrail on sample texts before it acts on real messages.
 
 - Pick a set of sample texts, German or English, and the guardrails to measure.
+- Write your own sample texts and mark what a guardrail should find, or upload them as a JSONL or CSV file.
 - The result shows per kind how much was found, missed or found by mistake, as precision and recall.
 - Select a number to read the texts behind it.
 - The guardrail list and the switch to warn or block show the last result, and **Stale** after a change.
 - Measure an entity model or an NER service you run yourself, for names and addresses. iHub ships none.
 
-The sample texts are made up. Nothing of a real chat is used.
+The shipped sample texts are made up, and your own are stored encrypted. Nothing of a real chat is used.
 
 ![Result of the guardrail Personal data on the German sample texts: per kind the expected, right, missed and invented passages, precision and recall](../../assets/screenshots/releases/guardrail-evaluation-result.png)
 
@@ -879,6 +880,7 @@ goal and instructions. Every chat with it starts from those and from what it rem
 - Its **Memory** can be read and changed.
 - For a task of several steps, the agent keeps a to-do list. The answer's activity shows it as a checklist of what is done, in progress and open.
 - An agent can follow a fixed procedure: one of your workflows, at the version you chose. Every message starts the workflow.
+- Under **What it can use**, an agent gets web search, files, projects, skills and connected systems, with only the actions you switch on.
 
 To open agents to a pilot group after the upgrade, switch on **Admin → Features → Agents** and give
 only that group **Use agents** under **Admin → Groups**.
@@ -915,6 +917,7 @@ the result with it.
 - While a plan runs, the agent can change the steps that have not started. Your approval covers these changes unless you switch that off; then the chat asks you again.
 - Scheduled runs of an agent that asks for approval wait for you each time.
 - The answer shows the plan in one card: each step with its status, and a history of what the agent changed and why. A reopened chat shows the same while the run is still kept.
+- When a plan has finished, **Save as workflow** on its card keeps it as one of your own workflows and opens it in the step editor (with **Admin → Features → Personal workflows** switched on).
 
 **Learn more:** [Agents](../../agents.md#let-an-agent-plan-its-work)
 

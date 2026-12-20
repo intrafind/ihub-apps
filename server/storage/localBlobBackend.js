@@ -47,7 +47,16 @@ const PERSISTENT_KEY_SOURCES = new Set(['env', 'file', 'generated']);
  * @throws {KeyUnavailableError} With `keyMissing: true`.
  */
 export async function checkMasterKey(keys, { create = true } = {}) {
-  const master = await keys.ensureMasterKey({ create });
+  let master;
+  try {
+    master = await keys.ensureMasterKey({ create });
+  } catch (cause) {
+    // An unusable key file, or a new key that cannot be saved: the key
+    // service says which, and what to do.
+    const error = new KeyUnavailableError(cause.message, { cause });
+    error.keyMissing = true;
+    throw error;
+  }
   if (!master.initialized) {
     const error = new KeyUnavailableError(
       create

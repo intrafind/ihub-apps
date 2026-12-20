@@ -5,6 +5,7 @@
  * Requires Node.js 26.0.0 or later
  */
 
+const { pruneNativeOnnxRuntime } = require('./scripts/prune-onnxruntime.cjs');
 const fs = require('node:fs');
 const path = require('node:path');
 const { execSync, execFileSync } = require('node:child_process');
@@ -53,34 +54,6 @@ if (forcedPlatform && platformMap[forcedPlatform]) {
 if (!currentPlatform) {
   console.error(`Unsupported platform: ${forcedPlatform || os.platform()}`);
   process.exit(1);
-}
-
-/**
- * The native ONNX runtime (entity models) ships its libraries for every
- * system and the CUDA provider for Linux, about 600 MB. Keep only this
- * build's system and architecture, without CUDA and TensorRT: a GPU on Linux
- * needs the npm install or an NER service. DirectML (Windows) and CoreML
- * (macOS) are part of the kept files.
- */
-function pruneNativeOnnxRuntime(packageDir) {
-  const binDir = path.join(packageDir, 'bin');
-  if (!fs.existsSync(binDir)) return;
-  const keep = `${forcedPlatform || os.platform()}/${process.arch}`;
-  for (const napi of fs.readdirSync(binDir)) {
-    for (const system of fs.readdirSync(path.join(binDir, napi))) {
-      for (const arch of fs.readdirSync(path.join(binDir, napi, system))) {
-        const dir = path.join(binDir, napi, system, arch);
-        if (`${system}/${arch}` !== keep) {
-          fs.rmSync(dir, { recursive: true, force: true });
-          continue;
-        }
-        for (const file of fs.readdirSync(dir)) {
-          if (/providers_(cuda|tensorrt)/.test(file))
-            fs.rmSync(path.join(dir, file), { force: true });
-        }
-      }
-    }
-  }
 }
 
 const outputName = `${appName}-v${version}-${currentPlatform.suffix}`;
@@ -564,7 +537,9 @@ try {
     // The native ONNX runtime never fetches CUDA files: the package drops them.
     env: { ...process.env, ONNXRUNTIME_NODE_INSTALL: 'skip' }
   });
-  pruneNativeOnnxRuntime(path.join(outputDir, 'server', 'node_modules', 'onnxruntime-node'));
+  pruneNativeOnnxRuntime(path.join(outputDir, 'server', 'node_modules', 'onnxruntime-node'), {
+    system: forcedPlatform || os.platform()
+  });
   // npm's node_modules/.bin holds symlinks (Linux, macOS). The updater refuses
   // archives with links, and the server never runs those executables.
   execSync(`node scripts/update-signing.js strip-bin-links "${path.join(outputDir, 'server')}"`, {
