@@ -13728,6 +13728,15 @@
         "no_progress": "No progress toward the goal",
         "failed": "Goal not checked"
       }
+    },
+    "todo": {
+      "label": "To-do list",
+      "summary": "{{done}} of {{total}} done",
+      "status": {
+        "pending": "Open",
+        "in_progress": "In progress",
+        "done": "Done"
+      }
     }
   },
   "mcpApps": {

@@ -474,6 +474,9 @@ export class AgentLoop {
 
     let forceFinish = false;
     let forceReason = null;
+    // Whether the loop forces the final answer (a limit was reached): a seam's
+    // `preStep` adds no instruction to go on then (`agents/todoList.js`).
+    Object.defineProperty(ctx, 'forceFinish', { get: () => forceFinish });
     /** The token budget is used up: the next call is the last, without tools. */
     const closeTokenBudget = step => {
       forceFinish = true;

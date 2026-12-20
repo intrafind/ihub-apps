@@ -115,8 +115,12 @@ describe('work until done (feature goalRuns)', () => {
     const res = await postMessage('anna', agent.id, { goal: { doneWhen: 'each has a source' } });
     assert.ok([200, 202].includes(res.status), res.text);
     const turn = harness.turns.at(-1);
-    assert.equal(turn.extraSeams.length, 1);
-    assert.equal(turn.extraSeams[0].name, 'goal');
+    // The agent's to-do list, then the goal loop.
+    assert.deepEqual(
+      turn.extraSeams.map(seam => seam.name),
+      ['todo', 'goal']
+    );
+    assert.equal(turn.goalRun, true);
     // The stored question keeps the condition, so the chat shows it and a job rebuilds it.
     assert.deepEqual(turn.persistence.message, {
       metadata: { goal: { doneWhen: 'each has a source' } }
@@ -139,11 +143,16 @@ describe('work until done (feature goalRuns)', () => {
     assert.equal(harness.turns.length, 0);
   });
 
-  it('a message without a goal runs no goal loop', async () => {
+  it('a message without a goal runs no goal loop, only the to-do list', async () => {
     agentConfig({ goalRuns: true });
     const agent = await newAgent();
     const res = await postMessage('anna', agent.id);
     assert.ok([200, 202].includes(res.status), res.text);
-    assert.deepEqual(harness.turns.at(-1).extraSeams ?? [], []);
+    const turn = harness.turns.at(-1);
+    assert.deepEqual(
+      (turn.extraSeams ?? []).map(seam => seam.name),
+      ['todo']
+    );
+    assert.equal(turn.goalRun, undefined);
   });
 });

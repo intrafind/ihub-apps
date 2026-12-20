@@ -17,11 +17,15 @@ export const SEARCH_CHATS_TOOL_ID = 'search_chats';
 /** Reads one earlier chat of the agent with the user. */
 export const READ_CHAT_TOOL_ID = 'read_chat';
 
+/** Replaces the agent's to-do list for the run (`services/agents/todoList.js`). */
+export const TODO_WRITE_TOOL_ID = 'todo_write';
+
 /** Every tool of agent chats. */
 export const AGENT_TOOL_IDS = Object.freeze([
   FINISH_RUN_TOOL_ID,
   SEARCH_CHATS_TOOL_ID,
-  READ_CHAT_TOOL_ID
+  READ_CHAT_TOOL_ID,
+  TODO_WRITE_TOOL_ID
 ]);
 
 /** Why a run ends blocked or needing attention. */

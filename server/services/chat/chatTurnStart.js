@@ -85,6 +85,7 @@ import { getChatRunClaims, isClaimableChatId } from './chatRunClaim.js';
 import { afterAttentionOf } from '../run/needsAttention.js';
 import { goalOf, goalSeam, runGoalCheck } from '../agents/goalCheck.js';
 import { continuationDecider } from '../agents/goalContinuation.js';
+import { todoSeam } from '../agents/todoList.js';
 import { GOAL_CONTINUE_EVENT_TYPE, GOAL_RUNS_FEATURE } from '../../../shared/goalRuns.js';
 import { isFeatureEnabled } from '../../featureRegistry.js';
 import { precheckChatMessage, storableOverrides } from '../guardrails/chatPrecheck.js';
@@ -2061,7 +2062,16 @@ async function runModelTurn(run) {
       ...(host.releaseOnAbort ? { releaseOnAbort: host.releaseOnAbort } : {}),
       // Work until done: the goal loop, checked after each answer, under the
       // limits of a run that works on its own (`runs.autonomous`).
-      ...(turn.goal ? { goalRun: true, extraSeams: [goalLoopSeam(turn, prep, run.runId)] } : {})
+      ...(turn.goal ? { goalRun: true } : {}),
+      // The agent's to-do list (`todo_write`) and, for a goal, the goal loop.
+      ...(turn.agent || turn.goal
+        ? {
+            extraSeams: [
+              ...(turn.agent ? [todoSeam()] : []),
+              ...(turn.goal ? [goalLoopSeam(turn, prep, run.runId)] : [])
+            ]
+          }
+        : {})
     });
   } finally {
     releasePrecheck();

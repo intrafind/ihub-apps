@@ -314,6 +314,59 @@ describe('recording what a turn did', () => {
     );
   });
 
+  it('stores the to-do list of a todo_write call, so a reopened chat shows the checklist', () => {
+    recordRunActivity(RUN_ID);
+    const stream = emitter();
+    stream.emit(SSE_V2_EVENTS.RUN_STARTED, { kind: 'chat', refs: {} });
+    stream.emit(SSE_V2_EVENTS.TOOL_STARTED, {
+      step: 1,
+      callId: 'call-todo',
+      toolId: 'todo_write',
+      name: 'todo_write',
+      args: { items: [] }
+    });
+    stream.emit(SSE_V2_EVENTS.TOOL_COMPLETED, {
+      step: 1,
+      callId: 'call-todo',
+      toolId: 'todo_write',
+      name: 'todo_write'
+    });
+    stream.emit(SSE_V2_EVENTS.TODO_UPDATED, {
+      callId: 'call-todo',
+      step: 1,
+      items: [
+        { text: 'Read the suppliers', status: 'done' },
+        { text: 'Compare the prices', status: 'in_progress' }
+      ]
+    });
+    stream.emit(SSE_V2_EVENTS.RUN_ENDED, { status: 'completed', finishReason: 'stop' });
+    const [row] = boundStoredActivity(takeRunActivity(RUN_ID)).toolActivity.items;
+    assert.deepEqual(row.todo, [
+      { text: 'Read the suppliers', status: 'done' },
+      { text: 'Compare the prices', status: 'in_progress' }
+    ]);
+  });
+
+  it('drops the older to-do lists, not every row, when the lists fill the stored activity', () => {
+    const list = status =>
+      Array.from({ length: 30 }, (_, i) => ({ text: `${i} ${'x'.repeat(196)}`, status }));
+    const items = Array.from({ length: 50 }, (_, i) => ({
+      callId: `call-${i}`,
+      toolId: 'todo_write',
+      name: 'todo_write',
+      status: 'completed',
+      step: i,
+      todo: list(i === 49 ? 'done' : 'pending')
+    }));
+    const stored = boundStoredActivity({ toolActivity: { items } });
+    assert.ok(stored, 'the activity is kept');
+    assert.equal(stored.toolActivity.items.length, 50, 'every row stays');
+    const withList = stored.toolActivity.items.filter(row => row.todo);
+    assert.equal(withList.length, 1);
+    assert.equal(withList[0].step, 49);
+    assert.equal(withList[0].todo[0].status, 'done');
+  });
+
   it('records nothing for a run nobody asked to record', () => {
     emitSearchingTurn(emitter());
     assert.equal(takeRunActivity(RUN_ID), null);

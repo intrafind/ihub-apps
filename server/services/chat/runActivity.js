@@ -41,6 +41,7 @@ import { buildRunActivity } from '../../../shared/run/runActivity.js';
 import { normalizePlaces, sharablePlaces } from '../../../shared/run/places.js';
 import { observeEmittedEnvelopes, projectLedgerEvent } from '../loop/RunStream.js';
 import logger from '../../utils/logger.js';
+import { MAX_TODO_ITEMS, MAX_TODO_TEXT, TODO_STATUSES } from '../agents/todoList.js';
 
 const COMPONENT = 'runActivity';
 
@@ -166,6 +167,9 @@ function slim(envelope) {
       return envelope;
     // The goal checks of a run that works until done: a row each.
     case SSE_V2_EVENTS.GOAL_CHECKED:
+      return envelope;
+    // An agent's to-do list: shown with the call that set it.
+    case SSE_V2_EVENTS.TODO_UPDATED:
       return envelope;
     case SSE_V2_EVENTS.PROGRESS_NODE:
       // A reconnecting client is sent the steps again (`replayChatWorkflowProgress`);
@@ -461,8 +465,23 @@ function boundToolItem(item) {
     step: item.kind === 'compaction' ? undefined : integer(item.step),
     ...(item.kind === 'compaction' ? boundCompactionFields(item) : {}),
     // A `delegate` row: its sub-agent, how it ended and its report.
-    child: item.kind === 'delegate' ? boundChild(item.child) : undefined
+    child: item.kind === 'delegate' ? boundChild(item.child) : undefined,
+    // The to-do list a `todo_write` call set (`todo/updated`): a reopened chat
+    // shows the same checklist.
+    todo: boundTodo(item.todo)
   });
+}
+
+/** The to-do list of a row as it is stored: see `agents/todoList.js`. */
+function boundTodo(todo) {
+  if (!Array.isArray(todo)) return undefined;
+  return todo
+    .slice(0, MAX_TODO_ITEMS)
+    .map(entry => ({
+      text: text(entry?.text, MAX_TODO_TEXT) || '',
+      status: TODO_STATUSES.includes(entry?.status) ? entry.status : 'pending'
+    }))
+    .filter(entry => entry.text);
 }
 
 /** The sub-agent of a `delegate` row as it is stored: see `shared/run/toolActivity`. */
@@ -641,6 +660,16 @@ export function boundStoredActivity(activity) {
     if (out.searchSummary) {
       out.searchSummary.queries = strings(out.searchSummary.queries, 5, SHORT_TEXT_CHARS);
     }
+  }
+  // Still over: the older to-do lists go, the latest one stays (a run can
+  // send many lists of up to 30 items each).
+  if (jsonBytes(out) > MAX_STORED_ACTIVITY_BYTES && out.toolActivity) {
+    const items = out.toolActivity.items;
+    let latest = -1;
+    for (let i = items.length - 1; i >= 0 && latest < 0; i -= 1) if (items[i].todo) latest = i;
+    out.toolActivity.items = items.map((item, i) =>
+      item.todo && i !== latest ? { ...item, todo: undefined } : item
+    );
   }
   // The ceiling holds whatever the run did. Past it only what the answer badge
   // and the execution link read is kept, and nothing when even that is over.
