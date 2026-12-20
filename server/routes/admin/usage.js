@@ -10,6 +10,8 @@
  *   GET  /api/admin/usage/reliability        — errors over time, by code/provider, latency
  *   GET  /api/admin/usage/feedback/summary   — ratings per user/app/model
  *   GET  /api/admin/usage/calls              — request log: call records, filtered, paged
+ *   GET  /api/admin/usage/guardrails         — what the content guardrails did (Safety tab)
+ *   GET  /api/admin/usage/guardrail-events   — guardrail events, filtered, paged
  *   GET  /api/admin/usage/export             — raw call records (CSV or JSON)
  *   GET  /api/admin/usage/feedback           — stored feedback entries, newest first
  *   GET/PUT /api/admin/usage/meta            — tracking mode
@@ -37,6 +39,10 @@ import {
 import { readFeedbackPage } from '../../feedbackStorage.js';
 import { queryCalls } from '../../services/usage/callLog.js';
 import { escapeCsvField } from '../../utils/csv.js';
+import {
+  getGuardrailSummary,
+  queryGuardrailEvents
+} from '../../services/guardrails/guardrailStats.js';
 import { updatePlatform } from '../../utils/platformConfigStore.js';
 
 const DAY_MS = 24 * 60 * 60 * 1000;
@@ -57,7 +63,12 @@ function rangeParams(query) {
     outcome: pick(query.outcome),
     origin: pick(query.origin),
     limit: pick(query.limit),
-    cursor: pick(query.cursor)
+    cursor: pick(query.cursor),
+    requestId: pick(query.requestId),
+    guardrail: pick(query.guardrail),
+    type: pick(query.type),
+    action: pick(query.action),
+    stage: pick(query.stage)
   };
 }
 
@@ -210,6 +221,62 @@ export default function registerAdminUsageRoutes(app) {
    *       400: { description: Invalid parameters }
    */
   app.get(buildServerPath('/api/admin/usage/calls'), adminAuth, queryRoute(queryCalls));
+
+  /**
+   * @swagger
+   * /admin/usage/guardrails:
+   *   get:
+   *     summary: What the content guardrails did in a range (Safety tab)
+   *     description: |
+   *       Counts of guardrail events against the previous period of the same
+   *       length, events over time by action, per guardrail (with the number of
+   *       people), and where they fired: app, model, surface, stage, kind and
+   *       source. Counts only; no event holds the text that matched.
+   *     tags: [Admin - Usage]
+   *     parameters:
+   *       - { in: query, name: range, schema: { type: string } }
+   *       - { in: query, name: from, schema: { type: string, format: date } }
+   *       - { in: query, name: to, schema: { type: string, format: date } }
+   *     responses:
+   *       200: { description: Summary }
+   *       400: { description: Invalid range }
+   */
+  app.get(
+    buildServerPath('/api/admin/usage/guardrails'),
+    adminAuth,
+    queryRoute(getGuardrailSummary)
+  );
+
+  /**
+   * @swagger
+   * /admin/usage/guardrail-events:
+   *   get:
+   *     summary: Guardrail events, newest first
+   *     description: |
+   *       Which guardrail fired, when, where and what it did, with the kinds it
+   *       found and how many. Never the matched text. Page with `cursor`.
+   *     tags: [Admin - Usage]
+   *     parameters:
+   *       - { in: query, name: range, schema: { type: string } }
+   *       - { in: query, name: guardrail, schema: { type: string } }
+   *       - { in: query, name: type, schema: { type: string, enum: [hit, error, timeout, overridden, unconfirmed, masked_in_browser, edited, browser_would_warn] } }
+   *       - { in: query, name: action, schema: { type: string, enum: [pass, observe, warn, block] } }
+   *       - { in: query, name: stage, schema: { type: string, enum: [input, output] } }
+   *       - { in: query, name: app, schema: { type: string } }
+   *       - { in: query, name: model, schema: { type: string } }
+   *       - { in: query, name: user, schema: { type: string } }
+   *       - { in: query, name: requestId, schema: { type: string } }
+   *       - { in: query, name: limit, schema: { type: integer, maximum: 200 } }
+   *       - { in: query, name: cursor, schema: { type: string } }
+   *     responses:
+   *       200: { description: "{ items, nextCursor }" }
+   *       400: { description: Invalid parameters }
+   */
+  app.get(
+    buildServerPath('/api/admin/usage/guardrail-events'),
+    adminAuth,
+    queryRoute(queryGuardrailEvents)
+  );
 
   app.get(buildServerPath('/api/admin/usage/meta'), adminAuth, (req, res) => {
     res.json({ trackingMode: getUsageTrackingMode() });

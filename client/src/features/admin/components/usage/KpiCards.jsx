@@ -15,7 +15,18 @@ import {
  * One KPI with its change against the previous equal period. `lowerIsBetter`
  * colours a rise red (error rate, latency).
  */
-function Kpi({ label, value, title, hint, current, previous, lowerIsBetter = false, testId }) {
+export function Kpi({
+  label,
+  value,
+  title,
+  hint,
+  current,
+  previous,
+  lowerIsBetter = false,
+  // Without a previous period to compare with: no comparison line at all.
+  compare = true,
+  testId
+}) {
   const { t, i18n } = useTranslation();
   const change = changeOf(current, previous);
   let tone = 'text-gray-500 dark:text-gray-400';
@@ -35,16 +46,18 @@ function Kpi({ label, value, title, hint, current, previous, lowerIsBetter = fal
         {value}
       </p>
       {hint && <p className="text-xs text-gray-500 dark:text-gray-400">{hint}</p>}
-      <p className={`mt-1 text-xs ${tone}`}>
-        {change
-          ? change.direction === 'flat'
-            ? t('admin.usage.reports.kpi.noChange', 'No change vs. previous period')
-            : t('admin.usage.reports.kpi.change', '{{arrow}} {{percent}} vs. previous period', {
-                arrow: change.direction === 'up' ? '↑' : '↓',
-                percent: formatPercent(Math.abs(change.ratio), i18n.language, 0)
-              })
-          : t('admin.usage.reports.kpi.noPrevious', 'No data in the previous period')}
-      </p>
+      {compare && (
+        <p className={`mt-1 text-xs ${tone}`}>
+          {change
+            ? change.direction === 'flat'
+              ? t('admin.usage.reports.kpi.noChange', 'No change vs. previous period')
+              : t('admin.usage.reports.kpi.change', '{{arrow}} {{percent}} vs. previous period', {
+                  arrow: change.direction === 'up' ? '↑' : '↓',
+                  percent: formatPercent(Math.abs(change.ratio), i18n.language, 0)
+                })
+            : t('admin.usage.reports.kpi.noPrevious', 'No data in the previous period')}
+        </p>
+      )}
     </div>
   );
 }

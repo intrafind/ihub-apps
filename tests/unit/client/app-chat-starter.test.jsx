@@ -264,3 +264,23 @@ it('offers no project picker unless the caller asks for one', async () => {
   await renderStarter();
   expect(screen.queryByRole('button', { name: 'Projects for this chat' })).toBeNull();
 });
+
+describe('the focus when the message box appears', () => {
+  afterEach(() => document.body.replaceChildren());
+
+  it('takes the focus when nobody moved it while the app loaded', async () => {
+    await renderStarter();
+    expect(screen.getByRole('textbox')).toHaveFocus();
+  });
+
+  it('leaves the focus on a control the person moved to while the app loaded', async () => {
+    // A project page: "Add documents" reached before the composer has loaded.
+    const button = document.createElement('button');
+    button.textContent = 'Add documents';
+    document.body.appendChild(button);
+    render(<AppChatStarter app={{ id: 'chat' }} />);
+    button.focus();
+    await waitFor(() => expect(screen.getByRole('textbox')).toBeInTheDocument());
+    expect(button).toHaveFocus();
+  });
+});

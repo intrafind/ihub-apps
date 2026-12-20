@@ -27,6 +27,7 @@ import {
   toolCallRecordSchema,
   sourcesAddedData,
   knowledgeScopeData,
+  guardrailNoticeData,
   answerBasisSchema,
   limitReachedInSchema,
   abortCauseSchema,
@@ -536,6 +537,7 @@ export const sseV2EventSchema = z.discriminatedUnion('type', [
   z.object({ ...base, type: z.literal(SSE_V2_EVENTS.TOOL_COMPLETED), data: toolCompletedData }),
   z.object({ ...base, type: z.literal(SSE_V2_EVENTS.SOURCES_ADDED), data: sourcesAddedData }),
   z.object({ ...base, type: z.literal(SSE_V2_EVENTS.KNOWLEDGE_SCOPE), data: knowledgeScopeData }),
+  z.object({ ...base, type: z.literal(SSE_V2_EVENTS.GUARDRAIL_NOTICE), data: guardrailNoticeData }),
   z.object({ ...base, type: z.literal(SSE_V2_EVENTS.CONTEXT_USAGE), data: contextUsageData }),
   z.object({
     ...base,
@@ -576,6 +578,7 @@ export const sseV2EventDataSchemas = Object.freeze({
   [SSE_V2_EVENTS.TOOL_COMPLETED]: toolCompletedData,
   [SSE_V2_EVENTS.SOURCES_ADDED]: sourcesAddedData,
   [SSE_V2_EVENTS.KNOWLEDGE_SCOPE]: knowledgeScopeData,
+  [SSE_V2_EVENTS.GUARDRAIL_NOTICE]: guardrailNoticeData,
   [SSE_V2_EVENTS.CONTEXT_USAGE]: contextUsageData,
   [SSE_V2_EVENTS.CONTEXT_COMPACTED]: contextCompactedData,
   [SSE_V2_EVENTS.GOAL_CHECKED]: goalCheckedData,

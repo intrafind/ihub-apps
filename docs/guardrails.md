@@ -1,0 +1,189 @@
+---
+description: "Stop secrets and other content from reaching a model or an answer: content guardrails, their actions and the ready set."
+audience: admin
+type: reference
+---
+
+# Content Guardrails
+
+Content guardrails check what is sent to a model and what comes back. A guardrail can observe,
+warn or block. Every model call passes them: chats, workflows, agents, scheduled tasks and the
+`/v1` API.
+
+iHub ships two guardrails:
+
+| Guardrail | Starts | What it does |
+| --- | --- | --- |
+| **Secrets of this installation** | On in new installations, off after an update | Blocks a message or an answer that contains an API key, password or signing secret of this iHub installation |
+| **Personal data** | Off | Observes e-mail addresses, phone numbers, IBANs, credit card numbers and German tax IDs |
+
+You manage them under **Admin → Platform → Guardrails**. A change applies to the next model call;
+no restart is needed. The guardrails are kept in `contents/config/guardrails.json`.
+
+## The Guardrails page
+
+The list shows each guardrail with what it checks (message, answer), how it detects, where it
+applies, its action and its hits of the last 7 days. A guardrail that only observes says how many
+messages it recorded and links to them in the Safety report. A guardrail that is off offers **Turn
+on in observe mode**. **New guardrail** starts from a template (personal data, keys and passwords,
+banned words) or from an empty form.
+
+The edit page has six parts: name and message (with a preview of what people see), what to check,
+how to detect, what to do, where it applies, and **Try it**. Try it checks a sample text with the
+settings of the form, saved or not, and marks each hit with what it is. The sample is not saved and
+not written to any log.
+
+When a change makes a guardrail start warning or blocking, iHub asks first and says how many
+messages of how many people it would have acted on in the last 7 days. Start a new guardrail in
+observe mode, look at its hits, then switch.
+
+If another admin saved the guardrails while you edited, your save is refused and nothing is lost:
+reload and apply your change again.
+
+## What a guardrail has
+
+| Field | Meaning |
+| --- | --- |
+| `id`, `name`, `message` | The id, the name, and the text people see when it acts, per language (`en` is required) |
+| `enabled` | On or off |
+| `stages` | `input` (the request) and `output` (the answer) |
+| `scope` | What it reads of the request: `userMessage`, `attachments` (default both), `history`, `systemPrompt` |
+| `detectors` | What it looks for: `builtin` patterns, a `wordlist`, a `regex`, or `secrets` |
+| `action` | `observe`, `warn` or `block` |
+| `unattended` | What `warn` does where nobody can answer: `observe` (default) or `block` |
+| `onError` | What happens when a check fails: `closed` refuses, `open` lets it through. Default `closed` for `block` |
+| `appliesTo` | `platform: true`, or lists of `models`, `apps` and `groups` |
+
+## What people see
+
+- **A blocked message in a chat**: nothing is stored and nothing is sent to the model. A dialog
+  names the guardrail, says what it found by kind and count, for example "1 IBAN", and shows the
+  guardrail's message. The person's text stays in the message field, so they can edit it.
+- **A warning on a message in a chat**: the same dialog, with **Edit message** and, where the
+  guardrail allows it, **Send anyway**.
+- **A blocked message elsewhere**: a workflow, agent or scheduled task stops at the guardrail, and
+  the chat of an agent shows the guardrail's message with a line such as "Not sent to the model:
+  the content rule “Project code names” found a listed word". The `/v1` API returns `403` with the
+  code `GUARDRAIL_BLOCKED`. A warning there acts as the guardrail's `unattended` action.
+- **A blocked answer**: the answer stops. Its text is replaced by the guardrail's message, with a
+  line such as "Withdrawn: the content rule “Secrets of this installation” found an API key".
+  The line says what kind of content was found, never the text itself.
+  The `/v1` chat completions API ends the answer with the finish reason `content_filter`; the
+  `/v1/responses` API returns an `incomplete` response with the reason `content_filter`. A withdrawn
+  answer is not checked against a requested JSON schema and is not retried.
+- **A warning on an answer**: the answer is shown, with the guardrail's message above it.
+
+## Send anyway
+
+You decide per guardrail whether people may send a message anyway, under **What to do** on its
+edit page (`override` in the file):
+
+| Setting | Meaning |
+| --- | --- |
+| `override.allowed` | People may send the message anyway. A warning allows it by default; a block does not |
+| `override.groups` | Only these groups may (with the groups they inherit) |
+| `override.reasonRequired` | People must say why |
+
+The shipped guardrail **Secrets of this installation** never allows it. A withheld answer stays
+withheld, and calls that nobody watches (workflows, scheduled tasks, the API) never send anyway.
+
+A message sent anyway is marked in the chat, also after a reload, in an export and in a shared
+chat: "Sent despite the content rule “Personal data” (1 IBAN). Reason: …". The mark names the
+guardrail, the kinds and counts and the reason, never the matched text. Each time, iHub writes an
+`overridden` event to the Safety report, an audit entry, and the security event
+`guardrail_overridden`.
+
+## Check in the browser
+
+A guardrail can also check a message while it is typed, before anything leaves the browser. Set it
+under **Check in the browser** on the guardrail's edit page (`browser` in the file):
+
+| Mode | What people see |
+| --- | --- |
+| **Off** (`enabled: false`) | Nothing. Only the server checks |
+| **Test mode** (`mode: "test"`) | Nothing. **Usage Reports → Safety** counts what it would have warned about |
+| **Active** (`mode: "active"`) | A line under the message field, such as "Looks like: 1 IBAN". When the guardrail warns or blocks, a dialog asks before the message is sent |
+
+The dialog offers **Edit message**, **Send anyway** where people may overrule the guardrail, and,
+for a warning, **Send masked**. **Send masked** replaces what was found with placeholders such as
+`[IBAN_1]`: the model and the chat history get the placeholders, and the values never leave the
+browser. Turn it off by leaving **Send masked** out of the guardrail's choices (`warnChoices`). The
+dialog leaves **Send masked** out when the message holds more findings than the browser can list
+(50 per pattern) or is longer than 100,000 characters.
+
+Start in test mode and look at the counts before you switch to active.
+
+Keep in mind:
+
+- The word lists and patterns of the guardrail are sent to the browsers of the people it applies
+  to, where they can read them. Secrets of this installation are never sent; a guardrail that only
+  checks those has no browser check.
+- The browser checks only the typed text. Attached files are checked on the server.
+- The server check always runs. A person who sends anyway in the browser is not asked a second time
+  by the server for the same guardrail; the server records the override as usual.
+- A custom pattern runs in the background of the page and stops after one second; the other
+  detectors of the guardrail still run.
+
+## Large attachments
+
+A message with a large attachment is normally checked in a separate thread, so the check does not
+slow down other people's requests. If that thread fails, is busy or stops answering for 30 seconds,
+the message is checked as usual instead: a guardrail is never skipped, but other requests can then
+wait for the check. A custom pattern gets more time on a long text: 20 ms, plus 5 ms
+for every 100,000 characters, at most 1 second. A pattern that still runs out of time follows the
+guardrail's **On error** setting. To leave attachments out of a guardrail, clear **Attached files**
+under **What to check**.
+
+## How answers are checked
+
+The end of an answer that could still become a match is held back until the next piece arrives.
+Everything else is shown at once, so an answer without a candidate is not slowed down. At most
+256 characters are held back. A custom pattern on answers must therefore match at most 256
+characters. With a word list or a custom pattern, the held part always starts at the beginning of a
+word, so a listed word is not found at the end of a longer word.
+
+When the model calls a tool, the arguments of the call are checked with the answer before the tool
+runs. Tool calls are sent on only after that check. A blocked finding there withdraws the answer,
+and no tool runs.
+
+## What is recorded
+
+Nothing records the matched text. Each call record in [Usage Reporting](usage-reporting.md) says
+how many guardrails were checked, how many found something and the strongest action; a refused call
+has the outcome `blocked`. With usage tracking on, each finding also writes one event to
+`contents/data/guardrail-events/`, with the kinds and positions, never the text. The browser check
+reports what it would have warned about and whether a person masked or edited the message, with
+kinds and counts only. **Usage Reports → Safety** shows these reports on their own card; they are
+not counted as guardrail hits, because the server checks the same message too. The metrics `ihub.guardrail.checks`, `ihub.guardrail.duration` and
+`ihub.guardrail.browser.events` are described in [Telemetry](telemetry.md).
+
+**Admin → Usage Reports → Safety** shows these events: counts against the previous period, events
+over time by action, each guardrail, where they fired (app, model, surface, kind) and the events
+themselves, with a link to the request. See [Usage Reporting](usage-reporting.md#safety).
+
+## Admin API
+
+| Route | Result |
+| --- | --- |
+| `GET /api/admin/guardrails` | All guardrails, with an `ETag` |
+| `GET /api/admin/guardrails/{id}` | One guardrail |
+| `POST /api/admin/guardrails` | Creates one: `201` with `Location`; `409` when the id exists |
+| `PUT /api/admin/guardrails/{id}` | Changes one; `If-Match` gives `412` when it changed meanwhile |
+| `DELETE /api/admin/guardrails/{id}` | Removes one: `204` |
+| `GET /api/admin/guardrail-templates` | Starting points: personal data, secrets, banned words |
+| `POST /api/admin/guardrails/_test` | Body `{ guardrail, text }`: the findings and the verdict, not written to the audit log |
+| `GET /api/guardrails/client-config?appId=&modelId=&language=` | For signed-in people (and anonymous ones where allowed): the guardrails with a browser check for that app and model, with their detectors and choices. Never secrets |
+| `POST /api/guardrails/browser-events` | Body `{ items: [{ guardrailId, type, kinds, appId?, modelId? }] }`, at most 20: `202`. `type` is `browser_would_warn`, `masked_in_browser` or `edited`. Only a guardrail with a browser check for that person, app and model; 30 reports a minute |
+
+A chat message a guardrail warns about or blocks is answered with `428 GUARDRAIL_WARNING` or
+`403 GUARDRAIL_BLOCKED` before its turn starts. The problem body's `details` name the guardrails,
+the kinds with counts and the positions in the person's own message, never the text. Where the person
+may send anyway, it also carries `confirmation`. To send anyway, post the same message again with
+`guardrailConfirmation: { token, reason }` in the body. The confirmation is valid for 10 minutes, for
+this person, chat, app and text only; anything else is answered with `400
+GUARDRAIL_CONFIRMATION_INVALID`, and a missing reason that the guardrail asks for with `400
+GUARDRAIL_REASON_REQUIRED`.
+
+Switching a guardrail from observing to warning or blocking writes an audit entry. So does every key
+or password of this installation that a guardrail finds: the entry names the person, the guardrail and
+the kind of content, never the text.

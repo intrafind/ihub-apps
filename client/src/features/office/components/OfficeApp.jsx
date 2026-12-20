@@ -14,6 +14,7 @@ import './OfficeChatPanel.css';
 import SettingsDialog from './settings-dialog';
 import AppListPanel from '../../../shared/components/AppListPanel';
 import { AiAcknowledgementProvider } from '../../../shared/contexts/AiAcknowledgementContext';
+import { GuardrailPromptProvider } from '../../../shared/contexts/GuardrailPromptContext';
 import { AnnouncerProvider } from '../../../shared/announce/AnnouncerProvider';
 import useAiNoticeMenuItem from '../hooks/useAiNoticeMenuItem';
 import { canConfirmExternalOpen, openExternalUrlSettled } from '../../../utils/externalNavigation';
@@ -549,7 +550,7 @@ const OfficeApp = () => {
         showPolicyAddress={!canConfirmExternalOpen()}
         appUrl={config?.baseUrl}
       >
-        {content}
+        <GuardrailPromptProvider>{content}</GuardrailPromptProvider>
       </AiAcknowledgementProvider>
     </AnnouncerProvider>
   );

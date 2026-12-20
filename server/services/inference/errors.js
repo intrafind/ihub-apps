@@ -124,6 +124,10 @@ export function inferenceErrorStatus(err) {
     case LLM_ERROR_CODES.RATE_LIMITED:
     case LLM_ERROR_CODES.QUOTA_EXCEEDED:
       return 429;
+    case LLM_ERROR_CODES.GUARDRAIL_BLOCKED:
+      return 403;
+    case LLM_ERROR_CODES.GUARDRAIL_WARNING:
+      return 428;
     case LLM_ERROR_CODES.TIMEOUT:
       return 504;
     case LLM_ERROR_CODES.NETWORK:
@@ -152,6 +156,10 @@ export function fromLLMError(err) {
       ...(typeof err.details === 'string' && err.details ? { details: err.details } : {}),
       // A usage limit tells the caller which budget ran out and when it resets.
       ...(err.code === LLM_ERROR_CODES.QUOTA_EXCEEDED && err.details
+        ? { details: err.details }
+        : {}),
+      // A guardrail names itself and the kinds it found; never the text.
+      ...(err.code === LLM_ERROR_CODES.GUARDRAIL_BLOCKED && err.details
         ? { details: err.details }
         : {})
     }

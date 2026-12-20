@@ -65,6 +65,12 @@ const AdminLayout = lazyWithRetry(() => import('./features/admin/components/Admi
 const AdminOverview = lazyWithRetry(() => import('./features/admin/pages/AdminOverview'));
 // Lazy load admin Platform pages (dismantled from SystemPage)
 const AdminSecurityPage = lazyWithRetry(() => import('./features/admin/pages/AdminSecurityPage'));
+const AdminGuardrailsPage = lazyWithRetry(
+  () => import('./features/admin/pages/AdminGuardrailsPage')
+);
+const AdminGuardrailEditPage = lazyWithRetry(
+  () => import('./features/admin/pages/AdminGuardrailEditPage')
+);
 const AdminArtifactsPage = lazyWithRetry(() => import('./features/admin/pages/AdminArtifactsPage'));
 const AdminLimitsPage = lazyWithRetry(() => import('./features/admin/pages/AdminLimitsPage'));
 const AdminEuAiActPage = lazyWithRetry(() => import('./features/admin/pages/AdminEuAiActPage'));
@@ -226,6 +232,7 @@ import DocumentTitle from './shared/components/DocumentTitle';
 import { AdminAuthProvider } from './features/admin/hooks/useAdminAuth';
 import { AuthProvider } from './shared/contexts/AuthContext';
 import { AiAcknowledgementProvider } from './shared/contexts/AiAcknowledgementContext';
+import { GuardrailPromptProvider } from './shared/contexts/GuardrailPromptContext';
 import MarkdownRenderer from './shared/components/MarkdownRenderer';
 import useFeatureFlags from './shared/hooks/useFeatureFlags';
 import { useChatHistoryRouteState } from './shared/hooks/useChats';
@@ -1016,6 +1023,18 @@ function App({ router = 'browser' } = {}) {
               <Route path="security" element={<LazyAdminRoute component={AdminSecurityPage} />} />
             )}
             {showAdminPage('system') && (
+              <Route
+                path="guardrails"
+                element={<LazyAdminRoute component={AdminGuardrailsPage} />}
+              />
+            )}
+            {showAdminPage('system') && (
+              <Route
+                path="guardrails/:guardrailId"
+                element={<LazyAdminRoute component={AdminGuardrailEditPage} />}
+              />
+            )}
+            {showAdminPage('system') && (
               <Route path="artifacts" element={<LazyAdminRoute component={AdminArtifactsPage} />} />
             )}
             {showAdminPage('system') && (
@@ -1062,13 +1081,15 @@ function App({ router = 'browser' } = {}) {
       <AuthProvider>
         <AdminAuthProvider>
           <AiAcknowledgementProvider>
-            {isTeams ? (
-              <Suspense fallback={loadingSpinner}>
-                <TeamsWrapper>{routerContent}</TeamsWrapper>
-              </Suspense>
-            ) : (
-              routerContent
-            )}
+            <GuardrailPromptProvider>
+              {isTeams ? (
+                <Suspense fallback={loadingSpinner}>
+                  <TeamsWrapper>{routerContent}</TeamsWrapper>
+                </Suspense>
+              ) : (
+                routerContent
+              )}
+            </GuardrailPromptProvider>
           </AiAcknowledgementProvider>
         </AdminAuthProvider>
       </AuthProvider>
