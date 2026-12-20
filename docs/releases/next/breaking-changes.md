@@ -1,5 +1,20 @@
 # Breaking Changes — Unreleased
 
+## iHub Does Not Start Without a Master Key It Can Keep
+
+**For:** operators · **Action:** check, only if the contents folder is read-only
+
+**Affects you if:** `TOKEN_ENCRYPTION_KEY` is not set and iHub cannot write
+`contents/.encryption-key`, or that file is damaged. Until now iHub started with a key that was
+lost at the next restart, together with every secret, token and file encrypted under it.
+
+**What to do:** make the contents folder writable, or set `TOKEN_ENCRYPTION_KEY` (generate one
+with `openssl rand -hex 32`). Restore a damaged key file from a backup.
+
+**If you do nothing:** the server stops at start with a `Cannot start:` line in the log that names
+the problem.
+**Learn more:** [Encryption Key Management](../../encryption-key-management.md#troubleshooting)
+
 ## The Docker Image Is Built on Debian Instead of Alpine
 
 **For:** operators · **Action:** check, only if you build your own image on top of ours

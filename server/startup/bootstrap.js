@@ -134,3 +134,27 @@ export async function bootstrapStorageOrExit(platformConfig) {
     process.exit(1);
   }
 }
+
+/**
+ * Load or create the master key (`TokenStorageService.initializeEncryptionKey`),
+ * or log why it cannot and exit. A key that lives in this process only is never
+ * used: everything sealed with it would be unreadable after the next restart.
+ *
+ * @param {Object} tokenStorageService - The token storage service.
+ * @returns {Promise<void>}
+ */
+export async function initMasterKeyOrExit(tokenStorageService) {
+  try {
+    await tokenStorageService.initializeEncryptionKey();
+  } catch (error) {
+    logger.error({
+      component: 'Server',
+      message: `Cannot start: ${error.message}`,
+      error: error.message,
+      pid: process.pid
+    });
+    // Give the log transport a moment to flush the line that explains the exit.
+    await new Promise(resolve => setTimeout(resolve, 100));
+    process.exit(1);
+  }
+}
