@@ -2418,6 +2418,14 @@ export class WorkflowEngineV2 {
    */
   async _failJob(ctx, error) {
     try {
+      // A declined plan whose end could not be stored: the end is tried once
+      // more as the decline, so the run keeps the owner's choice as its reason
+      // instead of ending as failed.
+      if (error?.planDecline) {
+        const { code, message } = error.planDecline;
+        await this._declinePlan(ctx, code, message);
+        return outcomeOfState(await this.stateManager.get(ctx.executionId));
+      }
       const state = await this.stateManager.get(ctx.executionId);
       if (state && !TERMINAL.has(state.status)) await this._fail(ctx, state, null, error);
       return outcomeOfState(await this.stateManager.get(ctx.executionId));
@@ -2504,19 +2512,29 @@ export class WorkflowEngineV2 {
     if (!state || TERMINAL.has(state.status)) return;
     // Checked with no await before the write: a run that ended meanwhile keeps its end.
     if (!this._openInMemory(executionId)) return;
-    const stored = await this._commitEndOrRetry(
-      ctx,
-      {
-        status: WorkflowStatus.CANCELLED,
-        cancelReason: String(code),
-        completedAt: new Date().toISOString(),
-        currentNodes: []
-      },
-      'workflow_cancelled',
-      async () => {
-        if (this._openInMemory(executionId)) await this._declinePlan(ctx, code, message);
+    let stored;
+    try {
+      stored = await this._commitEndOrRetry(
+        ctx,
+        {
+          status: WorkflowStatus.CANCELLED,
+          cancelReason: String(code),
+          completedAt: new Date().toISOString(),
+          currentNodes: []
+        },
+        'workflow_cancelled',
+        async () => {
+          if (this._openInMemory(executionId)) await this._declinePlan(ctx, code, message);
+        }
+      );
+    } catch (error) {
+      // A job rethrows an end it could not store; `_failJob` then tries the
+      // decline again rather than storing a failure.
+      if (error && typeof error === 'object' && !error.planDecline) {
+        error.planDecline = { code, message };
       }
-    );
+      throw error;
+    }
     if (!stored) return;
     this._release(executionId);
     this.registry().updateStatus(executionId, WorkflowStatus.CANCELLED, { currentNode: null });

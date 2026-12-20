@@ -230,6 +230,41 @@ describe('a declined plan whose end cannot be stored at once', () => {
   });
 });
 
+describe('a declined plan of a job whose end cannot be stored at once', () => {
+  it('ends cancelled with the decline, not failed', async () => {
+    await withEngine(async ({ engine, repository, ran }) => {
+      const started = await startPlan(engine, {
+        approval: { required: true, coversLaterChanges: true }
+      });
+      await engine.settled(started.executionId);
+      const write = repository.write.bind(repository);
+      let left = 1;
+      repository.write = async (id, state, options) => {
+        if (state?.status === WorkflowStatus.CANCELLED && left > 0) {
+          left -= 1;
+          throw new Error('storage unreachable');
+        }
+        return write(id, state, options);
+      };
+      // The job's loop: the end it cannot store is rethrown, as in `runJob`.
+      const ctx = engine._contextOf(started.executionId, { job: true });
+      const thrown = await engine
+        ._declinePlan(ctx, 'PLAN_NOT_APPROVED', 'The owner cancelled the plan.')
+        .then(
+          () => null,
+          error => error
+        );
+      assert.ok(thrown, 'the first write failed and was rethrown');
+      const outcome = await engine._failJob(ctx, thrown);
+      const ended = await repository.read(started.executionId);
+      assert.equal(ended.status, WorkflowStatus.CANCELLED);
+      assert.equal(ended.cancelReason, 'PLAN_NOT_APPROVED');
+      assert.equal(outcome.state, 'cancelled');
+      assert.deepEqual(ran, []);
+    });
+  });
+});
+
 describe('a step changes the plan', () => {
   it('adds a step with plan_set, which then runs', async () => {
     const results = [];
