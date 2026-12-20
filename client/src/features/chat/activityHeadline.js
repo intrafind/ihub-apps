@@ -93,6 +93,33 @@ export function compactionLabel(t, item) {
   );
 }
 
+/**
+ * Where the goal of a run that worked until done stands, as one headline
+ * segment: the outcome of its last check, which the server decided. None for
+ * a turn without a goal.
+ */
+function goalSegments(t, items) {
+  const checks = items.filter(item => item.kind === 'goal_check' && item.status === 'completed');
+  if (checks.length === 0) return [];
+  const last = checks[checks.length - 1];
+  const met = last.outcome === 'met';
+  return [
+    {
+      key: 'goal',
+      type: 'goal',
+      icon: met ? 'check-circle' : last.outcome === 'continue' ? 'flag' : 'exclamation-triangle',
+      noun: t(`toolActivity.goal.headline.${last.outcome || 'failed'}`),
+      tone: met || last.outcome === 'continue' ? null : 'attention',
+      facts: [
+        {
+          key: 'checks',
+          text: t('toolActivity.goal.checks', { count: checks.length })
+        }
+      ]
+    }
+  ];
+}
+
 /** The compactions of a turn as one headline segment, or none (a turn that never compacted). */
 function compactionSegments(t, items) {
   const done = items.filter(item => item.kind === 'compaction' && item.status === 'completed');
@@ -538,7 +565,13 @@ export function headlineSegments(t, items) {
     groups.get(key).items.push(item);
   };
   for (const item of items) {
-    if (item.kind === 'skill' || item.kind === 'compaction' || item.kind === 'delegate') continue;
+    if (
+      item.kind === 'skill' ||
+      item.kind === 'compaction' ||
+      item.kind === 'delegate' ||
+      item.kind === 'goal_check'
+    )
+      continue;
     if (hasOutputKind(item)) continue;
     if (item.origin) {
       const key =
@@ -581,7 +614,8 @@ export function headlineSegments(t, items) {
       ...(subAgents.length ? [subAgentSegment(t, subAgents)] : []),
       ...shown,
       ...outputSegments(t, items),
-      ...compactionSegments(t, items)
+      ...compactionSegments(t, items),
+      ...goalSegments(t, items)
     ],
     named,
     more
@@ -667,6 +701,7 @@ export function segmentText(t, segment) {
  */
 export function activeLabel(t, item, reading = null) {
   if (item?.kind === 'compaction') return compactionLabel(t, item);
+  if (item?.kind === 'goal_check') return t('toolActivity.goal.running', { check: item.check });
   const noun = outputNounOf(t, item?.outputKind);
   if (noun) return creatingLabel(t, noun);
   if (item?.status === 'preparing') {

@@ -13697,7 +13697,29 @@
     "readFailed": "Nicht lesbar",
     "readFailedTitle": "Die Seite konnte nicht abgerufen werden",
     "truncated": "gekürzt",
-    "truncatedTitle": "Die Seite ist länger als das Gelesene"
+    "truncatedTitle": "Die Seite ist länger als das Gelesene",
+    "goal": {
+      "running": "Ziel wird geprüft (Prüfung {{check}})…",
+      "stopped": "Zielprüfung {{check}} abgebrochen",
+      "checks_one": "{{count}} Prüfung",
+      "checks_other": "{{count}} Prüfungen",
+      "outcome": {
+        "continue": "Ziel noch nicht erreicht, der Agent arbeitet weiter (Prüfung {{check}})",
+        "met": "Ziel erreicht (Prüfung {{check}})",
+        "impossible": "Ziel ist nicht erreichbar (Prüfung {{check}})",
+        "not_met": "Ziel nicht erreicht, keine Prüfungen mehr übrig (Prüfung {{check}})",
+        "no_progress": "Angehalten: kein Fortschritt zum Ziel",
+        "failed": "Das Ziel konnte nicht geprüft werden (Prüfung {{check}})"
+      },
+      "headline": {
+        "continue": "Ziel noch nicht erreicht",
+        "met": "Ziel erreicht",
+        "impossible": "Ziel nicht erreichbar",
+        "not_met": "Ziel nicht erreicht",
+        "no_progress": "Kein Fortschritt zum Ziel",
+        "failed": "Ziel nicht geprüft"
+      }
+    }
   },
   "mcpApps": {
     "caption": "Interaktive Ansicht · {{name}}",
@@ -16074,6 +16096,7 @@
     "AGENTS_NOT_ALLOWED": "Sie dürfen keine Agenten nutzen. Bitten Sie Ihre Administration um die Berechtigung Agenten nutzen.",
     "AGENT_UNATTENDED_NOT_ALLOWED": "Dieser Agent kann nicht laufen, während Sie abwesend sind: Sie dürfen keine unbeaufsichtigte Ausführung nutzen.",
     "AGENT_NOT_FOUND": "Diesen Agenten gibt es nicht, oder Sie können ihn nicht öffnen.",
+    "GOAL_NOT_AVAILABLE": "Dieser Chat kann nicht bis zum Ziel arbeiten: Er muss ein Chat mit einem Agenten sein und eine Nachricht haben, und die Funktion muss eingeschaltet sein.",
     "AGENT_LIMIT_REACHED": "Sie haben so viele Agenten, wie Sie haben dürfen ({{limit}}). Löschen Sie einen, um einen neuen anzulegen.",
     "AGENTS_UNAVAILABLE": "Agenten können gerade nicht gespeichert werden. Versuchen Sie es später erneut."
   },
@@ -17187,7 +17210,11 @@
       "missing_access": "Ihm fehlt ein Zugriff.",
       "tool_failed": "Ein Schritt ist fehlgeschlagen.",
       "limit_reached": "Er hat eine Grenze erreicht.",
-      "other": "Er wartet auf Sie."
+      "other": "Er wartet auf Sie.",
+      "goal_impossible": "Das Ziel ist nicht erreichbar.",
+      "no_progress": "Es kommt nicht mehr voran.",
+      "goal_not_met": "Das Ziel ist noch nicht erreicht.",
+      "goal_check_failed": "Das Ziel konnte nicht geprüft werden."
     },
     "page": {
       "goal": "Ziel",
@@ -17233,6 +17260,14 @@
       "typeName": "Geben Sie zur Bestätigung den Namen des Agenten ein",
       "confirm": "Agent löschen",
       "failed": "Der Agent konnte nicht gelöscht werden."
+    },
+    "goal": {
+      "toggle": "Bis zum Ergebnis arbeiten",
+      "hint": "Ihre Nachricht ist das Ziel. Der Agent arbeitet weiter, und eine Prüfung nach jeder Runde entscheidet, ob er fertig ist.",
+      "doneWhen": "Erledigt, wenn",
+      "doneWhenPlaceholder": "Optional, zum Beispiel: Der Bericht nennt jeden Lieferanten mit Quelle",
+      "marker": "Ziel",
+      "doneWhenMarker": "erledigt, wenn: {{condition}}"
     }
   }
 }

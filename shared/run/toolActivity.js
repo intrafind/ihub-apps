@@ -336,6 +336,41 @@ function compactionRows(run, finished) {
 }
 
 /**
+ * One row per goal check of a run that works until done (`goal/checked`):
+ * the verdict, the reason and what followed are the server's; nothing is
+ * worked out here.
+ */
+function goalCheckRows(run, finished) {
+  const rows = [];
+  for (const entry of run.goalChecks || []) {
+    if (!entry?.checkId) continue;
+    let status = entry.status === 'completed' ? 'completed' : 'running';
+    // A turn that ended while the check ran never got its verdict.
+    if (status === 'running' && finished) status = 'stopped';
+    rows.push({
+      at: Date.parse(entry.at),
+      item: {
+        id: entry.checkId,
+        kind: 'goal_check',
+        toolId: null,
+        name: '',
+        status,
+        check: Number.isInteger(entry.check) ? entry.check : null,
+        verdict: entry.verdict || null,
+        reason: typeof entry.reason === 'string' && entry.reason ? entry.reason : null,
+        outcome: entry.outcome || null,
+        step: Number.isInteger(entry.step) ? entry.step : null,
+        details: [],
+        sources: [],
+        error: null,
+        durationMs: null
+      }
+    });
+  }
+  return rows;
+}
+
+/**
  * Put the skill rows among the tool rows by time: each before the first tool
  * call that started at or after the skill was activated (the user's `/name` precedes
  * every call of the turn; a model activation follows its own `activate_skill`
@@ -713,8 +748,8 @@ export function buildToolActivity(run) {
     .map(call => callRow(run, call, finished, stepped))
     .filter(Boolean);
   const placed = mergeSkillRows(
-    mergeSkillRows(toolRows, skillRows(run)),
-    compactionRows(run, finished)
+    mergeSkillRows(mergeSkillRows(toolRows, skillRows(run)), compactionRows(run, finished)),
+    goalCheckRows(run, finished)
   );
   const items = foldSkillItems(placed.map(row => row.item));
   const native = nativeSearchRow(run, finished);

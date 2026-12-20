@@ -201,6 +201,8 @@ export function turnSnapshotOf(turn, { appPromptTemplate = false, messageVariabl
       : undefined,
     documentIds: Array.isArray(options.documentIds) ? idsOf(options.documentIds) : undefined,
     voiceMode: options.voiceMode === true ? true : undefined,
+    // Work until done: the goal is the question, its condition is stored on it (`metadata.goal`).
+    goal: turn.goal ? true : undefined,
     bypassAppPrompts: options.bypassAppPrompts === true ? true : undefined,
     promptTemplate: appPromptTemplate ? APP_PROMPT_TEMPLATE : undefined,
     variables: messageVariables ? true : undefined
@@ -272,6 +274,14 @@ export function turnRequestOfStored({ recipe, question, chat, user, client, app 
     ...(snapshot.requestedSkills ? { requestedSkills: snapshot.requestedSkills } : {}),
     ...(snapshot.documentIds ? { documentIds: snapshot.documentIds } : {}),
     ...(snapshot.voiceMode ? { voiceMode: true } : {}),
+    ...(snapshot.goal === true
+      ? {
+          goal:
+            typeof question.metadata?.goal?.doneWhen === 'string'
+              ? { doneWhen: question.metadata.goal.doneWhen }
+              : {}
+        }
+      : {}),
     ...(snapshot.bypassAppPrompts ? { bypassAppPrompts: true } : {}),
     ...(client ? { client } : {})
   };

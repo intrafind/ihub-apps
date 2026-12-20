@@ -821,3 +821,28 @@ To open agents to a pilot group after the upgrade, switch on **Admin → Feature
 only that group **Use agents** under **Admin → Groups**.
 
 **Learn more:** [Agents](../../agents.md)
+
+## Agents Work Until Your Goal Is Reached (Preview)
+
+**For:** users · admins · **Available:** with **Admin → Features → Work Until Done** switched on, in chats with an agent
+
+In a chat with an agent, people can now select **Work until done** and send a goal, optionally with
+**Done when**. The agent keeps working on its own. After each answer a check decides whether the
+goal is met. If not, the agent gets the reason and goes on.
+
+- The agent stops when the goal is met, when it cannot be reached (**Blocked**), or when it makes no progress (**Needs attention**).
+- The answer lists every check with its reason.
+
+Each check is one extra model call, charged to the person in the chat.
+
+**Learn more:** [Agents](../../agents.md#let-an-agent-work-until-done)
+
+## Long Chats Keep What Earlier Turns Found
+
+**For:** users · **Available:** on by default, in every stored chat
+
+When a long answer fills the model's context, iHub condenses older search and tool results into short notes. These notes and the results they came from are now kept with the chat (a large result is kept shortened). When the app sends the chat history, the next message in the same chat starts from them, and the assistant can read a full result again instead of searching once more. Before, they were gone once the answer was finished.
+
+Incognito chats keep no notes or results for later messages. Their messages are stored only until the chat is deleted or its retention ends.
+
+**Learn more:** [Agent loop → Findings digest](../../agent-loop.md)

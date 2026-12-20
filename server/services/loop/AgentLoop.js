@@ -108,6 +108,12 @@ import { killPoint } from '../../utils/killPoint.js';
 import { HOLDER_UNKNOWN, checkHold } from '../run/jobs/fencing.js';
 import { recordToolCall } from '../../telemetry/metrics.js';
 import { toolCallOutcomeOf } from '../chat/answerOriginMetrics.js';
+import {
+  CHECKPOINT_CONTEXT_TAG,
+  checkpointContext,
+  checkpointMessage,
+  getChatCheckpointStore
+} from '../chat/ChatCheckpointStore.js';
 import { endToolSpan, startToolSpan } from '../../telemetry/traces.js';
 import { endedChildOf, startedChildOf } from '../delegation/childRows.js';
 import { toolPolicySeam } from './seams/toolPolicySeam.js';
@@ -244,6 +250,9 @@ export class AgentLoop {
     this.llmClient = opts.llmClient || defaultLlmClient;
     this.runLog = opts.runLog || runLogSingleton;
     this.logger = opts.logger || defaultLogger;
+    // The compaction checkpoints of chats (#3192); the store on the active
+    // storage provider unless a test passes one.
+    this.checkpoints = opts.checkpoints || null;
     this._seams = [...(opts.seams || [])];
     this._toolPolicySeam = opts.toolPolicySeam || toolPolicySeam();
     this.resolveNativeWebSearchFallbackTools =
@@ -305,6 +314,12 @@ export class AgentLoop {
    * @param {string[]} [request.archiveRunIds] - earlier runs of the same chat turn (a
    *   turn that continued a paused run under a new id) whose condensed results
    *   `recall_tool_result` may read; a run of another chat is ignored
+   * @param {boolean} [request.persistChat] - the chat (`refs.chatId`) is stored:
+   *   its compaction checkpoints are read at the start and written with each
+   *   digest (`ChatCheckpointStore`, #3192)
+   * @param {boolean} [request.chatHistory=true] - the run includes the chat's earlier
+   *   turns: false (`sendChatHistory: false`) gives it neither the digests of their
+   *   checkpoints nor a recall of their results; its own are still kept
    * @param {Array} [request.seams] - per-run seams (in addition to `use()`d ones)
    * @param {string} [request.purpose='agent-step']
    * @param {number} [request.timeoutMs] - hard timeout for each model call
@@ -511,6 +526,9 @@ export class AgentLoop {
       lastTokensAfter: 0
     };
     if (condensedSoFar.nextRef > 1) this._offerRecall(ctx);
+    // A stored chat whose earlier turns condensed results: refs go on after
+    // them, their digests are in the prompt and their originals readable.
+    await this._openChatCheckpoint(ctx);
 
     const buildResult = (status, extra = {}) => ({
       runId,
@@ -1080,7 +1098,11 @@ export class AgentLoop {
               content: review.retry,
               synthetic: 'nudge'
             });
-            content = '';
+            // `keep`: the answer was not wrong, only not the end (a goal that is
+            // not met yet): it stays part of the run's content, and the next
+            // turn's text follows it, after the seam's `separator`.
+            if (review.keep !== true) content = '';
+            else if (typeof review.separator === 'string') content += review.separator;
             finishReason = null;
             continue;
           }
@@ -2269,6 +2291,9 @@ export class AgentLoop {
     const archiveRef = await this._spill(ctx, `${compactionId}-results`, {
       refs: Object.fromEntries(calls.map(call => [call.ref, state.archive.get(call.ref)]))
     });
+    // And with the chat, so a later turn or a continuation run starts from
+    // the digest and reads the originals after this run's journal is gone.
+    await this._writeChatCheckpoint(ctx, { calls, digestText });
     const summaryRef =
       digestText.length > MAX_COMPACTION_DIGEST_CHARS
         ? await this._spill(ctx, `${compactionId}-digest`, digestText, 'text/plain')
@@ -2446,6 +2471,153 @@ export class AgentLoop {
     }
   }
 
+  /** @private */
+  _checkpointStore() {
+    return this.checkpoints || getChatCheckpointStore();
+  }
+
+  /**
+   * Open the compaction checkpoints of the run's chat (#3192): only for a
+   * stored chat (`request.persistChat`). Refs go on after the chat's last
+   * one; the digests of earlier runs come in a message of their own after the
+   * system prompt, once; the recall
+   * tool is offered when they name originals. A store that fails leaves the
+   * run as it was.
+   * @private
+   */
+  async _openChatCheckpoint(ctx) {
+    const state = ctx.compaction;
+    const chatId = ctx.refs?.chatId;
+    if (ctx.request.persistChat !== true || !chatId) return;
+    let current = null;
+    try {
+      const store = this._checkpointStore();
+      if (!store?.isAvailable?.()) return;
+      current = await store.load(chatId);
+      // Only after the load: a run that does not know the chat's last ref
+      // must not write one that an earlier checkpoint already names.
+      state.chatCheckpoints = true;
+      // Sent without earlier turns: the refs go on after theirs, and that is
+      // all; nothing of them is read back.
+      state.chatRecall = ctx.request.chatHistory !== false;
+    } catch (err) {
+      this.logger.warn('Compaction checkpoints of the chat could not be read', {
+        component: COMPONENT,
+        runId: ctx.runId,
+        chatId,
+        error: err.message
+      });
+      return;
+    }
+    if (!current) return;
+    // The life of the chat the run opened: a recall never reads another's.
+    state.chatInstance = current.instance ?? null;
+    state.nextRef = Math.max(state.nextRef, current.nextRef);
+    if (!state.chatRecall) return;
+    if (!current.checkpoints.some(checkpoint => checkpoint.refs?.length > 0)) return;
+    this._offerRecall(ctx);
+    const text = checkpointContext(current, {
+      excludeRunIds: [
+        ctx.runId,
+        ctx.ledgerId,
+        ...(Array.isArray(ctx.request.archiveRunIds) ? ctx.request.archiveRunIds : [])
+      ]
+    });
+    if (!text) return;
+    // A resumed run has them in its transcript already.
+    const opening = `<${CHECKPOINT_CONTEXT_TAG}>`;
+    if (
+      ctx.messages.some(
+        message =>
+          message?.role === 'user' &&
+          typeof message.content === 'string' &&
+          message.content.startsWith(opening)
+      )
+    ) {
+      return;
+    }
+    // Their own message after the system prompt, never in it.
+    const index = ctx.messages.findIndex(message => message?.role !== 'system');
+    const at = index === -1 ? ctx.messages.length : index;
+    ctx.messages = [
+      ...ctx.messages.slice(0, at),
+      checkpointMessage(text),
+      ...ctx.messages.slice(at)
+    ];
+  }
+
+  /**
+   * Keep a compaction with the chat: the digest and the originals it
+   * condensed, a spilled original read in full from the spill store. A
+   * failed write is logged; the run goes on with its own archive.
+   * @private
+   */
+  async _writeChatCheckpoint(ctx, { calls, digestText }) {
+    const state = ctx.compaction;
+    if (!state.chatCheckpoints) return;
+    const results = {};
+    for (const call of calls) {
+      const entry = state.archive.get(call.ref);
+      if (!entry) continue;
+      let content = String(entry.content ?? '');
+      let bounded = null;
+      try {
+        bounded = JSON.parse(content);
+      } catch {
+        /* not a spilled result */
+      }
+      if (bounded?.truncated === true && bounded.spill?.path) {
+        const original = await this._readSpillOf(ctx, bounded.spill, [
+          entry.runId,
+          ctx.ledgerId,
+          ...state.archiveRuns
+        ]);
+        if (original !== null) content = original;
+      }
+      results[call.ref] = { name: entry.name, args: entry.args, callId: entry.callId, content };
+    }
+    try {
+      await this._checkpointStore().append(ctx.refs.chatId, {
+        ownerId: ctx.refs.chatOwnerId || ctx.refs.userId,
+        runId: ctx.ledgerId || ctx.runId,
+        digest: digestText,
+        results,
+        signal: ctx.signal
+      });
+    } catch (err) {
+      this.logger.warn('Compaction checkpoint not kept with the chat', {
+        component: COMPONENT,
+        runId: ctx.runId,
+        error: err.message
+      });
+    }
+  }
+
+  /**
+   * An original a compaction checkpoint of the run's chat names: a result an
+   * earlier turn, or a run this one continues, condensed.
+   * @private
+   */
+  async _readChatCheckpoint(ctx, ref) {
+    if (!ctx.compaction.chatCheckpoints || ctx.compaction.chatRecall !== true) return null;
+    try {
+      const { chatInstance } = ctx.compaction;
+      const entry = await this._checkpointStore().read(
+        ctx.refs.chatId,
+        ref,
+        chatInstance !== undefined ? { instance: chatInstance } : {}
+      );
+      return entry ? { ...entry, fromChat: true } : null;
+    } catch (err) {
+      this.logger.warn('Condensed result of the chat could not be read', {
+        component: COMPONENT,
+        runId: ctx.runId,
+        error: err.message
+      });
+      return null;
+    }
+  }
+
   /**
    * `recall_tool_result`: one page of a condensed result of this run. A result
    * the loop had spilled (over the transcript limit) is read in full from the
@@ -2464,7 +2636,10 @@ export class AgentLoop {
         'The limit of results read again in this turn is reached. Work with the condensed results.'
     });
     if (state.recalls >= ctx.policies.context.maxRecallsPerRun) return limitReached();
-    const entry = state.archive.get(`r${ref}`) || (await this._loadArchived(ctx, `r${ref}`));
+    const entry =
+      state.archive.get(`r${ref}`) ||
+      (await this._loadArchived(ctx, `r${ref}`)) ||
+      (await this._readChatCheckpoint(ctx, `r${ref}`));
     if (!entry) {
       // A ref the transcript names whose original this run cannot reach (an
       // earlier run of the turn, or a ledger that does not persist).

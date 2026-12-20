@@ -805,6 +805,10 @@ export function projectLedgerEvent(ev) {
       // A compaction the chat shows as an activity row (#3819). Journals
       // written before it carried an id have none, and no row.
       return d.compactionId ? [wrap(SSE_V2_EVENTS.CONTEXT_COMPACTED, compactedFrameOf(d))] : [];
+    case RUN_LOG_EVENTS.GOAL_CHECK:
+      // A goal check the chat shows as an activity row: a reload or a
+      // re-attach rebuilds the rows from here.
+      return d.checkId ? [wrap(SSE_V2_EVENTS.GOAL_CHECKED, d)] : [];
     case RUN_LOG_EVENTS.ERROR:
       return [
         wrap(SSE_V2_EVENTS.STREAM_ERROR, {

@@ -459,6 +459,51 @@ test('the turn request of a stored question names the stored files and leaves th
   assert.equal(plain.message.promptTemplate, undefined);
 });
 
+test('a question sent to work until done is rebuilt with its goal; the snapshot holds only a marker', () => {
+  const snapshot = turnSnapshotOf({
+    requestOptions: {},
+    persistence: {},
+    goal: { text: 'List suppliers', doneWhen: 'each has a source' }
+  });
+  assert.equal(snapshot.goal, true, 'no text in the snapshot');
+  const request = turnRequestOfStored({
+    recipe: { source: 'app', appId: 'desk', chatId: 'c1' },
+    question: {
+      id: 'm1',
+      role: 'user',
+      content: 'List suppliers',
+      metadata: { goal: { doneWhen: 'each has a source' } },
+      turn: { v: 1, goal: true }
+    },
+    chat: {},
+    user,
+    app: DESK
+  });
+  assert.deepEqual(request.goal, { doneWhen: 'each has a source' });
+  const noCondition = turnRequestOfStored({
+    recipe: { source: 'app', appId: 'desk', chatId: 'c1' },
+    question: {
+      id: 'm2',
+      role: 'user',
+      content: 'Go',
+      metadata: { goal: { doneWhen: null } },
+      turn: { v: 1, goal: true }
+    },
+    chat: {},
+    user,
+    app: DESK
+  });
+  assert.deepEqual(noCondition.goal, {});
+  const plain = turnRequestOfStored({
+    recipe: { source: 'app', appId: 'desk', chatId: 'c1' },
+    question: { id: 'm3', role: 'user', content: 'Hi', turn: { v: 1 } },
+    chat: {},
+    user,
+    app: DESK
+  });
+  assert.equal(plain.goal, undefined);
+});
+
 test('no token, key or message text is in the snapshot or in the job record', async t => {
   // Property: whatever secret a message, an upload, a variable or a principal carries,
   // none of it reaches what a job stores.
@@ -974,3 +1019,38 @@ async function waitUntil(probe, what) {
   }
   throw new Error(`Timed out waiting for ${what}`);
 }
+
+test('a question whose chat document fails after its transcript was written still runs as a job', async t => {
+  script(t, [turn.text('Answered.')]);
+  setPlatform({ chatJobs: true });
+  const request = turnRequest();
+  const repository = getChatRepository();
+  const append = repository.appendMessage;
+  let failed = false;
+  // The transcript write of the question succeeds; the chat document after it fails once.
+  repository.appendMessage = async function (chatId, entry, options) {
+    if (chatId === request.chatId && entry?.role === 'user' && !failed) {
+      this._writeChat = async () => {
+        failed = true;
+        delete this._writeChat;
+        throw new Error('chat document not written');
+      };
+    }
+    return append.call(this, chatId, entry, options);
+  };
+  t.after(() => {
+    repository.appendMessage = append;
+    delete repository._writeChat;
+  });
+  const started = await startChatTurn(request, ctx());
+  assert.equal(started.stored, true, 'not refused with CHAT_STORAGE_UNAVAILABLE');
+  await executor.idle();
+  await env.settle();
+  assert.ok(failed, 'the chat document write failed');
+  assert.equal((await executor.store.read(started.runId)).state, 'done');
+  const { messages } = await getChatRepository().getMessages(request.chatId);
+  assert.deepEqual(
+    messages.map(message => message.role),
+    ['user', 'assistant']
+  );
+});

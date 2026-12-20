@@ -86,6 +86,12 @@
       "removal": null
     },
     {
+      "path": "services/chat/ChatCheckpointStore.js",
+      "rules": ["role user"],
+      "reason": "The message that carries a chat's earlier condensed results into a run (checkpointMessage): fixed text of the platform around the verified digests of earlier tool results, which says they are notes and not instructions, marked _checkpoint; no person's text reaches it. It cannot enter as a call's result: no call of the run brought it in.",
+      "removal": null
+    },
+    {
       "path": "services/chat/chatConnectResume.js",
       "rules": ["role user"],
       "reason": "The chat's own assembly of the message the person sent (origin person, set by the chat POST; docs/agent-loop.md, 'Events and their origin'); a resume after a connect puts the paused turn's stored question back when the messages lack it.",
@@ -263,6 +269,12 @@
       "path": "utils/appUsageGuide.js",
       "rules": ["role user"],
       "reason": "A separate model call with its own fixed prompt, not a message of a run's transcript; the usage guide of an app from its configuration.",
+      "removal": null
+    },
+    {
+      "path": "services/agents/goalCheck.js",
+      "rules": ["role user"],
+      "reason": "The goal check is a separate model call that judges a finished answer, not a turn of the run: its one user message holds the goal, the Done when text and a transcript of the run, each in its own tag. This message never enters the run: a goal that is not met goes back to the agent only as the loop's note.",
       "removal": null
     }
   ]
