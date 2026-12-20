@@ -120,12 +120,13 @@ function PlanApprovalChoice({ form, setForm }) {
  * a fixed version. Choosing a workflow pins its current version; a newer one
  * is offered, never taken by itself.
  */
-function ModeChoice({ form, setForm, workflows, error, baseId }) {
+function ModeChoice({ form, setForm, workflows, error, baseId, savedMode = null }) {
   const { t, i18n } = useTranslation();
   const plannedOffered = useFeatureFlags().isEnabled(PLANNED_MODE_FEATURE, false);
-  // An agent that is in planned mode keeps the choice when the feature is off.
+  // An agent that was saved in planned mode keeps the choice when the feature
+  // is off, also after its owner picks another mode in this edit.
   const modes =
-    plannedOffered || form.mode === 'planned' ? ['free', 'planned', 'fixed'] : ['free', 'fixed'];
+    plannedOffered || savedMode === 'planned' ? ['free', 'planned', 'fixed'] : ['free', 'fixed'];
   const chosen = workflows.find(workflow => workflow.id === form.procedure?.workflowId) || null;
   const latest = chosen?.revision ?? null;
   const pinned = form.procedure?.revision ?? null;
@@ -500,6 +501,7 @@ export default function AgentEditorPage() {
               workflows={workflows}
               error={errors.procedure}
               baseId={baseId}
+              savedMode={agent?.mode ?? null}
             />
             <fieldset className="space-y-3">
               <legend className="text-sm font-medium text-fg">

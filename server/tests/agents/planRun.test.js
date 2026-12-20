@@ -65,7 +65,7 @@ function agentWith(approval) {
   };
 }
 
-async function withEngine(fn, { onAgentStep = null } = {}) {
+async function withEngine(fn, { onAgentStep = null, engineOptions = {} } = {}) {
   const baseDir = await fsp.mkdtemp(path.join(os.tmpdir(), 'ihub-plan-run-'));
   const provider = new FilesystemStorageProvider({ baseDir, flushIntervalMs: 25 });
   await provider.initialize();
@@ -110,7 +110,8 @@ async function withEngine(fn, { onAgentStep = null } = {}) {
         }
         return executorFor(kind);
       },
-      evidence: async () => {}
+      evidence: async () => {},
+      ...engineOptions
     });
     await fn({ engine, definitions, repository, ran });
   } finally {
@@ -190,6 +191,43 @@ describe('the plan approval', () => {
       });
     });
   }
+});
+
+describe('a declined plan whose end cannot be stored at once', () => {
+  it('is stored as cancelled once the storage takes it', { timeout: 5000 }, async () => {
+    await withEngine(
+      async ({ engine, repository, ran }) => {
+        const started = await startPlan(engine, {
+          approval: { required: true, coversLaterChanges: true }
+        });
+        await engine.settled(started.executionId);
+        const write = repository.write.bind(repository);
+        let left = 1;
+        repository.write = async (id, state, options) => {
+          if (state?.status === WorkflowStatus.CANCELLED && left > 0) {
+            left -= 1;
+            throw new Error('storage unreachable');
+          }
+          return write(id, state, options);
+        };
+        await engine.resume(started.executionId, {
+          stepId: PLAN_APPROVAL_STEP_ID,
+          answer: 'cancel'
+        });
+        const until = Date.now() + 3000;
+        let ended = await repository.read(started.executionId);
+        while (ended.status !== WorkflowStatus.CANCELLED && Date.now() < until) {
+          await new Promise(resolve => setTimeout(resolve, 10));
+          ended = await repository.read(started.executionId);
+        }
+        assert.equal(left, 0, 'the first write failed');
+        assert.equal(ended.status, WorkflowStatus.CANCELLED);
+        assert.equal(ended.cancelReason, 'PLAN_NOT_APPROVED');
+        assert.deepEqual(ran, []);
+      },
+      { engineOptions: { endRetryDelaysMs: [5, 5] } }
+    );
+  });
 });
 
 describe('a step changes the plan', () => {

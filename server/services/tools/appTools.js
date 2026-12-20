@@ -165,6 +165,21 @@ export async function getToolsForNode(node = {}, language = null, context = {}) 
   });
 }
 
+/**
+ * Before its plan, an agent in planned mode only looks around: it is offered
+ * the tools that read, and the plan's steps do the rest. That holds also when
+ * a rule denies `plan_set`: the agent then only reads and answers.
+ *
+ * @param {Object} app
+ * @param {Object[]} tools - Stamped with their side effect.
+ * @returns {Object[]}
+ */
+export function beforeThePlan(app, tools) {
+  return app?.plannedMode || tools.some(tool => tool.id === PLAN_SET_TOOL_ID)
+    ? tools.filter(tool => tool.sideEffect === 'read')
+    : tools;
+}
+
 async function offeredTools(app, language, context, nodeTools) {
   // Get static tools from tool definitions
   const allTools = await loadTools(language);
@@ -540,9 +555,5 @@ async function offeredTools(app, language, context, nodeTools) {
     configCache.getPlatform?.() || null,
     { getInstallation: installedIntegrationById }
   ).filter(tool => tool?.denied !== true);
-  // Before its plan, an agent in planned mode only looks around: it is
-  // offered the tools that read, and the plan's steps do the rest.
-  return stamped.some(tool => tool.id === PLAN_SET_TOOL_ID)
-    ? stamped.filter(tool => tool.sideEffect === 'read')
-    : stamped;
+  return beforeThePlan(app, stamped);
 }

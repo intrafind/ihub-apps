@@ -1566,7 +1566,7 @@ export class WorkflowEngineV2 {
         // choice ends it as cancelled, not failed.
         const notApproved = planApprovalStopOf(record, ctx.steps);
         if (notApproved) {
-          await this._cancelHere(executionId, notApproved.code, notApproved.message);
+          await this._declinePlan(ctx, notApproved.code, notApproved.message);
           return outcomeOfState(await this.stateManager.get(executionId));
         }
 
@@ -2489,6 +2489,44 @@ export class WorkflowEngineV2 {
         code: stepError.code
       }
     });
+  }
+
+  /**
+   * The owner did not approve the plan of a planned agent's run: it ends as
+   * cancelled, with the owner's choice as the reason, before the plan's first
+   * step. An end that cannot be stored is tried again like any other end, so
+   * the run never stays running nor ends as failed in process.
+   * @private
+   */
+  async _declinePlan(ctx, code, message) {
+    const { executionId } = ctx;
+    const state = await this.stateManager.get(executionId);
+    if (!state || TERMINAL.has(state.status)) return;
+    // Checked with no await before the write: a run that ended meanwhile keeps its end.
+    if (!this._openInMemory(executionId)) return;
+    const stored = await this._commitEndOrRetry(
+      ctx,
+      {
+        status: WorkflowStatus.CANCELLED,
+        cancelReason: String(code),
+        completedAt: new Date().toISOString(),
+        currentNodes: []
+      },
+      'workflow_cancelled',
+      async () => {
+        if (this._openInMemory(executionId)) await this._declinePlan(ctx, code, message);
+      }
+    );
+    if (!stored) return;
+    this._release(executionId);
+    this.registry().updateStatus(executionId, WorkflowStatus.CANCELLED, { currentNode: null });
+    this._emit('workflow.cancelled', {
+      executionId,
+      reason: code,
+      ...(message ? { message } : {})
+    });
+    await this._cancelOpenQuestions(executionId, 'run_cancelled');
+    if (state.job === true) await this._cancelJob(executionId);
   }
 
   /**

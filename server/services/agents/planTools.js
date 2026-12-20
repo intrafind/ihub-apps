@@ -41,9 +41,11 @@ import {
   PLANNED_MODE_FEATURE
 } from './planToolIds.js';
 import {
+  approvalTextOf,
   buildPlanDefinition,
   checkModelPlan,
   grantedStepTools,
+  MAX_APPROVAL_CHARS,
   modelPlanOf,
   PLAN_APPROVAL_STEP_ID,
   PLAN_CHECK_STEP_ID,
@@ -185,7 +187,9 @@ async function startPlan(params, options, deps) {
     maxSteps: Math.max(1, limits.maxSteps - SERVER_STEPS)
   });
   const key = String(options.run?.runId || params.chatId);
-  if (!checked.ok) {
+  // Every refusal of a first plan counts toward the fallback, whichever check
+  // refused it; the count is cleared once a plan passes them all.
+  const invalid = (message, errors) => {
     const failures = countFailure(key);
     if (failures > MAX_PLAN_REPAIRS) {
       logger.info('A first plan stayed invalid; the turn ends without a plan', {
@@ -196,34 +200,48 @@ async function startPlan(params, options, deps) {
         refusal(
           'PLAN_FALLBACK',
           'The plan could not be written in a valid form. Do not call plan_set again in this turn. You have only your read tools here, so do not try to do the task. Answer the user with what you found so far, say that the plan could not be made and that nothing was changed, and ask them to try again.',
-          { fallback: true, errors: checked.errors }
+          { fallback: true, errors }
         )
       );
     }
-    return passthroughRefusal(
-      refusal('PLAN_INVALID', 'The plan is not valid. Fix each problem and call plan_set again.', {
-        errors: checked.errors
-      })
+    return passthroughRefusal(refusal('PLAN_INVALID', message, { errors }));
+  };
+  if (!checked.ok) {
+    return invalid(
+      'The plan is not valid. Fix each problem and call plan_set again.',
+      checked.errors
     );
   }
-  failedPlans.delete(key);
   const language = typeof params.language === 'string' ? params.language : 'en';
   const modelId =
     agent.content?.model ||
     (typeof params.appConfig?.preferredModel === 'string' ? params.appConfig.preferredModel : null);
   const context = planContextOf({ agent, plan: checked.plan, modelId, language });
+  // The owner approves what the approval shows: a plan too long to show whole
+  // is refused, never cut.
+  if (
+    context.approval?.required &&
+    approvalTextOf(checked.plan, { language }).length > MAX_APPROVAL_CHARS
+  ) {
+    return invalid('The plan is too long to show for approval. Write a shorter plan.', [
+      {
+        pointer: '/steps',
+        message: 'Use fewer steps, shorter titles or fewer tools per step'
+      }
+    ]);
+  }
   const workflow = buildPlanDefinition(checked.plan, context, { name: agent.content?.name });
   // The workflow the plan became is checked like any revision before it starts.
   const { parsePlan, exceededLimitOf } = await import('../workflow/v2/planAmend.js');
   const parsed = parsePlan({ steps: workflow.steps, results: workflow.results });
   const exceeded = parsed.plan ? exceededLimitOf(parsed.plan, limits) : null;
   if (parsed.errors || exceeded) {
-    return passthroughRefusal(
-      refusal('PLAN_INVALID', 'The plan could not become steps. Write a simpler plan.', {
-        errors: parsed.errors || [{ pointer: '/steps', message: `Exceeds ${exceeded.limit}` }]
-      })
+    return invalid(
+      'The plan could not become steps. Write a simpler plan.',
+      parsed.errors || [{ pointer: '/steps', message: `Exceeds ${exceeded.limit}` }]
     );
   }
+  failedPlans.delete(key);
   const runner = deps.workflowRunner || (await import('../../tools/workflowRunner.js')).default;
   return runner({
     workflowId: workflow.id,
