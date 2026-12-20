@@ -20,6 +20,19 @@
  */
 import os from 'node:os';
 
+/**
+ * Keep the native runtime from sending usage data. onnxruntime-node 1.31 on
+ * Linux reports to Microsoft's telemetry service unless this is set. The
+ * runtime reads it from the operating system's environment, which only the
+ * main thread can change: entityPool.js calls this before it starts the
+ * model thread, and an administrator's own value is kept.
+ */
+export function disableRuntimeTelemetry() {
+  process.env.ORT_DISABLE_TELEMETRY ??= '1';
+}
+
+disableRuntimeTelemetry();
+
 /** The GPU provider of the native runtime per system: DirectML, CoreML, CUDA. */
 const GPU_PROVIDERS = { win32: 'dml', darwin: 'coreml', linux: 'cuda' };
 

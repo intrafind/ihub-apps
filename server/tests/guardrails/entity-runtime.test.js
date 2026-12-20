@@ -3,7 +3,10 @@
 
 import { describe, it } from 'node:test';
 import assert from 'node:assert/strict';
-import { createSession } from '../../services/guardrails/detectors/entities/runtime.js';
+import {
+  createSession,
+  disableRuntimeTelemetry
+} from '../../services/guardrails/detectors/entities/runtime.js';
 
 /** Protocol buffer helpers, enough for a one-node ONNX model. */
 function varint(value) {
@@ -46,6 +49,18 @@ async function runOnce({ ort, session }) {
 }
 
 describe('entity model runtime', () => {
+  it('switches off the native runtime telemetry, keeping an admin value', () => {
+    assert.equal(process.env.ORT_DISABLE_TELEMETRY, '1');
+    const before = process.env.ORT_DISABLE_TELEMETRY;
+    try {
+      process.env.ORT_DISABLE_TELEMETRY = '0';
+      disableRuntimeTelemetry();
+      assert.equal(process.env.ORT_DISABLE_TELEMETRY, '0');
+    } finally {
+      process.env.ORT_DISABLE_TELEMETRY = before;
+    }
+  });
+
   it('runs a model on WebAssembly when asked', async () => {
     const created = await createSession(identityModel(), { engine: 'wasm' });
     assert.equal(created.backend, 'wasm');

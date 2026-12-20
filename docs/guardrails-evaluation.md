@@ -118,6 +118,9 @@ container. Optional in `labels.json`:
   install iHub with npm or run the model as an NER service.
 - `threads`: CPU threads for the model, 2 by default.
 
+The native runtime can send usage data to Microsoft. iHub switches this off by setting
+`ORT_DISABLE_TELEMETRY=1` for the server, unless you set the variable yourself.
+
 The model then shows under **What to measure** with its licence. A model file runs in a thread of
 its own on the server, so chats do not wait for it. Measuring a model does not use it in any
 guardrail yet.

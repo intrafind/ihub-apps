@@ -3,6 +3,7 @@
 
 import { Worker } from 'node:worker_threads';
 import logger from '../../../../utils/logger.js';
+import { disableRuntimeTelemetry } from './runtime.js';
 
 /**
  * One thread that runs entity models off the event loop (#4433 slice 3).
@@ -72,6 +73,8 @@ function watch() {
 
 function ensureWorker() {
   if (worker) return worker;
+  // Set in the main thread: a worker cannot change the process environment.
+  disableRuntimeTelemetry();
   const thread = new Worker(WORKER_URL);
   thread.unref();
   thread.on('message', ({ id, ok, found, backend, error }) => {
