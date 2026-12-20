@@ -1,0 +1,337 @@
+// SPDX-FileCopyrightText: IntraFind Software AG
+// SPDX-License-Identifier: LicenseRef-iHub-Apps
+
+/**
+ * Runs the agent evaluation against a server `start-target.mjs` started: every
+ * task of `tasks.mjs` on every model, one planned agent per model and one chat
+ * per task, one task after the other. Writes the report and one trace per task
+ * to `AGENT_EVAL_OUT` (default `agent-eval-report/`, git-ignored):
+ *
+ * - `report.json` - every number of every task (`measure.mjs`)
+ * - `report.md` - the same as tables; also appended to the job summary in CI
+ * - `traces/<model>/<task>.json` - the ledger events of the task's runs, with the
+ *   model endpoints and keys replaced, so a failure can be read and fixed
+ *
+ * Exits with 1 when the reference model misses the bar (`BAR` in `measure.mjs`).
+ * With `--stub` every task goes to the model stub with the script `agent-plan`,
+ * which writes a plan and no named end: the run then proves only that the runner
+ * works (every task wrote a plan, its runs were found and measured) and exits
+ * with 1 when it does not.
+ *
+ *   node tests/evals/agents/run.mjs --stub
+ *   node tests/evals/agents/run.mjs --tasks ticket-counts,hotel-limit
+ *
+ * Environment: `AGENT_EVAL_PORT` (default 3402), `AGENT_EVAL_TASK_MINUTES` (the
+ * longest a task may take, default 20), `AGENT_EVAL_MODELS` (as for the target).
+ */
+
+import { DEMO_ADMIN } from '../../config/demo-credentials.mjs';
+import crypto from 'node:crypto';
+import fs from 'node:fs';
+import path from 'node:path';
+import { execFileSync } from 'node:child_process';
+import { fileURLToPath } from 'node:url';
+import { AGENT_INSTRUCTIONS, HANDBOOK, TASKS } from './tasks.mjs';
+import { modelSpecsFrom } from './models.mjs';
+import {
+  AGENT_END_STATES,
+  barOf,
+  markdownReport,
+  scrub,
+  secretsOf,
+  summarize,
+  taskResult
+} from './measure.mjs';
+
+const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..', '..', '..');
+const BASE = `http://127.0.0.1:${Number(process.env.AGENT_EVAL_PORT) || 3402}`;
+const OUT = path.resolve(root, process.env.AGENT_EVAL_OUT || 'agent-eval-report');
+const TASK_MS = (Number(process.env.AGENT_EVAL_TASK_MINUTES) || 20) * 60_000;
+const POLL_MS = 3000;
+const STUB_SCRIPT = 'e2e-script:agent-plan';
+const FEATURES = ['agents', 'agentPlannedMode', 'workflows', 'projects', 'userProjects'];
+const TERMINAL = new Set(['done', 'failed', 'cancelled', 'needs_attention']);
+
+const args = process.argv.slice(2);
+const stub = args.includes('--stub');
+const only = args.includes('--tasks') ? args[args.indexOf('--tasks') + 1].split(',') : null;
+
+let cookie = '';
+
+/** A JSON call to the server as the demo administrator. */
+async function api(method, pathname, body, { allow = [] } = {}) {
+  const response = await fetch(`${BASE}${pathname}`, {
+    method,
+    headers: { cookie, ...(body === undefined ? {} : { 'content-type': 'application/json' }) },
+    body: body === undefined ? undefined : JSON.stringify(body)
+  });
+  if (!response.ok && !allow.includes(response.status)) {
+    throw new Error(`${method} ${pathname}: HTTP ${response.status} ${await response.text()}`);
+  }
+  return response.status === 204 || !response.ok ? null : response.json();
+}
+
+async function signIn() {
+  const response = await fetch(`${BASE}/api/auth/local/login`, {
+    method: 'POST',
+    headers: { 'content-type': 'application/json' },
+    body: JSON.stringify({ username: DEMO_ADMIN.username, password: DEMO_ADMIN.password })
+  });
+  if (!response.ok) throw new Error(`Sign-in failed: HTTP ${response.status}`);
+  const token = response.headers
+    .getSetCookie()
+    .map(value => /^authToken=([^;]*)/.exec(value)?.[1])
+    .find(Boolean);
+  if (!token) throw new Error('Sign-in set no authToken cookie');
+  cookie = `authToken=${token}`;
+}
+
+const sleep = ms => new Promise(resolve => setTimeout(resolve, ms));
+
+/** The handbook project, with its documents. */
+async function createHandbook() {
+  const project = await api('POST', '/api/projects', { name: HANDBOOK.name });
+  for (const document of HANDBOOK.documents) {
+    await api('POST', `/api/projects/${project.id}/items`, {
+      kind: 'upload',
+      ref: {},
+      ...document
+    });
+  }
+  return project.id;
+}
+
+/** Every page of a `{ items, nextCursor }` list. */
+async function allPages(pathname, { max = 50 } = {}) {
+  const items = [];
+  let cursor = null;
+  for (let page = 0; page < max; page += 1) {
+    const separator = pathname.includes('?') ? '&' : '?';
+    const body = await api(
+      'GET',
+      `${pathname}${cursor ? `${separator}cursor=${encodeURIComponent(cursor)}` : ''}`
+    );
+    items.push(...(body.items || []));
+    cursor = body.nextCursor;
+    if (!cursor) break;
+  }
+  return items;
+}
+
+/** The runs of a chat since `from`: its own, and those started from them (plans, sub-agents). */
+async function runsOfChat(chatId, from) {
+  const all = await allPages(`/api/admin/runs?from=${encodeURIComponent(from)}&limit=200`);
+  const ids = new Set(all.filter(run => run.chatId === chatId).map(run => run.runId));
+  let grew = true;
+  while (grew) {
+    grew = false;
+    for (const run of all) {
+      if (!ids.has(run.runId) && run.parentRunId && ids.has(run.parentRunId)) {
+        ids.add(run.runId);
+        grew = true;
+      }
+    }
+  }
+  return all.filter(run => ids.has(run.runId));
+}
+
+/** Send the task; the response streams until the chat's run ends, or the deadline. */
+async function sendTask(agentId, chatId, task, deadline) {
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), Math.max(1000, deadline - Date.now()));
+  try {
+    const response = await fetch(`${BASE}/api/apps/${agentId}/chat/${chatId}`, {
+      method: 'POST',
+      headers: { cookie, accept: 'text/event-stream', 'content-type': 'application/json' },
+      body: JSON.stringify({
+        messages: [
+          {
+            role: 'user',
+            content: stub ? `${task.text} ${STUB_SCRIPT}` : task.text,
+            messageId: `msg-${crypto.randomUUID()}`
+          }
+        ],
+        language: task.language
+      }),
+      signal: controller.signal
+    });
+    if (!response.ok)
+      throw new Error(`Sending ${task.id}: HTTP ${response.status} ${await response.text()}`);
+    await response.text();
+  } catch (error) {
+    if (error.name !== 'AbortError') throw error;
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
+/** Wait until the chat's runs have all ended and the agent named the chat's end. */
+async function settle(agentId, chatId, from, deadline) {
+  while (Date.now() < deadline) {
+    const runs = await runsOfChat(chatId, from);
+    const entry = (await allPages(`/api/agents/${agentId}/chats?limit=100`)).find(
+      item => item.chatId === chatId
+    );
+    const open = runs.filter(run => !TERMINAL.has(run.state));
+    if (open.length === 0 && entry?.endState && !entry.continues) {
+      return { endState: entry.endState, runs, entry };
+    }
+    if (open.length > 0 && open.every(run => run.state === 'waiting')) {
+      return { endState: 'waiting', runs, entry };
+    }
+    await sleep(POLL_MS);
+  }
+  return { endState: 'timeout', runs: await runsOfChat(chatId, from), entry: null };
+}
+
+/** The ledger events of a run, every page. */
+async function eventsOf(runId) {
+  const events = [];
+  let cursor = null;
+  for (let page = 0; page < 200; page += 1) {
+    const body = await api(
+      'GET',
+      `/api/runs/${encodeURIComponent(runId)}/events${cursor ? `?cursor=${encodeURIComponent(cursor)}` : ''}`,
+      undefined,
+      { allow: [404] }
+    );
+    if (!body) break;
+    events.push(...(body.items || []));
+    cursor = body.nextCursor;
+    if (!cursor) break;
+  }
+  return events;
+}
+
+/** The last answer of the chat. */
+async function answerOf(chatId, entry) {
+  const chat = await api('GET', `/api/chats/${chatId}`, undefined, { allow: [404] });
+  const answers = (chat?.messages || []).filter(message => message.role === 'assistant');
+  const last = answers.at(-1)?.content;
+  return typeof last === 'string' && last.trim() ? last : entry?.result || '';
+}
+
+async function runTask(agentId, task) {
+  const chatId = crypto.randomUUID();
+  const started = Date.now();
+  const from = new Date(started - 5000).toISOString();
+  const deadline = started + TASK_MS;
+  await sendTask(agentId, chatId, task, deadline);
+  const settled = await settle(agentId, chatId, from, deadline);
+  const seconds = (Date.now() - started) / 1000;
+  // What still runs or waits after the end of the task is stopped: the next task starts clean.
+  for (const run of settled.runs.filter(item => !TERMINAL.has(item.state))) {
+    await api(
+      'POST',
+      `/api/admin/runs/${encodeURIComponent(run.runId)}/_cancel`,
+      {},
+      { allow: [400, 404, 409] }
+    );
+  }
+  const runs = [];
+  for (const run of settled.runs) {
+    runs.push({ runId: run.runId, kind: run.kind, events: await eventsOf(run.runId) });
+  }
+  const answer = await answerOf(chatId, settled.entry);
+  return {
+    result: taskResult(task, { endState: settled.endState, answer, seconds, runs }),
+    runs,
+    chatId
+  };
+}
+
+function commitOf() {
+  try {
+    return execFileSync('git', ['rev-parse', '--short', 'HEAD'], {
+      cwd: root,
+      encoding: 'utf8'
+    }).trim();
+  } catch {
+    return undefined;
+  }
+}
+
+async function main() {
+  const specs = stub ? { models: [], problems: [] } : modelSpecsFrom(process.env);
+  if (specs.problems.length > 0) throw new Error(specs.problems.join('\n'));
+  const models = stub
+    ? [{ id: 'stub', ihubId: 'e2e-stub', reference: true }]
+    : specs.models.map(model => ({ ...model, ihubId: `eval-${model.id}` }));
+  if (models.length === 0) throw new Error('No model: set AGENT_EVAL_MODELS, or pass --stub');
+  const secrets = secretsOf(specs.models);
+  const tasks = only ? TASKS.filter(task => only.includes(task.id)) : TASKS;
+  if (tasks.length === 0) throw new Error(`No task matches ${only}`);
+
+  await signIn();
+  await api('PUT', '/api/admin/features', Object.fromEntries(FEATURES.map(id => [id, true])));
+  const handbook = tasks.some(task => task.uses?.includes('handbook'))
+    ? await createHandbook()
+    : null;
+
+  fs.rmSync(OUT, { recursive: true, force: true });
+  const report = { startedAt: new Date().toISOString(), commit: commitOf(), models: [] };
+  for (const model of models) {
+    const agent = await api('POST', '/api/agents', {
+      name: `Evaluation ${model.id}`,
+      goal: 'Carry out the task you are given and end with a result.',
+      instructions: AGENT_INSTRUCTIONS,
+      model: model.ihubId,
+      mode: 'planned',
+      planApproval: { required: false, coversLaterChanges: true },
+      tools: { webSearch: false, upload: false, projects: handbook ? [{ id: handbook }] : [] }
+    });
+    const results = [];
+    for (const task of tasks) {
+      console.log(`[agent-evals] ${model.id} · ${task.id}`);
+      const { result, runs, chatId } = await runTask(agent.id, task);
+      const trace = path.join('traces', model.id, `${task.id}.json`);
+      fs.mkdirSync(path.dirname(path.join(OUT, trace)), { recursive: true });
+      fs.writeFileSync(
+        path.join(OUT, trace),
+        scrub(JSON.stringify({ model: model.id, task: task.id, chatId, runs }, null, 2), secrets)
+      );
+      results.push({ ...result, trace });
+      console.log(
+        `[agent-evals]   ${result.endState}, named ${result.named}, passed ${result.passed}, ${result.seconds} s, ${result.tokens.total} tokens`
+      );
+    }
+    await api('DELETE', `/api/agents/${agent.id}`, undefined, { allow: [404] });
+    report.models.push({
+      id: model.id,
+      reference: model.reference === true,
+      tasks: results,
+      summary: summarize(results)
+    });
+  }
+  report.bar = barOf(report.models.find(model => model.reference) || null);
+
+  const markdown = scrub(markdownReport(report), secrets);
+  fs.mkdirSync(OUT, { recursive: true });
+  fs.writeFileSync(path.join(OUT, 'report.json'), scrub(JSON.stringify(report, null, 2), secrets));
+  fs.writeFileSync(path.join(OUT, 'report.md'), markdown);
+  if (process.env.GITHUB_STEP_SUMMARY) fs.appendFileSync(process.env.GITHUB_STEP_SUMMARY, markdown);
+  console.log(markdown);
+
+  if (stub) {
+    const broken = report.models[0].tasks.filter(
+      task =>
+        !task.planSet ||
+        !AGENT_END_STATES.includes(task.endState) ||
+        task.modelCalls === 0 ||
+        task.runIds.length < 2
+    );
+    if (broken.length > 0) {
+      console.error(
+        `[agent-evals] the runner did not measure: ${broken.map(task => task.id).join(', ')}`
+      );
+      process.exitCode = 1;
+    }
+  } else if (!report.bar.ok) {
+    process.exitCode = 1;
+  }
+}
+
+main().catch(error => {
+  console.error(`[agent-evals] ${error.message}`);
+  process.exitCode = 1;
+});

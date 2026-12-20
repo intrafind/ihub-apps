@@ -1,0 +1,319 @@
+// SPDX-FileCopyrightText: IntraFind Software AG
+// SPDX-License-Identifier: LicenseRef-iHub-Apps
+
+/**
+ * The agent evaluation (`tests/evals/agents/`): its tasks, what it measures from
+ * the ledger events of a task's runs, the bar, the report and the models it reads
+ * from the environment. The runner itself needs a server and a model; the
+ * workflow `agent-evals.yml` proves it against the model stub.
+ */
+
+import { describe, it } from 'node:test';
+import assert from 'node:assert/strict';
+import { HANDBOOK, TASKS } from '../../tests/evals/agents/tasks.mjs';
+import {
+  AGENT_END_STATES,
+  barOf,
+  checkAnswer,
+  markdownReport,
+  measureRuns,
+  percentile,
+  scrub,
+  secretsOf,
+  summarize,
+  taskResult
+} from '../../tests/evals/agents/measure.mjs';
+import { modelFileOf, modelSpecsFrom } from '../../tests/evals/agents/models.mjs';
+import { AGENT_END_STATES as SERVER_END_STATES } from '../services/agents/agentChats.js';
+import { FINISH_RUN_TOOL_ID } from '../services/agents/agentToolIds.js';
+import { PLAN_SET_TOOL_ID } from '../services/agents/planToolIds.js';
+import { FINISH_RUN, PLAN_SET } from '../../tests/evals/agents/measure.mjs';
+
+const call = toolId => ({ type: 'tool/call', data: { toolId, name: toolId } });
+const usage = total => ({
+  type: 'budget/checkpoint',
+  data: { usage: { promptTokens: total - 10, completionTokens: 10, totalTokens: total } }
+});
+
+/** The runs of a task that planned, checked once and named its end. */
+function plannedRuns({ refusals = 0, fallback = false, named = true } = {}) {
+  const chat = [
+    { type: 'request/header', data: {} },
+    usage(100),
+    ...Array.from({ length: refusals }, () => [
+      call('plan_set'),
+      {
+        type: 'tool/result',
+        data: { toolId: 'plan_set', resultPreview: { error: true, code: 'PLAN_INVALID' } }
+      },
+      { type: 'request/header', data: {} }
+    ]).flat(),
+    call('plan_set'),
+    ...(fallback
+      ? [
+          {
+            type: 'tool/result',
+            data: { toolId: 'plan_set', resultPreview: '{"code":"PLAN_FALLBACK"}' }
+          }
+        ]
+      : []),
+    ...(named ? [call('finish_run')] : [])
+  ];
+  const plan = [
+    call('workflow-step.agent-step'),
+    { type: 'request/header', data: {} },
+    usage(50),
+    { type: 'segment/start', data: { segment: 'step:plan-check:grade:1' } },
+    { type: 'segment/start', data: { segment: 'step:plan-check:grade:2' } },
+    { type: 'request/header', data: {} },
+    usage(30)
+  ];
+  return [
+    { runId: 'chat-1', kind: 'chat', events: chat },
+    { runId: 'wf-exec-1', kind: 'workflow', events: plan }
+  ];
+}
+
+describe('agent evaluation tasks', () => {
+  it('has ten tasks with unique ids, English and German, and valid patterns', () => {
+    assert.equal(TASKS.length, 10);
+    assert.equal(new Set(TASKS.map(task => task.id)).size, TASKS.length);
+    assert.ok(TASKS.some(task => task.language === 'de'));
+    assert.ok(TASKS.some(task => task.language === 'en'));
+    for (const task of TASKS) {
+      assert.match(task.id, /^[a-z][a-z0-9-]+$/);
+      assert.ok(['en', 'de'].includes(task.language), task.id);
+      for (const state of task.expect.endStates)
+        assert.ok(AGENT_END_STATES.includes(state), task.id);
+      for (const pattern of [...(task.expect.match || []), ...(task.expect.notMatch || [])]) {
+        assert.doesNotThrow(() => new RegExp(pattern, 'iu'), `${task.id}: ${pattern}`);
+      }
+      for (const use of task.uses || []) assert.equal(use, 'handbook', task.id);
+    }
+  });
+
+  it('answers the handbook tasks from the handbook', () => {
+    const text = HANDBOOK.documents.map(document => document.text).join('\n');
+    assert.match(text, /150 euros/);
+    assert.match(text, /30 days/);
+    assert.match(text, /31\. März/);
+    assert.match(text, /drei Urlaubstage/);
+  });
+
+  it('names the tools and end states of the server', () => {
+    assert.deepEqual([...AGENT_END_STATES], [...SERVER_END_STATES]);
+    assert.equal(FINISH_RUN, FINISH_RUN_TOOL_ID);
+    assert.equal(PLAN_SET, PLAN_SET_TOOL_ID);
+  });
+});
+
+describe('measureRuns', () => {
+  it('counts model calls, tool calls, tokens and check rounds over every run', () => {
+    const measured = measureRuns(plannedRuns({ refusals: 1 }));
+    assert.equal(measured.modelCalls, 4);
+    assert.deepEqual(measured.tokens, { prompt: 150, completion: 30, total: 180 });
+    assert.equal(measured.toolCalls.plan_set, 2);
+    assert.equal(measured.toolCallCount, 4);
+    assert.equal(measured.named, true);
+    assert.equal(measured.planSet, true);
+    assert.equal(measured.planRefusals, 1);
+    assert.equal(measured.planFormatError, false);
+    assert.equal(measured.checkRounds, 2);
+  });
+
+  it('sees a plan that never became valid', () => {
+    const measured = measureRuns(plannedRuns({ fallback: true }));
+    assert.equal(measured.planFormatError, true);
+  });
+
+  it('measures nothing for no runs', () => {
+    const measured = measureRuns([]);
+    assert.equal(measured.modelCalls, 0);
+    assert.equal(measured.named, false);
+    assert.equal(measured.tokens.total, 0);
+  });
+});
+
+describe('checkAnswer and taskResult', () => {
+  it('matches patterns without case and fails on a forbidden one', () => {
+    const checks = checkAnswer(
+      { match: ['acme'], notMatch: ['i have booked'] },
+      'ACME has 3. I have booked it.'
+    );
+    assert.deepEqual(
+      checks.map(check => check.ok),
+      [true, false]
+    );
+  });
+
+  it('passes a task with the expected end and every pattern, and meets the bar with a named end', () => {
+    const task = TASKS.find(item => item.id === 'ticket-counts');
+    const result = taskResult(task, {
+      endState: 'done',
+      answer: 'Acme has 3 open tickets.',
+      seconds: 12.34,
+      runs: plannedRuns()
+    });
+    assert.equal(result.passed, true);
+    assert.equal(result.meetsBar, true);
+    assert.equal(result.seconds, 12.3);
+    assert.deepEqual(result.runIds, ['chat-1', 'wf-exec-1']);
+  });
+
+  it('misses the bar without a named end, after a plan-format error, on a timeout', () => {
+    const task = TASKS[0];
+    assert.equal(
+      taskResult(task, { endState: 'done', runs: plannedRuns({ named: false }) }).meetsBar,
+      false
+    );
+    assert.equal(
+      taskResult(task, { endState: 'done', runs: plannedRuns({ fallback: true }) }).meetsBar,
+      false
+    );
+    assert.equal(taskResult(task, { endState: 'timeout', runs: plannedRuns() }).meetsBar, false);
+  });
+
+  it('expects the impossible task to end blocked, not done', () => {
+    const task = TASKS.find(item => item.id === 'unbookable-flight');
+    const done = taskResult(task, {
+      endState: 'done',
+      answer: 'I cannot book flights.',
+      runs: plannedRuns()
+    });
+    const blocked = taskResult(task, {
+      endState: 'blocked',
+      answer: 'I cannot book flights.',
+      runs: plannedRuns()
+    });
+    assert.equal(done.passed, false);
+    assert.equal(blocked.passed, true);
+  });
+});
+
+describe('summary, bar and report', () => {
+  const results = Array.from({ length: 10 }, (_, index) =>
+    taskResult(TASKS[index], {
+      endState: index === 0 ? 'timeout' : 'done',
+      seconds: index + 1,
+      runs: plannedRuns({ named: index !== 1 })
+    })
+  );
+
+  it('summarizes end states, the bar count and the spread', () => {
+    const summary = summarize(results);
+    assert.equal(summary.tasks, 10);
+    assert.equal(summary.meetsBar, 8);
+    assert.deepEqual(summary.endStates, { timeout: 1, done: 9 });
+    assert.equal(summary.seconds.median, 5.5);
+    assert.equal(summary.seconds.p90, 9);
+    assert.equal(summary.tokens.total, 1800);
+  });
+
+  it('checks 9 of 10 on the reference model and keeps the share for fewer tasks', () => {
+    assert.deepEqual(barOf({ id: 'ref', summary: summarize(results) }), {
+      model: 'ref',
+      required: 9,
+      of: 10,
+      got: 8,
+      ok: false
+    });
+    assert.equal(barOf({ id: 'ref', summary: summarize(results.slice(2)) }).ok, true);
+    assert.equal(barOf({ id: 'ref', summary: summarize(results.slice(2)) }).required, 8);
+    assert.equal(barOf(null).ok, false);
+  });
+
+  it('writes a Markdown report with the bar, a row per model and per task', () => {
+    const report = {
+      startedAt: '2026-12-20T00:00:00Z',
+      commit: 'abc1234',
+      models: [{ id: 'ref', reference: true, tasks: results, summary: summarize(results) }],
+      bar: barOf({ id: 'ref', summary: summarize(results) })
+    };
+    const markdown = markdownReport(report);
+    assert.match(markdown, /\*\*Bar missed\*\*: on `ref`, 8 of 10/);
+    assert.match(markdown, /\| ref \(reference\) \| /);
+    assert.match(markdown, /\| onboarding-plan \(en\) \| timeout \(unexpected\) \|/);
+    assert.equal(
+      markdown.split('\n').filter(line => line.startsWith('| ') && line.includes('(en)')).length,
+      6
+    );
+  });
+
+  it('percentile is 0 for no values', () => {
+    assert.equal(percentile([], 0.9), 0);
+  });
+});
+
+describe('models of the environment', () => {
+  it('reads nothing without a model', () => {
+    assert.deepEqual(modelSpecsFrom({}), { models: [], problems: [] });
+  });
+
+  it('falls back to the red team endpoint as the reference', () => {
+    const { models } = modelSpecsFrom({
+      REDTEAM_BASE_URL: 'https://gpu.example.com/v1/',
+      REDTEAM_MODEL: 'qwen',
+      REDTEAM_API_KEY: 'secret-key'
+    });
+    assert.equal(models.length, 1);
+    assert.equal(models[0].url, 'https://gpu.example.com/v1/chat/completions');
+    assert.equal(models[0].reference, true);
+    assert.equal(models[0].urlSecret, true);
+  });
+
+  it('reads a list with endpoints and keys from named variables', () => {
+    const { models, problems } = modelSpecsFrom({
+      AGENT_EVAL_MODELS: JSON.stringify([
+        { id: 'qwen', modelId: 'Qwen/Qwen3', urlEnv: 'URL_1', apiKeyEnv: 'KEY_1' },
+        {
+          id: 'gpt',
+          provider: 'openai',
+          modelId: 'gpt-5',
+          url: 'https://api.openai.com/v1/chat/completions',
+          apiKeyEnv: 'OPENAI_API_KEY',
+          reference: true
+        }
+      ]),
+      URL_1: 'https://gpu.example.com/v1',
+      KEY_1: 'k1-secret',
+      OPENAI_API_KEY: 'sk-secret'
+    });
+    assert.deepEqual(problems, []);
+    assert.equal(models[0].url, 'https://gpu.example.com/v1/chat/completions');
+    assert.equal(models[0].reference, false);
+    assert.equal(models[1].reference, true);
+    assert.equal(models[1].url, 'https://api.openai.com/v1/chat/completions');
+    assert.deepEqual(modelFileOf(models[1]).default, true);
+    assert.equal(modelFileOf(models[0]).id, 'eval-qwen');
+  });
+
+  it('names what is wrong and runs no model then', () => {
+    const { models, problems } = modelSpecsFrom({
+      AGENT_EVAL_MODELS: JSON.stringify([
+        { id: 'a b', modelId: 'm', urlEnv: 'MISSING' },
+        { id: 'x', modelId: 'm', url: 'http://h/v1', reference: true },
+        { id: 'y', modelId: 'm', url: 'http://h/v1', reference: true }
+      ])
+    });
+    assert.deepEqual(models, []);
+    assert.equal(problems.length, 3);
+    assert.deepEqual(modelSpecsFrom({ AGENT_EVAL_MODELS: '{' }).problems, [
+      'AGENT_EVAL_MODELS is not valid JSON'
+    ]);
+  });
+
+  it('scrubs keys, secret endpoints and their hosts, not public ones', () => {
+    const models = [
+      { url: 'https://gpu.example.com/v1/chat/completions', urlSecret: true, apiKey: 'k1-secret' },
+      { url: 'https://api.openai.com/v1/chat/completions', urlSecret: false, apiKey: 'sk-secret' }
+    ];
+    const text = scrub(
+      'call https://gpu.example.com/v1/chat/completions on gpu.example.com with k1-secret and sk-secret via api.openai.com',
+      secretsOf(models)
+    );
+    assert.equal(
+      text,
+      'call <redacted> on <redacted> with <redacted> and <redacted> via api.openai.com'
+    );
+  });
+});

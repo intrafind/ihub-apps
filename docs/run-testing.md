@@ -1,5 +1,5 @@
 ---
-description: "The test tools for runs: runner tiers and quarantine, the scripted model, the fake clock, the golden harness with its recorded surfaces, the frozen legacy workflow path, the difference list, and the fault tier with its kill points."
+description: "The test tools for runs: runner tiers and quarantine, the scripted model, the fake clock, the golden harness with its recorded surfaces, the frozen legacy workflow path, the difference list, the fault tier with its kill points, and the agent evaluation on real models."
 audience: developer
 type: reference
 ---
@@ -589,3 +589,35 @@ The nightly workflow also runs a load smoke: `npm run loadtest:smoke` starts the
 ## Apps without a client
 
 `server/tests/helpers/appRunEnv.js` starts the environment the tests of apps without a client share (`mcp/appInvoker.test.js`, `mcp/mcpServerFiles.test.js` and the tests under `server/tests/run/`): the golden harness with a few apps, groups and integration tools, the real run service, MCP gateway and tool runner, and a scripted model. Use it instead of replacing a part of the run service with a mock.
+
+## The agent evaluation
+
+The agent evaluation gives a planned agent ten fixed tasks on real models and reports how each run ended. Use it to compare models, to set run limits and check rounds from data, and as the release check of planned mode. The tests above prove what the code does with a scripted model; this measures what a real model does with the code.
+
+The tasks are in `tests/evals/agents/tasks.mjs`: six in English and four in German, two of them answered from a small project, one that cannot be done. Each task names the end states that count as right and patterns its answer must contain. A check is a pattern, not a model's judgement, so a report means the same every night.
+
+```bash
+node tests/evals/agents/start-target.mjs --stub &        # a fresh server with the model stub only
+node tests/evals/agents/run.mjs --stub                    # proves the runner; no key needed
+AGENT_EVAL_MODELS='[{"id":"qwen","modelId":"Qwen/Qwen3-32B","url":"http://gpu:8000/v1"}]' \
+  node tests/evals/agents/start-target.mjs &              # the same server with real models
+node tests/evals/agents/run.mjs --tasks ticket-counts,hotel-limit   # some tasks only
+```
+
+`AGENT_EVAL_MODELS` is a JSON list of models: `id`, `modelId`, `provider` (default `local`, an OpenAI-compatible endpoint), `url` or `urlEnv` (the variable that holds a private endpoint), `apiKeyEnv`, and `reference` for the model the bar is checked on (default the first). `tests/evals/agents/models.mjs` describes every field. Without it the red team's model is used (`REDTEAM_BASE_URL`, `REDTEAM_MODEL`).
+
+The runner writes `agent-eval-report/`:
+
+| File | Holds |
+|---|---|
+| `report.md` | per model a summary, then per task the end state, whether the agent named it, whether the checks passed, time, tokens, model calls, plan refusals and check rounds |
+| `report.json` | the same numbers, and the answer's first 400 characters |
+| `traces/<model>/<task>.json` | the ledger events of every run of the task: the chat, its plan and any sub-agent |
+
+Every number comes from the ledger events of the task's runs, read as the demo administrator. Endpoints and keys are replaced before anything is written.
+
+**The bar.** On the reference model, 9 of 10 tasks end in a named end state (the agent called `finish_run`) without a plan that stayed invalid after its repairs. The run exits with 1 when the bar is missed. With fewer tasks the share stays the same.
+
+**In CI.** `.github/workflows/agent-evals.yml` runs every night and by hand (Actions, "Agent evaluation", "Run workflow", optionally with task ids). It first proves the runner against the model stub, which also runs on every pull request that changes `tests/evals/agents/`. Then it runs the models of the repository variable `AGENT_EVAL_MODELS`, with private endpoints in the secrets `AGENT_EVAL_URL_1` to `AGENT_EVAL_URL_3` and keys in `AGENT_EVAL_KEY_1` to `AGENT_EVAL_KEY_3`, `OPENAI_API_KEY` or `ANTHROPIC_API_KEY`. Without a model that job is skipped. The report is the job summary and the artifact `agent-eval-report`.
+
+When you change a task, keep its `id` only if the task still measures the same thing: reports are compared by id.
