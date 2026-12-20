@@ -238,6 +238,7 @@ export default function registerAdminRunLimitRoutes(app) {
    *                   maxWallClockMinutes: { type: integer, nullable: true, minimum: 1, maximum: 1440 }
    *                   maxToolRounds: { type: integer, nullable: true, minimum: 1, maximum: 5000 }
    *                   maxTokensPerRun: { type: integer, nullable: true, minimum: 1, maximum: 10000000 }
+   *                   maxContinuations: { type: integer, nullable: true, minimum: 0, maximum: 10 }
    *     responses:
    *       200:
    *         description: Saved (or nothing to change); same shape as GET; `ETag` header carries the new revision

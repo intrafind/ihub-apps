@@ -675,7 +675,8 @@ export const goalCheckedData = z.object({
         'budget_rounds'
       ]),
       result: z.string().max(600),
-      open: z.array(z.string().max(600)).max(10).prefault([])
+      open: z.array(z.string().max(600)).max(10).prefault([]),
+      continues: z.boolean().optional()
     })
     .optional()
 });

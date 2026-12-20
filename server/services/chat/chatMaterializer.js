@@ -660,7 +660,9 @@ function agentRunOf(runId) {
       endState: end.endState,
       result: end.result,
       open: end.open,
-      ...(end.reason ? { reason: end.reason, action: end.action } : {})
+      ...(end.reason ? { reason: end.reason, action: end.action } : {}),
+      // A goal that reached a limit and goes on in a new run of the chat.
+      ...(end.continues === true ? { continues: true } : {})
     }
   };
 }

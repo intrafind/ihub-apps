@@ -2728,6 +2728,9 @@
                       "type": "string",
                       "maxLength": 600
                     }
+                  },
+                  "continues": {
+                    "type": "boolean"
                   }
                 },
                 "required": ["endState", "reason", "result", "open"],
@@ -7421,6 +7424,9 @@
                       "type": "string",
                       "maxLength": 600
                     }
+                  },
+                  "continues": {
+                    "type": "boolean"
                   }
                 },
                 "required": ["endState", "reason", "result", "open"],

@@ -205,9 +205,11 @@ export function followUpJobSpec(event, chat, runId) {
 export class FollowUpSource extends EventWakeSource {
   /**
    * @param {Object} [deps] - see `EventWakeSource`
+   * @param {{id?: string, type?: string}} [source] - another source that fires
+   *   events of its own type the same way (`agents/goalContinuation.js`)
    */
-  constructor(deps = {}) {
-    super(FOLLOWUP_SOURCE_ID, FOLLOWUP_EVENT_TYPE, deps);
+  constructor(deps = {}, { id = FOLLOWUP_SOURCE_ID, type = FOLLOWUP_EVENT_TYPE } = {}) {
+    super(id, type, deps);
   }
 
   defaultConfigured(features, platform) {
@@ -433,7 +435,7 @@ export class FollowUpSource extends EventWakeSource {
   /** End a fired follow-up that could not start, and let go of its chat. */
   async _endCancelled(event, claim, code, runId) {
     await this.queue.markDone(claim, { endedAs: { state: 'cancelled', code } });
-    recordChatEvent(FOLLOWUP_EVENT_TYPE, 'cancel');
+    recordChatEvent(this._eventType, 'cancel');
     await this._endChatClaim(event, runId);
     logger.info('Follow-up ended without a run', { component: COMPONENT, reason: code });
   }

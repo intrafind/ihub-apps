@@ -832,7 +832,7 @@ goal is met. If not, the agent gets the reason and goes on.
 
 - The agent stops when the goal is met, when it cannot be reached (**Blocked**), or when it makes no progress (**Needs attention**).
 - The answer lists every check with its reason.
-- A goal has larger limits than a normal answer: 4 hours, 1000 tool rounds and 2 million tokens by default, set under **Admin → Platform → Limits & retention → Runs**. At a limit the chat needs attention and says which limit it reached.
+- A goal has larger limits than a normal answer: 4 hours, 1000 tool rounds and 2 million tokens by default, set under **Admin → Platform → Limits & retention → Runs**. At a limit the agent goes on by itself in a new run, up to 3 times. Only then does the chat need attention, and it says which limit it reached.
 - The agent can search an earlier, shortened tool result for a word instead of reading it again in full.
 
 Each check is one extra model call, charged to the person in the chat.

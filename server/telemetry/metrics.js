@@ -1825,6 +1825,7 @@ export const CHAT_EVENT_TYPES = Object.freeze([
   'steer',
   'followup',
   'delegate.report',
+  'goal.continue',
   'trigger',
   'handoff',
   'notice'

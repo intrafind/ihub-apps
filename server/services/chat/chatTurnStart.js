@@ -84,7 +84,8 @@ import { isVoiceTurn, VOICE_INPUT_MODE } from './voiceMode.js';
 import { getChatRunClaims, isClaimableChatId } from './chatRunClaim.js';
 import { afterAttentionOf } from '../run/needsAttention.js';
 import { goalOf, goalSeam, runGoalCheck } from '../agents/goalCheck.js';
-import { GOAL_RUNS_FEATURE } from '../../../shared/goalRuns.js';
+import { continuationDecider } from '../agents/goalContinuation.js';
+import { GOAL_CONTINUE_EVENT_TYPE, GOAL_RUNS_FEATURE } from '../../../shared/goalRuns.js';
 import { isFeatureEnabled } from '../../featureRegistry.js';
 import { precheckChatMessage, storableOverrides } from '../guardrails/chatPrecheck.js';
 import { holdTurnPrecheck } from '../guardrails/turnPrechecks.js';
@@ -1335,8 +1336,17 @@ function resolveGoal(draft) {
   if (!isFeatureEnabled(GOAL_RUNS_FEATURE, configCache.getFeatures?.() || {})) {
     return unavailable('Working until done is switched off.');
   }
+  // A goal that goes on in a new run has no message: its text is the one the
+  // server stored with the event that woke the chat.
+  const continued =
+    request.wake?.type === GOAL_CONTINUE_EVENT_TYPE && typeof request.wake.fields?.goal === 'string'
+      ? request.wake.fields.goal
+      : '';
   const goal = goalOf({
-    text: typeof request.message?.content === 'string' ? request.message.content : '',
+    text:
+      typeof request.message?.content === 'string' && request.message.content
+        ? request.message.content
+        : continued,
     doneWhen: request.goal.doneWhen
   });
   if (!goal) return unavailable('A goal needs a message that says it.');
@@ -1453,6 +1463,8 @@ function preparedTurnOf(draft) {
     agent: draft.agent ?? null,
     // Work until done: the goal the turn's checks read.
     goal: draft.goal ?? null,
+    // A temporary chat never goes on by itself (`agents/goalContinuation.js`).
+    temporary: draft.temporary === true,
     auditSubject: draft.auditSubject,
     persistence: draft.persistence,
     toolApproval: draft.toolApproval,
@@ -1740,20 +1752,33 @@ export function wakeMarkerOf(wake) {
     scheduledAt: wake.createdAt,
     ...(wake.dueAt ? { dueAt: wake.dueAt } : {}),
     // How many sub-agent reports the wake took in.
-    ...(wake.type === 'delegate.report' ? { reports: 1 + more } : {})
+    ...(wake.type === 'delegate.report' ? { reports: 1 + more } : {}),
+    // Which new run of a goal this is (`agents/goalContinuation.js`).
+    ...(wake.type === GOAL_CONTINUE_EVENT_TYPE && Number.isInteger(wake.fields?.continuation)
+      ? { continuation: wake.fields.continuation }
+      : {})
   };
 }
 
 /**
  * The seam of the goal loop of a turn: its checks run on the turn's model, as
- * the turn's principal.
+ * the turn's principal. A goal that reaches a limit of the run goes on in a
+ * new run of the chat while `runs.autonomous.maxContinuations` allows it.
  *
  * @param {Object} turn
  * @param {Object} prep
+ * @param {string} runId
  * @returns {Object}
  */
-function goalLoopSeam(turn, prep) {
+function goalLoopSeam(turn, prep, runId) {
   return goalSeam({
+    continueGoal: continuationDecider(
+      { ...turn, runId },
+      {
+        features: configCache.getFeatures?.() || {},
+        platform: configCache.getPlatform?.() || {}
+      }
+    ),
     check: (messages, signal) =>
       runGoalCheck({
         goal: turn.goal,
@@ -2036,7 +2061,7 @@ async function runModelTurn(run) {
       ...(host.releaseOnAbort ? { releaseOnAbort: host.releaseOnAbort } : {}),
       // Work until done: the goal loop, checked after each answer, under the
       // limits of a run that works on its own (`runs.autonomous`).
-      ...(turn.goal ? { goalRun: true, extraSeams: [goalLoopSeam(turn, prep)] } : {})
+      ...(turn.goal ? { goalRun: true, extraSeams: [goalLoopSeam(turn, prep, run.runId)] } : {})
     });
   } finally {
     releasePrecheck();
