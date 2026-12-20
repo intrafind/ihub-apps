@@ -114,7 +114,8 @@ container. Optional in `labels.json`:
 - `engine`: `auto` (default), `native` or `wasm`.
 - `device`: `cpu` (default) or `gpu`. A GPU needs the native runtime: DirectML on Windows (any
   DirectX 12 graphics card), CoreML on macOS, and NVIDIA CUDA 12 on Linux x64. Without it the model
-  runs on the CPU.
+  runs on the CPU. The packaged iHub download leaves out the CUDA files to stay small; for CUDA,
+  install iHub with npm or run the model as an NER service.
 - `threads`: CPU threads for the model, 2 by default.
 
 The model then shows under **What to measure** with its licence. A model file runs in a thread of
