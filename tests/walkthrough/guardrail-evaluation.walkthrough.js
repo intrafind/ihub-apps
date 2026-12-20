@@ -86,7 +86,7 @@ defineWalkthrough({
       slug: '02-result',
       title: 'The result per kind',
       description:
-        'Per kind: expected, right, missed and invented passages, precision and recall. Names and addresses say "Not covered": patterns cannot find them. The order number that looks like a phone number shows up as invented.'
+        'Per kind: expected, right, missed and invented passages, precision and recall. Names and addresses say "Not covered": patterns cannot find them. Tax IDs that look like phone numbers show up as invented phone numbers.'
     });
 
     // 3 · The texts behind a number.
