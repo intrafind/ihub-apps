@@ -1,0 +1,384 @@
+// SPDX-FileCopyrightText: IntraFind Software AG
+// SPDX-License-Identifier: LicenseRef-iHub-Apps
+
+/**
+ * A scheduled task that runs as an agent (`task.agentId`): each run is a new
+ * chat of the agent of kind `scheduled` that knows the run before it;
+ * detaching uses the app again; agents off or a deleted agent pause the task.
+ *
+ * Run: node --test server/tests/scheduled-tasks-agent.test.js
+ */
+import fs from 'node:fs/promises';
+import os from 'node:os';
+import path from 'node:path';
+import { after, before, describe, it } from 'node:test';
+import assert from 'node:assert/strict';
+import configCache from '../configCache.js';
+import ChatService from '../services/chat/ChatService.js';
+import RequestBuilder from '../services/chat/RequestBuilder.js';
+import { AgentLoop } from '../services/loop/AgentLoop.js';
+import { bootstrapStorage, shutdownStorageBootstrap } from '../storage/bootstrap.js';
+import { getChatRepository } from '../services/chat/ChatRepository.js';
+import { enhanceUserWithPermissions } from '../utils/authorization.js';
+import interactionService from '../services/loop/InteractionService.js';
+import * as tasks from '../services/scheduler/tasks/taskService.js';
+import { executeTaskRun } from '../services/scheduler/tasks/taskExecution.js';
+import { getScheduledTaskRepository } from '../services/scheduler/tasks/ScheduledTaskRepository.js';
+import { getAgentRepository } from '../services/agents/AgentRepository.js';
+import { getAgentChatIndex } from '../services/agents/agentChats.js';
+import { deleteAgentWithData } from '../services/agents/agentDeletion.js';
+import { makeClient, sseResponse, openaiText, captureRunLog } from './loop/helpers/llmFixtures.js';
+import { harnessIntegrations, registerHarnessTools } from './helpers/scheduledTaskHarness.js';
+import { unregisterFixtureTools } from './helpers/integrationToolFixture.js';
+
+const MODELS = [
+  {
+    id: 'oa',
+    provider: 'openai',
+    modelId: 'gpt-4o',
+    url: 'https://u/v1/chat/completions',
+    autoDiscovery: false,
+    supportsTools: 'auto',
+    default: true
+  }
+];
+
+const APPS = [
+  {
+    id: 'digest',
+    name: { en: 'Digest' },
+    system: { en: 'You write digests.' },
+    integrations: {
+      lookup: {},
+      dangerous: {},
+      ihub: { actions: ['schedule_task', 'list_scheduled_tasks', 'update_scheduled_task'] }
+    },
+    preferredModel: 'oa',
+    enabled: true
+  },
+  {
+    id: 'secret',
+    name: { en: 'Secret' },
+    system: { en: 'x' },
+    preferredModel: 'oa',
+    enabled: true
+  }
+];
+
+const GROUPS = {
+  groups: {
+    users: {
+      id: 'users',
+      permissions: {
+        apps: ['digest'],
+        models: ['*'],
+        prompts: [],
+        integrations: ['*'],
+        scheduledTasks: true,
+        agents: true
+      }
+    },
+    noTasks: {
+      id: 'noTasks',
+      permissions: { apps: ['digest'], models: ['*'], prompts: [], integrations: ['*'] }
+    },
+    lostApp: {
+      id: 'lostApp',
+      permissions: { apps: ['secret'], models: ['*'], integrations: ['*'], scheduledTasks: true }
+    }
+  }
+};
+
+const PLATFORM = {
+  chats: { enabled: true },
+  scheduledTasks: { staggerMinutes: 0, minIntervalMinutes: 15, maxTasksPerUser: 4 },
+  auth: {}
+};
+
+let baseDir;
+let ledger;
+
+function principal(fields) {
+  return enhanceUserWithPermissions(
+    { authMode: 'oidc', groups: ['users'], ...fields },
+    {},
+    configCache.getPlatform()
+  );
+}
+
+before(async () => {
+  baseDir = await fs.mkdtemp(path.join(os.tmpdir(), 'ihub-scheduled-agent-'));
+  await bootstrapStorage({
+    storage: { provider: 'filesystem', filesystem: { baseDir, flushIntervalMs: 25 } }
+  });
+  configCache.setCacheEntry('config/features.json', {
+    chatPersistence: true,
+    scheduledTasks: true,
+    agents: true
+  });
+  configCache.setCacheEntry('config/platform.json', PLATFORM);
+  configCache.setCacheEntry('config/apps.json', APPS);
+  configCache.setCacheEntry('config/models.json', MODELS);
+  configCache.setCacheEntry('config/groups.json', GROUPS);
+  configCache.setCacheEntry('config/users.json', {
+    users: {
+      'user-lin': { id: 'user-lin', authMethods: ['local'], active: false },
+      // Saved the task while in `users`, since moved to a group without the app.
+      'user-kim': {
+        id: 'user-kim',
+        authMethods: ['local'],
+        active: true,
+        internalGroups: ['lostApp']
+      }
+    }
+  });
+  await registerHarnessTools();
+  configCache.setCacheEntry('config/integrations.json', harnessIntegrations());
+  await configCache.loadAndCacheLocale('en');
+  ledger = await captureRunLog();
+  interactionService.onAnswer(interaction => tasks.applyApprovalAnswer(interaction));
+});
+
+after(async () => {
+  await unregisterFixtureTools();
+  await shutdownStorageBootstrap();
+  const rm = dir => fs.rm(dir, { recursive: true, force: true, maxRetries: 10, retryDelay: 50 });
+  await rm(baseDir);
+  await rm(ledger.baseDir);
+});
+
+const silent = { debug() {}, info() {}, warn() {}, error() {} };
+
+/**
+ * A ChatService over a scripted provider; records what was sent and which tools ran.
+ * `onRequest` runs before each model call is answered.
+ */
+function scriptedChatService(script, { onRequest } = {}) {
+  const queue = [...script];
+  const requests = [];
+  const ran = [];
+  const { client } = makeClient({
+    models: MODELS,
+    runLog: ledger.runLog,
+    transport: async req => {
+      requests.push(req);
+      await onRequest?.(req);
+      const next = queue.shift();
+      if (!next) throw new Error(`script exhausted after ${requests.length} calls`);
+      return sseResponse(next);
+    }
+  });
+  const requestBuilder = new RequestBuilder();
+  requestBuilder.apiKeyVerifier = {
+    verifyApiKey: async () => ({ success: true, apiKey: 'sk-test' })
+  };
+  const service = new ChatService({
+    requestBuilder,
+    agentLoop: new AgentLoop({ llmClient: client, logger: silent, runLog: ledger.runLog }),
+    runLog: ledger.runLog,
+    logInteraction: async () => {},
+    runTool: async toolId => {
+      ran.push(toolId);
+      return { ok: true, toolId };
+    },
+    telemetry: { recordChatCallStart: async () => ({}), recordChatCallEnd: async () => {} }
+  });
+  return { service, requests, ran };
+}
+
+const DAILY = { type: 'daily', time: '08:00', timezone: 'Europe/Berlin' };
+
+function taskInput(extra = {}) {
+  return {
+    name: 'Morning digest',
+    instructions: 'Summarize what changed since {{last_successful_run_at}}. Run {{run_number}}.',
+    appId: 'digest',
+    schedule: DAILY,
+    ...extra
+  };
+}
+
+async function cleanup(user) {
+  for (const task of await tasks.listTasks(user)) await tasks.deleteTask(user, task.id);
+}
+
+const ada = () => principal({ id: 'user-ada', name: 'Ada' });
+const bob = () => principal({ id: 'user-bob', name: 'Bob' });
+
+async function newAgent(owner, extra = {}) {
+  return getAgentRepository().create({
+    owner,
+    content: {
+      name: 'Digest agent',
+      goal: 'Keep the team digest current.',
+      instructions: 'Write in short bullet points.',
+      ...extra
+    }
+  });
+}
+
+function systemOf(request) {
+  return request.body.messages
+    .filter(m => m.role === 'system')
+    .map(m => m.content)
+    .join('\n');
+}
+
+describe('a scheduled task that runs as an agent', () => {
+  it('runs each time in a new chat of the agent that knows the run before', async () => {
+    const user = ada();
+    const agent = await newAgent(user);
+    const task = await tasks.createTask(user, taskInput());
+    const attached = await tasks.updateTask(user, task.id, { agentId: agent.id });
+    assert.equal(attached.agentId, agent.id);
+    assert.equal(attached.appId, 'digest', 'the app stays stored');
+    assert.deepEqual(
+      (await tasks.listTasks(user, { agentId: agent.id })).map(entry => entry.id),
+      [task.id]
+    );
+
+    const queued = await tasks.requestRun(user, task.id);
+    const first = scriptedChatService([openaiText(['Three ', 'items.'])]);
+    const run = await executeTaskRun(
+      { taskId: task.id, runId: queued.id },
+      { chatService: first.service }
+    );
+    assert.equal(run.status, 'succeeded', JSON.stringify(run.reason));
+    assert.equal(run.agentId, agent.id);
+    const system = systemOf(first.requests[0]);
+    assert.match(system, /Keep the team digest current\./);
+    assert.match(system, /short bullet points/);
+    assert.match(system, /first run of this scheduled task/);
+    assert.doesNotMatch(system, /You write digests\./, "the app's prompt is replaced");
+
+    const chat = await getChatRepository().getChat(run.chatId);
+    assert.equal(chat.appId, agent.id);
+    assert.equal(chat.agent.kind, 'scheduled');
+    assert.equal(chat.origin.taskId, task.id);
+    const entry = await getAgentChatIndex().get(agent.id, run.chatId);
+    assert.equal(entry.kind, 'scheduled');
+
+    const stored = await getScheduledTaskRepository().getTask(task.id);
+    assert.equal(stored.lastRun.agentId, agent.id);
+    assert.equal(stored.lastRun.agentEnd?.endState, 'done');
+
+    const second = await tasks.requestRun(user, task.id);
+    const next = scriptedChatService([openaiText(['Again.'])]);
+    const run2 = await executeTaskRun(
+      { taskId: task.id, runId: second.id },
+      { chatService: next.service }
+    );
+    assert.notEqual(run2.chatId, run.chatId, 'a fresh chat per run');
+    const system2 = systemOf(next.requests[0]);
+    assert.match(system2, /previous run of this scheduled task/);
+    assert.match(system2, /<previous_result>\nThree items\.\n<\/previous_result>/);
+    await cleanup(user);
+  });
+
+  it('uses the app again once detached', async () => {
+    const user = ada();
+    const agent = await newAgent(user);
+    const task = await tasks.createTask(user, taskInput({ agentId: agent.id }));
+    assert.equal(task.agentId, agent.id);
+    const detached = await tasks.updateTask(user, task.id, { agentId: null });
+    assert.equal(detached.agentId, null);
+    const queued = await tasks.requestRun(user, task.id);
+    const { service, requests } = scriptedChatService([openaiText(['Plain.'])]);
+    const run = await executeTaskRun(
+      { taskId: task.id, runId: queued.id },
+      { chatService: service }
+    );
+    assert.equal(run.status, 'succeeded');
+    assert.match(systemOf(requests[0]), /You write digests\./);
+    const chat = await getChatRepository().getChat(run.chatId);
+    assert.equal(chat.appId, 'digest');
+    assert.equal(chat.agent ?? null, null);
+    await cleanup(user);
+  });
+
+  it("refuses an agent the owner may not use, and keeps an edit's attachment", async () => {
+    const owner = bob();
+    const foreign = await newAgent(owner);
+    const user = ada();
+    const task = await tasks.createTask(user, taskInput());
+    await assert.rejects(
+      () => tasks.updateTask(user, task.id, { agentId: foreign.id }),
+      error =>
+        error.code === 'INVALID_TASK' &&
+        error.details.issues.some(
+          issue => issue.field === 'agentId' && issue.code === 'AGENT_NOT_FOUND'
+        )
+    );
+    await assert.rejects(
+      () => tasks.updateTask(user, task.id, { agentId: 'not-an-agent' }),
+      error => error.code === 'INVALID_TASK'
+    );
+    const own = await newAgent(user);
+    await tasks.updateTask(user, task.id, { agentId: own.id });
+    const renamed = await tasks.updateTask(user, task.id, { name: 'Renamed' });
+    assert.equal(renamed.agentId, own.id);
+    await cleanup(user);
+    await cleanup(owner);
+  });
+
+  it('pauses with the reason when agents are switched off, instead of using the app', async () => {
+    const user = ada();
+    const agent = await newAgent(user);
+    const task = await tasks.createTask(user, taskInput({ agentId: agent.id }));
+    const features = configCache.getFeatures();
+    configCache.setCacheEntry('config/features.json', { ...features, agents: false });
+    try {
+      const queued = await tasks.requestRun(user, task.id);
+      const { service, requests } = scriptedChatService([]);
+      const run = await executeTaskRun(
+        { taskId: task.id, runId: queued.id },
+        { chatService: service }
+      );
+      assert.equal(run.status, 'skipped');
+      assert.equal(run.reason.code, 'AGENTS_OFF');
+      assert.equal(requests.length, 0);
+      const stored = await getScheduledTaskRepository().getTask(task.id);
+      assert.equal(stored.status, 'paused');
+      assert.equal(stored.statusReason.code, 'AGENTS_OFF');
+    } finally {
+      configCache.setCacheEntry('config/features.json', features);
+    }
+    await cleanup(user);
+  });
+
+  it('keeps the newest 20 run chats of a task that runs as an agent', async () => {
+    const user = ada();
+    const agent = await newAgent(user);
+    const task = await tasks.createTask(user, taskInput({ agentId: agent.id }));
+    const chats = [];
+    for (let i = 0; i < 22; i += 1) {
+      const queued = await tasks.requestRun(user, task.id);
+      const { service } = scriptedChatService([openaiText([`Run ${i}.`])]);
+      const run = await executeTaskRun(
+        { taskId: task.id, runId: queued.id },
+        { chatService: service }
+      );
+      chats.push(run.chatId);
+    }
+    const repository = getChatRepository();
+    assert.equal(await repository.getChat(chats[0]), null, 'the oldest chat is gone');
+    assert.ok(await repository.getChat(chats.at(-1)));
+    const entries = (await getAgentChatIndex().list(agent.id)).filter(e => e.kind === 'scheduled');
+    assert.equal(entries.length, 20);
+    await cleanup(user);
+  });
+
+  it('detaches and pauses the tasks of a deleted agent', async () => {
+    const user = ada();
+    const agent = await newAgent(user);
+    const task = await tasks.createTask(user, taskInput({ agentId: agent.id }));
+    assert.equal(await tasks.countTasksOfAgent(agent.id), 1);
+    const result = await deleteAgentWithData(agent, {});
+    assert.equal(result.tasks, 1);
+    const stored = await getScheduledTaskRepository().getTask(task.id);
+    assert.equal(stored.agentId, null);
+    assert.equal(stored.status, 'paused');
+    assert.equal(stored.statusReason.code, 'AGENT_DELETED');
+    await cleanup(user);
+  });
+});

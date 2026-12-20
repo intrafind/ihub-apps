@@ -14921,6 +14921,25 @@
     "managed": {
       "badge": "Von einem Administrator eingerichtet",
       "notice": "{{name}} hat diese Aufgabe für Sie eingerichtet. Sie läuft als Sie, mit Ihren Berechtigungen, und ihre Ergebnisse gehören Ihnen. Sie können sie ausführen, pausieren oder löschen; nur ein Administrator kann sie ändern."
+    },
+    "agent": {
+      "label": "Agent",
+      "none": "Keiner",
+      "noneHint": "Die Aufgabe läuft mit der App {{app}}.",
+      "attachedHint": "Jeder Lauf ist ein neuer Chat dieses Agenten, mit seinen Anweisungen, Werkzeugen und seinem Gedächtnis. Er weiß, wie der letzte Lauf endete.",
+      "unknown": "Ein Agent, den Sie nicht mehr sehen",
+      "attach": "Als Agent ausführen",
+      "attachTitle": "Diese Aufgabe als Agent ausführen",
+      "attachText": "Jeder Lauf startet einen neuen Chat des Agenten. Anweisungen, Modell, Werkzeuge und Gedächtnis des Agenten ersetzen die der App. Die Anweisung der Aufgabe ist das, woran der Agent arbeitet.",
+      "attachConfirm": "Als dieser Agent ausführen",
+      "sharedOption": "{{name}} (geteilt von {{owner}})",
+      "noAgents": "Sie haben keinen Agenten für diese Aufgabe. Legen Sie zuerst unter Agenten einen an.",
+      "detach": "Lösen",
+      "detachTitle": "Nicht mehr als Agent ausführen?",
+      "detachText": "Die nächsten Läufe nutzen wieder die App {{app}}. Frühere Lauf-Chats bleiben beim Agenten.",
+      "detachConfirm": "Lösen",
+      "saveFailed": "Die Aufgabe konnte nicht geändert werden.",
+      "agentTools": "Die Werkzeuge des Agenten, wie sie beim Agenten eingestellt sind"
     }
   },
   "memoryEditor": {
@@ -17557,7 +17576,9 @@
       "versions": "Alle seine Versionen",
       "typeName": "Geben Sie zur Bestätigung den Namen des Agenten ein",
       "confirm": "Agent löschen",
-      "failed": "Der Agent konnte nicht gelöscht werden."
+      "failed": "Der Agent konnte nicht gelöscht werden.",
+      "tasks_one": "{{count}} geplante Aufgabe wird pausiert und läuft nicht mehr als dieser Agent",
+      "tasks_other": "{{count}} geplante Aufgaben werden pausiert und laufen nicht mehr als dieser Agent"
     },
     "goal": {
       "toggle": "Bis zum Ergebnis arbeiten",
@@ -17582,6 +17603,13 @@
       "memberNote": "Dieser Agent wurde mit Ihnen geteilt. Sie chatten mit ihm als Sie selbst: Ihre Chats und Ihr Gedächtnis bleiben Ihre, und nur wer ihn angelegt hat, kann ihn ändern.",
       "suspended": "Sie können gerade nicht mit diesem Agenten chatten: Wer ihn angelegt hat, kann ihn nicht mehr teilen.",
       "suspendedShort": "Pausiert"
+    },
+    "scheduled": {
+      "howTo": "Um eine geplante Aufgabe als dieser Agent auszuführen, öffnen Sie die Aufgabe und wählen Sie Als Agent ausführen.",
+      "openScheduled": "Geplant öffnen",
+      "lastRun": "Letzter Lauf: {{state}}",
+      "notRunYet": "Noch nicht gelaufen",
+      "loadFailed": "Die geplanten Aufgaben konnten nicht geladen werden."
     }
   },
   "plan": {

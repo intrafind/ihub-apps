@@ -32,6 +32,8 @@ import ApprovalControls from '../components/ApprovalControls';
 import NeedsAttentionCard from '../../chat/components/NeedsAttentionCard';
 import TaskMemoryPanel from '../components/TaskMemoryPanel';
 import TaskToolsSummary from '../components/TaskToolsSummary';
+import TaskAgentField from '../components/TaskAgentField';
+import useFeatureFlags from '../../../shared/hooks/useFeatureFlags';
 import { useCanCreateScheduledTasks, useNow } from '../hooks/useScheduledTasks';
 import {
   errorMessage,
@@ -65,6 +67,7 @@ export default function TaskDetailPage() {
   const canCreate = useCanCreateScheduledTasks();
   const now = useNow();
   const [task, setTask] = useState(null);
+  const flags = useFeatureFlags();
   const [runs, setRuns] = useState([]);
   const [cursor, setCursor] = useState(null);
   const [loading, setLoading] = useState(true);
@@ -160,6 +163,9 @@ export default function TaskDetailPage() {
   }
 
   const app = useMemo(() => apps.find(a => a.id === task?.appId), [apps, task?.appId]);
+  // A task runs as an agent only with agents on and the permission to use them.
+  const agentsOffered =
+    flags.isEnabled('agents', false) && auth?.user?.permissions?.agents === true;
   const appName = getLocalizedContent(app?.name, language) || task?.appId;
 
   if (loading) {
@@ -330,12 +336,30 @@ export default function TaskDetailPage() {
                   {task.modelId ? ` · ${task.modelId}` : ''}
                 </dd>
               </div>
+              {(agentsOffered || task.agentId) && (
+                <div className="sm:col-span-2">
+                  <dt className="text-fg-tertiary">{t('scheduledTasks.agent.label')}</dt>
+                  <dd className="mt-1">
+                    <TaskAgentField
+                      task={task}
+                      appName={appName}
+                      readOnly={Boolean(task.managed) || !agentsOffered}
+                      onChanged={saved => setTask(saved)}
+                    />
+                  </dd>
+                </div>
+              )}
               <div className="sm:col-span-2">
                 <dt className="text-gray-500">
                   {t('scheduledTasks.fields.tools', 'Tools and integrations')}
                 </dt>
                 <dd className="mt-1">
-                  <TaskToolsSummary task={task} />
+                  {task.agentId ? (
+                    // A run as an agent uses the agent's tools, not the task's list.
+                    <span className="text-fg">{t('scheduledTasks.agent.agentTools')}</span>
+                  ) : (
+                    <TaskToolsSummary task={task} />
+                  )}
                 </dd>
               </div>
               <div>
@@ -491,7 +515,7 @@ export default function TaskDetailPage() {
                   {runs.map(run => {
                     const chatLink =
                       !run.chatDeleted && run.startedAt
-                        ? runChatLink(task.appId, run.chatId)
+                        ? runChatLink(run.agentId || task.appId, run.chatId)
                         : null;
                     return (
                       <tr key={run.id} className="align-top">

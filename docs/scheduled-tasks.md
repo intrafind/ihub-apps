@@ -447,6 +447,25 @@ the trigger `{ type: 'schedule', source: 'scheduled-task' }`.
   resumed task continues with its next future slot; it does not replay what
   it missed while paused.
 
+## Run a task as an agent
+
+With agents switched on, a task can run as one of your agents, or one shared
+with you, instead of its app. Open the task and select **Run as an agent**
+next to **Agent**, then pick the agent.
+
+- Each run is a new chat of the agent, listed in its **Chats** tab and on its
+  **Scheduled** tab. The agent's instructions, model, tools and memory replace
+  the app's; the task's instruction is what the agent works on.
+- The run knows how the run before it ended and its result, so it can go on
+  from there. The task's own notes still apply.
+- The newest 20 run chats are kept, as for any task.
+- **Detach** asks first; the next runs use the app again. The app stays saved
+  with the task the whole time.
+- With agents switched off, or an agent you may no longer use, the task pauses
+  with the reason (`AGENTS_OFF`, `AGENT_NOT_AVAILABLE`); it never runs with
+  its app instead. Deleting the agent detaches and pauses its tasks
+  (`AGENT_DELETED`); the delete dialog says how many.
+
 ## Memory and earlier runs
 
 By default a run starts from nothing. Tick **Remember between runs** on the
@@ -731,8 +750,12 @@ tasks — an id that is not theirs is a 404. Until this release the API was at
 Every list answers `{ items, nextCursor }`. The task list, the files of a task and
 the notifications come in one page, so their `nextCursor` is always `null`; the
 run history is cursor-paged with `limit` and `cursor`. The task lists of both APIs
-take an `agentId` filter, kept for schedules that run as an agent; no schedule
-has one yet, so it matches nothing.
+take an `agentId` filter: only the tasks that run as that agent. `agentId` in
+the body of `POST /` and `PUT`/`PATCH /{id}` attaches an agent the caller owns
+or that is shared with them (`AGENT_NOT_FOUND`, `AGENT_SHARE_SUSPENDED`,
+`AGENTS_NOT_ALLOWED` in `errors` otherwise); `null` detaches it. A run as an
+agent carries `agentId`, and the task's `lastRun` also `agentEnd`
+(`endState`, `result`).
 
 | Method & path                                  | Purpose                                            |
 | ---------------------------------------------- | -------------------------------------------------- |

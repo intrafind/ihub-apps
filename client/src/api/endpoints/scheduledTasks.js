@@ -32,6 +32,10 @@ export function browserTimezone() {
 /** @returns {Promise<{items: Object[], nextCursor: null, limits: Object, canCreate: boolean}>} */
 export const fetchScheduledTasks = () => call(() => apiClient.get(base));
 
+/** The caller's tasks that run as one agent. @returns {Promise<{items: Object[]}>} */
+export const fetchScheduledTasksOfAgent = agentId =>
+  call(() => apiClient.get(base, { params: { agentId } }));
+
 /** @returns {Promise<Object>} */
 export const fetchScheduledTask = taskId => call(() => apiClient.get(task(taskId)));
 

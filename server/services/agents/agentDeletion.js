@@ -27,12 +27,15 @@ const COMPONENT = 'AgentDeletion';
  * @param {Object} [stores]
  * @param {string|null} [stores.chatOwnerId] - Count only the chats of this chat owner: those
  *   that go with the agent. Chats of the people it is shared with stay theirs.
- * @returns {Promise<{chats: number, scheduledRuns: number, memory: number}>}
+ * @returns {Promise<{chats: number, scheduledRuns: number, memory: number, tasks: number}>}
  */
 export async function countAgentData(agent, { index, memoryStore, chatOwnerId } = {}) {
-  const [all, memory] = await Promise.all([
+  const [all, memory, tasks] = await Promise.all([
     (index || getAgentChatIndex()).list(agent.id).catch(() => []),
-    (memoryStore || getAgentMemoryStore()).get(agent.id).catch(() => null)
+    (memoryStore || getAgentMemoryStore()).get(agent.id).catch(() => null),
+    import('../scheduler/tasks/taskService.js')
+      .then(service => service.countTasksOfAgent(agent.id))
+      .catch(() => 0)
   ]);
   const entries =
     chatOwnerId === undefined
@@ -41,7 +44,9 @@ export async function countAgentData(agent, { index, memoryStore, chatOwnerId } 
   return {
     chats: entries.filter(entry => entry.kind !== 'scheduled').length,
     scheduledRuns: entries.filter(entry => entry.kind === 'scheduled').length,
-    memory: memory?.body ? 1 : 0
+    memory: memory?.body ? 1 : 0,
+    // Scheduled tasks that run as the agent: detached and paused with it.
+    tasks
   };
 }
 
@@ -79,7 +84,19 @@ export async function deleteAgentWithData(
   await (textIndex || getAgentChatTextIndex()).removeAgent(agent.id);
   await (memoryStore || getAgentMemoryStore()).remove(agent.id);
   const deleted = await (repository || getAgentRepository()).delete(agent.id);
-  return { deleted: Boolean(deleted), chats };
+  // Tasks that ran as the agent are detached and paused, so none goes on
+  // silently with its app.
+  const tasks = await import('../scheduler/tasks/taskService.js')
+    .then(service => service.detachAgentFromTasks(agent.id))
+    .catch(error => {
+      logger.error('The tasks of a deleted agent were not detached', {
+        component: COMPONENT,
+        agentId: agent.id,
+        error: error.message
+      });
+      return 0;
+    });
+  return { deleted: Boolean(deleted), chats, tasks };
 
   async function deleteEntries(entries) {
     let removed = 0;

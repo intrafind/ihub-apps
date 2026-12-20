@@ -285,6 +285,90 @@ function trimmedString(value) {
 }
 
 /**
+ * Whether a task may run as this agent: agents are on, and the owner owns the
+ * agent or it is shared with them and usable now.
+ *
+ * @param {string} agentId
+ * @param {Object} user - Expanded owner principal.
+ * @returns {Promise<{agentId?: string, error?: {code: string, message: string}}>}
+ */
+async function checkTaskAgent(agentId, user) {
+  const missing = { error: { code: 'AGENT_NOT_FOUND', message: 'The agent does not exist' } };
+  const [{ isAgentId }, { mayUseAgents }, { getAgentRepository }, { agentAccessFor }] =
+    await Promise.all([
+      import('../../../../shared/agentDefinition.js'),
+      import('../../agents/agentAccess.js'),
+      import('../../agents/AgentRepository.js'),
+      import('../../agents/agentResolution.js')
+    ]);
+  if (!isAgentId(agentId)) return missing;
+  if (!mayUseAgents(user)) {
+    return { error: { code: 'AGENTS_NOT_ALLOWED', message: 'You may not use agents' } };
+  }
+  const repository = getAgentRepository();
+  if (!repository.isAvailable()) {
+    return { error: { code: 'AGENTS_UNAVAILABLE', message: 'Agents cannot be read right now' } };
+  }
+  const agent = await repository.get(agentId).catch(() => null);
+  if (!agent) return missing;
+  const { permissions } = agentAccessFor(agent, user);
+  if (!permissions.canView) return missing;
+  if (!permissions.canUse) {
+    return {
+      error: { code: 'AGENT_SHARE_SUSPENDED', message: 'The agent cannot be used now' }
+    };
+  }
+  return { agentId: agent.id };
+}
+
+/**
+ * How many tasks run as an agent, for the dialog that deletes it.
+ *
+ * @param {string} agentId
+ * @returns {Promise<number>}
+ */
+export async function countTasksOfAgent(agentId) {
+  const repository = getScheduledTaskRepository();
+  if (!repository.isAvailable()) return 0;
+  let count = 0;
+  for await (const task of repository.scanTasks()) if (task.agentId === agentId) count += 1;
+  return count;
+}
+
+/**
+ * Detach a deleted agent from the tasks that ran as it, and pause them: a
+ * task never goes on silently with its app instead.
+ *
+ * @param {string} agentId
+ * @param {Object} [options]
+ * @param {number} [options.now]
+ * @returns {Promise<number>} How many tasks were detached.
+ */
+export async function detachAgentFromTasks(agentId, { now = Date.now() } = {}) {
+  const repository = getScheduledTaskRepository();
+  if (!repository.isAvailable()) return 0;
+  const ids = [];
+  for await (const task of repository.scanTasks()) if (task.agentId === agentId) ids.push(task.id);
+  for (const id of ids) {
+    await repository.mutateTask(id, stored => {
+      if (stored.agentId !== agentId) return null;
+      stored.agentId = null;
+      if (stored.status === 'active') {
+        holdTask(
+          stored,
+          'paused',
+          reasonOf('AGENT_DELETED', 'The agent this task ran as was deleted', now)
+        );
+      }
+      stored.updatedAt = new Date(now).toISOString();
+      return stored;
+    });
+    announceTaskChanged(id);
+  }
+  return ids.length;
+}
+
+/**
  * Validate and normalize the editable fields of a task.
  *
  * @param {Object} input - Request body.
@@ -520,6 +604,24 @@ export async function validateTaskFields(
   });
   errors.push(...preview.errors);
   out.schedule = preview.schedule;
+
+  // Agent (feature `agents`): a task may run as one of the owner's agents or
+  // one shared with them. The app stays stored, so detaching restores it. Only
+  // a request that names a new agent is checked; an edit of other fields keeps
+  // the attachment as it is (a run checks it again).
+  if (has('agentId')) {
+    const agentId = body.agentId === null ? null : trimmedString(body.agentId) || null;
+    if (agentId && agentId !== previous?.agentId) {
+      const checked = await checkTaskAgent(agentId, user);
+      if (checked.error)
+        errors.push(fieldError('agentId', checked.error.code, checked.error.message));
+      out.agentId = checked.agentId || null;
+    } else {
+      out.agentId = agentId;
+    }
+  } else if (previous) {
+    out.agentId = previous.agentId || null;
+  }
 
   if (errors.length > 0) {
     throw new ServiceError('INVALID_TASK', errors[0].message, { details: { issues: errors } });
@@ -894,6 +996,7 @@ export async function duplicateTask(user, taskId, { language = 'en' } = {}) {
       instructions: task.instructions,
       appId: task.appId,
       modelId: task.modelId,
+      ...(task.agentId ? { agentId: task.agentId } : {}),
       variables: task.variables,
       enabledTools: task.enabledTools,
       integrationScopes: task.integrationScopes ?? null,
@@ -1647,7 +1750,14 @@ export async function listNotifications(user) {
   const out = [];
   for (const task of tasks) {
     for (const entry of task.unseenRuns || []) {
-      out.push({ kind: 'run', ...entry, taskId: task.id, taskName: task.name, appId: task.appId });
+      // A run as an agent links to the agent's chat (`appId` is then the agent's id).
+      out.push({
+        kind: 'run',
+        ...entry,
+        taskId: task.id,
+        taskName: task.name,
+        appId: entry.agentId || task.appId
+      });
     }
   }
   out.push(...(await unseenNotices(user)));

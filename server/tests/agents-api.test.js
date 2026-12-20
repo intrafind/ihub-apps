@@ -375,7 +375,7 @@ describe('agents API: an agent and its versions', () => {
   it('answers the counts for the delete dialog, and deletes with the versions', async () => {
     const agent = (await create(ADA)).body;
     const one = await drive(route.get, { user: ADA, params: { agentId: agent.id } });
-    assert.deepEqual(one.body.counts, { chats: 0, scheduledRuns: 0, memory: 0 });
+    assert.deepEqual(one.body.counts, { chats: 0, scheduledRuns: 0, memory: 0, tasks: 0 });
     const removed = await drive(route.remove, { user: ADA, params: { agentId: agent.id } });
     assert.equal(removed.statusCode, 204);
     assert.equal(await getAgentRepository().get(agent.id), null);
