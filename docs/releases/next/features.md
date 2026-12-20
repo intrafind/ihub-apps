@@ -864,6 +864,7 @@ goal and instructions. Every chat with it starts from those and from what it rem
 - Its **Memory** can be read and changed.
 - For a task of several steps, the agent keeps a to-do list. The answer's activity shows it as a checklist of what is done, in progress and open.
 - An agent can follow a fixed procedure: one of your workflows, at the version you chose. Every message starts the workflow.
+- Under **What it can use**, an agent gets web search, files, projects, skills and connected systems, with only the actions you switch on.
 
 To open agents to a pilot group after the upgrade, switch on **Admin → Features → Agents** and give
 only that group **Use agents** under **Admin → Groups**.

@@ -117,6 +117,18 @@ defineWalkthrough({
         'Name and goal are required. The line under the heading says that the agent runs as you, with your connections.'
     });
 
+    // What the agent can use: web search, files, projects, skills and connected systems.
+    const tools = page.getByRole('region', { name: t('agents.editor.tools.title') });
+    await tools.scrollIntoViewIfNeeded();
+    await d.point(tools);
+    await d.pause();
+    await d.shot({
+      slug: '02-agent-tools',
+      title: 'What the agent can use',
+      description:
+        'Under What it can use you switch on web search, files, projects, skills and connected systems. For a connected system you pick the actions the agent may call.'
+    });
+
     // 3 · The page of the agent.
     await d.step(3, "The agent's page");
     await d.click(page.getByRole('button', { name: t('agents.editor.create') }));

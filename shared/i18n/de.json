@@ -17348,7 +17348,6 @@
       "instructionsHint": "Wie der Agent arbeitet: Schritte, Quellen, Ton, was er nicht tun darf.",
       "model": "Modell",
       "defaultModel": "Standardmodell",
-      "worksWith": "Arbeitet mit",
       "webSearch": "Websuche",
       "upload": "Dateien, die Sie hochladen",
       "save": "Speichern",
@@ -17376,6 +17375,18 @@
         "approvalCoversChangesHint": "Der Agent kann Schritte, die noch nicht begonnen haben, ändern, ohne Sie erneut zu fragen.",
         "approvalFixedHint": "Ein Plan läuft so, wie Sie ihn freigegeben haben: Der Agent kann ihn während des Laufs nicht ändern.",
         "approvalScheduledWarning": "Geplante Läufe warten jedes Mal auf Sie."
+      },
+      "sections": {
+        "about": "Über den Agenten"
+      },
+      "tools": {
+        "title": "Was er nutzen kann",
+        "hint": "Der Agent nutzt nur, was Sie hier einschalten, und nur, was Sie selbst nutzen dürfen.",
+        "skills": "Skills",
+        "projects": "Projekte, aus denen er antwortet",
+        "projectsHint": "Höchstens {{max}}. Der Agent findet Dokumente nur in Projekten, die Sie nutzen dürfen.",
+        "integrations": "Angebundene Systeme",
+        "integrationsHint": "Höchstens {{max}}, jedes mit höchstens {{maxActions}} Aktionen. Der Agent bekommt nur die Aktionen, die Sie einschalten."
       }
     },
     "endState": {

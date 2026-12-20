@@ -17349,7 +17349,6 @@
       "instructionsHint": "How the agent works: steps, sources, tone, what it must not do.",
       "model": "Model",
       "defaultModel": "Default model",
-      "worksWith": "Works with",
       "webSearch": "Web search",
       "upload": "Files you upload",
       "save": "Save",
@@ -17377,6 +17376,18 @@
         "approvalCoversChangesHint": "The agent can change steps that have not started yet without asking you again.",
         "approvalFixedHint": "A plan runs as you approved it: the agent cannot change it while it runs.",
         "approvalScheduledWarning": "Scheduled runs will wait for you each time."
+      },
+      "sections": {
+        "about": "About the agent"
+      },
+      "tools": {
+        "title": "What it can use",
+        "hint": "The agent uses only what you switch on here, and only what you may use yourself.",
+        "skills": "Skills",
+        "projects": "Projects it answers from",
+        "projectsHint": "At most {{max}}. The agent finds documents only in projects you may use.",
+        "integrations": "Connected systems",
+        "integrationsHint": "At most {{max}}, each with at most {{maxActions}} actions. The agent gets only the actions you switch on."
       }
     },
     "endState": {

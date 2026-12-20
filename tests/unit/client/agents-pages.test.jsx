@@ -47,6 +47,17 @@ jest.mock('../../../client/src/api', () => {
   return { __esModule: true, ...api };
 });
 
+const mockFetchUserIntegrations = jest.fn(() => Promise.resolve([]));
+jest.mock('../../../client/src/api/userIntegrationsApi', () => ({
+  __esModule: true,
+  fetchUserIntegrations: (...args) => mockFetchUserIntegrations(...args)
+}));
+const mockFetchProjects = jest.fn(() => Promise.resolve([]));
+jest.mock('../../../client/src/api/endpoints/projects', () => ({
+  __esModule: true,
+  fetchProjects: (...args) => mockFetchProjects(...args)
+}));
+
 const mockFetchUserWorkflows = jest.fn();
 jest.mock('../../../client/src/api/endpoints/userWorkflows', () => ({
   __esModule: true,
@@ -122,6 +133,10 @@ beforeEach(() => {
   mockApi.fetchAgentFeed.mockResolvedValue({ items: [], nextCursor: null });
   mockApi.fetchAgentChats.mockResolvedValue({ items: [], nextCursor: null });
   mockApi.fetchAgent.mockResolvedValue({ ...AGENT });
+  mockFetchUserIntegrations.mockReset();
+  mockFetchUserIntegrations.mockResolvedValue([]);
+  mockFetchProjects.mockReset();
+  mockFetchProjects.mockResolvedValue([]);
   mockFetchUserWorkflows.mockReset();
   mockFetchUserWorkflows.mockResolvedValue({
     items: [
@@ -211,7 +226,8 @@ describe('AgentEditorPage', () => {
         name: 'Weekly report',
         goal: 'Summarise my week',
         model: null,
-        tools: { webSearch: true, upload: false }
+        tools: { webSearch: true, upload: false, integrations: [], projects: [] },
+        skills: false
       })
     );
     expect(screen.getByTestId('where')).toHaveTextContent(`/agents/${AGENT_ID}`);
@@ -229,6 +245,63 @@ describe('AgentEditorPage', () => {
     expect(version).toBe(3);
     expect(content.goal).toBe('A new goal');
     expect(content.tools.integrations).toEqual([{ id: 'jira' }]);
+  });
+
+  it('binds a connected system with the actions switched on, and links a project', async () => {
+    mockFetchUserIntegrations.mockResolvedValue([
+      {
+        id: 'jira',
+        name: 'Atlassian Jira',
+        actions: [
+          { name: 'searchTickets', title: 'Search issues' },
+          { name: 'createTicket', title: 'Create issue' }
+        ]
+      },
+      { id: 'brave', name: 'Brave', type: 'web-search', actions: [{ name: 'search' }] },
+      { id: 'ihub', name: 'iHub', actions: [{ name: 'ask_user' }] },
+      { id: 'down', name: 'Down', actions: [{ name: 'x' }], connection: { status: 'unavailable' } }
+    ]);
+    mockFetchProjects.mockResolvedValue([{ id: 'prj_1', name: 'Handbook' }]);
+    mockFlags.skills = true;
+    mockApi.createAgent.mockResolvedValue({ ...AGENT });
+    await renderAt('/agents/new');
+    fireEvent.change(screen.getByLabelText(/^Name/), { target: { value: 'Tickets' } });
+    fireEvent.change(screen.getByLabelText(/^Goal/), { target: { value: 'Triage tickets' } });
+    const jira = await screen.findByRole('checkbox', { name: 'Atlassian Jira' });
+    // Only systems with actions the agent can call; web search has its own switch.
+    expect(screen.queryByRole('checkbox', { name: 'Brave' })).not.toBeInTheDocument();
+    expect(screen.queryByRole('checkbox', { name: 'iHub' })).not.toBeInTheDocument();
+    expect(screen.queryByRole('checkbox', { name: 'Down' })).not.toBeInTheDocument();
+    fireEvent.click(jira);
+    fireEvent.click(screen.getByRole('checkbox', { name: 'Create issue' }));
+    fireEvent.click(screen.getByRole('checkbox', { name: 'Handbook' }));
+    fireEvent.click(screen.getByRole('switch', { name: 'Skills' }));
+    await act(async () => fireEvent.click(screen.getByRole('button', { name: 'Create agent' })));
+    expect(mockApi.createAgent).toHaveBeenCalledWith(
+      expect.objectContaining({
+        tools: expect.objectContaining({
+          integrations: [{ id: 'jira', actions: ['searchTickets'] }],
+          projects: [{ id: 'prj_1' }]
+        }),
+        skills: true
+      })
+    );
+  });
+
+  it('takes at most 30 actions of a system that offers more', async () => {
+    const actions = Array.from({ length: 32 }, (_, index) => ({ name: `a${index + 1}` }));
+    mockFetchUserIntegrations.mockResolvedValue([{ id: 'big', name: 'Big system', actions }]);
+    mockApi.createAgent.mockResolvedValue({ ...AGENT });
+    await renderAt('/agents/new');
+    fireEvent.change(screen.getByLabelText(/^Name/), { target: { value: 'Big' } });
+    fireEvent.change(screen.getByLabelText(/^Goal/), { target: { value: 'Use it' } });
+    fireEvent.click(await screen.findByRole('checkbox', { name: 'Big system' }));
+    expect(screen.getByRole('checkbox', { name: 'a31' })).toBeDisabled();
+    fireEvent.click(screen.getByRole('checkbox', { name: 'a1' }));
+    expect(screen.getByRole('checkbox', { name: 'a31' })).toBeEnabled();
+    await act(async () => fireEvent.click(screen.getByRole('button', { name: 'Create agent' })));
+    const { tools } = mockApi.createAgent.mock.calls[0][0];
+    expect(tools.integrations[0].actions).toHaveLength(29);
   });
 
   it('follows a workflow at its current version in fixed mode, and asks for one', async () => {
