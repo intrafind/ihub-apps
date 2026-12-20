@@ -1,9 +1,10 @@
 // SPDX-FileCopyrightText: IntraFind Software AG
 // SPDX-License-Identifier: LicenseRef-iHub-Apps
 
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import Modal from '../../../../shared/components/Modal';
+import { useAnnounce } from '../../../../shared/announce/AnnouncerProvider';
 import {
   CALLOUT_CLASS,
   HELP_CLASS,
@@ -43,6 +44,15 @@ export default function EvalSetUploadDialog({ onClose, onUploaded, defaultLangua
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState(null);
   const [tooLarge, setTooLarge] = useState(false);
+  const announce = useAnnounce();
+  useEffect(() => {
+    if (tooLarge) {
+      announce(t('admin.guardrails.evaluation.upload.tooLarge', 'The file is larger than 5 MB.'));
+    }
+  }, [tooLarge, announce, t]);
+  useEffect(() => {
+    if (error) announce(getAdminApiErrorMessage(error));
+  }, [error, announce]);
 
   const pick = event => {
     const chosen = event.target.files?.[0] || null;
@@ -96,7 +106,7 @@ export default function EvalSetUploadDialog({ onClose, onUploaded, defaultLangua
             className="block w-full text-sm"
           />
           {tooLarge && (
-            <p id="eval-upload-file-error" role="alert" className="mt-1 text-sm text-danger-strong">
+            <p id="eval-upload-file-error" className="mt-1 text-sm text-danger-strong">
               {t('admin.guardrails.evaluation.upload.tooLarge', 'The file is larger than 5 MB.')}
             </p>
           )}
@@ -148,7 +158,7 @@ export default function EvalSetUploadDialog({ onClose, onUploaded, defaultLangua
           </div>
         </div>
         {error && (
-          <div role="alert" className={CALLOUT_CLASS.danger}>
+          <div className={CALLOUT_CLASS.danger}>
             <p>{getAdminApiErrorMessage(error)}</p>
             <ImportProblems error={error} />
           </div>

@@ -140,7 +140,7 @@ defineWalkthrough({
       .selectOption('email');
     await d.click(editor.getByRole('button', { name: new RegExp(texts.email) }));
     await d.click(
-      editor.getByRole('button', { name: t('admin.guardrails.evaluation.editor.save') })
+      editor.getByRole('button', { name: t('admin.guardrails.evaluation.editor.create') })
     );
     const evaluate = editor.getByRole('link', {
       name: t('admin.guardrails.evaluation.editor.evaluate')

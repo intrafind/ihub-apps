@@ -1,20 +1,23 @@
 // SPDX-FileCopyrightText: IntraFind Software AG
 // SPDX-License-Identifier: LicenseRef-iHub-Apps
 
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Link, useNavigate, useParams } from 'react-router-dom';
 import Icon from '../../../shared/components/Icon';
 import { useAnnounce } from '../../../shared/announce/AnnouncerProvider';
 import AdminLoadError from '../components/AdminLoadError';
 import AdminPageSkeleton from '../components/AdminPageSkeleton';
+import AdminSaveBar from '../components/AdminSaveBar';
+import UnsavedChangesDialog from '../components/UnsavedChangesDialog';
+import ImplicitSubmit from '../../../shared/components/ImplicitSubmit';
+import { useUnsavedChanges } from '../hooks/useUnsavedChanges';
 import {
   CALLOUT_CLASS,
   DANGER_BUTTON_CLASS,
   HELP_CLASS,
   INPUT_CLASS,
   LABEL_CLASS,
-  PRIMARY_BUTTON_CLASS,
   SECONDARY_BUTTON_CLASS
 } from '../components/formStyles';
 import {
@@ -87,6 +90,17 @@ function toEntry(draft) {
   };
 }
 
+/** The value the unsaved-changes guard compares: what a save would send. */
+function snapshotOf(name, language, drafts) {
+  return { name, language, entries: drafts.map(toEntry) };
+}
+
+/** The UI language when the set editor offers it, else English. */
+function defaultLanguage(lang) {
+  const code = lang?.slice(0, 2);
+  return SET_LANGUAGES.includes(code) ? code : 'en';
+}
+
 /** One text: paste it, select a passage, say what it is. */
 function EntryEditor({ draft, index, onChange, onRemove, canRemove }) {
   const { t } = useTranslation();
@@ -152,6 +166,17 @@ function EntryEditor({ draft, index, onChange, onRemove, canRemove }) {
   };
 
   const dropped = draft.droppedMarks || 0;
+  const announce = useAnnounce();
+  useEffect(() => {
+    if (dropped > 0) {
+      announce(
+        t('admin.guardrails.evaluation.editor.marksDropped', {
+          count: dropped,
+          defaultValue: '{{count}} marked passages are no longer in the text and were removed.'
+        })
+      );
+    }
+  }, [dropped, announce, t]);
 
   return (
     <li className="rounded-lg border border-line bg-surface p-4" data-testid="eval-set-entry">
@@ -247,7 +272,7 @@ function EntryEditor({ draft, index, onChange, onRemove, canRemove }) {
         </button>
       </div>
       {dropped > 0 && (
-        <p role="status" className="mt-2 text-sm text-fg-muted">
+        <p className="mt-2 text-sm text-fg-muted">
           {t('admin.guardrails.evaluation.editor.marksDropped', {
             count: dropped,
             defaultValue: '{{count}} marked passages are no longer in the text and were removed.'
@@ -313,15 +338,15 @@ export default function AdminGuardrailEvalSetPage() {
   const isNew = setId === 'new';
   const [meta, setMeta] = useState(null);
   const [name, setName] = useState('');
-  const [language, setLanguage] = useState(() => {
-    const code = i18n.language?.slice(0, 2);
-    return SET_LANGUAGES.includes(code) ? code : 'en';
-  });
+  const [language, setLanguage] = useState(() => defaultLanguage(i18n.language));
   const [drafts, setDrafts] = useState(() => (isNew ? [toDraft({ text: '' })] : null));
   const [loadError, setLoadError] = useState(null);
   const [saveError, setSaveError] = useState(null);
   const [saving, setSaving] = useState(false);
-  const [dirty, setDirty] = useState(false);
+  // What was loaded or last saved; the page is dirty while the edited value differs.
+  const [savedValue, setSavedValue] = useState(() =>
+    isNew ? snapshotOf('', defaultLanguage(i18n.language), [toDraft({ text: '' })]) : null
+  );
 
   const load = useCallback(async () => {
     if (isNew) return;
@@ -332,8 +357,10 @@ export default function AdminGuardrailEvalSetPage() {
       setMeta(set);
       setName(nameOfSet(set, i18n.language));
       setLanguage(set.language);
-      setDrafts(entries.map(toDraft));
-      setDirty(false);
+      const loaded = entries.map(toDraft);
+      setDrafts(loaded);
+      setSavedValue(snapshotOf(nameOfSet(set, i18n.language), set.language, loaded));
+      setSaveError(null);
       setLoadError(null);
     } catch (error) {
       setLoadError(getAdminApiErrorMessage(error));
@@ -345,9 +372,29 @@ export default function AdminGuardrailEvalSetPage() {
   }, [load]);
 
   const readOnly = !isNew && meta && !isOwnSet(meta);
+  const currentValue = useMemo(
+    () => (drafts ? snapshotOf(name, language, drafts) : null),
+    [name, language, drafts]
+  );
+  const {
+    isDirty: dirty,
+    blocker,
+    markSaved
+  } = useUnsavedChanges(readOnly ? null : savedValue, currentValue);
+
+  useEffect(() => {
+    if (saveError) announce(getAdminApiErrorMessage(saveError));
+  }, [saveError, announce]);
+
+  const discard = () => {
+    if (isNew) {
+      setName('');
+      setLanguage(defaultLanguage(i18n.language));
+      setDrafts([toDraft({ text: '' })]);
+    } else void load();
+  };
 
   const update = (key, next) => {
-    setDirty(true);
     setDrafts(current =>
       current.map(draft => {
         if (draft.key !== key) return draft;
@@ -362,7 +409,8 @@ export default function AdminGuardrailEvalSetPage() {
   };
 
   const save = async event => {
-    event.preventDefault();
+    event?.preventDefault();
+    if (!canSaveNow()) return;
     const body = {
       name: name.trim(),
       language,
@@ -373,7 +421,7 @@ export default function AdminGuardrailEvalSetPage() {
     try {
       if (isNew) {
         const created = await createEvalSet(body);
-        setDirty(false);
+        markSaved();
         announce(t('admin.guardrails.evaluation.editor.saved', 'Sample texts saved.'));
         navigate(`/admin/guardrails/evaluation/sets/${encodeURIComponent(created.id)}`, {
           replace: true
@@ -381,7 +429,7 @@ export default function AdminGuardrailEvalSetPage() {
       } else {
         const saved = await saveEvalSet(setId, body, meta?.contentHash);
         setMeta(saved);
-        setDirty(false);
+        setSavedValue(currentValue);
         announce(t('admin.guardrails.evaluation.editor.saved', 'Sample texts saved.'));
       }
     } catch (error) {
@@ -390,6 +438,10 @@ export default function AdminGuardrailEvalSetPage() {
       setSaving(false);
     }
   };
+
+  function canSaveNow() {
+    return Boolean(!readOnly && name.trim() && drafts.some(draft => draft.text.trim()));
+  }
 
   const copy = async () => {
     try {
@@ -418,7 +470,7 @@ export default function AdminGuardrailEvalSetPage() {
   if (!drafts) return <AdminPageSkeleton />;
 
   const texts = drafts.filter(draft => draft.text.trim()).length;
-  const canSave = !readOnly && name.trim() && texts > 0 && !saving;
+  const canSave = Boolean(!readOnly && name.trim() && texts > 0 && !saving);
 
   return (
     <div
@@ -464,6 +516,7 @@ export default function AdminGuardrailEvalSetPage() {
         </div>
       ) : (
         <form onSubmit={save} noValidate className="mt-6 space-y-6">
+          <ImplicitSubmit disabled={!canSave} />
           <div className="grid gap-4 sm:grid-cols-[2fr_1fr]">
             <div>
               <label htmlFor="eval-set-name" className={LABEL_CLASS}>
@@ -474,10 +527,7 @@ export default function AdminGuardrailEvalSetPage() {
                 type="text"
                 value={name}
                 maxLength={100}
-                onChange={event => {
-                  setName(event.target.value);
-                  setDirty(true);
-                }}
+                onChange={event => setName(event.target.value)}
                 className={INPUT_CLASS}
               />
             </div>
@@ -488,10 +538,7 @@ export default function AdminGuardrailEvalSetPage() {
               <select
                 id="eval-set-language"
                 value={language}
-                onChange={event => {
-                  setLanguage(event.target.value);
-                  setDirty(true);
-                }}
+                onChange={event => setLanguage(event.target.value)}
                 className={INPUT_CLASS}
               >
                 {SET_LANGUAGES.map(code => (
@@ -511,20 +558,14 @@ export default function AdminGuardrailEvalSetPage() {
                 index={index}
                 canRemove={drafts.length > 1}
                 onChange={next => update(draft.key, next)}
-                onRemove={() => {
-                  setDirty(true);
-                  setDrafts(current => current.filter(d => d.key !== draft.key));
-                }}
+                onRemove={() => setDrafts(current => current.filter(d => d.key !== draft.key))}
               />
             ))}
           </ol>
           <button
             type="button"
             disabled={drafts.length >= MAX_TEXTS}
-            onClick={() => {
-              setDrafts(current => [...current, toDraft({ text: '' })]);
-              setDirty(true);
-            }}
+            onClick={() => setDrafts(current => [...current, toDraft({ text: '' })])}
             className={SECONDARY_BUTTON_CLASS}
           >
             <Icon name="plus" size="sm" />
@@ -532,7 +573,7 @@ export default function AdminGuardrailEvalSetPage() {
           </button>
 
           {saveError && (
-            <div role="alert" className={CALLOUT_CLASS.danger}>
+            <div className={CALLOUT_CLASS.danger}>
               <p>{getAdminApiErrorMessage(saveError)}</p>
               <ImportProblems error={saveError} unit="text" />
               {saveError?.response?.status === 412 && (
@@ -544,11 +585,6 @@ export default function AdminGuardrailEvalSetPage() {
           )}
 
           <div className="flex flex-wrap items-center gap-3 border-t border-line pt-4">
-            <button type="submit" disabled={!canSave} className={PRIMARY_BUTTON_CLASS}>
-              {saving
-                ? t('admin.guardrails.evaluation.editor.saving', 'Saving…')
-                : t('admin.guardrails.evaluation.editor.save', 'Save')}
-            </button>
             {!isNew && !dirty && (
               <Link
                 to={`/admin/guardrails/evaluation?setId=${encodeURIComponent(setId)}`}
@@ -558,16 +594,30 @@ export default function AdminGuardrailEvalSetPage() {
               </Link>
             )}
             <span className="text-sm text-fg-muted">
-              {dirty
-                ? t('admin.guardrails.evaluation.editor.unsaved', 'Not saved yet.')
-                : t('admin.guardrails.evaluation.setFacts', {
-                    count: texts,
-                    defaultValue: '{{count}} texts'
-                  })}
+              {!dirty &&
+                t('admin.guardrails.evaluation.setFacts', {
+                  count: texts,
+                  defaultValue: '{{count}} texts'
+                })}
             </span>
           </div>
         </form>
       )}
+      {!readOnly && (
+        <AdminSaveBar
+          dirty={dirty}
+          saving={saving}
+          onSave={() => void save()}
+          onDiscard={discard}
+          saveDisabled={!canSave}
+          saveLabel={
+            isNew
+              ? t('admin.guardrails.evaluation.editor.create', 'Create')
+              : t('admin.guardrails.evaluation.editor.save', 'Save')
+          }
+        />
+      )}
+      <UnsavedChangesDialog blocker={blocker} />
     </div>
   );
 }

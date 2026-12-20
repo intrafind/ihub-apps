@@ -88,7 +88,7 @@ describe('sample texts editor', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Mark "Anna Schmidt"' }));
     expect(screen.getByTestId('eval-set-marks')).toHaveTextContent('Anna Schmidt');
     await act(async () => {
-      fireEvent.click(screen.getByRole('button', { name: 'Save' }));
+      fireEvent.click(screen.getByRole('button', { name: 'Create' }));
     });
     expect(createEvalSet).toHaveBeenCalledWith({
       name: 'Tickets',
@@ -128,7 +128,7 @@ describe('sample texts editor', () => {
     expect(screen.getByTestId('eval-set-marks')).toHaveTextContent('Li');
     fireEvent.change(area, { target: { value: 'Heute zahlt niemand.' } });
     expect(screen.queryByTestId('eval-set-marks')).not.toBeInTheDocument();
-    expect(screen.getByRole('status')).toHaveTextContent('1 marked passage');
+    expect(screen.getByText(/1 marked passage/)).toBeInTheDocument();
     await act(async () => {
       fireEvent.click(screen.getByRole('button', { name: 'Save' }));
     });

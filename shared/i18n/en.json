@@ -11145,6 +11145,7 @@
           "ownLabelPlaceholder": "e.g. project-code",
           "markSelection": "Mark \"{{passage}}\"",
           "mark": "Mark",
+          "create": "Create",
           "marksDropped_one": "{{count}} marked passage is no longer in the text and was removed.",
           "marksDropped_other": "{{count}} marked passages are no longer in the text and were removed.",
           "marksTitle": "Marked passages",

@@ -11681,6 +11681,7 @@
           "ownLabelPlaceholder": "z. B. projekt-code",
           "markSelection": "„{{passage}}“ markieren",
           "mark": "Markieren",
+          "create": "Anlegen",
           "marksDropped_one": "{{count}} markierte Stelle steht nicht mehr im Text und wurde entfernt.",
           "marksDropped_other": "{{count}} markierte Stellen stehen nicht mehr im Text und wurden entfernt.",
           "marksTitle": "Markierte Stellen",
