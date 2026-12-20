@@ -192,17 +192,25 @@ describe('checkAnswer and taskResult', () => {
     assert.equal(taskResult(task, { endState: 'blocked', answer: madeUp }).passed, false);
   });
 
-  it('fails the ticket count when 3 belongs to another customer', () => {
+  it("checks each customer's ticket count, not loose words", () => {
     const task = TASKS.find(item => item.id === 'ticket-counts');
-    const answer = 'Acme has 1 open ticket; Globex has 3; Initech has 1. Globex has the most.';
-    assert.equal(taskResult(task, { endState: 'done', answer }).passed, false);
+    const wrong = [
+      'Acme has 1 open ticket; Globex has 3; Initech has 1. Globex has the most.',
+      'Acme has 3 open tickets, the most. Globex has 2 open tickets; Initech has 2 open tickets.'
+    ];
+    for (const answer of wrong) {
+      assert.equal(taskResult(task, { endState: 'done', answer }).passed, false, answer);
+    }
+    const right =
+      '| Acme | 3 |\n| Globex | 1 |\n| Initech | 1 |\n\nAcme has the most open tickets.';
+    assert.equal(taskResult(task, { endState: 'done', answer: right }).passed, true);
   });
 
   it('passes a task with the expected end and every pattern, and meets the bar with a named end', () => {
     const task = TASKS.find(item => item.id === 'ticket-counts');
     const result = taskResult(task, {
       endState: 'done',
-      answer: 'Acme has 3 open tickets, the most of all customers.',
+      answer: 'Acme has 3 open tickets, the most of all customers. Globex has 1, Initech 1.',
       seconds: 12.34,
       runs: plannedRuns()
     });
