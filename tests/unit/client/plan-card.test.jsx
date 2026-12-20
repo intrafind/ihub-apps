@@ -50,6 +50,11 @@ jest.mock('../../../client/src/shared/hooks/useFeatureFlags', () => ({
   useFeatureFlags: () => ({ isEnabled: (key, fallback) => mockFlags[key] ?? fallback })
 }));
 const mockNavigate = jest.fn();
+let mockWorkflowSettings = null;
+jest.mock('../../../client/src/features/workflows/hooks/useUserWorkflows', () => ({
+  __esModule: true,
+  useUserWorkflowSettings: () => ({ settings: mockWorkflowSettings, loading: false })
+}));
 jest.mock('react-router-dom', () => ({
   __esModule: true,
   ...jest.requireActual('react-router-dom'),
@@ -326,6 +331,7 @@ describe('saving a finished plan as a workflow', () => {
   beforeEach(() => {
     mockAuth = { isAuthenticated: true };
     mockFlags = { workflows: true, userWorkflows: true };
+    mockWorkflowSettings = { canCreate: true };
     mockPost.mockReset();
     mockNavigate.mockReset();
     mockGet.mockImplementation(url =>
@@ -383,6 +389,17 @@ describe('saving a finished plan as a workflow', () => {
 
     mockFlags = { workflows: true, userWorkflows: true };
     render(<PlanCard runId="plan-1" />);
+    await screen.findByTestId('plan-steps');
+    expect(screen.queryByTestId('plan-save-as-workflow')).toBeNull();
+  });
+
+  it('is not offered to a person who may not create workflows', async () => {
+    mockWorkflowSettings = { canCreate: false };
+    render(
+      <MemoryRouter>
+        <PlanCard runId="plan-1" />
+      </MemoryRouter>
+    );
     await screen.findByTestId('plan-steps');
     expect(screen.queryByTestId('plan-save-as-workflow')).toBeNull();
   });

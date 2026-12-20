@@ -7,6 +7,7 @@ import { useInRouterContext, useNavigate } from 'react-router-dom';
 import { apiClient } from '../../../../api/client';
 import { useOptionalAuth } from '../../../../shared/contexts/authContextValue';
 import { useFeatureFlags } from '../../../../shared/hooks/useFeatureFlags';
+import { useUserWorkflowSettings } from '../../../workflows/hooks/useUserWorkflows';
 import { useAnnounce } from '../../../../shared/announce/AnnouncerProvider';
 import Icon from '../../../../shared/components/Icon';
 import { numberedSteps, revisionText } from './planRevisionText';
@@ -161,6 +162,20 @@ function SaveAsWorkflow({ runId }) {
       )}
     </div>
   );
+}
+
+/**
+ * "Save as workflow" for a person the server lets create personal workflows
+ * (`GET /api/user-workflows/settings` → `canCreate`), as the other create
+ * entries decide it.
+ *
+ * @param {Object} props
+ * @param {string} props.runId
+ */
+function SaveAsWorkflowIfAllowed({ runId }) {
+  const { settings } = useUserWorkflowSettings();
+  if (settings?.canCreate !== true) return null;
+  return <SaveAsWorkflow runId={runId} />;
 }
 
 /**
@@ -355,7 +370,7 @@ function PlanCard({ runId, loading = false, version = '' }) {
               {t('plan.history.title', 'History of the plan')}
             </button>
             {canSave && plan.status === 'completed' && plan.locked === false && (
-              <SaveAsWorkflow runId={runId} />
+              <SaveAsWorkflowIfAllowed runId={runId} />
             )}
           </div>
           <div id={historyId} hidden={!historyOpen} className="mt-2">

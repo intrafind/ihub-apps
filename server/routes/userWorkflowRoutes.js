@@ -970,7 +970,8 @@ export default function registerUserWorkflowRoutes(
     }
     const built = workflowOfPlan(record.definition, {
       name: body.name,
-      catalog: userWorkflowCatalog()
+      catalog: userWorkflowCatalog(),
+      user: req.user
     });
     if (built.error) throw refusal(built.error, 'USER_WORKFLOW_STEP_NOT_ALLOWED');
     const content = checkedContent('uwf_new', { workflow: built.workflow });

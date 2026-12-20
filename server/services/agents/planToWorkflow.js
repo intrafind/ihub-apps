@@ -7,25 +7,31 @@
  * step. What only the run needed goes: the approvals of the plan (a person
  * runs their own workflow), the agent's own prompt (the workflow is shared on
  * its own, without the agent), and the platform's web search becomes the
- * first web search engine of the installation, as a workflow step names one.
+ * first web search engine the person may use, as a workflow step names one.
  */
 
-import { isWebSearchEngine } from '../search/webSearchEngines.js';
+import { mayUseIntegration } from '../integrations/integrationAccess.js';
+import { isWebSearchEngine, sortWebSearchEngines } from '../search/webSearchEngines.js';
 import { isPlanApprovalStepId, WEB_SEARCH_STEP_TOOL } from './planMode.js';
 
 /** The most characters of a workflow name. */
 export const MAX_SAVED_NAME_CHARS = 120;
 
 /**
- * The installation id a step names for web search: the first enabled web
- * search engine, or null when the installation has none.
+ * The installation id a step names for web search: the engine the plan's web
+ * search took (`provider: auto`), the first enabled engine the person may use
+ * in the order of {@link sortWebSearchEngines}; null when there is none.
  *
  * @param {{installations?: Array<{id: string, definition?: string, enabled?: boolean}>}} catalog
+ * @param {Object} [user] - The person who saves the plan; without one, any engine.
  * @returns {string|null}
  */
-export function webSearchEngineOf(catalog) {
-  const engine = (catalog?.installations || []).find(
+export function webSearchEngineOf(catalog, user = null) {
+  const engines = (catalog?.installations || []).filter(
     instance => instance.enabled !== false && isWebSearchEngine(instance)
+  );
+  const engine = sortWebSearchEngines(engines).find(
+    instance => !user || mayUseIntegration(instance, user)
   );
   return engine?.id ?? null;
 }
@@ -82,7 +88,7 @@ function workflowStepOf(step, removed, engine) {
   if (!copy.tools?.includes(WEB_SEARCH_STEP_TOOL)) return { step: copy };
   if (!engine) {
     return {
-      error: `Step "${copy.id}" searches the web, and this installation has no web search engine for workflows`
+      error: `Step "${copy.id}" searches the web, and no web search engine of this installation is available to you`
     };
   }
   copy.tools = [
@@ -98,12 +104,13 @@ function workflowStepOf(step, removed, engine) {
  * @param {Object} params
  * @param {string} [params.name] - The name the person gave; else the plan's own.
  * @param {Object} [params.catalog] - The installations (`userWorkflowCatalog()`).
+ * @param {Object} [params.user] - The person who saves it: web search becomes an engine they may use.
  * @returns {{workflow: Object}|{error: string}}
  */
-export function workflowOfPlan(definition, { name = '', catalog = null } = {}) {
+export function workflowOfPlan(definition, { name = '', catalog = null, user = null } = {}) {
   const steps = Array.isArray(definition?.steps) ? definition.steps : [];
   const removed = approvalsOf(steps);
-  const engine = webSearchEngineOf(catalog);
+  const engine = webSearchEngineOf(catalog, user);
   const kept = [];
   for (const step of steps) {
     if (removed.has(step.id)) continue;

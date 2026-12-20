@@ -121,8 +121,8 @@ Some things stay behind:
 
 - The approvals of the plan. You run your own workflow, so nobody needs to approve it.
 - The agent's own instructions. You can share the workflow without sharing the agent.
-- Web search becomes the first web search engine of your installation, as a workflow step names
-  one. If there is none, the plan cannot be saved, and the card says why.
+- Web search becomes the first web search engine you may use, as a workflow step names one. If
+  there is none, the plan cannot be saved, and the card says why.
 
 A step that uses something you may not use in your own workflows, such as a model or an action, is
 refused with the reason, and nothing is saved.

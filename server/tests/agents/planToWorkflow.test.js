@@ -119,4 +119,15 @@ describe('a finished plan as a personal workflow', () => {
     );
     assert.equal(webSearchEngineOf(null), null);
   });
+
+  it('names the first engine the person may use, in the order auto takes them', () => {
+    const STAAN = { id: 'staan', definition: 'com.intrafind/staan-search', enabled: true };
+    const catalog = { installations: [STAAN, BRAVE] };
+    const mayUse = ids => ({ id: 'ada', permissions: { integrations: new Set(ids) } });
+    assert.equal(webSearchEngineOf(catalog, mayUse(['*'])), 'brave');
+    assert.equal(webSearchEngineOf(catalog, mayUse(['staan'])), 'staan');
+    assert.equal(webSearchEngineOf(catalog, mayUse([])), null);
+    const refused = workflowOfPlan(definitionWithGates(), { catalog, user: mayUse([]) });
+    assert.match(refused.error, /no web search engine of this installation is available to you/);
+  });
 });
