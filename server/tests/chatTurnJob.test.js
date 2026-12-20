@@ -1019,3 +1019,38 @@ async function waitUntil(probe, what) {
   }
   throw new Error(`Timed out waiting for ${what}`);
 }
+
+test('a question whose chat document fails after its transcript was written still runs as a job', async t => {
+  script(t, [turn.text('Answered.')]);
+  setPlatform({ chatJobs: true });
+  const request = turnRequest();
+  const repository = getChatRepository();
+  const append = repository.appendMessage;
+  let failed = false;
+  // The transcript write of the question succeeds; the chat document after it fails once.
+  repository.appendMessage = async function (chatId, entry, options) {
+    if (chatId === request.chatId && entry?.role === 'user' && !failed) {
+      this._writeChat = async () => {
+        failed = true;
+        delete this._writeChat;
+        throw new Error('chat document not written');
+      };
+    }
+    return append.call(this, chatId, entry, options);
+  };
+  t.after(() => {
+    repository.appendMessage = append;
+    delete repository._writeChat;
+  });
+  const started = await startChatTurn(request, ctx());
+  assert.equal(started.stored, true, 'not refused with CHAT_STORAGE_UNAVAILABLE');
+  await executor.idle();
+  await env.settle();
+  assert.ok(failed, 'the chat document write failed');
+  assert.equal((await executor.store.read(started.runId)).state, 'done');
+  const { messages } = await getChatRepository().getMessages(request.chatId);
+  assert.deepEqual(
+    messages.map(message => message.role),
+    ['user', 'assistant']
+  );
+});
