@@ -50,6 +50,23 @@ then told that the chat shows text only, and its tools answer in text. Before, o
 
 **Learn more:** [MCP integration → Enabling and disabling](../../mcp-integration.md#enabling-and-disabling)
 
+## Content Guardrails Check What Goes to a Model and What Comes Back
+
+**For:** admins · **Available:** new installations block secrets; an update adds the shipped guardrails switched off
+
+You can now stop content from reaching a model or an answer, or only watch for it.
+
+- A guardrail looks for patterns such as IBANs or e-mail addresses, words of a list, your own pattern, or the secrets of this installation.
+- It observes, warns or blocks, on the message, the answer or both, for the whole platform or for some apps, models or groups.
+- Every model call passes the guardrails: chats, workflows, agents, scheduled tasks and the API.
+- Manage them under **Admin → Platform → Guardrails**: start from a template, try a sample, see the hits of the last 7 days before you switch to warn or block.
+- In a chat, a guardrail that warns or blocks shows a dialog: it names the guardrail and what it found, and keeps your text so you can edit it. Where you allow it, people can **Send anyway**, with a reason if you ask for one. The chat marks such a message.
+- A guardrail can also check a message while it is typed. People then see what it found and can send the message with placeholders instead. Start it in test mode, which only counts.
+- **Usage Reports → Safety** shows what the guardrails did and where. Matched text is never stored.
+- The guardrail **Secrets of this installation** blocks a message or an answer that contains a key or password of this iHub. It is on in new installations. An update adds it switched off, and guardrails you already have stay as they are: turn it on under **Admin → Platform → Guardrails**.
+
+**Learn more:** [Content Guardrails](../../guardrails.md)
+
 ## Let a Workflow Run by Itself, on a Schedule or When Another System Calls It (Preview)
 
 **For:** admins · users · **Available:** with **Admin → Features → Workflows** switched on

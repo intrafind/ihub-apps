@@ -105,6 +105,10 @@ async function materializeWorkflowUserTurn({
     clientMessageId: persistence.clientMessageId,
     attachments: persistence.attachments,
     replaceFromMessageId: persistence.replaceFromMessageId,
+    // What the stored question carries besides its text (voice mode, the
+    // guardrails the person overruled in the chat): a record only, the
+    // workflow's own model calls are checked as nobody can answer them.
+    ...(persistence.message ? { message: persistence.message } : {}),
     // The container and attached projects this turn chose: a first turn
     // that is a workflow mention opens the chat inside its project too.
     projects: persistence.projects,

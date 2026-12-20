@@ -54,6 +54,7 @@ const ADMIN_PAGES = [
   { labelKey: 'admin.nav.voiceInput', label: 'Voice Input', href: '/admin/voice-input' },
   { labelKey: 'admin.nav.features', label: 'Features', href: '/admin/features' },
   { labelKey: 'admin.nav.security', label: 'Security', href: '/admin/security' },
+  { labelKey: 'admin.nav.guardrails', label: 'Guardrails', href: '/admin/guardrails' },
   { labelKey: 'admin.nav.artifacts', label: 'Artifacts', href: '/admin/artifacts' },
   { labelKey: 'admin.nav.limits', label: 'Limits & retention', href: '/admin/limits' },
   { labelKey: 'admin.nav.euAiAct', label: 'EU AI Act', href: '/admin/eu-ai-act' },
