@@ -88,6 +88,7 @@ function detectorLabel(detectors) {
 export function eventTypeOf(result) {
   if (result.failure) return result.failure;
   if (result.findings.length === 0) return null;
+  if (result.overridden) return 'overridden';
   if (result.unconfirmed) return 'unconfirmed';
   return 'hit';
 }

@@ -347,7 +347,24 @@ export const messageUserData = z.object({
   /** ... who sent it, in the run's identity mode. */
   by: z.string().nullable().optional(),
   /** ... when it was sent. */
-  at: z.string().optional()
+  at: z.string().optional(),
+  /**
+   * The content guardrails the person overruled to send it (#4432): id, name,
+   * action, kinds with counts, reason, time. Never the text that matched.
+   */
+  guardrailOverrides: z
+    .array(
+      z.object({
+        guardrailId: z.string(),
+        name: z.string(),
+        action: z.enum(['warn', 'block']),
+        kinds: z.record(z.string(), z.number()),
+        reason: z.string().optional(),
+        at: z.string()
+      })
+    )
+    .max(20)
+    .optional()
 });
 
 export const messageAssistantData = z.object({

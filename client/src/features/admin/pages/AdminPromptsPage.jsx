@@ -32,7 +32,7 @@ import { buildBulkToggleConfirm } from '../utils/bulkToggleConfirm';
 import { deleteConfirmText } from '../utils/confirmText';
 import { copyId } from '../utils/copyId';
 import DocsLink from '../components/DocsLink';
-import AdminTabs from '../components/AdminTabs';
+import Tabs from '../../../shared/components/Tabs';
 import {
   PROMPT_FALLBACK_CATEGORY,
   categoryChips,
@@ -556,7 +556,7 @@ function AdminPromptsPage() {
           </div>
 
           <div className="mt-6">
-            <AdminTabs
+            <Tabs
               tabs={promptTabs}
               activeId={activeTab}
               onChange={id => {

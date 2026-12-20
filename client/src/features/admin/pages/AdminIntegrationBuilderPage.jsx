@@ -9,7 +9,7 @@ import LoadingSpinner from '../../../shared/components/LoadingSpinner';
 import ConfirmDialog from '../../../shared/components/ConfirmDialog';
 import AdminBreadcrumb from '../components/AdminBreadcrumb';
 import AdminLoadError from '../components/AdminLoadError';
-import AdminTabs from '../components/AdminTabs';
+import Tabs from '../../../shared/components/Tabs';
 import { useUnsavedChanges } from '../hooks/useUnsavedChanges';
 import { CALLOUT_CLASS, SECONDARY_BUTTON_CLASS } from '../components/formStyles';
 import BuilderBasicsStep from '../components/integrations/builder/BuilderBasicsStep';
@@ -282,7 +282,7 @@ function AdminIntegrationBuilderPage() {
         </div>
       )}
 
-      <AdminTabs
+      <Tabs
         tabs={tabs}
         activeId={step}
         onChange={goTo}

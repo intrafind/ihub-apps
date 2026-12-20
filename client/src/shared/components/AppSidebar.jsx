@@ -54,6 +54,8 @@ import {
   shouldAutoCollapseSidebar
 } from '../../features/workspace/utils/workspaceState';
 import { SCHEDULED_PATH } from '../../features/tasks/routes';
+import { useAgentsAvailable } from '../../features/agents/hooks/useAgentsAvailable';
+import { AGENTS_PATH } from '../../features/agents/utils/agentRoutes';
 
 const SIDEBAR_COLLAPSED_KEY = 'ihub_sidebar_collapsed';
 const FAVORITE_APPS_KEY = 'ihub_favorite_apps';
@@ -212,6 +214,8 @@ export default function AppSidebar({
   const tasksAvailable = useScheduledTasksAvailable();
   const canCreateTasks = useCanCreateScheduledTasks();
   const tasksEnabled = tasksAvailable && canCreateTasks;
+  // Agents: the feature on and the group permission `agents`.
+  const agentsEnabled = useAgentsAvailable();
   // Notices of follow-ups are toasted, not counted: the Tasks page does not list them.
   const { items: taskNotifications } = useScheduledTaskNotifications();
   const unseenTaskRuns = taskNotifications.filter(item => item.kind !== 'notice').length;
@@ -623,6 +627,9 @@ export default function AppSidebar({
   const isOnPrompts = location.pathname.startsWith('/prompts');
   const isOnChats = location.pathname.startsWith('/chats');
   const isOnTasks = location.pathname.startsWith(SCHEDULED_PATH);
+  const isOnAgents =
+    location.pathname === AGENTS_PATH || location.pathname.startsWith(`${AGENTS_PATH}/`);
+  const agentsLabel = t('sidebar.agents', 'Agents');
   const isOnProjects = location.pathname.startsWith('/projects');
   const isOnActivity = location.pathname.startsWith('/activity');
   // Workflows: one entry with no count (Activity counts what waits).
@@ -849,6 +856,19 @@ export default function AppSidebar({
                 aria-hidden="true"
               />
             )}
+          </Link>
+        )}
+
+        {agentsEnabled && (
+          <Link
+            to={AGENTS_PATH}
+            title={agentsLabel}
+            aria-label={agentsLabel}
+            aria-current={isOnAgents ? 'page' : undefined}
+            className={railItemClass(isOnAgents)}
+            data-testid="sidebar-agents-rail"
+          >
+            <Icon name="cpu-chip" size="md" />
           </Link>
         )}
 
@@ -1092,6 +1112,16 @@ export default function AppSidebar({
               onClick={onMobileClose}
               active={isOnTasks}
               badge={unseenTasksLabel}
+            />
+          )}
+          {agentsEnabled && (
+            <NavItem
+              icon="cpu-chip"
+              label={agentsLabel}
+              to={AGENTS_PATH}
+              onClick={onMobileClose}
+              active={isOnAgents}
+              testId="sidebar-agents"
             />
           )}
           {projectsEnabled && (

@@ -7843,6 +7843,13 @@
           "byModel": "Nach Modell",
           "bySurface": "Nach Oberfläche",
           "byKind": "Nach Fundart"
+        },
+        "browser": {
+          "title": "Prüfung im Browser",
+          "help": "Was die Prüfung im Browser beim Tippen gefunden hat, bevor etwas gesendet wurde. Im Testmodus warnt sie niemanden und zählt nur.",
+          "wouldWarn": "Hätte gewarnt (Testmodus)",
+          "masked": "„Maskiert senden“ gewählt",
+          "edited": "Nach einer Warnung „Nachricht bearbeiten“ gewählt"
         }
       }
     },
@@ -11450,7 +11457,16 @@
         "apps": "Apps",
         "groups": "Gruppen",
         "trySection": "Ausprobieren",
-        "tryHelp": "Prüfen Sie ein Beispiel mit den Einstellungen oben, gespeichert oder nicht, bevor Nutzer sehen, was die Guardrail tut."
+        "tryHelp": "Prüfen Sie ein Beispiel mit den Einstellungen oben, gespeichert oder nicht, bevor Nutzer sehen, was die Guardrail tut.",
+        "browserSection": "Prüfung im Browser",
+        "browserHelp": "Prüft die Nachricht schon beim Tippen, bevor etwas gesendet wird, und bietet an, das Gefundene zu maskieren. Die Prüfung auf dem Server läuft trotzdem.",
+        "browserOff": "Aus",
+        "browserTest": "Testmodus",
+        "browserTestHint": "Niemand wird gewarnt. Nutzungsberichte → Sicherheit zählt, wovor sie gewarnt hätte.",
+        "browserActive": "Aktiv",
+        "browserActiveHint": "Personen sehen unter dem Nachrichtenfeld, was sie gefunden hat, und werden vor dem Senden gefragt.",
+        "browserUnavailable": "Nur für eine Guardrail, die Nachrichten mit Mustern oder Wortlisten prüft. Geheimnisse dieser Installation werden nie an einen Browser gesendet.",
+        "browserExposed": "Die Wortlisten und Muster dieser Guardrail werden an die Browser der Personen gesendet, für die sie gilt. Dort sind sie lesbar."
       },
       "tryIt": {
         "sample": "Beispieltext",
@@ -13395,7 +13411,8 @@
       "workflow": "Workflow"
     },
     "activity": "Aktivität",
-    "ifinderSearch": "Dokumentensuche"
+    "ifinderSearch": "Dokumentensuche",
+    "agents": "Agenten"
   },
   "chatHistory": {
     "title": "Ihre Chats",
@@ -15632,6 +15649,52 @@
       "secret": "einen Schlüssel oder ein Passwort dieser Installation",
       "word": "ein gelistetes Wort",
       "custom": "Inhalt, der zu einer Regel passt"
+    },
+    "dialog": {
+      "warningTitle": "Prüfen Sie Ihre Nachricht vor dem Senden",
+      "blockedTitle": "Ihre Nachricht wurde nicht gesendet",
+      "rule": "Inhaltsregel „{{name}}“",
+      "found": "Gefunden: {{found}}",
+      "inAttachments": "Ein Teil davon steht in einer angehängten Datei.",
+      "recorded": "Wenn Sie die Nachricht trotzdem senden, wird das mit der Nachricht festgehalten und Ihre Administration kann es sehen.",
+      "reasonRequired": "Warum senden Sie die Nachricht trotzdem? (erforderlich)",
+      "reasonOptional": "Warum senden Sie die Nachricht trotzdem? (optional)",
+      "reasonMissing": "Geben Sie an, warum Sie die Nachricht trotzdem senden.",
+      "editOnly": "Ändern Sie die Nachricht und senden Sie sie erneut. Ihr Text steht noch im Eingabefeld.",
+      "sendAnyway": "Trotzdem senden",
+      "edit": "Nachricht bearbeiten",
+      "maskedHint": "„Maskiert senden“ ersetzt das Gefundene durch Platzhalter wie [IBAN_1]. Das Modell und der Chat erhalten die Platzhalter.",
+      "sendMasked": "Maskiert senden"
+    },
+    "override": {
+      "sentDespite": "Trotz der Inhaltsregel {{name}} gesendet.",
+      "sentDespiteFound": "Trotz der Inhaltsregel {{name}} gesendet ({{found}}).",
+      "reason": "Grund: {{reason}}"
+    },
+    "kindCounts": {
+      "email_one": "{{count}} E-Mail-Adresse",
+      "email_other": "{{count}} E-Mail-Adressen",
+      "phone_one": "{{count}} Telefonnummer",
+      "phone_other": "{{count}} Telefonnummern",
+      "iban_one": "{{count}} IBAN",
+      "iban_other": "{{count}} IBANs",
+      "creditCard_one": "{{count}} Kreditkartennummer",
+      "creditCard_other": "{{count}} Kreditkartennummern",
+      "deTaxId_one": "{{count}} Steuer-ID",
+      "deTaxId_other": "{{count}} Steuer-IDs",
+      "providerKey_one": "{{count}} API-Schlüssel",
+      "providerKey_other": "{{count}} API-Schlüssel",
+      "privateKey_one": "{{count}} privater Schlüssel",
+      "privateKey_other": "{{count}} private Schlüssel",
+      "secret_one": "{{count}} Schlüssel oder Passwort dieser Installation",
+      "secret_other": "{{count}} Schlüssel oder Passwörter dieser Installation",
+      "word_one": "{{count}} gelistetes Wort",
+      "word_other": "{{count}} gelistete Wörter",
+      "custom_one": "{{count}} Treffer einer Regel",
+      "custom_other": "{{count}} Treffer einer Regel"
+    },
+    "composer": {
+      "found": "Sieht aus wie: {{found}}"
     }
   },
   "apiErrors": {
@@ -15681,6 +15744,7 @@
     "GUARDRAIL_BLOCKED": "Diese Nachricht wurde durch eine Inhaltsregel Ihrer Organisation gestoppt.",
     "GUARDRAIL_WARNING": "Diese Nachricht enthält möglicherweise Angaben, die Sie laut einer Inhaltsregel Ihrer Organisation prüfen sollen.",
     "GUARDRAIL_CONFIRMATION_INVALID": "Ihre Bestätigung ist abgelaufen oder passt nicht zur Nachricht. Senden Sie die Nachricht erneut.",
+    "GUARDRAIL_REASON_REQUIRED": "Geben Sie an, warum Sie diese Nachricht trotzdem senden.",
     "CHAT_SHARING_UNAVAILABLE": "Das Teilen von Chats ist gerade nicht verfügbar.",
     "ARTIFACT_SHARING_DISABLED": "Das Teilen einzelner Artefakte ist hier nicht erlaubt.",
     "SHARE_MODE_DISABLED": "Diese Art von Link ist hier nicht erlaubt.",
@@ -17174,6 +17238,108 @@
         "scheduled": "Geplant",
         "handoff": "Übergeben"
       }
+    },
+    "runsAsYou": "Läuft als Sie",
+    "list": {
+      "title": "Agenten",
+      "subtitle": "Agenten arbeiten an einem Ziel, das Sie ihnen geben. Jeder läuft als Sie, mit Ihren Rechten und Ihren Verbindungen.",
+      "new": "Neuer Agent",
+      "loading": "Wird geladen…",
+      "loadFailed": "Ihre Agenten konnten nicht geladen werden.",
+      "limitReached": "Sie haben {{limit}} Agenten, die Höchstzahl. Löschen Sie einen, um einen neuen anzulegen.",
+      "emptyTitle": "Noch keine Agenten",
+      "emptyText": "Legen Sie einen Agenten für Arbeit an, die Sie immer wieder abgeben: einen Wochenbericht, eine Prüfung, ein Recherchethema. Er merkt sich, was er gelernt hat und was noch offen ist.",
+      "lastActivity": "Zuletzt gearbeitet {{when}}",
+      "noActivity": "Noch nicht verwendet",
+      "openItems_one": "{{count}} offener Punkt",
+      "openItems_other": "{{count}} offene Punkte",
+      "needsYou_one": "{{count}} Chat wartet auf Sie",
+      "needsYou_other": "{{count}} Chats warten auf Sie"
+    },
+    "editor": {
+      "newTitle": "Neuer Agent",
+      "editTitle": "Agent bearbeiten",
+      "runsAs": "Läuft als Sie, mit Ihren Verbindungen.",
+      "backToList": "Alle Agenten",
+      "backToAgent": "Zurück zum Agenten",
+      "name": "Name",
+      "nameRequired": "Geben Sie dem Agenten einen Namen.",
+      "goal": "Ziel",
+      "goalHint": "Worauf der Agent in jedem Chat hinarbeitet.",
+      "goalRequired": "Geben Sie dem Agenten ein Ziel.",
+      "description": "Beschreibung",
+      "descriptionHint": "Eine Zeile, die sagt, wofür der Agent da ist.",
+      "instructions": "Anweisungen",
+      "instructionsHint": "Wie der Agent arbeitet: Schritte, Quellen, Ton, was er nicht tun darf.",
+      "model": "Modell",
+      "defaultModel": "Standardmodell",
+      "worksWith": "Arbeitet mit",
+      "webSearch": "Websuche",
+      "upload": "Dateien, die Sie hochladen",
+      "save": "Speichern",
+      "create": "Agent anlegen",
+      "conflict": "Der Agent wurde inzwischen an anderer Stelle geändert. Laden Sie die Seite neu und ändern Sie ihn noch einmal.",
+      "limitReached": "Sie haben so viele Agenten, wie Sie haben dürfen. Löschen Sie einen, um einen neuen anzulegen.",
+      "saveFailed": "Der Agent konnte nicht gespeichert werden."
+    },
+    "endState": {
+      "done": "Erledigt",
+      "no_change": "Nichts zu tun",
+      "blocked": "Blockiert",
+      "needs_attention": "Aktion erforderlich"
+    },
+    "reason": {
+      "needs_input": "Er braucht eine Antwort.",
+      "needs_decision": "Er braucht Ihre Entscheidung.",
+      "missing_access": "Ihm fehlt ein Zugriff.",
+      "tool_failed": "Ein Schritt ist fehlgeschlagen.",
+      "limit_reached": "Er hat eine Grenze erreicht.",
+      "other": "Er wartet auf Sie."
+    },
+    "page": {
+      "goal": "Ziel",
+      "untitledChat": "Chat ohne Titel",
+      "openItems": "Offene Punkte",
+      "needsYou_one": "{{count}} Chat wartet auf Sie",
+      "needsYou_other": "{{count}} Chats warten auf Sie",
+      "taskLabel": "Geben Sie dem Agenten eine Aufgabe",
+      "taskPlaceholder": "Zum Beispiel: Schreibe den Bericht dieser Woche",
+      "start": "Starten",
+      "newChat": "Neuer Chat",
+      "tabsLabel": "Agent",
+      "tabs": {
+        "activity": "Aktivität",
+        "chats": "Chats",
+        "scheduled": "Geplant",
+        "memory": "Gedächtnis"
+      },
+      "activityEmpty": "Noch nichts. Wenn ein Chat mit dem Agenten endet, sehen Sie hier, was dabei herauskam.",
+      "chatsEmpty": "Noch keine Chats mit diesem Agenten.",
+      "scheduledEmpty": "Dieser Agent läuft noch nicht nach Zeitplan."
+    },
+    "memory": {
+      "label": "Gedächtnis",
+      "hint": "Jeder Chat mit dem Agenten beginnt mit diesem Text. Der Agent ergänzt ihn bei der Arbeit; Sie können ihn hier ändern.",
+      "updated": "Zuletzt geändert {{when}}",
+      "save": "Gedächtnis speichern",
+      "discard": "Änderungen verwerfen",
+      "saved": "Gedächtnis gespeichert",
+      "conflict": "Das Gedächtnis wurde geändert, während Sie es bearbeitet haben. Die neuere Fassung ist geladen; Ihr Text steht noch im Feld. Speichern Sie erneut, um sie zu ersetzen.",
+      "loadFailed": "Das Gedächtnis konnte nicht geladen werden.",
+      "saveFailed": "Das Gedächtnis konnte nicht gespeichert werden."
+    },
+    "delete": {
+      "title": "Agent „{{name}}“ löschen?",
+      "message": "Der Agent wird mit allem gelöscht, was zu ihm gehört:",
+      "chats_one": "{{count}} Chat",
+      "chats_other": "{{count}} Chats",
+      "scheduledRuns_one": "{{count}} geplanter Lauf",
+      "scheduledRuns_other": "{{count}} geplante Läufe",
+      "memory": "Sein Gedächtnis",
+      "versions": "Alle seine Versionen",
+      "typeName": "Geben Sie zur Bestätigung den Namen des Agenten ein",
+      "confirm": "Agent löschen",
+      "failed": "Der Agent konnte nicht gelöscht werden."
     }
   }
 }

@@ -46,6 +46,7 @@ const ComparePanel = forwardRef(function ComparePanel(
     onConnectIntegration,
     onClarificationSubmit,
     onClarificationSkip,
+    onSendRefused,
     onOpenSourceInApp,
     linkPath,
     hideTranscript = false
@@ -68,7 +69,10 @@ const ComparePanel = forwardRef(function ComparePanel(
     // belongs in the history: each panel's chat is a temporary one, and it is
     // always new — there is nothing stored to wait for.
     ephemeral: true,
-    hydrates: false
+    hydrates: false,
+    // A send the server refused and the person took back: the draft goes back
+    // into the shared composer.
+    onSendRefused
   });
 
   // The panel's chat is stored but listed nowhere, so nothing can reopen it

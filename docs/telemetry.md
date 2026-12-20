@@ -634,6 +634,13 @@ iHub product counters & gauges:
   `thread_ended`, `timeout` (the thread answered no job for 30 s and is stopped), `queue_full` (32 waiting)
   or `cancelled` (the caller gave up). Every outcome but `ok` and `cancelled` was checked on the
   event loop instead, so a rising rate of them means checks hold up other requests again
+- `ihub.guardrail.browser.events` - counter of the reports of the browser check of the content
+  guardrails (`POST /api/guardrails/browser-events`), by `guardrail.browser_event`
+  (`browser_would_warn`: a guardrail in test mode would have warned; `masked_in_browser`: the person
+  chose **Send masked**; `edited`: the person chose **Edit message** after a warning; neither says
+  that the message was then sent or changed) and `guardrail.action`
+  (the guardrail's action; `observe` for test mode). Kinds and counts go to the guardrail events,
+  never text
 - `ihub.ifinder.browser.requests` + `ihub.ifinder.browser.duration` - counter and histogram
   (seconds) of the interactive iFinder requests of the iFinder browser
   (`/api/integrations/ifinder/profiles…`, `/api/integrations/ifinder/documents/_search`,

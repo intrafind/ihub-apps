@@ -25,7 +25,8 @@ import { getCompiledGuardrails, resolveApplicable } from './guardrailConfig.js';
 import { recordGuardrailResults } from './guardrailEvents.js';
 import { getInstallationSecrets } from './detectors/secrets.js';
 import { cutAtWordStart, holdBackLength, needsWordBoundary } from './outputBuffer.js';
-import { partsFromMessages } from './messageParts.js';
+import { partsFromMessages, textOf } from './messageParts.js';
+import { STEER_MARKER } from '../../../shared/steerMarker.js';
 import { OFF_THREAD_MIN_CHARS, runChainOffThread } from './checkPool.js';
 import logger from '../../utils/logger.js';
 import { startSpan } from '../../telemetry/spans.js';
@@ -163,6 +164,84 @@ function hashParts(parts) {
 }
 
 /**
+ * The guardrails a person overruled in the chat for the message this request
+ * carries (`chatPrecheck.js`). The confirmation was given for that message:
+ * once the request's own message is another one (a message sent into the
+ * running answer), it no longer applies.
+ *
+ * @param {{confirmed?: string[], text?: string, files?: string[]}|null} precheck
+ * @param {Array<{part: string, text: string}>} parts
+ * @returns {Set<string>}
+ */
+function confirmedFor(precheck, parts) {
+  const confirmed = new Set(confirmedForOne(precheck, parts));
+  // A turn that continues a paused run also holds what was confirmed for the
+  // run's question (`chatTurnStart.continuedPrecheckOf`), each with its own binding.
+  for (const earlier of Array.isArray(precheck?.also) ? precheck.also : []) {
+    for (const id of confirmedForOne(earlier, parts)) confirmed.add(id);
+  }
+  return confirmed;
+}
+
+/**
+ * Whether the last user message of a request is a steer (a message the
+ * person sent into the running answer, `loop/steering.js`): no confirmation
+ * given for the turn's own message covers it. A person's own text cannot
+ * hold the raw marker (`neutraliseSteerMarker`).
+ *
+ * @param {Array} messages
+ * @returns {boolean}
+ */
+function lastUserIsSteer(messages) {
+  const last = Array.isArray(messages) ? messages.findLast(m => m?.role === 'user') : null;
+  if (!last) return false;
+  if (last._steer === true) return true;
+  return textOf(last.content).includes(STEER_MARKER);
+}
+
+function confirmedForOne(precheck, parts) {
+  const ids = Array.isArray(precheck?.confirmed) ? precheck.confirmed : [];
+  if (ids.length === 0) return new Set();
+  const text = typeof precheck.text === 'string' ? precheck.text.trim() : '';
+  if (text) {
+    const message = parts.find(part => part.part === 'userMessage')?.text || '';
+    return message.includes(text) ? new Set(ids) : new Set();
+  }
+  // A message of files alone: the request must carry those files.
+  const files = Array.isArray(precheck.files) ? precheck.files.filter(Boolean) : [];
+  if (files.length === 0) return new Set();
+  const attachments = parts.find(part => part.part === 'attachments')?.text || '';
+  return files.every(probe => attachments.includes(probe)) ? new Set(ids) : new Set();
+}
+
+/**
+ * The chain's outcome with the overruled guardrails let through: each one
+ * that found something reports `overridden` (its event says so) and acts no
+ * more. A guardrail whose check failed was not overruled.
+ *
+ * @param {{verdict: string, results: Object[]}} checked
+ * @param {Set<string>} confirmed
+ * @returns {{verdict: string, results: Object[]}}
+ */
+export function applyOverrides(checked, confirmed) {
+  if (!confirmed || confirmed.size === 0) return checked;
+  let verdict = 'pass';
+  const results = checked.results.map(result => {
+    const overruled =
+      confirmed.has(result.guardrailId) &&
+      result.findings.length > 0 &&
+      !result.failure &&
+      (result.configured === 'warn' || result.configured === 'block');
+    const next = overruled
+      ? { ...result, action: 'pass', unconfirmed: false, overridden: true }
+      : result;
+    verdict = stricterVerdict(verdict, next.action);
+    return next;
+  });
+  return { ...checked, verdict, results };
+}
+
+/**
  * `promise`, or the signal's reason as soon as the signal aborts (even a
  * falsy reason rejects).
  */
@@ -269,19 +348,29 @@ export function createContentGuardrails(deps = {}) {
       // Only the parts some guardrail reads: an agent step that adds a turn
       // to the history does not make the user message new.
       const scopes = new Set(guardrails.flatMap(guardrail => guardrail.scope));
-      const parts = partsFromMessages(messages).filter(part => scopes.has(part.part));
+      const allParts = partsFromMessages(messages);
+      const parts = allParts.filter(part => scopes.has(part.part));
       if (parts.length === 0) return { verdict: 'pass' };
       const hash = hashParts(parts);
       if (call.precheck?.checkedHashes?.includes(hash)) return { verdict: 'pass' };
+      // The guardrails the person overruled for this message in the chat
+      // ("Send anyway"): only while the request still carries that message,
+      // told by all its parts (not only those the guardrails read), and never
+      // for a message sent into the running answer.
+      const confirmed = lastUserIsSteer(messages)
+        ? new Set()
+        : confirmedFor(call.precheck, allParts);
 
       // An agent loop sends the same user message with every step: check it
       // once per run, and count it once. The guardrails that apply are part
       // of the key: a workflow's nodes share a run but not a model or app.
+      const byCodeUnit = (a, b) => (a < b ? -1 : a > b ? 1 : 0);
       const applied = guardrails
         .map(guardrail => guardrail.id)
-        .sort()
+        .sort(byCodeUnit)
         .join(',');
-      const key = runId ? `${runId}|${identityOf()}|${applied}|${hash}` : null;
+      const overruled = [...confirmed].sort(byCodeUnit).join(',');
+      const key = runId ? `${runId}|${identityOf()}|${applied}|${overruled}|${hash}` : null;
       const cached = key ? memo.get(key) : undefined;
       if (cached) return conclude(cached, guardrails, call);
       // The same check still running in the thread (two steps of one run at
@@ -310,9 +399,12 @@ export function createContentGuardrails(deps = {}) {
         appId,
         modelId: model?.id,
         unattended: true,
+        // A guardrail that is overruled must not hide the ones after it.
+        exhaustive: confirmed.size > 0,
         guardrails
       };
-      const recordOutcome = checked => {
+      const recordOutcome = raw => {
+        const checked = applyOverrides(raw, confirmed);
         span.setAttributes({
           'ihub.guardrail.outcome': checked.verdict,
           'ihub.guardrail.ids': checked.results
@@ -368,7 +460,13 @@ export function createContentGuardrails(deps = {}) {
       }
       if (threadSecrets) {
         span.setAttributes({ 'ihub.guardrail.thread': true });
-        const payload = { guardrails, parts, unattended: true, secrets: threadSecrets };
+        const payload = {
+          guardrails,
+          parts,
+          unattended: true,
+          exhaustive: confirmed.size > 0,
+          secrets: threadSecrets
+        };
         // In the input span's context, so the thread's span is its child.
         const pending = span
           .run(() => offThread(payload, { signal: call.signal }))

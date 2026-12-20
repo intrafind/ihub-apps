@@ -144,7 +144,9 @@ const ALLOWED_METRIC_LABELS = new Set([
   'guardrail.outcome',
   'guardrail.action',
   // what one job of the guardrail check thread came to: GUARDRAIL_THREAD_OUTCOMES
-  'guardrail.thread_outcome'
+  'guardrail.thread_outcome',
+  // what a person did after the browser check: GUARDRAIL_BROWSER_EVENTS
+  'guardrail.browser_event'
 ]);
 
 /** The label keys metrics may carry (tests and docs read it). */
@@ -269,6 +271,7 @@ let guardrailChecksCounter = null;
 let guardrailDurationHistogram = null;
 let guardrailThreadJobsCounter = null;
 let guardrailThreadDurationHistogram = null;
+let guardrailBrowserEventsCounter = null;
 let pendingFilesystemProvider = null;
 
 // iFinder browser and project items (#4098, plan 4.8)
@@ -1628,6 +1631,11 @@ function initializeOperationsInstruments(meter) {
     unit: 's',
     advice: { explicitBucketBoundaries: SHORT_DURATION_BUCKETS }
   });
+  guardrailBrowserEventsCounter = meter.createCounter('ihub.guardrail.browser.events', {
+    description:
+      'What the browser check of the content guardrails reported: a warning in test mode, a message masked or edited after a warning, by event and the guardrail action',
+    unit: '{event}'
+  });
   ifinderBrowserRequestsCounter = meter.createCounter('ihub.ifinder.browser.requests', {
     description:
       'Interactive iFinder requests of the project picker and browser, by operation and outcome (per process: sum across workers)',
@@ -2622,6 +2630,33 @@ export function recordGuardrailThreadJob(outcome, seconds) {
 /** The action a guardrail took on the call (`pass` when it took none). */
 export const GUARDRAIL_ACTIONS = Object.freeze(['pass', 'observe', 'warn', 'block']);
 const GUARDRAIL_ACTION_SET = new Set(GUARDRAIL_ACTIONS);
+
+/** What the browser check reports (`POST /api/guardrails/browser-events`). */
+export const GUARDRAIL_BROWSER_EVENTS = Object.freeze([
+  'browser_would_warn',
+  'masked_in_browser',
+  'edited'
+]);
+const GUARDRAIL_BROWSER_EVENT_SET = new Set(GUARDRAIL_BROWSER_EVENTS);
+
+/**
+ * Record one report of the browser check (`ihub.guardrail.browser.events`).
+ *
+ * @param {string} event - One of {@link GUARDRAIL_BROWSER_EVENTS}
+ * @param {string} action - The guardrail's action, one of {@link GUARDRAIL_ACTIONS}
+ *
+ * @example
+ * recordGuardrailBrowserEvent('masked_in_browser', 'warn');
+ */
+export function recordGuardrailBrowserEvent(event, action) {
+  if (!guardrailBrowserEventsCounter) return;
+  safely('guardrail browser event', () =>
+    guardrailBrowserEventsCounter.add(1, {
+      'guardrail.browser_event': inSet(event, GUARDRAIL_BROWSER_EVENT_SET),
+      'guardrail.action': inSet(action, GUARDRAIL_ACTION_SET)
+    })
+  );
+}
 
 /**
  * Record one guardrail check (`ihub.guardrail.checks`, `ihub.guardrail.duration`).

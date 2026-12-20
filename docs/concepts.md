@@ -20,6 +20,7 @@ This guide explains the building blocks of iHub Apps and, more importantly, **wh
 | **Tool**           | What can the model *do* beyond producing text?        | Admin → Integrations             |
 | **Prompt library** | Which reusable text can a user drop into a chat?      | Admin → Prompts                  |
 | **Group**          | Who sees all of the above?                            | Admin → Groups                   |
+| **Agent**          | Who works on a person's recurring goal, as that person? | Each user, under **Agents** (preview) |
 
 The short version:
 
@@ -125,8 +126,8 @@ The three build on each other. A [workflow](workflows.md) can be offered in the 
 
 [Projects](projects.md) supply the domain context. A project holds documents and instructions:
 uploaded files whose text is extracted and stored encrypted, web pages, iHub pages, iFinder
-documents or searches, and files picked from cloud drives. Admins link projects to apps, workflows
-and agents; users keep their own projects and share them.
+documents or searches, and files picked from cloud drives. Admins link projects to apps and
+workflows; users keep their own projects and share them.
 
 ### Uploaded documents vs. links
 

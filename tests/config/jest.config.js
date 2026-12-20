@@ -7,6 +7,9 @@ export default {
     '^(.*)\\?url$': '<rootDir>/tests/config/fileUrlMock.js',
     // Reads `import.meta.env.DEV`, which CommonJS cannot parse.
     '^(.*)/utils/isDevBuild(\\.js)?$': '<rootDir>/tests/config/isDevBuildMock.js',
+    // Reads `import.meta.url` to start a worker: the check runs on the page instead.
+    '^(.*)/workers/createComposerGuardrailWorker(\\.js)?$':
+      '<rootDir>/tests/config/composerGuardrailWorkerMock.js',
     // mammoth's Node build only accepts { buffer } / { path }; the document upload
     // code passes { arrayBuffer }, which only the browser build understands (Vite
     // resolves it through mammoth's `browser` field). Map it so jest exercises the

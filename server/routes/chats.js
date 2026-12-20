@@ -203,6 +203,7 @@ export function messageTurnRequestOf(req) {
     language: body.language || req.headers['accept-language']?.split(',')[0],
     clientTimezone: body.clientTimezone || null,
     toolApprovalCapable: body.toolApprovalCapable,
+    guardrailConfirmation: body.guardrailConfirmation,
     origin: 'person',
     bypassAppPrompts: body.bypassAppPrompts,
     requestedSkills: body.requestedSkills,

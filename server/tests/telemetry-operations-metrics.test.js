@@ -401,6 +401,7 @@ describe('security events from audit entries', () => {
     [{ action: 'create', resource: 'chatShare' }, 'share_created'],
     [{ action: 'verify', resource: 'runJob', result: 'failure' }, 'job_integrity'],
     [{ action: 'verify', resource: 'guardrail', result: 'failure' }, 'guardrail_secret_hit'],
+    [{ action: 'override', resource: 'guardrail' }, 'guardrail_overridden'],
     [{ action: 'update', resource: 'app' }, null],
     [{ action: 'login', resource: 'auth', result: 'success' }, null]
   ])('%j → %s', (entry, event) => {

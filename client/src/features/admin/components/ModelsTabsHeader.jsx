@@ -3,7 +3,7 @@
 
 import { useLocation, useNavigate } from 'react-router-dom';
 import { useTranslation } from 'react-i18next';
-import AdminTabs from './AdminTabs';
+import Tabs from '../../../shared/components/Tabs';
 import DocsLink from './DocsLink';
 import useAdminPageAccess from '../hooks/useAdminPageAccess';
 
@@ -76,7 +76,7 @@ function ModelsTabsHeader({ modelCount, providerCount, actions }) {
       </div>
       {tabs.length > 1 && (
         <div className="mt-4">
-          <AdminTabs
+          <Tabs
             tabs={tabs}
             activeId={activeId}
             onChange={handleChange}

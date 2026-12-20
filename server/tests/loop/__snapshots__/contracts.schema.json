@@ -977,6 +977,42 @@
               },
               "at": {
                 "type": "string"
+              },
+              "guardrailOverrides": {
+                "maxItems": 20,
+                "type": "array",
+                "items": {
+                  "type": "object",
+                  "properties": {
+                    "guardrailId": {
+                      "type": "string"
+                    },
+                    "name": {
+                      "type": "string"
+                    },
+                    "action": {
+                      "type": "string",
+                      "enum": ["warn", "block"]
+                    },
+                    "kinds": {
+                      "type": "object",
+                      "propertyNames": {
+                        "type": "string"
+                      },
+                      "additionalProperties": {
+                        "type": "number"
+                      }
+                    },
+                    "reason": {
+                      "type": "string"
+                    },
+                    "at": {
+                      "type": "string"
+                    }
+                  },
+                  "required": ["guardrailId", "name", "action", "kinds", "at"],
+                  "additionalProperties": false
+                }
               }
             },
             "required": ["step", "content"],
