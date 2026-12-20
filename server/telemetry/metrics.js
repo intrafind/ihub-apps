@@ -2528,7 +2528,10 @@ export const GOAL_OUTCOMES = Object.freeze([
   'not_met',
   'no_progress',
   'failed',
-  'handed_back'
+  'handed_back',
+  'budget_tokens',
+  'budget_time',
+  'budget_rounds'
 ]);
 
 const GOAL_VERDICT_SET = new Set(GOAL_VERDICTS);

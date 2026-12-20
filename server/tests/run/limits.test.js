@@ -198,3 +198,32 @@ describe('the run executor as shipped (its pool read from the config cache)', ()
     assert.equal(executor.caps('unattended', { groups: ['users'] }).poolMax, 5);
   });
 });
+
+describe('run limits: a run that works until its goal is met', () => {
+  it('has larger limits of its own, and the queue limits of an answer', () => {
+    const limits = resolve('autonomous', null, null, { platform: {}, groups: {} });
+    assert.equal(limits.maxWallClockMinutes, 240);
+    assert.equal(limits.maxToolRounds, 1000);
+    assert.equal(limits.maxTokensPerRun, 2_000_000);
+    assert.equal(limits.maxWaitingPerUser, 50);
+  });
+
+  it('clamps an admin value into the ceiling and lets a group lower it', () => {
+    const platform = {
+      runs: { autonomous: { maxWallClockMinutes: 5000, maxTokensPerRun: 50_000_000 } }
+    };
+    const installation = resolve('autonomous', null, null, { platform, groups: {} });
+    assert.equal(installation.maxWallClockMinutes, 1440, 'at most 24 hours');
+    assert.equal(installation.maxTokensPerRun, 10_000_000);
+    const lowered = resolve('autonomous', { id: 'u1', groups: ['small'] }, null, {
+      platform,
+      groups: { small: { id: 'small', runLimits: { autonomous: { maxToolRounds: 100 } } } }
+    });
+    assert.equal(lowered.maxToolRounds, 100);
+  });
+
+  it('is listed with the installation limits', () => {
+    const settings = runLimitSettings({});
+    assert.equal(settings.autonomous.maxToolRounds, 1000);
+  });
+});

@@ -610,8 +610,9 @@ iHub product counters & gauges:
   (**Admin → Features → Work Until Done**, `goalRuns`), by `ihub.goal.verdict` (`not_met`, `met`,
   `impossible`, `failed`: the check got no usable verdict). Per process: sum across workers
 - `ihub.agents.goal.runs` - counter of how the goal of such a run ended, by `ihub.goal.outcome`
-  (`met`, `impossible`, `not_met`: the checks or the run's rounds ran out, `no_progress`,
-  `failed`, `handed_back`: the agent ended the run itself as blocked or needing attention). A
+  (`met`, `impossible`, `not_met`: the checks ran out, `no_progress`, `failed`, `handed_back`:
+  the agent ended the run itself as blocked or needing attention, `budget_tokens`,
+  `budget_time`, `budget_rounds`: the run reached a limit of `runs.autonomous`). A
   rising share of `no_progress` and `not_met` says the agents' goals are vague or their tools
   too weak. The check's own model call is recorded like every call of the model client.
   Per process: sum across workers

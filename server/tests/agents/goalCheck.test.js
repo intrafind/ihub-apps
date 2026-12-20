@@ -20,13 +20,20 @@ import {
   goalOf,
   goalSeam,
   parseVerdict,
+  restoreGoalEnd,
   runGoalCheck,
   transcriptText
 } from '../../services/agents/goalCheck.js';
 import { peekRunEnd, resetRunEnds } from '../../services/agents/agentRunEnd.js';
 import { RUN_LOG_EVENTS, SSE_V2_EVENTS } from '../../../shared/runEvents.js';
 import { goalCheckedData } from '../../services/loop/contracts/sseV2.js';
-import { makeClient, sseResponse, MODELS, captureRunLog } from '../loop/helpers/llmFixtures.js';
+import {
+  makeClient,
+  sseResponse,
+  textResponse,
+  MODELS,
+  captureRunLog
+} from '../loop/helpers/llmFixtures.js';
 import { projectLedgerEvent } from '../../services/loop/RunStream.js';
 
 const model = { ...MODELS.openai, contextWindow: 200_000 };
@@ -82,7 +89,7 @@ function makeLoop(turns, { runLog } = {}) {
       requests.push(JSON.parse(JSON.stringify(request.body)));
       const next = steps.shift();
       if (!next) throw new Error('script exhausted');
-      return sseResponse(next);
+      return typeof next === 'function' ? next() : sseResponse(next);
     }
   });
   const loop = new AgentLoop({
@@ -425,6 +432,111 @@ test('the checks and the end of a goal are counted with closed labels only', asy
   }
 });
 
+test('a run that uses up its token budget ends needing attention with budget_tokens', async () => {
+  const { loop } = makeLoop([toolTurn('c1', 'suppliers'), textTurn('Supplier A so far.')]);
+  const { check } = scripted([{ verdict: 'not_met', reason: 'B and C are missing.' }]);
+  const seam = goalSeam({ check });
+  // One model call uses 110 tokens: the next answer is forced, without tools.
+  const { runId, frames } = await run(loop, seam, {
+    policies: { budgets: { maxTokensPerRun: 100 } }
+  });
+  const end = peekRunEnd(runId);
+  assert.equal(end.endState, 'needs_attention');
+  assert.equal(end.reason, 'budget_tokens');
+  assert.deepEqual(end.open, ['B and C are missing.']);
+  assert.ok(end.action);
+  assert.equal(seam.state().outcome, 'budget_tokens');
+  const last = frames.filter(f => f.type === SSE_V2_EVENTS.GOAL_CHECKED).at(-1);
+  assert.equal(last.data.outcome, 'not_met');
+  goalCheckedData.parse(last.data);
+});
+
+test('a run that uses up its tool rounds ends needing attention with budget_rounds', async () => {
+  const { loop } = makeLoop([toolTurn('c1', 'a'), textTurn('A only.')]);
+  const { check } = scripted([{ verdict: 'not_met', reason: 'B is missing.' }]);
+  const seam = goalSeam({ check });
+  const { runId } = await run(loop, seam, { policies: { budgets: { maxToolRounds: 1 } } });
+  const end = peekRunEnd(runId);
+  assert.equal(end.reason, 'budget_rounds');
+  assert.equal(end.endState, 'needs_attention');
+});
+
+test('a text-only answer past the token budget ends with budget_tokens and starts no other call', async () => {
+  const { loop, requests } = makeLoop([textTurn('Supplier A so far.'), textTurn('never asked')]);
+  const { check, seen } = scripted([{ verdict: 'not_met', reason: 'B and C are missing.' }]);
+  const seam = goalSeam({ check });
+  // The one answer uses 110 tokens, with no tool call to pass the gates.
+  const { runId } = await run(loop, seam, { policies: { budgets: { maxTokensPerRun: 100 } } });
+  assert.equal(seen.length, 1);
+  assert.equal(peekRunEnd(runId).reason, 'budget_tokens');
+  assert.equal(requests.length, 1, 'no further model call');
+});
+
+test('text-only answers that use up the rounds end with budget_rounds', async () => {
+  const { loop } = makeLoop([textTurn('A.'), textTurn('A and B.')]);
+  const { check } = scripted([
+    { verdict: 'not_met', reason: 'B is missing.' },
+    { verdict: 'not_met', reason: 'C is missing.' }
+  ]);
+  const seam = goalSeam({ check, maxChecks: 5 });
+  const { runId } = await run(loop, seam, { policies: { budgets: { maxToolRounds: 2 } } });
+  const end = peekRunEnd(runId);
+  assert.equal(end.reason, 'budget_rounds');
+  assert.deepEqual(end.open, ['C is missing.']);
+});
+
+test('a met goal at the budget stands; the budget does not override it', async () => {
+  const { loop } = makeLoop([toolTurn('c1', 'a'), textTurn('All three.')]);
+  const { check } = scripted([{ verdict: 'met', reason: 'Done.' }]);
+  const seam = goalSeam({ check });
+  const { runId } = await run(loop, seam, { policies: { budgets: { maxToolRounds: 1 } } });
+  assert.equal(seam.state().outcome, 'met');
+  assert.equal(peekRunEnd(runId), null);
+});
+
+test('the time limit of the run settles the goal with budget_time; a plain stop does not', async () => {
+  const { abortCause } = await import('../../services/chat/abortCause.js');
+  for (const [kind, expected] of [
+    ['time_limit', 'budget_time'],
+    ['user_stop', null]
+  ]) {
+    const { loop } = makeLoop([toolTurn('c1', 'a'), textTurn('never reached')]);
+    const { check, seen } = scripted([]);
+    const seam = goalSeam({ check });
+    const controller = new AbortController();
+    const { runId } = await run(loop, seam, {
+      signal: controller.signal,
+      executeTool: async () => {
+        controller.abort(abortCause(kind));
+        return 'partial';
+      }
+    }).catch(err => ({ runId: `run-goal-${runCounter}`, err }));
+    assert.equal(seen.length, 0, 'no answer reached the check');
+    const end = peekRunEnd(runId);
+    if (expected) {
+      assert.equal(end.reason, expected);
+      assert.equal(end.endState, 'needs_attention');
+    } else {
+      assert.equal(end, null, `${kind} leaves the end to the stop`);
+    }
+  }
+});
+
+test('the time limit is watched from the first call a resumed run makes, before any step', async () => {
+  const { abortCause } = await import('../../services/chat/abortCause.js');
+  const { check } = scripted([]);
+  const seam = goalSeam({ check });
+  const controller = new AbortController();
+  const runId = `run-goal-resumed-${++runCounter}`;
+  // A run continued after an approval runs the approved call before its
+  // first step: only the call's hook has seen the run's signal.
+  await seam.preTool({ runId, signal: controller.signal, messages: [] }, {});
+  controller.abort(abortCause('time_limit'));
+  const end = peekRunEnd(runId);
+  assert.equal(end?.reason, 'budget_time');
+  assert.equal(end.endState, 'needs_attention');
+});
+
 test('each check goes into the ledger too, and a re-sync rebuilds its frame', async () => {
   const { runLog, events } = await captureRunLog();
   const { runId } = await runLog.startRun({ kind: 'chat', user: { id: 'user-ada' } });
@@ -448,4 +560,82 @@ test('each check goes into the ledger too, and a re-sync rebuilds its frame', as
     live.map(frame => [frame.type, frame.data]),
     'a reload shows the same rows'
   );
+});
+
+test('the goal’s end is in the ledger, so a restarted server restores it', async () => {
+  const { runLog, events } = await captureRunLog();
+  const { runId } = await runLog.startRun({ kind: 'chat', user: { id: 'user-ada' } });
+  const { loop } = makeLoop([toolTurn('c1', 'a'), textTurn('A only.')], { runLog });
+  const { check } = scripted([{ verdict: 'not_met', reason: 'B is missing.' }]);
+  await run(loop, goalSeam({ check }), {
+    runId,
+    policies: { budgets: { maxToolRounds: 1 } }
+  });
+  const live = peekRunEnd(runId);
+  assert.equal(live.reason, 'budget_rounds');
+  const ledger = events.filter(event => event.runId === runId);
+
+  resetRunEnds(); // the restart: memory is gone, the ledger is not
+  const restored = restoreGoalEnd(runId, ledger);
+  assert.deepEqual(restored, live);
+  assert.deepEqual(peekRunEnd(runId), live);
+  assert.equal(restoreGoalEnd(runId, ledger), null, 'an end already held stands');
+});
+
+test('a ledger whose last check carries no end restores nothing', () => {
+  const ledger = [
+    { type: RUN_LOG_EVENTS.GOAL_CHECK, data: { end: { reason: 'budget_time' } } },
+    { type: RUN_LOG_EVENTS.GOAL_CHECK, data: { outcome: 'met' } }
+  ];
+  assert.equal(restoreGoalEnd('run-restore-none', ledger), null);
+  assert.equal(peekRunEnd('run-restore-none'), null);
+});
+
+test('a run that used up its tokens before an approval gets the approved result, then answers without tools', async () => {
+  const { loop, requests } = makeLoop([textTurn('A only.'), textTurn('never asked')]);
+  const { check } = scripted([{ verdict: 'not_met', reason: 'B is missing.' }]);
+  const call = {
+    id: 'c1',
+    type: 'function',
+    function: { name: 'webSearch', arguments: JSON.stringify({ query: 'a' }) }
+  };
+  const { runId } = await run(loop, goalSeam({ check }), {
+    messages: [
+      { role: 'system', content: 'You are an agent.' },
+      { role: 'user', content: GOAL.text },
+      { role: 'assistant', content: '', tool_calls: [call] },
+      { role: 'tool', tool_call_id: 'c1', content: 'awaiting_approval' }
+    ],
+    resume: { pendingCalls: [{ call, disposition: 'run' }] },
+    // What the run spent before the pause already reaches the limit.
+    policies: { budgets: { maxTokensPerRun: 100, spentTokens: 100 } }
+  });
+  assert.equal(requests.length, 1, 'one final call, no retry');
+  assert.ok(!(requests[0].tools || []).length, 'the final call offers no tools');
+  assert.ok(requests[0].messages.some(m => m.role === 'tool' && /results for a/.test(m.content)));
+  assert.equal(peekRunEnd(runId).reason, 'budget_tokens');
+});
+
+test('the answer after a full context still counts against the budgets', async () => {
+  const overflow = () =>
+    textResponse(
+      '{"error":{"code":"context_length_exceeded","message":"maximum context length is 8192 tokens"}}',
+      { status: 400 }
+    );
+  const { loop, requests } = makeLoop([
+    toolTurn('c1', 'a'),
+    overflow,
+    textTurn('A only.'),
+    textTurn('never asked')
+  ]);
+  const { check } = scripted([{ verdict: 'not_met', reason: 'B is missing.' }]);
+  const { runId } = await run(loop, goalSeam({ check }), {
+    policies: {
+      budgets: { maxTokensPerRun: 200 },
+      context: { strategy: 'digest', compactThresholdTokens: 100_000 }
+    }
+  });
+  assert.ok(!(requests.at(-1).tools || []).length, 'the context fallback answered without tools');
+  assert.equal(peekRunEnd(runId).reason, 'budget_tokens');
+  assert.equal(requests.length, 3, 'no further model call');
 });

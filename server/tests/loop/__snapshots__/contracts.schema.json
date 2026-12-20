@@ -2697,6 +2697,41 @@
               "outcome": {
                 "type": "string",
                 "enum": ["continue", "met", "impossible", "not_met", "no_progress", "failed"]
+              },
+              "end": {
+                "type": "object",
+                "properties": {
+                  "endState": {
+                    "type": "string",
+                    "enum": ["needs_attention", "blocked"]
+                  },
+                  "reason": {
+                    "type": "string",
+                    "enum": [
+                      "goal_impossible",
+                      "no_progress",
+                      "goal_not_met",
+                      "goal_check_failed",
+                      "budget_tokens",
+                      "budget_time",
+                      "budget_rounds"
+                    ]
+                  },
+                  "result": {
+                    "type": "string",
+                    "maxLength": 600
+                  },
+                  "open": {
+                    "maxItems": 10,
+                    "type": "array",
+                    "items": {
+                      "type": "string",
+                      "maxLength": 600
+                    }
+                  }
+                },
+                "required": ["endState", "reason", "result", "open"],
+                "additionalProperties": false
               }
             },
             "required": ["checkId", "check", "step", "status"],
@@ -3925,6 +3960,11 @@
                 "minimum": 0,
                 "maximum": 9007199254740991
               },
+              "spentTokens": {
+                "type": "integer",
+                "minimum": 0,
+                "maximum": 9007199254740991
+              },
               "maxToolRounds": {
                 "type": "integer",
                 "exclusiveMinimum": 0,
@@ -3936,7 +3976,7 @@
                 "maximum": 9007199254740991
               }
             },
-            "required": ["maxTokensPerRun", "maxToolRounds"],
+            "required": ["maxTokensPerRun", "spentTokens", "maxToolRounds"],
             "additionalProperties": false
           },
           "tools": {
@@ -7350,6 +7390,41 @@
               "outcome": {
                 "type": "string",
                 "enum": ["continue", "met", "impossible", "not_met", "no_progress", "failed"]
+              },
+              "end": {
+                "type": "object",
+                "properties": {
+                  "endState": {
+                    "type": "string",
+                    "enum": ["needs_attention", "blocked"]
+                  },
+                  "reason": {
+                    "type": "string",
+                    "enum": [
+                      "goal_impossible",
+                      "no_progress",
+                      "goal_not_met",
+                      "goal_check_failed",
+                      "budget_tokens",
+                      "budget_time",
+                      "budget_rounds"
+                    ]
+                  },
+                  "result": {
+                    "type": "string",
+                    "maxLength": 600
+                  },
+                  "open": {
+                    "maxItems": 10,
+                    "type": "array",
+                    "items": {
+                      "type": "string",
+                      "maxLength": 600
+                    }
+                  }
+                },
+                "required": ["endState", "reason", "result", "open"],
+                "additionalProperties": false
               }
             },
             "required": ["checkId", "check", "step", "status"],

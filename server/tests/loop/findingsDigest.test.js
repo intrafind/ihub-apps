@@ -26,6 +26,7 @@ import {
   numbersAppearIn,
   parseDigestLines,
   recallPage,
+  recallMatches,
   recallToolDefinition,
   renderDigest,
   selectBatches,
@@ -885,3 +886,79 @@ test('text from a result cannot close or open the digest block', () => {
     });
   });
 }
+
+test('recall with a pattern returns only the matching lines, with two lines around each', () => {
+  const lines = Array.from({ length: 40 }, (_, i) => `line ${i + 1}`);
+  lines[9] = 'Supplier ACME GmbH, Munich';
+  lines[11] = 'acme again';
+  lines[30] = 'ACME third';
+  const entry = { ref: 'r4', name: 'webSearch', args: '{"q":"x"}', content: lines.join('\n') };
+  const text = recallMatches(entry, 'Acme');
+  assert.match(text, /^Result r4 of webSearch/);
+  assert.match(text, /3 of 40 lines contain "acme"\./);
+  // Lines 8 to 14 form one block (the two hits touch), line 29 to 33 another.
+  assert.match(
+    text,
+    /8: line 8\n9: line 9\n10: Supplier ACME GmbH, Munich\n11: line 11\n12: acme again\n13: line 13\n14: line 14\n\.\.\.\n29: line 29/
+  );
+  assert.doesNotMatch(text, /\b7: line 7\b/);
+  assert.doesNotMatch(text, /\b20: line 20\b/);
+});
+
+test('recall with a pattern is plain text, never a regular expression', () => {
+  const entry = { ref: 'r1', name: 't', args: '', content: 'a.b\naxb\n(x|y)*$' };
+  assert.match(recallMatches(entry, 'a.b'), /1 of 3 lines contain/);
+  assert.match(recallMatches(entry, '(x|y)*$'), /1 of 3 lines contain/);
+  assert.match(recallMatches(entry, 'nothing'), /No line contains "nothing"/);
+});
+
+test('recall with a pattern stays within one page and says how many hits it left out', () => {
+  const content = Array.from({ length: 2000 }, (_, i) => `hit ${i} ${'x'.repeat(40)}`).join('\n');
+  const text = recallMatches({ ref: 'r2', name: 't', args: '', content }, 'hit');
+  assert.ok(text.length < 21_000);
+  assert.match(
+    text,
+    /2000 of 2000 lines contain "hit"\. \d+ more are not shown: use a narrower pattern\./
+  );
+});
+
+test('recall with a pattern in one long line returns the text around each match', () => {
+  // A tool result serialized as one line of JSON, the match far past the first page.
+  const content = JSON.stringify({
+    items: 'filler '.repeat(6000),
+    supplier: 'ACME GmbH, Munich',
+    tail: 'more '.repeat(2000)
+  });
+  const at = content.indexOf('ACME');
+  assert.ok(at > 40_000);
+  const text = recallMatches({ ref: 'r5', name: 'webSearch', args: '', content }, 'acme');
+  assert.match(text, /1 of 1 lines contain "acme"\./);
+  assert.match(text, /ACME GmbH, Munich/, 'the match itself is shown');
+  assert.match(text, new RegExp(`\\[char ${at - 300}\\] …`), 'with where it is');
+  assert.ok(text.length < 2_000, 'a window, not a page of the line');
+});
+
+test('the recall tool offers the pattern as an optional argument', () => {
+  const def = recallToolDefinition('en');
+  assert.equal(def.parameters.properties.pattern.type, 'string');
+  assert.deepEqual(def.parameters.required, ['ref']);
+});
+
+test('recall with a pattern finds the match where lowercasing changes the length before it', () => {
+  // 'İ' lowercases to two code units, so an index in the lowercased line is
+  // past the match in the line itself.
+  const content = 'İ'.repeat(400) + 'x'.repeat(4000) + 'ACME';
+  const text = recallMatches({ ref: 'r6', name: 't', args: '', content }, 'acme');
+  assert.match(text, /1 of 1 lines contain "acme"\./);
+  assert.match(text, /ACME/, 'the match itself is shown');
+  assert.match(text, new RegExp(`\\[char ${content.length - 4 - 300}\\] …`));
+});
+
+test('recall with a pattern keeps the first match when the lines around it fill part of the page', () => {
+  const content = `before\nbefore\n${'ACME '.repeat(5000)}`;
+  const text = recallMatches({ ref: 'r7', name: 't', args: '', content }, 'acme');
+  const body = text.split('\n---\n')[1];
+  assert.match(body, /^3: ACME/m, 'the matching line is on the page');
+  assert.ok(body.length <= 20_000 + 2, 'within the page');
+  assert.doesNotMatch(text, /more are not shown/);
+});

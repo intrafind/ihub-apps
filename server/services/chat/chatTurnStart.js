@@ -2034,8 +2034,9 @@ async function runModelTurn(run) {
       ...(turn.afterAttention ? { afterAttention: turn.afterAttention } : {}),
       // The job is put back at a shutdown: an abort for it stores no answer.
       ...(host.releaseOnAbort ? { releaseOnAbort: host.releaseOnAbort } : {}),
-      // Work until done: the goal loop, checked after each answer.
-      ...(turn.goal ? { extraSeams: [goalLoopSeam(turn, prep)] } : {})
+      // Work until done: the goal loop, checked after each answer, under the
+      // limits of a run that works on its own (`runs.autonomous`).
+      ...(turn.goal ? { goalRun: true, extraSeams: [goalLoopSeam(turn, prep)] } : {})
     });
   } finally {
     releasePrecheck();
