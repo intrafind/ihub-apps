@@ -75,7 +75,7 @@ function kindsOf(detectors) {
     else if (detector.type === 'wordlist') kinds.add('word');
     else if (detector.type === 'regex') kinds.add(`custom:${detector.label}`);
   }
-  return [...kinds].sort();
+  return [...kinds].sort((a, b) => a.localeCompare(b));
 }
 
 /** Run pattern detectors over a text, in the same sandbox as production. */

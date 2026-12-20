@@ -89,7 +89,7 @@ export default function AdminGuardrailsPage() {
       setEtag(revision);
       setLoadError(null);
       // A help, like the counts: the list works without it.
-      Promise.all(
+      void Promise.all(
         items.map(guardrail =>
           fetchLastEvalResult(guardrail.id)
             .then(result => [guardrail.id, result])
