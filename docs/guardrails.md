@@ -40,6 +40,10 @@ observe mode, look at its hits, then switch.
 If another admin saved the guardrails while you edited, your save is refused and nothing is lost:
 reload and apply your change again.
 
+Before you switch a guardrail to warn or block, measure it on sample texts under **Evaluation**:
+[Evaluate a Guardrail](guardrails-evaluation.md). The list shows the **Last evaluation** of each
+guardrail that was measured, and the confirmation of a switch to warn or block shows it too.
+
 ## What a guardrail has
 
 | Field | Meaning |

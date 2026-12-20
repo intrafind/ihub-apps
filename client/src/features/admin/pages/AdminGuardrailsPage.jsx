@@ -24,6 +24,9 @@ import {
   saveGuardrail
 } from '../../../api/guardrailsAdminApi';
 import { fetchGuardrailSummary } from '../../../api/usageReportsAdminApi';
+import { fetchLastEvalResult } from '../../../api/guardrailEvalAdminApi';
+import LastEvaluationBadge from '../components/guardrails/LastEvaluationBadge';
+import { canEvaluate } from '../components/guardrails/evalUi';
 import { getAdminApiErrorMessage } from '../../../api/adminApi';
 import {
   ActionBadge,
@@ -77,6 +80,8 @@ export default function AdminGuardrailsPage() {
   const [pending, setPending] = useState(null);
   const [deleteTarget, setDeleteTarget] = useState(null);
   const [busy, setBusy] = useState(null);
+  // The newest evaluation result per guardrail: `null` when never evaluated.
+  const [lastResults, setLastResults] = useState({});
 
   const load = useCallback(async () => {
     try {
@@ -84,6 +89,14 @@ export default function AdminGuardrailsPage() {
       setGuardrails(items);
       setEtag(revision);
       setLoadError(null);
+      // A help, like the counts: the list works without it.
+      void Promise.all(
+        items.map(guardrail =>
+          fetchLastEvalResult(guardrail.id)
+            .then(result => [guardrail.id, result])
+            .catch(() => [guardrail.id, undefined])
+        )
+      ).then(entries => setLastResults(Object.fromEntries(entries)));
     } catch (error) {
       setLoadError(getAdminApiErrorMessage(error));
     }
@@ -206,6 +219,10 @@ export default function AdminGuardrailsPage() {
           </p>
         </div>
         <div className="flex shrink-0 flex-wrap gap-2 self-start">
+          <Link to="/admin/guardrails/evaluation" className={SECONDARY_BUTTON_CLASS}>
+            <Icon name="beaker" size="sm" />
+            {t('admin.guardrails.evaluation.title', 'Evaluation')}
+          </Link>
           <Link to="/admin/usage?tab=safety" className={SECONDARY_BUTTON_CLASS}>
             <Icon name="chart-bar" size="sm" />
             {t('admin.guardrails.list.safety', 'Safety report')}
@@ -295,6 +312,14 @@ export default function AdminGuardrailsPage() {
                         })
                       : t('admin.guardrails.list.noHits', 'No hits in 7 days')}
                   </p>
+                  {lastResults[guardrail.id] && (
+                    <div className="mt-1">
+                      <LastEvaluationBadge
+                        guardrailId={guardrail.id}
+                        result={lastResults[guardrail.id]}
+                      />
+                    </div>
+                  )}
                   {enabled && guardrail.action === 'observe' && row?.observed > 0 && (
                     <p className="mt-1 text-xs text-warning">
                       {t('admin.guardrails.list.wouldHave', {
@@ -360,6 +385,16 @@ export default function AdminGuardrailsPage() {
         title={pendingText?.title || ''}
         message={pendingText?.message}
         consequences={pendingText ? [pendingText.consequence] : []}
+        details={
+          pending ? (
+            <LastEvaluationBadge
+              guardrailId={pending.guardrail.id}
+              result={lastResults[pending.guardrail.id]}
+              variant="confirm"
+              canEvaluate={canEvaluate(pending.guardrail)}
+            />
+          ) : null
+        }
         confirmLabel={t('admin.guardrails.switch.confirm', 'Save and apply')}
         denyLabel={t('common.cancel', 'Cancel')}
         onConfirm={() => {

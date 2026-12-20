@@ -206,7 +206,8 @@ const HOLDS_NO_PERSON = {
   'runtime-imports': 'import markers of the stores',
   'user-cleanups':
     'written by startUserCleanup, which this scan does not use (user-deletion-cleanup.test.js)',
-  'run-pools': 'run ids and claim epochs of a pool, filed under nobody'
+  'run-pools': 'run ids and claim epochs of a pool, filed under nobody',
+  'guardrail-eval-runs': 'numbers and detector settings of evaluation runs on shipped sets'
 };
 
 /**

@@ -402,6 +402,7 @@ const CLEAN_PAGES = [
   '/admin/updates',
   '/admin/advanced',
   '/admin/models/new',
+  '/admin/guardrails/evaluation',
   // "New app" opens on its Start screen; its other states are scanned below.
   '/admin/apps/new'
 ];

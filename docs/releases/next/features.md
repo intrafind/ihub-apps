@@ -98,6 +98,24 @@ You can now stop content from reaching a model or an answer, or only watch for i
 
 **Learn more:** [Content Guardrails](../../guardrails.md)
 
+
+## Measure a Guardrail Before It Warns or Blocks
+
+**For:** admins · **Available:** under **Admin → Platform → Guardrails → Evaluation**
+
+You can now test a guardrail on sample texts before it acts on real messages.
+
+- Pick a set of sample texts, German or English, and the guardrails to measure.
+- The result shows per kind how much was found, missed or found by mistake, as precision and recall.
+- Select a number to read the texts behind it.
+- The guardrail list and the switch to warn or block show the last result, and **Stale** after a change.
+- Measure an entity model or an NER service you run yourself, for names and addresses. iHub ships none.
+
+The sample texts are made up. Nothing of a real chat is used.
+
+![Result of the guardrail Personal data on the German sample texts: per kind the expected, right, missed and invented passages, precision and recall](../../assets/screenshots/releases/guardrail-evaluation-result.png)
+
+**Learn more:** [Evaluate a Guardrail](../../guardrails-evaluation.md)
 ## Let a Workflow Run by Itself, on a Schedule or When Another System Calls It (Preview)
 
 **For:** admins · users · **Available:** with **Admin → Features → Workflows** switched on

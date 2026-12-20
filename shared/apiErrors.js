@@ -90,6 +90,20 @@ export const GUARDRAIL_ERROR_CODES = Object.freeze({
   GUARDRAIL_REASON_REQUIRED: 400
 });
 
+/** Codes of guardrail evaluation (#4433). */
+export const GUARDRAIL_EVAL_ERROR_CODES = Object.freeze({
+  /** No evaluation set with this id. */
+  GUARDRAIL_EVAL_SET_NOT_FOUND: 404,
+  /** No evaluation run with this id. */
+  GUARDRAIL_EVAL_RUN_NOT_FOUND: 404,
+  /** A detector type that cannot be evaluated, or a guardrail that does not exist. */
+  GUARDRAIL_EVAL_DETECTOR_UNAVAILABLE: 400,
+  /** Cancel or delete of a run in a state that does not allow it. */
+  GUARDRAIL_EVAL_RUN_STATE: 409,
+  /** Five runs are already waiting. */
+  GUARDRAIL_EVAL_QUEUE_FULL: 429
+});
+
 /**
  * Codes of one feature that the client already tells apart today (a specific
  * message, or a branch on the code). Everything else uses a generic code.
@@ -715,6 +729,7 @@ export const API_ERROR_CODES = Object.freeze({
   ...STORAGE_ERROR_CODES,
   ...LLM_API_ERROR_CODES,
   ...GUARDRAIL_ERROR_CODES,
+  ...GUARDRAIL_EVAL_ERROR_CODES,
   ...FEATURE_ERROR_CODES,
   ...SCHEDULED_TASK_ERROR_CODES,
   ...PROMPT_ERROR_CODES,

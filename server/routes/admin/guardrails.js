@@ -37,6 +37,7 @@ import configStore from '../../services/config/ConfigStore.js';
 import { sendCreated, segment } from '../../utils/created.js';
 import { recordSecurityEvent } from '../../telemetry/metrics.js';
 import {
+  RESERVED_GUARDRAIL_IDS,
   guardrailSchema,
   guardrailsConfigSchema
 } from '../../validators/guardrailsConfigSchema.js';
@@ -273,6 +274,15 @@ export default function registerAdminGuardrailRoutes(app) {
     const parsed = guardrailSchema.safeParse(req.body || {});
     if (!parsed.success) throw validationError(parsed.error);
     const created = parsed.data;
+    if (RESERVED_GUARDRAIL_IDS.includes(created.id)) {
+      throw new ServiceError(
+        'VALIDATION_FAILED',
+        `The id ${created.id} is reserved for an admin page`,
+        {
+          details: { id: created.id }
+        }
+      );
+    }
     const saved = await update(req, config => {
       if (config.guardrails.some(guardrail => guardrail.id === created.id)) {
         throw new ServiceError('CONFLICT', `A guardrail with the id ${created.id} exists`, {
