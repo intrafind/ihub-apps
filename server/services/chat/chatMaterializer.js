@@ -518,8 +518,12 @@ export async function settleUserTurn({
     });
     // An edit that was not stored must not run: the model would answer from
     // the branch the person replaced (its checkpoints may still be there).
-    // One whose transcript was written before the failure is stored: it runs.
-    if (replaceFromMessageId && error?.transcriptCommitted !== true) {
+    // A message whose transcript was written before the failure is stored:
+    // the turn runs with it, also on the stored-job path that needs it.
+    if (error?.transcriptCommitted === true && error.committedMessage) {
+      return { message: error.committedMessage, refusal: null, chatStored };
+    }
+    if (replaceFromMessageId) {
       await repository
         .releaseRun(chatId, runId, { activeRunId: null, status: 'active' })
         .catch(() => {});
