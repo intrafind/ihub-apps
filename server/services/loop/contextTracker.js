@@ -236,8 +236,20 @@ export function contextBreakdown({ messages, tools, inputTokens }) {
     conversation: 0,
     toolResults: 0
   };
+  // Bounded like `countFreshTranscript`: past FULL_COUNT_MAX_CHARS of text with
+  // no stored count, a message weighs about a token per four characters. The
+  // parts are only shares of the counted figure, so that is close enough.
+  let chars = 0;
   for (const message of messages) {
-    const tokens = estimateMessageTokens(message);
+    let tokens;
+    if (isSystem(message) || knownTokenParts(message)) {
+      tokens = estimateMessageTokens(message);
+    } else {
+      const length = messageText(message).length;
+      chars += length;
+      tokens =
+        chars > FULL_COUNT_MAX_CHARS ? Math.ceil(length / 4) : estimateMessageTokens(message);
+    }
     if (isSystem(message)) raw.instructions += tokens;
     else if (isToolTraffic(message)) raw.toolResults += tokens;
     else raw.conversation += tokens;

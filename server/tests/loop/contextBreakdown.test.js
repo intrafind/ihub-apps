@@ -80,3 +80,18 @@ test('no figure, no split', () => {
   const tracker = createContextTracker({ id: 'm', contextWindow: 0 });
   assert.equal(tracker.withBreakdown(null, MESSAGES, TOOLS), null);
 });
+
+test('a very long history is weighed by length, not tokenized in full', () => {
+  const big = 'word '.repeat(80_000); // 400 KB, past the full-count bound
+  const messages = [
+    { role: 'system', content: 'You help.' },
+    { role: 'user', content: big },
+    { role: 'assistant', content: big },
+    { role: 'user', content: 'and now?' }
+  ];
+  const started = Date.now();
+  const split = contextBreakdown({ messages, tools: [], inputTokens: 200_000 });
+  assert.equal(sum(split), 200_000);
+  assert.ok(split.conversation > split.instructions);
+  assert.ok(Date.now() - started < 2000);
+});

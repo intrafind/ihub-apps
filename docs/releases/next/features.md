@@ -22,7 +22,7 @@ Switch it on in **Admin → Security → Tool approval** (`toolApproval.review`)
 **For:** users · **Available:** on by default, for models with a known context window
 
 Select the token counter above the chat input to see what fills the model's context window: the
-app's instructions, the tools, the conversation and the results of the last answer's tools. You
+app's instructions, the tools, the conversation and, while an answer runs, its tools' results. You
 also see the room kept for the answer and what is still free. This shows whether a new chat or
 fewer attachments would help.
 
