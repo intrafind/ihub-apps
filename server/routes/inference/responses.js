@@ -651,6 +651,7 @@ export default function registerResponsesRoutes(
         emitter: new RunStreamEmitter({ streamId: chatId, runId, deliver: frameSink(assembler) }),
         onAttemptRejected: () => assembler.rejectAttempt(),
         persistence,
+        historyIncluded: historyReplayed,
         timeoutMs: DEFAULT_TIMEOUT,
         getLocalizedError,
         outputId
