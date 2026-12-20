@@ -18,8 +18,11 @@ import EvalResultTable from '../../../client/src/features/admin/components/guard
 import EvalTextView from '../../../client/src/features/admin/components/guardrails/EvalTextView';
 import LastEvaluationBadge from '../../../client/src/features/admin/components/guardrails/LastEvaluationBadge';
 import AdminGuardrailEvaluationPage from '../../../client/src/features/admin/pages/AdminGuardrailEvaluationPage';
+import AdminGuardrailEvalRunPage from '../../../client/src/features/admin/pages/AdminGuardrailEvalRunPage';
 import {
+  cancelEvalRun,
   fetchEvalDetectors,
+  fetchEvalRun,
   fetchEvalRuns,
   fetchEvalSets,
   startEvalRun
@@ -50,7 +53,13 @@ jest.mock('../../../client/src/api/guardrailEvalAdminApi', () => ({
   fetchEvalDetectors: jest.fn(),
   fetchEvalRuns: jest.fn(),
   startEvalRun: jest.fn(),
-  deleteEvalRun: jest.fn()
+  deleteEvalRun: jest.fn(),
+  fetchEvalRun: jest.fn(),
+  fetchEvalRunItems: jest.fn(),
+  cancelEvalRun: jest.fn()
+}));
+jest.mock('../../../client/src/api/guardrailsAdminApi', () => ({
+  fetchGuardrails: jest.fn(() => Promise.resolve({ items: [] }))
 }));
 jest.mock('../../../client/src/api/adminApi', () => ({
   getAdminApiErrorMessage: error => error?.message || 'error'
@@ -223,5 +232,52 @@ describe('AdminGuardrailEvaluationPage', () => {
       detectors: [{ kind: 'guardrail', guardrailId: 'personal-data' }]
     });
     expect(screen.getByText('Run page')).toBeInTheDocument();
+  });
+});
+
+describe('AdminGuardrailEvalRunPage', () => {
+  afterEach(() => jest.useRealTimers());
+
+  it('keeps a run a poll saw end when a slow cancel answer says running', async () => {
+    jest.useFakeTimers();
+    const running = {
+      id: 'run_abc',
+      setId: 'shipped-de-mixed-v1',
+      state: 'running',
+      createdAt: '2026-12-20T10:00:00Z',
+      progress: { done: 25, total: 100 },
+      detectors: []
+    };
+    fetchEvalSets.mockResolvedValue([]);
+    fetchEvalRun.mockResolvedValue(running);
+    let answerCancel;
+    cancelEvalRun.mockReturnValue(
+      new Promise(resolve => {
+        answerCancel = resolve;
+      })
+    );
+    render(
+      <MemoryRouter initialEntries={['/admin/guardrails/evaluation/runs/run_abc']}>
+        <Routes>
+          <Route
+            path="/admin/guardrails/evaluation/runs/:runId"
+            element={<AdminGuardrailEvalRunPage />}
+          />
+        </Routes>
+      </MemoryRouter>
+    );
+    await flush();
+    fireEvent.click(screen.getByRole('button', { name: 'Cancel' }));
+    // A poll sees the run end before the cancel answers.
+    fetchEvalRun.mockResolvedValue({ ...running, state: 'cancelled', endedAt: 'x' });
+    await act(async () => {
+      jest.advanceTimersByTime(1000);
+    });
+    await flush();
+    expect(screen.queryByRole('button', { name: 'Cancel' })).not.toBeInTheDocument();
+    answerCancel({ ...running, cancelRequested: true });
+    await flush();
+    expect(screen.queryByRole('button', { name: 'Cancel' })).not.toBeInTheDocument();
+    expect(screen.queryByRole('progressbar')).not.toBeInTheDocument();
   });
 });

@@ -102,29 +102,6 @@ export class RunStore {
   }
 
   /**
-   * Save a run's new state. A run that was deleted meanwhile stays deleted.
-   *
-   * @param {Object} run
-   * @returns {Promise<Object|null>} The run, or `null` when it no longer exists
-   */
-  async save(run) {
-    const current = await this.documents.get(RUNS_NAMESPACE, run.id);
-    if (!current) return null;
-    try {
-      await this.documents.put(RUNS_NAMESPACE, run.id, run, { etag: current.etag });
-    } catch (error) {
-      if (error?.name !== 'EtagMismatchError') throw error;
-      // A cancel landed between the read and the write: keep its request.
-      const latest = await this.documents.get(RUNS_NAMESPACE, run.id);
-      if (!latest) return null;
-      const merged = { ...run, cancelRequested: Boolean(latest.data?.cancelRequested) };
-      await this.documents.put(RUNS_NAMESPACE, run.id, merged);
-      return merged;
-    }
-    return run;
-  }
-
-  /**
    * Change a run under a compare-and-set, retrying when another write landed.
    *
    * @param {string} runId

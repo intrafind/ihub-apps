@@ -179,7 +179,8 @@ export default function AdminGuardrailEvalRunPage() {
       const cancelled = await cancelEvalRun(runId);
       // Newer than any poll still under way.
       requestRef.current += 1;
-      setRun(cancelled);
+      // A poll may already have seen the run end: never bring it back to running.
+      setRun(current => (current && !isActiveRun(current) ? current : cancelled));
     } catch (failure) {
       setError(getAdminApiErrorMessage(failure));
     } finally {

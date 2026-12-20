@@ -108,14 +108,15 @@ export class EvalRunner {
       if (this.isLocal(run.id)) continue;
       if (Date.parse(run.heartbeatAt || run.createdAt) > limit) continue;
       let interrupted = false;
-      await this.store.update(run.id, current => {
+      const stored = await this.store.update(run.id, current => {
         interrupted = ACTIVE_STATES.has(current.state);
         return interrupted
           ? { ...current, state: 'interrupted', endedAt: now(), cancelRequested: false }
           : null;
       });
-      // Another worker may have ended it first: count only this transition.
-      if (interrupted) recordGuardrailEvalRun('interrupted');
+      // Another worker may have ended it first, or it was deleted after a
+      // conflicting write: count only a transition that was stored.
+      if (interrupted && stored) recordGuardrailEvalRun('interrupted');
     }
   }
 
@@ -393,7 +394,7 @@ export class EvalRunner {
                       progress: { done, total: current.progress.total }
                     };
               });
-              if (cancelled) outcome = 'cancelled';
+              if (cancelled && run) outcome = 'cancelled';
               if (run?.state !== 'running') return;
             }
           }
@@ -418,7 +419,7 @@ export class EvalRunner {
       await store.putItems(runId, items);
       // A cancel accepted after the last batch check still wins.
       let ended = null;
-      await store.update(runId, current => {
+      const stored = await store.update(runId, current => {
         if (current.state !== 'running') return null;
         ended = current.cancelRequested ? 'cancelled' : 'done';
         return ended === 'cancelled'
@@ -438,7 +439,8 @@ export class EvalRunner {
               detectors: results
             };
       });
-      outcome = ended;
+      // A run deleted meanwhile ended nothing here.
+      outcome = stored ? ended : null;
     } catch (error) {
       span.fail(error);
       outcome = 'failed';

@@ -36,6 +36,7 @@ const { EvalRunner, _setEvalRunnerForTests, MAX_QUEUED } =
   await import('../services/guardrails/evaluation/EvalRunner.js');
 const { getRunStore, newRunId } = await import('../services/guardrails/evaluation/runStore.js');
 const { readEntries } = await import('../services/guardrails/evaluation/setStore.js');
+const { initializeMetrics } = await import('../telemetry/metrics.js');
 
 const routes = [];
 registerRoutes(
@@ -379,6 +380,38 @@ describe('guardrail evaluation routes', () => {
     await getRunStore().create(left);
     const res = await call('get', '/runs/:runId', { params: { runId: left.id } });
     assert.equal(res.body.state, 'interrupted');
+  });
+
+  it('counts an interruption only when its own write was stored', async () => {
+    const counted = [];
+    initializeMetrics({
+      getMeter: () => ({
+        createHistogram: () => ({ record: () => {} }),
+        createUpDownCounter: () => ({ add: () => {} }),
+        createObservableGauge: () => ({ addCallback: () => {} }),
+        createCounter: name => ({
+          add: (value, attributes) => {
+            if (name === 'ihub.guardrail_eval.runs') counted.push(attributes);
+          }
+        })
+      })
+    });
+    const old = new Date(Date.now() - 10 * 60_000).toISOString();
+    const left = { id: newRunId(), state: 'running', createdAt: old, heartbeatAt: old };
+    const recover = async stored => {
+      const runner = new EvalRunner({
+        store: {
+          all: async () => [left],
+          // The write lost a race, and the run was deleted before the retry.
+          update: async (_runId, mutate) => (mutate(left) && stored ? left : null)
+        }
+      });
+      await runner.recoverStale();
+    };
+    await recover(false);
+    assert.deepEqual(counted, []);
+    await recover(true);
+    assert.deepEqual(counted, [{ 'guardrail_eval.outcome': 'interrupted' }]);
   });
 
   it('refuses a run when five wait already', async () => {
