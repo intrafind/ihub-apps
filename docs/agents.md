@@ -215,7 +215,9 @@ Agents are off until you switch them on:
 Agents. Each check is one extra model call on the chat's model, charged to the person in the chat.
 
 **With a plan** is a separate preview: **Admin → Features → Agents With a Plan**. It needs Agents.
-Agents that already use a plan keep it when you switch the preview off again.
+When you switch the preview off again, agents keep the setting and their owners can still edit
+it, but their chats run without a plan, as agents that decide their own steps, until you switch it
+on again.
 
 How many agents a person may have, and how many earlier versions of an agent are kept, is set in
 the [platform configuration](platform.md#agents).

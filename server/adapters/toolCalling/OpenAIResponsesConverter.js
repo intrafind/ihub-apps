@@ -6,7 +6,8 @@
  *
  * Handles bidirectional conversion between OpenAI Responses API's tool calling format
  * and the generic tool calling format. The Responses API uses internally-tagged format
- * (no nested function object) and is strict by default.
+ * (no nested function object) and is strict by default; a tool whose schema
+ * strict mode cannot carry is sent with `strict: false`.
  */
 
 import {
@@ -25,7 +26,7 @@ import { progressEntry, utf8Bytes } from './toolCallProgress.js';
 /**
  * Sanitize a JSON Schema for the OpenAI Responses API's tool `parameters`.
  * The Responses API has no known schema restrictions beyond strict mode
- * (handled separately by `addStrictModeToSchema`), so this currently only
+ * (handled separately by `isStrictCompatible`), so this currently only
  * deep-clones the schema — kept as an explicit hook for future rules.
  * @param {Object} schema - JSON Schema
  * @returns {Object} Sanitized schema
@@ -35,68 +36,91 @@ export function sanitizeSchema(schema) {
 }
 
 /**
- * Add strict mode requirements to a schema for OpenAI Responses API
- * This adds additionalProperties: false to all object schemas recursively
- * and ensures all properties are listed in the required array (strict mode requirement)
+ * Whether a tool's parameter schema can be sent in strict mode without
+ * changing what the model may send.
+ *
+ * Strict mode needs every object to list its properties, to allow no others
+ * and to require all of them. A schema that does not meet that as written
+ * is sent with `strict: false`: forcing it would either reject the tool
+ * (a free-form object has no `properties` to require, issue #3973) or make
+ * the model fill parameters that are meant to be optional.
+ *
+ * @param {Object} schema - Sanitized JSON schema
+ * @returns {boolean}
+ */
+const STRICT_UNSUPPORTED_KEYWORDS = [
+  'allOf',
+  'oneOf',
+  'not',
+  'if',
+  'then',
+  'else',
+  '$ref',
+  '$defs',
+  'definitions',
+  'dependentRequired',
+  'dependentSchemas',
+  'unevaluatedProperties',
+  'unevaluatedItems'
+];
+
+export function isStrictCompatible(schema) {
+  if (!schema || typeof schema !== 'object') return false;
+  let compatible = true;
+
+  function check(obj) {
+    if (!compatible || !obj || typeof obj !== 'object') return;
+    if (Array.isArray(obj)) {
+      obj.forEach(check);
+      return;
+    }
+    // Keywords strict mode does not support, and references whose target
+    // this check does not follow: sent without strict mode.
+    if (STRICT_UNSUPPORTED_KEYWORDS.some(key => obj[key] !== undefined)) {
+      compatible = false;
+      return;
+    }
+    if (obj.type === 'object' || (Array.isArray(obj.type) && obj.type.includes('object'))) {
+      const properties = obj.properties;
+      if (!properties || typeof properties !== 'object' || !Object.keys(properties).length) {
+        compatible = false; // free-form object, or one strict mode would empty
+        return;
+      }
+      if (obj.additionalProperties !== undefined && obj.additionalProperties !== false) {
+        compatible = false; // a map
+        return;
+      }
+      if (obj.patternProperties) {
+        compatible = false;
+        return;
+      }
+      const required = new Set(Array.isArray(obj.required) ? obj.required : []);
+      if (Object.keys(properties).some(key => !required.has(key))) {
+        compatible = false; // optional parameters
+        return;
+      }
+      Object.values(properties).forEach(check);
+    }
+    if (obj.items) check(obj.items);
+    if (Array.isArray(obj.anyOf)) obj.anyOf.forEach(check);
+  }
+
+  check(schema);
+  return compatible;
+}
+
+/**
+ * Add strict mode requirements to a schema that {@link isStrictCompatible}
+ * accepted: `additionalProperties: false` on every object.
  * @param {Object} schema - JSON schema object
  * @returns {Object} Schema with strict mode requirements
  */
 function addStrictModeToSchema(schema) {
-  if (!schema || typeof schema !== 'object') {
-    return schema;
-  }
-
-  const strictSchema = JSON.parse(JSON.stringify(schema)); // Deep clone
-
-  function enforceStrictMode(obj) {
-    if (!obj || typeof obj !== 'object') return obj;
-
-    // Add additionalProperties: false to all object types
-    if (obj.type === 'object') {
+  return cloneAndWalkSchema(schema, obj => {
+    if (obj.type === 'object' || (Array.isArray(obj.type) && obj.type.includes('object'))) {
       obj.additionalProperties = false;
-
-      // In strict mode, ALL properties must be in the required array
-      // This is an OpenAI Responses API requirement, not standard JSON Schema
-      if (obj.properties && Object.keys(obj.properties).length > 0) {
-        // Get existing required array or create empty one
-        const existingRequired = Array.isArray(obj.required) ? obj.required : [];
-        const allPropertyKeys = Object.keys(obj.properties);
-
-        // Ensure all property keys are in the required array
-        const requiredSet = new Set(existingRequired);
-        allPropertyKeys.forEach(key => requiredSet.add(key));
-
-        obj.required = Array.from(requiredSet);
-      }
     }
-
-    // Recursively process nested schemas
-    if (obj.properties) {
-      for (const key in obj.properties) {
-        enforceStrictMode(obj.properties[key]);
-      }
-    }
-
-    // Process array items
-    if (obj.items) {
-      if (Array.isArray(obj.items)) {
-        obj.items.forEach(item => enforceStrictMode(item));
-      } else {
-        enforceStrictMode(obj.items);
-      }
-    }
-
-    // Process anyOf, allOf, oneOf
-    ['anyOf', 'allOf', 'oneOf'].forEach(key => {
-      if (Array.isArray(obj[key])) {
-        obj[key].forEach(item => enforceStrictMode(item));
-      }
-    });
-
-    return obj;
-  }
-
-  return enforceStrictMode(strictSchema);
+  });
 }
 
 /**
@@ -136,14 +160,16 @@ export function convertGenericToolsToOpenaiResponses(genericTools = []) {
 
   return functionTools.map(tool => {
     const sanitizedParams = sanitizeSchema(tool.parameters);
-    const strictParams = addStrictModeToSchema(sanitizedParams);
+    // The Responses API is strict by default, so `strict: false` is sent
+    // explicitly for a schema strict mode cannot carry.
+    const strict = isStrictCompatible(sanitizedParams);
 
     return {
       type: 'function',
       name: tool.id || tool.name,
       description: tool.description,
-      parameters: strictParams,
-      strict: true // Explicitly enable strict mode for tool calling
+      parameters: strict ? addStrictModeToSchema(sanitizedParams) : sanitizedParams,
+      strict
     };
   });
 }

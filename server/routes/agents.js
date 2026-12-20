@@ -404,6 +404,8 @@ export default function registerAgentRoutes(app) {
           throw new ServiceError('AGENT_NOT_FOUND', NOT_FOUND);
         }
         const content = agentContentSchema.parse({ ...current.content, ...contentKeysOf(body) });
+        // Again on the stored version: a request in between may have changed the mode.
+        if (body.mode !== undefined) assertModeAvailable(content, current.content?.mode ?? null);
         assertUsable(content, req.user);
         return content;
       },

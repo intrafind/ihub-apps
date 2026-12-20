@@ -179,3 +179,180 @@ describe('tool schema sanitization — provider-specific stripping', () => {
     });
   }
 });
+
+describe('tool schema sanitization — localized texts (#3975)', () => {
+  for (const [name, converter] of CONVERTERS) {
+    it(`${name}: resolves a { en, de } description or title to a string`, () => {
+      const sanitized = converter.sanitizeSchema({
+        type: 'object',
+        properties: {
+          id: { type: 'string', description: { en: 'The id', de: 'Die ID' } },
+          // A property named `description` is a schema, not a localized text.
+          description: { type: 'string', description: 'Plain' }
+        }
+      });
+
+      assert.equal(sanitized.properties.id.description, 'The id');
+      assert.equal(sanitized.properties.description.type, 'string');
+      assert.equal(sanitized.properties.description.description, 'Plain');
+    });
+  }
+});
+
+describe('openai-responses — strict mode only where the schema allows it (#3973)', () => {
+  const toolWith = parameters => [{ id: 't', name: 't', description: 'T', parameters }];
+  const convert = parameters =>
+    OpenAIResponsesConverter.convertGenericToolsToOpenaiResponses(toolWith(parameters))[0];
+
+  it('sends a fully required schema strict, closing every object', () => {
+    const tool = convert({
+      type: 'object',
+      properties: {
+        q: { type: 'string' },
+        opts: { type: 'object', properties: { n: { type: 'integer' } }, required: ['n'] }
+      },
+      required: ['q', 'opts']
+    });
+
+    assert.equal(tool.strict, true);
+    assert.equal(tool.parameters.additionalProperties, false);
+    assert.equal(tool.parameters.properties.opts.additionalProperties, false);
+  });
+
+  it('sends a free-form object parameter non-strict and unchanged (edit_docx `set`)', () => {
+    const parameters = {
+      type: 'object',
+      properties: {
+        path: { type: 'string' },
+        set: { type: 'object', description: 'Settings to change' }
+      },
+      required: ['path', 'set']
+    };
+    const tool = convert(parameters);
+
+    assert.equal(tool.strict, false);
+    assert.deepEqual(tool.parameters, parameters);
+  });
+
+  it('sends a map-style object non-strict', () => {
+    const tool = convert({
+      type: 'object',
+      properties: { labels: { type: 'object', additionalProperties: { type: 'string' } } },
+      required: ['labels']
+    });
+
+    assert.equal(tool.strict, false);
+    assert.deepEqual(tool.parameters.properties.labels.additionalProperties, { type: 'string' });
+  });
+
+  it('sends a schema with optional parameters non-strict and keeps them optional', () => {
+    const tool = convert({
+      type: 'object',
+      properties: { q: { type: 'string' }, limit: { type: 'integer' } },
+      required: ['q']
+    });
+
+    assert.equal(tool.strict, false);
+    assert.deepEqual(tool.parameters.required, ['q']);
+  });
+
+  it('sends a schema with a keyword strict mode lacks, or a reference, non-strict', () => {
+    const allOf = convert({
+      type: 'object',
+      properties: { q: { type: 'string', allOf: [{ minLength: 1 }] } },
+      required: ['q']
+    });
+    assert.equal(allOf.strict, false);
+
+    const ref = convert({
+      type: 'object',
+      properties: { opts: { $ref: '#/$defs/Opts' } },
+      required: ['opts'],
+      $defs: { Opts: { type: 'object', properties: { limit: { type: 'integer' } } } }
+    });
+    assert.equal(ref.strict, false);
+    assert.equal(ref.parameters.$defs.Opts.additionalProperties, undefined);
+  });
+
+  it('keeps literal values in enum and const as written', () => {
+    const literal = { type: 'object', description: { en: 'Keep', de: 'Behalten' } };
+    const tool = convert({
+      type: 'object',
+      properties: {
+        mode: {
+          type: 'object',
+          enum: [literal],
+          properties: { x: { type: 'string' } },
+          required: ['x']
+        }
+      },
+      required: ['mode']
+    });
+    assert.deepEqual(tool.parameters.properties.mode.enum, [literal]);
+  });
+
+  it('walks a definition named after a literal keyword ($defs.default)', () => {
+    const parameters = {
+      type: 'object',
+      properties: { link: { $ref: '#/$defs/default' } },
+      $defs: { default: { type: 'string', format: 'uri' } }
+    };
+    const [tool] = VLLMConverter.convertGenericToolsToVLLM([
+      { id: 'linker', name: 'linker', description: 'Links', parameters }
+    ]);
+    assert.equal(tool.function.parameters.$defs.default.format, undefined);
+  });
+
+  it('reads texts in every language a language code names (zh-Hans)', () => {
+    const [tool] = MistralConverter.convertGenericToolsToMistral([
+      {
+        id: 'search',
+        name: 'search',
+        description: 'Search',
+        parameters: {
+          type: 'object',
+          properties: { q: { type: 'string', description: { en: 'Query', 'zh-Hans': '查询' } } }
+        }
+      }
+    ]);
+    assert.equal(typeof tool.function.parameters.properties.q.description, 'string');
+  });
+
+  it('reads texts whose language code is written in capitals (EN)', () => {
+    const [tool] = MistralConverter.convertGenericToolsToMistral([
+      {
+        id: 'search',
+        name: 'search',
+        description: 'Search',
+        parameters: {
+          type: 'object',
+          properties: { q: { type: 'string', description: { EN: 'Query', DE: 'Suche' } } }
+        }
+      }
+    ]);
+    assert.equal(tool.function.parameters.properties.q.description, 'Query');
+  });
+
+  it('treats a parameter named $defs as a schema, not as a map of definitions', () => {
+    const [tool] = MistralConverter.convertGenericToolsToMistral([
+      {
+        id: 'store',
+        name: 'store',
+        description: 'Store',
+        parameters: {
+          type: 'object',
+          properties: {
+            $defs: {
+              type: ['object', 'null'],
+              description: { en: 'Definitions', de: 'Definitionen' },
+              properties: { title: { type: 'string' } }
+            }
+          }
+        }
+      }
+    ]);
+    const param = tool.function.parameters.properties.$defs;
+    assert.equal(param.description, 'Definitions');
+    assert.deepEqual(param.properties.title, { type: 'string' });
+  });
+});

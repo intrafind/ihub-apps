@@ -28,7 +28,7 @@ const { resolveGroupInheritance, enhanceUserWithPermissions } =
   await import('../../utils/authorization.js');
 const { getChatRepository } = await import('../../services/chat/ChatRepository.js');
 const { getAgentRepository } = await import('../../services/agents/AgentRepository.js');
-const { getToolsForApp } = await import('../../services/tools/appTools.js');
+const { getToolsForApp, beforeThePlan } = await import('../../services/tools/appTools.js');
 const { runPlanTool, resetPlanRepairs, MAX_PLAN_REPAIRS } =
   await import('../../services/agents/planTools.js');
 const { assembleAgentApp } = await import('../../services/run/assemble/fromAgent.js');
@@ -148,6 +148,20 @@ describe('the chat of an agent in planned mode', () => {
     assert.ok(off.some(tool => tool.id === 'todo_write'));
   });
 
+  it('offers only tools that read also when a rule denies plan_set', () => {
+    const tools = [
+      { id: 'read_chat', sideEffect: 'read' },
+      { id: 'crm_update', sideEffect: 'write' }
+    ];
+    const planned = { plannedMode: { id: 'agt' } };
+    assert.deepEqual(
+      beforeThePlan(planned, tools).map(tool => tool.id),
+      ['read_chat'],
+      'no plan_set offered, as when a rule denies it'
+    );
+    assert.equal(beforeThePlan({}, tools).length, 2, 'an agent that decides its own steps');
+  });
+
   it('is told to plan in its prompt while the feature is on', async () => {
     const agent = await newAgent();
     const assembled = () =>
@@ -208,6 +222,47 @@ describe('plan_set in the chat', () => {
     const fallback = await call(chat, bad, never);
     assert.equal(fallback.result.code, 'PLAN_FALLBACK');
     assert.equal(fallback.result.fallback, true);
+  });
+
+  it('counts a plan that cannot become steps toward giving up', async () => {
+    const agent = await newAgent();
+    const chat = await agentChat(agent, 'chat-plan-steps');
+    const never = async () => assert.fail('a plan that cannot become steps never starts');
+    // Valid as a plan, but deeper than these limits allow once it is steps.
+    const limits = { ...DEFAULT_PLAN_LIMITS, maxDepth: 0 };
+    const send = () =>
+      runPlanTool(
+        'plan_set',
+        { ...PLAN, user: principal(ADA), chatId: chat.id, language: 'en', _chatStored: true },
+        { run: { runId: `run-${chat.id}` } },
+        { limits, workflowRunner: never }
+      );
+    for (let attempt = 1; attempt <= MAX_PLAN_REPAIRS; attempt += 1) {
+      assert.equal((await send()).result.code, 'PLAN_INVALID');
+    }
+    assert.equal((await send()).result.code, 'PLAN_FALLBACK');
+  });
+
+  it('refuses a plan too long to show whole for approval, and never cuts it', async () => {
+    const agent = await newAgent({ planApproval: { required: true, coversLaterChanges: true } });
+    const chat = await agentChat(agent, 'chat-plan-long');
+    const never = async () => assert.fail('a plan the owner cannot see whole never starts');
+    const steps = Array.from({ length: 57 }, (_, i) => ({
+      id: `s${i}`,
+      title: `${i} ${'t'.repeat(115)}`,
+      kind: 'agent',
+      instructions: 'x',
+      tools: ['web-search']
+    }));
+    const doneCriteria = Array.from({ length: 10 }, (_, i) => `${i} ${'c'.repeat(490)}`);
+    const refused = await runPlanTool(
+      'plan_set',
+      { doneCriteria, steps, user: principal(ADA), chatId: chat.id, language: 'en' },
+      { run: { runId: `run-${chat.id}` } },
+      { limits: { ...DEFAULT_PLAN_LIMITS, maxSteps: 60 }, workflowRunner: never }
+    );
+    assert.equal(refused.result.code, 'PLAN_INVALID');
+    assert.match(refused.result.message, /too long to show for approval/);
   });
 
   it('is refused for an agent in free mode, for another person, and with the feature off', async () => {

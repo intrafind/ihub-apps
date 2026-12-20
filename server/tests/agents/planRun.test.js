@@ -72,7 +72,7 @@ const TOOLS_WITH_MAIL = Object.freeze({
   integrations: [{ id: 'mail', actions: ['send', 'contacts'] }]
 });
 
-async function withEngine(fn, { onAgentStep = null, taintedSteps = [] } = {}) {
+async function withEngine(fn, { onAgentStep = null, taintedSteps = [], engineOptions = {} } = {}) {
   const baseDir = await fsp.mkdtemp(path.join(os.tmpdir(), 'ihub-plan-run-'));
   const provider = new FilesystemStorageProvider({ baseDir, flushIntervalMs: 25 });
   await provider.initialize();
@@ -121,7 +121,8 @@ async function withEngine(fn, { onAgentStep = null, taintedSteps = [] } = {}) {
         }
         return executorFor(kind);
       },
-      evidence: async () => {}
+      evidence: async () => {},
+      ...engineOptions
     });
     await fn({ engine, definitions, repository, ran });
   } finally {
@@ -146,13 +147,13 @@ function callFromStep(
   executionId,
   toolId,
   args,
-  { engine, runId = executionId, n = 1, taint = false }
+  { engine, runId = executionId, n = 1, taint = false, limits = DEFAULT_PLAN_LIMITS }
 ) {
   return runPlanTool(
     toolId,
     { ...args, chatId: `workflow:${executionId}`, user: USER },
     { run: { runId, taint }, idempotencyKey: `${runId}:call-${n}` },
-    { limits: DEFAULT_PLAN_LIMITS, engine, definitions: engine.definitions }
+    { limits, engine, definitions: engine.definitions }
   );
 }
 
@@ -206,6 +207,78 @@ describe('the plan approval', () => {
       });
     });
   }
+});
+
+describe('a declined plan whose end cannot be stored at once', () => {
+  it('is stored as cancelled once the storage takes it', { timeout: 5000 }, async () => {
+    await withEngine(
+      async ({ engine, repository, ran }) => {
+        const started = await startPlan(engine, {
+          approval: { required: true, coversLaterChanges: true }
+        });
+        await engine.settled(started.executionId);
+        const write = repository.write.bind(repository);
+        let left = 1;
+        repository.write = async (id, state, options) => {
+          if (state?.status === WorkflowStatus.CANCELLED && left > 0) {
+            left -= 1;
+            throw new Error('storage unreachable');
+          }
+          return write(id, state, options);
+        };
+        await engine.resume(started.executionId, {
+          stepId: PLAN_APPROVAL_STEP_ID,
+          answer: 'cancel'
+        });
+        const until = Date.now() + 3000;
+        let ended = await repository.read(started.executionId);
+        while (ended.status !== WorkflowStatus.CANCELLED && Date.now() < until) {
+          await new Promise(resolve => setTimeout(resolve, 10));
+          ended = await repository.read(started.executionId);
+        }
+        assert.equal(left, 0, 'the first write failed');
+        assert.equal(ended.status, WorkflowStatus.CANCELLED);
+        assert.equal(ended.cancelReason, 'PLAN_NOT_APPROVED');
+        assert.deepEqual(ran, []);
+      },
+      { engineOptions: { endRetryDelaysMs: [5, 5] } }
+    );
+  });
+});
+
+describe('a declined plan of a job whose end cannot be stored at once', () => {
+  it('ends cancelled with the decline, not failed', async () => {
+    await withEngine(async ({ engine, repository, ran }) => {
+      const started = await startPlan(engine, {
+        approval: { required: true, coversLaterChanges: true }
+      });
+      await engine.settled(started.executionId);
+      const write = repository.write.bind(repository);
+      let left = 1;
+      repository.write = async (id, state, options) => {
+        if (state?.status === WorkflowStatus.CANCELLED && left > 0) {
+          left -= 1;
+          throw new Error('storage unreachable');
+        }
+        return write(id, state, options);
+      };
+      // The job's loop: the end it cannot store is rethrown, as in `runJob`.
+      const ctx = engine._contextOf(started.executionId, { job: true });
+      const thrown = await engine
+        ._declinePlan(ctx, 'PLAN_NOT_APPROVED', 'The owner cancelled the plan.')
+        .then(
+          () => null,
+          error => error
+        );
+      assert.ok(thrown, 'the first write failed and was rethrown');
+      const outcome = await engine._failJob(ctx, thrown);
+      const ended = await repository.read(started.executionId);
+      assert.equal(ended.status, WorkflowStatus.CANCELLED);
+      assert.equal(ended.cancelReason, 'PLAN_NOT_APPROVED');
+      assert.equal(outcome.state, 'cancelled');
+      assert.deepEqual(ran, []);
+    });
+  });
 });
 
 describe('a step changes the plan', () => {
@@ -337,6 +410,51 @@ describe('a step changes the plan', () => {
               'plan_close_step',
               { stepId: 'plan-check', reason: 'x' },
               { engine, n: 2 }
+            )
+          );
+        }
+      }
+    );
+  });
+
+  it('refuses a change too long to show whole for the new approval', async () => {
+    const results = [];
+    await withEngine(
+      async ({ engine, repository, ran }) => {
+        const started = await startPlan(engine, {
+          approval: { required: true, coversLaterChanges: false }
+        });
+        await engine.settled(started.executionId);
+        await engine.resume(started.executionId, {
+          stepId: PLAN_APPROVAL_STEP_ID,
+          answer: 'approve'
+        });
+        await engine.settled(started.executionId);
+        assert.equal(results[0].code, 'PLAN_INVALID');
+        assert.match(results[0].errors[0].message, /too long to show for approval/);
+        const record = await engine.definitions.get(started.executionId, { cache: false });
+        assert.equal(record.revision, 1, 'the plan is unchanged');
+        assert.deepEqual(
+          ran.map(entry => entry.id),
+          ['research', 'second', 'write']
+        );
+        assert.equal((await repository.read(started.executionId)).status, WorkflowStatus.COMPLETED);
+      },
+      {
+        onAgentStep: async ({ step, executionId, engine }) => {
+          if (step.id !== 'research') return;
+          const steps = Array.from({ length: 56 }, (_, i) =>
+            agentStep(`s${i}`, { title: `${i} ${'t'.repeat(115)}` })
+          );
+          results.push(
+            await callFromStep(
+              executionId,
+              'plan_set',
+              {
+                doneCriteria: Array.from({ length: 10 }, (_, i) => `${i} ${'c'.repeat(490)}`),
+                steps: [PLAN.steps[0], ...steps]
+              },
+              { engine, limits: { ...DEFAULT_PLAN_LIMITS, maxSteps: 62 } }
             )
           );
         }

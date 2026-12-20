@@ -47,7 +47,7 @@ function textTurn(content) {
   ];
 }
 
-function toolTurn(id, query) {
+function toolTurn(id, query, name = 'webSearch') {
   return [
     {
       choices: [
@@ -60,7 +60,10 @@ function toolTurn(id, query) {
                 index: 0,
                 id,
                 type: 'function',
-                function: { name: 'webSearch', arguments: JSON.stringify({ query }) }
+                function: {
+                  name,
+                  arguments: JSON.stringify(name === 'webSearch' ? { query } : query)
+                }
               }
             ]
           },
@@ -226,6 +229,27 @@ test('answers without a tool call after a check stop the loop as no progress', a
   assert.equal(end.reason, 'no_progress');
   const last = frames.filter(f => f.type === SSE_V2_EVENTS.GOAL_CHECKED).at(-1);
   assert.equal(last.data.outcome, 'no_progress');
+});
+
+test('an update of the to-do list alone does not keep an idle run going', async () => {
+  const { loop } = makeLoop([
+    textTurn('Working on it.'),
+    toolTurn('t1', { items: [{ text: 'Find suppliers', status: 'in_progress' }] }, 'todo_write'),
+    textTurn(' Still working.'),
+    textTurn(' Almost.')
+  ]);
+  const { check, seen } = scripted([
+    { verdict: 'not_met', reason: 'Nothing found yet.' },
+    { verdict: 'not_met', reason: 'Nothing found yet.' }
+  ]);
+  const seam = goalSeam({ check });
+  const todoTool = { id: 'todo_write', name: 'todo_write', description: 'list', parameters: {} };
+  const { runId } = await run(loop, seam, {
+    tools: [searchTool, todoTool],
+    executeTool: async () => 'Saved.'
+  });
+  assert.equal(seen.length, 2);
+  assert.equal(peekRunEnd(runId).reason, 'no_progress');
 });
 
 test('the checks run out: needs attention, with what is still open', async () => {

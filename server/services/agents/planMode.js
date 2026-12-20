@@ -93,16 +93,22 @@ export const MAX_STEP_TITLE_CHARS = 120;
 export const MAX_STEP_INSTRUCTIONS_CHARS = 8000;
 /** Characters of a question at most. */
 export const MAX_QUESTION_CHARS = 2000;
-/** Tools of one step at most. */
-export const MAX_STEP_TOOLS = 20;
+/** Tools of one step at most, as many as a workflow step takes. */
+export const MAX_STEP_TOOLS = 100;
 /** Steps of one loop at most. */
 export const MAX_LOOP_STEPS = 10;
 /** Arguments of one action at most. */
 export const MAX_ACTION_ARGS = 20;
 /** Characters of one argument of an action at most. */
 export const MAX_ACTION_ARG_CHARS = 4000;
-/** The plan as the approval shows it, in characters at most. */
+/** The plan as a tool result shows it, in characters at most. */
 const MAX_RENDERED_PLAN_CHARS = 9000;
+/**
+ * The plan approval in characters at most, as an Ask a person question takes
+ * it. A plan whose approval would be longer is refused, never cut: the owner
+ * approves every step and tool it lists.
+ */
+export const MAX_APPROVAL_CHARS = 10000;
 /** Characters of the agent's prompt each step gets at most. */
 const MAX_STEP_SYSTEM_CHARS = 24000;
 /** How long a plan may run, paused time not counted (the engine's ceiling). */
@@ -120,11 +126,20 @@ const ESTIMATE = Object.freeze({
 const ID_PATTERN = /^[A-Za-z_][A-Za-z0-9_-]{0,63}$/;
 const ARG_NAME_PATTERN = /^[A-Za-z_][A-Za-z0-9_]{0,63}$/;
 
+/**
+ * Ids a workflow reference cannot name (`workflow/v2/references.js`), and the
+ * value a step of a plan reads its plan from (`AgentStep`).
+ */
+const UNUSABLE_IDS = new Set(['constructor', 'prototype', '__proto__', 'currentPlan']);
+
 const idSchema = z
   .string()
   .regex(ID_PATTERN, 'Use letters, digits, "_" and "-", starting with a letter (at most 64)')
   .refine(id => !id.startsWith(RESERVED_PREFIX) && id !== PLAN_START_STEP_ID && id !== PLAN_ITEM, {
     message: `Ids starting with "${RESERVED_PREFIX}", "${PLAN_START_STEP_ID}" and "${PLAN_ITEM}" belong to the server`
+  })
+  .refine(id => !UNUSABLE_IDS.has(id), {
+    message: `"constructor", "prototype", "__proto__" and "currentPlan" cannot be ids`
   });
 
 const plainText = max =>
@@ -285,7 +300,10 @@ export function expandStepTools(tools, grant) {
       continue;
     }
     const { id, action } = splitTool(entry);
-    const bound = grant?.actions?.[id];
+    // The grant's own list only: a name like "constructor" is no tool.
+    const actions = grant?.actions;
+    const bound =
+      actions && Object.hasOwn(actions, id) && Array.isArray(actions[id]) ? actions[id] : null;
     if (!bound || bound.length === 0) {
       return { error: { index, message: `"${entry}" is not a tool of this agent` } };
     }
@@ -297,13 +315,20 @@ export function expandStepTools(tools, grant) {
       return { error: { index, message: `"${entry}" is not a tool of this agent` } };
     }
   }
-  return { tools: [...new Set(out)] };
+  const unique = [...new Set(out)];
+  if (unique.length > MAX_STEP_TOOLS) {
+    return { error: { index: 0, message: `A step has at most ${MAX_STEP_TOOLS} tools` } };
+  }
+  return { tools: unique };
 }
 
 /** Whether an Action step may call this entry: one action the agent binds, named in full. */
 function isGrantedAction(entry, grant) {
   const { id, action } = splitTool(entry);
-  return action !== null && (grant?.actions?.[id] || []).includes(action);
+  const actions = grant?.actions;
+  const bound =
+    actions && Object.hasOwn(actions, id) && Array.isArray(actions[id]) ? actions[id] : [];
+  return action !== null && bound.includes(action);
 }
 
 /** Every step of a plan, the steps of its loops after their loop, with where each sits. */
@@ -639,9 +664,13 @@ function shownAnswer(value, words) {
  * @param {string} [options.language]
  * @param {{modelCalls: number, tokens: number, loops?: boolean}|null} [options.estimate]
  * @param {Object<string, string>} [options.statuses] - The status of each step, by id.
+ * @param {number} [options.maxChars] - Cut there; `Infinity` keeps the whole plan.
  * @returns {string}
  */
-export function renderPlan(plan, { language = 'en', estimate = null, statuses = null } = {}) {
+export function renderPlan(
+  plan,
+  { language = 'en', estimate = null, statuses = null, maxChars = MAX_RENDERED_PLAN_CHARS } = {}
+) {
   const words = wordsOf(language);
   const titles = new Map(flatSteps(plan).map(({ step }) => [step.id, step.title]));
   const numbers = new Map(plan.steps.map((step, index) => [step.id, String(index + 1)]));
@@ -682,9 +711,7 @@ export function renderPlan(plan, { language = 'en', estimate = null, statuses = 
     if (estimate.loops) lines.push(words.loopEffort);
   }
   const text = lines.join('\n');
-  return text.length > MAX_RENDERED_PLAN_CHARS
-    ? `${text.slice(0, MAX_RENDERED_PLAN_CHARS - 1)}…`
-    : text;
+  return text.length > maxChars ? `${text.slice(0, maxChars - 1)}…` : text;
 }
 
 /** A text in English and German, as a step's title takes it. */
@@ -699,7 +726,7 @@ function approvalAskOf(id, titleKey, text) {
     kind: 'ask-person',
     title: bothLanguages(titleKey),
     question: '{{plan}}',
-    variables: { plan: text.slice(0, 10000) },
+    variables: { plan: text.slice(0, MAX_APPROVAL_CHARS) },
     answer: 'choice',
     options: [
       { value: PLAN_APPROVAL_ANSWERS.approve, label: bothLanguages('approve') },
@@ -707,6 +734,22 @@ function approvalAskOf(id, titleKey, text) {
       { value: PLAN_APPROVAL_ANSWERS.cancel, label: bothLanguages('cancel') }
     ]
   };
+}
+
+/**
+ * The whole text of the plan approval: every step with its tools, the
+ * criteria, the estimate and how to answer. Never cut; see
+ * {@link MAX_APPROVAL_CHARS}.
+ *
+ * @param {Object} plan - A checked plan.
+ * @param {Object} [options]
+ * @param {string} [options.language]
+ * @returns {string}
+ */
+export function approvalTextOf(plan, { language = 'en' } = {}) {
+  const words = wordsOf(language);
+  const shown = renderPlan(plan, { language, estimate: estimatePlan(plan), maxChars: Infinity });
+  return `${shown}\n\n${words.hint}`;
 }
 
 /**
@@ -720,9 +763,34 @@ function approvalAskOf(id, titleKey, text) {
  * @returns {Object} The step.
  */
 export function approvalStepOf(plan, { language = 'en' } = {}) {
+  return approvalAskOf(PLAN_APPROVAL_STEP_ID, 'approvalTitle', approvalTextOf(plan, { language }));
+}
+
+/**
+ * The whole text of the approval of a revision: what changed and the plan as
+ * it stands. Never cut; a revision whose text is longer than
+ * {@link MAX_APPROVAL_CHARS} is refused.
+ *
+ * @param {Object} plan - The revised plan, checked.
+ * @param {Object} params
+ * @param {{added: string[], changed: string[], removed: string[]}} params.changes - Step titles.
+ * @param {Object<string, string>} [params.statuses] - Where each step stands, by id.
+ * @param {string} [params.language]
+ * @returns {string}
+ */
+export function reapprovalTextOf(plan, { changes, statuses = null, language = 'en' }) {
   const words = wordsOf(language);
-  const text = `${renderPlan(plan, { language, estimate: estimatePlan(plan) })}\n\n${words.hint}`;
-  return approvalAskOf(PLAN_APPROVAL_STEP_ID, 'approvalTitle', text);
+  const changeLines = ['added', 'changed', 'removed']
+    .filter(kind => changes?.[kind]?.length)
+    .map(kind => `${words.changeLines[kind]}: ${changes[kind].join(', ')}`);
+  return [
+    words.changed,
+    changeLines.join('\n'),
+    renderPlan(plan, { language, statuses, maxChars: Infinity }),
+    words.reapprovalHint
+  ]
+    .filter(Boolean)
+    .join('\n\n');
 }
 
 /**
@@ -738,18 +806,7 @@ export function approvalStepOf(plan, { language = 'en' } = {}) {
  * @returns {Object} The step.
  */
 export function reapprovalStepOf(plan, { number, changes, statuses = null, language = 'en' }) {
-  const words = wordsOf(language);
-  const changeLines = ['added', 'changed', 'removed']
-    .filter(kind => changes?.[kind]?.length)
-    .map(kind => `${words.changeLines[kind]}: ${changes[kind].join(', ')}`);
-  const text = [
-    words.changed,
-    changeLines.join('\n'),
-    renderPlan(plan, { language, statuses }),
-    words.reapprovalHint
-  ]
-    .filter(Boolean)
-    .join('\n\n');
+  const text = reapprovalTextOf(plan, { changes, statuses, language });
   return approvalAskOf(`${PLAN_REAPPROVAL_PREFIX}${number}`, 'reapprovalTitle', text);
 }
 

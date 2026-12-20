@@ -35,6 +35,7 @@ import { RUN_LOG_EVENTS, SSE_V2_EVENTS } from '../../../shared/runEvents.js';
 import { recordGoalCheck, recordGoalRun } from '../../telemetry/metrics.js';
 import { peekRunEnd, rememberRunEnd } from './agentRunEnd.js';
 import { causeOfSignal } from '../chat/abortCause.js';
+import { TODO_WRITE_TOOL_ID } from './agentToolIds.js';
 
 const COMPONENT = 'GoalCheck';
 
@@ -478,7 +479,11 @@ export function goalSeam({
     },
     stepEnd(ctx, step) {
       watchTime(ctx);
-      callsSinceAnswer += Array.isArray(step?.toolCalls) ? step.toolCalls.length : 0;
+      // Keeping the to-do list up to date is bookkeeping, not work toward the
+      // goal: it does not keep an idle run going.
+      callsSinceAnswer += Array.isArray(step?.toolCalls)
+        ? step.toolCalls.filter(call => call?.function?.name !== TODO_WRITE_TOOL_ID).length
+        : 0;
     },
     async onAnswer(ctx, info) {
       if (outcome) return null;
