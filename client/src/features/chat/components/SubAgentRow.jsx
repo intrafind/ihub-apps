@@ -221,6 +221,11 @@ export function SubAgentRow({ item }) {
             {t('chat.subAgent.report', 'Report')}
           </button>
         )}
+        {item?.approvedBy === 'review' && (
+          <span data-testid="subagent-reviewed" className="whitespace-nowrap text-fg-muted">
+            {t('toolActivity.approvedByReview', 'approved by the automatic review')}
+          </span>
+        )}
         {openQuestions > 0 && (
           <span className="whitespace-nowrap text-fg-muted">
             {t('chat.subAgent.openQuestions', { count: openQuestions })}
