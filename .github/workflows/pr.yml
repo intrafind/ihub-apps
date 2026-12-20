@@ -179,6 +179,16 @@ jobs:
       contents: read
       pull-requests: read
 
+  docker:
+    name: Docker
+    needs: changes
+    if: ${{ !cancelled() && needs.changes.outputs.server != 'false' }}
+    uses: $/.github/workflows/docker-check.yml
+    with:
+      server: ${{ needs.changes.outputs.server }}
+    permissions:
+      contents: read
+
   pr-tests:
     name: pr-tests
     needs:
@@ -198,6 +208,7 @@ jobs:
       - route-crawl
       - accessibility
       - security
+      - docker
     # Runs whatever the jobs above did, so a failed job fails it. Not when the run itself is
     # cancelled (a newer push replaced it): `always()` would then report a red check on a
     # commit that is no longer the head of the pull request.
