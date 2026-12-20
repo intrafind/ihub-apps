@@ -9443,11 +9443,12 @@
       "resource": "Einstellungen zur Tool-Freigabe",
       "review": {
         "title": "Vor dem Nachfragen prüfen",
-        "help": "Ein Modell prüft einen Aufruf, bevor eine Person gefragt wird. Ist der Aufruf eindeutig das, worum die Person gebeten hat, läuft er ohne Freigabekarte. Aufrufe, nach denen eine Regel oder ein Hook fragt, neue oder geänderte Aktionen und Läufe, die niemand gestartet hat, fragen immer eine Person. Schlägt die Prüfung fehl, erscheint die Karte.",
+        "help": "Ein Modell prüft einen Aufruf, bevor eine Person gefragt wird. Ist der Aufruf eindeutig das, worum die Person gebeten hat, läuft er ohne Freigabekarte. Sie wirkt nur in einem Chat-Schritt, den eine Person gestartet hat. Aufrufe, nach denen eine Regel oder ein Hook fragt, und neue oder geänderte Aktionen fragen immer eine Person. Schlägt die Prüfung fehl, erscheint die Karte.",
         "model": "Prüfmodell",
         "modelNone": "Modell wählen",
         "modelHelp": "Es erhält das Werkzeug, die Argumente des Aufrufs und die letzten drei Nachrichten der Person. Es wird nur für Personen verwendet, deren Gruppen es nutzen dürfen; für alle anderen erscheint die Karte.",
-        "modelRequired": "Wählen Sie ein Modell, sonst bleibt die Prüfung aus."
+        "modelRequired": "Wählen Sie ein Modell, sonst bleibt die Prüfung aus.",
+        "modelsFailed": "Die Modelle konnten nicht geladen werden."
       }
     },
     "integrationBuilder": {

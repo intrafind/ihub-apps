@@ -32,6 +32,17 @@ describe('contextPartsOf', () => {
     expect(detailed).toBe(false);
     expect(parts).toEqual({ instructions: 50, tools: 0, conversation: 70, toolResults: 0 });
   });
+
+  it('an older answer stored without a split puts all but the instructions on conversation', () => {
+    // Stored 1200, then a 100-token draft: the indicator shows 1300.
+    const { parts } = contextPartsOf({
+      serverBreakdown: null,
+      systemTokens: 50,
+      addedTokens: 100,
+      totalTokens: 1300
+    });
+    expect(parts).toEqual({ instructions: 50, tools: 0, conversation: 1250, toolResults: 0 });
+  });
 });
 
 describe('ContextUsageButton', () => {

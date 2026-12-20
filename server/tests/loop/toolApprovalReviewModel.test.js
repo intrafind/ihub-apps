@@ -21,11 +21,13 @@ import {
   createToolApprovalReview,
   parseReviewDecision,
   recentUserMessages,
+  reviewInputFits,
   reviewMayAnswer,
   reviewSettings
 } from '../../services/tools/toolApprovalReview.js';
 import { toolStartedData } from '../../services/loop/contracts/sseV2.js';
-import { resolveToolApproval } from '../../utils/toolApproval.js';
+import { resolveToolApproval, toolApprovalConfigProblem } from '../../utils/toolApproval.js';
+import { boundStoredActivity, shareableActivity } from '../../services/chat/runActivity.js';
 import { chatApprovalOptions } from '../../services/chat/chatSeams.js';
 
 const GATED = {
@@ -255,9 +257,70 @@ test('a stop during the review is not counted as a failure', async () => {
   const { seam, raised } = raising(fn);
   const controller = new AbortController();
   controller.abort();
-  await seam.preTool({ ...ctx(), signal: controller.signal }, info());
+  await assert.rejects(() => seam.preTool({ ...ctx(), signal: controller.signal }, info()), {
+    code: 'ABORTED'
+  });
   assert.deepEqual(audits, []);
-  assert.deepEqual(raised, ['jira_comment']);
+  assert.deepEqual(raised, []);
+});
+
+test('an "Always ask" rule saved during the run, a call too long to see whole: a person decides', async () => {
+  const withRule = review({
+    platform: { toolApproval: { ...PLATFORM.toolApproval, rules: { ask: ['tool:jira_comment'] } } }
+  });
+  const ruled = raising(withRule.fn);
+  await ruled.seam.preTool(ctx(), info());
+  assert.deepEqual(ruled.raised, ['jira_comment']);
+  assert.equal(withRule.calls.length, 0);
+
+  const long = review();
+  const longSeam = raising(long.fn);
+  await longSeam.seam.preTool(ctx(), info(GATED, { issue: 'JIRA-1', body: 'x'.repeat(5000) }));
+  assert.deepEqual(longSeam.raised, ['jira_comment']);
+  assert.equal(long.calls.length, 0);
+  assert.equal(long.audits[0].code, 'REVIEW_INPUT_TOO_LONG');
+
+  const longMessage = { ...ctx(), messages: [{ role: 'user', content: 'y'.repeat(2000) }] };
+  assert.equal(reviewInputFits(info(), longMessage.messages), false);
+  assert.equal(reviewInputFits(info(), ctx().messages), true);
+});
+
+test('a turn stopped while the review ran raises no card', async () => {
+  const controller = new AbortController();
+  const fn = async () => {
+    controller.abort();
+    return false;
+  };
+  const { seam, raised } = raising(fn);
+  await assert.rejects(() => seam.preTool({ ...ctx(), signal: controller.signal }, info()), {
+    code: 'ABORTED'
+  });
+  assert.deepEqual(raised, []);
+});
+
+test('the admin save checks the review block', () => {
+  assert.equal(toolApprovalConfigProblem({ review: { enabled: true, modelId: 'small' } }), null);
+  assert.equal(toolApprovalConfigProblem({ review: null }), null);
+  assert.match(toolApprovalConfigProblem({ review: { enabled: 'true' } }), /enabled/);
+  assert.match(toolApprovalConfigProblem({ review: { timeoutMs: 5 } }), /timeoutMs/);
+  assert.match(toolApprovalConfigProblem({ review: { model: 'x' } }), /not a known key/);
+});
+
+test('a stored and a shared answer keep "approved by the automatic review"', () => {
+  const activity = {
+    toolActivity: {
+      items: [
+        { id: 'call_1', kind: 'tool', toolId: 'jira_comment', status: 'done', approvedBy: 'review' }
+      ]
+    }
+  };
+  const stored = boundStoredActivity(activity);
+  assert.equal(stored.toolActivity.items[0].approvedBy, 'review');
+  assert.equal(shareableActivity(stored).toolActivity.items[0].approvedBy, 'review');
+  const forged = boundStoredActivity({
+    toolActivity: { items: [{ id: 'c', kind: 'tool', status: 'done', approvedBy: 'admin' }] }
+  });
+  assert.equal(forged.toolActivity.items[0].approvedBy, undefined);
 });
 
 test('switched off, nothing is sent and the card appears', async () => {

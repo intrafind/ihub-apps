@@ -122,8 +122,13 @@ function ToolApprovalConfig({ onDirtyChange }) {
   });
   const ready = load.status === 'ready';
 
+  // Bumped by "Try again" when the model list could not be loaded.
+  const [modelsAttempt, setModelsAttempt] = useState(0);
+  const [modelsFailed, setModelsFailed] = useState(false);
+
   useEffect(() => {
     let active = true;
+    setModelsFailed(false);
     makeAdminApiCall('/admin/models')
       .then(response => {
         if (!active) return;
@@ -138,12 +143,13 @@ function ToolApprovalConfig({ onDirtyChange }) {
         );
       })
       .catch(() => {
-        /* the select keeps the stored model only */
+        // The select keeps the stored model; the admin can load the list again.
+        if (active) setModelsFailed(true);
       });
     return () => {
       active = false;
     };
-  }, []);
+  }, [modelsAttempt]);
 
   /** Saves the defaults. Resolves `false` when nothing was saved, so the page's bar stops. */
   const save = async () => {
@@ -306,7 +312,7 @@ function ToolApprovalConfig({ onDirtyChange }) {
             <p id="tool-approval-review-help" className="mt-1 text-sm text-fg-tertiary">
               {t(
                 'admin.toolApproval.review.help',
-                'A model looks at a call before a person is asked. If the call is plainly what the person asked for, it runs without an approval card. Calls that a rule or hook asks about, new or changed actions and runs nobody started always ask a person. If the review fails, the card appears.'
+                'A model looks at a call before a person is asked. If the call is plainly what the person asked for, it runs without an approval card. It works only in a chat turn that a person started. Calls that a rule or hook asks about and new or changed actions always ask a person. If the review fails, the card appears.'
               )}
             </p>
           </div>
@@ -346,6 +352,18 @@ function ToolApprovalConfig({ onDirtyChange }) {
               "It receives the tool, the call's arguments and the person's last three messages. It is used only for people whose groups may use it; for everyone else the card appears."
             )}
           </p>
+          {modelsFailed && (
+            <p className="mt-1 text-xs text-danger">
+              {t('admin.toolApproval.review.modelsFailed', 'The models could not be loaded.')}{' '}
+              <button
+                type="button"
+                onClick={() => setModelsAttempt(n => n + 1)}
+                className="inline-flex min-h-6 items-center underline focus:outline-none focus-visible:ring-2 focus-visible:ring-focus"
+              >
+                {t('common.retry', 'Retry')}
+              </button>
+            </p>
+          )}
           {form.reviewEnabled && !form.reviewModelId && (
             <p id="tool-approval-review-model-required" className="mt-1 text-xs text-danger">
               {t(

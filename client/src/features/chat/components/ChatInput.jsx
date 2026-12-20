@@ -528,7 +528,8 @@ function ChatInput({
             serverBreakdown: serverContext?.breakdown || null,
             systemTokens,
             addedTokens:
-              contextUsage.inputTokens - (serverContext ? serverContext.inputTokens : systemTokens)
+              contextUsage.inputTokens - (serverContext ? serverContext.inputTokens : systemTokens),
+            totalTokens: contextUsage.inputTokens
           })
         : null,
     [contextUsage, serverContext, systemTokens]

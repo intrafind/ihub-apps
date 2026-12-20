@@ -8907,11 +8907,12 @@
       "resource": "tool approval settings",
       "review": {
         "title": "Review before asking",
-        "help": "A model looks at a call before a person is asked. If the call is plainly what the person asked for, it runs without an approval card. Calls that a rule or hook asks about, new or changed actions and runs nobody started always ask a person. If the review fails, the card appears.",
+        "help": "A model looks at a call before a person is asked. If the call is plainly what the person asked for, it runs without an approval card. It works only in a chat turn that a person started. Calls that a rule or hook asks about and new or changed actions always ask a person. If the review fails, the card appears.",
         "model": "Review model",
         "modelNone": "Choose a model",
         "modelHelp": "It receives the tool, the call’s arguments and the person’s last three messages. It is used only for people whose groups may use it; for everyone else the card appears.",
-        "modelRequired": "Choose a model, or the review stays off."
+        "modelRequired": "Choose a model, or the review stays off.",
+        "modelsFailed": "The models could not be loaded."
       }
     },
     "integrationBuilder": {

@@ -263,7 +263,7 @@ more before it runs. A scheduled task's **Always allow for this task** still cou
 
 With **Review before asking** on, a model you choose looks at a call before iHub asks a person.
 If the call is plainly what the person asked for, it runs without an approval card. Otherwise
-the card appears as before. Set it under **Admin → Tool approval → Review before asking**
+the card appears as before. Set it under **Admin → Security → Tool approval → Review before asking**
 (`toolApproval.review`). It is off by default.
 
 ```json
@@ -284,8 +284,9 @@ layer). A person always decides on:
 The review only works in a chat turn that a person started.
 
 The review fails closed. The card appears when the model answers anything other than "run",
-when it fails or takes longer than `timeoutMs` (1 to 60 seconds, default 15), or when the person
-may not use the review model. The review is only used where a person could approve: where nobody
+when it fails or takes longer than `timeoutMs` (1 to 60 seconds, default 15), when the person
+may not use the review model, or when the call's arguments or the person's last message are too
+long for the review to see in full. The review is only used where a person could approve: where nobody
 can, the call is still refused (see [Where nobody can approve](#where-nobody-can-approve)).
 
 The review model receives the tool's name, description, side effect and data flow, the call's

@@ -28,7 +28,7 @@ import { canUserAccessResource } from '../../utils/authorization.js';
 import { isAnonymousUser } from '../loop/runIdentity.js';
 import { recordToolPolicyDecision } from '../../telemetry/metrics.js';
 import { auditToolPolicyDecision } from '../run/runAudit.js';
-import { toolRuleIdOf } from '../../utils/toolApproval.js';
+import { toolRuleFor, toolRuleIdOf } from '../../utils/toolApproval.js';
 
 const COMPONENT = 'ToolApprovalReview';
 
@@ -135,6 +135,33 @@ export function recentUserMessages(messages) {
     if (text) texts.unshift(text);
   }
   return texts;
+}
+
+/**
+ * Whether the review would see the whole call: its arguments and the
+ * person's latest message fit the bounds. A value or a restriction past the
+ * cut could change the answer, so a call that does not fit is not reviewed.
+ *
+ * @param {Object} info - the loop's preTool info
+ * @param {Array<Object>} [messages] - the transcript
+ * @returns {boolean}
+ */
+export function reviewInputFits(info, messages) {
+  let args;
+  try {
+    args = JSON.stringify(info?.args && typeof info.args === 'object' ? info.args : {});
+  } catch {
+    return false;
+  }
+  if (typeof args !== 'string' || args.replace(/\s+/g, ' ').trim().length > REVIEW_ARGS_CHARS) {
+    return false;
+  }
+  const list = Array.isArray(messages) ? messages : [];
+  for (let i = list.length - 1; i >= 0; i--) {
+    if (list[i]?.role !== 'user') continue;
+    return userText(list[i]).replace(/\s+/g, ' ').trim().length <= REVIEW_MESSAGE_CHARS;
+  }
+  return true;
 }
 
 const SYSTEM_PROMPT =
@@ -258,8 +285,13 @@ export function createToolApprovalReview({
   audit = auditToolPolicyDecision
 } = {}) {
   return async function reviewToolCall(info, ctx, policy) {
-    const settings = reviewSettings(getPlatform());
+    const platform = getPlatform();
+    const settings = reviewSettings(platform);
     if (!settings.enabled || !reviewMayAnswer(policy, info)) return false;
+    // An "Always ask" rule saved since the tool was stamped asks a person too.
+    if (info?.toolDef && toolRuleFor(info.toolDef, null, platform)?.decision === 'ask') {
+      return false;
+    }
     // Only a turn a person started: a schedule, a follow-up, a webhook or a
     // workflow has nobody whose request the call could be checked against.
     const runOrigin = ctx?.meta?.run?.origin;
@@ -280,6 +312,12 @@ export function createToolApprovalReview({
         runKind: ctx?.kind,
         ...(typeof origin === 'string' && origin ? { runOrigin: origin } : {})
       });
+
+    if (!reviewInputFits(info, ctx?.messages)) {
+      recordToolPolicyDecision('review', 'ask');
+      auditEntry('ask', 'REVIEW_INPUT_TOO_LONG');
+      return false;
+    }
 
     const user = userOf(ctx);
     const model = resolveModel(settings.modelId, user);

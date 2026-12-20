@@ -52,6 +52,7 @@ import {
   needsApproval
 } from '../../../../shared/toolApproval.js';
 import { resolveToolApproval } from '../../../utils/toolApproval.js';
+import { LLMError, LLM_ERROR_CODES } from '../contracts/errors.js';
 import { toolDisplayOf } from '../../../utils/toolDisplay.js';
 
 /** Payload of the tool result a refused call (nobody can approve) hands the model. */
@@ -264,6 +265,13 @@ export function approvalSeam({
       const canAsk = typeof raise === 'function' && !headless;
       // A person could be asked: the admin's review model may answer first.
       if (canAsk && typeof review === 'function' && (await review(info, ctx, policy))) return null;
+      // Stopped while the review ran: no card for a call of a stopped turn.
+      if (ctx?.signal?.aborted) {
+        throw new LLMError('Agent loop aborted (cancelled or timed out)', {
+          code: LLM_ERROR_CODES.ABORTED,
+          providerCode: 'ABORTED'
+        });
+      }
       if (canAsk) {
         const interaction = await raise(info, ctx, policy);
         const payload = pendingMessage(interaction, info);
