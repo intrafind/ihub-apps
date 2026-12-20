@@ -102,8 +102,9 @@ describe('resolveStorageConfig', () => {
   });
 
   it('falls back to filesystem when nothing names a provider', () => {
-    assert.deepEqual(resolveStorageConfig({}, {}), { provider: 'filesystem', config: {} });
-    assert.deepEqual(resolveStorageConfig(undefined, {}), { provider: 'filesystem', config: {} });
+    const fallback = { provider: 'filesystem', config: {}, encryption: { enabled: false } };
+    assert.deepEqual(resolveStorageConfig({}, {}), fallback);
+    assert.deepEqual(resolveStorageConfig(undefined, {}), fallback);
     assert.equal(resolveStorageConfig({ storage: {} }, {}).provider, 'filesystem');
   });
 
