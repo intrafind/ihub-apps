@@ -44,7 +44,17 @@ export const SURFACES = Object.freeze([
 ]);
 
 /** How a call ended. */
-export const OUTCOMES = Object.freeze(['ok', 'error', 'aborted', 'quota', 'rate_limited']);
+export const OUTCOMES = Object.freeze([
+  'ok',
+  'error',
+  'aborted',
+  'quota',
+  'rate_limited',
+  'blocked'
+]);
+
+/** The actions a call record's `gr.a` can name. */
+const GUARDRAIL_ACTIONS = new Set(['pass', 'observe', 'warn', 'block']);
 
 /** Groups every signed-in (or every) user has; they say nothing about a department. */
 const IMPLICIT_GROUPS = new Set(['authenticated', 'anonymous']);
@@ -85,6 +95,8 @@ export function outcomeOf(err, { aborted = false } = {}) {
   switch (err.code) {
     case 'QUOTA_EXCEEDED':
       return 'quota';
+    case 'GUARDRAIL_BLOCKED':
+      return 'blocked';
     case 'RATE_LIMITED':
       return 'rate_limited';
     case 'ABORTED':
@@ -145,6 +157,7 @@ function count(value) {
  * @param {string|null} [call.agentId] - already resolved for the tracking mode
  * @param {string|null} [call.taskId] - already resolved for the tracking mode
  * @param {string} [call.trigger] - one of {@link USAGE_TRIGGERS}
+ * @param {{c: number, h: number, a: string}|null} [call.guardrail] - content guardrails of the call
  * @returns {Object}
  */
 export function buildCallRecord(call) {
@@ -186,6 +199,15 @@ export function buildCallRecord(call) {
   if (call.agentId) record.agt = String(call.agentId);
   if (call.taskId) record.task = String(call.taskId);
   if (USAGE_TRIGGERS.includes(call.trigger)) record.trg = call.trigger;
+  // Content guardrails of the call: checked, with findings, strongest action.
+  const gr = call.guardrail;
+  if (gr && count(gr.c) > 0) {
+    record.gr = {
+      c: count(gr.c),
+      h: count(gr.h) || 0,
+      a: GUARDRAIL_ACTIONS.has(gr.a) ? gr.a : 'pass'
+    };
+  }
   return record;
 }
 

@@ -49,7 +49,7 @@ function text(value, max = 200) {
  * One page of call records.
  *
  * @param {Object} params - range params plus filters `user`, `app`, `model`,
- *   `surface`, `outcome`, `origin`, and `limit`, `cursor`
+ *   `surface`, `outcome`, `origin`, `requestId`, and `limit`, `cursor`
  * @param {number} [now]
  * @returns {Promise<{items: Object[], nextCursor: string|null, from: string, to: string}>}
  */
@@ -61,7 +61,8 @@ export async function queryCalls(params = {}, now = Date.now()) {
     model: text(params.model),
     surf: text(params.surface),
     st: text(params.outcome),
-    orig: text(params.origin)
+    orig: text(params.origin),
+    rid: text(params.requestId)
   };
   if (filters.surf && !SURFACES.includes(filters.surf)) {
     throw new UsageQueryError(`Unknown surface: ${filters.surf}`);

@@ -142,6 +142,8 @@ export const RUN_LOG_EVENTS = Object.freeze({
   SOURCES_ADDED: 'sources/added',
   /** Which projects a turn reached, and whether each was loaded in full or searched (#1036). */
   KNOWLEDGE_SCOPE: 'knowledge/scope',
+  /** A content guardrail warned about or refused the answer (#4432): `kind`, `guardrailIds`, `message`. */
+  GUARDRAIL_NOTICE: 'guardrail/notice',
   ERROR: 'error'
 });
 
@@ -168,6 +170,8 @@ export const SSE_V2_EVENTS = Object.freeze({
   TOOL_COMPLETED: 'tool/completed',
   SOURCES_ADDED: 'sources/added',
   KNOWLEDGE_SCOPE: 'knowledge/scope',
+  /** A content guardrail warned about or refused the answer; projected from the ledger's `guardrail/notice`. */
+  GUARDRAIL_NOTICE: 'guardrail/notice',
   /** How full the model's context window is, as the server counts it (live; not stored). */
   CONTEXT_USAGE: 'context/usage',
   /**

@@ -133,7 +133,7 @@ function escapeAttribute(value) {
 }
 
 /** Source text as it goes into a block: trimmed, our tag names escaped. */
-function sourceText(value) {
+export function sourceText(value) {
   if (typeof value !== 'string') return '';
   // Source material never poses as a message the person sent into a running
   // answer (`steerMarker.js`).

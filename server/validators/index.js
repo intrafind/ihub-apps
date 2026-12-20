@@ -184,7 +184,20 @@ export const chatPostSchema = {
      * that needs approval is refused with `APPROVAL_REQUIRED_NO_USER`
      * instead of pausing a turn nobody can resume.
      */
-    toolApprovalCapable: z.boolean().optional()
+    toolApprovalCapable: z.boolean().optional(),
+    /**
+     * The answer to a content guardrail's warning or overridable refusal
+     * (#4432): the confirmation the server gave with `GUARDRAIL_WARNING` or
+     * `GUARDRAIL_BLOCKED`, sent back with the same message ("Send anyway"),
+     * and the person's reason when the guardrail asks for one.
+     */
+    guardrailConfirmation: z
+      .object({
+        token: z.string().min(1).max(2048),
+        reason: z.string().max(500).optional()
+      })
+      .strict()
+      .optional()
   })
 };
 

@@ -785,6 +785,8 @@ export function projectLedgerEvent(ev) {
       return [wrap(SSE_V2_EVENTS.SOURCES_ADDED, d)];
     case RUN_LOG_EVENTS.KNOWLEDGE_SCOPE:
       return [wrap(SSE_V2_EVENTS.KNOWLEDGE_SCOPE, d)];
+    case RUN_LOG_EVENTS.GUARDRAIL_NOTICE:
+      return [wrap(SSE_V2_EVENTS.GUARDRAIL_NOTICE, d)];
     case RUN_LOG_EVENTS.INTERACTION_RAISED:
       return d.interaction
         ? [wrap(SSE_V2_EVENTS.INTERACTION_RAISED, { interaction: d.interaction })]

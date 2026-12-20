@@ -49,6 +49,7 @@ import { getChatFileRepository } from '../chatFiles/ChatFileRepository.js';
 import { getChatEvidenceRepository, inBackground } from './ChatEvidenceRepository.js';
 import { ChatShareRepository } from './ChatShareRepository.js';
 import { DELEGATE_CHAT_KIND, isDelegateChat, isListableChat } from './chatKinds.js';
+import { storableOverrides } from '../../../shared/guardrails/overrides.js';
 import { isAgentId } from '../../../shared/agentDefinition.js';
 import { AgentChatIndex } from '../agents/agentChats.js';
 import { AgentChatTextIndex } from '../agents/chatSearch.js';
@@ -748,6 +749,12 @@ export function storableMessageExtras(message = {}) {
     };
   }
   if (Object.keys(metadata).length > 0) out.metadata = metadata;
+  // The content guardrails the person overruled to send a user turn: names,
+  // kinds and counts, and their reason; never the text that matched.
+  if (message.role === 'user' && Array.isArray(message.guardrailOverrides)) {
+    const overrides = storableOverrides(message.guardrailOverrides);
+    if (overrides.length > 0) out.guardrailOverrides = overrides;
+  }
   return out;
 }
 
