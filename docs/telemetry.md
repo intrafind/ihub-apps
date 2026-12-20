@@ -650,6 +650,18 @@ iHub product counters & gauges:
   that the message was then sent or changed) and `guardrail.action`
   (the guardrail's action; `observe` for test mode). Kinds and counts go to the guardrail events,
   never text
+- `ihub.guardrail_eval.runs` + `ihub.guardrail_eval.duration` - counter and histogram (seconds) of
+  the guardrail evaluation runs an admin started (**Admin → Platform → Guardrails → Evaluation**), by
+  `guardrail_eval.outcome` (`done`, `failed`, `cancelled`, `interrupted`: the worker stopped while
+  it ran). Each run has a root span `guardrail_eval.run` with `guardrail_eval.entries`,
+  `guardrail_eval.detectors` and `guardrail_eval.outcome`, and a child span
+  `guardrail_eval.detect {detector}` per detector; an entity detector's span also has
+  `guardrail_eval.runtime` (`native-gpu`, `native-cpu`, `wasm` or `service`). The buckets reach
+  one hour, because a run over a large set takes minutes. No set id, guardrail id or text is a label or an
+  attribute. An evaluation never counts in `ihub.guardrail.checks` and writes no guardrail event
+- `ihub.guardrail_eval.detector.duration` - histogram (seconds) of the time one detector of an
+  evaluation run took over the whole set, by `guardrail.detector` (`builtin`, `regex`, `wordlist`,
+  `guardrail` for a whole guardrail, `entities`) and `error.type` when it failed on some texts
 - `ihub.ifinder.browser.requests` + `ihub.ifinder.browser.duration` - counter and histogram
   (seconds) of the interactive iFinder requests of the iFinder browser
   (`/api/integrations/ifinder/profiles…`, `/api/integrations/ifinder/documents/_search`,

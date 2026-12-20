@@ -319,6 +319,21 @@ describe('guardrails configuration', () => {
     assert.equal(result.success, false);
   });
 
+  it('loads a stored guardrail whose id names an admin page', () => {
+    const guardrail = id => ({
+      id,
+      name: { en: 'X' },
+      stages: ['input'],
+      detectors: [{ type: 'builtin', patterns: ['email'] }],
+      action: 'warn',
+      message: { en: 'm' },
+      appliesTo: { platform: true }
+    });
+    // A stored guardrail named like an admin page still loads; only creating one is refused.
+    assert.equal(guardrailSchema.safeParse(guardrail('evaluation')).success, true);
+    assert.equal(guardrailSchema.safeParse(guardrail('evaluation-2')).success, true);
+  });
+
   it('refuses a browser check on a secrets-only guardrail, and duplicate ids', () => {
     const base = {
       name: { en: 'X' },

@@ -381,6 +381,70 @@ Writing sub-agents, sub-agent depth above 1, user-edited plans, a graph editor f
 or computer use, and code execution stay out of slice G, as decided in the plan (decision 29) or
 as proposed above.
 
+## After slice G: agents that learn from their runs (proposal)
+
+Added on 2026-12-19 after a second look at OpenCode, the DeepSeek harness, OpenClaw and recent
+work on harnesses that improve themselves. Slice G makes an agent work alone. It does not make the
+agent better over time: each run starts with the same instructions, and a mistake the agent made
+yesterday can happen again today. The products we compare with close this gap with a background
+pass over past work ("dreaming" in OpenClaw and in Claude Managed Agents).
+
+### The learning job
+
+Learning is **its own background job, not part of a run**. A run never changes its own agent. The
+job runs per agent, nightly or after a set number of finished runs, and is off until the agent's
+owner turns it on.
+
+1. **Collect.** The job reads the agent's finished runs since its last pass: the end state, the
+   grader's verdicts and reasons (G1), the Check results, plan repairs and refused revisions (G4),
+   approvals with "Request changes", errors, and corrections a person wrote in the chat.
+2. **Find candidates.** A model call turns these signals into candidate lessons. Each candidate
+   names its kind (an instruction, a memory entry, a skill, a plan template for G7), the text it
+   would add or change, and the runs it comes from.
+3. **Count, do not learn at once.** A single observation is not a lesson. The job keeps a
+   candidate store per agent and merges a new candidate into a similar one it already has. A
+   candidate becomes a proposal only when it was seen in **at least 3 different runs within 30
+   days** (both a setting). Candidates that are not seen again fade out and are removed.
+4. **Critical findings skip the count.** One occurrence is enough when it is critical: a refused
+   or harmful side effect, data that leaked or was lost, a security or permission error, or a
+   person's explicit correction ("never send this to customers"). These still become a proposal,
+   never a silent change.
+5. **Propose.** A proposal is a diff on a new version of the agent definition, with the evidence:
+   how often, in which runs, and why. The owner approves, edits or rejects it. Nothing changes
+   without the owner. A rejected candidate is not proposed again unless new evidence appears.
+6. **Check before approval.** When the evaluation suite of G8 has tasks for the agent, the job runs
+   them with the proposed version and shows the result next to the current version's.
+
+Rules that keep this safe:
+
+- **Taint gate.** Text from untrusted sources (web pages, documents, tool results, connected
+  systems) never becomes lesson text. It can be evidence that something went wrong, but the
+  wording of a lesson comes from the grader, the run's own metadata or a person. This follows the
+  taint rule above: untrusted input never grants or writes instructions.
+- **Shared agents.** For an agent that several people use, the job reads only runs it may read
+  under the sharing rules, and the proposal shows counts and run links, not the content of other
+  people's chats.
+- **Rollback.** Every approved proposal is a normal agent version, so the version history undoes it.
+- **Observability.** The job gets a root span, an outcome counter (proposed, nothing found,
+  failed) and a duration histogram, with no lesson text on any signal.
+
+### Other points taken over
+
+- **Lessons for plans.** Before `plan_set`, the agent sees short summaries of similar earlier plans
+  of the same agent and how they ended. Fits G7.
+- **Traces in the eval report.** The G8 report links each task to its full run trace (tool calls,
+  verdicts, revisions), not only to a score, so a failure can be read and fixed.
+- **Cost and safety in the eval report**, and a dry run before side effects: on plan approval the
+  user can see which external writes the plan would make, simulated where a tool supports it.
+- **From OpenCode:** one MCP connection shared by all runs of a server instead of one per run, and
+  scheduled automations on an agent (slice E, PR 51).
+
+### Where it goes
+
+A new slice after G9 and the agent sharing pull request: the candidate store and the job first,
+then proposals and the approval page, then the eval check. It builds on the memory epic (#3365)
+for memory entries and on G7 for plan templates.
+
 ## What else from slices A to F was never built
 
 Checked on 2026-12-19: every planned pull request of slices A to F against the merged pull
@@ -412,6 +476,7 @@ removed.
 | D3 | How long may an autonomous run take? | Ceilings for the `autonomous` class | **Decided 2026-12-19: as recommended.** Default budget 2 million tokens, 4 hours, 1,000 tool rounds, 3 continuations; ceilings 10 million, 24 hours, 5,000, 10. These are first guesses for a shared server and should be set from the evaluation suite |
 | D4 | Do Check rounds become a setting? | Fixed at 2, or a setting with default 2 and ceiling 5 | **Decided 2026-12-19: as recommended.** A setting |
 | D5 | Code execution | Out of the epic, or its own slice right after G | **Decided 2026-12-19: as recommended.** Its own slice after G |
+| D6 | How does an agent learn from its runs? | In the run, or in a separate job that proposes changes | **Decided 2026-12-19:** a separate learning job. A lesson needs at least 3 runs within 30 days, unless it is critical, and the owner approves every change |
 
 ## Sources
 
@@ -427,6 +492,8 @@ removed.
 - Anthropic long-running agents, second-hand:
   [ZenML summary of the talk](https://www.zenml.io/llmops-database/asynchronous-agents-and-long-horizon-task-execution-at-scale),
   [mantua.io notes on the harness design post](https://mantua.io/notes/harness-design-for-long-running-coding-agents)
+- OpenClaw dreaming: [Dreaming](https://docs.openclaw.ai/concepts/dreaming),
+  [Memory dreaming](https://docs.openclaw.ai/concepts/memory-dreaming)
 - Earlier iHub research: `concepts/2026-11-17 Agents, Sub-Agents and Workflow Steps — Target
   Model.md` (section "What the others do"), pull request #3451 (agentic chat research),
   pull request #2742 (executable skills sandbox)

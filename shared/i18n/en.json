@@ -10794,7 +10794,14 @@
         "creditCard": "Credit card numbers",
         "deTaxId": "German tax IDs",
         "providerKey": "API keys of AI providers and code hosts",
-        "privateKey": "Private keys"
+        "privateKey": "Private keys",
+        "name": "Names",
+        "address": "Addresses",
+        "organisation": "Organisations",
+        "dateOfBirth": "Dates of birth",
+        "word": "Listed words",
+        "custom": "Own patterns",
+        "secret": "Keys and passwords of this installation"
       },
       "scope": {
         "systemPrompt": "System prompt of the app",
@@ -10943,7 +10950,106 @@
         "duration": "{{ms}} ms"
       },
       "people_one": "{{count}} person",
-      "people_other": "{{count}} people"
+      "people_other": "{{count}} people",
+      "evaluation": {
+        "title": "Evaluation",
+        "subtitle": "Measure a guardrail on sample texts before it warns or blocks: how much it finds (recall) and how often it is right (precision). The sample texts are made up; nothing of a real chat is used.",
+        "loadError": "The evaluation could not be loaded",
+        "runLoadError": "The run could not be loaded",
+        "newRun": "New evaluation",
+        "pickSet": "Sample texts",
+        "pickDetectors": "What to measure",
+        "allBuiltin": "All built-in patterns",
+        "allBuiltinHint": "For comparison: every pattern iHub ships, without your own words or patterns.",
+        "secretsHint": "Keys and passwords of this installation are never measured: the sample texts cannot hold them.",
+        "start": "Start evaluation",
+        "started": "Evaluation started.",
+        "finished": "Evaluation finished.",
+        "runs": "Evaluations",
+        "noRuns": "Nothing evaluated yet.",
+        "runsError": "The evaluations could not be loaded: {{error}}",
+        "retry": "Try again",
+        "deleteRun": "Delete this run",
+        "deleted": "Run deleted.",
+        "sets": "Sample texts",
+        "shipped": "Shipped",
+        "setFacts_one": "{{count}} text",
+        "setFacts_other": "{{count}} texts",
+        "howToRead": "How to read the numbers",
+        "builtinShort": "Built-in patterns",
+        "customKind": "Own pattern \"{{label}}\"",
+        "na": "n/a",
+        "cancel": "Cancel",
+        "progress": "Progress",
+        "progressText": "{{done}} of {{total}} checked",
+        "resultTitle": "Evaluation result",
+        "resultOn": "On \"{{set}}\", started {{when}}",
+        "readHint": "Right: found as expected. Missed: in the sample but not found; such text would leave unchecked. Invented: found where the sample has nothing; a person would be warned for nothing. Click a number to see the texts.",
+        "itemError": "The detector failed on this text; it counts as nothing found.",
+        "state": {
+          "queued": "Waiting",
+          "running": "Running",
+          "done": "Done",
+          "failed": "Failed",
+          "cancelled": "Cancelled",
+          "interrupted": "Interrupted"
+        },
+        "ended": {
+          "failed": "This run failed. Start it again.",
+          "cancelled": "This run was cancelled.",
+          "interrupted": "This run stopped when the server restarted. Start it again."
+        },
+        "detector": {
+          "guardrail": "Guardrail \"{{name}}\"",
+          "builtin": "Built-in patterns: {{kinds}}",
+          "wordlist": "Word list \"{{label}}\"",
+          "regex": "Own pattern \"{{label}}\""
+        },
+        "outcome": {
+          "right": "Right",
+          "missed": "Missed",
+          "invented": "Invented",
+          "wrongKind": "Wrong kind",
+          "wrongKindNote": "found as another kind"
+        },
+        "legend": {
+          "sample": "Text",
+          "expected": "expected",
+          "found": "found"
+        },
+        "drawer": {
+          "hint": "Underlined: what the sample says should be found. Outlined: what was found.",
+          "empty": "No texts.",
+          "more": "Show more texts"
+        },
+        "table": {
+          "kind": "Kind",
+          "expected": "Expected",
+          "precision": "Precision",
+          "recall": "Recall",
+          "total": "Covered kinds",
+          "all": "all kinds",
+          "notCovered": "Not covered",
+          "few": "Few examples: treat as a rough guide",
+          "summary": "Precision {{precision}} · Recall {{recall}} · Characters hidden {{chars}} · Texts that would leak: {{leaking}}",
+          "openCount": "{{outcome}}: {{count}} for {{kind}}. Show the texts",
+          "errors_one": "{{count}} text failed",
+          "errors_other": "{{count}} texts failed"
+        },
+        "badge": {
+          "label": "Last evaluation",
+          "numbers": "Precision {{precision}}, recall {{recall}}",
+          "stale": "Stale",
+          "staleHint": "The detectors changed after this evaluation. Run it again.",
+          "incomplete_one": "Incomplete: {{count}} text not checked",
+          "incomplete_other": "Incomplete: {{count}} texts not checked",
+          "none": "This guardrail was never measured on sample texts.",
+          "evaluateFirst": "Evaluate first"
+        },
+        "entityModel": "Entity model \"{{name}}\"",
+        "entityService": "NER service \"{{name}}\"",
+        "licence": "Licence: {{licence}}"
+      }
     }
   },
   "cloudStorage": {
@@ -16122,7 +16228,12 @@
     "GOAL_NOT_AVAILABLE": "This chat cannot work until done: it must be a chat with an agent, have a message, and the feature must be on.",
     "AGENT_PROCEDURE_NOT_AVAILABLE": "An agent with a fixed procedure starts its workflow only from a new message.",
     "AGENT_LIMIT_REACHED": "You have as many agents as you may have ({{limit}}). Delete one to create another.",
-    "AGENTS_UNAVAILABLE": "Agents cannot be stored right now. Try again later."
+    "AGENTS_UNAVAILABLE": "Agents cannot be stored right now. Try again later.",
+    "GUARDRAIL_EVAL_SET_NOT_FOUND": "This set of sample texts does not exist.",
+    "GUARDRAIL_EVAL_RUN_NOT_FOUND": "This evaluation does not exist.",
+    "GUARDRAIL_EVAL_DETECTOR_UNAVAILABLE": "This cannot be evaluated. Check that the guardrail still exists and has a word list or a pattern.",
+    "GUARDRAIL_EVAL_RUN_STATE": "This evaluation cannot be changed in its current state.",
+    "GUARDRAIL_EVAL_QUEUE_FULL": "Five evaluations are waiting already. Try again in a minute."
   },
   "workspace": {
     "backTo": "Back to {{name}}",

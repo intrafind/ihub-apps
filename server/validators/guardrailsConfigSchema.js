@@ -163,6 +163,13 @@ const overrideSchema = z
   })
   .strict();
 
+/**
+ * Ids that name an admin page under /admin/guardrails/, so a new guardrail
+ * cannot take them. Checked when one is created, not here: a stored file that
+ * already has such an id must still load, or every guardrail in it stops.
+ */
+export const RESERVED_GUARDRAIL_IDS = Object.freeze(['evaluation']);
+
 export const guardrailSchema = z
   .object({
     id: z.string().regex(ID_PATTERN),
