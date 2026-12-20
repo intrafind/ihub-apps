@@ -31,7 +31,8 @@ const ID = /^[A-Za-z0-9][A-Za-z0-9._-]{0,47}$/;
 
 /** A base URL of an OpenAI-compatible endpoint as the chat completions URL. */
 function chatCompletionsUrl(url, provider) {
-  const trimmed = url.trim().replace(/\/+$/, '');
+  let trimmed = url.trim();
+  while (trimmed.endsWith('/')) trimmed = trimmed.slice(0, -1);
   if (provider === 'local' && trimmed.endsWith('/v1')) return `${trimmed}/chat/completions`;
   return trimmed;
 }

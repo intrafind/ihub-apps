@@ -175,7 +175,7 @@ export function percentile(values, share) {
  * @returns {Object}
  */
 export function summarize(tasks) {
-  const count = predicate => tasks.filter(predicate).length;
+  const count = predicate => tasks.filter(task => predicate(task)).length;
   const endStates = {};
   for (const task of tasks) endStates[task.endState] = (endStates[task.endState] || 0) + 1;
   const column = key => tasks.map(task => task[key]);
