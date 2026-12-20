@@ -340,6 +340,11 @@ async function revisePlan(toolId, params, options, deps) {
       { steps: workflow.steps, results: workflow.results },
       {
         cause: { callId, toolId },
+        // Closing a step changes the plan read above: a change stored in
+        // between is not overwritten.
+        ...(toolId === PLAN_CLOSE_STEP_TOOL_ID && Number.isInteger(record.revision)
+          ? { expectedRevision: record.revision }
+          : {}),
         stepStates: (await engine.stepsOf(executionId)) || {},
         limits
       }
