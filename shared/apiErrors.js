@@ -405,7 +405,9 @@ export const CHAT_ERROR_CODES = Object.freeze({
 export const MCP_APP_ERROR_CODES = Object.freeze({
   MCP_AUTH_REFRESH_FAILED: 503,
   APPROVAL_REQUIRED_NO_USER: 403,
-  APPROVAL_ALREADY_ANSWERED: 409
+  APPROVAL_ALREADY_ANSWERED: 409,
+  /** An administrator's rule says never to run the tool (`toolApproval.rules.deny`). */
+  TOOL_DENIED_BY_RULE: 403
 });
 
 /** Codes of the chat routes (`server/routes/chat`, `server/routes/chats.js`) that the client already tells apart. */

@@ -15,6 +15,7 @@ import {
   MAX_TODO_TEXT,
   STALE_TODO_NUDGE,
   normalizeTodos,
+  lastTodosIn,
   openCount,
   todoSeam
 } from '../../services/agents/todoList.js';
@@ -167,6 +168,40 @@ describe('todoSeam', () => {
     seam.stepEnd();
     seam.preStep({ ...ctx, compaction: { wrapUp: true }, messages: ctx.messages });
     assert.equal(ctx.messages.length, 0);
+  });
+
+  it('keeps reminding a continued run of the list its transcript holds', () => {
+    const seam = todoSeam({ staleSteps: 1 });
+    const { ctx } = context();
+    const write = items => ({
+      role: 'assistant',
+      content: null,
+      tool_calls: [
+        { id: 'c', function: { name: 'todo_write', arguments: JSON.stringify({ items }) } }
+      ]
+    });
+    ctx.messages.push(write([{ text: 'Old', status: 'pending' }]));
+    ctx.messages.push({ role: 'tool', tool_call_id: 'c', content: 'Saved.' });
+    ctx.messages.push(write([{ text: 'Read', status: 'in_progress' }]));
+    seam.preStep(ctx);
+    assert.deepEqual(seam.state().items, [{ text: 'Read', status: 'in_progress' }]);
+    seam.stepEnd();
+    seam.preStep(ctx);
+    assert.match(String(ctx.messages.at(-1).content), /to-do list/);
+  });
+
+  it('finds no list in a transcript without a valid todo_write call', () => {
+    assert.equal(lastTodosIn([]), null);
+    assert.equal(lastTodosIn(null), null);
+    assert.equal(
+      lastTodosIn([
+        {
+          role: 'assistant',
+          tool_calls: [{ function: { name: 'todo_write', arguments: '{"items":[{"text":"a"}]}' } }]
+        }
+      ]),
+      null
+    );
   });
 
   it('reads arguments that came as text', () => {

@@ -92,6 +92,28 @@ function argsOf(info) {
 }
 
 /**
+ * The last list a `todo_write` call in the transcript set: a run continued
+ * after an approval or a restart starts from its transcript, and keeps
+ * reminding the agent of the list it had.
+ *
+ * @param {Array<Object>} messages
+ * @returns {Array<{text: string, status: string}>|null}
+ */
+export function lastTodosIn(messages) {
+  if (!Array.isArray(messages)) return null;
+  for (let i = messages.length - 1; i >= 0; i -= 1) {
+    const calls = messages[i]?.role === 'assistant' ? messages[i].tool_calls : null;
+    if (!Array.isArray(calls)) continue;
+    for (let j = calls.length - 1; j >= 0; j -= 1) {
+      if (calls[j]?.function?.name !== TODO_WRITE_TOOL_ID) continue;
+      const checked = normalizeTodos(argsOf({ args: calls[j].function.arguments })?.items);
+      if (checked.ok) return checked.items;
+    }
+  }
+  return null;
+}
+
+/**
  * The seam of an agent run's to-do list.
  *
  * @param {Object} [options]
@@ -101,10 +123,16 @@ function argsOf(info) {
 export function todoSeam({ staleSteps = STALE_TODO_STEPS } = {}) {
   let items = null;
   let stepsSinceUpdate = 0;
+  let seeded = false;
 
   return {
     name: 'todo',
     preStep(ctx) {
+      // A continued run: the list it had is in the transcript it starts from.
+      if (!seeded) {
+        seeded = true;
+        if (!items) items = lastTodosIn(ctx?.messages);
+      }
       // The loop forces the final answer, or tells the model to wrap up
       // because the context is nearly full: no instruction to go on.
       if (ctx?.forceFinish === true || ctx?.compaction?.wrapUp === true) return;
