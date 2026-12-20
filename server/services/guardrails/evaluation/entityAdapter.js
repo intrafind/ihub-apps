@@ -17,7 +17,12 @@ import { canonicalJson } from '../../../storage/canonicalJson.js';
 import { ServiceError } from '../../../utils/ServiceError.js';
 import logger from '../../../utils/logger.js';
 import { detectEntities } from '../detectors/entities/entityPool.js';
-import { MODEL_ID, listEntityModels, modelKinds } from '../detectors/entities/modelInfo.js';
+import {
+  MODEL_ID,
+  listEntityModels,
+  modelKinds,
+  modelVersion
+} from '../detectors/entities/modelInfo.js';
 import { detectWithService } from '../detectors/entities/nerService.js';
 import { registerEvalDetector } from './adapters.js';
 
@@ -50,6 +55,9 @@ registerEvalDetector('entities', {
       : null;
     if (!model) throw unavailable('No entity model with this id', { model: id || null });
     const { info, dir } = model;
+    // The files as this run records them: a change during the run fails the
+    // texts after it (MODEL_CHANGED) instead of mixing two configurations.
+    const version = info.service ? null : await modelVersion(dir);
     const resolved = {
       key: `entities:${model.id}`,
       type: 'entities',
@@ -61,7 +69,7 @@ registerEvalDetector('entities', {
       detect: info.service
         ? text => detectWithService(info, text)
         : async text => {
-            const { found, backend } = await detectEntities(dir, text);
+            const { found, backend } = await detectEntities(dir, text, { version });
             if (backend && backend !== resolved.runtime) {
               if (info.runtime?.device === 'gpu' && backend !== 'native-gpu') {
                 logger.warn('Entity model asked for a GPU but runs on the CPU', {

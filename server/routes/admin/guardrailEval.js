@@ -321,10 +321,17 @@ export default function registerAdminGuardrailEvalRoutes(app) {
    *       404:
    *         description: "`GUARDRAIL_EVAL_RUN_NOT_FOUND`"
    *       409:
-   *         description: "`GUARDRAIL_EVAL_RUN_STATE` with `reason: setChanged`: the run's sample texts changed since it ran"
+   *         description: "`GUARDRAIL_EVAL_RUN_STATE` with `reason: notDone` (the run has no result: queued, running, cancelled, failed or interrupted) or `reason: setChanged` (the run's sample texts changed since it ran)"
    */
   app.get(buildServerPath(`${BASE}/runs/:runId/items`), adminAuth, async (req, res) => {
     const run = await findRun(req.params.runId);
+    // Texts only for a finished run: a run cancelled after its last batch can
+    // have written items its result does not stand for.
+    if (run.state !== 'done') {
+      throw new ServiceError('GUARDRAIL_EVAL_RUN_STATE', 'This run has no result to show.', {
+        details: { runId: run.id, reason: 'notDone' }
+      });
+    }
     const { detector, kind, outcome } = req.query;
     if (outcome !== undefined && !ITEM_OUTCOMES.includes(outcome)) {
       throw new ServiceError('VALIDATION_FAILED', 'Unknown outcome', {

@@ -44,8 +44,12 @@ function evict(key) {
   void releaseWhenIdle(entry);
 }
 
-async function acquire(dir) {
-  const key = `${dir}\n${await modelVersion(dir)}`;
+async function acquire(dir, expected) {
+  const version = await modelVersion(dir);
+  if (expected && version !== expected) {
+    throw Object.assign(new Error('The model files changed'), { code: 'MODEL_CHANGED' });
+  }
+  const key = `${dir}\n${version}`;
   for (const cached of [...models.keys()]) {
     if (cached !== key && cached.startsWith(`${dir}\n`)) evict(cached);
   }
@@ -66,10 +70,10 @@ async function acquire(dir) {
   return entry;
 }
 
-parentPort.on('message', async ({ id, dir, text }) => {
+parentPort.on('message', async ({ id, dir, text, version }) => {
   let entry = null;
   try {
-    entry = await acquire(dir);
+    entry = await acquire(dir, version);
     const model = await entry.loading;
     const found = await model.detect(text);
     parentPort.postMessage({ id, ok: true, found, backend: model.backend });

@@ -67,7 +67,7 @@ export function foldWithOrigin(text) {
  * @returns {boolean}
  */
 export function isContinuation(token, style) {
-  const piece = token.replace(WORD_MARKERS, '');
+  const piece = pieceText(token, style);
   // Punctuation after a word ("Müller,") is not part of it.
   if (PUNCTUATION_ONLY.test(piece)) return false;
   if (style === 'wordpiece') return token.startsWith('##');
@@ -95,7 +95,7 @@ export function continuationFlags(tokens, style) {
       return;
     }
     flags.push(!afterMarker && !afterPunctuation && k > 0 && isContinuation(token, style));
-    const piece = token.replace(WORD_MARKERS, '');
+    const piece = pieceText(token, style);
     afterMarker = false;
     afterPunctuation = piece.length > 0 && PUNCTUATION_ONLY.test(piece);
   });
@@ -114,6 +114,27 @@ export function markerStyle(tokenizerJson) {
   const pre = JSON.stringify(tokenizerJson?.pre_tokenizer || {});
   if (type === 'BPE' && pre.includes('ByteLevel')) return 'bytelevel';
   return 'sentencepiece';
+}
+
+/**
+ * The text of a token without its word marker. A byte-level token is decoded
+ * from its byte characters first ("âĢľ" is "“"); a token that holds only
+ * part of a character stays as it is.
+ */
+function pieceText(token, style) {
+  if (style !== 'bytelevel') return token.replace(WORD_MARKERS, '');
+  const table = byteTable();
+  const bytes = [];
+  for (const char of token) {
+    const byte = table.get(char);
+    if (byte === undefined) return token.replace(WORD_MARKERS, '');
+    bytes.push(byte);
+  }
+  try {
+    return new TextDecoder('utf-8', { fatal: true }).decode(Uint8Array.from(bytes)).trimStart();
+  } catch {
+    return token.replace(WORD_MARKERS, '');
+  }
 }
 
 /** The byte each character of a byte-level BPE token stands for (the GPT-2 table). */

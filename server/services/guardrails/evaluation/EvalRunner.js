@@ -297,10 +297,20 @@ export class EvalRunner {
     const locks = this.locks;
     if (!locks) return this.execute(runId, detectors);
     for (;;) {
+      let started = false;
       try {
-        return await locks.withLock(LOCK_NAME, () => this.execute(runId, detectors), LOCK_OPTIONS);
+        return await locks.withLock(
+          LOCK_NAME,
+          () => {
+            started = true;
+            return this.execute(runId, detectors);
+          },
+          LOCK_OPTIONS
+        );
       } catch (error) {
-        if (!(error instanceof LockTimeoutError)) throw error;
+        // Only a wait for the lock is retried. A storage lock that timed out
+        // inside the run is the run's failure, for drain() to record.
+        if (started || !(error instanceof LockTimeoutError)) throw error;
         const stored = await this.store.get(runId);
         if (stored?.state !== 'queued' || stored.cancelRequested) return undefined;
       }

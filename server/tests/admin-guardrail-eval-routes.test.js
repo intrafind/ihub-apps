@@ -450,7 +450,7 @@ describe('guardrail evaluation routes', () => {
       id: newRunId(),
       setId: 'shipped-de-mixed-v1',
       setContentHash: 'sha256:an-older-version',
-      state: 'completed',
+      state: 'done',
       progress: { done: 0, total: 0 },
       createdAt: new Date().toISOString(),
       detectors: []
@@ -460,6 +460,21 @@ describe('guardrail evaluation routes', () => {
     assert.equal(res.statusCode, 409);
     assert.equal(res.body.code, 'GUARDRAIL_EVAL_RUN_STATE');
     assert.equal(res.body.details.reason, 'setChanged');
+  });
+
+  it('shows no texts for a run without a result', async () => {
+    const run = {
+      id: newRunId(),
+      setId: 'shipped-de-mixed-v1',
+      state: 'cancelled',
+      progress: { done: 0, total: 0 },
+      createdAt: new Date().toISOString(),
+      detectors: []
+    };
+    await getRunStore().create(run);
+    const res = await call('get', '/runs/:runId/items', { params: { runId: run.id } });
+    assert.equal(res.statusCode, 409);
+    assert.equal(res.body.details.reason, 'notDone');
   });
 
   it('marks a run a stopped worker left behind as interrupted', async () => {

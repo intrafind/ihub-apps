@@ -109,12 +109,15 @@ function ensureWorker() {
  *
  * @param {string} dir - Absolute path of a model directory
  * @param {string} text
+ * @param {{version?: string}} [options] - `version` (from `modelVersion`) pins the model's files:
+ *   the job fails with `MODEL_CHANGED` when they changed since, so one evaluation run never mixes
+ *   two configurations
  * @returns {Promise<{found: Array<{start: number, end: number, kind: string, score: number}>, backend: string}>}
  *   `backend` is the runtime that ran the model: `native-gpu`, `native-cpu` or `wasm`
- * @throws {Error} With `code` `MODEL_INVALID`, `DETECT_FAILED`, `THREAD_TIMEOUT`,
+ * @throws {Error} With `code` `MODEL_INVALID`, `MODEL_CHANGED`, `DETECT_FAILED`, `THREAD_TIMEOUT`,
  *   `THREAD_ERROR` or `THREAD_EXIT`
  */
-export function detectEntities(dir, text) {
+export function detectEntities(dir, text, { version } = {}) {
   return new Promise((resolve, reject) => {
     const thread = ensureWorker();
     const id = ++nextId;
@@ -124,7 +127,7 @@ export function detectEntities(dir, text) {
     thread.ref();
     // A new job does not restart the deadline of the one the thread works on.
     if (!timer) watch();
-    thread.postMessage({ id, dir, text });
+    thread.postMessage({ id, dir, text, version });
   });
 }
 

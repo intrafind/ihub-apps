@@ -3,6 +3,9 @@
 
 import { describe, it } from 'node:test';
 import assert from 'node:assert/strict';
+import { execFileSync } from 'node:child_process';
+import path from 'node:path';
+import { fileURLToPath } from 'node:url';
 import {
   createSession,
   disableRuntimeTelemetry
@@ -48,16 +51,33 @@ async function runOnce({ ort, session }) {
   return output.y.data[0];
 }
 
+const SERVER_DIR = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../..');
+
 describe('entity model runtime', () => {
-  it('switches off the native runtime telemetry, keeping an admin value', () => {
-    assert.equal(process.env.ORT_DISABLE_TELEMETRY, '1');
+  it('switches off the native runtime telemetry when nothing is set', () => {
+    // In a process of its own: the test runner may pass an admin value on.
+    const env = { ...process.env };
+    delete env.ORT_DISABLE_TELEMETRY;
+    const script =
+      "await import('./services/guardrails/detectors/entities/runtime.js');" +
+      'process.stdout.write(String(process.env.ORT_DISABLE_TELEMETRY));';
+    const output = execFileSync(process.execPath, ['--input-type=module', '-e', script], {
+      cwd: SERVER_DIR,
+      env,
+      encoding: 'utf8'
+    });
+    assert.equal(output, '1');
+  });
+
+  it('keeps an admin value of the telemetry switch', () => {
     const before = process.env.ORT_DISABLE_TELEMETRY;
     try {
       process.env.ORT_DISABLE_TELEMETRY = '0';
       disableRuntimeTelemetry();
       assert.equal(process.env.ORT_DISABLE_TELEMETRY, '0');
     } finally {
-      process.env.ORT_DISABLE_TELEMETRY = before;
+      if (before === undefined) delete process.env.ORT_DISABLE_TELEMETRY;
+      else process.env.ORT_DISABLE_TELEMETRY = before;
     }
   });
 

@@ -88,6 +88,20 @@ describe('alignTokens', () => {
     ]);
   });
 
+  it('reads byte-level punctuation as characters', () => {
+    // “Anna” Müller, schon: the quotes are byte characters of a GPT-2 style tokenizer.
+    const tokens = ['âĢľ', 'Anna', 'âĢĿ', 'ĠMÃ¼ller', ',', 'Ġsch', 'on'];
+    assert.deepEqual(continuationFlags(tokens, 'bytelevel'), [
+      false,
+      false,
+      false,
+      false,
+      false,
+      false,
+      true
+    ]);
+  });
+
   it('tells word starts from continuations, punctuation never continues', () => {
     assert.equal(isContinuation('##ller', 'wordpiece'), true);
     assert.equal(isContinuation('Müller', 'wordpiece'), false);

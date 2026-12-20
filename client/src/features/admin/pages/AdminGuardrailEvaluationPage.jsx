@@ -76,8 +76,11 @@ export default function AdminGuardrailEvaluationPage() {
   });
   const [starting, setStarting] = useState(false);
 
-  // Polls can overlap: only the newest request may set the list or its error.
+  // A refresh by hand can overlap a poll: only the newest request may set the
+  // list or its error. Each settled request counts up `polls`, which
+  // schedules the next poll, so polls themselves never overlap.
   const runsRequestRef = useRef(0);
+  const [polls, setPolls] = useState(0);
   const loadRuns = useCallback(async () => {
     const request = ++runsRequestRef.current;
     try {
@@ -89,6 +92,8 @@ export default function AdminGuardrailEvaluationPage() {
       if (request !== runsRequestRef.current) return;
       // The list of runs is a help; starting a run works without it.
       setRunsError(getAdminApiErrorMessage(error));
+    } finally {
+      if (request === runsRequestRef.current) setPolls(count => count + 1);
     }
   }, []);
 
@@ -130,12 +135,12 @@ export default function AdminGuardrailEvaluationPage() {
     void load();
   }, [load]);
 
-  // Refresh the list while a run is going.
+  // Refresh the list while a run is going, 2 seconds after the last answer.
   useEffect(() => {
     if (!runs.some(isActiveRun)) return undefined;
-    const timer = setInterval(loadRuns, 2000);
-    return () => clearInterval(timer);
-  }, [runs, loadRuns]);
+    const timer = setTimeout(loadRuns, 2000);
+    return () => clearTimeout(timer);
+  }, [runs, polls, loadRuns]);
 
   const guardrailItems = detectors.filter(item => item.kind === 'guardrail');
   const builtin = detectors.find(item => item.type === 'builtin');
