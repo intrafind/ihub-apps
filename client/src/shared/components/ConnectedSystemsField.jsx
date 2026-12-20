@@ -39,7 +39,7 @@ export function CheckboxSwitch({ checked, onChange, label, help, disabled = fals
           disabled={disabled}
           className={CHECKBOX_CLASS}
         />
-        <label htmlFor={id} className="ml-2 block text-sm text-gray-900 dark:text-gray-100">
+        <label htmlFor={id} className="ml-2 block text-sm text-fg">
           {label}
         </label>
       </div>
