@@ -175,9 +175,12 @@ function PlanCard({ runId, loading = false, version = '' }) {
       })
       .catch(error => {
         if (!current) return;
-        // The run or its plan is gone (it is no longer kept): the card says so
+        // The run or its plan is gone (no longer kept: 404, or its definition was removed): the card says so
         // instead of showing the last plan it read. Other failures keep it.
-        if (error?.response?.status === 404) {
+        const gone =
+          error?.response?.status === 404 ||
+          error?.response?.data?.code === 'WORKFLOW_DEFINITION_MISSING';
+        if (gone) {
           statusRef.current = null;
           setPlan(null);
         }

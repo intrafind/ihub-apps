@@ -237,6 +237,24 @@ describe('the plan card', () => {
     );
   });
 
+  it('says so when the definition of a plan it showed was removed', async () => {
+    const { rerender } = render(<PlanCard runId="plan-1" version="a" />);
+    await screen.findByTestId('plan-steps');
+    mockGet.mockImplementation(() =>
+      Promise.reject(
+        Object.assign(new Error('gone'), {
+          response: { status: 409, data: { code: 'WORKFLOW_DEFINITION_MISSING' } }
+        })
+      )
+    );
+    rerender(<PlanCard runId="plan-1" version="b" />);
+    await waitFor(() =>
+      expect(screen.getByTestId('plan-card')).toHaveTextContent(
+        'The plan of this answer cannot be shown.'
+      )
+    );
+  });
+
   it('keeps a read that a step change overtakes, and reads once more after it', async () => {
     let answer;
     mockGet.mockImplementation(
