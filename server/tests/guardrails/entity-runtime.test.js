@@ -62,7 +62,7 @@ describe('entity model runtime', () => {
     assert.equal(await runOnce(created), 3.5);
   });
 
-  it('runs on the CPU when a GPU is asked for and CUDA is not there', async t => {
+  it('runs on the CPU when a GPU is asked for and none is there', async t => {
     const nativeLoads = await import('onnxruntime-node').then(
       () => true,
       () => false
@@ -74,7 +74,7 @@ describe('entity model runtime', () => {
       return;
     }
     const created = await createSession(identityModel(), { device: 'gpu' });
-    if (created.backend === 'native-gpu') t.diagnostic('CUDA is available on this machine');
+    if (created.backend === 'native-gpu') t.diagnostic('A GPU is available on this machine');
     else assert.equal(created.backend, 'native-cpu');
     assert.equal(await runOnce(created), 3.5);
   });

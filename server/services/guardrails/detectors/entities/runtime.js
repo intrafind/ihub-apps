@@ -11,13 +11,17 @@
  * - **wasm** (`onnxruntime-web`): runs everywhere, also in the browser.
  *
  * `engine: "auto"` (the default) takes native when it loads and WebAssembly
- * otherwise. `device: "gpu"` asks native for CUDA and falls back to its CPU
- * when CUDA is not there. The backend that ran is returned, so a measurement
+ * otherwise. `device: "gpu"` asks native for the system's GPU provider
+ * (DirectML on Windows, CoreML on macOS, CUDA on Linux x64) and falls back to
+ * its CPU when that is not there. The backend that ran is returned, so a measurement
  * says what it measured.
  *
  * @module services/guardrails/detectors/entities/runtime
  */
 import os from 'node:os';
+
+/** The GPU provider of the native runtime per system: DirectML, CoreML, CUDA. */
+const GPU_PROVIDERS = { win32: 'dml', darwin: 'coreml', linux: 'cuda' };
 
 /** Threads a model uses on the CPU when `labels.json` sets none. */
 export const DEFAULT_THREADS = 2;
@@ -64,17 +68,18 @@ export async function createSession(modelBytes, { engine = 'auto', device = 'cpu
       intraOpNumThreads: count,
       interOpNumThreads: 1
     };
-    if (device === 'gpu') {
+    const gpuProvider = GPU_PROVIDERS[process.platform];
+    if (device === 'gpu' && gpuProvider) {
       try {
         const session = await native.InferenceSession.create(modelBytes, {
           ...base,
-          // A missing CUDA library is expected here, not an error to print.
+          // A missing GPU library is expected here, not an error to print.
           logSeverityLevel: 4,
-          executionProviders: ['cuda']
+          executionProviders: [gpuProvider]
         });
         return { ort: native, session, backend: 'native-gpu' };
       } catch {
-        // No CUDA here: run on the CPU instead.
+        // No usable GPU here: run on the CPU instead.
       }
     }
     const session = await native.InferenceSession.create(modelBytes, {
