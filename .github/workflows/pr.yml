@@ -198,8 +198,10 @@ jobs:
       - route-crawl
       - accessibility
       - security
-    # Always: a required check that is skipped would pass without a run.
-    if: ${{ always() }}
+    # Runs whatever the jobs above did, so a failed job fails it. Not when the run itself is
+    # cancelled (a newer push replaced it): `always()` would then report a red check on a
+    # commit that is no longer the head of the pull request.
+    if: ${{ !cancelled() }}
     runs-on: ubuntu-latest
     timeout-minutes: 5
     steps:
