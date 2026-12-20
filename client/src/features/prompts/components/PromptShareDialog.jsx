@@ -277,7 +277,7 @@ function PromptShareDialog({
                       {describe(share)}
                     </span>
                     {useOnly ? (
-                      <span className="text-sm text-gray-500 dark:text-gray-400 shrink-0">
+                      <span className="text-sm text-fg-muted shrink-0">
                         {labels.canUse || t('prompts.share.canUse', 'Can use')}
                       </span>
                     ) : (
