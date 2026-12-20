@@ -97,6 +97,8 @@ You can now test a guardrail on sample texts before it acts on real messages.
 
 The sample texts are made up. Nothing of a real chat is used.
 
+![Result of the guardrail Personal data on the German sample texts: per kind the expected, right, missed and invented passages, precision and recall](../../assets/screenshots/releases/guardrail-evaluation-result.png)
+
 **Learn more:** [Evaluate a Guardrail](../../guardrails-evaluation.md)
 ## Let a Workflow Run by Itself, on a Schedule or When Another System Calls It (Preview)
 

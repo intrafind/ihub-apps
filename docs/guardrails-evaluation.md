@@ -20,6 +20,8 @@ You find it under **Admin → Platform → Guardrails → Evaluation** (`/admin/
 4. Select **Start evaluation**. The result page opens and shows the progress. A run of the shipped
    sets takes a few seconds.
 
+![New evaluation: the German and English sample texts on the left, the guardrails to measure on the right](assets/screenshots/guardrails-evaluation-new.png)
+
 Only the word lists, built-in patterns and your own patterns of a guardrail are measured. Keys and
 passwords of this installation are never measured: a sample text cannot hold them.
 
@@ -35,9 +37,11 @@ For each guardrail, a table shows per kind of content:
 | **Expected** | Passages the sample texts mark as this kind |
 | **Right** | Passages the guardrail found as expected |
 | **Missed** | Passages in the samples that the guardrail did not find. In a real chat, such text would leave unchecked |
-| **Invented** | Passages the guardrail found where the samples have nothing. A person would be warned for nothing |
+| **Invented** | Passages the guardrail found where the samples have nothing of that kind. A person would be warned for nothing |
 | **Precision** | How often a find is right: Right ÷ (Right + Invented) |
 | **Recall** | How much of what is there is found: Right ÷ (Right + Missed) |
+
+![Result of the guardrail Personal data on the German sample texts: per kind the expected, right, missed and invented passages, precision and recall](assets/screenshots/guardrails-evaluation-result.png)
 
 Select a number to read the texts behind it. Underlined passages are expected, outlined passages
 were found. The list under each text names each passage with its outcome.
@@ -112,6 +116,8 @@ your own patterns.
 - Each expected passage and each find is used once; the largest overlaps are paired first.
 - Finds of one kind that are separated only by spaces, commas, hyphens, full stops or one line
   break count as one find, so "Anna" and "Kowalski" found apart count as "Anna Kowalski".
+- A find of the wrong kind, such as a tax ID found as a phone number, counts twice: the tax ID as
+  missed and the phone number as invented.
 
 ## Related
 

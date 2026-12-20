@@ -91,7 +91,10 @@ export default function EvalTextView({ item }) {
       {rows.length > 0 && (
         <ul className="mt-3 space-y-1 text-sm">
           {rows.map(row => (
-            <li key={`${row.outcome}-${row.span.start}-${row.span.end}`} className="flex gap-2">
+            <li
+              key={`${row.outcome}-${row.span.kind}-${row.span.start}-${row.span.end}`}
+              className="flex gap-2"
+            >
               <span className="w-20 shrink-0 font-medium text-fg-strong">{row.label}</span>
               <span className="text-fg-muted">{kindLabel(row.span.kind, t)}</span>
               <span className="min-w-0 break-words font-mono text-xs leading-5">

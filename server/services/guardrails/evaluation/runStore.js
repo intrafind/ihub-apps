@@ -183,8 +183,11 @@ export class RunStore {
    */
   async remove(runId) {
     if (!isRunId(runId)) return false;
+    // The record first, so a run whose texts are gone is never shown as done.
+    // An interrupted delete leaves at most a blob that no run points to.
+    const removed = await this.documents.delete(RUNS_NAMESPACE, runId);
     await this.blobs.delete(RUNS_NAMESPACE, itemsKeyOf(runId));
-    return this.documents.delete(RUNS_NAMESPACE, runId);
+    return removed;
   }
 }
 

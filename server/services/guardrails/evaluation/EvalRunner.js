@@ -233,6 +233,7 @@ export class EvalRunner {
     }
     if (run.state === 'cancelled') {
       this.queue = this.queue.filter(id => id !== runId);
+      this.pending.delete(runId);
       recordGuardrailEvalRun('cancelled', 0);
     }
     return run;
