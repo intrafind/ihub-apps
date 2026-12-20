@@ -21,7 +21,7 @@ import {
   planToolGrantOf,
   reapprovalStepOf
 } from '../../services/agents/planMode.js';
-import { workflowOfPlan, webSearchEngineOf } from '../../services/agents/planToWorkflow.js';
+import { planSearchesTheWeb, workflowOfPlan } from '../../services/agents/planToWorkflow.js';
 
 const AGENT = Object.freeze({
   id: `agt_${'a'.repeat(32)}`,
@@ -49,8 +49,6 @@ const PLAN = Object.freeze({
   ]
 });
 
-const BRAVE = { id: 'brave', definition: 'com.intrafind/brave-search', enabled: true };
-
 function definitionWithGates() {
   const grant = planToolGrantOf(AGENT.content.tools);
   const checked = checkModelPlan(PLAN, { grant });
@@ -74,7 +72,7 @@ describe('a finished plan as a personal workflow', () => {
     assert.ok(ids.includes(PLAN_APPROVAL_STEP_ID), 'the run had its approval');
     assert.ok(ids.includes(`${PLAN_REAPPROVAL_PREFIX}1`), 'and the approval of a revision');
 
-    const { workflow, error } = workflowOfPlan(definition, { catalog: { installations: [BRAVE] } });
+    const { workflow, error } = workflowOfPlan(definition, { engine: 'brave' });
     assert.equal(error, undefined);
     assert.deepEqual(
       workflow.steps.map(step => step.id),
@@ -94,40 +92,22 @@ describe('a finished plan as a personal workflow', () => {
   it('takes the name the person gives, trimmed and bounded', () => {
     const { workflow } = workflowOfPlan(definitionWithGates(), {
       name: `  ${'n'.repeat(200)} `,
-      catalog: { installations: [BRAVE] }
+      engine: 'brave'
     });
     assert.equal(workflow.name.en, 'n'.repeat(120));
   });
 
   it('says so when a step searches the web and the installation has no engine', () => {
-    const result = workflowOfPlan(definitionWithGates(), {
-      catalog: { installations: [{ id: 'jira', definition: 'jira', enabled: true }] }
-    });
+    const result = workflowOfPlan(definitionWithGates(), { engine: null });
     assert.match(result.error, /Step "find" searches the web/);
   });
 
-  it('names the first enabled web search engine', () => {
+  it('knows whether a plan searches the web', () => {
+    assert.equal(planSearchesTheWeb(definitionWithGates()), true);
     assert.equal(
-      webSearchEngineOf({
-        installations: [
-          { ...BRAVE, id: 'off', enabled: false },
-          { id: 'jira', definition: 'jira' },
-          BRAVE
-        ]
-      }),
-      'brave'
+      planSearchesTheWeb({ steps: [{ id: 'a', kind: 'agent-step', tools: [] }] }),
+      false
     );
-    assert.equal(webSearchEngineOf(null), null);
-  });
-
-  it('names the first engine the person may use, in the order auto takes them', () => {
-    const STAAN = { id: 'staan', definition: 'com.intrafind/staan-search', enabled: true };
-    const catalog = { installations: [STAAN, BRAVE] };
-    const mayUse = ids => ({ id: 'ada', permissions: { integrations: new Set(ids) } });
-    assert.equal(webSearchEngineOf(catalog, mayUse(['*'])), 'brave');
-    assert.equal(webSearchEngineOf(catalog, mayUse(['staan'])), 'staan');
-    assert.equal(webSearchEngineOf(catalog, mayUse([])), null);
-    const refused = workflowOfPlan(definitionWithGates(), { catalog, user: mayUse([]) });
-    assert.match(refused.error, /no web search engine of this installation is available to you/);
+    assert.equal(planSearchesTheWeb(null), false);
   });
 });

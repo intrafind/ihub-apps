@@ -88,7 +88,10 @@ import {
 import { startWorkflow } from '../services/workflow/startWorkflow.js';
 import { getWorkflowEngineV2, isV2State } from '../services/workflow/v2/engine.js';
 import { getDefinitionStore } from '../services/workflow/v2/DefinitionStore.js';
-import { workflowOfPlan } from '../services/agents/planToWorkflow.js';
+import { planSearchesTheWeb, workflowOfPlan } from '../services/agents/planToWorkflow.js';
+import { resolveWebSearchEngine } from '../services/tools/webSearchResolver.js';
+import { loadTools } from '../services/tools/catalog.js';
+import { AUTO_ENGINE } from '../services/search/webSearchEngines.js';
 import { getExecutionRegistry } from '../services/workflow/ExecutionRegistry.js';
 import { assertProjectInputs } from '../services/workflow/projectNodes.js';
 import {
@@ -926,7 +929,7 @@ export default function registerUserWorkflowRoutes(
    *       Body `{ runId, name? }`: a completed run of the caller that wrote its own plan.
    *       The new workflow has the plan's steps in their order and its done criteria as
    *       the Check step. The approvals of the plan and the agent's own prompt are left
-   *       out; web search becomes the installation's first web search engine. Answers 201
+   *       out; web search becomes the first web search engine the caller may use. Answers 201
    *       with the workflow and its `Location`. 404 `NOT_FOUND` for a run that is not the
    *       caller's; 400 `VALIDATION_FAILED` for a run that is not a finished plan.
    *     tags:
@@ -968,11 +971,12 @@ export default function registerUserWorkflowRoutes(
     if (state.status !== 'completed') {
       throw new ServiceError('VALIDATION_FAILED', 'Only a plan that finished can be saved');
     }
-    const built = workflowOfPlan(record.definition, {
-      name: body.name,
-      catalog: userWorkflowCatalog(),
-      user: req.user
-    });
+    // The engine the plan's own web search took for this person (`auto`).
+    const searchEngine = planSearchesTheWeb(record.definition)
+      ? (resolveWebSearchEngine(AUTO_ENGINE, { user: req.user, tools: await loadTools() })?.id ??
+        null)
+      : null;
+    const built = workflowOfPlan(record.definition, { name: body.name, engine: searchEngine });
     if (built.error) throw refusal(built.error, 'USER_WORKFLOW_STEP_NOT_ALLOWED');
     const content = checkedContent('uwf_new', { workflow: built.workflow });
     await createOwned(

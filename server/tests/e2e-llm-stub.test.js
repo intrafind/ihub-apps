@@ -859,6 +859,23 @@ describe('the grading of a Check step', () => {
     assert.equal(checkGradingFor({ messages: [{ role: 'user', content: 'hi' }] }), null);
   });
 
+  test('grades criteria with named ids too', () => {
+    const body = {
+      messages: [
+        {
+          role: 'user',
+          content:
+            'Grade the text in the data block "target" against each criterion in the data block "criteria".\n' +
+            '[{\n  "id": "short",\n  "text": "Short"\n}]'
+        }
+      ]
+    };
+    assert.deepEqual(
+      JSON.parse(checkGradingFor(body)).criteria.map(entry => entry.id),
+      ['short']
+    );
+  });
+
   test('answers no grading when a criterion carries the unshaped marker', () => {
     const body = {
       messages: [

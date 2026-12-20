@@ -10,30 +10,22 @@
  * first web search engine the person may use, as a workflow step names one.
  */
 
-import { mayUseIntegration } from '../integrations/integrationAccess.js';
-import { isWebSearchEngine, sortWebSearchEngines } from '../search/webSearchEngines.js';
 import { isPlanApprovalStepId, WEB_SEARCH_STEP_TOOL } from './planMode.js';
 
 /** The most characters of a workflow name. */
 export const MAX_SAVED_NAME_CHARS = 120;
 
 /**
- * The installation id a step names for web search: the engine the plan's web
- * search took (`provider: auto`), the first enabled engine the person may use
- * in the order of {@link sortWebSearchEngines}; null when there is none.
+ * Whether a step of the plan searches the web, so the caller needs to name an
+ * engine (see {@link workflowOfPlan}).
  *
- * @param {{installations?: Array<{id: string, definition?: string, enabled?: boolean}>}} catalog
- * @param {Object} [user] - The person who saves the plan; without one, any engine.
- * @returns {string|null}
+ * @param {Object} definition
+ * @returns {boolean}
  */
-export function webSearchEngineOf(catalog, user = null) {
-  const engines = (catalog?.installations || []).filter(
-    instance => instance.enabled !== false && isWebSearchEngine(instance)
+export function planSearchesTheWeb(definition) {
+  return (Array.isArray(definition?.steps) ? definition.steps : []).some(
+    step => step.kind === 'agent-step' && step.tools?.includes(WEB_SEARCH_STEP_TOOL)
   );
-  const engine = sortWebSearchEngines(engines).find(
-    instance => !user || mayUseIntegration(instance, user)
-  );
-  return engine?.id ?? null;
 }
 
 /** The steps a step waits for, with each removed step replaced by what it waited for. */
@@ -103,14 +95,14 @@ function workflowStepOf(step, removed, engine) {
  * @param {Object} definition - The run's current definition (`record.definition`).
  * @param {Object} params
  * @param {string} [params.name] - The name the person gave; else the plan's own.
- * @param {Object} [params.catalog] - The installations (`userWorkflowCatalog()`).
- * @param {Object} [params.user] - The person who saves it: web search becomes an engine they may use.
+ * @param {string|null} [params.engine] - The installation id of the web search engine a
+ *   step names in place of the plan's web search: the one the plan's own search
+ *   took for this person (`resolveWebSearchEngine('auto', { user, tools })`).
  * @returns {{workflow: Object}|{error: string}}
  */
-export function workflowOfPlan(definition, { name = '', catalog = null, user = null } = {}) {
+export function workflowOfPlan(definition, { name = '', engine = null } = {}) {
   const steps = Array.isArray(definition?.steps) ? definition.steps : [];
   const removed = approvalsOf(steps);
-  const engine = webSearchEngineOf(catalog, user);
   const kept = [];
   for (const step of steps) {
     if (removed.has(step.id)) continue;

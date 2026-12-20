@@ -597,7 +597,11 @@ export function checkGradingFor(body) {
   const messages = Array.isArray(body?.messages) ? body.messages : [];
   const text = messages.map(message => textOf(message.content)).join('\n');
   if (!text.includes(CHECK_GRADE_LINE) || text.includes(CHECK_UNSHAPED_MARKER)) return null;
-  const ids = [...new Set([...text.matchAll(/"id":\s*"(c\d+)"/g)].map(match => match[1]))];
+  // Every criterion of the "criteria" block: `{ "id": …, "text": … }`, named
+  // ids (`short`) as well as the numbered ones (`c1`).
+  const ids = [
+    ...new Set([...text.matchAll(/"id":\s*"([^"]+)",\s*"text":/g)].map(match => match[1]))
+  ];
   return JSON.stringify({
     criteria: (ids.length ? ids : ['c1']).map(id => ({
       id,
