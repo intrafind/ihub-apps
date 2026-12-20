@@ -105,11 +105,39 @@ export function platformApprovalDefaults(platform) {
   return out;
 }
 
+/** What is wrong with `toolApproval.review` (#4485), or null. `null` clears it. */
+function toolReviewProblem(review) {
+  if (review === undefined || review === null) return null;
+  if (typeof review !== 'object' || Array.isArray(review)) {
+    return 'toolApproval.review must be an object';
+  }
+  for (const key of Object.keys(review)) {
+    if (!['enabled', 'modelId', 'timeoutMs'].includes(key)) {
+      return `toolApproval.review.${key} is not a known key (enabled, modelId, timeoutMs)`;
+    }
+  }
+  if (review.enabled !== undefined && typeof review.enabled !== 'boolean') {
+    return 'toolApproval.review.enabled must be true or false';
+  }
+  if (
+    review.modelId !== undefined &&
+    review.modelId !== null &&
+    typeof review.modelId !== 'string'
+  ) {
+    return 'toolApproval.review.modelId must be a model id';
+  }
+  const timeout = review.timeoutMs;
+  if (timeout !== undefined && (!Number.isInteger(timeout) || timeout < 1000 || timeout > 60000)) {
+    return 'toolApproval.review.timeoutMs must be a whole number from 1000 to 60000';
+  }
+  return null;
+}
+
 /**
  * What is wrong with a `toolApproval` platform block, or null when it is fine
  * (for the admin save). Only `defaults.default`, `.internal` and `.external`
- * with a known mode are accepted, and `rules` and `hooks` as
- * `shared/toolRules.js` describes them.
+ * with a known mode are accepted, `rules` and `hooks` as
+ * `shared/toolRules.js` describes them, and `review` with its three keys.
  *
  * @param {unknown} value
  * @returns {string|null}
@@ -122,6 +150,8 @@ export function toolApprovalConfigProblem(value) {
   if (rulesProblem) return rulesProblem;
   const hooksProblem = toolHooksProblem(value.hooks, 'toolApproval.hooks');
   if (hooksProblem) return hooksProblem;
+  const reviewProblem = toolReviewProblem(value.review);
+  if (reviewProblem) return reviewProblem;
   const defaults = value.defaults;
   if (defaults === undefined) return null;
   if (!defaults || typeof defaults !== 'object' || Array.isArray(defaults)) {
@@ -453,7 +483,9 @@ export function isExemptInternalRead(app, toolDef, resolved) {
  * @param {Object|null} [options.installation] - the tool's installed integration, when it has one
  * @param {Object} [options.log] - logger (tests)
  * @returns {{approval: string, sideEffect: string, sideEffectSource: string,
- *   dataFlow: string, approvalSource: string}}
+ *   dataFlow: string, approvalSource: string, pendingReview?: true}} `pendingReview`:
+ *   the action is new or changed since an admin last accepted it (#2916), whichever
+ *   layer set the mode
  *
  * @example
  * resolveToolApproval(
@@ -472,6 +504,7 @@ export function resolveToolApproval(toolDef, app, platform, options = {}) {
       dataFlow: resolveDataFlow(toolDef),
       approvalSource: toolDef.approvalSource,
       ...(toolDef.denied === true ? { denied: true } : {}),
+      ...(toolDef.pendingReview === true ? { pendingReview: true } : {}),
       ...(toolDef.rule ? { rule: toolDef.rule } : {})
     };
   }
@@ -482,6 +515,8 @@ export function resolveToolApproval(toolDef, app, platform, options = {}) {
 
   let approval = 'never';
   let approvalSource = 'default';
+  // New or changed since the last admin review, whichever layer set the mode.
+  let pendingReview = false;
   const apply = (mode, source) => {
     if (modeRank(mode) > modeRank(approval)) {
       approval = mode;
@@ -531,6 +566,7 @@ export function resolveToolApproval(toolDef, app, platform, options = {}) {
     // 3. new or changed since the last admin review (#2916): at least `newOrChanged`
     const review = actionReviewState(installation, action, toolDef?._integration?.fingerprint);
     if (review) {
+      pendingReview = true;
       apply(
         isApprovalMode(installationApproval.newOrChanged)
           ? installationApproval.newOrChanged
@@ -575,6 +611,7 @@ export function resolveToolApproval(toolDef, app, platform, options = {}) {
     sideEffectSource,
     dataFlow,
     approvalSource,
+    ...(pendingReview ? { pendingReview: true } : {}),
     ...(rule ? { rule } : {})
   };
 }

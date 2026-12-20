@@ -193,6 +193,19 @@ function normalizeUsage(usage) {
  * figure starts from (`systemTokens`: the system prompt's share of it, which
  * the next turn replaces with its own).
  */
+/** A stored breakdown (#4486): four whole parts that add up to the figure, else nothing. */
+function breakdownOf(raw, inputTokens) {
+  if (!raw || typeof raw !== 'object') return {};
+  const keys = ['instructions', 'tools', 'conversation', 'toolResults'];
+  const parts = {};
+  for (const key of keys) {
+    const value = Math.round(Number(raw[key]));
+    if (!(value >= 0)) return {};
+    parts[key] = value;
+  }
+  return keys.reduce((sum, key) => sum + parts[key], 0) === inputTokens ? { breakdown: parts } : {};
+}
+
 function normalizeContext(context) {
   if (!context || typeof context !== 'object') return null;
   const contextWindow = Math.round(Number(context.contextWindow));
@@ -206,6 +219,7 @@ function normalizeContext(context) {
     maxOutputTokens: maxOutputTokens > 0 ? maxOutputTokens : 0,
     source: context.source === 'provider' ? 'provider' : 'estimate',
     ...(systemTokens >= 0 && context.systemTokens != null ? { systemTokens } : {}),
+    ...breakdownOf(context.breakdown, inputTokens),
     // The model it was counted for: another model's figure is not started from.
     ...(typeof context.modelId === 'string' && context.modelId ? { modelId: context.modelId } : {})
   };

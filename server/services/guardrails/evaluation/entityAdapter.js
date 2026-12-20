@@ -72,6 +72,7 @@ registerEvalDetector('entities', {
       kinds: modelKinds(info),
       snapshot: snapshotOf(model),
       configHash: configHashOf(model),
+      resolveAtStart: true,
       // Where the model ran, so a result says what it measured.
       runtime: info.service ? 'service' : null,
       detect: info.service

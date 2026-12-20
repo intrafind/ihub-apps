@@ -1773,6 +1773,13 @@
   "GET /api/admin/guardrail-eval/guardrails/:guardrailId/last-result": {
     "skipped": "its parent path is not a readable list"
   },
+  "GET /api/admin/guardrail-eval/last-results": {
+    "status": 200,
+    "shape": {
+      "items": [],
+      "nextCursor": "null"
+    }
+  },
   "GET /api/admin/guardrail-eval/runs": {
     "status": 200,
     "shape": {

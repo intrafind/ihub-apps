@@ -91,7 +91,10 @@ export async function loadEntityModel(dir, overrides = {}) {
     info.maxTokens || MAX_WINDOW
   );
   const window = maxTokens - prefix.length - suffix.length;
-  const step = Math.max(1, window - WINDOW_OVERLAP);
+  // A small window overlaps by at most a quarter, or a text needs one
+  // inference per token.
+  const overlapTokens = Math.min(WINDOW_OVERLAP, Math.floor(window / 4));
+  const step = Math.max(1, window - overlapTokens);
   const wantsTypes = session.inputNames.includes('token_type_ids');
 
   async function classify(ids) {
@@ -146,7 +149,7 @@ export async function loadEntityModel(dir, overrides = {}) {
         continuation: continues[k]
       });
     }
-    return decodeEntities(labelled, info.kinds, { minScore: info.minScore ?? 0 });
+    return decodeEntities(labelled, info.kinds, { minScore: info.minScore ?? 0, text });
   }
 
   /** Free the session's memory; the model cannot be used afterwards. */

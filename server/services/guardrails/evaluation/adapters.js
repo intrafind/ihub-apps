@@ -37,6 +37,7 @@ const PATTERN_TYPES = new Set(['builtin', 'regex', 'wordlist']);
  * @property {string[]} kinds - Kinds it can find; other kinds are "not covered"
  * @property {Object} snapshot - What was measured, without words or patterns
  * @property {string} configHash - Changes when what was measured changes
+ * @property {boolean} [resolveAtStart] - Resolved again when the run starts (pinned files)
  * @property {(text: string) => Array<Object>|Promise<Array<{start: number, end: number, kind: string, score?: number}>>} detect
  *   Throws (or rejects) when the detector fails on this text
  */

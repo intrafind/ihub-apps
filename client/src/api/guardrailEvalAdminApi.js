@@ -100,3 +100,16 @@ export async function fetchLastEvalResult(guardrailId) {
   const response = await makeAdminApiCall(`${BASE}/guardrails/${enc(guardrailId)}/last-result`);
   return response.data?.lastResult ?? null;
 }
+
+/**
+ * The newest result of every guardrail, in one request: guardrail id →
+ * result. A guardrail that was never evaluated is missing from it.
+ *
+ * @returns {Promise<Object<string, {runId: string, setId: string, endedAt: string, overall: Object, errors: number, stale: boolean}>>}
+ */
+export async function fetchLastEvalResults() {
+  const response = await makeAdminApiCall(`${BASE}/last-results`);
+  return Object.fromEntries(
+    (response.data?.items || []).map(({ guardrailId, ...result }) => [guardrailId, result])
+  );
+}

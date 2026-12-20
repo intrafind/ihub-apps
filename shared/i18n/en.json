@@ -652,6 +652,21 @@
   "chat": {
     "title": "Chat",
     "contextUsage": "~{{used}} / {{total}} context tokens",
+    "contextPanel": {
+      "title": "What fills the context",
+      "instructions": "Instructions",
+      "instructionsHelp": "The app’s instructions and skills",
+      "tools": "Tools",
+      "toolsHelp": "What the assistant’s tools are and how to call them",
+      "conversation": "Conversation",
+      "conversationHelp": "Your messages, the answers and attached files",
+      "toolResults": "Tool results",
+      "toolResultsHelp": "What searches and tools returned in this answer",
+      "reserved": "Kept free for the answer",
+      "free": "Still free",
+      "note": "Estimates. Tool results count only for the answer that used them; the next message does not send them again.",
+      "noteSimple": "Estimates. After the next answer this also shows tools and tool results."
+    },
     "send": "Send",
     "sendMessage": "Send message",
     "newConversation": "New conversation",
@@ -8894,7 +8909,16 @@
       "newOrChangedHelp": "An action added since the last review, or whose side effect or input changed, asks at least this way until you mark it reviewed. Applies once approval is set on this integration.",
       "presetAlwaysHelp": "Preselected: always ask. This integration sends data outside and does not declare reliably which of its actions only read. You can change it now or later on the integration page.",
       "presetWritesHelp": "Preselected: ask unless an action only reads. You can change it now or later on the integration page.",
-      "resource": "tool approval settings"
+      "resource": "tool approval settings",
+      "review": {
+        "title": "Review before asking",
+        "help": "A model looks at a call before a person is asked. If the call is plainly what the person asked for, it runs without an approval card. It works only in a chat turn that a person started. Calls that a rule or hook asks about and new or changed actions always ask a person. If the review fails, the card appears.",
+        "model": "Review model",
+        "modelNone": "Choose a model",
+        "modelHelp": "It receives the tool, the call’s arguments and the person’s last three messages. It is used only for people whose groups may use it; for everyone else the card appears.",
+        "modelRequired": "Choose a model, or the review stays off.",
+        "modelsFailed": "The models could not be loaded."
+      }
     },
     "integrationBuilder": {
       "a2a": {
@@ -13793,6 +13817,7 @@
     "originDocuments": "Document sources",
     "noResults": "no results",
     "via": "via {{name}}",
+    "approvedByReview": "approved by the automatic review",
     "openedCount_one": "{{count}} opened",
     "openedCount_other": "{{count}} opened",
     "failedCount_one": "{{count}} failed",

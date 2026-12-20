@@ -142,8 +142,9 @@ export default auditRefusal;
  * @param {Object} params
  * @param {string|null} params.principalId - whom the run acts as (as the run log keeps it)
  * @param {string} params.ruleId - the tool's rule id (`mcp:hr:delete_file`)
- * @param {'deny'|'ask'|'replace'|'withheld'} params.decision
- * @param {'rule'|'hook'} params.by
+ * @param {'deny'|'ask'|'allow'|'replace'|'withheld'} params.decision - `allow`: the review
+ *   model let a call run without asking (#4485)
+ * @param {'rule'|'hook'|'review'} params.by
  * @param {string} [params.hookId]
  * @param {string} [params.pattern] - the rule's pattern
  * @param {string} [params.scope] - `platform` or `app`, for a rule
@@ -169,8 +170,10 @@ export function auditToolPolicyDecision({
   anonymous = false
 }) {
   if (decision === 'deny') recordSecurityEvent('tool_denied');
-  const what = by === 'rule' ? `rule "${pattern}"` : `hook "${hookId}"`;
+  const what =
+    by === 'rule' ? `rule "${pattern}"` : by === 'review' ? 'review model' : `hook "${hookId}"`;
   const summaries = {
+    allow: `Ran tool ${ruleId} without asking: ${what}`,
     deny: `Refused tool ${ruleId}: ${what}`,
     ask: `Asked a person before tool ${ruleId}: ${what}`,
     replace: `Replaced the result of tool ${ruleId}: ${what}`,

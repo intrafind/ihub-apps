@@ -43,8 +43,7 @@ import {
  * save that makes a guardrail start warning or blocking asks first and shows
  * what it found in the last 7 days.
  */
-/** Detector types an evaluation measures; their settings make a result stale. */
-
+/** The value as text with sorted object keys, so equal settings compare equal. */
 function canonical(value) {
   if (Array.isArray(value)) return `[${value.map(canonical).join(',')}]`;
   if (value && typeof value === 'object') {

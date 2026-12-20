@@ -5789,6 +5789,33 @@
                   "modelId": {
                     "type": "string"
                   },
+                  "breakdown": {
+                    "type": "object",
+                    "properties": {
+                      "instructions": {
+                        "type": "integer",
+                        "minimum": 0,
+                        "maximum": 9007199254740991
+                      },
+                      "tools": {
+                        "type": "integer",
+                        "minimum": 0,
+                        "maximum": 9007199254740991
+                      },
+                      "conversation": {
+                        "type": "integer",
+                        "minimum": 0,
+                        "maximum": 9007199254740991
+                      },
+                      "toolResults": {
+                        "type": "integer",
+                        "minimum": 0,
+                        "maximum": 9007199254740991
+                      }
+                    },
+                    "required": ["instructions", "tools", "conversation", "toolResults"],
+                    "additionalProperties": false
+                  },
                   "step": {
                     "type": "integer",
                     "minimum": 0,
@@ -6422,6 +6449,10 @@
                 },
                 "required": ["runId", "title", "state"],
                 "additionalProperties": false
+              },
+              "approvedBy": {
+                "type": "string",
+                "const": "review"
               }
             },
             "required": ["step", "callId", "toolId", "name", "args", "execution"],
@@ -7267,6 +7298,33 @@
               },
               "modelId": {
                 "type": "string"
+              },
+              "breakdown": {
+                "type": "object",
+                "properties": {
+                  "instructions": {
+                    "type": "integer",
+                    "minimum": 0,
+                    "maximum": 9007199254740991
+                  },
+                  "tools": {
+                    "type": "integer",
+                    "minimum": 0,
+                    "maximum": 9007199254740991
+                  },
+                  "conversation": {
+                    "type": "integer",
+                    "minimum": 0,
+                    "maximum": 9007199254740991
+                  },
+                  "toolResults": {
+                    "type": "integer",
+                    "minimum": 0,
+                    "maximum": 9007199254740991
+                  }
+                },
+                "required": ["instructions", "tools", "conversation", "toolResults"],
+                "additionalProperties": false
               },
               "step": {
                 "type": "integer",
