@@ -166,7 +166,7 @@ defineWalkthrough({
       slug: '02-compare',
       title: 'Before and after, per kind',
       description:
-        'Precision, recall, missed and invented passages of each evaluation, and how each changed. An arrow and the words "better" or "worse" say the direction, not colour alone. IBANs and phone numbers are found now; the phone pattern also invents some.'
+        'Precision, recall, missed and invented passages of each evaluation, and how each changed. IBANs and phone numbers are new; the phone pattern also invents some. The last row adds up only the kinds both evaluations cover.'
     });
 
     // 3 · An entity model by confidence.
