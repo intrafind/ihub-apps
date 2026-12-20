@@ -1,0 +1,78 @@
+# Build Check
+#
+# The production build (`npm run prod:build`) on every push to main, and for a pull
+# request through pr.yml when it changes what the build packs. The release builds
+# and their signing live in build-binaries.yml, which no pull request starts.
+
+name: Build Check
+
+on:
+  # Called by pr.yml for a pull request, with the changed areas classified once.
+  workflow_call:
+    inputs:
+      build:
+        description: 'what the production build packs changed'
+        type: string
+        default: 'true'
+  push:
+    branches: [main]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: build-check-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  build-check:
+    name: Build Check
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    # On a pull request only when it changes what the build packs (not for concepts
+    # or other Markdown outside docs/).
+    if: inputs.build != 'false'
+    permissions:
+      contents: read
+
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Set up Node.js
+        uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: '26'
+          check-latest: true # runner tool-cache can lag a patch release; force the real latest 26.x
+          cache: 'npm' # zizmor: ignore[cache-poisoning] PR/push check only; release jobs restore no cache
+
+      - name: Setup mdBook and Rust
+        uses: ./.github/actions/setup-mdbook-rust
+
+      - name: Install dependencies
+        run: |
+          npm ci --ignore-scripts
+          cd client && npm ci --ignore-scripts && cd ..
+          cd server && npm ci --ignore-scripts && cd ..
+
+      - name: Build client
+        run: |
+          cd client
+          npm run build
+          cd ..
+
+      - name: Verify build
+        run: |
+          # Create production build
+          npm run prod:build
+
+          # Verify the build was successful
+          if [ -d "dist" ] && [ -d "dist/public" ] && [ -d "dist/server" ]; then
+            echo "✅ Build successful!"
+          else
+            echo "❌ Build failed! Missing expected output directories."
+            exit 1
+          fi
+        shell: bash
