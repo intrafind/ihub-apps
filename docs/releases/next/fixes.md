@@ -1,5 +1,14 @@
 # Fixes — Unreleased
 
+## Workflows: iFinder steps work again in the background
+
+**For:** users · admins
+
+A workflow or an agent's plan that runs in the background could not search iFinder when iFinder
+knows people by their e-mail address or user name. The step failed with "iFinder authentication
+failed". A background run now takes the name and e-mail address from the person's account, so these
+steps work for local accounts and for people with a stored account record.
+
 ## Tools: chats with tools work again on strict providers
 
 **For:** admins
