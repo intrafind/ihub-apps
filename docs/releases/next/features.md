@@ -15,6 +15,22 @@ A bell in the sidebar now tells you what finished, failed or was shared while yo
 
 **Learn more:** [Notifications](../../notifications.md)
 
+## Keep Stored Files in S3, Encrypted
+
+**For:** operators · **Available:** when you configure it
+
+iHub can now keep uploaded files, extracted text, artifacts and answer evidence in an S3 bucket
+instead of on local disk. Any S3-compatible service works, such as AWS S3, MinIO or Ceph. Set
+`storage.blobs.provider` to `s3` in `platform.json` and restart.
+
+- With `storage.encryption.enabled`, every stored file is encrypted before it is written, on local
+  disk and in the bucket, with the installation's master key.
+- `npm run storage:check` checks the settings before a restart and names what is wrong.
+- `npm run storage:copy-blobs` copies the files already on disk into the bucket.
+- `npm run storage:encrypt` encrypts files that were stored before encryption was on.
+
+**Learn more:** [Stored Files: S3 and Encryption](../../stored-files.md)
+
 ## Ask a Group to Approve a Workflow Step (Preview)
 
 **For:** admins · users · **Available:** with **Admin → Features → Workflows** switched on
