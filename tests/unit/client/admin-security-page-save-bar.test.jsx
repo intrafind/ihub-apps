@@ -42,7 +42,8 @@ for (const name of [
   'ProxyConfig',
   'SsrfConfig',
   'RateLimitConfig',
-  'ToolApprovalConfig'
+  'ToolApprovalConfig',
+  'ToolRulesConfig'
 ]) {
   jest.mock(`../../../client/src/features/admin/components/${name}`, () => ({
     __esModule: true,

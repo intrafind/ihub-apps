@@ -299,6 +299,8 @@ export function taintGate({
       const run = runOf(ctx);
       const { toolDef } = info || {};
       if (!toolDef || toolDef.interactive === true) return null;
+      // A tool a rule denies is refused by the approval seam; nobody may approve it here.
+      if (toolDef.denied === true) return null;
       const wake = isTaintedWake(run, toolDef);
       if (!wake && !isGatedRun(run)) return null;
       const trust = await resolveTrust(toolDef);

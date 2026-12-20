@@ -11,6 +11,7 @@ import ProxyConfig from '../components/ProxyConfig';
 import CookieSettingsConfig from '../components/CookieSettingsConfig';
 import RateLimitConfig from '../components/RateLimitConfig';
 import ToolApprovalConfig from '../components/ToolApprovalConfig';
+import ToolRulesConfig from '../components/ToolRulesConfig';
 import AnswerLinksConfig from '../components/AnswerLinksConfig';
 import AdminSettingsPage from '../components/AdminSettingsPage';
 import { SaveSectionsBar, SaveSectionsProvider } from '../components/SaveSections';
@@ -322,8 +323,13 @@ function SecurityPageContent() {
           {
             id: 'toolApproval',
             label: t('admin.security.sections.toolApproval', 'Tool approval'),
-            dirty: dirtySections.toolApproval,
-            children: <ToolApprovalConfig onDirtyChange={reportDirty('toolApproval')} />
+            dirty: dirtySections.toolApproval || dirtySections.toolRules,
+            children: (
+              <div className="space-y-6">
+                <ToolApprovalConfig onDirtyChange={reportDirty('toolApproval')} />
+                <ToolRulesConfig onDirtyChange={reportDirty('toolRules')} />
+              </div>
+            )
           },
           {
             id: 'answerLinks',
