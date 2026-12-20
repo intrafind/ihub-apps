@@ -63,7 +63,8 @@ export function limitBlockTitle(t, block) {
     runs: t('admin.limits.blocks.runs', 'Runs and projects'),
     records: t('admin.limits.blocks.records', 'Records'),
     interactive: t('admin.limits.blocks.interactive', 'Answers people wait for'),
-    unattended: t('admin.limits.blocks.unattended', 'Scheduled tasks')
+    unattended: t('admin.limits.blocks.unattended', 'Scheduled tasks'),
+    autonomous: t('admin.limits.blocks.autonomous', 'Agents working until done')
   };
   return titles[block] || block;
 }
@@ -178,6 +179,21 @@ export function limitFieldText(t, id) {
     ],
     'runs.unattended.maxWallClockMinutes': [
       t('admin.limits.fields.unattendedMaxWallClockMinutes', 'Longest run'),
+      ''
+    ],
+    'runs.autonomous.maxWallClockMinutes': [
+      t('admin.limits.fields.autonomousMaxWallClockMinutes', 'Time limit of a goal'),
+      t(
+        'admin.limits.fields.autonomousMaxWallClockMinutesHint',
+        'At the limit the agent stops and the chat shows what is still open.'
+      )
+    ],
+    'runs.autonomous.maxToolRounds': [
+      t('admin.limits.fields.autonomousMaxToolRounds', 'Tool rounds per goal'),
+      ''
+    ],
+    'runs.autonomous.maxTokensPerRun': [
+      t('admin.limits.fields.autonomousMaxTokensPerRun', 'Tokens per goal'),
       ''
     ]
   };

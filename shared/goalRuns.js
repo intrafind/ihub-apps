@@ -19,13 +19,22 @@ export const MAX_GOAL_DONE_WHEN_CHARS = 2000;
 export const GOAL_VERDICTS = Object.freeze(['not_met', 'met', 'impossible', 'failed']);
 
 /**
+ * The stable codes of a run that worked until done and reached a limit of
+ * `runs.autonomous` with its goal open: its token budget, its time, its tool
+ * rounds.
+ */
+export const GOAL_BUDGET_REASONS = Object.freeze(['budget_tokens', 'budget_time', 'budget_rounds']);
+
+/**
  * Why a run that worked until done stopped without its goal met, as the
  * reason of its end (`agents.reason.*` in the chat): the check found the goal
- * impossible; turns without progress; the checks ran out; the check failed.
+ * impossible; turns without progress; the checks ran out; the check failed;
+ * a limit of the run ({@link GOAL_BUDGET_REASONS}).
  */
 export const GOAL_END_REASONS = Object.freeze([
   'goal_impossible',
   'no_progress',
   'goal_not_met',
-  'goal_check_failed'
+  'goal_check_failed',
+  ...GOAL_BUDGET_REASONS
 ]);

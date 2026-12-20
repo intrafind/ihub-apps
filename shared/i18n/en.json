@@ -10625,6 +10625,7 @@
         "records": "Records",
         "interactive": "Answers people wait for",
         "unattended": "Scheduled tasks",
+        "autonomous": "Agents working until done",
         "groups": "Groups"
       },
       "fields": {
@@ -10669,6 +10670,10 @@
         "unattendedMaxConcurrentHint": "Runs beyond this wait in the queue.",
         "unattendedMaxConcurrentPerUser": "Runs at the same time per person",
         "unattendedMaxWallClockMinutes": "Longest run",
+        "autonomousMaxWallClockMinutes": "Time limit of a goal",
+        "autonomousMaxWallClockMinutesHint": "At the limit the agent stops and the chat shows what is still open.",
+        "autonomousMaxToolRounds": "Tool rounds per goal",
+        "autonomousMaxTokensPerRun": "Tokens per goal",
         "groupMax": "Longest a group may keep",
         "groupMaxHint": "A group can keep its members' chats and original files longer than the values above, up to this. No limit: also forever."
       },
@@ -17215,7 +17220,10 @@
       "goal_impossible": "The goal cannot be reached.",
       "no_progress": "It stopped making progress.",
       "goal_not_met": "The goal is not met yet.",
-      "goal_check_failed": "The goal could not be checked."
+      "goal_check_failed": "The goal could not be checked.",
+      "budget_tokens": "It used up its token budget.",
+      "budget_time": "It reached its time limit.",
+      "budget_rounds": "It used up its tool rounds."
     },
     "page": {
       "goal": "Goal",

@@ -656,7 +656,28 @@ export const goalCheckedData = z.object({
   status: z.enum(['running', 'completed']),
   verdict: z.enum(['not_met', 'met', 'impossible', 'failed']).optional(),
   reason: z.string().max(600).optional(),
-  outcome: z.enum(['continue', 'met', 'impossible', 'not_met', 'no_progress', 'failed']).optional()
+  outcome: z.enum(['continue', 'met', 'impossible', 'not_met', 'no_progress', 'failed']).optional(),
+  /**
+   * How the goal left the run when this check ended it open: kept in the
+   * journal so a run whose answer is stored after a restart keeps its end
+   * (`goalCheck.restoreGoalEnd`).
+   */
+  end: z
+    .object({
+      endState: z.enum(['needs_attention', 'blocked']),
+      reason: z.enum([
+        'goal_impossible',
+        'no_progress',
+        'goal_not_met',
+        'goal_check_failed',
+        'budget_tokens',
+        'budget_time',
+        'budget_rounds'
+      ]),
+      result: z.string().max(600),
+      open: z.array(z.string().max(600)).max(10).prefault([])
+    })
+    .optional()
 });
 
 /** Calls a compaction condensed, per activity kind (server `utils/toolDisplay`). */
