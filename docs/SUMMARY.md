@@ -17,6 +17,7 @@
 - [Usage Limits](usage-limits.md)
 - [Limits and Retention](limits-and-retention.md)
 - [Usage Reporting](usage-reporting.md)
+- [Content Guardrails](guardrails.md)
 
 # Build apps and agents
 
@@ -37,7 +38,8 @@
 - [Workflows](workflows.md)
   - [Workflow steps (preview)](workflow-steps.md)
 - [Personal workflows](personal-workflows.md)
-- [Agent Factory (Removed)](agents.md)
+- [Agents](agents.md)
+- [Agent Factory (Removed)](agent-factory-removed.md)
 - [Scheduled](scheduled-tasks.md)
 - [Background Runs](background-runs.md)
 - [Tool Calling](tool-calling.md)

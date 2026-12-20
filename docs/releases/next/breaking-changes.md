@@ -498,7 +498,7 @@ them. A workflow that reads a profile's memory file (the iFinder corpus map of
 `stellungnahmen-review-ifinder`) keeps reading it; edit that file on disk from now on. The help
 text of that workflow's **agentProfileId** start field still names the removed endpoint
 `POST /api/admin/agents/profiles/<id>/memory/from-tool`; ignore it. See
-[Agent Factory (Removed)](../../agents.md).
+[Agent Factory (Removed)](../../agent-factory-removed.md).
 
 Upgrade with the procedure in [Background Runs → Upgrading](../../background-runs.md#upgrading):
 pause unattended runs, let them drain, upgrade, resume.

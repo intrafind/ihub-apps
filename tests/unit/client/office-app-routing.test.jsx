@@ -119,6 +119,9 @@ jest.mock('../../../client/src/shared/components/AppListPanel', () => ({
 
 // The acknowledgement provider has its own tests (office-ai-acknowledgement); it pulls in
 // the API client, which the CJS transform cannot load.
+jest.mock('../../../client/src/shared/contexts/GuardrailPromptContext', () => ({
+  GuardrailPromptProvider: ({ children }) => children
+}));
 jest.mock('../../../client/src/shared/contexts/AiAcknowledgementContext', () => ({
   AiAcknowledgementProvider: ({ children }) => <>{children}</>,
   useAiAcknowledgement: () => null

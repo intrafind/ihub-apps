@@ -22,7 +22,7 @@ call passes through, so every surface is counted the same way:
 | Surface | What it covers |
 | --- | --- |
 | Chat | Chat turns, including every round of a tool loop and sub-agents |
-| Agent | Runs of the removed [Agent Factory](agents.md); only records written before its removal |
+| Agent | Runs of the removed [Agent Factory](agent-factory-removed.md); only records written before its removal |
 | Workflow | Workflow nodes (prompt, planner, verifier, …) |
 | Scheduled task | Runs of a scheduled task |
 | API | The OpenAI-compatible Inference API |
@@ -43,7 +43,8 @@ A record holds metadata only:
 | input, output tokens | Input includes cached tokens; output includes reasoning tokens |
 | cached, cache write, reasoning, web searches | Only when the provider reports them |
 | token source | `provider` (reported) or `estimate` (computed locally, e.g. for a failed call) |
-| outcome | `ok`, `error`, `aborted` (stopped), `quota` (refused by a usage limit), `rate_limited` |
+| outcome | `ok`, `error`, `aborted` (stopped), `quota` (refused by a usage limit), `rate_limited`, `blocked` (refused by a [content guardrail](guardrails.md)) |
+| guardrails | Content guardrails of the call: how many were checked, how many found something, and the strongest action (`pass`, `observe`, `warn`, `block`); only when one applied |
 | error code | A normalized code such as `TIMEOUT` or `CONTEXT_WINDOW_EXCEEDED`, never a message |
 | latency, time to first token | Milliseconds, from the start of the call |
 | tool calls | Tool calls the model asked for in this call |
@@ -140,12 +141,22 @@ Error rate over time, errors by code (with the providers they came from), reques
 provider, and latency p50/p95 and average time to first token per model. Latency is the whole call
 from the request to the last token; calls refused by a usage limit are left out of it.
 
+### Safety
+
+What the content guardrails did in the range: events, blocked, warned, recorded only (what a
+guardrail in observe mode would have acted on), sent anyway, errors and timeouts, and people, each
+against the previous period. Below are the events over time by action, a table per guardrail (with
+CSV), where they fired by app, model, surface and kind, and the event list. Filter the list by
+guardrail and action; **Open request** shows the model call in **Requests**. No event holds the
+matched text. See [Content Guardrails](guardrails.md).
+
 ### Requests
 
 The request log: individual model calls of the range, newest first, filtered by user, app, model,
 surface, outcome and origin. The table shows each call's origin. Click a call for its details —
 origin, scheduled task and what started its run, tokens, cache, latency, tool calls, error code,
-conversation and request id. There is no prompt or response text to show; for debugging a
+conversation and request id. A shield next to the outcome marks a call on which a guardrail found
+something; its details link to the guardrail events. Filter by request id to find one call. There is no prompt or response text to show; for debugging a
 conversation use the interaction log (see [PII data handling](pii-data-handling.md)).
 
 The request log reaches back as far as the event files (`usageTracking.eventRetentionDays`,
@@ -194,7 +205,9 @@ All endpoints require an admin. Range parameters everywhere: `range` = `today`, 
 | `GET /api/admin/usage/summary` | KPIs for the range and the previous period, the series, top models and apps |
 | `GET /api/admin/usage/breakdown?dimension=user\|group\|app\|model\|provider\|surface&sort=&order=` | Rows with per-model sub-rows |
 | `GET /api/admin/usage/reliability` | Error rate series, errors by code and provider, latency per model |
-| `GET /api/admin/usage/calls?user=&app=&model=&surface=&outcome=&origin=&limit=&cursor=` | One page of call records, newest first, and `nextCursor`; `origin` is `interactive`, `sub-agent`, `scheduled`, `trigger` or `follow-up` |
+| `GET /api/admin/usage/calls?user=&app=&model=&surface=&outcome=&origin=&requestId=&limit=&cursor=` | One page of call records, newest first, and `nextCursor`; `origin` is `interactive`, `sub-agent`, `scheduled`, `trigger` or `follow-up` |
+| `GET /api/admin/usage/guardrails` | What the content guardrails did: totals and the previous period, series by action, per guardrail, by app, model, surface, stage, kind and source |
+| `GET /api/admin/usage/guardrail-events?guardrail=&type=&action=&stage=&app=&model=&user=&requestId=&limit=&cursor=` | One page of guardrail events, newest first, and `nextCursor`; never the matched text |
 | `GET /api/admin/usage/export?format=csv\|json` | Every record of the range |
 | `GET /api/admin/usage/feedback/summary` | Feedback ratings in total and per user, app and model |
 | `GET /api/admin/usage/feedback?limit=&cursor=` | Stored feedback entries with comments, newest first |

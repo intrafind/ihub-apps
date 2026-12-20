@@ -3921,7 +3921,8 @@
       "euAiAct": "EU-KI-Verordnung",
       "disclaimer": "Haftungsausschluss",
       "artifacts": "Artefakte",
-      "limits": "Limits & Aufbewahrung"
+      "limits": "Limits & Aufbewahrung",
+      "guardrails": "Guardrails"
     },
     "mcp": {
       "common": {
@@ -7235,6 +7236,10 @@
       "userWorkflowSharingHint": "Mitglieder dürfen ihre eigenen Workflows mit anderen Benutzern oder Gruppen teilen.",
       "userWorkflowTriggers": "Persönliche Workflows, die von selbst laufen",
       "userWorkflowTriggersHint": "Mitglieder dürfen ihre eigenen Workflows nach Zeitplan oder auf Aufruf eines anderen Systems laufen lassen. Die Läufe handeln als das Mitglied.",
+      "agents": "Agenten nutzen",
+      "agentsHint": "Mitglieder dürfen eigene Agenten anlegen und mit ihnen chatten (erfordert die Funktion „Agenten“). Ein Agent läuft als das Mitglied; um zu laufen, während das Mitglied abwesend ist, braucht es zusätzlich „Geplante Aufgaben“.",
+      "publishAgents": "Agenten bereitstellen",
+      "publishAgentsHint": "Mitglieder dürfen Agenten für andere Benutzer bereitstellen (erfordert die Funktion „Agenten“). Administratorzugriff schließt das ein.",
       "retention": {
         "title": "Aufbewahrung",
         "intro": "Wie lange Chats und Dateien der Mitglieder aufbewahrt werden. Ist eine Person in mehreren Gruppen, zählt die Gruppe, die am längsten aufbewahrt.",
@@ -7588,7 +7593,8 @@
         "overview": "Übersicht",
         "breakdown": "Aufschlüsselung",
         "reliability": "Zuverlässigkeit",
-        "requests": "Anfragen"
+        "requests": "Anfragen",
+        "safety": "Sicherheit"
       },
       "reports": {
         "dim": {
@@ -7708,7 +7714,8 @@
           "error": "Fehlgeschlagen",
           "aborted": "Abgebrochen",
           "quota": "Durch Limit abgewiesen",
-          "rate_limited": "Ratenbegrenzt"
+          "rate_limited": "Ratenbegrenzt",
+          "blocked": "Von einer Inhaltsregel abgelehnt"
         },
         "origin": {
           "interactive": "Interaktiv",
@@ -7745,7 +7752,11 @@
           "loadMore": "Mehr laden",
           "origin": "Herkunft",
           "scheduledTask": "Geplante Aufgabe",
-          "trigger": "Gestartet durch"
+          "trigger": "Gestartet durch",
+          "guardrails": "Guardrails",
+          "guardrailSummary": "{{checked}} geprüft, {{hits}} mit Fund ({{action}})",
+          "showGuardrailEvents": "Guardrail-Ereignisse anzeigen",
+          "guardrailHit": "Eine Guardrail hat etwas gefunden"
         }
       },
       "title": "Nutzungsberichte",
@@ -7778,6 +7789,63 @@
         "app": "App: {{id}}",
         "model": "Modell: {{id}}",
         "noRatings": "Es wurden noch keine Bewertungen von Benutzern abgegeben."
+      },
+      "safety": {
+        "type": {
+          "hit": "Gefunden",
+          "error": "Prüfung fehlgeschlagen",
+          "timeout": "Zeitüberschreitung der Prüfung",
+          "overridden": "Trotzdem gesendet",
+          "unconfirmed": "Warnung ohne Person, die gefragt werden kann",
+          "masked_in_browser": "Im Browser maskiert",
+          "edited": "Nach einer Warnung bearbeitet",
+          "browser_would_warn": "Hätte im Browser gewarnt"
+        },
+        "events": {
+          "title": "Ereignisse",
+          "subtitle": "Jedes Mal, wenn eine Guardrail etwas gefunden hat, fehlgeschlagen ist oder übergangen wurde. Gefundener Text wird nie gespeichert.",
+          "empty": "Keine passenden Ereignisse",
+          "emptyHint": "Ereignisse erscheinen hier, wenn eine Guardrail in einer Nachricht oder Antwort etwas findet."
+        },
+        "col": {
+          "guardrail": "Guardrail",
+          "action": "Aktion",
+          "found": "Gefunden",
+          "stage": "Wo",
+          "request": "Anfrage"
+        },
+        "inBrowser": "(Browser)",
+        "openRequest": "Anfrage öffnen",
+        "refusedBefore": "Vor dem Modellaufruf abgelehnt",
+        "kpi": {
+          "events": "Ereignisse",
+          "blocked": "Blockiert",
+          "warned": "Gewarnt",
+          "observed": "Nur protokolliert",
+          "overridden": "Trotzdem gesendet",
+          "errors": "Fehler und Zeitüberschreitungen",
+          "people": "Personen"
+        },
+        "overTime": "Ereignisse im Zeitverlauf",
+        "overTimeHelp": "„Nur protokolliert“ zählt, was Guardrails im Beobachtungsmodus gefunden haben: worauf sie reagiert hätten.",
+        "empty": "In diesem Zeitraum hat keine Guardrail angeschlagen",
+        "manage": "Guardrails verwalten",
+        "topGuardrails": "Guardrails",
+        "showEvents": "Die Ereignisse dieser Guardrail anzeigen",
+        "privacy": "Nutzer werden so angezeigt, wie der Erfassungsmodus sie speichert. Guardrail-Ereignisse werden so lange aufbewahrt wie die Nutzungsereignisse.",
+        "where": {
+          "byApp": "Nach App",
+          "byModel": "Nach Modell",
+          "bySurface": "Nach Oberfläche",
+          "byKind": "Nach Fundart"
+        },
+        "browser": {
+          "title": "Prüfung im Browser",
+          "help": "Was die Prüfung im Browser beim Tippen gefunden hat, bevor etwas gesendet wurde. Im Testmodus warnt sie niemanden und zählt nur.",
+          "wouldWarn": "Hätte gewarnt (Testmodus)",
+          "masked": "„Maskiert senden“ gewählt",
+          "edited": "Nach einer Warnung „Nachricht bearbeiten“ gewählt"
+        }
       }
     },
     "localization": {
@@ -11151,6 +11219,203 @@
         "timeRequired": "Geben Sie für jedes Zurücksetzen eine Uhrzeit ein.",
         "partlySaved": "Budgets gespeichert. Der Zeitplan zum Zurücksetzen nicht: {{reason}}"
       }
+    },
+    "guardrails": {
+      "title": "Guardrails",
+      "subtitle": "Regeln, die prüfen, was an ein Modell geht und was zurückkommt: personenbezogene Daten, Schlüssel und Passwörter, Begriffe Ihrer Wahl. Eine Guardrail kann Funde nur protokollieren, warnen oder blockieren. Gefundener Text wird nie gespeichert.",
+      "action": {
+        "observe": "Beobachten",
+        "warn": "Warnen",
+        "block": "Blockieren",
+        "pass": "Nichts gefunden"
+      },
+      "actionHint": {
+        "observe": "Funde nur protokollieren. Nutzer merken nichts. Beginnen Sie hier und sehen Sie sich zuerst die Treffer an.",
+        "warn": "Die Meldung zeigen und Nutzer entscheiden lassen.",
+        "block": "Die Nachricht nicht an das Modell senden oder die Antwort zurückziehen."
+      },
+      "stage": {
+        "input": "Nachricht",
+        "output": "Antwort"
+      },
+      "detector": {
+        "builtin": "Muster",
+        "regex": "Eigenes Muster",
+        "wordlist": "Wortliste",
+        "secrets": "Geheimnisse"
+      },
+      "applies": {
+        "platform": "Plattform",
+        "models_one": "{{count}} Modell",
+        "models_other": "{{count}} Modelle",
+        "apps_one": "{{count}} App",
+        "apps_other": "{{count}} Apps",
+        "groups_one": "{{count}} Gruppe",
+        "groups_other": "{{count}} Gruppen",
+        "nowhere": "Nirgends"
+      },
+      "browser": {
+        "off": "Browser: aus",
+        "test": "Browser: Test",
+        "active": "Browser: aktiv"
+      },
+      "kind": {
+        "email": "E-Mail-Adressen",
+        "phone": "Telefonnummern",
+        "iban": "IBANs",
+        "creditCard": "Kreditkartennummern",
+        "deTaxId": "Steuer-IDs",
+        "providerKey": "API-Schlüssel von KI-Anbietern und Code-Hostern",
+        "privateKey": "Private Schlüssel"
+      },
+      "scope": {
+        "systemPrompt": "Systemprompt der App",
+        "userMessage": "Die Nachricht der Person",
+        "history": "Frühere Nachrichten des Chats",
+        "attachments": "Angehängte Dateien"
+      },
+      "warnChoice": {
+        "edit": "Nachricht bearbeiten",
+        "sendMasked": "Mit Platzhaltern senden",
+        "sendAnyway": "Trotzdem senden"
+      },
+      "switch": {
+        "title": {
+          "block": "Nachrichten ab jetzt blockieren?",
+          "warn": "Ab jetzt warnen?"
+        },
+        "hits": {
+          "block_one": "In den letzten 7 Tagen hätte dies {{count}} Nachricht von {{people}} blockiert.",
+          "block_other": "In den letzten 7 Tagen hätte dies {{count}} Nachrichten von {{people}} blockiert.",
+          "warn_one": "In den letzten 7 Tagen hätte dies bei {{count}} Nachricht von {{people}} gewarnt.",
+          "warn_other": "In den letzten 7 Tagen hätte dies bei {{count}} Nachrichten von {{people}} gewarnt."
+        },
+        "noHits": "In den letzten 7 Tagen hat sie nichts gefunden.",
+        "unknown": "Die Treffer der letzten 7 Tage konnten nicht geladen werden. Was dies bewirkt hätte, ist daher unbekannt.",
+        "consequence": {
+          "block": "Ab der nächsten Nachricht sehen Nutzer die Meldung der Guardrail statt einer Antwort, wenn sie etwas findet.",
+          "warn": "Ab der nächsten Nachricht sehen Nutzer die Meldung der Guardrail mit der Antwort, wenn sie in einer Antwort etwas findet. Eine Warnung zu einer Nachricht wird wie unter „Wo niemand auf eine Warnung antworten kann“ behandelt, bis der Chat vor dem Senden nachfragt."
+        },
+        "confirm": "Speichern und anwenden"
+      },
+      "list": {
+        "saved": "„{{name}}“ gespeichert.",
+        "conflict": "Jemand anderes hat die Guardrails inzwischen geändert. Die Liste zeigt jetzt deren Stand; versuchen Sie es erneut.",
+        "deleted": "„{{name}}“ gelöscht.",
+        "blank": "Leer beginnen",
+        "safety": "Sicherheitsbericht",
+        "add": "Neue Guardrail",
+        "loadError": "Die Guardrails konnten nicht geladen werden",
+        "empty": "Noch keine Guardrails. Beginnen Sie mit einer Vorlage unter Neue Guardrail.",
+        "off": "Aus",
+        "hits_one": "{{count}} Nachricht von {{people}} in 7 Tagen",
+        "hits_other": "{{count}} Nachrichten von {{people}} in 7 Tagen",
+        "noHits": "Keine Treffer in 7 Tagen",
+        "wouldHave_one": "{{count}} Nachricht in 7 Tagen protokolliert, ohne einzugreifen.",
+        "wouldHave_other": "{{count}} Nachrichten in 7 Tagen protokolliert, ohne einzugreifen.",
+        "reviewHits": "Treffer ansehen",
+        "turnOnObserve": "Im Beobachtungsmodus einschalten",
+        "toggle": "{{name}} ein- oder ausschalten",
+        "deleteNamed": "{{name}} löschen",
+        "deleteTitle": "„{{name}}“ löschen?",
+        "deleteConfirm": "Die Guardrail prüft sofort nicht mehr. Ihre Ereignisse bleiben im Sicherheitsbericht."
+      },
+      "edit": {
+        "createTitle": "Neue Guardrail",
+        "subtitle": "Änderungen gelten ab dem nächsten Modellaufruf. Testen Sie am Ende der Seite ein Beispiel, bevor Sie auf Warnen oder Blockieren umstellen.",
+        "back": "Zurück zu den Guardrails",
+        "loadError": "Die Guardrail konnte nicht geladen werden",
+        "conflict": "Jemand anderes hat die Guardrails geändert, seit Sie diese Seite geöffnet haben. Kopieren Sie Ihre Änderungen, laden Sie die Seite neu und übernehmen Sie sie erneut.",
+        "idInvalid": "Verwenden Sie Kleinbuchstaben, Ziffern und Bindestriche; beginnen Sie mit einem Buchstaben oder einer Ziffer.",
+        "idTaken": "Eine andere Guardrail hat diese ID.",
+        "nameSection": "Name und Meldung",
+        "nameSectionHelp": "Nutzer sehen die Meldung, wenn diese Guardrail blockiert oder warnt. Schreiben Sie sie in jeder Sprache Ihrer Nutzer.",
+        "id": "ID",
+        "idHelp": "Wird in Ereignissen und Berichten verwendet. Sie kann später nicht geändert werden.",
+        "enabled": "An",
+        "name": "Name",
+        "message": "Meldung an Nutzer",
+        "preview": "Im Chat:",
+        "checkSection": "Was geprüft wird",
+        "stages": "Prüfen",
+        "stageLabel": {
+          "input": "Nachrichten an das Modell",
+          "output": "Antworten des Modells"
+        },
+        "stageHint": {
+          "input": "Wird vor dem Modellaufruf geprüft. Eine blockierte Nachricht erreicht das Modell nie.",
+          "output": "Wird geprüft, während die Antwort entsteht. Eine blockierte Antwort wird zurückgezogen."
+        },
+        "scope": "Teile der Anfrage",
+        "detectSection": "Wie erkannt wird",
+        "builtin": "Eingebaute Muster",
+        "secrets": "Schlüssel und Passwörter dieser Installation",
+        "secretsHint": "API-Schlüssel von Modellen und Anbietern, gespeicherte Zugangsdaten und die Geheimnisse der Plattformkonfiguration. Wird nur auf dem Server geprüft.",
+        "label": "Bezeichnung",
+        "pattern": "Regulärer Ausdruck",
+        "ignoreCase": "Groß- und Kleinschreibung ignorieren",
+        "removePattern": "Dieses Muster entfernen",
+        "words": "Wörter, eines pro Zeile",
+        "wholeWord": "Nur ganze Wörter",
+        "removeWords": "Diese Wortliste entfernen",
+        "addPattern": "Muster hinzufügen",
+        "addWords": "Wortliste hinzufügen",
+        "outputPatternHint": "Muster für Antworten dürfen höchstens 256 Zeichen treffen: Verwenden Sie begrenzte Wiederholungen wie {1,40} statt * oder +.",
+        "actionSection": "Was passiert",
+        "action": "Aktion",
+        "warnChoices": "Was Nutzer nach einer Warnung tun können",
+        "override": "Nutzer dürfen trotzdem senden",
+        "overrideMode": {
+          "no": "Nein",
+          "yes": "Ja",
+          "groups": "Nur diese Gruppen"
+        },
+        "overrideGroups": "Gruppen, die trotzdem senden dürfen",
+        "overrideGroupsEmpty": "Wählen Sie mindestens eine Gruppe. Bis dahin darf niemand trotzdem senden.",
+        "reasonRequired": "Nach einem Grund fragen",
+        "reasonHint": "Der Grund wird mit der Nachricht im Chat gespeichert.",
+        "onError": "Wenn die Prüfung fehlschlägt oder zu lange dauert",
+        "onErrorOpen": "Nachricht durchlassen",
+        "onErrorClosed": "Nachricht ablehnen",
+        "unattended": "Wo niemand auf eine Warnung antworten kann (Workflows, geplante Aufgaben, die API)",
+        "unattendedObserve": "Nur protokollieren",
+        "unattendedBlock": "Den Aufruf blockieren",
+        "appliesSection": "Wo sie gilt",
+        "appliesHelp": "Überall oder nur für bestimmte Modelle, Apps oder Gruppen. Ein Modellaufruf wird geprüft, wenn eines davon zutrifft.",
+        "platform": "Überall auf der Plattform",
+        "models": "Modelle",
+        "apps": "Apps",
+        "groups": "Gruppen",
+        "trySection": "Ausprobieren",
+        "tryHelp": "Prüfen Sie ein Beispiel mit den Einstellungen oben, gespeichert oder nicht, bevor Nutzer sehen, was die Guardrail tut.",
+        "browserSection": "Prüfung im Browser",
+        "browserHelp": "Prüft die Nachricht schon beim Tippen, bevor etwas gesendet wird, und bietet an, das Gefundene zu maskieren. Die Prüfung auf dem Server läuft trotzdem.",
+        "browserOff": "Aus",
+        "browserTest": "Testmodus",
+        "browserTestHint": "Niemand wird gewarnt. Nutzungsberichte → Sicherheit zählt, wovor sie gewarnt hätte.",
+        "browserActive": "Aktiv",
+        "browserActiveHint": "Personen sehen unter dem Nachrichtenfeld, was sie gefunden hat, und werden vor dem Senden gefragt.",
+        "browserUnavailable": "Nur für eine Guardrail, die Nachrichten mit Mustern oder Wortlisten prüft. Geheimnisse dieser Installation werden nie an einen Browser gesendet.",
+        "browserExposed": "Die Wortlisten und Muster dieser Guardrail werden an die Browser der Personen gesendet, für die sie gilt. Dort sind sie lesbar."
+      },
+      "tryIt": {
+        "sample": "Beispieltext",
+        "placeholder": "Fügen Sie eine Nachricht ein, wie Nutzer sie schreiben würden. Sie wird geprüft und dann vergessen.",
+        "running": "Wird getestet…",
+        "run": "Testen",
+        "privacy": "Das Beispiel wird nicht gespeichert und in kein Protokoll geschrieben.",
+        "verdict": "Ergebnis:",
+        "nothing": "Nichts gefunden.",
+        "found_one": "{{count}} Fund",
+        "found_other": "{{count}} Funde",
+        "failure": {
+          "timeout": "Ein eigenes Muster hat zu lange gebraucht.",
+          "error": "Eine Prüfung ist fehlgeschlagen."
+        },
+        "duration": "{{ms}} ms"
+      },
+      "people_one": "{{count}} Person",
+      "people_other": "{{count}} Personen"
     }
   },
   "cloudStorage": {
@@ -13076,7 +13341,8 @@
       "workflow": "Workflow"
     },
     "activity": "Aktivität",
-    "ifinderSearch": "Dokumentensuche"
+    "ifinderSearch": "Dokumentensuche",
+    "agents": "Agenten"
   },
   "chatHistory": {
     "title": "Ihre Chats",
@@ -15292,6 +15558,75 @@
       "maxChats_other": "Nur Ihre neuesten {{count}} Chats werden aufbewahrt; ältere werden gelöscht."
     }
   },
+  "guardrails": {
+    "notice": {
+      "withdrawn": "Durch eine Inhaltsregel Ihrer Organisation zurückgezogen",
+      "warningLabel": "Hinweis einer Inhaltsregel:",
+      "refused": "Nicht an das Modell gesendet, wegen einer Inhaltsregel Ihrer Organisation",
+      "refusedBecause_one": "Nicht an das Modell gesendet: Die Inhaltsregel {{names}} hat {{found}} gefunden.",
+      "refusedBecause_other": "Nicht an das Modell gesendet: Die Inhaltsregeln {{names}} haben {{found}} gefunden.",
+      "withdrawnBecause_one": "Zurückgezogen: Die Inhaltsregel {{names}} hat {{found}} gefunden.",
+      "withdrawnBecause_other": "Zurückgezogen: Die Inhaltsregeln {{names}} haben {{found}} gefunden."
+    },
+    "kinds": {
+      "email": "eine E-Mail-Adresse",
+      "phone": "eine Telefonnummer",
+      "iban": "eine IBAN",
+      "creditCard": "eine Kreditkartennummer",
+      "deTaxId": "eine Steuer-ID",
+      "providerKey": "einen API-Schlüssel",
+      "privateKey": "einen privaten Schlüssel",
+      "secret": "einen Schlüssel oder ein Passwort dieser Installation",
+      "word": "ein gelistetes Wort",
+      "custom": "Inhalt, der zu einer Regel passt"
+    },
+    "dialog": {
+      "warningTitle": "Prüfen Sie Ihre Nachricht vor dem Senden",
+      "blockedTitle": "Ihre Nachricht wurde nicht gesendet",
+      "rule": "Inhaltsregel „{{name}}“",
+      "found": "Gefunden: {{found}}",
+      "inAttachments": "Ein Teil davon steht in einer angehängten Datei.",
+      "recorded": "Wenn Sie die Nachricht trotzdem senden, wird das mit der Nachricht festgehalten und Ihre Administration kann es sehen.",
+      "reasonRequired": "Warum senden Sie die Nachricht trotzdem? (erforderlich)",
+      "reasonOptional": "Warum senden Sie die Nachricht trotzdem? (optional)",
+      "reasonMissing": "Geben Sie an, warum Sie die Nachricht trotzdem senden.",
+      "editOnly": "Ändern Sie die Nachricht und senden Sie sie erneut. Ihr Text steht noch im Eingabefeld.",
+      "sendAnyway": "Trotzdem senden",
+      "edit": "Nachricht bearbeiten",
+      "maskedHint": "„Maskiert senden“ ersetzt das Gefundene durch Platzhalter wie [IBAN_1]. Das Modell und der Chat erhalten die Platzhalter.",
+      "sendMasked": "Maskiert senden"
+    },
+    "override": {
+      "sentDespite": "Trotz der Inhaltsregel {{name}} gesendet.",
+      "sentDespiteFound": "Trotz der Inhaltsregel {{name}} gesendet ({{found}}).",
+      "reason": "Grund: {{reason}}"
+    },
+    "kindCounts": {
+      "email_one": "{{count}} E-Mail-Adresse",
+      "email_other": "{{count}} E-Mail-Adressen",
+      "phone_one": "{{count}} Telefonnummer",
+      "phone_other": "{{count}} Telefonnummern",
+      "iban_one": "{{count}} IBAN",
+      "iban_other": "{{count}} IBANs",
+      "creditCard_one": "{{count}} Kreditkartennummer",
+      "creditCard_other": "{{count}} Kreditkartennummern",
+      "deTaxId_one": "{{count}} Steuer-ID",
+      "deTaxId_other": "{{count}} Steuer-IDs",
+      "providerKey_one": "{{count}} API-Schlüssel",
+      "providerKey_other": "{{count}} API-Schlüssel",
+      "privateKey_one": "{{count}} privater Schlüssel",
+      "privateKey_other": "{{count}} private Schlüssel",
+      "secret_one": "{{count}} Schlüssel oder Passwort dieser Installation",
+      "secret_other": "{{count}} Schlüssel oder Passwörter dieser Installation",
+      "word_one": "{{count}} gelistetes Wort",
+      "word_other": "{{count}} gelistete Wörter",
+      "custom_one": "{{count}} Treffer einer Regel",
+      "custom_other": "{{count}} Treffer einer Regel"
+    },
+    "composer": {
+      "found": "Sieht aus wie: {{found}}"
+    }
+  },
   "apiErrors": {
     "EMBED_SIGN_IN_DISABLED": "Die Anmeldung innerhalb einer anderen Website ist nicht aktiviert. Wenden Sie sich an Ihren Administrator.",
     "EMBED_CODE_INVALID": "Die Anmeldung konnte nicht abgeschlossen werden. Bitte versuchen Sie es erneut.",
@@ -15340,6 +15675,10 @@
     "INVALID_REQUEST": "Der Modelldienst hat die Anfrage abgelehnt.",
     "ABORTED": "Die Anfrage wurde abgebrochen.",
     "QUOTA_EXCEEDED": "Ihr Nutzungslimit ist erreicht.",
+    "GUARDRAIL_BLOCKED": "Diese Nachricht wurde durch eine Inhaltsregel Ihrer Organisation gestoppt.",
+    "GUARDRAIL_WARNING": "Diese Nachricht enthält möglicherweise Angaben, die Sie laut einer Inhaltsregel Ihrer Organisation prüfen sollen.",
+    "GUARDRAIL_CONFIRMATION_INVALID": "Ihre Bestätigung ist abgelaufen oder passt nicht zur Nachricht. Senden Sie die Nachricht erneut.",
+    "GUARDRAIL_REASON_REQUIRED": "Geben Sie an, warum Sie diese Nachricht trotzdem senden.",
     "CHAT_SHARING_UNAVAILABLE": "Das Teilen von Chats ist gerade nicht verfügbar.",
     "ARTIFACT_SHARING_DISABLED": "Das Teilen einzelner Artefakte ist hier nicht erlaubt.",
     "SHARE_MODE_DISABLED": "Diese Art von Link ist hier nicht erlaubt.",
@@ -15674,7 +16013,12 @@
     "WORKFLOW_LEGACY_NODE_ADD": "Alte Schrittarten können nicht mehr hinzugefügt werden. Ändern oder entfernen Sie die vorhandenen Schritte oder bauen Sie einen neuen Workflow aus den neuen Schritten.",
     "WORKFLOW_TRIGGER_NOT_ALLOWED": "Sie dürfen diesen Workflow nicht von selbst laufen lassen.",
     "WORKFLOW_TRIGGER_TOO_OFTEN": "Dieser Zeitplan läuft zu oft. Wählen Sie mehr Zeit zwischen zwei Läufen.",
-    "WORKFLOW_TRIGGER_PAUSED": "Dieser Webhook ist angehalten."
+    "WORKFLOW_TRIGGER_PAUSED": "Dieser Webhook ist angehalten.",
+    "AGENTS_NOT_ALLOWED": "Sie dürfen keine Agenten nutzen. Bitten Sie Ihre Administration um die Berechtigung Agenten nutzen.",
+    "AGENT_UNATTENDED_NOT_ALLOWED": "Dieser Agent kann nicht laufen, während Sie abwesend sind: Sie dürfen keine unbeaufsichtigte Ausführung nutzen.",
+    "AGENT_NOT_FOUND": "Diesen Agenten gibt es nicht, oder Sie können ihn nicht öffnen.",
+    "AGENT_LIMIT_REACHED": "Sie haben so viele Agenten, wie Sie haben dürfen ({{limit}}). Löschen Sie einen, um einen neuen anzulegen.",
+    "AGENTS_UNAVAILABLE": "Agenten können gerade nicht gespeichert werden. Versuchen Sie es später erneut."
   },
   "workspace": {
     "backTo": "Zurück zu {{name}}",
@@ -16719,5 +17063,119 @@
     "done": "Ihr Passwort wurde geändert. Auf allen anderen Geräten wurden Sie abgemeldet.",
     "saving": "Wird geändert…",
     "submit": "Passwort ändern"
+  },
+  "agents": {
+    "chat": {
+      "loading": "Agent wird geladen…",
+      "loadFailed": "Der Agent konnte nicht geladen werden.",
+      "runsAsYou": "Läuft als Sie",
+      "kind": {
+        "conversation": "Unterhaltung",
+        "scheduled": "Geplant",
+        "handoff": "Übergeben"
+      }
+    },
+    "runsAsYou": "Läuft als Sie",
+    "list": {
+      "title": "Agenten",
+      "subtitle": "Agenten arbeiten an einem Ziel, das Sie ihnen geben. Jeder läuft als Sie, mit Ihren Rechten und Ihren Verbindungen.",
+      "new": "Neuer Agent",
+      "loading": "Wird geladen…",
+      "loadFailed": "Ihre Agenten konnten nicht geladen werden.",
+      "limitReached": "Sie haben {{limit}} Agenten, die Höchstzahl. Löschen Sie einen, um einen neuen anzulegen.",
+      "emptyTitle": "Noch keine Agenten",
+      "emptyText": "Legen Sie einen Agenten für Arbeit an, die Sie immer wieder abgeben: einen Wochenbericht, eine Prüfung, ein Recherchethema. Er merkt sich, was er gelernt hat und was noch offen ist.",
+      "lastActivity": "Zuletzt gearbeitet {{when}}",
+      "noActivity": "Noch nicht verwendet",
+      "openItems_one": "{{count}} offener Punkt",
+      "openItems_other": "{{count}} offene Punkte",
+      "needsYou_one": "{{count}} Chat wartet auf Sie",
+      "needsYou_other": "{{count}} Chats warten auf Sie"
+    },
+    "editor": {
+      "newTitle": "Neuer Agent",
+      "editTitle": "Agent bearbeiten",
+      "runsAs": "Läuft als Sie, mit Ihren Verbindungen.",
+      "backToList": "Alle Agenten",
+      "backToAgent": "Zurück zum Agenten",
+      "name": "Name",
+      "nameRequired": "Geben Sie dem Agenten einen Namen.",
+      "goal": "Ziel",
+      "goalHint": "Worauf der Agent in jedem Chat hinarbeitet.",
+      "goalRequired": "Geben Sie dem Agenten ein Ziel.",
+      "description": "Beschreibung",
+      "descriptionHint": "Eine Zeile, die sagt, wofür der Agent da ist.",
+      "instructions": "Anweisungen",
+      "instructionsHint": "Wie der Agent arbeitet: Schritte, Quellen, Ton, was er nicht tun darf.",
+      "model": "Modell",
+      "defaultModel": "Standardmodell",
+      "worksWith": "Arbeitet mit",
+      "webSearch": "Websuche",
+      "upload": "Dateien, die Sie hochladen",
+      "save": "Speichern",
+      "create": "Agent anlegen",
+      "conflict": "Der Agent wurde inzwischen an anderer Stelle geändert. Laden Sie die Seite neu und ändern Sie ihn noch einmal.",
+      "limitReached": "Sie haben so viele Agenten, wie Sie haben dürfen. Löschen Sie einen, um einen neuen anzulegen.",
+      "saveFailed": "Der Agent konnte nicht gespeichert werden."
+    },
+    "endState": {
+      "done": "Erledigt",
+      "no_change": "Nichts zu tun",
+      "blocked": "Blockiert",
+      "needs_attention": "Aktion erforderlich"
+    },
+    "reason": {
+      "needs_input": "Er braucht eine Antwort.",
+      "needs_decision": "Er braucht Ihre Entscheidung.",
+      "missing_access": "Ihm fehlt ein Zugriff.",
+      "tool_failed": "Ein Schritt ist fehlgeschlagen.",
+      "limit_reached": "Er hat eine Grenze erreicht.",
+      "other": "Er wartet auf Sie."
+    },
+    "page": {
+      "goal": "Ziel",
+      "untitledChat": "Chat ohne Titel",
+      "openItems": "Offene Punkte",
+      "needsYou_one": "{{count}} Chat wartet auf Sie",
+      "needsYou_other": "{{count}} Chats warten auf Sie",
+      "taskLabel": "Geben Sie dem Agenten eine Aufgabe",
+      "taskPlaceholder": "Zum Beispiel: Schreibe den Bericht dieser Woche",
+      "start": "Starten",
+      "newChat": "Neuer Chat",
+      "tabsLabel": "Agent",
+      "tabs": {
+        "activity": "Aktivität",
+        "chats": "Chats",
+        "scheduled": "Geplant",
+        "memory": "Gedächtnis"
+      },
+      "activityEmpty": "Noch nichts. Wenn ein Chat mit dem Agenten endet, sehen Sie hier, was dabei herauskam.",
+      "chatsEmpty": "Noch keine Chats mit diesem Agenten.",
+      "scheduledEmpty": "Dieser Agent läuft noch nicht nach Zeitplan."
+    },
+    "memory": {
+      "label": "Gedächtnis",
+      "hint": "Jeder Chat mit dem Agenten beginnt mit diesem Text. Der Agent ergänzt ihn bei der Arbeit; Sie können ihn hier ändern.",
+      "updated": "Zuletzt geändert {{when}}",
+      "save": "Gedächtnis speichern",
+      "discard": "Änderungen verwerfen",
+      "saved": "Gedächtnis gespeichert",
+      "conflict": "Das Gedächtnis wurde geändert, während Sie es bearbeitet haben. Die neuere Fassung ist geladen; Ihr Text steht noch im Feld. Speichern Sie erneut, um sie zu ersetzen.",
+      "loadFailed": "Das Gedächtnis konnte nicht geladen werden.",
+      "saveFailed": "Das Gedächtnis konnte nicht gespeichert werden."
+    },
+    "delete": {
+      "title": "Agent „{{name}}“ löschen?",
+      "message": "Der Agent wird mit allem gelöscht, was zu ihm gehört:",
+      "chats_one": "{{count}} Chat",
+      "chats_other": "{{count}} Chats",
+      "scheduledRuns_one": "{{count}} geplanter Lauf",
+      "scheduledRuns_other": "{{count}} geplante Läufe",
+      "memory": "Sein Gedächtnis",
+      "versions": "Alle seine Versionen",
+      "typeName": "Geben Sie zur Bestätigung den Namen des Agenten ein",
+      "confirm": "Agent löschen",
+      "failed": "Der Agent konnte nicht gelöscht werden."
+    }
   }
 }

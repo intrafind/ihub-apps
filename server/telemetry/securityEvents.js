@@ -35,6 +35,12 @@ export function securityEventOfAudit({ action, resource, result } = {}) {
   if (action === 'login' && result === 'failure') return 'login_failure';
   // A stored run record that does not verify: changed outside iHub, or the key was replaced.
   if (resource === 'runJob' && action === 'verify' && result === 'failure') return 'job_integrity';
+  // A content guardrail that found a key or password of this installation.
+  if (resource === 'guardrail' && action === 'verify' && result === 'failure') {
+    return 'guardrail_secret_hit';
+  }
+  // A person sent a message despite a content guardrail ("Send anyway").
+  if (resource === 'guardrail' && action === 'override') return 'guardrail_overridden';
   if (result === 'failure') return null;
   if (resource === 'telemetryContentCapture') return 'content_capture_change';
   if (resource === 'platform' && action === 'update') return 'admin_config_change';

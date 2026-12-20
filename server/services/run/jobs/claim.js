@@ -119,10 +119,10 @@ export const defaultAccess = Object.freeze({
   },
   /** Whether the principal may run the app (an admin app by group, a personal one by its shares). */
   async mayUseApp(appId, principal) {
-    const { resolveAppForChat } = await import('../../userApps/resolveApp.js');
+    const { isStoreGrantedApp, resolveAppForChat } = await import('../../userApps/resolveApp.js');
     const found = await resolveAppForChat(appId, principal);
     if (!found?.app) return false;
-    return Boolean(found.userApp) || canUserAccessResource(principal, 'apps', found.app.id);
+    return isStoreGrantedApp(found) || canUserAccessResource(principal, 'apps', found.app.id);
   },
   /** Whether the principal may use the model. */
   async mayUseModel(modelId, principal) {

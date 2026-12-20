@@ -2,7 +2,7 @@
 // SPDX-License-Identifier: LicenseRef-iHub-Apps
 
 import configCache from '../configCache.js';
-import { resolveAppForChat } from '../services/userApps/resolveApp.js';
+import { isStoreGrantedApp, resolveAppForChat } from '../services/userApps/resolveApp.js';
 import { recordMagicPromptUsage } from '../telemetry/metrics.js';
 import validate from '../validators/validate.js';
 import { magicPromptSchema } from '../validators/index.js';
@@ -57,7 +57,7 @@ export default function registerMagicPromptRoutes(app, { llmClient = defaultLlmC
         const appConfig = found?.app;
         if (
           !appConfig ||
-          (!found.userApp && !canUserAccessResource(req.user, 'apps', appConfig.id))
+          (!isStoreGrantedApp(found) && !canUserAccessResource(req.user, 'apps', appConfig.id))
         ) {
           throw new ServiceError('NOT_FOUND', 'App not found');
         }

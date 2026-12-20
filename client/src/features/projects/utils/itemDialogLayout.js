@@ -111,7 +111,7 @@ export function itemDialogHeaderClassName(compact) {
 
 /**
  * Keys that move between the kind tabs (WAI-ARIA tabs pattern, as in
- * `AdminTabs`): previous / next with wrap-around, first / last.
+ * `Tabs`): previous / next with wrap-around, first / last.
  */
 const TAB_KEYS = new Set(['ArrowLeft', 'ArrowRight', 'Home', 'End']);
 

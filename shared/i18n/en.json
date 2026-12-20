@@ -3385,7 +3385,8 @@
       "euAiAct": "EU AI Act",
       "disclaimer": "Disclaimer",
       "artifacts": "Artifacts",
-      "limits": "Limits & retention"
+      "limits": "Limits & retention",
+      "guardrails": "Guardrails"
     },
     "mcp": {
       "common": {
@@ -6699,6 +6700,10 @@
       "userWorkflowSharingHint": "Allow members to share the workflows they own with other users or groups.",
       "userWorkflowTriggers": "Personal workflows that run by themselves",
       "userWorkflowTriggersHint": "Allow members to let the workflows they own run on a schedule or when another system calls them. The runs act as the member.",
+      "agents": "Use agents",
+      "agentsHint": "Allow members to create agents of their own and chat with them (needs the Agents feature). An agent runs as the member; to run while the member is away it also needs Scheduled Tasks.",
+      "publishAgents": "Publish agents",
+      "publishAgentsHint": "Allow members to provide agents for other users (needs the Agents feature). Admin access includes it.",
       "retention": {
         "title": "Retention",
         "intro": "How long the members' chats and files are kept. If a person is in several groups, the group that keeps longest counts.",
@@ -7052,7 +7057,8 @@
         "overview": "Overview",
         "breakdown": "Breakdown",
         "reliability": "Reliability",
-        "requests": "Requests"
+        "requests": "Requests",
+        "safety": "Safety"
       },
       "reports": {
         "dim": {
@@ -7172,7 +7178,8 @@
           "error": "Failed",
           "aborted": "Stopped",
           "quota": "Refused by limit",
-          "rate_limited": "Rate limited"
+          "rate_limited": "Rate limited",
+          "blocked": "Refused by a content rule"
         },
         "origin": {
           "interactive": "Interactive",
@@ -7209,7 +7216,11 @@
           "loadMore": "Load more",
           "origin": "Origin",
           "scheduledTask": "Scheduled task",
-          "trigger": "Started by"
+          "trigger": "Started by",
+          "guardrails": "Guardrails",
+          "guardrailSummary": "{{checked}} checked, {{hits}} found something ({{action}})",
+          "showGuardrailEvents": "Show the guardrail events",
+          "guardrailHit": "A guardrail found something"
         }
       },
       "title": "Usage Reports",
@@ -7242,6 +7253,63 @@
         "app": "App: {{id}}",
         "model": "Model: {{id}}",
         "noRatings": "No user ratings have been submitted yet."
+      },
+      "safety": {
+        "type": {
+          "hit": "Found",
+          "error": "Check failed",
+          "timeout": "Check timed out",
+          "overridden": "Sent anyway",
+          "unconfirmed": "Warning without a person to ask",
+          "masked_in_browser": "Masked in the browser",
+          "edited": "Edited after a warning",
+          "browser_would_warn": "Would have warned in the browser"
+        },
+        "events": {
+          "title": "Events",
+          "subtitle": "Each time a guardrail found something, failed, or was overruled. Matched text is never stored.",
+          "empty": "No events match",
+          "emptyHint": "Events appear here when a guardrail finds something in a message or an answer."
+        },
+        "col": {
+          "guardrail": "Guardrail",
+          "action": "Action",
+          "found": "Found",
+          "stage": "Where",
+          "request": "Request"
+        },
+        "inBrowser": "(browser)",
+        "openRequest": "Open request",
+        "refusedBefore": "Refused before the model call",
+        "kpi": {
+          "events": "Events",
+          "blocked": "Blocked",
+          "warned": "Warned",
+          "observed": "Recorded only",
+          "overridden": "Sent anyway",
+          "errors": "Errors and timeouts",
+          "people": "People"
+        },
+        "overTime": "Events over time",
+        "overTimeHelp": "\"Recorded only\" counts what guardrails in observe mode found: what they would have acted on.",
+        "empty": "No guardrail fired in this range",
+        "manage": "Manage guardrails",
+        "topGuardrails": "Guardrails",
+        "showEvents": "Show the events of this guardrail",
+        "privacy": "Users are shown as the tracking mode records them. Guardrail events are kept as long as the usage events.",
+        "where": {
+          "byApp": "By app",
+          "byModel": "By model",
+          "bySurface": "By surface",
+          "byKind": "By what was found"
+        },
+        "browser": {
+          "title": "Browser check",
+          "help": "What the check in the browser found while people typed, before anything was sent. In test mode it warns nobody and only counts.",
+          "wouldWarn": "Would have warned (test mode)",
+          "masked": "Chose Send masked",
+          "edited": "Chose Edit message after a warning"
+        }
       }
     },
     "localization": {
@@ -10615,6 +10683,203 @@
         "timeRequired": "Enter a time for every reset.",
         "partlySaved": "Budgets saved. The reset schedule was not: {{reason}}"
       }
+    },
+    "guardrails": {
+      "title": "Guardrails",
+      "subtitle": "Rules that check what people send to a model and what comes back: personal data, keys and passwords, words you name. A guardrail can only record what it finds, warn, or block. Matched text is never stored.",
+      "action": {
+        "observe": "Observe",
+        "warn": "Warn",
+        "block": "Block",
+        "pass": "Nothing found"
+      },
+      "actionHint": {
+        "observe": "Only record what it finds. People notice nothing. Start here and look at the hits first.",
+        "warn": "Show the message and let people decide what to do.",
+        "block": "Do not send the message to the model, or withdraw the answer."
+      },
+      "stage": {
+        "input": "Message",
+        "output": "Answer"
+      },
+      "detector": {
+        "builtin": "Patterns",
+        "regex": "Own pattern",
+        "wordlist": "Word list",
+        "secrets": "Secrets"
+      },
+      "applies": {
+        "platform": "Platform",
+        "models_one": "{{count}} model",
+        "models_other": "{{count}} models",
+        "apps_one": "{{count}} app",
+        "apps_other": "{{count}} apps",
+        "groups_one": "{{count}} group",
+        "groups_other": "{{count}} groups",
+        "nowhere": "Nowhere"
+      },
+      "browser": {
+        "off": "Browser: off",
+        "test": "Browser: test",
+        "active": "Browser: active"
+      },
+      "kind": {
+        "email": "E-mail addresses",
+        "phone": "Phone numbers",
+        "iban": "IBANs",
+        "creditCard": "Credit card numbers",
+        "deTaxId": "German tax IDs",
+        "providerKey": "API keys of AI providers and code hosts",
+        "privateKey": "Private keys"
+      },
+      "scope": {
+        "systemPrompt": "System prompt of the app",
+        "userMessage": "The person's message",
+        "history": "Earlier messages of the chat",
+        "attachments": "Attached files"
+      },
+      "warnChoice": {
+        "edit": "Edit the message",
+        "sendMasked": "Send with placeholders",
+        "sendAnyway": "Send anyway"
+      },
+      "switch": {
+        "title": {
+          "block": "Start blocking messages?",
+          "warn": "Start warning people?"
+        },
+        "hits": {
+          "block_one": "In the last 7 days, this would have blocked {{count}} message of {{people}}.",
+          "block_other": "In the last 7 days, this would have blocked {{count}} messages of {{people}}.",
+          "warn_one": "In the last 7 days, this would have warned about {{count}} message of {{people}}.",
+          "warn_other": "In the last 7 days, this would have warned about {{count}} messages of {{people}}."
+        },
+        "noHits": "It found nothing in the last 7 days.",
+        "unknown": "The hits of the last 7 days could not be loaded, so it is unknown what this would have done.",
+        "consequence": {
+          "block": "From the next message on, people see the guardrail message instead of an answer when it finds something.",
+          "warn": "From the next message on, people see the guardrail message with the answer when it finds something in an answer. A warning on a message is handled as set under \"Where nobody can answer a warning\" until the chat asks people before sending."
+        },
+        "confirm": "Save and apply"
+      },
+      "list": {
+        "saved": "\"{{name}}\" saved.",
+        "conflict": "Someone else changed the guardrails in the meantime. The list shows their version now; try again.",
+        "deleted": "\"{{name}}\" deleted.",
+        "blank": "Start empty",
+        "safety": "Safety report",
+        "add": "New guardrail",
+        "loadError": "The guardrails could not be loaded",
+        "empty": "No guardrails yet. Start with a template under New guardrail.",
+        "off": "Off",
+        "hits_one": "{{count}} message of {{people}} in 7 days",
+        "hits_other": "{{count}} messages of {{people}} in 7 days",
+        "noHits": "No hits in 7 days",
+        "wouldHave_one": "Recorded {{count}} message in 7 days without acting.",
+        "wouldHave_other": "Recorded {{count}} messages in 7 days without acting.",
+        "reviewHits": "Review hits",
+        "turnOnObserve": "Turn on in observe mode",
+        "toggle": "Turn {{name}} on or off",
+        "deleteNamed": "Delete {{name}}",
+        "deleteTitle": "Delete \"{{name}}\"?",
+        "deleteConfirm": "The guardrail stops checking at once. Its events stay in the Safety report."
+      },
+      "edit": {
+        "createTitle": "New guardrail",
+        "subtitle": "Changes apply to the next model call. Try a sample at the end of the page before you switch to warn or block.",
+        "back": "Back to guardrails",
+        "loadError": "The guardrail could not be loaded",
+        "conflict": "Someone else changed the guardrails since you opened this page. Copy your changes, reload the page and apply them again.",
+        "idInvalid": "Use lower-case letters, digits and hyphens; start with a letter or digit.",
+        "idTaken": "Another guardrail has this id.",
+        "nameSection": "Name and message",
+        "nameSectionHelp": "People see the message when this guardrail blocks or warns. Write it in every language your users use.",
+        "id": "ID",
+        "idHelp": "Used in events and reports. It cannot be changed later.",
+        "enabled": "On",
+        "name": "Name",
+        "message": "Message to users",
+        "preview": "In the chat:",
+        "checkSection": "What to check",
+        "stages": "Check",
+        "stageLabel": {
+          "input": "Messages to the model",
+          "output": "Answers of the model"
+        },
+        "stageHint": {
+          "input": "Checked before the model call. A blocked message never reaches the model.",
+          "output": "Checked while the answer streams. A blocked answer is withdrawn."
+        },
+        "scope": "Parts of the request",
+        "detectSection": "How to detect",
+        "builtin": "Built-in patterns",
+        "secrets": "Keys and passwords of this installation",
+        "secretsHint": "API keys of models and providers, stored credentials and the secrets of the platform configuration. Checked on the server only.",
+        "label": "Label",
+        "pattern": "Regular expression",
+        "ignoreCase": "Ignore upper and lower case",
+        "removePattern": "Remove this pattern",
+        "words": "Words, one per line",
+        "wholeWord": "Whole words only",
+        "removeWords": "Remove this word list",
+        "addPattern": "Add a pattern",
+        "addWords": "Add a word list",
+        "outputPatternHint": "Patterns checked on answers must match at most 256 characters: use bounded repeats such as {1,40} instead of * or +.",
+        "actionSection": "What to do",
+        "action": "Action",
+        "warnChoices": "What people can do after a warning",
+        "override": "People may send anyway",
+        "overrideMode": {
+          "no": "No",
+          "yes": "Yes",
+          "groups": "Only these groups"
+        },
+        "overrideGroups": "Groups that may send anyway",
+        "overrideGroupsEmpty": "Pick at least one group. Until then, nobody may send anyway.",
+        "reasonRequired": "Ask for a reason",
+        "reasonHint": "The reason is stored with the message in the chat.",
+        "onError": "If the check fails or runs out of time",
+        "onErrorOpen": "Let the message through",
+        "onErrorClosed": "Refuse the message",
+        "unattended": "Where nobody can answer a warning (workflows, scheduled tasks, the API)",
+        "unattendedObserve": "Only record it",
+        "unattendedBlock": "Block the call",
+        "appliesSection": "Where it applies",
+        "appliesHelp": "Everywhere, or only for some models, apps or groups. A model call is checked when any of them matches.",
+        "platform": "Everywhere on the platform",
+        "models": "Models",
+        "apps": "Apps",
+        "groups": "Groups",
+        "trySection": "Try it",
+        "tryHelp": "Check a sample with the settings above, saved or not, before people see what the guardrail does.",
+        "browserSection": "Check in the browser",
+        "browserHelp": "Checks the message while it is typed, before anything is sent, and offers to mask what it found. The check on the server runs anyway.",
+        "browserOff": "Off",
+        "browserTest": "Test mode",
+        "browserTestHint": "Nobody is warned. Usage Reports → Safety counts what it would have warned about.",
+        "browserActive": "Active",
+        "browserActiveHint": "People see what it found under the message field and are asked before they send it.",
+        "browserUnavailable": "Only for a guardrail that checks messages with patterns or word lists. Secrets of this installation are never sent to a browser.",
+        "browserExposed": "The word lists and patterns of this guardrail are sent to the browsers of the people it applies to, where they can read them."
+      },
+      "tryIt": {
+        "sample": "Sample text",
+        "placeholder": "Paste a message as a user would write it. It is checked and then forgotten.",
+        "running": "Testing…",
+        "run": "Test",
+        "privacy": "The sample is not saved and not written to any log.",
+        "verdict": "Result:",
+        "nothing": "Nothing found.",
+        "found_one": "{{count}} finding",
+        "found_other": "{{count}} findings",
+        "failure": {
+          "timeout": "A custom pattern ran out of time.",
+          "error": "A detector failed."
+        },
+        "duration": "{{ms}} ms"
+      },
+      "people_one": "{{count}} person",
+      "people_other": "{{count}} people"
     }
   },
   "cloudStorage": {
@@ -13077,7 +13342,8 @@
       "workflow": "Workflow"
     },
     "activity": "Activity",
-    "ifinderSearch": "Document search"
+    "ifinderSearch": "Document search",
+    "agents": "Agents"
   },
   "chatHistory": {
     "title": "Your chats",
@@ -15293,6 +15559,75 @@
       "maxChats_other": "Only your newest {{count}} chats are kept; older ones are deleted."
     }
   },
+  "guardrails": {
+    "notice": {
+      "withdrawn": "Withdrawn by a content rule of your organization",
+      "warningLabel": "Content rule notice:",
+      "refused": "Not sent to the model because of a content rule of your organization",
+      "refusedBecause_one": "Not sent to the model: the content rule {{names}} found {{found}}.",
+      "refusedBecause_other": "Not sent to the model: the content rules {{names}} found {{found}}.",
+      "withdrawnBecause_one": "Withdrawn: the content rule {{names}} found {{found}}.",
+      "withdrawnBecause_other": "Withdrawn: the content rules {{names}} found {{found}}."
+    },
+    "kinds": {
+      "email": "an email address",
+      "phone": "a phone number",
+      "iban": "an IBAN",
+      "creditCard": "a credit card number",
+      "deTaxId": "a German tax ID",
+      "providerKey": "an API key",
+      "privateKey": "a private key",
+      "secret": "a key or password of this installation",
+      "word": "a listed word",
+      "custom": "content that matches a rule"
+    },
+    "dialog": {
+      "warningTitle": "Check your message before you send it",
+      "blockedTitle": "Your message was not sent",
+      "rule": "Content rule “{{name}}”",
+      "found": "Found: {{found}}",
+      "inAttachments": "Some of it is in an attached file.",
+      "recorded": "If you send it anyway, this is recorded with the message and your administrator can see it.",
+      "reasonRequired": "Why do you send it anyway? (required)",
+      "reasonOptional": "Why do you send it anyway? (optional)",
+      "reasonMissing": "Say why you send it anyway.",
+      "editOnly": "Change the message and send it again. Your text is still in the message field.",
+      "sendAnyway": "Send anyway",
+      "edit": "Edit message",
+      "maskedHint": "“Send masked” replaces what was found with placeholders such as [IBAN_1]. The model and the chat get the placeholders.",
+      "sendMasked": "Send masked"
+    },
+    "override": {
+      "sentDespite": "Sent despite the content rule {{name}}.",
+      "sentDespiteFound": "Sent despite the content rule {{name}} ({{found}}).",
+      "reason": "Reason: {{reason}}"
+    },
+    "kindCounts": {
+      "email_one": "{{count}} email address",
+      "email_other": "{{count}} email addresses",
+      "phone_one": "{{count}} phone number",
+      "phone_other": "{{count}} phone numbers",
+      "iban_one": "{{count}} IBAN",
+      "iban_other": "{{count}} IBANs",
+      "creditCard_one": "{{count}} credit card number",
+      "creditCard_other": "{{count}} credit card numbers",
+      "deTaxId_one": "{{count}} German tax ID",
+      "deTaxId_other": "{{count}} German tax IDs",
+      "providerKey_one": "{{count}} API key",
+      "providerKey_other": "{{count}} API keys",
+      "privateKey_one": "{{count}} private key",
+      "privateKey_other": "{{count}} private keys",
+      "secret_one": "{{count}} key or password of this installation",
+      "secret_other": "{{count}} keys or passwords of this installation",
+      "word_one": "{{count}} listed word",
+      "word_other": "{{count}} listed words",
+      "custom_one": "{{count}} match of a rule",
+      "custom_other": "{{count}} matches of a rule"
+    },
+    "composer": {
+      "found": "Looks like: {{found}}"
+    }
+  },
   "apiErrors": {
     "EMBED_SIGN_IN_DISABLED": "Signing in inside another site is not enabled. Ask your administrator.",
     "EMBED_CODE_INVALID": "The sign-in could not be completed. Please try again.",
@@ -15341,6 +15676,10 @@
     "INVALID_REQUEST": "The model service rejected the request.",
     "ABORTED": "The request was cancelled.",
     "QUOTA_EXCEEDED": "Your usage limit is reached.",
+    "GUARDRAIL_BLOCKED": "This message was stopped by a content rule of your organization.",
+    "GUARDRAIL_WARNING": "This message may contain information a content rule of your organization asks you to check.",
+    "GUARDRAIL_CONFIRMATION_INVALID": "Your confirmation has expired or does not match the message. Send the message again.",
+    "GUARDRAIL_REASON_REQUIRED": "Say why you send this message anyway.",
     "CHAT_SHARING_UNAVAILABLE": "Chat sharing is not available right now.",
     "ARTIFACT_SHARING_DISABLED": "Sharing single artifacts is not allowed here.",
     "SHARE_MODE_DISABLED": "This kind of link is not allowed here.",
@@ -15675,7 +16014,12 @@
     "WORKFLOW_LEGACY_NODE_ADD": "Old step types can no longer be added. Change or remove the existing steps, or build a new workflow from the new steps.",
     "WORKFLOW_TRIGGER_NOT_ALLOWED": "You cannot let this workflow run by itself.",
     "WORKFLOW_TRIGGER_TOO_OFTEN": "This schedule runs too often. Choose a longer time between runs.",
-    "WORKFLOW_TRIGGER_PAUSED": "This webhook is paused."
+    "WORKFLOW_TRIGGER_PAUSED": "This webhook is paused.",
+    "AGENTS_NOT_ALLOWED": "You may not use agents. Ask your administrator for the permission Use agents.",
+    "AGENT_UNATTENDED_NOT_ALLOWED": "This agent cannot run while you are away: you may not use unattended work.",
+    "AGENT_NOT_FOUND": "This agent does not exist, or you cannot open it.",
+    "AGENT_LIMIT_REACHED": "You have as many agents as you may have ({{limit}}). Delete one to create another.",
+    "AGENTS_UNAVAILABLE": "Agents cannot be stored right now. Try again later."
   },
   "workspace": {
     "backTo": "Back to {{name}}",
@@ -16720,5 +17064,119 @@
     "done": "Your password was changed. You were signed out on all other devices.",
     "saving": "Changing…",
     "submit": "Change password"
+  },
+  "agents": {
+    "chat": {
+      "loading": "Loading the agent…",
+      "loadFailed": "The agent could not be loaded.",
+      "runsAsYou": "Runs as you",
+      "kind": {
+        "conversation": "Conversation",
+        "scheduled": "Scheduled",
+        "handoff": "Handed over"
+      }
+    },
+    "runsAsYou": "Runs as you",
+    "list": {
+      "title": "Agents",
+      "subtitle": "Agents work on a goal you give them. Each one runs as you, with your rights and your connections.",
+      "new": "New agent",
+      "loading": "Loading…",
+      "loadFailed": "Your agents could not be loaded.",
+      "limitReached": "You have {{limit}} agents, the most you can have. Delete one to create another.",
+      "emptyTitle": "No agents yet",
+      "emptyText": "Create an agent for work you hand over again and again: a weekly report, a review, a research topic. It remembers what it learned and what is still open.",
+      "lastActivity": "Last worked {{when}}",
+      "noActivity": "Not used yet",
+      "openItems_one": "{{count}} open item",
+      "openItems_other": "{{count}} open items",
+      "needsYou_one": "{{count}} chat needs you",
+      "needsYou_other": "{{count}} chats need you"
+    },
+    "editor": {
+      "newTitle": "New agent",
+      "editTitle": "Edit agent",
+      "runsAs": "Runs as you, with your connections.",
+      "backToList": "All agents",
+      "backToAgent": "Back to the agent",
+      "name": "Name",
+      "nameRequired": "Give the agent a name.",
+      "goal": "Goal",
+      "goalHint": "What the agent works towards in every chat.",
+      "goalRequired": "Give the agent a goal.",
+      "description": "Description",
+      "descriptionHint": "One line that tells you what the agent is for.",
+      "instructions": "Instructions",
+      "instructionsHint": "How the agent works: steps, sources, tone, what it must not do.",
+      "model": "Model",
+      "defaultModel": "Default model",
+      "worksWith": "Works with",
+      "webSearch": "Web search",
+      "upload": "Files you upload",
+      "save": "Save",
+      "create": "Create agent",
+      "conflict": "The agent was changed somewhere else in the meantime. Reload the page and make your change again.",
+      "limitReached": "You have as many agents as you can have. Delete one to create another.",
+      "saveFailed": "The agent could not be saved."
+    },
+    "endState": {
+      "done": "Done",
+      "no_change": "Nothing to do",
+      "blocked": "Blocked",
+      "needs_attention": "Needs attention"
+    },
+    "reason": {
+      "needs_input": "It needs an answer.",
+      "needs_decision": "It needs your decision.",
+      "missing_access": "It is missing access.",
+      "tool_failed": "A step failed.",
+      "limit_reached": "It reached a limit.",
+      "other": "It needs you."
+    },
+    "page": {
+      "goal": "Goal",
+      "untitledChat": "Untitled chat",
+      "openItems": "Open items",
+      "needsYou_one": "{{count}} chat needs you",
+      "needsYou_other": "{{count}} chats need you",
+      "taskLabel": "Give the agent a task",
+      "taskPlaceholder": "For example: Write this week's report",
+      "start": "Start",
+      "newChat": "New chat",
+      "tabsLabel": "Agent",
+      "tabs": {
+        "activity": "Activity",
+        "chats": "Chats",
+        "scheduled": "Scheduled",
+        "memory": "Memory"
+      },
+      "activityEmpty": "Nothing yet. When a chat with the agent ends, you see here what came out of it.",
+      "chatsEmpty": "No chats with this agent yet.",
+      "scheduledEmpty": "This agent does not run on a schedule yet."
+    },
+    "memory": {
+      "label": "Memory",
+      "hint": "Every chat with the agent starts from this text. The agent adds to it as it works; you can change it here.",
+      "updated": "Last changed {{when}}",
+      "save": "Save memory",
+      "discard": "Discard changes",
+      "saved": "Memory saved",
+      "conflict": "The memory changed while you edited it. The newer version is loaded; your text is still in the box. Save again to replace it.",
+      "loadFailed": "The memory could not be loaded.",
+      "saveFailed": "The memory could not be saved."
+    },
+    "delete": {
+      "title": "Delete agent \"{{name}}\"?",
+      "message": "The agent is deleted with everything that belongs to it:",
+      "chats_one": "{{count}} chat",
+      "chats_other": "{{count}} chats",
+      "scheduledRuns_one": "{{count}} scheduled run",
+      "scheduledRuns_other": "{{count}} scheduled runs",
+      "memory": "Its memory",
+      "versions": "All its versions",
+      "typeName": "Type the agent's name to confirm",
+      "confirm": "Delete agent",
+      "failed": "The agent could not be deleted."
+    }
   }
 }

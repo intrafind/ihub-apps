@@ -18,6 +18,7 @@ const STORED_ACTIVITY_FIELDS = [
   'searchSummary',
   'activeSkills',
   'knowledgeScope',
+  'guardrailNotices',
   'workflowSteps',
   'workflowResult',
   'outputFormat'
@@ -90,6 +91,14 @@ export function transformStoredMessage(msg) {
   // A turn spoken in voice mode: the bubble marks it with the waveform icon.
   if (msg.role === 'user' && msg.metadata?.inputMode === 'voice') {
     message.metadata = { inputMode: 'voice' };
+  }
+  // Sent despite a content guardrail: the mark under the message.
+  if (
+    msg.role === 'user' &&
+    Array.isArray(msg.guardrailOverrides) &&
+    msg.guardrailOverrides.length > 0
+  ) {
+    message.guardrailOverrides = msg.guardrailOverrides;
   }
   // What a user turn carried: the same views a turn sent in this session gets, so it looks
   // the same before and after a reload (and in a shared chat, where each also says `shared`).

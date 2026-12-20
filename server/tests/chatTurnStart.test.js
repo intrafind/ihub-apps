@@ -377,7 +377,7 @@ test('a refusal is a value with the status and the registry code, and nothing is
   });
 });
 
-test('who is asking is checked before what was sent, and the pending questions are settled before the message is refused', async () => {
+test('who is asking is checked before what was sent, and a refused message settles no pending question', async () => {
   // A chat of the user that somebody else asks for, with a history sent along: refused as
   // an unknown chat. The refusal for the history would tell that the chat exists.
   const chatId = crypto.randomUUID();
@@ -395,9 +395,9 @@ test('who is asking is checked before what was sent, and the pending questions a
   assert.equal(refused.refusal.status, 400);
   assert.equal(refused.refusal.code, 'CLIENT_HISTORY_NOT_ALLOWED');
   assert.match(refused.refusal.details.hint, /post only the new message/);
-  // This is the order the route has always had: the questions of the chat are settled for
-  // the message before the message is refused.
-  assert.equal(settled.length, 1);
+  // The questions of the chat are settled only by a message that passed every check: a
+  // refused one was not sent, so it answers nothing and supersedes nothing.
+  assert.equal(settled.length, 0);
 
   // An id the store cannot key is refused before the history that was sent along.
   const invalidId = await prepareTurn(

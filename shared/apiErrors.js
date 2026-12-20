@@ -75,7 +75,19 @@ export const LLM_API_ERROR_CODES = Object.freeze({
   MODEL_NOT_FOUND: 404,
   INVALID_REQUEST: 400,
   ABORTED: 499,
-  QUOTA_EXCEEDED: 429
+  QUOTA_EXCEEDED: 429,
+  /** A content guardrail refused the message or withheld the answer (#4432). */
+  GUARDRAIL_BLOCKED: 403,
+  /** A content guardrail warns; the person confirms, edits or sends the message masked. */
+  GUARDRAIL_WARNING: 428
+});
+
+/** Codes of the content guardrails (#4432) that are not model call failures. */
+export const GUARDRAIL_ERROR_CODES = Object.freeze({
+  /** A confirmation of a guardrail warning that is expired, forged or for other content. */
+  GUARDRAIL_CONFIRMATION_INVALID: 400,
+  /** "Send anyway" without the reason the guardrail asks for. */
+  GUARDRAIL_REASON_REQUIRED: 400
 });
 
 /**
@@ -609,6 +621,22 @@ export const USER_WORKFLOW_ERROR_CODES = Object.freeze({
   WORKFLOW_DRAFT_INVALID_ANSWER: 502
 });
 
+/**
+ * Codes of agents (feature `agents`: `server/routes/agents.js`, `server/services/agents`).
+ */
+export const AGENT_ERROR_CODES = Object.freeze({
+  /** The caller may not use agents: anonymous, a machine client, or no permission `agents`. */
+  AGENTS_NOT_ALLOWED: 403,
+  /** The run would start with nobody present, and the agent's user may not run unattended work. */
+  AGENT_UNATTENDED_NOT_ALLOWED: 403,
+  /** No agent of this id that the caller may see. */
+  AGENT_NOT_FOUND: 404,
+  /** The caller has as many agents as `platform.agents.maxAgentsPerUser` allows (`details.limit`). */
+  AGENT_LIMIT_REACHED: 429,
+  /** The store of agents cannot be reached. */
+  AGENTS_UNAVAILABLE: 503
+});
+
 /** Codes of a local user changing their own password (`POST /api/auth/user/_change-password`). */
 export const PASSWORD_CHANGE_ERROR_CODES = Object.freeze({
   /** `localAuth.allowPasswordChange` is off, or the session is not a local one. */
@@ -654,6 +682,7 @@ export const API_ERROR_CODES = Object.freeze({
   ...GENERIC_ERROR_CODES,
   ...STORAGE_ERROR_CODES,
   ...LLM_API_ERROR_CODES,
+  ...GUARDRAIL_ERROR_CODES,
   ...FEATURE_ERROR_CODES,
   ...SCHEDULED_TASK_ERROR_CODES,
   ...PROMPT_ERROR_CODES,
@@ -678,7 +707,8 @@ export const API_ERROR_CODES = Object.freeze({
   ...ACCESS_CHECK_ERROR_CODES,
   ...APP_GENERATOR_ERROR_CODES,
   ...USER_APP_ERROR_CODES,
-  ...USER_WORKFLOW_ERROR_CODES
+  ...USER_WORKFLOW_ERROR_CODES,
+  ...AGENT_ERROR_CODES
 });
 
 /**

@@ -17,10 +17,12 @@ import { getAppVersion } from '../utils/versionHelper.js';
 import { describeWebSearchAvailability } from '../services/tools/webSearchResolver.js';
 import { withoutUsageGuideContent } from '../utils/appUsageGuide.js';
 import { isUserAppId } from '../../shared/userAppContent.js';
+import { isAgentId } from '../../shared/agentDefinition.js';
 import {
   USER_APP_SCOPES,
   listUserAppsFor,
-  readUserAppFor
+  readUserAppFor,
+  resolveAppForChat
 } from '../services/userApps/resolveApp.js';
 import { constants as fsConstants, promises as fs } from 'node:fs';
 import { getContentsPath } from '../utils/contentsPath.js';
@@ -457,6 +459,23 @@ export default function registerGeneralRoutes(app, { getLocalizedError }) {
     // A personal app: its owner and its shares decide, not the group
     // permission `apps`. Unknown, forbidden and "the feature is off" are one
     // 404. A config app that happens to have such an ID goes on below.
+    // An agent (feature `agents`): the app its chat runs with, for its owner
+    // only; anyone else gets the 404 of an unknown ID.
+    if (isAgentId(appId)) {
+      const found = await resolveAppForChat(appId, req.user, { req });
+      if (!found?.app) {
+        const errorMessage = await getLocalizedError('appNotFound', {}, language);
+        throw new ServiceError('NOT_FOUND', errorMessage);
+      }
+      res.setHeader('Cache-Control', 'no-store');
+      const { system: _system, ...body } = found.app;
+      const availability = await describeWebSearchAvailability(body, req.user);
+      return res.json({
+        ...body,
+        agent: { id: found.agent.record.id, version: found.agent.version },
+        ...(availability ? { websearchAvailability: availability } : {})
+      });
+    }
     if (isUserAppId(appId)) {
       const personal = await readUserAppFor(appId, req.user, { req });
       if (!personal) {

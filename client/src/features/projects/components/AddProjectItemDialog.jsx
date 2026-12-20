@@ -52,7 +52,7 @@ const TABPANEL_ID = 'add-project-item-tabpanel';
  */
 const tabButtonId = tabId => `add-project-item-tab-${tabId}`;
 
-/** Focus ring of the kind tabs, as `AdminTabs` draws it (WCAG 2.4.7). */
+/** Focus ring of the kind tabs, as `Tabs` draws it (WCAG 2.4.7). */
 const TAB_FOCUS_RING =
   'focus:outline-hidden focus-visible:ring-2 focus-visible:ring-focus focus-visible:ring-offset-2 focus-visible:ring-offset-surface';
 
@@ -153,7 +153,7 @@ function closeButtonClassName(compact, alone) {
  * focus starts on the first control of the dialog (the ✕ while the tab loads).
  * "Edit search" puts one line of help under the header.
  *
- * The kind tabs follow the WAI-ARIA tabs pattern (as `AdminTabs`): only the
+ * The kind tabs follow the WAI-ARIA tabs pattern (as `Tabs`): only the
  * selected tab is in the Tab order and has focus when the dialog opens;
  * ←/→ select and focus the previous / next tab (wrapping), Home / End the
  * first / last one. Disabled tabs are stops too (`aria-disabled`): their panel

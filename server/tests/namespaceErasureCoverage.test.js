@@ -374,6 +374,33 @@ describe('the scan after a user deletion', () => {
         });
       }
     );
+    defineSeed(
+      ['user-agents', 'agent-versions', 'agent-chats', 'agent-memory', 'agent-chat-text'],
+      async owner => {
+        const { getAgentRepository } = await import('../services/agents/AgentRepository.js');
+        const { getAgentChatIndex } = await import('../services/agents/agentChats.js');
+        const { getAgentMemoryStore } = await import('../services/agents/agentMemory.js');
+        const { getAgentChatTextIndex } = await import('../services/agents/chatSearch.js');
+        const agents = getAgentRepository();
+        const content = { name: 'Weekly report', goal: 'Summarise the week' };
+        for (const who of [owner, `${owner}-colleague`]) {
+          const agent = await agents.create({ owner: person(who), content });
+          await getAgentChatIndex().upsert(agent.id, `chat-of-${who}`, {
+            ownerId: who,
+            title: 'Week 51',
+            openItems: ['Ask about the budget']
+          });
+          await getAgentMemoryStore().put(agent.id, 'Prefers short reports', {
+            actor: person(who)
+          });
+          await getAgentChatTextIndex().put(agent.id, `chat-of-${who}`, {
+            ownerId: who,
+            title: 'Week 51',
+            text: 'user: the budget'
+          });
+        }
+      }
+    );
     defineSeed('workflow-triggers', async owner => {
       const { getWorkflowTriggerStore } =
         await import('../services/workflow/triggers/triggerStore.js');

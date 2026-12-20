@@ -1,0 +1,43 @@
+{
+  "id": "search_chats",
+  "name": {
+    "en": "Search earlier chats",
+    "de": "Frühere Chats durchsuchen"
+  },
+  "description": {
+    "en": "Search the earlier chats of this agent with this user by words. Use it when the user refers to earlier work, or before you redo something that may have been done. Returns the matching chats with a short excerpt; read one in full with read_chat.",
+    "de": "Die früheren Chats dieses Agenten mit diesem Nutzer nach Wörtern durchsuchen. Verwenden, wenn der Nutzer sich auf frühere Arbeit bezieht oder bevor etwas erneut getan wird, das schon erledigt sein könnte. Liefert die passenden Chats mit einem kurzen Auszug; einen davon mit read_chat ganz lesen."
+  },
+  "sideEffect": "read",
+  "dataFlow": "internal",
+  "untrustedInput": true,
+  "enabled": true,
+  "parameters": {
+    "type": "object",
+    "properties": {
+      "query": {
+        "type": "string",
+        "description": {
+          "en": "The words to look for",
+          "de": "Die gesuchten Wörter"
+        }
+      },
+      "kind": {
+        "type": "string",
+        "enum": ["conversation", "scheduled", "handoff"],
+        "description": {
+          "en": "Only chats of this kind",
+          "de": "Nur Chats dieser Art"
+        }
+      },
+      "since": {
+        "type": "string",
+        "description": {
+          "en": "Only chats active since this date (YYYY-MM-DD)",
+          "de": "Nur Chats, die seit diesem Datum aktiv waren (JJJJ-MM-TT)"
+        }
+      }
+    },
+    "required": ["query"]
+  }
+}

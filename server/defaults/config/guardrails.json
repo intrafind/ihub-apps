@@ -1,0 +1,46 @@
+{
+  "version": 1,
+  "guardrails": [
+    {
+      "id": "installation-secrets",
+      "name": { "en": "Secrets of this installation", "de": "Geheimnisse dieser Installation" },
+      "enabled": true,
+      "stages": ["input", "output"],
+      "scope": ["userMessage", "attachments"],
+      "detectors": [{ "type": "secrets" }],
+      "action": "block",
+      "override": { "allowed": false },
+      "onError": "closed",
+      "unattended": "block",
+      "message": {
+        "en": "This message contains a key or password of this iHub installation. Remove it and send again.",
+        "de": "Diese Nachricht enthält einen Schlüssel oder ein Passwort dieser iHub-Installation. Entfernen Sie ihn und senden Sie erneut."
+      },
+      "appliesTo": { "platform": true },
+      "browser": { "enabled": false, "mode": "test" }
+    },
+    {
+      "id": "personal-data",
+      "name": { "en": "Personal data", "de": "Personenbezogene Daten" },
+      "enabled": false,
+      "stages": ["input"],
+      "scope": ["userMessage", "attachments"],
+      "detectors": [
+        {
+          "type": "builtin",
+          "patterns": ["email", "phone", "iban", "creditCard", "deTaxId"]
+        }
+      ],
+      "action": "observe",
+      "warnChoices": ["edit", "sendMasked", "sendAnyway"],
+      "onError": "open",
+      "unattended": "observe",
+      "message": {
+        "en": "This message looks like it contains personal data.",
+        "de": "Diese Nachricht enthält offenbar personenbezogene Daten."
+      },
+      "appliesTo": { "platform": true },
+      "browser": { "enabled": true, "mode": "test" }
+    }
+  ]
+}
