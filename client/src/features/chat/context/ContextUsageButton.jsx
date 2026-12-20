@@ -5,11 +5,12 @@ import { useEffect, useId, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { CONTEXT_PART_KEYS } from './contextParts';
 
+// Four categories told apart by hue, the same in light and dark: no semantic token names them.
 const PART_COLORS = {
-  instructions: 'bg-violet-500',
-  tools: 'bg-sky-500',
-  conversation: 'bg-emerald-500',
-  toolResults: 'bg-amber-500'
+  instructions: 'bg-violet-500', // palette-ok: chart category colour
+  tools: 'bg-sky-500', // palette-ok: chart category colour
+  conversation: 'bg-emerald-500', // palette-ok: chart category colour
+  toolResults: 'bg-amber-500' // palette-ok: chart category colour
 };
 
 /**
@@ -78,7 +79,7 @@ export default function ContextUsageButton({ usage, breakdown, className = '' })
       <button
         ref={buttonRef}
         type="button"
-        className={`whitespace-nowrap rounded underline-offset-2 hover:underline focus:outline-none focus-visible:ring-2 focus-visible:ring-violet-500 ${className}`}
+        className={`whitespace-nowrap rounded underline-offset-2 hover:underline focus:outline-none focus-visible:ring-2 focus-visible:ring-focus ${className}`}
         aria-expanded={open}
         aria-controls={panelId}
         onClick={() => setOpen(value => !value)}
@@ -95,14 +96,14 @@ export default function ContextUsageButton({ usage, breakdown, className = '' })
           id={panelId}
           role="region"
           aria-label={t('chat.contextPanel.title', 'What fills the context')}
-          className="absolute bottom-full right-0 z-30 mb-2 w-72 whitespace-normal max-w-[calc(100vw-2rem)] rounded-lg border border-gray-200 bg-white p-3 text-left text-xs text-gray-700 shadow-lg dark:border-gray-700 dark:bg-gray-800 dark:text-gray-200"
+          className="absolute bottom-full right-0 z-30 mb-2 w-72 whitespace-normal max-w-[calc(100vw-2rem)] rounded-lg border border-line bg-surface p-3 text-left text-xs text-fg-secondary shadow-lg"
           data-testid="context-usage-panel"
         >
-          <p className="mb-2 text-sm font-semibold text-gray-900 dark:text-white">
+          <p className="mb-2 text-sm font-semibold text-fg-strong">
             {t('chat.contextPanel.title', 'What fills the context')}
           </p>
           <div
-            className="mb-3 flex h-2 w-full overflow-hidden rounded-full bg-gray-100 dark:bg-gray-700"
+            className="mb-3 flex h-2 w-full overflow-hidden rounded-full bg-track"
             aria-hidden="true"
           >
             {parts.map(key => (
@@ -112,10 +113,7 @@ export default function ContextUsageButton({ usage, breakdown, className = '' })
                 style={{ width: share(breakdown.parts[key]) }}
               />
             ))}
-            <span
-              className="bg-gray-300 dark:bg-gray-500"
-              style={{ width: share(usage.maxOutputTokens) }}
-            />
+            <span className="bg-subtle-strong" style={{ width: share(usage.maxOutputTokens) }} />
           </div>
           <ul className="space-y-1.5">
             {parts.map(key => (
@@ -126,14 +124,14 @@ export default function ContextUsageButton({ usage, breakdown, className = '' })
                 />
                 <span className="min-w-0 flex-1">
                   <span className="block font-medium">{labels[key]}</span>
-                  <span className="block text-gray-500 dark:text-gray-400">{helps[key]}</span>
+                  <span className="block text-fg-muted">{helps[key]}</span>
                 </span>
                 <span className="shrink-0 tabular-nums">~{n(breakdown.parts[key])}</span>
               </li>
             ))}
             <li className="flex items-start gap-2">
               <span
-                className="mt-1 h-2 w-2 shrink-0 rounded-full bg-gray-300 dark:bg-gray-500"
+                className="mt-1 h-2 w-2 shrink-0 rounded-full bg-subtle-strong"
                 aria-hidden="true"
               />
               <span className="min-w-0 flex-1 font-medium">
@@ -141,7 +139,7 @@ export default function ContextUsageButton({ usage, breakdown, className = '' })
               </span>
               <span className="shrink-0 tabular-nums">{n(usage.maxOutputTokens)}</span>
             </li>
-            <li className="flex items-start gap-2 border-t border-gray-100 pt-1.5 dark:border-gray-700">
+            <li className="flex items-start gap-2 border-t border-line-subtle pt-1.5">
               <span className="h-2 w-2 shrink-0" aria-hidden="true" />
               <span className="min-w-0 flex-1 font-medium">
                 {t('chat.contextPanel.free', 'Still free')}
@@ -149,7 +147,7 @@ export default function ContextUsageButton({ usage, breakdown, className = '' })
               <span className="shrink-0 tabular-nums">{n(usage.remaining)}</span>
             </li>
           </ul>
-          <p className="mt-2 text-gray-500 dark:text-gray-400">
+          <p className="mt-2 text-fg-muted">
             {breakdown.detailed
               ? t(
                   'chat.contextPanel.note',

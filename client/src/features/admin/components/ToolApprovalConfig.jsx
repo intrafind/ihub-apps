@@ -225,10 +225,10 @@ function ToolApprovalConfig({ onDirtyChange }) {
       data-testid="tool-approval-config"
     >
       <div>
-        <h2 className="text-lg font-semibold text-gray-900 dark:text-white">
+        <h2 className="text-lg font-semibold text-fg-strong">
           {t('admin.toolApproval.title', 'Tool approval')}
         </h2>
-        <p className="mt-1 text-sm text-gray-600 dark:text-gray-400">
+        <p className="mt-1 text-sm text-fg-tertiary">
           {t(
             'admin.toolApproval.description',
             'Decide when a person has to approve a tool call before it runs. A read on an external system can carry internal information out, so external tools can be stricter. Integrations, tools, their actions and apps can only make this stricter, never looser. Nothing is asked until you set a mode here or on an integration or tool.'
@@ -283,7 +283,7 @@ function ToolApprovalConfig({ onDirtyChange }) {
         />
       </div>
 
-      <fieldset className="space-y-3 border-t border-gray-200 dark:border-gray-700 pt-4">
+      <fieldset className="space-y-3 border-t border-line pt-4">
         <legend className="sr-only">
           {t('admin.toolApproval.review.title', 'Review before asking')}
         </legend>
@@ -291,7 +291,7 @@ function ToolApprovalConfig({ onDirtyChange }) {
           <input
             id="tool-approval-review-enabled"
             type="checkbox"
-            className="mt-1 h-4 w-4 rounded border-gray-300 text-admin-accent focus:ring-admin-accent"
+            className="mt-1 h-4 w-4 rounded border-line-control text-admin-accent focus:ring-admin-accent"
             checked={form.reviewEnabled}
             onChange={e => setForm(prev => ({ ...prev, reviewEnabled: e.target.checked }))}
             aria-describedby="tool-approval-review-help"
@@ -299,14 +299,11 @@ function ToolApprovalConfig({ onDirtyChange }) {
           <div>
             <label
               htmlFor="tool-approval-review-enabled"
-              className="text-sm font-medium text-gray-900 dark:text-white"
+              className="text-sm font-medium text-fg-strong"
             >
               {t('admin.toolApproval.review.title', 'Review before asking')}
             </label>
-            <p
-              id="tool-approval-review-help"
-              className="mt-1 text-sm text-gray-600 dark:text-gray-400"
-            >
+            <p id="tool-approval-review-help" className="mt-1 text-sm text-fg-tertiary">
               {t(
                 'admin.toolApproval.review.help',
                 'A model looks at a call before a person is asked. If the call is plainly what the person asked for, it runs without an approval card. Calls that a rule or hook asks about, new or changed actions and runs nobody started always ask a person. If the review fails, the card appears.'
@@ -317,7 +314,7 @@ function ToolApprovalConfig({ onDirtyChange }) {
         <div className="md:w-1/2">
           <label
             htmlFor="tool-approval-review-model"
-            className="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-1"
+            className="block text-sm font-medium text-fg-secondary mb-1"
           >
             {t('admin.toolApproval.review.model', 'Review model')}
           </label>
@@ -326,7 +323,7 @@ function ToolApprovalConfig({ onDirtyChange }) {
             value={form.reviewModelId}
             onChange={e => setForm(prev => ({ ...prev, reviewModelId: e.target.value }))}
             disabled={!form.reviewEnabled}
-            className="block w-full rounded-md border-gray-300 dark:border-gray-600 dark:bg-gray-700 dark:text-white shadow-sm text-sm disabled:opacity-60"
+            className="block w-full rounded-md border-line-control bg-control text-fg shadow-sm text-sm disabled:opacity-60"
           >
             <option value="">{t('admin.toolApproval.review.modelNone', 'Choose a model')}</option>
             {form.reviewModelId && !models.some(m => m.id === form.reviewModelId) && (
@@ -338,14 +335,14 @@ function ToolApprovalConfig({ onDirtyChange }) {
               </option>
             ))}
           </select>
-          <p className="mt-1 text-xs text-gray-500 dark:text-gray-400">
+          <p className="mt-1 text-xs text-fg-muted">
             {t(
               'admin.toolApproval.review.modelHelp',
               "It receives the tool, the call's arguments and the person's last three messages. It is used only for people whose groups may use it; for everyone else the card appears."
             )}
           </p>
           {form.reviewEnabled && !form.reviewModelId && (
-            <p role="alert" className="mt-1 text-xs text-red-700 dark:text-red-300">
+            <p role="alert" className="mt-1 text-xs text-danger">
               {t(
                 'admin.toolApproval.review.modelRequired',
                 'Choose a model, or the review stays off.'
