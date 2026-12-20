@@ -3,7 +3,12 @@
 
 import { useEffect, useId, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
+import { useInRouterContext, useNavigate } from 'react-router-dom';
 import { apiClient } from '../../../../api/client';
+import { useOptionalAuth } from '../../../../shared/contexts/authContextValue';
+import { useFeatureFlags } from '../../../../shared/hooks/useFeatureFlags';
+import { useUserWorkflowSettings } from '../../../workflows/hooks/useUserWorkflows';
+import { useAnnounce } from '../../../../shared/announce/AnnouncerProvider';
 import Icon from '../../../../shared/components/Icon';
 import { numberedSteps, revisionText } from './planRevisionText';
 
@@ -108,6 +113,72 @@ function PlanHistory({ runId, revision, language }) {
 }
 
 /**
+ * "Save as workflow": a finished plan becomes a personal workflow of the
+ * person, which opens in the step list editor
+ * (`POST /api/user-workflows/_from-plan`).
+ *
+ * @param {Object} props
+ * @param {string} props.runId
+ */
+function SaveAsWorkflow({ runId }) {
+  const { t } = useTranslation();
+  const navigate = useNavigate();
+  const [saving, setSaving] = useState(false);
+  const [error, setError] = useState('');
+  const announce = useAnnounce();
+  const save = async () => {
+    setSaving(true);
+    setError('');
+    try {
+      const response = await apiClient.post('/user-workflows/_from-plan', { runId });
+      navigate(`/workflows/mine/${encodeURIComponent(response.data.id)}`);
+    } catch (error_) {
+      const message =
+        error_?.response?.data?.detail ||
+        t('plan.saveAsWorkflow.failed', 'The plan could not be saved as a workflow.');
+      setError(message);
+      announce(message);
+      setSaving(false);
+    }
+  };
+  return (
+    <div className="flex flex-col items-end gap-1">
+      <button
+        type="button"
+        onClick={save}
+        disabled={saving}
+        className="inline-flex items-center gap-2 text-sm text-fg-muted-strong hover:text-fg disabled:opacity-60"
+        data-testid="plan-save-as-workflow"
+      >
+        <Icon name="document-duplicate" className="h-4 w-4" aria-hidden="true" />
+        {saving
+          ? t('plan.saveAsWorkflow.saving', 'Saving…')
+          : t('plan.saveAsWorkflow.button', 'Save as workflow')}
+      </button>
+      {error && (
+        <p className="text-sm text-danger" data-testid="plan-save-as-workflow-error">
+          {error}
+        </p>
+      )}
+    </div>
+  );
+}
+
+/**
+ * "Save as workflow" for a person the server lets create personal workflows
+ * (`GET /api/user-workflows/settings` → `canCreate`), as the other create
+ * entries decide it.
+ *
+ * @param {Object} props
+ * @param {string} props.runId
+ */
+function SaveAsWorkflowIfAllowed({ runId }) {
+  const { settings } = useUserWorkflowSettings();
+  if (settings?.canCreate !== true) return null;
+  return <SaveAsWorkflow runId={runId} />;
+}
+
+/**
  * The plan of a planned agent's run, as one card in the answer: its steps with
  * the status of each, and the changes the agent made to it while it worked.
  * The same card shows a running plan and the plan of a finished answer after
@@ -131,6 +202,15 @@ function PlanCard({ runId, loading = false, version = '' }) {
   const [tick, setTick] = useState(0);
   const stepsId = useId();
   const historyId = useId();
+  const auth = useOptionalAuth();
+  const featureFlags = useFeatureFlags();
+  const inRouter = useInRouterContext();
+  // A finished plan of this person's own run can be kept as a personal workflow.
+  const canSave =
+    inRouter &&
+    auth?.isAuthenticated === true &&
+    featureFlags.isEnabled('workflows', true) &&
+    featureFlags.isEnabled('userWorkflows', false);
 
   // The status the last read found, so a failed read keeps polling a running plan.
   const statusRef = useRef(null);
@@ -274,20 +354,25 @@ function PlanCard({ runId, loading = false, version = '' }) {
           })}
         </ol>
         <div className="mt-3 border-t border-line pt-2">
-          <button
-            type="button"
-            onClick={() => setHistoryOpen(value => !value)}
-            aria-expanded={historyOpen}
-            aria-controls={historyId}
-            className="inline-flex items-center gap-2 text-sm text-fg-muted-strong hover:text-fg"
-          >
-            <Icon
-              name="chevron-down"
-              className={`h-4 w-4 transition-transform ${historyOpen ? 'rotate-180' : ''}`}
-              aria-hidden="true"
-            />
-            {t('plan.history.title', 'History of the plan')}
-          </button>
+          <div className="flex flex-wrap items-start justify-between gap-2">
+            <button
+              type="button"
+              onClick={() => setHistoryOpen(value => !value)}
+              aria-expanded={historyOpen}
+              aria-controls={historyId}
+              className="inline-flex items-center gap-2 text-sm text-fg-muted-strong hover:text-fg"
+            >
+              <Icon
+                name="chevron-down"
+                className={`h-4 w-4 transition-transform ${historyOpen ? 'rotate-180' : ''}`}
+                aria-hidden="true"
+              />
+              {t('plan.history.title', 'History of the plan')}
+            </button>
+            {canSave && plan.status === 'completed' && plan.locked === false && (
+              <SaveAsWorkflowIfAllowed runId={runId} />
+            )}
+          </div>
           <div id={historyId} hidden={!historyOpen} className="mt-2">
             {historyOpen && (
               <PlanHistory runId={runId} revision={plan.revision} language={language} />

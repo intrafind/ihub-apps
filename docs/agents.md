@@ -109,6 +109,24 @@ and why. The first entry is the plan the agent started with.
 When you open the chat again later, the card shows the plan as it ended and its history. After the
 run is deleted, the card says that the plan is no longer kept.
 
+### Keep a plan as a workflow
+
+When a plan has finished, select **Save as workflow** on its card. iHub saves the plan as one of
+your own workflows and opens it in the step editor, so you can run the same steps again without the
+agent planning them. The button is there when personal workflows are switched on and you may create
+them.
+
+The workflow has the plan's steps in the same order, and its final check tests what "done" meant.
+Some things stay behind:
+
+- The approvals of the plan. You run your own workflow, so nobody needs to approve it.
+- The agent's own instructions. You can share the workflow without sharing the agent.
+- Web search becomes the first web search engine you may use, as a workflow step names one. If
+  there is none, the plan cannot be saved, and the card says why.
+
+A step that uses something you may not use in your own workflows, such as a model or an action, is
+refused with the reason, and nothing is saved.
+
 ## Give an agent a task
 
 Open the agent and type the task under **Give the agent a task**, then select **Start**. A new chat

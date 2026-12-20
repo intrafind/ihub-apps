@@ -17480,6 +17480,11 @@
       "closedStep": "Der Agent hat einen Schritt herausgenommen, den er nicht mehr braucht.",
       "revised": "Der Agent hat den Plan während der Arbeit geändert.",
       "unavailable": "Die Änderungen an diesem Plan können nicht angezeigt werden."
+    },
+    "saveAsWorkflow": {
+      "button": "Als Workflow speichern",
+      "saving": "Wird gespeichert…",
+      "failed": "Der Plan konnte nicht als Workflow gespeichert werden."
     }
   }
 }

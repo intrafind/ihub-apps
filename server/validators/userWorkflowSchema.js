@@ -29,6 +29,14 @@ export const userWorkflowDuplicateSchema = z
   .object({ name: z.string().trim().min(1).max(200).optional() })
   .strict();
 
+/** `POST /api/user-workflows/_from-plan`: a finished plan of the caller's run. */
+export const userWorkflowFromPlanSchema = z
+  .object({
+    runId: z.string().trim().min(1).max(200),
+    name: z.string().trim().min(1).max(120).optional()
+  })
+  .strict();
+
 /** `POST /api/user-workflows/{id}/executions`. */
 export const userWorkflowRunSchema = z
   .object({ initialData: z.record(z.string(), z.unknown()).optional() })
