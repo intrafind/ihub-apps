@@ -68,6 +68,8 @@ export function CheckboxSwitch({ checked, onChange, label, help, disabled = fals
  * @param {string} props.testIdPrefix - `<prefix>-<system id>` on each system.
  * @param {number} [props.max] - The most systems that may be bound; further ones cannot be
  *   switched on.
+ * @param {number} [props.maxActions] - The most actions of one system: switching a system on
+ *   takes its first ones, and further actions cannot be switched on.
  * @returns {JSX.Element|null}
  */
 export default function ConnectedSystemsField({
@@ -77,26 +79,28 @@ export default function ConnectedSystemsField({
   legend,
   help,
   testIdPrefix,
-  max = Infinity
+  max = Infinity,
+  maxActions = Infinity
 }) {
   if (!Array.isArray(systems) || systems.length === 0) return null;
   const bound = Array.isArray(bindings) ? bindings : [];
   const bindingOf = id => bound.find(binding => binding.id === id);
+  const actionsOf = binding => (Array.isArray(binding?.actions) ? binding.actions : []);
 
   const toggleSystem = (system, checked) =>
     onChange(
       checked
         ? [
             ...bound.filter(binding => binding.id !== system.id),
-            { id: system.id, actions: actionNames(system) }
+            { id: system.id, actions: actionNames(system).slice(0, maxActions) }
           ]
         : bound.filter(binding => binding.id !== system.id)
     );
   const toggleAction = (system, action, checked) => {
     const binding = bindingOf(system.id);
     const actions = checked
-      ? actionNames(system).filter(name => name === action || binding.actions.includes(name))
-      : binding.actions.filter(name => name !== action);
+      ? actionNames(system).filter(name => name === action || actionsOf(binding).includes(name))
+      : actionsOf(binding).filter(name => name !== action);
     // A binding names its actions; without one the system is not bound.
     onChange(
       actions.length === 0
@@ -126,10 +130,12 @@ export default function ConnectedSystemsField({
                 {(Array.isArray(system.actions) ? system.actions : []).map(action => {
                   const name = typeof action === 'string' ? action : action?.name;
                   if (!name) return null;
+                  const on = actionsOf(binding).includes(name);
                   return (
                     <CheckboxSwitch
                       key={name}
-                      checked={binding.actions.includes(name)}
+                      checked={on}
+                      disabled={!on && actionsOf(binding).length >= maxActions}
                       onChange={checked => toggleAction(system, name, checked)}
                       label={(typeof action === 'object' && action.title) || name}
                       help={typeof action === 'object' ? action.description : undefined}

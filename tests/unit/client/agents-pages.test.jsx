@@ -288,6 +288,22 @@ describe('AgentEditorPage', () => {
     );
   });
 
+  it('takes at most 30 actions of a system that offers more', async () => {
+    const actions = Array.from({ length: 32 }, (_, index) => ({ name: `a${index + 1}` }));
+    mockFetchUserIntegrations.mockResolvedValue([{ id: 'big', name: 'Big system', actions }]);
+    mockApi.createAgent.mockResolvedValue({ ...AGENT });
+    await renderAt('/agents/new');
+    fireEvent.change(screen.getByLabelText(/^Name/), { target: { value: 'Big' } });
+    fireEvent.change(screen.getByLabelText(/^Goal/), { target: { value: 'Use it' } });
+    fireEvent.click(await screen.findByRole('checkbox', { name: 'Big system' }));
+    expect(screen.getByRole('checkbox', { name: 'a31' })).toBeDisabled();
+    fireEvent.click(screen.getByRole('checkbox', { name: 'a1' }));
+    expect(screen.getByRole('checkbox', { name: 'a31' })).toBeEnabled();
+    await act(async () => fireEvent.click(screen.getByRole('button', { name: 'Create agent' })));
+    const { tools } = mockApi.createAgent.mock.calls[0][0];
+    expect(tools.integrations[0].actions).toHaveLength(29);
+  });
+
   it('follows a workflow at its current version in fixed mode, and asks for one', async () => {
     mockApi.createAgent.mockResolvedValue({ ...AGENT });
     await renderAt('/agents/new');

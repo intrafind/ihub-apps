@@ -349,6 +349,7 @@ function UserAppExtrasSection({
         legend={t('userApps.edit.extras.integrations')}
         help={t('userApps.edit.extras.approvalHelp')}
         testIdPrefix="user-app-system"
+        maxActions={USER_APP_LIMITS.integrationActions}
       />
 
       {nothing && (

@@ -154,6 +154,7 @@ export default function AgentToolsSection({ form, set }) {
         help={t('agents.editor.tools.integrationsHint', { max: USER_APP_LIMITS.integrations })}
         testIdPrefix="agent-system"
         max={USER_APP_LIMITS.integrations}
+        maxActions={USER_APP_LIMITS.integrationActions}
       />
     </section>
   );
