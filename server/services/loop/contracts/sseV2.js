@@ -21,6 +21,7 @@ import {
   TOOL_ROW_KINDS
 } from '../../../../shared/runEvents.js';
 import {
+  goalCheckedData,
   usageSchema,
   toolCallRecordSchema,
   sourcesAddedData,
@@ -142,6 +143,8 @@ export const contextCompactedData = z.object({
   facts: z.number().int().nonnegative().optional(),
   durationMs: z.number().int().nonnegative().optional()
 });
+
+export { goalCheckedData };
 
 /**
  * The `context/compacted` frame of a compaction: from the ledger's
@@ -540,6 +543,7 @@ export const sseV2EventSchema = z.discriminatedUnion('type', [
     type: z.literal(SSE_V2_EVENTS.CONTEXT_COMPACTED),
     data: contextCompactedData
   }),
+  z.object({ ...base, type: z.literal(SSE_V2_EVENTS.GOAL_CHECKED), data: goalCheckedData }),
   z.object({
     ...base,
     type: z.literal(SSE_V2_EVENTS.INTERACTION_RAISED),
@@ -575,6 +579,7 @@ export const sseV2EventDataSchemas = Object.freeze({
   [SSE_V2_EVENTS.GUARDRAIL_NOTICE]: guardrailNoticeData,
   [SSE_V2_EVENTS.CONTEXT_USAGE]: contextUsageData,
   [SSE_V2_EVENTS.CONTEXT_COMPACTED]: contextCompactedData,
+  [SSE_V2_EVENTS.GOAL_CHECKED]: goalCheckedData,
   [SSE_V2_EVENTS.INTERACTION_RAISED]: interactionRaisedData,
   [SSE_V2_EVENTS.INTERACTION_ANSWERED]: interactionAnsweredData,
   [SSE_V2_EVENTS.PROGRESS_NODE]: progressNodeData,

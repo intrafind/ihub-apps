@@ -54,6 +54,7 @@ import { isAgentId } from '../../../shared/agentDefinition.js';
 import { AgentChatIndex } from '../agents/agentChats.js';
 import { AgentChatTextIndex } from '../agents/chatSearch.js';
 import { ChatCheckpointStore, chatInstanceOf } from './ChatCheckpointStore.js';
+import { MAX_GOAL_DONE_WHEN_CHARS } from '../../../shared/goalRuns.js';
 
 const COMPONENT = 'ChatRepository';
 
@@ -734,7 +735,20 @@ export function storableMessageExtras(message = {}) {
   if (typeof model === 'string' && model) out.model = model.slice(0, MAX_MODEL_LABEL_CHARS);
   // How a user turn was entered. `voice` is the only value there is; audio is
   // never stored, this only lets the history mark the message as spoken.
-  if (message.metadata?.inputMode === 'voice') out.metadata = { inputMode: 'voice' };
+  const metadata = {};
+  if (message.metadata?.inputMode === 'voice') metadata.inputMode = 'voice';
+  // A message sent to work until done (feature `goalRuns`): it is the goal, and
+  // this is when it is done (`null`: the default condition).
+  const goal = message.metadata?.goal;
+  if (goal && typeof goal === 'object') {
+    metadata.goal = {
+      doneWhen:
+        typeof goal.doneWhen === 'string' && goal.doneWhen
+          ? goal.doneWhen.slice(0, MAX_GOAL_DONE_WHEN_CHARS)
+          : null
+    };
+  }
+  if (Object.keys(metadata).length > 0) out.metadata = metadata;
   // The content guardrails the person overruled to send a user turn: names,
   // kinds and counts, and their reason; never the text that matched.
   if (message.role === 'user' && Array.isArray(message.guardrailOverrides)) {

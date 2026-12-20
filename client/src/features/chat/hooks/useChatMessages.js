@@ -92,6 +92,10 @@ export function transformStoredMessage(msg) {
   if (msg.role === 'user' && msg.metadata?.inputMode === 'voice') {
     message.metadata = { inputMode: 'voice' };
   }
+  // A message sent to work until done: the bubble says it is a goal, and when it is done.
+  if (msg.role === 'user' && msg.metadata?.goal && typeof msg.metadata.goal === 'object') {
+    message.goal = { doneWhen: msg.metadata.goal.doneWhen || null };
+  }
   // Sent despite a content guardrail: the mark under the message.
   if (
     msg.role === 'user' &&

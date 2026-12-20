@@ -459,6 +459,51 @@ test('the turn request of a stored question names the stored files and leaves th
   assert.equal(plain.message.promptTemplate, undefined);
 });
 
+test('a question sent to work until done is rebuilt with its goal; the snapshot holds only a marker', () => {
+  const snapshot = turnSnapshotOf({
+    requestOptions: {},
+    persistence: {},
+    goal: { text: 'List suppliers', doneWhen: 'each has a source' }
+  });
+  assert.equal(snapshot.goal, true, 'no text in the snapshot');
+  const request = turnRequestOfStored({
+    recipe: { source: 'app', appId: 'desk', chatId: 'c1' },
+    question: {
+      id: 'm1',
+      role: 'user',
+      content: 'List suppliers',
+      metadata: { goal: { doneWhen: 'each has a source' } },
+      turn: { v: 1, goal: true }
+    },
+    chat: {},
+    user,
+    app: DESK
+  });
+  assert.deepEqual(request.goal, { doneWhen: 'each has a source' });
+  const noCondition = turnRequestOfStored({
+    recipe: { source: 'app', appId: 'desk', chatId: 'c1' },
+    question: {
+      id: 'm2',
+      role: 'user',
+      content: 'Go',
+      metadata: { goal: { doneWhen: null } },
+      turn: { v: 1, goal: true }
+    },
+    chat: {},
+    user,
+    app: DESK
+  });
+  assert.deepEqual(noCondition.goal, {});
+  const plain = turnRequestOfStored({
+    recipe: { source: 'app', appId: 'desk', chatId: 'c1' },
+    question: { id: 'm3', role: 'user', content: 'Hi', turn: { v: 1 } },
+    chat: {},
+    user,
+    app: DESK
+  });
+  assert.equal(plain.goal, undefined);
+});
+
 test('no token, key or message text is in the snapshot or in the job record', async t => {
   // Property: whatever secret a message, an upload, a variable or a principal carries,
   // none of it reaches what a job stores.

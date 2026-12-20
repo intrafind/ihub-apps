@@ -83,6 +83,9 @@ export function createRunState(runId, init = {}) {
     // Earlier tool results the server condensed or shortened to free context
     // (`context/compacted`, #3819), by compaction id, in arrival order.
     compactions: [],
+    // The goal checks of a run that works until done (`goal/checked`), by
+    // check id, in arrival order.
+    goalChecks: [],
     refs: init.refs || {},
     model: init.model || null,
     parentRunId: init.parentRunId || null,
@@ -1064,6 +1067,18 @@ export function reduceRunEvent(state, envelope) {
         ? list.map(c => (c.compactionId === data.compactionId ? entry : c))
         : [...list, entry];
       return withRun(next, { ...run, compactions });
+    }
+
+    case SSE_V2_EVENTS.GOAL_CHECKED: {
+      if (!data?.checkId) return next;
+      const list = Array.isArray(run.goalChecks) ? run.goalChecks : [];
+      const known = list.find(c => c.checkId === data.checkId);
+      // The `running` frame keeps its time: the row stays where it first appeared.
+      const entry = { ...known, ...data, at: known?.at || ts };
+      const goalChecks = known
+        ? list.map(c => (c.checkId === data.checkId ? entry : c))
+        : [...list, entry];
+      return withRun(next, { ...run, goalChecks });
     }
 
     case SSE_V2_EVENTS.SOURCES_ADDED: {

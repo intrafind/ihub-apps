@@ -26,9 +26,12 @@
  *   onCompaction(ctx, info)              messages were compacted (proactive, overflow or retried_call)
  *   onAnswer(ctx, info)                  the model answered without calling a tool; `info` is
  *                                        `{ content, stepText, finishReason, iteration, canRetry }`.
- *                                        Return `{ handled: true, retry: '<correction>', error? }`
+ *                                        Return `{ handled: true, retry: '<correction>', error?, keep? }`
  *                                        to reject the answer and let the model try again
- *                                        (honoured only when `canRetry`)
+ *                                        (honoured only when `canRetry`). With `keep: true` the
+ *                                        answer stays in the run's content and the next text
+ *                                        follows it, after `separator` (a goal that is not met
+ *                                        yet); the seam streams the separator itself
  *
  * Order matters for `preTool`: the first seam that returns `handled` takes the
  * call over. The `approval` seam goes first, before any seam that announces
