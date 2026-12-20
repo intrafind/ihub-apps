@@ -38,7 +38,7 @@ import { describeWorkerSizing } from '../utils/workerSizing.js';
 import { registerAllRoutes } from './routes.js';
 import { shutdown } from './shutdown.js';
 import { buildHttpsOptions, httpsCertificateSource } from './httpsOptions.js';
-import { prepareContents, bootstrapStorageOrExit } from './bootstrap.js';
+import { prepareContents, bootstrapStorageOrExit, initMasterKeyOrExit } from './bootstrap.js';
 
 // Enable port reuse to avoid EADDRINUSE errors on quick restarts.
 // This allows the server to use a port that is in TIME_WAIT state (which can
@@ -118,10 +118,14 @@ async function initFoundations() {
   const { recordInstalledVersion } = await import('../utils/installedVersionStore.js');
   await recordInstalledVersion();
 
-  // Initialize encryption key and JWT secret for secure storage and token signing
+  // The master key comes first and is mandatory: without a key that is still
+  // there after a restart, every secret, token and encrypted file saved now
+  // would be unreadable later. So the worker refuses to start instead.
+  const tokenStorageService = (await import('../services/TokenStorageService.js')).default;
+  await initMasterKeyOrExit(tokenStorageService);
+
+  // JWT secret and signing keys for token signing
   try {
-    const tokenStorageService = (await import('../services/TokenStorageService.js')).default;
-    await tokenStorageService.initializeEncryptionKey();
     await tokenStorageService.initializeJwtSecret();
     await tokenStorageService.initializeRSAKeyPair();
     // Project text (uploads, picked documents) is encrypted under that key;
@@ -129,7 +133,7 @@ async function initFoundations() {
     const { bootstrapProjects } = await import('../services/projects/bootstrap.js');
     await bootstrapProjects();
   } catch (error) {
-    logger.error('Failed to initialize encryption key or JWT secret', {
+    logger.error('Failed to initialize the JWT secret, signing keys or projects', {
       component: 'Server',
       error
     });

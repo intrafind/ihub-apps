@@ -9,7 +9,12 @@
  * AES-256-GCM. The old unauthenticated AES-256-CBC format is rejected.
  */
 import crypto from 'crypto';
+import fs from 'fs/promises';
+import os from 'os';
+import path from 'path';
+import { jest } from '@jest/globals';
 import tokenStorage from '../services/TokenStorageService.js';
+import { initMasterKeyOrExit } from '../startup/bootstrap.js';
 
 const VALID_HEX_KEY = 'a'.repeat(64);
 
@@ -191,5 +196,86 @@ describe('TokenStorageService key fingerprint', () => {
   test('is null before the key is initialized', () => {
     tokenStorage.encryptionKey = null;
     expect(tokenStorage.getKeyFingerprint()).toBeNull();
+  });
+});
+
+describe('TokenStorageService.initializeEncryptionKey never keeps a key it cannot save', () => {
+  const originalEnvKey = process.env.TOKEN_ENCRYPTION_KEY;
+  const original = {
+    encryptionKey: tokenStorage.encryptionKey,
+    keySource: tokenStorage.keySource,
+    keyFilePath: tokenStorage.keyFilePath
+  };
+  let dir;
+
+  beforeEach(async () => {
+    delete process.env.TOKEN_ENCRYPTION_KEY;
+    tokenStorage.encryptionKey = null;
+    tokenStorage.keySource = null;
+    dir = await fs.mkdtemp(path.join(os.tmpdir(), 'ihub-master-key-'));
+  });
+
+  afterEach(async () => {
+    if (originalEnvKey === undefined) delete process.env.TOKEN_ENCRYPTION_KEY;
+    else process.env.TOKEN_ENCRYPTION_KEY = originalEnvKey;
+    Object.assign(tokenStorage, original);
+    await fs.rm(dir, { recursive: true, force: true });
+  });
+
+  test('creates and saves a key when there is none', async () => {
+    tokenStorage.keyFilePath = path.join(dir, '.encryption-key');
+    await tokenStorage.initializeEncryptionKey();
+    expect(tokenStorage.keySource).toBe('generated');
+    expect((await fs.readFile(tokenStorage.keyFilePath, 'utf8')).trim()).toBe(
+      tokenStorage.encryptionKey
+    );
+  });
+
+  test('throws when a new key cannot be saved, and keeps no key in memory', async () => {
+    // A regular file where the contents directory should be: the save fails
+    // (ENOTDIR/EEXIST) even for root, which ignores file modes.
+    const blocker = path.join(dir, 'contents');
+    await fs.writeFile(blocker, 'not a directory');
+    tokenStorage.keyFilePath = path.join(blocker, '.encryption-key');
+    await expect(tokenStorage.initializeEncryptionKey()).rejects.toThrow(
+      /could not be saved .*TOKEN_ENCRYPTION_KEY/s
+    );
+    expect(tokenStorage.encryptionKey).toBeNull();
+    expect(tokenStorage.keySource).toBeNull();
+  });
+
+  test('throws on an unusable key file instead of replacing it', async () => {
+    tokenStorage.keyFilePath = path.join(dir, '.encryption-key');
+    await fs.writeFile(tokenStorage.keyFilePath, 'not-a-key\n');
+    await expect(tokenStorage.initializeEncryptionKey()).rejects.toThrow(
+      /exists, but it is not a 64-character hex string/
+    );
+    expect(tokenStorage.encryptionKey).toBeNull();
+    expect(await fs.readFile(tokenStorage.keyFilePath, 'utf8')).toBe('not-a-key\n');
+  });
+
+  test('the server start exits when the key cannot be saved', async () => {
+    const blocker = path.join(dir, 'contents');
+    await fs.writeFile(blocker, 'not a directory');
+    tokenStorage.keyFilePath = path.join(blocker, '.encryption-key');
+    const exit = jest.spyOn(process, 'exit').mockImplementation(() => {});
+    try {
+      await initMasterKeyOrExit(tokenStorage);
+      expect(exit).toHaveBeenCalledWith(1);
+    } finally {
+      exit.mockRestore();
+    }
+  });
+
+  test('the server start goes on with a saved key', async () => {
+    tokenStorage.keyFilePath = path.join(dir, '.encryption-key');
+    const exit = jest.spyOn(process, 'exit').mockImplementation(() => {});
+    try {
+      await initMasterKeyOrExit(tokenStorage);
+      expect(exit).not.toHaveBeenCalled();
+      expect(tokenStorage.keySource).toBe('generated');
+    } finally {
+      exit.mockRestore();
+    }
   });
 });
