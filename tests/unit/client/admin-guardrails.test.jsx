@@ -17,6 +17,7 @@ import { MemoryRouter } from 'react-router-dom';
 import AdminGuardrailsPage from '../../../client/src/features/admin/pages/AdminGuardrailsPage';
 import SafetyPanel from '../../../client/src/features/admin/components/usage/SafetyPanel';
 import RequestLog from '../../../client/src/features/admin/components/usage/RequestLog';
+import GuardrailForm from '../../../client/src/features/admin/components/guardrails/GuardrailForm';
 import { segmentsOf } from '../../../client/src/features/admin/components/guardrails/GuardrailTryIt';
 import {
   modeSwitchText,
@@ -323,7 +324,8 @@ describe('Usage Reports → Safety', () => {
       byApp: [row('chat', { events: 5 })],
       byModel: [],
       bySurface: [],
-      byKind: [row('iban', { events: 3 })]
+      byKind: [row('iban', { events: 3 })],
+      browser: { wouldWarn: 7, masked: 2, edited: 1, people: 3 }
     });
     fetchGuardrailEvents.mockResolvedValue({
       items: [
@@ -357,6 +359,11 @@ describe('Usage Reports → Safety', () => {
     );
     await flush();
     expect(within(screen.getByTestId('safety-kpi-events')).getByText('5')).toBeInTheDocument();
+    // The browser check: what it would have warned about, and what people did.
+    expect(
+      within(screen.getByTestId('safety-browser-wouldWarn')).getByText('7')
+    ).toBeInTheDocument();
+    expect(within(screen.getByTestId('safety-browser-masked')).getByText('2')).toBeInTheDocument();
     expect(
       within(screen.getByTestId('safety-guardrails')).getByText('Personal data')
     ).toBeInTheDocument();
@@ -371,6 +378,74 @@ describe('Usage Reports → Safety', () => {
     fireEvent.click(within(events).getByText('Open request'));
     expect(state.update).toHaveBeenCalledWith(
       expect.objectContaining({ tab: 'requests', f_request: 'req-1' })
+    );
+  });
+});
+
+describe('Check in the browser', () => {
+  const choices = { apps: [], models: [], groups: {} };
+
+  test('switches between off, test mode and active, and says what the browser can read', () => {
+    const onChange = jest.fn();
+    const { rerender } = render(
+      <GuardrailForm
+        value={{ ...personal, browser: { enabled: false, mode: 'test' } }}
+        onChange={onChange}
+        isNew={false}
+        choices={choices}
+      />
+    );
+    const section = screen.getByTestId('guardrail-section-browser');
+    expect(within(section).getByLabelText('Off')).toBeChecked();
+    expect(screen.queryByTestId('guardrail-browser-exposed')).not.toBeInTheDocument();
+    fireEvent.click(within(section).getByLabelText('Active'));
+    expect(onChange).toHaveBeenLastCalledWith(
+      expect.objectContaining({ browser: { enabled: true, mode: 'active' } })
+    );
+    rerender(
+      <GuardrailForm value={personal} onChange={onChange} isNew={false} choices={choices} />
+    );
+    expect(within(section).getByLabelText('Test mode')).toBeChecked();
+    expect(screen.getByTestId('guardrail-browser-exposed')).toBeInTheDocument();
+  });
+
+  test('is not offered for a guardrail with only secrets', () => {
+    render(<GuardrailForm value={secrets} onChange={() => {}} isNew={false} choices={choices} />);
+    const section = screen.getByTestId('guardrail-section-browser');
+    expect(within(section).getByLabelText('Active')).toBeDisabled();
+    expect(within(section).getByLabelText('Test mode')).toBeDisabled();
+    expect(screen.getByTestId('guardrail-browser-unavailable')).toBeInTheDocument();
+  });
+
+  test('is not offered for a guardrail that reads only files', () => {
+    render(
+      <GuardrailForm
+        value={{ ...personal, scope: ['attachments'] }}
+        onChange={() => {}}
+        isNew={false}
+        choices={choices}
+      />
+    );
+    const section = screen.getByTestId('guardrail-section-browser');
+    expect(within(section).getByLabelText('Active')).toBeDisabled();
+    expect(within(section).getByLabelText('Off')).toBeEnabled();
+  });
+
+  test('can still be turned off once it became impossible', () => {
+    const onChange = jest.fn();
+    render(
+      <GuardrailForm
+        value={{ ...secrets, browser: { enabled: true, mode: 'test' } }}
+        onChange={onChange}
+        isNew={false}
+        choices={choices}
+      />
+    );
+    const off = within(screen.getByTestId('guardrail-section-browser')).getByLabelText('Off');
+    expect(off).toBeEnabled();
+    fireEvent.click(off);
+    expect(onChange).toHaveBeenLastCalledWith(
+      expect.objectContaining({ browser: expect.objectContaining({ enabled: false }) })
     );
   });
 });

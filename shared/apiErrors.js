@@ -81,7 +81,9 @@ export const LLM_API_ERROR_CODES = Object.freeze({
 /** Codes of the content guardrails (#4432) that are not model call failures. */
 export const GUARDRAIL_ERROR_CODES = Object.freeze({
   /** A confirmation of a guardrail warning that is expired, forged or for other content. */
-  GUARDRAIL_CONFIRMATION_INVALID: 400
+  GUARDRAIL_CONFIRMATION_INVALID: 400,
+  /** "Send anyway" without the reason the guardrail asks for. */
+  GUARDRAIL_REASON_REQUIRED: 400
 });
 
 /**

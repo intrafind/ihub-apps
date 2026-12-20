@@ -228,6 +228,7 @@ import DocumentTitle from './shared/components/DocumentTitle';
 import { AdminAuthProvider } from './features/admin/hooks/useAdminAuth';
 import { AuthProvider } from './shared/contexts/AuthContext';
 import { AiAcknowledgementProvider } from './shared/contexts/AiAcknowledgementContext';
+import { GuardrailPromptProvider } from './shared/contexts/GuardrailPromptContext';
 import MarkdownRenderer from './shared/components/MarkdownRenderer';
 import useFeatureFlags from './shared/hooks/useFeatureFlags';
 import { useChatHistoryRouteState } from './shared/hooks/useChats';
@@ -1068,13 +1069,15 @@ function App({ router = 'browser' } = {}) {
       <AuthProvider>
         <AdminAuthProvider>
           <AiAcknowledgementProvider>
-            {isTeams ? (
-              <Suspense fallback={loadingSpinner}>
-                <TeamsWrapper>{routerContent}</TeamsWrapper>
-              </Suspense>
-            ) : (
-              routerContent
-            )}
+            <GuardrailPromptProvider>
+              {isTeams ? (
+                <Suspense fallback={loadingSpinner}>
+                  <TeamsWrapper>{routerContent}</TeamsWrapper>
+                </Suspense>
+              ) : (
+                routerContent
+              )}
+            </GuardrailPromptProvider>
           </AiAcknowledgementProvider>
         </AdminAuthProvider>
       </AuthProvider>

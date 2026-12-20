@@ -64,6 +64,12 @@ jest.mock('../../../client/src/shared/hooks/useAiAcknowledgement', () => ({
   useAiAcknowledgement: () => mockAcknowledgement
 }));
 
+let mockGuardrailPrompt = null;
+jest.mock('../../../client/src/shared/contexts/guardrailPromptContextValue', () => ({
+  __esModule: true,
+  useGuardrailPrompt: () => mockGuardrailPrompt
+}));
+
 /** Every `openSseStream` call: `{ url, opts, resolve, reject }`. */
 const mockStreams = [];
 const mockLedger = { events: [] };
@@ -155,6 +161,7 @@ beforeEach(() => {
   mockLedger.events = [];
   mockFlagOn = true;
   mockAcknowledgement = null;
+  mockGuardrailPrompt = null;
   seq = 0;
   sessionStorage.clear();
   localStorage.clear();
@@ -328,6 +335,96 @@ describe('flag on: the POST streams the turn', () => {
     expect(lastAssistant(result).content).toBe('Hello');
   });
 
+  const GUARDRAIL_DETAILS = {
+    stage: 'input',
+    guardrails: [
+      {
+        id: 'bank',
+        name: 'Bank details',
+        message: 'This message contains bank details.',
+        action: 'warn',
+        kinds: { iban: 1 },
+        choices: ['edit', 'sendAnyway']
+      }
+    ],
+    kinds: { iban: 1 },
+    findings: [{ kind: 'iban', part: 'userMessage', start: 4, end: 26 }],
+    overridable: true,
+    reasonRequired: false,
+    confirmation: 'v1.token.mac'
+  };
+  const guardrailWarning = () =>
+    new SseHttpError('warn', 428, {
+      code: 'GUARDRAIL_WARNING',
+      detail: 'This message contains bank details.',
+      details: GUARDRAIL_DETAILS
+    });
+
+  test('428 of a guardrail: asks, and Send anyway sends the same request with the confirmation', async () => {
+    mockGuardrailPrompt = {
+      ask: jest.fn().mockResolvedValue({ choice: 'sendAnyway', reason: 'Invoice' })
+    };
+    const { result } = render();
+    send(result, 'pay DE89370400440532013000');
+    const firstBody = mockStreams[0].opts.body;
+    await fail(mockStreams[0], guardrailWarning());
+    await flush();
+    // With the refused message's text: an answer the browser check got for it may stand in.
+    expect(mockGuardrailPrompt.ask).toHaveBeenCalledWith({
+      code: 'GUARDRAIL_WARNING',
+      details: GUARDRAIL_DETAILS,
+      text: 'pay DE89370400440532013000'
+    });
+    expect(mockStreams).toHaveLength(2);
+    expect(mockStreams[1].opts.body).toEqual({
+      ...firstBody,
+      guardrailConfirmation: { token: 'v1.token.mac', reason: 'Invoice' }
+    });
+    const sent = result.current.messages.find(m => m.role === 'user');
+    expect(sent.guardrailOverrides).toEqual([
+      expect.objectContaining({
+        guardrailId: 'bank',
+        name: 'Bank details',
+        action: 'warn',
+        kinds: { iban: 1 },
+        reason: 'Invoice'
+      })
+    ]);
+    await open(mockStreams[1]);
+    await play(mockStreams[1], ...answerFrames(lastAssistant(result).id));
+    await end(mockStreams[1]);
+    expect(lastAssistant(result).content).toBe('Hello');
+  });
+
+  test('428 of a guardrail: Edit takes the message back into the composer', async () => {
+    mockGuardrailPrompt = { ask: jest.fn().mockResolvedValue({ choice: 'edit' }) };
+    const onSendRefused = jest.fn();
+    const { result } = render({ onSendRefused });
+    send(result, 'pay DE89370400440532013000');
+    await fail(mockStreams[0], guardrailWarning());
+    await flush();
+    expect(mockStreams).toHaveLength(1);
+    expect(result.current.messages).toHaveLength(0);
+    expect(result.current.processing).toBe(false);
+    expect(onSendRefused).toHaveBeenCalledTimes(1);
+    expect(onSendRefused.mock.calls[0][0].apiMessage.content).toBe('pay DE89370400440532013000');
+  });
+
+  test('403 of a guardrail without the dialog shows the administrator message, not a permission text', async () => {
+    const { result } = render();
+    send(result);
+    await fail(
+      mockStreams[0],
+      new SseHttpError('blocked', 403, {
+        code: 'GUARDRAIL_BLOCKED',
+        detail: 'This message contains bank details.',
+        details: { ...GUARDRAIL_DETAILS, overridable: undefined, confirmation: undefined }
+      })
+    );
+    expect(lastAssistant(result).content).toMatch(/This message contains bank details\./);
+    expect(lastAssistant(result).content).not.toMatch(/permission/);
+  });
+
   test('a clarification answer travels on the POST', async () => {
     const { result } = render();
     send(result);
@@ -365,6 +462,48 @@ describe('flag on: the POST streams the turn', () => {
       questionId: 'q-1',
       value: 'blue'
     });
+  });
+
+  test('a clarification answer a guardrail refused: Edit opens the question again', async () => {
+    mockGuardrailPrompt = { ask: jest.fn().mockResolvedValue({ choice: 'edit' }) };
+    const { result } = render();
+    send(result);
+    const stream = mockStreams[0];
+    await open(stream);
+    const question = {
+      id: 'q-1',
+      runId: RUN_ID,
+      step: 0,
+      kind: 'question',
+      origin: 'tool',
+      status: 'pending',
+      prompt: { message: 'Which account?', inputType: 'text' },
+      source: { chatId: CHAT_ID },
+      policy: {},
+      createdAt: new Date().toISOString()
+    };
+    await play(
+      stream,
+      ...answerFrames(lastAssistant(result).id).slice(0, 2),
+      envelope('interaction/raised', { interaction: question }),
+      envelope('run/paused', { reason: 'interaction', interactionId: 'q-1' })
+    );
+    await end(stream);
+    const asking = lastAssistant(result).id;
+    const before = result.current.messages.length;
+    act(() => {
+      result.current.submitClarificationResponse(
+        { questionId: 'q-1', value: 'DE89370400440532013000', displayText: 'DE89…' },
+        { modelId: 'model-x' }
+      );
+    });
+    await fail(mockStreams[1], guardrailWarning());
+    await flush();
+    expect(result.current.messages).toHaveLength(before);
+    expect(result.current.clarificationPending).toBe(true);
+    const card = result.current.messages.find(m => m.id === asking);
+    expect(card.clarificationAnswered).toBe(false);
+    expect(card.awaitingInput).toBe(true);
   });
 
   test('a tool approval travels on the POST; a refused one asks again', async () => {

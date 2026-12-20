@@ -78,6 +78,7 @@ import {
   contentGuardrails as defaultContentGuardrails,
   createGuardrailSummary
 } from '../guardrails/contentGuardrails.js';
+import { turnPrecheckOf } from '../guardrails/turnPrechecks.js';
 
 /** Upper bound on runs whose last request hash is kept for request/header dedupe. */
 const MAX_TRACKED_RUN_HASHES = 5000;
@@ -889,7 +890,7 @@ export class LLMClient {
             this.contentGuardrails.checkInput({
               ...guardrailCall,
               messages,
-              precheck: params.guardrails || null,
+              precheck: params.guardrails || turnPrecheckOf(guardrailCall.runId),
               signal: checkSignal || undefined
             }),
           checkSignal || undefined,

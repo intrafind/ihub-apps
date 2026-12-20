@@ -31,6 +31,7 @@ import SearchStatusIndicator from './SearchStatusIndicator';
 import SearchSummary from './SearchSummary';
 import ToolActivity from './ToolActivity';
 import GuardrailNotice from './GuardrailNotice';
+import GuardrailOverrideMark from './GuardrailOverrideMark';
 import { isActivityLineBusy } from '../activityHeadline.js';
 import { settleActivity } from '../settleActivity.js';
 import { withStoredSkills } from '../../../../../shared/run/toolActivity.js';
@@ -1417,6 +1418,11 @@ function ChatMessage({
           </div>
         )}
       </div>
+
+      {/* Sent despite a content guardrail: which one, what it found, the reason. */}
+      {isUser && message.guardrailOverrides?.length > 0 && (
+        <GuardrailOverrideMark overrides={message.guardrailOverrides} />
+      )}
 
       {/*
         Primary insert action (Office taskpane). Renders as a labelled brand-coloured

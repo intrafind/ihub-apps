@@ -7302,6 +7302,13 @@
           "byModel": "By model",
           "bySurface": "By surface",
           "byKind": "By what was found"
+        },
+        "browser": {
+          "title": "Browser check",
+          "help": "What the check in the browser found while people typed, before anything was sent. In test mode it warns nobody and only counts.",
+          "wouldWarn": "Would have warned (test mode)",
+          "masked": "Chose Send masked",
+          "edited": "Chose Edit message after a warning"
         }
       }
     },
@@ -10844,7 +10851,16 @@
         "apps": "Apps",
         "groups": "Groups",
         "trySection": "Try it",
-        "tryHelp": "Check a sample with the settings above, saved or not, before people see what the guardrail does."
+        "tryHelp": "Check a sample with the settings above, saved or not, before people see what the guardrail does.",
+        "browserSection": "Check in the browser",
+        "browserHelp": "Checks the message while it is typed, before anything is sent, and offers to mask what it found. The check on the server runs anyway.",
+        "browserOff": "Off",
+        "browserTest": "Test mode",
+        "browserTestHint": "Nobody is warned. Usage Reports → Safety counts what it would have warned about.",
+        "browserActive": "Active",
+        "browserActiveHint": "People see what it found under the message field and are asked before they send it.",
+        "browserUnavailable": "Only for a guardrail that checks messages with patterns or word lists. Secrets of this installation are never sent to a browser.",
+        "browserExposed": "The word lists and patterns of this guardrail are sent to the browsers of the people it applies to, where they can read them."
       },
       "tryIt": {
         "sample": "Sample text",
@@ -15563,6 +15579,52 @@
       "secret": "a key or password of this installation",
       "word": "a listed word",
       "custom": "content that matches a rule"
+    },
+    "dialog": {
+      "warningTitle": "Check your message before you send it",
+      "blockedTitle": "Your message was not sent",
+      "rule": "Content rule “{{name}}”",
+      "found": "Found: {{found}}",
+      "inAttachments": "Some of it is in an attached file.",
+      "recorded": "If you send it anyway, this is recorded with the message and your administrator can see it.",
+      "reasonRequired": "Why do you send it anyway? (required)",
+      "reasonOptional": "Why do you send it anyway? (optional)",
+      "reasonMissing": "Say why you send it anyway.",
+      "editOnly": "Change the message and send it again. Your text is still in the message field.",
+      "sendAnyway": "Send anyway",
+      "edit": "Edit message",
+      "maskedHint": "“Send masked” replaces what was found with placeholders such as [IBAN_1]. The model and the chat get the placeholders.",
+      "sendMasked": "Send masked"
+    },
+    "override": {
+      "sentDespite": "Sent despite the content rule {{name}}.",
+      "sentDespiteFound": "Sent despite the content rule {{name}} ({{found}}).",
+      "reason": "Reason: {{reason}}"
+    },
+    "kindCounts": {
+      "email_one": "{{count}} email address",
+      "email_other": "{{count}} email addresses",
+      "phone_one": "{{count}} phone number",
+      "phone_other": "{{count}} phone numbers",
+      "iban_one": "{{count}} IBAN",
+      "iban_other": "{{count}} IBANs",
+      "creditCard_one": "{{count}} credit card number",
+      "creditCard_other": "{{count}} credit card numbers",
+      "deTaxId_one": "{{count}} German tax ID",
+      "deTaxId_other": "{{count}} German tax IDs",
+      "providerKey_one": "{{count}} API key",
+      "providerKey_other": "{{count}} API keys",
+      "privateKey_one": "{{count}} private key",
+      "privateKey_other": "{{count}} private keys",
+      "secret_one": "{{count}} key or password of this installation",
+      "secret_other": "{{count}} keys or passwords of this installation",
+      "word_one": "{{count}} listed word",
+      "word_other": "{{count}} listed words",
+      "custom_one": "{{count}} match of a rule",
+      "custom_other": "{{count}} matches of a rule"
+    },
+    "composer": {
+      "found": "Looks like: {{found}}"
     }
   },
   "apiErrors": {
@@ -15612,6 +15674,7 @@
     "GUARDRAIL_BLOCKED": "This message was stopped by a content rule of your organization.",
     "GUARDRAIL_WARNING": "This message may contain information a content rule of your organization asks you to check.",
     "GUARDRAIL_CONFIRMATION_INVALID": "Your confirmation has expired or does not match the message. Send the message again.",
+    "GUARDRAIL_REASON_REQUIRED": "Say why you send this message anyway.",
     "CHAT_SHARING_UNAVAILABLE": "Chat sharing is not available right now.",
     "ARTIFACT_SHARING_DISABLED": "Sharing single artifacts is not allowed here.",
     "SHARE_MODE_DISABLED": "This kind of link is not allowed here.",
