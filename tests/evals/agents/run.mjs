@@ -13,7 +13,8 @@
  * - `traces/<model>/<task>.json` - the ledger events of the task's runs, with the
  *   model endpoints and keys replaced, so a failure can be read and fixed
  *
- * Exits with 1 when the reference model misses the bar (`BAR` in `measure.mjs`).
+ * Exits with 1 when the reference model misses the bar (`BAR` in `measure.mjs`), or when a task
+ * broke the runner (the report is still written).
  * With `--stub` every task goes to the model stub with the script `agent-plan`,
  * which writes a plan and no named end: the run then proves only that the runner
  * works (every task wrote a plan, its runs were found and measured) and exits
@@ -390,6 +391,13 @@ async function main() {
       process.exitCode = 1;
     }
   } else if (!report.bar.ok) {
+    process.exitCode = 1;
+  }
+  const errored = report.models.flatMap(model =>
+    model.tasks.filter(task => task.error).map(task => `${model.id} · ${task.id}`)
+  );
+  if (errored.length > 0) {
+    console.error(`[agent-evals] the runner broke on: ${errored.join(', ')}`);
     process.exitCode = 1;
   }
 }

@@ -149,9 +149,11 @@ jobs:
             value="${!name}"
             [ ${#value} -ge 4 ] || continue
             needles=("$value")
-            # Only an endpoint has a host worth looking for; a key is looked for as it is.
-            case "$value" in
-              *://*) host="${value#*://}"; host="${host%%/*}"; needles+=("$host") ;;
+            # Only an endpoint variable has a host worth looking for; a key is looked for as it is.
+            case "$name" in
+              *_URL_* | *_BASE_URL)
+                host="${value#*://}"; host="${host%%/*}"
+                [ ${#host} -ge 4 ] && needles+=("$host") ;;
             esac
             for needle in "${needles[@]}"; do
               if grep -rqF -- "$needle" agent-eval-report; then

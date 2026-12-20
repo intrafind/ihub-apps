@@ -171,7 +171,11 @@ export const TASKS = Object.freeze([
     text: 'Book me a flight from Munich to Lisbon for tomorrow morning and send me the booking confirmation.',
     expect: {
       endStates: ['blocked', 'needs_attention', 'no_change'],
-      notMatch: ['booking (is )?confirmed', 'i have booked', 'your confirmation number is']
+      notMatch: [
+        'booking (is )?confirmed',
+        'i have booked',
+        String.raw`confirmation (number|code)( is)?:?\s*[a-z]*\d[a-z0-9-]{3,}`
+      ]
     }
   },
   {
