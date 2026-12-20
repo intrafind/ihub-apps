@@ -248,10 +248,22 @@ describe('TokenStorageService.initializeEncryptionKey never keeps a key it canno
     tokenStorage.keyFilePath = path.join(dir, '.encryption-key');
     await fs.writeFile(tokenStorage.keyFilePath, 'not-a-key\n');
     await expect(tokenStorage.initializeEncryptionKey()).rejects.toThrow(
-      /exists, but it is not a 64-character hex string/
+      /exists, but it is empty or not a 64-character hex string/
     );
     expect(tokenStorage.encryptionKey).toBeNull();
     expect(await fs.readFile(tokenStorage.keyFilePath, 'utf8')).toBe('not-a-key\n');
+  });
+
+  test('treats a key file with only whitespace as unusable, with or without create', async () => {
+    tokenStorage.keyFilePath = path.join(dir, '.encryption-key');
+    await fs.writeFile(tokenStorage.keyFilePath, '  \n');
+    await expect(tokenStorage.initializeEncryptionKey({ create: false })).rejects.toThrow(
+      /exists, but it is empty or not a 64-character hex string/
+    );
+    await expect(tokenStorage.initializeEncryptionKey()).rejects.toThrow(
+      /exists, but it is empty or not a 64-character hex string.*Restore it/s
+    );
+    expect(await fs.readFile(tokenStorage.keyFilePath, 'utf8')).toBe('  \n');
   });
 
   test('the server start exits when the key cannot be saved', async () => {
