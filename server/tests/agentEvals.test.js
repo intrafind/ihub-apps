@@ -10,7 +10,7 @@
 
 import { describe, it } from 'node:test';
 import assert from 'node:assert/strict';
-import { HANDBOOK, TASKS } from '../../tests/evals/agents/tasks.mjs';
+import { HANDBOOK, IFINDER_DOCUMENTS, TASKS } from '../../tests/evals/agents/tasks.mjs';
 import {
   AGENT_END_STATES,
   barOf,
@@ -75,8 +75,8 @@ function plannedRuns({ refusals = 0, fallback = false, named = true } = {}) {
 }
 
 describe('agent evaluation tasks', () => {
-  it('has ten tasks with unique ids, English and German, and valid patterns', () => {
-    assert.equal(TASKS.length, 10);
+  it('has twelve tasks with unique ids, English and German, and valid patterns', () => {
+    assert.equal(TASKS.length, 12);
     assert.equal(new Set(TASKS.map(task => task.id)).size, TASKS.length);
     assert.ok(TASKS.some(task => task.language === 'de'));
     assert.ok(TASKS.some(task => task.language === 'en'));
@@ -88,7 +88,7 @@ describe('agent evaluation tasks', () => {
       for (const pattern of [...(task.expect.match || []), ...(task.expect.notMatch || [])]) {
         assert.doesNotThrow(() => new RegExp(pattern, 'iu'), `${task.id}: ${pattern}`);
       }
-      for (const use of task.uses || []) assert.equal(use, 'handbook', task.id);
+      for (const use of task.uses || []) assert.ok(['handbook', 'ifinder'].includes(use), task.id);
     }
   });
 
@@ -98,6 +98,25 @@ describe('agent evaluation tasks', () => {
     assert.match(text, /30 days/);
     assert.match(text, /31\. März/);
     assert.match(text, /drei Urlaubstage/);
+  });
+
+  it('answers the iFinder tasks from the stand-in documents, with unique ids', () => {
+    const text = IFINDER_DOCUMENTS.map(document => `${document.title} ${document.content}`).join(
+      '\n'
+    );
+    assert.equal(
+      new Set(IFINDER_DOCUMENTS.map(document => document.id)).size,
+      IFINDER_DOCUMENTS.length
+    );
+    assert.match(text, /Nordwind/);
+    assert.match(text, /sechs Monate/);
+    assert.match(text, /Berger/);
+    assert.match(text, /drei Monate/);
+    // The stand-in finds a document by every word of a query: one word finds both contracts.
+    assert.equal(
+      IFINDER_DOCUMENTS.filter(document => document.content.includes('Kündigungsfrist')).length,
+      2
+    );
   });
 
   it('names the tools and end states of the server', () => {
@@ -119,6 +138,20 @@ describe('measureRuns', () => {
     assert.equal(measured.planRefusals, 1);
     assert.equal(measured.planFormatError, false);
     assert.equal(measured.checkRounds, 2);
+  });
+
+  it('counts tool results with an error', () => {
+    const measured = measureRuns([
+      {
+        runId: 'wf-exec-1',
+        events: [
+          call('iFinder_search'),
+          { type: 'tool/result', data: { toolId: 'iFinder_search', error: { message: 'failed' } } }
+        ]
+      }
+    ]);
+    assert.equal(measured.toolErrors, 1);
+    assert.equal(measured.toolCalls.iFinder_search, 1);
   });
 
   it('sees a plan that never became valid', () => {

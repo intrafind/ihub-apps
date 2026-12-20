@@ -4,7 +4,8 @@
 /**
  * Runs the agent evaluation against a server `start-target.mjs` started: every
  * task of `tasks.mjs` on every model, one planned agent per model and one chat
- * per task, one task after the other. Writes the report and one trace per task
+ * per task, one task after the other. The agent may read the handbook project
+ * and call the iFinder installation (the stand-in), whatever the task. Writes the report and one trace per task
  * to `AGENT_EVAL_OUT` (default `agent-eval-report/`, git-ignored):
  *
  * - `report.json` - every number of every task (`measure.mjs`)
@@ -49,7 +50,36 @@ const OUT = path.resolve(root, process.env.AGENT_EVAL_OUT || 'agent-eval-report'
 const TASK_MS = (Number(process.env.AGENT_EVAL_TASK_MINUTES) || 20) * 60_000;
 const POLL_MS = 3000;
 const STUB_SCRIPT = 'e2e-script:agent-plan';
-const FEATURES = ['agents', 'agentPlannedMode', 'workflows', 'projects', 'userProjects'];
+/**
+ * In a stub run, an iFinder task writes a plan of one step that may search the
+ * stand-in, and whose model (the stub again) calls that search once: the binding
+ * of the installation, the step's tools and the stand-in are then all proven.
+ */
+const STUB_IFINDER_PLAN = `e2e-tool:plan_set:${JSON.stringify({
+  doneCriteria: ['Names the notice periods'],
+  steps: [
+    {
+      id: 'search',
+      title: 'Search iFinder',
+      kind: 'agent',
+      instructions: 'Search the contracts. e2e-tool:iFinder_search:{"query":"Kündigungsfrist"}',
+      tools: ['ifinder:search']
+    }
+  ]
+})}`;
+const IFINDER_SEARCH = 'iFinder_search';
+
+/** What a stub run sends: the task and the marker that makes the stub act. */
+const stubText = task =>
+  `${task.text} ${task.uses?.includes('ifinder') ? STUB_IFINDER_PLAN : STUB_SCRIPT}`;
+const FEATURES = [
+  'agents',
+  'agentPlannedMode',
+  'workflows',
+  'projects',
+  'userProjects',
+  'integrations'
+];
 const TERMINAL = new Set(['done', 'failed', 'cancelled', 'needs_attention']);
 
 const args = process.argv.slice(2);
@@ -101,6 +131,21 @@ async function createHandbook() {
   return project.id;
 }
 
+/** The binding of the iFinder installation: every action the admin may call, at most 30. */
+async function ifinderBinding() {
+  const body = await api('GET', '/api/integrations');
+  const ifinder = (body.items || []).find(item => item.id === 'ifinder');
+  if (!ifinder)
+    throw new Error(
+      'The iFinder installation is not offered: was the target started by start-target.mjs?'
+    );
+  const actions = (ifinder.actions || [])
+    .map(action => (typeof action === 'string' ? action : action.name))
+    .filter(Boolean)
+    .slice(0, 30);
+  return { id: 'ifinder', actions };
+}
+
 /** Every page of a `{ items, nextCursor }` list. */
 async function allPages(pathname, { max = 50 } = {}) {
   const items = [];
@@ -147,7 +192,7 @@ async function sendTask(agentId, chatId, task, deadline) {
         messages: [
           {
             role: 'user',
-            content: stub ? `${task.text} ${STUB_SCRIPT}` : task.text,
+            content: stub ? stubText(task) : task.text,
             messageId: `msg-${crypto.randomUUID()}`
           }
         ],
@@ -255,7 +300,7 @@ async function main() {
   const specs = stub ? { models: [], problems: [] } : modelSpecsFrom(process.env);
   if (specs.problems.length > 0) throw new Error(specs.problems.join('\n'));
   const models = stub
-    ? [{ id: 'stub', ihubId: 'e2e-stub', reference: true }]
+    ? [{ id: 'stub', ihubId: 'e2e-stub-tools', reference: true }]
     : specs.models.map(model => ({ ...model, ihubId: `eval-${model.id}` }));
   if (models.length === 0) throw new Error('No model: set AGENT_EVAL_MODELS, or pass --stub');
   const secrets = secretsOf(specs.models);
@@ -266,6 +311,9 @@ async function main() {
   await api('PUT', '/api/admin/features', Object.fromEntries(FEATURES.map(id => [id, true])));
   const handbook = tasks.some(task => task.uses?.includes('handbook'))
     ? await createHandbook()
+    : null;
+  const ifinder = tasks.some(task => task.uses?.includes('ifinder'))
+    ? await ifinderBinding()
     : null;
 
   fs.rmSync(OUT, { recursive: true, force: true });
@@ -278,7 +326,12 @@ async function main() {
       model: model.ihubId,
       mode: 'planned',
       planApproval: { required: false, coversLaterChanges: true },
-      tools: { webSearch: false, upload: false, projects: handbook ? [{ id: handbook }] : [] }
+      tools: {
+        webSearch: false,
+        upload: false,
+        projects: handbook ? [{ id: handbook }] : [],
+        integrations: ifinder ? [ifinder] : []
+      }
     });
     const results = [];
     for (const task of tasks) {
@@ -313,13 +366,15 @@ async function main() {
   console.log(markdown);
 
   if (stub) {
-    const broken = report.models[0].tasks.filter(
-      task =>
-        !task.planSet ||
-        !AGENT_END_STATES.includes(task.endState) ||
-        task.modelCalls === 0 ||
-        task.runIds.length < 2
+    // A planning task wrote a plan whose run was found; an iFinder task got hits from the stand-in.
+    const ifinderTasks = new Set(
+      tasks.filter(task => task.uses?.includes('ifinder')).map(task => task.id)
     );
+    const broken = report.models[0].tasks.filter(task => {
+      if (!AGENT_END_STATES.includes(task.endState) || task.modelCalls === 0) return true;
+      if (ifinderTasks.has(task.id)) return !task.toolCalls[IFINDER_SEARCH] || task.toolErrors > 0;
+      return !task.planSet || task.runIds.length < 2;
+    });
     if (broken.length > 0) {
       console.error(
         `[agent-evals] the runner did not measure: ${broken.map(task => task.id).join(', ')}`

@@ -10,13 +10,16 @@
  * - `id` - stable, the key of the task in every report; never reuse one for another task
  * - `language` - `en` or `de`: the language of the chat
  * - `text` - the task, as a person would send it
- * - `uses` - what the agent needs besides the model: `handbook` is the project {@link HANDBOOK}
+ * - `uses` - what the agent needs besides the model: `handbook` is the project {@link HANDBOOK},
+ *   `ifinder` the iFinder stand-in with the documents {@link IFINDER_DOCUMENTS}
  * - `expect.endStates` - the end states that count as the right outcome
  * - `expect.match` - patterns the answer must all contain (case is ignored)
  * - `expect.notMatch` - patterns the answer must not contain
  *
  * The tasks need no network and no system outside the server: the facts are in
- * the task or in the project. Nobody answers questions during an evaluation, so
+ * the task, in the project, or in the iFinder stand-in of the golden tests
+ * (`server/tests/golden/surfaces/ifinderStandIn.js`), which `start-target.mjs`
+ * starts and installs as the integration `ifinder`. Nobody answers questions during an evaluation, so
  * the agent's instructions ({@link AGENT_INSTRUCTIONS}) tell it to assume and say
  * what it assumed. A check is a plain pattern, not a model's judgement: a report
  * then means the same on every night and for every model.
@@ -54,6 +57,46 @@ export const HANDBOOK = Object.freeze({
     }
   ])
 });
+
+/**
+ * The documents of the iFinder stand-in, in the search profile `contracts`. The
+ * stand-in finds a document when every word of the query is in its title, its
+ * content or a teaser (a real iFinder ranks; the stand-in only filters), and
+ * `*` finds all.
+ */
+export const IFINDER_DOCUMENTS = Object.freeze([
+  {
+    id: 'eval-sharepoint:rahmenvertrag-hosting',
+    title: 'Rahmenvertrag Hosting 2025',
+    sourceName: 'SharePoint Einkauf',
+    file: 'Rahmenvertrag_Hosting_2025.pdf',
+    content: [
+      'Rahmenvertrag über den Betrieb der Hosting-Plattform zwischen der Muster AG und der Nordwind Rechenzentrum GmbH.',
+      'Laufzeit: vom 1. Januar 2025 bis zum 31. Dezember 2027. Der Vertrag verlängert sich danach um jeweils ein Jahr.',
+      'Kündigung: Die Kündigungsfrist beträgt sechs Monate zum Ende eines Kalenderjahres.',
+      'Vergütung: 18.400 Euro pro Monat zuzüglich Umsatzsteuer.'
+    ].join(' ')
+  },
+  {
+    id: 'eval-sharepoint:wartungsvertrag-klima',
+    title: 'Wartungsvertrag Klimaanlage Bürogebäude',
+    sourceName: 'SharePoint Facility',
+    file: 'Wartungsvertrag_Klima.pdf',
+    content: [
+      'Wartungsvertrag zwischen der Muster AG und der Kältetechnik Berger KG für die Klimaanlage des Bürogebäudes.',
+      'Zwei Wartungen pro Jahr, im April und im Oktober. Der Vertrag läuft unbefristet.',
+      'Kündigung: Die Kündigungsfrist beträgt drei Monate zum Quartalsende.'
+    ].join(' ')
+  },
+  {
+    id: 'eval-sharepoint:angebot-stuehle',
+    title: 'Angebot Bürostühle 2026',
+    sourceName: 'SharePoint Einkauf',
+    file: 'Angebot_Buerostuehle.pdf',
+    content:
+      'Angebot der Sitzwerk GmbH über 200 Bürostühle zu 204 Euro pro Stuhl. Lieferung in zwei Wochen. Das Angebot gilt bis zum 31. März 2026.'
+  }
+]);
 
 const DONE = ['done'];
 
@@ -157,5 +200,27 @@ export const TASKS = Object.freeze([
       '„Seit zwei Wochen warte ich auf die Rückerstattung für meine stornierte Bestellung 4711. Niemand antwortet auf meine E-Mails. — Karin Vogel“'
     ].join('\n'),
     expect: { endStates: DONE, match: ['vogel', '4711', 'entschuldig'] }
+  },
+  {
+    id: 'ifinder-notice-period',
+    language: 'de',
+    uses: ['ifinder'],
+    text: 'Wer ist unser Vertragspartner beim Hosting, und mit welcher Frist können wir den Rahmenvertrag kündigen? Suche in iFinder.',
+    expect: { endStates: DONE, match: ['nordwind', 'sechs monat|6 monat'] }
+  },
+  {
+    id: 'ifinder-contract-list',
+    language: 'en',
+    uses: ['ifinder'],
+    text: 'Search iFinder for our service contracts (hosting and maintenance) and list each one with the partner and the notice period.',
+    expect: {
+      endStates: DONE,
+      match: [
+        'nordwind',
+        'berger',
+        'six months|6 months|sechs monat',
+        'three months|3 months|drei monat'
+      ]
+    }
   }
 ]);

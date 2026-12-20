@@ -13,7 +13,7 @@
  * | Measure | From |
  * | --- | --- |
  * | model calls | `request/header` events |
- * | tool calls | `tool/call` events, by tool |
+ * | tool calls | `tool/call` events, by tool; `tool/result` events with an error |
  * | tokens | the `usage` of `budget/checkpoint` events |
  * | named end | a `finish_run` call: the agent named its end itself |
  * | plan | a `plan_set` call; its refusals (`PLAN_INVALID`) and a plan that never became valid (`PLAN_FALLBACK`) |
@@ -55,6 +55,7 @@ export function measureRuns(runs) {
   const toolCalls = {};
   const tokens = { prompt: 0, completion: 0, total: 0 };
   let modelCalls = 0;
+  let toolErrors = 0;
   let named = false;
   let planSet = false;
   let planRefusals = 0;
@@ -75,7 +76,10 @@ export function measureRuns(runs) {
         toolCalls[tool] = (toolCalls[tool] || 0) + 1;
         if (tool === FINISH_RUN) named = true;
         if (tool === PLAN_SET) planSet = true;
-      } else if (event.type === 'tool/result' && (data.toolId || data.name) === PLAN_SET) {
+      } else if (event.type === 'tool/result' && data.error) {
+        toolErrors += 1;
+      }
+      if (event.type === 'tool/result' && (data.toolId || data.name) === PLAN_SET) {
         const result = textOf(data.resultPreview);
         if (result.includes('PLAN_FALLBACK')) planFormatError = true;
         else if (result.includes('PLAN_INVALID')) planRefusals += 1;
@@ -89,6 +93,7 @@ export function measureRuns(runs) {
     modelCalls,
     toolCalls,
     toolCallCount: Object.values(toolCalls).reduce((sum, count) => sum + count, 0),
+    toolErrors,
     tokens,
     named,
     planSet,

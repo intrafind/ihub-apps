@@ -592,13 +592,13 @@ The nightly workflow also runs a load smoke: `npm run loadtest:smoke` starts the
 
 ## The agent evaluation
 
-The agent evaluation gives a planned agent ten fixed tasks on real models and reports how each run ended. Use it to compare models, to set run limits and check rounds from data, and as the release check of planned mode. The tests above prove what the code does with a scripted model; this measures what a real model does with the code.
+The agent evaluation gives a planned agent twelve fixed tasks on real models and reports how each run ended. Use it to compare models, to set run limits and check rounds from data, and as the release check of planned mode. The tests above prove what the code does with a scripted model; this measures what a real model does with the code.
 
-The tasks are in `tests/evals/agents/tasks.mjs`: six in English and four in German, two of them answered from a small project, one that cannot be done. Each task names the end states that count as right and patterns its answer must contain. A check is a pattern, not a model's judgement, so a report means the same every night.
+The tasks are in `tests/evals/agents/tasks.mjs`: seven in English and five in German. Two are answered from a small project, two from documents in iFinder, and one cannot be done. The iFinder is the stand-in of the golden tests (`server/tests/golden/surfaces/ifinderStandIn.js`): the target starts it and installs it as the integration `ifinder`, so iHub signs its tokens and sends its requests as to a real iFinder. The stand-in only filters by the words of a query; it does not rank like a real iFinder. Each task names the end states that count as right and patterns its answer must contain. A check is a pattern, not a model's judgement, so a report means the same every night.
 
 ```bash
 node tests/evals/agents/start-target.mjs --stub &        # a fresh server with the model stub only
-node tests/evals/agents/run.mjs --stub                    # proves the runner; no key needed
+node tests/evals/agents/run.mjs --stub                    # proves the runner and the iFinder path; no key needed
 AGENT_EVAL_MODELS='[{"id":"qwen","modelId":"Qwen/Qwen3-32B","url":"http://gpu:8000/v1"}]' \
   node tests/evals/agents/start-target.mjs &              # the same server with real models
 node tests/evals/agents/run.mjs --tasks ticket-counts,hotel-limit   # some tasks only
@@ -616,7 +616,9 @@ The runner writes `agent-eval-report/`:
 
 Every number comes from the ledger events of the task's runs, read as the demo administrator. Endpoints and keys are replaced before anything is written.
 
-**The bar.** On the reference model, 9 of 10 tasks end in a named end state (the agent called `finish_run`) without a plan that stayed invalid after its repairs. The run exits with 1 when the bar is missed. With fewer tasks the share stays the same.
+**The bar.** On the reference model, 9 of every 10 tasks end in a named end state (the agent called `finish_run`) without a plan that stayed invalid after its repairs: 11 of the 12 tasks. The run exits with 1 when the bar is missed.
+
+**With the stub** (`--stub`) every task writes a plan through the stub's script; an iFinder task's plan has one step that searches the stand-in. The run fails when a plan or its run was not found, or the iFinder search failed.
 
 **In CI.** `.github/workflows/agent-evals.yml` runs every night and by hand (Actions, "Agent evaluation", "Run workflow", optionally with task ids). It first proves the runner against the model stub, which also runs on every pull request that changes `tests/evals/agents/`. Then it runs the models of the repository variable `AGENT_EVAL_MODELS`, with private endpoints in the secrets `AGENT_EVAL_URL_1` to `AGENT_EVAL_URL_3` and keys in `AGENT_EVAL_KEY_1` to `AGENT_EVAL_KEY_3`, `OPENAI_API_KEY` or `ANTHROPIC_API_KEY`. Without a model that job is skipped. The report is the job summary and the artifact `agent-eval-report`.
 
