@@ -27,7 +27,13 @@ import {
 import { peekRunEnd, resetRunEnds } from '../../services/agents/agentRunEnd.js';
 import { RUN_LOG_EVENTS, SSE_V2_EVENTS } from '../../../shared/runEvents.js';
 import { goalCheckedData } from '../../services/loop/contracts/sseV2.js';
-import { makeClient, sseResponse, MODELS, captureRunLog } from '../loop/helpers/llmFixtures.js';
+import {
+  makeClient,
+  sseResponse,
+  textResponse,
+  MODELS,
+  captureRunLog
+} from '../loop/helpers/llmFixtures.js';
 import { projectLedgerEvent } from '../../services/loop/RunStream.js';
 
 const model = { ...MODELS.openai, contextWindow: 200_000 };
@@ -83,7 +89,7 @@ function makeLoop(turns, { runLog } = {}) {
       requests.push(JSON.parse(JSON.stringify(request.body)));
       const next = steps.shift();
       if (!next) throw new Error('script exhausted');
-      return sseResponse(next);
+      return typeof next === 'function' ? next() : sseResponse(next);
     }
   });
   const loop = new AgentLoop({
@@ -645,4 +651,53 @@ test('a goal that goes on in a new run is restored as going on', async () => {
   );
   assert.equal(restored.continues, true, 'a restart does not notify a goal that goes on');
   assert.equal(restored.action, live.action);
+});
+
+test('a run that used up its tokens before an approval gets the approved result, then answers without tools', async () => {
+  const { loop, requests } = makeLoop([textTurn('A only.'), textTurn('never asked')]);
+  const { check } = scripted([{ verdict: 'not_met', reason: 'B is missing.' }]);
+  const call = {
+    id: 'c1',
+    type: 'function',
+    function: { name: 'webSearch', arguments: JSON.stringify({ query: 'a' }) }
+  };
+  const { runId } = await run(loop, goalSeam({ check }), {
+    messages: [
+      { role: 'system', content: 'You are an agent.' },
+      { role: 'user', content: GOAL.text },
+      { role: 'assistant', content: '', tool_calls: [call] },
+      { role: 'tool', tool_call_id: 'c1', content: 'awaiting_approval' }
+    ],
+    resume: { pendingCalls: [{ call, disposition: 'run' }] },
+    // What the run spent before the pause already reaches the limit.
+    policies: { budgets: { maxTokensPerRun: 100, spentTokens: 100 } }
+  });
+  assert.equal(requests.length, 1, 'one final call, no retry');
+  assert.ok(!(requests[0].tools || []).length, 'the final call offers no tools');
+  assert.ok(requests[0].messages.some(m => m.role === 'tool' && /results for a/.test(m.content)));
+  assert.equal(peekRunEnd(runId).reason, 'budget_tokens');
+});
+
+test('the answer after a full context still counts against the budgets', async () => {
+  const overflow = () =>
+    textResponse(
+      '{"error":{"code":"context_length_exceeded","message":"maximum context length is 8192 tokens"}}',
+      { status: 400 }
+    );
+  const { loop, requests } = makeLoop([
+    toolTurn('c1', 'a'),
+    overflow,
+    textTurn('A only.'),
+    textTurn('never asked')
+  ]);
+  const { check } = scripted([{ verdict: 'not_met', reason: 'B is missing.' }]);
+  const { runId } = await run(loop, goalSeam({ check }), {
+    policies: {
+      budgets: { maxTokensPerRun: 200 },
+      context: { strategy: 'digest', compactThresholdTokens: 100_000 }
+    }
+  });
+  assert.ok(!(requests.at(-1).tools || []).length, 'the context fallback answered without tools');
+  assert.equal(peekRunEnd(runId).reason, 'budget_tokens');
+  assert.equal(requests.length, 3, 'no further model call');
 });
