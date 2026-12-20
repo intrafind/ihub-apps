@@ -13,7 +13,6 @@
  *     resolvePolicy(toolDef, ctx)  → { approval, sideEffect, sideEffectSource, dataFlow, approvalSource }
  *     isGranted(info, ctx, policy) → boolean   per-chat grant, task allowlist, the approved call
  *     raise(info, ctx, policy)     → interaction   omit when no person can answer here
- *     canRaise(info, ctx, policy)  → boolean   whether `raise` has someone for this call (default: yes)
  *     headless                     → no person can answer (inference API, MCP, A2A, embeds)
  *     fallback                     → 'park' | 'deny' | 'fail'; default: `ctx.policies.interactions.headlessFallback`
  *     onRaised(interaction, info, ctx, payload)   projection of a pause (frames, logs)
@@ -219,7 +218,6 @@ export function approvalSeam({
   resolvePolicy = defaultResolvePolicy,
   isGranted = () => false,
   raise = null,
-  canRaise = null,
   headless = false,
   fallback = null,
   onRaised = null,
@@ -253,10 +251,7 @@ export function approvalSeam({
         name: info.name,
         content: JSON.stringify(payload)
       });
-      const canAsk =
-        typeof raise === 'function' &&
-        !headless &&
-        (typeof canRaise !== 'function' || (await canRaise(info, ctx, policy)) === true);
+      const canAsk = typeof raise === 'function' && !headless;
       if (canAsk) {
         const interaction = await raise(info, ctx, policy);
         const payload = pendingMessage(interaction, info);

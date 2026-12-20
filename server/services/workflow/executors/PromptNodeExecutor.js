@@ -115,26 +115,6 @@ const PROMPT_NODE_WORKER_TASK_BODY_CHARS = 2000;
  * @property {boolean} [includeHistory] - Include previous messages in context
  */
 
-/** The group that decides an administrator's own "ask" where a node names no approvers. */
-export const ADMIN_APPROVER_GROUP = 'admins';
-
-/**
- * Who may approve a call in a workflow or agent node: the node's approver
- * groups. Where it names none, an approval that an administrator's rule or
- * hook asked for (#3195) goes to the admins, because a person has to decide on
- * the agent; any other approval has nobody and is refused.
- *
- * @param {string[]} nodeGroups - the node's `config.toolApproval.approverGroups`
- * @param {Object} [policy] - the resolved policy of the call
- * @returns {string[]}
- */
-export function approverGroupsFor(nodeGroups, policy) {
-  if (nodeGroups.length > 0) return nodeGroups;
-  return policy?.approvalSource === 'hook' || policy?.approvalSource === 'rule'
-    ? [ADMIN_APPROVER_GROUP]
-    : [];
-}
-
 /**
  * The skills a prompt node may use. A `skills` array on the node decides,
  * an empty one included: a custom workflow sets `skills: []` to give a node
@@ -1685,10 +1665,9 @@ export class PromptNodeExecutor extends BaseNodeExecutor {
    * Options for the shared approval seam inside a workflow / agent node
    * (#2945). Nobody sits in the loop of a node: a call that needs approval is
    * refused (`APPROVAL_REQUIRED_NO_USER`) unless the node names approver
-   * groups (`config.toolApproval.approverGroups`), or an administrator's rule
-   * or hook asked for it (then the admins decide, `approverGroupsFor`); a
-   * durable `approval` interaction is parked for them on the execution's run
-   * and the node pauses. The one call an approver approved runs on resume.
+   * groups (`config.toolApproval.approverGroups`); then a durable `approval`
+   * interaction is parked for them on the execution's run and the node
+   * pauses. The one call an approver approved runs on resume.
    * @private
    */
   _approvalSeamOptions({ context, nodeId, runState, config = {}, resume = null }) {
@@ -1697,7 +1676,6 @@ export class PromptNodeExecutor extends BaseNodeExecutor {
       Array.isArray(config.toolApproval?.approverGroups) ? config.toolApproval.approverGroups : []
     ).filter(group => typeof group === 'string' && group);
     const platform = configCache.getPlatform?.() || null;
-    const approversOf = policy => approverGroupsFor(approverGroups, policy);
     return {
       resolvePolicy: toolDef => resolveToolApproval(toolDef, null, platform),
       // The approved call runs once, with exactly the approved arguments.
@@ -1705,43 +1683,43 @@ export class PromptNodeExecutor extends BaseNodeExecutor {
         resume?.toolCall?.id ? { callId: resume.toolCall.id, args: resume.args } : null
       ),
       // Nobody to park it for: refuse instead (the seam's `park` fallback).
-      canRaise: (_info, _ctx, policy) => approversOf(policy).length > 0,
-      raise: executionId
-        ? async (info, ctx, policy) => {
-            const checkpointId = `ckpt-${uuidv4()}`;
-            const runMeta = runLog.getRunMeta(executionId);
-            const displayData = approvalDisplayData(info, policy, {
-              justification: justificationOf(ctx, info.call)
-            });
-            return interactionService.raise({
-              id: checkpointId,
-              runId: executionId,
-              step: ctx.iteration,
-              kind: 'approval',
-              origin: 'tool',
-              prompt: {
-                title: `Run ${displayData.toolName}?`,
-                message: `An agent step wants to run "${displayData.toolName}". It waits for an approver.`,
-                inputType: 'confirm',
-                displayData
-              },
-              policy: { approverGroups: approversOf(policy), fallback: 'park', onTimeout: 'fail' },
-              source: {
-                checkpointId,
-                executionId,
-                nodeId,
-                ...(info.call?.id ? { toolCallId: String(info.call.id) } : {}),
-                toolId: displayData.toolId,
-                ...(context.chatId && context.chatId !== executionId
-                  ? { chatId: context.chatId }
-                  : {}),
-                ...(runMeta?.principalId ? { principalId: String(runMeta.principalId) } : {}),
-                ...(runMeta?.identityMode ? { identityMode: runMeta.identityMode } : {}),
-                ...(runMeta?.anonymous ? { anonymous: true } : {})
-              }
-            });
-          }
-        : null,
+      raise:
+        approverGroups.length > 0 && executionId
+          ? async (info, ctx, policy) => {
+              const checkpointId = `ckpt-${uuidv4()}`;
+              const runMeta = runLog.getRunMeta(executionId);
+              const displayData = approvalDisplayData(info, policy, {
+                justification: justificationOf(ctx, info.call)
+              });
+              return interactionService.raise({
+                id: checkpointId,
+                runId: executionId,
+                step: ctx.iteration,
+                kind: 'approval',
+                origin: 'tool',
+                prompt: {
+                  title: `Run ${displayData.toolName}?`,
+                  message: `An agent step wants to run "${displayData.toolName}". It waits for an approver.`,
+                  inputType: 'confirm',
+                  displayData
+                },
+                policy: { approverGroups, fallback: 'park', onTimeout: 'fail' },
+                source: {
+                  checkpointId,
+                  executionId,
+                  nodeId,
+                  ...(info.call?.id ? { toolCallId: String(info.call.id) } : {}),
+                  toolId: displayData.toolId,
+                  ...(context.chatId && context.chatId !== executionId
+                    ? { chatId: context.chatId }
+                    : {}),
+                  ...(runMeta?.principalId ? { principalId: String(runMeta.principalId) } : {}),
+                  ...(runMeta?.identityMode ? { identityMode: runMeta.identityMode } : {}),
+                  ...(runMeta?.anonymous ? { anonymous: true } : {})
+                }
+              });
+            }
+          : null,
       onDenied: (info, _ctx, payload) => {
         this.logger.info('Tool call refused: it needs approval and the node names no approvers', {
           component: 'PromptNodeExecutor',

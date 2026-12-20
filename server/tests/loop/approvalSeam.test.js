@@ -22,10 +22,7 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { approvalSeam } from '../../services/loop/seams/approvalSeam.js';
 import { scheduledRunSeams } from '../../services/scheduler/tasks/runSeams.js';
-import {
-  PromptNodeExecutor,
-  approverGroupsFor
-} from '../../services/workflow/executors/PromptNodeExecutor.js';
+import { PromptNodeExecutor } from '../../services/workflow/executors/PromptNodeExecutor.js';
 import { resumeApprovalPlan, pausedLoopState } from '../../services/workflow/questionPause.js';
 import { ToolRunner } from '../../services/run/ToolRunner.js';
 import { isToolDeniedByRule } from '../../utils/toolApproval.js';
@@ -123,39 +120,6 @@ test('workflow node: no approver groups → refused; approver groups → parked 
   });
   assert.equal(resumed.isGranted(info()), true);
   assert.equal(resumed.isGranted({ ...info(), call: { id: 'call_2' } }), false);
-});
-
-test("workflow node: an administrator's hook or rule that asks goes to the admins when the node names no approvers", async () => {
-  assert.deepEqual(approverGroupsFor([], { approvalSource: 'hook' }), ['admins']);
-  assert.deepEqual(approverGroupsFor([], { approvalSource: 'rule' }), ['admins']);
-  assert.deepEqual(approverGroupsFor([], { approvalSource: 'tool' }), []);
-  assert.deepEqual(approverGroupsFor(['legal'], { approvalSource: 'hook' }), ['legal']);
-
-  const executor = new PromptNodeExecutor({ agentLoop: {} });
-  const options = executor._approvalSeamOptions({
-    context: { executionId: 'wf-1' },
-    nodeId: 'n1',
-    config: {}
-  });
-  const raised = [];
-  const seam = approvalSeam({
-    ...options,
-    raise: async (_info, _ctx, policy) => {
-      raised.push(policy);
-      return { id: 'int-admins', kind: 'approval' };
-    }
-  });
-  const quiet = { id: 'lookup', approval: 'never', approvalSource: 'tool', sideEffect: 'read' };
-
-  // A hook asked: parked for the admins, the node pauses.
-  const asked = await seam.preTool(ctx(), { ...info(quiet), forceApproval: { hookId: 'policy' } });
-  assert.equal(asked.terminate.status, 'paused');
-  assert.equal(raised[0].approvalSource, 'hook');
-
-  // A tool's own "always" in the same node: still nobody, still refused.
-  const refused = await seam.preTool(ctx(), info());
-  assert.equal(JSON.parse(refused.message.content).code, 'APPROVAL_REQUIRED_NO_USER');
-  assert.equal(raised.length, 1);
 });
 
 test('workflow node: the node registers the approval seam before its other seams', async () => {
