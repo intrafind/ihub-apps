@@ -19,6 +19,7 @@ import path from 'node:path';
 import { modelVersion } from '../../services/guardrails/detectors/entities/modelInfo.js';
 import {
   alignTokens,
+  continuationFlags,
   isContinuation,
   markerStyle
 } from '../../../shared/guardrails/entities/align.js';
@@ -68,6 +69,23 @@ describe('alignTokens', () => {
     const ranges = alignTokens(text, ['▁Anna', '▁zzz', '▁Berg']);
     assert.deepEqual(ranges[1], { start: 5, end: 5 });
     assert.equal(text.slice(ranges[2].start, ranges[2].end), 'Berg');
+  });
+
+  it('starts a word after opening punctuation and skips lone markers', () => {
+    // "(Berlin) „Max Müller“" in SentencePiece pieces.
+    const tokens = ['▁(', 'Berlin', ')', '▁„', 'Max', '▁Mül', 'ler', '“', '▁', 'X'];
+    assert.deepEqual(continuationFlags(tokens, 'sentencepiece'), [
+      false,
+      false,
+      false,
+      false,
+      false,
+      false,
+      true,
+      false,
+      null,
+      false
+    ]);
   });
 
   it('tells word starts from continuations, punctuation never continues', () => {

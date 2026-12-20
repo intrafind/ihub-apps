@@ -18,13 +18,20 @@ import { percent } from './evalUi';
  * @param {Object|null|undefined} props.result - From `fetchLastEvalResult`: `null` when never
  *   evaluated, `undefined` while loading
  * @param {'row'|'confirm'} [props.variant='row']
+ * @param {boolean} [props.canEvaluate=true] - False for a guardrail with no pattern detector,
+ *   which an evaluation cannot measure: no "Evaluate first" link then
  */
-export default function LastEvaluationBadge({ guardrailId, result, variant = 'row' }) {
+export default function LastEvaluationBadge({
+  guardrailId,
+  result,
+  variant = 'row',
+  canEvaluate = true
+}) {
   const { t } = useTranslation();
   if (result === undefined) return null;
   const evaluateHref = `/admin/guardrails/evaluation?guardrail=${encodeURIComponent(guardrailId)}`;
   if (result === null) {
-    if (variant !== 'confirm') return null;
+    if (variant !== 'confirm' || !canEvaluate) return null;
     return (
       <p className="text-sm text-fg-muted" data-testid="last-evaluation-none">
         {t(

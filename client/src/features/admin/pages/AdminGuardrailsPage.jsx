@@ -26,6 +26,7 @@ import {
 import { fetchGuardrailSummary } from '../../../api/usageReportsAdminApi';
 import { fetchLastEvalResult } from '../../../api/guardrailEvalAdminApi';
 import LastEvaluationBadge from '../components/guardrails/LastEvaluationBadge';
+import { canEvaluate } from '../components/guardrails/evalUi';
 import { getAdminApiErrorMessage } from '../../../api/adminApi';
 import {
   ActionBadge,
@@ -390,6 +391,7 @@ export default function AdminGuardrailsPage() {
               guardrailId={pending.guardrail.id}
               result={lastResults[pending.guardrail.id]}
               variant="confirm"
+              canEvaluate={canEvaluate(pending.guardrail)}
             />
           ) : null
         }

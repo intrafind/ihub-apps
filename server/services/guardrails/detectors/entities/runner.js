@@ -26,7 +26,7 @@ import path from 'node:path';
 import { Tokenizer } from '@huggingface/tokenizers';
 import {
   alignTokens,
-  isContinuation,
+  continuationFlags,
   markerStyle
 } from '../../../../../shared/guardrails/entities/align.js';
 import { bestLabel, decodeEntities } from '../../../../../shared/guardrails/entities/decode.js';
@@ -134,22 +134,17 @@ export async function loadEntityModel(dir, overrides = {}) {
     }
     const ranges = alignTokens(text, tokens, { unknownToken, style });
     const labelled = [];
-    let afterMarker = false;
+    const continues = continuationFlags(tokens, style);
     for (let k = 0; k < tokens.length; k++) {
-      const token = tokens[k];
-      // A lone word marker starts the next token's word.
-      if (token === '▁' || token === 'Ġ') {
-        afterMarker = true;
-        continue;
-      }
+      // A lone word marker is no token of its own.
+      if (continues[k] === null) continue;
       labelled.push({
         start: ranges[k].start,
         end: ranges[k].end,
         label: id2label[labels[k].index] ?? 'O',
         score: labels[k].score,
-        continuation: !afterMarker && k > 0 && isContinuation(token, style)
+        continuation: continues[k]
       });
-      afterMarker = false;
     }
     return decodeEntities(labelled, info.kinds, { minScore: info.minScore ?? 0 });
   }

@@ -75,6 +75,34 @@ export function isContinuation(token, style) {
 }
 
 /**
+ * For each token, whether it continues the word before it; `null` for a lone
+ * word marker, which only starts the next token's word. A token after
+ * opening punctuation starts a word of its own: with SentencePiece, "(Berlin)"
+ * is `▁(`, `Berlin`, `)`, and "Berlin" must not take the label of "(".
+ *
+ * @param {string[]} tokens
+ * @param {'wordpiece'|'sentencepiece'|'bytelevel'} style
+ * @returns {Array<boolean|null>}
+ */
+export function continuationFlags(tokens, style) {
+  const flags = [];
+  let afterMarker = false;
+  let afterPunctuation = false;
+  tokens.forEach((token, k) => {
+    if (token === '▁' || token === 'Ġ') {
+      flags.push(null);
+      afterMarker = true;
+      return;
+    }
+    flags.push(!afterMarker && !afterPunctuation && k > 0 && isContinuation(token, style));
+    const piece = token.replace(WORD_MARKERS, '');
+    afterMarker = false;
+    afterPunctuation = piece.length > 0 && PUNCTUATION_ONLY.test(piece);
+  });
+  return flags;
+}
+
+/**
  * The word-marker style of a tokenizer, read from its `tokenizer.json`.
  *
  * @param {Object} tokenizerJson

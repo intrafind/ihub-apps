@@ -437,6 +437,8 @@ export class EvalRunner {
               await new Promise(resolve => setImmediate(resolve));
               let cancelled = false;
               run = await store.update(runId, current => {
+                // A retried write must not keep the answer of a declined try.
+                cancelled = false;
                 if (current.state !== 'running') return null;
                 cancelled = Boolean(current.cancelRequested);
                 return cancelled
@@ -452,7 +454,7 @@ export class EvalRunner {
                       progress: { done, total: current.progress.total }
                     };
               });
-              if (cancelled && run) outcome = 'cancelled';
+              if (cancelled && run?.state === 'cancelled') outcome = 'cancelled';
               if (run?.state !== 'running') return;
             }
           }
@@ -482,6 +484,7 @@ export class EvalRunner {
       // A cancel accepted after the last batch check still wins.
       let ended = null;
       const stored = await store.update(runId, current => {
+        ended = null;
         if (current.state !== 'running') return null;
         ended = current.cancelRequested ? 'cancelled' : 'done';
         return ended === 'cancelled'
@@ -501,8 +504,9 @@ export class EvalRunner {
               detectors: results
             };
       });
-      // A run deleted meanwhile ended nothing here.
-      outcome = stored ? ended : null;
+      // A run deleted or ended elsewhere meanwhile ended nothing here: the
+      // store returns the stored run when the update declined.
+      outcome = stored && ended && stored.state === ended ? ended : null;
     } catch (error) {
       span.fail(error);
       outcome = 'failed';

@@ -30,6 +30,7 @@ import {
 import { fetchGuardrailSummary } from '../../../api/usageReportsAdminApi';
 import { fetchLastEvalResult } from '../../../api/guardrailEvalAdminApi';
 import LastEvaluationBadge from '../components/guardrails/LastEvaluationBadge';
+import { canEvaluate, EVALUATED_TYPES } from '../components/guardrails/evalUi';
 import {
   fetchAdminApps,
   fetchAdminGroups,
@@ -43,7 +44,6 @@ import {
  * what it found in the last 7 days.
  */
 /** Detector types an evaluation measures; their settings make a result stale. */
-const EVALUATED_TYPES = new Set(['builtin', 'regex', 'wordlist']);
 
 function canonical(value) {
   if (Array.isArray(value)) return `[${value.map(canonical).join(',')}]`;
@@ -285,6 +285,7 @@ export default function AdminGuardrailEditPage() {
                   : lastResult
             }
             variant="confirm"
+            canEvaluate={canEvaluate(guardrail)}
           />
         }
         confirmLabel={t('admin.guardrails.switch.confirm', 'Save and apply')}

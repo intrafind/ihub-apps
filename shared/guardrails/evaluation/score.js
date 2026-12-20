@@ -50,13 +50,26 @@ export function matchOverlap(expected, found) {
  * Merge found spans of one kind that overlap, touch, or are separated only by
  * spaces, commas, hyphens, full stops or one line break: a detector that
  * finds "Anna" and "Kowalski" has found "Anna Kowalski". Expected spans are
- * never merged.
+ * never merged. With the expected spans given, two found spans that each
+ * cover a different expected span stay apart, so a list of values
+ * ("a@example.com, b@example.com") is not scored as one find.
  *
  * @param {Array<{start: number, end: number, kind: string, score?: number}>} found
  * @param {string} [text] - Without it, only overlapping and touching spans merge
+ * @param {Array<{start: number, end: number}>} [expected]
  * @returns {Array<{start: number, end: number, kind: string, score?: number}>}
  */
-export function mergeFound(found, text) {
+export function mergeFound(found, text, expected = []) {
+  const want = Array.isArray(expected) ? expected.filter(span => span.end > span.start) : [];
+  const covering = span => want.filter(e => overlap(e, span) > 0);
+  // Two pieces that each overlap expected spans, but no expected span in
+  // common, belong to two different values.
+  const separateValues = (a, b) => {
+    const left = covering(a);
+    if (left.length === 0) return false;
+    const right = covering(b);
+    return right.length > 0 && !left.some(e => right.includes(e));
+  };
   const byKind = new Map();
   for (const span of Array.isArray(found) ? found : []) {
     if (!span || !(span.end > span.start)) continue;
@@ -72,7 +85,11 @@ export function mergeFound(found, text) {
         current && span.start > current.end && typeof text === 'string'
           ? text.slice(current.end, span.start)
           : null;
-      const joins = current && (span.start <= current.end || (gap !== null && MERGE_GAP.test(gap)));
+      const joins =
+        current &&
+        (span.start < current.end ||
+          ((span.start === current.end || (gap !== null && MERGE_GAP.test(gap))) &&
+            !separateValues(current, span)));
       if (joins) {
         current.end = Math.max(current.end, span.end);
         if (typeof span.score === 'number') {
@@ -131,7 +148,7 @@ function pairGreedy(expected, found, accept) {
  */
 export function matchFindings(expected, found, { text } = {}) {
   const want = (Array.isArray(expected) ? expected : []).filter(span => span.end > span.start);
-  const got = mergeFound(found, text);
+  const got = mergeFound(found, text, want);
   const same = pairGreedy(want, got, (e, f) => e.kind === f.kind);
   const missed = want.filter((_, index) => !same.usedExpected.has(index));
   const invented = got.filter((_, index) => !same.usedFound.has(index));

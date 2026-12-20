@@ -103,7 +103,19 @@ export default function AdminGuardrailEvaluationPage() {
         return (own || setList[0])?.id ?? null;
       });
       setChosen(current => {
-        if (current.size > 0) return current;
+        // Keep only what the page can measure: a guardrail with no pattern
+        // detector (such as one asked for in the address) has no checkbox.
+        const measurable = new Set([
+          ...(detectorList.some(item => item.type === 'builtin') ? [BUILTIN_KEY] : []),
+          ...detectorList
+            .filter(item => item.kind === 'guardrail')
+            .map(item => `guardrail:${item.guardrailId}`),
+          ...detectorList
+            .filter(item => item.type === 'entities')
+            .map(item => `entities:${item.model}`)
+        ]);
+        const kept = new Set([...current].filter(key => measurable.has(key)));
+        if (kept.size > 0) return kept.size === current.size ? current : kept;
         const first = detectorList.find(item => item.kind === 'guardrail');
         return new Set([first ? `guardrail:${first.guardrailId}` : BUILTIN_KEY]);
       });
