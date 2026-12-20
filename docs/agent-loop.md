@@ -101,27 +101,19 @@ defaults.
 
 ### Result
 
-```js
+The loop returns one object with these fields:
+
+```text
 {
-  (runId,
-    status, // completed | paused | aborted | error | budget_exhausted
-    content,
-    finishReason, // finishReason: provider value, or 'budget_exhausted' | 'clarification' | 'tool_passthrough_complete'
-    usage,
-    runUsage, // this segment / the whole run (promptTokens, completionTokens, totalTokens)
-    iterations,
-    messages, // rounds used; final provider-valid transcript
-    sources,
-    knowledgeSources,
-    integrations,
-    thoughtSignatures,
-    images, // sources: { items, queries, supports }
-    disabledTools,
-    budgetExhausted,
-    budgetReason, // 'tools_dead' | 'tokens' | 'rounds'
-    toolCalls, // only with toolExecution: 'caller'
-    pendingInteraction, // only with status 'paused'
-    error); // only with status 'aborted' | 'error'
+  runId, status,            // completed | paused | aborted | error | budget_exhausted
+  content, finishReason,    // finishReason: provider value, or 'budget_exhausted' | 'clarification' | 'tool_passthrough_complete'
+  usage, runUsage,          // this segment / the whole run (promptTokens, completionTokens, totalTokens)
+  iterations, messages,     // rounds used; final provider-valid transcript
+  sources, knowledgeSources, integrations, thoughtSignatures, images,   // sources: { items, queries, supports }
+  disabledTools, budgetExhausted, budgetReason,   // 'tools_dead' | 'tokens' | 'rounds'
+  toolCalls,                // only with toolExecution: 'caller'
+  pendingInteraction,       // only with status 'paused'
+  error                     // only with status 'aborted' | 'error'
 }
 ```
 
