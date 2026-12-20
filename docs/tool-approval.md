@@ -257,7 +257,9 @@ Every refusal, forced approval and replaced or withheld result is written to the
 Hooks apply in chats, sub-agents, workflow and agent nodes and scheduled tasks. They are not called
 for the MCP gateway or the direct tool API. A call that a person approved runs through the `preTool` hooks once
 more before it runs. A scheduled task's **Always allow for this task** still counts after a hook's
-`ask`.
+`ask`. In a workflow or agent node that names no approver groups, a hook's `ask` is parked for the
+`admins` group, and the node waits for an admin. Where nobody can be asked at all (the inference
+API, A2A, an app an MCP client runs), the call is refused with `APPROVAL_REQUIRED_NO_USER`.
 
 ## New and changed actions
 
@@ -384,7 +386,7 @@ runs. The card names the sub-agent's task and offers **Approve** and **Reject** 
 | MCP gateway                                                              | The person is asked through their MCP client (elicitation); the call runs once they approve, and ends with `USER_REJECTED` otherwise. A client that cannot ask gets `APPROVAL_REQUIRED_NO_USER` ([MCP Integration](mcp-integration.md#approval-through-the-client-elicitation)). |
 | A client that does not draw the card (an integration posting to the chat API without `toolApprovalCapable: true`, or a chat request without an open stream) | Same: `APPROVAL_REQUIRED_NO_USER`. |
 | An MCP App view in a host that cannot show the card (an embed, a shared chat, Office) | 403 `APPROVAL_REQUIRED_NO_USER` for a gated tool. |
-| Workflow and agent nodes                                                 | Refused, unless the node names approver groups (`config.toolApproval.approverGroups`). Then the approval is parked for them (listed by `GET /api/interactions/pending`; no page lists these approvals across runs since the Agent Factory's queue page was removed, so they are answered on the run's page), and the node continues with the stored call once a member approves (or with `USER_REJECTED`). The call runs as the execution's own principal, never as the approver; the approver is recorded as the answer's author. A step that is retried after the approved call ran does not run it again (`APPROVAL_ALREADY_USED`). |
+| Workflow and agent nodes                                                 | Refused, unless the node names approver groups (`config.toolApproval.approverGroups`), or an administrator's rule or hook asked for the approval (then the `admins` group decides, when the node names no approver groups). Then the approval is parked for them (listed by `GET /api/interactions/pending`; no page lists these approvals across runs since the Agent Factory's queue page was removed, so they are answered on the run's page), and the node continues with the stored call once a member approves (or with `USER_REJECTED`). The call runs as the execution's own principal, never as the approver; the approver is recorded as the answer's author. A step that is retried after the approved call ran does not run it again (`APPROVAL_ALREADY_USED`). |
 | Scheduled tasks                                                          | Unchanged flow: the run pauses for the task owner, who approves from the run's chat or the task page. **Always allow for this task** still applies. The gate now uses the same resolver, so every mode above applies to scheduled runs too. |
 
 The loop policy `interactions.headlessFallback` decides the no-person case for the shared seam:
