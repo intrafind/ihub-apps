@@ -50,7 +50,10 @@ export const RESERVED_TOOL_CONTEXT_KEYS = Object.freeze([
   'turnSkills',
   // The tools and web search the user switched on for the chat, which a task
   // proposed from it copies (`tools/scheduledTaskTools.js`).
-  'chatToolSelection'
+  'chatToolSelection',
+  // The plan a planned agent's run starts with, built by the server
+  // (`agents/planTools.js`): never a caller's argument to a workflow.
+  '_plan'
 ]);
 
 const RESERVED = new Set(RESERVED_TOOL_CONTEXT_KEYS);

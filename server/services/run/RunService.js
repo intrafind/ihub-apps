@@ -899,6 +899,7 @@ export class RunService {
    * @param {Array<{name: string, text: string}>} [params.documents] - Texts, framed as data.
    * @param {Object|null} [params.schema] - The answer's shape.
    * @param {string[]} [params.tools]
+   * @param {boolean} [params.planTools] - A segment of a planned agent's run: it gets the plan tools
    * @param {string|null} [params.modelId]
    * @param {string} [params.delegation='normal']
    * @param {string} [params.segment] - The segment id (default `step:{stepId}`).
@@ -921,6 +922,7 @@ export class RunService {
       documents = [],
       schema = null,
       tools = [],
+      planTools = false,
       modelId = null,
       delegation = 'normal',
       segment,
@@ -979,6 +981,8 @@ export class RunService {
       documents,
       schema,
       tools,
+      // The plan tools go only to a segment of a planned run, never a sub-agent.
+      planTools: planTools === true && mode === STEP_MODES.SEGMENT,
       modelId,
       delegation: fresh ? 'off' : delegation,
       maxTokens: budget.maxTokens,
@@ -1320,6 +1324,7 @@ export class RunService {
         buildLogData: host.buildLogData,
         logInteraction: svc.logInteraction,
         toolRunner: svc.toolRunner,
+        language: turn.language,
         // Who asked (`chat`, `schedule`, `inference`): the runner logs it and
         // audits a refused passthrough call under it.
         origin: spec.caller || 'chat',

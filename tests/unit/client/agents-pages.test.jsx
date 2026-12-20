@@ -252,6 +252,44 @@ describe('AgentEditorPage', () => {
     );
   });
 
+  it('does not offer planned mode while its flag is off', async () => {
+    await renderAt('/agents/new');
+    expect(screen.queryByRole('radio', { name: /With a plan/ })).not.toBeInTheDocument();
+  });
+
+  it('asks for plan approval in planned mode and warns that scheduled runs wait', async () => {
+    mockFlags.agentPlannedMode = true;
+    mockApi.createAgent.mockResolvedValue({ ...AGENT });
+    await renderAt('/agents/new');
+    fireEvent.change(screen.getByLabelText(/^Name/), { target: { value: 'Planner' } });
+    fireEvent.change(screen.getByLabelText(/^Goal/), { target: { value: 'Plan my week' } });
+    fireEvent.click(screen.getByRole('radio', { name: /With a plan/ }));
+    expect(screen.queryByTestId('agent-plan-approval-warning')).not.toBeInTheDocument();
+    fireEvent.click(screen.getByRole('switch', { name: /approve each plan/ }));
+    expect(screen.getByTestId('agent-plan-approval-warning')).toBeInTheDocument();
+    fireEvent.click(screen.getByRole('switch', { name: /also covers changes/ }));
+    await act(async () => fireEvent.click(screen.getByRole('button', { name: 'Create agent' })));
+    expect(mockApi.createAgent).toHaveBeenCalledWith(
+      expect.objectContaining({
+        mode: 'planned',
+        planApproval: { required: true, coversLaterChanges: false }
+      })
+    );
+  });
+
+  it('keeps planned mode for a planned agent when the flag is off', async () => {
+    mockApi.fetchAgent.mockResolvedValue({
+      ...AGENT,
+      mode: 'planned',
+      planApproval: { required: false, coversLaterChanges: true }
+    });
+    await renderAt(`/agents/${AGENT_ID}/edit`);
+    expect(screen.getByRole('radio', { name: /With a plan/ })).toBeChecked();
+    // Picking another mode in this edit keeps the way back.
+    fireEvent.click(screen.getByRole('radio', { name: /^Free/ }));
+    expect(screen.getByRole('radio', { name: /With a plan/ })).toBeInTheDocument();
+  });
+
   it('keeps the pinned version and offers a newer one', async () => {
     mockApi.fetchAgent.mockResolvedValue({
       ...AGENT,

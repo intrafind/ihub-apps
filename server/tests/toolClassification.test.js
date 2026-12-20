@@ -105,6 +105,11 @@ const SHIPPED = {
   search_chats: ['read', 'searches the earlier chats of the agent with the same user'],
   read_chat: ['read', 'returns the messages of an earlier chat of the agent and the same user'],
   todo_write: ['read', 'replaces the to-do list of this run of an agent; kept only in the run'],
+  plan_set: [
+    'read',
+    'starts the plan of an agent as the turn’s answer, or changes the plan of its own run; each call a step makes is gated on its own'
+  ],
+  plan_close_step: ['read', 'takes a step that has not started out of the plan of its own run'],
   read_inbox: ['read', 'returns the inbox file of an agent profile'],
   read_memory: ['read', 'returns the notes of an agent or a scheduled task'],
   read_url: ['read', 'fetches a page with GET and returns its text'],
@@ -208,8 +213,8 @@ function internalToolMarks() {
 describe('the shipped tool files declare their side effect', () => {
   const { tools, files } = shippedTools();
 
-  it('covers the 34 shipped files', () => {
-    assert.equal(files.length, 34, 'a tool file was added or removed: update the table');
+  it('covers the 36 shipped files', () => {
+    assert.equal(files.length, 36, 'a tool file was added or removed: update the table');
   });
 
   it('every tool, and every function of a tool, declares one', () => {

@@ -56,6 +56,7 @@ import logger from '../../../utils/logger.js';
 import { isValidId } from '../../../utils/pathSecurity.js';
 import { killPoint } from '../../../utils/killPoint.js';
 import { workflowFormatProblem } from '../../../validators/workflowConfigSchema.js';
+import { planApprovalStopOf } from '../../agents/planMode.js';
 import runLog from '../../loop/RunLog.js';
 import { isAnonymousUser } from '../../loop/runIdentity.js';
 import { principalTypeOf } from '../../run/principalTypes.js';
@@ -581,6 +582,8 @@ export class WorkflowEngineV2 {
    * @param {string} [options.triggeredBy] - `schedule` or `webhook` for a trigger.
    * @param {boolean} [options.planned] - A run that writes its own plan: its
    *   definition is not locked. The server sets it, never a caller's data.
+   * @param {Object} [options.plan] - The plan context of a planned agent run
+   *   (`agents/planMode.js`), kept with the definition.
    * @returns {Promise<Object>} The started state.
    */
   async start(workflow, initialData = {}, options = {}) {
@@ -643,7 +646,8 @@ export class WorkflowEngineV2 {
     // not locked and changes by revisions (`DefinitionStore.amend`) between steps.
     const record = await this.definitions.create(executionId, workflow, {
       ownerId,
-      locked: options.planned !== true
+      locked: options.planned !== true,
+      ...(options.planned === true && options.plan ? { plan: options.plan } : {})
     });
     const steps = initialStepsOf(record.definition);
     const asJob = !options.triggeredBy && runsAsJob(options.user) && Boolean(await this.jobs());
@@ -1157,7 +1161,7 @@ export class WorkflowEngineV2 {
   }
 
   /** @private */
-  async _cancelHere(executionId, reason) {
+  async _cancelHere(executionId, reason, message = null) {
     const state = await this.stateManager.get(executionId);
     if (!state) throw codedError('EXECUTION_NOT_FOUND', `Execution not found: ${executionId}`);
     if (TERMINAL.has(state.status)) return state;
@@ -1179,7 +1183,7 @@ export class WorkflowEngineV2 {
     if (!stored) return this.stateManager.get(executionId);
     this._release(executionId);
     this.registry().updateStatus(executionId, WorkflowStatus.CANCELLED, { currentNode: null });
-    this._emit('workflow.cancelled', { executionId, reason });
+    this._emit('workflow.cancelled', { executionId, reason, ...(message ? { message } : {}) });
     await this._cancelOpenQuestions(executionId, 'run_cancelled');
     if (state.job === true) await this._cancelJob(executionId);
     return this.stateManager.get(executionId);
@@ -1557,6 +1561,15 @@ export class WorkflowEngineV2 {
           return outcomeOfState(await this.stateManager.get(executionId));
         }
 
+        // A planned agent's run whose owner did not approve its plan stops
+        // before the plan's first step (`agents/planMode.js`). The owner's
+        // choice ends it as cancelled, not failed.
+        const notApproved = planApprovalStopOf(record, ctx.steps);
+        if (notApproved) {
+          await this._declinePlan(ctx, notApproved.code, notApproved.message);
+          return outcomeOfState(await this.stateManager.get(executionId));
+        }
+
         const skipped = skippedSteps(record.definition, ctx.steps);
         if (skipped.length > 0) {
           const steps = { ...ctx.steps };
@@ -1759,6 +1772,11 @@ export class WorkflowEngineV2 {
         // The definition the run executes: an Agent step reads the earlier
         // segments and the workflow's delegation level from it.
         definition: record.definition,
+        // A planned agent's run: its Agent steps may change the plan, and read
+        // where each step stands.
+        ...(record.source?.locked === false && record.source?.plan
+          ? { planned: true, stepStates: ctx.steps || {} }
+          : {}),
         executionId,
         language,
         // Who the step acts for: a step that reads or changes another system
@@ -2400,6 +2418,14 @@ export class WorkflowEngineV2 {
    */
   async _failJob(ctx, error) {
     try {
+      // A declined plan whose end could not be stored: the end is tried once
+      // more as the decline, so the run keeps the owner's choice as its reason
+      // instead of ending as failed.
+      if (error?.planDecline) {
+        const { code, message } = error.planDecline;
+        await this._declinePlan(ctx, code, message);
+        return outcomeOfState(await this.stateManager.get(ctx.executionId));
+      }
       const state = await this.stateManager.get(ctx.executionId);
       if (state && !TERMINAL.has(state.status)) await this._fail(ctx, state, null, error);
       return outcomeOfState(await this.stateManager.get(ctx.executionId));
@@ -2471,6 +2497,54 @@ export class WorkflowEngineV2 {
         code: stepError.code
       }
     });
+  }
+
+  /**
+   * The owner did not approve the plan of a planned agent's run: it ends as
+   * cancelled, with the owner's choice as the reason, before the plan's first
+   * step. An end that cannot be stored is tried again like any other end, so
+   * the run never stays running nor ends as failed in process.
+   * @private
+   */
+  async _declinePlan(ctx, code, message) {
+    const { executionId } = ctx;
+    const state = await this.stateManager.get(executionId);
+    if (!state || TERMINAL.has(state.status)) return;
+    // Checked with no await before the write: a run that ended meanwhile keeps its end.
+    if (!this._openInMemory(executionId)) return;
+    let stored;
+    try {
+      stored = await this._commitEndOrRetry(
+        ctx,
+        {
+          status: WorkflowStatus.CANCELLED,
+          cancelReason: String(code),
+          completedAt: new Date().toISOString(),
+          currentNodes: []
+        },
+        'workflow_cancelled',
+        async () => {
+          if (this._openInMemory(executionId)) await this._declinePlan(ctx, code, message);
+        }
+      );
+    } catch (error) {
+      // A job rethrows an end it could not store; `_failJob` then tries the
+      // decline again rather than storing a failure.
+      if (error && typeof error === 'object' && !error.planDecline) {
+        error.planDecline = { code, message };
+      }
+      throw error;
+    }
+    if (!stored) return;
+    this._release(executionId);
+    this.registry().updateStatus(executionId, WorkflowStatus.CANCELLED, { currentNode: null });
+    this._emit('workflow.cancelled', {
+      executionId,
+      reason: code,
+      ...(message ? { message } : {})
+    });
+    await this._cancelOpenQuestions(executionId, 'run_cancelled');
+    if (state.job === true) await this._cancelJob(executionId);
   }
 
   /**

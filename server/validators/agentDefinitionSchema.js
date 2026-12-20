@@ -21,6 +21,10 @@
  * revision the owner pinned. Every run follows that revision, until the owner
  * pins another; the routes check that the owner may run it.
  *
+ * An agent in `planned` mode keeps its `planApproval`: whether its owner
+ * approves each plan before it runs, and whether that approval covers the
+ * changes the agent makes to the plan while it runs.
+ *
  * Only the person who owns an agent changes it; an agent always runs as a
  * person, with that person's rights (`services/agents/agentAccess.js`).
  *
@@ -30,7 +34,8 @@ import { z } from 'zod';
 import {
   AGENT_DELEGATION_LEVELS,
   AGENT_LIMITS,
-  AGENT_MODES
+  AGENT_MODES,
+  DEFAULT_PLAN_APPROVAL
 } from '../../shared/agentDefinition.js';
 import { stripHiddenCharacters, userAppCapabilitySchemas } from './userAppSchema.js';
 import { SAFE_ID_PATTERN } from '../utils/pathSecurity.js';
@@ -61,6 +66,14 @@ export const agentProcedureSchema = z
   })
   .strict();
 
+/** The plan approval of an agent in planned mode. */
+export const agentPlanApprovalSchema = z
+  .object({
+    required: z.boolean().prefault(DEFAULT_PLAN_APPROVAL.required),
+    coversLaterChanges: z.boolean().prefault(DEFAULT_PLAN_APPROVAL.coversLaterChanges)
+  })
+  .strict();
+
 /** What the agent works with, besides its model. */
 export const agentToolsSchema = z
   .object({
@@ -87,6 +100,7 @@ export const AGENT_CONTENT_KEYS = Object.freeze([
   'skills',
   'mode',
   'procedure',
+  'planApproval',
   'delegation'
 ]);
 
@@ -102,6 +116,7 @@ const contentShape = {
   skills: z.boolean().prefault(false),
   mode: z.enum(AGENT_MODES).prefault('free'),
   procedure: agentProcedureSchema.nullish().transform(value => value ?? null),
+  planApproval: agentPlanApprovalSchema.nullish().transform(value => value ?? null),
   delegation: z.enum(AGENT_DELEGATION_LEVELS).prefault('normal')
 };
 
@@ -130,6 +145,9 @@ export const agentContentSchema = z
     if (!out.color) delete out.color;
     // Free mode keeps no procedure: what the agent does is its own choice.
     if (out.mode !== 'fixed' || !out.procedure) delete out.procedure;
+    // Only a planned agent has a plan approval; one without keeps the default.
+    if (out.mode !== 'planned') delete out.planApproval;
+    else out.planApproval = out.planApproval ?? { ...DEFAULT_PLAN_APPROVAL };
     return out;
   });
 

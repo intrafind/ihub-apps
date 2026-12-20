@@ -590,4 +590,14 @@ describe('the language of a run started from the Workflows page', () => {
     assert.equal(declaresLanguageInput(start({ topic: { type: 'text' } })), false);
     assert.equal(declaresLanguageInput({ nodes: [] }), false);
   });
+
+  it('is written into the start data of a run started from a chat, as on the page', async () => {
+    const { withRunLanguage } = await import('../services/workflow/v2/runLanguage.js');
+    const plain = { schemaVersion: 2, steps: [{ id: 'start', kind: 'start', inputs: {} }] };
+    assert.deepEqual(withRunLanguage(plain, { input: 'x' }, 'de'), { input: 'x', language: 'de' });
+    assert.deepEqual(withRunLanguage(plain, { language: 'fr' }, 'de'), { language: 'fr' });
+    assert.deepEqual(withRunLanguage(plain, { input: 'x' }, 'de; rm'), { input: 'x' });
+    const own = { steps: [{ id: 'start', kind: 'start', inputs: { language: { type: 'text' } } }] };
+    assert.deepEqual(withRunLanguage(own, {}, 'de'), {});
+  });
 });

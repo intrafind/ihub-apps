@@ -29,6 +29,7 @@
  * @module services/workflow/v2/steps/AgentStep
  */
 import { resolveValue } from '../references.js';
+import { modelPlanOf } from '../../../agents/planMode.js';
 import { budgetOf, modelError, stepError, stepPrincipal, structuredCheck } from './modelStep.js';
 
 /** What the second call of a step with tools and a schema is asked. */
@@ -143,6 +144,30 @@ export function chatValuesOf(definition, scope, step) {
 }
 
 /**
+ * The plan of a planned agent's run as a step reads it: the step it works
+ * on, then the plan in the format `plan_set` takes, with where each step
+ * stands. A revision sends the started steps back as they are shown here;
+ * `plan_set` drops the `status` again.
+ *
+ * @param {Object|null} definition
+ * @param {Object<string, Object>|null} stepStates
+ * @param {string|null} [stepId] - The step that reads it.
+ * @returns {string}
+ */
+export function currentPlanOf(definition, stepStates, stepId = null) {
+  const plan = modelPlanOf(definition);
+  const shown = {
+    doneCriteria: plan.doneCriteria,
+    steps: plan.steps.map(step => ({
+      ...step,
+      status: stepStates?.[step.id]?.status || 'pending'
+    }))
+  };
+  const json = JSON.stringify(shown, null, 2);
+  return stepId ? `You work on step "${stepId}".\n${json}` : json;
+}
+
+/**
  * Make the Agent step with the run service it runs on (tests pass their own).
  *
  * @param {Object} [deps]
@@ -158,6 +183,8 @@ export function createAgentStep({ runService = null } = {}) {
     definition = null,
     loop = null,
     language = 'en',
+    planned = false,
+    stepStates = null,
     signal
   }) {
     const principal = stepPrincipal(user, 'An Agent step');
@@ -168,6 +195,12 @@ export function createAgentStep({ runService = null } = {}) {
     const fresh = step.freshContext === true || loop !== null;
     const segment = `step:${step.id}`;
     const shapeLater = Boolean(step.outputSchema) && (step.tools || []).length > 0;
+    // A step of a planned agent's run may change the plan (`agents/planTools.js`)
+    // and reads it as it stands now; a sub-agent does neither.
+    const changesPlan = planned === true && !fresh;
+    const planValues = changesPlan
+      ? { currentPlan: currentPlanOf(definition, stepStates, step.id) }
+      : {};
     const result = await service.runSegment(executionId, {
       stepId: step.id,
       segment,
@@ -177,12 +210,17 @@ export function createAgentStep({ runService = null } = {}) {
       system: step.system,
       transcript: fresh ? [] : transcriptOf(definition, scope, step),
       // The step's own values first: a long block is cut at its far end.
-      values: { ...valuesOf(step.variables, scope), ...chatValuesOf(definition, scope, step) },
+      values: {
+        ...valuesOf(step.variables, scope),
+        ...chatValuesOf(definition, scope, step),
+        ...planValues
+      },
       // With tools, the schema waits for the second call: a schema given with
       // the tools makes some providers force the answer at once, without a
       // single tool call (Anthropic pins its `json` tool).
       schema: shapeLater ? null : step.outputSchema || null,
       tools: step.tools || [],
+      ...(changesPlan ? { planTools: true } : {}),
       modelId: step.model || null,
       delegation: definition?.delegation || 'normal',
       language,

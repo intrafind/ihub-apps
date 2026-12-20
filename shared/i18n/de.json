@@ -17232,7 +17232,14 @@
         "pinned": "Nutzt Version {{revision}}. Änderungen am Workflow gelten erst, wenn Sie eine neuere Version wählen.",
         "newer": "Version {{revision}} ist neuer.",
         "useNewer": "Version {{revision}} verwenden",
-        "workflowRequired": "Wählen Sie den Workflow, dem der Agent folgt."
+        "workflowRequired": "Wählen Sie den Workflow, dem der Agent folgt.",
+        "planned": "Mit Plan",
+        "plannedHint": "Der Agent sieht sich zuerst um, schreibt einen Plan aus Schritten mit den Kriterien, die das Ergebnis erfüllen muss, und arbeitet ihn dann ab.",
+        "approvalRequired": "Jeden Plan vor dem Start von mir freigeben lassen",
+        "approvalCoversChanges": "Meine Freigabe gilt auch für Änderungen, die der Agent während des Laufs macht",
+        "approvalCoversChangesHint": "Der Agent kann Schritte, die noch nicht begonnen haben, ändern, ohne Sie erneut zu fragen.",
+        "approvalFixedHint": "Ein Plan läuft so, wie Sie ihn freigegeben haben: Der Agent kann ihn während des Laufs nicht ändern.",
+        "approvalScheduledWarning": "Geplante Läufe warten jedes Mal auf Sie."
       }
     },
     "endState": {

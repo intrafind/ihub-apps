@@ -198,6 +198,17 @@ export const featureRegistry = [
     preview: true
   },
   {
+    id: 'agentPlannedMode',
+    name: { en: 'Agents With a Plan', de: 'Agenten mit Plan' },
+    description: {
+      en: 'An agent can work with a plan: it looks around first, writes a plan of steps with the criteria the result must meet, and the plan runs step by step, optionally after your approval. Needs Agents',
+      de: 'Ein Agent kann mit einem Plan arbeiten: Er sieht sich zuerst um, schreibt einen Plan aus Schritten mit den Kriterien, die das Ergebnis erfüllen muss, und der Plan läuft Schritt für Schritt, auf Wunsch erst nach Ihrer Freigabe. Erfordert Agenten'
+    },
+    category: 'preview',
+    default: false,
+    preview: true
+  },
+  {
     id: 'compareMode',
     name: { en: 'Compare Mode', de: 'Vergleichsmodus' },
     description: {

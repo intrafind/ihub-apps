@@ -247,6 +247,7 @@ export function stepMessages(
  * @param {Array} [params.documents]
  * @param {Object|null} [params.schema]
  * @param {string[]} [params.tools]
+ * @param {boolean} [params.planTools] - Offer the tools of planned mode (a segment of a planned run)
  * @param {string|null} [params.modelId]
  * @param {string} [params.delegation]
  * @param {number} [params.maxTokens]
@@ -266,6 +267,7 @@ export async function assembleFromStep({
   documents,
   schema = null,
   tools = [],
+  planTools = false,
   modelId = null,
   delegation = 'normal',
   maxTokens,
@@ -299,6 +301,13 @@ export async function assembleFromStep({
   const offered = structured
     ? []
     : (prepared.data.tools || []).filter(tool => !isInteractiveTool(tool) && !tool.passthrough);
+  // A segment of a planned agent's run changes its own plan (`agents/planTools.js`).
+  if (planTools && !structured) {
+    const { planToolsForStep } = await import('../../agents/planTools.js');
+    for (const tool of planToolsForStep({ language })) {
+      if (!offered.some(entry => entry.id === tool.id)) offered.push(tool);
+    }
+  }
   const llmMessages = stepMessages(
     { mode, system, transcript, instructions, values, documents, schema },
     delimiter

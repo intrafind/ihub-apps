@@ -1,0 +1,96 @@
+{
+  "id": "plan_set",
+  "name": {
+    "en": "Set the plan",
+    "de": "Plan festlegen"
+  },
+  "description": {
+    "en": "Write the whole plan for the task: the steps in order and the criteria the result must meet. Look around with your other tools first, so the plan fits what you found. The plan then runs step by step, after the user's approval when they asked for it. In a step of a running plan, call it again with the whole revised plan: finished steps and the step you work on must stay as they are. Step kinds: agent (a model works on the instructions, with the tools it names; uses names earlier steps whose answers it needs; fresh: true runs it on its own, without the earlier steps) and ask (a question to the user, answered as text, a choice of options or a confirmation). The last step is an agent step: its answer is the result, and it is checked against the criteria.",
+    "de": "Den ganzen Plan für die Aufgabe schreiben: die Schritte in Reihenfolge und die Kriterien, die das Ergebnis erfüllen muss. Zuerst mit den anderen Werkzeugen umsehen, damit der Plan zu dem passt, was gefunden wurde. Der Plan läuft dann Schritt für Schritt, nach der Freigabe durch den Nutzer, wenn er sie verlangt. In einem Schritt eines laufenden Plans erneut mit dem ganzen überarbeiteten Plan aufrufen: erledigte Schritte und der aktuelle Schritt bleiben unverändert. Schrittarten: agent (ein Modell bearbeitet die Anweisungen, mit den genannten Werkzeugen; uses nennt frühere Schritte, deren Antworten es braucht; fresh: true führt ihn für sich aus, ohne die früheren Schritte) und ask (eine Frage an den Nutzer, beantwortet als Text, Auswahl oder Bestätigung). Der letzte Schritt ist ein agent-Schritt: Seine Antwort ist das Ergebnis und wird gegen die Kriterien geprüft."
+  },
+  "sideEffect": "read",
+  "dataFlow": "internal",
+  "enabled": true,
+  "parameters": {
+    "type": "object",
+    "properties": {
+      "doneCriteria": {
+        "type": "array",
+        "minItems": 1,
+        "maxItems": 10,
+        "items": { "type": "string" },
+        "description": {
+          "en": "What the result must meet to be done, each one checkable",
+          "de": "Was das Ergebnis erfüllen muss, um erledigt zu sein, jeweils prüfbar"
+        }
+      },
+      "steps": {
+        "type": "array",
+        "minItems": 1,
+        "items": {
+          "type": "object",
+          "properties": {
+            "id": {
+              "type": "string",
+              "description": {
+                "en": "A short id: letters, digits, _ and -",
+                "de": "Eine kurze ID: Buchstaben, Ziffern, _ und -"
+              }
+            },
+            "title": {
+              "type": "string",
+              "description": {
+                "en": "What the step does, in a few words the user reads",
+                "de": "Was der Schritt tut, in wenigen Worten für den Nutzer"
+              }
+            },
+            "kind": { "type": "string", "enum": ["agent", "ask"] },
+            "instructions": {
+              "type": "string",
+              "description": {
+                "en": "agent: what to do and what to answer with",
+                "de": "agent: was zu tun ist und womit zu antworten ist"
+              }
+            },
+            "tools": {
+              "type": "array",
+              "items": { "type": "string" },
+              "description": {
+                "en": "agent: the tools the step may use",
+                "de": "agent: die Werkzeuge, die der Schritt nutzen darf"
+              }
+            },
+            "uses": {
+              "type": "array",
+              "items": { "type": "string" },
+              "description": {
+                "en": "agent: ids of earlier steps whose answers it reads",
+                "de": "agent: IDs früherer Schritte, deren Antworten er liest"
+              }
+            },
+            "fresh": { "type": "boolean" },
+            "question": {
+              "type": "string",
+              "description": { "en": "ask: the question", "de": "ask: die Frage" }
+            },
+            "answer": { "type": "string", "enum": ["text", "choice", "confirm"] },
+            "options": {
+              "type": "array",
+              "items": { "type": "string" },
+              "description": {
+                "en": "ask with answer choice: the options",
+                "de": "ask mit answer choice: die Optionen"
+              }
+            }
+          },
+          "required": ["id", "title", "kind"]
+        },
+        "description": {
+          "en": "The steps, in the order they run",
+          "de": "Die Schritte, in der Reihenfolge, in der sie laufen"
+        }
+      }
+    },
+    "required": ["doneCriteria", "steps"]
+  }
+}

@@ -104,6 +104,11 @@ import {
   withLegacyRunLabel
 } from '../../services/workflow/legacyInventory.js';
 import { readShippedWorkflowIds } from '../../services/workflow/shippedWorkflows.js';
+import {
+  declaresLanguageInput,
+  runLanguageOf,
+  withRunLanguage
+} from '../../services/workflow/v2/runLanguage.js';
 
 const checkWorkflowsFeature = requireFeature('workflows');
 
@@ -473,19 +478,7 @@ export async function markInterruptedExecutionsFailed({
  * @param {WorkflowEngine} deps.workflowEngine - Optional custom legacy workflow engine instance
  * @param {Object} deps.workflowEngineV2 - Optional custom new workflow engine instance
  */
-/** A run language a caller asks for (`de`, `en-GB`), or null. */
-export function runLanguageOf(value) {
-  return typeof value === 'string' && /^[a-z]{2}(?:-[A-Z]{2})?$/.test(value) ? value : null;
-}
-
-/**
- * Whether a version 2 workflow's Start step takes a `language` input of its
- * own: then the UI language is not written into it, and its default holds.
- */
-export function declaresLanguageInput(workflow) {
-  const start = (workflow?.steps || []).find(step => step?.kind === 'start');
-  return Boolean(start?.inputs && Object.hasOwn(start.inputs, 'language'));
-}
+export { runLanguageOf, declaresLanguageInput };
 
 export default function registerWorkflowRoutes(app, deps = {}) {
   const workflowEngine = deps.workflowEngine || getWorkflowEngine();
@@ -1099,13 +1092,10 @@ export default function registerWorkflowRoutes(app, deps = {}) {
         // The new engine speaks in the run's language (its questions, an
         // approval): the language the person started it in, unless the
         // workflow takes a `language` input of its own.
-        const runLanguage = runLanguageOf(options?.language);
         const enrichedInitialData =
           engineKindOf(workflow) === 'legacy'
             ? { ...initialData, _workflowDefinition: workflow }
-            : runLanguage && initialData.language === undefined && !declaresLanguageInput(workflow)
-              ? { ...initialData, language: runLanguage }
-              : initialData;
+            : withRunLanguage(workflow, initialData, options?.language);
 
         // Start workflow execution. `chat` is the server's option for the
         // chat's workflow bridge (`WorkflowEngine.start`): an API caller does

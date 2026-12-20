@@ -200,13 +200,20 @@ export class DefinitionStore {
    * @param {boolean} [options.locked=true] - False for a run that writes its
    *   own plan: its definition then changes by revisions (`amend`), and the
    *   record is its revision 1, checked as every later revision is.
+   * @param {Object|null} [options.plan] - The plan context of a planned agent
+   *   run (`agents/planMode.js#planContextOf`), kept as `source.plan`: what
+   *   the server adds to each revision. Only with `locked: false`.
    * @param {ReturnType<import('./planLimits.js').planLimits>} [options.limits] - The plan
    *   limits for an unlocked run; the platform's when not given.
    * @returns {Promise<Object>} The record.
    * @throws {ServiceError} `PLAN_INVALID` or `PLAN_LIMIT_REACHED` for an unlocked run's
    *   first plan.
    */
-  async create(executionId, workflow, { ownerId = null, locked = true, limits = null } = {}) {
+  async create(
+    executionId,
+    workflow,
+    { ownerId = null, locked = true, plan = null, limits = null } = {}
+  ) {
     this._assertId(executionId);
     const definition =
       locked === false
@@ -223,7 +230,10 @@ export class DefinitionStore {
         kind: 'workflow',
         workflowId: String(workflow?.id || 'unknown'),
         workflowVersionHash: hashOf(workflow ?? null),
-        locked: locked !== false
+        locked: locked !== false,
+        ...(locked === false && plan && typeof plan === 'object'
+          ? { plan: structuredClone(plan) }
+          : {})
       },
       createdAt: now,
       updatedAt: now

@@ -40,6 +40,7 @@ import { DELEGATE_TOOL_ID } from '../services/delegation/delegateToolIds.js';
 import { FOLLOWUP_TOOL_IDS } from '../services/followups/followUpToolIds.js';
 import { SUB_AGENT_TOOL_IDS } from '../services/delegation/subAgentToolIds.js';
 import { AGENT_TOOL_IDS } from '../services/agents/agentToolIds.js';
+import { PLAN_TOOL_IDS } from '../services/agents/planToolIds.js';
 
 const here = path.dirname(fileURLToPath(import.meta.url));
 const DEFINITIONS_DIR = path.join(here, '..', 'defaults', 'integration-definitions');
@@ -99,6 +100,7 @@ function toolOwners() {
   owners.push({ owner: 'follow-ups', ids: [...FOLLOWUP_TOOL_IDS] });
   owners.push({ owner: 'sub-agents (background)', ids: [...SUB_AGENT_TOOL_IDS] });
   owners.push({ owner: 'agents (agent chats)', ids: [...AGENT_TOOL_IDS] });
+  owners.push({ owner: 'agents (planned mode)', ids: [...PLAN_TOOL_IDS] });
   owners.push({ owner: 'skills', ids: [...SKILL_TOOL_IDS] });
   owners.push({ owner: 'system skills', ids: [...SYSTEM_SKILL_TOOL_IDS] });
   owners.push({ owner: 'workflows as tools', prefix: WORKFLOW_TOOL_ID_PREFIX });
