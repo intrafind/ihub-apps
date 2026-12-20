@@ -175,7 +175,7 @@ describe('sample texts editor', () => {
     expect(screen.getByText('Too many own evaluation sets')).toBeInTheDocument();
   });
 
-  it('keeps one mark when two marks end on the same passage', async () => {
+  it('keeps each mark on its own passage, and one when two meet', async () => {
     fetchEvalSet.mockResolvedValue({
       id: 'set_own',
       name: 'Own',
@@ -196,6 +196,9 @@ describe('sample texts editor', () => {
     ]);
     renderEditor('set_own');
     const area = await screen.findByLabelText('Text 1');
+    // An insertion between the two keeps each mark on its own passage.
+    fireEvent.change(area, { target: { value: 'Max oder Max' } });
+    expect(within(screen.getByTestId('eval-set-marks')).getAllByRole('listitem')).toHaveLength(2);
     fireEvent.change(area, { target: { value: 'Max' } });
     expect(within(screen.getByTestId('eval-set-marks')).getAllByRole('listitem')).toHaveLength(1);
   });

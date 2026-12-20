@@ -77,6 +77,30 @@ function relocate(mark, text) {
   return best < 0 ? null : { ...mark, start: best, end: best + mark.value.length };
 }
 
+/**
+ * Where a mark is after one edit: before the changed part it stays, after it
+ * it moves by the length change, and only a mark the edit touched is looked
+ * for by its passage. So of two equal marked passages, each keeps its own.
+ */
+function follow(mark, before, after) {
+  let head = 0;
+  while (head < before.length && head < after.length && before[head] === after[head]) head++;
+  let tail = 0;
+  while (
+    tail < before.length - head &&
+    tail < after.length - head &&
+    before[before.length - 1 - tail] === after[after.length - 1 - tail]
+  ) {
+    tail++;
+  }
+  if (mark.end <= head) return mark;
+  if (mark.start >= before.length - tail) {
+    const shift = after.length - before.length;
+    return { ...mark, start: mark.start + shift, end: mark.end + shift };
+  }
+  return relocate(mark, after);
+}
+
 /** What the server stores: offsets, kinds and the passage it checks them by. */
 function toEntry(draft) {
   return {
@@ -161,7 +185,7 @@ function EntryEditor({ draft, index, onChange, onRemove, canRemove }) {
 
   const changeText = text => {
     const marks = [];
-    for (const moved of draft.marks.map(m => relocate(m, text))) {
+    for (const moved of draft.marks.map(m => follow(m, draft.text, text))) {
       // Two marks that end on the same passage as the same kind are one:
       // a duplicate would always count once as missed.
       const twin =
