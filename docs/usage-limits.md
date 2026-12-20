@@ -171,6 +171,8 @@ A chat with an agent that has a goal works until the goal is met, so it gets lar
 
 While `runs.autonomous.maxContinuations` (3, at most 10) allows it, such a run does not need you yet: the chat goes on by itself in a new run, with the same goal, its checks and these limits, and starts from a note of the goal and what is still open. The new run waits until the run before has stored its answer, runs as the chat's owner in the scheduled-run pool, and counts against `runs.maxWakesPerChatPerHour`. With chat turns not running as jobs on the run service (`runs.chatJobs`, `runs.chatOnRunService`), no new run starts. Only when the count is used up does the chat need you; send the goal again to go on.
 
+The token limit counts the agent's own model calls. A wait for your approval does not start the limits again: the run goes on with what it has not used yet. The goal checks are not counted, because they run on their own model call after each answer. If the server restarts during a run, the run that is picked up again starts its time and token limits from zero.
+
 ### Scheduled runs at the same time
 
 `runs.unattended.maxConcurrent` (4) scheduled runs execute at once across the installation, `runs.unattended.maxConcurrentPerModel` (not set) on one model, and `runs.unattended.maxConcurrentPerUser` (1) per owner; the others wait for a free place and start in whichever server process has one. The places are counted in storage, so the limits hold for all server processes together. A run that waits for an approval holds no place. These were `scheduledTasks.maxConcurrentRuns` and `scheduledTasks.maxConcurrentRunsPerUser` before migration V279, which moved an admin's values one to one.

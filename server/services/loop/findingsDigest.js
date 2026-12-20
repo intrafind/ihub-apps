@@ -1334,14 +1334,17 @@ const RECALL_WINDOW_CHARS = 300;
  * one line of JSON), the text around each match, merged where the windows
  * touch, or for a line around a match only its start.
  */
-function recallLine(line, needle, isHit) {
+function recallLine(line, matcher, isHit) {
   if (line.length <= RECALL_LONG_LINE_CHARS) return line;
   if (!isHit) return `${line.slice(0, RECALL_WINDOW_CHARS)}…`;
-  const lower = line.toLowerCase();
   const windows = [];
-  for (let at = lower.indexOf(needle); at !== -1; at = lower.indexOf(needle, at + needle.length)) {
+  // Positions in the line itself: lowercasing first can change the length
+  // of the text before a match, which would put the windows in the wrong place.
+  matcher.lastIndex = 0;
+  for (const match of line.matchAll(matcher)) {
+    const at = match.index;
     const from = Math.max(0, at - RECALL_WINDOW_CHARS);
-    const to = Math.min(line.length, at + needle.length + RECALL_WINDOW_CHARS);
+    const to = Math.min(line.length, at + match[0].length + RECALL_WINDOW_CHARS);
     const last = windows.at(-1);
     if (last && from <= last.to) last.to = Math.max(last.to, to);
     else windows.push({ from, to });
@@ -1367,10 +1370,14 @@ function recallLine(line, needle, isHit) {
  */
 export function recallMatches(entry, pattern) {
   const needle = String(pattern).slice(0, MAX_RECALL_PATTERN_CHARS).toLowerCase();
+  // The pattern as an escaped literal: no quantifier of the model's reaches
+  // the regular expression, so the search stays linear.
+  const matcher = new RegExp(needle.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'), 'giu');
   const lines = entry.content.split('\n');
   const hits = [];
   for (let i = 0; i < lines.length; i++) {
-    if (lines[i].toLowerCase().includes(needle)) hits.push(i);
+    matcher.lastIndex = 0;
+    if (matcher.test(lines[i])) hits.push(i);
   }
   const head = `Result ${entry.ref} of ${entry.name} ${truncate(entry.args, MAX_ARGS_CHARS)}`;
   if (hits.length === 0) {
@@ -1396,14 +1403,20 @@ export function recallMatches(entry, pattern) {
   page: for (const [index, { from, to }] of ranges.entries()) {
     if (index > 0) out.push('...');
     for (let i = from; i <= to; i++) {
-      const line = `${i + 1}: ${recallLine(lines[i], needle, hitSet.has(i))}`.slice(
-        0,
-        RECALL_PAGE_CHARS
-      );
-      if (used + line.length > RECALL_PAGE_CHARS && out.length > 0) break page;
+      const isHit = hitSet.has(i);
+      let line = `${i + 1}: ${recallLine(lines[i], matcher, isHit)}`.slice(0, RECALL_PAGE_CHARS);
+      if (used + line.length > RECALL_PAGE_CHARS && out.length > 0) {
+        // The lines around a first match must not push every match off the
+        // page: the first matching line takes what is left of it.
+        if (!isHit || shown > 0 || RECALL_PAGE_CHARS - used <= 0) break page;
+        line = line.slice(0, RECALL_PAGE_CHARS - used);
+        out.push(line);
+        shown += 1;
+        break page;
+      }
       out.push(line);
       used += line.length + 1;
-      if (hitSet.has(i)) shown += 1;
+      if (isHit) shown += 1;
     }
   }
   const rest = hits.length - shown;
