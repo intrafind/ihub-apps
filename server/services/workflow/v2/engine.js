@@ -579,6 +579,8 @@ export class WorkflowEngineV2 {
    * @param {string} [options.executionId] - An id chosen by the server (a chat run id).
    * @param {{chatId?: string, appId?: string|null}} [options.chat] - The chat it belongs to.
    * @param {string} [options.triggeredBy] - `schedule` or `webhook` for a trigger.
+   * @param {boolean} [options.planned] - A run that writes its own plan: its
+   *   definition is not locked. The server sets it, never a caller's data.
    * @returns {Promise<Object>} The started state.
    */
   async start(workflow, initialData = {}, options = {}) {
@@ -637,7 +639,12 @@ export class WorkflowEngineV2 {
     const startedAt = new Date().toISOString();
 
     // The definition first: an execution never exists without the one it runs on.
-    const record = await this.definitions.create(executionId, workflow, { ownerId });
+    // A planned run (`options.planned`) writes its own plan: its definition is
+    // not locked and changes by revisions (`DefinitionStore.amend`) between steps.
+    const record = await this.definitions.create(executionId, workflow, {
+      ownerId,
+      locked: options.planned !== true
+    });
     const steps = initialStepsOf(record.definition);
     const asJob = !options.triggeredBy && runsAsJob(options.user) && Boolean(await this.jobs());
 

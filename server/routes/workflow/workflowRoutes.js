@@ -1111,10 +1111,14 @@ export default function registerWorkflowRoutes(app, deps = {}) {
         // chat's workflow bridge (`WorkflowEngine.start`): an API caller does
         // not get to say which chat its execution belongs to. Nor its id: the
         // server mints it, so a caller cannot take over the id of another run.
+        // Nor whether the run writes its own plan (`planned`, `plan`): only a
+        // planned agent's run does, and the server starts those.
         const {
           chat: _chat,
           executionId: _executionId,
           language: _language,
+          planned: _planned,
+          plan: _plan,
           ...requestOptions
         } = options && typeof options === 'object' ? options : {};
         const state = await startWorkflow(

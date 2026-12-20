@@ -403,6 +403,40 @@ What agents are and how people use them: [Agents](agents.md).
 - **maxVersions** (number) – How many earlier versions of an agent are kept for restore. Default:
   `50`
 
+### **workflows**
+Limits for a plan that a run writes itself, such as a planned agent run. A run of a fixed
+workflow does not use them. What happens when a plan changes:
+[Plan revisions](workflows.md#plan-revisions).
+
+```json
+{
+  "workflows": {
+    "plan": {
+      "maxSteps": 30,
+      "maxRevisions": 20,
+      "maxDepth": 2,
+      "maxForEachItems": 200,
+      "maxForEachWidth": 4
+    }
+  }
+}
+```
+
+Each value is a whole number from 1 to its ceiling. A value above the ceiling counts as the ceiling,
+and a value that is not a whole number of at least 1 counts as the default. Set these values in
+`platform.json`: no admin page shows them yet. Changes apply without a restart.
+
+- **maxSteps** (number) – How many steps one plan may have, the steps inside a **For each**
+  included. Default: `30`, ceiling `100`
+- **maxRevisions** (number) – How many revisions one run's plan may have, the first included.
+  Default: `20`, ceiling `50`
+- **maxDepth** (number) – `2` lets a **For each** have steps inside it; `1` does not. Default and
+  ceiling: `2`
+- **maxForEachItems** (number) – How many items one **For each** may take. A **For each** without
+  its own limit gets this one. Default: `200`, ceiling `1000`
+- **maxForEachWidth** (number) – How many items one **For each** may run at the same time.
+  Default: `4`, ceiling `8`
+
 ### **shortLinks**
 A short link (feature `shortLinks`) may redirect to a path on this server (`/apps/chat`) or to an
 absolute `http`/`https` URL whose host is on the SSRF allowlist (`ssrf.allowedHosts`, **Admin →

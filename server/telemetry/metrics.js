@@ -137,6 +137,8 @@ const ALLOWED_METRIC_LABELS = new Set([
   // the goal checks of agent runs ("Work until done"): closed sets, see GOAL_VERDICTS / GOAL_OUTCOMES
   'ihub.goal.verdict',
   'ihub.goal.outcome',
+  // the plan changes of planned runs: closed set, see PLAN_AMEND_OUTCOMES
+  'ihub.plan.outcome',
   // content guardrails (#4432): closed sets, see GUARDRAIL_STAGES / GUARDRAIL_DETECTORS /
   // GUARDRAIL_OUTCOMES / GUARDRAIL_ACTIONS. Never a guardrail id: admins name those.
   'guardrail.stage',
@@ -286,6 +288,7 @@ let workflowWebhookRejectionsCounter = null;
 let retentionDeletedCounter = null;
 let goalChecksCounter = null;
 let goalRunsCounter = null;
+let planAmendsCounter = null;
 
 /**
  * Initialize metrics from a meter source. Accepts anything with a
@@ -1681,6 +1684,11 @@ function initializeOperationsInstruments(meter) {
       'Agent runs that worked until done, by how the goal ended (per process: sum across workers)',
     unit: '{run}'
   });
+  planAmendsCounter = meter.createCounter('ihub.workflow.plan.amends', {
+    description:
+      'Changes of the plan of planned runs, by outcome (per process: sum across workers)',
+    unit: '{change}'
+  });
   projectItemsUnreadableCounter = meter.createCounter('ihub.projects.items.unreadable', {
     description:
       'Reads of linked project items that could not be served, by kind and reason (per process: sum across workers)',
@@ -2484,6 +2492,40 @@ export function recordGoalRun(outcome) {
   if (!goalRunsCounter) return;
   safely('goal run', () =>
     goalRunsCounter.add(1, { 'ihub.goal.outcome': inSet(outcome, GOAL_OUTCOME_SET) })
+  );
+}
+
+/**
+ * How a change of a plan ended (`ihub.plan.outcome`): `stored` (a new
+ * revision), `repeated` (the same call again, its revision returned),
+ * `unchanged` (the plan equals the last revision), or the refusal: `locked`,
+ * `limit`, `invalid`, `immutable`, `conflict`.
+ */
+export const PLAN_AMEND_OUTCOMES = Object.freeze([
+  'stored',
+  'repeated',
+  'unchanged',
+  'locked',
+  'limit',
+  'invalid',
+  'immutable',
+  'conflict'
+]);
+
+const PLAN_AMEND_OUTCOME_SET = new Set(PLAN_AMEND_OUTCOMES);
+
+/**
+ * Count one change of a plan (`ihub.workflow.plan.amends`).
+ *
+ * @param {string} outcome - One of {@link PLAN_AMEND_OUTCOMES}; else `other`
+ *
+ * @example
+ * recordPlanAmend('stored');
+ */
+export function recordPlanAmend(outcome) {
+  if (!planAmendsCounter) return;
+  safely('plan amend', () =>
+    planAmendsCounter.add(1, { 'ihub.plan.outcome': inSet(outcome, PLAN_AMEND_OUTCOME_SET) })
   );
 }
 

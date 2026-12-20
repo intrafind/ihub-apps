@@ -3641,7 +3641,8 @@
           "userSkills": "object",
           "userWorkflows": "object",
           "webSearch": "object",
-          "workflowState": "object"
+          "workflowState": "object",
+          "workflows": "object"
         },
         "title": "string",
         "type": "string"
@@ -6961,6 +6962,12 @@
     "skipped": "its parent list has no entry in the seed"
   },
   "GET /api/runs/:runId/plan": {
+    "skipped": "its parent list has no entry in the seed"
+  },
+  "GET /api/runs/:runId/plan/revisions": {
+    "skipped": "its parent list has no entry in the seed"
+  },
+  "GET /api/runs/:runId/plan/revisions/:revision": {
     "skipped": "its parent list has no entry in the seed"
   },
   "GET /api/schedules": {

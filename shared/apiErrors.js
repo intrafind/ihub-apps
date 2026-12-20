@@ -253,6 +253,20 @@ export const WORKFLOW_ERROR_CODES = Object.freeze({
   WORKFLOW_FORMAT_UNSUPPORTED: 400,
   /** A version 2 run whose stored definition is gone: it cannot continue or show its plan. */
   WORKFLOW_DEFINITION_MISSING: 409,
+  /** A change of the plan of a run that follows a fixed definition (a workflow, a fixed agent). */
+  PLAN_LOCKED: 409,
+  /**
+   * A plan change over a limit of `platform.workflows.plan`
+   * (`details`: `{ limit, value, max }`).
+   */
+  PLAN_LIMIT_REACHED: 409,
+  /** A plan that is not a valid list of steps; one entry in `errors` per problem. */
+  PLAN_INVALID: 400,
+  /**
+   * A plan change that would change or remove a step that has started
+   * (`details.steps`: `[{ id, status, change }]`).
+   */
+  PLAN_STEP_IMMUTABLE: 409,
   /** A save that adds an old node type to a legacy workflow, or creates a legacy workflow. */
   WORKFLOW_LEGACY_NODE_ADD: 400
 });
