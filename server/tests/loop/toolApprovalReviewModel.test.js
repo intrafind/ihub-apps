@@ -25,6 +25,8 @@ import {
   reviewSettings
 } from '../../services/tools/toolApprovalReview.js';
 import { toolStartedData } from '../../services/loop/contracts/sseV2.js';
+import { resolveToolApproval } from '../../utils/toolApproval.js';
+import { chatApprovalOptions } from '../../services/chat/chatSeams.js';
 
 const GATED = {
   id: 'jira_comment',
@@ -40,6 +42,8 @@ const POLICY = {
   sideEffect: 'write',
   dataFlow: 'internal'
 };
+const FP_NEW = `sha256:${'a'.repeat(64)}`;
+const FP_OLD = `sha256:${'b'.repeat(64)}`;
 const PLATFORM = { toolApproval: { review: { enabled: true, modelId: 'small' } } };
 const USER = { id: 'u1', groups: ['users'] };
 
@@ -165,6 +169,11 @@ test('a rule, a hook and a new or changed action always ask a person', async () 
     ['rule', { ...POLICY, approvalSource: 'rule' }, {}],
     ['rule ask', { ...POLICY, rule: { decision: 'ask' } }, {}],
     ['newOrChanged', { ...POLICY, approvalSource: 'newOrChanged' }, {}],
+    [
+      'pending review under an installation default',
+      { ...POLICY, approvalSource: 'installation', pendingReview: true },
+      {}
+    ],
     ['hook', POLICY, { forceApproval: { hookId: 'dlp' } }]
   ]) {
     assert.equal(reviewMayAnswer(policy, extra), false, label);
@@ -193,6 +202,62 @@ test('where nobody can approve the review is not consulted', async () => {
   }).preTool(ctx(), info());
   assert.equal(JSON.parse(out.message.content).code, 'APPROVAL_REQUIRED_NO_USER');
   assert.equal(calls.length, 0);
+});
+
+test('a new action on an installation that always asks is marked as pending review', () => {
+  const toolDef = {
+    id: 'jira__comment',
+    sideEffect: 'write',
+    _integration: { instanceId: 'jira', action: 'comment', fingerprint: FP_NEW }
+  };
+  const installation = {
+    id: 'jira',
+    approval: { default: 'always' },
+    actions: { fingerprints: { create: FP_OLD } }
+  };
+  const policy = resolveToolApproval(toolDef, null, null, { installation });
+  assert.equal(policy.approval, 'always');
+  assert.equal(policy.approvalSource, 'installation');
+  assert.equal(policy.pendingReview, true);
+  assert.equal(reviewMayAnswer(policy), false);
+  // The stamp keeps it.
+  assert.equal(resolveToolApproval({ ...toolDef, ...policy }, null, null).pendingReview, true);
+});
+
+test('only a turn a person started is reviewed, and only the chat gate passes the review', async () => {
+  for (const origin of ['schedule', 'followup', 'webhook', 'workflow']) {
+    const { fn, calls } = review();
+    const { seam, raised } = raising(fn);
+    await seam.preTool({ ...ctx(), meta: { run: { origin } } }, info());
+    assert.deepEqual(raised, ['jira_comment'], origin);
+    assert.equal(calls.length, 0, `${origin}: no review call`);
+  }
+  const { fn, calls } = review();
+  const { seam } = raising(fn);
+  await seam.preTool({ ...ctx(), meta: { run: { origin: 'person' } } }, info());
+  assert.equal(calls.length, 1);
+  // Workflow approver groups and task owners: a seam without `review` never asks a model.
+  const raised = [];
+  await approvalSeam({
+    resolvePolicy: () => POLICY,
+    raise: async i => {
+      raised.push(i.toolId);
+      return { id: 'int-1' };
+    }
+  }).preTool(ctx(), info());
+  assert.deepEqual(raised, ['jira_comment']);
+  assert.equal(typeof chatApprovalOptions({ chatId: 'c1' }).review, 'function');
+});
+
+test('a stop during the review is not counted as a failure', async () => {
+  const aborted = Object.assign(new Error('aborted'), { code: 'ABORTED' });
+  const { fn, audits } = review({ fail: aborted });
+  const { seam, raised } = raising(fn);
+  const controller = new AbortController();
+  controller.abort();
+  await seam.preTool({ ...ctx(), signal: controller.signal }, info());
+  assert.deepEqual(audits, []);
+  assert.deepEqual(raised, ['jira_comment']);
 });
 
 test('switched off, nothing is sent and the card appears', async () => {

@@ -32,7 +32,9 @@
  * Before a person is asked, the review (`toolApproval.review`, #4485) may let
  * a call whose ask comes from a mode run without a card. It never answers
  * for a rule, a hook or a new or changed action, and it is not consulted
- * where nobody can be asked.
+ * where nobody can be asked. Only the chat's gate passes it
+ * (`chatApprovalOptions`): workflow approver groups and task owners are
+ * always asked.
  *
  * Without one, the headless fallback decides:
  *
@@ -51,7 +53,6 @@ import {
 } from '../../../../shared/toolApproval.js';
 import { resolveToolApproval } from '../../../utils/toolApproval.js';
 import { toolDisplayOf } from '../../../utils/toolDisplay.js';
-import { reviewToolCall } from '../../tools/toolApprovalReview.js';
 
 /** Payload of the tool result a refused call (nobody can approve) hands the model. */
 export function noUserPayload(toolName) {
@@ -231,7 +232,7 @@ export function approvalSeam({
   onRaised = null,
   onDenied = null,
   pendingMessage = awaitingApprovalPayload,
-  review = reviewToolCall
+  review = null
 } = {}) {
   return {
     name: 'approval',

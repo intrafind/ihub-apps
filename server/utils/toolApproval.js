@@ -453,7 +453,9 @@ export function isExemptInternalRead(app, toolDef, resolved) {
  * @param {Object|null} [options.installation] - the tool's installed integration, when it has one
  * @param {Object} [options.log] - logger (tests)
  * @returns {{approval: string, sideEffect: string, sideEffectSource: string,
- *   dataFlow: string, approvalSource: string}}
+ *   dataFlow: string, approvalSource: string, pendingReview?: true}} `pendingReview`:
+ *   the action is new or changed since an admin last accepted it (#2916), whichever
+ *   layer set the mode
  *
  * @example
  * resolveToolApproval(
@@ -472,6 +474,7 @@ export function resolveToolApproval(toolDef, app, platform, options = {}) {
       dataFlow: resolveDataFlow(toolDef),
       approvalSource: toolDef.approvalSource,
       ...(toolDef.denied === true ? { denied: true } : {}),
+      ...(toolDef.pendingReview === true ? { pendingReview: true } : {}),
       ...(toolDef.rule ? { rule: toolDef.rule } : {})
     };
   }
@@ -482,6 +485,8 @@ export function resolveToolApproval(toolDef, app, platform, options = {}) {
 
   let approval = 'never';
   let approvalSource = 'default';
+  // New or changed since the last admin review, whichever layer set the mode.
+  let pendingReview = false;
   const apply = (mode, source) => {
     if (modeRank(mode) > modeRank(approval)) {
       approval = mode;
@@ -531,6 +536,7 @@ export function resolveToolApproval(toolDef, app, platform, options = {}) {
     // 3. new or changed since the last admin review (#2916): at least `newOrChanged`
     const review = actionReviewState(installation, action, toolDef?._integration?.fingerprint);
     if (review) {
+      pendingReview = true;
       apply(
         isApprovalMode(installationApproval.newOrChanged)
           ? installationApproval.newOrChanged
@@ -575,6 +581,7 @@ export function resolveToolApproval(toolDef, app, platform, options = {}) {
     sideEffectSource,
     dataFlow,
     approvalSource,
+    ...(pendingReview ? { pendingReview: true } : {}),
     ...(rule ? { rule } : {})
   };
 }

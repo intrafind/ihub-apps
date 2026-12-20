@@ -87,6 +87,9 @@ export function reviewMayAnswer(policy, info) {
   if (!policy || policy.noGrant === true) return false;
   if (info?.forceApproval) return false;
   if (policy.rule?.decision === 'ask') return false;
+  // A new or changed action waits for an admin, also when another layer
+  // already asked as strictly and so named the source.
+  if (policy.pendingReview === true) return false;
   return !PERSON_ONLY_SOURCES.has(String(policy.approvalSource || ''));
 }
 
@@ -257,6 +260,10 @@ export function createToolApprovalReview({
   return async function reviewToolCall(info, ctx, policy) {
     const settings = reviewSettings(getPlatform());
     if (!settings.enabled || !reviewMayAnswer(policy, info)) return false;
+    // Only a turn a person started: a schedule, a follow-up, a webhook or a
+    // workflow has nobody whose request the call could be checked against.
+    const runOrigin = ctx?.meta?.run?.origin;
+    if (typeof runOrigin === 'string' && runOrigin && runOrigin !== 'person') return false;
     const toolDef = info?.toolDef;
     if (!toolDef) return false;
     const ruleId = toolRuleIdOf(toolDef);
@@ -311,6 +318,8 @@ export function createToolApprovalReview({
       });
       decision = parseReviewDecision(response?.content);
     } catch (error) {
+      // The person stopped the answer: no failure to count or report.
+      if (ctx?.signal?.aborted || error?.code === 'ABORTED') return false;
       const timedOut = /timeout|timed out/i.test(
         String(error?.code || error?.name || error?.message)
       );

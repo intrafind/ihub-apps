@@ -277,8 +277,11 @@ layer). A person always decides on:
 
 - a call that an **Always ask** rule matches;
 - a call that a `preTool` hook asked about;
-- a new or changed action;
-- a call in a run that nobody started (see [Runs nobody started](#runs-nobody-started)).
+- a new or changed action, whichever setting asked for it;
+- a call in a run that nobody started (see [Runs nobody started](#runs-nobody-started));
+- a call in a workflow step with approver groups, or in a scheduled task.
+
+The review only works in a chat turn that a person started.
 
 The review fails closed. The card appears when the model answers anything other than "run",
 when it fails or takes longer than `timeoutMs` (1 to 60 seconds, default 15), or when the person

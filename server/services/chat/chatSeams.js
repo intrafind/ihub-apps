@@ -38,6 +38,7 @@ import {
 import { startedDisplayOf } from '../../utils/toolDisplay.js';
 import { endedChildOf, startedChildOf } from '../delegation/childRows.js';
 import { PROGRESS_PHASES } from '../../../shared/run/argProgress.js';
+import { reviewToolCall } from '../tools/toolApprovalReview.js';
 import {
   chunkHasReasoning,
   chunkShowsOutput,
@@ -883,6 +884,8 @@ export function chatApprovalOptions({
   return {
     headless,
     resolvePolicy: toolDef => resolveToolApproval(toolDef, app, platform),
+    // An admin's review model may answer before the person is asked (#4485).
+    review: reviewToolCall,
     isGranted(info, _ctx, policy) {
       const toolId = String(info.toolId || info.toolDef?.id);
       // A hook's ask (#3195) is not skipped by "allow for this chat".
