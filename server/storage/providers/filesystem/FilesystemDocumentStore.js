@@ -36,7 +36,7 @@ import { atomicCreateJSON, atomicWriteJSON, writeInDirectory } from '../../../ut
 import { withFileLock, removeIfExists, tryCreateExclusive } from '../../../utils/fileLock.js';
 import { isValidId } from '../../../utils/pathSecurity.js';
 import logger from '../../../utils/logger.js';
-import { DocumentStore } from '../../DocumentStore.js';
+import { DocumentStore, deleteEtagOf } from '../../DocumentStore.js';
 import { documentDigest } from '../../etag.js';
 import {
   CorruptDocumentError,
@@ -584,11 +584,14 @@ export class FilesystemDocumentStore extends DocumentStore {
    *
    * @param {string} ns - Namespace
    * @param {string} key - Document key
+   * @param {{etag?: string}} [opts] - A string etag makes the delete conditional
    * @returns {Promise<boolean>} True when a document was actually removed
+   * @throws {EtagMismatchError} When the conditional delete does not hold
    */
-  async delete(ns, key) {
+  async delete(ns, key, opts = {}) {
     assertValidNamespace(ns);
     assertValidKey(key);
+    const expectedEtag = deleteEtagOf(opts);
 
     const outcome = await withFileLock(
       this._lockPath(ns, key),
@@ -598,8 +601,12 @@ export class FilesystemDocumentStore extends DocumentStore {
         // clear it.
         const existing = await this._readEnvelopeHead(ns, key, {
           lenient: true,
-          requireDigest: false
+          // A conditional delete compares the stored etag, as a put does.
+          requireDigest: expectedEtag !== undefined
         });
+        if (expectedEtag !== undefined && existing?.etag !== expectedEtag) {
+          throw new EtagMismatchError(`Etag mismatch for document ${ns}/${key}`);
+        }
         const ownerId = storedOwnerId(existing);
         const removed = await removeIfExists(this._docPath(ns, key));
         // Drop the index entry after the envelope: a marker may outlive its

@@ -230,6 +230,14 @@ export const RUNTIME_NAMESPACES = Object.freeze({
    */
   agentChatText: 'agent-chat-text',
   /**
+   * The compaction checkpoints of a chat, one document per chat keyed by its
+   * id and filed under the chat's owner: the findings digests the loop wrote
+   * when the context filled, which run wrote them, and the refs (`r3`) of the
+   * originals they condensed. A later turn or a continuation run starts from
+   * them; the originals are blobs in `chat-checkpoint-results`.
+   */
+  chatCheckpoints: 'chat-checkpoints',
+  /**
    * The triggers of workflows that run without a person — schedules and
    * webhooks — one document per trigger, keyed `<workflowId>__<triggerId>`
    * and filed under the trigger's owner (the person a run acts for). It holds
@@ -529,7 +537,13 @@ export const BLOB_NAMESPACES = Object.freeze({
    */
   chatEvidenceContent: 'chat-evidence-content',
   /** The same for runs without a chat: one pack under `<scope(runId)>__<scope(runId)>`. */
-  runEvidenceContent: 'run-evidence-content'
+  runEvidenceContent: 'run-evidence-content',
+  /**
+   * The originals a chat's compaction checkpoints condensed, one blob per
+   * result under `<chatId>__r<n>`: what `recall_tool_result` reads in a later
+   * turn. They go with the chat's checkpoints.
+   */
+  chatCheckpointResults: 'chat-checkpoint-results'
 });
 
 /**
@@ -590,6 +604,8 @@ export const KEY_PREFIX_SEGMENTS = Object.freeze({
   'chat-evidence-content': 1,
   /** `<scope(runId)>__<scope(runId)>`: the evidence pack of one run. */
   'run-evidence-content': 1,
+  /** `<chatId>__r<n>`: the originals of one chat's compaction checkpoints. */
+  'chat-checkpoint-results': 1,
   /** `<runId>__<epoch>` and `<runId>__stop`: the claims of one job. */
   'run-claims': 1,
   /** `<scope>__<seq>` (scope `q_<hash>`): the versions of one principal's quota record. */
