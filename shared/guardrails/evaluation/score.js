@@ -50,9 +50,10 @@ export function matchOverlap(expected, found) {
  * Merge found spans of one kind that overlap, touch, or are separated only by
  * spaces, commas, hyphens, full stops or one line break: a detector that
  * finds "Anna" and "Kowalski" has found "Anna Kowalski". Expected spans are
- * never merged. With the expected spans given, two found spans that each
- * cover a different expected span stay apart, so a list of values
- * ("a@example.com, b@example.com") is not scored as one find.
+ * never merged. With the expected spans given, two found spans join only
+ * when they cover a common expected span or neither covers one, so a list
+ * of values ("a@example.com, b@example.com") is not scored as one find and
+ * a false find next to a right one does not spoil it.
  *
  * @param {Array<{start: number, end: number, kind: string, score?: number}>} found
  * @param {string} [text] - Without it, only overlapping and touching spans merge
@@ -62,13 +63,15 @@ export function matchOverlap(expected, found) {
 export function mergeFound(found, text, expected = []) {
   const want = Array.isArray(expected) ? expected.filter(span => span.end > span.start) : [];
   const covering = span => want.filter(e => overlap(e, span) > 0);
-  // Two pieces that each overlap expected spans, but no expected span in
-  // common, belong to two different values.
+  // Two pieces are one value when they cover a common expected span, or when
+  // neither covers any (an invented find stays one). Otherwise they stay
+  // apart: two values of a list, or a false find next to a right one, which
+  // must not turn the right one into a miss.
   const separateValues = (a, b) => {
     const left = covering(a);
-    if (left.length === 0) return false;
     const right = covering(b);
-    return right.length > 0 && !left.some(e => right.includes(e));
+    if (left.length === 0 && right.length === 0) return false;
+    return !left.some(e => right.includes(e));
   };
   const byKind = new Map();
   for (const span of Array.isArray(found) ? found : []) {

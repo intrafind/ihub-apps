@@ -87,7 +87,6 @@ export function detectorLabel(detector, { guardrails = [], language, t }) {
   return detector?.key || '';
 }
 
-/** Whether a run is still going. */
 /** Detector types an evaluation can measure (the server's pattern types). */
 export const EVALUATED_TYPES = new Set(['builtin', 'regex', 'wordlist']);
 
@@ -95,4 +94,5 @@ export const EVALUATED_TYPES = new Set(['builtin', 'regex', 'wordlist']);
 export const canEvaluate = guardrail =>
   (guardrail?.detectors || []).some(detector => EVALUATED_TYPES.has(detector?.type));
 
+/** Whether a run is still going. */
 export const isActiveRun = run => run?.state === 'queued' || run?.state === 'running';

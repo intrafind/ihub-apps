@@ -60,9 +60,10 @@ export function bestLabel(logits, offset, count) {
  * @param {Record<string, string>} kindOf - Model type → iHub kind; types not listed are dropped
  * @param {Object} [options]
  * @param {number} [options.minScore=0] - Passages whose mean score is lower are dropped
+ * @param {string} [options.text] - The text, so only a space joins two passages of one kind
  * @returns {Array<{start: number, end: number, kind: string, score: number}>}
  */
-export function decodeEntities(tokens, kindOf, { minScore = 0 } = {}) {
+export function decodeEntities(tokens, kindOf, { minScore = 0, text } = {}) {
   // Words: the first token decides, the rest only widen the range.
   const words = [];
   for (const token of tokens) {
@@ -101,20 +102,29 @@ export function decodeEntities(tokens, kindOf, { minScore = 0 } = {}) {
     open = { start: word.start, end: word.end, type, kind, scoreSum: word.score, words: 1 };
   }
   close();
-  return joinSameKind(spans);
+  return joinSameKind(spans, text);
 }
 
 /**
- * Two passages of one kind with only a space between them are one passage.
+ * Two passages of one kind that touch, or have one space between them, are
+ * one passage. Without the text, one character of any kind counts as a space.
+ * "Anna/Ben" stays two names.
  *
  * @param {Array<{start: number, end: number, kind: string, score: number}>} spans - In text order
+ * @param {string} [text]
  * @returns {Array<{start: number, end: number, kind: string, score: number}>}
  */
-export function joinSameKind(spans) {
+export function joinSameKind(spans, text) {
   const joined = [];
+  const adjacent = (last, span) => {
+    const gap = span.start - last.end;
+    if (gap <= 0) return true;
+    if (gap > 1) return false;
+    return typeof text !== 'string' || /\s/.test(text[last.end]);
+  };
   for (const span of spans) {
     const last = joined[joined.length - 1];
-    if (last && last.kind === span.kind && span.start - last.end <= 1) {
+    if (last && last.kind === span.kind && adjacent(last, span)) {
       last.score = round((last.score + span.score) / 2);
       last.end = Math.max(last.end, span.end);
       continue;
