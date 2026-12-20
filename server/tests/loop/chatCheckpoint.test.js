@@ -1213,7 +1213,9 @@ test('an edit whose chat document fails after its transcript was written says so
         { role: 'user', content: 'First, but different?' },
         { replaceFromMessageId: q1.message.id }
       ),
-      error => error.transcriptCommitted === true
+      error =>
+        error.transcriptCommitted === true &&
+        error.committedMessage?.content === 'First, but different?'
     );
   } finally {
     await cleanup();

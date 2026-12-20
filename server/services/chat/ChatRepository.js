@@ -2549,7 +2549,10 @@ export class ChatRepository {
       } catch (error) {
         // The transcript is written already: the caller must not report the
         // message as not saved (an edit is stored, only the chat's summary is not).
-        if (error && typeof error === 'object') error.transcriptCommitted = true;
+        if (error && typeof error === 'object') {
+          error.transcriptCommitted = true;
+          error.committedMessage = entry;
+        }
         throw error;
       }
 
