@@ -10,8 +10,8 @@
  *   do so too: an evaluation is a background job and must not slow chats down.
  * - At most {@link MAX_QUEUED} runs wait; one more is refused (429).
  * - Progress is written every {@link PROGRESS_EVERY} texts, with a heartbeat.
- *   Queued runs get a heartbeat too. A run whose heartbeat is older than
- *   {@link STALE_MS} was left by a worker that stopped, and becomes
+ *   Queued runs and the run in hand also get one every {@link HEARTBEAT_MS}.
+ *   A run whose heartbeat is older than {@link STALE_MS} was left by a worker that stopped, and becomes
  *   `interrupted` when runs are read next (checked at most once a minute).
  * - Cancel is a flag on the run, read between batches, so it works whichever
  *   worker the request reaches.
@@ -110,7 +110,10 @@ export class EvalRunner {
       if (Date.parse(run.heartbeatAt || run.createdAt) > limit) continue;
       let interrupted = false;
       const stored = await this.store.update(run.id, current => {
-        interrupted = ACTIVE_STATES.has(current.state);
+        // Check the heartbeat again on the stored copy: it may have moved on.
+        interrupted =
+          ACTIVE_STATES.has(current.state) &&
+          Date.parse(current.heartbeatAt || current.createdAt) <= limit;
         return interrupted
           ? { ...current, state: 'interrupted', endedAt: now(), cancelRequested: false }
           : null;
@@ -253,6 +256,15 @@ export class EvalRunner {
       for (const id of ids) {
         this.store
           .update(id, run => (run.state === 'queued' ? { ...run, heartbeatAt: now() } : null))
+          .catch(() => {});
+      }
+      // The run in hand too: a slow detector (an NER service) can take longer
+      // than the stale limit between two progress writes.
+      if (this.running) {
+        this.store
+          .update(this.running, run =>
+            run.state === 'running' ? { ...run, heartbeatAt: now() } : null
+          )
           .catch(() => {});
       }
     }, HEARTBEAT_MS);

@@ -116,7 +116,7 @@ export function joinSameKind(spans) {
     const last = joined[joined.length - 1];
     if (last && last.kind === span.kind && span.start - last.end <= 1) {
       last.score = round((last.score + span.score) / 2);
-      last.end = span.end;
+      last.end = Math.max(last.end, span.end);
       continue;
     }
     joined.push({ ...span });

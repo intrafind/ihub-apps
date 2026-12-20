@@ -32,24 +32,30 @@ function fold(char) {
 }
 
 /**
- * The folded text and, for each folded character, the index of the character
- * of the original text it comes from.
+ * The folded text and, for each folded character, where the character of the
+ * original text it comes from starts (`origin`) and ends (`originEnd`). A
+ * character that folds into several (`ﬁ` into `fi`) gives each of them its
+ * whole range, so a token holding one of them still covers it.
  *
  * @param {string} text
- * @returns {{folded: string, origin: number[]}}
+ * @returns {{folded: string, origin: number[], originEnd: number[]}}
  */
 export function foldWithOrigin(text) {
   let folded = '';
   const origin = [];
+  const originEnd = [];
   for (let index = 0; index < text.length;) {
     const codePoint = text.codePointAt(index);
     const char = String.fromCodePoint(codePoint);
     const part = fold(char);
-    for (let k = 0; k < part.length; k++) origin.push(index);
+    for (let k = 0; k < part.length; k++) {
+      origin.push(index);
+      originEnd.push(index + char.length);
+    }
     folded += part;
     index += char.length;
   }
-  return { folded, origin };
+  return { folded, origin, originEnd };
 }
 
 /**
@@ -82,6 +88,70 @@ export function markerStyle(tokenizerJson) {
   return 'sentencepiece';
 }
 
+/** The byte each character of a byte-level BPE token stands for (the GPT-2 table). */
+let byteOfChar = null;
+function byteTable() {
+  if (byteOfChar) return byteOfChar;
+  byteOfChar = new Map();
+  let extra = 0;
+  for (let byte = 0; byte < 256; byte++) {
+    const printable =
+      (byte >= 33 && byte <= 126) || (byte >= 161 && byte <= 172) || (byte >= 174 && byte <= 255);
+    byteOfChar.set(String.fromCodePoint(printable ? byte : 256 + extra++), byte);
+  }
+  return byteOfChar;
+}
+
+/**
+ * Find byte-level BPE tokens in the text by their bytes. A token can hold
+ * part of a character (`ü` is two bytes); each part covers the whole
+ * character.
+ */
+function alignByteLevel(text, tokens) {
+  const table = byteTable();
+  const bytes = [];
+  const charStart = [];
+  const charEnd = [];
+  const encoder = new TextEncoder();
+  for (let index = 0; index < text.length;) {
+    const char = String.fromCodePoint(text.codePointAt(index));
+    for (const byte of encoder.encode(char)) {
+      bytes.push(byte);
+      charStart.push(index);
+      charEnd.push(index + char.length);
+    }
+    index += char.length;
+  }
+  const isSpace = byte => byte === 0x20 || (byte >= 0x09 && byte <= 0x0d);
+  const startOf = position => (position < bytes.length ? charStart[position] : text.length);
+  const ranges = [];
+  let cursor = 0;
+  for (const token of tokens) {
+    const piece = [];
+    for (const char of token) piece.push(table.get(char));
+    while (piece.length && isSpace(piece[0])) piece.shift();
+    while (cursor < bytes.length && isSpace(bytes[cursor])) cursor += 1;
+    let at = -1;
+    if (piece.length && !piece.includes(undefined)) {
+      for (let candidate = cursor; candidate <= cursor + 32; candidate++) {
+        if (candidate + piece.length > bytes.length) break;
+        if (piece.every((byte, k) => bytes[candidate + k] === byte)) {
+          at = candidate;
+          break;
+        }
+      }
+    }
+    if (at < 0) {
+      ranges.push({ start: startOf(cursor), end: startOf(cursor) });
+      continue;
+    }
+    const last = at + piece.length - 1;
+    ranges.push({ start: charStart[at], end: charEnd[last] });
+    cursor = last + 1;
+  }
+  return ranges;
+}
+
 /**
  * Find each token in the text.
  *
@@ -93,11 +163,18 @@ export function markerStyle(tokenizerJson) {
  * @param {string[]} tokens - Without special tokens
  * @param {Object} [options]
  * @param {string} [options.unknownToken] - The tokenizer's unknown token, such as `[UNK]`
+ * @param {'wordpiece'|'sentencepiece'|'bytelevel'} [options.style] - From {@link markerStyle}
  * @returns {Array<{start: number, end: number}>} One range per token; `start === end` when not placed
  */
-export function alignTokens(text, tokens, { unknownToken = '[UNK]' } = {}) {
-  const { folded, origin } = foldWithOrigin(text);
-  const endOf = position => (position < origin.length ? origin[position] : text.length);
+export function alignTokens(text, tokens, { unknownToken = '[UNK]', style } = {}) {
+  if (style === 'bytelevel') return alignByteLevel(text, tokens);
+  const { folded, origin, originEnd } = foldWithOrigin(text);
+  const startOf = position => (position < origin.length ? origin[position] : text.length);
+  // The exclusive end in the text of folded characters before `position`.
+  const range = (from, to) =>
+    to > from
+      ? { start: startOf(from), end: originEnd[to - 1] }
+      : { start: startOf(from), end: startOf(from) };
   const ranges = [];
   let cursor = 0;
   for (const token of tokens) {
@@ -107,21 +184,21 @@ export function alignTokens(text, tokens, { unknownToken = '[UNK]' } = {}) {
       if (token === unknownToken) {
         let stop = cursor;
         while (stop < folded.length && !SPACE.test(folded[stop])) stop += 1;
-        ranges.push({ start: endOf(cursor), end: endOf(stop) });
+        ranges.push(range(cursor, stop));
         cursor = stop;
       } else {
-        ranges.push({ start: endOf(cursor), end: endOf(cursor) });
+        ranges.push(range(cursor, cursor));
       }
       continue;
     }
     let at = folded.startsWith(piece, cursor) ? cursor : folded.indexOf(piece, cursor);
     // Never jump far ahead for a short piece: it would swallow the tokens between.
     if (at < 0 || at - cursor > 32) {
-      ranges.push({ start: endOf(cursor), end: endOf(cursor) });
+      ranges.push(range(cursor, cursor));
       continue;
     }
     const end = at + piece.length;
-    ranges.push({ start: endOf(at), end: endOf(end) });
+    ranges.push(range(at, end));
     cursor = end;
   }
   return ranges;

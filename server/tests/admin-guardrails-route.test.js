@@ -176,6 +176,13 @@ describe('POST /api/admin/guardrails', () => {
     assert.equal(stored.guardrails.length, 1);
   });
 
+  it('refuses a new guardrail whose id names an admin page', async () => {
+    const { res } = await call('post', '/guardrails', { body: newGuardrail({ id: 'evaluation' }) });
+    assert.equal(res.statusCode, 400);
+    assert.equal(res.body.code, 'VALIDATION_FAILED');
+    assert.equal(stored.guardrails.length, 1);
+  });
+
   it('refuses an invalid guardrail with 400 and the field', async () => {
     const { res } = await call('post', '/guardrails', {
       body: newGuardrail({

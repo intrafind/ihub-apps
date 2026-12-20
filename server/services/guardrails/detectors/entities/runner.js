@@ -132,7 +132,7 @@ export async function loadEntityModel(dir, overrides = {}) {
       }
       if (end === ids.length) break;
     }
-    const ranges = alignTokens(text, tokens, { unknownToken });
+    const ranges = alignTokens(text, tokens, { unknownToken, style });
     const labelled = [];
     let afterMarker = false;
     for (let k = 0; k < tokens.length; k++) {

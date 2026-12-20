@@ -319,7 +319,7 @@ describe('guardrails configuration', () => {
     assert.equal(result.success, false);
   });
 
-  it('refuses an id that names an admin page', () => {
+  it('loads a stored guardrail whose id names an admin page', () => {
     const guardrail = id => ({
       id,
       name: { en: 'X' },
@@ -329,7 +329,8 @@ describe('guardrails configuration', () => {
       message: { en: 'm' },
       appliesTo: { platform: true }
     });
-    assert.equal(guardrailSchema.safeParse(guardrail('evaluation')).success, false);
+    // A stored guardrail named like an admin page still loads; only creating one is refused.
+    assert.equal(guardrailSchema.safeParse(guardrail('evaluation')).success, true);
     assert.equal(guardrailSchema.safeParse(guardrail('evaluation-2')).success, true);
   });
 

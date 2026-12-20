@@ -21,6 +21,7 @@ import {
 import {
   bestLabel,
   decodeEntities,
+  joinSameKind,
   parseLabel
 } from '../../../shared/guardrails/entities/decode.js';
 import {
@@ -77,6 +78,41 @@ describe('alignTokens', () => {
       markerStyle({ model: { type: 'BPE' }, pre_tokenizer: { type: 'ByteLevel' } }),
       'bytelevel'
     );
+  });
+});
+
+describe('alignTokens: expanded characters and byte-level tokens', () => {
+  it('gives each piece of a character that folds into two the whole character', () => {
+    assert.deepEqual(alignTokens('ﬁ x', ['f', '##i', 'x'], { style: 'wordpiece' }), [
+      { start: 0, end: 1 },
+      { start: 0, end: 1 },
+      { start: 2, end: 3 }
+    ]);
+  });
+
+  it('finds byte-level tokens by their bytes, also a character split across two', () => {
+    // GPT-2 byte table: "Ġ" is a space, "Ã" and "¼" are the two bytes of "ü".
+    const ranges = alignTokens('Herr Müller', ['Herr', 'ĠM', 'Ã', '¼', 'ller'], {
+      style: 'bytelevel'
+    });
+    assert.deepEqual(ranges, [
+      { start: 0, end: 4 },
+      { start: 5, end: 6 },
+      { start: 6, end: 7 },
+      { start: 6, end: 7 },
+      { start: 7, end: 11 }
+    ]);
+  });
+});
+
+describe('joinSameKind', () => {
+  it('keeps the larger end when a span lies inside the one before', () => {
+    const joined = joinSameKind([
+      { start: 0, end: 10, kind: 'name', score: 0.9 },
+      { start: 2, end: 5, kind: 'name', score: 0.7 }
+    ]);
+    assert.equal(joined.length, 1);
+    assert.equal(joined[0].end, 10);
   });
 });
 

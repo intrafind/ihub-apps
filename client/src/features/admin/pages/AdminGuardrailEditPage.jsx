@@ -48,7 +48,9 @@ const EVALUATED_TYPES = new Set(['builtin', 'regex', 'wordlist']);
 function canonical(value) {
   if (Array.isArray(value)) return `[${value.map(canonical).join(',')}]`;
   if (value && typeof value === 'object') {
+    // Like the server's canonical JSON: a key set to undefined is no key.
     return `{${Object.keys(value)
+      .filter(key => value[key] !== undefined)
       .sort((a, b) => a.localeCompare(b))
       .map(key => `${JSON.stringify(key)}:${canonical(value[key])}`)
       .join(',')}}`;

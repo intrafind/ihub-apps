@@ -1,7 +1,7 @@
 // SPDX-FileCopyrightText: IntraFind Software AG
 // SPDX-License-Identifier: LicenseRef-iHub-Apps
 
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Link, useNavigate, useSearchParams } from 'react-router-dom';
 import Icon from '../../../shared/components/Icon';
@@ -76,11 +76,17 @@ export default function AdminGuardrailEvaluationPage() {
   });
   const [starting, setStarting] = useState(false);
 
+  // Polls can overlap: only the newest request may set the list or its error.
+  const runsRequestRef = useRef(0);
   const loadRuns = useCallback(async () => {
+    const request = ++runsRequestRef.current;
     try {
-      setRuns((await fetchEvalRuns()).items);
+      const { items } = await fetchEvalRuns();
+      if (request !== runsRequestRef.current) return;
+      setRuns(items);
       setRunsError(null);
     } catch (error) {
+      if (request !== runsRequestRef.current) return;
       // The list of runs is a help; starting a run works without it.
       setRunsError(getAdminApiErrorMessage(error));
     }
