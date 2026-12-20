@@ -516,7 +516,7 @@ Capacity and dependencies:
 - `ihub.outbound.request.duration` - histogram (seconds, until the response headers) of every
   outbound request through `httpFetch`, by `ihub.dependency.kind` (`llm`, `ifinder`, `iassistant`,
   `idp`, `search`, `web`, `integration`, `watermark` (text watermark detection at the model image
-  or a Model Gateway), …, `other`) and `error.type` (`http_<status>`, `tls`,
+  or a Model Gateway), `tool_hook` (an admin's tool hook), …, `other`) and `error.type` (`http_<status>`, `tls`,
   `connection_refused`, `dns`, `timeout`, `network`). Requests to the S3 blob storage are kind
   `storage`. For an object read the measurement ends at the response headers: a body that stalls
   or breaks after them fails the blob call, not this measurement. A listing includes its XML body. Their `error.type` is the lower-case operator code of
@@ -550,7 +550,9 @@ Security:
   `integration_not_granted`, `cross_origin_refused`, `jira_attachment_address_refused`,
   `tool_parked` (a call of a tainted run nobody watches that the taint gate held: either waiting
   for a person's approval, or refused because nobody could be asked; both audited as a failed
-  `execute` with the code `TOOL_PARKED`, the entry's `asked` saying which). Derived
+  `execute` with the code `TOOL_PARKED`, the entry's `asked` saying which), `tool_denied` (a
+  tool call an admin's rule or tool hook refused; audited as `execute` on the resource `tool`
+  with the rule's pattern or the hook's id). Derived
   from the audit log entries (and the tool approval answer, and the refusal of a call);
   `integration_not_granted` counts a request of a user whose groups do not grant iFinder (the
   iFinder browser routes, adding or changing an iFinder project item, writing to a smart
@@ -744,6 +746,13 @@ iHub product counters & gauges:
   `watermark`. The route is the one whose verdict was kept: when the image answered "not
   detected" and a gateway failed, the result is `unavailable` with route `model`. Never the
   text, a key or a model
+- `ihub.tool_policy.decisions` - tool calls a rule or an admin's tool hook decided on, by
+  `ihub.tool_policy.source` (`rule`, `pre_tool_hook`, `post_tool_hook`) and
+  `ihub.tool_policy.outcome` (`deny`, `ask`, `allow`, `replace`, `pass`, `withheld`, `error`,
+  `timeout`). A rising `error` or `timeout` means the policy service is failing; with
+  `failMode: closed` that refuses calls (`preTool`) or withholds results (`postTool`). Each hook call is also a CLIENT span
+  `tool_hook preTool` / `tool_hook postTool` and an `ihub.outbound.request.duration` entry with
+  `ihub.dependency.kind` `tool_hook`. Which tool, user and hook is in the audit log, never here
 - `ihub.tool.calls` - search and fetch calls, labelled by `tool.origin` (`web`, `project`,
   `ifinder`, `iassistant`, `documents`, `integration`, or `none` for a call the server could
   not place) and `tool.outcome` (`results`, `empty`, `error`, `unknown`). `none` on a built-in
