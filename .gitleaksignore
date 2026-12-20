@@ -47,3 +47,14 @@ b99baca5a45102a3ccea53acad374504ec6388f6:server/tests/run/needsAttention.test.js
 # validation test (ifinderBrowserRoutes.facets.test.js) of a commit already
 # pushed on the S4a stack. The line itself is now named SENTINEL.
 aec64725af4cff71f3ac076c610b8d5b5f115202:server/tests/ifinderBrowserRoutes.facets.test.js:generic-api-key:497
+
+# Made-up test secrets of the content guardrails tests (#4432) in commits
+# already pushed. The lines themselves now carry a `gitleaks:allow` comment.
+750a9fff750b6ab7bf8d5b22c26c8a25e190cb88:server/tests/guardrails/outputBuffer.test.js:generic-api-key:18
+750a9fff750b6ab7bf8d5b22c26c8a25e190cb88:server/tests/loop/llmClientContentGuardrails.test.js:generic-api-key:17
+d840a3e37c891230ee1fdd460c69adaba73bc4ee:server/tests/guardrails/chain.test.js:generic-api-key:204
+d840a3e37c891230ee1fdd460c69adaba73bc4ee:server/tests/guardrails/chain.test.js:generic-api-key:205
+d840a3e37c891230ee1fdd460c69adaba73bc4ee:server/tests/guardrails/chain.test.js:generic-api-key:206
+d840a3e37c891230ee1fdd460c69adaba73bc4ee:server/tests/guardrails/chain.test.js:generic-api-key:208
+d840a3e37c891230ee1fdd460c69adaba73bc4ee:server/tests/guardrails/chain.test.js:generic-api-key:59
+d840a3e37c891230ee1fdd460c69adaba73bc4ee:server/tests/guardrails/patterns.test.js:aws-access-token:87

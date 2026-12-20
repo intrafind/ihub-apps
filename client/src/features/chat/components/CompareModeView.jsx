@@ -37,6 +37,7 @@ const CompareModeView = forwardRef(function CompareModeView(
     onConnectIntegration,
     onClarificationSubmit,
     onClarificationSkip,
+    onSendRefused,
     onOpenSourceInApp,
     linkPath,
     startForm = null
@@ -112,6 +113,7 @@ const CompareModeView = forwardRef(function CompareModeView(
           onConnectIntegration={onConnectIntegration}
           onClarificationSubmit={onClarificationSubmit}
           onClarificationSkip={onClarificationSkip}
+          onSendRefused={onSendRefused}
           onOpenSourceInApp={onOpenSourceInApp}
           linkPath={linkPath}
           hideTranscript={Boolean(startForm)}

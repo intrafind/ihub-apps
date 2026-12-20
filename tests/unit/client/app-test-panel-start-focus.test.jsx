@@ -141,9 +141,11 @@ function pendingApp() {
 
 /**
  * The editor around the panel: its heading, the next-steps card's heading, a form field,
- * a checkbox, the Test button, and a dialog with a heading of its own.
+ * a checkbox, the Test button, and (`dialogOpen`) a dialog with a heading of its own.
+ * Without it the dialog is closed: an open modal dialog keeps the focus from the
+ * message box anyway.
  */
-function editorPage() {
+function editorPage({ dialogOpen = false } = {}) {
   const page = document.createElement('div');
   page.innerHTML = `
     <h1 tabindex="-1">Support</h1>
@@ -151,7 +153,7 @@ function editorPage() {
     <label>Short description <input type="text" value="Before the edit." /></label>
     <label><input type="checkbox" /> Published</label>
     <button type="button" data-id="test">Test</button>
-    <div role="dialog" aria-modal="true">
+    <div role="dialog" aria-modal="true"${dialogOpen ? '' : ' hidden'}>
       <h2 tabindex="-1" data-id="dialog-heading">Publish "Support"?</h2>
       <button type="button" data-id="dialog-button">Publish</button>
     </div>
@@ -257,7 +259,7 @@ describe('the test chat starting after "Create and test"', () => {
 
   test('leaves the focus on the heading of a dialog that opened over the page', async () => {
     // Given the panel opened, and a dialog over the page has the focus on its heading
-    const { dialogHeading } = editorPage();
+    const { dialogHeading } = editorPage({ dialogOpen: true });
     const chatLoaded = pendingApp();
     renderPanel();
     dialogHeading.focus();
@@ -350,7 +352,9 @@ describe('focusStillWherePlaced', () => {
   });
 
   test('is false on a heading outside the region and in a dialog, even where it started', () => {
-    const { heading, nextStepsHeading, dialogHeading, dialogButton } = editorPage();
+    const { heading, nextStepsHeading, dialogHeading, dialogButton } = editorPage({
+      dialogOpen: true
+    });
     const region = document.createElement('aside');
     document.body.appendChild(region);
 

@@ -19,6 +19,7 @@ import { ATTACH_PROJECT_QUERY_PARAM } from '../../projects/utils/projectView';
 import { appAllowsUserProjects } from '../../../../../shared/appProjects.js';
 import { setPendingChatStart } from '../startChatHandoff';
 import ChatInput from './ChatInput';
+import { focusStillWherePlaced } from '../../../shared/utils/focusPolicy';
 import { isMicrophoneEnabled } from '../../../../../shared/voiceMode.js';
 
 /**
@@ -111,6 +112,16 @@ export default function AppChatStarter({
 
   const inputRef = useRef(null);
   const formRef = useRef(null);
+  // The message box appears once the app has loaded. It takes the focus then only
+  // if the focus is still where it was when the page opened: a person who moved
+  // on meanwhile (to "Add documents" on a project page, say) keeps it there.
+  const [focusAtOpen] = useState(() =>
+    typeof document === 'undefined' ? null : document.activeElement
+  );
+  const holdFocus = useCallback(
+    () => !focusStillWherePlaced({ startedOn: focusAtOpen }),
+    [focusAtOpen]
+  );
   const fileUploadHandler = useFileUploadHandler();
   const { setSelectedFile } = fileUploadHandler;
 
@@ -388,6 +399,7 @@ export default function AppChatStarter({
         }}
         onSubmit={handleSubmit}
         isProcessing={false}
+        autoFocusSuspended={holdFocus}
         onCancel={() => {}}
         inputRef={inputRef}
         formRef={formRef}
