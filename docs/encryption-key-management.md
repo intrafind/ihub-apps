@@ -12,6 +12,10 @@ iHub Apps uses encryption to securely store sensitive data like provider API key
 
 All sensitive data (API keys, OAuth tokens) is encrypted using **AES-256-GCM** encryption before being stored on disk. To ensure this encrypted data can be decrypted across server restarts, the encryption key must be persistent.
 
+The same master key also encrypts stored files (uploads, extracted text, artifacts) when
+`storage.encryption.enabled` is on, on local disk and in S3. Losing the key then means losing
+those files: see [Stored Files: S3 and Encryption](stored-files.md).
+
 ## Encryption Key Storage
 
 ### Priority Order
@@ -130,8 +134,10 @@ If using an environment variable:
 ## Key Rotation
 
 The same master key wraps the per-document keys of project files (the extracted text of
-uploaded and picked documents, see `docs/projects.md`). Those files are **not** re-entered by
-anyone: a key that is dropped takes every project document with it. Rotate as follows:
+uploaded and picked documents, see `docs/projects.md`) and, with `storage.encryption.enabled`, of
+every stored file and the key check object. Those are **not** re-entered by anyone: a key that is
+dropped takes every project document and stored file with it, and the server no longer starts
+because the key check object does not open. Rotate as follows:
 
 1. **Keep the old key available**: set `TOKEN_ENCRYPTION_KEY_PREVIOUS` to the key that is
    being replaced (the value of `TOKEN_ENCRYPTION_KEY`, or the content of
@@ -144,11 +150,15 @@ anyone: a key that is dropped takes every project document with it. Rotate as fo
 
 3. **Re-enter what is not rewrapped**: provider API keys (`contents/config/providers.json`)
    are re-entered via the admin panel, users re-authenticate their OAuth integrations
-   (`contents/integrations/{service}/{userId}.json`). Project files need nothing.
+   (`contents/integrations/{service}/{userId}.json`). Project files and stored files need
+   nothing. The S3 secret key of the blob storage (`storage.blobs.s3.secretAccessKey`) still opens
+   with the previous key, so the server starts. Replace it with the plain secret or
+   `${ENV_VAR}` in `platform.json` before you drop the previous key.
 
-4. **Keep `TOKEN_ENCRYPTION_KEY_PREVIOUS` set** until every project document has been
-   rewrapped under the new key (a later release adds the rewrap; until then the previous key
-   stays configured). Only one previous key is read, so rotate again only after that.
+4. **Keep `TOKEN_ENCRYPTION_KEY_PREVIOUS` set** for as long as any project document or stored
+   file was written under the old key. Nothing rewraps them yet (`npm run storage:encrypt` skips
+   files that are already encrypted), so in practice the previous key stays configured. Only one
+   previous key is read, so do not rotate again while it is needed.
 
 ## Troubleshooting
 
