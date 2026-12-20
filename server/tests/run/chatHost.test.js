@@ -567,6 +567,23 @@ describe('ChatHost: a turn that works until its goal is met', () => {
       maxToolRounds: 50
     });
   });
+
+  it('continues its run after an approval with what the run has not spent yet', () => {
+    const limits = { maxToolRounds: 1000, maxTokensPerRun: 1000 };
+    const continued = turnBudgets({
+      limitOrigin: 'autonomous',
+      limits,
+      carriedUsage: { promptTokens: 400, completionTokens: 200, totalTokens: 600 }
+    });
+    assert.equal(continued.maxTokensPerRun, 400);
+    // A run that spent its budget before the pause still answers once.
+    const spent = turnBudgets({
+      limitOrigin: 'autonomous',
+      limits,
+      carriedUsage: { promptTokens: 900, completionTokens: 300 }
+    });
+    assert.equal(spent.maxTokensPerRun, 1);
+  });
 });
 
 describe('ChatHost: compaction checkpoints of the turn', () => {
