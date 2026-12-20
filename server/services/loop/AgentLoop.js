@@ -1072,15 +1072,23 @@ export class AgentLoop {
           // the run's content is the accepted attempt alone. Only while a
           // round is left; otherwise the seam sees `canRetry: false` and the
           // answer stands as it is.
-          const canRetry = !forceFinish && iteration < maxRounds;
+          // The budget this answer ends on (`tokens`, `rounds`, `tools_dead`),
+          // or null. An answer without tool calls skips the gates below, so a
+          // spent token budget or the last round counts here too: no retry
+          // may start another model call past either.
+          let budgetReason = null;
+          if (forceFinish) budgetReason = forceReason;
+          else if (maxTokensPerRun > 0 && runBudget.total >= maxTokensPerRun) {
+            budgetReason = 'tokens';
+          } else if (iteration >= maxRounds) budgetReason = 'rounds';
+          const canRetry = budgetReason === null;
           const review = await runHooks(seams, 'onAnswer', ctx, {
             content,
             stepText,
             finishReason,
             iteration,
             canRetry,
-            // The budget that forced this answer (`tokens`, `rounds`, `tools_dead`), or null.
-            budgetReason: forceFinish ? forceReason : null
+            budgetReason
           });
           if (canRetry && typeof review?.retry === 'string' && review.retry) {
             if (review.error) {

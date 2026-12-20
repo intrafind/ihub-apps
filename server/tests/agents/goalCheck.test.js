@@ -20,6 +20,7 @@ import {
   goalOf,
   goalSeam,
   parseVerdict,
+  restoreGoalEnd,
   runGoalCheck,
   transcriptText
 } from '../../services/agents/goalCheck.js';
@@ -454,6 +455,30 @@ test('a run that uses up its tool rounds ends needing attention with budget_roun
   assert.equal(end.endState, 'needs_attention');
 });
 
+test('a text-only answer past the token budget ends with budget_tokens and starts no other call', async () => {
+  const { loop, requests } = makeLoop([textTurn('Supplier A so far.'), textTurn('never asked')]);
+  const { check, seen } = scripted([{ verdict: 'not_met', reason: 'B and C are missing.' }]);
+  const seam = goalSeam({ check });
+  // The one answer uses 110 tokens, with no tool call to pass the gates.
+  const { runId } = await run(loop, seam, { policies: { budgets: { maxTokensPerRun: 100 } } });
+  assert.equal(seen.length, 1);
+  assert.equal(peekRunEnd(runId).reason, 'budget_tokens');
+  assert.equal(requests.length, 1, 'no further model call');
+});
+
+test('text-only answers that use up the rounds end with budget_rounds', async () => {
+  const { loop } = makeLoop([textTurn('A.'), textTurn('A and B.')]);
+  const { check } = scripted([
+    { verdict: 'not_met', reason: 'B is missing.' },
+    { verdict: 'not_met', reason: 'C is missing.' }
+  ]);
+  const seam = goalSeam({ check, maxChecks: 5 });
+  const { runId } = await run(loop, seam, { policies: { budgets: { maxToolRounds: 2 } } });
+  const end = peekRunEnd(runId);
+  assert.equal(end.reason, 'budget_rounds');
+  assert.deepEqual(end.open, ['C is missing.']);
+});
+
 test('a met goal at the budget stands; the budget does not override it', async () => {
   const { loop } = makeLoop([toolTurn('c1', 'a'), textTurn('All three.')]);
   const { check } = scripted([{ verdict: 'met', reason: 'Done.' }]);
@@ -532,6 +557,21 @@ test('a goal whose hand-over fails ends as before', async () => {
   assert.match(end.action, /send the goal again/);
 });
 
+test('the time limit is watched from the first call a resumed run makes, before any step', async () => {
+  const { abortCause } = await import('../../services/chat/abortCause.js');
+  const { check } = scripted([]);
+  const seam = goalSeam({ check });
+  const controller = new AbortController();
+  const runId = `run-goal-resumed-${++runCounter}`;
+  // A run continued after an approval runs the approved call before its
+  // first step: only the call's hook has seen the run's signal.
+  await seam.preTool({ runId, signal: controller.signal, messages: [] }, {});
+  controller.abort(abortCause('time_limit'));
+  const end = peekRunEnd(runId);
+  assert.equal(end?.reason, 'budget_time');
+  assert.equal(end.endState, 'needs_attention');
+});
+
 test('each check goes into the ledger too, and a re-sync rebuilds its frame', async () => {
   const { runLog, events } = await captureRunLog();
   const { runId } = await runLog.startRun({ kind: 'chat', user: { id: 'user-ada' } });
@@ -555,4 +595,54 @@ test('each check goes into the ledger too, and a re-sync rebuilds its frame', as
     live.map(frame => [frame.type, frame.data]),
     'a reload shows the same rows'
   );
+});
+
+test('the goal’s end is in the ledger, so a restarted server restores it', async () => {
+  const { runLog, events } = await captureRunLog();
+  const { runId } = await runLog.startRun({ kind: 'chat', user: { id: 'user-ada' } });
+  const { loop } = makeLoop([toolTurn('c1', 'a'), textTurn('A only.')], { runLog });
+  const { check } = scripted([{ verdict: 'not_met', reason: 'B is missing.' }]);
+  await run(loop, goalSeam({ check }), {
+    runId,
+    policies: { budgets: { maxToolRounds: 1 } }
+  });
+  const live = peekRunEnd(runId);
+  assert.equal(live.reason, 'budget_rounds');
+  const ledger = events.filter(event => event.runId === runId);
+
+  resetRunEnds(); // the restart: memory is gone, the ledger is not
+  const restored = restoreGoalEnd(runId, ledger);
+  assert.deepEqual(restored, live);
+  assert.deepEqual(peekRunEnd(runId), live);
+  assert.equal(restoreGoalEnd(runId, ledger), null, 'an end already held stands');
+});
+
+test('a ledger whose last check carries no end restores nothing', () => {
+  const ledger = [
+    { type: RUN_LOG_EVENTS.GOAL_CHECK, data: { end: { reason: 'budget_time' } } },
+    { type: RUN_LOG_EVENTS.GOAL_CHECK, data: { outcome: 'met' } }
+  ];
+  assert.equal(restoreGoalEnd('run-restore-none', ledger), null);
+  assert.equal(peekRunEnd('run-restore-none'), null);
+});
+
+test('a goal that goes on in a new run is restored as going on', async () => {
+  const { runLog, events } = await captureRunLog();
+  const { runId } = await runLog.startRun({ kind: 'chat', user: { id: 'user-ada' } });
+  const { loop } = makeLoop([toolTurn('c1', 'a'), textTurn('A only.')], { runLog });
+  const { check } = scripted([{ verdict: 'not_met', reason: 'B is missing.' }]);
+  await run(loop, goalSeam({ check, continueGoal: () => true }), {
+    runId,
+    policies: { budgets: { maxToolRounds: 1 } }
+  });
+  const live = peekRunEnd(runId);
+  assert.equal(live.continues, true);
+
+  resetRunEnds();
+  const restored = restoreGoalEnd(
+    runId,
+    events.filter(event => event.runId === runId)
+  );
+  assert.equal(restored.continues, true, 'a restart does not notify a goal that goes on');
+  assert.equal(restored.action, live.action);
 });
