@@ -964,6 +964,8 @@ export function reduceRunEvent(state, envelope) {
         activityOrigin: originOrNull(data.activityOrigin),
         // The server says the hits are on the open web (a shipped engine); a share keeps them.
         publicHits: data.publicHits === true ? true : null,
+        // The admin's review model let the call run without asking (#4485).
+        approvedBy: data.approvedBy === 'review' ? 'review' : null,
         args: data.args,
         execution: data.execution || 'server',
         // Set by the server on a call that runs side by side with others of its

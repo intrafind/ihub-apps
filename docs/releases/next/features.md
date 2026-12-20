@@ -1,5 +1,33 @@
 # Features — Unreleased
 
+## Let a Review Model Decide Which Tool Calls Need a Person
+
+**For:** admins · **Available:** off by default; switch it on and choose a model
+
+People who approve every tool call stop reading the cards. With **Review before asking**, a model
+you choose looks at a call first. If the call is plainly what the person asked for, it runs without
+an approval card. Otherwise the card appears as before.
+
+- **Always ask** rules, hooks that ask, new or changed actions and runs nobody started still ask a
+  person every time.
+- If the review fails or takes too long, the card appears.
+- In the chat, the call says **approved by the automatic review**. Every decision is in the audit log.
+
+Switch it on in **Admin → Security → Tool approval** (`toolApproval.review`).
+
+**Learn more:** [Tool Approval → Review before asking](../../tool-approval.md#review-before-asking)
+
+## See What Fills a Chat's Context
+
+**For:** users · **Available:** on by default, for models with a known context window
+
+Select the token counter above the chat input to see what fills the model's context window: the
+app's instructions, the tools, the conversation and, while an answer runs, its tools' results. You
+also see the room kept for the answer and what is still free. This shows whether a new chat or
+fewer attachments would help.
+
+**Learn more:** [User Guide → The chat input](../../user-guide.md#the-chat-input)
+
 ## Decide for Many Tools at Once, and Ask Your Own Policy Service
 
 **For:** admins · **Available:** on by default; nothing changes until you add a rule or hook

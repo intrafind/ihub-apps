@@ -133,6 +133,11 @@ in the form again. The values stay with the chat, so they are still there when y
 - **Incognito mode** below the input starts a chat that is not saved and disappears when you leave
   or reload the page.
 - The counter above the input shows roughly how much of the model's context window the chat uses.
+  Select it to see what fills the window: the app's **Instructions**, the **Tools** the assistant
+  can use, the **Conversation** with your attached files, and, while an answer runs, its **Tool
+  results**. It also shows the room kept free for the answer and what is still free. Once the
+  answer is done, the panel shows what your next message sends: tool results are not sent again,
+  so they no longer appear. If the conversation takes most of the room, a new chat helps.
 
 #### One menu for + and /
 

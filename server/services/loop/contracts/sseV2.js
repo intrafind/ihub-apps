@@ -108,6 +108,19 @@ export const contextUsageData = z.object({
   systemTokens: z.number().int().nonnegative().optional(),
   /** The model the figure was counted for (a turn's end only). */
   modelId: z.string().optional(),
+  /**
+   * What fills the window (#4486), estimated and scaled to add up to
+   * `inputTokens`: instructions (system prompt), tool definitions, the
+   * conversation and this turn's tool calls and results.
+   */
+  breakdown: z
+    .object({
+      instructions: z.number().int().nonnegative(),
+      tools: z.number().int().nonnegative(),
+      conversation: z.number().int().nonnegative(),
+      toolResults: z.number().int().nonnegative()
+    })
+    .optional(),
   step: z.number().int().nonnegative().optional()
 });
 
@@ -361,7 +374,12 @@ export const toolStartedData = z.object({
    * A `delegate` call: the sub-agent it starts, by the run id the call gives
    * it (`delegation/childRunIds.js`), a short title of its task and its state.
    */
-  child: childStartedSchema.optional()
+  child: childStartedSchema.optional(),
+  /**
+   * A call a mode would have asked a person about, which the admin's review
+   * model let run without asking (`toolApproval.review`, #4485).
+   */
+  approvedBy: z.literal('review').optional()
 });
 
 export const toolProgressData = z.object({

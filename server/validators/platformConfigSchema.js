@@ -1601,6 +1601,20 @@ export const platformConfigSchema = z
             const problem = toolHooksProblem(value, 'toolApproval.hooks');
             if (problem) ctx.addIssue({ code: 'custom', message: problem });
           })
+          .optional(),
+        /**
+         * Review before asking (#4485): a model the admin chooses looks at a
+         * call a mode would ask about, and lets it run without a card when it
+         * is plainly what the person asked for. Off by default; fails closed
+         * (`services/tools/toolApprovalReview.js`).
+         */
+        review: z
+          .object({
+            enabled: z.boolean().optional(),
+            modelId: z.string().nullable().optional(),
+            timeoutMs: z.number().int().min(1000).max(60000).optional()
+          })
+          .strict()
           .optional()
       })
       .optional(),

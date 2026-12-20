@@ -763,6 +763,12 @@ function rowFacts(t, item, { count = null } = {}) {
   if (item.integration) {
     facts.push({ key: 'via', text: t('toolActivity.via', { name: item.integration }) });
   }
+  if (item.approvedBy === 'review') {
+    facts.push({
+      key: 'reviewed',
+      text: t('toolActivity.approvedByReview', 'approved by the automatic review')
+    });
+  }
   if (item.status === 'error') {
     facts.push({ key: 'failed', text: failedLabel(t), tone: 'failed' });
   } else if (item.status === 'awaiting') {
