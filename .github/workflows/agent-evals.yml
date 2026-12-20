@@ -148,8 +148,12 @@ jobs:
             AGENT_EVAL_KEY_3 OPENAI_API_KEY ANTHROPIC_API_KEY REDTEAM_BASE_URL REDTEAM_API_KEY; do
             value="${!name}"
             [ ${#value} -ge 4 ] || continue
-            host="${value#*://}"; host="${host%%/*}"
-            for needle in "$value" "$host"; do
+            needles=("$value")
+            # Only an endpoint has a host worth looking for; a key is looked for as it is.
+            case "$value" in
+              *://*) host="${value#*://}"; host="${host%%/*}"; needles+=("$host") ;;
+            esac
+            for needle in "${needles[@]}"; do
               if grep -rqF -- "$needle" agent-eval-report; then
                 echo "::error::A value of $name is still in the report; nothing is uploaded."
                 exit 1

@@ -30,7 +30,6 @@ import { DEMO_ADMIN } from '../../config/demo-credentials.mjs';
 import crypto from 'node:crypto';
 import fs from 'node:fs';
 import path from 'node:path';
-import { execFileSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 import { AGENT_INSTRUCTIONS, HANDBOOK, TASKS } from './tasks.mjs';
 import { modelSpecsFrom } from './models.mjs';
@@ -285,15 +284,10 @@ async function runTask(agentId, task) {
   };
 }
 
+/** The commit under test, as CI names it; a local run has none. */
 function commitOf() {
-  try {
-    return execFileSync('git', ['rev-parse', '--short', 'HEAD'], {
-      cwd: root,
-      encoding: 'utf8'
-    }).trim();
-  } catch {
-    return undefined;
-  }
+  const sha = process.env.GITHUB_SHA;
+  return sha ? sha.slice(0, 9) : undefined;
 }
 
 async function main() {
@@ -336,7 +330,21 @@ async function main() {
     const results = [];
     for (const task of tasks) {
       console.log(`[agent-evals] ${model.id} · ${task.id}`);
-      const { result, runs, chatId } = await runTask(agent.id, task);
+      let outcome;
+      try {
+        outcome = await runTask(agent.id, task);
+      } catch (error) {
+        // A task that breaks the runner counts as failed; the other tasks and the report go on.
+        console.error(
+          `[agent-evals]   ${task.id} failed: ${scrub(String(error?.message || error), secrets)}`
+        );
+        outcome = {
+          result: { ...taskResult(task, { endState: 'error' }), error: 'runner_error' },
+          runs: [],
+          chatId: null
+        };
+      }
+      const { result, runs, chatId } = outcome;
       const trace = path.join('traces', model.id, `${task.id}.json`);
       fs.mkdirSync(path.dirname(path.join(OUT, trace)), { recursive: true });
       fs.writeFileSync(

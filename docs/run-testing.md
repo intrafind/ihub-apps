@@ -597,10 +597,16 @@ The agent evaluation gives a planned agent twelve fixed tasks on real models and
 The tasks are in `tests/evals/agents/tasks.mjs`: seven in English and five in German. Two are answered from a small project, two from documents in iFinder, and one cannot be done. The iFinder is the stand-in of the golden tests (`server/tests/golden/surfaces/ifinderStandIn.js`): the target starts it and installs it as the integration `ifinder`, so iHub signs its tokens and sends its requests as to a real iFinder. The stand-in only filters by the words of a query; it does not rank like a real iFinder. Each task names the end states that count as right and patterns its answer must contain. A check is a pattern, not a model's judgement, so a report means the same every night.
 
 ```bash
-node tests/evals/agents/start-target.mjs --stub &        # a fresh server with the model stub only
-node tests/evals/agents/run.mjs --stub                    # proves the runner and the iFinder path; no key needed
-AGENT_EVAL_MODELS='[{"id":"qwen","modelId":"Qwen/Qwen3-32B","url":"http://gpu:8000/v1"}]' \
-  node tests/evals/agents/start-target.mjs &              # the same server with real models
+# With the stub: proves the runner and the iFinder path; no key needed.
+node tests/evals/agents/start-target.mjs --stub &
+until curl -sf http://127.0.0.1:3402/api/health > /dev/null; do sleep 2; done
+node tests/evals/agents/run.mjs --stub
+kill %1                                                   # stop the stub server before the next one
+
+# With real models: both commands read the same AGENT_EVAL_MODELS.
+export AGENT_EVAL_MODELS='[{"id":"qwen","modelId":"Qwen/Qwen3-32B","url":"http://gpu:8000/v1"}]'
+node tests/evals/agents/start-target.mjs &
+until curl -sf http://127.0.0.1:3402/api/health > /dev/null; do sleep 2; done
 node tests/evals/agents/run.mjs --tasks ticket-counts,hotel-limit   # some tasks only
 ```
 
@@ -614,7 +620,7 @@ The runner writes `agent-eval-report/`:
 | `report.json` | the same numbers, and the answer's first 400 characters |
 | `traces/<model>/<task>.json` | the ledger events of every run of the task: the chat, its plan and any sub-agent |
 
-Every number comes from the ledger events of the task's runs, read as the demo administrator. Endpoints and keys are replaced before anything is written.
+Every number comes from the ledger events of the task's runs, read as the demo administrator. Keys, and endpoints given through `urlEnv`, are replaced before anything is written. An endpoint written inline as `url` is not secret and stays in the report as given. A task that breaks the runner counts as failed, and the report is still written.
 
 **The bar.** On the reference model, 9 of every 10 tasks end in a named end state (the agent called `finish_run`) without a plan that stayed invalid after its repairs: 11 of the 12 tasks. The run exits with 1 when the bar is missed.
 
