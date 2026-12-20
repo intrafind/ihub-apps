@@ -1,5 +1,21 @@
 # Features — Unreleased
 
+## See How Sensitive Chats Are Before Automatic Model Routing
+
+**For:** admins · **Available:** off by default; switch it on in a file
+
+Automatic model routing will send each chat turn only to models you cleared for how sensitive it
+is. Its first part, **observe mode**, counts how many turns contain bank details, tax ids, secrets
+or your own words, and whether a cleared model exists for them. It changes nothing: chats keep
+their models.
+
+- Clear a model with `dataHandling.maxSensitivity` in its configuration.
+- The counts are in the telemetry metric `ihub.routing.decisions`, without text or names.
+
+Switch it on in `contents/config/modelRouting.json` (`mode: "observe"`).
+
+**Learn more:** [Automatic Model Routing](../../model-routing.md)
+
 ## Let a Review Model Decide Which Tool Calls Need a Person
 
 **For:** admins · **Available:** off by default; switch it on and choose a model

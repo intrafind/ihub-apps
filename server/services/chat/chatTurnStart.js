@@ -49,6 +49,7 @@ import { getIntegrationConnectionService } from '../integrations/auth/Integratio
 import { resolveChatScopes, resolveChatSearches } from '../integrations/scopes/index.js';
 import { appendMcpAppContext, renderMcpAppContext } from '../mcp/mcpAppContext.js';
 import { startAgentProcedure, tryHandleMentionWorkflow } from '../workflow/mentionWorkflow.js';
+import { observeSensitivity } from '../routing/observeTurn.js';
 import { hydrateHistoryForPrompt, prepareTurnFiles } from '../chatFiles/ChatFileService.js';
 import { SSE_V2_EVENTS } from '../../../shared/runEvents.js';
 import { KNOWLEDGE_REFRESH_PHASE } from '../../../shared/run/knowledgeRefresh.js';
@@ -1183,6 +1184,38 @@ async function checkGuardrails(draft) {
 }
 
 /**
+ * The observe mode of automatic model routing (`services/routing/observeTurn.js`):
+ * counts how sensitive the turn is and what routing would do with its model,
+ * after the turn has moved on. Changes nothing and never refuses.
+ *
+ * A turn without a new message has nothing new to assess, and a turn rebuilt
+ * from its job was counted when it was posted.
+ *
+ * @param {Object} draft
+ * @returns {null}
+ */
+function observeModelRouting(draft) {
+  const { request } = draft;
+  if (request.runAgain || request.wake || request.storedQuestion || draft.connectResume?.record) {
+    return null;
+  }
+  const models = configCache.getModels()?.data || [];
+  observeSensitivity({
+    user: draft.user,
+    appId: request.appId,
+    app: draft.chatApp,
+    modelId:
+      draft.settings.modelId ||
+      draft.chatApp?.preferredModel ||
+      models.find(model => model.default)?.id ||
+      null,
+    messages: draft.conversation,
+    models
+  });
+  return null;
+}
+
+/**
  * What the stored user message carries besides its text: whether it was
  * spoken in voice mode (only when voice mode is on, like the request
  * builder), the goal's condition of a message sent to work until done, and
@@ -1469,6 +1502,9 @@ const PREPARE_STEPS = Object.freeze([
   readUploads,
   buildConversation,
   checkGuardrails,
+  // After the guardrails: a message they refuse is never sent, so it is not
+  // counted. Never refuses.
+  observeModelRouting,
   // After the guardrails: a message they refuse answers no question and
   // cancels none (the person may still edit it or send it anyway).
   settlePendingClarifications,

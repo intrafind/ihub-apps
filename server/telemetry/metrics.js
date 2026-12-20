@@ -150,7 +150,13 @@ const ALLOWED_METRIC_LABELS = new Set([
   // what a person did after the browser check: GUARDRAIL_BROWSER_EVENTS
   'guardrail.browser_event',
   // how a guardrail evaluation run ended (#4433): GUARDRAIL_EVAL_OUTCOMES
-  'guardrail_eval.outcome'
+  'guardrail_eval.outcome',
+  // automatic model routing (#2900): ROUTING_METRIC_MODES / ROUTING_METRIC_OUTCOMES / the
+  // level's rank (0-7, never the admin's level id) / ROUTING_METRIC_STAGES
+  'routing.mode',
+  'routing.outcome',
+  'routing.level_rank',
+  'routing.stage'
 ]);
 
 /** The label keys metrics may carry (tests and docs read it). */
@@ -275,6 +281,10 @@ let guardrailDurationHistogram = null;
 let guardrailThreadJobsCounter = null;
 let guardrailThreadDurationHistogram = null;
 let guardrailBrowserEventsCounter = null;
+// automatic model routing (#2900)
+let routingDecisionsCounter = null;
+let routingDurationHistogram = null;
+let routingDetectorErrorsCounter = null;
 // guardrail evaluation (#4433)
 let guardrailEvalRunsCounter = null;
 let guardrailEvalDurationHistogram = null;
@@ -1648,6 +1658,21 @@ function initializeOperationsInstruments(meter) {
       'What the browser check of the content guardrails reported: a warning in test mode, a message masked or edited after a warning, by event and the guardrail action',
     unit: '{event}'
   });
+  routingDecisionsCounter = meter.createCounter('ihub.routing.decisions', {
+    description:
+      "Model routing decisions by rollout mode, outcome and the rank of the turn's sensitivity level (per process: sum across workers)",
+    unit: '{decision}'
+  });
+  routingDurationHistogram = meter.createHistogram('ihub.routing.duration', {
+    description: 'Time one stage of model routing took for a turn',
+    unit: 's',
+    advice: { explicitBucketBoundaries: SHORT_DURATION_BUCKETS }
+  });
+  routingDetectorErrorsCounter = meter.createCounter('ihub.routing.detector_errors', {
+    description:
+      "Turns whose sensitivity check failed and were treated as the policy's detector-error level",
+    unit: '{turn}'
+  });
   guardrailEvalRunsCounter = meter.createCounter('ihub.guardrail_eval.runs', {
     description:
       'Guardrail evaluation runs an admin started, by how they ended (per process: sum across workers)',
@@ -2865,5 +2890,55 @@ export function recordGuardrailCheck({ stage, detector, outcome, action, seconds
         ? { 'error.type': labels['guardrail.outcome'] }
         : {})
     });
+  });
+}
+
+/** The rollout modes of `ihub.routing.*`; `route` and `enforce` follow with routing. */
+export const ROUTING_METRIC_MODES = Object.freeze(['off', 'observe', 'route', 'enforce']);
+const ROUTING_MODE_SET = new Set(ROUTING_METRIC_MODES);
+
+/** What a routing decision came to. Observe mode reports what routing would have done. */
+export const ROUTING_METRIC_OUTCOMES = Object.freeze([
+  'would_pass',
+  'would_reroute',
+  'would_refuse'
+]);
+const ROUTING_OUTCOME_SET = new Set(ROUTING_METRIC_OUTCOMES);
+
+/** The stages of `ihub.routing.duration`. */
+export const ROUTING_METRIC_STAGES = Object.freeze(['sensitivity']);
+const ROUTING_STAGE_SET = new Set(ROUTING_METRIC_STAGES);
+
+/**
+ * Record one model routing decision (`ihub.routing.decisions`,
+ * `ihub.routing.duration`, `ihub.routing.detector_errors`). The level is its
+ * rank in the policy's list (0 = lowest), so the label set stays closed
+ * however an admin names levels.
+ *
+ * @param {Object} input
+ * @param {string} input.mode - One of {@link ROUTING_METRIC_MODES}
+ * @param {string} input.outcome - One of {@link ROUTING_METRIC_OUTCOMES}
+ * @param {number} input.levelRank - 0 to 7
+ * @param {boolean} [input.detectorError]
+ * @param {number} [input.seconds] - Time of the sensitivity stage
+ * @example
+ * recordRoutingAssessment({ mode: 'observe', outcome: 'would_reroute', levelRank: 2, seconds: 0.004 });
+ */
+export function recordRoutingAssessment({ mode, outcome, levelRank, detectorError, seconds }) {
+  if (!routingDecisionsCounter) return;
+  const rank =
+    Number.isInteger(levelRank) && levelRank >= 0 && levelRank < 8 ? String(levelRank) : 'other';
+  safely('routing decision', () => {
+    routingDecisionsCounter.add(1, {
+      'routing.mode': inSet(mode, ROUTING_MODE_SET),
+      'routing.outcome': inSet(outcome, ROUTING_OUTCOME_SET),
+      'routing.level_rank': rank
+    });
+    if (detectorError === true) routingDetectorErrorsCounter.add(1, {});
+    if (Number.isFinite(seconds) && seconds >= 0) {
+      routingDurationHistogram.record(seconds, {
+        'routing.stage': inSet('sensitivity', ROUTING_STAGE_SET)
+      });
+    }
   });
 }
