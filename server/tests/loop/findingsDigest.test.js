@@ -906,9 +906,9 @@ test('recall with a pattern returns only the matching lines, with two lines arou
 });
 
 test('recall with a pattern is plain text, never a regular expression', () => {
-  const entry = { ref: 'r1', name: 't', args: '', content: 'a.b\naxb\n(a+)+$' };
+  const entry = { ref: 'r1', name: 't', args: '', content: 'a.b\naxb\n(x|y)*$' };
   assert.match(recallMatches(entry, 'a.b'), /1 of 3 lines contain/);
-  assert.match(recallMatches(entry, '(a+)+$'), /1 of 3 lines contain/);
+  assert.match(recallMatches(entry, '(x|y)*$'), /1 of 3 lines contain/);
   assert.match(recallMatches(entry, 'nothing'), /No line contains "nothing"/);
 });
 
