@@ -643,6 +643,40 @@ export function createIFinderBrowserLimiter(config = {}) {
 }
 
 /**
+ * How many reports of the browser check of the content guardrails one user
+ * may send (`POST /api/guardrails/browser-events`): one per sent message at
+ * most, in batches of up to 20 events.
+ */
+export const GUARDRAIL_BROWSER_EVENTS_RATE_LIMIT = Object.freeze({
+  limit: 30,
+  windowMs: 60 * 1000
+});
+
+/**
+ * The limiter of `POST /api/guardrails/browser-events`: per signed-in user,
+ * per address for anonymous visitors, counted across the workers of one
+ * server. Its 429 is `RATE_LIMITED` with `Retry-After`.
+ *
+ * @param {{limit?: number, windowMs?: number}} [config] - Overrides for tests.
+ * @returns {Function} Express rate limiter middleware
+ */
+export function createGuardrailBrowserEventsLimiter(config = {}) {
+  const settings = { ...GUARDRAIL_BROWSER_EVENTS_RATE_LIMIT, ...config };
+  return createRateLimiter(
+    {
+      ...settings,
+      message: 'Too many reports',
+      skipSuccessfulRequests: false,
+      skipFailedRequests: false
+    },
+    {},
+    'guardrail browser events',
+    undefined,
+    { shared: true, keyGenerator: userKeyOptions(settings).keyGenerator }
+  );
+}
+
+/**
  * The limiter of the sign-in for iHub in a frame of another site: the popup page and the two code
  * endpoints. The route file mounts it itself, one instance for all three, so they spend one
  * budget per address, counted across cluster workers. Limit and window are code defaults

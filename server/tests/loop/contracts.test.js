@@ -128,6 +128,7 @@ test('every RunLog event type has a data schema and validates a minimal payload'
     'todo/list': { callId: 'call-1', items: [] },
     'sources/added': { items: [] },
     'knowledge/scope': { projects: [{ id: 'prj_1', mode: 'loaded' }] },
+    'guardrail/notice': { kind: 'blocked', message: 'x' },
     error: { code: 'PROVIDER_ERROR', message: 'x' }
   };
   for (const type of RUN_LOG_EVENT_LIST) {

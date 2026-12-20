@@ -102,6 +102,8 @@ function LayoutShell() {
       !pathnameEquals(location.pathname, '/apps/'),
     [location.pathname]
   );
+  // A chat with an agent is the same chat page under /agents/:agentId/chats/.
+  const isAgentChatPage = /^\/agents\/[^/]+\/chats\/[^/]+\/?$/.test(location.pathname);
   // Help brings its own scroller (sticky contents, search and outline), so it
   // fills the height like an app chat in every layout.
   const isHelpPage =
@@ -110,7 +112,7 @@ function LayoutShell() {
   // page: with a footer below it, its bottom would be cut off.
   const isSearchPage = pathnameEquals(location.pathname, '/search');
   // Pages that fill the shell's height and scroll inside themselves.
-  const fillsShell = isAppPage || isHelpPage || isSearchPage;
+  const fillsShell = isAppPage || isAgentChatPage || isHelpPage || isSearchPage;
   // Pages that bring their own full-height layout and padding; everything
   // else (prompts, CMS pages, workflows, settings) keeps the classic centered
   // container it had under the old header. All of them sit on the shell's

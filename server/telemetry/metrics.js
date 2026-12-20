@@ -135,7 +135,17 @@ const ALLOWED_METRIC_LABELS = new Set([
   'ihub.goal.verdict',
   'ihub.goal.outcome',
   // the plan changes of planned runs: closed set, see PLAN_AMEND_OUTCOMES
-  'ihub.plan.outcome'
+  'ihub.plan.outcome',
+  // content guardrails (#4432): closed sets, see GUARDRAIL_STAGES / GUARDRAIL_DETECTORS /
+  // GUARDRAIL_OUTCOMES / GUARDRAIL_ACTIONS. Never a guardrail id: admins name those.
+  'guardrail.stage',
+  'guardrail.detector',
+  'guardrail.outcome',
+  'guardrail.action',
+  // what one job of the guardrail check thread came to: GUARDRAIL_THREAD_OUTCOMES
+  'guardrail.thread_outcome',
+  // what a person did after the browser check: GUARDRAIL_BROWSER_EVENTS
+  'guardrail.browser_event'
 ]);
 
 /** The label keys metrics may carry (tests and docs read it). */
@@ -253,6 +263,12 @@ let filesystemLimitGauge = null;
 let lockWaitHistogram = null;
 let clusterBusTimeoutsCounter = null;
 let securityEventsCounter = null;
+// content guardrails (#4432)
+let guardrailChecksCounter = null;
+let guardrailDurationHistogram = null;
+let guardrailThreadJobsCounter = null;
+let guardrailThreadDurationHistogram = null;
+let guardrailBrowserEventsCounter = null;
 let pendingFilesystemProvider = null;
 
 // iFinder browser and project items (#4098, plan 4.8)
@@ -1424,7 +1440,14 @@ export const SECURITY_EVENTS = Object.freeze([
   'jira_attachment_address_refused',
   // A call of a tainted run nobody watches was held for a person
   // (`services/run/seams/taintGate.js`).
-  'tool_parked'
+  'tool_parked',
+  // Content guardrails (#4432): an admin switched a guardrail from observing to
+  // acting, a confirmation token was refused, a secret of the installation was
+  // found, a person sent a message despite a guardrail.
+  'guardrail_mode_change',
+  'guardrail_confirmation_refused',
+  'guardrail_secret_hit',
+  'guardrail_overridden'
 ]);
 const SECURITY_SET = new Set(SECURITY_EVENTS);
 
@@ -1575,6 +1598,32 @@ function initializeOperationsInstruments(meter) {
   });
   securityEventsCounter = meter.createCounter('ihub.security.events', {
     description: 'Security-relevant events by kind; who and what is in the audit log',
+    unit: '{event}'
+  });
+  guardrailChecksCounter = meter.createCounter('ihub.guardrail.checks', {
+    description:
+      'Content guardrail checks by stage, detector, outcome and the action taken (per process: sum across workers)',
+    unit: '{check}'
+  });
+  guardrailDurationHistogram = meter.createHistogram('ihub.guardrail.duration', {
+    description: 'Time one content guardrail took to check a request or an answer',
+    unit: 's',
+    advice: { explicitBucketBoundaries: SHORT_DURATION_BUCKETS }
+  });
+  guardrailThreadJobsCounter = meter.createCounter('ihub.guardrail.thread.jobs', {
+    description:
+      'Long requests checked in the guardrail check thread, by outcome; cancelled means the caller gave up, any other outcome but ok was checked on the event loop instead (per process: sum across workers)',
+    unit: '{job}'
+  });
+  guardrailThreadDurationHistogram = meter.createHistogram('ihub.guardrail.thread.duration', {
+    description:
+      'Time from handing a long request to the guardrail check thread until it settled (answer, failure or cancellation), waiting included, by outcome',
+    unit: 's',
+    advice: { explicitBucketBoundaries: SHORT_DURATION_BUCKETS }
+  });
+  guardrailBrowserEventsCounter = meter.createCounter('ihub.guardrail.browser.events', {
+    description:
+      'What the browser check of the content guardrails reported: a warning in test mode, a message masked or edited after a warning, by event and the guardrail action',
     unit: '{event}'
   });
   ifinderBrowserRequestsCounter = meter.createCounter('ihub.ifinder.browser.requests', {
@@ -2548,4 +2597,125 @@ export function recordWorkflowWebhookRejection(reason) {
       'ihub.workflow.webhook_rejection': inSet(reason, WEBHOOK_REJECTION_SET)
     })
   );
+}
+
+/** The stages of `ihub.guardrail.*`. */
+export const GUARDRAIL_STAGES = Object.freeze(['input', 'output']);
+const GUARDRAIL_STAGE_SET = new Set(GUARDRAIL_STAGES);
+
+/** The detector types of `ihub.guardrail.*`; `none` when nothing fired. */
+export const GUARDRAIL_DETECTORS = Object.freeze([
+  'builtin',
+  'regex',
+  'wordlist',
+  'secrets',
+  'mixed',
+  'none'
+]);
+const GUARDRAIL_DETECTOR_SET = new Set(GUARDRAIL_DETECTORS);
+
+/** What one guardrail check came to. */
+export const GUARDRAIL_OUTCOMES = Object.freeze(['pass', 'hit', 'error', 'timeout']);
+const GUARDRAIL_OUTCOME_SET = new Set(GUARDRAIL_OUTCOMES);
+
+/**
+ * What one job of the guardrail check thread came to. Anything but `ok` is
+ * checked on the event loop by the caller, except `cancelled` (the caller gave up).
+ */
+export const GUARDRAIL_THREAD_OUTCOMES = Object.freeze([
+  'ok',
+  'error',
+  'thread_ended',
+  'timeout',
+  'queue_full',
+  'cancelled'
+]);
+const GUARDRAIL_THREAD_OUTCOME_SET = new Set(GUARDRAIL_THREAD_OUTCOMES);
+
+/**
+ * Record one job of the guardrail check thread (`ihub.guardrail.thread.jobs`,
+ * `ihub.guardrail.thread.duration`).
+ *
+ * @param {string} outcome - One of {@link GUARDRAIL_THREAD_OUTCOMES}
+ * @param {number} [seconds] - From hand-over to answer, waiting included
+ *
+ * @example
+ * recordGuardrailThreadJob('ok', 0.41);
+ */
+export function recordGuardrailThreadJob(outcome, seconds) {
+  if (!guardrailThreadJobsCounter) return;
+  const value = inSet(outcome, GUARDRAIL_THREAD_OUTCOME_SET);
+  safely('guardrail thread job', () => {
+    guardrailThreadJobsCounter.add(1, { 'guardrail.thread_outcome': value });
+    if (!Number.isFinite(seconds) || seconds < 0) return;
+    guardrailThreadDurationHistogram.record(seconds, {
+      'guardrail.thread_outcome': value,
+      ...(value === 'ok' || value === 'cancelled' ? {} : { 'error.type': value })
+    });
+  });
+}
+
+/** The action a guardrail took on the call (`pass` when it took none). */
+export const GUARDRAIL_ACTIONS = Object.freeze(['pass', 'observe', 'warn', 'block']);
+const GUARDRAIL_ACTION_SET = new Set(GUARDRAIL_ACTIONS);
+
+/** What the browser check reports (`POST /api/guardrails/browser-events`). */
+export const GUARDRAIL_BROWSER_EVENTS = Object.freeze([
+  'browser_would_warn',
+  'masked_in_browser',
+  'edited'
+]);
+const GUARDRAIL_BROWSER_EVENT_SET = new Set(GUARDRAIL_BROWSER_EVENTS);
+
+/**
+ * Record one report of the browser check (`ihub.guardrail.browser.events`).
+ *
+ * @param {string} event - One of {@link GUARDRAIL_BROWSER_EVENTS}
+ * @param {string} action - The guardrail's action, one of {@link GUARDRAIL_ACTIONS}
+ *
+ * @example
+ * recordGuardrailBrowserEvent('masked_in_browser', 'warn');
+ */
+export function recordGuardrailBrowserEvent(event, action) {
+  if (!guardrailBrowserEventsCounter) return;
+  safely('guardrail browser event', () =>
+    guardrailBrowserEventsCounter.add(1, {
+      'guardrail.browser_event': inSet(event, GUARDRAIL_BROWSER_EVENT_SET),
+      'guardrail.action': inSet(action, GUARDRAIL_ACTION_SET)
+    })
+  );
+}
+
+/**
+ * Record one guardrail check (`ihub.guardrail.checks`, `ihub.guardrail.duration`).
+ * Labels are closed sets; the guardrail id goes on the span, never here.
+ *
+ * @param {Object} check
+ * @param {string} check.stage - One of {@link GUARDRAIL_STAGES}
+ * @param {string} check.detector - One of {@link GUARDRAIL_DETECTORS}
+ * @param {string} check.outcome - One of {@link GUARDRAIL_OUTCOMES}
+ * @param {string} check.action - One of {@link GUARDRAIL_ACTIONS}
+ * @param {number} [check.seconds]
+ *
+ * @example
+ * recordGuardrailCheck({ stage: 'input', detector: 'builtin', outcome: 'hit', action: 'observe', seconds: 0.0008 });
+ */
+export function recordGuardrailCheck({ stage, detector, outcome, action, seconds }) {
+  if (!guardrailChecksCounter) return;
+  const labels = {
+    'guardrail.stage': inSet(stage, GUARDRAIL_STAGE_SET),
+    'guardrail.detector': inSet(detector, GUARDRAIL_DETECTOR_SET),
+    'guardrail.outcome': inSet(outcome, GUARDRAIL_OUTCOME_SET),
+    'guardrail.action': inSet(action, GUARDRAIL_ACTION_SET)
+  };
+  safely('guardrail check', () => {
+    guardrailChecksCounter.add(1, labels);
+    if (!Number.isFinite(seconds) || seconds < 0) return;
+    guardrailDurationHistogram.record(seconds, {
+      'guardrail.stage': labels['guardrail.stage'],
+      ...(labels['guardrail.outcome'] === 'error' || labels['guardrail.outcome'] === 'timeout'
+        ? { 'error.type': labels['guardrail.outcome'] }
+        : {})
+    });
+  });
 }

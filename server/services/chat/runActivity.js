@@ -159,6 +159,9 @@ function slim(envelope) {
     // Which projects the turn reached and how: shown with the stored answer.
     case SSE_V2_EVENTS.KNOWLEDGE_SCOPE:
       return envelope;
+    // A guardrail's notice on the answer: shown with the stored answer too.
+    case SSE_V2_EVENTS.GUARDRAIL_NOTICE:
+      return envelope;
     // Earlier results condensed or shortened (#3819): a row of its own.
     case SSE_V2_EVENTS.CONTEXT_COMPACTED:
       return envelope;

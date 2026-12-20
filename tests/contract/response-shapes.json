@@ -477,6 +477,10 @@
           "age": "number",
           "sizeApprox": "number"
         },
+        "config/guardrails.json": {
+          "age": "number",
+          "sizeApprox": "number"
+        },
         "config/installations.json": {
           "age": "number",
           "sizeApprox": "number"
@@ -1735,6 +1739,76 @@
           "name": "object"
         }
       ]
+    }
+  },
+  "GET /api/admin/guardrail-templates": {
+    "status": 200,
+    "shape": {
+      "items": [
+        {
+          "guardrail": "object",
+          "templateId": "string"
+        }
+      ]
+    }
+  },
+  "GET /api/admin/guardrails": {
+    "status": 200,
+    "shape": {
+      "items": [
+        {
+          "action": "string",
+          "appliesTo": "object",
+          "browser": "object",
+          "detectors": "array",
+          "enabled": "boolean",
+          "id": "string",
+          "message": "object",
+          "name": "object",
+          "onError": "string",
+          "override?": "object",
+          "scope": "array",
+          "stages": "array",
+          "unattended": "string",
+          "warnChoices?": "array"
+        }
+      ],
+      "nextCursor": "null"
+    }
+  },
+  "GET /api/admin/guardrails/:id": {
+    "status": 200,
+    "shape": {
+      "action": "string",
+      "appliesTo": {
+        "platform": "boolean"
+      },
+      "browser": {
+        "enabled": "boolean",
+        "mode": "string"
+      },
+      "detectors": [
+        {
+          "type": "string"
+        }
+      ],
+      "enabled": "boolean",
+      "id": "string",
+      "message": {
+        "de": "string",
+        "en": "string"
+      },
+      "name": {
+        "de": "string",
+        "en": "string"
+      },
+      "onError": "string",
+      "override": {
+        "allowed": "boolean"
+      },
+      "scope": ["string"],
+      "stages": ["string"],
+      "unattended": "string"
     }
   },
   "GET /api/admin/integrations/builder/:id": {
@@ -4038,6 +4112,7 @@
           "app": "string",
           "cid": "string",
           "ct": "number",
+          "gr": "object",
           "grp": "array",
           "id": "string",
           "lat": "number",
@@ -4091,6 +4166,68 @@
       },
       "to": "string",
       "total": "number"
+    }
+  },
+  "GET /api/admin/usage/guardrail-events": {
+    "status": 200,
+    "shape": {
+      "from": "string",
+      "items": [],
+      "nextCursor": "null",
+      "to": "string"
+    }
+  },
+  "GET /api/admin/usage/guardrails": {
+    "status": 200,
+    "shape": {
+      "browser": {
+        "edited": "number",
+        "masked": "number",
+        "people": "number",
+        "wouldWarn": "number"
+      },
+      "byApp": [],
+      "byGuardrail": [],
+      "byKind": [],
+      "byModel": [],
+      "bySource": [],
+      "byStage": [],
+      "bySurface": [],
+      "from": "string",
+      "generatedAt": "string",
+      "granularity": "string",
+      "previous": {
+        "blocked": "number",
+        "conversations": "number",
+        "errors": "number",
+        "events": "number",
+        "observed": "number",
+        "overridden": "number",
+        "people": "number",
+        "warned": "number"
+      },
+      "range": "string",
+      "recording": "boolean",
+      "series": [
+        {
+          "block": "number",
+          "error": "number",
+          "observe": "number",
+          "t": "string",
+          "warn": "number"
+        }
+      ],
+      "to": "string",
+      "totals": {
+        "blocked": "number",
+        "conversations": "number",
+        "errors": "number",
+        "events": "number",
+        "observed": "number",
+        "overridden": "number",
+        "people": "number",
+        "warned": "number"
+      }
     }
   },
   "GET /api/admin/usage/limits/groups": {
@@ -5770,6 +5907,13 @@
       "enabled": "boolean",
       "enforce": "boolean",
       "requiredVersion": "number"
+    }
+  },
+  "GET /api/guardrails/client-config": {
+    "status": 200,
+    "shape": {
+      "etag": "string",
+      "guardrails": []
     }
   },
   "GET /api/health": {

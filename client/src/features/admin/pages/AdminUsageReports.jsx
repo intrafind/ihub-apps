@@ -11,6 +11,7 @@ import RangeControl from '../components/usage/RangeControl';
 import UsageOverview from '../components/usage/UsageOverview';
 import BreakdownTable from '../components/usage/BreakdownTable';
 import ReliabilityPanel from '../components/usage/ReliabilityPanel';
+import SafetyPanel from '../components/usage/SafetyPanel';
 import RequestLog from '../components/usage/RequestLog';
 import useUsageReportState from '../components/usage/useUsageReportState';
 import ConfirmDialog from '../../../shared/components/ConfirmDialog';
@@ -117,6 +118,7 @@ function AdminUsageReports() {
     ['overview', t('admin.usage.tabs.overview', 'Overview'), 'chart'],
     ['breakdown', t('admin.usage.tabs.breakdown', 'Breakdown'), 'table-cells'],
     ['reliability', t('admin.usage.tabs.reliability', 'Reliability'), 'exclamation-triangle'],
+    ['safety', t('admin.usage.tabs.safety', 'Safety'), 'shield-check'],
     ['requests', t('admin.usage.tabs.requests', 'Requests'), 'list'],
     ['limits', t('admin.usage.tabs.limits', 'Limits & quotas'), 'chart-bar']
   ];
@@ -177,6 +179,7 @@ function AdminUsageReports() {
         {state.tab === 'overview' && <UsageOverview state={state} />}
         {state.tab === 'breakdown' && <BreakdownTable state={state} />}
         {state.tab === 'reliability' && <ReliabilityPanel state={state} />}
+        {state.tab === 'safety' && <SafetyPanel state={state} />}
         {state.tab === 'requests' && <RequestLog state={state} />}
         {state.tab === 'limits' && <UsageQuotasPanel />}
       </div>

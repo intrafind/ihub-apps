@@ -226,13 +226,17 @@ class ChatService {
    * the event back.
    * @private
    */
-  _appendUserMessageEvent({ runId, messageId, content, attachments }) {
+  _appendUserMessageEvent({ runId, messageId, content, attachments, guardrailOverrides }) {
     try {
       this.runLog.append(runId, RUN_LOG_EVENTS.MESSAGE_USER, {
         step: 0,
         ...(messageId ? { messageId: String(messageId) } : {}),
         content: typeof content === 'string' ? content : '',
-        ...(attachments.length > 0 ? { attachments } : {})
+        ...(attachments.length > 0 ? { attachments } : {}),
+        // The content guardrails the person overruled to send it ("Send anyway").
+        ...(Array.isArray(guardrailOverrides) && guardrailOverrides.length > 0
+          ? { guardrailOverrides }
+          : {})
       });
     } catch (err) {
       logger.warn('Run ledger user message failed', {
