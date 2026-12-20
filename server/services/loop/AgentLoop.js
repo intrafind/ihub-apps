@@ -368,6 +368,7 @@ export class AgentLoop {
 
     const maxRounds = policies.budgets.maxToolRounds;
     const maxTokensPerRun = policies.budgets.maxTokensPerRun || 0;
+    const carriedTokens = policies.budgets.spentTokens || 0;
     // The wall-clock budget is an abort signal, not just a timestamp checked
     // between awaits: combined with the caller's signal it cuts an in-flight
     // model call or tool short when the invocation deadline passes.
@@ -384,6 +385,9 @@ export class AgentLoop {
     const signal = combineSignals(request.signal, deadline?.signal);
     const runBudget = request.state?.budget || { input: 0, output: 0, total: 0 };
     if (request.state) request.state.budget = runBudget;
+    // What the run spent, with what it spent before an approval paused it.
+    const tokensSpent = () => carriedTokens + runBudget.total;
+    const tokensUsedUp = () => maxTokensPerRun > 0 && tokensSpent() >= maxTokensPerRun;
 
     const options = { ...request.options };
     const responseSchema = options.responseSchema;
@@ -469,6 +473,24 @@ export class AgentLoop {
     // Whether the loop forces the final answer (a limit was reached): a seam's
     // `preStep` adds no instruction to go on then (`agents/todoList.js`).
     Object.defineProperty(ctx, 'forceFinish', { get: () => forceFinish });
+    /** The token budget is used up: the next call is the last, without tools. */
+    const closeTokenBudget = step => {
+      forceFinish = true;
+      forceReason = 'tokens';
+      ctx.messages.push(
+        nudgeMessage(tokenBudgetNudge({ spent: tokensSpent(), max: maxTokensPerRun }))
+      );
+      this._ledger(ledgerId, RUN_LOG_EVENTS.BUDGET_EXHAUSTED, {
+        step,
+        reason: 'tokens',
+        runUsage: {
+          promptTokens: runBudget.input,
+          completionTokens: runBudget.output,
+          totalTokens: runBudget.total
+        },
+        limits: { maxTokensPerRun, maxToolRounds: maxRounds }
+      });
+    };
     let reactiveAttempts = 0;
     // The provider's count of the last call's prompt and how many transcript
     // messages it held: the compaction check adds what came after instead of
@@ -689,6 +711,9 @@ export class AgentLoop {
         }
         if (outcome.terminate) return terminalResult(outcome.terminate);
       }
+      // A run that used up its tokens before an approval paused it gets the
+      // approved call's result, then only a final answer.
+      if (pendingCalls.length > 0 && tokensUsedUp()) closeTokenBudget(0);
 
       // Past the round cap, exactly one more call is allowed when a budget gate
       // fired on the last round without a tool-less final call having been
@@ -1077,8 +1102,10 @@ export class AgentLoop {
           // spent token budget or the last round counts here too: no retry
           // may start another model call past either.
           let budgetReason = null;
-          if (forceFinish) budgetReason = forceReason;
-          else if (maxTokensPerRun > 0 && runBudget.total >= maxTokensPerRun) {
+          // The context fallback withdraws the tools with no reason of its own:
+          // the budgets are still checked for its answer.
+          if (forceFinish && forceReason) budgetReason = forceReason;
+          else if (tokensUsedUp()) {
             budgetReason = 'tokens';
           } else if (iteration >= maxRounds) budgetReason = 'rounds';
           const canRetry = budgetReason === null;
@@ -1354,22 +1381,8 @@ export class AgentLoop {
             reason: 'tools_dead',
             limits: { maxTokensPerRun, maxToolRounds: maxRounds }
           });
-        } else if (maxTokensPerRun > 0 && runBudget.total >= maxTokensPerRun) {
-          forceFinish = true;
-          forceReason = 'tokens';
-          ctx.messages.push(
-            nudgeMessage(tokenBudgetNudge({ spent: runBudget.total, max: maxTokensPerRun }))
-          );
-          this._ledger(ledgerId, RUN_LOG_EVENTS.BUDGET_EXHAUSTED, {
-            step: iteration,
-            reason: 'tokens',
-            runUsage: {
-              promptTokens: runBudget.input,
-              completionTokens: runBudget.output,
-              totalTokens: runBudget.total
-            },
-            limits: { maxTokensPerRun, maxToolRounds: maxRounds }
-          });
+        } else if (tokensUsedUp()) {
+          closeTokenBudget(iteration);
         } else if (iteration >= maxRounds - 1) {
           forceFinish = true;
           forceReason = 'rounds';
