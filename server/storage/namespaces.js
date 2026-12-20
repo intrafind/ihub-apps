@@ -495,6 +495,13 @@ export const RUNTIME_NAMESPACES = Object.freeze({
    * failed, so the next start runs them again. Removed once every step ran.
    */
   userCleanups: 'user-cleanups',
+  /**
+   * Guardrail evaluation runs (#4433): one document per run (state, progress,
+   * scores; offsets and kinds only, never text), and per run one blob
+   * `<runId>__items` with the outcome of every text for the drill-down. The
+   * newest 50 runs are kept.
+   */
+  guardrailEvalRuns: 'guardrail-eval-runs',
   /** One-time import markers, shared by every runtime store that has one. */
   runtimeImports: 'runtime-imports'
 });

@@ -1,0 +1,495 @@
+// SPDX-FileCopyrightText: IntraFind Software AG
+// SPDX-License-Identifier: LicenseRef-iHub-Apps
+
+/**
+ * Admin → Guardrails → Evaluation (#4433): measure detectors and guardrails
+ * on evaluation sets before they act on real messages.
+ *
+ *   GET    /api/admin/guardrail-eval/sets                          sets, shipped first
+ *   GET    /api/admin/guardrail-eval/sets/{setId}                  one set's metadata
+ *   GET    /api/admin/guardrail-eval/sets/{setId}/entries          its texts (audited)
+ *   GET    /api/admin/guardrail-eval/detectors                     what can be evaluated
+ *   POST   /api/admin/guardrail-eval/runs                          start a run: 202 + Location
+ *   GET    /api/admin/guardrail-eval/runs                          runs, newest first
+ *   GET    /api/admin/guardrail-eval/runs/{runId}                  state, progress, scores
+ *   GET    /api/admin/guardrail-eval/runs/{runId}/items            texts behind a number (audited)
+ *   POST   /api/admin/guardrail-eval/runs/{runId}/_cancel          cancel a queued or running run
+ *   DELETE /api/admin/guardrail-eval/runs/{runId}                  delete an ended run
+ *   GET    /api/admin/guardrail-eval/guardrails/{id}/last-result   newest result of a guardrail
+ *
+ * Full admins only. Only the two routes marked "audited" answer texts of a
+ * set; every other answer holds ids, offsets, kinds and numbers. The texts
+ * never reach the audit log (the requests are marked as audited, with an
+ * explicit entry of ids and counts), a log line, a span or a metric.
+ *
+ * @module routes/admin/guardrailEval
+ */
+import { adminAuth } from '../../middleware/adminAuth.js';
+import { buildServerPath } from '../../utils/basePath.js';
+import { logAudit } from '../../services/AuditLogService.js';
+import { ServiceError } from '../../utils/ServiceError.js';
+import { sendWithLocation, segment } from '../../utils/created.js';
+import { limitFrom, pageOfList } from '../../utils/pagination.js';
+import { matchFindings } from '../../../shared/guardrails/evaluation/score.js';
+import { getSet, listSets, readEntries } from '../../services/guardrails/evaluation/setStore.js';
+import { getRunStore, isRunId } from '../../services/guardrails/evaluation/runStore.js';
+import { getEvalRunner } from '../../services/guardrails/evaluation/EvalRunner.js';
+import {
+  guardrailConfigHash,
+  listEvalDetectors
+} from '../../services/guardrails/evaluation/adapters.js';
+import { getCompiledGuardrails } from '../../services/guardrails/guardrailConfig.js';
+import {
+  ITEM_OUTCOMES,
+  runRequestSchema
+} from '../../services/guardrails/evaluation/evalSchemas.js';
+
+const BASE = '/api/admin/guardrail-eval';
+const ACTIVE_STATES = new Set(['queued', 'running']);
+
+function setNotFound(setId) {
+  return new ServiceError('GUARDRAIL_EVAL_SET_NOT_FOUND', 'No evaluation set with this id', {
+    details: { setId }
+  });
+}
+
+function runNotFound(runId) {
+  return new ServiceError('GUARDRAIL_EVAL_RUN_NOT_FOUND', 'No evaluation run with this id', {
+    details: { runId }
+  });
+}
+
+async function findRun(runId) {
+  if (!isRunId(runId)) throw runNotFound(runId);
+  await getEvalRunner().recoverStale();
+  const run = await getRunStore().get(runId);
+  if (!run) throw runNotFound(runId);
+  return run;
+}
+
+function audit(req, { action, resource, resourceId, summary, details }) {
+  req._auditLogged = true;
+  logAudit({ req, action, resource, resourceId, summary, details });
+}
+
+/** A run as the list shows it: no per-kind numbers. */
+function runSummary(run) {
+  return {
+    id: run.id,
+    setId: run.setId,
+    state: run.state,
+    progress: run.progress,
+    createdAt: run.createdAt,
+    startedAt: run.startedAt,
+    endedAt: run.endedAt,
+    detectors: (run.detectors || []).map(detector => ({
+      key: detector.key,
+      type: detector.type,
+      snapshot: detector.snapshot,
+      ...(detector.overall ? { overall: detector.overall } : {})
+    }))
+  };
+}
+
+export default function registerAdminGuardrailEvalRoutes(app) {
+  /**
+   * @swagger
+   * /api/admin/guardrail-eval/sets:
+   *   get:
+   *     summary: List the evaluation sets
+   *     description: "`{ items, nextCursor }`: metadata of every set, shipped sets first. No texts."
+   *     tags: [Admin - Guardrails]
+   *     security:
+   *       - bearerAuth: []
+   *       - sessionAuth: []
+   *     responses:
+   *       200:
+   *         description: The sets
+   *       403:
+   *         description: Admin access required
+   */
+  app.get(buildServerPath(`${BASE}/sets`), adminAuth, async (req, res) => {
+    const sets = await listSets();
+    res.json(
+      pageOfList(sets, {
+        limit: limitFrom(req.query.limit, { fallback: 100, max: 100 }),
+        cursor: req.query.cursor
+      })
+    );
+  });
+
+  /**
+   * @swagger
+   * /api/admin/guardrail-eval/sets/{setId}:
+   *   get:
+   *     summary: Get an evaluation set's metadata
+   *     description: Name, language, number of texts and expected findings by kind. No texts.
+   *     tags: [Admin - Guardrails]
+   *     security:
+   *       - bearerAuth: []
+   *       - sessionAuth: []
+   *     responses:
+   *       200:
+   *         description: The set
+   *       404:
+   *         description: "`GUARDRAIL_EVAL_SET_NOT_FOUND`"
+   */
+  app.get(buildServerPath(`${BASE}/sets/:setId`), adminAuth, async (req, res) => {
+    const set = await getSet(req.params.setId);
+    if (!set) throw setNotFound(req.params.setId);
+    res.json(set);
+  });
+
+  /**
+   * @swagger
+   * /api/admin/guardrail-eval/sets/{setId}/entries:
+   *   get:
+   *     summary: Read the texts of an evaluation set
+   *     description: "`{ items, nextCursor }` with `limit` (at most 100) and `cursor`. Each item is `{ id, text, expect, tags }`. Every read is an audit entry with the set id and the count."
+   *     tags: [Admin - Guardrails]
+   *     security:
+   *       - bearerAuth: []
+   *       - sessionAuth: []
+   *     responses:
+   *       200:
+   *         description: One page of texts
+   *       404:
+   *         description: "`GUARDRAIL_EVAL_SET_NOT_FOUND`"
+   */
+  app.get(buildServerPath(`${BASE}/sets/:setId/entries`), adminAuth, async (req, res) => {
+    const entries = await readEntries(req.params.setId);
+    if (!entries) throw setNotFound(req.params.setId);
+    const page = pageOfList(entries, {
+      limit: limitFrom(req.query.limit, { fallback: 50, max: 100 }),
+      cursor: req.query.cursor
+    });
+    audit(req, {
+      action: 'read',
+      resource: 'guardrailEvalSet',
+      resourceId: req.params.setId,
+      summary: `Read ${page.items.length} texts of evaluation set ${req.params.setId}`,
+      details: { setId: req.params.setId, count: page.items.length }
+    });
+    res.json(page);
+  });
+
+  /**
+   * @swagger
+   * /api/admin/guardrail-eval/detectors:
+   *   get:
+   *     summary: What can be evaluated now
+   *     description: "`{ items }`: the built-in patterns, and every guardrail of guardrails.json with a detector that can be evaluated (`{ kind: 'guardrail', guardrailId, name, kinds }`)."
+   *     tags: [Admin - Guardrails]
+   *     security:
+   *       - bearerAuth: []
+   *       - sessionAuth: []
+   *     responses:
+   *       200:
+   *         description: The detectors
+   */
+  app.get(buildServerPath(`${BASE}/detectors`), adminAuth, (req, res) => {
+    res.json({ items: listEvalDetectors() });
+  });
+
+  /**
+   * @swagger
+   * /api/admin/guardrail-eval/runs:
+   *   post:
+   *     summary: Start an evaluation run
+   *     description: |
+   *       Body `{ setId, detectors }`, where each detector is
+   *       `{ kind: 'guardrail', guardrailId }` or a detector given in full,
+   *       `{ kind: 'detector', type: 'builtin', patterns: ['email', 'iban'] }`.
+   *       Answers `202` with the queued run and its `Location`; poll it for
+   *       progress and the result.
+   *     tags: [Admin - Guardrails]
+   *     security:
+   *       - bearerAuth: []
+   *       - sessionAuth: []
+   *     responses:
+   *       202:
+   *         description: The run, queued; `Location` names it
+   *       400:
+   *         description: "`VALIDATION_FAILED` or `GUARDRAIL_EVAL_DETECTOR_UNAVAILABLE`"
+   *       404:
+   *         description: "`GUARDRAIL_EVAL_SET_NOT_FOUND`"
+   *       429:
+   *         description: "`GUARDRAIL_EVAL_QUEUE_FULL`: five runs wait already; `Retry-After` is set"
+   */
+  app.post(buildServerPath(`${BASE}/runs`), adminAuth, async (req, res) => {
+    req._auditLogged = true;
+    const parsed = runRequestSchema.safeParse(req.body || {});
+    if (!parsed.success) {
+      throw new ServiceError('VALIDATION_FAILED', 'Invalid evaluation run', {
+        details: parsed.error.issues.map(issue => ({
+          path: issue.path,
+          message: issue.message
+        }))
+      });
+    }
+    let run;
+    try {
+      run = await getEvalRunner().start(parsed.data);
+    } catch (error) {
+      if (error?.code === 'GUARDRAIL_EVAL_QUEUE_FULL') res.setHeader('Retry-After', '60');
+      throw error;
+    }
+    audit(req, {
+      action: 'create',
+      resource: 'guardrailEvalRun',
+      resourceId: run.id,
+      summary: `Started guardrail evaluation run ${run.id} on set ${run.setId}`,
+      details: {
+        setId: run.setId,
+        detectors: run.detectors.map(detector => detector.key),
+        texts: run.progress.total
+      }
+    });
+    sendWithLocation(res, 202, `${BASE}/runs/${segment(run.id)}`, run);
+  });
+
+  /**
+   * @swagger
+   * /api/admin/guardrail-eval/runs:
+   *   get:
+   *     summary: List evaluation runs
+   *     description: "`{ items, nextCursor }`, newest first, with `limit`, `cursor`, and the filters `setId` and `guardrailId`."
+   *     tags: [Admin - Guardrails]
+   *     security:
+   *       - bearerAuth: []
+   *       - sessionAuth: []
+   *     responses:
+   *       200:
+   *         description: The runs
+   */
+  app.get(buildServerPath(`${BASE}/runs`), adminAuth, async (req, res) => {
+    await getEvalRunner().recoverStale();
+    const { setId, guardrailId } = req.query;
+    const runs = (await getRunStore().all()).filter(
+      run =>
+        (typeof setId !== 'string' || run.setId === setId) &&
+        (typeof guardrailId !== 'string' ||
+          (run.detectors || []).some(detector => detector.key === `guardrail:${guardrailId}`))
+    );
+    const page = pageOfList(runs, {
+      limit: limitFrom(req.query.limit, { fallback: 50, max: 100 }),
+      cursor: req.query.cursor
+    });
+    res.json({ items: page.items.map(runSummary), nextCursor: page.nextCursor });
+  });
+
+  /**
+   * @swagger
+   * /api/admin/guardrail-eval/runs/{runId}:
+   *   get:
+   *     summary: Get an evaluation run
+   *     description: State (`queued`, `running`, `done`, `failed`, `cancelled`, `interrupted`), progress, what was measured and, once done, the scores per detector, kind and language. No texts.
+   *     tags: [Admin - Guardrails]
+   *     security:
+   *       - bearerAuth: []
+   *       - sessionAuth: []
+   *     responses:
+   *       200:
+   *         description: The run
+   *       404:
+   *         description: "`GUARDRAIL_EVAL_RUN_NOT_FOUND`"
+   */
+  app.get(buildServerPath(`${BASE}/runs/:runId`), adminAuth, async (req, res) => {
+    res.json(await findRun(req.params.runId));
+  });
+
+  /**
+   * @swagger
+   * /api/admin/guardrail-eval/runs/{runId}/items:
+   *   get:
+   *     summary: The texts behind a number of a run
+   *     description: |
+   *       `{ items, nextCursor }` with `limit` (at most 50) and `cursor`. Filters:
+   *       `detector` (a detector key of the run), `kind`, and `outcome`
+   *       (`right`, `missed`, `invented`, `wrongKind`). Each item has the text,
+   *       the expected and the found spans, and what matched. Every read is an
+   *       audit entry with the run id and the count.
+   *     tags: [Admin - Guardrails]
+   *     security:
+   *       - bearerAuth: []
+   *       - sessionAuth: []
+   *     responses:
+   *       200:
+   *         description: One page of texts
+   *       400:
+   *         description: "`VALIDATION_FAILED`: an unknown outcome"
+   *       404:
+   *         description: "`GUARDRAIL_EVAL_RUN_NOT_FOUND`"
+   */
+  app.get(buildServerPath(`${BASE}/runs/:runId/items`), adminAuth, async (req, res) => {
+    const run = await findRun(req.params.runId);
+    const { detector, kind, outcome } = req.query;
+    if (outcome !== undefined && !ITEM_OUTCOMES.includes(outcome)) {
+      throw new ServiceError('VALIDATION_FAILED', 'Unknown outcome', {
+        details: [{ path: ['outcome'], message: `One of ${ITEM_OUTCOMES.join(', ')}` }]
+      });
+    }
+    const entries = (await readEntries(run.setId)) || [];
+    const byId = new Map(entries.map(entry => [entry.id, entry]));
+    const kindsOf = new Map((run.detectors || []).map(d => [d.key, new Set(d.kinds || [])]));
+    const matched = [];
+    for (const item of await getRunStore().items(run.id)) {
+      if (typeof detector === 'string' && item.detector !== detector) continue;
+      const entry = byId.get(item.entryId);
+      if (!entry) continue;
+      const covered = kindsOf.get(item.detector);
+      const expected = (Array.isArray(entry.expect) ? entry.expect : []).map(
+        ({ start, end, kind: k }) => ({ start, end, kind: k })
+      );
+      const inScope = expected.filter(span => !covered || covered.has(span.kind));
+      const result = matchFindings(inScope, item.found, { text: entry.text });
+      const groups = {
+        right: result.right.map(pair => pair.expected),
+        missed: result.missed,
+        invented: result.invented,
+        wrongKind: result.wrongKind.map(pair => pair.expected)
+      };
+      const relevant = outcome ? groups[outcome] : [...expected, ...item.found];
+      if (typeof kind === 'string' && !relevant.some(span => span.kind === kind)) continue;
+      if (outcome && relevant.length === 0) continue;
+      matched.push({
+        entryId: entry.id,
+        detector: item.detector,
+        text: entry.text,
+        tags: entry.tags || [],
+        expected,
+        found: item.found,
+        right: result.right.map(pair => ({ expected: pair.expected, found: pair.found })),
+        missed: result.missed,
+        invented: result.invented,
+        wrongKind: result.wrongKind,
+        ...(item.error ? { error: item.error } : {})
+      });
+    }
+    const page = pageOfList(matched, {
+      limit: limitFrom(req.query.limit, { fallback: 20, max: 50 }),
+      cursor: req.query.cursor
+    });
+    audit(req, {
+      action: 'read',
+      resource: 'guardrailEvalRun',
+      resourceId: run.id,
+      summary: `Read ${page.items.length} texts of guardrail evaluation run ${run.id}`,
+      details: { runId: run.id, setId: run.setId, count: page.items.length }
+    });
+    res.json(page);
+  });
+
+  /**
+   * @swagger
+   * /api/admin/guardrail-eval/runs/{runId}/_cancel:
+   *   post:
+   *     summary: Cancel an evaluation run
+   *     description: A queued run ends at once; a running run ends after the current batch of texts.
+   *     tags: [Admin - Guardrails]
+   *     security:
+   *       - bearerAuth: []
+   *       - sessionAuth: []
+   *     responses:
+   *       200:
+   *         description: The run, `cancelled` or with `cancelRequested`
+   *       404:
+   *         description: "`GUARDRAIL_EVAL_RUN_NOT_FOUND`"
+   *       409:
+   *         description: "`GUARDRAIL_EVAL_RUN_STATE`: the run has already ended"
+   */
+  app.post(buildServerPath(`${BASE}/runs/:runId/_cancel`), adminAuth, async (req, res) => {
+    if (!isRunId(req.params.runId)) throw runNotFound(req.params.runId);
+    const run = await getEvalRunner().cancel(req.params.runId);
+    audit(req, {
+      action: 'update',
+      resource: 'guardrailEvalRun',
+      resourceId: run.id,
+      summary: `Cancelled guardrail evaluation run ${run.id}`
+    });
+    res.json(run);
+  });
+
+  /**
+   * @swagger
+   * /api/admin/guardrail-eval/runs/{runId}:
+   *   delete:
+   *     summary: Delete an evaluation run
+   *     tags: [Admin - Guardrails]
+   *     security:
+   *       - bearerAuth: []
+   *       - sessionAuth: []
+   *     responses:
+   *       204:
+   *         description: Deleted
+   *       404:
+   *         description: "`GUARDRAIL_EVAL_RUN_NOT_FOUND`"
+   *       409:
+   *         description: "`GUARDRAIL_EVAL_RUN_STATE`: the run is queued or running; cancel it first"
+   */
+  app.delete(buildServerPath(`${BASE}/runs/:runId`), adminAuth, async (req, res) => {
+    const run = await findRun(req.params.runId);
+    if (ACTIVE_STATES.has(run.state)) {
+      throw new ServiceError('GUARDRAIL_EVAL_RUN_STATE', 'Cancel the run before deleting it', {
+        details: { runId: run.id, state: run.state }
+      });
+    }
+    await getRunStore().remove(run.id);
+    audit(req, {
+      action: 'delete',
+      resource: 'guardrailEvalRun',
+      resourceId: run.id,
+      summary: `Deleted guardrail evaluation run ${run.id}`
+    });
+    res.status(204).end();
+  });
+
+  /**
+   * @swagger
+   * /api/admin/guardrail-eval/guardrails/{guardrailId}/last-result:
+   *   get:
+   *     summary: The newest evaluation result of a guardrail
+   *     description: "`{ runId, setId, endedAt, overall, stale }` of the newest finished run that measured this guardrail. `stale` is true when its detectors changed since."
+   *     tags: [Admin - Guardrails]
+   *     security:
+   *       - bearerAuth: []
+   *       - sessionAuth: []
+   *     responses:
+   *       200:
+   *         description: The result
+   *       404:
+   *         description: "`GUARDRAIL_EVAL_RUN_NOT_FOUND`: the guardrail was never evaluated"
+   */
+  app.get(
+    buildServerPath(`${BASE}/guardrails/:guardrailId/last-result`),
+    adminAuth,
+    async (req, res) => {
+      const { guardrailId } = req.params;
+      await getEvalRunner().recoverStale();
+      const key = `guardrail:${guardrailId}`;
+      const run = (await getRunStore().all()).find(
+        candidate =>
+          candidate.state === 'done' &&
+          (candidate.detectors || []).some(detector => detector.key === key)
+      );
+      if (!run) {
+        throw new ServiceError(
+          'GUARDRAIL_EVAL_RUN_NOT_FOUND',
+          'This guardrail was never evaluated',
+          {
+            details: { guardrailId }
+          }
+        );
+      }
+      const result = run.detectors.find(detector => detector.key === key);
+      const guardrail = getCompiledGuardrails().find(g => g.id === guardrailId);
+      res.json({
+        runId: run.id,
+        setId: run.setId,
+        endedAt: run.endedAt,
+        overall: result.overall,
+        stale: !guardrail || guardrailConfigHash(guardrail) !== result.configHash
+      });
+    }
+  );
+}

@@ -1,0 +1,434 @@
+// SPDX-FileCopyrightText: IntraFind Software AG
+// SPDX-License-Identifier: LicenseRef-iHub-Apps
+
+/**
+ * Runs guardrail evaluations (#4433): one set, one or more detectors or
+ * guardrails, scored with `shared/guardrails/evaluation/score.js`.
+ *
+ * - A run starts on the worker that accepted it. Runs of one worker go one
+ *   after the other, and an installation-wide lock makes runs of all workers
+ *   do so too: an evaluation is a background job and must not slow chats down.
+ * - At most {@link MAX_QUEUED} runs wait; one more is refused (429).
+ * - Progress is written every {@link PROGRESS_EVERY} texts, with a heartbeat.
+ *   Queued runs get a heartbeat too. A run whose heartbeat is older than
+ *   {@link STALE_MS} was left by a worker that stopped, and becomes
+ *   `interrupted` when runs are read next (checked at most once a minute).
+ * - Cancel is a flag on the run, read between batches, so it works whichever
+ *   worker the request reaches.
+ * - Nothing of a text is logged, put on a span or a metric. An evaluation
+ *   writes no guardrail event and records no `ihub.guardrail.checks`.
+ *
+ * @module services/guardrails/evaluation/EvalRunner
+ */
+import { performance } from 'node:perf_hooks';
+import { scoreRun } from '../../../../shared/guardrails/evaluation/score.js';
+import logger from '../../../utils/logger.js';
+import { ServiceError } from '../../../utils/ServiceError.js';
+import { getStorage, readFacet } from '../../../storage/bootstrap.js';
+import { startSpan } from '../../../telemetry/spans.js';
+import { recordGuardrailEvalDetector, recordGuardrailEvalRun } from '../../../telemetry/metrics.js';
+import { resolveEvalDetector } from './adapters.js';
+import { getSet, readEntries } from './setStore.js';
+import { getRunStore, newRunId } from './runStore.js';
+
+/** Runs that may wait at once. */
+export const MAX_QUEUED = 5;
+/** Detectors one run may measure. */
+export const MAX_DETECTORS = 10;
+/** Texts between two progress writes. */
+export const PROGRESS_EVERY = 25;
+/** A queued or running run without a heartbeat for this long was left behind. */
+export const STALE_MS = 2 * 60_000;
+const HEARTBEAT_MS = 30_000;
+const LOCK_NAME = 'guardrail-eval:runner';
+const LOCK_OPTIONS = { ttlMs: STALE_MS, waitMs: 15 * 60_000 };
+
+const ACTIVE_STATES = new Set(['queued', 'running']);
+
+function now() {
+  return new Date().toISOString();
+}
+
+function round(value) {
+  return typeof value === 'number' ? Math.round(value * 1000) / 1000 : value;
+}
+
+function roundScores(scores) {
+  const roundRow = row =>
+    Object.fromEntries(Object.entries(row).map(([key, value]) => [key, round(value)]));
+  return {
+    overall: roundRow(scores.overall),
+    byKind: Object.fromEntries(
+      Object.entries(scores.byKind).map(([kind, row]) => [kind, roundRow(row)])
+    ),
+    byLanguage: Object.fromEntries(
+      Object.entries(scores.byLanguage).map(([language, row]) => [language, roundRow(row)])
+    )
+  };
+}
+
+export class EvalRunner {
+  /**
+   * @param {Object} [deps]
+   * @param {import('./runStore.js').RunStore} [deps.store]
+   * @param {() => Object|null} [deps.locks] - The lock manager; defaults to the provider's
+   */
+  constructor({ store, locks } = {}) {
+    this._store = store;
+    this._locks = locks;
+    this.queue = [];
+    /** Resolved detectors of the runs in {@link queue}, by run id. */
+    this.pending = new Map();
+    this.running = null;
+    this.heartbeat = null;
+    this.recoveredAt = 0;
+  }
+
+  get store() {
+    return this._store ?? getRunStore();
+  }
+
+  get locks() {
+    return this._locks ? this._locks() : readFacet(getStorage(), 'locks');
+  }
+
+  /**
+   * Mark runs a stopped worker left behind as `interrupted`. Runs on a read,
+   * at most once a minute.
+   */
+  async recoverStale() {
+    if (Date.now() - this.recoveredAt < 60_000) return;
+    this.recoveredAt = Date.now();
+    const runs = await this.store.all();
+    const limit = Date.now() - STALE_MS;
+    for (const run of runs) {
+      if (!ACTIVE_STATES.has(run.state)) continue;
+      if (this.isLocal(run.id)) continue;
+      if (Date.parse(run.heartbeatAt || run.createdAt) > limit) continue;
+      await this.store.update(run.id, current =>
+        ACTIVE_STATES.has(current.state)
+          ? { ...current, state: 'interrupted', endedAt: now(), cancelRequested: false }
+          : null
+      );
+      recordGuardrailEvalRun('interrupted');
+    }
+  }
+
+  isLocal(runId) {
+    return this.running === runId || this.queue.includes(runId);
+  }
+
+  /**
+   * Accept a run: check the set and the detectors, store it as `queued` and
+   * start it on this worker.
+   *
+   * @param {Object} request - Validated run request: `{ setId, detectors }`
+   * @returns {Promise<Object>} The stored run
+   * @throws {ServiceError} `GUARDRAIL_EVAL_SET_NOT_FOUND`, `GUARDRAIL_EVAL_DETECTOR_UNAVAILABLE`,
+   *   `GUARDRAIL_EVAL_QUEUE_FULL`
+   */
+  async start(request) {
+    await this.recoverStale();
+    const set = await getSet(request.setId);
+    if (!set) {
+      throw new ServiceError('GUARDRAIL_EVAL_SET_NOT_FOUND', 'No evaluation set with this id', {
+        details: { setId: request.setId }
+      });
+    }
+    if (set.type !== 'findings') {
+      throw new ServiceError(
+        'GUARDRAIL_EVAL_DETECTOR_UNAVAILABLE',
+        'Verdict sets need the model check, which is not available yet',
+        { details: { setId: set.id } }
+      );
+    }
+    const resolved = request.detectors.map(resolveEvalDetector);
+    const keys = new Set();
+    const detectors = [];
+    for (const detector of resolved) {
+      if (keys.has(detector.key)) continue;
+      keys.add(detector.key);
+      detectors.push(detector);
+    }
+    const waiting = (await this.store.all()).filter(run => run.state === 'queued').length;
+    if (waiting >= MAX_QUEUED) {
+      throw new ServiceError('GUARDRAIL_EVAL_QUEUE_FULL', 'Too many evaluation runs are waiting', {
+        details: { retryAfterSeconds: 60 }
+      });
+    }
+    const createdAt = now();
+    const run = {
+      id: newRunId(),
+      setId: set.id,
+      setContentHash: set.contentHash,
+      setLanguage: set.language,
+      state: 'queued',
+      progress: { done: 0, total: set.entries * detectors.length },
+      createdAt,
+      heartbeatAt: createdAt,
+      startedAt: null,
+      endedAt: null,
+      cancelRequested: false,
+      detectors: detectors.map(detector => ({
+        key: detector.key,
+        type: detector.type,
+        configHash: detector.configHash,
+        snapshot: detector.snapshot,
+        kinds: detector.kinds
+      }))
+    };
+    await this.store.create(run);
+    this.queue.push(run.id);
+    this.pending.set(run.id, detectors);
+    this.startHeartbeat();
+    this.drain();
+    return run;
+  }
+
+  /**
+   * Cancel a run: a queued one at once, a running one between two batches.
+   *
+   * @param {string} runId
+   * @returns {Promise<Object>} The run
+   * @throws {ServiceError} `GUARDRAIL_EVAL_RUN_NOT_FOUND`, `GUARDRAIL_EVAL_RUN_STATE`
+   */
+  async cancel(runId) {
+    await this.recoverStale();
+    let refused = null;
+    const run = await this.store.update(runId, current => {
+      if (current.state === 'queued') {
+        return { ...current, state: 'cancelled', endedAt: now() };
+      }
+      if (current.state === 'running') {
+        return current.cancelRequested ? null : { ...current, cancelRequested: true };
+      }
+      refused = current.state;
+      return null;
+    });
+    if (!run) {
+      throw new ServiceError('GUARDRAIL_EVAL_RUN_NOT_FOUND', 'No evaluation run with this id', {
+        details: { runId }
+      });
+    }
+    if (refused) {
+      throw new ServiceError('GUARDRAIL_EVAL_RUN_STATE', 'This run has already ended', {
+        details: { runId, state: refused }
+      });
+    }
+    if (run.state === 'cancelled') {
+      this.queue = this.queue.filter(id => id !== runId);
+      recordGuardrailEvalRun('cancelled', 0);
+    }
+    return run;
+  }
+
+  startHeartbeat() {
+    if (this.heartbeat) return;
+    this.heartbeat = setInterval(() => {
+      const ids = [...this.queue];
+      if (ids.length === 0 && !this.running) {
+        clearInterval(this.heartbeat);
+        this.heartbeat = null;
+        return;
+      }
+      for (const id of ids) {
+        this.store
+          .update(id, run => (run.state === 'queued' ? { ...run, heartbeatAt: now() } : null))
+          .catch(() => {});
+      }
+    }, HEARTBEAT_MS);
+    this.heartbeat.unref?.();
+  }
+
+  /** Work through this worker's queue, one run at a time. */
+  drain() {
+    if (this.draining) return this.draining;
+    this.draining = (async () => {
+      try {
+        while (this.queue.length > 0) {
+          const runId = this.queue[0];
+          const detectors = this.pending.get(runId);
+          this.running = runId;
+          try {
+            const locks = this.locks;
+            if (locks)
+              await locks.withLock(LOCK_NAME, () => this.execute(runId, detectors), LOCK_OPTIONS);
+            else await this.execute(runId, detectors);
+          } catch (error) {
+            logger.warn('Guardrail evaluation run failed', {
+              component: 'GuardrailEval',
+              runId,
+              errorType: error?.name || 'Error'
+            });
+            await this.store
+              .update(runId, run =>
+                ACTIVE_STATES.has(run.state)
+                  ? { ...run, state: 'failed', endedAt: now(), cancelRequested: false }
+                  : null
+              )
+              .catch(() => {});
+            recordGuardrailEvalRun('failed');
+          } finally {
+            this.queue.shift();
+            this.pending.delete(runId);
+            this.running = null;
+          }
+        }
+      } finally {
+        this.draining = null;
+      }
+    })();
+    return this.draining;
+  }
+
+  /**
+   * Run one evaluation.
+   *
+   * @param {string} runId
+   * @param {Array<import('./adapters.js').ResolvedDetector>} detectors
+   */
+  async execute(runId, detectors) {
+    const store = this.store;
+    let run = await store.get(runId);
+    if (!run || run.state !== 'queued') return;
+    const entries = (await readEntries(run.setId)) || [];
+    const started = performance.now();
+    const span = startSpan('guardrail_eval.run', {
+      root: true,
+      attributes: {
+        'guardrail_eval.entries': entries.length,
+        'guardrail_eval.detectors': detectors.length
+      }
+    });
+    // Set when the run ends here; a throw is recorded as `failed` by `drain`.
+    let outcome = null;
+    try {
+      run = await store.save({
+        ...run,
+        state: 'running',
+        startedAt: now(),
+        heartbeatAt: now(),
+        progress: { done: 0, total: entries.length * detectors.length }
+      });
+      if (!run) return;
+      const items = [];
+      const results = [];
+      let done = 0;
+      for (const detector of detectors) {
+        const detectorStarted = performance.now();
+        const child = startSpan(`guardrail_eval.detect ${detector.type}`, {
+          parentContext: span.context,
+          attributes: {
+            'guardrail.detector': detector.type,
+            'guardrail_eval.entries': entries.length
+          }
+        });
+        const scored = [];
+        let errors = 0;
+        try {
+          for (const entry of entries) {
+            let found = [];
+            let error = null;
+            try {
+              found = detector.detect(entry.text);
+            } catch (failure) {
+              errors += 1;
+              error = failure?.name === 'GuardrailTimeoutError' ? 'timeout' : 'error';
+            }
+            items.push({
+              entryId: entry.id,
+              detector: detector.key,
+              found,
+              ...(error ? { error } : {})
+            });
+            scored.push({
+              text: entry.text,
+              language: entry.language || run.setLanguage,
+              expected: Array.isArray(entry.expect) ? entry.expect : [],
+              found
+            });
+            done += 1;
+            if (done % PROGRESS_EVERY === 0) {
+              // Let chats and other requests in between two batches.
+              await new Promise(resolve => setImmediate(resolve));
+              const current = await store.get(runId);
+              if (!current) return;
+              if (current.cancelRequested) {
+                outcome = 'cancelled';
+                await store.save({
+                  ...current,
+                  state: 'cancelled',
+                  endedAt: now(),
+                  progress: { done, total: current.progress.total }
+                });
+                return;
+              }
+              run = await store.save({
+                ...current,
+                heartbeatAt: now(),
+                progress: { done, total: current.progress.total }
+              });
+              if (!run) return;
+            }
+          }
+        } finally {
+          child.setAttributes({ 'guardrail_eval.errors': errors });
+          child.end();
+        }
+        const seconds = (performance.now() - detectorStarted) / 1000;
+        recordGuardrailEvalDetector(detector.type, seconds, errors > 0 ? 'error' : undefined);
+        results.push({
+          key: detector.key,
+          type: detector.type,
+          configHash: detector.configHash,
+          snapshot: detector.snapshot,
+          kinds: detector.kinds,
+          durationMs: Math.round(seconds * 100000) / 100,
+          errors,
+          ...roundScores(scoreRun(scored, { kinds: detector.kinds })),
+          thresholds: null
+        });
+      }
+      await store.putItems(runId, items);
+      const current = await store.get(runId);
+      if (!current) return;
+      outcome = 'done';
+      await store.save({
+        ...current,
+        state: 'done',
+        endedAt: now(),
+        heartbeatAt: now(),
+        cancelRequested: false,
+        progress: { done, total: current.progress.total },
+        detectors: results
+      });
+    } catch (error) {
+      span.fail(error);
+      throw error;
+    } finally {
+      if (outcome) {
+        span.setAttributes({ 'guardrail_eval.outcome': outcome });
+        recordGuardrailEvalRun(outcome, (performance.now() - started) / 1000);
+      }
+      span.end();
+    }
+  }
+
+  /** For tests: wait until this worker's queue is empty. */
+  async idle() {
+    while (this.draining) await this.draining;
+  }
+}
+
+let defaultRunner = null;
+
+/** The evaluation runner of this process. */
+export function getEvalRunner() {
+  if (!defaultRunner) defaultRunner = new EvalRunner();
+  return defaultRunner;
+}
+
+/** For tests: use another runner. */
+export function _setEvalRunnerForTests(runner) {
+  defaultRunner = runner;
+}

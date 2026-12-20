@@ -113,7 +113,9 @@ export const IMPORT_ONLY_DEFAULT_FILES = [
   'tools/iFinder.json',
   ...RETIRED_IHUB_TOOL_FILES,
   ...IN_PLACE_IHUB_TOOL_FILES,
-  'config/mcpServers.json'
+  'config/mcpServers.json',
+  // Shipped guardrail evaluation sets are read in place from server/defaults.
+  'guardrail-eval/'
 ];
 
 /**

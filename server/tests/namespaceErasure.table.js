@@ -78,6 +78,12 @@ export const RUNTIME_ERASURE_TABLE = Object.freeze({
   // Keyed by the hash of an AI output and filed under nobody, but a record
   // names who produced it when `provenance.recordUser` says so.
   'provenance-records': { filedUnder: 'system', step: 'provenanceRecords' },
+  'guardrail-eval-runs': {
+    filedUnder: 'system',
+    exempt:
+      'Evaluation runs of shipped sets: numbers and detector settings, no person in them; ' +
+      'who started a run is in the audit log only.'
+  },
   'provenance-meta': {
     filedUnder: 'system',
     exempt: 'One document: the installation id.'

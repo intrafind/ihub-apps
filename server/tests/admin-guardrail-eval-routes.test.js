@@ -1,0 +1,438 @@
+// SPDX-FileCopyrightText: IntraFind Software AG
+// SPDX-License-Identifier: LicenseRef-iHub-Apps
+
+/**
+ * Admin → Guardrails → Evaluation: `/api/admin/guardrail-eval/*`
+ * (`routes/admin/guardrailEval.js`, issue #4433).
+ *
+ * Pinned here: every route needs a full admin; the shipped sets are listed
+ * with their counts and an unknown or path-like set id finds nothing; a run
+ * answers 202 with a `Location`, ends `done` and scores the built-in patterns;
+ * the drill-down filters by outcome and kind; the last result of a guardrail
+ * turns stale when its detectors change; cancel and delete refuse the states
+ * they cannot handle; five waiting runs refuse a sixth with 429; reading texts
+ * is audited with ids and counts, never with a text; and an evaluation records
+ * no guardrail event.
+ */
+import fs from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
+import { fileURLToPath } from 'node:url';
+import { after, before, beforeEach, describe, it } from 'node:test';
+import assert from 'node:assert/strict';
+import { runHandler } from './helpers/runHandler.js';
+import { startTestStorage } from './helpers/testStorage.js';
+
+const ROOT = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'ihub-guardrail-eval-')));
+fs.mkdirSync(path.join(ROOT, 'contents', 'config'), { recursive: true });
+process.env.APP_ROOT_DIR = ROOT;
+process.env.CONTENTS_DIR = 'contents';
+
+const { default: registerRoutes } = await import('../routes/admin/guardrailEval.js');
+const { adminAuth } = await import('../middleware/adminAuth.js');
+const { default: configCache } = await import('../configCache.js');
+const { flushAuditLog, queryAuditLog } = await import('../services/AuditLogService.js');
+const { EvalRunner, _setEvalRunnerForTests, MAX_QUEUED } =
+  await import('../services/guardrails/evaluation/EvalRunner.js');
+const { getRunStore, newRunId } = await import('../services/guardrails/evaluation/runStore.js');
+const { readEntries } = await import('../services/guardrails/evaluation/setStore.js');
+
+const routes = [];
+registerRoutes(
+  Object.fromEntries(
+    ['get', 'post', 'put', 'delete'].map(method => [
+      method,
+      (routePath, ...handlers) => routes.push({ method, routePath, handlers })
+    ])
+  )
+);
+
+function route(method, pattern) {
+  const found = routes.find(
+    entry =>
+      entry.method === method && entry.routePath.endsWith(`/api/admin/guardrail-eval${pattern}`)
+  );
+  assert.ok(found, `${method} ${pattern} must be registered`);
+  return found;
+}
+
+function makeResponse() {
+  const res = { statusCode: 200, body: null, headers: {}, ended: false };
+  res.status = code => {
+    res.statusCode = code;
+    return res;
+  };
+  res.json = value => {
+    res.body = value;
+    return res;
+  };
+  res.type = () => res;
+  res.send = value => {
+    res.body = value;
+    return res;
+  };
+  res.end = () => {
+    res.ended = true;
+    return res;
+  };
+  res.setHeader = (name, value) => {
+    res.headers[String(name).toLowerCase()] = value;
+    return res;
+  };
+  res.set = res.setHeader;
+  return res;
+}
+
+async function call(method, pattern, { body, params = {}, query = {} } = {}) {
+  const req = {
+    method: method.toUpperCase(),
+    params,
+    body,
+    query,
+    headers: {},
+    get: () => undefined,
+    user: { id: 'admin', username: 'admin', groups: ['admins'] },
+    ip: '127.0.0.1',
+    originalUrl: `/api/admin/guardrail-eval${pattern}`
+  };
+  const res = makeResponse();
+  const { handlers } = route(method, pattern);
+  await runHandler(handlers[handlers.length - 1], req, res);
+  return res;
+}
+
+const PERSONAL_DATA = {
+  id: 'personal-data',
+  name: { en: 'Personal data' },
+  stages: ['input'],
+  detectors: [{ type: 'builtin', patterns: ['email', 'iban', 'phone'] }],
+  action: 'observe',
+  appliesTo: { platform: true }
+};
+
+let storage;
+let guardrails;
+let runner;
+const originalGetGuardrails = configCache.getGuardrails;
+
+before(async () => {
+  storage = await startTestStorage({ prefix: 'ihub-guardrail-eval-storage-' });
+  configCache.getGuardrails = () => guardrails;
+});
+
+after(async () => {
+  configCache.getGuardrails = originalGetGuardrails;
+  await storage.stop();
+  fs.rmSync(ROOT, { recursive: true, force: true });
+});
+
+beforeEach(async () => {
+  // A new object each time: the compiled guardrails are memoised per config object.
+  guardrails = { version: 1, guardrails: [structuredClone(PERSONAL_DATA)] };
+  runner = new EvalRunner();
+  _setEvalRunnerForTests(runner);
+  for (const run of await getRunStore().all()) await getRunStore().remove(run.id);
+});
+
+async function finishedRun(detectors = [{ kind: 'guardrail', guardrailId: 'personal-data' }]) {
+  const started = await call('post', '/runs', {
+    body: { setId: 'shipped-de-mixed-v1', detectors }
+  });
+  assert.equal(started.statusCode, 202, JSON.stringify(started.body));
+  await runner.idle();
+  return (await call('get', '/runs/:runId', { params: { runId: started.body.id } })).body;
+}
+
+describe('guardrail evaluation routes', () => {
+  it('every route needs a full admin', () => {
+    assert.ok(routes.length >= 11);
+    for (const entry of routes) {
+      assert.ok(entry.handlers.includes(adminAuth), `${entry.method} ${entry.routePath}`);
+    }
+  });
+
+  it('lists the shipped sets with their counts', async () => {
+    const res = await call('get', '/sets');
+    assert.equal(res.statusCode, 200);
+    assert.equal(res.body.nextCursor, null);
+    const ids = res.body.items.map(set => set.id);
+    assert.deepEqual(ids, ['shipped-de-mixed-v1', 'shipped-en-mixed-v1']);
+    for (const set of res.body.items) {
+      assert.equal(set.shipped, true);
+      assert.equal(set.entries, 100);
+      assert.ok(set.kinds.iban > 0);
+      assert.equal(set.file, undefined);
+    }
+  });
+
+  it('an unknown or path-like set id finds nothing', async () => {
+    for (const setId of ['nope', '../../config/platform', 'de-mixed-v1.jsonl']) {
+      const res = await call('get', '/sets/:setId', { params: { setId } });
+      assert.equal(res.statusCode, 404);
+      assert.equal(res.body.code, 'GUARDRAIL_EVAL_SET_NOT_FOUND');
+    }
+  });
+
+  it('pages the texts of a set and audits the read without the text', async () => {
+    const first = await call('get', '/sets/:setId/entries', {
+      params: { setId: 'shipped-de-mixed-v1' },
+      query: { limit: '10' }
+    });
+    assert.equal(first.statusCode, 200);
+    assert.equal(first.body.items.length, 10);
+    assert.ok(first.body.nextCursor);
+    const second = await call('get', '/sets/:setId/entries', {
+      params: { setId: 'shipped-de-mixed-v1' },
+      query: { limit: '10', cursor: first.body.nextCursor }
+    });
+    assert.equal(second.body.items[0].id, 'de-011');
+    await flushAuditLog();
+    const { entries } = await queryAuditLog({ resource: 'guardrailEvalSet', limit: 10 });
+    assert.ok(entries.length >= 2);
+    const text = first.body.items[0].text;
+    for (const entry of entries) assert.ok(!JSON.stringify(entry).includes(text));
+  });
+
+  it('lists the built-in patterns and the guardrails that can be evaluated', async () => {
+    guardrails.guardrails.push({
+      ...structuredClone(PERSONAL_DATA),
+      id: 'only-secrets',
+      detectors: [{ type: 'secrets' }]
+    });
+    const res = await call('get', '/detectors');
+    const kinds = res.body.items.map(item => item.guardrailId || item.type);
+    assert.ok(kinds.includes('builtin'));
+    assert.ok(kinds.includes('personal-data'));
+    assert.ok(!kinds.includes('only-secrets'));
+  });
+
+  it('runs the patterns of a guardrail over a set and scores them', async () => {
+    const started = await call('post', '/runs', {
+      body: {
+        setId: 'shipped-de-mixed-v1',
+        detectors: [
+          { kind: 'guardrail', guardrailId: 'personal-data' },
+          { kind: 'detector', type: 'builtin', patterns: ['email'] }
+        ]
+      }
+    });
+    assert.equal(started.statusCode, 202);
+    assert.match(started.headers.location, /\/api\/admin\/guardrail-eval\/runs\/run_/);
+    assert.equal(started.body.state, 'queued');
+    await runner.idle();
+    const run = (await call('get', '/runs/:runId', { params: { runId: started.body.id } })).body;
+    assert.equal(run.state, 'done');
+    assert.deepEqual(run.progress, { done: 200, total: 200 });
+    const guardrail = run.detectors.find(detector => detector.key === 'guardrail:personal-data');
+    assert.equal(guardrail.overall.recall, 1);
+    assert.ok(guardrail.overall.invented >= 1, 'the order number looks like a phone number');
+    assert.deepEqual(guardrail.byKind.name, {
+      covered: false,
+      expected: guardrail.byKind.name.expected
+    });
+    assert.equal(guardrail.byKind.iban.right, 10);
+    assert.deepEqual(guardrail.snapshot, {
+      type: 'guardrail',
+      guardrailId: 'personal-data',
+      detectorTypes: ['builtin']
+    });
+    const email = run.detectors.find(detector => detector.type === 'builtin');
+    assert.deepEqual(email.kinds, ['email']);
+    assert.equal(email.byKind.iban.covered, false);
+    // The run document holds no text of the set.
+    const entries = await readEntries('shipped-de-mixed-v1');
+    const stored = JSON.stringify(run);
+    for (const entry of entries.slice(0, 20)) assert.ok(!stored.includes(entry.text));
+  });
+
+  it('refuses a detector that cannot be evaluated and an unknown set', async () => {
+    const secrets = await call('post', '/runs', {
+      body: { setId: 'shipped-de-mixed-v1', detectors: [{ kind: 'detector', type: 'secrets' }] }
+    });
+    assert.equal(secrets.statusCode, 400);
+    assert.equal(secrets.body.code, 'GUARDRAIL_EVAL_DETECTOR_UNAVAILABLE');
+    const missing = await call('post', '/runs', {
+      body: {
+        setId: 'shipped-de-mixed-v1',
+        detectors: [{ kind: 'guardrail', guardrailId: 'nope' }]
+      }
+    });
+    assert.equal(missing.body.code, 'GUARDRAIL_EVAL_DETECTOR_UNAVAILABLE');
+    const set = await call('post', '/runs', {
+      body: { setId: 'nope', detectors: [{ kind: 'guardrail', guardrailId: 'personal-data' }] }
+    });
+    assert.equal(set.statusCode, 404);
+    const invalid = await call('post', '/runs', { body: { setId: 'x', detectors: [] } });
+    assert.equal(invalid.statusCode, 400);
+    assert.equal(invalid.body.code, 'VALIDATION_FAILED');
+  });
+
+  it('shows the texts behind a number, filtered by outcome and kind', async () => {
+    const run = await finishedRun();
+    const invented = await call('get', '/runs/:runId/items', {
+      params: { runId: run.id },
+      query: { detector: 'guardrail:personal-data', outcome: 'invented' }
+    });
+    assert.equal(invented.statusCode, 200);
+    assert.ok(invented.body.items.length >= 1);
+    for (const item of invented.body.items) {
+      assert.ok(item.invented.length >= 1);
+      assert.equal(typeof item.text, 'string');
+    }
+    const ibans = await call('get', '/runs/:runId/items', {
+      params: { runId: run.id },
+      query: { outcome: 'right', kind: 'iban', limit: '50' }
+    });
+    assert.equal(ibans.body.items.length, 10);
+    const wrong = await call('get', '/runs/:runId/items', {
+      params: { runId: run.id },
+      query: { outcome: 'everything' }
+    });
+    assert.equal(wrong.statusCode, 400);
+    await flushAuditLog();
+    const { entries } = await queryAuditLog({ resource: 'guardrailEvalRun', limit: 20 });
+    assert.ok(entries.some(entry => /Read \d+ texts/.test(entry.summary)));
+    for (const entry of entries) {
+      for (const item of ibans.body.items) assert.ok(!JSON.stringify(entry).includes(item.text));
+    }
+  });
+
+  it('gives the last result of a guardrail and marks it stale after a change', async () => {
+    const none = await call('get', '/guardrails/:guardrailId/last-result', {
+      params: { guardrailId: 'personal-data' }
+    });
+    assert.equal(none.statusCode, 404);
+    const run = await finishedRun();
+    const fresh = await call('get', '/guardrails/:guardrailId/last-result', {
+      params: { guardrailId: 'personal-data' }
+    });
+    assert.equal(fresh.body.runId, run.id);
+    assert.equal(fresh.body.stale, false);
+    assert.equal(fresh.body.overall.recall, 1);
+    // A change of action does not make it stale; a change of detectors does.
+    guardrails = {
+      version: 1,
+      guardrails: [{ ...structuredClone(PERSONAL_DATA), action: 'warn' }]
+    };
+    const sameDetectors = await call('get', '/guardrails/:guardrailId/last-result', {
+      params: { guardrailId: 'personal-data' }
+    });
+    assert.equal(sameDetectors.body.stale, false);
+    guardrails = {
+      version: 1,
+      guardrails: [
+        {
+          ...structuredClone(PERSONAL_DATA),
+          detectors: [{ type: 'builtin', patterns: ['email'] }]
+        }
+      ]
+    };
+    const changed = await call('get', '/guardrails/:guardrailId/last-result', {
+      params: { guardrailId: 'personal-data' }
+    });
+    assert.equal(changed.body.stale, true);
+  });
+
+  it('cancels a queued run, refuses to cancel an ended one, deletes only ended runs', async () => {
+    const store = getRunStore();
+    const queued = {
+      id: newRunId(),
+      setId: 'shipped-de-mixed-v1',
+      state: 'queued',
+      progress: { done: 0, total: 100 },
+      createdAt: new Date().toISOString(),
+      heartbeatAt: new Date().toISOString(),
+      detectors: []
+    };
+    await store.create(queued);
+    // Marked as this worker's, so the stale check leaves it alone.
+    runner.queue.push(queued.id);
+    const busy = await call('delete', '/runs/:runId', { params: { runId: queued.id } });
+    assert.equal(busy.statusCode, 409);
+    assert.equal(busy.body.code, 'GUARDRAIL_EVAL_RUN_STATE');
+    const cancelled = await call('post', '/runs/:runId/_cancel', { params: { runId: queued.id } });
+    assert.equal(cancelled.statusCode, 200);
+    assert.equal(cancelled.body.state, 'cancelled');
+    const again = await call('post', '/runs/:runId/_cancel', { params: { runId: queued.id } });
+    assert.equal(again.statusCode, 409);
+    const deleted = await call('delete', '/runs/:runId', { params: { runId: queued.id } });
+    assert.equal(deleted.statusCode, 204);
+    const gone = await call('get', '/runs/:runId', { params: { runId: queued.id } });
+    assert.equal(gone.statusCode, 404);
+    const bad = await call('get', '/runs/:runId', { params: { runId: '../etc' } });
+    assert.equal(bad.statusCode, 404);
+  });
+
+  it('marks a run a stopped worker left behind as interrupted', async () => {
+    const old = new Date(Date.now() - 10 * 60_000).toISOString();
+    const left = {
+      id: newRunId(),
+      setId: 'shipped-de-mixed-v1',
+      state: 'running',
+      progress: { done: 25, total: 100 },
+      createdAt: old,
+      heartbeatAt: old,
+      detectors: []
+    };
+    await getRunStore().create(left);
+    const res = await call('get', '/runs/:runId', { params: { runId: left.id } });
+    assert.equal(res.body.state, 'interrupted');
+  });
+
+  it('refuses a run when five wait already', async () => {
+    const store = getRunStore();
+    for (let i = 0; i < MAX_QUEUED; i++) {
+      const id = newRunId(Date.now() + i);
+      await store.create({
+        id,
+        setId: 'shipped-de-mixed-v1',
+        state: 'queued',
+        progress: { done: 0, total: 100 },
+        createdAt: new Date().toISOString(),
+        heartbeatAt: new Date().toISOString(),
+        detectors: []
+      });
+    }
+    const res = await call('post', '/runs', {
+      body: {
+        setId: 'shipped-de-mixed-v1',
+        detectors: [{ kind: 'guardrail', guardrailId: 'personal-data' }]
+      }
+    });
+    assert.equal(res.statusCode, 429);
+    assert.equal(res.body.code, 'GUARDRAIL_EVAL_QUEUE_FULL');
+    assert.equal(res.headers['retry-after'], '60');
+  });
+
+  it('lists runs newest first, filtered by guardrail', async () => {
+    const first = await finishedRun();
+    const second = await finishedRun([{ kind: 'detector', type: 'builtin', patterns: ['iban'] }]);
+    const all = await call('get', '/runs');
+    assert.deepEqual(
+      all.body.items.map(run => run.id),
+      [second.id, first.id]
+    );
+    const filtered = await call('get', '/runs', { query: { guardrailId: 'personal-data' } });
+    assert.deepEqual(
+      filtered.body.items.map(run => run.id),
+      [first.id]
+    );
+    assert.equal(filtered.body.items[0].detectors[0].byKind, undefined);
+  });
+});
+
+describe('evaluation stays out of the guardrail events', () => {
+  it('no evaluation module writes events or guardrail check metrics', () => {
+    const dir = path.join(
+      path.dirname(fileURLToPath(import.meta.url)),
+      '../services/guardrails/evaluation'
+    );
+    for (const file of fs.readdirSync(dir)) {
+      const source = fs.readFileSync(path.join(dir, file), 'utf8');
+      assert.ok(
+        !/guardrailEvents|recordGuardrailCheck|GuardrailChain|contentGuardrails/.test(source),
+        file
+      );
+    }
+  });
+});

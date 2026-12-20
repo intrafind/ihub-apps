@@ -28,6 +28,8 @@ import {
   saveGuardrail
 } from '../../../api/guardrailsAdminApi';
 import { fetchGuardrailSummary } from '../../../api/usageReportsAdminApi';
+import { fetchLastEvalResult } from '../../../api/guardrailEvalAdminApi';
+import LastEvaluationBadge from '../components/guardrails/LastEvaluationBadge';
 import {
   fetchAdminApps,
   fetchAdminGroups,
@@ -54,6 +56,8 @@ export default function AdminGuardrailEditPage() {
   const [takenIds, setTakenIds] = useState([]);
   // The hits of 7 days; null until loaded and when they cannot be.
   const [stats, setStats] = useState(null);
+  // The newest evaluation result: `null` when never evaluated, `undefined` until known.
+  const [lastResult, setLastResult] = useState(undefined);
   const [confirming, setConfirming] = useState(false);
 
   const {
@@ -113,6 +117,11 @@ export default function AdminGuardrailEditPage() {
         );
       })
       .catch(() => {});
+    if (!isNew) {
+      fetchLastEvalResult(guardrailId)
+        .then(result => active && setLastResult(result))
+        .catch(() => {});
+    }
     if (isNew) {
       fetchGuardrails()
         .then(({ items, etag }) => {
@@ -242,6 +251,13 @@ export default function AdminGuardrailEditPage() {
         title={switchText?.title || ''}
         message={switchText?.message}
         consequences={switchText ? [switchText.consequence] : []}
+        details={
+          <LastEvaluationBadge
+            guardrailId={guardrailId}
+            result={isNew ? undefined : lastResult}
+            variant="confirm"
+          />
+        }
         confirmLabel={t('admin.guardrails.switch.confirm', 'Save and apply')}
         denyLabel={t('common.cancel', 'Cancel')}
         onConfirm={() => {

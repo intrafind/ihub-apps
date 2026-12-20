@@ -64,6 +64,12 @@ const AdminSecurityPage = lazyWithRetry(() => import('./features/admin/pages/Adm
 const AdminGuardrailsPage = lazyWithRetry(
   () => import('./features/admin/pages/AdminGuardrailsPage')
 );
+const AdminGuardrailEvaluationPage = lazyWithRetry(
+  () => import('./features/admin/pages/AdminGuardrailEvaluationPage')
+);
+const AdminGuardrailEvalRunPage = lazyWithRetry(
+  () => import('./features/admin/pages/AdminGuardrailEvalRunPage')
+);
 const AdminGuardrailEditPage = lazyWithRetry(
   () => import('./features/admin/pages/AdminGuardrailEditPage')
 );
@@ -1014,6 +1020,18 @@ function App({ router = 'browser' } = {}) {
               <Route
                 path="guardrails"
                 element={<LazyAdminRoute component={AdminGuardrailsPage} />}
+              />
+            )}
+            {showAdminPage('system') && (
+              <Route
+                path="guardrails/evaluation"
+                element={<LazyAdminRoute component={AdminGuardrailEvaluationPage} />}
+              />
+            )}
+            {showAdminPage('system') && (
+              <Route
+                path="guardrails/evaluation/runs/:runId"
+                element={<LazyAdminRoute component={AdminGuardrailEvalRunPage} />}
               />
             )}
             {showAdminPage('system') && (
