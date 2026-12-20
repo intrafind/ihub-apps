@@ -634,6 +634,25 @@ describe('a view calling a tool that needs approval (#2945)', () => {
     expect(conn.callToolRaw).not.toHaveBeenCalled();
   });
 
+  it('a "never run" rule refuses the call, also one saved while it waited for approval', async () => {
+    const { interaction } = (await askApproval()).body;
+    platform = {
+      ...platform,
+      toolApproval: { rules: { deny: ['mcp:excalidraw:save_*'] } }
+    };
+    const refused = await asUser(
+      request(app)
+        .post('/api/mcp-apps/tools/call')
+        .send({ ...gated, chatId: 'chat-1', toolApprovalCapable: true })
+    );
+    expect(refused.status).toBe(403);
+    expect(refused.body.code).toBe('TOOL_DENIED_BY_RULE');
+    const late = await decide(interaction.id, 'approve');
+    expect(late.status).toBe(403);
+    expect(late.body.code).toBe('TOOL_DENIED_BY_RULE');
+    expect(conn.callToolRaw).not.toHaveBeenCalled();
+  });
+
   it("the app's approval override gates a view's call like a model's call", async () => {
     platform = { anonymousAuth: { enabled: false }, auth: {} };
     const call = () =>

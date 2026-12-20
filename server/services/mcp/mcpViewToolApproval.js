@@ -37,6 +37,7 @@ import {
   sideEffectFromAnnotations
 } from '../../utils/toolApproval.js';
 import { APPROVAL_ERROR_CODES } from '../../../shared/toolApproval.js';
+import { TOOL_RULE_ERROR_CODES } from '../../../shared/toolRules.js';
 import { toViewToolResult } from './mcpApps.js';
 
 /** How long a view's approval waits for an answer. */
@@ -148,6 +149,8 @@ export async function requestViewToolCall({
   const toolDef = viewCallToolDef({ serverId, name, target, viewTool });
   const installation = getInstallation ? getInstallation(serverId) : null;
   const policy = resolveToolApproval(toolDef, app, platform, { installation });
+  // An administrator's "never run" rule (#3195) is no approval a person can give.
+  if (policy.denied) return deniedByRule(name);
   if (!needsApproval(policy)) return { status: 'run' };
   if (!chatId || !canApprove) {
     return {
@@ -183,6 +186,28 @@ export async function requestViewToolCall({
     }
   });
   return { status: 'awaiting', interaction };
+}
+
+function deniedByRule(name) {
+  return {
+    status: 'refused',
+    code: TOOL_RULE_ERROR_CODES.TOOL_DENIED_BY_RULE,
+    message: `Tool ${name} is not allowed here by an administrator's rule`
+  };
+}
+
+/**
+ * Whether an administrator's rule now says never to run a view's call: read
+ * again when an approved call is about to run, since a rule saved while it
+ * waited applies too.
+ *
+ * @param {Object} params - As for {@link requestViewToolCall}: `serverId`,
+ *   `name`, `target`, `viewTool`, `app`, `platform`.
+ * @returns {boolean}
+ */
+export function isViewToolCallDenied({ serverId, name, target, viewTool, app = null, platform }) {
+  const toolDef = viewCallToolDef({ serverId, name, target, viewTool });
+  return resolveToolApproval(toolDef, app, platform).denied === true;
 }
 
 /**

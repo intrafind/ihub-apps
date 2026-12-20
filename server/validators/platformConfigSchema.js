@@ -29,6 +29,12 @@ import {
   zRefreshTtl
 } from '../services/projects/refreshTtl.js';
 import { APPROVAL_MODES } from '../../shared/toolApproval.js';
+import {
+  TOOL_HOOK_EVENTS,
+  TOOL_HOOK_FAIL_MODES,
+  toolHooksProblem,
+  toolRulesProblem
+} from '../../shared/toolRules.js';
 import { UNVERIFIED_LINK_MODES } from '../../shared/sources/answerLinks.js';
 import {
   VOICE_LISTENING_STYLES,
@@ -1524,6 +1530,47 @@ export const platformConfigSchema = z
             default: z.enum(APPROVAL_MODES).optional(),
             internal: z.enum(APPROVAL_MODES).optional(),
             external: z.enum(APPROVAL_MODES).optional()
+          })
+          .optional(),
+        /**
+         * Rules by pattern (#3195): `deny`, `ask` and `allow` lists of tool
+         * patterns (`mcp:*:delete_*`, see `shared/toolRules.js`). Deny wins,
+         * then ask, then allow, then the modes above.
+         */
+        rules: z
+          .object({
+            deny: z.array(z.string()).optional(),
+            ask: z.array(z.string()).optional(),
+            allow: z.array(z.string()).optional()
+          })
+          .superRefine((value, ctx) => {
+            const problem = toolRulesProblem(value, 'toolApproval.rules');
+            if (problem) ctx.addIssue({ code: 'custom', message: problem });
+          })
+          .optional(),
+        /**
+         * Tool hooks (#3195): an HTTP call before (`preTool`) or after
+         * (`postTool`) a matching tool runs, which can allow, deny or ask,
+         * or replace a result. Signed with the secret of `credentialRef`.
+         */
+        hooks: z
+          .array(
+            z
+              .object({
+                id: z.string(),
+                event: z.enum(TOOL_HOOK_EVENTS),
+                match: z.string().optional(),
+                url: z.string(),
+                timeoutMs: z.number().int().optional(),
+                failMode: z.enum(TOOL_HOOK_FAIL_MODES).optional(),
+                credentialRef: z.string().nullable().optional(),
+                enabled: z.boolean().optional()
+              })
+              .strict()
+          )
+          .superRefine((value, ctx) => {
+            const problem = toolHooksProblem(value, 'toolApproval.hooks');
+            if (problem) ctx.addIssue({ code: 'custom', message: problem });
           })
           .optional()
       })

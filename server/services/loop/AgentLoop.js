@@ -117,6 +117,7 @@ import {
 } from '../chat/ChatCheckpointStore.js';
 import { endToolSpan, startToolSpan } from '../../telemetry/traces.js';
 import { endedChildOf, startedChildOf } from '../delegation/childRows.js';
+import { toolPolicySeam } from './seams/toolPolicySeam.js';
 
 const COMPONENT = 'AgentLoop';
 const PREVIEW_CHARS = 1024;
@@ -254,12 +255,13 @@ export class AgentLoop {
     // storage provider unless a test passes one.
     this.checkpoints = opts.checkpoints || null;
     this._seams = [...(opts.seams || [])];
+    this._toolPolicySeam = opts.toolPolicySeam || toolPolicySeam();
     this.resolveNativeWebSearchFallbackTools =
       opts.resolveNativeWebSearchFallbackTools || defaultResolveNativeWebSearchFallbackTools;
   }
 
   /**
-   * Register a seam `{ name, preStep, preTool, liftResult, postTool, stepEnd,
+   * Register a seam `{ name, preStep, preTool, liftResult, filterResult, postTool, stepEnd,
    * onChunk, streamEnd, onHallucinated, onCircuitBroken, onCompactionStart,
    * onCompaction, onAnswer }`.
    *
@@ -342,7 +344,9 @@ export class AgentLoop {
     // it finds is added to `tools` (services/tools/toolSearch.js).
     const toolSearch = request.toolSearch || null;
     const toolExecution = request.toolExecution === 'caller' ? 'caller' : 'server';
-    const seams = [...this._seams, ...(request.seams || [])];
+    // Tool rules and admin hooks (#3195) come first on every run: before a
+    // seam asks a person or announces a call.
+    const seams = [this._toolPolicySeam, ...this._seams, ...(request.seams || [])];
     const runId = request.runId || null;
     // One shape whatever the caller handed in (`loopResume.js`).
     const resume = readResume(request.resume);
@@ -1712,6 +1716,9 @@ export class AgentLoop {
     let failure = null;
     // Files a seam took out of the result before it was serialised (`liftResult`).
     let lifted = null;
+    // Whether the postTool filter already read the result, and replaced it.
+    let resultFiltered = false;
+    let resultReplaced = false;
     // Sources the call reports beside its result (services/sources/toolCallScope).
     const reported = [];
     // Where the call looked (projects, a search profile), by name, beside its result.
@@ -1791,19 +1798,32 @@ export class AgentLoop {
           message = rawResult;
           rawResult = undefined;
         } else {
-          // A seam may take binary payloads out of the result (an MCP tool's
-          // base64 blocks) before it is serialised and bounded, so they never
-          // reach the transcript or the run log's spill store.
-          const holder = { rawResult };
-          await runHooks(seams, 'liftResult', ctx, info, holder);
-          rawResult = holder.rawResult;
-          lifted = holder.lifted || null;
+          // An admin's postTool hook reads the result first (services/loop/
+          // seams/toolPolicySeam.js), so a result it replaces or withholds
+          // never has its files stored.
+          const filtered = { rawResult };
+          await runHooks(seams, 'filterResult', ctx, info, filtered);
+          rawResult = filtered.rawResult;
+          let replacedText = null;
+          if (filtered.replaced) {
+            resultReplaced = true;
+            if (typeof filtered.content === 'string') replacedText = filtered.content;
+          } else {
+            // A seam may take binary payloads out of the result (an MCP tool's
+            // base64 blocks) before it is serialised and bounded, so they never
+            // reach the transcript or the run log's spill store.
+            const holder = { rawResult };
+            await runHooks(seams, 'liftResult', ctx, info, holder);
+            rawResult = holder.rawResult;
+            lifted = holder.lifted || null;
+          }
           message = {
             role: 'tool',
             tool_call_id: call.id,
             name,
-            content: serializeToolContent(rawResult)
+            content: replacedText ?? serializeToolContent(rawResult)
           };
+          resultFiltered = true;
         }
       } catch (err) {
         if (isAbortError(err)) throw err;
@@ -1815,6 +1835,19 @@ export class AgentLoop {
         message = { role: 'tool', tool_call_id: call.id, name, content: JSON.stringify(rawResult) };
       }
     }
+
+    // A seam may replace the result before it is bounded and spilled (an
+    // admin's postTool hook, services/loop/seams/toolPolicySeam.js), so the
+    // spill, a later recall and the postTool seams all hold what it left. A
+    // result the tool returned as a message, or a failure, is read here.
+    if (!resultFiltered) {
+      const filtered = { rawResult, message };
+      await runHooks(seams, 'filterResult', ctx, info, filtered);
+      ({ rawResult, message } = filtered);
+      if (filtered.replaced) resultReplaced = true;
+    }
+    // A replaced result brings none of what the tool reported on the side.
+    if (resultReplaced) reported.length = 0;
 
     // Whether the call failed, from the result as the tool returned it: once an
     // oversized result is bounded, the transcript holds a preview wrapper that
