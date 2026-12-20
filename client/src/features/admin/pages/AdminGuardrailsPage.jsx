@@ -24,7 +24,7 @@ import {
   saveGuardrail
 } from '../../../api/guardrailsAdminApi';
 import { fetchGuardrailSummary } from '../../../api/usageReportsAdminApi';
-import { fetchLastEvalResult } from '../../../api/guardrailEvalAdminApi';
+import { fetchLastEvalResults } from '../../../api/guardrailEvalAdminApi';
 import LastEvaluationBadge from '../components/guardrails/LastEvaluationBadge';
 import { canEvaluate } from '../components/guardrails/evalUi';
 import { getAdminApiErrorMessage } from '../../../api/adminApi';
@@ -90,13 +90,12 @@ export default function AdminGuardrailsPage() {
       setEtag(revision);
       setLoadError(null);
       // A help, like the counts: the list works without it.
-      void Promise.all(
-        items.map(guardrail =>
-          fetchLastEvalResult(guardrail.id)
-            .then(result => [guardrail.id, result])
-            .catch(() => [guardrail.id, undefined])
+      void fetchLastEvalResults()
+        .then(results =>
+          // Never evaluated is `null`; a failed request leaves the badges out.
+          setLastResults(Object.fromEntries(items.map(g => [g.id, results[g.id] ?? null])))
         )
-      ).then(entries => setLastResults(Object.fromEntries(entries)));
+        .catch(() => setLastResults({}));
     } catch (error) {
       setLoadError(getAdminApiErrorMessage(error));
     }

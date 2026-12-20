@@ -11,8 +11,10 @@
  * the drill-down filters by outcome and kind; the last result of a guardrail
  * turns stale when its detectors change; cancel and delete refuse the states
  * they cannot handle; five waiting runs refuse a sixth with 429; reading texts
- * is audited with ids and counts, never with a text; and an evaluation records
- * no guardrail event.
+ * is audited with ids and counts, never with a text; texts a detector could
+ * not check stay out of the scores; a detector that keeps failing is skipped;
+ * a running run can be cancelled; a pinned detector is resolved when its run
+ * starts; and an evaluation records no guardrail event.
  */
 import fs from 'node:fs';
 import http from 'node:http';
@@ -40,6 +42,7 @@ const { readEntries } = await import('../services/guardrails/evaluation/setStore
 const { initializeMetrics } = await import('../telemetry/metrics.js');
 const { _setEntityModelsDirForTests } =
   await import('../services/guardrails/detectors/entities/modelInfo.js');
+const { registerEvalDetector } = await import('../services/guardrails/evaluation/adapters.js');
 
 const routes = [];
 registerRoutes(
@@ -550,6 +553,23 @@ describe('guardrail evaluation routes', () => {
     assert.equal(res.headers['retry-after'], '60');
   });
 
+  it('gives the newest result of every guardrail in one request', async () => {
+    const none = await call('get', '/last-results');
+    assert.deepEqual(none.body, { items: [], nextCursor: null });
+    const run = await finishedRun();
+    const res = await call('get', '/last-results');
+    assert.equal(res.body.items.length, 1);
+    const [item] = res.body.items;
+    assert.equal(item.guardrailId, 'personal-data');
+    assert.equal(item.runId, run.id);
+    assert.equal(item.stale, false);
+    const one = await call('get', '/guardrails/:guardrailId/last-result', {
+      params: { guardrailId: 'personal-data' }
+    });
+    const { guardrailId: _id, ...rest } = item;
+    assert.deepEqual(rest, one.body.lastResult);
+  });
+
   it('lists runs newest first, filtered by guardrail', async () => {
     const first = await finishedRun();
     const second = await finishedRun([{ kind: 'detector', type: 'builtin', patterns: ['iban'] }]);
@@ -564,6 +584,161 @@ describe('guardrail evaluation routes', () => {
       [first.id]
     );
     assert.equal(filtered.body.items[0].detectors[0].byKind, undefined);
+  });
+});
+
+/**
+ * A stand-in detector for the runner tests: finds every expected IBAN of a
+ * text, unless `behave(text, call)` throws or returns a promise to wait for.
+ */
+function fakeDetector(type, { behave = () => undefined, version = () => 1 } = {}) {
+  const state = { calls: 0, resolves: 0 };
+  registerEvalDetector(type, {
+    resolve() {
+      state.resolves += 1;
+      const pinned = version();
+      return {
+        key: `${type}:fake`,
+        type,
+        kinds: ['iban'],
+        snapshot: { type, version: pinned },
+        configHash: `sha256:${type}-${pinned}`,
+        resolveAtStart: true,
+        async detect(text) {
+          state.calls += 1;
+          await behave(text, state.calls);
+          const entry = byText.get(text);
+          return entry.expect
+            .filter(span => span.kind === 'iban')
+            .map(({ start, end, kind }) => ({ start, end, kind }));
+        }
+      };
+    }
+  });
+  return state;
+}
+
+let byText;
+
+describe('evaluation runs with failing, slow and changing detectors', () => {
+  before(async () => {
+    byText = new Map((await readEntries('shipped-de-mixed-v1')).map(entry => [entry.text, entry]));
+  });
+
+  it('leaves texts a detector could not check out of the scores and the misses', async () => {
+    const texts = [...byText.keys()];
+    const failing = new Set(
+      texts.filter(text => byText.get(text).expect.some(s => s.kind === 'iban')).slice(0, 3)
+    );
+    fakeDetector('test-flaky', {
+      behave: text => {
+        if (failing.has(text)) {
+          throw Object.assign(new Error('timed out'), { name: 'GuardrailTimeoutError' });
+        }
+      }
+    });
+    const run = await finishedRun([{ kind: 'detector', type: 'test-flaky' }]);
+    assert.equal(run.state, 'done');
+    const result = run.detectors[0];
+    // A text can be in the set twice: each copy is one failure.
+    const failures = (await readEntries('shipped-de-mixed-v1')).filter(entry =>
+      failing.has(entry.text)
+    ).length;
+    assert.equal(result.errors, failures);
+    // The texts it did check: every IBAN found, none missed because of a failure.
+    assert.equal(result.byKind.iban.recall, 1);
+    const missed = await call('get', '/runs/:runId/items', {
+      params: { runId: run.id },
+      query: { detector: result.key, outcome: 'missed' }
+    });
+    assert.equal(missed.statusCode, 200, JSON.stringify(missed.body));
+    assert.deepEqual(missed.body.items, []);
+  });
+
+  it('stops asking a detector that keeps failing', async () => {
+    const state = fakeDetector('test-down', {
+      behave: () => {
+        throw Object.assign(new Error('no answer'), { code: 'MODEL_CHANGED' });
+      }
+    });
+    const run = await finishedRun([{ kind: 'detector', type: 'test-down' }]);
+    assert.equal(run.state, 'done');
+    assert.equal(run.detectors[0].errors, 100);
+    assert.equal(state.calls, 5);
+  });
+
+  it('cancels a run while it runs', async () => {
+    let release;
+    const gate = new Promise(resolve => (release = resolve));
+    let entered;
+    const inside = new Promise(resolve => (entered = resolve));
+    fakeDetector('test-slow', {
+      behave: (text, callNo) => {
+        if (callNo === 1) {
+          entered();
+          return gate;
+        }
+        return undefined;
+      }
+    });
+    const started = await call('post', '/runs', {
+      body: { setId: 'shipped-de-mixed-v1', detectors: [{ kind: 'detector', type: 'test-slow' }] }
+    });
+    assert.equal(started.statusCode, 202);
+    await inside;
+    const running = await call('get', '/runs/:runId', { params: { runId: started.body.id } });
+    assert.equal(running.body.state, 'running');
+    const cancel = await call('post', '/runs/:runId/_cancel', {
+      params: { runId: started.body.id }
+    });
+    assert.ok(cancel.statusCode < 300, JSON.stringify(cancel.body));
+    release();
+    await runner.idle();
+    const ended = await call('get', '/runs/:runId', { params: { runId: started.body.id } });
+    assert.equal(ended.body.state, 'cancelled');
+    assert.ok(ended.body.progress.done < 100);
+  });
+
+  it('resolves a pinned detector again when its run starts', async () => {
+    let version = 1;
+    let release;
+    const gate = new Promise(resolve => (release = resolve));
+    let entered;
+    const inside = new Promise(resolve => (entered = resolve));
+    fakeDetector('test-blocker', {
+      behave: (text, callNo) => {
+        if (callNo === 1) {
+          entered();
+          return gate;
+        }
+        return undefined;
+      }
+    });
+    const state = fakeDetector('test-pinned', { version: () => version });
+    const first = await call('post', '/runs', {
+      body: {
+        setId: 'shipped-de-mixed-v1',
+        detectors: [{ kind: 'detector', type: 'test-blocker' }]
+      }
+    });
+    await inside;
+    const queued = await call('post', '/runs', {
+      body: { setId: 'shipped-de-mixed-v1', detectors: [{ kind: 'detector', type: 'test-pinned' }] }
+    });
+    assert.equal(queued.statusCode, 202);
+    // The model is updated while the run waits.
+    version = 2;
+    release();
+    await runner.idle();
+    const ended = await call('get', '/runs/:runId', { params: { runId: queued.body.id } });
+    assert.equal(ended.body.state, 'done');
+    assert.equal(ended.body.detectors[0].errors, 0);
+    assert.equal(ended.body.detectors[0].snapshot.version, 2);
+    assert.equal(state.resolves, 2);
+    assert.equal(
+      (await call('get', '/runs/:runId', { params: { runId: first.body.id } })).body.state,
+      'done'
+    );
   });
 });
 

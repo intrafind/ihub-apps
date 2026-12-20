@@ -125,5 +125,5 @@ export async function detectWithService(info, text, { signal } = {}) {
     }
   }
   spans.sort((a, b) => a.start - b.start || a.end - b.end);
-  return joinSameKind(spans);
+  return joinSameKind(spans, text);
 }

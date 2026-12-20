@@ -66,7 +66,8 @@ jest.mock('../../../client/src/api/usageReportsAdminApi', () => ({
   fetchUsageCalls: jest.fn()
 }));
 jest.mock('../../../client/src/api/guardrailEvalAdminApi', () => ({
-  fetchLastEvalResult: jest.fn(() => Promise.resolve(null))
+  fetchLastEvalResult: jest.fn(() => Promise.resolve(null)),
+  fetchLastEvalResults: jest.fn(() => Promise.resolve({}))
 }));
 jest.mock('../../../client/src/api/adminApi', () => ({
   getAdminApiErrorMessage: error => error?.message || 'error'

@@ -150,6 +150,22 @@ describe('joinSameKind', () => {
     assert.equal(joined.length, 1);
     assert.equal(joined[0].end, 10);
   });
+
+  it('joins across a space, never across other characters', () => {
+    const text = 'Anna Ben/Carl';
+    const joined = joinSameKind(
+      [
+        { start: 0, end: 4, kind: 'name', score: 0.9 },
+        { start: 5, end: 8, kind: 'name', score: 0.9 },
+        { start: 9, end: 13, kind: 'name', score: 0.9 }
+      ],
+      text
+    );
+    assert.deepEqual(
+      joined.map(span => text.slice(span.start, span.end)),
+      ['Anna Ben', 'Carl']
+    );
+  });
 });
 
 describe('decodeEntities', () => {
