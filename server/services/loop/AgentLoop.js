@@ -2483,6 +2483,8 @@ export class AgentLoop {
       return;
     }
     if (!current) return;
+    // The life of the chat the run opened: a recall never reads another's.
+    state.chatInstance = current.instance ?? null;
     state.nextRef = Math.max(state.nextRef, current.nextRef);
     if (!state.chatRecall) return;
     if (!current.checkpoints.some(checkpoint => checkpoint.refs?.length > 0)) return;
@@ -2572,7 +2574,12 @@ export class AgentLoop {
   async _readChatCheckpoint(ctx, ref) {
     if (!ctx.compaction.chatCheckpoints || ctx.compaction.chatRecall !== true) return null;
     try {
-      const entry = await this._checkpointStore().read(ctx.refs.chatId, ref);
+      const { chatInstance } = ctx.compaction;
+      const entry = await this._checkpointStore().read(
+        ctx.refs.chatId,
+        ref,
+        chatInstance !== undefined ? { instance: chatInstance } : {}
+      );
       return entry ? { ...entry, fromChat: true } : null;
     } catch (err) {
       this.logger.warn('Condensed result of the chat could not be read', {
