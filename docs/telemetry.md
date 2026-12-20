@@ -763,11 +763,14 @@ iHub product counters & gauges:
   `watermark`. The route is the one whose verdict was kept: when the image answered "not
   detected" and a gateway failed, the result is `unavailable` with route `model`. Never the
   text, a key or a model
-- `ihub.tool_policy.decisions` - tool calls a rule or an admin's tool hook decided on, by
-  `ihub.tool_policy.source` (`rule`, `pre_tool_hook`, `post_tool_hook`) and
+- `ihub.tool_policy.decisions` - tool calls a rule, an admin's tool hook or the review model
+  ([Review before asking](tool-approval.md#review-before-asking)) decided on, by
+  `ihub.tool_policy.source` (`rule`, `pre_tool_hook`, `post_tool_hook`, `review`) and
   `ihub.tool_policy.outcome` (`deny`, `ask`, `allow`, `replace`, `pass`, `withheld`, `error`,
-  `timeout`). A rising `error` or `timeout` means the policy service is failing; with
-  `failMode: closed` that refuses calls (`preTool`) or withholds results (`postTool`). Each hook call is also a CLIENT span
+  `timeout`). For hooks, a rising `error` or `timeout` means the policy service is failing; with
+  `failMode: closed` that refuses calls (`preTool`) or withholds results (`postTool`). For
+  `review`, `error` also counts an unusable answer or a review model the person may not use;
+  a failed review never refuses a call, the person gets the approval card instead. Each hook call is also a CLIENT span
   `tool_hook preTool` / `tool_hook postTool` and an `ihub.outbound.request.duration` entry with
   `ihub.dependency.kind` `tool_hook`. Which tool, user and hook is in the audit log, never here
 - `ihub.tool.calls` - search and fetch calls, labelled by `tool.origin` (`web`, `project`,

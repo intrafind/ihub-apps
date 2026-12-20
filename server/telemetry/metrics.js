@@ -2094,7 +2094,13 @@ export function recordClusterBusTimeout(operation) {
 }
 
 /** Where a tool policy decision came from (#3195). */
-export const TOOL_POLICY_SOURCES = Object.freeze(['rule', 'pre_tool_hook', 'post_tool_hook']);
+export const TOOL_POLICY_SOURCES = Object.freeze([
+  'rule',
+  'pre_tool_hook',
+  'post_tool_hook',
+  // the admin's review model before a person is asked (#4485)
+  'review'
+]);
 const TOOL_POLICY_SOURCE_SET = new Set(TOOL_POLICY_SOURCES);
 
 /**

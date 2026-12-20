@@ -276,6 +276,12 @@
       "rules": ["role user"],
       "reason": "The goal check is a separate model call that judges a finished answer, not a turn of the run: its one user message holds the goal, the Done when text and a transcript of the run, each in its own tag. This message never enters the run: a goal that is not met goes back to the agent only as the loop's note.",
       "removal": null
+    },
+    {
+      "path": "services/tools/toolApprovalReview.js",
+      "rules": ["role user"],
+      "reason": "A separate model call with its own fixed prompt, not a message of a run's transcript: the review before asking (#4485) quotes the tool call and the person's last messages, fenced as untrusted data, and asks only for run or ask.",
+      "removal": null
     }
   ]
 }

@@ -781,14 +781,15 @@ sudo systemctl status ihub-apps
 #### Security Features
 ```dockerfile
 # Multi-stage build reduces attack surface
-FROM node:26-alpine AS production
+FROM node:26-trixie-slim AS production
 
 # Run as non-root user
-RUN addgroup -S ihub && adduser -S -D -H -s /sbin/nologin -G ihub ihub
+RUN groupadd --system --gid 101 ihub && \
+    useradd --system --uid 100 --no-create-home --shell /usr/sbin/nologin --gid ihub ihub
 USER ihub
 
 # Use tini for proper signal handling
-ENTRYPOINT ["/sbin/tini", "--"]
+ENTRYPOINT ["/usr/bin/tini", "--"]
 
 # Health checks
 HEALTHCHECK --interval=30s --timeout=10s --retries=3 \

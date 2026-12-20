@@ -103,9 +103,8 @@ or `I-`. A type that is not listed is ignored. The kinds are `name`, `address`, 
 
 **Where a model file runs.** iHub runs it on the native runtime when the server can load it, and
 on WebAssembly otherwise. The native runtime is about five times faster. It needs a Linux with glibc
-(such as Debian or Ubuntu), Windows or macOS. The iHub Docker image is built on Alpine, so there
-the model runs on WebAssembly. For speed in Docker, run the model as an NER service in its own
-container. Optional in `labels.json`:
+(such as Debian or Ubuntu), Windows or macOS. The iHub Docker image is built on Debian, so the
+model runs on the native runtime there too. Optional in `labels.json`:
 
 ```json
 "runtime": { "engine": "auto", "device": "gpu", "threads": 2 }
@@ -114,8 +113,8 @@ container. Optional in `labels.json`:
 - `engine`: `auto` (default), `native` or `wasm`.
 - `device`: `cpu` (default) or `gpu`. A GPU needs the native runtime: DirectML on Windows (any
   DirectX 12 graphics card), CoreML on macOS, and NVIDIA CUDA 12 on Linux x64. Without it the model
-  runs on the CPU. The packaged iHub download leaves out the CUDA files to stay small; for CUDA,
-  install iHub with npm or run the model as an NER service.
+  runs on the CPU. The packaged iHub download and the Docker image leave out the CUDA files to
+  stay small; for CUDA, install iHub with npm or run the model as an NER service.
 - `threads`: CPU threads for the model, 2 by default.
 
 The native runtime can send usage data to Microsoft. iHub switches this off by setting
