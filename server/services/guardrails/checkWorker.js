@@ -7,17 +7,21 @@ import { runChain } from './runChain.js';
 /**
  * Worker thread entry of the guardrail check thread (`checkPool.js`).
  *
- * `{ id, payload: { guardrails, parts, unattended, secrets } }` →
+ * `{ id, payload: { guardrails, parts, unattended, exhaustive, secrets } }` →
  * `{ id, ok, result | error }`, where `result` is that of `runChain`. The
  * thread reads no configuration: the guardrails and this installation's
  * secrets arrive with each job, and nothing is kept after it.
  */
 parentPort.on('message', ({ id, payload }) => {
   try {
-    const { guardrails, parts, unattended, secrets } = payload;
+    const { guardrails, parts, unattended, exhaustive, secrets } = payload;
     // Compiled word lists are built per thread; the sent `compiled` map is empty.
     const prepared = guardrails.map(guardrail => ({ ...guardrail, compiled: new Map() }));
-    const result = runChain(prepared, parts, { unattended, secrets: () => secrets });
+    const result = runChain(prepared, parts, {
+      unattended,
+      exhaustive: exhaustive === true,
+      secrets: () => secrets
+    });
     parentPort.postMessage({ id, ok: true, result });
   } catch (error) {
     parentPort.postMessage({ id, ok: false, error: { code: error?.code || error?.name } });

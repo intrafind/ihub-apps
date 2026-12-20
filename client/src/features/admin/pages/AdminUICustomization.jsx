@@ -16,7 +16,7 @@ import StyleEditor from '../components/StyleEditor';
 import StartPageCustomization from '../components/StartPageCustomization';
 import ErrorPagesCustomization from '../components/ErrorPagesCustomization';
 import EuAiActCard from '../components/euAiAct/EuAiActCard';
-import AdminTabs from '../components/AdminTabs';
+import Tabs from '../../../shared/components/Tabs';
 import AdminSaveBar from '../components/AdminSaveBar';
 import AdminLoadError from '../components/AdminLoadError';
 import AdminLoadGate from '../components/AdminLoadGate';
@@ -357,7 +357,7 @@ function AdminUICustomization() {
           </p>
         )}
 
-        <AdminTabs
+        <Tabs
           tabs={tabs}
           activeId={activeTab}
           onChange={setActiveTab}

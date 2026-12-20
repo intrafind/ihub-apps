@@ -39,6 +39,8 @@ export function securityEventOfAudit({ action, resource, result } = {}) {
   if (resource === 'guardrail' && action === 'verify' && result === 'failure') {
     return 'guardrail_secret_hit';
   }
+  // A person sent a message despite a content guardrail ("Send anyway").
+  if (resource === 'guardrail' && action === 'override') return 'guardrail_overridden';
   if (result === 'failure') return null;
   if (resource === 'telemetryContentCapture') return 'content_capture_change';
   if (resource === 'platform' && action === 'update') return 'admin_config_change';

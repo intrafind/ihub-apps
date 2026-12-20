@@ -92,6 +92,14 @@ export function transformStoredMessage(msg) {
   if (msg.role === 'user' && msg.metadata?.inputMode === 'voice') {
     message.metadata = { inputMode: 'voice' };
   }
+  // Sent despite a content guardrail: the mark under the message.
+  if (
+    msg.role === 'user' &&
+    Array.isArray(msg.guardrailOverrides) &&
+    msg.guardrailOverrides.length > 0
+  ) {
+    message.guardrailOverrides = msg.guardrailOverrides;
+  }
   // What a user turn carried: the same views a turn sent in this session gets, so it looks
   // the same before and after a reload (and in a shared chat, where each also says `shared`).
   if (Array.isArray(msg.attachments) && msg.attachments.length > 0) {

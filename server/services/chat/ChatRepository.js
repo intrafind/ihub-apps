@@ -49,6 +49,10 @@ import { getChatFileRepository } from '../chatFiles/ChatFileRepository.js';
 import { getChatEvidenceRepository, inBackground } from './ChatEvidenceRepository.js';
 import { ChatShareRepository } from './ChatShareRepository.js';
 import { DELEGATE_CHAT_KIND, isDelegateChat, isListableChat } from './chatKinds.js';
+import { storableOverrides } from '../../../shared/guardrails/overrides.js';
+import { isAgentId } from '../../../shared/agentDefinition.js';
+import { AgentChatIndex } from '../agents/agentChats.js';
+import { AgentChatTextIndex } from '../agents/chatSearch.js';
 
 const COMPONENT = 'ChatRepository';
 
@@ -171,6 +175,8 @@ const PROTECTED_CHAT_FIELDS = new Set([
   'kind',
   'parentChatId',
   'delegateChatIds',
+  // The agent a chat belongs to is fixed when the chat is created.
+  'agent',
   // Where a sub-agent stands; only `recordDelegate` writes it.
   'delegate',
   '__proto__',
@@ -205,6 +211,8 @@ const OPTIONAL_MESSAGE_FIELDS = [
   'provenance',
   // What an answer is based on — the kinds of source it used (see services/chat/answerBasis.js).
   'answerBasis',
+  // How the run of an agent ended (see services/agents/agentRunEnd.js).
+  'agentRun',
   // An answer continued after a server restart: `{ attempt, reason, at }`
   // (see services/run/jobs/resume.js).
   'resumedAfterRestart',
@@ -726,6 +734,12 @@ export function storableMessageExtras(message = {}) {
   // How a user turn was entered. `voice` is the only value there is; audio is
   // never stored, this only lets the history mark the message as spoken.
   if (message.metadata?.inputMode === 'voice') out.metadata = { inputMode: 'voice' };
+  // The content guardrails the person overruled to send a user turn: names,
+  // kinds and counts, and their reason; never the text that matched.
+  if (message.role === 'user' && Array.isArray(message.guardrailOverrides)) {
+    const overrides = storableOverrides(message.guardrailOverrides);
+    if (overrides.length > 0) out.guardrailOverrides = overrides;
+  }
   return out;
 }
 
@@ -1501,6 +1515,10 @@ export class ChatRepository {
    *   chat of this parent (`kind: 'delegate'`): hidden from every listing and
    *   deleted with the parent. Use {@link ChatRepository#ensureDelegateChat},
    *   which also records the chat on its parent.
+   * @param {{version?: number|null, kind?: string}} [options.agent] - The chat is a chat of
+   *   the agent `appId` (feature `agents`): which version it started with and its kind
+   *   (`conversation`, `scheduled`, `handoff`). A new chat whose app is an agent is always
+   *   recorded as one, `conversation` when nothing else is said.
    * @returns {Promise<Object|null>} The chat, or null when it cannot be stored.
    */
   async ensureChat({
@@ -1514,9 +1532,19 @@ export class ChatRepository {
     origin,
     metadata,
     temporary = false,
-    parentChatId = null
+    parentChatId = null,
+    agent = null
   } = {}) {
     if (!this._usable(chatId, 'ensureChat') || !ownerId) return null;
+    const agentField = isAgentId(appId)
+      ? {
+          id: appId,
+          version: Number.isInteger(agent?.version) ? agent.version : null,
+          kind: ['conversation', 'scheduled', 'handoff'].includes(agent?.kind)
+            ? agent.kind
+            : 'conversation'
+        }
+      : null;
     const hasParent = typeof parentChatId === 'string' && parentChatId !== '';
     if (hasParent && (!isPersistableChatId(parentChatId) || parentChatId === chatId)) return null;
     // Nearly every turn finds its chat: answer that from a plain read, without
@@ -1548,6 +1576,7 @@ export class ChatRepository {
           runIds: [],
           ...(temporary === true ? { temporary: true } : {}),
           ...(hasParent ? { kind: DELEGATE_CHAT_KIND, parentChatId } : {}),
+          ...(agentField && !hasParent ? { agent: agentField } : {}),
           ...(origin && typeof origin === 'object' ? { origin: { ...origin } } : {}),
           ...(metadata && typeof metadata === 'object' ? { metadata: { ...metadata } } : {})
         },
@@ -2227,7 +2256,9 @@ export class ChatRepository {
         runIds,
         // The sub-agent chats the cascade removes next (`chatDeletion.js`).
         delegateChatIds: Array.isArray(existing?.delegateChatIds) ? existing.delegateChatIds : [],
-        ownerId: existing?.ownerId ?? null
+        ownerId: existing?.ownerId ?? null,
+        // The agent's index entry goes after the chat (below).
+        ...(isAgentId(existing?.agent?.id) ? { agentId: existing.agent.id } : {})
       };
     });
     // The evidence, after the chat document is gone and outside its lock: a
@@ -2238,6 +2269,19 @@ export class ChatRepository {
         await this.evidenceStore().deleteChat(chatId);
       } catch (error) {
         this.logger.error('Evidence of a deleted chat not removed', {
+          component: COMPONENT,
+          chatId,
+          error: error.message
+        });
+      }
+    }
+    // The chat of an agent leaves the agent's index with it.
+    if (proceeded && result?.agentId) {
+      try {
+        await new AgentChatIndex({ documents: this.documents }).remove(result.agentId, chatId);
+        await new AgentChatTextIndex({ documents: this.documents }).remove(result.agentId, chatId);
+      } catch (error) {
+        this.logger.error('Index entry of a deleted agent chat not removed', {
           component: COMPONENT,
           chatId,
           error: error.message

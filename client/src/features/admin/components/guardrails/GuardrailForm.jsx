@@ -87,7 +87,7 @@ function Check({ checked, onChange, label, hint, disabled }) {
   );
 }
 
-function Radio({ name, value, current, onChange, label, hint }) {
+function Radio({ name, value, current, onChange, label, hint, disabled }) {
   return (
     <Choice
       type="radio"
@@ -98,6 +98,7 @@ function Radio({ name, value, current, onChange, label, hint }) {
       onChange={() => onChange(value)}
       label={label}
       hint={hint}
+      disabled={disabled}
     />
   );
 }
@@ -108,8 +109,7 @@ const toggle = (list, value, on) =>
 /**
  * The form of one guardrail (Admin → Guardrails → edit). Sections follow the
  * concept: name and message, what to check, how to detect, what to do, where
- * it applies, and Try it. The browser check comes with its own story; its
- * settings are kept as they are.
+ * it applies, the check in the browser, and Try it.
  *
  * @param {Object} props
  * @param {Object} props.value - The guardrail being edited
@@ -195,6 +195,19 @@ export default function GuardrailForm({ value, onChange, isNew, takenIds = [], c
     });
   };
   const onError = value.onError || (value.action === 'block' ? 'closed' : 'open');
+  // The browser sees only what a person types, and never secrets.
+  const browserPossible =
+    (value.stages || []).includes('input') &&
+    (value.scope || ['userMessage', 'attachments']).includes('userMessage') &&
+    detectors.some(detector => ['builtin', 'wordlist', 'regex'].includes(detector.type));
+  const browserMode = value.browser?.enabled ? value.browser.mode || 'test' : 'off';
+  const setBrowserMode = mode =>
+    set({
+      browser:
+        mode === 'off'
+          ? { ...(value.browser || {}), enabled: false, mode: value.browser?.mode || 'test' }
+          : { ...(value.browser || {}), enabled: true, mode }
+    });
   const appliesTo = value.appliesTo || {};
   const setApplies = changes => set({ appliesTo: { ...appliesTo, ...changes } });
   const preview = getLocalizedContent(value.message, i18n.language);
@@ -663,6 +676,74 @@ export default function GuardrailForm({ value, onChange, isNew, takenIds = [], c
 
       <Section
         number={6}
+        testId="guardrail-section-browser"
+        title={t('admin.guardrails.edit.browserSection', 'Check in the browser')}
+        description={t(
+          'admin.guardrails.edit.browserHelp',
+          'Checks the message while it is typed, before anything is sent, and offers to mask what it found. The check on the server runs anyway.'
+        )}
+      >
+        {/* Off stays selectable: a guardrail whose check became impossible must be able to turn it off. */}
+        <fieldset className="space-y-2">
+          <legend className="sr-only">
+            {t('admin.guardrails.edit.browserSection', 'Check in the browser')}
+          </legend>
+          <Radio
+            name={`${formId}-browser`}
+            value="off"
+            current={browserMode}
+            onChange={setBrowserMode}
+            label={t('admin.guardrails.edit.browserOff', 'Off')}
+          />
+          <Radio
+            name={`${formId}-browser`}
+            value="test"
+            current={browserMode}
+            onChange={setBrowserMode}
+            disabled={!browserPossible}
+            label={t('admin.guardrails.edit.browserTest', 'Test mode')}
+            hint={t(
+              'admin.guardrails.edit.browserTestHint',
+              'Nobody is warned. Usage Reports → Safety counts what it would have warned about.'
+            )}
+          />
+          <Radio
+            name={`${formId}-browser`}
+            value="active"
+            current={browserMode}
+            onChange={setBrowserMode}
+            disabled={!browserPossible}
+            label={t('admin.guardrails.edit.browserActive', 'Active')}
+            hint={t(
+              'admin.guardrails.edit.browserActiveHint',
+              'People see what it found under the message field and are asked before they send it.'
+            )}
+          />
+        </fieldset>
+        {!browserPossible ? (
+          <p className="text-sm text-fg-muted" data-testid="guardrail-browser-unavailable">
+            {t(
+              'admin.guardrails.edit.browserUnavailable',
+              'Only for a guardrail that checks messages with patterns or word lists. Secrets of this installation are never sent to a browser.'
+            )}
+          </p>
+        ) : (
+          browserMode !== 'off' && (
+            <p
+              className="rounded-md border border-warning bg-warning-subtle px-3 py-2 text-sm text-fg"
+              data-testid="guardrail-browser-exposed"
+            >
+              {t(
+                'admin.guardrails.edit.browserExposed',
+                'The word lists and patterns of this guardrail are sent to the browsers of the people it applies to, where they can read them.'
+              )}
+            </p>
+          )
+        )}
+      </Section>
+
+      <Section
+        number={7}
         testId="guardrail-section-try"
         title={t('admin.guardrails.edit.trySection', 'Try it')}
         description={t(

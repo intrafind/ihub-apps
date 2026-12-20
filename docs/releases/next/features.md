@@ -75,6 +75,8 @@ You can now stop content from reaching a model or an answer, or only watch for i
 - It observes, warns or blocks, on the message, the answer or both, for the whole platform or for some apps, models or groups.
 - Every model call passes the guardrails: chats, workflows, agents, scheduled tasks and the API.
 - Manage them under **Admin → Platform → Guardrails**: start from a template, try a sample, see the hits of the last 7 days before you switch to warn or block.
+- In a chat, a guardrail that warns or blocks shows a dialog: it names the guardrail and what it found, and keeps your text so you can edit it. Where you allow it, people can **Send anyway**, with a reason if you ask for one. The chat marks such a message.
+- A guardrail can also check a message while it is typed. People then see what it found and can send the message with placeholders instead. Start it in test mode, which only counts.
 - **Usage Reports → Safety** shows what the guardrails did and where. Matched text is never stored.
 - The guardrail **Secrets of this installation** blocks a message or an answer that contains a key or password of this iHub. It is on in new installations. An update adds it switched off, and guardrails you already have stay as they are: turn it on under **Admin → Platform → Guardrails**.
 
@@ -787,3 +789,19 @@ export certificates. You no longer need OpenSSL to convert it to PEM files first
 - `SSL_CA` works with a PFX file too.
 
 **Learn more:** [Running with SSL/HTTPS](../../ssl-https-setup.md#using-a-pfx--pkcs12-file-for-example-on-windows)
+
+## Agents That Work on a Goal for You (Preview)
+
+**For:** users · admins · **Available:** with **Admin → Features → Agents** switched on and the group permission **Use agents**
+
+People can now create agents of their own under **Agents** in the sidebar. An agent has a name, a
+goal and instructions. Every chat with it starts from those and from what it remembers.
+
+- An agent runs as the person who created it, with their rights and connections. Nobody else sees it.
+- Its page shows what each chat ended with (**Done**, **Nothing to do**, **Blocked**, **Needs attention**), what is still open, and the chats that wait for you.
+- Its **Memory** can be read and changed.
+
+To open agents to a pilot group after the upgrade, switch on **Admin → Features → Agents** and give
+only that group **Use agents** under **Admin → Groups**.
+
+**Learn more:** [Agents](../../agents.md)

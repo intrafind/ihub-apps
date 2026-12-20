@@ -44,7 +44,12 @@ export const groupConfigSchema = z
         // May add members to the personal workflows they own or edit.
         userWorkflowSharing: z.boolean().prefault(false),
         // May let a personal workflow run on a schedule or from a webhook.
-        userWorkflowTriggers: z.boolean().prefault(false)
+        userWorkflowTriggers: z.boolean().prefault(false),
+        // May create agents of their own and chat with them (feature `agents`).
+        agents: z.boolean().prefault(false),
+        // May publish agents for other users (feature `agents`). `adminAccess`
+        // implies it (utils/authorization.js).
+        publishAgents: z.boolean().prefault(false)
       })
       .prefault({}),
     mappings: z.array(z.string()).prefault([]),

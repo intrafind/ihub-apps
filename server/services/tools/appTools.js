@@ -22,6 +22,7 @@ import { filterDirectoryToolsForUser } from '../peopleDirectory/PeopleDirectoryS
 import { filterBrowserToolsForUser } from '../peopleDirectory/LdapBrowserService.js';
 import { isWebSearchEngineTool } from '../search/webSearchEngines.js';
 import logger from '../../utils/logger.js';
+import { isAgentId } from '../../../shared/agentDefinition.js';
 import { getLocalizedString } from '../../utils/localize.js';
 import { filterSchedulingTools } from '../scheduler/tasks/toolGate.js';
 import { hasProjectScope, knowledgeToolsFor } from '../knowledge/knowledgeTools.js';
@@ -328,6 +329,19 @@ async function offeredTools(app, language, context, nodeTools) {
       appTools = appTools.concat(followUpTools.filter(t => !appTools.some(a => a.id === t.id)));
     } catch (error) {
       logger.error('Error adding the follow-up tools', { component: 'ToolLoader', error });
+    }
+  }
+
+  // Add the tools of agent chats (feature `agents`): how the run ends, and the
+  // search and reading of the agent's earlier chats. Only to a chat turn of an
+  // agent (the app's id has the agent shape, see `agents/agentResolution.js`).
+  if (!nodeTools && context.user && context.chatId && isAgentId(app?.id)) {
+    try {
+      const { agentToolsFor } = await import('../agents/agentTools.js');
+      const agentTools = agentToolsFor({ chatId: context.chatId, language });
+      appTools = appTools.concat(agentTools.filter(t => !appTools.some(a => a.id === t.id)));
+    } catch (error) {
+      logger.error('Error adding the tools of agent chats', { component: 'ToolLoader', error });
     }
   }
 

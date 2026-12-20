@@ -38,7 +38,7 @@ import UploadConfigButton from '../components/UploadConfigButton';
 import AdminLoadError from '../components/AdminLoadError';
 import { ALL_INTEGRATIONS_KEY } from '../../../../../shared/appWildcards.js';
 import { useOptionalAuth } from '../../../shared/contexts/authContextValue';
-import AdminTabs from '../components/AdminTabs';
+import Tabs from '../../../shared/components/Tabs';
 import AdminUserAppsTab, { useWaitingUserAppCount } from '../components/AdminUserAppsTab';
 import { SaveSectionsBar, SaveSectionsProvider } from '../components/SaveSections';
 import WaitingAppsNotice from '../components/WaitingAppsNotice';
@@ -800,7 +800,7 @@ function AdminAppsPage() {
 
         {isFullAdmin && (
           <div className="mt-6">
-            <AdminTabs
+            <Tabs
               ariaLabel={t('admin.apps.title')}
               activeId={showPersonal ? PERSONAL_TAB : APPS_TAB}
               onChange={setTabParam}

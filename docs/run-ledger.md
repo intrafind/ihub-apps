@@ -421,7 +421,7 @@ is `404 NOT_FOUND` for every caller.
   those of a run that belongs to no person, such as a workflow run started by a trigger. Nobody
   else could answer the latter, and the answer continues the run with that identity's rights, not
   with a user's. (Runs of the removed Agent Factory, which ran under the agent's own identity, no
-  longer continue: see [Agent Factory (Removed)](agents.md).)
+  longer continue: see [Agent Factory (Removed)](agent-factory-removed.md).)
   `GET /api/interactions/pending` still lists every pending interaction for an admin, also those
   only their owner answers; the answer to such a one is `403 FORBIDDEN`. The list carries no
   marker yet for which entries the caller may answer. No page shows this list across runs since

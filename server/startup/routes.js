@@ -14,6 +14,7 @@ import registerIntegrationOAuthCallback from '../routes/integrations/oauthCallba
 import registerSkillRoutes from '../routes/skillRoutes.js';
 import registerUserSkillRoutes from '../routes/userSkillRoutes.js';
 import registerUserWorkflowRoutes from '../routes/userWorkflowRoutes.js';
+import registerAgentRoutes from '../routes/agents.js';
 import registerExportRoutes from '../routes/exports.js';
 import registerPageRoutes from '../routes/pageRoutes.js';
 import registerRendererRoutes from '../routes/rendererRoutes.js';
@@ -22,6 +23,7 @@ import registerMagicPromptRoutes from '../routes/magicPromptRoutes.js';
 import registerUsageRoutes from '../routes/usageRoutes.js';
 import registerAiAcknowledgementRoutes from '../routes/aiAcknowledgementRoutes.js';
 import registerDisclaimerAcknowledgementRoutes from '../routes/disclaimerAcknowledgementRoutes.js';
+import registerGuardrailRoutes from '../routes/guardrails.js';
 import registerHelpRoutes from '../routes/help.js';
 import registerProvenanceRoutes from '../routes/provenanceRoutes.js';
 import registerShortLinkRoutes from '../routes/shortLinkRoutes.js';
@@ -116,6 +118,7 @@ const ROUTE_STEPS = [
   app => registerUsageRoutes(app),
   app => registerAiAcknowledgementRoutes(app),
   app => registerDisclaimerAcknowledgementRoutes(app),
+  app => registerGuardrailRoutes(app),
   app => registerHelpRoutes(app),
   app => registerProvenanceRoutes(app),
   (app, { DEFAULT_TIMEOUT }) =>
@@ -131,6 +134,7 @@ const ROUTE_STEPS = [
   app => registerSwaggerRoutes(app),
   app => registerWorkflowRoutes(app, { getLocalizedError }),
   app => registerUserWorkflowRoutes(app),
+  app => registerAgentRoutes(app),
   app => registerTriggerRoutes(app),
   app => registerRunRoutes(app),
   (app, { DEFAULT_TIMEOUT }) =>
