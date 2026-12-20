@@ -285,6 +285,9 @@ describe('AgentEditorPage', () => {
     });
     await renderAt(`/agents/${AGENT_ID}/edit`);
     expect(screen.getByRole('radio', { name: /With a plan/ })).toBeChecked();
+    // Picking another mode in this edit keeps the way back.
+    fireEvent.click(screen.getByRole('radio', { name: /^Free/ }));
+    expect(screen.getByRole('radio', { name: /With a plan/ })).toBeInTheDocument();
   });
 
   it('keeps the pinned version and offers a newer one', async () => {

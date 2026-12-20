@@ -165,6 +165,21 @@ export async function getToolsForNode(node = {}, language = null, context = {}) 
   });
 }
 
+/**
+ * Before its plan, an agent in planned mode only looks around: it is offered
+ * the tools that read, and the plan's steps do the rest. That holds also when
+ * a rule denies `plan_set`: the agent then only reads and answers.
+ *
+ * @param {Object} app
+ * @param {Object[]} tools - Stamped with their side effect.
+ * @returns {Object[]}
+ */
+export function beforeThePlan(app, tools) {
+  return app?.plannedMode || tools.some(tool => tool.id === PLAN_SET_TOOL_ID)
+    ? tools.filter(tool => tool.sideEffect === 'read')
+    : tools;
+}
+
 async function offeredTools(app, language, context, nodeTools) {
   // Get static tools from tool definitions
   const allTools = await loadTools(language);
@@ -532,15 +547,13 @@ async function offeredTools(app, language, context, nodeTools) {
   // `sideEffect`, `dataFlow` and `approvalSource`, resolved from the platform
   // default, the tool or installation, the action and this app. The approval
   // seam of the chat, workflow nodes and scheduled runs reads the stamp.
+  //
+  // A tool a rule denies (`toolApproval.rules.deny`, #3195) is not offered at all.
   const stamped = stampToolApproval(
     filterSchedulingTools(appTools, context.user),
     app,
     configCache.getPlatform?.() || null,
     { getInstallation: installedIntegrationById }
-  );
-  // Before its plan, an agent in planned mode only looks around: it is
-  // offered the tools that read, and the plan's steps do the rest.
-  return stamped.some(tool => tool.id === PLAN_SET_TOOL_ID)
-    ? stamped.filter(tool => tool.sideEffect === 'read')
-    : stamped;
+  ).filter(tool => tool?.denied !== true);
+  return beforeThePlan(app, stamped);
 }

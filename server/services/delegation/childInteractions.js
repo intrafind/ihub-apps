@@ -47,7 +47,7 @@ import {
 } from '../loop/RunStream.js';
 import { suspendRunClocks } from '../loop/runClock.js';
 import { buildQuestionPrompt } from '../loop/questionPrompt.js';
-import { approvalDisplayData, justificationOf } from '../loop/seams/approvalSeam.js';
+import { approvalDisplayData, forcedPolicy, justificationOf } from '../loop/seams/approvalSeam.js';
 import { approvalRefusalPayload } from '../chat/chatSeams.js';
 import { resolveToolApproval } from '../../utils/toolApproval.js';
 import { needsApproval } from '../../../shared/toolApproval.js';
@@ -366,7 +366,7 @@ export function childApprovalSeam({ surface, app, platform = null }, deps = {}) 
     async preTool(ctx, info) {
       const { toolDef } = info;
       if (!toolDef || toolDef.interactive === true) return null;
-      const policy = resolvePolicy(toolDef);
+      const policy = forcedPolicy(resolvePolicy(toolDef), info);
       if (!needsApproval(policy)) return null;
       const displayData = approvalDisplayData(info, policy, {
         justification: justificationOf(ctx, info.call)

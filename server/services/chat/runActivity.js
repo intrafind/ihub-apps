@@ -665,6 +665,16 @@ export function boundStoredActivity(activity) {
       out.searchSummary.queries = strings(out.searchSummary.queries, 5, SHORT_TEXT_CHARS);
     }
   }
+  // Still over: the older to-do lists go, the latest one stays (a run can
+  // send many lists of up to 30 items each).
+  if (jsonBytes(out) > MAX_STORED_ACTIVITY_BYTES && out.toolActivity) {
+    const items = out.toolActivity.items;
+    let latest = -1;
+    for (let i = items.length - 1; i >= 0 && latest < 0; i -= 1) if (items[i].todo) latest = i;
+    out.toolActivity.items = items.map((item, i) =>
+      item.todo && i !== latest ? { ...item, todo: undefined } : item
+    );
+  }
   // The ceiling holds whatever the run did. Past it only what the answer badge,
   // the execution link and the plan card read is kept, and nothing when even that is over.
   if (jsonBytes(out) > MAX_STORED_ACTIVITY_BYTES) {

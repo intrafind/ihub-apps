@@ -53,7 +53,7 @@ defineWalkthrough({
     await page.addInitScript(() => window.sessionStorage.setItem('setup_skipped', '1'));
     const features = await page.request.get('/api/admin/features');
     expect(features.ok()).toBe(true);
-    const list = (await features.json()).features || [];
+    const list = (await features.json()).items || [];
     for (const id of FEATURES) {
       restore[id] = list.find(feature => feature.id === id)?.enabled === true;
     }

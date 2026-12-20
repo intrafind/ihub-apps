@@ -11,6 +11,7 @@ import {
 } from '../../shared/validationPatterns.js';
 import { VOICE_LISTENING_STYLES } from '../../shared/voiceMode.js';
 import { APPROVAL_MODES } from '../../shared/toolApproval.js';
+import { toolRulesProblem } from '../../shared/toolRules.js';
 import { ALL_INTEGRATIONS_KEY, ALL_INTEGRATIONS_OPTIONS } from '../../shared/appWildcards.js';
 import { zHttpUrl, zSafeId } from './common.js';
 import { projectLinksSchema } from './projectSchema.js';
@@ -674,7 +675,20 @@ const baseAppConfigSchema = z.object({
       // is loosened by it, and a mode for one tool in `tools` still applies. Personal apps
       // set it for every chat (`services/userApps/ceiling.js`), so that a shared app that
       // answers from a project does not ask before every search.
-      exemptInternalReads: z.boolean().optional()
+      exemptInternalReads: z.boolean().optional(),
+      // Rules by pattern for this app's tools (#3195): `deny` and `ask` lists of tool
+      // patterns (`shared/toolRules.js`). An app can only tighten, so it has no `allow`.
+      rules: z
+        .object({
+          deny: z.array(z.string()).optional(),
+          ask: z.array(z.string()).optional()
+        })
+        .strict()
+        .superRefine((value, ctx) => {
+          const problem = toolRulesProblem(value, 'toolApproval.rules');
+          if (problem) ctx.addIssue({ code: 'custom', message: problem });
+        })
+        .optional()
     })
     .optional(),
   workflows: z.array(z.string()).optional(),

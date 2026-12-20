@@ -13,6 +13,8 @@ import { describe, it } from 'node:test';
 import assert from 'node:assert/strict';
 import {
   approvalStepOf,
+  approvalTextOf,
+  MAX_APPROVAL_CHARS,
   buildPlanDefinition,
   checkModelPlan,
   estimatePlan,
@@ -97,6 +99,28 @@ describe('the tools a step may name', () => {
     assert.equal(expandStepTools(['slack'], grant).error.index, 0);
     assert.ok(expandStepTools(['web-search'], planToolGrantOf({})).error);
   });
+
+  it('refuse a name an object inherits, as an unknown tool', () => {
+    for (const name of ['constructor', 'toString', 'constructor:name', '__proto__']) {
+      assert.equal(expandStepTools([name], planToolGrantOf({})).error.index, 0, name);
+    }
+  });
+
+  it('keep an installation of many actions valid once expanded', () => {
+    const actions = Array.from({ length: 30 }, (_, i) => `a${i}`);
+    const wide = planToolGrantOf({ integrations: [{ id: 'crm', actions }] });
+    const plan = {
+      doneCriteria: ['Done'],
+      steps: [{ id: 'one', title: 'One', kind: 'agent', instructions: 'x', tools: ['crm'] }]
+    };
+    const first = checkModelPlan(plan, { grant: wide });
+    assert.equal(first.ok, true);
+    const context = planContextOf({ agent: agentWith(), plan: first.plan, modelId: 'm' });
+    const readBack = modelPlanOf(buildPlanDefinition(first.plan, { ...context, grant: wide }));
+    assert.equal(readBack.steps[0].tools.length, 30);
+    // What a step reads back passes again, as plan_close_step sends it.
+    assert.equal(checkModelPlan(readBack, { grant: wide }).ok, true);
+  });
 });
 
 describe('a plan a model writes', () => {
@@ -136,7 +160,11 @@ describe('a plan a model writes', () => {
       { doneCriteria: ['Done'], steps: [{ ...step, id: 'a', model: 'gpt' }] },
       { doneCriteria: ['Done'], steps: [{ ...step, id: 'a', kind: 'action' }] },
       { doneCriteria: [], steps: [{ ...step, id: 'a' }] },
-      { doneCriteria: ['Done'], steps: [{ ...step, id: 'a' }], triggers: [] }
+      { doneCriteria: ['Done'], steps: [{ ...step, id: 'a' }], triggers: [] },
+      // Names a workflow reference cannot use, and the value of the current plan.
+      { doneCriteria: ['Done'], steps: [{ ...step, id: 'constructor' }] },
+      { doneCriteria: ['Done'], steps: [{ ...step, id: 'prototype' }] },
+      { doneCriteria: ['Done'], steps: [{ ...step, id: 'currentPlan' }] }
     ]) {
       assert.equal(checkModelPlan(input, { grant }).ok, false, JSON.stringify(input));
     }
@@ -268,6 +296,25 @@ describe('the approval before the first step', () => {
     assert.ok(estimate.modelCalls >= 4);
     assert.ok(estimate.tokens > 0);
     assert.match(renderPlan(plan, { statuses: { research: 'completed' } }), /\[completed\]/);
+  });
+
+  it('shows a long plan whole: its last step, every criterion and the estimate', () => {
+    const steps = Array.from({ length: 27 }, (_, i) => ({
+      id: `s${i}`,
+      title: `${i} ${'t'.repeat(115)}`,
+      kind: 'agent',
+      instructions: 'x',
+      tools: ['web-search', 'jira']
+    }));
+    const doneCriteria = Array.from({ length: 10 }, (_, i) => `${i} ${'c'.repeat(490)}`);
+    const plan = checkModelPlan({ doneCriteria, steps }, { grant }).plan;
+    const text = approvalTextOf(plan);
+    assert.ok(text.length > 9000, 'longer than a tool result shows');
+    assert.ok(!text.includes('…'));
+    assert.match(text, /27\. 26 t+/);
+    assert.match(text, /- 9 c+/);
+    assert.match(text, /model calls/);
+    assert.ok(text.length < MAX_APPROVAL_CHARS);
   });
 });
 

@@ -131,6 +131,9 @@ const ALLOWED_METRIC_LABELS = new Set([
   // what the retention sweeps delete: closed sets, see RETENTION_KINDS / RETENTION_RULES
   'ihub.retention.kind',
   'ihub.retention.rule',
+  // tool rules and hooks (#3195): closed sets, see TOOL_POLICY_SOURCES / TOOL_POLICY_OUTCOMES
+  'ihub.tool_policy.source',
+  'ihub.tool_policy.outcome',
   // the goal checks of agent runs ("Work until done"): closed sets, see GOAL_VERDICTS / GOAL_OUTCOMES
   'ihub.goal.verdict',
   'ihub.goal.outcome',
@@ -201,6 +204,7 @@ let structuredOutputCounter = null;
 
 // Where an answer came from (#3668)
 let toolCallsCounter = null;
+let toolPolicyDecisionsCounter = null;
 let originMismatchCounter = null;
 let answerBasisCounter = null;
 let sourceActionsCounter = null;
@@ -366,6 +370,12 @@ export function initializeMetrics(meterSource) {
   watermarkDetectionsCounter = meter.createCounter('ihub.watermark.detections', {
     description: 'Text watermark detections by the route that decided and their result',
     unit: '{detection}'
+  });
+
+  toolPolicyDecisionsCounter = meter.createCounter('ihub.tool_policy.decisions', {
+    description:
+      'Tool calls a rule or an admin hook decided on, by source (rule, preTool or postTool hook) and outcome',
+    unit: '{call}'
   });
 
   toolCallsCounter = meter.createCounter('ihub.tool.calls', {
@@ -1404,6 +1414,8 @@ export const DEPENDENCY_KINDS = Object.freeze([
   'transcription',
   'storage',
   'watermark',
+  // an admin's tool hook (#3195)
+  'tool_hook',
   'other'
 ]);
 const DEPENDENCY_SET = new Set(DEPENDENCY_KINDS);
@@ -1441,6 +1453,8 @@ export const SECURITY_EVENTS = Object.freeze([
   // A call of a tainted run nobody watches was held for a person
   // (`services/run/seams/taintGate.js`).
   'tool_parked',
+  // A tool call a rule or an admin's hook refused (#3195, `services/loop/seams/toolPolicySeam.js`).
+  'tool_denied',
   // Content guardrails (#4432): an admin switched a guardrail from observing to
   // acting, a confirmation token was refused, a secret of the installation was
   // found, a person sent a message despite a guardrail.
@@ -2048,6 +2062,46 @@ export function recordClusterBusTimeout(operation) {
   safely('cluster bus timeout', () =>
     clusterBusTimeoutsCounter.add(1, {
       'clusterbus.operation': operation === 'gather' ? 'gather' : 'request'
+    })
+  );
+}
+
+/** Where a tool policy decision came from (#3195). */
+export const TOOL_POLICY_SOURCES = Object.freeze(['rule', 'pre_tool_hook', 'post_tool_hook']);
+const TOOL_POLICY_SOURCE_SET = new Set(TOOL_POLICY_SOURCES);
+
+/**
+ * What a rule or hook decided: `deny`, `ask`, `allow` (a hook had no
+ * objection), `replace` (a post hook changed the result), `pass` (it left the
+ * result), `withheld` (a failed post hook with `failMode: closed`), `error`
+ * and `timeout` (the hook failed; its `failMode` decided).
+ */
+export const TOOL_POLICY_OUTCOMES = Object.freeze([
+  'deny',
+  'ask',
+  'allow',
+  'replace',
+  'pass',
+  'withheld',
+  'error',
+  'timeout'
+]);
+const TOOL_POLICY_OUTCOME_SET = new Set(TOOL_POLICY_OUTCOMES);
+
+/**
+ * Count one tool policy decision. Which tool, user and hook is in the audit
+ * log, never here.
+ *
+ * @param {string} source - One of {@link TOOL_POLICY_SOURCES}
+ * @param {string} outcome - One of {@link TOOL_POLICY_OUTCOMES}
+ */
+export function recordToolPolicyDecision(source, outcome) {
+  if (!toolPolicyDecisionsCounter) return;
+  if (!TOOL_POLICY_SOURCE_SET.has(source) || !TOOL_POLICY_OUTCOME_SET.has(outcome)) return;
+  safely('tool policy decision', () =>
+    toolPolicyDecisionsCounter.add(1, {
+      'ihub.tool_policy.source': source,
+      'ihub.tool_policy.outcome': outcome
     })
   );
 }
