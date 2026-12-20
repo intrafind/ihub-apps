@@ -301,14 +301,15 @@ describe('guardrail evaluation routes', () => {
     const none = await call('get', '/guardrails/:guardrailId/last-result', {
       params: { guardrailId: 'personal-data' }
     });
-    assert.equal(none.statusCode, 404);
+    assert.equal(none.statusCode, 200);
+    assert.equal(none.body.lastResult, null);
     const run = await finishedRun();
     const fresh = await call('get', '/guardrails/:guardrailId/last-result', {
       params: { guardrailId: 'personal-data' }
     });
-    assert.equal(fresh.body.runId, run.id);
-    assert.equal(fresh.body.stale, false);
-    assert.equal(fresh.body.overall.recall, 1);
+    assert.equal(fresh.body.lastResult.runId, run.id);
+    assert.equal(fresh.body.lastResult.stale, false);
+    assert.equal(fresh.body.lastResult.overall.recall, 1);
     // A change of action does not make it stale; a change of detectors does.
     guardrails = {
       version: 1,
@@ -317,7 +318,7 @@ describe('guardrail evaluation routes', () => {
     const sameDetectors = await call('get', '/guardrails/:guardrailId/last-result', {
       params: { guardrailId: 'personal-data' }
     });
-    assert.equal(sameDetectors.body.stale, false);
+    assert.equal(sameDetectors.body.lastResult.stale, false);
     guardrails = {
       version: 1,
       guardrails: [
@@ -330,7 +331,7 @@ describe('guardrail evaluation routes', () => {
     const changed = await call('get', '/guardrails/:guardrailId/last-result', {
       params: { guardrailId: 'personal-data' }
     });
-    assert.equal(changed.body.stale, true);
+    assert.equal(changed.body.lastResult.stale, true);
   });
 
   it('cancels a queued run, refuses to cancel an ended one, deletes only ended runs', async () => {

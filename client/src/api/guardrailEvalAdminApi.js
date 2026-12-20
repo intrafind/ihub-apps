@@ -97,11 +97,6 @@ export async function fetchEvalRunItems(runId, filters = {}) {
  * @returns {Promise<{runId: string, setId: string, endedAt: string, overall: Object, stale: boolean}|null>}
  */
 export async function fetchLastEvalResult(guardrailId) {
-  try {
-    const response = await makeAdminApiCall(`${BASE}/guardrails/${enc(guardrailId)}/last-result`);
-    return response.data;
-  } catch (error) {
-    if (error?.response?.status === 404 || error?.status === 404) return null;
-    throw error;
-  }
+  const response = await makeAdminApiCall(`${BASE}/guardrails/${enc(guardrailId)}/last-result`);
+  return response.data?.lastResult ?? null;
 }

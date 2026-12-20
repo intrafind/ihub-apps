@@ -449,16 +449,14 @@ export default function registerAdminGuardrailEvalRoutes(app) {
    * /api/admin/guardrail-eval/guardrails/{guardrailId}/last-result:
    *   get:
    *     summary: The newest evaluation result of a guardrail
-   *     description: "`{ runId, setId, endedAt, overall, stale }` of the newest finished run that measured this guardrail. `stale` is true when its detectors changed since."
+   *     description: "`{ lastResult }`: `{ runId, setId, endedAt, overall, stale }` of the newest finished run that measured this guardrail, or `null` when it was never evaluated. `stale` is true when its detectors changed since."
    *     tags: [Admin - Guardrails]
    *     security:
    *       - bearerAuth: []
    *       - sessionAuth: []
    *     responses:
    *       200:
-   *         description: The result
-   *       404:
-   *         description: "`GUARDRAIL_EVAL_RUN_NOT_FOUND`: the guardrail was never evaluated"
+   *         description: The result, `lastResult` null when there is none
    */
   app.get(
     buildServerPath(`${BASE}/guardrails/:guardrailId/last-result`),
@@ -472,23 +470,18 @@ export default function registerAdminGuardrailEvalRoutes(app) {
           candidate.state === 'done' &&
           (candidate.detectors || []).some(detector => detector.key === key)
       );
-      if (!run) {
-        throw new ServiceError(
-          'GUARDRAIL_EVAL_RUN_NOT_FOUND',
-          'This guardrail was never evaluated',
-          {
-            details: { guardrailId }
-          }
-        );
-      }
+      // Never evaluated is a normal state of a guardrail, not a missing resource.
+      if (!run) return res.json({ lastResult: null });
       const result = run.detectors.find(detector => detector.key === key);
       const guardrail = getCompiledGuardrails().find(g => g.id === guardrailId);
       res.json({
-        runId: run.id,
-        setId: run.setId,
-        endedAt: run.endedAt,
-        overall: result.overall,
-        stale: !guardrail || guardrailConfigHash(guardrail) !== result.configHash
+        lastResult: {
+          runId: run.id,
+          setId: run.setId,
+          endedAt: run.endedAt,
+          overall: result.overall,
+          stale: !guardrail || guardrailConfigHash(guardrail) !== result.configHash
+        }
       });
     }
   );
