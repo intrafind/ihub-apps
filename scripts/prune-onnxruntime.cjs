@@ -39,9 +39,13 @@ function pruneNativeOnnxRuntime(packageDir, { system = os.platform(), arch = pro
   };
   for (const napi of fs.readdirSync(binDir)) {
     for (const each of fs.readdirSync(path.join(binDir, napi))) {
+      if (each !== system) {
+        drop(path.join(binDir, napi, each));
+        continue;
+      }
       for (const cpu of fs.readdirSync(path.join(binDir, napi, each))) {
         const dir = path.join(binDir, napi, each, cpu);
-        if (each !== system || cpu !== arch) {
+        if (cpu !== arch) {
           drop(dir);
           continue;
         }
