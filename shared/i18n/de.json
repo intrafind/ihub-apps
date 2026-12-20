@@ -11732,12 +11732,17 @@
           "noLongerCovered": "Nicht mehr erfasst",
           "neither": "Von keiner erfasst: {{kinds}}",
           "nowCoveredShort": "Neu",
-          "noLongerCoveredShort": "Entfällt"
+          "noLongerCoveredShort": "Entfällt",
+          "bothCover": "Arten, die beide erfassen",
+          "pickedTwo": "Zwei Auswertungen sind gewählt: Nutzen Sie „Die zwei gewählten vergleichen“ über der Liste.",
+          "pickedReplaced": "Die frühere Wahl wurde ersetzt. Zwei Auswertungen sind gewählt: Nutzen Sie „Die zwei gewählten vergleichen“ über der Liste.",
+          "pickedOne": "Eine Auswertung ist gewählt. Haken Sie eine weitere an, um zu vergleichen."
         },
         "thresholds": {
           "title": "Nach Konfidenz: {{detector}}",
           "hint": "Das Modell gibt jedem Fund eine Konfidenz zwischen 0 und 1. Zählen nur Funde ab einem Mindestwert, werden weniger erfunden und mehr übersehen.",
-          "minimum": "Mindestkonfidenz"
+          "minimum": "Mindestkonfidenz",
+          "modelMinimum": "Dieses Modell gibt nur Funde ab {{minimum}} weiter. Niedrigere Mindestwerte wurden daher nicht gemessen."
         }
       }
     }

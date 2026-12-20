@@ -195,10 +195,34 @@ export default function AdminGuardrailEvaluationPage() {
     }
   };
 
-  const togglePicked = runId =>
-    setPicked(current =>
-      current.includes(runId) ? current.filter(id => id !== runId) : [...current, runId].slice(-2)
-    );
+  // At most two: a third tick replaces the earlier of the two, and says so.
+  const togglePicked = runId => {
+    const replaced = !picked.includes(runId) && picked.length === 2;
+    const next = picked.includes(runId)
+      ? picked.filter(id => id !== runId)
+      : [...picked, runId].slice(-2);
+    setPicked(next);
+    if (next.length === 2) {
+      announce(
+        replaced
+          ? t(
+              'admin.guardrails.evaluation.compare.pickedReplaced',
+              'The earlier choice was replaced. Two evaluations are chosen: use "Compare the two chosen" above the list.'
+            )
+          : t(
+              'admin.guardrails.evaluation.compare.pickedTwo',
+              'Two evaluations are chosen: use "Compare the two chosen" above the list.'
+            )
+      );
+    } else if (next.length === 1) {
+      announce(
+        t(
+          'admin.guardrails.evaluation.compare.pickedOne',
+          'One evaluation is chosen. Tick one more to compare.'
+        )
+      );
+    }
+  };
   // The older run is "before".
   const pickedRuns = picked
     .map(id => runs.find(run => run.id === id))

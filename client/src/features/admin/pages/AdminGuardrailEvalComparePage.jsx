@@ -1,7 +1,7 @@
 // SPDX-FileCopyrightText: IntraFind Software AG
 // SPDX-License-Identifier: LicenseRef-iHub-Apps
 
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Link, useSearchParams } from 'react-router-dom';
 import Icon from '../../../shared/components/Icon';
@@ -17,7 +17,8 @@ import {
   changeOf,
   comparability,
   defaultPair,
-  kindRows
+  kindRows,
+  sharedTotals
 } from '../components/guardrails/evalCompare';
 
 /** The error of a link without two runs; its text is chosen when shown. */
@@ -163,31 +164,39 @@ export default function AdminGuardrailEvalComparePage() {
   const [guardrails, setGuardrails] = useState([]);
   const [error, setError] = useState(null);
   const [pair, setPair] = useState({ left: null, right: null });
-
-  const load = useCallback(async () => {
-    if (!leftId || !rightId) {
-      setError(MISSING);
-      return;
-    }
-    try {
-      const [left, right] = await Promise.all([fetchEvalRun(leftId), fetchEvalRun(rightId)]);
-      setRuns({ left, right });
-      setPair(defaultPair(left, right));
-      setError(null);
-    } catch (failure) {
-      setError(getAdminApiErrorMessage(failure));
-    }
-  }, [leftId, rightId]);
+  const [attempt, setAttempt] = useState(0);
 
   useEffect(() => {
-    void load();
+    // A newer pair wins over a slower answer for the pair before it.
+    let current = true;
+    setRuns(null);
+    setError(null);
+    if (!leftId || !rightId) {
+      setError(MISSING);
+      return undefined;
+    }
+    Promise.all([fetchEvalRun(leftId), fetchEvalRun(rightId)])
+      .then(([left, right]) => {
+        if (!current) return;
+        setRuns({ left, right });
+        setPair(defaultPair(left, right));
+      })
+      .catch(failure => {
+        if (current) setError(getAdminApiErrorMessage(failure));
+      });
+    return () => {
+      current = false;
+    };
+  }, [leftId, rightId, attempt]);
+
+  useEffect(() => {
     fetchEvalSets()
       .then(setSets)
       .catch(() => setSets([]));
     fetchGuardrails()
       .then(({ items }) => setGuardrails(items))
       .catch(() => setGuardrails([]));
-  }, [load]);
+  }, []);
 
   const labelOf = detector => detectorLabel(detector, { guardrails, language: i18n.language, t });
   const leftDetector = runs?.left.detectors.find(detector => detector.key === pair.left) || null;
@@ -201,6 +210,7 @@ export default function AdminGuardrailEvalComparePage() {
     (row.left?.covered === false || !row.left) && (row.right?.covered === false || !row.right);
   const rows = allRows.filter(row => !uncovered(row));
   const neither = allRows.filter(uncovered);
+  const totals = sharedTotals(rows);
   const notComparable = comparability(runs?.left, runs?.right);
   const notDone = runs && [runs.left, runs.right].some(run => run.state !== 'done');
   const setOf = run => sets.find(candidate => candidate.id === run.setId);
@@ -263,7 +273,12 @@ export default function AdminGuardrailEvalComparePage() {
                 : error
             }
             action={
-              leftId && rightId ? { label: t('common.retry', 'Retry'), onClick: load } : undefined
+              leftId && rightId
+                ? {
+                    label: t('common.retry', 'Retry'),
+                    onClick: () => setAttempt(count => count + 1)
+                  }
+                : undefined
             }
           />
         </div>
@@ -322,6 +337,10 @@ export default function AdminGuardrailEvalComparePage() {
                     'Per kind: each number before, after, and how it changed'
                   )}
                 </caption>
+                <colgroup span={1} />
+                {COMPARED.map(measure => (
+                  <colgroup key={measure.key} span={3} />
+                ))}
                 <thead>
                   <tr className="text-xs uppercase tracking-wide text-fg-muted">
                     <th scope="col" rowSpan={2} className="px-4 py-2 text-left font-medium">
@@ -366,14 +385,16 @@ export default function AdminGuardrailEvalComparePage() {
                     </tr>
                   ))}
                 </tbody>
-                <tfoot>
-                  <tr className="border-t border-line font-medium">
-                    <th scope="row" className="px-4 py-2 text-left">
-                      {t('admin.guardrails.evaluation.table.total', 'Covered kinds')}
-                    </th>
-                    {cells(leftDetector?.overall || null, rightDetector?.overall || null)}
-                  </tr>
-                </tfoot>
+                {totals && (
+                  <tfoot>
+                    <tr className="border-t border-line font-medium">
+                      <th scope="row" className="px-4 py-2 text-left">
+                        {t('admin.guardrails.evaluation.compare.bothCover', 'Kinds both cover')}
+                      </th>
+                      {cells(totals.left, totals.right)}
+                    </tr>
+                  </tfoot>
+                )}
               </table>
               {neither.length > 0 && (
                 <p className="border-t border-line px-4 py-3 text-sm text-fg-muted">

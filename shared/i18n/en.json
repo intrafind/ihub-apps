@@ -11167,7 +11167,7 @@
         },
         "compare": {
           "title": "Compare two evaluations",
-          "withOther": "Compare with another run",
+          "withOther": "Compare with another evaluation",
           "same": "Same",
           "points": "{{sign}}{{value}} pts",
           "better": "better",
@@ -11196,12 +11196,17 @@
           "noLongerCovered": "No longer covered",
           "neither": "Not covered by either: {{kinds}}",
           "nowCoveredShort": "New",
-          "noLongerCoveredShort": "Dropped"
+          "noLongerCoveredShort": "Dropped",
+          "bothCover": "Kinds both cover",
+          "pickedTwo": "Two evaluations are chosen: use \"Compare the two chosen\" above the list.",
+          "pickedReplaced": "The earlier choice was replaced. Two evaluations are chosen: use \"Compare the two chosen\" above the list.",
+          "pickedOne": "One evaluation is chosen. Tick one more to compare."
         },
         "thresholds": {
           "title": "By confidence: {{detector}}",
           "hint": "The model gives each finding a confidence between 0 and 1. If only findings at or above a minimum count, fewer are invented and more are missed.",
-          "minimum": "Minimum confidence"
+          "minimum": "Minimum confidence",
+          "modelMinimum": "This model passes on only findings at or above {{minimum}}, so lower minimums were not measured."
         }
       }
     }

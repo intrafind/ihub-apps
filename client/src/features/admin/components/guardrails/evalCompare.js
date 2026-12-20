@@ -28,7 +28,9 @@ export const COMPARED = Object.freeze([
  */
 export function changeOf(before, after, { ratio, higherIsBetter }) {
   if (typeof before !== 'number' || typeof after !== 'number') return null;
-  const delta = ratio ? Math.round((after - before) * 100) : after - before;
+  // A ratio changes by the difference of the whole percentages shown next to
+  // it, so the change never contradicts the two numbers.
+  const delta = ratio ? Math.round(after * 100) - Math.round(before * 100) : after - before;
   if (delta === 0) return { delta, direction: 'same' };
   return { delta, direction: delta > 0 === higherIsBetter ? 'better' : 'worse' };
 }
@@ -86,4 +88,32 @@ export function comparability(left, right) {
     return 'setChanged';
   }
   return null;
+}
+
+/**
+ * The totals over the kinds both detectors cover, so a detector that gained
+ * kinds is not judged on numbers the other never had. `null` when they share
+ * no covered kind.
+ *
+ * @param {Array<{left: Object|null, right: Object|null}>} rows - From {@link kindRows}
+ * @returns {{left: Object, right: Object}|null}
+ */
+export function sharedTotals(rows) {
+  const covered = row => row && row.covered !== false;
+  const shared = rows.filter(row => covered(row.left) && covered(row.right));
+  if (shared.length === 0) return null;
+  const total = side => {
+    const sum = key => shared.reduce((acc, row) => acc + (Number(row[side][key]) || 0), 0);
+    const right = sum('right');
+    const missed = sum('missed');
+    const invented = sum('invented');
+    return {
+      right,
+      missed,
+      invented,
+      precision: right + invented > 0 ? right / (right + invented) : null,
+      recall: right + missed > 0 ? right / (right + missed) : null
+    };
+  };
+  return { left: total('left'), right: total('right') };
 }

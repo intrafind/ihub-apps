@@ -19,7 +19,8 @@ import {
   changeOf,
   comparability,
   defaultPair,
-  kindRows
+  kindRows,
+  sharedTotals
 } from '../../../client/src/features/admin/components/guardrails/evalCompare';
 import { fetchEvalRun } from '../../../client/src/api/guardrailEvalAdminApi';
 
@@ -90,6 +91,29 @@ describe('compare rules', () => {
     expect(changeOf(3, 1, COUNT_LOWER)).toEqual({ delta: -2, direction: 'better' });
     expect(changeOf(1, 1, COUNT_LOWER)).toEqual({ delta: 0, direction: 'same' });
     expect(changeOf(null, 0.5, RATIO)).toBeNull();
+  });
+
+  it('changes a ratio by the whole percentages shown, so they never disagree', () => {
+    // 84 % → 85 %: one point, not "same".
+    expect(changeOf(0.844, 0.846, RATIO)).toEqual({ delta: 1, direction: 'better' });
+    // 84 % → 84 %: same, not "+1".
+    expect(changeOf(0.836, 0.844, RATIO)).toEqual({ delta: 0, direction: 'same' });
+  });
+
+  it('adds up only the kinds both sides cover', () => {
+    const rows = kindRows(
+      { byKind: { email: { right: 9, missed: 1, invented: 0 }, phone: { covered: false } } },
+      {
+        byKind: {
+          email: { right: 9, missed: 1, invented: 0 },
+          phone: { right: 5, missed: 0, invented: 10 }
+        }
+      }
+    );
+    const totals = sharedTotals(rows);
+    expect(totals.left).toEqual(totals.right);
+    expect(totals.right).toMatchObject({ right: 9, invented: 0, precision: 1, recall: 0.9 });
+    expect(sharedTotals(kindRows({ byKind: {} }, { byKind: { iban: {} } }))).toBeNull();
   });
 
   it('pairs the same guardrail when both runs have it, else the first of each', () => {
@@ -179,6 +203,83 @@ describe('compare page', () => {
   });
 });
 
+describe('compare page states', () => {
+  beforeEach(() => jest.clearAllMocks());
+
+  it('says New and Dropped when only one side covers a kind', async () => {
+    const left = run('run_a', {
+      detectors: [
+        {
+          key: 'g',
+          byKind: {
+            iban: { covered: false },
+            phone: { covered: true, precision: 1, recall: 1, missed: 0, invented: 0, right: 3 }
+          }
+        }
+      ]
+    });
+    const right = run('run_bb', {
+      detectors: [
+        {
+          key: 'g',
+          byKind: {
+            iban: { covered: true, precision: 1, recall: 1, missed: 0, invented: 0, right: 4 },
+            phone: { covered: false }
+          }
+        }
+      ]
+    });
+    renderCompare(left, right);
+    await flush();
+    const table = screen.getByTestId('eval-compare-table');
+    expect(within(table).getByRole('row', { name: /iban/i })).toHaveTextContent('New');
+    expect(within(table).getByRole('row', { name: /phone/i })).toHaveTextContent('Dropped');
+    // No kind both cover: no totals row.
+    expect(within(table).queryByRole('row', { name: /Kinds both cover/ })).not.toBeInTheDocument();
+  });
+
+  it('asks for two evaluations when the link names fewer', async () => {
+    render(
+      <MemoryRouter initialEntries={['/admin/guardrails/evaluation/compare?left=run_a']}>
+        <Routes>
+          <Route
+            path="/admin/guardrails/evaluation/compare"
+            element={<AdminGuardrailEvalComparePage />}
+          />
+        </Routes>
+      </MemoryRouter>
+    );
+    await flush();
+    expect(screen.getByText('Choose two evaluations to compare.')).toBeInTheDocument();
+    expect(fetchEvalRun).not.toHaveBeenCalled();
+  });
+
+  it('says why when a run is not finished or is gone', async () => {
+    const unfinished = { ...run('run_bb', { detectors: [] }), state: 'failed' };
+    renderCompare(run('run_a', { detectors: [] }), unfinished);
+    await flush();
+    expect(screen.getByText(/Only finished evaluations can be compared/)).toBeInTheDocument();
+  });
+
+  it('shows the error of a deleted run', async () => {
+    fetchEvalRun.mockRejectedValue(new Error('No evaluation run with this id'));
+    render(
+      <MemoryRouter
+        initialEntries={['/admin/guardrails/evaluation/compare?left=run_a&right=run_gone']}
+      >
+        <Routes>
+          <Route
+            path="/admin/guardrails/evaluation/compare"
+            element={<AdminGuardrailEvalComparePage />}
+          />
+        </Routes>
+      </MemoryRouter>
+    );
+    await flush();
+    expect(screen.getByText('No evaluation run with this id')).toBeInTheDocument();
+  });
+});
+
 describe('threshold table', () => {
   it('lists precision and recall at each minimum confidence', () => {
     render(
@@ -196,6 +297,19 @@ describe('threshold table', () => {
     expect(rows[2]).toHaveTextContent('0.9');
     expect(rows[2]).toHaveTextContent('50 %');
     expect(screen.getByRole('heading', { name: 'By confidence: PII model' })).toBeInTheDocument();
+  });
+
+  it('says when the model drops lower confidences itself', () => {
+    render(
+      <EvalThresholdTable
+        title="PII model"
+        minScore={0.7}
+        rows={[{ threshold: 0.7, precision: 0.8, recall: 1 }]}
+      />
+    );
+    expect(
+      screen.getByText(/at or above 0.7, so lower minimums were not measured/)
+    ).toBeInTheDocument();
   });
 
   it('shows nothing for a detector without confidences', () => {

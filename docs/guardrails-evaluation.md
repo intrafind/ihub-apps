@@ -125,12 +125,16 @@ The model then shows under **What to measure** with its licence. A model file ru
 its own on the server, so chats do not wait for it. Measuring a model does not use it in any
 guardrail yet.
 
-### Choose a minimum confidence
+### Results by confidence
 
 A model or NER service gives each find a confidence between 0 and 1. Its result page then shows
 **By confidence**: the precision and recall you would get if only finds at or above 0.5, 0.6, 0.7,
 0.8 or 0.9 counted. A higher minimum usually invents less and misses more. Patterns and word lists
 have no confidence, so they get no such table.
+
+The model passes on only finds at or above its own minimum, `minScore` in its `labels.json`. Lower
+minimums are left out of the table, because they were not measured. To try a lower one, lower
+`minScore` and evaluate again. To use a minimum you chose, set it as `minScore`.
 
 ![Precision and recall of an NER service for names at a minimum confidence from 0.5 to 0.9](assets/screenshots/guardrails-evaluation-thresholds.png)
 
@@ -191,7 +195,8 @@ Compare two evaluations to see whether a change to a guardrail helped.
 2. Under **Evaluations**, tick **Compare** at two finished evaluations.
 3. Select **Compare the two chosen**.
 
-You can also select **Compare with another run** on the page of a result, then tick a second one.
+You can also select **Compare with another evaluation** on the page of a result, then tick a
+second evaluation.
 
 The older evaluation is **Before**, the newer one **After**. If an evaluation measured more than
 one guardrail or model, choose under **What was measured** which one to compare. For each kind,
@@ -201,9 +206,11 @@ the table shows precision, recall, missed and invented of both, and the change:
   Fewer missed or invented passages are better.
 - **New** means only the newer evaluation covers this kind. **Dropped** means only the older one
   did.
+- **Kinds both cover** adds up only the kinds that both evaluations cover. A guardrail that now
+  finds more kinds is not judged on kinds the older one never had.
 - Kinds that neither covers are listed under the table.
 
-![Two evaluations of the guardrail Contact and bank details compared: IBANs and phone numbers are new, precision of the covered kinds fell by 18 points because of 10 invented phone numbers](assets/screenshots/guardrails-evaluation-compare.png)
+![Two evaluations of the guardrail Contact and bank details compared: IBANs and phone numbers are new, phone numbers invent 10 passages, and e-mail addresses, the kind both cover, stay the same](assets/screenshots/guardrails-evaluation-compare.png)
 
 A warning appears when the two evaluations used different sample texts, or the same set after you
 changed it. The numbers then do not show the change of the guardrail alone.

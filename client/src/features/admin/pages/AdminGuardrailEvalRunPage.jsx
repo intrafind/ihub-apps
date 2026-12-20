@@ -252,7 +252,10 @@ export default function AdminGuardrailEvalRunPage() {
                 className={SECONDARY_BUTTON_CLASS}
               >
                 <Icon name="arrows-right-left" size="sm" />
-                {t('admin.guardrails.evaluation.compare.withOther', 'Compare with another run')}
+                {t(
+                  'admin.guardrails.evaluation.compare.withOther',
+                  'Compare with another evaluation'
+                )}
               </Link>
             )}
             {active && (
@@ -311,7 +314,11 @@ export default function AdminGuardrailEvalRunPage() {
                     title={labelOf(detector)}
                     onOpen={setFilter}
                   />
-                  <EvalThresholdTable rows={detector.thresholds} title={labelOf(detector)} />
+                  <EvalThresholdTable
+                    rows={detector.thresholds}
+                    title={labelOf(detector)}
+                    minScore={detector.snapshot?.minScore}
+                  />
                 </div>
               ))}
             </div>

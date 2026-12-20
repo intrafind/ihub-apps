@@ -13,8 +13,10 @@ import { percent } from './evalUi';
  * @param {Object} props
  * @param {Array<{threshold: number, precision: number|null, recall: number|null}>} props.rows
  * @param {string} props.title - The detector's name
+ * @param {number|null} [props.minScore] - The model's own minimum: it drops finds
+ *   below it, so lower minimums were not measured
  */
-export default function EvalThresholdTable({ rows, title }) {
+export default function EvalThresholdTable({ rows, title, minScore }) {
   const { t } = useTranslation();
   if (!Array.isArray(rows) || rows.length === 0) return null;
   const headingId = `eval-thresholds-${title.replace(/[^a-z0-9]+/gi, '-').toLowerCase()}`;
@@ -36,6 +38,15 @@ export default function EvalThresholdTable({ rows, title }) {
             'The model gives each finding a confidence between 0 and 1. If only findings at or above a minimum count, fewer are invented and more are missed.'
           )}
         </p>
+        {typeof minScore === 'number' && minScore > 0 && (
+          <p className="mt-1 max-w-3xl text-sm text-fg-muted">
+            {t(
+              'admin.guardrails.evaluation.thresholds.modelMinimum',
+              'This model passes on only findings at or above {{minimum}}, so lower minimums were not measured.',
+              { minimum: minScore }
+            )}
+          </p>
+        )}
       </header>
       <div className="overflow-x-auto">
         <table className="min-w-full text-sm">

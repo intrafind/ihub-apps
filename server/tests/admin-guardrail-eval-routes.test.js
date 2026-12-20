@@ -321,6 +321,7 @@ describe('guardrail evaluation routes', () => {
       assert.equal(result.thresholds[0].recall, 1);
       assert.ok(result.thresholds[1].recall < 1);
       assert.equal(result.thresholds[1].recall, result.thresholds[4].recall);
+      assert.equal(result.snapshot.minScore, null);
       assert.equal(result.errors, 0);
       // The run keeps no address of the service.
       assert.ok(!JSON.stringify(run).includes('127.0.0.1'));
@@ -333,6 +334,27 @@ describe('guardrail evaluation routes', () => {
         }
       });
       assert.equal(unknown.statusCode, 400);
+      // A model that drops finds below 0.7 itself was not measured below it:
+      // those rows are left out instead of repeating the 0.7 row.
+      fs.writeFileSync(
+        path.join(dir, 'labels.json'),
+        JSON.stringify({
+          name: 'Test NER service',
+          kinds: { PER: 'name' },
+          minScore: 0.7,
+          licence: { model: 'Apache-2.0' },
+          service: { url: `http://127.0.0.1:${service.address().port}`, model: 'test/ner' }
+        })
+      );
+      const floored = await finishedRun([
+        { kind: 'detector', type: 'entities', model: 'ner-service' }
+      ]);
+      const flooredResult = floored.detectors[0];
+      assert.equal(flooredResult.snapshot.minScore, 0.7);
+      assert.deepEqual(
+        flooredResult.thresholds.map(row => row.threshold),
+        [0.7, 0.8, 0.9]
+      );
     } finally {
       service.close();
       _setEntityModelsDirForTests(null);
