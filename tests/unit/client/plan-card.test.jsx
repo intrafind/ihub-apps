@@ -219,6 +219,43 @@ describe('the plan card', () => {
     );
   });
 
+  it('says so when a plan it showed is no longer kept, and keeps it after another failure', async () => {
+    const { rerender } = render(<PlanCard runId="plan-1" version="a" />);
+    await screen.findByTestId('plan-steps');
+    mockGet.mockImplementation(() => Promise.reject(new Error('offline')));
+    rerender(<PlanCard runId="plan-1" version="b" />);
+    await waitFor(() => expect(mockGet).toHaveBeenCalledTimes(2));
+    expect(screen.getByTestId('plan-steps')).toBeInTheDocument();
+    mockGet.mockImplementation(() =>
+      Promise.reject(Object.assign(new Error('gone'), { response: { status: 404 } }))
+    );
+    rerender(<PlanCard runId="plan-1" version="c" />);
+    await waitFor(() =>
+      expect(screen.getByTestId('plan-card')).toHaveTextContent(
+        'The plan of this answer cannot be shown.'
+      )
+    );
+  });
+
+  it('keeps a read that a step change overtakes, and reads once more after it', async () => {
+    let answer;
+    mockGet.mockImplementation(
+      () =>
+        new Promise(resolve => {
+          answer = resolve;
+        })
+    );
+    const { rerender } = render(<PlanCard runId="plan-1" version="a" />);
+    rerender(<PlanCard runId="plan-1" version="b" />);
+    rerender(<PlanCard runId="plan-1" version="c" />);
+    expect(mockGet).toHaveBeenCalledTimes(1);
+    await act(async () => {
+      answer({ data: PLAN });
+    });
+    expect(screen.getByTestId('plan-steps')).toBeInTheDocument();
+    await waitFor(() => expect(mockGet).toHaveBeenCalledTimes(2));
+  });
+
   it('keeps a slow read and plans the next one after it, also for a paused run', async () => {
     jest.useFakeTimers();
     try {

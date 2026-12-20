@@ -135,13 +135,32 @@ function PlanCard({ runId, loading = false, version = '' }) {
   // The status the last read found, so a failed read keeps polling a running plan.
   const statusRef = useRef(null);
 
+  // A read is under way; a step that changes meanwhile asks for one more read
+  // after it, so status changes faster than the answers never discard them.
+  const inFlightRef = useRef(false);
+  const queuedRef = useRef(false);
+  const versionRef = useRef(version);
+  useEffect(() => {
+    if (versionRef.current === version) return;
+    versionRef.current = version;
+    if (inFlightRef.current) queuedRef.current = true;
+    else setTick(value => value + 1);
+  }, [version]);
+
   // The next read is planned once this one has settled, so a slow answer is
   // never thrown away by the read after it.
   useEffect(() => {
     let current = true;
     let timer = null;
+    inFlightRef.current = true;
+    queuedRef.current = false;
     const again = () => {
-      if (current && (loading || isActive(statusRef.current))) {
+      inFlightRef.current = false;
+      if (!current) return;
+      if (queuedRef.current) {
+        queuedRef.current = false;
+        setTick(value => value + 1);
+      } else if (loading || isActive(statusRef.current)) {
         timer = setTimeout(() => setTick(value => value + 1), PLAN_REFRESH_MS);
       }
     };
@@ -154,16 +173,23 @@ function PlanCard({ runId, loading = false, version = '' }) {
         setFailed(false);
         again();
       })
-      .catch(() => {
+      .catch(error => {
         if (!current) return;
+        // The run or its plan is gone (it is no longer kept): the card says so
+        // instead of showing the last plan it read. Other failures keep it.
+        if (error?.response?.status === 404) {
+          statusRef.current = null;
+          setPlan(null);
+        }
         setFailed(true);
         again();
       });
     return () => {
       current = false;
+      inFlightRef.current = false;
       clearTimeout(timer);
     };
-  }, [runId, language, tick, loading, version]);
+  }, [runId, language, tick, loading]);
 
   if (failed && !plan) {
     return (

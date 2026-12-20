@@ -591,24 +591,8 @@ describe('recording what a turn did', () => {
 });
 
 describe('the stored form of the activity', () => {
-  it('keeps the run the plan card reads, also when the activity is cut down', () => {
+  it('keeps the run the plan card reads', () => {
     assert.equal(boundStoredActivity({ planRunId: 'plan-1' }).planRunId, 'plan-1');
-    const huge = {
-      planRunId: 'plan-1',
-      toolActivity: {
-        items: Array.from({ length: MAX_STORED_TOOL_ITEMS }, (_, i) => ({
-          id: `c${i}`,
-          kind: 'search',
-          query: 'q'.repeat(400),
-          sources: Array.from({ length: 30 }, (_, j) => ({
-            url: `https://a/${i}/${j}`,
-            title: 't'.repeat(200)
-          }))
-        }))
-      }
-    };
-    const stored = boundStoredActivity(huge);
-    assert.equal(stored.planRunId, 'plan-1');
     assert.equal(boundStoredActivity({ planRunId: 42 }), null);
   });
 
@@ -712,7 +696,7 @@ describe('the stored form of the activity', () => {
     assert.equal(stored.workflowResult.executionId, 'wf-1');
   });
 
-  it('keeps only the answer source and the workflow result when nothing else fits', () => {
+  it("keeps only the workflow result and the plan card's run when nothing else fits", () => {
     const label = 'l'.repeat(500);
     const items = Array.from({ length: MAX_STORED_TOOL_ITEMS }, (_, i) => ({
       id: `${i}${label}`,
@@ -728,11 +712,13 @@ describe('the stored form of the activity', () => {
     }));
     const stored = boundStoredActivity({
       toolActivity: { items },
-      workflowResult: { status: 'failed', executionId: 'wf-2', workflowName: 'Review' }
+      workflowResult: { status: 'failed', executionId: 'wf-2', workflowName: 'Review' },
+      planRunId: 'plan-1'
     });
 
     assert.deepEqual(stored, {
-      workflowResult: { status: 'failed', executionId: 'wf-2', workflowName: 'Review' }
+      workflowResult: { status: 'failed', executionId: 'wf-2', workflowName: 'Review' },
+      planRunId: 'plan-1'
     });
   });
 
