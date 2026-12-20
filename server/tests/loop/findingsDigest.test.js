@@ -943,3 +943,22 @@ test('the recall tool offers the pattern as an optional argument', () => {
   assert.equal(def.parameters.properties.pattern.type, 'string');
   assert.deepEqual(def.parameters.required, ['ref']);
 });
+
+test('recall with a pattern finds the match where lowercasing changes the length before it', () => {
+  // 'İ' lowercases to two code units, so an index in the lowercased line is
+  // past the match in the line itself.
+  const content = 'İ'.repeat(400) + 'x'.repeat(4000) + 'ACME';
+  const text = recallMatches({ ref: 'r6', name: 't', args: '', content }, 'acme');
+  assert.match(text, /1 of 1 lines contain "acme"\./);
+  assert.match(text, /ACME/, 'the match itself is shown');
+  assert.match(text, new RegExp(`\\[char ${content.length - 4 - 300}\\] …`));
+});
+
+test('recall with a pattern keeps the first match when the lines around it fill part of the page', () => {
+  const content = `before\nbefore\n${'ACME '.repeat(5000)}`;
+  const text = recallMatches({ ref: 'r7', name: 't', args: '', content }, 'acme');
+  const body = text.split('\n---\n')[1];
+  assert.match(body, /^3: ACME/m, 'the matching line is on the page');
+  assert.ok(body.length <= 20_000 + 2, 'within the page');
+  assert.doesNotMatch(text, /more are not shown/);
+});

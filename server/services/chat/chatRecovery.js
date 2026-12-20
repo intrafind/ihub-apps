@@ -55,6 +55,7 @@ import { settleAssistantTurn } from './chatMaterializer.js';
 import { answerOfRun } from './ChatRepository.js';
 import { summaryOfAnswer } from './chatAnswerClaim.js';
 import { finalAnswerRecord } from '../run/jobs/resume.js';
+import { restoreGoalEnd } from '../agents/goalCheck.js';
 import { rebuildRunActivity } from './runActivity.js';
 import { getChatRunClaims, isClaimableChatId } from './chatRunClaim.js';
 import { SCHEDULED_TASK_ORIGIN } from '../scheduler/tasks/taskPolicy.js';
@@ -324,7 +325,12 @@ async function workflowTurn(runId, execution, activity) {
 async function journaledAnswerOf(runId, runLog) {
   if (typeof runLog?.readEvents !== 'function') return null;
   try {
-    return finalAnswerRecord(await runLog.readEvents(runId));
+    const events = await runLog.readEvents(runId);
+    const record = finalAnswerRecord(events);
+    // The end a goal left the run with lived in the memory of the process
+    // that ran it: the stored answer keeps it from the journal.
+    if (record) restoreGoalEnd(runId, events);
+    return record;
   } catch (error) {
     logger.warn('The journal of an interrupted run could not be read', {
       component: COMPONENT,

@@ -127,6 +127,7 @@ import {
 import { getRunSummaryRepository } from '../../runtime/RunSummaryRepository.js';
 import { matchTool } from '../../loop/toolArgs.js';
 import { CONTEXT_WRAP_UP_NUDGE } from '../../loop/nudges.js';
+import { restoreGoalEnd } from '../../agents/goalCheck.js';
 
 const NO_STREAM = { emit: () => null, runId: null };
 
@@ -364,6 +365,15 @@ function interactiveCeilingMs(origin, limits, maxWallClockMs) {
   return candidates.length ? Math.min(...candidates) : null;
 }
 
+/** Tokens a usage record counts, 0 without one. */
+function spentTokens(usage) {
+  if (!usage) return 0;
+  const total = Number.isFinite(usage.totalTokens)
+    ? usage.totalTokens
+    : (usage.promptTokens || 0) + (usage.completionTokens || 0);
+  return total > 0 ? total : 0;
+}
+
 /**
  * The budgets of the turn's loop. A turn a person waits for gets its tool
  * rounds from `runs.interactive.maxToolRounds` and no wall clock in the loop:
@@ -381,11 +391,16 @@ export function turnBudgets(turn) {
     return { maxToolRounds: limits.maxToolRounds ?? CHAT_MAX_TOOL_ROUNDS };
   }
   // A turn that works until its goal is reached: the rounds and the token
-  // budget of `runs.autonomous`. Its time limit is the ceiling, as above.
+  // budget of `runs.autonomous`. Its time limit is the ceiling, as above. A
+  // turn that continues its run after an approval gets what the run has not
+  // spent yet: the token budget is the run's, not each part's.
   if (turn.limitOrigin === 'autonomous') {
+    const carried = spentTokens(turn.carriedUsage);
     return {
       maxToolRounds: limits.maxToolRounds ?? CHAT_MAX_TOOL_ROUNDS,
-      ...(limits.maxTokensPerRun > 0 ? { maxTokensPerRun: limits.maxTokensPerRun } : {})
+      ...(limits.maxTokensPerRun > 0
+        ? { maxTokensPerRun: Math.max(1, limits.maxTokensPerRun - carried) }
+        : {})
     };
   }
   const wallClocks = [
@@ -1893,7 +1908,12 @@ export class ChatHost {
       // holder stopped, or was taken over, before it stored it): nothing is
       // left to ask the model, the answer is stored (`chatAnswerClaim.js`).
       const answer = finalAnswerRecord(adopted.events);
-      if (answer) return this._resumeAnswered(turn, answer);
+      if (answer) {
+        // The end a goal left the run with lived in the memory of the holder
+        // that stopped: the stored answer keeps it from the journal.
+        restoreGoalEnd(turn.runId, adopted.events);
+        return this._resumeAnswered(turn, answer);
+      }
       return this._resumeStopped(turn, { code: 'INTERRUPTED' }, { ledger: false });
     }
     turn.resumeJournaled = true;
