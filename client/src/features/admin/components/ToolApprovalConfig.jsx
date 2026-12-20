@@ -323,6 +323,11 @@ function ToolApprovalConfig({ onDirtyChange }) {
             value={form.reviewModelId}
             onChange={e => setForm(prev => ({ ...prev, reviewModelId: e.target.value }))}
             disabled={!form.reviewEnabled}
+            aria-describedby={
+              form.reviewEnabled && !form.reviewModelId
+                ? 'tool-approval-review-model-required'
+                : undefined
+            }
             className="block w-full rounded-md border-line-control bg-control text-fg shadow-sm text-sm disabled:opacity-60"
           >
             <option value="">{t('admin.toolApproval.review.modelNone', 'Choose a model')}</option>
@@ -342,7 +347,7 @@ function ToolApprovalConfig({ onDirtyChange }) {
             )}
           </p>
           {form.reviewEnabled && !form.reviewModelId && (
-            <p role="alert" className="mt-1 text-xs text-danger">
+            <p id="tool-approval-review-model-required" className="mt-1 text-xs text-danger">
               {t(
                 'admin.toolApproval.review.modelRequired',
                 'Choose a model, or the review stays off.'
