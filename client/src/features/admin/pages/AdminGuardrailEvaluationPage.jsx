@@ -600,7 +600,7 @@ export default function AdminGuardrailEvaluationPage() {
                       <button
                         type="button"
                         onClick={() => setSetToDelete(set)}
-                        className="text-red-700 underline dark:text-red-300"
+                        className="text-danger-strong underline"
                         aria-label={t(
                           'admin.guardrails.evaluation.deleteSetNamed',
                           'Delete "{{name}}"',

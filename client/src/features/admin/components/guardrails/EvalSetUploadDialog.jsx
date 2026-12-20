@@ -96,11 +96,7 @@ export default function EvalSetUploadDialog({ onClose, onUploaded, defaultLangua
             className="block w-full text-sm"
           />
           {tooLarge && (
-            <p
-              id="eval-upload-file-error"
-              role="alert"
-              className="mt-1 text-sm text-red-700 dark:text-red-300"
-            >
+            <p id="eval-upload-file-error" role="alert" className="mt-1 text-sm text-danger-strong">
               {t('admin.guardrails.evaluation.upload.tooLarge', 'The file is larger than 5 MB.')}
             </p>
           )}
