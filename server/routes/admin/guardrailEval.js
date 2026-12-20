@@ -320,6 +320,8 @@ export default function registerAdminGuardrailEvalRoutes(app) {
    *         description: "`VALIDATION_FAILED`: an unknown outcome"
    *       404:
    *         description: "`GUARDRAIL_EVAL_RUN_NOT_FOUND`"
+   *       409:
+   *         description: "`GUARDRAIL_EVAL_RUN_STATE` with `reason: setChanged`: the run's sample texts changed since it ran"
    */
   app.get(buildServerPath(`${BASE}/runs/:runId/items`), adminAuth, async (req, res) => {
     const run = await findRun(req.params.runId);
@@ -328,6 +330,16 @@ export default function registerAdminGuardrailEvalRoutes(app) {
       throw new ServiceError('VALIDATION_FAILED', 'Unknown outcome', {
         details: [{ path: ['outcome'], message: `One of ${ITEM_OUTCOMES.join(', ')}` }]
       });
+    }
+    // The run keeps offsets, not texts: on changed texts they would point at
+    // the wrong characters (an update can change a shipped set).
+    const set = await getSet(run.setId);
+    if (!set || (run.setContentHash && set.contentHash !== run.setContentHash)) {
+      throw new ServiceError(
+        'GUARDRAIL_EVAL_RUN_STATE',
+        'The sample texts of this run have changed since it ran. Start the evaluation again.',
+        { details: { runId: run.id, reason: 'setChanged' } }
+      );
     }
     const entries = (await readEntries(run.setId)) || [];
     const byId = new Map(entries.map(entry => [entry.id, entry]));

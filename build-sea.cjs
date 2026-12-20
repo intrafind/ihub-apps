@@ -560,7 +560,9 @@ try {
   console.log('Installing server dependencies...');
   execSync('npm ci --omit=dev', {
     cwd: path.join(outputDir, 'server'),
-    stdio: 'inherit'
+    stdio: 'inherit',
+    // The native ONNX runtime never fetches CUDA files: the package drops them.
+    env: { ...process.env, ONNXRUNTIME_NODE_INSTALL: 'skip' }
   });
   pruneNativeOnnxRuntime(path.join(outputDir, 'server', 'node_modules', 'onnxruntime-node'));
   // npm's node_modules/.bin holds symlinks (Linux, macOS). The updater refuses

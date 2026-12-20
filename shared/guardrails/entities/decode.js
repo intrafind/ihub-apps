@@ -86,7 +86,7 @@ export function decodeEntities(tokens, kindOf, { minScore = 0 } = {}) {
   };
   for (const word of words) {
     const { position, type } = parseLabel(word.label);
-    const kind = type ? kindOf[type] : undefined;
+    const kind = type && Object.hasOwn(kindOf, type) ? kindOf[type] : undefined;
     if (!kind) {
       close();
       continue;

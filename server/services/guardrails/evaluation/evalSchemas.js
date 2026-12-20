@@ -22,9 +22,7 @@ export const runDetectorSchema = z.union([
 export const runRequestSchema = z
   .object({
     setId: id,
-    detectors: z.array(runDetectorSchema).min(1).max(MAX_DETECTORS),
-    // Calls of a model check (#4435); patterns make none.
-    maxCalls: z.number().int().min(1).max(2000).optional()
+    detectors: z.array(runDetectorSchema).min(1).max(MAX_DETECTORS)
   })
   .strict();
 

@@ -28,7 +28,9 @@ COPY package*.json ./
 COPY client/package*.json client/.npmrc ./client/
 COPY server/package*.json server/.npmrc ./server/
 
-# Install all dependencies (including dev dependencies for build)
+# Install all dependencies (including dev dependencies for build). The native
+# ONNX runtime must never fetch CUDA files here: it is removed from this image.
+ENV ONNXRUNTIME_NODE_INSTALL=skip
 RUN npm run install:all
 
 # -----------------------------------------------------------------------------

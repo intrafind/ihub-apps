@@ -6,14 +6,15 @@
  *
  * Speaks the `/pooling` contract of the vLLM NER plugin, the one iFinder's
  * NER client uses: `{ model, data: { text } }` in, `{ data: { entities: [{
- * entity, score, text, start, end }] } }` back, offsets in characters of the
- * text sent. Long texts are sent in pieces of at most `maxChars` characters
+ * entity, score, text, start, end }] } }` back, offsets in code points of the
+ * text sent (the service is Python), turned into JavaScript string offsets here. Long texts are sent in pieces of at most `maxChars` characters
  * (2,000 by default), cut at a sentence end or a space; offsets are moved back
  * to the whole text. iHub ships no model for it: the installation runs the
  * service and chooses its model.
  *
  * The call goes through `httpFetch()`, so the SSL whitelist and the proxy
- * apply and the outbound metrics count it as an `llm` dependency. The text
+ * apply and the outbound metrics count it as an `other` dependency (not
+ * `llm`: a down NER service must not look like a down LLM provider). The text
  * is never logged.
  *
  * @module services/guardrails/detectors/entities/nerService
@@ -52,11 +53,28 @@ export function pieces(text, maxChars) {
       const space = window.lastIndexOf(' ');
       const cut = sentence > maxChars / 2 ? sentence + 1 : space > maxChars / 2 ? space : -1;
       if (cut > 0) end = start + cut;
+      // Never between the two halves of a character outside the BMP (an emoji).
+      const code = text.charCodeAt(end - 1);
+      if (end - start > 1 && code >= 0xd800 && code <= 0xdbff) end -= 1;
     }
     result.push({ start, text: text.slice(start, end) });
     start = end;
   }
   return result;
+}
+
+/**
+ * String offsets (UTF-16 units) for code point offsets of a text: `[k]` is
+ * where code point `k` starts; one more entry for the end of the text.
+ */
+export function codePointOffsets(text) {
+  const offsets = [];
+  for (let index = 0; index < text.length;) {
+    offsets.push(index);
+    index += text.codePointAt(index) > 0xffff ? 2 : 1;
+  }
+  offsets.push(text.length);
+  return offsets;
 }
 
 const serviceError = code => Object.assign(new Error('NER service failed'), { code });
@@ -78,7 +96,7 @@ export async function detectWithService(info, text, { signal } = {}) {
       method: 'POST',
       headers: { 'Content-Type': 'application/json', Accept: 'application/json' },
       body: JSON.stringify({ model, data: { text: piece.text } }),
-      dependency: 'llm',
+      dependency: 'other',
       timeout: TIMEOUT_MS,
       signal
     });
@@ -86,13 +104,16 @@ export async function detectWithService(info, text, { signal } = {}) {
     const body = await response.json().catch(() => null);
     const entities = body?.data?.entities ?? body?.entities;
     if (!Array.isArray(entities)) throw serviceError('SERVICE_INVALID');
+    const offsets = codePointOffsets(piece.text);
     for (const entity of entities) {
       const { type } = parseLabel(String(entity?.entity ?? ''));
-      const kind = type ? info.kinds[type] : undefined;
-      const start = Number(entity?.start);
-      const end = Number(entity?.end);
-      if (!kind || !Number.isInteger(start) || !Number.isInteger(end)) continue;
-      if (start < 0 || end <= start || end > piece.text.length) continue;
+      const kind = type && Object.hasOwn(info.kinds, type) ? info.kinds[type] : undefined;
+      const startPoint = Number(entity?.start);
+      const endPoint = Number(entity?.end);
+      if (!kind || !Number.isInteger(startPoint) || !Number.isInteger(endPoint)) continue;
+      if (startPoint < 0 || endPoint <= startPoint || endPoint >= offsets.length) continue;
+      const start = offsets[startPoint];
+      const end = offsets[endPoint];
       const score = Number(entity?.score);
       if (info.minScore != null && Number.isFinite(score) && score < info.minScore) continue;
       spans.push({

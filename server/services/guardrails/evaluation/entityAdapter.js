@@ -15,6 +15,7 @@
 import { createHash } from 'node:crypto';
 import { canonicalJson } from '../../../storage/canonicalJson.js';
 import { ServiceError } from '../../../utils/ServiceError.js';
+import logger from '../../../utils/logger.js';
 import { detectEntities } from '../detectors/entities/entityPool.js';
 import { MODEL_ID, listEntityModels, modelKinds } from '../detectors/entities/modelInfo.js';
 import { detectWithService } from '../detectors/entities/nerService.js';
@@ -49,16 +50,31 @@ registerEvalDetector('entities', {
       : null;
     if (!model) throw unavailable('No entity model with this id', { model: id || null });
     const { info, dir } = model;
-    return {
+    const resolved = {
       key: `entities:${model.id}`,
       type: 'entities',
       kinds: modelKinds(info),
       snapshot: snapshotOf(model),
       configHash: configHashOf(model),
+      // Where the model ran, so a result says what it measured.
+      runtime: info.service ? 'service' : null,
       detect: info.service
         ? text => detectWithService(info, text)
-        : text => detectEntities(dir, text)
+        : async text => {
+            const { found, backend } = await detectEntities(dir, text);
+            if (backend && backend !== resolved.runtime) {
+              if (info.runtime?.device === 'gpu' && backend !== 'native-gpu') {
+                logger.warn('Entity model asked for a GPU but runs on the CPU', {
+                  component: 'GuardrailEval',
+                  backend
+                });
+              }
+              resolved.runtime = backend;
+            }
+            return found;
+          }
     };
+    return resolved;
   },
   async list() {
     return (await listEntityModels()).map(model => ({

@@ -247,6 +247,52 @@ describe('NER service client', () => {
     }
   });
 
+  it('never cuts a piece between the two halves of an emoji', () => {
+    const text = `${'a'.repeat(199)}😀${'b'.repeat(50)}`;
+    const parts = pieces(text, 200);
+    assert.equal(parts.map(part => part.text).join(''), text);
+    assert.equal(parts[0].text.length, 199);
+    assert.ok(parts[1].text.startsWith('😀'));
+  });
+
+  it('reads the service offsets as code points, so an emoji before a name does not shift it', async () => {
+    const service = http.createServer((req, res) => {
+      let body = '';
+      req.on('data', chunk => (body += chunk));
+      req.on('end', () => {
+        const { data } = JSON.parse(body);
+        // Python counts the emoji as one character.
+        const at = [...data.text].join('|').split('|').indexOf('A');
+        res.setHeader('Content-Type', 'application/json');
+        res.end(
+          JSON.stringify({
+            data: { entities: [{ entity: 'PER', score: 0.9, start: at, end: at + 9 }] }
+          })
+        );
+      });
+    });
+    await new Promise(resolve => service.listen(0, '127.0.0.1', resolve));
+    try {
+      const text = 'Hi 😀 Anna Berg kam.';
+      const info = {
+        kinds: { PER: 'name', constructor: 'name' },
+        service: { url: `http://127.0.0.1:${service.address().port}`, model: 'm' }
+      };
+      const [found] = await detectWithService(info, text);
+      assert.equal(text.slice(found.start, found.end), 'Anna Berg');
+    } finally {
+      service.close();
+    }
+  });
+
+  it('ignores a label that names an Object member', () => {
+    const spans = decodeEntities(
+      [{ start: 0, end: 4, label: 'B-toString', score: 0.9, continuation: false }],
+      { PER: 'name' }
+    );
+    assert.deepEqual(spans, []);
+  });
+
   it('fails on an answer that is not the contract', async () => {
     const service = http.createServer((req, res) => {
       req.resume();

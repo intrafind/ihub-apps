@@ -23,6 +23,7 @@
 import { performance } from 'node:perf_hooks';
 import { scoreRun } from '../../../../shared/guardrails/evaluation/score.js';
 import logger from '../../../utils/logger.js';
+import { LockTimeoutError } from '../../../storage/errors.js';
 import { ServiceError } from '../../../utils/ServiceError.js';
 import { getStorage, readFacet } from '../../../storage/bootstrap.js';
 import { startSpan } from '../../../telemetry/spans.js';
@@ -41,6 +42,8 @@ export const PROGRESS_EVERY = 25;
 /** A queued or running run without a heartbeat for this long was left behind. */
 export const STALE_MS = 2 * 60_000;
 const HEARTBEAT_MS = 30_000;
+/** A detector that failed this often in a row is not asked for the run's other texts. */
+export const MAX_FAILURES_IN_A_ROW = 5;
 const LOCK_NAME = 'guardrail-eval:runner';
 const LOCK_OPTIONS = { ttlMs: STALE_MS, waitMs: 15 * 60_000 };
 const ADMISSION_LOCK_NAME = 'guardrail-eval:admission';
@@ -197,8 +200,21 @@ export class EvalRunner {
       await this.store.create(run);
     };
     const locks = this.locks;
-    if (locks) await locks.withLock(ADMISSION_LOCK_NAME, admit, ADMISSION_LOCK_OPTIONS);
-    else await admit();
+    if (locks) {
+      try {
+        await locks.withLock(ADMISSION_LOCK_NAME, admit, ADMISSION_LOCK_OPTIONS);
+      } catch (error) {
+        if (!(error instanceof LockTimeoutError)) throw error;
+        // Other admins are starting runs right now: the same answer as a full queue.
+        throw new ServiceError(
+          'GUARDRAIL_EVAL_QUEUE_FULL',
+          'Too many evaluation runs are waiting',
+          {
+            details: { retryAfterSeconds: 10 }
+          }
+        );
+      }
+    } else await admit();
     this.queue.push(run.id);
     this.pending.set(run.id, detectors);
     this.startHeartbeat();
@@ -239,7 +255,8 @@ export class EvalRunner {
     if (run.state === 'cancelled') {
       this.queue = this.queue.filter(id => id !== runId);
       this.pending.delete(runId);
-      recordGuardrailEvalRun('cancelled', 0);
+      // It never started, so it has no duration.
+      recordGuardrailEvalRun('cancelled');
     }
     return run;
   }
@@ -271,6 +288,25 @@ export class EvalRunner {
     this.heartbeat.unref?.();
   }
 
+  /**
+   * Run an evaluation once no other worker of the installation runs one. A
+   * long run elsewhere (a slow NER service) is waited for, not taken as a
+   * failure of this run; the wait ends when this run was cancelled meanwhile.
+   */
+  async executeWhenFree(runId, detectors) {
+    const locks = this.locks;
+    if (!locks) return this.execute(runId, detectors);
+    for (;;) {
+      try {
+        return await locks.withLock(LOCK_NAME, () => this.execute(runId, detectors), LOCK_OPTIONS);
+      } catch (error) {
+        if (!(error instanceof LockTimeoutError)) throw error;
+        const stored = await this.store.get(runId);
+        if (stored?.state !== 'queued' || stored.cancelRequested) return undefined;
+      }
+    }
+  }
+
   /** Work through this worker's queue, one run at a time. */
   drain() {
     if (this.draining) return this.draining;
@@ -281,10 +317,7 @@ export class EvalRunner {
           const detectors = this.pending.get(runId);
           this.running = runId;
           try {
-            const locks = this.locks;
-            if (locks)
-              await locks.withLock(LOCK_NAME, () => this.execute(runId, detectors), LOCK_OPTIONS);
-            else await this.execute(runId, detectors);
+            await this.executeWhenFree(runId, detectors);
           } catch (error) {
             logger.warn('Guardrail evaluation run failed', {
               component: 'GuardrailEval',
@@ -364,15 +397,25 @@ export class EvalRunner {
         });
         const scored = [];
         let errors = 0;
+        let failuresInARow = 0;
         try {
           for (const entry of entries) {
             let found = [];
             let error = null;
-            try {
-              found = await detector.detect(entry.text);
-            } catch (failure) {
+            if (failuresInARow >= MAX_FAILURES_IN_A_ROW) {
+              // A detector that keeps failing (a service that is down) is not
+              // asked again: each try can take its whole timeout.
               errors += 1;
-              error = failure?.name === 'GuardrailTimeoutError' ? 'timeout' : 'error';
+              error = 'skipped';
+            } else {
+              try {
+                found = await detector.detect(entry.text);
+                failuresInARow = 0;
+              } catch (failure) {
+                errors += 1;
+                failuresInARow += 1;
+                error = failure?.name === 'GuardrailTimeoutError' ? 'timeout' : 'error';
+              }
             }
             items.push({
               entryId: entry.id,
@@ -387,7 +430,9 @@ export class EvalRunner {
               found
             });
             done += 1;
-            if (done % PROGRESS_EVERY === 0) {
+            // After a failure too: a failing try can take long, and a cancel
+            // should not wait for a whole batch of them.
+            if (done % PROGRESS_EVERY === 0 || error === 'timeout' || error === 'error') {
               // Let chats and other requests in between two batches.
               await new Promise(resolve => setImmediate(resolve));
               let cancelled = false;
@@ -412,7 +457,10 @@ export class EvalRunner {
             }
           }
         } finally {
-          child.setAttributes({ 'guardrail_eval.errors': errors });
+          child.setAttributes({
+            'guardrail_eval.errors': errors,
+            ...(detector.runtime ? { 'guardrail_eval.runtime': detector.runtime } : {})
+          });
           child.end();
         }
         const seconds = (performance.now() - detectorStarted) / 1000;
@@ -425,6 +473,7 @@ export class EvalRunner {
           kinds: detector.kinds,
           durationMs: Math.round(seconds * 100000) / 100,
           errors,
+          ...(detector.runtime ? { runtime: detector.runtime } : {}),
           ...roundScores(scoreRun(scored, { kinds: detector.kinds })),
           thresholds: null
         });

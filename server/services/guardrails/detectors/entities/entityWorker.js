@@ -13,36 +13,73 @@ import { modelVersion } from './modelInfo.js';
  * an evaluation that compares several models does not hold all of them.
  * A model whose files changed since it was loaded (an admin edited
  * `labels.json`, say `minScore`) is loaded again, so a run measures the
- * configuration it records. Texts are never logged or kept after the job.
+ * configuration it records. A model that leaves the cache is released once
+ * its last job ends. Texts are never logged or kept after the job.
  */
 const MAX_LOADED = 2;
+/** key (directory and file versions) → { loading, users, evicted } */
 const models = new Map();
-async function modelFor(dir) {
-  const key = `${dir}\n${await modelVersion(dir)}`;
-  for (const cached of models.keys()) {
-    if (cached !== key && cached.startsWith(`${dir}\n`)) models.delete(cached);
+
+/**
+ * Free a model's session once no job uses it. onnxruntime keeps sessions
+ * itself (WebAssembly heap, native memory), so garbage collection never
+ * frees a model that left the cache.
+ */
+async function releaseWhenIdle(entry) {
+  if (!entry.evicted || entry.users > 0 || entry.released) return;
+  entry.released = true;
+  try {
+    const model = await entry.loading;
+    await model.release();
+  } catch {
+    // A model that failed to load holds nothing.
   }
-  let loading = models.get(key);
-  if (loading) {
+}
+
+function evict(key) {
+  const entry = models.get(key);
+  if (!entry) return;
+  models.delete(key);
+  entry.evicted = true;
+  void releaseWhenIdle(entry);
+}
+
+async function acquire(dir) {
+  const key = `${dir}\n${await modelVersion(dir)}`;
+  for (const cached of [...models.keys()]) {
+    if (cached !== key && cached.startsWith(`${dir}\n`)) evict(cached);
+  }
+  let entry = models.get(key);
+  if (entry) {
     // Most recently used last.
     models.delete(key);
-    models.set(key, loading);
-    return loading;
+    models.set(key, entry);
+  } else {
+    entry = { loading: loadEntityModel(dir), users: 0, evicted: false, released: false };
+    entry.loading.catch(() => {
+      if (models.get(key) === entry) models.delete(key);
+    });
+    models.set(key, entry);
+    while (models.size > MAX_LOADED) evict(models.keys().next().value);
   }
-  loading = loadEntityModel(dir);
-  loading.catch(() => models.delete(key));
-  models.set(key, loading);
-  while (models.size > MAX_LOADED) models.delete(models.keys().next().value);
-  return loading;
+  entry.users += 1;
+  return entry;
 }
 
 parentPort.on('message', async ({ id, dir, text }) => {
+  let entry = null;
   try {
-    const model = await modelFor(dir);
+    entry = await acquire(dir);
+    const model = await entry.loading;
     const found = await model.detect(text);
-    parentPort.postMessage({ id, ok: true, found });
+    parentPort.postMessage({ id, ok: true, found, backend: model.backend });
   } catch (error) {
     const code = error?.name === 'ZodError' ? 'MODEL_INVALID' : error?.code || 'DETECT_FAILED';
     parentPort.postMessage({ id, ok: false, error: { code } });
+  } finally {
+    if (entry) {
+      entry.users -= 1;
+      void releaseWhenIdle(entry);
+    }
   }
 });

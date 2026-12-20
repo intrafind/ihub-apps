@@ -1323,6 +1323,8 @@ function attachTelemetryStatusObservers() {
 
 /** A whole turn, seconds: a short answer to several tool rounds. */
 const TURN_DURATION_BUCKETS = [0.25, 0.5, 1, 2.5, 5, 10, 20, 40, 80, 160, 320, 640];
+/** An evaluation run: patterns take well under a second, an entity model or NER service minutes. */
+const GUARDRAIL_EVAL_DURATION_BUCKETS = [0.1, 0.5, 1, 5, 15, 30, 60, 120, 300, 600, 1200, 3600];
 
 /** Waits for a human, seconds: a minute to a week. */
 const HITL_WAIT_BUCKETS = [60, 300, 900, 3600, 14400, 43200, 86400, 259200, 604800];
@@ -1632,7 +1634,7 @@ function initializeOperationsInstruments(meter) {
   guardrailEvalDurationHistogram = meter.createHistogram('ihub.guardrail_eval.duration', {
     description: 'Time one guardrail evaluation run took, from start to end, by how it ended',
     unit: 's',
-    advice: { explicitBucketBoundaries: SHORT_DURATION_BUCKETS }
+    advice: { explicitBucketBoundaries: GUARDRAIL_EVAL_DURATION_BUCKETS }
   });
   guardrailEvalDetectorDurationHistogram = meter.createHistogram(
     'ihub.guardrail_eval.detector.duration',
@@ -1640,7 +1642,7 @@ function initializeOperationsInstruments(meter) {
       description:
         'Time one detector or guardrail took over all texts of an evaluation set, by detector type',
       unit: 's',
-      advice: { explicitBucketBoundaries: SHORT_DURATION_BUCKETS }
+      advice: { explicitBucketBoundaries: GUARDRAIL_EVAL_DURATION_BUCKETS }
     }
   );
   ifinderBrowserRequestsCounter = meter.createCounter('ihub.ifinder.browser.requests', {

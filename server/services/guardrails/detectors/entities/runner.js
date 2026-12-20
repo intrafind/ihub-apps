@@ -61,7 +61,7 @@ function int64(values) {
  *
  * @param {string} dir - Absolute path of the model directory
  * @param {{runtime?: Object}} [overrides] - Replaces `runtime` of `labels.json` (the selection script)
- * @returns {Promise<{detect: (text: string) => Promise<Array<Object>>, info: Object, backend: string}>}
+ * @returns {Promise<{detect: (text: string) => Promise<Array<Object>>, info: Object, backend: string, release: () => Promise<void>}>}
  */
 export async function loadEntityModel(dir, overrides = {}) {
   const info = await readModelInfo(dir);
@@ -154,5 +154,8 @@ export async function loadEntityModel(dir, overrides = {}) {
     return decodeEntities(labelled, info.kinds, { minScore: info.minScore ?? 0 });
   }
 
-  return { detect, info, backend };
+  /** Free the session's memory; the model cannot be used afterwards. */
+  const release = () => session.release?.();
+
+  return { detect, info, backend, release };
 }

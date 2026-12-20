@@ -638,7 +638,9 @@ iHub product counters & gauges:
   `guardrail_eval.outcome` (`done`, `failed`, `cancelled`, `interrupted`: the worker stopped while
   it ran). Each run has a root span `guardrail_eval.run` with `guardrail_eval.entries`,
   `guardrail_eval.detectors` and `guardrail_eval.outcome`, and a child span
-  `guardrail_eval.detect {detector}` per detector. No set id, guardrail id or text is a label or an
+  `guardrail_eval.detect {detector}` per detector; an entity detector's span also has
+  `guardrail_eval.runtime` (`native-gpu`, `native-cpu`, `wasm` or `service`). The buckets reach
+  one hour, because a run over a large set takes minutes. No set id, guardrail id or text is a label or an
   attribute. An evaluation never counts in `ihub.guardrail.checks` and writes no guardrail event
 - `ihub.guardrail_eval.detector.duration` - histogram (seconds) of the time one detector of an
   evaluation run took over the whole set, by `guardrail.detector` (`builtin`, `regex`, `wordlist`,
