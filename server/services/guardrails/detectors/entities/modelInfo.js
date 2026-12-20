@@ -33,6 +33,29 @@ export function _setEntityModelsDirForTests(dir) {
   modelsDirOverride = dir;
 }
 
+/** Every file the runner reads from a model directory. */
+const MODEL_FILES = [
+  'labels.json',
+  'config.json',
+  'tokenizer.json',
+  'tokenizer_config.json',
+  'model.onnx'
+];
+
+/**
+ * The sizes and change times of a model directory's files: a new value means
+ * the model has to be loaded again.
+ *
+ * @param {string} dir
+ * @returns {Promise<string>}
+ */
+export async function modelVersion(dir) {
+  const stats = await Promise.all(
+    MODEL_FILES.map(name => fs.stat(path.join(dir, name)).catch(() => null))
+  );
+  return stats.map(stat => (stat ? `${stat.size}:${stat.mtimeMs}` : '-')).join('|');
+}
+
 /** A model directory's name: also its id in a run request. */
 export const MODEL_ID = /^[a-z0-9][a-z0-9._-]{0,63}$/u;
 

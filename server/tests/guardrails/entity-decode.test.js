@@ -12,7 +12,11 @@
  */
 import { describe, it } from 'node:test';
 import assert from 'node:assert/strict';
+import fs from 'node:fs/promises';
 import http from 'node:http';
+import os from 'node:os';
+import path from 'node:path';
+import { modelVersion } from '../../services/guardrails/detectors/entities/modelInfo.js';
 import {
   alignTokens,
   isContinuation,
@@ -163,6 +167,28 @@ describe('decodeEntities', () => {
     const { index, score } = bestLabel([0, 2, 0], 0, 3);
     assert.equal(index, 1);
     assert.ok(score > 0.7 && score < 0.8);
+  });
+});
+
+describe('modelVersion', () => {
+  it('changes when any file the runner reads changes, tokenizer_config.json too', async () => {
+    const dir = await fs.mkdtemp(path.join(os.tmpdir(), 'entity-model-'));
+    try {
+      for (const name of [
+        'labels.json',
+        'config.json',
+        'tokenizer.json',
+        'tokenizer_config.json'
+      ]) {
+        await fs.writeFile(path.join(dir, name), '{}');
+      }
+      const before = await modelVersion(dir);
+      assert.equal(await modelVersion(dir), before);
+      await fs.writeFile(path.join(dir, 'tokenizer_config.json'), '{"model_max_length":256}');
+      assert.notEqual(await modelVersion(dir), before);
+    } finally {
+      await fs.rm(dir, { recursive: true, force: true });
+    }
   });
 });
 

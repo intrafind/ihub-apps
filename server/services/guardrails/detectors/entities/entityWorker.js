@@ -1,10 +1,9 @@
 // SPDX-FileCopyrightText: IntraFind Software AG
 // SPDX-License-Identifier: LicenseRef-iHub-Apps
 
-import fs from 'node:fs/promises';
-import path from 'node:path';
 import { parentPort } from 'node:worker_threads';
 import { loadEntityModel } from './runner.js';
+import { modelVersion } from './modelInfo.js';
 
 /**
  * Worker thread entry of the entity model thread (`entityPool.js`).
@@ -18,18 +17,8 @@ import { loadEntityModel } from './runner.js';
  */
 const MAX_LOADED = 2;
 const models = new Map();
-const MODEL_FILES = ['labels.json', 'config.json', 'tokenizer.json', 'model.onnx'];
-
-/** The model files' sizes and change times: a new value means load again. */
-async function versionOf(dir) {
-  const stats = await Promise.all(
-    MODEL_FILES.map(name => fs.stat(path.join(dir, name)).catch(() => null))
-  );
-  return stats.map(stat => (stat ? `${stat.size}:${stat.mtimeMs}` : '-')).join('|');
-}
-
 async function modelFor(dir) {
-  const key = `${dir}\n${await versionOf(dir)}`;
+  const key = `${dir}\n${await modelVersion(dir)}`;
   for (const cached of models.keys()) {
     if (cached !== key && cached.startsWith(`${dir}\n`)) models.delete(cached);
   }
