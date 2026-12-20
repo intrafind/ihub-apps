@@ -21,6 +21,7 @@ import { START_PAGE_PATH } from '../../../utils/homePage';
 import ChatTitleEditor from '../components/ChatTitleEditor';
 import { useMyProjects } from '../../projects/hooks/useProjects';
 import { projectDisplayName } from '../../projects/utils/projectView';
+import { storedChatPath } from '../../agents/utils/chatPath.js';
 
 // Grouping modes
 const GROUPINGS = ['recent', 'app', 'date'];
@@ -404,9 +405,7 @@ export default function ChatHistoryPage() {
         projectName: chat.projectId
           ? projectNames.get(chat.projectId) || t('projects.chatBar.unnamed', 'Project')
           : null,
-        to: chat.appId
-          ? `/apps/${encodeURIComponent(chat.appId)}/c/${encodeURIComponent(chat.id)}`
-          : null
+        to: chat.appId ? storedChatPath(chat.appId, chat.id) : null
       };
     });
   }, [chats, appsById, currentLanguage, t, projectNames]);

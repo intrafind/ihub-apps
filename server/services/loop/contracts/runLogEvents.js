@@ -16,6 +16,7 @@
  *
  * @module services/loop/contracts/runLogEvents
  */
+import { FINDING_KINDS } from '../../../../shared/guardrails/kinds.js';
 import { z } from 'zod';
 import { provenanceContractSchema } from '../../provenance/provenanceSchema.js';
 import {
@@ -346,7 +347,24 @@ export const messageUserData = z.object({
   /** ... who sent it, in the run's identity mode. */
   by: z.string().nullable().optional(),
   /** ... when it was sent. */
-  at: z.string().optional()
+  at: z.string().optional(),
+  /**
+   * The content guardrails the person overruled to send it (#4432): id, name,
+   * action, kinds with counts, reason, time. Never the text that matched.
+   */
+  guardrailOverrides: z
+    .array(
+      z.object({
+        guardrailId: z.string(),
+        name: z.string(),
+        action: z.enum(['warn', 'block']),
+        kinds: z.record(z.string(), z.number()),
+        reason: z.string().optional(),
+        at: z.string()
+      })
+    )
+    .max(20)
+    .optional()
 });
 
 export const messageAssistantData = z.object({
@@ -525,6 +543,26 @@ export const knowledgeScopeData = z.object({
       })
     )
     .prefault([])
+});
+
+/**
+ * A content guardrail on the answer (#4432): `warning` (the answer is shown
+ * with the notice) or `blocked` (the admin's message replaced the answer).
+ * Ids and the admin's message only; never the text that matched.
+ */
+export const guardrailNoticeData = z.object({
+  step: z.number().int().nonnegative().optional(),
+  kind: z.enum(['warning', 'blocked']),
+  stage: z.enum(['input', 'output']).prefault('output'),
+  guardrailIds: z.array(z.string()).prefault([]),
+  /** The guardrails, with their names in the person's language, so the chat can say which. */
+  guardrails: z
+    .array(z.object({ id: z.string(), name: z.string().max(200) }))
+    .max(20)
+    .prefault([]),
+  /** What they found, as kinds (never the text), so the chat can say why. */
+  kinds: z.array(z.enum(FINDING_KINDS)).max(20).prefault([]),
+  message: z.string().max(2000)
 });
 
 export const toolResultData = z.object({
@@ -714,6 +752,11 @@ export const runLogEventSchema = z.discriminatedUnion('type', [
     type: z.literal(RUN_LOG_EVENTS.KNOWLEDGE_SCOPE),
     data: knowledgeScopeData
   }),
+  z.object({
+    ...base,
+    type: z.literal(RUN_LOG_EVENTS.GUARDRAIL_NOTICE),
+    data: guardrailNoticeData
+  }),
   z.object({ ...base, type: z.literal(RUN_LOG_EVENTS.ERROR), data: errorData })
 ]);
 
@@ -740,6 +783,7 @@ export const runLogEventDataSchemas = Object.freeze({
   [RUN_LOG_EVENTS.HUMAN_EVENT]: humanEventData,
   [RUN_LOG_EVENTS.SOURCES_ADDED]: sourcesAddedData,
   [RUN_LOG_EVENTS.KNOWLEDGE_SCOPE]: knowledgeScopeData,
+  [RUN_LOG_EVENTS.GUARDRAIL_NOTICE]: guardrailNoticeData,
   [RUN_LOG_EVENTS.ERROR]: errorData
 });
 

@@ -1130,7 +1130,8 @@ export class ChatHost {
         runId,
         messageId: turn.messageId,
         content: persist.content,
-        attachments
+        attachments,
+        guardrailOverrides: persist.message?.guardrailOverrides
       });
     }
     const settled = await settleUserTurn({
@@ -2517,6 +2518,11 @@ export class ChatHost {
     // administrator `host` / `errorCode`), on both frames: `run/ended.error`
     // replaces what `stream/error` set on the run.
     const failure = errorInfo.failure || {};
+    // A message a content guardrail refused: say which guardrail and what it
+    // found (kinds, never the text) before the error frame.
+    if (err?.code === LLM_ERROR_CODES.GUARDRAIL_BLOCKED && err.details?.notice?.kind) {
+      finish.emit(SSE_V2_EVENTS.GUARDRAIL_NOTICE, err.details.notice);
+    }
     finish.emit(SSE_V2_EVENTS.STREAM_ERROR, {
       code: String(errorInfo.code || 'ERROR'),
       message: errorInfo.message,

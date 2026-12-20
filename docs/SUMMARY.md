@@ -17,6 +17,7 @@
 - [Usage Limits](usage-limits.md)
 - [Limits and Retention](limits-and-retention.md)
 - [Usage Reporting](usage-reporting.md)
+- [Content Guardrails](guardrails.md)
 
 # Build apps and agents
 

@@ -129,6 +129,8 @@ export function createRunState(runId, init = {}) {
     answerBasis: null,
     // Which projects the turn reached and whether each was loaded or searched.
     knowledgeScope: null,
+    // What content guardrails said about the answer (`guardrail/notice`, #4432).
+    guardrailNotices: [],
     // Everything the run's producers found (`sources/added`, shared/sources).
     sources: emptySourceSet(),
     skills: [],
@@ -1040,6 +1042,14 @@ export function reduceRunEvent(state, envelope) {
 
     case SSE_V2_EVENTS.KNOWLEDGE_SCOPE:
       return withRun(next, { ...run, knowledgeScope: data || null });
+
+    case SSE_V2_EVENTS.GUARDRAIL_NOTICE: {
+      if (!data?.kind) return next;
+      const notices = Array.isArray(run.guardrailNotices) ? run.guardrailNotices : [];
+      // A replayed frame (reconnect, resync) is not a second notice.
+      if (notices.some(n => n.kind === data.kind && n.step === data.step)) return next;
+      return withRun(next, { ...run, guardrailNotices: [...notices, data] });
+    }
 
     case SSE_V2_EVENTS.CONTEXT_USAGE:
       return withRun(next, { ...run, context: data || run.context });

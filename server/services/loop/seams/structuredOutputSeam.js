@@ -55,6 +55,13 @@ export function structuredOutputSeam({ validate, maxRetries = 1, onAttemptReject
   return {
     name: 'structured-output',
     onAnswer(ctx, info) {
+      // A guardrail withdrew the answer: its text is the guardrail's message,
+      // not an attempt at the schema. No verdict and no retry.
+      if (info.finishReason === 'guardrail') {
+        verdict = null;
+        checked = null;
+        return null;
+      }
       attempts += 1;
       // The answer is the final step's text: prose a tool-using run wrote
       // before its tool calls is part of the run's content, not of the JSON.

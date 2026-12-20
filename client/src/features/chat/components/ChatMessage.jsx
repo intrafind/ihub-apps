@@ -30,6 +30,8 @@ import { findTrailingSourceList, resolveCitations } from '../../../../../shared/
 import SearchStatusIndicator from './SearchStatusIndicator';
 import SearchSummary from './SearchSummary';
 import ToolActivity from './ToolActivity';
+import GuardrailNotice from './GuardrailNotice';
+import GuardrailOverrideMark from './GuardrailOverrideMark';
 import { isActivityLineBusy } from '../activityHeadline.js';
 import { settleActivity } from '../settleActivity.js';
 import { withStoredSkills } from '../../../../../shared/run/toolActivity.js';
@@ -1225,6 +1227,10 @@ function ChatMessage({
             <p className="text-slate-800 dark:text-slate-200">{message.clarification.question}</p>
           </div>
         )}
+        {/* A content guardrail's warning about the answer, or why it was withdrawn */}
+        {!isUser && message.guardrailNotices?.length > 0 && (
+          <GuardrailNotice notices={message.guardrailNotices} />
+        )}
         {/* Thinking/thoughts toggle: kept above the answer so it stays put while the
             answer streams in below it, instead of being pushed down as content grows. */}
         {!isUser && message.thoughts && message.thoughts.length > 0 && (
@@ -1412,6 +1418,11 @@ function ChatMessage({
           </div>
         )}
       </div>
+
+      {/* Sent despite a content guardrail: which one, what it found, the reason. */}
+      {isUser && message.guardrailOverrides?.length > 0 && (
+        <GuardrailOverrideMark overrides={message.guardrailOverrides} />
+      )}
 
       {/*
         Primary insert action (Office taskpane). Renders as a labelled brand-coloured
@@ -1629,8 +1640,10 @@ function ChatMessage({
           )}
           {/* A stop at the time limit is not a failure: the notice above says
               it neutrally and offers "Continue" instead of a red Retry. */}
+          {/* A message a content guardrail refused would be refused again: no Retry. */}
           {(message.finishReason === 'connection_closed' || message.finishReason === 'error') &&
-            !Number.isFinite(timeLimitMinutes) && (
+            !Number.isFinite(timeLimitMinutes) &&
+            !message.guardrailNotices?.some(notice => notice.kind === 'blocked') && (
               <>
                 <Icon name="exclamation-circle" size="sm" className="text-red-500" />
                 <button onClick={() => handleResend()} className="underline text-red-600">

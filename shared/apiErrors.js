@@ -71,7 +71,19 @@ export const LLM_API_ERROR_CODES = Object.freeze({
   MODEL_NOT_FOUND: 404,
   INVALID_REQUEST: 400,
   ABORTED: 499,
-  QUOTA_EXCEEDED: 429
+  QUOTA_EXCEEDED: 429,
+  /** A content guardrail refused the message or withheld the answer (#4432). */
+  GUARDRAIL_BLOCKED: 403,
+  /** A content guardrail warns; the person confirms, edits or sends the message masked. */
+  GUARDRAIL_WARNING: 428
+});
+
+/** Codes of the content guardrails (#4432) that are not model call failures. */
+export const GUARDRAIL_ERROR_CODES = Object.freeze({
+  /** A confirmation of a guardrail warning that is expired, forged or for other content. */
+  GUARDRAIL_CONFIRMATION_INVALID: 400,
+  /** "Send anyway" without the reason the guardrail asks for. */
+  GUARDRAIL_REASON_REQUIRED: 400
 });
 
 /**
@@ -666,6 +678,7 @@ export const API_ERROR_CODES = Object.freeze({
   ...GENERIC_ERROR_CODES,
   ...STORAGE_ERROR_CODES,
   ...LLM_API_ERROR_CODES,
+  ...GUARDRAIL_ERROR_CODES,
   ...FEATURE_ERROR_CODES,
   ...SCHEDULED_TASK_ERROR_CODES,
   ...PROMPT_ERROR_CODES,

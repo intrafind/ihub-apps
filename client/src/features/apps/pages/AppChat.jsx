@@ -125,6 +125,7 @@ import {
 } from '../../chat/utils/startForm';
 import SharedAppHeader from '../components/SharedAppHeader';
 import AgentChatLine from '../../agents/components/AgentChatLine';
+import { storedChatPath } from '../../agents/utils/chatPath.js';
 import PersonalAppNotice from '../components/PersonalAppNotice';
 import AIDisclaimerBanner from '../../chat/components/AIDisclaimerBanner';
 import { recordAppUsage } from '../../../utils/recentApps';
@@ -370,6 +371,10 @@ function AppChat({
   const chatStartPath = agentRoute ? `/agents/${appId}/chats/new` : `/apps/${appId}`;
   const routeChatId = embedded ? undefined : routeParams.chatId;
   const navigate = useNavigate();
+  // For reads that finish later: `navigate` changes with the location, and the
+  // reads must not start again for that.
+  const navigateRef = useRef(navigate);
+  navigateRef.current = navigate;
   const [urlSearchParams] = useSearchParams();
   const searchParams = embedded ? NO_SEARCH_PARAMS : urlSearchParams;
   // Embedded: where this app's own page lives, for links that must not point
@@ -868,7 +873,9 @@ function AppChat({
       freshChatRef.current = null;
       return routeChatId;
     }
-    if (!embedded && chatPersistence) {
+    // `/agents/:agentId/chats/new` says "a new chat" in its address, so it
+    // starts one whether chats are kept in a history or not.
+    if (!embedded && (chatPersistence || agentRoute)) {
       if (freshChatRef.current?.appId !== appId) {
         const minted = resetChatId(appId);
         mintedChatIdsRef.current.add(minted);
@@ -884,7 +891,7 @@ function AppChat({
     const minted = embedded ? mintChatId() : getOrCreateChatId(appId);
     mintedChatIdsRef.current.add(minted);
     return minted;
-  }, [appId, routeChatId, embedded, chatPersistence]);
+  }, [appId, routeChatId, embedded, chatPersistence, agentRoute]);
   const [chatId, setChatId] = useState(resolveChatId);
   // Ref to store variables for resend operations to avoid race condition with state updates
   const pendingVariablesRef = useRef(null);
@@ -1026,6 +1033,18 @@ function AppChat({
   // opens, and a chat whose history arrives a frame later greets the user first.
   const chatModeResolving = useChatPersistenceResolving();
 
+  // A send the server refused and the person took back (the AI-use notice, a
+  // content guardrail's Edit): the text and the files are theirs again, in the
+  // composer. The panels of a comparison share it.
+  const restoreRefusedSend = args => {
+    const text = args?.displayMessage?.meta?.rawContent ?? args?.apiMessage?.content;
+    if (typeof text === 'string' && text) setInput(text);
+    const files = ['imageData', 'audioData', 'fileData']
+      .flatMap(field => [args?.apiMessage?.[field]].flat())
+      .filter(Boolean);
+    if (files.length > 0) fileUploadHandler.setSelectedFile(toApiFileField(files));
+  };
+
   const {
     messages,
     hydrating,
@@ -1078,10 +1097,8 @@ function AppChat({
     toolApprovals: true,
     // The server refused the turn until the AI-use notice is confirmed and the
     // user closed the dialog: the message goes back into the composer.
-    onSendRefused: args => {
-      const text = args?.displayMessage?.meta?.rawContent ?? args?.apiMessage?.content;
-      if (typeof text === 'string' && text) setInput(text);
-    }
+    // So is what the person attached to it.
+    onSendRefused: restoreRefusedSend
   });
   const aiAcknowledgement = useAiAcknowledgement();
 
@@ -1501,6 +1518,13 @@ function AppChat({
       try {
         const result = await fetchChat(chatId);
         if (!owns()) return;
+        // An agent's address names the agent: a chat of another agent or app
+        // opens at its own address instead of under this agent's name.
+        const storedAppId = result?.chat?.appId;
+        if (agentRoute && storedAppId && storedAppId !== appId) {
+          navigateRef.current(storedChatPath(storedAppId, chatId), { replace: true });
+          return;
+        }
         // The store is the source of truth, so it replaces whatever is here —
         // and an empty transcript still ends the loading state rather than
         // letting the greeting appear a beat late. A turn started meanwhile is
@@ -1620,6 +1644,8 @@ function AppChat({
     return undefined;
   }, [
     app,
+    appId,
+    agentRoute,
     chatId,
     routeChatId,
     messages.length,
@@ -3752,7 +3778,7 @@ function AppChat({
             showParameters={window.innerWidth >= 768 ? !variablesPanel.collapsed : showParameters}
             hideParametersButton={!showVariablesPanel}
             onShare={() => setShowShare(true)}
-            showShareButton={shareEnabled || chatShareReady}
+            showShareButton={(shareEnabled && !agentRoute) || chatShareReady}
             onOpenArtifacts={() => workspaceRef.current?.openFiles()}
             showArtifactsButton={filesDrawerAvailable}
             chatStored={chatStoredServerSide && !embedded}
@@ -3859,6 +3885,7 @@ function AppChat({
                         onClarificationSubmit={onClarificationSubmitInChat}
                         onClarificationSkip={onClarificationSkipInChat}
                         onToolApproval={handleToolApproval}
+                        onSendRefused={restoreRefusedSend}
                         onOpenSourceInApp={handleOpenSourceInApp}
                         linkPath={appPagePath}
                         startForm={showStartForm ? renderStartForm() : null}
@@ -4177,8 +4204,10 @@ function AppChat({
               onClose={() => setShowShare(false)}
               appName={app?.name}
               chatShare={chatShareOffered ? { chatId, ready: chatShareReady } : null}
+              // An agent is its owner's: a link to it would only answer
+              // "not found" to anyone else.
               appLink={
-                shareEnabled
+                shareEnabled && !agentRoute
                   ? {
                       appId,
                       // A link to the app points at the app, never at one stored
