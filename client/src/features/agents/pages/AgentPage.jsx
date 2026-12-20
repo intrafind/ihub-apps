@@ -14,6 +14,7 @@ import { errorMessage } from '../../tasks/utils/taskFormat';
 import AgentAvatar from '../components/AgentAvatar';
 import AgentChatEntry from '../components/AgentChatEntry';
 import AgentMemoryPanel from '../components/AgentMemoryPanel';
+import AgentShareDialog from '../components/AgentShareDialog';
 import AgentLoadError from '../components/AgentLoadError';
 import {
   AGENTS_PATH,
@@ -92,6 +93,7 @@ export default function AgentPage() {
   const [confirming, setConfirming] = useState(false);
   const [deleting, setDeleting] = useState(false);
   const [deleteError, setDeleteError] = useState(null);
+  const [sharing, setSharing] = useState(false);
 
   const requestedTab = searchParams.get('tab');
   const tab = AGENT_TABS.includes(requestedTab) ? requestedTab : AGENT_TABS[0];
@@ -179,6 +181,7 @@ export default function AgentPage() {
     }
   }
 
+  const isMember = agent.access === 'use';
   const counts = agent.counts || {};
   const consequences = [
     t('agents.delete.chats', { count: counts.chats || 0 }),
@@ -209,29 +212,64 @@ export default function AgentPage() {
             {agent.description && (
               <p className="mt-1 text-sm text-fg-tertiary break-words">{agent.description}</p>
             )}
-            <p className="mt-1 inline-flex items-center gap-1 text-xs text-fg-tertiary">
-              <Icon name="user" size="xs" />
-              {t('agents.runsAsYou')}
+            <p className="mt-1 flex flex-wrap items-center gap-x-2 gap-y-1 text-xs text-fg-tertiary">
+              <span className="inline-flex items-center gap-1">
+                <Icon name="user" size="xs" />
+                {t('agents.runsAsYou')}
+              </span>
+              {isMember && (
+                <span className="inline-flex items-center gap-1" data-testid="agent-shared-by">
+                  <Icon name="user-group" size="xs" />
+                  {t('agents.sharing.sharedBy', { name: agent.owner?.name })}
+                </span>
+              )}
+              {!isMember && agent.shares?.length > 0 && (
+                <span className="inline-flex items-center gap-1" data-testid="agent-shared-with">
+                  <Icon name="user-group" size="xs" />
+                  {t('agents.sharing.sharedWithCount', { count: agent.shares.length })}
+                </span>
+              )}
             </p>
           </div>
-          <div className="flex flex-wrap gap-2 w-full sm:w-auto">
-            <Link
-              to={agentEditPath(agent.id)}
-              className="inline-flex items-center gap-2 px-3 py-2 rounded-lg text-sm font-medium border border-button-secondary-border bg-button-secondary text-button-secondary-fg hover:bg-button-secondary-hover"
-            >
-              <Icon name="pencil" size="sm" />
-              {t('common.edit')}
-            </Link>
-            <button
-              type="button"
-              onClick={() => setConfirming(true)}
-              className="inline-flex items-center gap-2 px-3 py-2 rounded-lg text-sm font-medium border border-danger/40 text-danger-strong hover:bg-danger-subtle"
-            >
-              <Icon name="trash" size="sm" />
-              {t('common.delete')}
-            </button>
-          </div>
+          {!isMember && (
+            <div className="flex flex-wrap gap-2 w-full sm:w-auto">
+              {agent.canShare && (
+                <button
+                  type="button"
+                  onClick={() => setSharing(true)}
+                  className="inline-flex items-center gap-2 px-3 py-2 rounded-lg text-sm font-medium border border-button-secondary-border bg-button-secondary text-button-secondary-fg hover:bg-button-secondary-hover"
+                >
+                  <Icon name="share" size="sm" />
+                  {t('agents.sharing.share')}
+                </button>
+              )}
+              <Link
+                to={agentEditPath(agent.id)}
+                className="inline-flex items-center gap-2 px-3 py-2 rounded-lg text-sm font-medium border border-button-secondary-border bg-button-secondary text-button-secondary-fg hover:bg-button-secondary-hover"
+              >
+                <Icon name="pencil" size="sm" />
+                {t('common.edit')}
+              </Link>
+              <button
+                type="button"
+                onClick={() => setConfirming(true)}
+                className="inline-flex items-center gap-2 px-3 py-2 rounded-lg text-sm font-medium border border-danger/40 text-danger-strong hover:bg-danger-subtle"
+              >
+                <Icon name="trash" size="sm" />
+                {t('common.delete')}
+              </button>
+            </div>
+          )}
         </div>
+
+        {isMember && (
+          <p
+            className="mt-4 rounded-xl border border-line bg-surface-muted px-4 py-3 text-sm text-fg-secondary"
+            data-testid="agent-member-note"
+          >
+            {agent.suspended ? t('agents.sharing.suspended') : t('agents.sharing.memberNote')}
+          </p>
+        )}
 
         <section className="mt-4 rounded-xl bg-surface-muted p-4">
           <h2 className="text-xs font-semibold uppercase tracking-wide text-fg-tertiary">
@@ -277,7 +315,8 @@ export default function AgentPage() {
             />
             <button
               type="submit"
-              className="inline-flex items-center justify-center gap-2 px-4 py-2 rounded-lg text-sm font-medium text-white bg-primary hover:bg-primary-hover sm:self-start"
+              disabled={Boolean(agent.suspended)}
+              className="inline-flex items-center justify-center gap-2 px-4 py-2 rounded-lg text-sm font-medium text-white bg-primary hover:bg-primary-hover sm:self-start disabled:opacity-50 disabled:cursor-not-allowed"
             >
               <Icon name={task.trim() ? 'send' : 'plus'} size="sm" />
               {task.trim() ? t('agents.page.start') : t('agents.page.newChat')}
@@ -323,6 +362,20 @@ export default function AgentPage() {
           </div>
         </div>
       </div>
+
+      {sharing && (
+        <AgentShareDialog
+          agent={agent}
+          onClose={() => setSharing(false)}
+          onSaved={saved => {
+            setSharing(false);
+            setLoaded(prev => ({
+              ...prev,
+              agent: { ...prev.agent, shares: saved?.shares || [] }
+            }));
+          }}
+        />
+      )}
 
       <ConfirmDialog
         isOpen={confirming}

@@ -7,7 +7,8 @@
  * form requires a name and a goal and sends a change against the version it
  * was made on; the page of an agent keeps its tab in the address, shows what
  * needs the person, starts a chat with a task, and deletes only after the
- * name was typed.
+ * name was typed. Agents shared with the person are listed apart and open
+ * read-only; the owner shares from the agent's page.
  */
 
 import '@testing-library/jest-dom';
@@ -26,7 +27,9 @@ const mockApi = {
   fetchAgentFeed: jest.fn(),
   fetchAgentMemory: jest.fn(),
   saveAgentMemory: jest.fn(),
-  fetchModels: jest.fn()
+  fetchModels: jest.fn(),
+  fetchAgentShareTargets: jest.fn(),
+  updateAgentShares: jest.fn()
 };
 jest.mock('../../../client/src/api', () => {
   const api = {};
@@ -40,7 +43,9 @@ jest.mock('../../../client/src/api', () => {
     'fetchAgentFeed',
     'fetchAgentMemory',
     'saveAgentMemory',
-    'fetchModels'
+    'fetchModels',
+    'fetchAgentShareTargets',
+    'updateAgentShares'
   ]) {
     api[name] = (...args) => mockApi[name](...args);
   }
@@ -517,5 +522,96 @@ describe('AgentPage', () => {
     await renderAt(`/agents/${AGENT_ID}/edit`);
     expect(screen.queryByTestId('not-found')).not.toBeInTheDocument();
     expect(screen.getByRole('button', { name: 'Try again' })).toBeInTheDocument();
+  });
+});
+
+describe('Agent sharing', () => {
+  const SHARED = {
+    ...AGENT,
+    id: 'agt_' + 'c'.repeat(32),
+    name: 'Team digest',
+    access: 'use',
+    runsAs: 'user',
+    owner: { id: 'user-ada', name: 'Ada Lovelace' },
+    canEdit: false,
+    canShare: false,
+    counts: undefined,
+    activity: { lastActivityAt: null, openItems: 0, needsYou: 0 }
+  };
+
+  it('lists agents shared with the person apart, with who shared them, outside the limit', async () => {
+    mockApi.fetchAgents.mockResolvedValue({
+      items: [
+        {
+          ...AGENT,
+          access: 'owner',
+          shares: [{ type: 'group', id: 'research', name: 'Research' }],
+          activity: { lastActivityAt: null, openItems: 0, needsYou: 0 }
+        },
+        SHARED
+      ],
+      limits: { maxAgentsPerUser: 2 }
+    });
+    await renderAt('/agents');
+    const own = within(screen.getByTestId('agents-list')).getByRole('listitem');
+    expect(own).toHaveTextContent('Shared with 1');
+    const shared = screen.getByRole('region', { name: 'Shared with you' });
+    const card = within(shared).getByRole('listitem');
+    expect(card).toHaveTextContent('Shared by Ada Lovelace');
+    expect(card).toHaveTextContent('Runs as you');
+    expect(screen.getByRole('link', { name: 'New agent' })).not.toHaveAttribute('aria-disabled');
+  });
+
+  it('opens a shared agent read-only, and says so', async () => {
+    mockApi.fetchAgent.mockResolvedValue({ ...SHARED });
+    await renderAt(`/agents/${SHARED.id}`);
+    expect(screen.getByTestId('agent-shared-by')).toHaveTextContent('Shared by Ada Lovelace');
+    expect(screen.getByTestId('agent-member-note')).toHaveTextContent(
+      'You chat with it as yourself'
+    );
+    expect(screen.queryByRole('link', { name: 'Edit' })).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Delete' })).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Share' })).not.toBeInTheDocument();
+  });
+
+  it('cannot start a chat while the share is paused', async () => {
+    mockApi.fetchAgent.mockResolvedValue({ ...SHARED, suspended: 'ownerMayNotShare' });
+    await renderAt(`/agents/${SHARED.id}`);
+    expect(screen.getByTestId('agent-member-note')).toHaveTextContent('can no longer share it');
+    expect(screen.getByRole('button', { name: 'New chat' })).toBeDisabled();
+  });
+
+  it('lets the owner share with a group, as "Can use" only', async () => {
+    mockApi.fetchAgent.mockResolvedValue({ ...AGENT, access: 'owner', canShare: true, shares: [] });
+    mockApi.fetchAgentShareTargets.mockResolvedValue({
+      allowed: { user: true, group: true, everyone: false },
+      users: [],
+      groups: [{ id: 'research', name: 'Research' }]
+    });
+    mockApi.updateAgentShares.mockResolvedValue({
+      ...AGENT,
+      shares: [{ type: 'group', id: 'research', name: 'Research' }]
+    });
+    await renderAt(`/agents/${AGENT_ID}`);
+    await act(async () => fireEvent.click(screen.getByRole('button', { name: 'Share' })));
+    const dialog = screen.getByRole('dialog');
+    expect(within(dialog).getByText('Only you — this agent is private')).toBeInTheDocument();
+    expect(within(dialog).queryByRole('button', { name: 'Share with everyone' })).toBeNull();
+    await act(async () => {
+      fireEvent.change(within(dialog).getByPlaceholderText('Add people or groups'), {
+        target: { value: 'res' }
+      });
+      await new Promise(resolve => setTimeout(resolve, 300));
+    });
+    await act(async () =>
+      fireEvent.click(within(dialog).getByRole('button', { name: /Research/ }))
+    );
+    expect(within(dialog).queryByRole('combobox')).toBeNull();
+    expect(within(dialog).getByText('Can use')).toBeInTheDocument();
+    await act(async () => fireEvent.click(within(dialog).getByRole('button', { name: 'Save' })));
+    expect(mockApi.updateAgentShares).toHaveBeenCalledWith(AGENT_ID, [
+      { type: 'group', id: 'research', permission: 'use' }
+    ]);
+    expect(screen.getByTestId('agent-shared-with')).toHaveTextContent('Shared with 1');
   });
 });

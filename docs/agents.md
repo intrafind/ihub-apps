@@ -10,7 +10,8 @@ An agent works on a goal you give it, such as a weekly report or a research topi
 once. Every chat with it starts from its goal, its instructions and what it remembers, so you do
 not explain the work again.
 
-An agent runs as you. It has your rights and your connections, and nobody else sees it.
+An agent runs as you. It has your rights and your connections, and nobody else sees it unless you
+share it.
 
 Agents are a preview. You find **Agents** in the sidebar once your administrator switched them on
 and gave you the permission.
@@ -247,6 +248,31 @@ Memory belongs to an agent. A scheduled task keeps **Notes** instead; the two ar
 
 There is a limit to how many agents you can have (20 unless your administrator set another
 number). The **Agents** page says when you reached it.
+
+## Share an agent
+
+You can share an agent with colleagues, so that they use it too. You need the permission to share
+agents; if you do not see **Share**, ask your administrator.
+
+1. Open the agent and select **Share**.
+2. Search for a person or a group and select them. Each one gets **Can use**.
+3. Select **Save**. The agent page says how many people and groups it is shared with.
+
+![Sharing an agent with a colleague](assets/screenshots/agents-share-dialog.png)
+
+The people you share with find the agent on their **Agents** page under **Shared with you**. They
+chat with it as themselves:
+
+- It runs with their rights and their connections, not yours.
+- Their chats and their memory stay their own. They do not see your chats or your memory, and you
+  do not see theirs.
+- A tool or connected system works for them only when you may use it too.
+- They cannot change, share or delete the agent. When you change it, they use the new version.
+
+To stop sharing, open **Share** again, remove the person or group, and select **Save**.
+
+An agent is paused for the others when you lose the permission to use or share agents, or when your
+account is removed. They still see it, but cannot chat with it.
 
 ## For administrators
 

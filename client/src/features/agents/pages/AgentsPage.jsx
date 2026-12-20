@@ -13,7 +13,9 @@ import { NEW_AGENT_PATH, agentPath } from '../utils/agentRoutes';
 
 /**
  * `/agents` — the viewer's agents: what each is for, that it runs as them,
- * when it last worked and what it left open (feature `agents`).
+ * when it last worked and what it left open (feature `agents`). Agents other
+ * people shared with the viewer follow under "Shared with you", each with
+ * who shared it.
  */
 export default function AgentsPage() {
   const { t, i18n } = useTranslation();
@@ -47,7 +49,79 @@ export default function AgentsPage() {
     load();
   }, [load]);
 
-  const atLimit = limit > 0 && agents.length >= limit;
+  const own = agents.filter(agent => agent.access !== 'use');
+  const shared = agents.filter(agent => agent.access === 'use');
+  const atLimit = limit > 0 && own.length >= limit;
+
+  const card = agent => {
+    const activity = agent.activity || {};
+    const sharedWith = agent.shares?.length || 0;
+    return (
+      <li
+        key={agent.id}
+        className="relative bg-surface/60 border border-line rounded-xl p-4 flex gap-3 hover:border-primary-fg/40 focus-within:ring-2 focus-within:ring-focus"
+      >
+        <AgentAvatar agent={agent} />
+        <div className="min-w-0 flex-1">
+          <h3 className="font-medium text-fg break-words">
+            <Link
+              to={agentPath(agent.id)}
+              className="focus:outline-hidden after:absolute after:inset-0 after:rounded-xl"
+            >
+              {agent.name}
+            </Link>
+          </h3>
+          <p className="mt-1 text-sm text-fg-tertiary line-clamp-2 break-words">{agent.goal}</p>
+          <p className="mt-2 flex flex-wrap items-center gap-x-2 gap-y-1 text-xs text-fg-tertiary">
+            {agent.access === 'use' && (
+              <>
+                <span>{t('agents.sharing.sharedBy', { name: agent.owner?.name })}</span>
+                <span aria-hidden="true">·</span>
+              </>
+            )}
+            <span>{t('agents.runsAsYou')}</span>
+            {sharedWith > 0 && (
+              <>
+                <span aria-hidden="true">·</span>
+                <span className="inline-flex items-center gap-1">
+                  <Icon name="user-group" size="xs" />
+                  {t('agents.sharing.sharedWithCount', { count: sharedWith })}
+                </span>
+              </>
+            )}
+            <span aria-hidden="true">·</span>
+            {activity.lastActivityAt ? (
+              <span title={formatDateTime(activity.lastActivityAt, language)}>
+                {t('agents.list.lastActivity', {
+                  when: formatRelative(activity.lastActivityAt, language)
+                })}
+              </span>
+            ) : (
+              <span>{t('agents.list.noActivity')}</span>
+            )}
+            {activity.openItems > 0 && (
+              <>
+                <span aria-hidden="true">·</span>
+                <span>{t('agents.list.openItems', { count: activity.openItems })}</span>
+              </>
+            )}
+          </p>
+          {agent.suspended && (
+            <p className="mt-2 inline-flex items-center gap-1 rounded-full bg-subtle text-fg-tertiary px-2 py-0.5 text-xs font-medium">
+              <Icon name="pause" size="xs" />
+              {t('agents.sharing.suspendedShort')}
+            </p>
+          )}
+          {activity.needsYou > 0 && (
+            <p className="mt-2 inline-flex items-center gap-1 rounded-full bg-warning-subtle text-warning px-2 py-0.5 text-xs font-medium">
+              <Icon name="exclamation-circle" size="xs" />
+              {t('agents.list.needsYou', { count: activity.needsYou })}
+            </p>
+          )}
+        </div>
+      </li>
+    );
+  };
 
   const newButton = className => (
     <Link
@@ -104,57 +178,26 @@ export default function AgentsPage() {
             {newButton('mt-4')}
           </div>
         ) : (
-          <ul className="mt-6 grid gap-4 sm:grid-cols-2" data-testid="agents-list">
-            {agents.map(agent => {
-              const activity = agent.activity || {};
-              return (
-                <li
-                  key={agent.id}
-                  className="relative bg-surface/60 border border-line rounded-xl p-4 flex gap-3 hover:border-primary-fg/40 focus-within:ring-2 focus-within:ring-focus"
-                >
-                  <AgentAvatar agent={agent} />
-                  <div className="min-w-0 flex-1">
-                    <h2 className="font-medium text-fg break-words">
-                      <Link
-                        to={agentPath(agent.id)}
-                        className="focus:outline-hidden after:absolute after:inset-0 after:rounded-xl"
-                      >
-                        {agent.name}
-                      </Link>
-                    </h2>
-                    <p className="mt-1 text-sm text-fg-tertiary line-clamp-2 break-words">
-                      {agent.goal}
-                    </p>
-                    <p className="mt-2 flex flex-wrap items-center gap-x-2 gap-y-1 text-xs text-fg-tertiary">
-                      <span>{t('agents.runsAsYou')}</span>
-                      <span aria-hidden="true">·</span>
-                      {activity.lastActivityAt ? (
-                        <span title={formatDateTime(activity.lastActivityAt, language)}>
-                          {t('agents.list.lastActivity', {
-                            when: formatRelative(activity.lastActivityAt, language)
-                          })}
-                        </span>
-                      ) : (
-                        <span>{t('agents.list.noActivity')}</span>
-                      )}
-                      {activity.openItems > 0 && (
-                        <>
-                          <span aria-hidden="true">·</span>
-                          <span>{t('agents.list.openItems', { count: activity.openItems })}</span>
-                        </>
-                      )}
-                    </p>
-                    {activity.needsYou > 0 && (
-                      <p className="mt-2 inline-flex items-center gap-1 rounded-full bg-warning-subtle text-warning px-2 py-0.5 text-xs font-medium">
-                        <Icon name="exclamation-circle" size="xs" />
-                        {t('agents.list.needsYou', { count: activity.needsYou })}
-                      </p>
-                    )}
-                  </div>
-                </li>
-              );
-            })}
-          </ul>
+          <>
+            {own.length > 0 && (
+              <ul className="mt-6 grid gap-4 sm:grid-cols-2" data-testid="agents-list">
+                {own.map(card)}
+              </ul>
+            )}
+            {shared.length > 0 && (
+              <section className="mt-10" aria-labelledby="agents-shared-heading">
+                <h2 id="agents-shared-heading" className="text-base font-semibold text-fg">
+                  {t('agents.sharing.sharedWithYou')}
+                </h2>
+                <p className="mt-1 text-sm text-fg-tertiary">
+                  {t('agents.sharing.sharedWithYouHint')}
+                </p>
+                <ul className="mt-4 grid gap-4 sm:grid-cols-2" data-testid="agents-shared-list">
+                  {shared.map(card)}
+                </ul>
+              </section>
+            )}
+          </>
         )}
       </div>
     </div>
