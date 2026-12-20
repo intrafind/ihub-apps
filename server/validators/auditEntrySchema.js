@@ -37,7 +37,9 @@ export const auditActions = [
   // A stored record that failed its integrity check (a run job, `runJob`).
   'verify',
   // A server start that overrode the check of the boot record (`IHUB_FORCE_BOOT=1`).
-  'force_boot'
+  'force_boot',
+  // A person sent a message despite a content guardrail ("Send anyway", #4432).
+  'override'
 ];
 
 export const auditResults = ['success', 'failure'];

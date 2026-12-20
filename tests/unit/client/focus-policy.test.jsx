@@ -14,6 +14,7 @@ import {
   isEditable,
   isShown,
   mayTakeFocus,
+  modalOpenOutside,
   noteAutoFocus,
   noteInteraction,
   resetFocusPolicy
@@ -115,6 +116,33 @@ function Page({ card, onSend = () => {} }) {
     </AnnouncerProvider>
   );
 }
+
+describe('modalOpenOutside', () => {
+  afterEach(() => document.body.replaceChildren());
+
+  const add = html => {
+    const holder = document.createElement('div');
+    holder.innerHTML = html;
+    document.body.appendChild(holder);
+    return holder;
+  };
+
+  test('is true while a modal dialog is open that does not hold the element', () => {
+    const page = add('<textarea data-testid="composer"></textarea>');
+    add('<div role="dialog" aria-modal="true"><button>Upload</button></div>');
+    expect(modalOpenOutside(page.querySelector('textarea'))).toBe(true);
+  });
+
+  test('is false for an element inside the open dialog', () => {
+    const holder = add('<div role="dialog" aria-modal="true"><textarea></textarea></div>');
+    expect(modalOpenOutside(holder.querySelector('textarea'))).toBe(false);
+  });
+
+  test('is false when no modal dialog is open (a non-modal one does not count)', () => {
+    const page = add('<textarea></textarea><div role="dialog"><button>Panel</button></div>');
+    expect(modalOpenOutside(page.querySelector('textarea'))).toBe(false);
+  });
+});
 
 describe('mayTakeFocus', () => {
   const mount = html => {

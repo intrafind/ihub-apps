@@ -135,6 +135,7 @@ export function buildRunActivity(run, childRuns = []) {
   if (run.searchSummary) activity.searchSummary = { ...run.searchSummary, searching: false };
   if (run.skills?.length) activity.activeSkills = run.skills;
   if (run.knowledgeScope?.projects?.length) activity.knowledgeScope = run.knowledgeScope;
+  if (run.guardrailNotices?.length) activity.guardrailNotices = run.guardrailNotices;
 
   let steps = [];
   for (const workflowRun of [run, ...(childRuns || [])]) {

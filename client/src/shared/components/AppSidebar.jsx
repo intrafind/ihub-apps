@@ -25,6 +25,7 @@ import useRecentAppIds from '../hooks/useRecentAppIds';
 import { START_PAGE_PATH } from '../../utils/homePage';
 import { readChatId, resetChatId } from '../../utils/chatId';
 import { isAgentId } from '../../../../shared/agentDefinition.js';
+import { storedChatPath } from '../../features/agents/utils/chatPath.js';
 import useMediaQuery from '../hooks/useMediaQuery';
 import BrandTitle from './BrandTitle';
 import { isActivePath } from '../../utils/pathUtils';
@@ -196,6 +197,9 @@ export default function AppSidebar({
   const { uiConfig } = useUIConfig();
   const featureFlags = useFeatureFlags();
   const location = useLocation();
+  // The location now, for work that finishes after the render that started it.
+  const pathnameRef = useRef(location.pathname);
+  pathnameRef.current = location.pathname;
   const navigate = useNavigate();
 
   const { apps, loading: appsLoading, error: appsError } = useApps();
@@ -500,7 +504,7 @@ export default function AppSidebar({
   // A chat is opened inside its app. `appId` is set for every chat the chat
   // route creates, but the document allows null, and there is nowhere to open
   // such a chat — send those to the list rather than to `/apps/null/c/…`.
-  const chatLinkFor = chat => (chat.appId ? `/apps/${chat.appId}/c/${chat.id}` : '/chats');
+  const chatLinkFor = chat => (chat.appId ? storedChatPath(chat.appId, chat.id) : '/chats');
 
   // Rename and delete answer in the shared list immediately and reconcile
   // afterwards. Waiting for the refetch would leave the old title — or the
@@ -558,17 +562,17 @@ export default function AppSidebar({
     chat => {
       if (!chat?.appId) return;
       if (readChatId(chat.appId) === chat.id) resetChatId(chat.appId);
+      // Where the viewer is now, not where they were when they asked to
+      // delete: they may have moved on while the delete was out.
+      const pathname = pathnameRef.current;
       // `replace`, so Back does not return to a chat that is gone.
-      if (location.pathname === `/apps/${chat.appId}/c/${chat.id}`) {
+      if (pathname === `/apps/${chat.appId}/c/${chat.id}`) {
         navigate(`/apps/${chat.appId}`, { replace: true });
-      } else if (
-        isAgentId(chat.appId) &&
-        location.pathname === `/agents/${chat.appId}/chats/${chat.id}`
-      ) {
+      } else if (isAgentId(chat.appId) && pathname === `/agents/${chat.appId}/chats/${chat.id}`) {
         navigate(`/agents/${chat.appId}/chats/new`, { replace: true });
       }
     },
-    [location.pathname, navigate]
+    [navigate]
   );
 
   const requestDeleteChat = useCallback(

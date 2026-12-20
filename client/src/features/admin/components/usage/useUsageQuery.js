@@ -3,7 +3,7 @@
 
 import { useCallback, useEffect, useRef, useState } from 'react';
 
-const AUTO_REFRESH_MS = 30 * 1000;
+export const AUTO_REFRESH_MS = 30 * 1000;
 
 /**
  * Load a usage report and keep the previous answer on screen while a new one

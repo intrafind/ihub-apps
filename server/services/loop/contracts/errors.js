@@ -28,7 +28,11 @@ export const LLM_ERROR_CODES = Object.freeze({
   INVALID_REQUEST: 'INVALID_REQUEST',
   ABORTED: 'ABORTED',
   // The caller's usage limit is used up (services/quota/quotaService.js).
-  QUOTA_EXCEEDED: 'QUOTA_EXCEEDED'
+  QUOTA_EXCEEDED: 'QUOTA_EXCEEDED',
+  // A content guardrail refused the request or the answer (services/guardrails).
+  GUARDRAIL_BLOCKED: 'GUARDRAIL_BLOCKED',
+  // A content guardrail wants the person to confirm first (the chat's pre-check).
+  GUARDRAIL_WARNING: 'GUARDRAIL_WARNING'
 });
 
 export const LLM_ERROR_CODE_LIST = Object.freeze(Object.values(LLM_ERROR_CODES));
