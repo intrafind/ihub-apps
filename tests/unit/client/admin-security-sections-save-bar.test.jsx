@@ -188,9 +188,8 @@ describe('Security sections with one save bar', () => {
       expect.objectContaining({ limit: 1200, windowMs: 120000 })
     );
     expect(made[1].body).toEqual({ allowedHosts: ['api.internal', 'new.internal'] });
-    expect(made[2].body).toEqual({
-      toolApproval: { defaults: { default: 'always', internal: null, external: 'writes' } }
-    });
+    // Only the field changed in the card: the stored external default stays.
+    expect(made[2].body).toEqual({ toolApproval: { defaults: { default: 'always' } } });
     expect(bar()).not.toBeInTheDocument();
   });
 
