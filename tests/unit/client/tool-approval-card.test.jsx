@@ -419,12 +419,12 @@ describe('installation approval editing', () => {
     });
   });
 
-  it('the platform patch clears unset defaults with null and removes an empty block', () => {
+  it('the platform patch clears unset defaults with null and leaves rules and hooks alone', () => {
     expect(toolApprovalPatchFromForm({ default: 'always', internal: '', external: '' })).toEqual({
       toolApproval: { defaults: { default: 'always', internal: null, external: null } }
     });
     expect(toolApprovalPatchFromForm({ default: '', internal: '', external: '' })).toEqual({
-      toolApproval: null
+      toolApproval: { defaults: null }
     });
   });
 });

@@ -643,6 +643,22 @@ export const budgetExhaustedData = z.object({
   limits: budgetLimitsSchema.prefault({})
 });
 
+/**
+ * A goal check of a run that works until done (feature `goalRuns`,
+ * `services/agents/goalCheck.js`). `outcome` says what follows: the run goes
+ * on (`continue`), or the goal ended met, impossible, not met with the checks
+ * used up, without progress, or with a check that failed.
+ */
+export const goalCheckedData = z.object({
+  checkId: z.string().min(1).max(40),
+  check: z.number().int().positive(),
+  step: z.number().int().nonnegative().prefault(0),
+  status: z.enum(['running', 'completed']),
+  verdict: z.enum(['not_met', 'met', 'impossible', 'failed']).optional(),
+  reason: z.string().max(600).optional(),
+  outcome: z.enum(['continue', 'met', 'impossible', 'not_met', 'no_progress', 'failed']).optional()
+});
+
 /** Calls a compaction condensed, per activity kind (server `utils/toolDisplay`). */
 export const compactionKindsSchema = z.object({
   search: z.number().int().nonnegative().prefault(0),
@@ -745,6 +761,7 @@ export const runLogEventSchema = z.discriminatedUnion('type', [
     type: z.literal(RUN_LOG_EVENTS.CONTEXT_COMPACTION),
     data: contextCompactionData
   }),
+  z.object({ ...base, type: z.literal(RUN_LOG_EVENTS.GOAL_CHECK), data: goalCheckedData }),
   z.object({ ...base, type: z.literal(RUN_LOG_EVENTS.HUMAN_EVENT), data: humanEventData }),
   z.object({ ...base, type: z.literal(RUN_LOG_EVENTS.SOURCES_ADDED), data: sourcesAddedData }),
   z.object({
@@ -780,6 +797,7 @@ export const runLogEventDataSchemas = Object.freeze({
   [RUN_LOG_EVENTS.BUDGET_CHECKPOINT]: budgetCheckpointData,
   [RUN_LOG_EVENTS.BUDGET_EXHAUSTED]: budgetExhaustedData,
   [RUN_LOG_EVENTS.CONTEXT_COMPACTION]: contextCompactionData,
+  [RUN_LOG_EVENTS.GOAL_CHECK]: goalCheckedData,
   [RUN_LOG_EVENTS.HUMAN_EVENT]: humanEventData,
   [RUN_LOG_EVENTS.SOURCES_ADDED]: sourcesAddedData,
   [RUN_LOG_EVENTS.KNOWLEDGE_SCOPE]: knowledgeScopeData,

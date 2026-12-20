@@ -10754,6 +10754,62 @@
       "loading": "Loading announcements…",
       "linkPlaceholder": "/pages/maintenance or https://…"
     },
+    "toolRules": {
+      "saved": "Tool rules and hooks saved.",
+      "saveError": "The tool rules and hooks could not be saved.",
+      "resource": "tool rules and hooks",
+      "deny": "Never run",
+      "ask": "Always ask",
+      "allow": "Run without asking",
+      "denyHelp": "These tools are not offered to the model, and a call is refused. Wins over everything else.",
+      "askHelp": "A person approves every call of these tools.",
+      "allowHelp": "No approval for these tools, unless \"All tools\" is set to always ask, an app asks, or the action is new or changed.",
+      "title": "Rules and hooks",
+      "description": "Name tools by pattern and decide what happens when the model calls them, in chats, sub-agents, workflows and scheduled tasks. A pattern is a tool id such as mcp:hr-server:delete_file, where * stands for any text inside one part and ** for anything. Never run wins over always ask, and always ask over run without asking.",
+      "onePerLine": "One pattern per line.",
+      "tester": "Which rule matches this tool?",
+      "testerHelp": "Tool ids: mcp:<server>:<tool>, a2a:<agent>:<skill>, integration:<installation>:<action>, tool:<tool id>. Tests what this form holds, saved or not.",
+      "testerMatch": "{{decision}}, by the pattern {{pattern}}.",
+      "testerNoMatch": "No rule matches: the approval modes above decide.",
+      "testerHooks": "Hooks called: {{hooks}}.",
+      "hooksTitle": "Hooks",
+      "hooksDescription": "A hook sends a matching tool call to your policy service. Before the call, the service answers allow, deny or ask. After the call, it can replace the result, for example to remove personal data. A hook that fails or is too slow refuses the call, or after the call withholds the result, unless you let it pass.",
+      "hookUnnamed": "New hook",
+      "hookId": "Name",
+      "hookEvent": "When",
+      "preTool": "Before the tool runs",
+      "postTool": "After the tool ran",
+      "hookMatch": "Tools",
+      "hookUrl": "Address",
+      "hookTimeout": "Timeout (ms)",
+      "hookFailMode": "If the hook fails",
+      "failClosed": "Refuse the call",
+      "failOpen": "Let the call pass",
+      "failKeep": "Keep the result",
+      "failWithhold": "Withhold the result",
+      "hookCredential": "Signing secret",
+      "hookUnsigned": "Not signed",
+      "hookEnabled": "On",
+      "hookRemove": "Remove hook",
+      "hookAdd": "Add hook",
+      "problems": {
+        "hookNamed": "Hook \"{{id}}\"",
+        "hookNumber": "Hook {{n}}",
+        "tooManyPatterns": "{{field}}: at most {{max}} patterns.",
+        "patternEmpty": "{{field}}: a pattern cannot be empty.",
+        "patternTooLong": "{{field}}: \"{{pattern}}…\" is longer than {{max}} characters.",
+        "patternChars": "{{field}}: \"{{pattern}}\" may only contain letters, digits and the characters _ . - @ : *",
+        "patternStars": "{{field}}: \"{{pattern}}\" has more than two * in a row.",
+        "patternNamespace": "{{field}}: \"{{pattern}}\" must start with one of {{known}}.",
+        "tooManyHooks": "At most {{max}} hooks.",
+        "hookId": "{{field}}: the name may only contain letters, digits, - and _, at most 64.",
+        "hookIdTwice": "{{field}}: another hook has the same name.",
+        "hookUrl": "{{field}}: enter an address that starts with https://.",
+        "hookUrlHttps": "{{field}}: the address must use https, unless the service runs on this machine (localhost).",
+        "hookTimeout": "{{field}}: the time limit must be a whole number from 100 to {{max}} ms.",
+        "invalid": "{{field}}: this value is not valid."
+      }
+    },
     "guardrails": {
       "title": "Guardrails",
       "subtitle": "Rules that check what people send to a model and what comes back: personal data, keys and passwords, words you name. A guardrail can only record what it finds, warn, or block. Matched text is never stored.",
@@ -13712,7 +13768,29 @@
     "readFailed": "Not readable",
     "readFailedTitle": "The page could not be fetched",
     "truncated": "truncated",
-    "truncatedTitle": "The page is longer than what was read"
+    "truncatedTitle": "The page is longer than what was read",
+    "goal": {
+      "running": "Checking the goal (check {{check}})…",
+      "stopped": "Goal check {{check}} stopped",
+      "checks_one": "{{count}} check",
+      "checks_other": "{{count}} checks",
+      "outcome": {
+        "continue": "Goal not met yet, the agent goes on (check {{check}})",
+        "met": "Goal met (check {{check}})",
+        "impossible": "Goal cannot be reached (check {{check}})",
+        "not_met": "Goal not met, and no checks are left (check {{check}})",
+        "no_progress": "Stopped: no progress toward the goal",
+        "failed": "The goal could not be checked (check {{check}})"
+      },
+      "headline": {
+        "continue": "Goal not met yet",
+        "met": "Goal met",
+        "impossible": "Goal cannot be reached",
+        "not_met": "Goal not met",
+        "no_progress": "No progress toward the goal",
+        "failed": "Goal not checked"
+      }
+    }
   },
   "mcpApps": {
     "caption": "Interactive view · {{name}}",
@@ -15962,6 +16040,7 @@
     "MCP_AUTH_REFRESH_FAILED": "The sign-in to the MCP server could not be refreshed. Try again in a moment.",
     "APPROVAL_REQUIRED_NO_USER": "This call needs a person's approval, and this client cannot ask for it.",
     "APPROVAL_ALREADY_ANSWERED": "This approval was already answered.",
+    "TOOL_DENIED_BY_RULE": "An administrator's rule does not allow this tool here.",
     "APP_NOT_FOUND": "The app does not exist or is not available to you.",
     "CHAT_BUSY": "An answer is still being written in this chat. Wait until it has finished, or stop it.",
     "CHAT_STORAGE_UNAVAILABLE": "Chats cannot be saved right now. Please try again later.",
@@ -16090,6 +16169,7 @@
     "AGENTS_NOT_ALLOWED": "You may not use agents. Ask your administrator for the permission Use agents.",
     "AGENT_UNATTENDED_NOT_ALLOWED": "This agent cannot run while you are away: you may not use unattended work.",
     "AGENT_NOT_FOUND": "This agent does not exist, or you cannot open it.",
+    "GOAL_NOT_AVAILABLE": "This chat cannot work until done: it must be a chat with an agent, have a message, and the feature must be on.",
     "AGENT_LIMIT_REACHED": "You have as many agents as you may have ({{limit}}). Delete one to create another.",
     "AGENTS_UNAVAILABLE": "Agents cannot be stored right now. Try again later."
   },
@@ -17299,7 +17379,11 @@
       "missing_access": "It is missing access.",
       "tool_failed": "A step failed.",
       "limit_reached": "It reached a limit.",
-      "other": "It needs you."
+      "other": "It needs you.",
+      "goal_impossible": "The goal cannot be reached.",
+      "no_progress": "It stopped making progress.",
+      "goal_not_met": "The goal is not met yet.",
+      "goal_check_failed": "The goal could not be checked."
     },
     "page": {
       "goal": "Goal",
@@ -17345,6 +17429,14 @@
       "typeName": "Type the agent's name to confirm",
       "confirm": "Delete agent",
       "failed": "The agent could not be deleted."
+    },
+    "goal": {
+      "toggle": "Work until done",
+      "hint": "Your message is the goal. The agent keeps working, and a check after each turn decides whether it is done.",
+      "doneWhen": "Done when",
+      "doneWhenPlaceholder": "Optional, for example: the report lists every supplier with a source",
+      "marker": "Goal",
+      "doneWhenMarker": "done when: {{condition}}"
     }
   }
 }

@@ -137,6 +137,12 @@ const ALLOWED_METRIC_LABELS = new Set([
   // what the retention sweeps delete: closed sets, see RETENTION_KINDS / RETENTION_RULES
   'ihub.retention.kind',
   'ihub.retention.rule',
+  // tool rules and hooks (#3195): closed sets, see TOOL_POLICY_SOURCES / TOOL_POLICY_OUTCOMES
+  'ihub.tool_policy.source',
+  'ihub.tool_policy.outcome',
+  // the goal checks of agent runs ("Work until done"): closed sets, see GOAL_VERDICTS / GOAL_OUTCOMES
+  'ihub.goal.verdict',
+  'ihub.goal.outcome',
   // content guardrails (#4432): closed sets, see GUARDRAIL_STAGES / GUARDRAIL_DETECTORS /
   // GUARDRAIL_OUTCOMES / GUARDRAIL_ACTIONS. Never a guardrail id: admins name those.
   'guardrail.stage',
@@ -202,6 +208,7 @@ let structuredOutputCounter = null;
 
 // Where an answer came from (#3668)
 let toolCallsCounter = null;
+let toolPolicyDecisionsCounter = null;
 let originMismatchCounter = null;
 let answerBasisCounter = null;
 let sourceActionsCounter = null;
@@ -285,6 +292,8 @@ let workflowInputSourcesCounter = null;
 let workflowTriggerFiresCounter = null;
 let workflowWebhookRejectionsCounter = null;
 let retentionDeletedCounter = null;
+let goalChecksCounter = null;
+let goalRunsCounter = null;
 
 /**
  * Initialize metrics from a meter source. Accepts anything with a
@@ -366,6 +375,12 @@ export function initializeMetrics(meterSource) {
   watermarkDetectionsCounter = meter.createCounter('ihub.watermark.detections', {
     description: 'Text watermark detections by the route that decided and their result',
     unit: '{detection}'
+  });
+
+  toolPolicyDecisionsCounter = meter.createCounter('ihub.tool_policy.decisions', {
+    description:
+      'Tool calls a rule or an admin hook decided on, by source (rule, preTool or postTool hook) and outcome',
+    unit: '{call}'
   });
 
   toolCallsCounter = meter.createCounter('ihub.tool.calls', {
@@ -1404,6 +1419,8 @@ export const DEPENDENCY_KINDS = Object.freeze([
   'transcription',
   'storage',
   'watermark',
+  // an admin's tool hook (#3195)
+  'tool_hook',
   'other'
 ]);
 const DEPENDENCY_SET = new Set(DEPENDENCY_KINDS);
@@ -1441,6 +1458,8 @@ export const SECURITY_EVENTS = Object.freeze([
   // A call of a tainted run nobody watches was held for a person
   // (`services/run/seams/taintGate.js`).
   'tool_parked',
+  // A tool call a rule or an admin's hook refused (#3195, `services/loop/seams/toolPolicySeam.js`).
+  'tool_denied',
   // Content guardrails (#4432): an admin switched a guardrail from observing to
   // acting, a confirmation token was refused, a secret of the installation was
   // found, a person sent a message despite a guardrail.
@@ -1669,6 +1688,16 @@ function initializeOperationsInstruments(meter) {
     description:
       'What the retention sweeps deleted, by kind and rule (per process: sum across workers)',
     unit: '{item}'
+  });
+  goalChecksCounter = meter.createCounter('ihub.agents.goal.checks', {
+    description:
+      'Goal checks of agent runs that work until done, by verdict (per process: sum across workers)',
+    unit: '{check}'
+  });
+  goalRunsCounter = meter.createCounter('ihub.agents.goal.runs', {
+    description:
+      'Agent runs that worked until done, by how the goal ended (per process: sum across workers)',
+    unit: '{run}'
   });
   projectItemsUnreadableCounter = meter.createCounter('ihub.projects.items.unreadable', {
     description:
@@ -2104,6 +2133,46 @@ export function recordClusterBusTimeout(operation) {
   );
 }
 
+/** Where a tool policy decision came from (#3195). */
+export const TOOL_POLICY_SOURCES = Object.freeze(['rule', 'pre_tool_hook', 'post_tool_hook']);
+const TOOL_POLICY_SOURCE_SET = new Set(TOOL_POLICY_SOURCES);
+
+/**
+ * What a rule or hook decided: `deny`, `ask`, `allow` (a hook had no
+ * objection), `replace` (a post hook changed the result), `pass` (it left the
+ * result), `withheld` (a failed post hook with `failMode: closed`), `error`
+ * and `timeout` (the hook failed; its `failMode` decided).
+ */
+export const TOOL_POLICY_OUTCOMES = Object.freeze([
+  'deny',
+  'ask',
+  'allow',
+  'replace',
+  'pass',
+  'withheld',
+  'error',
+  'timeout'
+]);
+const TOOL_POLICY_OUTCOME_SET = new Set(TOOL_POLICY_OUTCOMES);
+
+/**
+ * Count one tool policy decision. Which tool, user and hook is in the audit
+ * log, never here.
+ *
+ * @param {string} source - One of {@link TOOL_POLICY_SOURCES}
+ * @param {string} outcome - One of {@link TOOL_POLICY_OUTCOMES}
+ */
+export function recordToolPolicyDecision(source, outcome) {
+  if (!toolPolicyDecisionsCounter) return;
+  if (!TOOL_POLICY_SOURCE_SET.has(source) || !TOOL_POLICY_OUTCOME_SET.has(outcome)) return;
+  safely('tool policy decision', () =>
+    toolPolicyDecisionsCounter.add(1, {
+      'ihub.tool_policy.source': source,
+      'ihub.tool_policy.outcome': outcome
+    })
+  );
+}
+
 /**
  * Count a security event. Who and what goes to the audit log, never here.
  *
@@ -2444,6 +2513,54 @@ export function recordRetentionDeleted(kind, rule, count = 1) {
       'ihub.retention.kind': inSet(kind, RETENTION_KIND_SET),
       'ihub.retention.rule': inSet(rule, RETENTION_RULE_SET)
     })
+  );
+}
+
+// ---- goal checks of agent runs ("Work until done") --------------------------
+
+/** What a goal check found (`ihub.goal.verdict`); `failed`: the check got no usable verdict. */
+export const GOAL_VERDICTS = Object.freeze(['not_met', 'met', 'impossible', 'failed']);
+
+/** How the goal of a run ended (`ihub.goal.outcome`). */
+export const GOAL_OUTCOMES = Object.freeze([
+  'met',
+  'impossible',
+  'not_met',
+  'no_progress',
+  'failed',
+  'handed_back'
+]);
+
+const GOAL_VERDICT_SET = new Set(GOAL_VERDICTS);
+const GOAL_OUTCOME_SET = new Set(GOAL_OUTCOMES);
+
+/**
+ * Count one goal check (`ihub.agents.goal.checks`).
+ *
+ * @param {string} verdict - One of {@link GOAL_VERDICTS}; else `other`
+ *
+ * @example
+ * recordGoalCheck('not_met');
+ */
+export function recordGoalCheck(verdict) {
+  if (!goalChecksCounter) return;
+  safely('goal check', () =>
+    goalChecksCounter.add(1, { 'ihub.goal.verdict': inSet(verdict, GOAL_VERDICT_SET) })
+  );
+}
+
+/**
+ * Count how the goal of one run ended (`ihub.agents.goal.runs`).
+ *
+ * @param {string} outcome - One of {@link GOAL_OUTCOMES}; else `other`
+ *
+ * @example
+ * recordGoalRun('met');
+ */
+export function recordGoalRun(outcome) {
+  if (!goalRunsCounter) return;
+  safely('goal run', () =>
+    goalRunsCounter.add(1, { 'ihub.goal.outcome': inSet(outcome, GOAL_OUTCOME_SET) })
   );
 }
 

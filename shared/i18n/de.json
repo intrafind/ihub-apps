@@ -11290,6 +11290,62 @@
       "loading": "Ankündigungen werden geladen…",
       "linkPlaceholder": "/pages/maintenance oder https://…"
     },
+    "toolRules": {
+      "saved": "Werkzeugregeln und Hooks gespeichert.",
+      "saveError": "Die Werkzeugregeln und Hooks konnten nicht gespeichert werden.",
+      "resource": "Werkzeugregeln und Hooks",
+      "deny": "Nie ausführen",
+      "ask": "Immer fragen",
+      "allow": "Ohne Rückfrage ausführen",
+      "denyHelp": "Diese Werkzeuge werden dem Modell nicht angeboten, und ein Aufruf wird abgelehnt. Gilt vor allem anderen.",
+      "askHelp": "Jeder Aufruf dieser Werkzeuge muss von einer Person freigegeben werden.",
+      "allowHelp": "Keine Freigabe für diese Werkzeuge, außer „Alle Werkzeuge“ steht auf „Immer fragen“, eine App fragt, oder die Aktion ist neu oder geändert.",
+      "title": "Regeln und Hooks",
+      "description": "Benennen Sie Werkzeuge über Muster und legen Sie fest, was geschieht, wenn das Modell sie aufruft: in Chats, Sub-Agenten, Workflows und geplanten Aufgaben. Ein Muster ist eine Werkzeug-ID wie mcp:hr-server:delete_file. Dabei steht * für beliebigen Text innerhalb eines Teils und ** für alles. „Nie ausführen“ gilt vor „Immer fragen“, „Immer fragen“ vor „Ohne Rückfrage ausführen“.",
+      "onePerLine": "Ein Muster pro Zeile.",
+      "tester": "Welche Regel gilt für dieses Werkzeug?",
+      "testerHelp": "Werkzeug-IDs: mcp:<server>:<tool>, a2a:<agent>:<skill>, integration:<installation>:<action>, tool:<tool id>. Geprüft wird, was das Formular enthält, gespeichert oder nicht.",
+      "testerMatch": "{{decision}}, durch das Muster {{pattern}}.",
+      "testerNoMatch": "Keine Regel passt: Es entscheiden die Freigabemodi oben.",
+      "testerHooks": "Aufgerufene Hooks: {{hooks}}.",
+      "hooksTitle": "Hooks",
+      "hooksDescription": "Ein Hook schickt einen passenden Werkzeugaufruf an Ihren Richtliniendienst. Vor dem Aufruf antwortet der Dienst mit allow, deny oder ask. Nach dem Aufruf kann er das Ergebnis ersetzen, etwa um personenbezogene Daten zu entfernen. Ein Hook, der fehlschlägt oder zu langsam ist, lehnt den Aufruf ab oder hält nach dem Aufruf das Ergebnis zurück, außer Sie lassen ihn durch.",
+      "hookUnnamed": "Neuer Hook",
+      "hookId": "Name",
+      "hookEvent": "Wann",
+      "preTool": "Bevor das Werkzeug läuft",
+      "postTool": "Nachdem das Werkzeug gelaufen ist",
+      "hookMatch": "Werkzeuge",
+      "hookUrl": "Adresse",
+      "hookTimeout": "Zeitlimit (ms)",
+      "hookFailMode": "Wenn der Hook fehlschlägt",
+      "failClosed": "Aufruf ablehnen",
+      "failOpen": "Aufruf durchlassen",
+      "failKeep": "Ergebnis behalten",
+      "failWithhold": "Ergebnis zurückhalten",
+      "hookCredential": "Signaturgeheimnis",
+      "hookUnsigned": "Nicht signiert",
+      "hookEnabled": "An",
+      "hookRemove": "Hook entfernen",
+      "hookAdd": "Hook hinzufügen",
+      "problems": {
+        "hookNamed": "Hook „{{id}}“",
+        "hookNumber": "Hook {{n}}",
+        "tooManyPatterns": "{{field}}: höchstens {{max}} Muster.",
+        "patternEmpty": "{{field}}: Ein Muster darf nicht leer sein.",
+        "patternTooLong": "{{field}}: „{{pattern}}…“ ist länger als {{max}} Zeichen.",
+        "patternChars": "{{field}}: „{{pattern}}“ darf nur Buchstaben, Ziffern und die Zeichen _ . - @ : * enthalten",
+        "patternStars": "{{field}}: „{{pattern}}“ enthält mehr als zwei * hintereinander.",
+        "patternNamespace": "{{field}}: „{{pattern}}“ muss mit einem von {{known}} beginnen.",
+        "tooManyHooks": "Höchstens {{max}} Hooks.",
+        "hookId": "{{field}}: Der Name darf nur Buchstaben, Ziffern, - und _ enthalten, höchstens 64.",
+        "hookIdTwice": "{{field}}: Ein anderer Hook hat denselben Namen.",
+        "hookUrl": "{{field}}: Geben Sie eine Adresse ein, die mit https:// beginnt.",
+        "hookUrlHttps": "{{field}}: Die Adresse muss https verwenden, außer der Dienst läuft auf diesem Rechner (localhost).",
+        "hookTimeout": "{{field}}: Das Zeitlimit muss eine ganze Zahl von 100 bis {{max}} ms sein.",
+        "invalid": "{{field}}: Dieser Wert ist ungültig."
+      }
+    },
     "guardrails": {
       "title": "Guardrails",
       "subtitle": "Regeln, die prüfen, was an ein Modell geht und was zurückkommt: personenbezogene Daten, Schlüssel und Passwörter, Begriffe Ihrer Wahl. Eine Guardrail kann Funde nur protokollieren, warnen oder blockieren. Gefundener Text wird nie gespeichert.",
@@ -13711,7 +13767,29 @@
     "readFailed": "Nicht lesbar",
     "readFailedTitle": "Die Seite konnte nicht abgerufen werden",
     "truncated": "gekürzt",
-    "truncatedTitle": "Die Seite ist länger als das Gelesene"
+    "truncatedTitle": "Die Seite ist länger als das Gelesene",
+    "goal": {
+      "running": "Ziel wird geprüft (Prüfung {{check}})…",
+      "stopped": "Zielprüfung {{check}} abgebrochen",
+      "checks_one": "{{count}} Prüfung",
+      "checks_other": "{{count}} Prüfungen",
+      "outcome": {
+        "continue": "Ziel noch nicht erreicht, der Agent arbeitet weiter (Prüfung {{check}})",
+        "met": "Ziel erreicht (Prüfung {{check}})",
+        "impossible": "Ziel ist nicht erreichbar (Prüfung {{check}})",
+        "not_met": "Ziel nicht erreicht, keine Prüfungen mehr übrig (Prüfung {{check}})",
+        "no_progress": "Angehalten: kein Fortschritt zum Ziel",
+        "failed": "Das Ziel konnte nicht geprüft werden (Prüfung {{check}})"
+      },
+      "headline": {
+        "continue": "Ziel noch nicht erreicht",
+        "met": "Ziel erreicht",
+        "impossible": "Ziel nicht erreichbar",
+        "not_met": "Ziel nicht erreicht",
+        "no_progress": "Kein Fortschritt zum Ziel",
+        "failed": "Ziel nicht geprüft"
+      }
+    }
   },
   "mcpApps": {
     "caption": "Interaktive Ansicht · {{name}}",
@@ -15961,6 +16039,7 @@
     "MCP_AUTH_REFRESH_FAILED": "Die Anmeldung beim MCP-Server konnte nicht erneuert werden. Versuchen Sie es gleich noch einmal.",
     "APPROVAL_REQUIRED_NO_USER": "Dieser Aufruf benötigt die Freigabe einer Person, und dieser Client kann sie nicht einholen.",
     "APPROVAL_ALREADY_ANSWERED": "Diese Freigabe wurde bereits beantwortet.",
+    "TOOL_DENIED_BY_RULE": "Eine Regel der Administration erlaubt dieses Tool hier nicht.",
     "APP_NOT_FOUND": "Die App existiert nicht oder steht Ihnen nicht zur Verfügung.",
     "CHAT_BUSY": "In diesem Chat wird noch eine Antwort geschrieben. Warten Sie, bis sie fertig ist, oder stoppen Sie sie.",
     "CHAT_STORAGE_UNAVAILABLE": "Chats können gerade nicht gespeichert werden. Bitte versuchen Sie es später erneut.",
@@ -16089,6 +16168,7 @@
     "AGENTS_NOT_ALLOWED": "Sie dürfen keine Agenten nutzen. Bitten Sie Ihre Administration um die Berechtigung Agenten nutzen.",
     "AGENT_UNATTENDED_NOT_ALLOWED": "Dieser Agent kann nicht laufen, während Sie abwesend sind: Sie dürfen keine unbeaufsichtigte Ausführung nutzen.",
     "AGENT_NOT_FOUND": "Diesen Agenten gibt es nicht, oder Sie können ihn nicht öffnen.",
+    "GOAL_NOT_AVAILABLE": "Dieser Chat kann nicht bis zum Ziel arbeiten: Er muss ein Chat mit einem Agenten sein und eine Nachricht haben, und die Funktion muss eingeschaltet sein.",
     "AGENT_LIMIT_REACHED": "Sie haben so viele Agenten, wie Sie haben dürfen ({{limit}}). Löschen Sie einen, um einen neuen anzulegen.",
     "AGENTS_UNAVAILABLE": "Agenten können gerade nicht gespeichert werden. Versuchen Sie es später erneut."
   },
@@ -17298,7 +17378,11 @@
       "missing_access": "Ihm fehlt ein Zugriff.",
       "tool_failed": "Ein Schritt ist fehlgeschlagen.",
       "limit_reached": "Er hat eine Grenze erreicht.",
-      "other": "Er wartet auf Sie."
+      "other": "Er wartet auf Sie.",
+      "goal_impossible": "Das Ziel ist nicht erreichbar.",
+      "no_progress": "Es kommt nicht mehr voran.",
+      "goal_not_met": "Das Ziel ist noch nicht erreicht.",
+      "goal_check_failed": "Das Ziel konnte nicht geprüft werden."
     },
     "page": {
       "goal": "Ziel",
@@ -17344,6 +17428,14 @@
       "typeName": "Geben Sie zur Bestätigung den Namen des Agenten ein",
       "confirm": "Agent löschen",
       "failed": "Der Agent konnte nicht gelöscht werden."
+    },
+    "goal": {
+      "toggle": "Bis zum Ergebnis arbeiten",
+      "hint": "Ihre Nachricht ist das Ziel. Der Agent arbeitet weiter, und eine Prüfung nach jeder Runde entscheidet, ob er fertig ist.",
+      "doneWhen": "Erledigt, wenn",
+      "doneWhenPlaceholder": "Optional, zum Beispiel: Der Bericht nennt jeden Lieferanten mit Quelle",
+      "marker": "Ziel",
+      "doneWhenMarker": "erledigt, wenn: {{condition}}"
     }
   }
 }

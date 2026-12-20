@@ -691,11 +691,14 @@ export const USER_CLEANUP_STEPS = [
     run: async userId => {
       const { getChatEvidenceRepository } = await import('./chat/ChatEvidenceRepository.js');
       const repository = getChatEvidenceRepository();
+      const { getChatCheckpointStore } = await import('./chat/ChatCheckpointStore.js');
       let removed = 0;
       for (const ownerId of await ownerIdsOf(userId)) {
         removed += await repository.deleteRunsOfOwner(ownerId);
         // And chat evidence a failed chat delete left behind.
         removed += await repository.deleteChatEvidenceOfOwner(ownerId);
+        // And compaction checkpoints a failed chat delete left behind.
+        removed += await getChatCheckpointStore().deleteOfOwner(ownerId);
       }
       return { removed };
     }

@@ -25,6 +25,7 @@ import { scheduledRunSeams } from '../../services/scheduler/tasks/runSeams.js';
 import { PromptNodeExecutor } from '../../services/workflow/executors/PromptNodeExecutor.js';
 import { resumeApprovalPlan, pausedLoopState } from '../../services/workflow/questionPause.js';
 import { ToolRunner } from '../../services/run/ToolRunner.js';
+import { isToolDeniedByRule } from '../../utils/toolApproval.js';
 import { planMigration } from '../../services/integrations/definitions/migrationPlanner.js';
 
 const GATED = { id: 'dangerous', approval: 'always', approvalSource: 'tool', sideEffect: 'write' };
@@ -210,6 +211,36 @@ test('MCP gateway: a gated tool cannot run, an ungated one can', async () => {
     }
   );
   assert.deepEqual(ran, ['y']);
+});
+
+test('a "never run" rule refuses a call outside the loop, also one a person approved', async () => {
+  const ran = [];
+  const runner = new ToolRunner({ runTool: async toolId => ran.push(toolId) });
+  const platform = { toolApproval: { rules: { deny: ['integration:jira:delete_*'] } } };
+  const jiraDelete = {
+    id: 'jira__delete_issue',
+    _integration: { instanceId: 'jira', action: 'delete_issue' }
+  };
+  for (const approval of ['refuse', 'caller']) {
+    await assert.rejects(
+      runner.execute(null, {
+        toolId: jiraDelete.id,
+        toolDef: jiraDelete,
+        args: {},
+        toolContext: { origin: 'mcp', approval, argsFrom: 'caller', platform }
+      }),
+      { code: 'TOOL_DENIED_BY_RULE' }
+    );
+  }
+  assert.deepEqual(ran, []);
+  assert.equal(isToolDeniedByRule(jiraDelete, platform), true);
+  assert.equal(
+    isToolDeniedByRule(
+      { id: 'jira__search', _integration: { instanceId: 'jira', action: 'search' } },
+      platform
+    ),
+    false
+  );
 });
 
 test('a definition migration that renames an action keeps its approval', () => {

@@ -212,6 +212,7 @@ export function messageTurnRequestOf(req) {
     ephemeral: body.ephemeral,
     mcpAppContext: body.mcpAppContext,
     voiceMode: body.voiceMode,
+    ...(body.goal ? { goal: body.goal } : {}),
     projectId: body.projectId,
     projects: body.projects,
     testProjectId: body.testProjectId,

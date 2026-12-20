@@ -391,7 +391,9 @@ export const CHAT_ERROR_CODES = Object.freeze({
 export const MCP_APP_ERROR_CODES = Object.freeze({
   MCP_AUTH_REFRESH_FAILED: 503,
   APPROVAL_REQUIRED_NO_USER: 403,
-  APPROVAL_ALREADY_ANSWERED: 409
+  APPROVAL_ALREADY_ANSWERED: 409,
+  /** An administrator's rule says never to run the tool (`toolApproval.rules.deny`). */
+  TOOL_DENIED_BY_RULE: 403
 });
 
 /** Codes of the chat routes (`server/routes/chat`, `server/routes/chats.js`) that the client already tells apart. */
@@ -634,7 +636,12 @@ export const AGENT_ERROR_CODES = Object.freeze({
   /** The caller has as many agents as `platform.agents.maxAgentsPerUser` allows (`details.limit`). */
   AGENT_LIMIT_REACHED: 429,
   /** The store of agents cannot be reached. */
-  AGENTS_UNAVAILABLE: 503
+  AGENTS_UNAVAILABLE: 503,
+  /**
+   * A message asked to work until done (`goal`), but the chat is not a chat of an
+   * agent, the feature `goalRuns` is off, or the message has no text to be the goal.
+   */
+  GOAL_NOT_AVAILABLE: 400
 });
 
 /** Codes of a local user changing their own password (`POST /api/auth/user/_change-password`). */

@@ -876,9 +876,10 @@ export function chatApprovalOptions({
   return {
     headless,
     resolvePolicy: toolDef => resolveToolApproval(toolDef, app, platform),
-    isGranted(info) {
+    isGranted(info, _ctx, policy) {
       const toolId = String(info.toolId || info.toolDef?.id);
-      if (granted.has(toolId)) return true;
+      // A hook's ask (#3195) is not skipped by "allow for this chat".
+      if (policy?.noGrant !== true && granted.has(toolId)) return true;
       // The call a person approved runs once, with exactly those arguments.
       return approvedOnce(info);
     },
@@ -893,6 +894,8 @@ export function chatApprovalOptions({
       // The grants the card may offer. Decided here and sent with the event;
       // the client does not infer it from the app.
       if (!grantsOffered) displayData.grants = [];
+      // An admin's hook asked for this call (#3195): no grant, which would skip the hook's ask.
+      if (policy?.noGrant === true) displayData.grants = [];
       // A call the taint gate parked (`run/seams/taintGate.js`): the card says
       // why, and offers no grant, which would never be consulted for it.
       const parked = policy?.parked === true;

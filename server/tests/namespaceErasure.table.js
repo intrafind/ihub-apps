@@ -148,6 +148,8 @@ export const RUNTIME_ERASURE_TABLE = Object.freeze({
   'website-corpora': { filedUnder: 'user', step: 'websiteCorpus' },
   'website-corpus-domains': { filedUnder: 'user', step: 'websiteCorpus' },
   'chat-evidence': { filedUnder: 'user', step: 'chats' },
+  // A chat's compaction checkpoints (#3192), filed under the chat's owner.
+  'chat-checkpoints': { filedUnder: 'user', step: 'chats' },
   'run-evidence': { filedUnder: 'user', step: 'runEvidence' },
   'user-notifications': { filedUnder: 'user', step: 'notifications' },
   'user-notification-state': { filedUnder: 'user', step: 'notifications' },
@@ -180,6 +182,7 @@ export const BLOB_ERASURE_TABLE = Object.freeze({
   'project-files': { filedUnder: 'user-projects', step: 'userProjects' },
   'chat-files': { filedUnder: 'chat-files', step: 'chats' },
   'chat-evidence-content': { filedUnder: 'chat-evidence', step: 'chats' },
+  'chat-checkpoint-results': { filedUnder: 'chat-checkpoints', step: 'chats' },
   'run-evidence-content': { filedUnder: 'run-evidence', step: 'runEvidence' }
 });
 
