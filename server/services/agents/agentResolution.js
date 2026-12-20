@@ -5,10 +5,13 @@
  * The agent half of `resolveAppForChat` (`services/userApps/resolveApp.js`):
  * what a chat request may run under an agent id (`agt_…`).
  *
- * Only the owner chats with their agent, and only while the feature is on and
- * their groups grant `agents`. Everything else is the 404 of an unknown app:
- * an agent id cannot be probed. The app comes from `assembleAgentApp`, built
- * for the owner from the stored agent, its memory and its chat index.
+ * The owner chats with their agent, and so does someone the owner shared it
+ * with while the share holds (`agentSharing.js`), each only while the feature
+ * is on and their groups grant `agents`. Everything else is the 404 of an
+ * unknown app: an agent id cannot be probed. The app comes from
+ * `assembleAgentApp`, built for the person who chats: from the stored agent,
+ * that person's memory of it and their own chats of it. Someone the agent is
+ * shared with runs it as themselves, within what the owner may use.
  *
  * Memoised on `req` for the rest of the request.
  *
@@ -22,6 +25,10 @@ import { getAgentRepository } from './AgentRepository.js';
 import { getAgentMemoryStore } from './agentMemory.js';
 import { getAgentChatIndex } from './agentChats.js';
 import { assembleAgentApp } from '../run/assemble/fromAgent.js';
+import { agentPermissions, lookupAgentOwner } from './agentSharing.js';
+import { effectiveGroups } from '../prompts/userPromptAccess.js';
+import { resolveChatOwner } from '../chat/chatOwner.js';
+import runLog from '../loop/RunLog.js';
 import { userAppCatalog } from '../userApps/userAppResolution.js';
 import { currentUserAppSettings } from '../userApps/userAppSettings.js';
 
@@ -47,7 +54,57 @@ export function isAgentOwner(agent, user) {
   return String(agent.ownerId) === String(user.id);
 }
 
-async function resolve(agentId, user, { repository, memoryStore, index }) {
+/**
+ * The chat owner id of a person, as their chats of an agent are indexed
+ * under it; null when it cannot be told.
+ *
+ * @param {Object} user
+ * @returns {Promise<string|null>}
+ */
+export async function chatOwnerIdOf(user) {
+  try {
+    const owner = await resolveChatOwner(user, { mode: runLog.identityMode() });
+    return owner?.id ? String(owner.id) : null;
+  } catch {
+    return null;
+  }
+}
+
+/**
+ * The index entries of an agent's chats that belong to one person: an agent
+ * someone shared keeps everyone's chats apart.
+ *
+ * @param {Object[]} entries
+ * @param {string|null} ownerId - {@link chatOwnerIdOf}.
+ * @returns {Object[]}
+ */
+export function entriesOf(entries, ownerId) {
+  if (!ownerId) return [];
+  return (entries || []).filter(entry => String(entry?.ownerId ?? '') === ownerId);
+}
+
+/**
+ * What the caller may do with the agent, and as whom it runs for them.
+ *
+ * @param {Object} agent
+ * @param {Object} user - `req.user` with resolved permissions.
+ * @param {Object} [options]
+ * @param {Function} [options.lookupOwner] - `lookupAgentOwner`, for tests.
+ * @returns {{permissions: ReturnType<typeof agentPermissions>, owner: Object|null}}
+ */
+export function agentAccessFor(agent, user, { lookupOwner = lookupAgentOwner } = {}) {
+  if (isAgentOwner(agent, user)) {
+    return { permissions: agentPermissions(agent, user), owner: user };
+  }
+  const info = lookupOwner(agent);
+  const permissions = agentPermissions(agent, user, {
+    groups: effectiveGroups(user),
+    owner: info
+  });
+  return { permissions, owner: info.principal || null };
+}
+
+async function resolve(agentId, user, { repository, memoryStore, index, lookupOwner }) {
   if (!isAgentId(agentId) || !mayUseAgents(user)) return null;
   const repo = repository || getAgentRepository();
   if (!repo.isAvailable()) return null;
@@ -58,29 +115,51 @@ async function resolve(agentId, user, { repository, memoryStore, index }) {
     logger.warn('An agent could not be read', { component: COMPONENT, error: error.message });
     return null;
   }
-  if (!agent || !isAgentOwner(agent, user)) return null;
+  if (!agent) return null;
+  const { permissions, owner } = agentAccessFor(agent, user, { lookupOwner });
+  if (!permissions.canUse || !owner) return null;
+  const member = !permissions.isOwner;
 
-  const [memory, entries, catalog] = await Promise.all([
-    (memoryStore || getAgentMemoryStore()).get(agentId).catch(() => null),
+  const [memory, entries, chatOwnerId, catalog] = await Promise.all([
+    (memoryStore || getAgentMemoryStore())
+      .get(agentId, member ? { memberId: String(user.id) } : {})
+      .catch(() => null),
     (index || getAgentChatIndex()).list(agentId).catch(() => []),
+    chatOwnerIdOf(user),
     userAppCatalog({
-      owner: user,
+      owner: member ? owner : user,
       runner: user,
       content: { capabilities: { projects: agent.content?.tools?.projects || [] } }
     })
   ]);
+  if (member && chatOwnerId) {
+    // So that deleting this person finds their chat entries on the agent.
+    await repo.markParticipant(agentId, String(user.id), chatOwnerId).catch(error =>
+      logger.warn('A shared agent could not note its participant', {
+        component: COMPONENT,
+        error: error.message
+      })
+    );
+  }
   const { app, capabilities, approval } = assembleAgentApp(agent, {
-    owner: user,
+    owner: member ? owner : user,
+    ...(member ? { runner: user } : {}),
     catalog,
     memory,
-    entries,
+    entries: entriesOf(entries, chatOwnerId),
     models: configCache.getModels()?.data || [],
     userAppSettings: currentUserAppSettings()
   });
   return {
     app,
     userApp: null,
-    agent: { record: agent, version: agent.version, capabilities, approval }
+    agent: {
+      record: agent,
+      version: agent.version,
+      capabilities,
+      approval,
+      access: permissions.access
+    }
   };
 }
 

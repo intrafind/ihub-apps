@@ -187,4 +187,24 @@ describe('agent permissions: groups', () => {
     assert.equal(parsed.permissions.agents, true);
     assert.equal(parsed.permissions.publishAgents, false);
   });
+
+  it('inherits agentSharing, never implies it from admin access, and keeps it in the schema', () => {
+    const withSharing = structuredClone(groups);
+    withSharing.groups.sharers = {
+      id: 'sharers',
+      inherits: ['authenticated'],
+      permissions: { apps: [], agentSharing: true }
+    };
+    withSharing.groups.teamLeads = { id: 'teamLeads', inherits: ['sharers'], permissions: {} };
+    const resolved = resolveGroupInheritance(withSharing).groups;
+    assert.equal(resolved.teamLeads.permissions.agentSharing, true);
+    assert.equal(resolved.pilots.permissions.agentSharing, false);
+    const legacy = { groups: {} };
+    for (const [id, group] of Object.entries(resolved))
+      legacy.groups[id] = { ...group.permissions };
+    assert.equal(getPermissionsForUser(['sharers'], legacy).agentSharing, true);
+    assert.equal(getPermissionsForUser(['admins'], legacy).agentSharing, false);
+    const parsed = groupConfigSchema.parse({ id: 'g', name: 'G', permissions: {} });
+    assert.equal(parsed.permissions.agentSharing, false);
+  });
 });

@@ -4856,6 +4856,17 @@
   "GET /api/agents/:agentId/versions": {
     "skipped": "its parent list has no entry in the seed"
   },
+  "GET /api/agents/share-targets": {
+    "status": 403,
+    "shape": {
+      "code": "string",
+      "detail": "string",
+      "requestId": "string",
+      "status": "number",
+      "title": "string",
+      "type": "string"
+    }
+  },
   "GET /api/apps": {
     "status": 200,
     "shape": {

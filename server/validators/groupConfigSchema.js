@@ -49,7 +49,9 @@ export const groupConfigSchema = z
         agents: z.boolean().prefault(false),
         // May publish agents for other users (feature `agents`). `adminAccess`
         // implies it (utils/authorization.js).
-        publishAgents: z.boolean().prefault(false)
+        publishAgents: z.boolean().prefault(false),
+        // May share the agents they own with other users or groups (feature `agents`).
+        agentSharing: z.boolean().prefault(false)
       })
       .prefault({}),
     mappings: z.array(z.string()).prefault([]),

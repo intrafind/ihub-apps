@@ -6720,6 +6720,8 @@
       "agentsHint": "Allow members to create agents of their own and chat with them (needs the Agents feature). An agent runs as the member; to run while the member is away it also needs Scheduled Tasks.",
       "publishAgents": "Publish agents",
       "publishAgentsHint": "Allow members to provide agents for other users (needs the Agents feature). Admin access includes it.",
+      "agentSharing": "Share agents",
+      "agentSharingHint": "Allow members to share the agents they own with other users or groups. Those people chat with the agent as themselves; only the owner can change it.",
       "retention": {
         "title": "Retention",
         "intro": "How long the members' chats and files are kept. If a person is in several groups, the group that keeps longest counts.",
@@ -16346,6 +16348,9 @@
     "AGENT_PROCEDURE_NOT_AVAILABLE": "An agent with a fixed procedure starts its workflow only from a new message.",
     "AGENT_LIMIT_REACHED": "You have as many agents as you may have ({{limit}}). Delete one to create another.",
     "AGENTS_UNAVAILABLE": "Agents cannot be stored right now. Try again later.",
+    "AGENT_SHARING_NOT_ALLOWED": "You cannot share this agent. Ask your administrator for the permission Share agents.",
+    "AGENT_READ_ONLY": "Only the person who created this agent can change it. You can chat with it.",
+    "AGENT_SHARE_SUSPENDED": "You cannot use this agent right now: the person who created it can no longer share it.",
     "GUARDRAIL_EVAL_SET_NOT_FOUND": "This set of sample texts does not exist.",
     "GUARDRAIL_EVAL_RUN_NOT_FOUND": "This evaluation does not exist.",
     "GUARDRAIL_EVAL_DETECTOR_UNAVAILABLE": "This cannot be evaluated. Check that the guardrail still exists and has a word list or a pattern.",

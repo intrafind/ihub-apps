@@ -5,13 +5,26 @@
  * AgentRepository — the agents people create for themselves (feature
  * `agents`), on top of the storage abstraction:
  *
- *   `user-agents/<agentId>`                 the agent: content, owner, version
+ *   `user-agents/<agentId>`                 the agent: content, owner, version, shares
  *   `agent-versions/<agentId>__<version>`   a full snapshot of every version
+ *   `agent-shares/<agentId>.<h>`            one marker per share target, and one
+ *                                           per person it was shared with who chatted
+ *                                           with it (`participant`)
  *
  * An agent is filed under its **owner**, so "my agents" is an index read; a
  * version under its agent, so the history is an index read and goes with the
  * agent when it is deleted. Every change of the content is a new version,
  * and so is a restore: an old version is never brought back in place.
+ *
+ * A marker is filed under the principal it reaches (`user:<id>`,
+ * `group:<name>`), so "shared with me" is a handful of index reads. The
+ * markers are an index, never the authority: the share list on the agent
+ * decides, and a marker the agent no longer backs grants nothing and is
+ * pruned. That makes a revoke immediate: the agent is rewritten first, the
+ * markers go after. Sharing is not a change of the content and makes no
+ * version. A participant marker grants nothing: it only remembers which
+ * agents of other people hold a person's chat entries, so deleting the person
+ * finds them, even after the share was taken back.
  *
  * Every read-modify-write runs under `locks.withLock('agent:<id>')`; a change
  * names the version it was made against (`expectedVersion`) and is refused
@@ -19,18 +32,22 @@
  *
  * @module services/agents/AgentRepository
  */
-import { randomBytes } from 'node:crypto';
+import { createHash, randomBytes } from 'node:crypto';
 import logger from '../../utils/logger.js';
 import { StorageError } from '../../storage/errors.js';
 import { getStorage, readFacet } from '../../storage/bootstrap.js';
 import { RUNTIME_NAMESPACES } from '../../storage/namespaces.js';
 import { AGENT_ID_PREFIX, isAgentId } from '../../../shared/agentDefinition.js';
+import { shareTargetKey } from '../prompts/userPromptAccess.js';
 
 /** Namespace holding the agents. */
 export const AGENTS_NAMESPACE = RUNTIME_NAMESPACES.userAgents;
 
 /** Namespace holding the versions. */
 export const AGENT_VERSIONS_NAMESPACE = RUNTIME_NAMESPACES.agentVersions;
+
+/** Namespace holding the share markers. */
+export const AGENT_SHARES_NAMESPACE = RUNTIME_NAMESPACES.agentShares;
 
 /** Schema version stamped on every agent document. */
 export const AGENT_DOCUMENT_VERSION = 1;
@@ -65,6 +82,18 @@ export function mintAgentId() {
  */
 export function versionKey(agentId, version) {
   return `${agentId}__${String(version).padStart(8, '0')}`;
+}
+
+/**
+ * Key of one share marker: the agent id plus a digest of the target key.
+ *
+ * @param {string} agentId
+ * @param {string} targetKey - `user:<id>` or `group:<name>`.
+ * @returns {string}
+ */
+export function shareMarkerKey(agentId, targetKey) {
+  const digest = createHash('sha256').update(String(targetKey)).digest('hex').slice(0, 24);
+  return `${agentId}.${digest}`;
 }
 
 const actorOf = actor => ({
@@ -276,6 +305,188 @@ export class AgentRepository {
     });
   }
 
+  async _writeMarkers(agentId, targetKeys) {
+    for (const targetKey of targetKeys) {
+      await this.documents.put(
+        AGENT_SHARES_NAMESPACE,
+        shareMarkerKey(agentId, targetKey),
+        { agentId, target: targetKey },
+        { ownerId: targetKey }
+      );
+    }
+  }
+
+  async _removeMarkers(agentId, targetKeys) {
+    for (const targetKey of targetKeys) {
+      await this.documents
+        .delete(AGENT_SHARES_NAMESPACE, shareMarkerKey(agentId, targetKey))
+        .catch(() => {});
+    }
+  }
+
+  /**
+   * Replace who the agent is shared with: the agent first, then the markers.
+   * Not a change of the content, so no new version.
+   *
+   * @param {string} agentId
+   * @param {Array<{type: string, id: string, name?: string}>} shares - The complete new list,
+   *   already checked.
+   * @param {Object} options
+   * @param {{id: string, name?: string}} options.actor
+   * @param {Object|null} [options.ownerPrincipal] - A fresh snapshot of the owner's groups.
+   * @param {(agent: Object) => boolean} [options.authorize] - Checked on the stored agent, under
+   *   the lock; false refuses with `AGENT_NOT_FOUND`.
+   * @param {string} [options.now]
+   * @returns {Promise<{agent: Object, added: string[], removed: string[]}|null>}
+   */
+  async setShares(
+    agentId,
+    shares,
+    { actor, ownerPrincipal = null, authorize, now = new Date().toISOString() } = {}
+  ) {
+    if (!this.isAvailable() || !isAgentId(agentId)) return null;
+    return this._withLock(agentId, async () => {
+      const { agent, etag } = await this._load(agentId);
+      if (!agent) return null;
+      if (authorize && !authorize(agent)) {
+        throw new StorageError('The agent is not yours to share', { code: 'AGENT_NOT_FOUND' });
+      }
+      const before = new Set((agent.shares || []).map(shareTargetKey));
+      const after = new Set(shares.map(share => shareTargetKey(share)));
+      const next = {
+        ...agent,
+        shares: shares.map(share => ({ ...share })),
+        sharesUpdatedAt: now,
+        sharesUpdatedBy: actorOf(actor)
+      };
+      if (ownerPrincipal) {
+        next.ownerPrincipal = ownerPrincipal;
+        next.ownerPrincipalAt = now;
+      }
+      if (next.shares.length === 0) delete next.shares;
+      const stored = await this._write(next, etag);
+      const added = [...after].filter(key => !before.has(key));
+      const removed = [...before].filter(key => !after.has(key));
+      await this._writeMarkers(agentId, [...after]);
+      await this._removeMarkers(agentId, removed);
+      return { agent: stored, added, removed };
+    });
+  }
+
+  /**
+   * Store a fresh snapshot of the owner's groups, which decides what the
+   * people the agent is shared with can still use. Not a version.
+   *
+   * @param {string} agentId
+   * @param {Object} ownerPrincipal
+   * @param {Object} [options]
+   * @param {string} [options.now]
+   * @returns {Promise<Object|null>}
+   */
+  async refreshOwnerSnapshot(agentId, ownerPrincipal, { now = new Date().toISOString() } = {}) {
+    if (!this.isAvailable() || !isAgentId(agentId) || !ownerPrincipal) return null;
+    return this._withLock(agentId, async () => {
+      const { agent, etag } = await this._load(agentId);
+      if (!agent) return null;
+      return this._write({ ...agent, ownerPrincipal, ownerPrincipalAt: now }, etag);
+    });
+  }
+
+  /**
+   * The agents that have a share marker filed under any of `targetKeys`. The
+   * caller's access check decides whether a share still holds; a marker
+   * whose agent is gone is pruned on the way.
+   *
+   * @param {string[]} targetKeys - `user:<id>`, `group:<name>`.
+   * @returns {Promise<Object[]>}
+   */
+  async listSharedWith(targetKeys) {
+    if (!this.isAvailable()) return [];
+    const keys = [...new Set((targetKeys || []).filter(key => typeof key === 'string' && key))];
+    const agentIds = new Set();
+    for (const targetKey of keys) {
+      if (agentIds.size >= MAX_SCANNED) break;
+      const docs = await collect(this.documents, AGENT_SHARES_NAMESPACE, { ownerId: targetKey });
+      for (const doc of docs) {
+        if (doc.data?.participant === true) continue;
+        if (isAgentId(doc.data?.agentId)) agentIds.add(doc.data.agentId);
+      }
+    }
+    const agents = [];
+    for (const agentId of agentIds) {
+      const agent = await this.get(agentId);
+      if (agent) agents.push(agent);
+      else await this._removeMarkers(agentId, keys);
+    }
+    return agents;
+  }
+
+  /**
+   * Remember that a person the agent is shared with has chats with it, under
+   * the chat owner id their chats are indexed with. Grants nothing.
+   *
+   * @param {string} agentId
+   * @param {string} userId
+   * @param {string} chatOwnerId
+   * @returns {Promise<void>}
+   */
+  async markParticipant(agentId, userId, chatOwnerId) {
+    if (!this.isAvailable() || !isAgentId(agentId) || !userId || !chatOwnerId) return;
+    const targetKey = `user:${userId}`;
+    const key = shareMarkerKey(agentId, `participant:${targetKey}`);
+    const existing = await this.documents.get(AGENT_SHARES_NAMESPACE, key);
+    if (existing?.data?.chatOwnerId === String(chatOwnerId)) return;
+    await this.documents.put(
+      AGENT_SHARES_NAMESPACE,
+      key,
+      { agentId, participant: true, chatOwnerId: String(chatOwnerId) },
+      { ownerId: targetKey }
+    );
+  }
+
+  /**
+   * The agents of other people a person has chats with: `{ agentId, chatOwnerId }`.
+   *
+   * @param {string} userId
+   * @returns {Promise<Array<{agentId: string, chatOwnerId: string}>>}
+   */
+  async listParticipations(userId) {
+    if (!this.isAvailable() || !userId) return [];
+    const docs = await collect(this.documents, AGENT_SHARES_NAMESPACE, {
+      ownerId: `user:${userId}`
+    });
+    return docs
+      .map(doc => doc.data)
+      .filter(data => data?.participant === true && isAgentId(data.agentId) && data.chatOwnerId)
+      .map(data => ({ agentId: data.agentId, chatOwnerId: data.chatOwnerId }));
+  }
+
+  /**
+   * Take one share target off every agent shared with it, and remove the
+   * markers filed under it: what deleting a user does to the agents other
+   * people shared with them. The agents stay with their owners.
+   *
+   * @param {string} targetKey - `user:<id>`.
+   * @param {Object} [options]
+   * @param {{id: string, name?: string}} [options.actor]
+   * @returns {Promise<number>} How many agents lost the share.
+   */
+  async dropShareTarget(targetKey, { actor = { id: 'system', name: 'user deletion' } } = {}) {
+    if (!this.isAvailable() || typeof targetKey !== 'string' || !targetKey) return 0;
+    let dropped = 0;
+    for (const agent of await this.listSharedWith([targetKey])) {
+      const shares = (agent.shares || []).filter(share => shareTargetKey(share) !== targetKey);
+      if (shares.length === (agent.shares || []).length) continue;
+      if (await this.setShares(agent.id, shares, { actor })) dropped += 1;
+    }
+    const leftovers = await collect(this.documents, AGENT_SHARES_NAMESPACE, {
+      ownerId: targetKey,
+      includeData: false
+    });
+    for (const doc of leftovers) await this.documents.delete(AGENT_SHARES_NAMESPACE, doc.key);
+    return dropped;
+  }
+
   /**
    * The versions of an agent, newest first.
    *
@@ -324,6 +535,8 @@ export class AgentRepository {
         for (const doc of versions) await this.documents.delete(AGENT_VERSIONS_NAMESPACE, doc.key);
       }
       await this.documents.delete(AGENTS_NAMESPACE, agentId);
+      // The agent is gone first, so a marker left by a failure grants nothing.
+      await this._removeMarkers(agentId, (agent.shares || []).map(shareTargetKey));
       return true;
     });
   }

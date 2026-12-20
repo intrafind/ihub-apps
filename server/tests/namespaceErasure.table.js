@@ -71,6 +71,10 @@ export const RUNTIME_ERASURE_TABLE = Object.freeze({
   'agent-chats': { filedUnder: 'user-agents', step: 'agents' },
   'agent-memory': { filedUnder: 'user-agents', step: 'agents' },
   'agent-chat-text': { filedUnder: 'user-agents', step: 'agents' },
+  // A member's memory of a shared agent, filed under the member; share and
+  // participant markers filed under the user they reach.
+  'agent-member-memory': { filedUnder: 'user', step: 'agents' },
+  'agent-shares': { filedUnder: 'user', step: 'agents' },
   // Keyed by chat scope; a chat's artifacts go with the chat. The files a
   // workflow run produced are keyed by run scope and go with the run's state
   // (`WorkflowStateRepository.remove`, step `workflowState`).

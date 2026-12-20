@@ -6,13 +6,16 @@
  * (feature `agents`).
  *
  * An agent is a name, a standing goal, instructions and what it works with.
- * It belongs to the person who created it, runs as that person with their
- * rights, and nobody else sees it. Every change is a version; a restore is a
+ * It belongs to the person who created it and runs as the person who chats
+ * with it. Its owner can share it with users and groups
+ * (`services/agents/agentSharing.js`): they chat with it as themselves, with
+ * their own chats and memory, within what the owner may use; only the owner
+ * changes, shares or deletes it. Every change is a version; a restore is a
  * new version with the content of an old one.
  *
  * | Route | Answers |
  * | --- | --- |
- * | `GET /api/agents` | `{ items, nextCursor }`: the caller's agents, each with its `activity` |
+ * | `GET /api/agents` | `{ items, nextCursor }`: the caller's agents and those shared with them, each with its `activity` and `access` |
  * | `POST /api/agents` | 201 with the agent and its `Location` |
  * | `GET /api/agents/{agentId}` | the agent, with the counts the delete dialog shows |
  * | `PATCH /api/agents/{agentId}` | the agent after the change (a new version) |
@@ -24,13 +27,21 @@
  * | `GET /api/agents/{agentId}/feed` | `{ items, nextCursor }`: what the agent's runs ended with |
  * | `GET /api/agents/{agentId}/memory` | the agent's memory |
  * | `PUT /api/agents/{agentId}/memory` | the memory after the change |
+ * | `GET /api/agents/share-targets` | `{ users, groups }` the caller may share an agent with |
+ * | `PUT /api/agents/{agentId}/shares` | the agent with its new `shares` |
+ *
+ * Chats, feed and memory are the caller's own: the owner's for the owner, and
+ * their own for someone the agent is shared with.
  *
  * A message to an agent chat goes through `POST /api/chats/{chatId}/messages`
  * with the agent's id as `appId`, like any chat.
  *
  * Refusals: the feature off is `FEATURE_DISABLED` (403); a caller who may
- * not use agents `AGENTS_NOT_ALLOWED` (403); an agent the caller does not own
- * `AGENT_NOT_FOUND` (404, so its existence is not told); the cap of
+ * not use agents `AGENTS_NOT_ALLOWED` (403); an agent the caller neither owns
+ * nor has shared with them `AGENT_NOT_FOUND` (404, so its existence is not
+ * told); a change by someone it is shared with `AGENT_READ_ONLY` (403); a
+ * share by someone who may not `AGENT_SHARING_NOT_ALLOWED` (403); a chat
+ * while the owner can no longer share it `AGENT_SHARE_SUSPENDED` (409); the cap of
  * `platform.agents.maxAgentsPerUser` `AGENT_LIMIT_REACHED` (429); a change
  * against an old version `VERSION_CONFLICT` (409).
  *
@@ -66,6 +77,22 @@ import { getAgentChatIndex } from '../services/agents/agentChats.js';
 import { getAgentMemoryStore, MAX_MEMORY_CHARS } from '../services/agents/agentMemory.js';
 import { deleteAgentWithData } from '../services/agents/agentDeletion.js';
 import { stripHiddenCharacters } from '../validators/userAppSchema.js';
+import {
+  AGENT_SHARE_TARGETS,
+  MAX_AGENT_SHARES,
+  mayShareAgents
+} from '../services/agents/agentSharing.js';
+import { agentAccessFor, chatOwnerIdOf, entriesOf } from '../services/agents/agentResolution.js';
+import {
+  effectiveGroups,
+  principalShareKeys,
+  UNSHAREABLE_GROUPS
+} from '../services/prompts/userPromptAccess.js';
+import { userAppOwnerSnapshot } from '../services/userApps/userAppAccess.js';
+import { loadGroupsConfiguration } from '../utils/authorization.js';
+import { loadUsers } from '../utils/userManager.js';
+import { localUsersFile } from '../utils/contentsPath.js';
+import { resolveShares, shareRefusal } from './promptRoutes.js';
 
 const NOT_FOUND = 'Agent not found';
 
@@ -85,16 +112,118 @@ function requireAgents(req) {
   return { repo, settings: currentAgentSettings() };
 }
 
-/** The agent the caller owns under `req.params.agentId`, or a 404. */
-async function loadOwned(req, repo) {
+/**
+ * The agent under `req.params.agentId` that the caller owns or has shared
+ * with them, with what they may do; a 404 for anything else.
+ */
+async function loadVisible(req, repo) {
   const { agentId } = req.params;
   if (!isAgentId(agentId)) throw new ServiceError('AGENT_NOT_FOUND', NOT_FOUND);
   const agent = await repo.get(agentId);
-  if (!agent || String(agent.ownerId) !== String(req.user.id)) {
-    throw new ServiceError('AGENT_NOT_FOUND', NOT_FOUND);
-  }
+  if (!agent) throw new ServiceError('AGENT_NOT_FOUND', NOT_FOUND);
+  const { permissions } = agentAccessFor(agent, req.user);
+  if (!permissions.canView) throw new ServiceError('AGENT_NOT_FOUND', NOT_FOUND);
+  return { agent, permissions };
+}
+
+/**
+ * The agent the caller owns under `req.params.agentId`. Someone it is shared
+ * with gets `AGENT_READ_ONLY`; anyone else a 404.
+ */
+async function loadOwned(req, repo) {
+  const { agent, permissions } = await loadVisible(req, repo);
+  if (!permissions.isOwner) throw new ServiceError('AGENT_READ_ONLY', 'Only the owner can do this');
   return agent;
 }
+
+/** The share list as the owner sees it: who, never more. */
+function sharesView(agent) {
+  return (agent.shares || []).map(share => ({
+    type: share.type,
+    id: share.id,
+    name: share.name || share.id
+  }));
+}
+
+/**
+ * The body of one agent for the caller: the owner sees its shares; someone
+ * it is shared with sees that it runs as them, and nothing of the owner's
+ * sharing.
+ */
+function viewFor(agent, permissions) {
+  const body = {
+    ...agentView(agent),
+    access: permissions.access,
+    ...(permissions.suspended ? { suspended: permissions.suspended } : {}),
+    canEdit: permissions.canEdit,
+    canShare: permissions.canShare
+  };
+  if (permissions.isOwner) body.shares = sharesView(agent);
+  else body.runsAs = 'user';
+  return body;
+}
+
+/** The caller's own memory of the agent: the owner's, or their own as someone it is shared with. */
+function memoryPlaceOf(req, permissions) {
+  return permissions.isOwner ? {} : { memberId: String(req.user.id) };
+}
+
+/** The index entries of the caller's own chats of the agent. */
+async function ownEntries(req, agentId) {
+  return entriesOf(await getAgentChatIndex().list(agentId), await chatOwnerIdOf(req.user));
+}
+
+/** Keep the owner's group snapshot current, which decides what the agent's members can use. */
+async function refreshOwnerSnapshot(req, repo, agent) {
+  if (!agent.shares?.length) return agent;
+  const snapshot = userAppOwnerSnapshot(req.user);
+  const stored = agent.ownerPrincipal;
+  const same =
+    stored &&
+    JSON.stringify([...(stored.groups || [])].sort()) ===
+      JSON.stringify([...(snapshot.groups || [])].sort()) &&
+    (stored.authMode || null) === (snapshot.authMode || null);
+  if (same) return agent;
+  return (await repo.refreshOwnerSnapshot(agent.id, snapshot)) || agent;
+}
+
+function groupsConfig() {
+  try {
+    return loadGroupsConfiguration();
+  } catch {
+    return { groups: {} };
+  }
+}
+
+function usersDb() {
+  const platform = configCache.getPlatform?.() || {};
+  return loadUsers(localUsersFile(platform.localAuth)).users || {};
+}
+
+function displayName(user) {
+  return String(user?.name || user?.displayName || user?.username || user?.id || '');
+}
+
+const LOOKUP_LIMIT = 10;
+const LOOKUP_MIN_CHARS = 2;
+const LOOKUP_MAX_CHARS = 100;
+
+/** The body of `PUT /api/agents/{agentId}/shares`. */
+const sharesSchema = z
+  .object({
+    shares: z
+      .array(
+        z
+          .object({
+            type: z.enum(['user', 'group']),
+            id: z.string().trim().min(1).max(200),
+            permission: z.literal('use').optional()
+          })
+          .strict()
+      )
+      .max(MAX_AGENT_SHARES)
+  })
+  .strict();
 
 /**
  * Refuse content that names a model the caller may not use: an agent never
@@ -322,17 +451,36 @@ export default function registerAgentRoutes(app) {
    */
   app.get(buildServerPath(base), ...gate, async (req, res) => {
     const { repo, settings } = requireAgents(req);
-    const agents = await repo.listOwned(req.user.id);
-    agents.sort((a, b) => String(b.updatedAt).localeCompare(String(a.updatedAt)));
+    const owned = await repo.listOwned(req.user.id);
+    const ownedIds = new Set(owned.map(agent => agent.id));
+    const listed = owned.map(agent => ({
+      agent,
+      permissions: agentAccessFor(agent, req.user).permissions
+    }));
+    const keys = principalShareKeys(req.user, effectiveGroups(req.user)).filter(
+      key => key !== 'everyone'
+    );
+    for (const agent of await repo.listSharedWith(keys)) {
+      if (ownedIds.has(agent.id)) continue;
+      const { permissions } = agentAccessFor(agent, req.user);
+      if (permissions.canView) listed.push({ agent, permissions });
+    }
+    listed.sort((a, b) => String(b.agent.updatedAt).localeCompare(String(a.agent.updatedAt)));
     const index = getAgentChatIndex();
+    const chatOwnerId = await chatOwnerIdOf(req.user);
     const items = await Promise.all(
-      agents.map(async agent => ({
-        ...agentView(agent),
-        activity: activityOf(await index.list(agent.id))
+      listed.map(async ({ agent, permissions }) => ({
+        ...viewFor(agent, permissions),
+        activity: activityOf(entriesOf(await index.list(agent.id), chatOwnerId))
       }))
     );
     res.setHeader('Cache-Control', 'private, no-store');
-    res.json({ items, nextCursor: null, limits: { maxAgentsPerUser: settings.maxAgentsPerUser } });
+    res.json({
+      items,
+      nextCursor: null,
+      limits: { maxAgentsPerUser: settings.maxAgentsPerUser },
+      canShare: mayShareAgents(req.user)
+    });
   });
 
   app.post(buildServerPath(base), ...gate, async (req, res) => {
@@ -356,7 +504,11 @@ export default function registerAgentRoutes(app) {
     });
     if (!agent) throw new ServiceError('AGENTS_UNAVAILABLE', 'Agents are unavailable');
     audit(req, 'create', agent);
-    sendCreated(res, `${base}/${segment(agent.id)}`, agentView(agent));
+    sendCreated(
+      res,
+      `${base}/${segment(agent.id)}`,
+      viewFor(agent, agentAccessFor(agent, req.user).permissions)
+    );
   });
 
   /**
@@ -383,9 +535,17 @@ export default function registerAgentRoutes(app) {
    */
   app.get(buildServerPath(`${base}/:agentId`), ...idGate, async (req, res) => {
     const { repo } = requireAgents(req);
-    const agent = await loadOwned(req, repo);
+    const loaded = await loadVisible(req, repo);
+    const agent = loaded.permissions.isOwner
+      ? await refreshOwnerSnapshot(req, repo, loaded.agent)
+      : loaded.agent;
     res.setHeader('Cache-Control', 'private, no-store');
-    res.json({ ...agentView(agent), counts: await agentCounts(agent) });
+    res.json({
+      ...viewFor(agent, loaded.permissions),
+      ...(loaded.permissions.isOwner
+        ? { counts: await agentCounts(agent, { chatOwnerId: await chatOwnerIdOf(req.user) }) }
+        : {})
+    });
   });
 
   app.patch(buildServerPath(`${base}/:agentId`), ...idGate, async (req, res) => {
@@ -417,7 +577,7 @@ export default function registerAgentRoutes(app) {
     );
     if (!agent) throw new ServiceError('AGENT_NOT_FOUND', NOT_FOUND);
     audit(req, 'update', agent);
-    res.json(agentView(agent));
+    res.json(viewFor(agent, agentAccessFor(agent, req.user).permissions));
   });
 
   app.delete(buildServerPath(`${base}/:agentId`), ...idGate, async (req, res) => {
@@ -426,6 +586,8 @@ export default function registerAgentRoutes(app) {
     const chats = getChatRepository();
     await deleteAgentWithData(agent, {
       repository: repo,
+      // The chats of people it was shared with stay theirs.
+      chatOwnerId: await chatOwnerIdOf(req.user),
       deleteChat: chats?.isAvailable?.() ? chatId => deleteAgentChat(chats, chatId) : null
     });
     audit(req, 'delete', agent);
@@ -490,7 +652,7 @@ export default function registerAgentRoutes(app) {
       });
       if (!restored) throw new ServiceError('AGENT_NOT_FOUND', NOT_FOUND);
       audit(req, 'update', restored);
-      res.json(agentView(restored));
+      res.json(viewFor(restored, agentAccessFor(restored, req.user).permissions));
     }
   );
 
@@ -514,8 +676,8 @@ export default function registerAgentRoutes(app) {
    */
   app.get(buildServerPath(`${base}/:agentId/chats`), ...idGate, async (req, res) => {
     const { repo } = requireAgents(req);
-    const agent = await loadOwned(req, repo);
-    const entries = await getAgentChatIndex().list(agent.id);
+    const { agent } = await loadVisible(req, repo);
+    const entries = await ownEntries(req, agent.id);
     res.setHeader('Cache-Control', 'private, no-store');
     const page = pageOf(entries, req.query);
     res.json({ items: page.items.map(chatEntryView), nextCursor: page.nextCursor });
@@ -523,7 +685,12 @@ export default function registerAgentRoutes(app) {
 
   app.post(buildServerPath(`${base}/:agentId/chats`), ...idGate, async (req, res) => {
     const { repo } = requireAgents(req);
-    const agent = await loadOwned(req, repo);
+    const { agent, permissions } = await loadVisible(req, repo);
+    if (!permissions.canUse) {
+      throw new ServiceError('AGENT_SHARE_SUSPENDED', 'The agent cannot be used now', {
+        details: { reason: permissions.suspended }
+      });
+    }
     const body = createChatSchema.parse(req.body || {});
     const repository = requireChats();
     const owner = await resolveChatOwner(req.user, { mode: runLog.identityMode() });
@@ -542,6 +709,7 @@ export default function registerAgentRoutes(app) {
       agent: { version: agent.version, kind: 'conversation' }
     });
     if (!chat) throw new ServiceError('AGENTS_UNAVAILABLE', 'Chats cannot be stored');
+    if (!permissions.isOwner) await repo.markParticipant(agent.id, req.user.id, chat.ownerId);
     await getAgentChatIndex().upsert(agent.id, chatId, {
       ownerId: chat.ownerId,
       kind: 'conversation',
@@ -569,8 +737,8 @@ export default function registerAgentRoutes(app) {
    */
   app.get(buildServerPath(`${base}/:agentId/feed`), ...idGate, async (req, res) => {
     const { repo } = requireAgents(req);
-    const agent = await loadOwned(req, repo);
-    const entries = (await getAgentChatIndex().list(agent.id)).filter(
+    const { agent } = await loadVisible(req, repo);
+    const entries = (await ownEntries(req, agent.id)).filter(
       entry => entry.endState || entry.result
     );
     res.setHeader('Cache-Control', 'private, no-store');
@@ -596,14 +764,16 @@ export default function registerAgentRoutes(app) {
    */
   app.get(buildServerPath(`${base}/:agentId/memory`), ...idGate, async (req, res) => {
     const { repo } = requireAgents(req);
-    const agent = await loadOwned(req, repo);
+    const { agent, permissions } = await loadVisible(req, repo);
     res.setHeader('Cache-Control', 'private, no-store');
-    res.json(memoryView(await getAgentMemoryStore().get(agent.id)));
+    res.json(
+      memoryView(await getAgentMemoryStore().get(agent.id, memoryPlaceOf(req, permissions)))
+    );
   });
 
   app.put(buildServerPath(`${base}/:agentId/memory`), ...idGate, async (req, res) => {
     const { repo } = requireAgents(req);
-    const agent = await loadOwned(req, repo);
+    const { agent, permissions } = await loadVisible(req, repo);
     const body = memorySchema.parse(req.body || {});
     const store = getAgentMemoryStore();
     if (!store.isAvailable())
@@ -612,7 +782,8 @@ export default function registerAgentRoutes(app) {
     try {
       memory = await store.put(agent.id, body.body, {
         actor: req.user,
-        expectedVersion: body.expectedVersion
+        expectedVersion: body.expectedVersion,
+        ...memoryPlaceOf(req, permissions)
       });
     } catch (error) {
       // Two saves at once both pass the version check; the store's etag then
@@ -627,8 +798,107 @@ export default function registerAgentRoutes(app) {
       action: 'update',
       resource: 'agent',
       resourceId: agent.id,
-      summary: `update memory of agent ${agent.id} (version ${memory.version})`
+      summary: `update ${permissions.isOwner ? 'memory' : 'own memory'} of agent ${agent.id} (version ${memory.version})`
     });
     res.json(memoryView(memory));
+  });
+
+  /**
+   * @swagger
+   * /api/agents/share-targets:
+   *   get:
+   *     summary: Users and groups the caller may share an agent with
+   *     description: >-
+   *       Query `q` filters by name (users from two characters on). Answers `{ users, groups }`, at most 10 users. Needs the permission `agentSharing`; otherwise 403 `AGENT_SHARING_NOT_ALLOWED`.
+   *     tags:
+   *       - Agents
+   */
+  app.get(buildServerPath(`${base}/share-targets`), ...gate, (req, res) => {
+    requireAgents(req);
+    if (!mayShareAgents(req.user)) {
+      throw new ServiceError('AGENT_SHARING_NOT_ALLOWED', 'You cannot share agents');
+    }
+    const raw = typeof req.query.q === 'string' ? req.query.q : '';
+    const q = raw.trim().slice(0, LOOKUP_MAX_CHARS).toLowerCase();
+    let users = [];
+    if (q.length >= LOOKUP_MIN_CHARS) {
+      const me = String(req.user.id);
+      users = Object.entries(usersDb())
+        .map(([id, user]) => ({ ...user, id: String(user?.id ?? id) }))
+        .filter(user => user.active !== false && user.id !== me)
+        .filter(user =>
+          [user.name, user.username, user.email].some(
+            field => typeof field === 'string' && field.toLowerCase().includes(q)
+          )
+        )
+        .map(user => ({ id: user.id, name: displayName(user) }))
+        .sort((a, b) => a.name.localeCompare(b.name))
+        .slice(0, LOOKUP_LIMIT);
+    }
+    const groups = Object.entries(groupsConfig().groups || {})
+      .filter(([id]) => !UNSHAREABLE_GROUPS.includes(id))
+      .map(([id, group]) => ({ id, name: String(group?.name || id) }))
+      .filter(
+        group => !q || group.name.toLowerCase().includes(q) || group.id.toLowerCase().includes(q)
+      )
+      .sort((a, b) => a.name.localeCompare(b.name));
+    res.setHeader('Cache-Control', 'private, no-store');
+    res.json({ users, groups });
+  });
+
+  /**
+   * @swagger
+   * /api/agents/{agentId}/shares:
+   *   put:
+   *     summary: Replace who an agent is shared with
+   *     description: |
+   *       Body `{ shares: [{ type: user|group, id }] }`, the complete new list (at most 100).
+   *       The people reached chat with the agent as themselves, with their own chats and
+   *       memory; only the owner changes it. Sharing with everyone is not offered. Owner only,
+   *       with the permission `agentSharing`: otherwise 403 `AGENT_SHARING_NOT_ALLOWED`. A
+   *       revoke takes effect at once. Answers the agent with its `shares`.
+   *     tags:
+   *       - Agents
+   */
+  app.put(buildServerPath(`${base}/:agentId/shares`), ...idGate, async (req, res) => {
+    const { repo } = requireAgents(req);
+    const { agent, permissions } = await loadVisible(req, repo);
+    if (!permissions.isOwner || !permissions.canShare) {
+      throw new ServiceError('AGENT_SHARING_NOT_ALLOWED', 'You cannot share this agent');
+    }
+    const body = sharesSchema.parse(req.body || {});
+    const resolved = resolveShares(
+      body.shares.map(share => ({ ...share, permission: 'use' })),
+      {
+        prompt: agent,
+        allowed: AGENT_SHARE_TARGETS,
+        users: usersDb(),
+        groups: groupsConfig().groups || {},
+        noun: 'agents'
+      }
+    );
+    if (!resolved.ok) throw shareRefusal(resolved);
+    const shares = resolved.shares.map(({ permission: _use, ...share }) => share);
+    const result = await repo.setShares(agent.id, shares, {
+      actor: { id: String(req.user.id), name: displayName(req.user) },
+      ownerPrincipal: userAppOwnerSnapshot(req.user),
+      authorize: stored => {
+        if (String(stored.ownerId) === String(req.user.id)) return true;
+        throw new ServiceError('AGENT_NOT_FOUND', NOT_FOUND);
+      }
+    });
+    if (!result) throw new ServiceError('AGENT_NOT_FOUND', NOT_FOUND);
+    if (result.added.length || result.removed.length) {
+      logAudit({
+        req,
+        action: 'update',
+        resource: 'agentShare',
+        resourceId: agent.id,
+        summary:
+          `Changed sharing of agent ${agent.id}: ` +
+          `${result.added.length} added, ${result.removed.length} removed`
+      });
+    }
+    res.json(viewFor(result.agent, agentAccessFor(result.agent, req.user).permissions));
   });
 }

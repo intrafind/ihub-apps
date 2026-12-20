@@ -694,7 +694,19 @@ export const AGENT_ERROR_CODES = Object.freeze({
    * An agent with a fixed procedure starts its workflow only from a new message: a turn
    * run again or woken by an event has no procedure run to repeat.
    */
-  AGENT_PROCEDURE_NOT_AVAILABLE: 409
+  AGENT_PROCEDURE_NOT_AVAILABLE: 409,
+  /**
+   * The caller may not share this agent: it is not theirs, or they lack the permission
+   * `agentSharing`, or they use a personal API key.
+   */
+  AGENT_SHARING_NOT_ALLOWED: 403,
+  /** Only the owner changes an agent; someone it is shared with only uses it. */
+  AGENT_READ_ONLY: 403,
+  /**
+   * A shared agent cannot be used now: its owner may no longer use or share agents, or the
+   * account is gone (`details.reason`: `ownerInactive`, `ownerMayNotShare`).
+   */
+  AGENT_SHARE_SUSPENDED: 409
 });
 
 /** Codes of a local user changing their own password (`POST /api/auth/user/_change-password`). */

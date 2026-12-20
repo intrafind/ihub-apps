@@ -385,7 +385,15 @@ describe('the scan after a user deletion', () => {
       }
     );
     defineSeed(
-      ['user-agents', 'agent-versions', 'agent-chats', 'agent-memory', 'agent-chat-text'],
+      [
+        'user-agents',
+        'agent-versions',
+        'agent-chats',
+        'agent-memory',
+        'agent-chat-text',
+        'agent-member-memory',
+        'agent-shares'
+      ],
       async owner => {
         const { getAgentRepository } = await import('../services/agents/AgentRepository.js');
         const { getAgentChatIndex } = await import('../services/agents/agentChats.js');
@@ -409,6 +417,21 @@ describe('the scan after a user deletion', () => {
             text: 'user: the budget'
           });
         }
+        // A colleague shares an agent with the user, who chats with it and
+        // keeps a memory of their own with it.
+        const shared = await agents.create({ owner: person(`${owner}-colleague`), content });
+        await agents.setShares(shared.id, [{ type: 'user', id: owner, name: owner }], {
+          actor: person(`${owner}-colleague`)
+        });
+        await agents.markParticipant(shared.id, owner, owner);
+        await getAgentChatIndex().upsert(shared.id, `member-chat-of-${owner}`, {
+          ownerId: owner,
+          title: 'My week'
+        });
+        await getAgentMemoryStore().put(shared.id, 'Mine', {
+          actor: person(owner),
+          memberId: owner
+        });
       }
     );
     defineSeed('workflow-triggers', async owner => {

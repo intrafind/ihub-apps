@@ -254,6 +254,14 @@ Agents are off until you switch them on:
 
 1. **Admin → Features → Agents**.
 2. Give the groups that may use them the permission **Use agents** under **Admin → Groups**.
+3. To let people share their agents with colleagues, give their groups **Share agents** under
+   **Admin → Groups**. An upgrade gives it to admins, users and signed-in users.
+
+The people an agent is shared with chat with it as themselves: with their own rights, connections,
+chats and memory. A tool or connected system works for them only when the owner may use it too.
+Only the owner changes the agent. If the owner loses **Use agents** or **Share agents**, or their
+account is removed, the agent stays listed for the others but they can no longer chat with it.
+Agents are shared with people and groups, not with everyone.
 
 **Work until done** is a separate preview: **Admin → Features → Work Until Done**. It needs
 Agents. Each check is one extra model call on the chat's model, charged to the person in the chat.

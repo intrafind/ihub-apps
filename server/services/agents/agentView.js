@@ -46,7 +46,7 @@ export function agentView(agent) {
     version: agent.version,
     createdAt: agent.createdAt,
     updatedAt: agent.updatedAt,
-    // A personal agent runs as its owner, with the owner's rights and connections.
+    // An agent runs as the person who chats with it: for its owner, as the owner.
     runsAs: 'owner',
     owner: { id: agent.ownerId, name: agent.ownerName || agent.ownerId }
   };
@@ -57,9 +57,11 @@ export function agentView(agent) {
  * chats, its scheduled runs and its memory (`agentDeletion.js`).
  *
  * @param {Object} agent - The stored agent.
+ * @param {Object} [options]
+ * @param {string|null} [options.chatOwnerId] - Count only the owner's chats.
  * @returns {Promise<{chats: number, scheduledRuns: number, memory: number}>}
  */
-export async function agentCounts(agent) {
+export async function agentCounts(agent, { chatOwnerId } = {}) {
   const { countAgentData } = await import('./agentDeletion.js');
-  return countAgentData(agent);
+  return countAgentData(agent, chatOwnerId === undefined ? {} : { chatOwnerId });
 }
