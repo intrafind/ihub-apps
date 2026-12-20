@@ -1,5 +1,24 @@
 # Breaking Changes — Unreleased
 
+## The Docker Image Is Built on Debian Instead of Alpine
+
+**For:** operators · **Action:** check, only if you build your own image on top of ours
+
+**Affects you if:** your own Dockerfile starts `FROM` the iHub image and installs packages with
+`apk`, or calls `/sbin/tini` or other Alpine paths.
+
+The iHub Docker image now uses Debian slim (`node:26-trixie-slim`) instead of Alpine. Entity models
+for guardrails then run on the native runtime, about five times faster. The user keeps UID 100 and
+GID 101, so mounted volumes work as before. The image is about 150 MB larger.
+
+**What to do:** in your own Dockerfile, install packages with
+`apt-get update && apt-get install -y <package>` instead of `apk add`. `tini` is now
+`/usr/bin/tini`.
+
+**If you do nothing:** building your own image fails at the `apk` step. Images that only run iHub
+need no change.
+**Learn more:** [Docker Quick Reference](../../DOCKER-QUICK-REFERENCE.md)
+
 ## New installations encrypt stored files
 
 **For:** operators · **Action:** check, only if you install iHub fresh

@@ -130,7 +130,9 @@ The Docker build process uses **multi-stage builds**:
 3. **Development Stage**: Includes dev dependencies and source code mounting
 4. **Production Stage**: Optimized build with only production dependencies
 
-Every stage applies the Alpine security updates published since the base image was built. The
+The image is built on Debian slim (`node:26-trixie-slim`). Earlier versions were built on Alpine;
+Debian's glibc lets entity models run on the native ONNX runtime, about five times faster than
+on WebAssembly. Every stage applies the Debian security updates published since the base image was built. The
 production stage additionally removes the npm CLI: the runtime only executes `node`, and npm's
 bundled dependency tree is a recurring source of image vulnerabilities. `npm` and `npx` are
 therefore not available inside a running production container — use the development image (or the
