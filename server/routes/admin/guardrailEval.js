@@ -16,6 +16,7 @@
  *   POST   /api/admin/guardrail-eval/runs/{runId}/_cancel          cancel a queued or running run
  *   DELETE /api/admin/guardrail-eval/runs/{runId}                  delete an ended run
  *   GET    /api/admin/guardrail-eval/guardrails/{id}/last-result   newest result of a guardrail
+ *   GET    /api/admin/guardrail-eval/last-results                  newest result of every guardrail
  *
  * Full admins only. Only the two routes marked "audited" answer texts of a
  * set; every other answer holds ids, offsets, kinds and numbers. The texts
@@ -57,6 +58,32 @@ function runNotFound(runId) {
   return new ServiceError('GUARDRAIL_EVAL_RUN_NOT_FOUND', 'No evaluation run with this id', {
     details: { runId }
   });
+}
+
+/**
+ * The newest finished result of a guardrail in `runs` (newest first), or
+ * `null` when it was never evaluated. `stale` is true when its detectors
+ * changed since.
+ */
+function lastResultOf(guardrailId, runs) {
+  const key = `guardrail:${guardrailId}`;
+  const run = runs.find(
+    candidate =>
+      candidate.state === 'done' &&
+      (candidate.detectors || []).some(detector => detector.key === key)
+  );
+  if (!run) return null;
+  const result = run.detectors.find(detector => detector.key === key);
+  const guardrail = getCompiledGuardrails().find(g => g.id === guardrailId);
+  return {
+    runId: run.id,
+    setId: run.setId,
+    endedAt: run.endedAt,
+    overall: result.overall,
+    // Texts the guardrail could not check: the numbers are then incomplete.
+    errors: result.errors || 0,
+    stale: !guardrail || guardrailConfigHash(guardrail) !== result.configHash
+  };
 }
 
 async function findRun(runId) {
@@ -231,7 +258,9 @@ export default function registerAdminGuardrailEvalRoutes(app) {
     try {
       run = await getEvalRunner().start(parsed.data);
     } catch (error) {
-      if (error?.code === 'GUARDRAIL_EVAL_QUEUE_FULL') res.setHeader('Retry-After', '60');
+      if (error?.code === 'GUARDRAIL_EVAL_QUEUE_FULL') {
+        res.setHeader('Retry-After', String(error.details?.retryAfterSeconds ?? 60));
+      }
       throw error;
     }
     audit(req, {
@@ -368,6 +397,9 @@ export default function registerAdminGuardrailEvalRoutes(app) {
         invented: result.invented,
         wrongKind: result.wrongKind.map(pair => pair.expected)
       };
+      // A text the detector could not check has no outcome: it shows only
+      // without an outcome filter, with its error.
+      if (outcome && item.error) continue;
       const relevant = outcome ? groups[outcome] : [...expected, ...item.found];
       if (typeof kind === 'string' && !relevant.some(span => span.kind === kind)) continue;
       if (outcome && relevant.length === 0) continue;
@@ -481,29 +513,34 @@ export default function registerAdminGuardrailEvalRoutes(app) {
     buildServerPath(`${BASE}/guardrails/:guardrailId/last-result`),
     adminAuth,
     async (req, res) => {
-      const { guardrailId } = req.params;
       await getEvalRunner().recoverStale();
-      const key = `guardrail:${guardrailId}`;
-      const run = (await getRunStore().all()).find(
-        candidate =>
-          candidate.state === 'done' &&
-          (candidate.detectors || []).some(detector => detector.key === key)
-      );
-      // Never evaluated is a normal state of a guardrail, not a missing resource.
-      if (!run) return res.json({ lastResult: null });
-      const result = run.detectors.find(detector => detector.key === key);
-      const guardrail = getCompiledGuardrails().find(g => g.id === guardrailId);
-      res.json({
-        lastResult: {
-          runId: run.id,
-          setId: run.setId,
-          endedAt: run.endedAt,
-          overall: result.overall,
-          // Texts the guardrail could not check: the numbers are then incomplete.
-          errors: result.errors || 0,
-          stale: !guardrail || guardrailConfigHash(guardrail) !== result.configHash
-        }
-      });
+      const runs = await getRunStore().all();
+      res.json({ lastResult: lastResultOf(req.params.guardrailId, runs) });
     }
   );
+
+  /**
+   * @swagger
+   * /api/admin/guardrail-eval/last-results:
+   *   get:
+   *     summary: The newest evaluation result of every guardrail
+   *     description: "`{ items }`: one `{ guardrailId, runId, setId, endedAt, overall, errors, stale }` per guardrail that was evaluated, in one read of the runs. A guardrail that was never evaluated has no item. The list holds at most one item per guardrail, so `nextCursor` is always null."
+   *     tags: [Admin - Guardrails]
+   *     security:
+   *       - bearerAuth: []
+   *       - sessionAuth: []
+   *     responses:
+   *       200:
+   *         description: The results
+   */
+  app.get(buildServerPath(`${BASE}/last-results`), adminAuth, async (req, res) => {
+    await getEvalRunner().recoverStale();
+    const runs = await getRunStore().all();
+    const items = [];
+    for (const guardrail of getCompiledGuardrails()) {
+      const result = lastResultOf(guardrail.id, runs);
+      if (result) items.push({ guardrailId: guardrail.id, ...result });
+    }
+    res.json({ items, nextCursor: null });
+  });
 }

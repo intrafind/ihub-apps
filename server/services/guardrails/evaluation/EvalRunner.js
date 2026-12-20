@@ -158,11 +158,15 @@ export class EvalRunner {
     const resolved = await Promise.all(request.detectors.map(resolveEvalDetector));
     const keys = new Set();
     const detectors = [];
-    for (const detector of resolved) {
-      if (keys.has(detector.key)) continue;
+    resolved.forEach((detector, index) => {
+      if (keys.has(detector.key)) return;
       keys.add(detector.key);
-      detectors.push(detector);
-    }
+      // A detector that pins files (an entity model) is resolved again when
+      // the run starts: the files may change while the run waits.
+      detectors.push(
+        detector.resolveAtStart ? { ...detector, spec: request.detectors[index] } : detector
+      );
+    });
     const createdAt = now();
     const run = {
       id: newRunId(),
@@ -361,12 +365,21 @@ export class EvalRunner {
    * Run one evaluation.
    *
    * @param {string} runId
-   * @param {Array<import('./adapters.js').ResolvedDetector>} detectors
+   * @param {Array<import('./adapters.js').ResolvedDetector>} queuedDetectors - As resolved
+   *   when the run was queued
    */
-  async execute(runId, detectors) {
+  async execute(runId, queuedDetectors) {
     const store = this.store;
     let run = await store.get(runId);
     if (!run || run.state !== 'queued') return;
+    // Resolved now, not when the run was queued: a model updated meanwhile is
+    // measured as it is now, instead of every text failing with MODEL_CHANGED.
+    // A model that is gone now fails the run.
+    const detectors = await Promise.all(
+      queuedDetectors.map(detector =>
+        detector.spec ? resolveEvalDetector(detector.spec) : detector
+      )
+    );
     const entries = (await readEntries(run.setId)) || [];
     const started = performance.now();
     const span = startSpan('guardrail_eval.run', {
@@ -433,12 +446,15 @@ export class EvalRunner {
               found,
               ...(error ? { error } : {})
             });
-            scored.push({
-              text: entry.text,
-              language: entry.language || run.setLanguage,
-              expected: Array.isArray(entry.expect) ? entry.expect : [],
-              found
-            });
+            // A text the detector could not check is no miss: it stays out of
+            // the scores, and `errors` says how many there were.
+            if (!error)
+              scored.push({
+                text: entry.text,
+                language: entry.language || run.setLanguage,
+                expected: Array.isArray(entry.expect) ? entry.expect : [],
+                found
+              });
             done += 1;
             // After a failure too: a failing try can take long, and a cancel
             // should not wait for a whole batch of them.
