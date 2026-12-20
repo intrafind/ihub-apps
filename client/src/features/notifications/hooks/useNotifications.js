@@ -74,6 +74,9 @@ const EMPTY = Object.freeze({
   announcements: [],
   mutes: {},
   loaded: false,
+  // One list was read: what comes after it is new. A failed first read is
+  // `loaded` (the error shows) but sets no baseline.
+  listed: false,
   error: null,
   // Counts the actions the server refused; the toasts tell the viewer.
   failures: 0
@@ -168,13 +171,14 @@ export async function refreshNotifications() {
     const before = new Set(state.items.map(item => item.id));
     const read = keepLoaded(Array.isArray(page?.items) ? page.items : [], page?.nextCursor ?? null);
     const items = read.items;
-    const fresh = state.loaded ? items.filter(item => !item.read && !before.has(item.id)) : [];
+    const fresh = state.listed ? items.filter(item => !item.read && !before.has(item.id)) : [];
     set({
       items,
       nextCursor: read.nextCursor,
       announcements: Array.isArray(shown?.items) ? shown.items : [],
       mutes: muted ? mutesOf(muted.items) : state.mutes,
       loaded: true,
+      listed: true,
       error: null,
       // The server counts past the first page; the list is the fallback.
       unread:
@@ -219,7 +223,7 @@ async function poll() {
     set({ unread: summary?.unread ?? 0 });
     // The summary does not say when an announcement ended or was changed.
     const announcementsOld = Date.now() - announcementsAt >= ANNOUNCEMENTS_REFRESH_MS;
-    if (changed || listWanted > 0 || !state.loaded || announcementsOld) {
+    if (changed || listWanted > 0 || !state.listed || announcementsOld) {
       // The first read only fills the list: nothing that was there before is new.
       await refreshNotifications();
     }
@@ -277,7 +281,7 @@ export function useNotifications({ enabled = true, withList = false, language: l
     consumers += 1;
     if (withList) listWanted += 1;
     startPolling();
-    if (withList || !state.loaded) void refreshNotifications();
+    if (withList || !state.listed) void refreshNotifications();
     return () => {
       consumers -= 1;
       if (withList) listWanted -= 1;
@@ -433,13 +437,15 @@ export function readAnnouncement(id) {
 
 /** Hide an announcement (a banner the viewer closed). */
 export function hideAnnouncementFor(id) {
+  const ownerId = state.ownerId;
   return act(
     () => patchAnnouncement(id, item => ({ ...item, read: true, hidden: true })),
     () => hideAnnouncement(id)
   ).catch(error => {
     // Not hidden: it shows again, also when reading the list again fails too,
-    // so the banner can say so and be hidden once more.
-    patchAnnouncement(id, item => ({ ...item, hidden: false }));
+    // so the banner can say so and be hidden once more. Only for the account
+    // that hid it: another one signed in meanwhile keeps its own state.
+    if (state.ownerId === ownerId) patchAnnouncement(id, item => ({ ...item, hidden: false }));
     throw error;
   });
 }

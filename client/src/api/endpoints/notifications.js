@@ -91,7 +91,10 @@ export const markAnnouncementRead = id =>
 export const hideAnnouncement = id => call(() => apiClient.post(`/announcements/${seg(id)}/_hide`));
 
 /** Admin: every announcement with its counts, and iFinder's. */
-export const fetchAdminAnnouncements = () => call(() => apiClient.get('/admin/announcements'));
+export const fetchAdminAnnouncements = language =>
+  call(() =>
+    apiClient.get('/admin/announcements', language ? { params: { language } } : undefined)
+  );
 
 /** Admin: create one. */
 export const createAnnouncement = body => call(() => apiClient.post('/admin/announcements', body));

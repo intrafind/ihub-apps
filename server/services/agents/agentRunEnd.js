@@ -262,7 +262,8 @@ async function notifyEnd({ chat, runId, end, tainted, agentName }, deps) {
         .catch(() => null)
     )?.content?.name;
   }
-  await queue.create({
+  const text = noticeText(end, name);
+  const event = await queue.create({
     chatId: chat.id,
     ownerId: chat.ownerId,
     type: NOTICE_EVENT_TYPE,
@@ -271,13 +272,27 @@ async function notifyEnd({ chat, runId, end, tainted, agentName }, deps) {
     taint: tainted === true,
     ...(runId ? { runId: String(runId) } : {}),
     payload: {
-      text: noticeText(end, name),
+      text,
       appId: String(chat.appId || chat.agent.id),
       agentId: chat.agent.id,
       endState: end.endState,
       reason: end.reason
     }
   });
+  // The notification center keeps it too, while the feature is on, as it does
+  // a notice of `notify_user`.
+  const { notifyNotice } = await import('../notifications/producers.js');
+  await notifyNotice(
+    {
+      ownerId: chat.ownerId,
+      chatId: chat.id,
+      agentId: chat.agent.id,
+      runId: runId ? String(runId) : `end:${event?.id ?? chat.id}`,
+      text,
+      noticeId: event?.id ? String(event.id) : null
+    },
+    deps.notificationDeps
+  );
 }
 
 /** Forget every pending end (tests). */

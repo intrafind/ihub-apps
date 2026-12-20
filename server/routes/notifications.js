@@ -50,11 +50,21 @@ import {
 
 const ID = /^[0-9a-f-]{36}$/;
 /** A full RFC 3339 time with a zone (`Z` or an offset); a date alone is not one. */
-const RFC3339 = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}(:\d{2}(\.\d+)?)?(Z|[+-]\d{2}:\d{2})$/i;
+const RFC3339 =
+  /^(\d{4})-(\d{2})-(\d{2})T([01]\d|2[0-3]):[0-5]\d:[0-5]\d(\.\d+)?(Z|[+-]([01]\d|2[0-3]):[0-5]\d)$/i;
+
+/** A full RFC 3339 time with a date that exists (no 30 February). */
+function isTimestamp(value) {
+  const match = typeof value === 'string' ? RFC3339.exec(value) : null;
+  if (!match) return false;
+  const [year, month, day] = [Number(match[1]), Number(match[2]), Number(match[3])];
+  const date = new Date(Date.UTC(year, month - 1, day));
+  return date.getUTCMonth() === month - 1 && date.getUTCDate() === day;
+}
 const LANGUAGE = /^[a-z]{2}(-[A-Za-z]{2})?$/;
 
 /** The language the caller reads in: `?language=`, else the first of `Accept-Language`, else en. */
-function languageOf(req) {
+export function languageOf(req) {
   const asked = typeof req.query?.language === 'string' ? req.query.language : '';
   if (LANGUAGE.test(asked)) return asked.slice(0, 2);
   const header = String(req.headers?.['accept-language'] || '')
@@ -247,11 +257,7 @@ export default function registerNotificationRoutes(app, deps = {}) {
       if (owned.length) await store.updateState(ownerId, state => markIdsRead(state, owned));
       const wanted = new Set(owned);
       void releaseRead(ownerId, records => records.filter(record => wanted.has(record.id)));
-    } else if (
-      typeof upTo === 'string' &&
-      RFC3339.test(upTo) &&
-      Number.isFinite(Date.parse(upTo))
-    ) {
+    } else if (isTimestamp(upTo) && Number.isFinite(Date.parse(upTo))) {
       const at = new Date(Math.min(Date.parse(upTo), now())).toISOString();
       const store = storeOf();
       const covered = new Set(

@@ -284,7 +284,10 @@ describe('read, unread and remove', () => {
       {},
       { ids: ['not-an-id'] },
       { upTo: 'yesterday' },
-      { upTo: '2026-12-19' }
+      { upTo: '2026-12-19' },
+      { upTo: '2026-12-19T09:00Z' },
+      { upTo: '2026-12-19T24:00:00Z' },
+      { upTo: '2026-02-30T09:00:00Z' }
     ]) {
       const res = await as('ada').post('/api/notifications/_mark-read').send(body);
       assert.equal(res.status, 400, JSON.stringify(body));

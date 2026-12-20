@@ -541,4 +541,16 @@ describe('the toasts', () => {
     mockToasts.show.mock.calls[0][0].links[0].onOpen();
     expect(mockApi.markNotificationsRead).toHaveBeenCalledWith({ ids: ['n2'] });
   });
+
+  it('do not echo what was there already when the first read failed', async () => {
+    serve({ items: [failed, answered], announcements: [] });
+    mockApi.fetchNotifications.mockRejectedValueOnce(new Error('offline'));
+    inRouter(<NotificationToasts />);
+    await waitFor(() => expect(mockApi.fetchNotifications).toHaveBeenCalled());
+    await act(async () => {
+      await store.refreshNotifications();
+    });
+    expect(mockToasts.show).not.toHaveBeenCalled();
+    expect(mockApi.markNotificationsRead).not.toHaveBeenCalled();
+  });
 });

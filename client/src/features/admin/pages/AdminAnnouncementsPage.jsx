@@ -104,7 +104,11 @@ function bodyOf(form) {
     text: texts(form.text) || {},
     link: form.linkUrl.trim() ? { url: form.linkUrl.trim(), ...(label ? { label } : {}) } : null,
     audience: form.everyone ? { everyone: true } : { groups: form.groups },
-    startsAt: timeOf(form.startsAt, form.storedStartsAt) || undefined,
+    // Cleared while changing one: it shows from now (left out, the server
+    // would keep the stored start).
+    startsAt:
+      timeOf(form.startsAt, form.storedStartsAt) ||
+      (form.id ? new Date().toISOString() : undefined),
     endsAt: timeOf(form.endsAt, form.storedEndsAt)
   };
 }
@@ -436,7 +440,7 @@ export default function AdminAnnouncementsPage() {
     loadSeqRef.current += 1;
     const seq = loadSeqRef.current;
     try {
-      const next = await fetchAdminAnnouncements();
+      const next = await fetchAdminAnnouncements(language);
       if (seq !== loadSeqRef.current) return;
       setData(next);
       setLoadError(null);
@@ -450,7 +454,7 @@ export default function AdminAnnouncementsPage() {
       setLoadError(text);
       announce(text);
     }
-  }, [t, announce]);
+  }, [t, announce, language]);
 
   const loadGroups = useCallback(() => {
     fetchAdminGroups()

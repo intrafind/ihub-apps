@@ -35,6 +35,9 @@ function chatLink(appId, chatId) {
     : null;
 }
 
+const agentChatLink = (agentId, chatId) =>
+  `/agents/${encodeURIComponent(agentId)}/chats/${encodeURIComponent(chatId)}`;
+
 /**
  * The runs a task write added to its unseen runs (the task's own rule, its
  * `notify` setting, already decided that the owner should hear of them).
@@ -109,7 +112,7 @@ export function notifyNewTaskRuns(before, after, deps) {
  * @param {string} params.text - plain text, already checked by `notify_user`
  * @param {Object} [deps]
  */
-export function notifyNotice({ ownerId, chatId, appId, runId, text, noticeId }, deps) {
+export function notifyNotice({ ownerId, chatId, appId, agentId, runId, text, noticeId }, deps) {
   return notify(
     {
       ownerId,
@@ -119,7 +122,8 @@ export function notifyNotice({ ownerId, chatId, appId, runId, text, noticeId }, 
       params: typeof noticeId === 'string' && noticeId ? { noticeId } : {},
       fallback: 'A task sent you a message',
       modelText: text,
-      link: chatLink(appId, chatId),
+      // An agent's chat opens on the agent's page.
+      link: agentId && chatId ? agentChatLink(agentId, chatId) : chatLink(appId, chatId),
       source: { type: 'chat', id: chatId },
       groupKey: `chat:${chatId}`,
       dedupeKey: `notice:${runId}`

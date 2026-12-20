@@ -26,6 +26,7 @@ const { resolveGroupInheritance, enhanceUserWithPermissions } =
 const { getChatRepository } = await import('../services/chat/ChatRepository.js');
 const { getAgentRepository } = await import('../services/agents/AgentRepository.js');
 const { getAgentChatIndex } = await import('../services/agents/agentChats.js');
+const { getNotificationStore } = await import('../services/notifications/NotificationStore.js');
 const { AgentChatTextIndex, getAgentChatTextIndex, chatTextOf } =
   await import('../services/agents/chatSearch.js');
 const { normalizeEnd, fallbackEnd, settleAgentRun, peekRunEnd, resetRunEnds } =
@@ -73,7 +74,11 @@ function recordingQueue() {
   return {
     created,
     available: true,
-    create: async event => created.push(event),
+    create: async event => {
+      const stored = { ...event, id: `event-${created.length + 1}` };
+      created.push(stored);
+      return stored;
+    },
     entries: async chatId =>
       created.filter(event => event.chatId === chatId).map(event => ({ event })),
     pendingOfOwner: async ownerId => created.filter(event => event.ownerId === ownerId)
@@ -180,7 +185,7 @@ describe('agent runs: the end state', () => {
         content: 'I cannot reach Jira.',
         repository: getChatRepository()
       },
-      { queue, agentName: 'Weekly report' }
+      { queue, agentName: 'Weekly report', notificationDeps: { features: { notifications: true } } }
     );
     assert.equal(end.endState, 'needs_attention');
     assert.equal(peekRunEnd('run-1'), null);
@@ -196,6 +201,15 @@ describe('agent runs: the end state', () => {
       queue.created[0].payload.text,
       /Weekly report: needs your attention\. Connect Jira\./
     );
+    // The notification center keeps it too, linked to the agent's chat, and
+    // reading it there claims the queue event.
+    const kept = (await getNotificationStore().listAll(ADA.id)).filter(
+      item => item.source?.id === chat.id
+    );
+    assert.equal(kept.length, 1);
+    assert.equal(kept[0].kind, 'notice');
+    assert.equal(kept[0].link, `/agents/${agent.id}/chats/${chat.id}`);
+    assert.equal(kept[0].params.noticeId, String(queue.created[0].id));
   });
 
   it('sends no notice for a watched turn, one per run, and marks a tainted run', async () => {

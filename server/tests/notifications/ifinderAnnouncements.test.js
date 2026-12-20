@@ -41,7 +41,8 @@ const announcement = (fields = {}) => ({
   body: 'iFinder is down from 8 to 10.',
   created_at: '2026-12-18T08:00:00Z',
   active_from: '2026-12-18T08:00:00Z',
-  expires_at: '2026-12-25T10:00:00Z',
+  // Far ahead: the tests that are not about the end run on the real clock.
+  expires_at: '2099-12-25T10:00:00Z',
   read: false,
   dismissed: false,
   ...fields
@@ -109,7 +110,7 @@ describe('what is taken from iFinder', () => {
       text: { de: 'iFinder is down from 8 to 10.' },
       link: null,
       startsAt: '2026-12-18T08:00:00Z',
-      endsAt: '2026-12-25T10:00:00Z',
+      endsAt: '2099-12-25T10:00:00Z',
       read: true,
       hidden: false
     });

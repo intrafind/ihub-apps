@@ -39,9 +39,10 @@ export async function sweepNotifications({
 } = {}) {
   if (!store.isAvailable()) return { scanned: 0, deleted: 0, skipped: true };
   const { scanned, deleted } = await store.sweepExpired();
+  // Counted before the announcements: a failure there must not lose them.
+  recordRetentionDeleted('notification', 'age', deleted);
   // Announcements that ended 30 days ago go too.
   const ended = await announcements.sweepEnded();
-  recordRetentionDeleted('notification', 'age', deleted);
   recordRetentionDeleted('announcement', 'age', ended);
   if (deleted > 0 || ended > 0) {
     logger.info('Notification retention sweep removed expired notifications', {
