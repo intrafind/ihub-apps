@@ -175,7 +175,8 @@ export function observeSensitivity({
     const text = conversationText(messages);
     const modelList = models ?? configCache.getModels()?.data ?? [];
     schedule(() => {
-      assessObservedTurn({ policy, mode, user, appId, app, modelId, text, models: modelList });
+      // Never rejects: assessObservedTurn catches everything itself.
+      void assessObservedTurn({ policy, mode, user, appId, app, modelId, text, models: modelList });
     });
     return true;
   } catch (error) {

@@ -74,6 +74,41 @@ function inOwnDomain(address, ownDomains) {
 }
 
 /**
+ * The kept findings of a text, grouped: by kind for the built-in detectors,
+ * by rule id for word lists. Allowlisted values and own e-mail domains are
+ * left out; each finding becomes its comparable value (for distinct counts).
+ *
+ * @returns {{byKind: Map<string, string[]>, byLabel: Map<string, string[]>}}
+ */
+function groupFindings(findings, text, { allowed, ownDomains }) {
+  const byKind = new Map();
+  const byLabel = new Map();
+  for (const finding of findings) {
+    const value = text.slice(finding.start, finding.end);
+    if (allowed.has(allowlistKey(value))) continue;
+    const isEmail = finding.kind === 'email';
+    if (isEmail && inOwnDomain(value, ownDomains)) continue;
+    const isWord = finding.kind === 'word';
+    const bucket = isWord ? byLabel : byKind;
+    const key = isWord ? finding.label : finding.kind;
+    if (!bucket.has(key)) bucket.set(key, []);
+    bucket.get(key).push(isEmail ? value.toLowerCase() : allowlistKey(value));
+  }
+  return { byKind, byLabel };
+}
+
+/** Whether one rule is met, with its count, or null. */
+function ruleHit(rule, { byKind, byLabel }) {
+  const values = rule.keywords
+    ? byLabel.get(rule.id) || []
+    : rule.kinds.flatMap(kind => byKind.get(kind) || []);
+  if (values.length === 0) return null;
+  const count = rule.minDistinct ? new Set(values).size : values.length;
+  if (count < (rule.minDistinct || rule.minCount || 1)) return null;
+  return { id: rule.id, level: rule.level, count };
+}
+
+/**
  * Which rules the text meets.
  *
  * @param {Object} compiledPolicy - From {@link compilePolicy}
@@ -81,31 +116,11 @@ function inOwnDomain(address, ownDomains) {
  * @returns {{hits: Array<{id: string, level: string, count: number}>, truncated: boolean}}
  */
 export function matchRules(compiledPolicy, text) {
-  const { rules, detectors, compiled, allowed, ownDomains } = compiledPolicy;
+  const { rules, detectors, compiled } = compiledPolicy;
   if (!text || detectors.length === 0) return { hits: [], truncated: false };
   const { findings, truncated } = detectPatterns(text, detectors, { compiled });
-  const byKind = new Map();
-  const byLabel = new Map();
-  for (const finding of findings) {
-    const value = text.slice(finding.start, finding.end);
-    if (allowed.has(allowlistKey(value))) continue;
-    if (finding.kind === 'email' && inOwnDomain(value, ownDomains)) continue;
-    const bucket = finding.kind === 'word' ? byLabel : byKind;
-    const key = finding.kind === 'word' ? finding.label : finding.kind;
-    if (!bucket.has(key)) bucket.set(key, []);
-    bucket.get(key).push(finding.kind === 'email' ? value.toLowerCase() : allowlistKey(value));
-  }
-  const hits = [];
-  for (const rule of rules) {
-    const values = rule.keywords
-      ? byLabel.get(rule.id) || []
-      : rule.kinds.flatMap(kind => byKind.get(kind) || []);
-    if (values.length === 0) continue;
-    const count = rule.minDistinct ? new Set(values).size : values.length;
-    if (count >= (rule.minDistinct || rule.minCount || 1)) {
-      hits.push({ id: rule.id, level: rule.level, count });
-    }
-  }
+  const groups = groupFindings(findings, text, compiledPolicy);
+  const hits = rules.map(rule => ruleHit(rule, groups)).filter(Boolean);
   return { hits, truncated: truncated > 0 };
 }
 
@@ -150,9 +165,8 @@ export function assessLevel(policy, { text, appId, groups, match } = {}) {
   let detectorError = false;
   let truncated = false;
   try {
-    const result = match
-      ? match(policy, text)
-      : matchRules(compilePolicy(policy), typeof text === 'string' ? text : '');
+    const scanned = typeof text === 'string' ? text : '';
+    const result = match ? match(policy, text) : matchRules(compilePolicy(policy), scanned);
     truncated = result.truncated;
     for (const hit of result.hits) {
       levelSources.push({ source: 'rule', id: hit.id, level: hit.level, count: hit.count });
