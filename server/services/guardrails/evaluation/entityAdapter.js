@@ -50,14 +50,22 @@ function configHashOf(model) {
 registerEvalDetector('entities', {
   async resolve(spec) {
     const id = typeof spec?.model === 'string' ? spec.model : '';
-    const model = MODEL_ID.test(id)
-      ? (await listEntityModels()).find(candidate => candidate.id === id)
-      : null;
-    if (!model) throw unavailable('No entity model with this id', { model: id || null });
-    const { info, dir } = model;
+    const find = async () =>
+      MODEL_ID.test(id) ? (await listEntityModels()).find(candidate => candidate.id === id) : null;
+    const first = await find();
+    if (!first) throw unavailable('No entity model with this id', { model: id || null });
     // The files as this run records them: a change during the run fails the
     // texts after it (MODEL_CHANGED) instead of mixing two configurations.
-    const version = info.service ? null : await modelVersion(dir);
+    // The version is read before and after the settings, so the recorded
+    // settings belong to it.
+    const version = first.info.service ? null : await modelVersion(first.dir);
+    const model = version ? await find() : first;
+    if (!model || (version && (await modelVersion(model.dir)) !== version)) {
+      throw unavailable('The model files are changing. Start the evaluation again.', {
+        model: id
+      });
+    }
+    const { info, dir } = model;
     const resolved = {
       key: `entities:${model.id}`,
       type: 'entities',

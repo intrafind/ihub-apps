@@ -75,6 +75,11 @@ parentPort.on('message', async ({ id, dir, text, version }) => {
   try {
     entry = await acquire(dir, version);
     const model = await entry.loading;
+    // The files may have changed while the model loaded.
+    if (version && (await modelVersion(dir)) !== version) {
+      evict(`${dir}\n${version}`);
+      throw Object.assign(new Error('The model files changed'), { code: 'MODEL_CHANGED' });
+    }
     const found = await model.detect(text);
     parentPort.postMessage({ id, ok: true, found, backend: model.backend });
   } catch (error) {
