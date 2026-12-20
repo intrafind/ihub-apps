@@ -139,6 +139,7 @@ You can now test a guardrail on sample texts before it acts on real messages.
 - Select a number to read the texts behind it.
 - The guardrail list and the switch to warn or block show the last result, and **Stale** after a change.
 - Measure an entity model or an NER service you run yourself, for names and addresses. iHub ships none.
+- Compare two evaluations to see whether a change helped, and see for a model which minimum confidence gives the best balance.
 
 The shipped sample texts are made up, and your own are stored encrypted. Nothing of a real chat is used.
 

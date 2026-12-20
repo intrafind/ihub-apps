@@ -11164,6 +11164,44 @@
           "save": "Save",
           "evaluate": "Evaluate with these texts",
           "unsaved": "Not saved yet."
+        },
+        "compare": {
+          "title": "Compare two evaluations",
+          "withOther": "Compare with another run",
+          "same": "Same",
+          "points": "{{sign}}{{value}} pts",
+          "better": "better",
+          "worse": "worse",
+          "before": "Before",
+          "after": "After",
+          "change": "Change",
+          "detector": "What was measured",
+          "missing": "Choose two evaluations to compare.",
+          "loadError": "The evaluations could not be loaded",
+          "otherSet": "The two evaluations used different sample texts. Their numbers say how each did on its own texts, not which is better.",
+          "setChanged": "The sample texts changed between the two evaluations. A change in the numbers can come from the texts, not only from what was measured.",
+          "notDone": "Only finished evaluations can be compared. Open the evaluation that is not finished to see why.",
+          "caption": "Per kind: each number before, after, and how it changed",
+          "open": "Compare the two chosen",
+          "pickHint": "Tick two evaluations to compare them.",
+          "pick": "Compare the evaluation of {{when}}",
+          "pickLabel": "Compare",
+          "measure": {
+            "precision": "Precision",
+            "recall": "Recall",
+            "missed": "Missed",
+            "invented": "Invented"
+          },
+          "nowCovered": "Now covered",
+          "noLongerCovered": "No longer covered",
+          "neither": "Not covered by either: {{kinds}}",
+          "nowCoveredShort": "New",
+          "noLongerCoveredShort": "Dropped"
+        },
+        "thresholds": {
+          "title": "By confidence: {{detector}}",
+          "hint": "The model gives each finding a confidence between 0 and 1. If only findings at or above a minimum count, fewer are invented and more are missed.",
+          "minimum": "Minimum confidence"
         }
       }
     }

@@ -246,6 +246,8 @@ describe('guardrail evaluation routes', () => {
     const email = run.detectors.find(detector => detector.type === 'builtin');
     assert.deepEqual(email.kinds, ['email']);
     assert.equal(email.byKind.iban.covered, false);
+    // Patterns give no score, so there is no threshold table.
+    assert.equal(email.thresholds, null);
     // The run document holds no text of the set.
     const entries = await readEntries('shipped-de-mixed-v1');
     const stored = JSON.stringify(run);
@@ -271,7 +273,8 @@ describe('guardrail evaluation routes', () => {
           if (at >= 0) {
             entities.push({
               entity: 'B-PER',
-              score: 0.99,
+              // Unsure about some names: the threshold table must show it.
+              score: name.charCodeAt(0) % 2 ? 0.55 : 0.99,
               text: name,
               start: at,
               end: at + name.length
@@ -309,6 +312,15 @@ describe('guardrail evaluation routes', () => {
       assert.equal(result.key, 'entities:ner-service');
       assert.equal(result.byKind.name.recall, 1);
       assert.equal(result.byKind.address.covered, false);
+      // Scores give precision and recall at each threshold: the unsure names
+      // drop out from 0.6 on.
+      assert.deepEqual(
+        result.thresholds.map(row => row.threshold),
+        [0.5, 0.6, 0.7, 0.8, 0.9]
+      );
+      assert.equal(result.thresholds[0].recall, 1);
+      assert.ok(result.thresholds[1].recall < 1);
+      assert.equal(result.thresholds[1].recall, result.thresholds[4].recall);
       assert.equal(result.errors, 0);
       // The run keeps no address of the service.
       assert.ok(!JSON.stringify(run).includes('127.0.0.1'));

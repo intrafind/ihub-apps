@@ -21,7 +21,7 @@
  * @module services/guardrails/evaluation/EvalRunner
  */
 import { performance } from 'node:perf_hooks';
-import { scoreRun } from '../../../../shared/guardrails/evaluation/score.js';
+import { scoreRun, thresholdTable } from '../../../../shared/guardrails/evaluation/score.js';
 import logger from '../../../utils/logger.js';
 import { LockTimeoutError } from '../../../storage/errors.js';
 import { ServiceError } from '../../../utils/ServiceError.js';
@@ -71,6 +71,21 @@ function roundScores(scores) {
       Object.entries(scores.byLanguage).map(([language, row]) => [language, roundRow(row)])
     )
   };
+}
+
+/**
+ * Precision and recall at each threshold, for a detector whose findings carry
+ * a score (entity models, NER services); `null` for one without (patterns).
+ */
+function roundedThresholds(scored, kinds) {
+  const table = thresholdTable(scored, undefined, { kinds });
+  return table
+    ? table.map(row => ({
+        threshold: row.threshold,
+        precision: round(row.precision),
+        recall: round(row.recall)
+      }))
+    : null;
 }
 
 export class EvalRunner {
@@ -510,7 +525,7 @@ export class EvalRunner {
           errors,
           ...(detector.runtime ? { runtime: detector.runtime } : {}),
           ...roundScores(scoreRun(scored, { kinds: detector.kinds })),
-          thresholds: null
+          thresholds: roundedThresholds(scored, detector.kinds)
         });
       }
       await store.putItems(runId, items);
