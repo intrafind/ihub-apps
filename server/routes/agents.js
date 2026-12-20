@@ -27,7 +27,7 @@
  * | `GET /api/agents/{agentId}/feed` | `{ items, nextCursor }`: what the agent's runs ended with |
  * | `GET /api/agents/{agentId}/memory` | the agent's memory |
  * | `PUT /api/agents/{agentId}/memory` | the memory after the change |
- * | `GET /api/agents/share-targets` | `{ users, groups }` the caller may share an agent with |
+ * | `GET /api/agents/share-targets` | `{ allowed, users, groups }` the caller may share an agent with |
  * | `PUT /api/agents/{agentId}/shares` | the agent with its new `shares` |
  *
  * Chats, feed and memory are the caller's own: the owner's for the owner, and
@@ -809,7 +809,7 @@ export default function registerAgentRoutes(app) {
    *   get:
    *     summary: Users and groups the caller may share an agent with
    *     description: >-
-   *       Query `q` filters by name (users from two characters on). Answers `{ users, groups }`, at most 10 users. Needs the permission `agentSharing`; otherwise 403 `AGENT_SHARING_NOT_ALLOWED`.
+   *       Query `q` filters by name (users from two characters on). Answers `{ allowed, users, groups }` (`allowed`: the audiences a share may reach), at most 10 users. Needs the permission `agentSharing`; otherwise 403 `AGENT_SHARING_NOT_ALLOWED`.
    *     tags:
    *       - Agents
    */
@@ -843,7 +843,7 @@ export default function registerAgentRoutes(app) {
       )
       .sort((a, b) => a.name.localeCompare(b.name));
     res.setHeader('Cache-Control', 'private, no-store');
-    res.json({ users, groups });
+    res.json({ allowed: { ...AGENT_SHARE_TARGETS }, users, groups });
   });
 
   /**

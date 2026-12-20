@@ -243,6 +243,10 @@ describe('agent sharing: who may share', () => {
     const anonymous = await share(agent, [{ type: 'group', id: 'anonymous' }]);
     assert.equal(anonymous.statusCode, 400);
 
+    const targets = await drive(route.targets, { user: ADA });
+    assert.deepEqual(targets.body.allowed, { user: true, group: true, everyone: false });
+    assert.ok(targets.body.groups.some(group => group.id === 'research'));
+    assert.ok(!targets.body.groups.some(group => group.id === 'anonymous'));
     const ok = await share(agent, [
       { type: 'user', id: GRACE.id },
       { type: 'group', id: 'research' }
