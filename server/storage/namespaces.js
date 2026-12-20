@@ -575,7 +575,8 @@ export const INTERNAL_BLOB_NAMESPACE = '_ihub';
 export const STORED_BLOB_NAMESPACES = Object.freeze([
   ...Object.values(BLOB_NAMESPACES),
   RUNTIME_NAMESPACES.artifacts,
-  RUNTIME_NAMESPACES.websiteCorpora
+  RUNTIME_NAMESPACES.websiteCorpora,
+  RUNTIME_NAMESPACES.guardrailEvalRuns
 ]);
 
 /**

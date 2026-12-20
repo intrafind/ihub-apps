@@ -235,14 +235,13 @@ export function scoreRun(items, { kinds = null } = {}) {
     for (const span of result.invented) add('invented', span.kind);
     for (const pair of result.wrongKind) add('wrongKind', pair.expected.kind);
 
-    // For masking: how much of what should be hidden would be hidden.
-    const merged = mergeFound(found, item.text);
+    // For masking: how much of what should be hidden would be hidden. Masking
+    // hides what was found, whatever its kind, and only the characters found:
+    // the merge across separators is for matching, not for this count.
+    const allFound = Array.isArray(item.found) ? item.found : [];
     let leaks = false;
     for (const span of expected) {
-      const chars = coveredChars(
-        span,
-        merged.filter(f => f.kind === span.kind)
-      );
+      const chars = coveredChars(span, allFound);
       expectedChars += length(span);
       coveredTotal += chars;
       if (chars < length(span)) leaks = true;

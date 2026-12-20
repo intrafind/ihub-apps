@@ -150,6 +150,34 @@ describe('scoring rules', () => {
     assert.equal(result.overall.charsCovered, (20 + 16) / (27 + 16));
   });
 
+  it('counts for masking only the characters found, of any kind', () => {
+    // Split name: the merge makes it match, but the space between stays unmasked.
+    const split = scoreRun([
+      {
+        text: 'Herr Anna Schmidt',
+        expected: [{ start: 5, end: 17, kind: 'name' }],
+        found: [
+          { start: 5, end: 9, kind: 'name' },
+          { start: 10, end: 17, kind: 'name' }
+        ]
+      }
+    ]);
+    assert.equal(split.overall.right, 1);
+    assert.equal(split.overall.charsCovered, 11 / 12);
+    assert.equal(split.overall.textsLeaking, 1);
+    // Wrong kind: penalised as missed and invented, but the text is masked.
+    const wrongKind = scoreRun([
+      {
+        text: 'Muster GmbH',
+        expected: [{ start: 0, end: 11, kind: 'organisation' }],
+        found: [{ start: 0, end: 11, kind: 'name' }]
+      }
+    ]);
+    assert.equal(wrongKind.overall.wrongKind, 1);
+    assert.equal(wrongKind.overall.charsCovered, 1);
+    assert.equal(wrongKind.overall.textsLeaking, 0);
+  });
+
   it('flags kinds with few examples', () => {
     const result = scoreRun([
       { text: 'x', expected: [{ start: 0, end: 1, kind: 'email' }], found: [] }

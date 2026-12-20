@@ -42,6 +42,8 @@ export const STALE_MS = 2 * 60_000;
 const HEARTBEAT_MS = 30_000;
 const LOCK_NAME = 'guardrail-eval:runner';
 const LOCK_OPTIONS = { ttlMs: STALE_MS, waitMs: 15 * 60_000 };
+const ADMISSION_LOCK_NAME = 'guardrail-eval:admission';
+const ADMISSION_LOCK_OPTIONS = { ttlMs: 30_000, waitMs: 10_000 };
 
 const ACTIVE_STATES = new Set(['queued', 'running']);
 
@@ -153,12 +155,6 @@ export class EvalRunner {
       keys.add(detector.key);
       detectors.push(detector);
     }
-    const waiting = (await this.store.all()).filter(run => run.state === 'queued').length;
-    if (waiting >= MAX_QUEUED) {
-      throw new ServiceError('GUARDRAIL_EVAL_QUEUE_FULL', 'Too many evaluation runs are waiting', {
-        details: { retryAfterSeconds: 60 }
-      });
-    }
     const createdAt = now();
     const run = {
       id: newRunId(),
@@ -180,7 +176,24 @@ export class EvalRunner {
         kinds: detector.kinds
       }))
     };
-    await this.store.create(run);
+    // Count and create under one installation-wide lock, so two requests on
+    // two workers cannot both take the last place in the queue.
+    const admit = async () => {
+      const waiting = (await this.store.all()).filter(item => item.state === 'queued').length;
+      if (waiting >= MAX_QUEUED) {
+        throw new ServiceError(
+          'GUARDRAIL_EVAL_QUEUE_FULL',
+          'Too many evaluation runs are waiting',
+          {
+            details: { retryAfterSeconds: 60 }
+          }
+        );
+      }
+      await this.store.create(run);
+    };
+    const locks = this.locks;
+    if (locks) await locks.withLock(ADMISSION_LOCK_NAME, admit, ADMISSION_LOCK_OPTIONS);
+    else await admit();
     this.queue.push(run.id);
     this.pending.set(run.id, detectors);
     this.startHeartbeat();
@@ -270,9 +283,11 @@ export class EvalRunner {
                   : null
               )
               .catch(() => {});
-            recordGuardrailEvalRun('failed');
+            // `execute` records a failure after its run started, with its duration.
+            if (!error?.evalOutcomeRecorded) recordGuardrailEvalRun('failed');
           } finally {
-            this.queue.shift();
+            // By id: a cancel may have taken other runs out of the queue meanwhile.
+            this.queue = this.queue.filter(id => id !== runId);
             this.pending.delete(runId);
             this.running = null;
           }
@@ -425,6 +440,8 @@ export class EvalRunner {
       outcome = ended;
     } catch (error) {
       span.fail(error);
+      outcome = 'failed';
+      if (error && typeof error === 'object') error.evalOutcomeRecorded = true;
       throw error;
     } finally {
       if (outcome) {
