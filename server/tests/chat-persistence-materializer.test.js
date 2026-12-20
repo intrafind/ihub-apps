@@ -1609,6 +1609,7 @@ describe('chatMaterializer: whether the turn has a chat to store into', () => {
       failing.appendMessage = async () => {
         const error = new Error('chat document not written');
         error.transcriptCommitted = true;
+        error.committedMessage = { id: 'm-edit', role: 'user', content: 'hello, but different' };
         throw error;
       };
       const outcome = await settleUserTurn({
@@ -1623,6 +1624,7 @@ describe('chatMaterializer: whether the turn has a chat to store into', () => {
         replaceFromMessageId: first.message.id
       });
       assert.equal(outcome.refusal, null);
+      assert.equal(outcome.message?.id, 'm-edit', 'the stored message, which a stored job needs');
     });
   });
 });
