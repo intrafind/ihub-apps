@@ -51,6 +51,15 @@ export const modelInfoSchema = z.object({
   kinds: z.record(z.string().min(1).max(100), KIND),
   minScore: z.number().min(0).max(1).optional(),
   maxTokens: z.number().int().min(16).max(4096).optional(),
+  /** Where the model runs; see `runtime.js`. */
+  runtime: z
+    .object({
+      engine: z.enum(['auto', 'native', 'wasm']).optional(),
+      device: z.enum(['cpu', 'gpu']).optional(),
+      threads: z.number().int().min(1).max(64).optional()
+    })
+    .strict()
+    .optional(),
   /** An NER service the installation runs, instead of a model file. */
   service: z
     .object({

@@ -8,6 +8,7 @@
  * the product never runs this.
  *
  *   node scripts/guardrails/select-entity-models.mjs [--models <dir>] [--json <file>]
+ *     [--engine auto|native|wasm] [--device cpu|gpu] [--threads <n>]
  *
  * `--models` is a directory of model directories as an installation places
  * them (`model.onnx`, `tokenizer.json`, `tokenizer_config.json`, `config.json`,
@@ -51,6 +52,10 @@ function parseArgs(argv) {
   for (let i = 0; i < argv.length; i++) {
     if (argv[i] === '--models') args.models = path.resolve(argv[++i]);
     else if (argv[i] === '--json') args.json = path.resolve(argv[++i]);
+    else if (argv[i] === '--engine') args.runtime = { ...args.runtime, engine: argv[++i] };
+    else if (argv[i] === '--device') args.runtime = { ...args.runtime, device: argv[++i] };
+    else if (argv[i] === '--threads')
+      args.runtime = { ...args.runtime, threads: Number(argv[++i]) };
   }
   return args;
 }
@@ -121,15 +126,16 @@ export function checkBar(result, bar) {
  *
  * @param {string} dir
  * @param {Array<Object>} sets
+ * @param {Object} [runtime] - Replaces `runtime` of the model's `labels.json`
  * @returns {Promise<Object>}
  */
-export async function measure(dir, sets) {
+export async function measure(dir, sets, runtime) {
   const { loadEntityModel } =
     await import('../../server/services/guardrails/detectors/entities/runner.js');
   const { modelKinds } =
     await import('../../server/services/guardrails/detectors/entities/modelInfo.js');
   const before = process.memoryUsage().rss;
-  const model = await loadEntityModel(dir);
+  const model = await loadEntityModel(dir, { runtime });
   const loadedRss = process.memoryUsage().rss - before;
   const kinds = modelKinds(model.info).filter(kind => ENTITY_KINDS.includes(kind));
   const languages = {};
@@ -159,6 +165,7 @@ export async function measure(dir, sets) {
   return {
     id: path.basename(dir),
     name: model.info.name,
+    backend: model.backend,
     licence: model.info.licence ?? null,
     kinds,
     languages,
@@ -179,14 +186,14 @@ function mb(bytes) {
 
 function table(results) {
   const lines = [
-    '| Model | Lang | Names recall | Addresses recall | Org. recall | Precision | p50 / p95 ms (2,000 chars) | Size MB | Server bar |',
-    '| --- | --- | --- | --- | --- | --- | --- | --- | --- |'
+    '| Model | Lang | Names recall | Addresses recall | Org. recall | Precision | Runtime | p50 / p95 ms (2,000 chars) | Size MB | Server bar |',
+    '| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |'
   ];
   for (const result of results) {
     const verdict = checkBar(result, SERVER_BAR);
     for (const [language, scores] of Object.entries(result.languages)) {
       lines.push(
-        `| ${result.name} | ${language} | ${fmt(scores.recall.name)} | ${fmt(scores.recall.address)} | ${fmt(scores.recall.organisation)} | ${fmt(scores.precision)} | ${Math.round(result.p50Ms)} / ${Math.round(result.p95Ms)} | ${mb(result.bytes)} | ${verdict.passes ? 'passes' : 'fails: ' + verdict.reasons.join('; ')} |`
+        `| ${result.name} | ${language} | ${fmt(scores.recall.name)} | ${fmt(scores.recall.address)} | ${fmt(scores.recall.organisation)} | ${fmt(scores.precision)} | ${result.backend} | ${Math.round(result.p50Ms)} / ${Math.round(result.p95Ms)} | ${mb(result.bytes)} | ${verdict.passes ? 'passes' : 'fails: ' + verdict.reasons.join('; ')} |`
       );
     }
   }
@@ -213,7 +220,7 @@ async function main() {
   for (const name of names) {
     const dir = path.join(args.models, name);
     try {
-      results.push(await measure(dir, sets));
+      results.push(await measure(dir, sets, args.runtime));
       process.stderr.write(`measured ${name}\n`);
     } catch (error) {
       process.stderr.write(`skipped ${name}: ${error.message}\n`);

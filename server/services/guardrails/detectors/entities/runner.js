@@ -5,10 +5,9 @@
  * Runs an entity model (a token classifier in ONNX format) on a text and
  * returns the passages it found (#4433 slice 3).
  *
- * The model runs on `onnxruntime-web` (WebAssembly), the same runtime and
- * version as the client: `onnxruntime-node` has no build for the Alpine
- * image, and the same runtime on both sides keeps the browser model (#4437)
- * and the server giving the same spans. The tokenizer is read from the
+ * The model runs on the native ONNX runtime when it loads (glibc systems,
+ * optionally on a GPU) and on WebAssembly otherwise; `runtime.js` picks it.
+ * The tokenizer is read from the
  * model's own `tokenizer.json`; nothing is fetched from the network.
  *
  * A model directory holds `model.onnx`, `tokenizer.json`,
@@ -24,7 +23,6 @@
  */
 import fs from 'node:fs/promises';
 import path from 'node:path';
-import * as ort from 'onnxruntime-web';
 import { Tokenizer } from '@huggingface/tokenizers';
 import {
   alignTokens,
@@ -33,14 +31,12 @@ import {
 } from '../../../../../shared/guardrails/entities/align.js';
 import { bestLabel, decodeEntities } from '../../../../../shared/guardrails/entities/decode.js';
 import { readModelInfo } from './modelInfo.js';
+import { createSession } from './runtime.js';
 
 /** Tokens two windows share, so an entity at a window's edge is seen whole once. */
 const WINDOW_OVERLAP = 64;
 /** The most tokens a window holds, whatever the model allows. */
 const MAX_WINDOW = 512;
-
-ort.env.wasm.numThreads = 1;
-ort.env.logLevel = 'error';
 
 /**
  * The ids the tokenizer puts before and after a text.
@@ -64,9 +60,10 @@ function int64(values) {
  * Load a model directory.
  *
  * @param {string} dir - Absolute path of the model directory
- * @returns {Promise<{detect: (text: string) => Promise<Array<Object>>, info: Object}>}
+ * @param {{runtime?: Object}} [overrides] - Replaces `runtime` of `labels.json` (the selection script)
+ * @returns {Promise<{detect: (text: string) => Promise<Array<Object>>, info: Object, backend: string}>}
  */
-export async function loadEntityModel(dir) {
+export async function loadEntityModel(dir, overrides = {}) {
   const info = await readModelInfo(dir);
   const [tokenizerJson, tokenizerConfig, config, modelBytes] = await Promise.all([
     fs.readFile(path.join(dir, 'tokenizer.json'), 'utf8').then(JSON.parse),
@@ -78,10 +75,10 @@ export async function loadEntityModel(dir) {
     fs.readFile(path.join(dir, 'model.onnx'))
   ]);
   const tokenizer = new Tokenizer(tokenizerJson, tokenizerConfig);
-  const session = await ort.InferenceSession.create(modelBytes, {
-    executionProviders: ['wasm'],
-    graphOptimizationLevel: 'all'
-  });
+  const { ort, session, backend } = await createSession(
+    modelBytes,
+    overrides.runtime ?? info.runtime
+  );
   const id2label = config.id2label || {};
   const labelCount = Object.keys(id2label).length;
   const style = markerStyle(tokenizerJson);
@@ -157,5 +154,5 @@ export async function loadEntityModel(dir) {
     return decodeEntities(labelled, info.kinds, { minScore: info.minScore ?? 0 });
   }
 
-  return { detect, info };
+  return { detect, info, backend };
 }

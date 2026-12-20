@@ -101,6 +101,21 @@ Leave out `service` for a model file. Under `kinds`, write the model's entity ty
 or `I-`. A type that is not listed is ignored. The kinds are `name`, `address`, `organisation` and
 `dateOfBirth`. Optional: `minScore` (0 to 1) drops passages the model is unsure of.
 
+**Where a model file runs.** iHub runs it on the native runtime when the server can load it, and
+on WebAssembly otherwise. The native runtime is about five times faster. It needs a Linux with glibc
+(such as Debian or Ubuntu), Windows or macOS. The iHub Docker image is built on Alpine, so there
+the model runs on WebAssembly. For speed in Docker, run the model as an NER service in its own
+container. Optional in `labels.json`:
+
+```json
+"runtime": { "engine": "auto", "device": "gpu", "threads": 2 }
+```
+
+- `engine`: `auto` (default), `native` or `wasm`.
+- `device`: `cpu` (default) or `gpu`. A GPU needs the native runtime and NVIDIA CUDA on the
+  server; without them the model runs on the CPU.
+- `threads`: CPU threads for the model, 2 by default.
+
 The model then shows under **What to measure** with its licence. A model file runs in a thread of
 its own on the server, so chats do not wait for it. Measuring a model does not use it in any
 guardrail yet.
@@ -114,7 +129,7 @@ the file is at most 120 MB. For the browser, recall may be 5 points lower and th
 15 MB.
 
 Measured in December 2026 on a 4-core Intel Xeon (2.3 GHz). Recall is shown as German / English.
-Speed is the 95th percentile for 2,000 characters with the model file on the server, on 1 CPU.
+Speed is the 95th percentile for 2,000 characters, on 1 CPU thread in WebAssembly.
 
 | Model | Size | Names | Addresses | Precision | Speed | Model licence | Training data |
 | --- | --- | --- | --- | --- | --- | --- | --- |
@@ -126,12 +141,19 @@ Speed is the 95th percentile for 2,000 characters with the model file on the ser
 
 ¹ Its `LOCATION` type is counted as an address (`"LOCATION": "address"` under `kinds`).
 
-**Result:** PrivAiTe PII MiniLM meets every bar except speed. On the same CPU, the same model takes
-about 66 ms with a native runtime and 2 threads, against about 360 ms in the server's runtime with
-2 threads. To get closer to 50 ms, run it as an NER service on a native runtime or a GPU. If you use
-it, name the training data sets as its licences ask (CC-BY-4.0 needs attribution). The Davlan models
-find no addresses, and their training data allows research use only. iHub ships none of these
-models.
+The runtime changes speed, not what a model finds. PrivAiTe PII MiniLM, 95th percentile for 2,000
+characters, on the same CPU:
+
+| Runtime | 1 thread | 2 threads | 4 threads |
+| --- | --- | --- | --- |
+| Native | 132 ms | 90 ms | 78 ms |
+| WebAssembly | 780 ms | 425 ms | about 300 ms |
+
+**Result:** PrivAiTe PII MiniLM meets every bar except speed. With the native runtime it comes
+close (90 ms on 2 threads of this slow CPU); a current server CPU or a GPU should reach 50 ms. If
+you use it, name the training data sets as their licences ask (CC-BY-4.0 needs attribution). The
+Davlan models find no addresses, and their training data allows research use only. iHub ships none
+of these models.
 
 ## Act on a result
 
