@@ -1,6 +1,6 @@
 # Fixes — Unreleased
 
-## Workflows: iFinder steps work again in the background
+## Workflows: iFinder steps work in the background
 
 **For:** users · admins
 
