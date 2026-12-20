@@ -316,6 +316,21 @@
   "chat": {
     "messageList": "Chat-Nachrichten",
     "contextUsage": "~{{used}} / {{total}} Kontext-Tokens",
+    "contextPanel": {
+      "title": "Was den Kontext füllt",
+      "instructions": "Anweisungen",
+      "instructionsHelp": "Die Anweisungen und Skills der App",
+      "tools": "Werkzeuge",
+      "toolsHelp": "Welche Werkzeuge der Assistent hat und wie er sie aufruft",
+      "conversation": "Unterhaltung",
+      "conversationHelp": "Ihre Nachrichten, die Antworten und angehängte Dateien",
+      "toolResults": "Werkzeug-Ergebnisse",
+      "toolResultsHelp": "Was Suchen und Werkzeuge in dieser Antwort geliefert haben",
+      "reserved": "Für die Antwort freigehalten",
+      "free": "Noch frei",
+      "note": "Schätzwerte. Werkzeug-Ergebnisse zählen nur für die Antwort, die sie genutzt hat; die nächste Nachricht sendet sie nicht erneut.",
+      "noteSimple": "Schätzwerte. Nach der nächsten Antwort sehen Sie hier auch Werkzeuge und Werkzeug-Ergebnisse."
+    },
     "inputLabel": "Nachricht eingeben",
     "clearInput": "Eingabe löschen",
     "expandInput": "Eingabe vergrößern",
@@ -9425,7 +9440,15 @@
       "newOrChangedHelp": "Eine Aktion, die seit der letzten Prüfung hinzugekommen ist oder deren Wirkung oder Eingabe sich geändert hat, fragt mindestens so, bis Sie sie als geprüft markieren. Gilt, sobald an dieser Integration eine Freigabe eingestellt ist.",
       "presetAlwaysHelp": "Vorausgewählt: immer fragen. Diese Integration sendet Daten nach außen und gibt nicht verlässlich an, welche ihrer Aktionen nur lesen. Sie können das jetzt oder später auf der Seite der Integration ändern.",
       "presetWritesHelp": "Vorausgewählt: fragen, außer eine Aktion liest nur. Sie können das jetzt oder später auf der Seite der Integration ändern.",
-      "resource": "Einstellungen zur Tool-Freigabe"
+      "resource": "Einstellungen zur Tool-Freigabe",
+      "review": {
+        "title": "Vor dem Nachfragen prüfen",
+        "help": "Ein Modell prüft einen Aufruf, bevor eine Person gefragt wird. Ist der Aufruf eindeutig das, worum die Person gebeten hat, läuft er ohne Freigabekarte. Aufrufe, nach denen eine Regel oder ein Hook fragt, neue oder geänderte Aktionen und Läufe, die niemand gestartet hat, fragen immer eine Person. Schlägt die Prüfung fehl, erscheint die Karte.",
+        "model": "Prüfmodell",
+        "modelNone": "Modell wählen",
+        "modelHelp": "Es erhält das Werkzeug, die Argumente des Aufrufs und die letzten drei Nachrichten der Person. Es wird nur für Personen verwendet, deren Gruppen es nutzen dürfen; für alle anderen erscheint die Karte.",
+        "modelRequired": "Wählen Sie ein Modell, sonst bleibt die Prüfung aus."
+      }
     },
     "integrationBuilder": {
       "a2a": {
@@ -13715,6 +13738,7 @@
     "originDocuments": "Dokumentquellen",
     "noResults": "keine Ergebnisse",
     "via": "über {{name}}",
+    "approvedByReview": "von der automatischen Prüfung freigegeben",
     "openedCount_one": "{{count}} geöffnet",
     "openedCount_other": "{{count}} geöffnet",
     "failedCount_one": "{{count}} fehlgeschlagen",

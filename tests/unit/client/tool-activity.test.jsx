@@ -1852,3 +1852,29 @@ describe('useGracedActivity — no row for a call that is written in half a seco
     expect(none.current).toBeNull();
   });
 });
+
+describe('a call the review model let through (#4485)', () => {
+  it('says so on its row, as the server sent it', () => {
+    const run = runFrom([
+      started,
+      env(2, 'tool/started', {
+        step: 1,
+        callId: 'c9',
+        toolId: 'jira_comment',
+        name: 'jira_comment',
+        title: 'Add comment',
+        integration: 'Jira',
+        args: { issue: 'JIRA-1' },
+        execution: 'server',
+        approvedBy: 'review'
+      }),
+      env(3, 'tool/completed', { step: 1, callId: 'c9', toolId: 'jira_comment', ok: true }),
+      ended(4)
+    ]);
+    const item = buildToolActivity(run).items.find(i => i.id === 'c9');
+    expect(item.approvedBy).toBe('review');
+    render(<ToolActivity activity={buildToolActivity(run)} loading={false} />);
+    fireEvent.click(screen.getByRole('button', { expanded: false }));
+    expect(screen.getAllByText(/approved by the automatic review/).length).toBeGreaterThan(0);
+  });
+});

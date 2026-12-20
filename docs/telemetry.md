@@ -763,8 +763,9 @@ iHub product counters & gauges:
   `watermark`. The route is the one whose verdict was kept: when the image answered "not
   detected" and a gateway failed, the result is `unavailable` with route `model`. Never the
   text, a key or a model
-- `ihub.tool_policy.decisions` - tool calls a rule or an admin's tool hook decided on, by
-  `ihub.tool_policy.source` (`rule`, `pre_tool_hook`, `post_tool_hook`) and
+- `ihub.tool_policy.decisions` - tool calls a rule, an admin's tool hook or the review model
+  ([Review before asking](tool-approval.md#review-before-asking)) decided on, by
+  `ihub.tool_policy.source` (`rule`, `pre_tool_hook`, `post_tool_hook`, `review`) and
   `ihub.tool_policy.outcome` (`deny`, `ask`, `allow`, `replace`, `pass`, `withheld`, `error`,
   `timeout`). A rising `error` or `timeout` means the policy service is failing; with
   `failMode: closed` that refuses calls (`preTool`) or withholds results (`postTool`). Each hook call is also a CLIENT span

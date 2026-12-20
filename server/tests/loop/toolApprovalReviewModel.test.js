@@ -1,0 +1,234 @@
+// SPDX-FileCopyrightText: IntraFind Software AG
+// SPDX-License-Identifier: LicenseRef-iHub-Apps
+
+/**
+ * Review before asking (#4485): a review model may let a call run without an
+ * approval card when the ask comes from a mode, and fails closed otherwise.
+ *
+ * - off by default and without a model;
+ * - `run` lets the call through and marks it (`approvedBy` on tool/started);
+ * - `ask`, an unusable answer, an error, a timeout and a model the person may
+ *   not use all show the card;
+ * - a rule, a hook, a new or changed action never get a review;
+ * - where nobody can approve, the review is not consulted;
+ * - audit entries and metric outcomes, with no arguments or message text.
+ */
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { approvalSeam } from '../../services/loop/seams/approvalSeam.js';
+import {
+  buildReviewMessages,
+  createToolApprovalReview,
+  parseReviewDecision,
+  recentUserMessages,
+  reviewMayAnswer,
+  reviewSettings
+} from '../../services/tools/toolApprovalReview.js';
+import { toolStartedData } from '../../services/loop/contracts/sseV2.js';
+
+const GATED = {
+  id: 'jira_comment',
+  name: 'Add comment',
+  description: 'Add a comment to a Jira issue',
+  approval: 'always',
+  approvalSource: 'action',
+  sideEffect: 'write'
+};
+const POLICY = {
+  approval: 'always',
+  approvalSource: 'action',
+  sideEffect: 'write',
+  dataFlow: 'internal'
+};
+const PLATFORM = { toolApproval: { review: { enabled: true, modelId: 'small' } } };
+const USER = { id: 'u1', groups: ['users'] };
+
+const info = (toolDef = GATED, args = { issue: 'JIRA-1', body: 'done' }) => ({
+  toolDef,
+  toolId: toolDef.id,
+  name: toolDef.id,
+  args,
+  call: { id: 'call_1', function: { name: toolDef.id } }
+});
+const ctx = () => ({
+  runId: 'run-1',
+  kind: 'chat',
+  iteration: 1,
+  request: { options: { user: USER } },
+  refs: { appId: 'chat', chatId: 'c1' },
+  messages: [
+    { role: 'system', content: 'You help.' },
+    { role: 'user', content: 'Comment "done" on JIRA-1' }
+  ],
+  policies: { interactions: { headlessFallback: 'deny' } },
+  meta: {}
+});
+
+function review({
+  answer = 'run plainly asked for',
+  platform = PLATFORM,
+  model = { id: 'small' },
+  fail
+} = {}) {
+  const audits = [];
+  const calls = [];
+  const fn = createToolApprovalReview({
+    getPlatform: () => platform,
+    resolveModel: () => model,
+    complete: async params => {
+      calls.push(params);
+      if (fail) throw fail;
+      return { content: answer };
+    },
+    audit: entry => audits.push(entry)
+  });
+  return { fn, audits, calls };
+}
+
+const raising = review => {
+  const raised = [];
+  const seam = approvalSeam({
+    resolvePolicy: () => POLICY,
+    raise: async i => {
+      raised.push(i.toolId);
+      return { id: 'int-1' };
+    },
+    review
+  });
+  return { seam, raised };
+};
+
+test('settings: off by default, off without a model, timeout bounded', () => {
+  assert.equal(reviewSettings(null).enabled, false);
+  assert.equal(reviewSettings({ toolApproval: { review: { enabled: true } } }).enabled, false);
+  assert.equal(reviewSettings(PLATFORM).enabled, true);
+  assert.equal(reviewSettings(PLATFORM).timeoutMs, 15000);
+  assert.equal(
+    reviewSettings({ toolApproval: { review: { ...PLATFORM.toolApproval.review, timeoutMs: 5 } } })
+      .timeoutMs,
+    1000
+  );
+});
+
+test('a review "run" lets the call through without a card and marks it', async () => {
+  const { fn, audits, calls } = review();
+  const { seam, raised } = raising(fn);
+  const i = info();
+  assert.equal(await seam.preTool(ctx(), i), null);
+  assert.deepEqual(raised, []);
+  assert.equal(i.reviewedBy, 'review');
+  assert.equal(calls.length, 1);
+  assert.equal(calls[0].telemetry.purpose, 'tool-review');
+  assert.equal(calls[0].options.user, USER);
+  assert.equal(audits.length, 1);
+  assert.equal(audits[0].decision, 'allow');
+  assert.equal(audits[0].by, 'review');
+  // Who and which tool, never the arguments or the person's words.
+  assert.equal(JSON.stringify(audits[0]).includes('JIRA-1'), false);
+  // The chat's activity row can say why no card appeared.
+  assert.equal(
+    toolStartedData.safeParse({
+      step: 1,
+      callId: 'c',
+      toolId: 't',
+      name: 'n',
+      args: {},
+      approvedBy: 'review'
+    }).success,
+    true
+  );
+});
+
+test('the review fails closed: ask, an unusable answer, an error, a timeout, no model', async () => {
+  const timeout = Object.assign(new Error('LLM request timed out after 15000 ms'), {
+    code: 'TIMEOUT'
+  });
+  for (const [label, options, code] of [
+    ['ask', { answer: 'ask not requested' }, undefined],
+    ['unusable', { answer: 'Sure, go ahead' }, 'REVIEW_UNUSABLE_ANSWER'],
+    ['error', { fail: new Error('boom') }, 'REVIEW_FAILED'],
+    ['timeout', { fail: timeout }, 'REVIEW_TIMEOUT'],
+    ['no model', { model: null }, 'REVIEW_MODEL_UNAVAILABLE']
+  ]) {
+    const { fn, audits } = review(options);
+    const { seam, raised } = raising(fn);
+    const out = await seam.preTool(ctx(), info());
+    assert.equal(out?.terminate?.finishReason, 'approval', label);
+    assert.deepEqual(raised, ['jira_comment'], label);
+    assert.equal(audits[0].decision, 'ask', label);
+    assert.equal(audits[0].code, code, label);
+  }
+});
+
+test('a rule, a hook and a new or changed action always ask a person', async () => {
+  for (const [label, policy, extra] of [
+    ['rule', { ...POLICY, approvalSource: 'rule' }, {}],
+    ['rule ask', { ...POLICY, rule: { decision: 'ask' } }, {}],
+    ['newOrChanged', { ...POLICY, approvalSource: 'newOrChanged' }, {}],
+    ['hook', POLICY, { forceApproval: { hookId: 'dlp' } }]
+  ]) {
+    assert.equal(reviewMayAnswer(policy, extra), false, label);
+    const { fn, calls } = review();
+    const raised = [];
+    const seam = approvalSeam({
+      resolvePolicy: () => policy,
+      raise: async i => {
+        raised.push(i.toolId);
+        return { id: 'int-1' };
+      },
+      review: fn
+    });
+    await seam.preTool(ctx(), { ...info(), ...extra });
+    assert.deepEqual(raised, ['jira_comment'], label);
+    assert.equal(calls.length, 0, `${label}: no review call`);
+  }
+});
+
+test('where nobody can approve the review is not consulted', async () => {
+  const { fn, calls } = review();
+  const out = await approvalSeam({
+    resolvePolicy: () => POLICY,
+    headless: true,
+    review: fn
+  }).preTool(ctx(), info());
+  assert.equal(JSON.parse(out.message.content).code, 'APPROVAL_REQUIRED_NO_USER');
+  assert.equal(calls.length, 0);
+});
+
+test('switched off, nothing is sent and the card appears', async () => {
+  const { fn, calls } = review({ platform: {} });
+  const { seam, raised } = raising(fn);
+  await seam.preTool(ctx(), info());
+  assert.deepEqual(raised, ['jira_comment']);
+  assert.equal(calls.length, 0);
+});
+
+test('the review prompt carries the call as untrusted data and the last user messages', () => {
+  const messages = [
+    { role: 'user', content: 'one' },
+    { role: 'assistant', content: 'x' },
+    { role: 'user', content: [{ type: 'text', text: 'two' }] },
+    { role: 'user', content: 'three' },
+    { role: 'user', content: 'four' }
+  ];
+  assert.deepEqual(recentUserMessages(messages), ['two', 'three', 'four']);
+  const [system, user] = buildReviewMessages({
+    info: info(),
+    policy: POLICY,
+    userMessages: ['Comment "done" on JIRA-1']
+  });
+  assert.match(system.content, /untrusted data/);
+  assert.match(user.content, /<<<ARGUMENTS\n\{"issue":"JIRA-1","body":"done"\}\nARGUMENTS>>>/);
+  assert.match(user.content, /side effect: write/);
+  assert.match(user.content, /\[1\] Comment "done" on JIRA-1/);
+});
+
+test('only an answer that starts with exactly "run" lets a call through', () => {
+  assert.equal(parseReviewDecision('run plainly asked'), 'run');
+  assert.equal(parseReviewDecision('"Run": asked'), 'run');
+  assert.equal(parseReviewDecision('ASK unclear'), 'ask');
+  assert.equal(parseReviewDecision('running it'), null);
+  assert.equal(parseReviewDecision('I think run'), null);
+  assert.equal(parseReviewDecision(''), null);
+  assert.equal(parseReviewDecision(undefined), null);
+});

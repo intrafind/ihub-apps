@@ -259,6 +259,42 @@ for the MCP gateway or the direct tool API. A call that a person approved runs t
 more before it runs. A scheduled task's **Always allow for this task** still counts after a hook's
 `ask`.
 
+## Review before asking
+
+With **Review before asking** on, a model you choose looks at a call before iHub asks a person.
+If the call is plainly what the person asked for, it runs without an approval card. Otherwise
+the card appears as before. Set it under **Admin → Tool approval → Review before asking**
+(`toolApproval.review`). It is off by default.
+
+```json
+"toolApproval": {
+  "review": { "enabled": true, "modelId": "gpt-5-mini", "timeoutMs": 15000 }
+}
+```
+
+The review only answers for calls that ask because of a **mode** (`writes` or `always`, on any
+layer). A person always decides on:
+
+- a call that an **Always ask** rule matches;
+- a call that a `preTool` hook asked about;
+- a new or changed action;
+- a call in a run that nobody started (see [Runs nobody started](#runs-nobody-started)).
+
+The review fails closed. The card appears when the model answers anything other than "run",
+when it fails or takes longer than `timeoutMs` (1 to 60 seconds, default 15), or when the person
+may not use the review model. The review is only used where a person could approve: where nobody
+can, the call is still refused (see [Where nobody can approve](#where-nobody-can-approve)).
+
+The review model receives the tool's name, description, side effect and data flow, the call's
+arguments and the person's last three messages, each cut short. Choose a model that may receive
+this data. Its usage counts for the person, like the chat's own calls.
+
+In the chat, a call the review let through says **approved by the automatic review** in the
+activity list. Each decision is written to the audit log (`by: "review"`) and counted on
+`ihub.tool_policy.decisions` with `ihub.tool_policy.source="review"` (see
+[Telemetry](telemetry.md)). A review model can be misled by text in the conversation, so keep
+**Always ask** rules for the actions that must never run without a person.
+
 ## New and changed actions
 
 A vendor can add an action to an integration, or change what an existing one does, after you

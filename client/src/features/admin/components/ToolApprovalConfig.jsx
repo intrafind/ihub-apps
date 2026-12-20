@@ -1,7 +1,7 @@
 // SPDX-FileCopyrightText: IntraFind Software AG
 // SPDX-License-Identifier: LicenseRef-iHub-Apps
 
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import Icon from '../../../shared/components/Icon';
 import { makeAdminApiCall } from '../../../api/adminApi';
@@ -10,6 +10,7 @@ import { useAdminConfigLoad } from '../hooks/useAdminConfigLoad';
 import { useDirtyReport } from '../hooks/useDirtyReport';
 import { ApprovalModeSelect } from './ToolApprovalFields';
 import { useSaveSection } from './SaveSections';
+import { getLocalizedContent } from '../../../utils/localizeContent';
 
 /**
  * The platform's tool approval defaults (`platform.json` → `toolApproval.defaults`)
@@ -51,6 +52,26 @@ export function toolApprovalPatchFromForm(form) {
 }
 
 /**
+ * The review block (`toolApproval.review`, #4485) as a merge patch: switched
+ * on only together with a model, the model `null` when none is chosen.
+ *
+ * @param {{reviewEnabled?: boolean, reviewModelId?: string}} form
+ * @returns {{enabled: boolean, modelId: string|null}}
+ */
+export function reviewPatchFromForm(form) {
+  const modelId = form?.reviewModelId || null;
+  return { enabled: form?.reviewEnabled === true && modelId !== null, modelId };
+}
+
+/** Whether the review fields differ between two forms. */
+function reviewChanged(a, b) {
+  return (
+    Boolean(a?.reviewEnabled) !== Boolean(b?.reviewEnabled) ||
+    (a?.reviewModelId || '') !== (b?.reviewModelId || '')
+  );
+}
+
+/**
  * Admin → Security → Tool approval (#2945): the platform defaults that decide
  * whether a person approves a model's tool call before it runs. Installations,
  * tools, actions and apps can only tighten these.
@@ -60,8 +81,16 @@ export function toolApprovalPatchFromForm(form) {
  * @param {(dirty: boolean) => void} [props.onDirtyChange] - Reports unsaved edits to the page.
  */
 function ToolApprovalConfig({ onDirtyChange }) {
-  const { t } = useTranslation();
-  const [form, setForm] = useState({ default: '', internal: '', external: '' });
+  const { t, i18n } = useTranslation();
+  const [form, setForm] = useState({
+    default: '',
+    internal: '',
+    external: '',
+    reviewEnabled: false,
+    reviewModelId: ''
+  });
+  // Text models the review may use (#4485).
+  const [models, setModels] = useState([]);
   // The form as last loaded or saved; null until it loaded.
   const [savedForm, setSavedForm] = useState(null);
   const dirty = useDirtyReport(savedForm, form, onDirtyChange);
@@ -77,10 +106,13 @@ function ToolApprovalConfig({ onDirtyChange }) {
           (await makeAdminApiCall('/admin/configs/platform', { method: 'GET' })).data,
         onLoad: data => {
           const defaults = data?.toolApproval?.defaults || {};
+          const review = data?.toolApproval?.review || {};
           const loaded = {
             default: defaults.default || '',
             internal: defaults.internal || '',
-            external: defaults.external || ''
+            external: defaults.external || '',
+            reviewEnabled: review.enabled === true,
+            reviewModelId: typeof review.modelId === 'string' ? review.modelId : ''
           };
           setForm(loaded);
           setSavedForm(loaded);
@@ -89,6 +121,29 @@ function ToolApprovalConfig({ onDirtyChange }) {
     }
   });
   const ready = load.status === 'ready';
+
+  useEffect(() => {
+    let active = true;
+    makeAdminApiCall('/admin/models')
+      .then(response => {
+        if (!active) return;
+        const all = Array.isArray(response?.data?.items) ? response.data.items : [];
+        setModels(
+          all.filter(
+            m =>
+              m.enabled !== false &&
+              !m.supportsImageGeneration &&
+              (m.modelType || 'chat') === 'chat'
+          )
+        );
+      })
+      .catch(() => {
+        /* the select keeps the stored model only */
+      });
+    return () => {
+      active = false;
+    };
+  }, []);
 
   /** Saves the defaults. Resolves `false` when nothing was saved, so the page's bar stops. */
   const save = async () => {
@@ -100,9 +155,14 @@ function ToolApprovalConfig({ onDirtyChange }) {
       // page's other cards save platform.json through their own routes, so the
       // revision this card loaded is stale after any of them saved, and a
       // guarded POST would report a conflict with the admin's own change.
+      const body = toolApprovalPatchFromForm(form);
+      // The review block only when it changed, so a save of the defaults leaves it alone.
+      if (reviewChanged(form, savedForm)) {
+        body.toolApproval = { ...body.toolApproval, review: reviewPatchFromForm(form) };
+      }
       await makeAdminApiCall('/admin/configs/platform', {
         method: 'PATCH',
-        body: toolApprovalPatchFromForm(form)
+        body
       });
       setSavedForm(form);
       setMessage({
@@ -222,6 +282,78 @@ function ToolApprovalConfig({ onDirtyChange }) {
           )}
         />
       </div>
+
+      <fieldset className="space-y-3 border-t border-gray-200 dark:border-gray-700 pt-4">
+        <legend className="sr-only">
+          {t('admin.toolApproval.review.title', 'Review before asking')}
+        </legend>
+        <div className="flex items-start gap-3">
+          <input
+            id="tool-approval-review-enabled"
+            type="checkbox"
+            className="mt-1 h-4 w-4 rounded border-gray-300 text-admin-accent focus:ring-admin-accent"
+            checked={form.reviewEnabled}
+            onChange={e => setForm(prev => ({ ...prev, reviewEnabled: e.target.checked }))}
+            aria-describedby="tool-approval-review-help"
+          />
+          <div>
+            <label
+              htmlFor="tool-approval-review-enabled"
+              className="text-sm font-medium text-gray-900 dark:text-white"
+            >
+              {t('admin.toolApproval.review.title', 'Review before asking')}
+            </label>
+            <p
+              id="tool-approval-review-help"
+              className="mt-1 text-sm text-gray-600 dark:text-gray-400"
+            >
+              {t(
+                'admin.toolApproval.review.help',
+                'A model looks at a call before a person is asked. If the call is plainly what the person asked for, it runs without an approval card. Calls that a rule or hook asks about, new or changed actions and runs nobody started always ask a person. If the review fails, the card appears.'
+              )}
+            </p>
+          </div>
+        </div>
+        <div className="md:w-1/2">
+          <label
+            htmlFor="tool-approval-review-model"
+            className="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-1"
+          >
+            {t('admin.toolApproval.review.model', 'Review model')}
+          </label>
+          <select
+            id="tool-approval-review-model"
+            value={form.reviewModelId}
+            onChange={e => setForm(prev => ({ ...prev, reviewModelId: e.target.value }))}
+            disabled={!form.reviewEnabled}
+            className="block w-full rounded-md border-gray-300 dark:border-gray-600 dark:bg-gray-700 dark:text-white shadow-sm text-sm disabled:opacity-60"
+          >
+            <option value="">{t('admin.toolApproval.review.modelNone', 'Choose a model')}</option>
+            {form.reviewModelId && !models.some(m => m.id === form.reviewModelId) && (
+              <option value={form.reviewModelId}>{form.reviewModelId}</option>
+            )}
+            {models.map(model => (
+              <option key={model.id} value={model.id}>
+                {getLocalizedContent(model.name, i18n.language) || model.id}
+              </option>
+            ))}
+          </select>
+          <p className="mt-1 text-xs text-gray-500 dark:text-gray-400">
+            {t(
+              'admin.toolApproval.review.modelHelp',
+              "It receives the tool, the call's arguments and the person's last three messages. It is used only for people whose groups may use it; for everyone else the card appears."
+            )}
+          </p>
+          {form.reviewEnabled && !form.reviewModelId && (
+            <p role="alert" className="mt-1 text-xs text-red-700 dark:text-red-300">
+              {t(
+                'admin.toolApproval.review.modelRequired',
+                'Choose a model, or the review stays off.'
+              )}
+            </p>
+          )}
+        </div>
+      </fieldset>
     </div>
   );
 }

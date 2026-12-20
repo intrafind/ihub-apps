@@ -18,6 +18,8 @@
  *     onRaised(interaction, info, ctx, payload)   projection of a pause (frames, logs)
  *     onDenied(info, ctx, payload)                projection of a refusal
  *     pendingMessage(interaction, info) → payload of the awaiting tool message
+ *     review(info, ctx, policy) → boolean   true: an admin's review model let the call run
+ *                                           without asking (#4485); default reads the platform
  *   })
  *
  * With a person who can answer, the call is turned into an `approval`
@@ -26,6 +28,11 @@
  * result, which the surface replaces with the real result once the call is
  * approved and run (chat: the server runs the stored call, the model never
  * re-issues it).
+ *
+ * Before a person is asked, the review (`toolApproval.review`, #4485) may let
+ * a call whose ask comes from a mode run without a card. It never answers
+ * for a rule, a hook or a new or changed action, and it is not consulted
+ * where nobody can be asked.
  *
  * Without one, the headless fallback decides:
  *
@@ -44,6 +51,7 @@ import {
 } from '../../../../shared/toolApproval.js';
 import { resolveToolApproval } from '../../../utils/toolApproval.js';
 import { toolDisplayOf } from '../../../utils/toolDisplay.js';
+import { reviewToolCall } from '../../tools/toolApprovalReview.js';
 
 /** Payload of the tool result a refused call (nobody can approve) hands the model. */
 export function noUserPayload(toolName) {
@@ -222,7 +230,8 @@ export function approvalSeam({
   fallback = null,
   onRaised = null,
   onDenied = null,
-  pendingMessage = awaitingApprovalPayload
+  pendingMessage = awaitingApprovalPayload,
+  review = reviewToolCall
 } = {}) {
   return {
     name: 'approval',
@@ -252,6 +261,8 @@ export function approvalSeam({
         content: JSON.stringify(payload)
       });
       const canAsk = typeof raise === 'function' && !headless;
+      // A person could be asked: the admin's review model may answer first.
+      if (canAsk && typeof review === 'function' && (await review(info, ctx, policy))) return null;
       if (canAsk) {
         const interaction = await raise(info, ctx, policy);
         const payload = pendingMessage(interaction, info);

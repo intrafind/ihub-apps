@@ -601,6 +601,8 @@ function callRow(run, { tool, stream }, finished, stepped = false) {
       origin: tool?.activityOrigin || stream?.activityOrigin || null,
       // The server says the hits are on the open web: a share keeps them.
       publicHits: tool?.publicHits === true ? true : undefined,
+      // Ran without a card: the admin's review model let it (#4485).
+      approvedBy: tool?.approvedBy === 'review' ? 'review' : undefined,
       // What the server declared the call came to: the hits of a search (0
       // included), whether a read delivered text (`opened`, `empty`). null =
       // not declared, never worked out from `sources`.

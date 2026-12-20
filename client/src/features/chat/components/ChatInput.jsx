@@ -61,6 +61,8 @@ import { entryKey } from '../utils/chatFileUpload';
 import useComposerGuardrails from '../hooks/useComposerGuardrails';
 import { browserRefusalOf, maskText } from '../utils/composerGuardrails';
 import { foundCounts } from '../utils/guardrailText';
+import ContextUsageButton from '../context/ContextUsageButton';
+import { contextPartsOf } from '../context/contextParts';
 import { useGuardrailPrompt } from '../../../shared/contexts/guardrailPromptContextValue';
 import { useAnnounce } from '../../../shared/announce/AnnouncerProvider';
 import ComposerQuote from '../../workspace/components/ComposerQuote';
@@ -451,7 +453,12 @@ function ChatInput({
     for (let i = messages.length - 1; i >= 0; i--) {
       const ctx = messages[i]?.context;
       if (ctx && Number(ctx.inputTokens) >= 0 && Number(ctx.contextWindow) > 0) {
-        return { inputTokens: Number(ctx.inputTokens), index: i };
+        return {
+          inputTokens: Number(ctx.inputTokens),
+          index: i,
+          // What fills that figure (#4486), when the server split it.
+          breakdown: ctx.breakdown || null
+        };
       }
     }
     return null;
@@ -512,6 +519,20 @@ function ChatInput({
     systemTokens,
     serverContext
   ]);
+
+  // What fills the window (#4486): the server's split plus what came after it.
+  const contextBreakdown = useMemo(
+    () =>
+      contextUsage
+        ? contextPartsOf({
+            serverBreakdown: serverContext?.breakdown || null,
+            systemTokens,
+            addedTokens:
+              contextUsage.inputTokens - (serverContext ? serverContext.inputTokens : systemTokens)
+          })
+        : null,
+    [contextUsage, serverContext, systemTokens]
+  );
 
   // Warn as the window fills up: the indicator is the only place a user can see
   // a multiturn conversation approaching the limit.
@@ -1267,14 +1288,14 @@ function ChatInput({
                 { hours: temporaryHours }
               )}
           </span>
-          <span className={`shrink-0 whitespace-nowrap justify-self-end ${contextUsageTone}`}>
-            {contextUsage &&
-              !fileTokenWarning &&
-              t('chat.contextUsage', {
-                used: contextUsage.inputTokens.toLocaleString(i18n.language),
-                total: contextUsage.contextWindow.toLocaleString(i18n.language),
-                defaultValue: '~{{used}} / {{total}} context tokens'
-              })}
+          <span className="shrink-0 whitespace-nowrap justify-self-end">
+            {contextUsage && !fileTokenWarning && (
+              <ContextUsageButton
+                usage={contextUsage}
+                breakdown={contextBreakdown}
+                className={contextUsageTone}
+              />
+            )}
           </span>
         </div>
       )}

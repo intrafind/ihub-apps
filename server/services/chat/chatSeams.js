@@ -141,7 +141,12 @@ export function chatTurnSeam({
   // and after each reply: tool results (pages a research read) fill it, and
   // only the server holds them.
   const reportContext = (ctx, state) => {
-    if (state) emit(ctx, SSE_V2_EVENTS.CONTEXT_USAGE, { ...state, step: ctx.iteration });
+    if (!state) return;
+    // What fills it (#4486): instructions, tools, conversation, tool results.
+    const figure = contextTracker?.withBreakdown
+      ? contextTracker.withBreakdown(state, ctx.messages, ctx.tools)
+      : state;
+    emit(ctx, SSE_V2_EVENTS.CONTEXT_USAGE, { ...figure, step: ctx.iteration });
   };
   return {
     name: 'chat-turn',
@@ -490,6 +495,8 @@ export function chatToolSeam({
         // A `delegate` call: the sub-agent it starts, by the run id the call
         // gives it (`delegation/childRun.js`).
         ...(child ? { child } : {}),
+        // Ran without a card because the admin's review model let it (#4485).
+        ...(info.reviewedBy === 'review' ? { approvedBy: 'review' } : {}),
         ...(mcp
           ? {
               mcpApp: {
