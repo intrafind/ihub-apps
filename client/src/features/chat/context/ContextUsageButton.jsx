@@ -79,7 +79,7 @@ export default function ContextUsageButton({ usage, breakdown, className = '' })
       <button
         ref={buttonRef}
         type="button"
-        className={`whitespace-nowrap rounded underline-offset-2 hover:underline focus:outline-none focus-visible:ring-2 focus-visible:ring-focus ${className}`}
+        className={`inline-flex min-h-6 items-center whitespace-nowrap rounded underline-offset-2 hover:underline focus:outline-none focus-visible:ring-2 focus-visible:ring-focus ${className}`}
         aria-expanded={open}
         aria-controls={panelId}
         onClick={() => setOpen(value => !value)}
