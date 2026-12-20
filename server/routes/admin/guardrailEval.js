@@ -469,6 +469,9 @@ export default function registerAdminGuardrailEvalRoutes(app) {
     );
     // The id, never the name: a name is the admin's text.
     res.setHeader('Content-Disposition', `attachment; filename="${set.id}.${format}"`);
+    res.setHeader('X-Content-Type-Options', 'nosniff');
+    // A CSV or JSONL download (attachment, nosniff): never interpreted as HTML.
+    // nosemgrep: javascript.express.security.audit.xss.direct-response-write.direct-response-write
     res.send(format === 'csv' ? toCsv(entries) : toJsonl(entries));
   });
 
