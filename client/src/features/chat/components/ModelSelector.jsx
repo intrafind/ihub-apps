@@ -259,7 +259,7 @@ function ModelSelector({
                         {router && (
                           /* The router picks the model per message: the chat
                              then names the model under each answer. */
-                          <div className="mt-0.5 flex items-center gap-1 text-xs font-medium text-indigo-600 dark:text-indigo-400">
+                          <div className="mt-0.5 flex items-center gap-1 text-xs font-medium text-primary-fg">
                             <Icon name="sparkles" size="xs" aria-hidden="true" />
                             {t('modelRouting.router.badge', 'Only models cleared for your chat')}
                           </div>
