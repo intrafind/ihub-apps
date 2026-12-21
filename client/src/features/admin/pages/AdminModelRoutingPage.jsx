@@ -8,6 +8,8 @@ import { useAnnounce } from '../../../shared/announce/AnnouncerProvider';
 import { getLocalizedContent } from '../../../utils/localizeContent';
 import AdminLoadGate from '../components/AdminLoadGate';
 import AdminSaveBar from '../components/AdminSaveBar';
+import UnsavedChangesDialog from '../components/UnsavedChangesDialog';
+import { useUnsavedChanges } from '../hooks/useUnsavedChanges';
 import ModelsTabsHeader from '../components/ModelsTabsHeader';
 import Switch from '../../../shared/components/Switch';
 import { useAdminConfigLoad } from '../hooks/useAdminConfigLoad';
@@ -128,10 +130,11 @@ function AdminModelRoutingPage() {
     [chatModels]
   );
 
-  const dirty = useMemo(
-    () => Boolean(view && draft && JSON.stringify(view.config) !== JSON.stringify(draft)),
-    [view, draft]
-  );
+  const {
+    isDirty: dirty,
+    blocker,
+    markSaved
+  } = useUnsavedChanges(view && draft ? view.config : null, draft);
 
   const update = useCallback(change => {
     setDraft(current => {
@@ -158,13 +161,15 @@ function AdminModelRoutingPage() {
         headers: etag ? { 'If-Match': etag } : {}
       });
       setEtag(response.headers?.etag || null);
+      markSaved();
       applyView({ ...view, ...response.data });
       announce(t('admin.modelRouting.saved', 'Routing saved. It applies to the next message.'));
     } catch (error) {
-      setSaveError(
+      const message =
         error?.response?.data?.detail ||
-          t('admin.modelRouting.saveFailed', 'The routing could not be saved.')
-      );
+        t('admin.modelRouting.saveFailed', 'The routing could not be saved.');
+      setSaveError(message);
+      announce(message);
     } finally {
       setSaving(false);
     }
@@ -195,6 +200,15 @@ function AdminModelRoutingPage() {
         body: { text: sample, config: draft }
       });
       setTrial(response.data);
+      announce(
+        response.data?.modelId
+          ? t('admin.modelRouting.try.result', {
+              level: levelName(response.data.level),
+              model: nameOf(response.data.modelId),
+              defaultValue: 'Level {{level}}. Automatic picks {{model}}.'
+            })
+          : t('admin.modelRouting.try.done', 'The result is shown below.')
+      );
     } catch (error) {
       setTrial(null);
       setTrialError(
@@ -814,11 +828,7 @@ function AdminModelRoutingPage() {
             </div>
             {trialError && <p className="text-sm text-danger">{trialError}</p>}
             {trial && (
-              <div
-                className="space-y-3 text-sm text-fg"
-                data-testid="model-routing-trial"
-                aria-live="polite"
-              >
+              <div className="space-y-3 text-sm text-fg" data-testid="model-routing-trial">
                 <p>
                   {trial.modelId
                     ? t('admin.modelRouting.try.result', {
@@ -899,11 +909,8 @@ function AdminModelRoutingPage() {
             )}
           </Card>
 
-          {saveError && (
-            <p className="text-sm text-danger" role="alert">
-              {saveError}
-            </p>
-          )}
+          {saveError && <p className="text-sm text-danger">{saveError}</p>}
+          <UnsavedChangesDialog blocker={blocker} />
           <AdminSaveBar
             dirty={dirty}
             saving={saving}
