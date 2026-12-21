@@ -30,6 +30,12 @@
       "rules": ["vm"],
       "reason": "A regular expression from configuration is run with a time limit: the vm context only runs re.test(text) on a compiled RegExp, so a catastrophic pattern cannot block the event loop. No input runs as code.",
       "removal": null
+    },
+    {
+      "path": "services/documents/pptxScript/scriptHost.cjs",
+      "rules": ["vm"],
+      "reason": "Preview feature pptxScripts (off by default): the PptxGenJS script a model writes runs in a separate Node process under the permission model (no network, file reads only of its own folder and node_modules, no child processes, empty environment, time and memory limits), in a vm context that only holds pres, brand and console. It is not a full sandbox; an admin turns it on to test it.",
+      "removal": null
     }
   ]
 }

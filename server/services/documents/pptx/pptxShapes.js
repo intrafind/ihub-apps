@@ -2,6 +2,7 @@
 // SPDX-License-Identifier: LicenseRef-iHub-Apps
 
 import { xmlEscape } from '../ooxml/opcPackage.js';
+import { iconShape } from './icons.js';
 import {
   EMU_PER_INCH,
   EMU_PER_POINT,
@@ -109,8 +110,13 @@ const solid = hex => `<a:solidFill><a:srgbClr val="${hex}"/></a:solidFill>`;
  */
 const PART_SIZES = { number: 3200, label: 1100, title: 1600, text: 1300 };
 
+/** The height an icon takes at the top of a box, with the gap under it (EMU). */
+const ICON_BAND = Math.round(0.5 * EMU_PER_INCH);
+const ICON_SIZE = Math.round(0.36 * EMU_PER_INCH);
+
 function partsOf(item) {
   const parts = [];
+  if (item.icon) parts.push({ key: 'icon', paragraphs: [] });
   for (const key of ['number', 'label', 'title']) {
     if (item[key]) parts.push({ key, paragraphs: [{ runs: [{ text: item[key] }] }] });
   }
@@ -125,6 +131,10 @@ function partsOf(item) {
 function heightOf(parts, width, scale) {
   let height = 0;
   for (const { key, paragraphs } of parts) {
+    if (key === 'icon') {
+      height += ICON_BAND;
+      continue;
+    }
     const size = (PART_SIZES[key] * scale) / 100;
     for (const paragraph of paragraphs) {
       const indent = paragraph.list ? 0.25 * EMU_PER_INCH : 0;
@@ -171,6 +181,7 @@ function fit(parts, inner, onOverflow, start = 1) {
 
 function partsXml(parts, colours, scale, { lang, linkId, align }) {
   return parts
+    .filter(({ key }) => key !== 'icon')
     .map(({ key, paragraphs }) => {
       const sz = Math.round((PART_SIZES[key] * scale) / 100) * 100;
       const colour = key === 'label' || key === 'number' ? colours.label : colours.text;
@@ -212,9 +223,18 @@ export function naturalHeight(items, width, scale = 1) {
   return Math.max(MIN_BOX_HEIGHT, Math.round(tallest + 2 * INSET + 0.08 * EMU_PER_INCH));
 }
 
-function rectXml({ id, name, rect, fill, line = '<a:ln><a:noFill/></a:ln>', body = '', bodyPr }) {
+function rectXml({
+  id,
+  name,
+  rect,
+  fill,
+  line = '<a:ln><a:noFill/></a:ln>',
+  body = '',
+  bodyPr,
+  topInset = INSET
+}) {
   const txBody = body
-    ? `<p:txBody><a:bodyPr wrap="square" lIns="${INSET}" tIns="${INSET}" rIns="${INSET}" bIns="${INSET}" rtlCol="0" anchor="t">${bodyPr || '<a:normAutofit/>'}</a:bodyPr><a:lstStyle/>${body}</p:txBody>`
+    ? `<p:txBody><a:bodyPr wrap="square" lIns="${INSET}" tIns="${topInset}" rIns="${INSET}" bIns="${INSET}" rtlCol="0" anchor="t">${bodyPr || '<a:normAutofit/>'}</a:bodyPr><a:lstStyle/>${body}</p:txBody>`
     : '';
   return `<p:sp><p:nvSpPr><p:cNvPr id="${id}" name="${xmlEscape(name)}"/><p:cNvSpPr/><p:nvPr/></p:nvSpPr><p:spPr><a:xfrm><a:off x="${Math.round(rect.x)}" y="${Math.round(rect.y)}"/><a:ext cx="${Math.max(1, Math.round(rect.cx))}" cy="${Math.max(1, Math.round(rect.cy))}"/></a:xfrm><a:prstGeom prst="rect"><a:avLst/></a:prstGeom>${fill ? solid(fill) : '<a:noFill/>'}${line}</p:spPr>${txBody}</p:sp>`;
 }
@@ -236,6 +256,7 @@ function box(item, rect, { name, ctx, onOverflow, rule = true, scale: start = 1 
   const inner = { cx: rect.cx - 2 * INSET, cy: rect.cy - 2 * INSET };
   const { scale, autofit } = fit(parts, inner, onOverflow, start);
   const groupId = ctx.nextId();
+  const iconBand = item.icon ? ICON_BAND : 0;
   const shapes = [
     rectXml({
       id: ctx.nextId(),
@@ -243,9 +264,22 @@ function box(item, rect, { name, ctx, onOverflow, rule = true, scale: start = 1 
       rect,
       fill: colours.fill,
       body: partsXml(parts, colours, scale, ctx),
-      bodyPr: autofit
+      bodyPr: autofit,
+      topInset: INSET + iconBand
     })
   ];
+  if (item.icon) {
+    // Below the rule of a light box, at the left of the text.
+    const top = rect.y + INSET + (tone === 'light' && rule ? RULE : 0);
+    shapes.push(
+      iconShape({
+        id: ctx.nextId(),
+        name: item.icon,
+        rect: { x: rect.x + INSET, y: top, cx: ICON_SIZE, cy: ICON_SIZE },
+        color: colours.label
+      })
+    );
+  }
   if (tone === 'light' && rule) {
     shapes.push(
       rectXml({

@@ -1158,7 +1158,7 @@ Some protections are repository settings, not files, and need a repository admin
 1. **Secret scanning and push protection** (Settings → Advanced Security): push protection rejects a push that contains a known secret format before it reaches GitHub.
 2. **CodeQL query suite** (Settings → Advanced Security → CodeQL analysis): switch the default setup to the **Extended** suite for the full security query set.
 3. **Dependabot alerts and security updates** (Settings → Advanced Security): `.github/dependabot.yml` only configures version updates.
-4. **Ruleset for `main`** (Settings → Rules → Rulesets): require the status checks *Dependency review*, *Secret scan*, *Admin route audit*, *axe-core*, *jsx-a11y (changed lines)*, *test-quick* and *Build Check*, and add *Require code scanning results* for CodeQL (high or higher), then for Semgrep and zizmor once their findings are triaged.
+4. **Ruleset for `main`** (Settings → Rules → Rulesets): require the status check *pr-tests* (`pr.yml`), which waits for every pull request check, including the security jobs, and add *Require code scanning results* for CodeQL (high or higher), then for Semgrep and zizmor once their findings are triaged.
 5. **SHA-pinned actions** (Settings → Actions → General): require actions to be pinned to a full-length commit SHA. All workflows already are; Dependabot keeps the pins current.
 
 ### Verifying a Release

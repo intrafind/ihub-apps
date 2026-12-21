@@ -532,6 +532,10 @@
           "age": "number",
           "sizeApprox": "number"
         },
+        "config/modelRouting.json": {
+          "age": "number",
+          "sizeApprox": "number"
+        },
         "config/models.json": {
           "age": "number",
           "sizeApprox": "number"
@@ -3699,6 +3703,7 @@
           "connectTimeoutMs": "object",
           "contentMarking": "object",
           "contextWindow": "object",
+          "dataHandling": "object",
           "default": "object",
           "description": "object",
           "enabled": "object",
@@ -3715,6 +3720,7 @@
           "provider": "object",
           "providerId": "object",
           "requestDelayMs": "object",
+          "routing": "object",
           "sampling": "object",
           "streamIdleTimeoutMs": "object",
           "supportsAudio": "object",
@@ -4348,6 +4354,7 @@
         "conversations": "number",
         "errors": "number",
         "events": "number",
+        "masked": "number",
         "observed": "number",
         "overridden": "number",
         "people": "number",
@@ -4359,6 +4366,7 @@
         {
           "block": "number",
           "error": "number",
+          "mask": "number",
           "observe": "number",
           "t": "string",
           "warn": "number"
@@ -4370,6 +4378,7 @@
         "conversations": "number",
         "errors": "number",
         "events": "number",
+        "masked": "number",
         "observed": "number",
         "overridden": "number",
         "people": "number",
@@ -5287,6 +5296,7 @@
           "context?": "object",
           "finishReason?": "string",
           "id": "string",
+          "model?": "string",
           "provenance?": "object",
           "role": "string",
           "runId": "string",

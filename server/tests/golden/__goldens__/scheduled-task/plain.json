@@ -673,6 +673,7 @@
         "content": "Record A-1 is open.",
         "finishReason": "stop",
         "id": "<id:11>",
+        "model": "golden-model",
         "provenance": {
           "ai_generated": true,
           "content_hash": {

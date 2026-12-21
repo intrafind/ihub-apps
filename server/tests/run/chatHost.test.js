@@ -21,6 +21,7 @@ import { promisify } from 'node:util';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import {
   ChatHost,
+  answerFields,
   limitOriginOf,
   loopStartOf,
   turnBudgets
@@ -540,11 +541,26 @@ describe('the stored activity of a turn picked up after a restart', () => {
         chatId: CHAT_ID,
         runId: RUN_ID,
         summary: { status: 'completed', content: 'Both closed.' },
+        message: answerFields(turn),
         clientConnected: false
       });
       const { messages } = await repository.getMessages(CHAT_ID);
       assert.deepEqual(callIdsOf(messages.at(-1).activity), ['c1', 'c2']);
+      assert.equal(messages.at(-1).model, 'gpt-4o', 'the answer names the model that wrote it');
     });
+  });
+
+  it("stores the model that wrote the answer next to the host's own fields", () => {
+    assert.deepEqual(answerFields({ model: { id: 'gpt-4o' } }, { wake: { id: 'w' } }), {
+      wake: { id: 'w' },
+      model: 'gpt-4o'
+    });
+    assert.deepEqual(answerFields({ model: null }), {}, 'no model, no field');
+    assert.deepEqual(
+      answerFields({ model: { id: 'oa' } }, { model: 'app:summarizer/oa' }),
+      { model: 'app:summarizer/oa' },
+      'the label the inference API set stays'
+    );
   });
 });
 

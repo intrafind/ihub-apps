@@ -20,6 +20,7 @@ import { matchesModelFilter, modelSupportsTools } from '../../../shared/modelCap
 import { applyHistoryFileBudget } from '../../../shared/historyFileBudget.js';
 import { copyKnownTokenParts } from '../../../shared/tokenEstimator.js';
 import { chatContextInventory } from './chatContextTools.js';
+import { isClearedFor, isRouterId } from '../../../shared/routing/levels.js';
 import { applyProjectTestScope } from '../knowledge/projectTestScope.js';
 import {
   isVoiceTurn,
@@ -402,9 +403,11 @@ export function filterModelsForApp(models, app) {
   // share the models list but are served by their own routes.
   let availableModels = models.filter(model => (model.modelType || 'chat') === 'chat');
 
-  // Filter by allowedModels if specified
-  if (app?.allowedModels && app.allowedModels.length > 0) {
-    availableModels = availableModels.filter(model => app.allowedModels.includes(model.id));
+  // Filter by allowedModels if specified. The router (`auto`) is not a model:
+  // it is split out first, so `["auto"]` alone leaves every model to route to.
+  const allowedModelIds = (app?.allowedModels || []).filter(id => !isRouterId(id));
+  if (allowedModelIds.length > 0) {
+    availableModels = availableModels.filter(model => allowedModelIds.includes(model.id));
   }
 
   // Filter by tools requirement (a bound integration or websearch config both
@@ -491,7 +494,8 @@ class RequestBuilder {
     resolvedApp = null,
     offersDelegation = false,
     offersFollowUps = false,
-    offersNotify = false
+    offersNotify = false,
+    routing = null
   }) {
     try {
       const { data: apps } = configCache.getApps();
@@ -549,6 +553,14 @@ class RequestBuilder {
       // applied to /api/models and the OpenAI-compatible proxy
       // (server/routes/openaiProxy.js). A model id that doesn't exist at all
       // falls through to normal fallback resolution below, unchanged.
+      // The router is not a model: a turn names it only before it is routed
+      // (`chatTurnStart.routeModel`). One that reaches here unrouted is refused
+      // rather than sent to the default model, which may not be cleared.
+      if (isRouterId(modelId)) {
+        const error = new Error('Automatic model selection is not available.');
+        error.code = 'routingUnavailable';
+        return { success: false, error };
+      }
       let requestedModelId = modelId;
       if (requestedModelId) {
         // Normalize to the configured casing up front so the permission
@@ -612,6 +624,18 @@ class RequestBuilder {
         );
         error.code = errorCode;
         return { success: false, error };
+      }
+
+      // A routed turn runs on the model routing picked, or not at all: no
+      // fallback, and the model must still be cleared for the turn's level.
+      if (routing) {
+        const routed = permittedModels.find(m => m.id === routing.modelId);
+        const levels = configCache.getModelRouting?.()?.levels;
+        if (!routed || !isClearedFor(levels, routed, routing.level)) {
+          const error = new Error('No approved model can take this message.');
+          error.code = 'routingNoEligibleModel';
+          return { success: false, error };
+        }
       }
 
       // Find the default model from the permitted list, or fall back to global default
@@ -981,6 +1005,8 @@ class RequestBuilder {
           app: turnApp,
           activeSkills,
           model,
+          // The routing decision the model came from ("Automatisch"), or null.
+          routing: routing || null,
           llmMessages,
           tools,
           toolSearch,
