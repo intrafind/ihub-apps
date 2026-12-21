@@ -721,9 +721,10 @@ class ConfigCache {
           key,
           error: err.message
         });
-        if (!isCurrent()) return;
-        // The last good copy stays, but the reload still failed: the metric says so.
+        // The last good copy stays, but this reload failed: the metric says so, even when a
+        // newer reload has overtaken it (that one owns the recorded error and the timer).
         reloadError = err;
+        if (!isCurrent()) return;
         this._recordRefreshError(key, err?.message || String(err));
         this._armRefreshTimer(key);
         return;
