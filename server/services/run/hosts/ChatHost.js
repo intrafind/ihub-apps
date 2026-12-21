@@ -574,7 +574,8 @@ export function completedTurnResult({ result, run }) {
  */
 export function answerFields(turn, extra) {
   const fields = { ...extra };
-  if (turn.model?.id) fields.model = turn.model.id;
+  // A label the host set already (the inference API's `app:<id>/<model>`) stays.
+  if (turn.model?.id && !fields.model) fields.model = turn.model.id;
   return fields;
 }
 

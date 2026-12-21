@@ -556,6 +556,11 @@ describe('the stored activity of a turn picked up after a restart', () => {
       model: 'gpt-4o'
     });
     assert.deepEqual(answerFields({ model: null }), {}, 'no model, no field');
+    assert.deepEqual(
+      answerFields({ model: { id: 'oa' } }, { model: 'app:summarizer/oa' }),
+      { model: 'app:summarizer/oa' },
+      'the label the inference API set stays'
+    );
   });
 });
 
