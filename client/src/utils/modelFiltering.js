@@ -7,6 +7,23 @@ import { appHasToolBindings } from '../shared/utils/boundIntegrationRefs.js';
 /** A transcription model: answers audio with its transcript, never a prompt. */
 export const isTranscriptionModel = model => model?.modelType === 'transcription';
 
+/** The router ("Automatisch", automatic model routing), as `fetchModels({ withRouters })` lists it. */
+export const isRouterEntry = model => model?.router === true;
+
+/**
+ * Whether the router can be chosen in an app: the app's own rollout mode, else
+ * the default (`availability` from `GET /api/models?include=routers`).
+ *
+ * @param {Object} router
+ * @param {string} [appId]
+ * @returns {boolean}
+ */
+export function routerAvailableFor(router, appId) {
+  const apps = router?.availability?.apps || {};
+  if (appId && typeof apps[appId] === 'boolean') return apps[appId];
+  return router?.availability?.default === true;
+}
+
 /**
  * Filter models based on app requirements.
  * Mirrors the server-side filterModelsForApp logic in
@@ -25,7 +42,10 @@ export const isTranscriptionModel = model => model?.modelType === 'transcription
  */
 export function filterModelsForApp(models, app) {
   if (!Array.isArray(models)) return [];
-  let filtered = models;
+  // The router only where its rollout mode lets it be chosen.
+  let filtered = models.filter(
+    model => !isRouterEntry(model) || routerAvailableFor(model, app?.id)
+  );
 
   if (app?.allowedModels && app.allowedModels.length > 0) {
     filtered = filtered.filter(model => app.allowedModels.includes(model.id));
@@ -45,7 +65,7 @@ export function filterModelsForApp(models, app) {
 
 /**
  * Pick the initial model ID for an app from a list of available models.
- * Prefers, in order: app.preferredModel (if compatible), a compatible model
+ * Prefers, in order: app.preferredModel (if compatible, the router included), a compatible model
  * flagged default, then the first compatible model. Transcription models are
  * only picked as the app's preferred model: a chat opens on a chat model. Falls back to the full
  * list's default or first entry when no compatible model exists, to avoid
@@ -65,7 +85,9 @@ export function pickInitialModelForApp(models, app) {
     return app.preferredModel;
   }
 
-  const chatPool = pool.filter(m => !isTranscriptionModel(m));
+  // Nothing is preselected for the person: the router only as the app's
+  // preferred model (above), never as the fallback.
+  const chatPool = pool.filter(m => !isTranscriptionModel(m) && !isRouterEntry(m));
   const candidates = chatPool.length > 0 ? chatPool : pool;
   const defaultModel = candidates.find(m => m.default);
   if (defaultModel) return defaultModel.id;

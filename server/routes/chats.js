@@ -1420,7 +1420,8 @@ export default function registerChatRoutes(app, deps = {}) {
         user: req.user,
         chatModel: chatModelOf(chat),
         appId: chat.appId,
-        language: req.headers['accept-language']?.split(',')[0]
+        language: req.headers['accept-language']?.split(',')[0],
+        contentLevel: chat.sensitivity?.level ?? null
       });
       // A temporary chat ran with its project's knowledge but was left off
       // the project's page; kept, it belongs there like any chat.

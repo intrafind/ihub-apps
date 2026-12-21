@@ -187,6 +187,10 @@ function ChatInput({
   // shown above the text and sent with it; `onRemoveQuote` drops it.
   quote = null,
   onRemoveQuote = null,
+  // Where the "+" menu and the model list open: 'up' over the composer (a chat,
+  // composer at the bottom of the page) or 'down' (the start page and the project
+  // page, composer near the top: opening up put the menu far from the "+").
+  menuDirection = 'up',
   // Model selection props
   models = [],
   selectedModel = null,
@@ -1469,6 +1473,7 @@ function ChatInput({
                 onOpen={openCommandMenu}
                 onClose={closeCommandMenu}
                 disabled={isInputDisabled || isProcessing}
+                direction={menuDirection}
                 offCount={
                   offersToolSelection
                     ? picker.rows.filter(row => !isRowOn(row, enabledTools)).length
@@ -1725,6 +1730,7 @@ function ChatInput({
                 // place when the composer is expanded and collapsed. Its
                 // height matches the one-line text row.
                 compact={startsOneLine}
+                dropdownDirection={menuDirection}
               />
             )}
 

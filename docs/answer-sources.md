@@ -39,10 +39,9 @@ Design and background: `concepts/unified-sources/2026-09-30 Answer Sources.md`, 
   modes. On a narrow pane (Outlook) the chip shortens to **AI** and icons, and the accessible name
   keeps the full text (*AI-generated, based on project and web*). An answer stored without
   `answerBasis` shows no chip.
-- **The model that wrote the answer** ends the chip (**Model knowledge · GPT-4o**), on every
-  answer, with or without [automatic model routing](model-routing.md). It is the model's display
-  name, or its id when the model is no longer in the list; a long name is cut short on a narrow
-  pane. The answer stores it as `model`, so a reopened chat still shows it. Answers stored before
+- **The model that wrote the answer** is named in **About this answer**, on every answer, with or
+  without [automatic model routing](model-routing.md); the chip stays for the AI statement and the
+  basis. It is the model's display name, or its id when the model is no longer in the list. The answer stores it as `model`, so a reopened chat still shows it. Answers stored before
   this field show no model.
 - **About this answer** opens from the chip and takes the focus; it is not modal and does not trap
   it (Tab leaves it, Escape closes it and returns the focus to the chip):

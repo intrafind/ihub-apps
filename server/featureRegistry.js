@@ -398,6 +398,20 @@ export const featureRegistry = [
     preview: true
   },
   {
+    id: 'pptxScripts',
+    name: {
+      en: 'Presentations from scripts',
+      de: 'Präsentationen per Skript'
+    },
+    description: {
+      en: 'Apps with the "pptx-script" skill can have the model write a PptxGenJS script that builds a presentation, with every shape placed freely. The script runs on this server in a separate Node.js process that cannot write files, start programs or reach the network, with a time and memory limit. Only for testing alongside the regular presentation tool: Node.js limits what the script can reach, but this is no full sandbox',
+      de: 'Apps mit dem Skill "pptx-script" können das Modell ein PptxGenJS-Skript schreiben lassen, das eine Präsentation erstellt und jede Form frei platziert. Das Skript läuft auf diesem Server in einem eigenen Node.js-Prozess, der keine Dateien schreiben, keine Programme starten und nicht ins Netzwerk kann, mit Zeit- und Speichergrenze. Nur zum Testen neben dem regulären Präsentationswerkzeug: Node.js begrenzt, was das Skript erreicht, ist aber keine vollständige Sandbox'
+    },
+    category: 'preview',
+    default: false,
+    preview: true
+  },
+  {
     id: 'activity',
     name: {
       en: 'Activity',

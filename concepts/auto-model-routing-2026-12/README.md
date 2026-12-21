@@ -105,8 +105,9 @@ Short version; current file references are in panel/05 and panel/08.
 
 ## The user's view
 
-**Model chip on every answer**, routing on or off: the model's name. Routed answers add
-"Automatisch ·" and a reason on hover or tap, built from closed reason codes:
+**Model on every answer**, routing on or off, in the chip's popover **About this answer**. The chip
+itself stays for "AI-generated" and the basis, so it does not grow (Daniel, 2026-12-21). Routed
+answers say "Automatisch" and the reason there, built from closed reason codes:
 
 - "Vertraulich: Bankverbindung (IBAN) erkannt. Nur Modelle auf eigenen Servern."
 - "Thema: Programmierung."

@@ -15,6 +15,34 @@ A bell in the sidebar now tells you what finished, failed or was shared while yo
 
 **Learn more:** [Notifications](../../notifications.md)
 
+## Diagrams, Shapes and Icons in Generated Presentations
+
+**For:** users · **Available:** on by default, in apps with the `pptx` skill
+
+Presentations the assistant creates are no longer limited to text, cards and charts. A slide can now
+show a 2 × 2 matrix, a timeline, a funnel, an agenda or a quote, icons on cards and steps, and freely
+placed shapes with lines and arrows, such as a hub with spokes or an architecture.
+
+Everything stays an editable PowerPoint shape in your template's colours. Before you get the deck,
+the assistant also checks it for unfinished text, repeated titles and long runs of bullet slides.
+
+![Generated slides with icons on cards, a matrix, a timeline and shapes with arrows](../../assets/screenshots/releases/pptx-diagrams-shapes-icons.png)
+
+**Learn more:** [Document Templates → PowerPoint](../../document-templates.md#powerpoint)
+
+## Test Presentations Built From Scripts
+
+**For:** admins · **Available:** off by default (Preview)
+
+To compare a freer way of building decks, switch on **Admin → Features → Presentations from
+scripts** (`pptxScripts`) and add the `pptx-script` skill to a test app. The model then writes a
+PptxGenJS script that places every shape itself, in your template's colours and fonts.
+
+The script runs on the iHub server in its own Node.js process, without file writes, programs or
+network, for at most 60 seconds. This is no full sandbox: use it only with models and users you trust.
+
+**Learn more:** [Document Templates → Presentations from scripts](../../document-templates.md#presentations-from-scripts-preview)
+
 ## Print Your Company's PDF Template Under Every PDF Page
 
 **For:** admins · **Available:** on by default; upload a PDF template to use it
@@ -33,11 +61,9 @@ same on every page.
 
 **For:** users · **Available:** on by default
 
-The chip under each answer now ends with the name of the model that wrote it, for example
-**Model knowledge · GPT-4o**. You see it on every answer, also after you reopen a chat. When
-automatic model routing picks the model for you later, this is where you see its choice.
-
-**About this answer** names the model too. Answers written before this update show no model.
+Open **About this answer** under an answer to see the name of the model that wrote it. You see it
+on every answer, also after you reopen a chat. When automatic model routing picks the model for you
+later, this is where you see its choice. Answers written before this update show no model.
 
 **Learn more:** [Answer Sources](../../answer-sources.md)
 
@@ -54,6 +80,22 @@ their models.
 - The counts are in the telemetry metric `ihub.routing.decisions`, without text or names.
 
 Switch it on in `contents/config/modelRouting.json` (`mode: "observe"`).
+
+**Learn more:** [Automatic Model Routing](../../model-routing.md)
+
+## Let iHub pick a cleared model for each message
+
+**For:** admins · **Available:** off by default; switch it on in a file
+
+Your users can choose **Automatic** (Automatisch) in the model picker. iHub then runs each message
+on a model you cleared for how sensitive the chat is. A chat never goes down a level, and a message
+with no cleared model is refused instead of sent elsewhere.
+
+- **About this answer** names the model and says that Automatic picked it and why.
+- A chat above the lowest level shows a lock with the level's name in its header.
+- Chat titles and summaries also go only to cleared models.
+
+Switch it on in `contents/config/modelRouting.json` (`mode: "route"`, or one app in `appModes`).
 
 **Learn more:** [Automatic Model Routing](../../model-routing.md)
 

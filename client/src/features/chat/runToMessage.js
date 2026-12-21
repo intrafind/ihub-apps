@@ -270,6 +270,8 @@ function addCompletionMetadata(extras, run, finished) {
   if (run.provenance) extras.provenance = run.provenance;
   // The model that wrote it (`run/started.model`): named in the chip under the answer.
   if (typeof run.model === 'string' && run.model) extras.modelId = run.model;
+  // Why it ran on that model under "Automatisch" (`run/started.routing`).
+  if (run.routing && typeof run.routing === 'object') extras.routing = run.routing;
   if (run.finishReason !== null && run.finishReason !== undefined) {
     extras.finishReason = run.finishReason;
   }

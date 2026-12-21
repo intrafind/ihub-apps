@@ -2974,7 +2974,7 @@ export function recordGuardrailCheck({ stage, detector, outcome, action, seconds
   });
 }
 
-/** The rollout modes of `ihub.routing.*`; `route` and `enforce` follow with routing. */
+/** The rollout modes of `ihub.routing.*`; `enforce` follows later. */
 export const ROUTING_METRIC_MODES = Object.freeze(['off', 'observe', 'route', 'enforce']);
 const ROUTING_MODE_SET = new Set(ROUTING_METRIC_MODES);
 
@@ -2982,7 +2982,12 @@ const ROUTING_MODE_SET = new Set(ROUTING_METRIC_MODES);
 export const ROUTING_METRIC_OUTCOMES = Object.freeze([
   'would_pass',
   'would_reroute',
-  'would_refuse'
+  'would_refuse',
+  // Route mode: a model was picked, the turn kept its model of the last turn, or
+  // nothing cleared could take it.
+  'routed',
+  'kept',
+  'refused'
 ]);
 const ROUTING_OUTCOME_SET = new Set(ROUTING_METRIC_OUTCOMES);
 

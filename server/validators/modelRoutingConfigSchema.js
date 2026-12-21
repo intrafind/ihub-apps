@@ -5,11 +5,12 @@
  * `contents/config/modelRouting.json`: automatic model routing (concept
  * `concepts/auto-model-routing-2026-12/`, issue #2900).
  *
- * This release knows the sensitivity part only: the levels, the rules that
- * raise a turn's level from the guardrail detectors' findings, the allowlist,
- * minimum levels per app and group, and the rollout modes `off` and
- * `observe`. Routers, routes and `manualSelection` follow with later releases;
- * the schema is strict so a misspelt key is refused rather than ignored.
+ * The levels, the rules that raise a turn's level from the guardrail
+ * detectors' findings, the allowlist, minimum levels per app and group, the
+ * rollout modes `off`, `observe` and `route`, and the router ("Automatisch")
+ * with its candidates and a default model per level. Routes, the judge and
+ * `manualSelection` follow with later releases; the schema is strict so a
+ * misspelt key is refused rather than ignored.
  *
  * @module validators/modelRoutingConfigSchema
  */
@@ -86,6 +87,23 @@ const ruleSchema = z
 
 const levelMap = z.record(z.string().min(1).max(200), z.string().regex(LEVEL_ID));
 
+const MODEL_ID = z.string().trim().min(1).max(200);
+
+/** The router a person or an app picks instead of a model (`auto`). */
+const routerSchema = z
+  .object({
+    name: localized(60).optional().prefault({ en: 'Automatic', de: 'Automatisch' }),
+    description: localized(200).optional().prefault({
+      en: 'Picks a suitable approved model for each message.',
+      de: 'Wählt für jede Nachricht ein passendes, freigegebenes Modell.'
+    }),
+    // The models the router may pick from (`*`: every model a turn may use).
+    candidates: z.array(MODEL_ID).min(1).max(200).optional().prefault(['*']),
+    // The model to prefer for a turn of a level (`{ "confidential": "local-mistral" }`).
+    levelDefaults: z.record(z.string().regex(LEVEL_ID), MODEL_ID).optional().prefault({})
+  })
+  .strict();
+
 export const modelRoutingConfigSchema = z
   .object({
     version: z.literal(1).optional().prefault(1),
@@ -137,7 +155,8 @@ export const modelRoutingConfigSchema = z
       })
       .strict()
       .optional()
-      .prefault({})
+      .prefault({}),
+    router: routerSchema.optional().prefault({})
   })
   .strict()
   .superRefine((policy, ctx) => {
@@ -168,6 +187,15 @@ export const modelRoutingConfigSchema = z
         known(value, ['floors', scope, key]);
       }
     }
+    for (const level of Object.keys(policy.router.levelDefaults)) {
+      if (!ids.has(level)) {
+        ctx.addIssue({
+          code: 'custom',
+          message: 'Unknown level',
+          path: ['router', 'levelDefaults']
+        });
+      }
+    }
   });
 
 /** What a missing or unreadable `modelRouting.json` means: routing off. */
@@ -179,7 +207,9 @@ const RECORD_KEY_POSITIONS = [
   { prefix: ['appModes'], index: 1 },
   { prefix: ['floors', 'apps'], index: 2 },
   { prefix: ['floors', 'groups'], index: 2 },
-  { prefix: ['levels', null, 'name'], index: 3 }
+  { prefix: ['levels', null, 'name'], index: 3 },
+  { prefix: ['router', 'name'], index: 2 },
+  { prefix: ['router', 'description'], index: 2 }
 ];
 
 /**
@@ -215,5 +245,14 @@ export const MODEL_ROUTING_OFF = Object.freeze({
   unsure: {},
   levelRules: [],
   allowlist: { values: [], emailDomains: [] },
-  floors: { apps: {}, groups: {} }
+  floors: { apps: {}, groups: {} },
+  router: {
+    name: { en: 'Automatic', de: 'Automatisch' },
+    description: {
+      en: 'Picks a suitable approved model for each message.',
+      de: 'Wählt für jede Nachricht ein passendes, freigegebenes Modell.'
+    },
+    candidates: ['*'],
+    levelDefaults: {}
+  }
 });

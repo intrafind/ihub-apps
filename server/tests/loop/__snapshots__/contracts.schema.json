@@ -5663,6 +5663,31 @@
               "model": {
                 "type": "string"
               },
+              "routing": {
+                "type": "object",
+                "properties": {
+                  "router": {
+                    "type": "string"
+                  },
+                  "level": {
+                    "type": "string"
+                  },
+                  "because": {
+                    "type": ["string", "null"]
+                  },
+                  "kinds": {
+                    "type": "array",
+                    "items": {
+                      "type": "string"
+                    }
+                  },
+                  "sticky": {
+                    "type": "boolean"
+                  }
+                },
+                "required": ["router", "level", "because", "kinds", "sticky"],
+                "additionalProperties": false
+              },
               "refs": {
                 "type": "object",
                 "propertyNames": {

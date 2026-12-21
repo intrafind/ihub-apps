@@ -3692,6 +3692,7 @@
           "provider": "object",
           "providerId": "object",
           "requestDelayMs": "object",
+          "routing": "object",
           "sampling": "object",
           "streamIdleTimeoutMs": "object",
           "supportsAudio": "object",

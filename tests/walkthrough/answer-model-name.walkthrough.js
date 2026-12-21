@@ -5,9 +5,10 @@ import { expect } from '@playwright/test';
 import { defineWalkthrough } from './kit.js';
 
 /**
- * Every answer names the model that wrote it (`concepts/auto-model-routing-2026-12/`, PR 2):
- * the chip under the answer ends with the model's name, and "About this answer" has a
- * Model section. It shows with or without automatic model routing, and stays after a reload.
+ * Every answer names the model that wrote it (`concepts/auto-model-routing-2026-12/`, PR 2),
+ * in "About this answer". The chip under the answer stays for the AI statement and where the
+ * answer comes from, so it does not grow. It shows with or without automatic model routing,
+ * and stays after a reload.
  */
 
 const QUESTIONS = { en: 'Which model wrote this?', de: 'Welches Modell hat das geschrieben?' };
@@ -26,7 +27,7 @@ defineWalkthrough({
     if (failed) throw new Error(`Deleting a chat failed: HTTP ${failed.status()}`);
   },
   journey: async ({ page, d, look, t }) => {
-    // 1 · Ask; the chip under the answer ends with the model's name.
+    // 1 · Ask; the chip under the answer stays short: AI-generated and the basis.
     await page.goto('/apps/chat');
     await page.waitForFunction(() => {
       const saved = window.sessionStorage.getItem('ai_hub_app_settings_chat');
@@ -34,22 +35,20 @@ defineWalkthrough({
     });
     const input = page.getByRole('textbox', { name: t('chat.inputLabel') });
     await expect(input).toBeEditable();
-    await d.step(1, 'The chip under the answer names the model');
+    await d.step(1, 'The chip under the answer stays short');
     await d.type(input, QUESTIONS[look.language]);
     await d.click(page.getByRole('button', { name: t('common.send'), exact: true }));
 
     const chip = page.getByTestId('answer-basis-chip').filter({ visible: true }).last();
     await expect(chip).toBeVisible({ timeout: 30_000 });
-    const name = chip.getByTestId('answer-basis-model-name');
-    await expect(name).toBeVisible();
     await page.mouse.move(5, 5);
-    await d.point(name);
+    await d.point(chip);
     await d.pause();
     await d.shot({
       slug: '01-chip',
-      title: 'The model under the answer',
+      title: 'The chip under the answer',
       description:
-        'The chip under the answer reads "AI-generated · Model knowledge · " and the name of the model that wrote it.'
+        'The chip reads "AI-generated · Model knowledge": what made the answer and where it comes from, no model name.'
     });
 
     // 2 · "About this answer" names it too: in its details when the answer has
@@ -73,8 +72,11 @@ defineWalkthrough({
     await page.keyboard.press('Escape');
     await page.reload();
     const stored = page.getByTestId('answer-basis-chip').filter({ visible: true }).last();
-    await expect(stored.getByTestId('answer-basis-model-name')).toBeVisible({ timeout: 30_000 });
-    await d.point(stored);
+    await expect(stored).toBeVisible({ timeout: 30_000 });
+    await d.click(stored);
+    const storedModel = page.getByTestId('provenance-model').filter({ visible: true }).last();
+    await expect(storedModel).toBeVisible();
+    await d.point(storedModel);
     await d.pause();
     await d.shot({
       slug: '03-reopened',

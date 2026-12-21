@@ -85,6 +85,9 @@ export function transformStoredMessage(msg) {
   // The model that wrote the answer (stored as `model`): named in the chip under it.
   if (msg.role === 'assistant' && typeof msg.model === 'string' && msg.model)
     message.modelId = msg.model;
+  // Why it ran on that model under "Automatisch" (stored as `routing`).
+  if (msg.role === 'assistant' && msg.routing && typeof msg.routing === 'object')
+    message.routing = msg.routing;
   // What the answer is based on: the kinds of source the server named. A message
   // stored without it shows no basis chip.
   if (Array.isArray(msg.answerBasis) && msg.answerBasis.length > 0) {
