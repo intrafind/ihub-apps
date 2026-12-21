@@ -171,11 +171,15 @@ export const modelRoutingConfigSchema = z
   });
 
 /** What a missing or unreadable `modelRouting.json` means: routing off. */
-/** Where in the file the keys are the admin's own (app ids, group names), not field names. */
+/**
+ * Where in the file the keys are the admin's own (app ids, group names, languages), not field
+ * names. `null` in a prefix stands for any array index.
+ */
 const RECORD_KEY_POSITIONS = [
   { prefix: ['appModes'], index: 1 },
   { prefix: ['floors', 'apps'], index: 2 },
-  { prefix: ['floors', 'groups'], index: 2 }
+  { prefix: ['floors', 'groups'], index: 2 },
+  { prefix: ['levels', null, 'name'], index: 3 }
 ];
 
 /**
@@ -189,7 +193,8 @@ export function describeRoutingIssue(issue) {
   const path = issue.path.map((segment, index) =>
     RECORD_KEY_POSITIONS.some(
       position =>
-        position.index === index && position.prefix.every((part, i) => issue.path[i] === part)
+        position.index === index &&
+        position.prefix.every((part, i) => part === null || issue.path[i] === part)
     )
       ? '*'
       : String(segment)

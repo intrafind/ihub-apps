@@ -112,13 +112,20 @@ describe('modelRouting.json schema', () => {
     // Two files: a level that is not defined is only checked once the shape is valid.
     const logged = [
       { appModes: { 'alice@example.com': 'loud' } },
-      { floors: { groups: { 'bob@example.com': 'top-secret' } } }
+      { floors: { groups: { 'bob@example.com': 'top-secret' } } },
+      {
+        levels: [
+          { id: 'public', name: { en: 'Public', 'carol@example.com': 'x' } },
+          ...shipped.levels.slice(1)
+        ]
+      }
     ]
       .flatMap(change => modelRoutingConfigSchema.safeParse({ ...shipped, ...change }).error.issues)
       .map(describeRoutingIssue)
       .join('; ');
     assert.ok(logged.includes('appModes.*'), logged);
     assert.ok(logged.includes('floors.groups.*'), logged);
+    assert.ok(logged.includes('levels.0.name.*'), logged);
     assert.equal(/example\.com|top-secret|loud/.test(logged), false, logged);
   });
 
