@@ -83,6 +83,9 @@ Add `dataHandling` to the model's configuration:
 `maxSensitivity` is the highest level the model may receive. A model without it, or with an
 unknown level, counts as cleared for the lowest level only. iHub never sets it for you.
 
+`approvedBy`, `approvedAt` and `reference` are your own record of who approved the clearance. They
+stay on the server: the model list that users' browsers load carries only `maxSensitivity`.
+
 ## What you see
 
 Observe mode counts in the telemetry metrics `ihub.routing.decisions` and
