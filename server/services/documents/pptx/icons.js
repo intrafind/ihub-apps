@@ -158,7 +158,7 @@ const ALIASES = {
 };
 
 /** All icon names of the set, sorted. */
-export const ICON_NAMES = Object.freeze(Object.keys(ICONS).sort());
+export const ICON_NAMES = Object.freeze(Object.keys(ICONS).sort((a, b) => a.localeCompare(b)));
 
 /**
  * The set's name for an icon: its own name (`light-bulb`), with an `-icon`

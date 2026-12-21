@@ -425,7 +425,7 @@ export function diagramShapes(kind, diagram, rect, ctx) {
     case 'funnel':
       return funnelShapes(diagram, rect, ctx);
     case 'agenda':
-      return agendaShapes(diagram, rect, ctx);
+      return agendaShapes(diagram, rect);
     case 'quote':
       return quoteShapes(diagram, rect, ctx);
     default:

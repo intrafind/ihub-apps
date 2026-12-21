@@ -123,7 +123,10 @@ async function main() {
   const source = `(async () => {\n${input.script}\n})()`;
   let compiled;
   try {
-    compiled = new vm.Script(source, { filename: 'slides.js', lineOffset: -1 });
+    // Running the model's script is this Preview feature's purpose: it runs in this process under
+    // Node's permission model, in a context that holds only pres, brand and console (see
+    // server/tests/architecture/dynamicCodeAllowList.json).
+    compiled = new vm.Script(source, { filename: 'slides.js', lineOffset: -1 }); // NOSONAR
   } catch (error) {
     reply({ ok: false, error: `Syntax error: ${error.message}`, line: lineOf(error), log });
     return;
