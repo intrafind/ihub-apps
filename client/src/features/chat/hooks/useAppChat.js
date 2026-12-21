@@ -10,7 +10,8 @@ import {
   sendAppChatMessage,
   checkAppChatStatus,
   fetchChat,
-  fetchRunInteractions
+  fetchRunInteractions,
+  withdrawRoutingReview
 } from '../../../api';
 import { chatTurnRequest } from '../../../api/chatTurnRequest';
 import { enhanceApiError, expireSession } from '../../../api/utils/apiErrors';
@@ -43,7 +44,6 @@ import useFeatureFlags from '../../../shared/hooks/useFeatureFlags';
 import { useGuardrailPrompt } from '../../../shared/contexts/guardrailPromptContextValue';
 import { usePlatformConfig } from '../../../shared/contexts/platformConfigContextValue';
 import { clearanceRefusalOf, maskedSendArgs, reviewRequestOf } from '../utils/clearanceRefusal';
-import { withdrawRoutingReview } from '../../../api/routingReviewsApi';
 
 /** Refusals of a content guardrail before a turn started (#4432). */
 const GUARDRAIL_CODES = new Set(['GUARDRAIL_WARNING', 'GUARDRAIL_BLOCKED']);

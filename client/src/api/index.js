@@ -26,6 +26,7 @@ export * from './endpoints/aiAcknowledgement';
 export * from './endpoints/artifactLibraries';
 export * from './endpoints/userApps';
 export * from './endpoints/agents';
+export * from './endpoints/routingReviews';
 
 // Re-export utility functions
 export { clearApiCache, invalidateCacheByPattern } from './utils/cache';

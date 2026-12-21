@@ -6,9 +6,9 @@
  * (`/api/routing-reviews`). A request is filed with the blocked message
  * itself; these calls read and withdraw it.
  *
- * @module api/routingReviewsApi
+ * @module api/endpoints/routingReviews
  */
-import { apiClient } from './client';
+import { apiClient } from '../client';
 
 /**
  * Withdraw an open request; the copy of the chat shared with it is deleted.
