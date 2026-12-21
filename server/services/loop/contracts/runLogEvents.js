@@ -609,6 +609,11 @@ export const toolResultData = z.object({
   resultCount: z.number().int().nonnegative().optional(),
   /** What a page or document read delivered: `opened` (text) or `empty`. */
   readOutcome: z.enum(['opened', 'empty']).optional(),
+  /**
+   * The guardrails that mask this result on its way to the model (#4434):
+   * a run continued after a restart hands it back masked.
+   */
+  guardrailMask: z.array(z.string().max(200)).max(50).optional(),
   /** Where the call looked: the projects or the search profile, by name. */
   places: z.array(placeSchema).max(MAX_PLACES).optional(),
   /** A `delegate` call: how its sub-agent ended (see `toolCallData.child`). */

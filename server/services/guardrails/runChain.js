@@ -16,10 +16,10 @@ import { detectPatterns, countKinds } from '../../../shared/guardrails/detect.js
 import { stricterVerdict } from '../../../shared/guardrails/kinds.js';
 import { runCustomRegex } from './detectors/customRegex.js';
 
-/** Values shorter than this are never looked for as secrets. */
 /** Parts read whole, whatever the guardrail's input scope says. */
 const WHOLE_PARTS = new Set(['answer', 'toolArguments', 'toolResult']);
 
+/** Values shorter than this are never looked for as secrets. */
 export const MIN_SECRET_LENGTH = 16;
 
 /**

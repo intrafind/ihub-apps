@@ -11467,7 +11467,7 @@
           "input": "Wird vor dem Modellaufruf geprüft. Eine blockierte Nachricht erreicht das Modell nie.",
           "output": "Wird geprüft, während die Antwort entsteht. Eine blockierte Antwort wird zurückgezogen.",
           "toolArguments": "Wird geprüft, bevor ein Tool läuft. Ein blockierter Aufruf läuft nicht; Maskieren gibt Tools außerhalb von iHub Platzhalter.",
-          "toolResult": "Wird geprüft, bevor das Ergebnis das Modell erreicht. Ein blockiertes Ergebnis wird zurückgehalten; Maskieren sendet es mit Platzhaltern."
+          "toolResult": "Wird geprüft, bevor das Ergebnis das Modell erreicht. Ein blockiertes Ergebnis wird zurückgehalten; Maskieren sendet es mit Platzhaltern. Kreuzen Sie auch „Nachrichten an das Modell“ an, damit spätere Nachrichten die Werte ebenfalls nicht senden."
         },
         "scope": "Teile der Anfrage",
         "detectSection": "Wie erkannt wird",

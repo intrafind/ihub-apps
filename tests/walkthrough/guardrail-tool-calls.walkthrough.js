@@ -1,8 +1,17 @@
 // SPDX-FileCopyrightText: IntraFind Software AG
 // SPDX-License-Identifier: LicenseRef-iHub-Apps
 
+import fs from 'node:fs/promises';
+import path from 'node:path';
+import { fileURLToPath } from 'node:url';
 import { expect } from '@playwright/test';
 import { defineWalkthrough } from './kit.js';
+
+/** The walkthrough server's contents (`tests/config/playwright.walkthrough.config.js`). */
+const CONTENTS = path.resolve(
+  path.dirname(fileURLToPath(import.meta.url)),
+  '../../contents-e2e-walkthrough'
+);
 
 /**
  * Tool guardrails (#4434, slice 2): a guardrail also checks what tools
@@ -14,7 +23,8 @@ import { defineWalkthrough } from './kit.js';
  * The guardrail is created through the admin API. The stub model of the test
  * stack calls no tools, so the chat side is covered by the tests
  * (`server/tests/loop/toolGuardrailsLoop.test.js`,
- * `tests/unit/client/guardrail-notice.test.jsx`).
+ * `tests/unit/client/guardrail-notice.test.jsx`), and the Safety report's
+ * event is written to the server's event file as a tool call would write it.
  */
 
 const GUARDRAIL_ID = 'walkthrough-tool-calls';
@@ -33,6 +43,40 @@ const guardrail = {
   },
   appliesTo: { platform: true, tools: ['mcp:**', 'a2a:**'] }
 };
+
+/** One event of the guardrail at `toolArguments`, as `guardrailEvents.js` writes it. */
+async function writeToolEvent() {
+  const ts = new Date().toISOString();
+  const dir = path.join(CONTENTS, 'data', 'guardrail-events');
+  await fs.mkdir(dir, { recursive: true });
+  const event = {
+    v: 1,
+    ts,
+    type: 'hit',
+    rid: null,
+    run: null,
+    cid: null,
+    uid: 'admin',
+    surf: 'chat',
+    app: 'chat',
+    model: null,
+    stage: 'toolArguments',
+    tool: 'mcp:files:upload',
+    parts: ['toolArguments'],
+    src: 'server',
+    gid: GUARDRAIL_ID,
+    det: 'builtin',
+    kinds: { email: 1 },
+    mode: 'mask',
+    act: 'mask',
+    ms: 0.4
+  };
+  const file = path.join(dir, `${ts.slice(0, 10)}.jsonl`);
+  // Once per run: every look shows the same event.
+  const existing = await fs.readFile(file, 'utf8').catch(() => '');
+  if (existing.includes(`"gid":"${GUARDRAIL_ID}"`)) return;
+  await fs.appendFile(file, `${JSON.stringify(event)}\n`);
+}
 
 async function putGuardrail(request) {
   const existing = await request.get(`/api/admin/guardrails/${GUARDRAIL_ID}`);
@@ -85,6 +129,22 @@ defineWalkthrough({
       title: 'Test a tool id',
       description:
         'The admin types a tool id; the form says which pattern makes the guardrail check it.'
+    });
+
+    // 3 · The Safety report names the tool.
+    await writeToolEvent();
+    await page.goto(`/admin/usage?tab=safety&f_guardrail=${GUARDRAIL_ID}`);
+    const tool = page.getByTestId('safety-event-tool').first();
+    await expect(tool).toHaveText('mcp:files:upload');
+    const events = page.getByTestId('safety-events');
+    await events.scrollIntoViewIfNeeded();
+    await d.step(3, 'Which tool it was');
+    await d.point(tool);
+    await d.shot({
+      slug: '03-safety-tool',
+      title: 'The tool in the Safety report',
+      description:
+        'An event at "What tools receive" names the tool the guardrail checked, here an upload to a file server outside iHub, with what it found and what it did, never the values.'
     });
   }
 });

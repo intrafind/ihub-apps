@@ -1425,6 +1425,14 @@
                 "type": "string",
                 "enum": ["opened", "empty"]
               },
+              "guardrailMask": {
+                "maxItems": 50,
+                "type": "array",
+                "items": {
+                  "type": "string",
+                  "maxLength": 200
+                }
+              },
               "places": {
                 "maxItems": 10,
                 "type": "array",
@@ -4406,7 +4414,13 @@
                   "type": "string",
                   "enum": ["run", "result"]
                 },
-                "result": {}
+                "result": {},
+                "guardrailMask": {
+                  "type": "array",
+                  "items": {
+                    "type": "string"
+                  }
+                }
               },
               "required": ["call", "disposition"],
               "additionalProperties": false

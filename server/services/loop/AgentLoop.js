@@ -119,6 +119,7 @@ import { endToolSpan, startToolSpan } from '../../telemetry/traces.js';
 import { endedChildOf, startedChildOf } from '../delegation/childRows.js';
 import { toolPolicySeam } from './seams/toolPolicySeam.js';
 import { toolGuardrailSeam } from '../guardrails/toolGuardrailSeam.js';
+import { mergeMarks } from '../../../shared/guardrails/kinds.js';
 
 const COMPONENT = 'AgentLoop';
 const PREVIEW_CHARS = 1024;
@@ -685,14 +686,19 @@ export class AgentLoop {
         if (pending.disposition === 'result') {
           const placeholder = placeholderOf();
           const content = serializeToolContent(pending.result);
+          // A result a guardrail masked when the tool ran stays masked (#4434).
+          const mark = pending.guardrailMask?.length
+            ? { guardrailMask: pending.guardrailMask }
+            : {};
           if (placeholder >= 0) {
-            ctx.messages[placeholder] = { ...ctx.messages[placeholder], content };
+            ctx.messages[placeholder] = { ...ctx.messages[placeholder], content, ...mark };
           } else {
             ctx.messages.push({
               role: 'tool',
               tool_call_id: call.id,
               name: call.function.name,
-              content
+              content,
+              ...mark
             });
           }
           continue;
@@ -1777,7 +1783,7 @@ export class AgentLoop {
         if (toolDef.isCompactionRecall) {
           // A condensed result read again by ref (#3819): answered from this
           // run's own results, never from a path the model names.
-          rawResult = await this._recall(ctx, args);
+          rawResult = await this._recall(ctx, args, info);
         } else if (toolDef.isToolSearch && ctx.toolSearch) {
           // `search_tools` answers from the tools this request left out, and
           // what it finds joins the tools the model is offered from its next
@@ -1972,7 +1978,9 @@ export class AgentLoop {
       ...(endedChild ? { child: endedChild } : {}),
       ...(Number.isInteger(outcome.resultCount) ? { resultCount: outcome.resultCount } : {}),
       ...(outcome.readOutcome ? { readOutcome: outcome.readOutcome } : {}),
-      ...(outcome.places?.length ? { places: outcome.places } : {})
+      ...(outcome.places?.length ? { places: outcome.places } : {}),
+      // A run continued after a restart hands the result back masked (#4434).
+      ...(outcome.message.guardrailMask ? { guardrailMask: outcome.message.guardrailMask } : {})
     });
     // The outcome of a call that may have changed something is on disk too: a
     // continuation reuses it instead of asking what happened.
@@ -2206,7 +2214,9 @@ export class AgentLoop {
         name: call.name,
         args: call.args,
         callId: call.callId,
-        content: call.content
+        content: call.content,
+        // Read back by `recall_tool_result`: masked as when the tool ran.
+        ...(call.guardrailMask ? { guardrailMask: call.guardrailMask } : {})
       });
     }
     await runHooks(seams, 'onCompactionStart', ctx, info);
@@ -2576,13 +2586,12 @@ export class AgentLoop {
     if (!state.chatRecall) return;
     if (!current.checkpoints.some(checkpoint => checkpoint.refs?.length > 0)) return;
     this._offerRecall(ctx);
-    const text = checkpointContext(current, {
-      excludeRunIds: [
-        ctx.runId,
-        ctx.ledgerId,
-        ...(Array.isArray(ctx.request.archiveRunIds) ? ctx.request.archiveRunIds : [])
-      ]
-    });
+    const excludeRunIds = [
+      ctx.runId,
+      ctx.ledgerId,
+      ...(Array.isArray(ctx.request.archiveRunIds) ? ctx.request.archiveRunIds : [])
+    ];
+    const text = checkpointContext(current, { excludeRunIds });
     if (!text) return;
     // A resumed run has them in its transcript already.
     const opening = `<${CHECKPOINT_CONTEXT_TAG}>`;
@@ -2601,7 +2610,15 @@ export class AgentLoop {
     const at = index === -1 ? ctx.messages.length : index;
     ctx.messages = [
       ...ctx.messages.slice(0, at),
-      checkpointMessage(text),
+      // Digests of masked results stay masked (#4434).
+      checkpointMessage(
+        text,
+        mergeMarks(
+          ...current.checkpoints
+            .filter(checkpoint => !excludeRunIds.includes(checkpoint.runId))
+            .map(checkpoint => checkpoint.guardrailMask)
+        )
+      ),
       ...ctx.messages.slice(at)
     ];
   }
@@ -2634,7 +2651,13 @@ export class AgentLoop {
         ]);
         if (original !== null) content = original;
       }
-      results[call.ref] = { name: entry.name, args: entry.args, callId: entry.callId, content };
+      results[call.ref] = {
+        name: entry.name,
+        args: entry.args,
+        callId: entry.callId,
+        content,
+        ...(entry.guardrailMask ? { guardrailMask: entry.guardrailMask } : {})
+      };
     }
     try {
       await this._checkpointStore().append(ctx.refs.chatId, {
@@ -2684,7 +2707,7 @@ export class AgentLoop {
    * spill store.
    * @private
    */
-  async _recall(ctx, args) {
+  async _recall(ctx, args, info = null) {
     const state = ctx.compaction;
     const ref = /r\s*(\d+)/i.exec(String(args?.ref ?? ''))?.[1];
     if (!ref) {
@@ -2714,6 +2737,10 @@ export class AgentLoop {
     // Checked again after the wait: parallel recalls may have used the limit up.
     if (state.recalls >= ctx.policies.context.maxRecallsPerRun) return limitReached();
     state.recalls += 1;
+    // A result a guardrail masked goes back to the model masked (#4434).
+    if (info && Array.isArray(entry.guardrailMask) && entry.guardrailMask.length) {
+      info.guardrailMask = mergeMarks(info.guardrailMask, entry.guardrailMask);
+    }
     let content = entry.content;
     let bounded = null;
     try {

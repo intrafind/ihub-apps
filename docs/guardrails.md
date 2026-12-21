@@ -155,6 +155,12 @@ integration action marked as external. Tools outside iHub that must still get th
 for example your own CRM, go under **Tools outside iHub that still get the real values**
 (`restoreFor`). When iHub cannot mask all the values a tool would get, the call is stopped instead.
 
+A masked result stays masked for the rest of the turn, also when the turn waits for an approval or
+condenses earlier results. The answer shows the real values, though, and the next message sends that
+answer to the model again. To keep the values from the model in later turns too, also tick
+**Messages to the model** (`input`) on the same guardrail, or clear **Show people the real values in the
+answer** (`restore`).
+
 In the chat, a line under the answer says when a tool did not run or a result was kept from the
 model, and which guardrail found what, never the text. The **Protected** chip counts the values
 sent to tools as placeholders apart from those sent to the model. The run records keep the

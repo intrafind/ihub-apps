@@ -37,6 +37,7 @@
  */
 import { estimateMessageTokens } from './contextTracker.js';
 import { getLocalizedString } from '../../utils/localize.js';
+import { mergeMarks } from '../../../shared/guardrails/kinds.js';
 
 /** The loop-internal tool that reads a condensed result again. */
 export const RECALL_TOOL_ID = 'recall_tool_result';
@@ -312,7 +313,12 @@ export function collectCalls(messages, batches, { nextRef, toolOf = () => null }
         content,
         failed: failedResult(content),
         sources: extractSources(content),
-        toolDef: toolOf(name) || null
+        toolDef: toolOf(name) || null,
+        // A result a `toolResult` guardrail masks (#4434): every text made
+        // from it is masked by the same guardrails.
+        ...(Array.isArray(message.guardrailMask) && message.guardrailMask.length
+          ? { guardrailMask: [...message.guardrailMask] }
+          : {})
       });
     }
   }
@@ -434,6 +440,8 @@ export function buildSummaryMessages(chunk, { task, chunkChars, roomChars }) {
     ].join('\n');
   });
   const hint = task ? truncate(task, MAX_TASK_CHARS) : '';
+  // The summary model gets the results: masked ones with placeholders.
+  const marks = mergeMarks(...chunk.map(call => call.guardrailMask));
   return [
     { role: 'system', content: SYSTEM_PROMPT },
     {
@@ -449,7 +457,8 @@ export function buildSummaryMessages(chunk, { task, chunkChars, roomChars }) {
         Number(roomChars) > 0
           ? `Size limit: all your lines together may take at most ${Math.floor(roomChars)} characters. Write the FACT and NOTFOUND lines now.`
           : 'Write the FACT and NOTFOUND lines now.'
-      ].join('\n')
+      ].join('\n'),
+      ...(marks.length ? { guardrailMask: marks } : {})
     }
   ];
 }
@@ -1173,11 +1182,18 @@ export function condensedStub(call, digestNumber) {
 export function applyDigest(messages, calls, digestText, digestNumber) {
   const out = [...messages];
   const last = calls[calls.length - 1];
+  // The digest holds facts of every call: it carries the marks of all of
+  // them (#4434), so what a masked result said stays masked.
+  const marks = mergeMarks(...calls.map(call => call.guardrailMask));
   for (const call of calls) {
     const stub = condensedStub(call, digestNumber);
+    const rest = { ...messages[call.index] };
+    delete rest.guardrailMask;
+    const mark = call === last ? marks : [];
     out[call.index] = {
-      ...messages[call.index],
-      content: call === last ? `${stub}\n${digestText}` : stub
+      ...rest,
+      content: call === last ? `${stub}\n${digestText}` : stub,
+      ...(mark.length ? { guardrailMask: mark } : {})
     };
   }
   return out;

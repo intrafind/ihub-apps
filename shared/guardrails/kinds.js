@@ -110,3 +110,20 @@ const VERDICT_RANK = new Map(VERDICTS.map((verdict, index) => [verdict, index]))
 export function stricterVerdict(a, b) {
   return (VERDICT_RANK.get(b) ?? 0) > (VERDICT_RANK.get(a) ?? 0) ? b : a;
 }
+
+/**
+ * Lists of guardrail ids as one, without repeats: the marks of a tool result
+ * that a `toolResult` guardrail masks (`guardrailMask`), and of every text
+ * made from it (a condensed digest, a recalled result).
+ *
+ * @param {...(string[]|undefined)} lists
+ * @returns {string[]}
+ */
+export function mergeMarks(...lists) {
+  const ids = new Set();
+  for (const list of lists) {
+    if (!Array.isArray(list)) continue;
+    for (const id of list) if (typeof id === 'string' && id) ids.add(id);
+  }
+  return [...ids];
+}

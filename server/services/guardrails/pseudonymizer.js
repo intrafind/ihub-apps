@@ -560,10 +560,9 @@ export function maskToolArguments(args, guardrails, deps) {
  * only when a guardrail reads it. `providerContent` (signed thinking, server
  * tool blocks), images and files are left as they are.
  *
- * @param {Array<Object>} messages - Generic messages
- * @param {Object[]} guardrails - Compiled guardrails with action `mask`
- * A tool message whose result a `toolResult` guardrail marked
- * (`guardrailMask`: guardrail ids) is also masked by those guardrails.
+ * A message that a `toolResult` guardrail marked (`guardrailMask`: guardrail
+ * ids), a tool result or a text made from one, is also masked by those
+ * guardrails.
  *
  * @param {Array<Object>} messages - Generic messages
  * @param {Object[]} guardrails - Compiled guardrails with action `mask`
@@ -586,7 +585,9 @@ export function maskMessages(messages, guardrails, deps, { toolResultGuardrails 
   const toolResultById = new Map(toolResultGuardrails.map(guardrail => [guardrail.id, guardrail]));
   const forMessage = message => {
     if (message?.role === 'system') return systemGuardrails;
-    if (message?.role !== 'tool' || !Array.isArray(message.guardrailMask)) return guardrails;
+    // A tool result, or a text made from one (a condensed digest, the
+    // summary call's input), carries the mark.
+    if (!Array.isArray(message?.guardrailMask)) return guardrails;
     const marked = message.guardrailMask
       .map(id => toolResultById.get(id))
       .filter(guardrail => guardrail && !guardrails.includes(guardrail));

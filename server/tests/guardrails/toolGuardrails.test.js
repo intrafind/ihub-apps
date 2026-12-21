@@ -14,6 +14,16 @@ import { compileGuardrail, resolveApplicable } from '../../services/guardrails/g
 import { maskToolArguments } from '../../services/guardrails/pseudonymizer.js';
 import { toolGuardrailSeam } from '../../services/guardrails/toolGuardrailSeam.js';
 import { createContentGuardrails } from '../../services/guardrails/contentGuardrails.js';
+import {
+  applyDigest,
+  buildSummaryMessages,
+  collectCalls,
+  findToolBatches,
+  MIN_CONDENSE_CHARS
+} from '../../services/loop/findingsDigest.js';
+import { pausedTurnTranscript } from '../../services/chat/chatToolApproval.js';
+import { readResume } from '../../services/loop/loopResume.js';
+import { boundedResult, checkpointMessage } from '../../services/chat/ChatCheckpointStore.js';
 
 const EMAIL = 'anna.schmidt@example.com';
 const IBAN = 'DE89 3704 0044 0532 0130 00';
@@ -205,7 +215,8 @@ describe('the tool guardrail seam: arguments', () => {
     const { seam, recorded } = seamWith([compiled()]);
     const { ctx, notices } = context();
     const call = info(CRM_MAIL, { to: EMAIL });
-    assert.equal(seam.mayTakeOver(ctx, call), true);
+    // It never pauses the turn: calls that only read still run side by side.
+    assert.equal(seam.mayTakeOver, undefined);
     const handled = await seam.preTool(ctx, call);
     assert.equal(handled.handled, true);
     const payload = JSON.parse(handled.message.content);
@@ -257,7 +268,6 @@ describe('the tool guardrail seam: arguments', () => {
     const { seam, recorded } = seamWith([compiled({ action: 'mask', restoreFor: ['mcp:crm:*'] })]);
     const { ctx } = context();
     const internal = info(NOTES, { text: EMAIL });
-    assert.equal(seam.mayTakeOver(ctx, internal), false);
     assert.equal(await seam.preTool(ctx, internal), null);
     assert.deepEqual(internal.args, { text: EMAIL });
     const named = info(CRM_MAIL, { to: EMAIL });
@@ -392,3 +402,122 @@ function resultGuardrailCompiled(overrides = {}) {
     ...overrides
   });
 }
+
+describe('a masked tool result after the live transcript (#4434 review)', () => {
+  it('masks a text made from a masked result, such as a condensed digest', async () => {
+    const content = createContentGuardrails({
+      resolve: () => [],
+      guardrails: () => [resultGuardrailCompiled()],
+      secrets: () => [],
+      record: async () => 0,
+      offThread: null
+    });
+    const masking = await content.prepareMasking({
+      model: { id: 'gpt-cloud' },
+      messages: [
+        { role: 'user', content: `Notes: customer IBAN ${IBAN}`, guardrailMask: ['result-mask'] },
+        { role: 'user', content: `Unmarked ${IBAN}` }
+      ]
+    });
+    const [marked, unmarked] = masking.messages.filter(message => message.role !== 'system');
+    assert.equal(marked.content, 'Notes: customer IBAN [IBAN_1]');
+    // A value found in a marked text is masked wherever it appears.
+    assert.equal(unmarked.content, 'Unmarked [IBAN_1]');
+  });
+
+  it('keeps the mark on the summary call, the digest and the archive', () => {
+    const long = `Customer IBAN ${IBAN}. ${'x'.repeat(MIN_CONDENSE_CHARS)}`;
+    const messages = [
+      { role: 'user', content: 'Look the customer up' },
+      {
+        role: 'assistant',
+        content: '',
+        tool_calls: [
+          { id: 'c1', type: 'function', function: { name: 'crm', arguments: '{}' } },
+          { id: 'c2', type: 'function', function: { name: 'web', arguments: '{}' } }
+        ]
+      },
+      {
+        role: 'tool',
+        tool_call_id: 'c1',
+        name: 'crm',
+        content: long,
+        guardrailMask: ['result-mask']
+      },
+      { role: 'tool', tool_call_id: 'c2', name: 'web', content: long.replace(IBAN, 'none') }
+    ];
+    const calls = collectCalls(messages, findToolBatches(messages), { nextRef: 1 });
+    assert.deepEqual(
+      calls.map(call => call.guardrailMask),
+      [['result-mask'], undefined]
+    );
+    const [, summaryInput] = buildSummaryMessages(calls, { chunkChars: 50_000 });
+    assert.deepEqual(summaryInput.guardrailMask, ['result-mask']);
+    const next = applyDigest(messages, calls, 'FACT r1: the IBAN', 1);
+    // The digest goes into the last call's message, with every call's mark.
+    assert.equal(next[2].guardrailMask, undefined);
+    assert.deepEqual(next[3].guardrailMask, ['result-mask']);
+  });
+
+  it('keeps the mark when a chat turn pauses for an approval', () => {
+    const start = { role: 'user', content: 'Mail the customer' };
+    const transcript = pausedTurnTranscript(
+      [
+        start,
+        {
+          role: 'assistant',
+          content: '',
+          tool_calls: [{ id: 'c1', type: 'function', function: { name: 'crm', arguments: '{}' } }]
+        },
+        { role: 'tool', tool_call_id: 'c1', content: IBAN, guardrailMask: ['result-mask'] },
+        {
+          role: 'assistant',
+          content: '',
+          tool_calls: [{ id: 'c2', type: 'function', function: { name: 'mail', arguments: '{}' } }]
+        }
+      ],
+      { startMessage: start, toolCallId: 'c2' }
+    );
+    assert.ok(transcript, 'the paused turn is kept');
+    const tool = transcript.messages
+      ? transcript.messages.find(message => message.role === 'tool')
+      : transcript.find(message => message.role === 'tool');
+    assert.deepEqual(tool.guardrailMask, ['result-mask']);
+  });
+
+  it('keeps the mark on a result handed back after a restart', () => {
+    const { pendingCalls } = readResume({
+      pendingCalls: [
+        {
+          call: { id: 'c1', function: { name: 'crm', arguments: '{}' } },
+          disposition: 'result',
+          result: IBAN,
+          guardrailMask: ['result-mask']
+        }
+      ]
+    });
+    assert.deepEqual(pendingCalls[0].guardrailMask, ['result-mask']);
+  });
+
+  it('keeps the mark of a recalled result and of earlier digests of the chat', () => {
+    const copy = JSON.parse(
+      boundedResult(
+        { name: 'crm', callId: 'c1', args: '{}', content: 'y'.repeat(5000), guardrailMask: ['m'] },
+        'r1',
+        'run-1',
+        2000
+      ).toString('utf8')
+    );
+    assert.deepEqual(copy.guardrailMask, ['m'], 'a cut copy keeps it too');
+    assert.deepEqual(checkpointMessage('digest', ['m']).guardrailMask, ['m']);
+    assert.equal(checkpointMessage('digest').guardrailMask, undefined);
+  });
+
+  it('adds to a mark a recalled result carries already', async () => {
+    const { seam } = seamWith([resultGuardrailCompiled({ id: 'second' })]);
+    const { ctx } = context();
+    const call = { ...info(NOTES, {}), guardrailMask: ['first'] };
+    await seam.filterResult(ctx, call, { rawResult: `IBAN ${IBAN}` });
+    assert.deepEqual(call.guardrailMask, ['first', 'second']);
+  });
+});

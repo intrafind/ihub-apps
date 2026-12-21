@@ -10927,7 +10927,7 @@
           "input": "Checked before the model call. A blocked message never reaches the model.",
           "output": "Checked while the answer streams. A blocked answer is withdrawn.",
           "toolArguments": "Checked before a tool runs. A blocked call does not run; masking gives tools outside iHub placeholders.",
-          "toolResult": "Checked before the result reaches the model. A blocked result is withheld; masking sends it with placeholders."
+          "toolResult": "Checked before the result reaches the model. A blocked result is withheld; masking sends it with placeholders. Tick Messages to the model too, so later turns do not send the values either."
         },
         "scope": "Parts of the request",
         "detectSection": "How to detect",

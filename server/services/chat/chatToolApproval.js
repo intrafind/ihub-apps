@@ -122,6 +122,10 @@ function slim(message, limit) {
   }
   if (message.tool_call_id) out.tool_call_id = message.tool_call_id;
   if (message.name) out.name = message.name;
+  // A result a guardrail masks (#4434) is masked again when the turn goes on.
+  if (Array.isArray(message.guardrailMask) && message.guardrailMask.length) {
+    out.guardrailMask = message.guardrailMask.filter(id => typeof id === 'string').slice(0, 50);
+  }
   // A loop nudge stays one: a resumed turn tells it from the user's own words.
   if (message._nudge) out._nudge = true;
   if (message._steer) out._steer = true;

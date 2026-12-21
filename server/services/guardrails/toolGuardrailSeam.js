@@ -42,7 +42,7 @@ import { runCustomRegex } from './detectors/customRegex.js';
 import { guardrailMessage, kindOfToken } from './contentGuardrails.js';
 import { maskToolArguments } from './pseudonymizer.js';
 import { OFF_THREAD_MIN_CHARS, runChainOffThread } from './checkPool.js';
-import { FINDING_KINDS } from '../../../shared/guardrails/kinds.js';
+import { FINDING_KINDS, mergeMarks } from '../../../shared/guardrails/kinds.js';
 import { resolveDataFlow, toolRuleIdOf } from '../../utils/toolApproval.js';
 import { toolPatternMatches } from '../../../shared/toolRules.js';
 import { hookContentOf, isIntegrationSignIn, replaceResult } from '../loop/seams/toolPolicySeam.js';
@@ -240,9 +240,8 @@ export function toolGuardrailSeam(deps = {}) {
   return {
     name: 'tool-guardrails',
 
-    mayTakeOver(ctx, info) {
-      return applicable('toolArguments', ctx, info).length > 0;
-    },
+    // No `mayTakeOver`: a stopped call gets a tool result and the turn goes
+    // on, so calls that only read still run side by side.
 
     async preTool(ctx, info) {
       const [found] = applicable('toolArguments', ctx, info);
@@ -376,8 +375,9 @@ export function toolGuardrailSeam(deps = {}) {
       }
       const masking = outcome.results.filter(r => r.action === 'mask').map(r => r.guardrailId);
       // `LLMClient` masks the marked result on the wire; the loop copies the
-      // mark onto the tool message.
-      if (masking.length) info.guardrailMask = masking;
+      // mark onto the tool message. A mark set already (a recalled result)
+      // stays.
+      if (masking.length) info.guardrailMask = mergeMarks(info.guardrailMask, masking);
     }
   };
 }

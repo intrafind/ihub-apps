@@ -566,11 +566,12 @@ export function createContentGuardrails(deps = {}) {
       const guardrails = resolve('input', { user, appId, modelId: model?.id }).filter(
         guardrail => guardrail.action === 'mask'
       );
-      // Tool results a `toolResult` guardrail marked when the tool ran: masked
-      // by that guardrail, as long as it is still on and still masks.
+      // Tool results a `toolResult` guardrail marked when the tool ran, and
+      // texts made from them (a condensed digest): masked by that guardrail,
+      // as long as it is still on and still masks.
       const marked = new Set(
         (Array.isArray(messages) ? messages : []).flatMap(message =>
-          message?.role === 'tool' && Array.isArray(message.guardrailMask)
+          message?.role !== 'system' && Array.isArray(message?.guardrailMask)
             ? message.guardrailMask
             : []
         )

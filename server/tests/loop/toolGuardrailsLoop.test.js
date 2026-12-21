@@ -152,10 +152,50 @@ test('a call a guardrail blocks does not run; the model is told why', async () =
 });
 
 test('a result a guardrail masks keeps its mark in the transcript', async () => {
-  const { result } = await runWith(
+  const { result, events } = await runWith(
     [guardrail({ stages: ['toolResult'] })],
     [toolTurn('crm__send_mail', { to: EMAIL }), textTurn('Sent.')]
   );
   const tool = result.messages.find(message => message.role === 'tool');
+  assert.deepEqual(tool.guardrailMask, ['tool-data']);
+  // A run continued after a restart hands the result back masked.
+  const recorded = events.find(event => event.type === RUN_LOG_EVENTS.TOOL_RESULT);
+  assert.deepEqual(recorded.data.guardrailMask, ['tool-data']);
+});
+
+test('a result handed back after a restart keeps its mark', async () => {
+  const { runLog, baseDir } = await captureRunLog();
+  dirs.push(baseDir);
+  const script = [textTurn('Done.')];
+  const { client } = makeClient({
+    runLog,
+    transport: async () => sseResponse(script.shift())
+  });
+  const loop = new AgentLoop({
+    llmClient: client,
+    runLog,
+    logger: { debug() {}, info() {}, warn() {}, error() {} },
+    toolGuardrailSeam: null
+  });
+  const call = {
+    id: 'call_1',
+    type: 'function',
+    function: { name: 'crm__send_mail', arguments: '{}' }
+  };
+  const result = await loop.run({
+    model: MODELS.openai,
+    runId: `run-${Date.now()}-resume`,
+    messages: [
+      { role: 'user', content: 'Look the customer up.' },
+      { role: 'assistant', content: '', tool_calls: [call] }
+    ],
+    tools: [sendMail],
+    resume: {
+      pendingCalls: [{ call, disposition: 'result', result: EMAIL, guardrailMask: ['tool-data'] }]
+    },
+    executeTool: async () => ({})
+  });
+  const tool = result.messages.find(message => message.role === 'tool');
+  assert.equal(tool.content, EMAIL);
   assert.deepEqual(tool.guardrailMask, ['tool-data']);
 });
