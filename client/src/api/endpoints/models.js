@@ -8,12 +8,19 @@ import cache, { CACHE_KEYS, DEFAULT_CACHE_TTL, buildCacheKey } from '../../utils
 // Models. Chat models only, unless `withTranscription`: the chat's model
 // selector also offers transcription models, which answer an audio or video
 // file with its transcript.
+//
+// `withRouters`: the router ("Automatisch", automatic model routing) comes
+// first in the list when it can be chosen, marked `router: true`. Only the
+// chat's model selector asks for it; every other list holds models only.
 export const fetchModels = async (options = {}) => {
-  const { skipCache = false, withTranscription = false } = options;
+  const { skipCache = false, withTranscription = false, withRouters = false } = options;
   const type = withTranscription ? 'chat,transcription' : null;
+  const include = withRouters ? 'routers' : null;
+  const params = { ...(type ? { type } : {}), ...(include ? { include } : {}) };
+  const hasParams = Object.keys(params).length > 0;
   let cacheKey = null;
   if (!skipCache) {
-    cacheKey = type ? buildCacheKey(CACHE_KEYS.MODELS_LIST, { type }) : CACHE_KEYS.MODELS_LIST;
+    cacheKey = hasParams ? buildCacheKey(CACHE_KEYS.MODELS_LIST, params) : CACHE_KEYS.MODELS_LIST;
   }
 
   const data = await handleApiResponse(
@@ -28,14 +35,15 @@ export const fetchModels = async (options = {}) => {
         }
       }
 
-      return apiClient.get('/models', { headers, ...(type ? { params: { type } } : {}) });
+      return apiClient.get('/models', { headers, ...(hasParams ? { params } : {}) });
     },
     cacheKey,
     DEFAULT_CACHE_TTL.MEDIUM,
     true,
     true // Enable ETag handling
   );
-  return data?.items ?? [];
+  const items = data?.items ?? [];
+  return withRouters && Array.isArray(data?.routers) ? [...data.routers, ...items] : items;
 };
 
 // Fetch text-to-speech models (modelType: 'tts') this user may use, for read

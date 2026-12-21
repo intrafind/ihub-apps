@@ -134,7 +134,10 @@ export default function AdminGuardrailEditPage() {
         // A guardrail without a row found nothing; `null` stays for "not loaded".
         setStats(
           row
-            ? { events: row.blocked + row.warned + row.observed, people: row.people }
+            ? {
+                events: row.blocked + row.warned + (row.masked || 0) + row.observed,
+                people: row.people
+              }
             : { events: 0, people: 0 }
         );
       })

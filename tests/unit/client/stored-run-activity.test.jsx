@@ -269,3 +269,24 @@ describe('an interrupted workflow in the chat', () => {
     );
   });
 });
+
+describe('a stored answer names the model that wrote it', () => {
+  test('`model` on a stored answer becomes the chip’s model, as live', () => {
+    const message = transformStoredMessage({
+      id: 'm1',
+      role: 'assistant',
+      content: 'The answer.',
+      model: 'gpt-x'
+    });
+    expect(message.modelId).toBe('gpt-x');
+  });
+
+  test('a question or an answer stored before the field names none', () => {
+    expect(
+      transformStoredMessage({ id: 'u', role: 'user', content: 'Q', model: 'gpt-x' }).modelId
+    ).toBeUndefined();
+    expect(
+      transformStoredMessage({ id: 'a', role: 'assistant', content: 'A' }).modelId
+    ).toBeUndefined();
+  });
+});

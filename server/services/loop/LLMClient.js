@@ -44,6 +44,8 @@ import { throttledRun } from '../../requestThrottler.js';
 import { httpFetch, redactUrlSecrets } from '../../utils/httpConfig.js';
 import { isDnsFailure } from '../../utils/dnsGuard.js';
 import configCache from '../../configCache.js';
+import { isClearedFor } from '../../../shared/routing/levels.js';
+import { chatLevelOf } from '../routing/chatLevels.js';
 import config from '../../config.js';
 import { findByIdCaseInsensitive } from '../../utils/resourceLookup.js';
 import ApiKeyVerifier from '../../utils/ApiKeyVerifier.js';
@@ -79,6 +81,7 @@ import {
   createGuardrailSummary
 } from '../guardrails/contentGuardrails.js';
 import { turnPrecheckOf } from '../guardrails/turnPrechecks.js';
+import { createUnmasker, unmaskToolCalls } from '../guardrails/pseudonymizer.js';
 
 /** Upper bound on runs whose last request hash is kept for request/header dedupe. */
 const MAX_TRACKED_RUN_HASHES = 5000;
@@ -718,10 +721,29 @@ export class LLMClient {
    * @param {Object} [params.telemetry] - { runId, step, segment, purpose, toolExecution,
    *   appId, userId, chatId, reportUser }; `reportUser` names the user on the
    *   usage record when the call carries no `options.user` (workflows, agents)
+   * @param {string} [params.contentLevel] - How sensitive the chat is (automatic model
+   *   routing): the call is refused when the model is not cleared for that level. Left
+   *   out, the level a routed turn of `telemetry.chatId` holds (`routing/chatLevels.js`)
    * @param {Object|false} [params.guardrails] - What the chat's pre-check checked
    *   already (`{ checkedHashes }`); `false` skips the content guardrails (none do today)
    * @returns {Promise<LLMStream>}
    */
+  /**
+   * Whether a model is cleared for a chat's level under the routing policy as
+   * configured now. Without levels configured every model is.
+   *
+   * @private
+   */
+  _clearedForLevel(model, level) {
+    let levels = null;
+    try {
+      levels = configCache.getModelRouting?.()?.levels || null;
+    } catch {
+      levels = null;
+    }
+    return isClearedFor(levels, model, level);
+  }
+
   async execute(params) {
     const {
       messages: callerMessages,
@@ -748,6 +770,19 @@ export class LLMClient {
         code: LLM_ERROR_CODES.MODEL_NOT_FOUND,
         providerCode: 'MODEL_NOT_CONFIGURED',
         modelId: params.modelId || null
+      });
+    }
+
+    // Automatic model routing: a call that carries the chat's level goes only
+    // to a model cleared for it. A helper call (a title, a summary) that would
+    // reach a model below the level is refused here, never sent.
+    const contentLevel =
+      params.contentLevel || chatLevelOf(telemetry.chatId || options.chatId || null);
+    if (contentLevel && !this._clearedForLevel(model, contentLevel)) {
+      throw new LLMError(`Model ${model.id} is not cleared for this chat`, {
+        code: LLM_ERROR_CODES.INVALID_REQUEST,
+        providerCode: 'MODEL_NOT_CLEARED',
+        modelId: model.id
       });
     }
 
@@ -877,25 +912,56 @@ export class LLMClient {
     }
 
     let outputFilter = null;
+    // Guardrails that mask (#4434): what the provider gets instead of `messages`.
+    let masking = null;
     if (guardrailsOn) {
       const checkSignal =
         signal && timeoutSignal
           ? AbortSignal.any([signal, timeoutSignal])
           : signal || timeoutSignal;
       try {
-        // A long request is checked off the event loop: then a promise. A
-        // caller that gives up (or whose deadline passes) stops waiting.
-        await raceAbort(
-          () =>
-            this.contentGuardrails.checkInput({
-              ...guardrailCall,
-              messages,
-              precheck: params.guardrails || turnPrecheckOf(guardrailCall.runId),
-              signal: checkSignal || undefined
-            }),
-          checkSignal || undefined,
-          () => abortError('Aborted while the guardrails checked the request')
-        );
+        // The input check and the masking read the guardrails at the same
+        // revision: when an admin changes them while a long check runs in the
+        // thread, both run again, so a rule that turned from mask to block
+        // does not let the original text through.
+        const revision = () => this.contentGuardrails.revision?.() ?? null;
+        for (let attempt = 0; ; attempt++) {
+          const before = revision();
+          // A long request is checked off the event loop: then a promise. A
+          // caller that gives up (or whose deadline passes) stops waiting.
+          await raceAbort(
+            () =>
+              this.contentGuardrails.checkInput({
+                ...guardrailCall,
+                messages,
+                precheck: params.guardrails || turnPrecheckOf(guardrailCall.runId),
+                signal: checkSignal || undefined
+              }),
+            checkSignal || undefined,
+            () => abortError('Aborted while the guardrails checked the request')
+          );
+          // Its notice is recorded once the provider answers (below): only then
+          // did the placeholders go out.
+          masking =
+            (await raceAbort(
+              () =>
+                this.contentGuardrails.prepareMasking?.({
+                  ...guardrailCall,
+                  messages,
+                  signal: checkSignal || undefined
+                }),
+              checkSignal || undefined,
+              () => abortError('Aborted while the guardrails masked the request')
+            )) || null;
+          if (revision() === before) break;
+          if (attempt >= 2) {
+            throw new LLMError('The guardrails changed while the request was checked', {
+              code: LLM_ERROR_CODES.GUARDRAIL_BLOCKED,
+              providerCode: 'GUARDRAIL_CHANGED',
+              modelId: model.id
+            });
+          }
+        }
         outputFilter = this.contentGuardrails.createOutputFilter(guardrailCall);
       } catch (caught) {
         if (timer) clearTimeout(timer);
@@ -1014,13 +1080,17 @@ export class LLMClient {
     const promptCache = resolvePromptCache(model, { appId: telemetry.appId });
     if (promptCache) adapterOptions.promptCache = promptCache;
 
+    // The copy that leaves iHub: masked when a guardrail masks. The ledger,
+    // the usage estimate and the transcript keep `messages`.
+    const wireMessages = masking ? masking.messages : messages;
     let request;
     try {
       // A builder that talks to the network (model discovery, a lazily created
       // conversation) gets the signal — and is raced against it, so a builder
       // that ignores the signal still cannot outlive the deadline.
       request = await raceAbort(
-        () => this.createRequest(model, messages, apiKey, adapterOptions, { signal: callSignal }),
+        () =>
+          this.createRequest(model, wireMessages, apiKey, adapterOptions, { signal: callSignal }),
         callSignal,
         () => abortError('Aborted while the request was built')
       );
@@ -1222,10 +1292,57 @@ export class LLMClient {
         ...(notice ? { guardrail: notice } : {})
       };
     };
+    // Values back in place of the placeholders of a masked request (#4434),
+    // before the output guardrails: they check what the person will read.
+    // Text is held back only while a placeholder may still be open; tool
+    // calls are held whole and released with the complete chunk. Tools always
+    // get the values; `restore: false` keeps the placeholders in the text only.
+    const unmasker = masking?.restore ? createUnmasker(masking.map) : null;
+    let unmaskDone = !masking;
+    const maskedToolCalls = [];
+    const unmaskChunk = chunk => {
+      if (unmaskDone) return chunk;
+      if (chunk.tool_calls.length) mergeToolCallDeltas(maskedToolCalls, chunk.tool_calls);
+      const content = chunk.content.join('');
+      let text = unmasker ? unmasker.push(content) : content;
+      let toolCalls = [];
+      if (chunk.complete) {
+        unmaskDone = true;
+        if (unmasker) text += unmasker.flush();
+        try {
+          toolCalls = unmaskToolCalls(
+            maskedToolCalls.map(call => ({ ...call, function: { ...call.function } })),
+            masking.map
+          );
+        } catch (error) {
+          // The tool would get placeholders instead of the values: refused.
+          throw new LLMError(error.message, {
+            code: LLM_ERROR_CODES.GUARDRAIL_BLOCKED,
+            providerCode: error.code,
+            modelId: model?.id,
+            cause: error
+          });
+        }
+      }
+      return { ...chunk, content: text ? [text] : [], tool_calls: toolCalls };
+    };
+    // The chat says once, on the first chunk, that values went out as
+    // placeholders: the provider answered, so the request was sent. Recorded
+    // in the run log too, so a reattached chat says it.
+    let maskNotice = masking ? masking.notice : null;
+    const processChunk = chunk => {
+      const shown = filterChunk(unmaskChunk(chunk));
+      if (!maskNotice) return shown;
+      const notice = { step, ...maskNotice };
+      maskNotice = null;
+      masking.onSent?.();
+      this._ledger(runId, RUN_LOG_EVENTS.GUARDRAIL_NOTICE, notice);
+      return shown.guardrail ? shown : { ...shown, guardrail: notice };
+    };
     // A stream that ended without a `complete` chunk: release the held tail.
     const finishFilter = () => {
-      if (filterDone) return null;
-      return filterChunk(normalizeChunk({ content: [], complete: true }));
+      if (filterDone && unmaskDone) return null;
+      return processChunk(normalizeChunk({ content: [], complete: true }));
     };
     const client = this;
     const iterate = async function* () {
@@ -1238,7 +1355,7 @@ export class LLMClient {
       let priorUsage = null;
       let currentResponse = response;
       let currentRequest = request;
-      let currentMessages = messages;
+      let currentMessages = wireMessages;
       try {
         for (;;) {
           let paused = null;
@@ -1297,7 +1414,7 @@ export class LLMClient {
                 if (!firstChunkAt) firstChunkAt = Date.now();
                 // Streamed calls only: time to the first output chunk (metric and span).
                 callTelemetry?.firstChunk();
-                const shown = filterChunk(chunk);
+                const shown = processChunk(chunk);
                 accumulator.push(shown);
                 yield shown;
                 if (shown.complete) break;
@@ -1342,13 +1459,13 @@ export class LLMClient {
                 finishReason: null
               });
               if (!firstChunkAt) firstChunkAt = Date.now();
-              const shown = filterChunk(partial);
+              const shown = processChunk(partial);
               accumulator.push(shown);
               yield shown;
               paused = guardrailBlocked ? null : pausedBlocks;
             } else {
               if (!firstChunkAt) firstChunkAt = Date.now();
-              const shown = filterChunk(chunk);
+              const shown = processChunk(chunk);
               accumulator.push(shown);
               yield shown;
             }
@@ -1371,7 +1488,10 @@ export class LLMClient {
             ...currentMessages,
             {
               role: 'assistant',
-              content: accumulator.content,
+              // What was shown has the values back: the provider gets placeholders.
+              content: masking
+                ? masking.map.replaceKnown(accumulator.content)
+                : accumulator.content,
               providerContent: { provider: model.provider, blocks: paused }
             }
           ];

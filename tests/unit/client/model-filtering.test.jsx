@@ -68,3 +68,30 @@ describe('transcription models', () => {
     expect(pickInitialModelForApp(withLive, { preferredModel: 'gemini-live' })).toBe('gemini-live');
   });
 });
+
+describe('the router ("Automatisch")', () => {
+  const router = {
+    id: 'auto',
+    router: true,
+    supportsTools: 'auto',
+    availability: { default: false, apps: { hr: true } }
+  };
+  const list = [router, { id: 'gpt', default: true }, { id: 'local' }];
+
+  it('is offered only where its rollout mode lets it be chosen', () => {
+    expect(ids(filterModelsForApp(list, { id: 'chat' }))).toEqual(['gpt', 'local']);
+    expect(ids(filterModelsForApp(list, { id: 'hr' }))).toEqual(['auto', 'gpt', 'local']);
+  });
+
+  it('is never preselected, only as the app prefers it', () => {
+    expect(pickInitialModelForApp(list, { id: 'hr' })).toBe('gpt');
+    expect(pickInitialModelForApp(list, { id: 'hr', preferredModel: 'auto' })).toBe('auto');
+    expect(
+      pickInitialModelForApp([router, { id: 'local' }], { id: 'hr', preferredModel: 'local' })
+    ).toBe('local');
+  });
+
+  it('an app that allows only the router offers only it', () => {
+    expect(ids(filterModelsForApp(list, { id: 'hr', allowedModels: ['auto'] }))).toEqual(['auto']);
+  });
+});

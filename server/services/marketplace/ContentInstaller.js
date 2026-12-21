@@ -21,8 +21,9 @@
  * - validate: validation function returning { success, errors }
  *
  * Skills are directory-based (contents/skills/{name}/), not single-file.
- * Model configs have their apiKey stripped on install for security; a model
- * written over an existing one keeps that one's apiKey and `default` flag.
+ * Model configs have their apiKey and dataHandling stripped on install; a model
+ * written over an existing one keeps that one's apiKey, `default` flag and
+ * dataHandling (its clearance for sensitive content, approved here).
  *
  * An item that already exists on this instance without having been installed
  * from the marketplace (a shipped default, or something an admin made) is
@@ -1434,9 +1435,10 @@ class ContentInstaller {
    *
    * Model configs have their `apiKey` field stripped before writing for
    * security. The instance-level settings of the model being replaced carry
-   * over: its encrypted `apiKey` and its `default` flag, so installing or
-   * updating never drops a configured key and never changes which model is
-   * the system default. A model with no predecessor is written as non-default.
+   * over: its encrypted `apiKey`, its `default` flag and its `dataHandling`
+   * clearance, so installing or updating never drops a configured key, never
+   * changes which model is the system default and never grants or removes a
+   * clearance for sensitive content. A model with no predecessor is written as non-default.
    *
    * @param {string} type - Content type
    * @param {string} name - Item name (safe path component, already validated)
@@ -1525,10 +1527,13 @@ class ContentInstaller {
       // Strip API keys from model configs before writing to disk for security
       let safeContent = content;
       if (type === 'model' && safeContent && typeof safeContent === 'object') {
-        const { apiKey: _ignored, ...rest } = safeContent;
+        const { apiKey: _ignored, dataHandling: _notApproved, ...rest } = safeContent;
         const previous = previousPath ? await configStore.readJson(previousPath) : null;
         safeContent = { ...rest, default: previous?.default === true };
         if (previous?.apiKey) safeContent.apiKey = previous.apiKey;
+        // Clearance for sensitive content is an approval made on this instance: a package
+        // neither brings one nor removes the one an admin gave here.
+        if (previous?.dataHandling) safeContent.dataHandling = previous.dataHandling;
       }
       // A workflow's triggers run as the admin who set them here, with a
       // secret minted here: an installed item brings neither. The webhook

@@ -85,6 +85,10 @@ export default function AdminGuardrailEvaluationPage() {
   const [starting, setStarting] = useState(false);
   const [uploadOpen, setUploadOpen] = useState(false);
   const [setToDelete, setSetToDelete] = useState(null);
+  // Runs picked for comparing: at most two; a run page can bring the first.
+  const [picked, setPicked] = useState(() =>
+    params.get('compare') ? [params.get('compare')] : []
+  );
 
   // A refresh by hand can overlap a poll: only the newest request may set the
   // list or its error. Each settled request counts up `polls`, which
@@ -190,6 +194,44 @@ export default function AdminGuardrailEvaluationPage() {
       setStarting(false);
     }
   };
+
+  // At most two: a third tick replaces the earlier of the two, and says so.
+  const togglePicked = runId => {
+    const replaced = !picked.includes(runId) && picked.length === 2;
+    const next = picked.includes(runId)
+      ? picked.filter(id => id !== runId)
+      : [...picked, runId].slice(-2);
+    setPicked(next);
+    if (next.length === 2) {
+      announce(
+        replaced
+          ? t(
+              'admin.guardrails.evaluation.compare.pickedReplaced',
+              'The earlier choice was replaced. Two evaluations are chosen: use "Compare the two chosen" above the list.'
+            )
+          : t(
+              'admin.guardrails.evaluation.compare.pickedTwo',
+              'Two evaluations are chosen: use "Compare the two chosen" above the list.'
+            )
+      );
+    } else if (next.length === 1) {
+      announce(
+        t(
+          'admin.guardrails.evaluation.compare.pickedOne',
+          'One evaluation is chosen. Tick one more to compare.'
+        )
+      );
+    }
+  };
+  // The older run is "before".
+  const pickedRuns = picked
+    .map(id => runs.find(run => run.id === id))
+    .filter(Boolean)
+    .sort((a, b) => String(a.createdAt).localeCompare(String(b.createdAt)));
+  const compareLink =
+    pickedRuns.length === 2
+      ? `/admin/guardrails/evaluation/compare?left=${encodeURIComponent(pickedRuns[0].id)}&right=${encodeURIComponent(pickedRuns[1].id)}`
+      : null;
 
   const remove = async run => {
     try {
@@ -412,9 +454,26 @@ export default function AdminGuardrailEvaluationPage() {
           </section>
 
           <section aria-labelledby="eval-runs">
-            <h2 id="eval-runs" className="text-lg font-semibold text-fg-strong">
-              {t('admin.guardrails.evaluation.runs', 'Evaluations')}
-            </h2>
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <h2 id="eval-runs" className="text-lg font-semibold text-fg-strong">
+                {t('admin.guardrails.evaluation.runs', 'Evaluations')}
+              </h2>
+              {compareLink ? (
+                <Link to={compareLink} className={SECONDARY_BUTTON_CLASS}>
+                  <Icon name="arrows-right-left" size="sm" />
+                  {t('admin.guardrails.evaluation.compare.open', 'Compare the two chosen')}
+                </Link>
+              ) : (
+                runs.filter(run => run.state === 'done').length > 1 && (
+                  <p className="text-sm text-fg-muted">
+                    {t(
+                      'admin.guardrails.evaluation.compare.pickHint',
+                      'Tick two evaluations to compare them.'
+                    )}
+                  </p>
+                )
+              )}
+            </div>
             {runsError && (
               <div className={`${CALLOUT_CLASS.danger} mt-2 flex flex-wrap items-center gap-3`}>
                 <span>
@@ -466,16 +525,35 @@ export default function AdminGuardrailEvaluationPage() {
                           )}`}
                       </p>
                     </div>
-                    {!isActiveRun(run) && (
-                      <button
-                        type="button"
-                        className={DANGER_BUTTON_CLASS}
-                        onClick={() => remove(run)}
-                        aria-label={t('admin.guardrails.evaluation.deleteRun', 'Delete this run')}
-                      >
-                        <Icon name="trash" size="sm" />
-                      </button>
-                    )}
+                    <div className="flex items-center gap-3">
+                      {run.state === 'done' && (
+                        <label className="flex items-center gap-2 text-sm text-fg">
+                          <input
+                            type="checkbox"
+                            checked={picked.includes(run.id)}
+                            onChange={() => togglePicked(run.id)}
+                            aria-label={t(
+                              'admin.guardrails.evaluation.compare.pick',
+                              'Compare the evaluation of {{when}}',
+                              { when: new Date(run.createdAt).toLocaleString(i18n.language) }
+                            )}
+                          />
+                          <span aria-hidden="true">
+                            {t('admin.guardrails.evaluation.compare.pickLabel', 'Compare')}
+                          </span>
+                        </label>
+                      )}
+                      {!isActiveRun(run) && (
+                        <button
+                          type="button"
+                          className={DANGER_BUTTON_CLASS}
+                          onClick={() => remove(run)}
+                          aria-label={t('admin.guardrails.evaluation.deleteRun', 'Delete this run')}
+                        >
+                          <Icon name="trash" size="sm" />
+                        </button>
+                      )}
+                    </div>
                   </li>
                 ))}
               </ul>
