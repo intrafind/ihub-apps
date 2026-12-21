@@ -170,7 +170,22 @@ export const SCHEDULED_TASK_ERROR_CODES = Object.freeze({
   INVALID_RUNS: 400,
   INVALID_DECISION: 400,
   INVALID_STATUS: 400,
-  UPLOADS_DISABLED: 503
+  UPLOADS_DISABLED: 503,
+  /** The task is paused: a webhook call starts no run of it. */
+  TASK_PAUSED: 409,
+  /** No webhook with this id on this task. */
+  WEBHOOK_NOT_FOUND: 404,
+  /**
+   * A webhook call without valid `X-iHub-Timestamp`, `X-iHub-Nonce` and `X-iHub-Signature`
+   * headers, dated outside the window, or with a signature that does not match.
+   */
+  WEBHOOK_SIGNATURE_INVALID: 401,
+  /** The same webhook call (its nonce) was already taken. */
+  WEBHOOK_REPLAYED: 409,
+  /** The task already has a webhook; replace its secret or remove it. */
+  WEBHOOK_EXISTS: 409,
+  /** A webhook starts only a task that runs as a provided agent with its own identity. */
+  TRIGGER_NEEDS_OWN_IDENTITY: 400
 });
 
 /** Codes of the personal prompt library (`server/routes/promptRoutes.js`). */

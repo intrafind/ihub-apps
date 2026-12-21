@@ -14861,7 +14861,8 @@
     "trigger": {
       "catchUp": "Nachgeholt",
       "manual": "Manuell",
-      "schedule": "Geplant"
+      "schedule": "Geplant",
+      "webhook": "Webhook"
     },
     "unseen": "{{count}} neu",
     "variables": {
@@ -15079,6 +15080,24 @@
       "saveFailed": "Die Aufgabe konnte nicht geändert werden.",
       "agentTools": "Die Werkzeuge des Agenten, wie sie beim Agenten eingestellt sind",
       "ownIdentityOption": "{{name}} (läuft als eigene Identität)"
+    },
+    "webhook": {
+      "title": "Webhook",
+      "intro": "Lassen Sie ein anderes System diese Aufgabe mit einem signierten Aufruf starten. Jeder Lauf handelt als die eigene Identität des Agenten, und was der Aufruf sendet, gilt als Daten, nicht als Anweisung.",
+      "add": "Webhook hinzufügen",
+      "address": "Adresse",
+      "copy": "Kopieren",
+      "copied": "Adresse kopiert",
+      "howToSign": "Signieren Sie jeden Aufruf mit dem Geheimnis: Senden Sie X-iHub-Timestamp (Unix-Sekunden), X-iHub-Nonce (32 Zeichen, für jeden Aufruf neu) und X-iHub-Signature (sha256= und das HMAC-SHA256 von timestamp.nonce.body).",
+      "rotate": "Geheimnis ersetzen",
+      "rotateTitle": "Das Geheimnis dieses Webhooks ersetzen?",
+      "rotateMessage": "Mit dem alten Geheimnis signierte Aufrufe werden ab jetzt abgelehnt. Geben Sie das neue Geheimnis dem System, das den Webhook aufruft.",
+      "remove": "Webhook entfernen",
+      "removeTitle": "Den Webhook dieser Aufgabe entfernen?",
+      "removeMessage": "Aufrufe seiner Adresse werden ab jetzt abgelehnt. Bereits gestartete Läufe sind nicht betroffen.",
+      "secretTitle": "Das Geheimnis dieses Webhooks",
+      "secretDescription": "Geben Sie es dem System, das den Webhook aufruft. Es signiert jeden Aufruf damit. Das Geheimnis wird nicht noch einmal angezeigt.",
+      "failed": "Der Webhook konnte nicht geändert werden."
     }
   },
   "memoryEditor": {
@@ -16193,6 +16212,12 @@
     "TASK_LIMIT_REACHED": "Sie haben die maximale Anzahl geplanter Aufgaben erreicht.",
     "TASK_DISABLED": "Diese Aufgabe ist deaktiviert und kann nicht ausgeführt werden.",
     "RUN_IN_PROGRESS": "Ein Lauf dieser Aufgabe ist bereits in Arbeit.",
+    "TASK_PAUSED": "Diese Aufgabe ist pausiert. Setzen Sie sie fort, damit ihr Webhook Läufe starten kann.",
+    "WEBHOOK_NOT_FOUND": "Diesen Webhook gibt es nicht.",
+    "WEBHOOK_SIGNATURE_INVALID": "Der Webhook-Aufruf ist nicht richtig signiert oder zu alt.",
+    "WEBHOOK_REPLAYED": "Dieser Webhook-Aufruf wurde bereits empfangen.",
+    "WEBHOOK_EXISTS": "Diese Aufgabe hat bereits einen Webhook.",
+    "TRIGGER_NEEDS_OWN_IDENTITY": "Ein Webhook kann nur eine Aufgabe starten, die als bereitgestellter Agent mit eigener Identität läuft.",
     "RUN_QUEUE_FULL": "Sie haben so viele wartende und laufende Läufe, wie erlaubt sind. Versuchen Sie es erneut, wenn einer davon beendet ist.",
     "RUN_NOT_ACTIVE": "Dieser Lauf ist nicht in Arbeit.",
     "NO_PENDING_APPROVAL": "Dieser Lauf wartet nicht auf eine Freigabe.",

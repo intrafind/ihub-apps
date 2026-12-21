@@ -125,6 +125,8 @@ const ALLOWED_METRIC_LABELS = new Set([
   'ihub.workflow.trigger_kind',
   'ihub.workflow.trigger_outcome',
   'ihub.workflow.webhook_rejection',
+  // what came of a call of a scheduled task's webhook: closed set, see TASK_WEBHOOK_OUTCOMES
+  'ihub.task_webhook.outcome',
   // the look of the UI (#4221): closed sets, see UI_LOOKS / UI_THEME_SOURCES
   'ui.look',
   'ui.theme_source',
@@ -303,6 +305,7 @@ let projectItemsUnreadableCounter = null;
 let workflowInputSourcesCounter = null;
 let workflowTriggerFiresCounter = null;
 let workflowWebhookRejectionsCounter = null;
+let taskWebhookCallsCounter = null;
 let retentionDeletedCounter = null;
 let goalChecksCounter = null;
 let goalRunsCounter = null;
@@ -1768,6 +1771,11 @@ function initializeOperationsInstruments(meter) {
       'Calls of a workflow webhook that started nothing, by reason (per process: sum across workers)',
     unit: '{request}'
   });
+  taskWebhookCallsCounter = meter.createCounter('ihub.task.webhook.calls', {
+    description:
+      'Calls of the webhook of a scheduled task that runs as an agent, by outcome (per process: sum across workers)',
+    unit: '{request}'
+  });
 }
 
 function safely(name, fn) {
@@ -2714,6 +2722,42 @@ export function recordWorkflowWebhookRejection(reason) {
   safely('workflow webhook rejection', () =>
     workflowWebhookRejectionsCounter.add(1, {
       'ihub.workflow.webhook_rejection': inSet(reason, WEBHOOK_REJECTION_SET)
+    })
+  );
+}
+
+/**
+ * What came of a call of a scheduled task's webhook (`ihub.task_webhook.outcome`):
+ * `accepted` started a run, `completed` finished an earlier delivery of the
+ * same call; the others started nothing. Else `other`.
+ */
+export const TASK_WEBHOOK_OUTCOMES = Object.freeze([
+  'accepted',
+  'completed',
+  'malformed',
+  'bad_signature',
+  'stale',
+  'replayed',
+  'not_found',
+  'inactive',
+  'busy',
+  'too_large',
+  'rate_limited',
+  'other'
+]);
+const TASK_WEBHOOK_OUTCOME_SET = new Set(TASK_WEBHOOK_OUTCOMES);
+
+/**
+ * One call of a scheduled task's webhook (`ihub.task.webhook.calls`). The
+ * outcome only: no task, webhook, agent or caller.
+ *
+ * @param {string} outcome - One of {@link TASK_WEBHOOK_OUTCOMES}.
+ */
+export function recordTaskWebhookCall(outcome) {
+  if (!taskWebhookCallsCounter) return;
+  safely('task webhook call', () =>
+    taskWebhookCallsCounter.add(1, {
+      'ihub.task_webhook.outcome': inSet(outcome, TASK_WEBHOOK_OUTCOME_SET)
     })
   );
 }

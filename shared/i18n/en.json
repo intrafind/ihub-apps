@@ -14754,7 +14754,8 @@
     "trigger": {
       "schedule": "Scheduled",
       "manual": "Manual",
-      "catchUp": "Catch-up"
+      "catchUp": "Catch-up",
+      "webhook": "Webhook"
     },
     "toast": {
       "failed": "failed",
@@ -15080,6 +15081,24 @@
       "saveFailed": "The task could not be changed.",
       "agentTools": "The agent's own tools, as set on the agent",
       "ownIdentityOption": "{{name}} (runs as its own identity)"
+    },
+    "webhook": {
+      "title": "Webhook",
+      "intro": "Let another system start this task with a signed call. Each run acts as the agent's own identity, and what the call sends is treated as data, not as instructions.",
+      "add": "Add webhook",
+      "address": "Address",
+      "copy": "Copy",
+      "copied": "Address copied",
+      "howToSign": "Sign each call with the secret: send X-iHub-Timestamp (Unix seconds), X-iHub-Nonce (32 characters, new for each call) and X-iHub-Signature (sha256= and the HMAC-SHA256 of timestamp.nonce.body).",
+      "rotate": "Replace secret",
+      "rotateTitle": "Replace the secret of this webhook?",
+      "rotateMessage": "Calls signed with the old secret are refused from now on. Give the new secret to the system that calls the webhook.",
+      "remove": "Remove webhook",
+      "removeTitle": "Remove the webhook of this task?",
+      "removeMessage": "Calls of its address are refused from now on. Runs it already started are not affected.",
+      "secretTitle": "The secret of this webhook",
+      "secretDescription": "Give it to the system that calls the webhook. It signs each call with it. The secret is not shown again.",
+      "failed": "The webhook could not be changed."
     }
   },
   "memoryEditor": {
@@ -16194,6 +16213,12 @@
     "TASK_LIMIT_REACHED": "You have reached the maximum number of scheduled tasks.",
     "TASK_DISABLED": "This task is disabled and cannot run.",
     "RUN_IN_PROGRESS": "A run of this task is already in progress.",
+    "TASK_PAUSED": "This task is paused. Resume it to let its webhook start runs.",
+    "WEBHOOK_NOT_FOUND": "This webhook does not exist.",
+    "WEBHOOK_SIGNATURE_INVALID": "The webhook call is not signed correctly, or it is too old.",
+    "WEBHOOK_REPLAYED": "This webhook call was already received.",
+    "WEBHOOK_EXISTS": "This task already has a webhook.",
+    "TRIGGER_NEEDS_OWN_IDENTITY": "A webhook can only start a task that runs as a provided agent with its own identity.",
     "RUN_QUEUE_FULL": "You have as many runs waiting and running as allowed. Try again when one of them has finished.",
     "RUN_NOT_ACTIVE": "This run is not in progress.",
     "NO_PENDING_APPROVAL": "This run is not waiting for approval.",

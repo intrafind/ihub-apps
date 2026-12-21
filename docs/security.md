@@ -304,6 +304,27 @@ export const modelAccessRequired = resourceAccessRequired('model');
 - Request throttling for expensive operations
 - Graceful degradation under load
 
+### Webhooks of scheduled tasks
+
+A scheduled task that runs as a provided agent with its own identity can have a webhook, which
+another system calls without signing in. Each call is checked before anything is stored:
+
+- **Signature.** HMAC-SHA256 with the webhook's secret over `<timestamp>.<nonce>.<raw body>`,
+  compared in constant time. The timestamp header holds only digits and the nonce exactly 32
+  characters of `[A-Za-z0-9_-]`, so neither can hold the separator; a header outside that form is
+  refused before the signature is computed. The body is read raw: no parser runs before the check.
+- **Time window.** A timestamp at most 5 minutes old and at most 30 seconds ahead of the server.
+- **Replay.** The nonce is stored once, create-only, after the signature was accepted, and kept until
+  its timestamp is too old. A call sent again starts no second run (`409 WEBHOOK_REPLAYED`).
+- **Size and rate.** 1 MB per body; 60 calls a minute per webhook, counted across the workers of a
+  server.
+- **Secret.** Encrypted at rest with the installation key, shown once, replaceable by an admin.
+- **What the run may do.** The run acts as the agent's identity, never as a person and never with
+  admin rights. The body enters as data and the run is tainted from its start, so its external
+  writes wait for approval.
+
+Details: [Scheduled → Start a run from another system](scheduled-tasks.md#start-a-run-from-another-system).
+
 ## LLM Integration Security
 
 ### API Key Management

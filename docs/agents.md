@@ -443,6 +443,12 @@ What changes when an agent runs as its own identity:
 
 Chats that people start with the agent themselves still run as them.
 
+A scheduled task of such an agent can also be started by another system, for example when a ticket
+comes in: select **Add webhook** on the task. Only an administrator can add one. What the other
+system sends is data for the agent, never an instruction, and the run asks before it sends anything
+out or deletes something. See
+[Scheduled → Start a run from another system](scheduled-tasks.md#start-a-run-from-another-system).
+
 The default limits of an agent's identity are set in the
 [platform configuration](platform.md#agents) (`agents.identityUsageLimits`).
 

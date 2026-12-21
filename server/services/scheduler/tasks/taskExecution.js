@@ -85,6 +85,7 @@ import { announceTaskChanged } from './taskEvents.js';
 import { loadTaskPromptFiles, withTaskFiles } from '../../chatFiles/taskFiles.js';
 import { refreshTaskFiles } from '../../chatFiles/fileSources.js';
 import { currentPolicy, deleteRunChat, pruneTaskRuns } from './taskService.js';
+import { insertAfterInstructions, webhookCallMessages } from './taskWebhooks.js';
 import { resolveRunScopes } from './taskScopes.js';
 import { assembleTurn } from '../../run/assemble/fromApp.js';
 import { scheduledRunContext } from '../../run/principalResolver.js';
@@ -137,13 +138,13 @@ class RunFailure extends Error {
  * @returns {{user: Object, context: Readonly<Object>|null}}
  * @throws {RunFailure} when no context can be built for the owner
  */
-function runPrincipalOf(owner, { taskId, runId, agent = null }) {
+function runPrincipalOf(owner, { taskId, runId, agent = null, origin = 'schedule' }) {
   if (!chatOnRunService()) {
     // Only this run's own task may be changed from inside it; see the tools.
     owner.scheduledRun = { taskId, runId };
     return { user: owner, context: null };
   }
-  const scheduled = scheduledRunContext(owner, { taskId, runId, agent });
+  const scheduled = scheduledRunContext(owner, { taskId, runId, agent, origin });
   if (!scheduled.ok) throw new RunFailure('failed', scheduled.code, scheduled.message);
   return { user: scheduled.context.principal, context: scheduled.context };
 }
@@ -486,7 +487,7 @@ function endOfAbort(signal, cause, at) {
 }
 
 /** The closed set of `ihub.trigger.type` values on `scheduled_task.run`. */
-const SCHEDULED_TRIGGERS = new Set(['schedule', 'manual', 'catch_up']);
+const SCHEDULED_TRIGGERS = new Set(['schedule', 'manual', 'catch_up', 'webhook']);
 
 /** A run's trigger as a span attribute value, `other` outside the closed set. */
 function scheduledTriggerOf(trigger) {
@@ -759,11 +760,23 @@ async function executeTaskRunTraced({ taskId, runId }, deps = {}, span = null) {
     // gate hold its external writes after outside content. The agent is known
     // only now, so the context is built again.
     const runAgent = agent ? { id: run.agentId, version: agent.version ?? null } : null;
+    // A run a webhook call started starts tainted: the call's body is data
+    // from outside (`taskWebhooks.js`).
+    const origin = run.trigger === 'webhook' ? 'webhook' : 'schedule';
     if (identity) {
-      ({ user, context } = runPrincipalOf(identity, { taskId, runId, agent: runAgent }));
+      ({ user, context } = runPrincipalOf(identity, { taskId, runId, agent: runAgent, origin }));
       chatOwner = await identityChatOwner(identity);
     } else if (runAgent && context) {
-      ({ user, context } = runPrincipalOf(owner.user, { taskId, runId, agent: runAgent }));
+      ({ user, context } = runPrincipalOf(owner.user, { taskId, runId, agent: runAgent, origin }));
+    }
+    if (run.trigger === 'webhook' && (!identity || typeof run.webhook?.body !== 'string')) {
+      // Only an agent's own identity runs what a webhook brings, and only with
+      // the call's body: nothing else is started for it.
+      throw new RunFailure(
+        'failed',
+        'TRIGGER_NEEDS_OWN_IDENTITY',
+        'A webhook call starts only a task that runs as an agent with its own identity'
+      );
     }
 
     // Messages: the instructions (first turn), or the stored conversation plus
@@ -849,6 +862,11 @@ async function executeTaskRunTraced({ taskId, runId }, deps = {}, span = null) {
       );
     }
     appendSystemNote(prepared.llmMessages, UNATTENDED_NOTE);
+    // The call's body enters after the task's instructions, as the result of
+    // a call the model did not make: data, never a message of the person.
+    if (run.trigger === 'webhook') {
+      insertAfterInstructions(prepared.llmMessages, webhookCallMessages(run, context));
+    }
     if (agent && !continuation) {
       const previous = task.lastRun?.chatId
         ? await agentEndOf(chatRepository, task.lastRun.chatId)

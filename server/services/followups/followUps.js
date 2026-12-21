@@ -115,7 +115,12 @@ async function availableIn({ user, chatId, run }, services) {
       )
     };
   }
-  if (user?.scheduledRun || run.depth > 0 || run.origin === 'schedule') {
+  if (
+    user?.scheduledRun ||
+    run.depth > 0 ||
+    run.origin === 'schedule' ||
+    run.origin === 'webhook'
+  ) {
     return {
       ok: false,
       refusal: refuse(

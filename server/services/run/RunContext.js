@@ -165,7 +165,8 @@ export function frozenCopy(value) {
 }
 
 /**
- * The scheduled task and run of a run with the origin `schedule`, or null.
+ * The scheduled task and run of a run with the origin `schedule` (or
+ * `webhook`: a call of the task's webhook started it), or null.
  *
  * @param {unknown} schedule
  * @param {string} origin
@@ -173,10 +174,10 @@ export function frozenCopy(value) {
  */
 function scheduleOf(schedule, origin) {
   if (schedule === null || schedule === undefined) return null;
-  if (origin !== 'schedule') {
+  if (origin !== 'schedule' && origin !== 'webhook') {
     throw new RunContextError(
       RUN_CONTEXT_ERROR_CODES.INVALID,
-      'Only a run with the origin schedule names a scheduled task'
+      'Only a run with the origin schedule or webhook names a scheduled task'
     );
   }
   if (!schedule?.taskId || !schedule?.runId) {

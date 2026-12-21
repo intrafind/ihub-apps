@@ -208,7 +208,8 @@ const HOLDS_NO_PERSON = {
     'written by startUserCleanup, which this scan does not use (user-deletion-cleanup.test.js)',
   'run-pools': 'run ids and claim epochs of a pool, filed under nobody',
   'guardrail-eval-runs': 'numbers and detector settings of evaluation runs on shipped sets',
-  'guardrail-eval-sets': 'sample texts an admin wrote or uploaded, filed under no person'
+  'guardrail-eval-sets': 'sample texts an admin wrote or uploaded, filed under no person',
+  'trigger-nonces': 'nonce hashes of webhook calls with webhook, task and run ids, swept in minutes'
 };
 
 /**

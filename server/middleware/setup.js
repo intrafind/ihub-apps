@@ -34,6 +34,21 @@ import { normalizeOriginForMatch, processCorsOrigins } from '../utils/corsOrigin
  * @param {number} limit - Maximum allowed payload size in bytes
  * @returns {import('express').RequestHandler}
  */
+
+/** The path of a task webhook call, after the base path (`/api/schedules/{taskId}/webhooks/{webhookId}`). */
+const TASK_WEBHOOK_PATH = /\/api\/schedules\/[^/]+\/webhooks\/[^/]+\/?$/;
+
+/**
+ * Whether a request is a call of a scheduled task's webhook, whose route
+ * reads the raw body itself.
+ *
+ * @param {import('express').Request} req
+ * @returns {boolean}
+ */
+export function isTaskWebhookCall(req) {
+  return req.method === 'POST' && TASK_WEBHOOK_PATH.test(req.path || '');
+}
+
 export function checkContentLength(limit) {
   return (req, res, next) => {
     const lenHeader = req.headers['content-length'];
@@ -426,8 +441,12 @@ export function setupMiddleware(app, platformConfig = {}) {
 
   // Reject requests with a Content-Length exceeding the configured limit
   app.use(checkContentLength(limit));
-  app.use(express.json({ limit: `${limitMb}mb` }));
-  app.use(express.urlencoded({ limit: `${limitMb}mb`, extended: true }));
+  // A task webhook signs its raw bytes: its route reads the body itself, so a
+  // parsed and re-serialised body never stands in for what was signed.
+  const jsonParser = express.json({ limit: `${limitMb}mb` });
+  const formParser = express.urlencoded({ limit: `${limitMb}mb`, extended: true });
+  app.use((req, res, next) => (isTaskWebhookCall(req) ? next() : jsonParser(req, res, next)));
+  app.use((req, res, next) => (isTaskWebhookCall(req) ? next() : formParser(req, res, next)));
   app.use(cookieParser()); // Add cookie parser middleware
 
   // Store the boot-time platform config for backward compatibility.

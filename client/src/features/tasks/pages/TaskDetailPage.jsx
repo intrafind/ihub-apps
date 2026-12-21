@@ -33,6 +33,7 @@ import NeedsAttentionCard from '../../chat/components/NeedsAttentionCard';
 import TaskMemoryPanel from '../components/TaskMemoryPanel';
 import TaskToolsSummary from '../components/TaskToolsSummary';
 import TaskAgentField from '../components/TaskAgentField';
+import TaskWebhookPanel from '../components/TaskWebhookPanel';
 import useFeatureFlags from '../../../shared/hooks/useFeatureFlags';
 import { useCanCreateScheduledTasks, useNow } from '../hooks/useScheduledTasks';
 import {
@@ -423,6 +424,7 @@ export default function TaskDetailPage() {
                 )}
               </p>
             )}
+            <TaskWebhookPanel task={task} onChanged={load} />
           </section>
         </div>
 
