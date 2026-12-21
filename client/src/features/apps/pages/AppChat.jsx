@@ -126,7 +126,6 @@ import {
 import SharedAppHeader from '../components/SharedAppHeader';
 import AgentChatLine from '../../agents/components/AgentChatLine';
 import HandoffDialog from '../../agents/components/HandoffDialog';
-import { useAgentsAvailable } from '../../agents/hooks/useAgentsAvailable';
 import GoalComposerControl from '../../agents/components/GoalComposerControl';
 import { GOAL_RUNS_FEATURE } from '../../../../../shared/goalRuns.js';
 import { storedChatPath } from '../../agents/utils/chatPath.js';
@@ -444,6 +443,9 @@ function AppChat({
   const auth = useOptionalAuth();
   // A short link belongs to the signed-in user who creates it.
   const signedOut = auth ? auth.isAuthenticated !== true : false;
+  // Whether the viewer may use agents (as `useAgentsAvailable`, from the auth state read here).
+  const agentsAvailable =
+    featureFlags.isEnabled('agents', false) && auth?.user?.permissions?.agents === true;
   const shareEnabled = featureFlags.isBothEnabled(app, 'shortLinks', true) && !signedOut;
   const { platformConfig } = usePlatformConfig();
   const chatSharingEnabled = platformConfig?.chats?.sharing?.enabled === true;
@@ -535,7 +537,6 @@ function AppChat({
   // Where a chat handed over to an agent came from (the chat's `handoff`).
   const [chatHandoff, setChatHandoff] = useState(null);
   const [showHandoff, setShowHandoff] = useState(false);
-  const agentsAvailable = useAgentsAvailable();
   // The stored chat's title (`title` on the stored chat), as its document had it.
   const [hydratedChatTitle, setHydratedChatTitle] = useState(null);
   // The project the open chat runs in (`projectId` on the stored chat), or
