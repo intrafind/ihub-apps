@@ -41,7 +41,8 @@ import { guardrailsConfigSchema } from './validators/guardrailsConfigSchema.js';
 import shippedGuardrails from './defaults/config/guardrails.json' with { type: 'json' };
 import {
   MODEL_ROUTING_OFF,
-  modelRoutingConfigSchema
+  modelRoutingConfigSchema,
+  describeRoutingIssue
 } from './validators/modelRoutingConfigSchema.js';
 import { isGuardrailsUpdatePending } from './utils/setupUtils.js';
 
@@ -152,17 +153,6 @@ function cacheKeyForStorageChange(event) {
 /** What an absent EU AI Act switch record means: everything on, never switched. */
 const EU_AI_ACT_DEFAULT = Object.freeze({ version: 1, enabled: true, history: [] });
 
-/**
- * One validation issue of `modelRouting.json` for the log: its place and message, with the
- * keys of `floors.apps` and `floors.groups` left out (a group key can be an e-mail address).
- */
-function routingIssueText(issue) {
-  const path = issue.path.map((segment, index) =>
-    index === 2 && issue.path[0] === 'floors' ? '*' : String(segment)
-  );
-  return `${path.join('.')}: ${issue.message}`;
-}
-
 const CONFIG_LOADERS = {
   'config/apps.json': {
     label: 'apps',
@@ -264,7 +254,7 @@ const CONFIG_LOADERS = {
         throw new Error(
           `config/modelRouting.json is invalid: ${parsed.error.issues
             .slice(0, 5)
-            .map(routingIssueText)
+            .map(describeRoutingIssue)
             .join('; ')}`
         );
       }

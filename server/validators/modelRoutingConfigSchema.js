@@ -150,7 +150,7 @@ export const modelRoutingConfigSchema = z
     });
     const known = (value, path) => {
       if (value !== undefined && !ids.has(value)) {
-        ctx.addIssue({ code: 'custom', message: `Unknown level "${value}"`, path });
+        ctx.addIssue({ code: 'custom', message: 'Unknown level', path });
       }
     };
     known(policy.unsure.startLevel, ['unsure', 'startLevel']);
@@ -171,6 +171,32 @@ export const modelRoutingConfigSchema = z
   });
 
 /** What a missing or unreadable `modelRouting.json` means: routing off. */
+/** Where in the file the keys are the admin's own (app ids, group names), not field names. */
+const RECORD_KEY_POSITIONS = [
+  { prefix: ['appModes'], index: 1 },
+  { prefix: ['floors', 'apps'], index: 2 },
+  { prefix: ['floors', 'groups'], index: 2 }
+];
+
+/**
+ * One validation issue for the log: its place, with the admin's own keys shown as `*` (a group
+ * key can be an e-mail address), and its code. Messages are left out: Zod's can quote input.
+ *
+ * @param {{path: Array<string|number>, code: string}} issue
+ * @returns {string}
+ */
+export function describeRoutingIssue(issue) {
+  const path = issue.path.map((segment, index) =>
+    RECORD_KEY_POSITIONS.some(
+      position =>
+        position.index === index && position.prefix.every((part, i) => issue.path[i] === part)
+    )
+      ? '*'
+      : String(segment)
+  );
+  return `${path.join('.') || '(file)'}: ${issue.code}`;
+}
+
 export const MODEL_ROUTING_OFF = Object.freeze({
   version: 1,
   mode: 'off',

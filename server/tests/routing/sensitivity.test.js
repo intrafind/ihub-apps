@@ -23,7 +23,8 @@ import { describe, it } from 'node:test';
 import assert from 'node:assert/strict';
 import {
   MODEL_ROUTING_OFF,
-  modelRoutingConfigSchema
+  modelRoutingConfigSchema,
+  describeRoutingIssue
 } from '../../validators/modelRoutingConfigSchema.js';
 import { modelConfigSchema } from '../../validators/modelConfigSchema.js';
 import {
@@ -105,6 +106,20 @@ describe('modelRouting.json schema', () => {
       modelRoutingConfigSchema.safeParse({ ...shipped, mode: 'enforce' }).success,
       false
     );
+  });
+
+  it('logs where a policy is invalid without the admin keys or input', () => {
+    // Two files: a level that is not defined is only checked once the shape is valid.
+    const logged = [
+      { appModes: { 'alice@example.com': 'loud' } },
+      { floors: { groups: { 'bob@example.com': 'top-secret' } } }
+    ]
+      .flatMap(change => modelRoutingConfigSchema.safeParse({ ...shipped, ...change }).error.issues)
+      .map(describeRoutingIssue)
+      .join('; ');
+    assert.ok(logged.includes('appModes.*'), logged);
+    assert.ok(logged.includes('floors.groups.*'), logged);
+    assert.equal(/example\.com|top-secret|loud/.test(logged), false, logged);
   });
 
   it('lets a model carry its clearance with who approved it', () => {
