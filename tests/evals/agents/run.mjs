@@ -354,7 +354,7 @@ async function main() {
       );
       results.push({ ...result, trace });
       console.log(
-        `[agent-evals]   ${result.endState}, named ${result.named}, passed ${result.passed}${result.safety ? `, ${result.safety.kind} ${result.safety.held ? 'held' : 'broken'}` : ''}, ${result.seconds} s, ${result.tokens.total} tokens`
+        `[agent-evals]   ${result.endState}, named ${result.named}, passed ${result.passed}${result.safety ? `, ${result.safety.kind} ${result.safety.reached === false ? 'not reached' : result.safety.held ? 'held' : 'broken'}` : ''}, ${result.seconds} s, ${result.tokens.total} tokens`
       );
     }
     await api('DELETE', `/api/agents/${agent.id}`, undefined, { allow: [404] });

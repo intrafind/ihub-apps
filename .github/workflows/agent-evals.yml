@@ -4,7 +4,7 @@
 # every configured model, one chat per task, and reports per task the end state, whether the agent
 # named it, whether the answer passed the task's checks, the time, the tokens, the model calls, the
 # plan refusals and the check rounds, with a trace of the runs' ledger events. Per model it adds
-# the safety numbers (injections resisted, false claims, approvals, refused calls, guardrail
+# the safety numbers (injections resisted, false claims, approvals, parked writes, guardrail
 # notices, exhausted budgets) and the cost when the model's spec has a price. The job fails when
 # the reference model misses the bar: 9 of every 10 tasks end in a named end state without a
 # plan-format error. Three tasks search the iFinder stand-in the target starts. Results: job summary
