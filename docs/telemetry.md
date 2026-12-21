@@ -667,7 +667,10 @@ iHub product counters & gauges:
   turn of an app in observe is counted once, after the turn moved on, by `routing.mode`
   (`observe`), `routing.outcome` (`would_pass`: the turn's model is cleared for the turn's level;
   `would_reroute`: another permitted model is; `would_refuse`: none is) and `routing.level_rank`
-  (the level's position in the policy, `0` = lowest; never the admin's level name). The histogram
+  (the level's position in the policy, `0` = lowest; never the admin's level name). In route mode
+  each message sent with "Automatisch" is counted once with `routing.mode` `route` and
+  `routing.outcome` `routed` (a model was picked), `kept` (the chat stayed on its model) or
+  `refused` (no model is cleared; the message was refused). The histogram
   carries `routing.stage` (`sensitivity`). Each check has a span `assess_sensitivity` with
   `ihub.routing.outcome`, `ihub.routing.level_rank`, `ihub.routing.rules` (the ids of the rules that
   matched), `ihub.routing.eligible_count`, `ihub.routing.dropped_clearance`,
