@@ -24,7 +24,7 @@ scripts** (`pptxScripts`) and add the `pptx-script` skill to a test app. The mod
 PptxGenJS script that places every shape itself, in your template's colours and fonts.
 
 The script runs on the iHub server in its own Node.js process, without file writes, programs or
-network, for at most 30 seconds. This is no full sandbox: use it only with models and users you trust.
+network, for at most 60 seconds. This is no full sandbox: use it only with models and users you trust.
 
 **Learn more:** [Document Templates → Presentations from scripts](../../document-templates.md#presentations-from-scripts-preview)
 

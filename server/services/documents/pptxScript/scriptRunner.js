@@ -30,7 +30,7 @@ const HOST = fileURLToPath(new URL('./scriptHost.cjs', import.meta.url));
 
 export const SCRIPT_LIMITS = Object.freeze({
   maxScriptChars: 200_000,
-  timeoutMs: 30_000,
+  timeoutMs: 60_000,
   memoryMb: 256,
   maxOutputBytes: 40 * 1024 * 1024
 });
