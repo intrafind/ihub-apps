@@ -1681,7 +1681,7 @@ function initializeOperationsInstruments(meter) {
   });
   modelCircuitOpenGauge = meter.createObservableGauge('ihub.model.circuit_open', {
     description:
-      'Models that failed several times in a row and are skipped for a short while (1 while skipped)',
+      'Models that failed several times within the window and are skipped for a short while (1 while skipped; every worker reports the same state: max across workers per model)',
     unit: '{model}'
   });
   modelCircuitOpenGauge.addCallback(observableResult => {

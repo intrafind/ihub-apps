@@ -573,6 +573,8 @@ describe('failover of a chat turn on the run service (#4516)', () => {
     assert.equal(summary.status, 'completed');
     assert.equal(plans.length, 1);
     assert.equal(plans[0]?.mode, 'ask');
-    assert.equal(plans[0].hasCandidate(), true);
+    // The plan saw the answer start: from then on nothing takes over.
+    assert.equal(plans[0].answerStarted, true);
+    assert.equal(plans[0].hasCandidate(), false);
   });
 });

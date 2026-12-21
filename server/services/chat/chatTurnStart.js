@@ -49,7 +49,8 @@ import { getIntegrationConnectionService } from '../integrations/auth/Integratio
 import { resolveChatScopes, resolveChatSearches } from '../integrations/scopes/index.js';
 import { appendMcpAppContext, renderMcpAppContext } from '../mcp/mcpAppContext.js';
 import { startAgentProcedure, tryHandleMentionWorkflow } from '../workflow/mentionWorkflow.js';
-import { observeSensitivity } from '../routing/observeTurn.js';
+import { candidateModels, observeSensitivity } from '../routing/observeTurn.js';
+import { mayTakeOver } from '../routing/failover.js';
 import {
   checkStoredRoute,
   lastRoutedModelOf,
@@ -1192,6 +1193,50 @@ async function checkGuardrails(draft) {
 }
 
 /**
+ * An accepted failover offer (#4516): the person chose the model offered
+ * when theirs was busy or down. Checked again now, against the config as it
+ * is: the model offered must still be one the person may use in this app, and
+ * still be allowed to take over from the model that failed (never less
+ * trusted, never outside the house for an internal model, cleared for the
+ * chat's level). Otherwise the turn is refused; it is never sent to another
+ * model in its place.
+ *
+ * @param {Object} draft
+ * @returns {Promise<{refusal: TurnRefusal}|null>}
+ */
+async function checkFailoverOffer(draft) {
+  const { request, settings } = draft;
+  const from = typeof request.failoverFrom === 'string' ? request.failoverFrom : null;
+  const offeredId = settings.modelId;
+  if (!from || !offeredId || from === offeredId || draft.routing || isRouterId(offeredId)) {
+    return null;
+  }
+  const policy = configCache.getModelRouting?.() || null;
+  const models = configCache.getModels()?.data || [];
+  const byId = id => models.find(model => model.id.toLowerCase() === String(id).toLowerCase());
+  const original = byId(from);
+  const offered = candidateModels(models, draft.chatApp, draft.user).find(
+    model => model.id === offeredId
+  );
+  const chatLevel = (await draft.repository?.getChat?.(request.chatId))?.sensitivity?.level ?? null;
+  const allowed =
+    original &&
+    offered &&
+    mayTakeOver({ levels: policy?.levels || [], original, candidate: offered, chatLevel });
+  if (!allowed) {
+    const message = await draft.getLocalizedError('failoverOfferUnavailable', {}, draft.language);
+    return refused(409, message, { code: 'FAILOVER_OFFER_UNAVAILABLE' });
+  }
+  draft.failover = {
+    model: offered.id,
+    requested: original.id,
+    reason: 'unavailable',
+    mode: 'ask'
+  };
+  return null;
+}
+
+/**
  * Route mode of automatic model routing (`services/routing/routeTurn.js`): a
  * turn that asks for the router ("Automatisch"), or runs in an app that
  * prefers it, gets the model cleared for how sensitive the chat is. Before the
@@ -1584,6 +1629,7 @@ const PREPARE_STEPS = Object.freeze([
   buildConversation,
   // Before the guardrails: they check what is sent against the routed model.
   routeModel,
+  checkFailoverOffer,
   checkGuardrails,
   // After the guardrails: a message they refuse is never sent, so it is not
   // counted. Never refuses.
@@ -1637,11 +1683,15 @@ function preparedTurnOf(draft) {
       // The routing decision ("Automatisch"): the request builder runs the
       // turn on its model or not at all.
       routing: draft.routing || null,
+      // An accepted failover offer: the same, for the model offered.
+      ...(draft.failover ? { acceptedFailover: draft.failover } : {}),
       // The only place `resolvedApp` is set: the chat turn is the one way to
       // run an app that is not published (see `scopeProjects`).
       resolvedApp: draft.requestApp
     },
     routing: draft.routing || null,
+    // An accepted failover offer: the answer says which model it replaced.
+    ...(draft.failover ? { failover: draft.failover } : {}),
     personalApp: draft.personalApp,
     agent: draft.agent ?? null,
     // Work until done: the goal the turn's checks read.

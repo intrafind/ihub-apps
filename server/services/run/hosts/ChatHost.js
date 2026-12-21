@@ -596,6 +596,8 @@ export function answerFields(turn, extra) {
  */
 export function answeringModel(model, failover) {
   if (!failover?.model || failover.model === model?.id) return model || null;
+  // The configuration the call went to, not a lookup that a reload can change.
+  if (failover.modelConfig?.id === failover.model) return failover.modelConfig;
   let models = [];
   try {
     models = configCache.getModels?.()?.data || [];
@@ -650,13 +652,17 @@ export function chatFailoverPlan(turn) {
       messages: turn.llmMessages,
       tools: Array.isArray(turn.loopTools) && turn.loopTools.length > 0
     }),
+    // Called once the model that took over answers, not when it is picked.
     onSwitch: ({ to, reason, mode }) => {
       turn.failover = {
         model: to.id,
+        modelConfig: to,
         requested: turn.failover?.requested || turn.model?.id,
         reason,
         mode
       };
+      // The context window shown with the answer is that model's.
+      turn.contextTracker?.useModel?.(to);
     }
   });
 }
@@ -1053,7 +1059,8 @@ export class ChatHost {
       integrationScopes = {},
       integrationSearches = {},
       toolSelection = null,
-      routing = null
+      routing = null,
+      failover = null
     } = prep;
     const persist = persistence?.repository ? persistence : null;
     // The run limits of the turn: whether a person waits for it, and what
@@ -1065,6 +1072,8 @@ export class ChatHost {
       prep,
       // "Automatisch": why the turn runs on its model (`routing/routeTurn.js`).
       routing: publicRouting(routing),
+      // An accepted failover offer: the answer says which model it replaced.
+      ...(failover?.model ? { failover } : {}),
       chatId,
       messageId,
       activatedSkills,
@@ -1451,6 +1460,8 @@ export class ChatHost {
       prior: continuesTranscript ? null : turn.priorContext,
       resent: turn.promptResent && !continuesTranscript
     });
+    // A failover moves the window to the model that took over.
+    turn.contextTracker = contextTracker;
     const structured = turn.structuredOutput;
     const outputSeam =
       typeof structured?.validate === 'function'
@@ -1934,6 +1945,10 @@ export class ChatHost {
       limitReachedIn: outcome.limitReachedIn,
       provenance: outcome.provenance,
       cause: outcome.abortCause,
+      // Another model answered: a replay of the ledger names it, as the live end did.
+      ...(turn.failover?.model
+        ? { model: turn.failover.model, failover: publicFailover(turn.failover) }
+        : {}),
       startedAt: turn.startedAt
     });
     // The single choke point: every terminal shape `_finishTurn` produces —

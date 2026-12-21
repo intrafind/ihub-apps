@@ -288,7 +288,16 @@ function BasisPopover({
         <Section title={t('chatMessage.answerBasis.model', 'Model')} testId="answer-basis-model">
           {routing && (
             <p className="m-0 text-fg-secondary" data-testid="answer-basis-routing">
-              {routingSentence(routing, routerOf(models), modelName, t, i18n?.language)}
+              {/* The router picked the model asked for: after a failover, not the one that answered. */}
+              {routingSentence(
+                routing,
+                routerOf(models),
+                failover
+                  ? answerModelName(failover.requested, models, i18n?.language) || modelName
+                  : modelName,
+                t,
+                i18n?.language
+              )}
             </p>
           )}
           {failover && (

@@ -1354,8 +1354,21 @@ function ChatMessage({
             requestedModelId={message.modelId || message.model || null}
             offeredModelId={offeredModelId}
             models={models}
-            onAccept={() => onResendWithModel(message.id, offeredModelId)}
-            onRetry={canRetry ? () => handleResend() : null}
+            onAccept={() =>
+              onResendWithModel(message.id, offeredModelId, {
+                failoverFrom: message.modelId || message.model || null
+              })
+            }
+            // "Try again" asks the model that failed again, whatever the picker shows now.
+            onRetry={
+              canRetry
+                ? () => {
+                    const failed = message.modelId || message.model;
+                    if (failed && onResendWithModel) onResendWithModel(message.id, failed);
+                    else handleResend();
+                  }
+                : null
+            }
           />
         )}
         {/* A failed model call in the admin test panel: status, host, what to check. */}

@@ -169,13 +169,16 @@ In `contents/config/modelRouting.json`, choose how it happens:
 ```
 
 - `ask` (the default): the failed answer shows **Answer with …**. One click sends the message again
-  to that model and selects it in the picker. **Try again** stays on the user's model.
+  to that model and selects it in the picker. iHub checks the offer again when the message is
+  sent: if that model may no longer take over, nothing is sent. **Try again** stays on the user's
+  model.
 - `auto`: iHub switches on its own. **About this answer** says which model answered and why.
 - `off`: nothing changes; the error shows as before.
 - `appModes`: a different mode for one app.
 - `maxWaitSeconds`: when the provider asks iHub to wait longer than this, iHub moves on to the
   next model instead of waiting.
-- `circuit`: a model that failed 3 times within 60 seconds is skipped for 60 seconds.
+- `circuit`: a model that failed 3 times within 60 seconds is skipped for 60 seconds. Answers in
+  between do not reset the count, and failures on every server process count together.
 
 A model only takes over when all of these hold:
 
@@ -185,9 +188,10 @@ A model only takes over when all of these hold:
 - The user may use it in the app, and it can do what the message needs: tools, pictures and the
   length of the conversation.
 
-When the user chose **Automatic**, iHub always switches on its own and may pick any cleared model,
-not only the ones in the list. iHub fails over only before the answer starts. An answer that breaks
-off in the middle is not sent to another model.
+When the user chose **Automatic**, iHub always switches on its own, with no list needed. It picks
+among the listed models and the models Automatic may pick (`router.candidates`), never another one.
+iHub fails over only before the first words of the answer appear, also when a tool ran before. An
+answer that breaks off in the middle is not sent to another model.
 
 The telemetry metric `ihub.model.failovers` counts each failover by reason and outcome, and
 `ihub.model.circuit_open` shows how many models are skipped right now (see

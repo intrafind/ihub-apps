@@ -47,7 +47,8 @@ import configCache from '../../configCache.js';
 import { isClearedFor } from '../../../shared/routing/levels.js';
 import { chatLevelOf } from '../routing/chatLevels.js';
 import { failoverReasonOf } from '../routing/failoverReasons.js';
-import { isCircuitOpen, recordModelFailure, recordModelSuccess } from '../routing/modelCircuit.js';
+import { isCircuitOpen, recordModelFailure } from '../routing/modelCircuit.js';
+import { resolveMaxOutputTokens } from '../../../shared/outputTokens.js';
 import { recordModelFailover } from '../../telemetry/metrics.js';
 import config from '../../config.js';
 import { findByIdCaseInsensitive } from '../../utils/resourceLookup.js';
@@ -89,6 +90,24 @@ import { turnPrecheckOf } from '../guardrails/turnPrechecks.js';
 const MAX_TRACKED_RUN_HASHES = 5000;
 
 const COMPONENT = 'LLMClient';
+
+/** Marks an error whose failure was counted towards the circuit already. */
+const COUNTED = Symbol('llm-circuit-counted');
+
+/** Whether a failed call was stopped (the person, a cancelled run), not failed. */
+function isStopError(err, signal) {
+  if (signal?.aborted) return true;
+  return err?.code === LLM_ERROR_CODES.ABORTED || err?.name === 'AbortError';
+}
+
+/** Whether a stream chunk shows the person text of the answer. */
+function hasVisibleText(chunk) {
+  const content = chunk?.content;
+  if (typeof content === 'string') return content.length > 0;
+  return (
+    Array.isArray(content) && content.some(part => typeof part === 'string' && part.length > 0)
+  );
+}
 
 /** Providers whose adapters only speak a streaming protocol. */
 const STREAM_ONLY_PROVIDERS = new Set(['iassistant-conversation']);
@@ -749,49 +768,56 @@ export class LLMClient {
   /**
    * Run one model call. With a failover plan (`params.failover`, from
    * `services/routing/failover.js`), a call that fails for load or an outage
-   * before anything was written moves to another model: at once in `auto`, or
-   * as an offer the person accepts in `ask` (the error then carries
-   * `failover: { model, reason }`). Every such failure counts towards the
-   * model's circuit, with or without a plan.
+   * before the model wrote anything moves to another model: at once in
+   * `auto`, or as an offer the person accepts in `ask` (the error then carries
+   * `failover: { model, reason }`). "Before anything was written" reaches up
+   * to the first chunk of the answer, not just the response headers; once the
+   * person saw text, the turn stays on its model. Every such failure counts
+   * towards the model's circuit, with or without a plan.
    *
    * @param {Object} params - See {@link LLMClient#_executeOn}
    * @returns {Promise<AsyncIterable<Object> & {result: Function}>}
    */
   async execute(params) {
     const plan = params?.failover || null;
+    plan?.observe?.(params);
     let model =
       plan?.current ||
       params?.model ||
-      (plan
-        ? this.findModel(params.modelId, { includeDisabled: params.includeDisabled === true })
-        : null);
+      this.findModel(params?.modelId, { includeDisabled: params?.includeDisabled === true });
     const tried = new Set();
     let firstError = null;
     let firstReason = null;
+    const circuit = () => plan?.circuit ?? this._circuit();
     for (;;) {
       if (model?.id) tried.add(model.id);
       // A model in its break is skipped when another can take over.
-      if (plan && model?.id && isCircuitOpen(model.id) && plan.next(model, tried)) {
-        const next = plan.next(model, tried);
-        if (plan.mode === 'auto') {
-          recordModelFailover({ modelId: model.id, reason: 'circuit', outcome: 'switched' });
-          plan.switchTo(next, { from: model, reason: 'circuit' });
-          model = next;
-          continue;
-        }
+      const skipTo =
+        plan?.mode === 'auto' && model?.id && isCircuitOpen(model.id)
+          ? plan.next(model, tried)
+          : null;
+      if (skipTo) {
+        recordModelFailover({ modelId: model.id, reason: 'circuit', outcome: 'switched' });
+        plan.switchTo(skipTo, { from: model, reason: 'circuit' });
+        model = skipTo;
+        continue;
       }
       try {
-        const stream = await this._executeOn(model ? { ...params, model } : params);
-        if (model?.id) recordModelSuccess(model.id);
-        return stream;
+        const callParams = model ? this._paramsFor(params, model, tried) : params;
+        const stream = await this._executeOn(callParams);
+        return await this._watchStream(stream, { plan, model, circuit });
       } catch (err) {
+        // A stop is a stop: never passed over, never replaced by an earlier error.
+        if (isStopError(err, params?.signal)) throw err;
         const reason = failoverReasonOf(err);
-        if (reason && model?.id) recordModelFailure(model.id, plan?.circuit ?? this._circuit());
+        if (reason && model?.id && !err[COUNTED]) recordModelFailure(model.id, circuit());
         // A candidate that cannot take the turn (its own guardrail, the
         // person's usage limit for it) is passed over; the first failure stays
         // what the person is told.
         const candidateRefused = firstError && !reason;
-        if (!plan || (!reason && !candidateRefused)) throw firstError || err;
+        if (!plan || plan.answerStarted || (!reason && !candidateRefused)) {
+          throw firstError || err;
+        }
         if (!firstError) {
           firstError = err;
           firstReason = reason;
@@ -819,6 +845,82 @@ export class LLMClient {
         model = next;
       }
     }
+  }
+
+  /**
+   * The params of one attempt on `model`: a model that took over keeps the
+   * call's output cap only up to what it can write.
+   *
+   * @private
+   */
+  _paramsFor(params, model, tried) {
+    const out = { ...params, model, failoverTried: tried };
+    const cap = params?.options?.maxTokens;
+    const own = params?.model?.id || params?.modelId;
+    if (Number.isInteger(cap) && model.id !== own) {
+      out.options = { ...params.options, maxTokens: Math.min(cap, resolveMaxOutputTokens(model)) };
+    }
+    return out;
+  }
+
+  /**
+   * Hand the stream on, reading its first chunk first when a failover plan
+   * could still move the turn: a stream that fails before its first chunk
+   * failed before anything was written. Failures while the stream is read
+   * count towards the model's circuit; a stop does not.
+   *
+   * @private
+   */
+  async _watchStream(stream, { plan, model, circuit }) {
+    if (!stream || typeof stream[Symbol.asyncIterator] !== 'function') {
+      plan?.confirm?.();
+      return stream;
+    }
+    const source = stream[Symbol.asyncIterator]();
+    const noteFailure = err => {
+      if (!model?.id || isStopError(err) || !failoverReasonOf(err)) return;
+      recordModelFailure(model.id, circuit());
+      err[COUNTED] = true;
+    };
+    const noteChunk = chunk => {
+      if (plan && !plan.answerStarted && hasVisibleText(chunk)) plan.started();
+    };
+    let first = null;
+    if (plan && !plan.answerStarted) {
+      try {
+        first = await source.next();
+      } catch (err) {
+        noteFailure(err);
+        throw err;
+      }
+      plan.confirm();
+      if (!first.done) noteChunk(first.value);
+    } else {
+      plan?.confirm?.();
+    }
+    const watched = async function* () {
+      try {
+        if (first) {
+          if (first.done) return first.value;
+          yield first.value;
+        }
+        for (;;) {
+          const next = await source.next();
+          if (next.done) return next.value;
+          noteChunk(next.value);
+          yield next.value;
+        }
+      } catch (err) {
+        noteFailure(err);
+        throw err;
+      } finally {
+        // A consumer that stops early ends the provider stream too.
+        await source.return?.();
+      }
+    };
+    let gen = null;
+    stream[Symbol.asyncIterator] = () => (gen ||= watched());
+    return stream;
   }
 
   /** The circuit settings of the routing policy as configured now. */
@@ -1248,7 +1350,9 @@ export class LLMClient {
           sleep: this.sleep,
           // A failover plan with a model to switch to does not sit out a long
           // `Retry-After`: the other model answers sooner.
-          giveUpAfterMs: params.failover?.hasCandidate?.() ? params.failover.maxWaitMs : undefined,
+          giveUpAfterMs: params.failover?.hasCandidate?.(model, params.failoverTried)
+            ? params.failover.maxWaitMs
+            : undefined,
           onRetry: ({ attempt, err, delayMs }) => {
             callTelemetry?.retried(attempt + 1, err);
             logger.warn('Transient LLM error — retrying', {

@@ -19,7 +19,8 @@
  *
  * For a model picked by hand only the models on its `failover.models` list
  * are tried. A turn of "Automatisch" also tries the other models it could have
- * picked, and always switches on its own: the person left the choice to iHub.
+ * picked (`router.candidates`), and always switches on its own: the person
+ * left the choice to iHub.
  *
  * Pure apart from the circuit state: the caller passes the policy and models.
  *
@@ -27,7 +28,9 @@
  */
 import { clearanceRank, isClearedFor, isRouterId } from '../../../shared/routing/levels.js';
 import { modelSupportsTools } from '../../../shared/modelCapabilities.js';
+import { resolveMaxOutputTokens } from '../../../shared/outputTokens.js';
 import { candidateModels } from './observeTurn.js';
+import { routerCandidates } from './routeTurn.js';
 import { isCircuitOpen } from './modelCircuit.js';
 
 export { FAILOVER_REASONS, failoverReasonOf } from './failoverReasons.js';
@@ -42,7 +45,10 @@ export { FAILOVER_REASONS, failoverReasonOf } from './failoverReasons.js';
  */
 export function failoverModeFor(policy, appId) {
   const failover = policy?.failover || {};
-  const byApp = appId ? failover.appModes?.[appId] : undefined;
+  // Only an app's own entry: an app id such as `constructor` must not read
+  // something every object has.
+  const appModes = failover.appModes;
+  const byApp = appId && appModes && Object.hasOwn(appModes, appId) ? appModes[appId] : undefined;
   return byApp || failover.mode || 'ask';
 }
 
@@ -69,9 +75,10 @@ function estimatedTokens(messages) {
  * @param {Object} input
  * @param {Array<Object>} [input.messages] - The messages the turn sends
  * @param {boolean} [input.tools] - Whether the turn offers tools
- * @returns {{tools: boolean, vision: boolean, tokens: number}}
+ * @param {number} [input.maxTokens] - The output cap the call asks for, if any
+ * @returns {{tools: boolean, vision: boolean, tokens: number, maxTokens: number|null}}
  */
-export function failoverNeeds({ messages, tools = false } = {}) {
+export function failoverNeeds({ messages, tools = false, maxTokens = null } = {}) {
   const list = Array.isArray(messages) ? messages : [];
   const vision = list.some(
     message =>
@@ -79,7 +86,12 @@ export function failoverNeeds({ messages, tools = false } = {}) {
       (Array.isArray(message?.content) &&
         message.content.some(part => typeof part?.type === 'string' && part.type.includes('image')))
   );
-  return { tools: tools === true, vision, tokens: estimatedTokens(list) };
+  return {
+    tools: tools === true,
+    vision,
+    tokens: estimatedTokens(list),
+    maxTokens: Number.isInteger(maxTokens) && maxTokens > 0 ? maxTokens : null
+  };
 }
 
 /**
@@ -104,7 +116,14 @@ export function mayTakeOver({ levels, original, candidate, chatLevel = null, nee
   if (needs.tools && !modelSupportsTools(candidate)) return false;
   if (needs.vision && !(candidate.supportsImages || candidate.supportsVision)) return false;
   const window = Number(candidate.contextWindow);
-  if (Number.isFinite(window) && window > 0 && needs.tokens > window) return false;
+  if (Number.isFinite(window) && window > 0) {
+    // The window holds the answer too: a call that asks for an output cap
+    // keeps it, up to what the candidate can write.
+    const output = needs.maxTokens
+      ? Math.min(needs.maxTokens, resolveMaxOutputTokens(candidate))
+      : 0;
+    if ((needs.tokens || 0) + output > window) return false;
+  }
   return true;
 }
 
@@ -144,9 +163,11 @@ export function failoverCandidates({
     if (model) ordered.push(model);
   }
   if (routed) {
-    for (const model of allowed) {
+    // Only what the router itself could have picked: never a model outside
+    // `router.candidates` that nobody named as a backup.
+    for (const model of routerCandidates(policy, models, app, user)) {
       if (model.routing?.autoSelectable === false) continue;
-      if (!ordered.includes(model)) ordered.push(model);
+      if (!ordered.some(entry => entry.id === model.id)) ordered.push(model);
     }
   }
   const levels = policy?.levels || [];
@@ -164,7 +185,9 @@ export function failoverCandidates({
  * Null when failover is off for the app, or nothing could ever take over.
  *
  * After a switch the rest of the turn stays on the new model (`current`); the
- * next turn tries the person's model again.
+ * next turn tries the person's model again. Once the answer has started
+ * (`answerStarted`), the turn never moves to another model: the person would
+ * get one answer from two models.
  *
  * @param {Object} input
  * @param {Object} input.policy - A validated `modelRouting.json`
@@ -175,6 +198,7 @@ export function failoverCandidates({
  * @param {Object|null} [input.routing] - The routing decision, for "Automatisch"
  * @param {Object} [input.needs] - From {@link failoverNeeds}
  * @param {(info: {from: Object, to: Object, reason: string, mode: string}) => void} [input.onSwitch]
+ *   Called once the model that took over starts answering
  * @returns {Object|null}
  */
 export function buildFailoverPlan({
@@ -195,11 +219,28 @@ export function buildFailoverPlan({
   // "Automatisch" left the choice to iHub: it switches on its own.
   const mode = routed ? 'auto' : configured;
   const chatLevel = routed ? routing.level : null;
+  let pending = null;
   const plan = {
     mode,
     current: null,
+    answerStarted: false,
+    needs,
     maxWaitMs: (policy?.failover?.maxWaitSeconds ?? 20) * 1000,
     circuit: policy?.failover?.circuit,
+    /**
+     * What the call about to be sent needs: measured on the messages it
+     * really sends (tool results and a continued transcript included).
+     *
+     * @param {Object} params - The params of `LLMClient.execute`
+     */
+    observe(params) {
+      const offered = params?.options?.tools;
+      plan.needs = failoverNeeds({
+        messages: params?.messages,
+        tools: Array.isArray(offered) ? offered.length > 0 : plan.needs?.tools === true,
+        maxTokens: params?.options?.maxTokens ?? null
+      });
+    },
     /**
      * The next model to try after `failed`, or null.
      *
@@ -207,6 +248,7 @@ export function buildFailoverPlan({
      * @param {Set<string>} tried
      */
     next(failed, tried) {
+      if (plan.answerStarted) return null;
       return (
         failoverCandidates({
           policy,
@@ -216,19 +258,37 @@ export function buildFailoverPlan({
           original: model,
           chatLevel,
           routed,
-          needs,
-          tried: new Set([...tried, failed.id])
+          needs: plan.needs,
+          tried: new Set([...(tried || []), failed.id])
         })[0] || null
       );
     },
-    /** Whether anything could take over now. */
-    hasCandidate() {
-      return Boolean(this.next(model, new Set()));
+    /**
+     * Whether another model could take over from `active` now, leaving out the
+     * models this call tried already.
+     *
+     * @param {Object} [active] - The model the call runs on
+     * @param {Set<string>} [tried]
+     */
+    hasCandidate(active = plan.current || model, tried = new Set()) {
+      return Boolean(plan.next(active, tried));
     },
+    /** Move the turn to `to`; recorded once `to` starts answering ({@link confirm}). */
     switchTo(to, { from, reason }) {
       plan.current = to;
+      pending = { from, to, reason };
+    },
+    /** The model the turn runs on now answered: a switch to it is recorded. */
+    confirm() {
+      if (!pending) return;
+      const { from, to, reason } = pending;
+      pending = null;
       plan.switched = { requested: model.id, reason, mode };
       if (typeof onSwitch === 'function') onSwitch({ from, to, reason, mode });
+    },
+    /** The person saw the first words of the answer: no switch after this. */
+    started() {
+      plan.answerStarted = true;
     }
   };
   return plan;

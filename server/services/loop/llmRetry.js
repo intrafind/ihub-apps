@@ -167,10 +167,11 @@ export async function runWithRetries(
     } catch (err) {
       if (attempt >= budget || !isTransient(err)) throw err;
       if (signal?.aborted) throw abortError();
-      const delayMs = computeRetryDelayMs(attempt, {
-        retryAfterMs: typeof err?.retryAfterMs === 'number' ? err.retryAfterMs : null
-      });
-      if (Number.isFinite(giveUpAfterMs) && delayMs > giveUpAfterMs) throw err;
+      const retryAfterMs = typeof err?.retryAfterMs === 'number' ? err.retryAfterMs : null;
+      const delayMs = computeRetryDelayMs(attempt, { retryAfterMs });
+      // The wait the provider asked for, before the retry cap shortened it.
+      const askedMs = retryAfterMs !== null && retryAfterMs >= 0 ? retryAfterMs : delayMs;
+      if (Number.isFinite(giveUpAfterMs) && Math.max(delayMs, askedMs) > giveUpAfterMs) throw err;
       if (onRetry) onRetry({ attempt, err, delayMs });
       await sleep(delayMs, signal);
     }

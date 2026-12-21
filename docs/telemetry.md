@@ -686,8 +686,10 @@ iHub product counters & gauges:
   another model; `no_candidate`: no model may take over). Alert when one model fails over more than
   a few times an hour
 - `ihub.model.circuit_open` - gauge, `1` per `gen_ai.request.model` while the model is skipped
-  after failing `failover.circuit.failures` times within `failover.circuit.windowSeconds`. A worker
-  process tells the others over the cluster bus, so each process reports the models it skips
+  after failing `failover.circuit.failures` times within `failover.circuit.windowSeconds`. The
+  worker processes share every failure over the cluster bus and so skip the same models: aggregate
+  with max across workers per model, not sum. Alert rule `IHubModelFailingOver` and the panels
+  beside the model metrics in `ihub-llm.json` show both signals
 - `ihub.ifinder.browser.requests` + `ihub.ifinder.browser.duration` - counter and histogram
   (seconds) of the interactive iFinder requests of the iFinder browser
   (`/api/integrations/ifinder/profiles…`, `/api/integrations/ifinder/documents/_search`,

@@ -197,7 +197,13 @@ export const chatPostSchema = {
         reason: z.string().max(500).optional()
       })
       .strict()
-      .optional()
+      .optional(),
+    /**
+     * An accepted failover offer (#4516): the model that was busy or down.
+     * The turn then runs on `modelId` only if that model may still take over
+     * from this one; otherwise it is refused, never sent to another model.
+     */
+    failoverFrom: z.string().min(1).max(200).optional()
   })
 };
 

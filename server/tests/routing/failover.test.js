@@ -30,6 +30,7 @@ import {
 } from '../../services/routing/failover.js';
 import {
   isCircuitOpen,
+  receiveRemoteFailureForTests,
   recordModelFailure,
   resetModelCircuitsForTests
 } from '../../services/routing/modelCircuit.js';
@@ -237,6 +238,34 @@ describe('failover: who may take over', () => {
     );
   });
 
+  it('lets "Automatisch" fall back only on models it may pick (router.candidates)', () => {
+    const narrow = modelRoutingConfigSchema.parse({
+      levels: POLICY.levels,
+      router: { candidates: ['onprem'] }
+    });
+    assert.deepEqual(
+      failoverCandidates({
+        policy: narrow,
+        models: MODELS,
+        original: ONPREM,
+        routed: true,
+        chatLevel: 'confidential'
+      }),
+      []
+    );
+  });
+
+  it("keeps room for the call's output cap in the candidate's window", () => {
+    const small = model('small', {
+      dataHandling: { maxSensitivity: 'internal' },
+      contextWindow: 4096,
+      maxOutputTokens: 4096
+    });
+    const base = { levels: LEVELS, original: CLOUD_SAME, candidate: small };
+    assert.equal(mayTakeOver({ ...base, needs: { tokens: 1000 } }), true);
+    assert.equal(mayTakeOver({ ...base, needs: { tokens: 1000, maxTokens: 8192 } }), false);
+  });
+
   it('leaves out a model whose circuit is open', () => {
     for (let i = 0; i < 3; i++) recordModelFailure('cloud-same');
     assert.equal(isCircuitOpen('cloud-same'), true);
@@ -258,6 +287,25 @@ describe('failover: the plan of a turn', () => {
       buildFailoverPlan({ policy: off, models: MODELS, app: { id: 'hr' }, model: EU_GPT }),
       null
     );
+  });
+
+  it("reads an app's mode only from the app's own entry", () => {
+    const off = modelRoutingConfigSchema.parse({
+      levels: POLICY.levels,
+      failover: { mode: 'off' }
+    });
+    assert.equal(failoverModeFor(off, 'constructor'), 'off');
+    assert.equal(failoverModeFor(off, '__proto__'), 'off');
+    assert.equal(
+      buildFailoverPlan({ policy: off, models: MODELS, app: { id: 'constructor' }, model: EU_GPT }),
+      null
+    );
+  });
+
+  it('knows whether another model could take over, leaving out the ones tried', () => {
+    const plan = buildFailoverPlan({ policy: POLICY, models: MODELS, model: EU_GPT });
+    assert.equal(plan.hasCandidate(EU_GPT, new Set(['eu-gpt'])), true);
+    assert.equal(plan.hasCandidate(ONPREM, new Set(['eu-gpt', 'cloud-same', 'onprem'])), false);
   });
 
   it('asks for a hand-picked model and switches on its own for "Automatisch"', () => {
@@ -283,6 +331,25 @@ describe('failover: the circuit', () => {
     assert.equal(isCircuitOpen('eu-gpt'), true);
     now += 61_000;
     assert.equal(isCircuitOpen('eu-gpt'), false);
+  });
+
+  it('keeps counting through answers in between: only the window lets failures go', () => {
+    let now = 1_000_000;
+    resetModelCircuitsForTests({ clock: () => now });
+    recordModelFailure('eu-gpt');
+    now += 1_000;
+    recordModelFailure('eu-gpt');
+    now += 1_000;
+    assert.equal(recordModelFailure('eu-gpt'), true);
+  });
+
+  it('counts failures another worker reported', () => {
+    let now = 1_000_000;
+    resetModelCircuitsForTests({ clock: () => now });
+    receiveRemoteFailureForTests({ modelId: 'eu-gpt', at: now, circuit: null });
+    receiveRemoteFailureForTests({ modelId: 'eu-gpt', at: now, circuit: null });
+    assert.equal(isCircuitOpen('eu-gpt'), false);
+    assert.equal(recordModelFailure('eu-gpt'), true);
   });
 
   it('forgets failures older than the window', () => {
@@ -380,6 +447,140 @@ describe('failover: LLMClient.execute', () => {
       await assert.rejects(client.execute({ model: EU_GPT, messages }));
     }
     assert.equal(isCircuitOpen('eu-gpt'), true);
+  });
+});
+
+/** A stream that yields `chunks`, then throws `error` if given. */
+function scriptedStream(chunks, error = null) {
+  return {
+    async *[Symbol.asyncIterator]() {
+      for (const chunk of chunks) yield chunk;
+      if (error) throw error;
+    }
+  };
+}
+
+describe('failover: up to the first words of the answer', () => {
+  const messages = [{ role: 'user', content: 'hi' }];
+  const routedPlan = onSwitch =>
+    buildFailoverPlan({
+      policy: POLICY,
+      models: MODELS,
+      model: ONPREM,
+      routing: { level: 'confidential' },
+      onSwitch
+    });
+
+  it('moves on when the stream fails before its first chunk', async () => {
+    const switched = [];
+    const plan = routedPlan(info => switched.push(info.to.id));
+    const client = new LLMClient({ usage: null, quota: null, contentGuardrails: null });
+    client._executeOn = async params =>
+      params.model.id === 'onprem'
+        ? scriptedStream([], httpError(503))
+        : scriptedStream([{ content: ['hello'] }]);
+    const stream = await client.execute({ model: ONPREM, messages, failover: plan });
+    const chunks = [];
+    for await (const chunk of stream) chunks.push(chunk);
+    assert.deepEqual(chunks, [{ content: ['hello'] }]);
+    assert.deepEqual(switched, ['onprem-2']);
+    assert.equal(plan.answerStarted, true);
+  });
+
+  it('never moves once the person saw text, not even in a later step', async () => {
+    const plan = routedPlan();
+    const client = new LLMClient({ usage: null, quota: null, contentGuardrails: null });
+    let call = 0;
+    client._executeOn = async () => {
+      call += 1;
+      if (call === 1) return scriptedStream([{ content: ['Let me look.'] }]);
+      throw httpError(503);
+    };
+    for await (const chunk of await client.execute({ model: ONPREM, messages, failover: plan })) {
+      assert.ok(chunk);
+    }
+    await assert.rejects(client.execute({ model: ONPREM, messages, failover: plan }), err => {
+      assert.equal(err.status, 503);
+      assert.equal(err.failover, undefined);
+      return true;
+    });
+    assert.equal(call, 2);
+  });
+
+  it('records a switch only once the model that took over answers', async () => {
+    const switched = [];
+    const auto = modelRoutingConfigSchema.parse({
+      levels: POLICY.levels,
+      failover: { mode: 'auto' }
+    });
+    const plan = buildFailoverPlan({
+      policy: auto,
+      models: MODELS,
+      model: EU_GPT,
+      onSwitch: info => switched.push(info.to.id)
+    });
+    const { client } = scriptedClient({
+      'eu-gpt': httpError(503),
+      'cloud-same': httpError(503),
+      onprem: httpError(503)
+    });
+    await assert.rejects(client.execute({ model: EU_GPT, messages, failover: plan }));
+    assert.deepEqual(switched, []);
+  });
+
+  it('hands a stop on as a stop, never as the earlier failure', async () => {
+    const plan = routedPlan();
+    const client = new LLMClient({ usage: null, quota: null, contentGuardrails: null });
+    client._executeOn = async params => {
+      if (params.model.id === 'onprem') throw httpError(503);
+      throw new LLMError('aborted', { code: LLM_ERROR_CODES.ABORTED });
+    };
+    await assert.rejects(client.execute({ model: ONPREM, messages, failover: plan }), err => {
+      assert.equal(err.code, LLM_ERROR_CODES.ABORTED);
+      return true;
+    });
+  });
+
+  it('counts a failure by model id towards the circuit without a plan', async () => {
+    const client = new LLMClient({ usage: null, quota: null, contentGuardrails: null });
+    client.findModel = id => (id === 'eu-gpt' ? EU_GPT : null);
+    client._executeOn = async () => {
+      throw httpError(503);
+    };
+    for (let i = 0; i < 3; i++) {
+      await assert.rejects(client.execute({ modelId: 'eu-gpt', messages }));
+    }
+    assert.equal(isCircuitOpen('eu-gpt'), true);
+  });
+
+  it('caps the output of the model that took over at what it can write', async () => {
+    const plan = routedPlan();
+    const client = new LLMClient({ usage: null, quota: null, contentGuardrails: null });
+    const caps = [];
+    client._executeOn = async params => {
+      caps.push([params.model.id, params.options?.maxTokens]);
+      if (params.model.id === 'onprem') throw httpError(503);
+      return { ok: true };
+    };
+    const small = { ...ONPREM_2, maxOutputTokens: 1000 };
+    const models = MODELS.map(entry => (entry.id === 'onprem-2' ? small : entry));
+    const capped = buildFailoverPlan({
+      policy: POLICY,
+      models,
+      model: ONPREM,
+      routing: { level: 'confidential' }
+    });
+    await client.execute({
+      model: ONPREM,
+      messages,
+      options: { maxTokens: 8000 },
+      failover: capped
+    });
+    assert.deepEqual(caps, [
+      ['onprem', 8000],
+      ['onprem-2', 1000]
+    ]);
+    assert.ok(plan);
   });
 });
 
