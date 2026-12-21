@@ -1265,6 +1265,7 @@ export class LLMClient {
       if (!maskNotice) return shown;
       const notice = { step, ...maskNotice };
       maskNotice = null;
+      masking.onSent?.();
       this._ledger(runId, RUN_LOG_EVENTS.GUARDRAIL_NOTICE, notice);
       return shown.guardrail ? shown : { ...shown, guardrail: notice };
     };

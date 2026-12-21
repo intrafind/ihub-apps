@@ -520,7 +520,7 @@ export function createContentGuardrails(deps = {}) {
      *
      * @param {Object} call - As for `checkInput`
      * @returns {{messages: Array<Object>, map: import('./pseudonymizer.js').PlaceholderMap,
-     *   restore: boolean, notice: Object}|null}
+     *   restore: boolean, onSent: () => void, notice: Object}|null}
      */
     prepareMasking(call) {
       const { messages, model, user = null, appId = null } = call;
@@ -550,7 +550,7 @@ export function createContentGuardrails(deps = {}) {
         });
       }
       if (masked.map.size === 0) return null;
-      recordGuardrailMasked(masked.map.size);
+      const values = masked.map.size;
       // Kinds as the chat names them (`email`), with how many values each.
       const counts = {};
       for (const token of masked.map.byToken.keys()) {
@@ -562,6 +562,9 @@ export function createContentGuardrails(deps = {}) {
         map: masked.map,
         // Any guardrail that leaves placeholders in the answer wins.
         restore: guardrails.every(guardrail => guardrail.restore !== false),
+        // Counted when the provider answers, so a call that never left iHub
+        // (no key, a failed request) does not count as values sent.
+        onSent: () => recordGuardrailMasked(values),
         notice: {
           kind: 'masked',
           stage: 'input',

@@ -34,8 +34,13 @@ export const MAX_HOLD_BACK = 64;
 /** The longest placeholder kind, so every placeholder fits the hold-back. */
 const MAX_KIND_LENGTH = 24;
 
-/** Kinds whose values are compared case-sensitively (keys differ by case). */
-const CASE_SENSITIVE_KINDS = new Set(['SECRET', 'PROVIDER_KEY', 'PRIVATE_KEY']);
+/**
+ * Kinds whose values are the same whatever their case. Every other value is
+ * compared case-sensitively, so two values that differ only in case (keys,
+ * identifiers of an admin's pattern) get their own placeholders and a tool
+ * call gets back exactly the one the model meant.
+ */
+const CASE_INSENSITIVE_KINDS = new Set(['EMAIL', 'IBAN']);
 
 /** A value shorter than this is not looked for again as plain text. */
 const MIN_LITERAL_LENGTH = 3;
@@ -85,6 +90,8 @@ export class PlaceholderMap {
     this.numbers = new Map();
     /** Tokens the transcript already holds literally: never given out. */
     this.taken = new Set();
+    /** Tokens that stand for a number or boolean of a tool call's arguments. */
+    this.scalarTokens = new Set();
     /** @type {Record<string, number>} kind → distinct values */
     this.counts = {};
     /**
@@ -97,9 +104,9 @@ export class PlaceholderMap {
     this._literal = null;
   }
 
-  /** The key of a value: case-insensitive, except for keys and passwords. */
+  /** The key of a value: case-insensitive only for e-mail addresses and IBANs. */
   static keyOf(value, kind) {
-    return CASE_SENSITIVE_KINDS.has(kind) ? `=${value}` : `~${value.toLowerCase()}`;
+    return CASE_INSENSITIVE_KINDS.has(kind) ? `~${value.toLowerCase()}` : `=${value}`;
   }
 
   /** The placeholder token of a value found as plain text, or undefined. */
@@ -222,16 +229,29 @@ export function maskText(text, guardrails, map, { secrets, runRegex }) {
       start: match.index,
       end: match.index + match[0].length
     }));
+    // A finding that reaches into a placeholder (`[EMAIL_1]` and the text
+    // beside it) is cut around it: the placeholder stays, the rest of what
+    // the detector found is masked. Only a finding wholly inside one is left.
+    const pieces = [];
+    for (const finding of findings) {
+      let start = finding.start;
+      for (const p of placeholders) {
+        if (p.end <= start || p.start >= finding.end) continue;
+        if (p.start > start) pieces.push({ start, end: p.start, finding });
+        start = Math.max(start, p.end);
+      }
+      if (start < finding.end) pieces.push({ start, end: finding.end, finding });
+    }
     // Overlapping findings are masked as one span, so no part of either is
     // left; the kind is the one of the finding that starts first (longest
-    // first). Findings that touch a placeholder of ours are left out.
+    // first).
     const spans = [];
-    for (const finding of findings.sort((a, b) => a.start - b.start || b.end - a.end)) {
-      if (finding.end <= finding.start) continue;
-      if (placeholders.some(p => finding.start < p.end && finding.end > p.start)) continue;
+    for (const piece of pieces.sort((a, b) => a.start - b.start || b.end - a.end)) {
+      if (piece.end <= piece.start) continue;
+      if (current.slice(piece.start, piece.end).trim() === '') continue;
       const last = spans.at(-1);
-      if (last && finding.start < last.end) last.end = Math.max(last.end, finding.end);
-      else spans.push({ start: finding.start, end: finding.end, finding });
+      if (last && piece.start < last.end) last.end = Math.max(last.end, piece.end);
+      else spans.push({ start: piece.start, end: piece.end, finding: piece.finding });
     }
     let out = '';
     let at = 0;
@@ -263,8 +283,12 @@ export function maskText(text, guardrails, map, { secrets, runRegex }) {
 const isTextPart = part =>
   typeof part === 'string' || (part && typeof part === 'object' && typeof part.text === 'string');
 
-/** Message fields the adapters send as images, audio or files beside the text. */
-const MEDIA_FIELDS = ['imageData', 'audioData', 'fileData'];
+/**
+ * Message fields the adapters send as images or audio beside the text. The
+ * text of an uploaded document is in the message content already, and the
+ * pages of a scanned one travel as `imageData`: `fileData` itself is not sent.
+ */
+const MEDIA_FIELDS = ['imageData', 'audioData'];
 
 /** Images, audio and files of a message that go to the model as they are. */
 function nonTextOf(message) {
@@ -292,17 +316,34 @@ function mapContent(content, fn) {
   });
 }
 
-/** Map every string leaf of a JSON value. */
+/** Two keys of one object became the same: the arguments are mapped as text. */
+class KeyCollision extends Error {}
+
+/**
+ * Map every string leaf, every key and every number or boolean of a JSON
+ * value. A number or boolean goes to `fn` as text with `{ scalar }`; `fn`
+ * returns the scalar itself to leave it as it is.
+ */
 function mapJsonStrings(value, fn) {
   if (typeof value === 'string') return fn(value);
+  if (typeof value === 'number' || typeof value === 'boolean') {
+    return fn(String(value), { scalar: value });
+  }
   if (Array.isArray(value)) return value.map(item => mapJsonStrings(item, fn));
   if (value && typeof value === 'object') {
-    return Object.fromEntries(
-      Object.entries(value).map(([key, item]) => [key, mapJsonStrings(item, fn)])
-    );
+    const out = {};
+    for (const [key, item] of Object.entries(value)) {
+      const mapped = fn(key);
+      if (Object.hasOwn(out, mapped)) throw new KeyCollision();
+      out[mapped] = mapJsonStrings(item, fn);
+    }
+    return out;
   }
   return value;
 }
+
+/** `fn` for text only: numbers and booleans stay as they are. */
+const textOnly = fn => (text, meta) => (meta ? meta.scalar : fn(text));
 
 /**
  * Map the string leaves of a tool call's JSON arguments, so a value with a
@@ -311,12 +352,25 @@ function mapJsonStrings(value, fn) {
  */
 export function mapArguments(args, fn) {
   if (typeof args !== 'string') {
-    return args && typeof args === 'object' ? mapJsonStrings(args, fn) : args;
+    if (!args || typeof args !== 'object') return args;
+    try {
+      return mapJsonStrings(args, fn);
+    } catch (error) {
+      if (!(error instanceof KeyCollision)) throw error;
+      return JSON.parse(fn(JSON.stringify(args)));
+    }
   }
   if (args.trim() === '') return args;
+  let parsed;
   try {
-    return JSON.stringify(mapJsonStrings(JSON.parse(args), fn));
+    parsed = JSON.parse(args);
   } catch {
+    return fn(args);
+  }
+  try {
+    return JSON.stringify(mapJsonStrings(parsed, fn));
+  } catch (error) {
+    if (!(error instanceof KeyCollision)) throw error;
     return fn(args);
   }
 }
@@ -352,13 +406,27 @@ export function maskMessages(messages, guardrails, deps) {
   const list = Array.isArray(messages) ? messages : [];
   const systemToo = guardrails.some(guardrail => guardrail.scope?.includes('systemPrompt'));
   const masks = message => message?.role !== 'system' || systemToo;
-  // What the person typed may hold a placeholder already: its number is not given out.
+  // What the person typed, or a tool call's arguments, may hold a placeholder
+  // already: its number is not given out.
+  const reserve = text => {
+    map.reserve(text);
+    return text;
+  };
   for (const message of list) {
-    mapContent(message?.content, text => {
-      map.reserve(text);
-      return text;
-    });
+    mapContent(message?.content, reserve);
+    mapToolCalls(message?.tool_calls, textOnly(reserve));
   }
+  // A number or boolean of an earlier tool call is looked at as text; when it
+  // is masked, the argument becomes the placeholder as a string, and the token
+  // is noted so a later call gets the number back, not a string.
+  const maskArgument = mask => (text, meta) => {
+    const out = mask(text);
+    if (!meta) return out;
+    if (out === text) return meta.scalar;
+    const whole = /^\[([A-Z][A-Z0-9_]*_\d+)\]$/.exec(out);
+    if (whole) map.scalarTokens.add(whole[1]);
+    return out;
+  };
   let nonText = 0;
   // First the detectors over every text, in order, so numbers follow the
   // first occurrence; then every known value again as plain text, so a
@@ -373,8 +441,9 @@ export function maskMessages(messages, guardrails, deps) {
     };
     // The arguments of earlier tool calls go to the model again: detected too.
     if (Array.isArray(message.tool_calls)) {
-      masked.tool_calls = mapToolCalls(message.tool_calls, text =>
-        maskText(text, guardrails, map, deps)
+      masked.tool_calls = mapToolCalls(
+        message.tool_calls,
+        maskArgument(text => maskText(text, guardrails, map, deps))
       );
     }
     return masked;
@@ -387,7 +456,10 @@ export function maskMessages(messages, guardrails, deps) {
       content: mapContent(message.content, text => map.replaceKnown(text))
     };
     if (Array.isArray(next.tool_calls)) {
-      next.tool_calls = mapToolCalls(next.tool_calls, text => map.replaceKnown(text));
+      next.tool_calls = mapToolCalls(
+        next.tool_calls,
+        maskArgument(text => map.replaceKnown(text))
+      );
     }
     return next;
   });
@@ -440,7 +512,18 @@ export function unmaskText(text, map) {
  * @returns {Array<Object>}
  */
 export function unmaskToolCalls(calls, map) {
-  return mapToolCalls(calls, text => unmaskText(text, map));
+  return mapToolCalls(calls, (text, meta) => {
+    if (meta) return meta.scalar;
+    // A placeholder of a number or boolean, alone: the tool gets the scalar.
+    const whole = /^\[([A-Z][A-Z0-9_]*_\d+)\]$/.exec(text);
+    if (whole && map.scalarTokens.has(whole[1])) {
+      const value = map.byToken.get(whole[1]);
+      if (value === 'true' || value === 'false') return value === 'true';
+      const number = Number(value);
+      if (value !== undefined && Number.isFinite(number)) return number;
+    }
+    return unmaskText(text, map);
+  });
 }
 
 /**

@@ -202,12 +202,15 @@ describe('masking completely or not at all', () => {
     assert.equal(nonText, 3);
   });
 
-  it('never masks inside a placeholder and keeps secrets that differ by case apart', () => {
+  it('keeps values that differ by case apart, except e-mail addresses and IBANs', () => {
     const guardrail = maskGuardrail({
       detectors: [{ type: 'wordlist', label: 'acme', words: ['acme'] }]
     });
-    const { messages } = mask([{ role: 'user', content: 'acme and ACME' }], [guardrail]);
-    assert.equal(messages.at(-1).content, '[ACME_1] and [ACME_1]');
+    const words = mask([{ role: 'user', content: 'acme and ACME' }], [guardrail]);
+    assert.equal(words.messages.at(-1).content, '[ACME_1] and [ACME_2]');
+    assert.equal(unmaskText('[ACME_2] [ACME_1]', words.map), 'ACME acme');
+    const emails = mask([{ role: 'user', content: `${EMAIL} ${EMAIL.toUpperCase()}` }]);
+    assert.equal(emails.messages.at(-1).content, '[EMAIL_1] [EMAIL_1]');
     const secretGuardrail = maskGuardrail({ detectors: [{ type: 'secrets' }] });
     const secrets = ['Sk-AbCdEfGhIjKlMnOpQr12', 'sk-abcdefghijklmnopqr12'];
     const masked = maskMessages(
@@ -220,6 +223,82 @@ describe('masking completely or not at all', () => {
       unmaskText(masked.messages.at(-1).content, masked.map),
       `${secrets[0]} ${secrets[1]}`
     );
+  });
+});
+
+describe('masking around placeholders and in tool arguments', () => {
+  it('masks the rest of a finding that reaches into a placeholder', () => {
+    const guardrail = maskGuardrail({
+      detectors: [{ type: 'regex', label: 'ref', pattern: 'REF \\S+ \\d{6}' }]
+    });
+    const { messages } = mask([{ role: 'user', content: 'REF [EMAIL_1] 123456 end' }], [guardrail]);
+    const text = messages.at(-1).content;
+    assert.ok(!text.includes('123456'), text);
+    assert.ok(text.includes('[EMAIL_1]'), text);
+  });
+
+  it('leaves a finding alone that lies wholly inside a placeholder', () => {
+    const guardrail = maskGuardrail({
+      detectors: [{ type: 'regex', label: 'mail', pattern: 'EMAIL' }]
+    });
+    const { messages, map } = mask([{ role: 'user', content: 'see [EMAIL_1]' }], [guardrail]);
+    assert.equal(map.size, 0);
+    assert.equal(messages.at(-1).content, 'see [EMAIL_1]');
+  });
+
+  it('does not give out a number a tool argument already holds', () => {
+    const { messages } = mask([
+      {
+        role: 'assistant',
+        content: '',
+        tool_calls: [
+          { id: 'c', type: 'function', function: { name: 't', arguments: '{"to":"[EMAIL_1]"}' } }
+        ]
+      },
+      { role: 'user', content: EMAIL }
+    ]);
+    assert.equal(messages.at(-1).content, '[EMAIL_2]');
+  });
+
+  it('masks keys and numbers of tool arguments and gives the tool the number back', () => {
+    const guardrail = maskGuardrail({
+      detectors: [
+        { type: 'builtin', patterns: ['email'] },
+        { type: 'regex', label: 'customerId', pattern: '\\b\\d{8}\\b' }
+      ]
+    });
+    const args = JSON.stringify({ [EMAIL]: { role: 'admin' }, customer: 12345678, count: 3 });
+    const { messages, map } = mask(
+      [
+        {
+          role: 'assistant',
+          content: '',
+          tool_calls: [{ id: 'c', type: 'function', function: { name: 't', arguments: args } }]
+        }
+      ],
+      [guardrail]
+    );
+    const sent = messages.at(-1).tool_calls[0].function.arguments;
+    assert.ok(!sent.includes(EMAIL), sent);
+    assert.ok(!sent.includes('12345678'), sent);
+    assert.deepEqual(JSON.parse(sent), {
+      '[EMAIL_1]': { role: 'admin' },
+      customer: '[CUSTOMER_ID_1]',
+      count: 3
+    });
+    const [call] = unmaskToolCalls([{ id: 'd', function: { name: 't', arguments: sent } }], map);
+    assert.deepEqual(JSON.parse(call.function.arguments), {
+      [EMAIL]: { role: 'admin' },
+      customer: 12345678,
+      count: 3
+    });
+  });
+
+  it('counts images and audio, not the file a document text came from', () => {
+    const { nonText } = mask([
+      { role: 'user', content: EMAIL, fileData: [{ content: 'text', name: 'a.pdf' }] }
+    ]);
+    assert.equal(nonText, 0);
   });
 });
 

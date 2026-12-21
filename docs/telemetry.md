@@ -638,7 +638,7 @@ iHub product counters & gauges:
   `ihub.guardrail.thread: true` and a child span `guardrail check_thread`, and a failed thread logs
   a warning and is checked on the event loop
 - `ihub.guardrail.masked` - counter of the values that a guardrail with the action `mask`
-  replaced by placeholders before a model call, by `guardrail.stage` (`input`). A value counts once
+  replaced by placeholders in a model call that was sent (the provider answered), by `guardrail.stage` (`input`). A value counts once
   per call however often it occurs. The metric carries neither values nor placeholders. The chat
   and, with run-log recording on, the run log keep the original messages, masked values included
 - `ihub.guardrail.thread.jobs` + `ihub.guardrail.thread.duration` - counter and histogram
