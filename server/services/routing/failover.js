@@ -261,7 +261,7 @@ export function buildFailoverPlan({
     },
     /** Whether anything could take over now. */
     hasCandidate() {
-      return this.next(model, new Set()) !== null;
+      return Boolean(this.next(model, new Set()));
     },
     switchTo(to, { from, reason }) {
       plan.current = to;
