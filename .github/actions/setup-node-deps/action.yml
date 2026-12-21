@@ -34,10 +34,13 @@ runs:
 
     - name: Install dependencies
       shell: bash
+      # --ignore-scripts: no dependency runs code at install time. None of the
+      # tests needs one: onnxruntime-node ships its CPU binary in the package, and
+      # its install script only fetches the CUDA build.
       run: |
-        npm ci
-        npm ci --prefix client
-        npm ci --prefix server
+        npm ci --ignore-scripts
+        npm ci --ignore-scripts --prefix client
+        npm ci --ignore-scripts --prefix server
 
     - name: Read the Playwright version
       id: playwright
