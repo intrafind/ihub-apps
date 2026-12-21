@@ -52,7 +52,8 @@ function pick(templateValue, requestValue) {
 /**
  * Apply a template to a PDF spec. A PDF is made by the PDF engine, not from
  * the Word file: it takes the brand colours, the page of the Word template
- * (format, orientation, margins) and a footer with the company name.
+ * (format, orientation, margins), a footer with the company name and the PDF
+ * template under every page, whose page format wins over the Word template's.
  *
  * @param {import('../pdf/buildDocument.js').PdfSpec} spec
  * @param {{ template: Object, assets: Object } | null} bundle
@@ -60,7 +61,7 @@ function pick(templateValue, requestValue) {
  */
 export function applyTemplateToPdfSpec(spec, bundle) {
   if (!bundle) return { spec, assets: undefined, templateId: null };
-  const { template, pdfPage = {} } = bundle;
+  const { template, pdfPage = {}, assets = {} } = bundle;
   const brand = brandOf(bundle);
   const page = spec.page || {};
   const themeOptions = spec.themeOptions || {};
@@ -83,9 +84,14 @@ export function applyTemplateToPdfSpec(spec, bundle) {
         orientation: pick(page.orientation, pdfPage.orientation),
         margins: pick(pdfPage.margins, page.margins)
       },
-      footer: spec.footer !== undefined ? spec.footer : brand.companyName || undefined
+      // A PDF template brings its own footer lines: no company footer on top of them.
+      footer:
+        spec.footer !== undefined
+          ? spec.footer
+          : (!assets.pdfTemplate && brand.companyName) || undefined
     },
-    assets: undefined
+    // The PDF template is drawn under every page.
+    assets: assets.pdfTemplate ? { background: assets.pdfTemplate.data } : undefined
   };
 }
 

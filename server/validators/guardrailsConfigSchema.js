@@ -19,6 +19,7 @@ import {
   ACTIONS,
   BROWSER_MODES,
   BUILTIN_KINDS,
+  NON_TEXT_POLICIES,
   ON_ERROR,
   SCOPES,
   STAGES,
@@ -180,6 +181,11 @@ export const guardrailSchema = z
     scope: z.array(z.enum(SCOPES)).min(1).optional(),
     detectors: z.array(detectorSchema).min(1).max(GUARDRAIL_LIMITS.detectors),
     action: z.enum(ACTIONS),
+    // `mask` only: give the person the real values back in the answer
+    // (pseudonymisation, the default), or leave the placeholders.
+    restore: z.boolean().optional(),
+    // `mask` only: what happens to images, audio and files, which cannot be masked.
+    nonText: z.enum(NON_TEXT_POLICIES).optional(),
     warnChoices: z.array(z.enum(WARN_CHOICES)).min(1).optional(),
     override: overrideSchema.optional(),
     onError: z.enum(ON_ERROR).optional(),
@@ -200,6 +206,33 @@ export const guardrailSchema = z
         path: ['warnChoices'],
         message: 'Choices belong to a guardrail that warns'
       });
+    }
+    if (guardrail.action === 'mask') {
+      // Masking changes what is sent; an answer has already been written.
+      if (guardrail.stages.some(stage => stage !== 'input')) {
+        ctx.addIssue({
+          code: 'custom',
+          path: ['stages'],
+          message: 'A guardrail that masks checks requests only: use the stage input'
+        });
+      }
+      if (guardrail.browser?.enabled) {
+        ctx.addIssue({
+          code: 'custom',
+          path: ['browser', 'enabled'],
+          message: 'Masking happens on the server: the browser check only warns'
+        });
+      }
+    } else {
+      for (const key of ['restore', 'nonText']) {
+        if (guardrail[key] !== undefined) {
+          ctx.addIssue({
+            code: 'custom',
+            path: [key],
+            message: 'Belongs to a guardrail that masks'
+          });
+        }
+      }
     }
     if (guardrail.stages.includes('output')) {
       guardrail.detectors.forEach((detector, index) => {
