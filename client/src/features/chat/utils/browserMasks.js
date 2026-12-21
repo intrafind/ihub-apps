@@ -203,7 +203,18 @@ function addressRanges(text) {
     if (match[0].startsWith('](')) {
       let depth = 0;
       end = text.length;
-      for (let i = match.index + 2; i < text.length; i += 1) {
+      let start = match.index + 2;
+      while (text[start] === ' ' || text[start] === '\t') start += 1;
+      if (text[start] === '<') {
+        // An angle-bracket target runs to its `>`, whatever parentheses and
+        // spaces it holds; the title and the closing `)` follow it.
+        let close = start + 1;
+        while (close < text.length && text[close] !== '>' && text[close] !== '\n') {
+          close += text[close] === '\\' ? 2 : 1;
+        }
+        start = close + 1;
+      }
+      for (let i = start; i < text.length; i += 1) {
         const char = text[i];
         if (char === '\\') {
           i += 1;

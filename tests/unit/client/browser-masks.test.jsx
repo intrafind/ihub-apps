@@ -7,6 +7,7 @@ import {
   resetBrowserMasks,
   restoreForChat
 } from '../../../client/src/features/chat/utils/browserMasks';
+import { renderMarkdown } from '../../../client/src/config/marked.config';
 
 /**
  * The values "Send masked" keeps in the tab (#4434 Q5): a placeholder stands
@@ -87,4 +88,25 @@ test('an angle-bracket target keeps its placeholder, and so does a word that loo
   expect(restoreForChat('![x](</img a EMAIL_1>)', 'chat')).toBe('![x](</img a EMAIL_1>)');
   // A written form with a Markdown escape is still restored.
   expect(restoreForChat('Mail [EMAIL\\_1].', 'chat')).toBe('Mail a@example.com.');
+});
+
+test('no rendered image address carries a restored value', () => {
+  maskForChat('a@example.com', email('a@example.com'), 'chat');
+  const answers = [
+    '![x](</img/a) EMAIL_1 x>)',
+    '![x](</img/a) b EMAIL_1>)',
+    '![x]( </img/(a)) EMAIL_1 x> "t")',
+    '![x](</img/a)b?e=EMAIL_1>)',
+    '![x](/img/(a)?e=EMAIL_1)',
+    '![x](/img/a?e=EMAIL_1 "EMAIL_1")'
+  ];
+  for (const answer of answers) {
+    const container = document.createElement('div');
+    container.innerHTML = renderMarkdown(restoreForChat(answer, 'chat'));
+    const sources = [...container.querySelectorAll('img')].map(img => img.getAttribute('src'));
+    expect(sources.length).toBe(1);
+    for (const src of sources) {
+      expect(decodeURIComponent(src)).not.toContain('a@example.com');
+    }
+  }
 });
