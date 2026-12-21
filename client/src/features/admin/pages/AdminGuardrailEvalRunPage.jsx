@@ -20,6 +20,7 @@ import { fetchGuardrails } from '../../../api/guardrailsAdminApi';
 import { getAdminApiErrorMessage } from '../../../api/adminApi';
 import EvalResultTable from '../components/guardrails/EvalResultTable';
 import EvalTextView from '../components/guardrails/EvalTextView';
+import EvalThresholdTable from '../components/guardrails/EvalThresholdTable';
 import {
   RunStateBadge,
   detectorLabel,
@@ -245,6 +246,18 @@ export default function AdminGuardrailEvalRunPage() {
                 })}
               </p>
             </div>
+            {run.state === 'done' && (
+              <Link
+                to={`/admin/guardrails/evaluation?compare=${encodeURIComponent(run.id)}`}
+                className={SECONDARY_BUTTON_CLASS}
+              >
+                <Icon name="arrows-right-left" size="sm" />
+                {t(
+                  'admin.guardrails.evaluation.compare.withOther',
+                  'Compare with another evaluation'
+                )}
+              </Link>
+            )}
             {active && (
               <button
                 type="button"
@@ -295,12 +308,18 @@ export default function AdminGuardrailEvalRunPage() {
                 )}
               </p>
               {run.detectors.map(detector => (
-                <EvalResultTable
-                  key={detector.key}
-                  detector={detector}
-                  title={labelOf(detector)}
-                  onOpen={setFilter}
-                />
+                <div key={detector.key} className="space-y-3">
+                  <EvalResultTable
+                    detector={detector}
+                    title={labelOf(detector)}
+                    onOpen={setFilter}
+                  />
+                  <EvalThresholdTable
+                    rows={detector.thresholds}
+                    title={labelOf(detector)}
+                    minScore={detector.snapshot?.minScore}
+                  />
+                </div>
               ))}
             </div>
           )}

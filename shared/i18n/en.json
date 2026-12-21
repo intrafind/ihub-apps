@@ -7306,7 +7306,8 @@
           "observed": "Recorded only",
           "overridden": "Sent anyway",
           "errors": "Errors and timeouts",
-          "people": "People"
+          "people": "People",
+          "masked": "Masked"
         },
         "overTime": "Events over time",
         "overTimeHelp": "\"Recorded only\" counts what guardrails in observe mode found: what they would have acted on.",
@@ -8683,7 +8684,7 @@
         "description": "Description",
         "enabled": "Enabled",
         "default": "Default template — used by every app that does not name one of its own",
-        "createFirst": "Create the template first; then you can upload your Word and PowerPoint templates, set the company name and declare fields.",
+        "createFirst": "Create the template first; then you can upload your Word, PowerPoint and PDF templates, set the company name and declare fields.",
         "brand": "Company and brand",
         "brandHelp": "Used in charts, spreadsheets, PDFs and web pages, and for the {{company}} placeholder. Colours and fonts are read from the themes of the Word and PowerPoint templates; set a colour here only to override it.",
         "primaryColor": "Primary colour",
@@ -8709,7 +8710,9 @@
         "marginsFromWord": "Use the Word template's margins",
         "marginsDefault": "Use the default margins",
         "fields": "Fields",
-        "fieldsHelp": "Placeholders of your own in the Word template, such as {{classification}} or {{department}}. The model is told which fields a template has and asks the user for a required one that has no value."
+        "fieldsHelp": "Placeholders of your own in the Word template, such as {{classification}} or {{department}}. The model is told which fields a template has and asks the user for a required one that has no value.",
+        "pdfTemplate": "PDF template",
+        "pdfTemplateHelp": "Upload a PDF with one page, such as your logo, colour bands and footer lines. It is printed under every page of the PDFs iHub creates, and PDFs take its page size. Set the PDF margins so that the text stays clear of it."
       },
       "files": {
         "uploaded": "\"{{name}}\" uploaded.",
@@ -8718,7 +8721,8 @@
         "none": "No file",
         "replace": "Replace",
         "upload": "Upload",
-        "removeNamed": "Remove {{name}}"
+        "removeNamed": "Remove {{name}}",
+        "pdfTemplate": "PDF template"
       },
       "title": "Document templates",
       "word": {
@@ -8757,7 +8761,8 @@
       "parts": {
         "word": "Word template",
         "powerpoint": "PowerPoint template",
-        "fields": "{{count}} fields"
+        "fields": "{{count}} fields",
+        "pdf": "PDF template"
       },
       "list": {
         "deleted": "\"{{name}}\" deleted.",
@@ -8813,6 +8818,10 @@
         "nameInvalid": "Use a letter first, then letters, digits or \"_\" (up to 32 characters).",
         "nameBuiltIn": "\"{{name}}\" is a built-in placeholder and cannot be a field.",
         "nameTaken": "This field exists already."
+      },
+      "pdfTemplate": {
+        "page": "Page: {{size}} {{orientation}}",
+        "otherSize": "Page: {{width}} × {{height}} pt. Not a standard size: PDFs keep their own size and the page is scaled to fit."
       }
     },
     "integrationReleases": {
@@ -10781,12 +10790,14 @@
         "observe": "Observe",
         "warn": "Warn",
         "block": "Block",
-        "pass": "Nothing found"
+        "pass": "Nothing found",
+        "mask": "Mask"
       },
       "actionHint": {
         "observe": "Only record what it finds. People notice nothing. Start here and look at the hits first.",
         "warn": "Show the message and let people decide what to do.",
-        "block": "Do not send the message to the model, or withdraw the answer."
+        "block": "Do not send the message to the model, or withdraw the answer.",
+        "mask": "Send the message with placeholders such as [EMAIL_1] instead of the values. People see the real values in the answer."
       },
       "stage": {
         "input": "Message",
@@ -10843,19 +10854,24 @@
       "switch": {
         "title": {
           "block": "Start blocking messages?",
-          "warn": "Start warning people?"
+          "warn": "Start warning people?",
+          "mask": "Start masking values?"
         },
         "hits": {
           "block_one": "In the last 7 days, this would have blocked {{count}} message of {{people}}.",
           "block_other": "In the last 7 days, this would have blocked {{count}} messages of {{people}}.",
           "warn_one": "In the last 7 days, this would have warned about {{count}} message of {{people}}.",
-          "warn_other": "In the last 7 days, this would have warned about {{count}} messages of {{people}}."
+          "warn_other": "In the last 7 days, this would have warned about {{count}} messages of {{people}}.",
+          "mask_one": "In the last 7 days, this would have masked values in {{count}} message of {{people}}.",
+          "mask_other": "In the last 7 days, this would have masked values in {{count}} messages of {{people}}."
         },
         "noHits": "It found nothing in the last 7 days.",
         "unknown": "The hits of the last 7 days could not be loaded, so it is unknown what this would have done.",
         "consequence": {
           "block": "From the next message on, people see the guardrail message instead of an answer when it finds something.",
-          "warn": "From the next message on, people see the guardrail message with the answer when it finds something in an answer. A warning on a message is handled as set under \"Where nobody can answer a warning\" until the chat asks people before sending."
+          "warn": "From the next message on, people see the guardrail message with the answer when it finds something in an answer. A warning on a message is handled as set under \"Where nobody can answer a warning\" until the chat asks people before sending.",
+          "mask": "From the next message on, the model gets placeholders such as [EMAIL_1] instead of the values it finds. People see the real values in the answer.",
+          "maskKeep": "From the next message on, the model gets placeholders such as [EMAIL_1] instead of the values it finds. The answer shows the placeholders; tools still get the real values."
         },
         "confirm": "Save and apply"
       },
@@ -10957,7 +10973,13 @@
         "browserActive": "Active",
         "browserActiveHint": "People see what it found under the message field and are asked before they send it.",
         "browserUnavailable": "Only for a guardrail that checks messages with patterns or word lists. Secrets of this installation are never sent to a browser.",
-        "browserExposed": "The word lists and patterns of this guardrail are sent to the browsers of the people it applies to, where they can read them."
+        "browserExposed": "The word lists and patterns of this guardrail are sent to the browsers of the people it applies to, where they can read them.",
+        "maskOptions": "Masking",
+        "restore": "Show people the real values in the answer",
+        "restoreHint": "The model writes placeholders such as [EMAIL_1]; iHub puts the values back before people read the answer. Turn off to leave the placeholders.",
+        "nonTextBlock": "Refuse messages with images, audio or files that cannot be masked",
+        "nonTextHint": "Text from uploaded documents is masked. Images and audio cannot be: without this, they are sent as they are.",
+        "stageMaskHint": "A guardrail that masks checks requests only."
       },
       "tryIt": {
         "sample": "Sample text",
@@ -11166,6 +11188,49 @@
           "save": "Save",
           "evaluate": "Evaluate with these texts",
           "unsaved": "Not saved yet."
+        },
+        "compare": {
+          "title": "Compare two evaluations",
+          "withOther": "Compare with another evaluation",
+          "same": "Same",
+          "points": "{{sign}}{{value}} pts",
+          "better": "better",
+          "worse": "worse",
+          "before": "Before",
+          "after": "After",
+          "change": "Change",
+          "detector": "What was measured",
+          "missing": "Choose two evaluations to compare.",
+          "loadError": "The evaluations could not be loaded",
+          "otherSet": "The two evaluations used different sample texts. Their numbers say how each did on its own texts, not which is better.",
+          "setChanged": "The sample texts changed between the two evaluations. A change in the numbers can come from the texts, not only from what was measured.",
+          "notDone": "Only finished evaluations can be compared. Open the evaluation that is not finished to see why.",
+          "caption": "Per kind: each number before, after, and how it changed",
+          "open": "Compare the two chosen",
+          "pickHint": "Tick two evaluations to compare them.",
+          "pick": "Compare the evaluation of {{when}}",
+          "pickLabel": "Compare",
+          "measure": {
+            "precision": "Precision",
+            "recall": "Recall",
+            "missed": "Missed",
+            "invented": "Invented"
+          },
+          "nowCovered": "Now covered",
+          "noLongerCovered": "No longer covered",
+          "neither": "Not covered by either: {{kinds}}",
+          "nowCoveredShort": "New",
+          "noLongerCoveredShort": "Dropped",
+          "bothCover": "Kinds both cover",
+          "pickedTwo": "Two evaluations are chosen: use \"Compare the two chosen\" above the list.",
+          "pickedReplaced": "The earlier choice was replaced. Two evaluations are chosen: use \"Compare the two chosen\" above the list.",
+          "pickedOne": "One evaluation is chosen. Tick one more to compare."
+        },
+        "thresholds": {
+          "title": "By confidence: {{detector}}",
+          "hint": "The model gives each finding a confidence between 0 and 1. If only findings at or above a minimum count, fewer are invented and more are missed.",
+          "minimum": "Minimum confidence",
+          "modelMinimum": "This model passes on only findings at or above {{minimum}}, so lower minimums were not measured."
         }
       }
     }
@@ -11513,6 +11578,8 @@
       "more": "+{{count}}",
       "aiGenerated": "AI-generated",
       "aiShort": "AI",
+      "model": "Model",
+      "modelSentence": "Written by {{model}}.",
       "sentence": "This answer was generated by AI, based on {{what}}.",
       "sentenceModel": "This answer was generated by AI, based on the model's knowledge.",
       "sentenceWorkflow": "This answer was generated by AI in a workflow.",
@@ -11709,6 +11776,8 @@
     "noCompatibleModels": "No compatible AI models found for this app. The app requires specific model features that are not available. Please contact your administrator.",
     "noModelIdProvided": "No model selected. Please select an AI model to continue.",
     "noModelsForUser": "You don't have permission to access any AI models. Please contact your administrator to request access.",
+    "routingUnavailable": "Automatic model selection is not available here. Choose a model and send the message again.",
+    "routingNoEligibleModel": "No approved model can take this message. Nothing was sent. Remove the sensitive content, start a new chat or ask your administrator which model is approved for it.",
     "malformedModelResponse": "The AI model returned an incomplete response and no answer could be generated. This can happen intermittently — please try sending your message again.",
     "outputValidationFailed": "The AI model's answer did not match the required output format.",
     "apiKeyUnreadable": "The API key stored for model {modelId} cannot be decrypted. The server's encryption key is not the one it was saved with. An administrator has to enter the key again (Admin › Models) or provide it as an environment variable.",
@@ -15887,7 +15956,12 @@
       "refusedBecause_one": "Not sent to the model: the content rule {{names}} found {{found}}.",
       "refusedBecause_other": "Not sent to the model: the content rules {{names}} found {{found}}.",
       "withdrawnBecause_one": "Withdrawn: the content rule {{names}} found {{found}}.",
-      "withdrawnBecause_other": "Withdrawn: the content rules {{names}} found {{found}}."
+      "withdrawnBecause_other": "Withdrawn: the content rules {{names}} found {{found}}.",
+      "protected": "Protected",
+      "protectedLabel": ": show what was sent as placeholders",
+      "protectedDetail_one": "One value was sent to the model as a placeholder: {{kinds}}.",
+      "protectedDetail_other": "{{count}} values were sent to the model as placeholders: {{kinds}}.",
+      "protectedNonText": "Images, audio and files were sent as they are: they cannot be masked."
     },
     "kinds": {
       "email": "an email address",
@@ -15946,6 +16020,18 @@
     },
     "composer": {
       "found": "Looks like: {{found}}"
+    },
+    "kindNames": {
+      "email": "email addresses",
+      "phone": "phone numbers",
+      "iban": "IBANs",
+      "creditCard": "credit card numbers",
+      "deTaxId": "German tax IDs",
+      "providerKey": "API keys",
+      "privateKey": "private keys",
+      "secret": "keys or passwords of this installation",
+      "word": "listed words",
+      "custom": "values that match a rule"
     }
   },
   "apiErrors": {
@@ -16362,7 +16448,9 @@
     "GUARDRAIL_EVAL_SET_LIMIT": "There are 50 sets of own sample texts already. Delete one first.",
     "GUARDRAIL_EVAL_SET_CHANGED": "Someone changed these sample texts meanwhile. Open them again to see the changes.",
     "GUARDRAIL_EVAL_SET_IN_USE": "An evaluation is waiting for or measuring these sample texts now. Wait until it ends or cancel it.",
-    "GUARDRAIL_EVAL_SET_IF_MATCH_REQUIRED": "Name the version of the sample texts you changed (If-Match)."
+    "GUARDRAIL_EVAL_SET_IF_MATCH_REQUIRED": "Name the version of the sample texts you changed (If-Match).",
+    "ROUTING_UNAVAILABLE": "Automatic model choice is not available here. Choose a model.",
+    "ROUTING_NO_ELIGIBLE_MODEL": "No model you may use is cleared for how sensitive this chat is. Ask your administrator."
   },
   "workspace": {
     "backTo": "Back to {{name}}",
@@ -17601,6 +17689,28 @@
       "button": "Save as workflow",
       "saving": "Saving…",
       "failed": "The plan could not be saved as a workflow."
+    }
+  },
+  "modelRouting": {
+    "router": {
+      "name": "Automatic",
+      "hint": "Picks a model that may see how sensitive your chat is",
+      "badge": "Only models cleared for your chat"
+    },
+    "reason": {
+      "chose": "{{router}} chose {{model}} for this message.",
+      "rule": "Your chat counts as {{level}} because it holds {{kinds}}.",
+      "keyword": "Your chat counts as {{level}} because of a marking in it.",
+      "app": "Chats in this app count as at least {{level}}.",
+      "group": "Your chats count as at least {{level}}.",
+      "chat": "An earlier message put this chat at {{level}}.",
+      "unsure": "Your chat counts as {{level}} because it could not be checked in full.",
+      "policy": "Every chat counts as at least {{level}}.",
+      "none": "Nothing in your chat needed a stricter model.",
+      "sticky": "The chat stays on this model while it is allowed."
+    },
+    "chatLevel": {
+      "title": "This chat counts as {{level}}. Only models cleared for it answer."
     }
   }
 }

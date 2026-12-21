@@ -96,7 +96,8 @@ function Harness({
   onPick = jest.fn(),
   websearchChange = jest.fn(),
   toolRows = [],
-  onConnect = null
+  onConnect = null,
+  direction
 }) {
   const [state, setState] = useState({ open: false, via });
   const [web, setWeb] = useState(false);
@@ -130,6 +131,7 @@ function Harness({
         promptSource={{}}
         integrations={{ rows: [], enabledTools: [], scopeIntegrations: [] }}
         onPick={onPick}
+        direction={direction}
       />
     </>
   );
@@ -244,6 +246,19 @@ describe('CommandMenu', () => {
       expect(within(listbox).getByRole('group', { name })).toBeInTheDocument();
     }
     expect(activeOption()).toHaveTextContent('Upload file');
+  });
+
+  it('opens above the composer by default and below it with direction "down"', () => {
+    const { unmount } = render(<Harness />);
+    fireEvent.click(screen.getByRole('button', { name: 'Commands' }));
+    expect(screen.getByTestId('command-menu')).toHaveClass('bottom-full');
+    unmount();
+
+    render(<Harness direction="down" />);
+    fireEvent.click(screen.getByRole('button', { name: 'Commands' }));
+    const menu = screen.getByTestId('command-menu');
+    expect(menu).toHaveClass('top-full');
+    expect(menu).not.toHaveClass('bottom-full');
   });
 
   it('moves with the arrows, Home and End, and runs a toggle without closing', () => {

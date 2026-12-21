@@ -8,15 +8,16 @@ import {
   popGraphicsState,
   pushGraphicsState
 } from 'pdf-lib';
+import { PAGE_SIZES } from './buildDocument.js';
 
 /**
- * Print a document on the company's letterhead.
+ * Print a document on a letterhead or a background.
  *
- * A document template can carry a letterhead PDF (logo, address block,
- * footer lines — the stationery). Its first page goes under the first page
- * of the document, and the following pages get the template's
+ * A PDF the user uploads in the chat is a letterhead: its first page goes
+ * under the first page of the document, and the following pages get the
  * "following pages" letterhead, or the letterhead's second page, or —
- * when it has neither — the first page again.
+ * when it has neither — the first page again. A document template's PDF
+ * template is one page drawn under every page.
  *
  * The letterhead is drawn *beneath* the content: its drawing operations are
  * put in front of the page's own content stream, so text and pictures stay on
@@ -39,6 +40,28 @@ async function embedTrimmed(doc, source, index) {
     right: box.x + box.width,
     top: box.y + box.height
   });
+}
+
+/**
+ * The page format of a PDF template's first page, matched to a format the
+ * documents support.
+ *
+ * @param {Uint8Array} bytes - The PDF.
+ * @returns {Promise<{ size: string, orientation: 'portrait'|'landscape' } | null>}
+ *   null when the page matches no supported format: the PDF then keeps its
+ *   own page format and the template is scaled to it.
+ */
+export async function pdfTemplatePageFormat(bytes) {
+  const source = await PDFDocument.load(bytes, { updateMetadata: false });
+  const { width, height } = source.getPage(0).getTrimBox();
+  const orientation = width > height ? 'landscape' : 'portrait';
+  const [short, long] = [Math.min(width, height), Math.max(width, height)];
+  for (const [size, [w, h]] of Object.entries(PAGE_SIZES)) {
+    if (Math.abs(short - w) / w < 0.02 && Math.abs(long - h) / h < 0.02) {
+      return { size, orientation };
+    }
+  }
+  return null;
 }
 
 /**

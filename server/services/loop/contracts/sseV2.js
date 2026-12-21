@@ -86,10 +86,25 @@ export const streamErrorData = z.object({
   ...failureCauseFields
 });
 
+/**
+ * Why a turn runs on its model when the person chose "Automatisch": the
+ * router's id, the chat's level, what raised it (`because`: a closed word or
+ * null), the kinds of findings (detector kinds, never the text) and whether
+ * the chat kept its model.
+ */
+export const routingData = z.object({
+  router: z.string(),
+  level: z.string(),
+  because: z.string().nullable().prefault(null),
+  kinds: z.array(z.string()).prefault([]),
+  sticky: z.boolean().prefault(false)
+});
+
 export const runStartedData = z.object({
   kind: z.enum(RUN_KINDS),
   parentRunId: z.string().optional(),
   model: z.string().optional(),
+  routing: routingData.optional(),
   refs: z.record(z.any()).prefault({})
 });
 

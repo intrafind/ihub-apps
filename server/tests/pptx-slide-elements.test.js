@@ -220,7 +220,7 @@ describe('slide content the tool cannot use', () => {
     assert.deepEqual(warnings, [
       'Slide 2: "text", "metrics" could not be read and were left out (see the slide fields in the tool description).',
       'Slide 2: "grid" is not a layout; the slide was built as content. Layouts: title, section, content, two-column, title-only, blank.',
-      'Slide 2: the slide shows nothing but its title. Give it content (text, cards, steps, callout, split, metrics, table, chart or image), or use layout "title-only" or "section".'
+      'Slide 2: the slide shows nothing but its title. Give it content (text, cards, steps, callout, split, metrics, table, chart, image, a diagram or shapes), or use layout "title-only" or "section".'
     ]);
   });
 
@@ -681,7 +681,7 @@ describe('a source line and a split bar at their limits', () => {
   it('show a source on a slide that has nothing else', async () => {
     const { slideXml, warnings } = await render([
       { title: 'Sources', source: 'Survey 2026' },
-      { layout: 'blank', title: 'Sources', source: 'Census 2025' }
+      { layout: 'blank', title: 'References', source: 'Census 2025' }
     ]);
     assert.ok(textsOf(slideXml[0]).includes('Survey 2026'));
     assert.ok(textsOf(slideXml[1]).includes('Census 2025'));
