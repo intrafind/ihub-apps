@@ -420,6 +420,33 @@ describe('a masked tool result on the wire', () => {
     assert.deepEqual(Object.keys(JSON.parse(sent)), ['company'], 'still JSON');
   });
 
+  it('masks an escaped value right beside letters in a marked result', async () => {
+    const content = createContentGuardrails({
+      resolve: () => [],
+      guardrails: () => [
+        resultGuardrailCompiled({
+          detectors: [{ type: 'wordlist', label: 'key', words: ['k\\9x'], wholeWord: false }]
+        })
+      ],
+      secrets: () => [],
+      record: async () => 0,
+      offThread: null
+    });
+    const masking = await content.prepareMasking({
+      model: { id: 'gpt-cloud' },
+      messages: [
+        {
+          role: 'tool',
+          content: JSON.stringify({ note: 'idk\\9xz' }),
+          guardrailMask: ['result-mask']
+        }
+      ]
+    });
+    const sent = masking.messages.find(message => message.role === 'tool').content;
+    assert.ok(!sent.includes('9x'), sent);
+    assert.ok(JSON.parse(sent).note.startsWith('id['), sent);
+  });
+
   it('refuses images only for a guardrail that reads their message', async () => {
     const content = createContentGuardrails({
       resolve: () => [],

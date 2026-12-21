@@ -308,20 +308,26 @@ export class PlaceholderMap {
   literalRegex() {
     if (this._literal !== null) return this._literal;
     // A value also as JSON writes it (`\n`, `\"`): in a tool result that
-    // is JSON, that is how it stands.
+    // is JSON, that is how it stands. It was found inside a decoded string,
+    // maybe right beside letters, so it is replaced wherever it stands.
     this._escaped = new Map();
     for (const [token, value] of this.byToken) {
       const escaped = jsonEscaped(value);
       if (escaped !== value && !this._escaped.has(escaped)) this._escaped.set(escaped, token);
     }
-    const values = [...this.byToken.values(), ...this._escaped.keys()]
+    const escapedValues = [...this._escaped.keys()]
+      .sort((a, b) => b.length - a.length)
+      .map(escapeRegex);
+    const values = [...this.byToken.values()]
       .filter(value => value.length >= MIN_LITERAL_LENGTH)
       .sort((a, b) => b.length - a.length)
       .map(escapeRegex);
-    this._literal =
-      values.length === 0
-        ? false
-        : new RegExp(`(?<![\\p{L}\\p{N}])(?:${values.join('|')})(?![\\p{L}\\p{N}])`, 'giu');
+    const words = values.length
+      ? `(?<![\\p{L}\\p{N}])(?:${values.join('|')})(?![\\p{L}\\p{N}])`
+      : null;
+    const anywhere = escapedValues.length ? `(?:${escapedValues.join('|')})` : null;
+    const parts = [anywhere, words].filter(Boolean);
+    this._literal = parts.length === 0 ? false : new RegExp(parts.join('|'), 'giu');
     return this._literal;
   }
 
