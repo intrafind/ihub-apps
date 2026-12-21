@@ -266,7 +266,7 @@ describe('the consent: what it covers', () => {
     });
     assert.equal(reworded.statusCode, 200, JSON.stringify(reworded.body));
     assert.equal(reworded.body.unattendedConsent.current, true);
-    assert.equal(await agentHasConsent(agent.id), true);
+    assert.equal(await agentHasConsent(agent.id, { principalId: OWNER.id }), true);
 
     const widened = await drive(route.update, {
       user: OWNER,
@@ -275,7 +275,7 @@ describe('the consent: what it covers', () => {
     });
     assert.equal(widened.statusCode, 200, JSON.stringify(widened.body));
     assert.equal(widened.body.unattendedConsent.current, false);
-    assert.equal(await agentHasConsent(agent.id), false);
+    assert.equal(await agentHasConsent(agent.id, { principalId: OWNER.id }), false);
   });
 
   it('an identity changes the scope', () => {
@@ -288,6 +288,38 @@ describe('the consent: what it covers', () => {
       'the order of the groups does not matter'
     );
     assert.equal(hasValidConsent(base), false);
+  });
+});
+
+describe('the consent: whose runs it covers', () => {
+  it("covers the owner's runs of a personal agent, never those of a member it is shared with", async () => {
+    const agent = await personalAgent();
+    await drive(route.shares, {
+      user: OWNER,
+      params: { agentId: agent.id },
+      body: { shares: [{ type: 'user', id: MEMBER.id }] }
+    });
+    await drive(route.give, { user: OWNER, params: { agentId: agent.id } });
+    assert.equal(await agentHasConsent(agent.id, { principalId: OWNER.id }), true);
+    assert.equal(await agentHasConsent(agent.id, { principalId: MEMBER.id }), false);
+    assert.equal(await agentHasConsent(agent.id), false, 'a run of nobody');
+  });
+
+  it("covers everyone a provided agent is provided for, with the person's own settings", async () => {
+    const made = await drive(admin.create, {
+      user: PUBLISHER,
+      body: { name: 'Offer digest', goal: 'Sum up the offers', access: { groups: ['publishers'] } }
+    });
+    assert.equal(made.statusCode, 201, JSON.stringify(made.body));
+    await getAgentRepository().setUserSettableFields(made.body.id, ['skills'], { actor: ADMIN });
+    await drive(route.give, { user: ADMIN, params: { agentId: made.body.id } });
+    assert.equal(await agentHasConsent(made.body.id, { principalId: MEMBER.id }), true);
+    const settings = { get: async () => ({ skills: true }) };
+    assert.equal(
+      await agentHasConsent(made.body.id, { principalId: MEMBER.id, settings }),
+      false,
+      'skills switched on by the person are outside the consent'
+    );
   });
 });
 

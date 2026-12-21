@@ -109,22 +109,47 @@ export function consentView(agent) {
 }
 
 /**
- * Whether the agent of a run carries a valid consent, read from storage at the
- * call: a consent withdrawn mid-run counts from the next call on.
+ * Whether the agent of a run carries a valid consent for this run, read from
+ * storage at the call: a consent withdrawn mid-run counts from the next call on.
+ *
+ * Whose run it is matters. The consent of a personal agent is its owner's: it
+ * covers the owner's runs only, never the runs of a person the agent is shared
+ * with, which act with that person's rights and accounts. The consent of a
+ * provided agent is an admin's, given for everyone it is provided for, and is
+ * checked against what the person runs: their own settings of the fields the
+ * publisher left open (`skills`) are part of the scope.
  *
  * @param {string|null|undefined} agentId
  * @param {Object} [options]
+ * @param {string|null} [options.principalId] - The id of the principal the run acts as.
  * @param {{get: (id: string) => Promise<Object|null>}} [options.repository]
+ * @param {{get: (agentId: string, userId: string) => Promise<Object|null>}} [options.settings]
  * @returns {Promise<boolean>}
  */
-export async function agentHasConsent(agentId, { repository } = {}) {
-  if (!agentId) return false;
+export async function agentHasConsent(agentId, { principalId = null, repository, settings } = {}) {
+  if (!agentId || !principalId) return false;
   try {
-    const repo = repository || (await import('./AgentRepository.js')).getAgentRepository();
+    const { getAgentRepository, isProvidedAgent } = await import('./AgentRepository.js');
+    const repo = repository || getAgentRepository();
     if (!repo?.isAvailable?.() && !repository) return false;
-    return hasValidConsent(await repo.get(String(agentId)));
+    const agent = await repo.get(String(agentId));
+    if (!agent) return false;
+    if (!isProvidedAgent(agent)) {
+      return String(agent.ownerId) === String(principalId) && hasValidConsent(agent);
+    }
+    return hasValidConsent(await asRunBy(agent, String(principalId), settings));
   } catch {
     // No answer is no consent: the call waits for a person.
     return false;
   }
+}
+
+/** A provided agent with the person's own values for the fields its publisher left open. */
+async function asRunBy(agent, principalId, settings) {
+  const open = agent.userSettableFields || [];
+  if (open.length === 0) return agent;
+  const { applyUserSettings, getAgentUserSettingsStore } = await import('./agentUserSettings.js');
+  const values = await (settings || getAgentUserSettingsStore()).get(agent.id, principalId);
+  if (!values) return agent;
+  return { ...agent, content: applyUserSettings(agent.content, open, values) };
 }

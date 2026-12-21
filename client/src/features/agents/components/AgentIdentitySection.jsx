@@ -15,7 +15,12 @@ export function identityFormOf(agent) {
     identityGroups: own ? [...(agent.identity.groups || [])] : [],
     dayLimit: limits.day === undefined ? '' : String(limits.day),
     monthLimit: limits.month === undefined ? '' : String(limits.month),
-    chatUsers: (agent?.chatAccess?.users || []).join(', '),
+    // User names or emails, as the admin typed them; the stored ids only for a user not listed.
+    chatUsers: (
+      agent?.chatAccess?.readers?.map(reader => reader.label) ||
+      agent?.chatAccess?.users ||
+      []
+    ).join(', '),
     chatGroups: [...(agent?.chatAccess?.groups || [])]
   };
 }

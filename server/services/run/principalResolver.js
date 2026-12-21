@@ -250,9 +250,11 @@ export function requestRunContext(
  * @param {Object} schedule
  * @param {string} schedule.taskId
  * @param {string} schedule.runId - the scheduled run's id
+ * @param {{id: string, version?: number}|null} [schedule.agent] - the agent the task runs as:
+ *   its id on the context gates the run's external writes after outside content (`taintGate`)
  * @returns {{ok: true, context: Readonly<Object>} | {ok: false, code: string, message: string}}
  */
-export function scheduledRunContext(owner, { taskId, runId }) {
+export function scheduledRunContext(owner, { taskId, runId, agent = null }) {
   const resolved = resolveRequestPrincipal(owner, { origin: 'schedule' });
   if (!resolved.ok) return resolved;
   return {
@@ -262,7 +264,8 @@ export function scheduledRunContext(owner, { taskId, runId }) {
       principalType: resolved.principalType,
       origin: 'schedule',
       schedule: { taskId, runId },
-      approvalRoute: 'owner'
+      approvalRoute: 'owner',
+      ...agentFields(agent)
     })
   };
 }

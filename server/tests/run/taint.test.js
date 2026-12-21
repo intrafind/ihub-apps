@@ -296,6 +296,17 @@ describe('the parking hook', () => {
     const task = scheduled();
     markRunTainted(task);
     assert.equal(decide(task, EXTERNAL_WRITE), 'run');
+    // A scheduled run of an agent carries the agent on its context, and is held.
+    const ofAgent = scheduledRunContext(user, {
+      taskId: 'st-2',
+      runId: 'r-2',
+      agent: { id: 'agent_abc', version: 3 }
+    }).context;
+    assert.equal(ofAgent.agentId, 'agent_abc');
+    assert.equal(ofAgent.agentVersion, 3);
+    const agentTask = withToolGrant(ofAgent, ['mail_send'], { runId: 'chat-park-2' });
+    markRunTainted(agentTask);
+    assert.equal(decide(agentTask, EXTERNAL_WRITE), 'park');
     // Switched off: nothing is held.
     assert.equal(parkingDecision({ run: tainted, tool: EXTERNAL_WRITE, enabled: false }), 'run');
   });

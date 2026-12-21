@@ -345,16 +345,13 @@ describe('own identity: who sets it', () => {
     assert.deepEqual(given.identity.groups, ['robots']);
     assert.equal(given.identity.usageLimits.day, 5000);
     assert.equal(given.identity.usageLimits.month, 20_000_000, 'the default for the rest');
-    assert.deepEqual(given.chatAccess, ACCESS);
+    assert.deepEqual(given.chatAccess.users, ACCESS.users);
+    assert.deepEqual(given.chatAccess.groups, ACCESS.groups);
 
     const byName = await giveIdentity(agent.id, {
-      chatAccess: { users: [`${READER.id}.name`, 'not-listed-yet'], groups: [] }
+      chatAccess: { users: [`${READER.id}.name`], groups: [] }
     });
-    assert.deepEqual(
-      byName.chatAccess.users,
-      [READER.id, 'not-listed-yet'],
-      'a user name becomes the user id; an unknown entry stays as typed'
-    );
+    assert.deepEqual(byName.chatAccess.users, [READER.id], 'a user name becomes the user id');
 
     const cleared = await giveIdentity(agent.id, { identity: null });
     assert.equal(cleared.runsAs, 'user');
@@ -363,6 +360,33 @@ describe('own identity: who sets it', () => {
 });
 
 describe('own identity: its principal', () => {
+  it('refuses readers who match no user, and shows readers by user name', async () => {
+    const agent = await provide();
+    const refused = await drive(admin.update, {
+      user: ADMIN,
+      params: { agentId: agent.id },
+      body: {
+        identity: IDENTITY,
+        chatAccess: { users: [READER.id, 'jane@nowhere.test'], groups: [] }
+      }
+    });
+    assert.equal(refused.statusCode, 400, JSON.stringify(refused.body));
+    assert.deepEqual(
+      refused.body.errors.map(error => error.pointer),
+      ['/chatAccess/users/1']
+    );
+    const saved = await drive(admin.update, {
+      user: ADMIN,
+      params: { agentId: agent.id },
+      body: { identity: IDENTITY, chatAccess: { users: [`${READER.id}.name`], groups: [] } }
+    });
+    assert.equal(saved.statusCode, 200, JSON.stringify(saved.body));
+    assert.deepEqual(saved.body.chatAccess.users, [READER.id], 'stored by id');
+    assert.deepEqual(saved.body.chatAccess.readers, [
+      { id: READER.id, label: `${READER.id}.name` }
+    ]);
+  });
+
   it('is never an admin, even in an admin group written into the file, and has its own limits', async () => {
     const agent = await provide();
     await giveIdentity(agent.id, {
@@ -490,6 +514,17 @@ describe('own identity: its chats and runs', () => {
       'a grantee of another agent'
     );
 
+    // An admin named in the chat access answers and stops, as any reader.
+    await giveIdentity(agent.id, {
+      chatAccess: { users: [READER.id, ADMIN.id], groups: ['publishers'] }
+    });
+    assert.equal(await authorizeInteraction(interaction, principal(ADMIN), answer), true);
+    const { runId } = await identityChat(agent.id);
+    for (const intent of ['answer', 'stop']) {
+      const granted = await authorizeRun(runId, principal(ADMIN), { intent });
+      assert.equal(granted.ok, true, `a named admin may ${intent}`);
+    }
+
     // Taken out of the chat access before answering.
     await giveIdentity(agent.id, { chatAccess: { users: [], groups: ['publishers'] } });
     assert.equal(await authorizeInteraction(interaction, principal(READER), answer), false);
@@ -547,6 +582,16 @@ describe('own identity: what goes, and what stays', () => {
     assert.equal(res.statusCode, 204, JSON.stringify(res.body));
     assert.equal(await getChatRepository().getChat(chatId), null);
     assert.ok(await getChatRepository().getChat('chat-grace-kept'));
+  });
+
+  it('deletes the chats of an identity that was taken away before the agent', async () => {
+    const agent = await provide();
+    await giveIdentity(agent.id);
+    const { chatId } = await identityChat(agent.id);
+    await giveIdentity(agent.id, { identity: null });
+    const res = await drive(admin.remove, { user: ADMIN, params: { agentId: agent.id } });
+    assert.equal(res.statusCode, 204, JSON.stringify(res.body));
+    assert.equal(await getChatRepository().getChat(chatId), null);
   });
 
   it('removes a deleted user from every chat access', async () => {

@@ -306,6 +306,11 @@ system to the agent, or change its skills or fixed workflow; then the agent asks
 allow it again. Changing its instructions keeps it. Select **Ask again before it acts** to withdraw
 it. For a provided agent, an administrator gives it under **Admin → Agents**.
 
+Your permission covers only your own tasks. When you share the agent, the tasks of the people you
+share with still ask them, because their runs use their accounts. An administrator's permission for
+a provided agent covers everyone it is provided for. If a person turns on skills for themselves,
+their tasks ask again.
+
 ![Letting an agent act without asking](assets/screenshots/agents-unattended-consent.png)
 
 ## Share an agent
@@ -405,14 +410,16 @@ changes groups, and its usage counts as the agent's own. Only administrators can
    models. An empty field uses the default of your installation.
 5. Under **Who reads its chats**, enter the people by user name or email, and select the groups,
    who may read the chats of its scheduled tasks. They find the agent under **Provided for you**.
+   A person must have signed in once before you can enter them; an unknown name is refused.
 6. Select **Save changes**.
 
 ![Runs as its own identity, with groups, limits and readers](assets/screenshots/agents-own-identity-form.png)
 
 Then attach a scheduled task to the agent, as described in
 [Run an agent on a schedule](#run-an-agent-on-a-schedule). Only an administrator can attach a task
-to an agent that runs as its own identity. When the administrator who owns the task loses admin
-rights, the task pauses.
+to an agent that runs as its own identity. A task of someone who is not an administrator pauses at
+its next run: this includes tasks that people attached before you gave the agent its own identity,
+and the task of an administrator who loses admin rights. The task's owner sees why it paused.
 
 What changes when an agent runs as its own identity:
 
