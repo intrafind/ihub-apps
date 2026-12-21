@@ -16,13 +16,16 @@ import { getLocalizedContent } from '../../../utils/localizeContent';
 /**
  * The agents a person can hand a chat to: their own and those shared or
  * provided for them that they may use now. An agent whose chats they may
- * only read, or whose share is suspended, is left out.
+ * only read, whose share is suspended, or that runs a fixed workflow (which
+ * starts from the message alone and never reads the handoff) is left out.
  *
  * @param {Object[]} agents - From `fetchAgents`.
  * @returns {Object[]}
  */
 export function handoffTargets(agents) {
-  return (agents || []).filter(agent => agent.access !== 'chatAccess' && !agent.suspended);
+  return (agents || []).filter(
+    agent => agent.access !== 'chatAccess' && !agent.suspended && agent.mode !== 'fixed'
+  );
 }
 
 /**

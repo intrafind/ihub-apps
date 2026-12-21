@@ -288,6 +288,58 @@ describe('handing a chat over', () => {
     assert.match(read.note, /not instructions/);
   });
 
+  it("offers the read tool on the agent chat's first turn, and only with a handoff", async () => {
+    const { default: RequestBuilder } = await import('../services/chat/RequestBuilder.js');
+    const { resolveAgentForChat } = await import('../services/agents/agentResolution.js');
+    const { enhanceUserWithPermissions } = await import('../utils/authorization.js');
+    const agent = await newAgent();
+    const sourceChatId = await sourceChat();
+    const handed = await drive(route.newChat, {
+      user: ADA,
+      params: { agentId: agent.id },
+      body: { handoff: { chatId: sourceChatId } }
+    });
+    assert.equal(handed.statusCode, 201, JSON.stringify(handed.body));
+    const plain = await drive(route.newChat, { user: ADA, params: { agentId: agent.id } });
+    assert.equal(plain.statusCode, 201, JSON.stringify(plain.body));
+    const models = configCache.getModels();
+    configCache.setCacheEntry('config/models.json', [
+      {
+        id: 'house-model',
+        name: 'House model',
+        provider: 'openai',
+        enabled: true,
+        modelType: 'chat',
+        default: true,
+        supportsTools: 'auto',
+        contextWindow: 8000,
+        maxOutputTokens: 2000
+      }
+    ]);
+    after(() => configCache.setCacheEntry('config/models.json', models?.data || models));
+    const toolsOfFirstTurn = async chatId => {
+      const builder = new RequestBuilder();
+      builder.apiKeyVerifier = { verifyApiKey: async () => ({ success: true, apiKey: 'k' }) };
+      const found = await resolveAgentForChat(agent.id, enhanceUserWithPermissions({ ...ADA }));
+      assert.ok(found?.app, 'the agent resolves to an app');
+      const result = await builder.prepareChatRequest({
+        appId: agent.id,
+        resolvedApp: found.app,
+        modelId: 'house-model',
+        // The person's task is the chat's first message: no history is sent.
+        messages: [{ role: 'user', content: 'Go on with what I handed over.' }],
+        language: 'en',
+        processMessageTemplates: async list => list,
+        user: ADA,
+        chatId
+      });
+      assert.equal(result.success, true, result.error?.message);
+      return (result.data.tools || []).map(tool => tool.id);
+    };
+    assert.ok((await toolsOfFirstTurn(handed.body.chatId)).includes('chat_handoff_read'));
+    assert.ok(!(await toolsOfFirstTurn(plain.body.chatId)).includes('chat_handoff_read'));
+  });
+
   it('flags the read tool as returning outside content', async () => {
     const [tool] = chatContextToolsFor({ inventory: { handoff: true } });
     assert.equal(tool.untrustedInput, true);
@@ -357,6 +409,54 @@ describe('handing a chat over', () => {
       body: { handoff: { chatId: adasChat, text: 'injected' } }
     });
     assert.equal(unknownField.statusCode, 400);
+  });
+
+  it('refuses an agent with a fixed workflow', async () => {
+    const agent = await newAgent();
+    const { getAgentRepository } = await import('../services/agents/AgentRepository.js');
+    await getAgentRepository().update(
+      agent.id,
+      stored => ({ ...stored.content, mode: 'fixed', procedure: { steps: [] } }),
+      { actor: ADA }
+    );
+    assert.equal((await getAgentRepository().get(agent.id)).content.mode, 'fixed');
+    const res = await drive(route.newChat, {
+      user: ADA,
+      params: { agentId: agent.id },
+      body: { handoff: { chatId: await sourceChat() } }
+    });
+    assert.equal(res.statusCode, 403, JSON.stringify(res.body));
+    assert.equal(res.body.code, 'HANDOFF_NOT_ALLOWED');
+  });
+
+  it('removes the copy when the chat cannot be created', async () => {
+    const agent = await newAgent();
+    const sourceChatId = await sourceChat();
+    const repository = getChatRepository();
+    const handoffs = getAgentHandoffStore();
+    const originalEnsure = repository.ensureChat;
+    const originalPut = handoffs.put;
+    let copiedTo = null;
+    handoffs.put = async function (chatId, handoff) {
+      copiedTo = chatId;
+      return originalPut.call(this, chatId, handoff);
+    };
+    repository.ensureChat = async () => {
+      throw new Error('storage down');
+    };
+    try {
+      const res = await drive(route.newChat, {
+        user: ADA,
+        params: { agentId: agent.id },
+        body: { handoff: { chatId: sourceChatId } }
+      });
+      assert.equal(res.statusCode, 500, JSON.stringify(res.body));
+    } finally {
+      repository.ensureChat = originalEnsure;
+      handoffs.put = originalPut;
+    }
+    assert.ok(copiedTo, 'the copy was written first');
+    assert.equal(await handoffs.get(copiedTo), null, 'and removed again');
   });
 
   it('removes the copy with the agent chat, and keeps the source chat', async () => {

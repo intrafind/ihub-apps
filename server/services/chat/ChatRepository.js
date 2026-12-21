@@ -2284,6 +2284,10 @@ export class ChatRepository {
       // transcript. Same rule `put` states — invisible data is worse than a
       // dangling index entry.
       const removedMessages = await this.documents.delete(CHAT_MESSAGES_NAMESPACE, chatId);
+      // The copy of a conversation handed over to the chat (`agentHandoff.js`)
+      // goes before the chat document too: nothing else finds it. Asked of
+      // every chat: the field could be gone from an edited document.
+      await new AgentHandoffStore({ documents: this.documents }).remove(chatId);
       const removedChat = await this.documents.delete(CHATS_NAMESPACE, chatId);
       // The artifacts the transcript referenced, and any it never got to
       // reference. Last, for the same reason the transcript goes before the
@@ -2327,19 +2331,6 @@ export class ChatRepository {
         await this.checkpointStore().deleteChat(chatId, { instance });
       } catch (error) {
         this.logger.error('Compaction checkpoints of a deleted chat not removed', {
-          component: COMPONENT,
-          chatId,
-          error: error.message
-        });
-      }
-    }
-    // The copy of a conversation handed over to the chat (`agentHandoff.js`).
-    // Asked of every chat: the field could be gone from an edited document.
-    if (proceeded) {
-      try {
-        await new AgentHandoffStore({ documents: this.documents }).remove(chatId);
-      } catch (error) {
-        this.logger.error('Handed-over conversation of a deleted chat not removed', {
           component: COMPONENT,
           chatId,
           error: error.message

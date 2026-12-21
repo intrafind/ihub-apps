@@ -61,13 +61,14 @@ function renderDialog(onClose = jest.fn()) {
 }
 
 describe('handoffTargets', () => {
-  it('leaves out agents whose chats the person may only read, and suspended shares', () => {
+  it('leaves out agents whose chats the person may only read, suspended shares and fixed workflows', () => {
     const targets = HandoffDialog.handoffTargets([
       { id: 'own', access: 'owner' },
       { id: 'shared', access: 'use' },
       { id: 'provided', access: 'provided' },
       { id: 'reader', access: 'chatAccess' },
-      { id: 'paused', access: 'use', suspended: 'ownerLeft' }
+      { id: 'paused', access: 'use', suspended: 'ownerLeft' },
+      { id: 'fixed', access: 'owner', mode: 'fixed' }
     ]);
     expect(targets.map(agent => agent.id)).toEqual(['own', 'shared', 'provided']);
   });

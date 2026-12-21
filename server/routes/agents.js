@@ -775,8 +775,8 @@ export default function registerAgentRoutes(app) {
    *       copied once, the new chat has kind `handoff` and a `handoff` field (where it came from),
    *       and the agent reads the copy with the tool `chat_handoff_read`, as information, never as
    *       instructions. `NOT_FOUND` when the caller cannot read the chat, `HANDOFF_NOT_ALLOWED`
-   *       (403) when they do not own it or it is a sub-agent's chat, `HANDOFF_EMPTY` (400) when it
-   *       has no message with text.
+   *       (403) when they do not own it, it is a sub-agent's chat or the agent has a fixed
+   *       workflow, `HANDOFF_EMPTY` (400) when it has no message with text.
    *     tags:
    *       - Agents
    */
@@ -803,6 +803,14 @@ export default function registerAgentRoutes(app) {
     if (!owner) {
       throw new ServiceError('CHAT_OWNER_REQUIRED', 'This chat has no owner to be stored under');
     }
+    // An agent with a fixed workflow starts it from the chat's message alone: it
+    // would never read what was handed over.
+    if (body.handoff && agent.content?.mode === 'fixed') {
+      throw new ServiceError(
+        'HANDOFF_NOT_ALLOWED',
+        'An agent with a fixed workflow cannot take over a chat'
+      );
+    }
     const handing = body.handoff ? await frozenHandoff(req, body.handoff.chatId, repository) : null;
     const handoffs = handing ? getAgentHandoffStore() : null;
     if (handoffs && !handoffs.isAvailable()) {
@@ -817,25 +825,32 @@ export default function registerAgentRoutes(app) {
         ...handing.transcript
       });
     }
-    const chat = await repository.ensureChat({
-      chatId,
-      ownerId: owner.id,
-      identityMode: owner.mode,
-      appId: agent.id,
-      modelId: agent.content?.model || undefined,
-      title:
-        body.title ?? (handing ? String(handing.sourceChat.title || '') || undefined : undefined),
-      origin: { createdVia: 'ui' },
-      agent: { version: agent.version, kind },
-      ...(handing
-        ? {
-            handoff: handoffField({
-              sourceChat: handing.sourceChat,
-              messageCount: handing.transcript.messageCount
-            })
-          }
-        : {})
-    });
+    let chat;
+    try {
+      chat = await repository.ensureChat({
+        chatId,
+        ownerId: owner.id,
+        identityMode: owner.mode,
+        appId: agent.id,
+        modelId: agent.content?.model || undefined,
+        title:
+          body.title ?? (handing ? String(handing.sourceChat.title || '') || undefined : undefined),
+        origin: { createdVia: 'ui' },
+        agent: { version: agent.version, kind },
+        ...(handing
+          ? {
+              handoff: handoffField({
+                sourceChat: handing.sourceChat,
+                messageCount: handing.transcript.messageCount
+              })
+            }
+          : {})
+      });
+    } catch (error) {
+      // A copy that no chat names is found by nothing, not even an erasure.
+      if (handing) await handoffs.remove(chatId).catch(() => {});
+      throw error;
+    }
     if (!chat) {
       if (handing) await handoffs.remove(chatId).catch(() => {});
       throw new ServiceError('AGENTS_UNAVAILABLE', 'Chats cannot be stored');
