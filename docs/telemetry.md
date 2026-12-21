@@ -628,7 +628,7 @@ iHub product counters & gauges:
   unknown kind. A saved search that finds nothing is not unreadable
 - `ihub.guardrail.checks` + `ihub.guardrail.duration` - counter and histogram (seconds) of the
   content guardrail checks (`contents/config/guardrails.json`), one per guardrail and request or answer, by
-  `guardrail.stage` (`input`, `output`), `guardrail.detector` (`builtin`, `regex`, `wordlist`,
+  `guardrail.stage` (`input`, `output`, `toolArguments`, `toolResult`), `guardrail.detector` (`builtin`, `regex`, `wordlist`,
   `secrets`, `mixed` when several fired, `none` when nothing did), `guardrail.outcome` (`pass`,
   `hit`, `error`, `timeout`) and `guardrail.action` (`pass`, `observe`, `mask`, `warn`, `block`). The
   histogram carries the stage and, for a failed check, `error.type`. The guardrail id is not a
@@ -638,7 +638,8 @@ iHub product counters & gauges:
   `ihub.guardrail.thread: true` and a child span `guardrail check_thread`, and a failed thread logs
   a warning and is checked on the event loop
 - `ihub.guardrail.masked` - counter of the values that a guardrail with the action `mask`
-  replaced by placeholders in a model call that was sent (the provider answered), by `guardrail.stage` (`input`). A value counts once
+  replaced by placeholders in a model call that was sent (the provider answered), by `guardrail.stage` (`input`), or in the
+  arguments of a call to a tool outside iHub (`toolArguments`, counted when the call is masked). A value counts once
   per call however often it occurs. The metric carries neither values nor placeholders. The chat
   and, with run-log recording on, the run log keep the original messages, masked values included
 - `ihub.guardrail.thread.jobs` + `ihub.guardrail.thread.duration` - counter and histogram

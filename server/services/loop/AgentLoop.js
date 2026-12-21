@@ -118,6 +118,7 @@ import {
 import { endToolSpan, startToolSpan } from '../../telemetry/traces.js';
 import { endedChildOf, startedChildOf } from '../delegation/childRows.js';
 import { toolPolicySeam } from './seams/toolPolicySeam.js';
+import { toolGuardrailSeam } from '../guardrails/toolGuardrailSeam.js';
 
 const COMPONENT = 'AgentLoop';
 const PREVIEW_CHARS = 1024;
@@ -256,6 +257,11 @@ export class AgentLoop {
     this.checkpoints = opts.checkpoints || null;
     this._seams = [...(opts.seams || [])];
     this._toolPolicySeam = opts.toolPolicySeam || toolPolicySeam();
+    // Content guardrails on tool arguments and results (#4434): right behind
+    // the tool rules, before any approval card shows the arguments. `null`
+    // leaves them out (tests).
+    this._toolGuardrailSeam =
+      opts.toolGuardrailSeam !== undefined ? opts.toolGuardrailSeam : toolGuardrailSeam();
     this.resolveNativeWebSearchFallbackTools =
       opts.resolveNativeWebSearchFallbackTools || defaultResolveNativeWebSearchFallbackTools;
   }
@@ -346,7 +352,12 @@ export class AgentLoop {
     const toolExecution = request.toolExecution === 'caller' ? 'caller' : 'server';
     // Tool rules and admin hooks (#3195) come first on every run: before a
     // seam asks a person or announces a call.
-    const seams = [this._toolPolicySeam, ...this._seams, ...(request.seams || [])];
+    const seams = [
+      this._toolPolicySeam,
+      ...(this._toolGuardrailSeam ? [this._toolGuardrailSeam] : []),
+      ...this._seams,
+      ...(request.seams || [])
+    ];
     const runId = request.runId || null;
     // One shape whatever the caller handed in (`loopResume.js`).
     const resume = readResume(request.resume);
@@ -438,6 +449,16 @@ export class AgentLoop {
       },
       addIntegration: label => {
         ctx.integrations.add(typeof label === 'string' ? label : '');
+      },
+      /**
+       * A content guardrail's notice on a tool call (#4434): written to the
+       * ledger and handed to the channel, which streams it as `guardrail/notice`.
+       * @param {Object} notice - `{ step, kind, stage, callId?, guardrailIds, guardrails, kinds, message }`
+       */
+      reportGuardrailNotice: notice => {
+        if (!notice?.kind) return;
+        this._ledger(ledgerId, RUN_LOG_EVENTS.GUARDRAIL_NOTICE, notice);
+        ctx.channel?.onGuardrailNotice?.(notice);
       },
       /**
        * Report sources a producer found: merged into `ctx.sources`, written to
@@ -1582,7 +1603,10 @@ export class AgentLoop {
     { seams, iteration, groupIndex, groupSize = 1, toolExecution, resumed = false },
     span
   ) {
-    const { call, toolDef, args, argsRepaired, position } = item;
+    const { call, toolDef, argsRepaired, position } = item;
+    // A guardrail may put placeholders into the arguments (`preTool`): the
+    // tool gets, and the ledger keeps, what was sent.
+    let { args } = item;
     const toolId = toolDef?.id || call.function.name;
     const name = call.function.name;
     const ledgerId = ctx.ledgerId;
@@ -1641,6 +1665,8 @@ export class AgentLoop {
 
     // pre-tool seams may take the call over (approval gate, question, passthrough)
     const handled = await runHooks(seams, 'preTool', ctx, info);
+    args = info.args;
+    const masked = info.argsMasked === true ? { argsMasked: true } : {};
     if (handled) {
       this._ledger(ledgerId, RUN_LOG_EVENTS.TOOL_CALL, {
         step: iteration,
@@ -1650,6 +1676,7 @@ export class AgentLoop {
         ...display,
         args,
         argsRepaired,
+        ...masked,
         execution: handled.execution || (toolDef?.passthrough ? 'passthrough' : 'clarification'),
         parallelGroup: groupIndex,
         ...(sideBySide ? { callIndex: position } : {})
@@ -1671,6 +1698,7 @@ export class AgentLoop {
       ...display,
       args,
       argsRepaired,
+      ...masked,
       execution: toolExecution,
       parallelGroup: groupIndex,
       ...(sideBySide ? { callIndex: position } : {}),
@@ -1894,6 +1922,11 @@ export class AgentLoop {
     await runHooks(seams, 'postTool', ctx, info, outcome);
     // No tool result poses as a message of the person (`shared/steerMarker.js`).
     outcome.message = withoutSteerMarker(outcome.message);
+    // A guardrail that masks tool results marked this one (`filterResult`):
+    // `LLMClient` sends it to the model with placeholders.
+    if (Array.isArray(info.guardrailMask) && info.guardrailMask.length) {
+      outcome.message = { ...outcome.message, guardrailMask: [...info.guardrailMask] };
+    }
     messages.push(outcome.message);
 
     const verdict = classifyToolResult(outcome.message);

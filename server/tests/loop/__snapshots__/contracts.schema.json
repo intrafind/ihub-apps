@@ -1251,6 +1251,10 @@
               "argsRepaired": {
                 "type": "boolean"
               },
+              "argsMasked": {
+                "type": "boolean",
+                "const": true
+              },
               "execution": {
                 "type": "string",
                 "enum": ["server", "caller", "clarification", "passthrough"]
@@ -3238,11 +3242,15 @@
               },
               "kind": {
                 "type": "string",
-                "enum": ["warning", "blocked", "masked"]
+                "enum": ["warning", "blocked", "masked", "toolBlocked", "toolWithheld"]
               },
               "stage": {
                 "type": "string",
-                "enum": ["input", "output"]
+                "enum": ["input", "output", "toolArguments", "toolResult"]
+              },
+              "callId": {
+                "type": "string",
+                "maxLength": 200
               },
               "guardrailIds": {
                 "type": "array",
@@ -7236,11 +7244,15 @@
               },
               "kind": {
                 "type": "string",
-                "enum": ["warning", "blocked", "masked"]
+                "enum": ["warning", "blocked", "masked", "toolBlocked", "toolWithheld"]
               },
               "stage": {
                 "type": "string",
-                "enum": ["input", "output"]
+                "enum": ["input", "output", "toolArguments", "toolResult"]
+              },
+              "callId": {
+                "type": "string",
+                "maxLength": 200
               },
               "guardrailIds": {
                 "type": "array",

@@ -10799,7 +10799,9 @@
       },
       "stage": {
         "input": "Message",
-        "output": "Answer"
+        "output": "Answer",
+        "toolArguments": "Tool input",
+        "toolResult": "Tool result"
       },
       "detector": {
         "builtin": "Patterns",
@@ -10815,7 +10817,9 @@
         "apps_other": "{{count}} apps",
         "groups_one": "{{count}} group",
         "groups_other": "{{count}} groups",
-        "nowhere": "Nowhere"
+        "nowhere": "Nowhere",
+        "tools_one": "{{count}} tool pattern",
+        "tools_other": "{{count}} tool patterns"
       },
       "browser": {
         "off": "Browser: off",
@@ -10915,11 +10919,15 @@
         "stages": "Check",
         "stageLabel": {
           "input": "Messages to the model",
-          "output": "Answers of the model"
+          "output": "Answers of the model",
+          "toolArguments": "What tools receive",
+          "toolResult": "What tools return"
         },
         "stageHint": {
           "input": "Checked before the model call. A blocked message never reaches the model.",
-          "output": "Checked while the answer streams. A blocked answer is withdrawn."
+          "output": "Checked while the answer streams. A blocked answer is withdrawn.",
+          "toolArguments": "Checked before a tool runs. A blocked call does not run; masking gives tools outside iHub placeholders.",
+          "toolResult": "Checked before the result reaches the model. A blocked result is withheld; masking sends it with placeholders."
         },
         "scope": "Parts of the request",
         "detectSection": "How to detect",
@@ -10977,7 +10985,16 @@
         "restoreHint": "The model writes placeholders such as [EMAIL_1]; iHub puts the values back before people read the answer. Turn off to leave the placeholders.",
         "nonTextBlock": "Refuse messages with images, audio or files that cannot be masked",
         "nonTextHint": "Text from uploaded documents is masked. Images and audio cannot be: without this, they are sent as they are.",
-        "stageMaskHint": "A guardrail that masks checks requests only."
+        "stageMaskHint": "A guardrail that masks checks what is sent, not answers.",
+        "tools": "Tools",
+        "toolsHelp": "Tool patterns, one per line, as in tool rules: mcp:crm:*, integration:*:send_*, tool:webSearch. Empty means every tool.",
+        "restoreFor": "Tools outside iHub that still get the real values",
+        "restoreForHelp": "Tools inside iHub always get the real values. Tools outside iHub get placeholders, unless a pattern here names them.",
+        "toolsTester": "Does it check this tool?",
+        "toolsTesterHelp": "Tool ids: mcp:<server>:<tool>, a2a:<agent>:<skill>, integration:<installation>:<action>, tool:<tool id>.",
+        "toolsTesterAll": "Yes: no tools are listed, so it checks every tool.",
+        "toolsTesterYes": "Yes, by the pattern {{pattern}}.",
+        "toolsTesterNo": "No: none of the patterns matches."
       },
       "tryIt": {
         "sample": "Sample text",
@@ -15959,7 +15976,15 @@
       "protectedLabel": ": show what was sent as placeholders",
       "protectedDetail_one": "One value was sent to the model as a placeholder: {{kinds}}.",
       "protectedDetail_other": "{{count}} values were sent to the model as placeholders: {{kinds}}.",
-      "protectedNonText": "Images, audio and files were sent as they are: they cannot be masked."
+      "protectedNonText": "Images, audio and files were sent as they are: they cannot be masked.",
+      "protectedToolDetail_one": "One value was sent to a tool outside iHub as a placeholder: {{kinds}}.",
+      "protectedToolDetail_other": "{{count}} values were sent to tools outside iHub as placeholders: {{kinds}}.",
+      "toolBlocked": "A tool was not run because of a content rule of your organization",
+      "toolBlockedBecause_one": "A tool was not run: the content rule {{names}} found {{found}} in what it would have received.",
+      "toolBlockedBecause_other": "A tool was not run: the content rules {{names}} found {{found}} in what it would have received.",
+      "toolWithheld": "A tool result was kept from the model by a content rule of your organization",
+      "toolWithheldBecause_one": "A tool result was kept from the model: the content rule {{names}} found {{found}}.",
+      "toolWithheldBecause_other": "A tool result was kept from the model: the content rules {{names}} found {{found}}."
     },
     "kinds": {
       "email": "an email address",

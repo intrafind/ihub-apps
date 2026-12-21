@@ -1058,8 +1058,14 @@ export function reduceRunEvent(state, envelope) {
     case SSE_V2_EVENTS.GUARDRAIL_NOTICE: {
       if (!data?.kind) return next;
       const notices = Array.isArray(run.guardrailNotices) ? run.guardrailNotices : [];
-      // A replayed frame (reconnect, resync) is not a second notice.
-      if (notices.some(n => n.kind === data.kind && n.step === data.step)) return next;
+      // A replayed frame (reconnect, resync) is not a second notice. Notices
+      // of tool calls (#4434) are one per call and stage.
+      const same = n =>
+        n.kind === data.kind &&
+        n.step === data.step &&
+        (n.stage ?? null) === (data.stage ?? null) &&
+        (n.callId ?? null) === (data.callId ?? null);
+      if (notices.some(same)) return next;
       return withRun(next, { ...run, guardrailNotices: [...notices, data] });
     }
 

@@ -11339,7 +11339,9 @@
       },
       "stage": {
         "input": "Nachricht",
-        "output": "Antwort"
+        "output": "Antwort",
+        "toolArguments": "Tool-Eingabe",
+        "toolResult": "Tool-Ergebnis"
       },
       "detector": {
         "builtin": "Muster",
@@ -11355,7 +11357,9 @@
         "apps_other": "{{count}} Apps",
         "groups_one": "{{count}} Gruppe",
         "groups_other": "{{count}} Gruppen",
-        "nowhere": "Nirgends"
+        "nowhere": "Nirgends",
+        "tools_one": "{{count}} Tool-Muster",
+        "tools_other": "{{count}} Tool-Muster"
       },
       "browser": {
         "off": "Browser: aus",
@@ -11455,11 +11459,15 @@
         "stages": "Prüfen",
         "stageLabel": {
           "input": "Nachrichten an das Modell",
-          "output": "Antworten des Modells"
+          "output": "Antworten des Modells",
+          "toolArguments": "Was Tools erhalten",
+          "toolResult": "Was Tools zurückgeben"
         },
         "stageHint": {
           "input": "Wird vor dem Modellaufruf geprüft. Eine blockierte Nachricht erreicht das Modell nie.",
-          "output": "Wird geprüft, während die Antwort entsteht. Eine blockierte Antwort wird zurückgezogen."
+          "output": "Wird geprüft, während die Antwort entsteht. Eine blockierte Antwort wird zurückgezogen.",
+          "toolArguments": "Wird geprüft, bevor ein Tool läuft. Ein blockierter Aufruf läuft nicht; Maskieren gibt Tools außerhalb von iHub Platzhalter.",
+          "toolResult": "Wird geprüft, bevor das Ergebnis das Modell erreicht. Ein blockiertes Ergebnis wird zurückgehalten; Maskieren sendet es mit Platzhaltern."
         },
         "scope": "Teile der Anfrage",
         "detectSection": "Wie erkannt wird",
@@ -11517,7 +11525,16 @@
         "restoreHint": "Das Modell schreibt Platzhalter wie [EMAIL_1]; iHub setzt die Werte wieder ein, bevor die Antwort angezeigt wird. Ausschalten, um die Platzhalter stehen zu lassen.",
         "nonTextBlock": "Nachrichten mit Bildern, Audio oder Dateien ablehnen, die sich nicht maskieren lassen",
         "nonTextHint": "Text aus hochgeladenen Dokumenten wird maskiert. Bilder und Audio nicht: Ohne diese Einstellung werden sie unverändert gesendet.",
-        "stageMaskHint": "Eine maskierende Regel prüft nur Anfragen."
+        "stageMaskHint": "Eine maskierende Regel prüft, was gesendet wird, nicht Antworten.",
+        "tools": "Tools",
+        "toolsHelp": "Tool-Muster, eines pro Zeile, wie in Tool-Regeln: mcp:crm:*, integration:*:send_*, tool:webSearch. Leer heißt: alle Tools.",
+        "restoreFor": "Tools außerhalb von iHub, die trotzdem die echten Werte erhalten",
+        "restoreForHelp": "Tools in iHub erhalten immer die echten Werte. Tools außerhalb von iHub erhalten Platzhalter, außer ein Muster hier nennt sie.",
+        "toolsTester": "Prüft sie dieses Tool?",
+        "toolsTesterHelp": "Tool-IDs: mcp:<Server>:<Tool>, a2a:<Agent>:<Skill>, integration:<Installation>:<Aktion>, tool:<Tool-ID>.",
+        "toolsTesterAll": "Ja: Es sind keine Tools eingetragen, daher prüft sie jedes Tool.",
+        "toolsTesterYes": "Ja, durch das Muster {{pattern}}.",
+        "toolsTesterNo": "Nein: Keines der Muster passt."
       },
       "tryIt": {
         "sample": "Beispieltext",
@@ -15958,7 +15975,15 @@
       "protectedLabel": ": zeigen, was als Platzhalter gesendet wurde",
       "protectedDetail_one": "Ein Wert wurde als Platzhalter an das Modell gesendet: {{kinds}}.",
       "protectedDetail_other": "{{count}} Werte wurden als Platzhalter an das Modell gesendet: {{kinds}}.",
-      "protectedNonText": "Bilder, Audio und Dateien wurden unverändert gesendet: Sie lassen sich nicht maskieren."
+      "protectedNonText": "Bilder, Audio und Dateien wurden unverändert gesendet: Sie lassen sich nicht maskieren.",
+      "protectedToolDetail_one": "Ein Wert wurde als Platzhalter an ein Tool außerhalb von iHub gesendet: {{kinds}}.",
+      "protectedToolDetail_other": "{{count}} Werte wurden als Platzhalter an Tools außerhalb von iHub gesendet: {{kinds}}.",
+      "toolBlocked": "Ein Tool wurde wegen einer Inhaltsregel Ihrer Organisation nicht ausgeführt",
+      "toolBlockedBecause_one": "Ein Tool wurde nicht ausgeführt: Die Inhaltsregel {{names}} hat {{found}} in seinen Eingaben gefunden.",
+      "toolBlockedBecause_other": "Ein Tool wurde nicht ausgeführt: Die Inhaltsregeln {{names}} haben {{found}} in seinen Eingaben gefunden.",
+      "toolWithheld": "Ein Tool-Ergebnis wurde wegen einer Inhaltsregel Ihrer Organisation vom Modell zurückgehalten",
+      "toolWithheldBecause_one": "Ein Tool-Ergebnis wurde vom Modell zurückgehalten: Die Inhaltsregel {{names}} hat {{found}} gefunden.",
+      "toolWithheldBecause_other": "Ein Tool-Ergebnis wurde vom Modell zurückgehalten: Die Inhaltsregeln {{names}} haben {{found}} gefunden."
     },
     "kinds": {
       "email": "eine E-Mail-Adresse",

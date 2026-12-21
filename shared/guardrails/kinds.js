@@ -57,8 +57,14 @@ export const EVAL_KINDS = Object.freeze([...FINDING_KINDS, ...ENTITY_KINDS]);
  */
 export const DETECTOR_TYPES = Object.freeze(['builtin', 'regex', 'wordlist', 'secrets']);
 
-/** Where a guardrail runs: before the model call, or on the answer. #4434 adds tool stages. */
-export const STAGES = Object.freeze(['input', 'output']);
+/**
+ * Where a guardrail runs: before the model call, on the answer, on the
+ * arguments a tool gets, or on what a tool returns (#4434).
+ */
+export const STAGES = Object.freeze(['input', 'output', 'toolArguments', 'toolResult']);
+
+/** The stages that check a tool call, narrowed by `appliesTo.tools`. */
+export const TOOL_STAGES = Object.freeze(['toolArguments', 'toolResult']);
 
 /** Which parts of the input a guardrail reads. */
 export const SCOPES = Object.freeze(['systemPrompt', 'userMessage', 'history', 'attachments']);

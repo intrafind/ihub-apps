@@ -427,6 +427,8 @@ export const toolCallData = z.object({
   publicHits: z.literal(true).optional(),
   args: z.any(),
   argsRepaired: z.boolean().optional(),
+  /** A content guardrail put placeholders into `args` (#4434): they are what the tool got. */
+  argsMasked: z.literal(true).optional(),
   /** Execution class decided by the segment planner. */
   execution: z.enum(['server', 'caller', 'clarification', 'passthrough']).prefault('server'),
   /** The batch of the step the call ran in (`segmentPlanner`); every call has one. */
@@ -553,8 +555,14 @@ export const knowledgeScopeData = z.object({
 export const guardrailNoticeData = z.object({
   step: z.number().int().nonnegative().optional(),
   /** `masked`: values went to the model as placeholders (#4434). */
-  kind: z.enum(['warning', 'blocked', 'masked']),
-  stage: z.enum(['input', 'output']).prefault('output'),
+  /**
+   * `toolBlocked`: a tool call stopped before it ran; `toolWithheld`: a tool
+   * result kept from the model (#4434). Neither replaces the answer.
+   */
+  kind: z.enum(['warning', 'blocked', 'masked', 'toolBlocked', 'toolWithheld']),
+  stage: z.enum(['input', 'output', 'toolArguments', 'toolResult']).prefault('output'),
+  /** At a tool stage: the call the notice is about. */
+  callId: z.string().max(200).optional(),
   guardrailIds: z.array(z.string()).prefault([]),
   /** The guardrails, with their names in the person's language, so the chat can say which. */
   guardrails: z

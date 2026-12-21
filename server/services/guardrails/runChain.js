@@ -17,6 +17,9 @@ import { stricterVerdict } from '../../../shared/guardrails/kinds.js';
 import { runCustomRegex } from './detectors/customRegex.js';
 
 /** Values shorter than this are never looked for as secrets. */
+/** Parts read whole, whatever the guardrail's input scope says. */
+const WHOLE_PARTS = new Set(['answer', 'toolArguments', 'toolResult']);
+
 export const MIN_SECRET_LENGTH = 16;
 
 /**
@@ -69,7 +72,8 @@ export function runGuardrail(guardrail, parts, { secrets, runRegex }) {
   const checksSecrets = guardrail.detectors.some(detector => detector.type === 'secrets');
   for (const { part, text } of parts) {
     if (typeof text !== 'string' || text.length === 0) continue;
-    if (part !== 'answer' && !guardrail.scope.includes(part)) continue;
+    // The scope narrows a request; an answer and a tool call are read whole.
+    if (!WHOLE_PARTS.has(part) && !guardrail.scope.includes(part)) continue;
     if (checksSecrets) {
       try {
         for (const finding of findSecrets(text, secrets())) findings.push({ part, ...finding });

@@ -106,3 +106,64 @@ test('a masked request with a warning shows both', () => {
   expect(screen.getByTestId('guardrail-notice-masked')).toBeInTheDocument();
   expect(screen.getByTestId('guardrail-notice-warning')).toHaveTextContent('Check the answer.');
 });
+
+test('a stopped tool call and a withheld result say so, and the answer stays', () => {
+  render(
+    <GuardrailNotice
+      notices={[
+        {
+          kind: 'toolBlocked',
+          stage: 'toolArguments',
+          step: 1,
+          callId: 'call_1',
+          guardrails: [{ id: 'crm', name: 'Customer data' }],
+          kinds: ['email'],
+          message: 'No personal data to tools.'
+        },
+        {
+          kind: 'toolWithheld',
+          stage: 'toolResult',
+          step: 1,
+          callId: 'call_2',
+          guardrails: [],
+          kinds: [],
+          message: 'Withheld.'
+        }
+      ]}
+    />
+  );
+  const lines = screen.getAllByTestId('guardrail-notice-tool');
+  expect(lines[0]).toHaveTextContent(
+    'A tool was not run: the content rule “Customer data” found content that matches a rule in what it would have received.'
+  );
+  expect(lines[1]).toHaveTextContent(
+    'A tool result was kept from the model by a content rule of your organization'
+  );
+  expect(screen.queryByTestId('guardrail-notice-blocked')).not.toBeInTheDocument();
+});
+
+test('values sent to tools as placeholders are said apart from those sent to the model', () => {
+  render(
+    <GuardrailNotice
+      notices={[
+        { kind: 'masked', stage: 'input', step: 0, counts: { email: 1 }, message: '' },
+        {
+          kind: 'masked',
+          stage: 'toolArguments',
+          step: 1,
+          callId: 'call_1',
+          counts: { iban: 2 },
+          message: ''
+        }
+      ]}
+    />
+  );
+  fireEvent.click(screen.getByRole('button'));
+  const chip = screen.getByTestId('guardrail-notice-masked');
+  expect(chip).toHaveTextContent(
+    '1 values were sent to the model as placeholders: email addresses (1).'
+  );
+  expect(chip).toHaveTextContent(
+    '2 values were sent to tools outside iHub as placeholders: IBANs (2).'
+  );
+});

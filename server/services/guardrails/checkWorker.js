@@ -22,10 +22,16 @@ parentPort.on('message', ({ id, payload }) => {
     // Compiled word lists are built per thread; the sent `compiled` map is empty.
     const prepared = guardrails.map(guardrail => ({ ...guardrail, compiled: new Map() }));
     if (payload.kind === 'mask') {
-      const masked = maskMessages(payload.messages, prepared, {
-        secrets: () => secrets,
-        runRegex: runCustomRegex
-      });
+      const toolResultGuardrails = (payload.toolResultGuardrails || []).map(guardrail => ({
+        ...guardrail,
+        compiled: new Map()
+      }));
+      const masked = maskMessages(
+        payload.messages,
+        prepared,
+        { secrets: () => secrets, runRegex: runCustomRegex },
+        { toolResultGuardrails }
+      );
       parentPort.postMessage({
         id,
         ok: true,

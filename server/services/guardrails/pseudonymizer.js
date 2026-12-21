@@ -495,6 +495,64 @@ function mapToolCalls(calls, fn, onCollision) {
 }
 
 /**
+ * `fn` for tool-call arguments: a number or boolean is looked at as text; when
+ * it is masked, the argument becomes a placeholder string with a token of its
+ * own, so a later call gets the number back, not a string.
+ */
+function scalarAware(map) {
+  return mask => (text, meta) => {
+    const out = mask(text);
+    if (!meta) return out;
+    if (out === text) return meta.scalar;
+    const whole = /^\[([A-Z][A-Z0-9_]*_\d+)\]$/.exec(out);
+    // Part of a number masked (`[ID_1]5678`): the whole number is masked
+    // instead, so the tool gets back a number and not a string.
+    const part = whole ? null : /\[([A-Z][A-Z0-9_]*)_\d+\]/.exec(out);
+    const scalar = whole ? map.scalarTokenFor(whole[1]) : map.scalarTokenOf(text, part[1]);
+    return scalar ? `[${scalar}]` : out;
+  };
+}
+
+/**
+ * Mask the arguments of one tool call before the tool gets them (#4434,
+ * stage `toolArguments`): string leaves, keys, and numbers or booleans the
+ * detectors find. A placeholder the arguments hold already keeps its number.
+ * When two keys would become the same, `map.incomplete` is set and the
+ * arguments are returned as they are: the caller refuses the call.
+ *
+ * @param {Object|string} args - The parsed arguments (or their JSON)
+ * @param {Object[]} guardrails - Compiled guardrails with action `mask`
+ * @param {Object} deps - `{ secrets, runRegex }`
+ * @returns {{args: Object|string, map: PlaceholderMap}}
+ */
+export function maskToolArguments(args, guardrails, deps) {
+  const map = new PlaceholderMap();
+  const collided = () => {
+    map.incomplete = 'limit';
+  };
+  mapArguments(
+    args,
+    textOnly(text => {
+      map.reserve(text);
+      return text;
+    })
+  );
+  const masked = mapArguments(
+    args,
+    scalarAware(map)(text => maskText(text, guardrails, map, deps)),
+    collided
+  );
+  if (map.size === 0 || map.incomplete) return { args: map.incomplete ? args : masked, map };
+  // A value the detectors found in one leaf is masked in every other.
+  const out = mapArguments(
+    masked,
+    scalarAware(map)(text => map.markSent(map.replaceKnown(text))),
+    collided
+  );
+  return { args: map.incomplete ? args : out, map };
+}
+
+/**
  * Mask the messages of a call: what the provider gets.
  *
  * Text of user, assistant and tool messages is always masked, so a value of
@@ -504,11 +562,19 @@ function mapToolCalls(calls, fn, onCollision) {
  *
  * @param {Array<Object>} messages - Generic messages
  * @param {Object[]} guardrails - Compiled guardrails with action `mask`
+ * A tool message whose result a `toolResult` guardrail marked
+ * (`guardrailMask`: guardrail ids) is also masked by those guardrails.
+ *
+ * @param {Array<Object>} messages - Generic messages
+ * @param {Object[]} guardrails - Compiled guardrails with action `mask`
  * @param {Object} deps - `{ secrets, runRegex }`
+ * @param {Object} [options]
+ * @param {Object[]} [options.toolResultGuardrails] - Compiled guardrails that mask the tool
+ *   results that name them
  * @returns {{messages: Array<Object>, map: PlaceholderMap, nonText: number}}
  *   `nonText`: image, audio and file parts sent as they are
  */
-export function maskMessages(messages, guardrails, deps) {
+export function maskMessages(messages, guardrails, deps, { toolResultGuardrails = [] } = {}) {
   const map = new PlaceholderMap();
   const list = Array.isArray(messages) ? messages : [];
   // The system prompt is read only by the guardrails whose scope names it;
@@ -517,7 +583,15 @@ export function maskMessages(messages, guardrails, deps) {
   const systemGuardrails = guardrails.filter(guardrail =>
     guardrail.scope?.includes('systemPrompt')
   );
-  const forMessage = message => (message?.role === 'system' ? systemGuardrails : guardrails);
+  const toolResultById = new Map(toolResultGuardrails.map(guardrail => [guardrail.id, guardrail]));
+  const forMessage = message => {
+    if (message?.role === 'system') return systemGuardrails;
+    if (message?.role !== 'tool' || !Array.isArray(message.guardrailMask)) return guardrails;
+    const marked = message.guardrailMask
+      .map(id => toolResultById.get(id))
+      .filter(guardrail => guardrail && !guardrails.includes(guardrail));
+    return marked.length ? [...guardrails, ...marked] : guardrails;
+  };
   const masks = message => message?.role !== 'system' || systemGuardrails.length > 0;
   // What the person typed, a tool returned, or a tool call's arguments may
   // hold a placeholder already: its number is not given out. The text of the
@@ -532,20 +606,7 @@ export function maskMessages(messages, guardrails, deps) {
     if (message?.role !== 'assistant') mapContent(message?.content, reserve);
     mapToolCalls(message?.tool_calls, textOnly(reserve));
   }
-  // A number or boolean of an earlier tool call is looked at as text; when it
-  // is masked, the argument becomes a placeholder string with a token of its
-  // own, so a later call gets the number back, not a string.
-  const maskArgument = mask => (text, meta) => {
-    const out = mask(text);
-    if (!meta) return out;
-    if (out === text) return meta.scalar;
-    const whole = /^\[([A-Z][A-Z0-9_]*_\d+)\]$/.exec(out);
-    // Part of a number masked (`[ID_1]5678`): the whole number is masked
-    // instead, so the tool gets back a number and not a string.
-    const part = whole ? null : /\[([A-Z][A-Z0-9_]*)_\d+\]/.exec(out);
-    const scalar = whole ? map.scalarTokenFor(whole[1]) : map.scalarTokenOf(text, part[1]);
-    return scalar ? `[${scalar}]` : out;
-  };
+  const maskArgument = scalarAware(map);
   // Two keys that would become the same cannot both be sent: refused.
   const collided = () => {
     map.incomplete = 'limit';

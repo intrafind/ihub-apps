@@ -23,10 +23,12 @@ import {
   ON_ERROR,
   SCOPES,
   STAGES,
+  TOOL_STAGES,
   UNATTENDED_ACTIONS,
   WARN_CHOICES
 } from '../../shared/guardrails/kinds.js';
 import { validateRegexPattern } from '../utils/safeRegex.js';
+import { toolConfigProblemText, toolPatternIssue } from '../../shared/toolRules.js';
 
 /** The longest match an output pattern may have: the answer buffer holds at most this much. */
 export const MAX_OUTPUT_MATCH_LENGTH = 256;
@@ -38,6 +40,7 @@ export const GUARDRAIL_LIMITS = Object.freeze({
   words: 2000,
   wordChars: 100,
   detectors: 20,
+  tools: 200,
   guardrails: 200,
   groups: 100
 });
@@ -131,22 +134,58 @@ export const detectorSchema = z.discriminatedUnion('type', [
   secretsDetector
 ]);
 
+/**
+ * Tool patterns as tool rules write them (`shared/toolRules.js`):
+ * `mcp:crm:*`, `integration:*:send_*`, `tool:webSearch`.
+ */
+const toolPatterns = z
+  .array(
+    z
+      .string()
+      .trim()
+      .superRefine((pattern, ctx) => {
+        const problem = toolPatternIssue(pattern, '');
+        if (problem) {
+          ctx.addIssue({
+            code: 'custom',
+            message: toolConfigProblemText(problem).replace(/^: /, '')
+          });
+        }
+      })
+  )
+  .max(GUARDRAIL_LIMITS.tools);
+
 const appliesToSchema = z
   .object({
     platform: z.boolean().optional(),
     models: z.array(z.string().min(1).max(200)).max(500).optional(),
     apps: z.array(z.string().min(1).max(200)).max(500).optional(),
-    groups: z.array(z.string().min(1).max(200)).max(GUARDRAIL_LIMITS.groups).optional()
+    groups: z.array(z.string().min(1).max(200)).max(GUARDRAIL_LIMITS.groups).optional(),
+    // Tool stages only: the tools whose calls the guardrail checks.
+    tools: toolPatterns.optional()
   })
   .strict()
   .refine(
     value =>
       value.platform === true ||
-      (value.models?.length ?? 0) + (value.apps?.length ?? 0) + (value.groups?.length ?? 0) > 0,
+      (value.models?.length ?? 0) +
+        (value.apps?.length ?? 0) +
+        (value.groups?.length ?? 0) +
+        (value.tools?.length ?? 0) >
+        0,
     {
-      message: 'Say where the guardrail applies: the platform, or at least one model, app or group'
+      message:
+        'Say where the guardrail applies: the platform, or at least one model, app, group or tool'
     }
   );
+
+/** Whether `appliesTo` names a place besides tools: the platform, a model, an app or a group. */
+export function appliesBeyondTools(target = {}) {
+  return (
+    target.platform === true ||
+    (target.models?.length ?? 0) + (target.apps?.length ?? 0) + (target.groups?.length ?? 0) > 0
+  );
+}
 
 const browserSchema = z
   .object({
@@ -186,6 +225,8 @@ export const guardrailSchema = z
     restore: z.boolean().optional(),
     // `mask` only: what happens to images, audio and files, which cannot be masked.
     nonText: z.enum(NON_TEXT_POLICIES).optional(),
+    // `mask` at `toolArguments` only: external tools that still get the real values.
+    restoreFor: toolPatterns.optional(),
     warnChoices: z.array(z.enum(WARN_CHOICES)).min(1).optional(),
     override: overrideSchema.optional(),
     onError: z.enum(ON_ERROR).optional(),
@@ -207,13 +248,47 @@ export const guardrailSchema = z
         message: 'Choices belong to a guardrail that warns'
       });
     }
+    const toolStages = guardrail.stages.filter(stage => TOOL_STAGES.includes(stage));
+    const otherStages = guardrail.stages.filter(stage => !TOOL_STAGES.includes(stage));
+    if (otherStages.length > 0 && !appliesBeyondTools(guardrail.appliesTo)) {
+      ctx.addIssue({
+        code: 'custom',
+        path: ['appliesTo'],
+        message:
+          'Requests and answers are checked by platform, model, app or group: tools narrow only the tool stages'
+      });
+    }
+    if (guardrail.appliesTo?.tools?.length && toolStages.length === 0) {
+      ctx.addIssue({
+        code: 'custom',
+        path: ['appliesTo', 'tools'],
+        message: 'Tools narrow the tool stages: add Tool arguments or Tool results'
+      });
+    }
+    if (guardrail.browser?.enabled && !guardrail.stages.includes('input')) {
+      ctx.addIssue({
+        code: 'custom',
+        path: ['browser', 'enabled'],
+        message: 'The browser checks messages: add the stage input'
+      });
+    }
+    if (guardrail.restoreFor !== undefined) {
+      if (guardrail.action !== 'mask' || !guardrail.stages.includes('toolArguments')) {
+        ctx.addIssue({
+          code: 'custom',
+          path: ['restoreFor'],
+          message: 'Belongs to a guardrail that masks tool arguments'
+        });
+      }
+    }
     if (guardrail.action === 'mask') {
       // Masking changes what is sent; an answer has already been written.
-      if (guardrail.stages.some(stage => stage !== 'input')) {
+      if (guardrail.stages.includes('output')) {
         ctx.addIssue({
           code: 'custom',
           path: ['stages'],
-          message: 'A guardrail that masks checks requests only: use the stage input'
+          message:
+            'A guardrail that masks checks what is sent: use the stages input, tool arguments or tool results'
         });
       }
       if (guardrail.browser?.enabled) {
