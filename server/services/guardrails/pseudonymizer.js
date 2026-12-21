@@ -18,6 +18,7 @@
  */
 import { detectPatterns } from '../../../shared/guardrails/detect.js';
 import { findSecrets } from './runChain.js';
+import { placeholderToken, restorePlaceholders } from '../../../shared/guardrails/placeholders.js';
 
 /** The sentence the model gets when something was masked. */
 export const PLACEHOLDER_HINT =
@@ -673,13 +674,6 @@ function withHint(messages) {
 }
 
 /**
- * The ways a model writes a placeholder back: `[EMAIL_1]`, `[EMAIL 1]`,
- * `[Email_1]`, `[EMAIL\_1]`, `%5BEMAIL_1%5D`, and `EMAIL_1` as a whole word.
- */
-const WRITTEN =
-  /%5B([A-Za-z][A-Za-z0-9_\\]*?)(?:_|\\_| )(\d+)%5D|\[([A-Za-z][A-Za-z0-9_\\]*?)(?:_|\\_| )(\d+)\]|(?<![\p{L}\p{N}_])([A-Z][A-Z0-9_\\]*?)(?:_|\\_)(\d+)(?![\p{L}\p{N}_])/gu;
-
-/**
  * Put the values back into `text`. A placeholder the map does not know stays
  * as written.
  *
@@ -689,11 +683,7 @@ const WRITTEN =
  */
 export function unmaskText(text, map) {
   if (typeof text !== 'string' || !text || map.size === 0) return text;
-  return text.replace(WRITTEN, (match, k1, n1, k2, n2, k3, n3) => {
-    const kind = (k1 || k2 || k3).replace(/\\/g, '').toUpperCase();
-    const value = map.byToken.get(`${kind}_${n1 || n2 || n3}`);
-    return value ?? match;
-  });
+  return restorePlaceholders(text, token => map.byToken.get(token));
 }
 
 /**
@@ -735,13 +725,7 @@ export function unmaskToolCalls(calls, map) {
 }
 
 /** The token of `text` when it is one placeholder as the model writes it, or null. */
-function writtenToken(text) {
-  if (typeof text !== 'string') return null;
-  const matches = [...text.matchAll(WRITTEN)];
-  if (matches.length !== 1 || matches[0][0] !== text) return null;
-  const [, k1, n1, k2, n2, k3, n3] = matches[0];
-  return `${(k1 || k2 || k3).replace(/\\/g, '').toUpperCase()}_${n1 || n2 || n3}`;
-}
+const writtenToken = placeholderToken;
 
 /**
  * Where the released part of `text` would end in an unfinished placeholder,

@@ -100,24 +100,31 @@ function coveringRanges(findings) {
  *
  * @param {string} text
  * @param {Array<{kind: string, start: number, end: number}>} findings - Of any guardrails
+ * @param {Object} [numbering] - The placeholders given out so far in this chat
+ *   (`browserMasks.js`): a value masked before gets its placeholder again, a
+ *   new one the next number. Filled with the new ones.
+ * @param {Map<string, string>} [numbering.byValue] - `kind\u0000value` → `IBAN_1`
+ * @param {Map<string, string>} [numbering.byToken] - `IBAN_1` → value
  * @returns {string}
  */
-export function maskText(text, findings) {
-  const numbers = new Map();
-  const counters = {};
+export function maskText(text, findings, numbering = null) {
+  const byValue = numbering?.byValue || new Map();
+  const byToken = numbering?.byToken || new Map();
   let out = '';
   let at = 0;
   for (const finding of coveringRanges(findings)) {
     const value = text.slice(finding.start, finding.end);
     const key = `${finding.kind}\u0000${value}`;
-    let placeholder = numbers.get(key);
-    if (!placeholder) {
+    let token = byValue.get(key);
+    if (!token) {
       const word = PLACEHOLDER[finding.kind] || PLACEHOLDER.custom;
-      counters[word] = (counters[word] || 0) + 1;
-      placeholder = `[${word}_${counters[word]}]`;
-      numbers.set(key, placeholder);
+      let number = 1;
+      while (byToken.has(`${word}_${number}`)) number += 1;
+      token = `${word}_${number}`;
+      byValue.set(key, token);
+      byToken.set(token, value);
     }
-    out += text.slice(at, finding.start) + placeholder;
+    out += `${text.slice(at, finding.start)}[${token}]`;
     at = finding.end;
   }
   return out + text.slice(at);

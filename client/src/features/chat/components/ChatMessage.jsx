@@ -114,6 +114,7 @@ import { submitShortcutLabel } from '../utils/submitShortcut';
 import { VoiceWaveIcon } from '../../voice/components/VoiceModeButton';
 import { appHasToolBindings } from '../../../shared/utils/boundIntegrationRefs';
 import { writeClipboardHtml, writeClipboardText } from '../../../shared/utils/clipboard';
+import { restoreForChat, useBrowserMaskScope } from '../utils/browserMasks';
 
 /**
  * Why a run could not go on after a server restart (`server/services/run/jobs/resume.js`): the
@@ -160,7 +161,7 @@ const INTERRUPTED_FINISH_REASONS = new Set(['length', 'connection_closed', 'erro
  * where they are destructured.
  */
 function ChatMessage({
-  message,
+  message: givenMessage,
   outputFormat = 'markdown',
   onDelete,
   onEdit,
@@ -228,6 +229,17 @@ function ChatMessage({
   // router and a stored chat (or a share) pass it.
   onUseAnswerInApp = null
 }) {
+  // The values "Send masked" kept in this tab go back into the answer on
+  // screen (#4434 Q5). What goes to the server keeps the placeholders
+  // (`givenMessage`).
+  const maskScope = useBrowserMaskScope();
+  const message = useMemo(
+    () =>
+      givenMessage?.role === 'assistant' && maskScope && typeof givenMessage.content === 'string'
+        ? { ...givenMessage, content: restoreForChat(givenMessage.content, maskScope) }
+        : givenMessage,
+    [givenMessage, maskScope]
+  );
   const chatFiles = useChatFiles();
   const { t } = useTranslation();
   const auth = useOptionalAuth();
@@ -400,9 +412,10 @@ function ChatMessage({
   const skillDraft = useMemo(
     () =>
       onSaveAsSkill && !isUser && !isError && !readOnly && !message.loading && !interrupted
-        ? findSkillDraft(answerText)
+        ? // Saved on the server: the stored text, with the browser's placeholders.
+          findSkillDraft(typeof givenMessage.content === 'string' ? givenMessage.content : '')
         : null,
-    [onSaveAsSkill, isUser, isError, readOnly, message.loading, interrupted, answerText]
+    [onSaveAsSkill, isUser, isError, readOnly, message.loading, interrupted, givenMessage.content]
   );
   const hasVariables = message.variables && Object.keys(message.variables).length > 0;
   const [isEditing, setIsEditing] = useState(false);
@@ -713,7 +726,8 @@ function ChatMessage({
         modelId,
         rating: feedbackRating, // Numeric rating (1-5)
         feedback: feedbackText,
-        messageContent: message.content.substring(0, 300), // Send a snippet for context
+        // The stored text: the values masked in the browser stay out of it.
+        messageContent: givenMessage.content.substring(0, 300), // Send a snippet for context
         ...(message.runId ? { runId: message.runId } : {}) // Recorded as a human/event on the run
       });
 

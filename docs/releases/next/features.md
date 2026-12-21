@@ -206,7 +206,7 @@ You can now stop content from reaching a model or an answer, or only watch for i
 - In a chat, a guardrail that warns or blocks shows a dialog: it names the guardrail and what it found, and keeps your text so you can edit it. Where you allow it, people can **Send anyway**, with a reason if you ask for one. The chat marks such a message.
 - A guardrail can also **mask** what it finds: the model gets placeholders such as `[IBAN_1]`, and the answer shows the real values again. A **Protected** chip above the answer says what was masked.
 - A guardrail can also check tool calls: what a tool receives and what it returns, for all tools or the ones you name. It stops a call, keeps a result from the model, or gives tools outside iHub placeholders instead of the real values. Tools inside iHub keep the real values.
-- A guardrail can also check a message while it is typed. People then see what it found and can send the message with placeholders instead. Start it in test mode, which only counts.
+- A guardrail can also check a message while it is typed. People then see what it found and can send the message with placeholders instead; the answer shows them the real values again. Start it in test mode, which only counts.
 - **Usage Reports → Safety** shows what the guardrails did and where. Matched text is never stored.
 - The guardrail **Secrets of this installation** blocks a message or an answer that contains a key or password of this iHub. It is on in new installations. An update adds it switched off, and guardrails you already have stay as they are: turn it on under **Admin → Platform → Guardrails**.
 

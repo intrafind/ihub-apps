@@ -184,7 +184,9 @@ under **Check in the browser** on the guardrail's edit page (`browser` in the fi
 The dialog offers **Edit message**, **Send anyway** where people may overrule the guardrail, and,
 for a warning, **Send masked**. **Send masked** replaces what was found with placeholders such as
 `[IBAN_1]`: the model and the chat history get the placeholders, and the values never leave the
-browser. Turn it off by leaving **Send masked** out of the guardrail's choices (`warnChoices`). The
+browser. The answer shows the real values again, as long as the browser tab stays open: the tab
+keeps them for that chat, and the same value gets the same placeholder in later messages. In
+another tab, or after the tab was closed, the answer shows the placeholders. Turn it off by leaving **Send masked** out of the guardrail's choices (`warnChoices`). The
 dialog leaves **Send masked** out when the message holds more findings than the browser can list
 (50 per pattern) or is longer than 100,000 characters.
 

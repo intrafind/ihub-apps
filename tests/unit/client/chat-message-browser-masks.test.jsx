@@ -1,0 +1,86 @@
+// SPDX-FileCopyrightText: IntraFind Software AG
+// SPDX-License-Identifier: LicenseRef-iHub-Apps
+
+import { render, screen } from '@testing-library/react';
+import '@testing-library/jest-dom';
+import ChatMessage from '../../../client/src/features/chat/components/ChatMessage';
+import {
+  BrowserMaskScopeContext,
+  maskForChat,
+  resetBrowserMasks
+} from '../../../client/src/features/chat/utils/browserMasks';
+
+/**
+ * "Send masked" (#4434 Q5): the values the browser replaced with placeholders
+ * stay in the tab, and the answer shows them again. The user's own message
+ * shows what was sent.
+ */
+
+jest.mock('react-i18next', () => ({
+  useTranslation: () => ({ t: (_key, fallback) => fallback || _key, i18n: { language: 'en' } })
+}));
+
+jest.mock('../../../client/src/shared/contexts/PlatformConfigContext', () => ({
+  usePlatformConfig: () => ({ platformConfig: { featuresMap: {} } })
+}));
+
+jest.mock('../../../client/src/api', () => ({
+  sendMessageFeedback: jest.fn(),
+  answerInteraction: jest.fn()
+}));
+
+jest.mock('../../../client/src/features/chat/components/StreamingMarkdown', () => ({
+  __esModule: true,
+  default: ({ content }) => <div data-testid="content">{content}</div>
+}));
+
+jest.mock('../../../client/src/shared/components/CustomResponseRenderer', () => ({
+  __esModule: true,
+  default: () => null
+}));
+
+jest.mock('../../../client/src/shared/components/Icon', () => ({
+  __esModule: true,
+  default: () => null
+}));
+
+jest.mock('../../../client/src/api/client', () => ({
+  __esModule: true,
+  apiClient: { get: jest.fn(), post: jest.fn() },
+  default: { get: jest.fn(), post: jest.fn() }
+}));
+
+jest.mock('../../../client/src/utils/runtimeBasePath', () => ({
+  __esModule: true,
+  buildApiUrl: path => `/api/${path}`,
+  buildAssetUrl: path => path,
+  buildPath: path => path
+}));
+
+const IBAN = 'DE89 3704 0044 0532 0130 00';
+
+beforeEach(() => {
+  window.sessionStorage.clear();
+  resetBrowserMasks();
+  maskForChat(`Pay ${IBAN}`, [{ kind: 'iban', start: 4, end: 4 + IBAN.length }], 'chat-1');
+});
+
+function show(message, scope) {
+  return render(
+    <BrowserMaskScopeContext value={scope}>
+      <ChatMessage message={message} appId="chat" chatId="chat-1" modelId="m" />
+    </BrowserMaskScopeContext>
+  );
+}
+
+test('the answer shows the value the browser masked in this chat', () => {
+  show({ id: 'a1', role: 'assistant', content: 'I paid [IBAN_1].' }, 'chat-1');
+  expect(screen.getByTestId('content')).toHaveTextContent(`I paid ${IBAN}.`);
+});
+
+test('the user message shows what was sent, and another chat shows the placeholder', () => {
+  show({ id: 'u1', role: 'user', content: 'Pay [IBAN_1]' }, 'chat-1');
+  expect(screen.queryByText(IBAN, { exact: false })).not.toBeInTheDocument();
+  show({ id: 'a2', role: 'assistant', content: 'I paid [IBAN_1].' }, 'chat-2');
+  expect(screen.getAllByTestId('content').at(-1)).toHaveTextContent('I paid [IBAN_1].');
+});
