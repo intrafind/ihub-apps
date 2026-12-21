@@ -17513,6 +17513,7 @@
     "runsAsYou": "Runs as you",
     "list": {
       "title": "Agents",
+      "yourAgents": "Your agents",
       "subtitle": "Agents work on a goal you give them. Each one runs as you, with your rights and your connections.",
       "new": "New agent",
       "loading": "Loading…",

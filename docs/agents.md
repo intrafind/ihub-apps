@@ -339,9 +339,14 @@ Agents are off until you switch them on:
 
 The people an agent is shared with chat with it as themselves: with their own rights, connections,
 chats and memory. A tool or connected system works for them only when the owner may use it too.
-Only the owner changes the agent. If the owner loses **Use agents** or **Share agents**, or their
-account is removed, the agent stays listed for the others but they can no longer chat with it.
-Agents are shared with people and groups, not with everyone.
+Only the owner changes the agent. If the owner loses **Use agents** or **Share agents**, the agent
+stays listed for the others but they can no longer chat with it until the owner has the permission
+again. If the owner's account is deleted, their agents are deleted too, and the others keep only
+their own past chats in their history. If the owner signs in through an identity provider and has
+not opened their agents for longer than personal apps allow, sharing pauses until they open
+**Agents** again.
+Agents are shared with people and groups, not with everyone and not with the group of every
+signed-in person.
 
 **Work until done** is a separate preview: **Admin → Features → Work Until Done**. It needs
 Agents. Each check is one extra model call on the chat's model, charged to the person in the chat.
@@ -354,7 +359,9 @@ on again.
 ### Provide an agent to groups
 
 You can provide an agent to whole groups, so that everyone in them gets a ready-made agent. You
-need **Publish agents** under **Admin → Groups**; admin access includes it.
+need **Publish agents** under **Admin → Groups**; admin access includes it. For now, the
+**Admin → Agents** page also needs admin access: a group with only **Publish agents** cannot open
+the admin area and provides agents through the API (`/api/admin/agents`).
 
 1. Open **Admin → Agents** and select **Provide an agent**.
 2. Fill in the agent as you would your own: name, goal, instructions, model and what it can use.

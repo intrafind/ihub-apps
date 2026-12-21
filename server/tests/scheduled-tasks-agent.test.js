@@ -423,6 +423,74 @@ describe('a scheduled task that runs as an agent', () => {
     await cleanup(user);
   });
 
+  it('refuses a fixed agent, and pauses a task whose agent became fixed', async () => {
+    const user = ada();
+    const procedure = { workflowId: 'uwf_0123456789abcdef01234567', revision: 1 };
+    const fixed = await newAgent(user, { mode: 'fixed', procedure });
+    await assert.rejects(
+      () => tasks.createTask(user, taskInput({ agentId: fixed.id })),
+      error =>
+        error.code === 'INVALID_TASK' &&
+        error.details.issues.some(
+          issue => issue.field === 'agentId' && issue.code === 'AGENT_PROCEDURE_NOT_AVAILABLE'
+        )
+    );
+    const agent = await newAgent(user);
+    const task = await tasks.createTask(user, taskInput({ agentId: agent.id }));
+    const repo = getAgentRepository();
+    const stored = await repo.get(agent.id);
+    await repo._write({ ...stored, content: { ...stored.content, mode: 'fixed', procedure } });
+    const queued = await tasks.requestRun(user, task.id);
+    const { service, requests } = scriptedChatService([]);
+    const run = await executeTaskRun(
+      { taskId: task.id, runId: queued.id },
+      { chatService: service }
+    );
+    assert.equal(run.status, 'skipped');
+    assert.equal(run.reason.code, 'AGENT_PROCEDURE_NOT_AVAILABLE');
+    assert.equal(requests.length, 0, 'the model loop never runs in place of the workflow');
+    await cleanup(user);
+  });
+
+  it('keeps the answer out of the task and run documents', async () => {
+    const user = ada();
+    const agent = await newAgent(user);
+    const task = await tasks.createTask(user, taskInput({ agentId: agent.id }));
+    const queued = await tasks.requestRun(user, task.id);
+    const { service } = scriptedChatService([openaiText(['Secret mail digest.'])]);
+    const run = await executeTaskRun(
+      { taskId: task.id, runId: queued.id },
+      { chatService: service }
+    );
+    assert.equal(run.status, 'succeeded');
+    const storedRun = await getScheduledTaskRepository().getRun(task.id, run.id);
+    const storedTask = await getScheduledTaskRepository().getTask(task.id);
+    assert.deepEqual(storedRun.agentEnd, { endState: 'done' });
+    assert.deepEqual(storedTask.lastRun.agentEnd, { endState: 'done' });
+    assert.doesNotMatch(JSON.stringify(storedTask), /Secret mail digest/);
+    assert.doesNotMatch(JSON.stringify(storedRun), /Secret mail digest/);
+    await cleanup(user);
+  });
+
+  it('runs a queued run against the target it was queued for', async () => {
+    const user = ada();
+    const agent = await newAgent(user);
+    const task = await tasks.createTask(user, taskInput({ agentId: agent.id }));
+    const queued = await tasks.requestRun(user, task.id);
+    // Detached while the run waited: it still runs as the agent it was queued for.
+    await tasks.updateTask(user, task.id, { agentId: null });
+    const { service, requests } = scriptedChatService([openaiText(['As agent.'])]);
+    const run = await executeTaskRun(
+      { taskId: task.id, runId: queued.id },
+      { chatService: service }
+    );
+    assert.equal(run.status, 'succeeded', JSON.stringify(run.reason));
+    assert.match(systemOf(requests[0]), /Keep the team digest current\./);
+    const chat = await getChatRepository().getChat(run.chatId);
+    assert.equal(chat.appId, agent.id);
+    await cleanup(user);
+  });
+
   it('keeps the newest 20 run chats of a task that runs as an agent', async () => {
     const user = ada();
     const agent = await newAgent(user);
