@@ -782,11 +782,12 @@ export async function listTasks(user, { language = 'en', agentId } = {}) {
 export async function getTask(user, taskId, { language = 'en' } = {}) {
   const { settings } = assertAvailable();
   const { task } = await loadOwnedTask(user, taskId);
-  return {
-    ...toPublicTask(task, { language, settings }),
-    // Whether the caller may add a webhook to it: the task page offers one then.
-    webhookAllowed: await canAddWebhook(user, task)
-  };
+  const view = toPublicTask(task, { language, settings });
+  // Whether the caller may add a webhook to it: the task page offers one then. Only
+  // set when true, like the other optional parts of the view, so the view of a task
+  // that cannot have one stays as it was.
+  if (await canAddWebhook(user, task)) view.webhookAllowed = true;
+  return view;
 }
 
 /**
