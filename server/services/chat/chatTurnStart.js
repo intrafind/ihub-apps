@@ -1634,12 +1634,12 @@ function preparedTurnOf(draft) {
       ...(projectTest ? { testProjectId: projectTest.projectId } : {}),
       integrationScopes: draft.integrationScopes,
       integrationSearches: draft.integrationSearches,
-      // The only place `resolvedApp` is set: the chat turn is the one way to
-      // run an app that is not published (see `scopeProjects`).
-      resolvedApp: draft.requestApp,
       // The routing decision ("Automatisch"): the request builder runs the
       // turn on its model or not at all.
-      routing: draft.routing || null
+      routing: draft.routing || null,
+      // The only place `resolvedApp` is set: the chat turn is the one way to
+      // run an app that is not published (see `scopeProjects`).
+      resolvedApp: draft.requestApp
     },
     routing: draft.routing || null,
     personalApp: draft.personalApp,

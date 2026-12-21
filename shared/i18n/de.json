@@ -16403,7 +16403,9 @@
     "GUARDRAIL_EVAL_SET_LIMIT": "Es gibt schon 50 Sätze eigener Beispieltexte. Löschen Sie zuerst einen.",
     "GUARDRAIL_EVAL_SET_CHANGED": "Jemand hat diese Beispieltexte inzwischen geändert. Öffnen Sie sie erneut, um die Änderungen zu sehen.",
     "GUARDRAIL_EVAL_SET_IN_USE": "Eine Auswertung wartet auf diese Beispieltexte oder misst sie gerade. Warten Sie, bis sie endet, oder brechen Sie sie ab.",
-    "GUARDRAIL_EVAL_SET_IF_MATCH_REQUIRED": "Geben Sie die Version der Beispieltexte an, die Sie geändert haben (If-Match)."
+    "GUARDRAIL_EVAL_SET_IF_MATCH_REQUIRED": "Geben Sie die Version der Beispieltexte an, die Sie geändert haben (If-Match).",
+    "ROUTING_UNAVAILABLE": "Die automatische Modellwahl ist hier nicht verfügbar. Wählen Sie ein Modell.",
+    "ROUTING_NO_ELIGIBLE_MODEL": "Kein Modell, das Sie nutzen dürfen, ist dafür freigegeben, wie vertraulich dieser Chat ist. Wenden Sie sich an Ihren Administrator."
   },
   "workspace": {
     "backTo": "Zurück zu {{name}}",

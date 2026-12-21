@@ -16404,7 +16404,9 @@
     "GUARDRAIL_EVAL_SET_LIMIT": "There are 50 sets of own sample texts already. Delete one first.",
     "GUARDRAIL_EVAL_SET_CHANGED": "Someone changed these sample texts meanwhile. Open them again to see the changes.",
     "GUARDRAIL_EVAL_SET_IN_USE": "An evaluation is waiting for or measuring these sample texts now. Wait until it ends or cancel it.",
-    "GUARDRAIL_EVAL_SET_IF_MATCH_REQUIRED": "Name the version of the sample texts you changed (If-Match)."
+    "GUARDRAIL_EVAL_SET_IF_MATCH_REQUIRED": "Name the version of the sample texts you changed (If-Match).",
+    "ROUTING_UNAVAILABLE": "Automatic model choice is not available here. Choose a model.",
+    "ROUTING_NO_ELIGIBLE_MODEL": "No model you may use is cleared for how sensitive this chat is. Ask your administrator."
   },
   "workspace": {
     "backTo": "Back to {{name}}",
