@@ -16405,6 +16405,7 @@
     "WORKFLOW_TRIGGER_PAUSED": "This webhook is paused.",
     "AGENTS_NOT_ALLOWED": "You may not use agents. Ask your administrator for the permission Use agents.",
     "AGENT_UNATTENDED_NOT_ALLOWED": "This agent cannot run while you are away: you may not use unattended work.",
+    "AGENT_IDENTITY_ADMIN_ONLY": "Only an administrator can give an agent its own identity or let a task run as it.",
     "AGENT_NOT_FOUND": "This agent does not exist, or you cannot open it.",
     "GOAL_NOT_AVAILABLE": "This chat cannot work until done: it must be a chat with an agent, have a message, and the feature must be on.",
     "AGENT_PROCEDURE_NOT_AVAILABLE": "An agent with a fixed procedure starts its workflow only from a new message.",

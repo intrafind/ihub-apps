@@ -24,7 +24,7 @@ import interactionService from '../services/loop/InteractionService.js';
 import * as tasks from '../services/scheduler/tasks/taskService.js';
 import { executeTaskRun } from '../services/scheduler/tasks/taskExecution.js';
 import { getScheduledTaskRepository } from '../services/scheduler/tasks/ScheduledTaskRepository.js';
-import { getAgentRepository } from '../services/agents/AgentRepository.js';
+import { getAgentRepository, PROVIDED_OWNER } from '../services/agents/AgentRepository.js';
 import { getAgentChatIndex } from '../services/agents/agentChats.js';
 import { deleteAgentWithData } from '../services/agents/agentDeletion.js';
 import { makeClient, sseResponse, openaiText, captureRunLog } from './loop/helpers/llmFixtures.js';
@@ -85,6 +85,11 @@ const GROUPS = {
     lostApp: {
       id: 'lostApp',
       permissions: { apps: ['secret'], models: ['*'], integrations: ['*'], scheduledTasks: true }
+    },
+    admins: { id: 'admins', permissions: { adminAccess: true } },
+    robots: {
+      id: 'robots',
+      permissions: { apps: [], models: ['*'], prompts: [], integrations: ['*'], agents: true }
     }
   }
 };
@@ -204,6 +209,7 @@ async function cleanup(user) {
 
 const ada = () => principal({ id: 'user-ada', name: 'Ada' });
 const bob = () => principal({ id: 'user-bob', name: 'Bob' });
+const ida = () => principal({ id: 'user-ida', name: 'Ida Admin', groups: ['users', 'admins'] });
 
 async function newAgent(owner, extra = {}) {
   return getAgentRepository().create({
@@ -223,6 +229,77 @@ function systemOf(request) {
     .map(m => m.content)
     .join('\n');
 }
+
+describe('a scheduled task that runs as an agent with its own identity', () => {
+  async function identityAgent() {
+    const agent = await getAgentRepository().create({
+      owner: PROVIDED_OWNER,
+      actor: ida(),
+      content: { name: 'Night watch', goal: 'Check the overnight reports.' },
+      provided: { userSettableFields: [] }
+    });
+    const result = await getAgentRepository().setIdentity(agent.id, {
+      identity: { mode: 'own', groups: ['robots'] },
+      chatAccess: { users: ['user-bob'], groups: [] }
+    });
+    return result.agent;
+  }
+
+  it('runs as the identity, in a chat the identity owns, only for an admin', async () => {
+    const admin = ida();
+    const agent = await identityAgent();
+    const refused = await tasks.createTask(ada(), taskInput({ agentId: agent.id })).then(
+      () => null,
+      error => error
+    );
+    assert.ok(refused, 'a task of someone who is no admin cannot run as it');
+    assert.match(JSON.stringify(refused.details), /AGENT_IDENTITY_ADMIN_ONLY/);
+
+    const task = await tasks.createTask(admin, taskInput({ agentId: agent.id }));
+    const queued = await tasks.requestRun(admin, task.id);
+    const { service, requests } = scriptedChatService([openaiText(['All quiet.'])]);
+    const run = await executeTaskRun(
+      { taskId: task.id, runId: queued.id },
+      { chatService: service }
+    );
+    assert.equal(run.status, 'succeeded', JSON.stringify(run.reason));
+    assert.match(systemOf(requests[0]), /Check the overnight reports\./);
+    const chat = await getChatRepository().getChat(run.chatId);
+    assert.equal(chat.ownerId, `agent:${agent.id}`, "the chat is the identity's");
+    assert.equal(chat.agent.kind, 'scheduled');
+    const entry = await getAgentChatIndex().get(agent.id, run.chatId);
+    assert.equal(entry.ownerId, `agent:${agent.id}`);
+    const { getRunSummaryRepository } = await import('../services/runtime/RunSummaryRepository.js');
+    const ofIdentity = await getRunSummaryRepository().listByOwner(`agent:${agent.id}`);
+    assert.ok(ofIdentity.items.length >= 1, 'the run acts as the identity');
+    assert.equal((await getRunSummaryRepository().listByOwner('user-ida')).items.length, 0);
+    await cleanup(admin);
+  });
+
+  it('pauses when its admin is no admin anymore', async () => {
+    const admin = ida();
+    const agent = await identityAgent();
+    const task = await tasks.createTask(admin, taskInput({ agentId: agent.id }));
+    const queued = await tasks.requestRun(admin, task.id);
+    configCache.setCacheEntry('config/groups.json', {
+      groups: { ...GROUPS.groups, admins: { id: 'admins', permissions: {} } }
+    });
+    try {
+      const { service } = scriptedChatService([]);
+      const run = await executeTaskRun(
+        { taskId: task.id, runId: queued.id },
+        { chatService: service }
+      );
+      assert.equal(run.status, 'skipped');
+      assert.equal(run.reason.code, 'AGENT_IDENTITY_ADMIN_ONLY');
+      const stored = await getScheduledTaskRepository().getTask(task.id);
+      assert.equal(stored.status, 'paused');
+    } finally {
+      configCache.setCacheEntry('config/groups.json', GROUPS);
+    }
+    await cleanup(admin);
+  });
+});
 
 describe('a scheduled task that runs as an agent', () => {
   it('runs each time in a new chat of the agent that knows the run before', async () => {

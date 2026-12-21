@@ -69,6 +69,34 @@ async function isProjectMember(projectId, user) {
 }
 
 /**
+ * Whether `user` may read a chat of an agent's own identity: the chat is one
+ * of the identity's (its owner is `agent:<agentId>` in the chat's identity
+ * mode) and the agent names the user in its `chatAccess`, as it reads now.
+ * Loaded lazily, like the project check.
+ */
+async function isGrantedIdentityChat(chat, user) {
+  if (!chat.agent || typeof chat.appId !== 'string' || !chat.appId) return false;
+  try {
+    const [{ getAgentRepository }, { hasOwnIdentity, identityIdOf, isGrantedChatAccess }] =
+      await Promise.all([
+        import('../agents/AgentRepository.js'),
+        import('../agents/agentIdentity.js')
+      ]);
+    const owner = await resolveChatOwner(
+      { id: identityIdOf(chat.appId) },
+      { mode: chat.identityMode || 'default' }
+    );
+    if (owner?.id !== chat.ownerId) return false;
+    const repository = getAgentRepository();
+    if (!repository.isAvailable()) return false;
+    const agent = await repository.get(chat.appId);
+    return hasOwnIdentity(agent) && isGrantedChatAccess(agent, user);
+  } catch {
+    return false;
+  }
+}
+
+/**
  * Decide whether `user` may act on chat `chatId`.
  *
  * A storage failure is not caught: an authorization decision that cannot read
@@ -84,7 +112,8 @@ async function isProjectMember(projectId, user) {
  * @param {'read'|'write'} [options.intent='read'] - What the caller is about to
  *   do. The admin bypass applies to `read` only; an admin acting on a chat
  *   they do not own is refused a `write` exactly as any other non-owner is.
- * @returns {Promise<{ok: true, chat: Object|null, viaAdmin?: boolean}|{ok: false, status: 404}>}
+ * @returns {Promise<{ok: true, chat: Object|null, viaAdmin?: boolean, viaProject?: boolean,
+ *   viaAgentAccess?: boolean}|{ok: false, status: 404}>}
  *   `chat` is null when nothing is stored for this id — storage is down, the
  *   id is not storable, or the chat is new. `viaAdmin` marks a decision
  *   that rests on the bypass rather than on ownership, so a caller can skip
@@ -112,6 +141,12 @@ export async function authorizeChat(
   // An admin who is not the owner may read, never write — a write gets the
   // same 404 as anyone else.
   if (isAdmin(user) && intent === 'read') return { ok: true, chat, viaAdmin: true };
+  // A chat of an agent's own identity is readable by the users its admin named
+  // in the agent's chat access (`viaAgentAccess`). Never a write: the chat
+  // speaks for the identity, not for them.
+  if (intent === 'read' && (await isGrantedIdentityChat(chat, user))) {
+    return { ok: true, chat, viaAgentAccess: true };
+  }
   // A chat inside a project is readable by the project's members (#1036,
   // spec 1 §6.4): the project page lists them, and a member opens another's
   // chat read-only. Never a write, and never the live stream: `viaProject`

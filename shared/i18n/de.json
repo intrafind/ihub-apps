@@ -16404,6 +16404,7 @@
     "WORKFLOW_TRIGGER_PAUSED": "Dieser Webhook ist angehalten.",
     "AGENTS_NOT_ALLOWED": "Sie dürfen keine Agenten nutzen. Bitten Sie Ihre Administration um die Berechtigung Agenten nutzen.",
     "AGENT_UNATTENDED_NOT_ALLOWED": "Dieser Agent kann nicht laufen, während Sie abwesend sind: Sie dürfen keine unbeaufsichtigte Ausführung nutzen.",
+    "AGENT_IDENTITY_ADMIN_ONLY": "Nur Administratorinnen und Administratoren können einem Agenten eine eigene Identität geben oder eine Aufgabe als dieser laufen lassen.",
     "AGENT_NOT_FOUND": "Diesen Agenten gibt es nicht, oder Sie können ihn nicht öffnen.",
     "GOAL_NOT_AVAILABLE": "Dieser Chat kann nicht bis zum Ziel arbeiten: Er muss ein Chat mit einem Agenten sein und eine Nachricht haben, und die Funktion muss eingeschaltet sein.",
     "AGENT_PROCEDURE_NOT_AVAILABLE": "Ein Agent mit festem Ablauf startet seinen Workflow nur mit einer neuen Nachricht.",

@@ -78,11 +78,9 @@ import { z } from 'zod';
 import runLog from '../services/loop/RunLog.js';
 import { resolveChatOwner } from '../services/chat/chatOwner.js';
 import { getChatRepository, MAX_TITLE_LENGTH } from '../services/chat/ChatRepository.js';
-import { deleteChatWithCascade } from '../services/chat/chatDeletion.js';
-import { getWorkflowStateRepository } from '../services/workflow/WorkflowStateRepository.js';
 import { getAgentChatIndex } from '../services/agents/agentChats.js';
 import { getAgentMemoryStore, MAX_MEMORY_CHARS } from '../services/agents/agentMemory.js';
-import { deleteAgentWithData } from '../services/agents/agentDeletion.js';
+import { deleteAgentChat, deleteAgentWithData } from '../services/agents/agentDeletion.js';
 import { getAgentUserSettingsStore } from '../services/agents/agentUserSettings.js';
 import { stripHiddenCharacters } from '../validators/userAppSchema.js';
 import {
@@ -91,6 +89,11 @@ import {
   mayShareAgents
 } from '../services/agents/agentSharing.js';
 import { agentAccessFor, chatOwnerIdOf, entriesOf } from '../services/agents/agentResolution.js';
+import {
+  hasOwnIdentity,
+  identityIdOf,
+  isGrantedChatAccess
+} from '../services/agents/agentIdentity.js';
 import {
   effectiveGroups,
   principalShareKeys,
@@ -168,10 +171,13 @@ function viewFor(agent, permissions) {
   };
   if (permissions.isOwner) body.shares = sharesView(agent);
   else body.runsAs = 'user';
-  if (permissions.access === 'provided') {
+  if (permissions.access === 'provided' || permissions.access === 'chatAccess') {
     body.provided = true;
-    body.userSettableFields = [...(agent.userSettableFields || [])];
+    body.userSettableFields =
+      permissions.access === 'provided' ? [...(agent.userSettableFields || [])] : [];
   }
+  // Its scheduled runs act as the agent itself; chats people start still run as them.
+  if (hasOwnIdentity(agent)) body.hasOwnIdentity = true;
   return body;
 }
 
@@ -181,8 +187,23 @@ function memoryPlaceOf(req, permissions) {
 }
 
 /** The index entries of the caller's own chats of the agent. */
-async function ownEntries(req, agentId) {
-  return entriesOf(await getAgentChatIndex().list(agentId), await chatOwnerIdOf(req.user));
+async function ownEntries(req, agent) {
+  const all = await getAgentChatIndex().list(agent.id);
+  const own = entriesOf(all, await chatOwnerIdOf(req.user));
+  // A user named in the chat access of the agent's own identity also sees the
+  // identity's chats, marked as such.
+  if (!isGrantedChatAccess(agent, req.user)) return own;
+  const identityOwner = await resolveChatOwner(
+    { id: identityIdOf(agent.id) },
+    { mode: runLog.identityMode() }
+  );
+  const ofIdentity = entriesOf(all, identityOwner?.id || null).map(entry => ({
+    ...entry,
+    runsAs: 'agent'
+  }));
+  return [...own, ...ofIdentity].sort((a, b) =>
+    String(b.activityAt || '').localeCompare(String(a.activityAt || ''))
+  );
 }
 
 /** Keep the owner's group snapshot current, which decides what the agent's members can use. */
@@ -379,6 +400,8 @@ function chatEntryView(entry) {
     ...(entry.action ? { action: entry.action } : {}),
     // The goal goes on in a new run by itself: nothing for the person yet.
     ...(entry.continues ? { continues: true } : {}),
+    // A chat of the agent's own identity, which the caller reads through its chat access.
+    ...(entry.runsAs === 'agent' ? { runsAs: 'agent' } : {}),
     createdAt: entry.createdAt,
     activityAt: entry.activityAt,
     ...(entry.endedAt ? { endedAt: entry.endedAt } : {})
@@ -423,17 +446,6 @@ function requireChats() {
     throw new ServiceError('AGENTS_UNAVAILABLE', 'Chats cannot be stored');
   }
   return repository;
-}
-
-/** Delete one chat with its runs, as `DELETE /api/chats/{chatId}` does. */
-async function deleteAgentChat(repository, chatId) {
-  const { stopChatJob } = await import('../services/chat/chatTurnJob.js');
-  await stopChatJob(chatId, { code: 'CHAT_DELETED' });
-  await deleteChatWithCascade(repository, chatId, {
-    deleteRun: runId => runLog.deleteRun(runId),
-    removeWorkflowState: runId => getWorkflowStateRepository().remove(runId),
-    component: 'AgentRoutes'
-  });
 }
 
 function audit(req, action, agent) {
@@ -708,7 +720,7 @@ export default function registerAgentRoutes(app) {
   app.get(buildServerPath(`${base}/:agentId/chats`), ...idGate, async (req, res) => {
     const { repo } = requireAgents(req);
     const { agent } = await loadVisible(req, repo);
-    const entries = await ownEntries(req, agent.id);
+    const entries = await ownEntries(req, agent);
     res.setHeader('Cache-Control', 'private, no-store');
     const page = pageOf(entries, req.query);
     res.json({ items: page.items.map(chatEntryView), nextCursor: page.nextCursor });
@@ -769,9 +781,7 @@ export default function registerAgentRoutes(app) {
   app.get(buildServerPath(`${base}/:agentId/feed`), ...idGate, async (req, res) => {
     const { repo } = requireAgents(req);
     const { agent } = await loadVisible(req, repo);
-    const entries = (await ownEntries(req, agent.id)).filter(
-      entry => entry.endState || entry.result
-    );
+    const entries = (await ownEntries(req, agent)).filter(entry => entry.endState || entry.result);
     res.setHeader('Cache-Control', 'private, no-store');
     const page = pageOf(entries, req.query);
     res.json({ items: page.items.map(chatEntryView), nextCursor: page.nextCursor });

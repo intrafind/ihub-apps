@@ -15,9 +15,10 @@
  *   snapshot the task stores and resolved against today's groups
  *   (`scheduler/tasks/ownerPrincipal.js`, whose rules apply unchanged: a deleted
  *   or deactivated owner is refused with the action the scheduler takes).
- * - `{ kind: 'service', account: { id, name?, groups } }`: a service account an
- *   admin chose for an agent, with the groups the admin gave it. It is resolved
- *   like a user of those groups and is never an administrator.
+ * - `{ kind: 'service', account: { id, name?, groups, usageLimits? } }`: an
+ *   agent's own identity (`agents/agentIdentity.js`), with the groups and the
+ *   usage limits an admin gave it. It is resolved like a user of those groups
+ *   and is never an administrator.
  *
  * Admin rights are for a person who is there. For every origin other than
  * `person`, and for a service account, the resolved principal loses them:
@@ -86,7 +87,12 @@ function servicePrincipal(account, platform) {
     email: '',
     groups: account.groups.map(String),
     authMode: SERVICE_AUTH_MODE,
-    timestamp: Date.now()
+    timestamp: Date.now(),
+    // The limits of the account itself (an agent's identity): counted under
+    // its own id, never under a person's.
+    ...(account.usageLimits && typeof account.usageLimits === 'object'
+      ? { usageLimits: account.usageLimits }
+      : {})
   };
   try {
     enhanceUserWithPermissions(user, platform.auth || {}, platform);

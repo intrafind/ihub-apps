@@ -311,6 +311,19 @@ async function checkTaskAgent(agentId, user) {
   }
   const agent = await repository.get(agentId).catch(() => null);
   if (!agent) return missing;
+  // An agent with its own identity runs as itself, with the groups an admin
+  // gave it: only an admin lets a task run as it.
+  const { hasOwnIdentity } = await import('../../agents/agentIdentity.js');
+  if (hasOwnIdentity(agent)) {
+    const { isAdmin } = await import('../../../utils/authorization.js');
+    if (isAdmin(user)) return { agentId: agent.id };
+    return {
+      error: {
+        code: 'AGENT_IDENTITY_ADMIN_ONLY',
+        message: 'Only an administrator lets a task run as an agent with its own identity'
+      }
+    };
+  }
   const { permissions } = agentAccessFor(agent, user);
   if (!permissions.canView) return missing;
   if (!permissions.canUse) {

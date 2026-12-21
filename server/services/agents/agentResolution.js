@@ -29,6 +29,7 @@ import { getAgentChatIndex } from './agentChats.js';
 import { assembleAgentApp } from '../run/assemble/fromAgent.js';
 import { agentPermissions, lookupAgentOwner } from './agentSharing.js';
 import { effectiveGroups } from '../prompts/userPromptAccess.js';
+import { hasOwnIdentity, identityIdOf, isGrantedChatAccess } from './agentIdentity.js';
 import { resolveChatOwner } from '../chat/chatOwner.js';
 import runLog from '../loop/RunLog.js';
 import { userAppCatalog } from '../userApps/userAppResolution.js';
@@ -101,6 +102,11 @@ export function agentAccessFor(agent, user, { lookupOwner = lookupAgentOwner } =
   if (isProvidedAgent(agent)) {
     // A provided agent runs as the person who uses it, with their rights.
     const permissions = agentPermissions(agent, user, { groups: effectiveGroups(user) });
+    if (!permissions.canView && isGrantedChatAccess(agent, user)) {
+      // Named in the chat access of its own identity: sees the agent and reads
+      // the identity's chats, but does not use it.
+      return { permissions: { ...permissions, canView: true, access: 'chatAccess' }, owner: null };
+    }
     return { permissions, owner: permissions.canUse ? user : null };
   }
   const info = lookupOwner(agent);
@@ -174,6 +180,47 @@ async function resolve(
       approval,
       access: permissions.access
     }
+  };
+}
+
+/**
+ * What a scheduled run of an agent with its own identity runs: the agent
+ * assembled for that identity, with the identity's memory and chats. Not a
+ * share decision: only the run of an admin's task gets here
+ * (`scheduler/tasks/taskExecution.js`).
+ *
+ * @param {Object} agent - The stored agent, with its own identity.
+ * @param {Object} identity - The identity's resolved principal (`agentIdentity.resolveAgentIdentity`).
+ * @param {Object} [stores]
+ * @returns {Promise<Object|null>} the shape of {@link resolveAgentForChat}
+ */
+export async function resolveAgentAsIdentity(agent, identity, { memoryStore, index } = {}) {
+  if (!hasOwnIdentity(agent) || identity?.id !== identityIdOf(agent.id)) return null;
+  const [memory, entries, chatOwnerId, catalog] = await Promise.all([
+    (memoryStore || getAgentMemoryStore())
+      .get(agent.id, { memberId: String(identity.id) })
+      .catch(() => null),
+    (index || getAgentChatIndex()).list(agent.id).catch(() => []),
+    chatOwnerIdOf(identity),
+    userAppCatalog({
+      owner: identity,
+      runner: identity,
+      content: { capabilities: { projects: agent.content?.tools?.projects || [] } }
+    })
+  ]);
+  const { app, capabilities, approval } = assembleAgentApp(agent, {
+    owner: identity,
+    runner: identity,
+    catalog,
+    memory,
+    entries: entriesOf(entries, chatOwnerId),
+    models: configCache.getModels()?.data || [],
+    userAppSettings: currentUserAppSettings()
+  });
+  return {
+    app,
+    userApp: null,
+    agent: { record: agent, version: agent.version, capabilities, approval, access: 'identity' }
   };
 }
 

@@ -371,6 +371,64 @@ export class AgentRepository {
     });
   }
 
+  /**
+   * Set or clear a provided agent's own identity and who may read its chats.
+   * Not a version: an admin's setting, like the access groups. `identity: null`
+   * clears both, since chat access exists only with an own identity.
+   *
+   * @param {string} agentId
+   * @param {{identity: Object|null, chatAccess?: {users: string[], groups: string[]}}} values
+   * @param {Object} [options]
+   * @param {Object} [options.actor]
+   * @param {string} [options.now]
+   * @returns {Promise<{agent: Object, before: Object}|null>} null for an agent that is not provided
+   */
+  async setIdentity(agentId, { identity, chatAccess }, { actor, now } = {}) {
+    if (!this.isAvailable() || !isAgentId(agentId)) return null;
+    return this._withLock(agentId, async () => {
+      const { agent, etag } = await this._load(agentId);
+      if (!isProvidedAgent(agent)) return null;
+      const before = { identity: agent.identity || null, chatAccess: agent.chatAccess || null };
+      const next = { ...agent };
+      if (identity === null) {
+        delete next.identity;
+        delete next.chatAccess;
+      } else {
+        if (identity !== undefined) next.identity = identity;
+        if (chatAccess !== undefined) next.chatAccess = chatAccess;
+      }
+      const same =
+        JSON.stringify(next.identity || null) === JSON.stringify(before.identity) &&
+        JSON.stringify(next.chatAccess || null) === JSON.stringify(before.chatAccess);
+      if (same) return { agent, before };
+      next.updatedAt = now || new Date().toISOString();
+      next.updatedBy = actorOf(actor);
+      return { agent: await this._write(next, etag), before };
+    });
+  }
+
+  /**
+   * Remove a deleted user from the chat access of every provided agent.
+   *
+   * @param {string} userId
+   * @returns {Promise<number>} How many agents changed
+   */
+  async removeFromChatAccess(userId) {
+    if (!this.isAvailable()) return 0;
+    let changed = 0;
+    for (const agent of await this.listOwned(PROVIDED_OWNER_ID)) {
+      if (!(agent.chatAccess?.users || []).some(id => String(id) === String(userId))) continue;
+      const result = await this.setIdentity(agent.id, {
+        chatAccess: {
+          ...agent.chatAccess,
+          users: agent.chatAccess.users.filter(id => String(id) !== String(userId))
+        }
+      });
+      if (result) changed += 1;
+    }
+    return changed;
+  }
+
   async _writeMarkers(agentId, targetKeys) {
     for (const targetKey of targetKeys) {
       await this.documents.put(

@@ -853,7 +853,16 @@ export const USER_CLEANUP_STEPS = [
       // What the user set on provided agents for themselves.
       const { getAgentUserSettingsStore } = await import('./agents/agentUserSettings.js');
       const settingsRemoved = await getAgentUserSettingsStore().removeOfUser(String(userId));
-      return { removed, sharesDropped, memoriesRemoved, entriesRemoved, settingsRemoved };
+      // The user no longer reads the chats of any agent's own identity.
+      const chatAccessRemoved = await repository.removeFromChatAccess(String(userId));
+      return {
+        removed,
+        sharesDropped,
+        memoriesRemoved,
+        entriesRemoved,
+        settingsRemoved,
+        chatAccessRemoved
+      };
     }
   },
   {
