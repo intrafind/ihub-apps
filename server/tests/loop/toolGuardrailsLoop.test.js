@@ -155,6 +155,16 @@ test('a call a guardrail blocks does not run; the model is told why', async () =
   assert.match(recorded.data.resultPreview, /stopped by a safety check/);
 });
 
+test('a long stand-in result is kept whole for a resume', async () => {
+  // 500 characters of quotes grow past the ledger's preview as JSON.
+  const { events } = await runWith(
+    [guardrail({ action: 'block', message: { en: '"'.repeat(500) } })],
+    [toolTurn('crm__send_mail', { to: EMAIL }), textTurn('Not sent.')]
+  );
+  const recorded = events.find(event => event.type === RUN_LOG_EVENTS.TOOL_RESULT);
+  assert.ok(recorded.data.contentSpill, 'the whole result is stored');
+});
+
 test('a result a guardrail masks keeps its mark in the transcript', async () => {
   const { result, events } = await runWith(
     [guardrail({ stages: ['toolResult'] })],

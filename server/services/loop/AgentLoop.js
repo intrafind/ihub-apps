@@ -1692,6 +1692,9 @@ export class AgentLoop {
       // restart hands it back instead of asking whether the call ran.
       if (handled.recordResult && typeof handled.message?.content === 'string') {
         const content = handled.message.content;
+        // A long one (an admin's message with quotes) is kept whole, as a
+        // tool's own result is: a resume rejects a cut preview.
+        const contentSpill = await this._spillToolContent(ctx, content, { call, iteration });
         this._ledger(ledgerId, RUN_LOG_EVENTS.TOOL_RESULT, {
           step: iteration,
           callId: call.id || `${call.index}`,
@@ -1699,6 +1702,7 @@ export class AgentLoop {
           name,
           resultPreview: previewValue(content),
           resultBytes: content.length,
+          ...(contentSpill ? { contentSpill } : {}),
           durationMs: 0
         });
       }
