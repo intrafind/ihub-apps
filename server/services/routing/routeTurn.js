@@ -244,7 +244,9 @@ export function publicRouterEntry(policy, models) {
     // What the chat offers with "Automatisch": what one of its models can do
     // (a turn that needs it gets such a model), and the smallest window.
     supportsImages: pool.some(model => model.supportsImages || model.supportsVision),
-    supportsTools: pool.some(model => modelSupportsTools(model)) ? TOOL_SUPPORT.AUTO : TOOL_SUPPORT.NONE,
+    supportsTools: pool.some(model => modelSupportsTools(model))
+      ? TOOL_SUPPORT.AUTO
+      : TOOL_SUPPORT.NONE,
     ...(smallest('contextWindow') ? { contextWindow: smallest('contextWindow') } : {}),
     ...(smallest('maxOutputTokens') ? { maxOutputTokens: smallest('maxOutputTokens') } : {})
   };
