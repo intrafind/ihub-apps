@@ -110,7 +110,7 @@ For each message, iHub:
 If no model is cleared, the message is refused with **409** and a clear message. It is never sent
 to another model.
 
-Each answer says **Automatic · model name**, and **About this answer** says why, for example
+**About this answer** under each answer names the model and says that Automatic picked it and why, for example
 "Your chat counts as Confidential because it holds an IBAN." Once a chat is above the lowest level,
 its header shows a lock with the level's name.
 

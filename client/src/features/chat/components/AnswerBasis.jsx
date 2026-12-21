@@ -7,7 +7,7 @@ import { Link } from 'react-router-dom';
 import Icon from '../../../shared/components/Icon';
 import { getLocalizedContent } from '../../../utils/localizeContent';
 import { usePopoverPanel } from '../hooks/usePopoverPanel';
-import { routerName, routerOf, routingSentence } from '../utils/routingReason';
+import { routerOf, routingSentence } from '../utils/routingReason';
 import { ProvenanceDetails } from './ProvenanceInfo';
 import ProviderMark from './ProviderMark';
 import {
@@ -412,26 +412,6 @@ function BasisChip({
               {t('chatMessage.answerBasis.more', '+{{count}}', { count: more })}
             </span>
           )}
-          {/* The model that wrote the answer, on every answer (with or without routing).
-              Cut short on a narrow pane; the full name is in the popover. */}
-          {modelName && (
-            <span
-              data-testid="answer-basis-model-name"
-              className="inline-flex min-w-0 items-center gap-1.5"
-            >
-              <span aria-hidden="true">·</span>
-              {/* Picked by the router: its name first ("Automatisch · Model"). */}
-              {routing && (
-                <>
-                  <span data-testid="answer-basis-router-name" className="shrink-0">
-                    {routerName(routerOf(models), i18n?.language, t)}
-                  </span>
-                  <span aria-hidden="true">·</span>
-                </>
-              )}
-              <span className="max-w-[7rem] truncate @sm:max-w-[12rem]">{modelName}</span>
-            </span>
-          )}
           <Icon
             name="chevron-down"
             className={`h-3 w-3 shrink-0 transition-transform ${open ? 'rotate-180' : ''}`}
@@ -512,9 +492,10 @@ function UnavailableChip({ projects, newest, t }) {
  * @param {string} [props.chatId] - The chat, to ask what a stored picture's file carries
  * @param {Array<Object>} [props.models] - Model list, for the model's display name
  * @param {string} [props.modelId] - The model that wrote the answer (`run/started.model`,
- *   stored as `modelId`): named in the chip and the popover
+ *   stored as `modelId`): named in the popover, never on the chip, which stays for the AI
+ *   statement and where the answer comes from
  * @param {Object} [props.routing] - Why "Automatisch" picked the model (`run/started.routing`,
- *   stored as `routing`): the chip starts with the router's name, the popover says why
+ *   stored as `routing`): the popover says that it picked the model and why
  * @param {boolean} [props.newest=false] - Whether this is the newest answer of the chat
  */
 function AnswerBasis({

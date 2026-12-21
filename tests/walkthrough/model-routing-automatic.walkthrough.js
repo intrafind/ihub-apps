@@ -11,7 +11,7 @@ import { defineWalkthrough } from './kit.js';
  * "Automatisch" in the chat (`concepts/auto-model-routing-2026-12/`, step 3): the
  * router at the top of the model picker; a harmless message runs on the everyday
  * model, a message with an IBAN on the model cleared for confidential data; each
- * answer says "Automatic · model" and why, and the chat header shows the level.
+ * answer's About this answer names the model and says why, and the chat header shows the level.
  *
  * Routing is switched on the way an admin does it: `modelRouting.json` in route mode
  * and a clearance on the stub model with tools, then a cache refresh. Both are put
@@ -106,12 +106,12 @@ defineWalkthrough({
     });
     await d.click(automatic);
 
-    // 2 · A harmless message: the everyday model answers, and the chip says Automatic.
+    // 2 · A harmless message: the everyday model answers; the chip stays as it always is.
     await d.step(2, 'A harmless message runs on the everyday model');
     await d.type(input, MESSAGES[look.language].hello);
     await d.click(page.getByRole('button', { name: t('common.send'), exact: true }));
     const firstChip = page.getByTestId('answer-basis-chip').filter({ visible: true }).last();
-    await expect(firstChip.getByTestId('answer-basis-router-name')).toBeVisible({
+    await expect(firstChip).toBeVisible({
       timeout: 30_000
     });
     await page.mouse.move(5, 5);
@@ -119,8 +119,9 @@ defineWalkthrough({
     await d.pause();
     await d.shot({
       slug: '02-everyday',
-      title: 'Automatic · the everyday model',
-      description: 'The chip under the answer reads "Automatic ·" and the model it picked.'
+      title: 'The everyday model answers',
+      description:
+        'The chip under the answer looks as with any model: AI-generated and the basis. Which model answered is in About this answer.'
     });
 
     // 3 · An IBAN makes the chat confidential: the cleared model answers, and the
@@ -139,7 +140,7 @@ defineWalkthrough({
       slug: '03-confidential',
       title: 'The chat is confidential',
       description:
-        'The header shows a lock with "Confidential"; the second answer names the model cleared for it.'
+        'The header shows a lock with "Confidential"; the second answer came from the model cleared for it.'
     });
 
     // 4 · About this answer says why.
