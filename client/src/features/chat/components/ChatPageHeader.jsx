@@ -29,7 +29,7 @@ import ExportDialog from './ExportDialog';
  * @param {Object} state.show - Which actions the page offers (booleans):
  *   `share` (only while the Share button is hidden), `newChat`, `export`, `canvas`,
  *   `backToChat`, `compare`, `parameters`, `settings`, `editApp`, `artifacts`,
- *   `allApps`, `deleteChat`
+ *   `allApps`, `handoff`, `deleteChat`
  * @param {Object} state.checked - `{ compare, parameters }`
  * @param {Object} state.disabled - `{ compare }`
  * @param {Object<string, () => void>} state.handlers - One per action id
@@ -59,6 +59,11 @@ export function chatHeaderMenuItems({ t, show, checked = {}, disabled = {}, hand
     { id: 'editApp', label: t('pages.appChat.editApp', 'Edit App'), icon: 'edit' },
     { id: 'artifacts', label: t('chatArtifacts.open', 'Artifacts'), icon: 'archive-box' },
     { id: 'allApps', label: t('common.backToAppsList', 'Back to apps list'), icon: 'arrowLeft' },
+    {
+      id: 'handoff',
+      label: t('agents.handoff.menu', 'Hand over to an agent'),
+      icon: 'arrows-right-left'
+    },
     {
       id: 'deleteChat',
       label: t('chatHeader.deleteChat', 'Delete chat'),
@@ -112,6 +117,8 @@ export function chatHeaderMenuItems({ t, show, checked = {}, disabled = {}, hand
  * @param {() => void} [props.onToggleSources] - Opens or closes the workspace
  * @param {() => void} [props.onBack] - Goes to the apps list
  * @param {() => void} [props.onChatDeleted] - The chat was deleted: leave it
+ * @param {() => void} [props.onHandOff] - Offer "Hand over to an agent" (a stored chat with
+ *   messages, for a person who may use agents)
  * @returns {JSX.Element}
  */
 export default function ChatPageHeader({
@@ -147,6 +154,7 @@ export default function ChatPageHeader({
   onCompareModeChange,
   compareModeDisabled = false,
   chatStored = false,
+  onHandOff,
   showSourcesButton = false,
   sourcesOpen = false,
   onToggleSources,
@@ -252,6 +260,7 @@ export default function ChatPageHeader({
       editApp: Boolean(editPath),
       artifacts: showArtifactsButton,
       allApps: showBackButton,
+      handoff: Boolean(onHandOff && canRename),
       deleteChat: canRename
     },
     checked: { compare: compareModeActive, parameters: parametersVisible },
@@ -268,6 +277,7 @@ export default function ChatPageHeader({
       editApp: () => navigate(editPath),
       artifacts: () => onOpenArtifacts?.(),
       allApps: () => (onBack ? onBack() : navigate('/apps')),
+      handoff: () => onHandOff?.(),
       deleteChat: () => {
         setDeleteError(null);
         setConfirmDelete(true);

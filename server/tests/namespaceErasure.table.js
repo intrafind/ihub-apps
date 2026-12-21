@@ -71,6 +71,8 @@ export const RUNTIME_ERASURE_TABLE = Object.freeze({
   'agent-chats': { filedUnder: 'user-agents', step: 'agents' },
   'agent-memory': { filedUnder: 'user-agents', step: 'agents' },
   'agent-chat-text': { filedUnder: 'user-agents', step: 'agents' },
+  // A conversation handed over to an agent, filed under the agent chat it went to.
+  'agent-handoffs': { filedUnder: 'chats', step: 'chats' },
   // A member's memory of a shared agent, filed under the member; share and
   // participant markers filed under the user they reach.
   'agent-member-memory': { filedUnder: 'user', step: 'agents' },

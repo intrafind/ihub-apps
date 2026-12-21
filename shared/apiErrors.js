@@ -688,6 +688,13 @@ export const AGENT_ERROR_CODES = Object.freeze({
    * its consent to run without approval.
    */
   AGENT_CONSENT_NOT_ALLOWED: 403,
+  /**
+   * The chat cannot be handed over to an agent: only its owner hands it over, and never a
+   * sub-agent's chat.
+   */
+  HANDOFF_NOT_ALLOWED: 403,
+  /** The chat has no message with text to hand over to an agent. */
+  HANDOFF_EMPTY: 400,
   /** No agent of this id that the caller may see. */
   AGENT_NOT_FOUND: 404,
   /** The caller has as many agents as `platform.agents.maxAgentsPerUser` allows (`details.limit`). */

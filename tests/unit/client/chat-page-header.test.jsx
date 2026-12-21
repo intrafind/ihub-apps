@@ -103,6 +103,22 @@ describe('chatHeaderMenuItems', () => {
     expect(items[1]).toMatchObject({ checked: true });
     expect(items[0].checked).toBeUndefined();
   });
+
+  it('offers the handoff to an agent before deleting, only when the page passes it', () => {
+    const onHandOff = jest.fn();
+    expect(
+      chatHeaderMenuItems({ t, show: { deleteChat: true }, handlers: {} }).map(item => item.id)
+    ).toEqual(['deleteChat']);
+    const items = chatHeaderMenuItems({
+      t,
+      show: { handoff: true, deleteChat: true },
+      handlers: { handoff: onHandOff }
+    });
+    expect(items.map(item => item.id)).toEqual(['handoff', 'deleteChat']);
+    expect(items[0].label).toBe('Hand over to an agent');
+    items[0].onSelect();
+    expect(onHandOff).toHaveBeenCalled();
+  });
 });
 
 describe('ChatPageHeader', () => {

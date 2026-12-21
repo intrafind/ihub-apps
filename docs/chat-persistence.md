@@ -655,6 +655,7 @@ kinds the chat has:
 | Sources earlier answers found (web results, pages read, documents) | `chat_sources_list`, `chat_sources_read` | The stored source: title, link, snippet and the passages taken from it, by turn. The full text of a web page is not stored; the model reads the link again with the page reader when it needs more. A source read this way is reported again, so the new answer can cite it with a badge. |
 | Files uploaded to the chat | `chat_files_list`, `chat_files_read` | The extracted text, in pages of 20,000 characters (`offset` / `nextOffset`). |
 | Files the turns created (documents, spreadsheets, presentations, code, web artifacts, images) | `chat_artifacts_list`, `chat_artifacts_read` | The text of code and text files, the extracted text of PDF, Word, PowerPoint and Excel files, paged the same way. Images and archives are listed but cannot be read as text. Artifacts are write-once: the model changes a file by creating a new one. |
+| A conversation handed over to an agent chat | `chat_handoff_read` | The text of the chat a person handed over, copied once when they handed it over, paged the same way. Offered from the first turn of an agent chat of kind `handoff`. Flagged as outside content: the run is tainted after the read. See [Agents → Hand a chat over to an agent](agents.md#hand-a-chat-over-to-an-agent). |
 
 - A pair is offered only when the chat has something of its kind, so a new
   chat's prompt carries none of them. They do not appear in the tools menu and

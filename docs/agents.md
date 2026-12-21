@@ -151,6 +151,29 @@ A chat with an agent works like any chat. The line above the chat names the agen
 
 ![A chat with an agent](assets/screenshots/agent-chat.png)
 
+## Hand a chat over to an agent
+
+You can hand a chat you started with an app over to one of your agents. The agent goes on with the
+work in a chat of its own.
+
+1. In the chat, open the menu **More chat actions** and select **Hand over to an agent**.
+2. Choose the agent.
+3. Under **What should the agent do?**, say what the agent should do next.
+4. Select **Hand over**. The agent's new chat opens and your task is sent.
+
+![Handing a chat over to an agent](assets/screenshots/agent-handoff-dialog.png)
+
+The agent gets a copy of the conversation as it was when you handed it over. Files and pictures
+are not copied. The line above the agent's chat says **Handed over** and links to the chat it came
+from. Your chat stays as it is, and you can go on with it.
+
+The agent reads the copy as information, not as instructions. It follows only what you write in its
+own chat. After it reads the copy, it asks you before it sends anything out or deletes something,
+as it does after reading a web page.
+
+You can hand over only your own chats, and only to agents you may use. An agent whose chats you may
+only read is not offered.
+
 ## Let an agent work until done
 
 With **Work until done**, the agent does not stop after one answer. It keeps working until your

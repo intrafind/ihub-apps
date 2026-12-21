@@ -20,6 +20,7 @@ import { matchesModelFilter, modelSupportsTools } from '../../../shared/modelCap
 import { applyHistoryFileBudget } from '../../../shared/historyFileBudget.js';
 import { copyKnownTokenParts } from '../../../shared/tokenEstimator.js';
 import { chatContextInventory } from './chatContextTools.js';
+import { isAgentId } from '../../../shared/agentDefinition.js';
 import { applyProjectTestScope } from '../knowledge/projectTestScope.js';
 import {
   isVoiceTurn,
@@ -749,10 +750,17 @@ class RequestBuilder {
       // and the model can call tools. A model that cannot keeps every earlier
       // file inline: it could not read back a file left out.
       const sendsHistory = Array.isArray(messages) && messages.length > 1;
-      const chatContext =
-        sendsHistory && app.sendChatHistory !== false && modelSupportsTools(model)
+      const historyContext = sendsHistory && app.sendChatHistory !== false;
+      // A conversation handed over to an agent is read from the chat's first
+      // turn on: an agent chat asks for the inventory on every turn, and keeps
+      // only the handoff when the turn sends no history.
+      const agentChat = isAgentId(app.id);
+      const inventory =
+        (historyContext || agentChat) && modelSupportsTools(model)
           ? await chatContextInventory({ chatId, user })
           : null;
+      const chatContext =
+        inventory && !historyContext ? (inventory.handoff ? { handoff: true } : null) : inventory;
       // The files of earlier turns stay inline within a share of the context
       // window; an older one is a stub the model reads with `chat_files_read`,
       // which the chat offers because it has files.

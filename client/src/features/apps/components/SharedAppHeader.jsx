@@ -82,7 +82,8 @@ function SharedAppHeader({
   showSourcesButton = false,
   sourcesOpen = false,
   onToggleSources,
-  onChatDeleted
+  onChatDeleted,
+  onHandOff
 }) {
   const navigate = useNavigate();
   const { t } = useTranslation();
@@ -175,6 +176,7 @@ function SharedAppHeader({
           sourcesOpen={sourcesOpen}
           onToggleSources={onToggleSources}
           onChatDeleted={onChatDeleted}
+          onHandOff={mode === 'chat' ? onHandOff : undefined}
         />
       </div>
 

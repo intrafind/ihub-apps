@@ -275,7 +275,8 @@ describe('the scan after a user deletion', () => {
       'artifacts',
       'chat-shares',
       'chat-share-messages',
-      'chat-share-recipients'
+      'chat-share-recipients',
+      'agent-handoffs'
     ];
     defineSeed(chatParts, async owner => {
       const { getChatRepository } = await import('../services/chat/ChatRepository.js');
@@ -321,6 +322,13 @@ describe('the scan after a user deletion', () => {
         runId: `chat_${owner}`,
         digest: 'FACT | r1 | Hello',
         results: { r1: { name: 'web_search', args: {}, content: 'Hello' } }
+      });
+      // A conversation handed over to the chat, filed under it.
+      const { getAgentHandoffStore } = await import('../services/agents/agentHandoff.js');
+      await getAgentHandoffStore().put(chatId, {
+        sourceChatId: `source-${owner}`,
+        text: `## 1. Person\n\nHello from ${owner}`,
+        messageCount: 1
       });
     });
     // Prompts: an own prompt, a preference, and a share of the other user's prompt.
