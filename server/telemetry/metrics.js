@@ -281,6 +281,8 @@ let guardrailDurationHistogram = null;
 let guardrailThreadJobsCounter = null;
 let guardrailThreadDurationHistogram = null;
 let guardrailBrowserEventsCounter = null;
+// masking (#4434)
+let guardrailMaskedCounter = null;
 // automatic model routing (#2900)
 let routingDecisionsCounter = null;
 let routingDurationHistogram = null;
@@ -1658,6 +1660,11 @@ function initializeOperationsInstruments(meter) {
       'What the browser check of the content guardrails reported: a warning in test mode, a message masked or edited after a warning, by event and the guardrail action',
     unit: '{event}'
   });
+  guardrailMaskedCounter = meter.createCounter('ihub.guardrail.masked', {
+    description:
+      'Values sent to a model as placeholders by a guardrail that masks, counted once per model call, by stage',
+    unit: '{value}'
+  });
   routingDecisionsCounter = meter.createCounter('ihub.routing.decisions', {
     description:
       "Model routing decisions by rollout mode, outcome and the rank of the turn's sensitivity level (per process: sum across workers)",
@@ -2829,8 +2836,26 @@ export function recordGuardrailEvalDetector(detector, seconds, errorType) {
 }
 
 /** The action a guardrail took on the call (`pass` when it took none). */
-export const GUARDRAIL_ACTIONS = Object.freeze(['pass', 'observe', 'warn', 'block']);
+export const GUARDRAIL_ACTIONS = Object.freeze(['pass', 'observe', 'mask', 'warn', 'block']);
 const GUARDRAIL_ACTION_SET = new Set(GUARDRAIL_ACTIONS);
+
+/**
+ * Record the values one model call sent as placeholders (`ihub.guardrail.masked`).
+ * Never a kind or a value: only how many.
+ *
+ * @param {number} count - Distinct values masked in the call
+ * @param {string} [stage='input'] - One of {@link GUARDRAIL_STAGES}
+ *
+ * @example
+ * recordGuardrailMasked(2);
+ */
+export function recordGuardrailMasked(count, stage = 'input') {
+  if (!guardrailMaskedCounter) return;
+  if (!Number.isInteger(count) || count <= 0) return;
+  safely('guardrail masked', () =>
+    guardrailMaskedCounter.add(count, { 'guardrail.stage': inSet(stage, GUARDRAIL_STAGE_SET) })
+  );
+}
 
 /** What the browser check reports (`POST /api/guardrails/browser-events`). */
 export const GUARDRAIL_BROWSER_EVENTS = Object.freeze([

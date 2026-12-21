@@ -197,6 +197,7 @@ export default function GuardrailForm({ value, onChange, isNew, takenIds = [], c
   const onError = value.onError || (value.action === 'block' ? 'closed' : 'open');
   // The browser sees only what a person types, and never secrets.
   const browserPossible =
+    value.action !== 'mask' &&
     (value.stages || []).includes('input') &&
     (value.scope || ['userMessage', 'attachments']).includes('userMessage') &&
     detectors.some(detector => ['builtin', 'wordlist', 'regex'].includes(detector.type));
@@ -297,7 +298,16 @@ export default function GuardrailForm({ value, onChange, isNew, takenIds = [], c
               checked={(value.stages || []).includes(stage)}
               onChange={on => set({ stages: toggle(value.stages, stage, on) })}
               label={t(`admin.guardrails.edit.stageLabel.${stage}`, stage)}
-              hint={t(`admin.guardrails.edit.stageHint.${stage}`, '')}
+              hint={
+                value.action === 'mask' && stage !== 'input'
+                  ? t(
+                      'admin.guardrails.edit.stageMaskHint',
+                      'A guardrail that masks checks requests only.'
+                    )
+                  : t(`admin.guardrails.edit.stageHint.${stage}`, '')
+              }
+              // A guardrail that masks always checks the request, and only it.
+              disabled={value.action === 'mask'}
             />
           ))}
         </fieldset>
@@ -499,7 +509,17 @@ export default function GuardrailForm({ value, onChange, isNew, takenIds = [], c
               name={`${formId}-action`}
               value={action}
               current={value.action}
-              onChange={next => set({ action: next })}
+              onChange={next =>
+                set(
+                  next === 'mask'
+                    ? {
+                        action: next,
+                        stages: ['input'],
+                        browser: { ...value.browser, enabled: false }
+                      }
+                    : { action: next }
+                )
+              }
               label={t(`admin.guardrails.action.${action}`, action)}
               hint={t(`admin.guardrails.actionHint.${action}`, '')}
             />
@@ -522,7 +542,38 @@ export default function GuardrailForm({ value, onChange, isNew, takenIds = [], c
             ))}
           </fieldset>
         )}
-        {value.action !== 'observe' && !answersOnly && (
+        {value.action === 'mask' && (
+          <fieldset className="space-y-2" data-testid="guardrail-mask-options">
+            <legend className={LABEL_CLASS}>
+              {t('admin.guardrails.edit.maskOptions', 'Masking')}
+            </legend>
+            <Check
+              checked={value.restore !== false}
+              onChange={on => set({ restore: on })}
+              label={t(
+                'admin.guardrails.edit.restore',
+                'Show people the real values in the answer'
+              )}
+              hint={t(
+                'admin.guardrails.edit.restoreHint',
+                'The model writes placeholders such as [EMAIL_1]; iHub puts the values back before people read the answer. Turn off to leave the placeholders.'
+              )}
+            />
+            <Check
+              checked={value.nonText === 'block'}
+              onChange={on => set({ nonText: on ? 'block' : 'pass' })}
+              label={t(
+                'admin.guardrails.edit.nonTextBlock',
+                'Refuse messages with images, audio or files that cannot be masked'
+              )}
+              hint={t(
+                'admin.guardrails.edit.nonTextHint',
+                'Text from uploaded documents is masked. Images and audio cannot be: without this, they are sent as they are.'
+              )}
+            />
+          </fieldset>
+        )}
+        {value.action !== 'observe' && value.action !== 'mask' && !answersOnly && (
           <fieldset className="space-y-2">
             <legend className={LABEL_CLASS}>
               {t('admin.guardrails.edit.override', 'People may send anyway')}
@@ -592,28 +643,30 @@ export default function GuardrailForm({ value, onChange, isNew, takenIds = [], c
             label={t('admin.guardrails.edit.onErrorClosed', 'Refuse the message')}
           />
         </fieldset>
-        <fieldset className="space-y-2">
-          <legend className={LABEL_CLASS}>
-            {t(
-              'admin.guardrails.edit.unattended',
-              'Where nobody can answer a warning (workflows, scheduled tasks, the API)'
-            )}
-          </legend>
-          <Radio
-            name={`${formId}-unattended`}
-            value="observe"
-            current={value.unattended || 'observe'}
-            onChange={next => set({ unattended: next })}
-            label={t('admin.guardrails.edit.unattendedObserve', 'Only record it')}
-          />
-          <Radio
-            name={`${formId}-unattended`}
-            value="block"
-            current={value.unattended || 'observe'}
-            onChange={next => set({ unattended: next })}
-            label={t('admin.guardrails.edit.unattendedBlock', 'Block the call')}
-          />
-        </fieldset>
+        {value.action !== 'mask' && (
+          <fieldset className="space-y-2">
+            <legend className={LABEL_CLASS}>
+              {t(
+                'admin.guardrails.edit.unattended',
+                'Where nobody can answer a warning (workflows, scheduled tasks, the API)'
+              )}
+            </legend>
+            <Radio
+              name={`${formId}-unattended`}
+              value="observe"
+              current={value.unattended || 'observe'}
+              onChange={next => set({ unattended: next })}
+              label={t('admin.guardrails.edit.unattendedObserve', 'Only record it')}
+            />
+            <Radio
+              name={`${formId}-unattended`}
+              value="block"
+              current={value.unattended || 'observe'}
+              onChange={next => set({ unattended: next })}
+              label={t('admin.guardrails.edit.unattendedBlock', 'Block the call')}
+            />
+          </fieldset>
+        )}
       </Section>
 
       <Section

@@ -4315,6 +4315,7 @@
         "conversations": "number",
         "errors": "number",
         "events": "number",
+        "masked": "number",
         "observed": "number",
         "overridden": "number",
         "people": "number",
@@ -4326,6 +4327,7 @@
         {
           "block": "number",
           "error": "number",
+          "mask": "number",
           "observe": "number",
           "t": "string",
           "warn": "number"
@@ -4337,6 +4339,7 @@
         "conversations": "number",
         "errors": "number",
         "events": "number",
+        "masked": "number",
         "observed": "number",
         "overridden": "number",
         "people": "number",

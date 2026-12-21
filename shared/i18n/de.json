@@ -7844,7 +7844,8 @@
           "observed": "Nur protokolliert",
           "overridden": "Trotzdem gesendet",
           "errors": "Fehler und Zeitüberschreitungen",
-          "people": "Personen"
+          "people": "Personen",
+          "masked": "Maskiert"
         },
         "overTime": "Ereignisse im Zeitverlauf",
         "overTimeHelp": "„Nur protokolliert“ zählt, was Guardrails im Beobachtungsmodus gefunden haben: worauf sie reagiert hätten.",
@@ -11327,12 +11328,14 @@
         "observe": "Beobachten",
         "warn": "Warnen",
         "block": "Blockieren",
-        "pass": "Nichts gefunden"
+        "pass": "Nichts gefunden",
+        "mask": "Maskieren"
       },
       "actionHint": {
         "observe": "Funde nur protokollieren. Nutzer merken nichts. Beginnen Sie hier und sehen Sie sich zuerst die Treffer an.",
         "warn": "Die Meldung zeigen und Nutzer entscheiden lassen.",
-        "block": "Die Nachricht nicht an das Modell senden oder die Antwort zurückziehen."
+        "block": "Die Nachricht nicht an das Modell senden oder die Antwort zurückziehen.",
+        "mask": "Die Nachricht mit Platzhaltern wie [EMAIL_1] statt der Werte senden. In der Antwort sehen die Personen die echten Werte."
       },
       "stage": {
         "input": "Nachricht",
@@ -11389,19 +11392,24 @@
       "switch": {
         "title": {
           "block": "Nachrichten ab jetzt blockieren?",
-          "warn": "Ab jetzt warnen?"
+          "warn": "Ab jetzt warnen?",
+          "mask": "Werte maskieren?"
         },
         "hits": {
           "block_one": "In den letzten 7 Tagen hätte dies {{count}} Nachricht von {{people}} blockiert.",
           "block_other": "In den letzten 7 Tagen hätte dies {{count}} Nachrichten von {{people}} blockiert.",
           "warn_one": "In den letzten 7 Tagen hätte dies bei {{count}} Nachricht von {{people}} gewarnt.",
-          "warn_other": "In den letzten 7 Tagen hätte dies bei {{count}} Nachrichten von {{people}} gewarnt."
+          "warn_other": "In den letzten 7 Tagen hätte dies bei {{count}} Nachrichten von {{people}} gewarnt.",
+          "mask_one": "In den letzten 7 Tagen hätte dies Werte in {{count}} Nachricht von {{people}} maskiert.",
+          "mask_other": "In den letzten 7 Tagen hätte dies Werte in {{count}} Nachrichten von {{people}} maskiert."
         },
         "noHits": "In den letzten 7 Tagen hat sie nichts gefunden.",
         "unknown": "Die Treffer der letzten 7 Tage konnten nicht geladen werden. Was dies bewirkt hätte, ist daher unbekannt.",
         "consequence": {
           "block": "Ab der nächsten Nachricht sehen Nutzer die Meldung der Guardrail statt einer Antwort, wenn sie etwas findet.",
-          "warn": "Ab der nächsten Nachricht sehen Nutzer die Meldung der Guardrail mit der Antwort, wenn sie in einer Antwort etwas findet. Eine Warnung zu einer Nachricht wird wie unter „Wo niemand auf eine Warnung antworten kann“ behandelt, bis der Chat vor dem Senden nachfragt."
+          "warn": "Ab der nächsten Nachricht sehen Nutzer die Meldung der Guardrail mit der Antwort, wenn sie in einer Antwort etwas findet. Eine Warnung zu einer Nachricht wird wie unter „Wo niemand auf eine Warnung antworten kann“ behandelt, bis der Chat vor dem Senden nachfragt.",
+          "mask": "Ab der nächsten Nachricht erhält das Modell Platzhalter wie [EMAIL_1] statt der gefundenen Werte. In der Antwort sehen die Personen die echten Werte.",
+          "maskKeep": "Ab der nächsten Nachricht erhält das Modell Platzhalter wie [EMAIL_1] statt der gefundenen Werte. Die Antwort zeigt die Platzhalter; Werkzeuge erhalten weiterhin die echten Werte."
         },
         "confirm": "Speichern und anwenden"
       },
@@ -11503,7 +11511,13 @@
         "browserActive": "Aktiv",
         "browserActiveHint": "Personen sehen unter dem Nachrichtenfeld, was sie gefunden hat, und werden vor dem Senden gefragt.",
         "browserUnavailable": "Nur für eine Guardrail, die Nachrichten mit Mustern oder Wortlisten prüft. Geheimnisse dieser Installation werden nie an einen Browser gesendet.",
-        "browserExposed": "Die Wortlisten und Muster dieser Guardrail werden an die Browser der Personen gesendet, für die sie gilt. Dort sind sie lesbar."
+        "browserExposed": "Die Wortlisten und Muster dieser Guardrail werden an die Browser der Personen gesendet, für die sie gilt. Dort sind sie lesbar.",
+        "maskOptions": "Maskieren",
+        "restore": "In der Antwort die echten Werte zeigen",
+        "restoreHint": "Das Modell schreibt Platzhalter wie [EMAIL_1]; iHub setzt die Werte wieder ein, bevor die Antwort angezeigt wird. Ausschalten, um die Platzhalter stehen zu lassen.",
+        "nonTextBlock": "Nachrichten mit Bildern, Audio oder Dateien ablehnen, die sich nicht maskieren lassen",
+        "nonTextHint": "Text aus hochgeladenen Dokumenten wird maskiert. Bilder und Audio nicht: Ohne diese Einstellung werden sie unverändert gesendet.",
+        "stageMaskHint": "Eine maskierende Regel prüft nur Anfragen."
       },
       "tryIt": {
         "sample": "Beispieltext",
@@ -15939,7 +15953,12 @@
       "refusedBecause_one": "Nicht an das Modell gesendet: Die Inhaltsregel {{names}} hat {{found}} gefunden.",
       "refusedBecause_other": "Nicht an das Modell gesendet: Die Inhaltsregeln {{names}} haben {{found}} gefunden.",
       "withdrawnBecause_one": "Zurückgezogen: Die Inhaltsregel {{names}} hat {{found}} gefunden.",
-      "withdrawnBecause_other": "Zurückgezogen: Die Inhaltsregeln {{names}} haben {{found}} gefunden."
+      "withdrawnBecause_other": "Zurückgezogen: Die Inhaltsregeln {{names}} haben {{found}} gefunden.",
+      "protected": "Geschützt",
+      "protectedLabel": ": zeigen, was als Platzhalter gesendet wurde",
+      "protectedDetail_one": "Ein Wert wurde als Platzhalter an das Modell gesendet: {{kinds}}.",
+      "protectedDetail_other": "{{count}} Werte wurden als Platzhalter an das Modell gesendet: {{kinds}}.",
+      "protectedNonText": "Bilder, Audio und Dateien wurden unverändert gesendet: Sie lassen sich nicht maskieren."
     },
     "kinds": {
       "email": "eine E-Mail-Adresse",
@@ -15998,6 +16017,18 @@
     },
     "composer": {
       "found": "Sieht aus wie: {{found}}"
+    },
+    "kindNames": {
+      "email": "E-Mail-Adressen",
+      "phone": "Telefonnummern",
+      "iban": "IBANs",
+      "creditCard": "Kreditkartennummern",
+      "deTaxId": "Steuer-IDs",
+      "providerKey": "API-Schlüssel",
+      "privateKey": "private Schlüssel",
+      "secret": "Schlüssel oder Passwörter dieser Installation",
+      "word": "gelistete Wörter",
+      "custom": "Werte, die einer Regel entsprechen"
     }
   },
   "apiErrors": {
