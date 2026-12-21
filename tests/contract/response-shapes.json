@@ -2539,7 +2539,12 @@
         },
         "levelRules": ["object"],
         "levels": ["object"],
+        "manualSelection": "string",
         "mode": "string",
+        "override": {
+          "groups": [],
+          "reasonRequired": "boolean"
+        },
         "router": {
           "candidates": "array",
           "defaultRoute": "object",
