@@ -54,6 +54,7 @@ import {
 import { AGENT_LIMITS } from '../../../shared/agentDefinition.js';
 import { getAgentLessonStore, MAX_LESSONS_PER_AGENT, newLessonId } from './agentLessons.js';
 import { getAgentChatIndex } from './agentChats.js';
+import { chatIsTainted } from '../run/chatTaint.js';
 import { getAgentMemoryStore, MAX_MEMORY_CHARS } from './agentMemory.js';
 
 const COMPONENT = 'AgentLearning';
@@ -129,7 +130,9 @@ export const LEARNING_ANSWER_SCHEMA = Object.freeze({
           critical: { type: 'boolean' },
           runs: { type: 'array', items: { type: 'string' } }
         },
-        required: ['kind', 'text', 'runs', 'critical'],
+        // Every key is required: OpenAI's strict structured outputs refuse a schema
+        // that leaves one out. `match` may be null and `why` empty.
+        required: ['match', 'kind', 'text', 'why', 'critical', 'runs'],
         additionalProperties: false
       }
     }
@@ -198,10 +201,14 @@ export async function collectRuns(
       const at = Date.parse(entry.endedAt);
       return Number.isFinite(at) && at > from && at <= now;
     })
-    .sort((a, b) => String(b.endedAt).localeCompare(String(a.endedAt)))
-    .slice(0, MAX_RUNS_PER_PASS);
+    .sort((a, b) => String(b.endedAt).localeCompare(String(a.endedAt)));
   const runs = [];
   for (const entry of entries) {
+    if (runs.length >= MAX_RUNS_PER_PASS) break;
+    // The index flag is only as old as this job: an entry written before it, or
+    // touched since by an upsert that did not know, may hide a tainted chat. The
+    // chat's own mark decides; without the chat, an entry with no flag is skipped.
+    if (!(await chatIsClean(chats, entry))) continue;
     const isOwn = own.has(String(entry.ownerId ?? ''));
     const run = {
       ref: `r${runs.length + 1}`,
@@ -220,6 +227,20 @@ export async function collectRuns(
     runs.push(run);
   }
   return runs;
+}
+
+/** The statuses of a lesson the owner decided. */
+const DECIDED = new Set(['approved', 'rejected']);
+
+/** Whether a run's chat is known not to be tainted. */
+async function chatIsClean(chats, entry) {
+  if (typeof chats?.getChat !== 'function') return entry.tainted === false;
+  try {
+    const chat = await chats.getChat(entry.chatId);
+    return Boolean(chat) && !chatIsTainted(chat);
+  } catch {
+    return false;
+  }
 }
 
 /** The owner's last messages in a chat; none when the chat cannot be read. */
@@ -574,9 +595,20 @@ async function pass(agent, { user, trigger, now }, deps) {
     minRuns: settings.minRuns,
     windowDays: settings.windowDays
   });
-  for (const id of merged.removed) await store.remove(agent.id, id);
+  // The owner may have decided a lesson during the model call: such a lesson
+  // is kept as decided, never written back or removed with this pass's copy.
+  const decidedMeanwhile = async (id, before) => {
+    const stored = await store.get(agent.id, id);
+    return DECIDED.has(stored?.status) && stored.status !== before?.status;
+  };
+  const before = new Map(lessons.map(lesson => [lesson.id, lesson]));
+  for (const id of merged.removed) {
+    if (!(await decidedMeanwhile(id, before.get(id)))) await store.remove(agent.id, id);
+  }
   for (const lesson of merged.lessons) {
-    if (merged.changed.has(lesson.id)) await store.put(lesson);
+    if (!merged.changed.has(lesson.id)) continue;
+    if (await decidedMeanwhile(lesson.id, before.get(lesson.id))) continue;
+    await store.put(lesson);
   }
   const outcome =
     runs.length === 0 ? 'no_runs' : merged.proposed.length > 0 ? 'proposed' : 'nothing_found';

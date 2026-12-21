@@ -34,6 +34,7 @@ const { getAgentLessonStore } = await import('../services/agents/agentLessons.js
 const { deleteAgentWithData } = await import('../services/agents/agentDeletion.js');
 const learning = await import('../services/agents/learningJob.js');
 const { settleAgentRun } = await import('../services/agents/agentRunEnd.js');
+const { getChatRepository } = await import('../services/chat/ChatRepository.js');
 
 const { collectRuns, mergeFindings, parseFindings, runLearningPass, runNightlyLearning } = learning;
 
@@ -434,6 +435,39 @@ describe('agent learning: which runs are read', () => {
     );
   });
 
+  it("goes by the chat's own mark, and skips an entry it cannot vouch for", async () => {
+    const agent = await newAgent();
+    await endedRun(agent.id, 'mark-clean');
+    await endedRun(agent.id, 'mark-tainted');
+    await endedRun(agent.id, 'mark-gone');
+    const stored = {
+      'mark-clean': { id: 'mark-clean' },
+      'mark-tainted': { id: 'mark-tainted', taintedAt: new Date(NOW - DAY).toISOString() }
+    };
+    const chats = {
+      ...fakeChats({}),
+      async getChat(chatId) {
+        return stored[chatId] || null;
+      }
+    };
+    const window = { since: 0, now: NOW, windowDays: 30, ownerIds: [ADA.id] };
+    const runs = await collectRuns(agent, { ...window, chats });
+    assert.deepEqual(
+      runs.map(run => run.chatId),
+      ['mark-clean'],
+      'the index says untainted, the chat says otherwise'
+    );
+
+    const legacy = { ...(await getAgentChatIndex().get(agent.id, 'mark-clean')) };
+    delete legacy.tainted;
+    const noRepo = await collectRuns(agent, {
+      ...window,
+      index: { list: async () => [{ ...legacy, chatId: 'legacy-unknown' }] },
+      chats: fakeChats({})
+    });
+    assert.deepEqual(noRepo, [], 'no flag and no chat to read: skipped');
+  });
+
   it('marks the chat tainted for good once a tainted run ended in it', async () => {
     const agent = await newAgent();
     const chat = {
@@ -494,6 +528,52 @@ describe('agent learning: a pass', () => {
     assert.equal(lesson.status, 'proposed');
     assert.equal(lesson.evidence.length, 3);
     assert.equal((await store.getState(agent.id)).lastPassAt, new Date(NOW).toISOString());
+  });
+
+  it('keeps a lesson the owner decided while the model was answering', async () => {
+    const agent = await turnLearningOn(await newAgent());
+    const store = getAgentLessonStore();
+    const lesson = {
+      id: 'lsn_dec1ded00000000a',
+      agentId: agent.id,
+      kind: 'instruction',
+      text: 'Ask which quarter.',
+      why: 'Seen before.',
+      critical: false,
+      status: 'proposed',
+      evidence: [{ chatId: 'd-0', endedAt: new Date(NOW - 2 * DAY).toISOString(), own: true }],
+      lastSeenAt: new Date(NOW - 2 * DAY).toISOString()
+    };
+    await store.put(lesson);
+    await endedRun(agent.id, 'd-1');
+    const llm = fakeLlm(() => ({
+      lessons: [
+        {
+          kind: 'instruction',
+          match: lesson.id,
+          text: lesson.text,
+          why: 'Seen again.',
+          critical: false,
+          runs: ['r1']
+        }
+      ]
+    }));
+    const complete = llm.complete;
+    llm.complete = async params => {
+      await store.put({ ...(await store.get(agent.id, lesson.id)), status: 'approved' });
+      return complete(params);
+    };
+    const deps = { llm, model: { id: 'house-model' }, ownerIds: [ADA.id], chats: fakeChats({}) };
+    await runLearningPass(agent, { user: ADA, now: NOW }, deps);
+    assert.equal(llm.calls.length, 1);
+    const stored = await store.get(agent.id, lesson.id);
+    assert.equal(stored?.status, 'approved', 'not written back as proposed');
+    assert.equal(stored.evidence.length, 1, "this pass's copy is not stored");
+  });
+
+  it('asks for every key of a lesson, as strict structured outputs require', () => {
+    const item = learning.LEARNING_ANSWER_SCHEMA.properties.lessons.items;
+    assert.deepEqual([...item.required].sort(), Object.keys(item.properties).sort());
   });
 
   it('runs one pass of an agent at a time', async () => {
@@ -647,6 +727,7 @@ describe('agent learning: the owner decides', () => {
     const off = await drive(route.collect, { user: ADA, params: { agentId: agent.id } });
     assert.equal(off.statusCode, 400);
     await turnLearningOn(agent);
+    await getChatRepository().ensureChat({ chatId: 'now-1', ownerId: ADA.id, appId: agent.id });
     await endedRun(agent.id, 'now-1', { at: Date.now() - 1000 });
     const original = llmClient.complete;
     llmClient.complete = async () => ({
