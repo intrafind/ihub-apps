@@ -147,7 +147,9 @@ function ReviewDetail({ review, language, levelName, kindLabel, onDecided, onBac
       );
       onDecided(response.data);
     } catch (err) {
-      setError(getAdminApiErrorMessage(err));
+      const message = getAdminApiErrorMessage(err);
+      setError(message);
+      announce(message);
     } finally {
       setBusy(false);
     }
@@ -359,11 +361,7 @@ function ReviewDetail({ review, language, levelName, kindLabel, onDecided, onBac
                   {t('admin.routingReviews.reject', 'Reject')}
                 </button>
               </div>
-              {error && (
-                <p role="alert" className="text-sm text-danger">
-                  {error}
-                </p>
-              )}
+              {error && <p className="text-sm text-danger">{error}</p>}
             </div>
           )}
         </section>
@@ -388,6 +386,7 @@ function AdminRoutingReviewsPage() {
   const [levels, setLevels] = useState([]);
   // The open request, keyed by its id so a change of the URL shows no stale one.
   const [detail, setDetail] = useState(null);
+  const announce = useAnnounce();
 
   const load = useAdminConfigLoad({
     sources: {
@@ -414,13 +413,15 @@ function AdminRoutingReviewsPage() {
         if (!cancelled) setDetail({ id: reviewId, review: response.data, error: null });
       })
       .catch(err => {
-        if (!cancelled)
-          setDetail({ id: reviewId, review: null, error: getAdminApiErrorMessage(err) });
+        if (cancelled) return;
+        const message = getAdminApiErrorMessage(err);
+        setDetail({ id: reviewId, review: null, error: message });
+        announce(message);
       });
     return () => {
       cancelled = true;
     };
-  }, [reviewId]);
+  }, [reviewId, announce]);
   const current = reviewId && detail?.id === reviewId ? detail : null;
   const review = current?.review ?? null;
   const detailError = current?.error ?? null;
@@ -467,9 +468,7 @@ function AdminRoutingReviewsPage() {
                 onBack={() => navigate('/admin/routing-reviews')}
               />
             ) : detailError ? (
-              <p role="alert" className="text-sm text-danger">
-                {detailError}
-              </p>
+              <p className="text-sm text-danger">{detailError}</p>
             ) : (
               <p className="text-sm text-fg-muted">{t('common.loading', 'Loading...')}</p>
             )
