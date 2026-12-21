@@ -120,12 +120,13 @@ jobs:
         env:
           IMAGE: ghcr.io/${{ github.repository }}:${{ steps.release.outputs.version }}
         run: |
-          mkdir -p "$CONTENTS_DIR"
-          chmod 777 "$CONTENTS_DIR"
+          # A named volume takes the owner of /app/contents in the image, so the
+          # release's own user can write to it.
+          docker volume create ihub-upgrade-contents
           docker run --rm -d --name ihub-previous \
             -e JWT_SECRET=upgrade-smoke-secret \
             -e NODE_ENV=production \
-            -v "$PWD/$CONTENTS_DIR:/app/contents" \
+            -v ihub-upgrade-contents:/app/contents \
             -p 3000:3000 \
             "$IMAGE"
           if ! timeout 120 bash -c 'until curl -fs http://localhost:3000/api/health; do sleep 2; done'; then
@@ -134,8 +135,12 @@ jobs:
             exit 1
           fi
           docker stop ihub-previous
-          # The image runs as its own user; hand the files to the runner's user.
-          sudo chown -R "$(id -u):$(id -g)" "$CONTENTS_DIR"
+          # Copy what it wrote out of the volume, owned by the runner's user.
+          mkdir -p "$CONTENTS_DIR"
+          docker run --rm --user 0 --entrypoint sh \
+            -v ihub-upgrade-contents:/src:ro \
+            -v "$PWD/$CONTENTS_DIR:/dst" \
+            "$IMAGE" -c "cp -a /src/. /dst/ && chown -R $(id -u):$(id -g) /dst"
           jq '.migrations | length' "$CONTENTS_DIR/.migration-history.json" > "$RUNNER_TEMP/applied-before"
           echo "Migrations applied by the last release: $(cat "$RUNNER_TEMP/applied-before")"
 
