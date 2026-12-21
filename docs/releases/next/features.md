@@ -1,5 +1,17 @@
 # Features — Unreleased
 
+## See which model wrote each answer
+
+**For:** users · **Available:** on by default
+
+The chip under each answer now ends with the name of the model that wrote it, for example
+**Model knowledge · GPT-4o**. You see it on every answer, also after you reopen a chat. When
+automatic model routing picks the model for you later, this is where you see its choice.
+
+**About this answer** names the model too. Answers written before this update show no model.
+
+**Learn more:** [Answer Sources](../../answer-sources.md)
+
 ## See how sensitive chats are before automatic model routing
 
 **For:** admins · **Available:** off by default; switch it on in a file

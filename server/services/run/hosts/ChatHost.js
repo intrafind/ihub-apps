@@ -563,6 +563,19 @@ export function completedTurnResult({ result, run }) {
 }
 
 /** The host of a chat turn: one host serves one turn of one `ChatService`. */
+/**
+ * The fields stored with a turn's answer: the host's own (`persist.assistant`)
+ * and the id of the model that wrote it, which the chat names under the answer
+ * with or without automatic routing.
+ *
+ * @param {Object} turn - The turn (`turn.model`)
+ * @param {Object} [extra] - Further fields for the stored answer
+ * @returns {Object}
+ */
+export function answerFields(turn, extra) {
+  return { ...(extra || {}), ...(turn.model?.id ? { model: turn.model.id } : {}) };
+}
+
 export class ChatHost {
   /**
    * @param {import('../../chat/ChatService.js').default} svc - the chat service the turn
@@ -1828,7 +1841,7 @@ export class ChatHost {
           runId,
           summary: result?.tainted === true ? { ...outcome, tainted: true } : outcome,
           clientConnected: clientConnectedOf(persist, chatId),
-          message: persist.assistant,
+          message: answerFields(turn, persist.assistant),
           runLog: svc.runLog,
           takeLeftover: turn.leftover.takerFor(outcome.status, outcome.abortCause?.kind)
         });
@@ -2213,6 +2226,7 @@ export class ChatHost {
         chatId: turn.chatId,
         runId: turn.runId,
         summary,
+        message: answerFields(turn),
         clientConnected: hasChatClient(turn.chatId),
         onlyIfUnanswered: true,
         runLog: this.svc.runLog

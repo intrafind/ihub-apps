@@ -268,6 +268,8 @@ function addCompletionMetadata(extras, run, finished) {
     if (run.answerBasis) extras.answerBasis = run.answerBasis;
     // The server's provenance object: the "AI generated" details under the answer.
     if (run.provenance) extras.provenance = run.provenance;
+    // The model that wrote it (`run/started.model`): named in the chip under the answer.
+    if (typeof run.model === 'string' && run.model) extras.modelId = run.model;
     if (run.finishReason !== null && run.finishReason !== undefined) {
       extras.finishReason = run.finishReason;
     }
