@@ -759,8 +759,8 @@ class RequestBuilder {
         (historyContext || agentChat) && modelSupportsTools(model)
           ? await chatContextInventory({ chatId, user })
           : null;
-      const chatContext =
-        inventory && !historyContext ? (inventory.handoff ? { handoff: true } : null) : inventory;
+      let chatContext = inventory;
+      if (inventory && !historyContext) chatContext = inventory.handoff ? { handoff: true } : null;
       // The files of earlier turns stay inline within a share of the context
       // window; an older one is a stub the model reads with `chat_files_read`,
       // which the chat offers because it has files.

@@ -89,6 +89,53 @@ export default function HandoffDialog({ chatId, onClose }) {
 
   const nameOf = agent => getLocalizedContent(agent.name, i18n.language) || agent.id;
 
+  let agentChoice;
+  if (agents === null) {
+    agentChoice = <LoadingSpinner />;
+  } else if (agents.length === 0) {
+    agentChoice = (
+      <p data-testid="handoff-no-agents">
+        {t('agents.handoff.noAgents')}{' '}
+        <Link to="/agents/new" className="text-link underline" onClick={onClose}>
+          {t('agents.handoff.createAgent')}
+        </Link>
+      </p>
+    );
+  } else {
+    agentChoice = (
+      <fieldset>
+        <legend className="mb-2 font-medium">{t('agents.handoff.agentLabel')}</legend>
+        <div className="max-h-56 space-y-1 overflow-y-auto">
+          {agents.map(agent => (
+            <label
+              key={agent.id}
+              className={`flex cursor-pointer items-start gap-3 rounded-control border px-3 py-2 ${
+                selected === agent.id ? 'border-primary bg-subtle' : 'border-line hover:bg-subtle'
+              }`}
+            >
+              <input
+                type="radio"
+                name="handoff-agent"
+                value={agent.id}
+                checked={selected === agent.id}
+                onChange={() => setSelected(agent.id)}
+                className="mt-1"
+              />
+              <span className="min-w-0">
+                <span className="block font-medium">{nameOf(agent)}</span>
+                {agent.goal && (
+                  <span className="block truncate text-xs text-fg-muted">
+                    {getLocalizedContent(agent.goal, i18n.language)}
+                  </span>
+                )}
+              </span>
+            </label>
+          ))}
+        </div>
+      </fieldset>
+    );
+  }
+
   return (
     <Modal
       isOpen
@@ -117,49 +164,7 @@ export default function HandoffDialog({ chatId, onClose }) {
           <div className="space-y-4 overflow-y-auto px-6 py-4 text-sm text-fg">
             <p className="text-fg-muted">{t('agents.handoff.intro')}</p>
 
-            {agents === null ? (
-              <LoadingSpinner />
-            ) : agents.length === 0 ? (
-              <p data-testid="handoff-no-agents">
-                {t('agents.handoff.noAgents')}{' '}
-                <Link to="/agents/new" className="text-link underline" onClick={onClose}>
-                  {t('agents.handoff.createAgent')}
-                </Link>
-              </p>
-            ) : (
-              <fieldset>
-                <legend className="mb-2 font-medium">{t('agents.handoff.agentLabel')}</legend>
-                <div className="max-h-56 space-y-1 overflow-y-auto">
-                  {agents.map(agent => (
-                    <label
-                      key={agent.id}
-                      className={`flex cursor-pointer items-start gap-3 rounded-control border px-3 py-2 ${
-                        selected === agent.id
-                          ? 'border-primary bg-subtle'
-                          : 'border-line hover:bg-subtle'
-                      }`}
-                    >
-                      <input
-                        type="radio"
-                        name="handoff-agent"
-                        value={agent.id}
-                        checked={selected === agent.id}
-                        onChange={() => setSelected(agent.id)}
-                        className="mt-1"
-                      />
-                      <span className="min-w-0">
-                        <span className="block font-medium">{nameOf(agent)}</span>
-                        {agent.goal && (
-                          <span className="block truncate text-xs text-fg-muted">
-                            {getLocalizedContent(agent.goal, i18n.language)}
-                          </span>
-                        )}
-                      </span>
-                    </label>
-                  ))}
-                </div>
-              </fieldset>
-            )}
+            {agentChoice}
 
             {agents?.length > 0 && (
               <div>
