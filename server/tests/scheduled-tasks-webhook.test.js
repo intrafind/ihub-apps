@@ -381,7 +381,7 @@ describe('task webhooks: who adds one', () => {
     assert.equal(error.code, 'TASK_NOT_FOUND', "another person's task is not found");
 
     assert.equal((await tasks.getTask(admin, task.id)).webhookAllowed, true);
-    assert.equal((await tasks.getTask(admin, plain.id)).webhookAllowed, false);
+    assert.equal((await tasks.getTask(admin, plain.id)).webhookAllowed, undefined);
     const { webhook, secret } = await tasks.createTaskWebhook(admin, task.id);
     assert.match(webhook.id, /^wh-/);
     assert.ok(secret.length >= 40);

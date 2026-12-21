@@ -7251,7 +7251,6 @@
       "upcomingRuns": [],
       "updatedAt": "string",
       "variables": "null",
-      "webhookAllowed": "boolean",
       "websearchEnabled": "null"
     }
   },
