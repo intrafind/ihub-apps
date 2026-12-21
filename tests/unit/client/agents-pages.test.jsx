@@ -181,6 +181,8 @@ describe('AgentsPage', () => {
     expect(card).toHaveTextContent('3 open items');
     expect(card).toHaveTextContent('1 chat needs you');
     expect(screen.getByRole('link', { name: 'New agent' })).toHaveAttribute('href', '/agents/new');
+    // The cards' headings sit under a level-2 heading, not straight under the page title.
+    expect(screen.getByRole('heading', { level: 2, name: 'Your agents' })).toBeInTheDocument();
   });
 
   it('invites to create the first agent when there is none', async () => {
@@ -583,6 +585,12 @@ describe('Agent sharing', () => {
     await renderAt(`/agents/${SHARED.id}`);
     expect(screen.getByTestId('agent-member-note')).toHaveTextContent('can no longer share it');
     expect(screen.getByRole('button', { name: 'New chat' })).toBeDisabled();
+    const where = screen.getByTestId('where').textContent;
+    const field = screen.getByLabelText('Give the agent a task');
+    fireEvent.change(field, { target: { value: 'Write the report' } });
+    await act(async () => fireEvent.keyDown(field, { key: 'Enter' }));
+    expect(screen.getByTestId('where')).toHaveTextContent(where);
+    expect(screen.getByTestId('where')).not.toHaveTextContent('/chats/new');
   });
 
   it('lets the owner share with a group, as "Can use" only', async () => {

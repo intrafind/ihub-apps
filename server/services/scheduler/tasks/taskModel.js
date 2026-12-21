@@ -248,7 +248,7 @@ export function lastRunOf(run) {
     reason: run.reason || null,
     // A run as an agent: how the agent said it ended.
     ...(run.agentId ? { agentId: run.agentId } : {}),
-    ...(run.agentEnd ? { agentEnd: run.agentEnd } : {})
+    ...(run.agentEnd?.endState ? { agentEnd: { endState: run.agentEnd.endState } } : {})
   };
 }
 

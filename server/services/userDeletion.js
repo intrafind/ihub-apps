@@ -841,9 +841,13 @@ export const USER_CLEANUP_STEPS = [
       // The entries of the user's chats on other people's agents: the chats
       // themselves go in the chats step.
       let entriesRemoved = 0;
+      // The marker keeps the id of the last identity mode; the user's chats can
+      // be filed under their id in every mode.
+      const userOwnerIds = await ownerIdsOf(userId);
       for (const { agentId, chatOwnerId } of await repository.listParticipations(userId)) {
+        const ids = new Set([...userOwnerIds, chatOwnerId]);
         for (const entry of await getAgentChatIndex().list(agentId)) {
-          if (String(entry.ownerId ?? '') !== chatOwnerId) continue;
+          if (!ids.has(String(entry.ownerId ?? ''))) continue;
           await getAgentChatTextIndex().remove(agentId, entry.chatId);
           if (await getAgentChatIndex().remove(agentId, entry.chatId)) entriesRemoved += 1;
         }
@@ -855,13 +859,17 @@ export const USER_CLEANUP_STEPS = [
       const settingsRemoved = await getAgentUserSettingsStore().removeOfUser(String(userId));
       // The user no longer reads the chats of any agent's own identity.
       const chatAccessRemoved = await repository.removeFromChatAccess(String(userId));
+      // Provided agents outlive the person who published or changed them; the
+      // records of who did go.
+      const actorsForgotten = await repository.forgetActor(String(userId));
       return {
         removed,
         sharesDropped,
         memoriesRemoved,
         entriesRemoved,
         settingsRemoved,
-        chatAccessRemoved
+        chatAccessRemoved,
+        actorsForgotten
       };
     }
   },

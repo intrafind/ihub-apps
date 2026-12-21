@@ -74,16 +74,38 @@ export async function chatOwnerIdOf(user) {
 }
 
 /**
+ * Every chat owner id a person's chats of an agent can be indexed under: a
+ * chat keeps the id of the identity mode it was created in, and the mode can
+ * change (`default` keeps the user id, `pseudonymized` a fingerprint of it).
+ *
+ * @param {Object} user
+ * @returns {Promise<string[]>}
+ */
+export async function chatOwnerIdsOf(user) {
+  const ids = new Set();
+  for (const mode of ['default', 'pseudonymized']) {
+    try {
+      const owner = await resolveChatOwner(user, { mode });
+      if (owner?.id) ids.add(String(owner.id));
+    } catch {
+      // A mode that cannot resolve this person adds nothing.
+    }
+  }
+  return [...ids];
+}
+
+/**
  * The index entries of an agent's chats that belong to one person: an agent
  * someone shared keeps everyone's chats apart.
  *
  * @param {Object[]} entries
- * @param {string|null} ownerId - {@link chatOwnerIdOf}.
+ * @param {string|string[]|null} ownerIds - {@link chatOwnerIdsOf}, or one id.
  * @returns {Object[]}
  */
-export function entriesOf(entries, ownerId) {
-  if (!ownerId) return [];
-  return (entries || []).filter(entry => String(entry?.ownerId ?? '') === ownerId);
+export function entriesOf(entries, ownerIds) {
+  const ids = new Set((Array.isArray(ownerIds) ? ownerIds : [ownerIds]).filter(Boolean));
+  if (ids.size === 0) return [];
+  return (entries || []).filter(entry => ids.has(String(entry?.ownerId ?? '')));
 }
 
 /**
@@ -139,11 +161,12 @@ async function resolve(
   const provided = isProvidedAgent(agent);
   if (provided) agent = await withUserSettings(agent, user, settingsStore);
 
+  const chatOwnerIds = await chatOwnerIdsOf(user);
   const [memory, entries, chatOwnerId, catalog] = await Promise.all([
     (memoryStore || getAgentMemoryStore())
       .get(agentId, member ? { memberId: String(user.id) } : {})
       .catch(() => null),
-    (index || getAgentChatIndex()).list(agentId).catch(() => []),
+    (index || getAgentChatIndex()).list(agentId, { ownerIds: chatOwnerIds }).catch(() => []),
     chatOwnerIdOf(user),
     userAppCatalog({
       owner: member && !provided ? owner : user,
@@ -166,7 +189,7 @@ async function resolve(
     ...(member ? { runner: user } : {}),
     catalog,
     memory,
-    entries: entriesOf(entries, chatOwnerId),
+    entries: entriesOf(entries, chatOwnerIds),
     models: configCache.getModels()?.data || [],
     userAppSettings: currentUserAppSettings()
   });

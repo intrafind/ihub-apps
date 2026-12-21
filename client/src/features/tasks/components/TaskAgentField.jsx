@@ -23,10 +23,18 @@ const button =
  * @param {Object} props
  * @param {Object} props.task - The task as the API returns it.
  * @param {boolean} [props.readOnly] - An administrator set the task up.
+ * @param {boolean} [props.canAttach] - Agents are on and the person may use them. Detach stays
+ *   offered without it: a task whose agent can no longer run needs a way back to its app.
  * @param {(task: Object) => void} props.onChanged - Gets the saved task.
  * @param {string} props.appName - The app the task uses when it runs without an agent.
  */
-export default function TaskAgentField({ task, readOnly = false, onChanged, appName }) {
+export default function TaskAgentField({
+  task,
+  readOnly = false,
+  canAttach = true,
+  onChanged,
+  appName
+}) {
   const { t } = useTranslation();
   const baseId = useId();
   const [agents, setAgents] = useState(null);
@@ -68,7 +76,8 @@ export default function TaskAgentField({ task, readOnly = false, onChanged, appN
     };
   }, [isAdmin]);
 
-  const usable = (agents || []).filter(agent => !agent.suspended);
+  // A fixed agent's run is its workflow, which a scheduled run does not start.
+  const usable = (agents || []).filter(agent => !agent.suspended && agent.mode !== 'fixed');
   const current = (agents || []).find(agent => agent.id === task.agentId);
 
   async function save(agentId) {
@@ -106,7 +115,7 @@ export default function TaskAgentField({ task, readOnly = false, onChanged, appN
           ? t('scheduledTasks.agent.attachedHint')
           : t('scheduledTasks.agent.noneHint', { app: appName })}
       </p>
-      {!readOnly && (
+      {!readOnly && (task.agentId || canAttach) && (
         <div className="mt-2 flex flex-wrap gap-2">
           {task.agentId ? (
             <button type="button" className={button} onClick={() => setConfirmDetach(true)}>

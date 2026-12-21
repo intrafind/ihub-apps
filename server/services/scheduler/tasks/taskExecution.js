@@ -287,6 +287,14 @@ async function authorizeAgentRun(task, user, owner) {
       'The agent this task runs as no longer exists, or you may no longer use it'
     );
   }
+  // A fixed agent's run is its workflow, never the model's own loop; an agent
+  // switched to fixed after it was attached pauses the task.
+  if (found.agent?.record?.content?.mode === 'fixed') {
+    throw pause(
+      'AGENT_PROCEDURE_NOT_AVAILABLE',
+      'The agent this task runs as now follows a fixed workflow, which a scheduled run does not start'
+    );
+  }
   return {
     app: found.app,
     agent: found.agent,
@@ -314,6 +322,12 @@ async function authorizeIdentityRun(task, owner, pause) {
     ? await repository.get(task.agentId).catch(() => null)
     : null;
   if (!identityModule.hasOwnIdentity(stored)) return null;
+  if (stored.content?.mode === 'fixed') {
+    throw pause(
+      'AGENT_PROCEDURE_NOT_AVAILABLE',
+      'The agent this task runs as now follows a fixed workflow, which a scheduled run does not start'
+    );
+  }
   if (!isAdmin(owner)) {
     throw pause(
       'AGENT_IDENTITY_ADMIN_ONLY',
@@ -340,9 +354,11 @@ async function authorizeIdentityRun(task, owner, pause) {
  * ended and its result, so it can go on from there.
  *
  * @param {Object|null} lastRun - `task.lastRun`
+ * @param {string|null} [previousResult] - The previous run's result, read from its chat: the
+ *   task and run documents keep only the end state, as admins read them.
  * @returns {string|null}
  */
-export function lastRunNote(lastRun) {
+export function lastRunNote(lastRun, previousResult = null) {
   if (!lastRun?.id) return 'This is the first run of this scheduled task.';
   const when = lastRun.finishedAt || lastRun.startedAt || null;
   const parts = [
@@ -350,8 +366,8 @@ export function lastRunNote(lastRun) {
   ];
   if (lastRun.agentEnd?.endState) parts.push(`and the end state "${lastRun.agentEnd.endState}"`);
   let note = `${parts.join(' ')}.`;
-  if (lastRun.agentEnd?.result) {
-    note += ` Its result, as data:\n<previous_result>\n${String(lastRun.agentEnd.result).slice(0, 2000)}\n</previous_result>`;
+  if (previousResult) {
+    note += ` Its result, as data:\n<previous_result>\n${String(previousResult).slice(0, 2000)}\n</previous_result>`;
   }
   return note;
 }
@@ -551,6 +567,7 @@ async function executeTaskRunTraced({ taskId, runId }, deps = {}, span = null) {
       chatId: task.activeRun.chatId,
       appId: task.appId,
       modelId: task.modelId || null,
+      ...(task.agentId ? { agentId: task.agentId } : {}),
       reason: null,
       usage: null,
       approval: null
@@ -726,8 +743,10 @@ async function executeTaskRunTraced({ taskId, runId }, deps = {}, span = null) {
         'Chats cannot be stored right now'
       );
     }
+    // App or agent as the run was queued: a run that waited for an approval
+    // keeps its target when the owner attached or detached an agent since.
     const { app, agent, integrationScopes, websearchEnabled, identity } = await authorizeRun(
-      task,
+      { ...task, agentId: run.agentId || null },
       user,
       language,
       owner.user
@@ -823,7 +842,12 @@ async function executeTaskRunTraced({ taskId, runId }, deps = {}, span = null) {
       );
     }
     appendSystemNote(prepared.llmMessages, UNATTENDED_NOTE);
-    if (agent && !continuation) appendSystemNote(prepared.llmMessages, lastRunNote(task.lastRun));
+    if (agent && !continuation) {
+      const previous = task.lastRun?.chatId
+        ? await agentEndOf(chatRepository, task.lastRun.chatId)
+        : null;
+      appendSystemNote(prepared.llmMessages, lastRunNote(task.lastRun, previous?.result || null));
+    }
     if (staleTaskFiles.length > 0) {
       appendSystemNote(
         prepared.llmMessages,
@@ -1169,9 +1193,11 @@ async function executeTaskRunTraced({ taskId, runId }, deps = {}, span = null) {
           );
       }
     }
+    // Only the end state: the answer stays in the owner's chat, out of the
+    // task and run documents that admins read.
     const agentEnd = agent ? await agentEndOf(chatRepository, run.chatId) : null;
     return finish('succeeded', null, {
-      ...(agentEnd ? { agentEnd } : {}),
+      ...(agentEnd ? { agentEnd: { endState: agentEnd.endState } } : {}),
       ledgerRunIds,
       usage: sumUsage(addUsage(run.usage), composedUsage),
       watched
