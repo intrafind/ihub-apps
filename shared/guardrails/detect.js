@@ -19,7 +19,7 @@
  * @module shared/guardrails/detect
  */
 
-import { BUILTIN_PATTERNS } from './patterns.js';
+import { BUILTIN_PATTERNS, MAX_SCAN_RANGES } from './patterns.js';
 import { normalizeForMatching, toOriginalRange } from './normalize.js';
 
 /** Most findings one detector reports for one text; the rest are counted, not listed. */
@@ -168,8 +168,11 @@ export function detectPatterns(
       const ranges = [];
       for (const kind of detector.patterns || []) {
         const pattern = BUILTIN_PATTERNS[kind];
-        if (pattern)
-          for (const range of pattern.scan(normalized.text)) ranges.push({ ...range, kind });
+        if (!pattern) continue;
+        const found = pattern.scan(normalized.text);
+        // The scan stops at MAX_SCAN_RANGES without saying so: a full scan may have missed some.
+        if (found.length >= MAX_SCAN_RANGES) truncated += 1;
+        for (const range of found) ranges.push({ ...range, kind });
       }
       const kept = dropOverlaps(ranges);
       for (const kind of detector.patterns || []) {

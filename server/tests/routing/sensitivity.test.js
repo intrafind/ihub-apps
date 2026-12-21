@@ -158,6 +158,20 @@ describe('the level of a turn', () => {
     assert.equal(hidden.level, 'confidential');
   });
 
+  it('treats a scan that reached its own limit as unsure', () => {
+    const p = policy();
+    // 1,000 repeats fill the built-in scan; the four other addresses after them are never seen.
+    const repeated = Array.from({ length: 1000 }, () => 'a@outside.test').join(' ');
+    const others = ['b', 'c', 'd', 'e'].map(name => `${name}@outside.test`).join(' ');
+    const result = assessLevel(p, { text: `${repeated} ${others}` });
+    assert.equal(result.truncated, true);
+    assert.ok(result.levelSources.some(s => s.source === 'scan_limit'));
+    assert.equal(
+      levelRank(p.levels, result.level) >= levelRank(p.levels, p.unsure.detectorError),
+      true
+    );
+  });
+
   it('treats a scan cut short like a failed detector', () => {
     const p = policy();
     const cut = assessLevel(p, { text: 'x', match: () => ({ hits: [], truncated: true }) });
