@@ -22,13 +22,19 @@
  */
 import { createHash } from 'node:crypto';
 
+/**
+ * Order by UTF-16 code units, the same on every machine and locale: the hash
+ * of a consent must not change with the server's language settings.
+ */
+const byCodeUnit = (a, b) => (a < b ? -1 : a > b ? 1 : 0);
+
 /** JSON with the keys of every object sorted, so equal content hashes equally. */
 function canonical(value) {
   if (Array.isArray(value)) return `[${value.map(canonical).join(',')}]`;
   if (value && typeof value === 'object') {
     return `{${Object.keys(value)
       .filter(key => value[key] !== undefined)
-      .sort()
+      .sort(byCodeUnit)
       .map(key => `${JSON.stringify(key)}:${canonical(value[key])}`)
       .join(',')}}`;
   }
@@ -44,7 +50,7 @@ function canonical(value) {
 export function consentScopeHash(agent) {
   const identity =
     agent?.identity?.mode === 'own'
-      ? { mode: 'own', groups: [...(agent.identity.groups || [])].map(String).sort() }
+      ? { mode: 'own', groups: [...(agent.identity.groups || [])].map(String).sort(byCodeUnit) }
       : { mode: 'user' };
   const content = agent?.content || {};
   const scope = {
