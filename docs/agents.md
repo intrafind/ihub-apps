@@ -283,6 +283,11 @@ system to the agent, or change its skills or fixed workflow; then the agent asks
 allow it again. Changing its instructions keeps it. Select **Ask again before it acts** to withdraw
 it. For a provided agent, an administrator gives it under **Admin → Agents**.
 
+Your permission covers only your own tasks. When you share the agent, the tasks of the people you
+share with still ask them, because their runs use their accounts. An administrator's permission for
+a provided agent covers everyone it is provided for. If a person turns on skills for themselves,
+their tasks ask again.
+
 ![Letting an agent act without asking](assets/screenshots/agents-unattended-consent.png)
 
 ## Share an agent
