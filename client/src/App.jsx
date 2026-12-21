@@ -74,6 +74,9 @@ const AdminGuardrailEvaluationPage = lazyWithRetry(
 const AdminGuardrailEvalSetPage = lazyWithRetry(
   () => import('./features/admin/pages/AdminGuardrailEvalSetPage')
 );
+const AdminGuardrailEvalComparePage = lazyWithRetry(
+  () => import('./features/admin/pages/AdminGuardrailEvalComparePage')
+);
 const AdminGuardrailEvalRunPage = lazyWithRetry(
   () => import('./features/admin/pages/AdminGuardrailEvalRunPage')
 );
@@ -1066,6 +1069,12 @@ function App({ router = 'browser' } = {}) {
               <Route
                 path="guardrails/evaluation/sets/:setId"
                 element={<LazyAdminRoute component={AdminGuardrailEvalSetPage} />}
+              />
+            )}
+            {showAdminPage('system') && (
+              <Route
+                path="guardrails/evaluation/compare"
+                element={<LazyAdminRoute component={AdminGuardrailEvalComparePage} />}
               />
             )}
             {showAdminPage('system') && (

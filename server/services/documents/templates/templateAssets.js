@@ -8,7 +8,7 @@ import { ContentTypes, openPackage, PackageError } from '../ooxml/opcPackage.js'
  * Checks for the files an admin uploads into a document template.
  *
  * Every file is parsed the way the engines will use it, so a broken Office
- * template is refused at upload with a message rather than failing every
+ * template or PDF is refused at upload with a message rather than failing every
  * document later. Office files with macros are refused: the engines never need
  * them, and the generated documents must not carry them.
  */
@@ -85,6 +85,37 @@ async function checkPowerpointTemplate(buffer) {
 }
 
 /**
+ * A PDF template is one page drawn under every page of a document. A file
+ * with more pages is refused, so that nobody expects a second page to be used.
+ */
+async function checkPdfTemplate(buffer) {
+  const { PDFDocument } = await import('pdf-lib');
+  let source;
+  try {
+    source = await PDFDocument.load(buffer, { updateMetadata: false });
+  } catch (error) {
+    if (/encrypt/i.test(error?.message || '')) {
+      throw new TemplateAssetError('The PDF is password-protected; save it without protection.');
+    }
+    throw new TemplateAssetError('The PDF could not be read.');
+  }
+  const pages = source.getPageCount();
+  if (pages !== 1) {
+    throw new TemplateAssetError(
+      `The PDF template must have exactly one page; this file has ${pages}.`
+    );
+  }
+  const { pdfTemplatePageFormat } = await import('../pdf/letterhead.js');
+  const box = source.getPage(0).getTrimBox();
+  return {
+    pages,
+    width: Math.round(box.width),
+    height: Math.round(box.height),
+    ...((await pdfTemplatePageFormat(buffer)) || {})
+  };
+}
+
+/**
  * Check an uploaded file for a template slot.
  *
  * @param {keyof ASSET_SLOTS} slot
@@ -115,6 +146,8 @@ export async function checkTemplateAsset(slot, buffer, extension) {
       return checkWordTemplate(buffer);
     case 'powerpointTemplate':
       return checkPowerpointTemplate(buffer);
+    case 'pdfTemplate':
+      return checkPdfTemplate(buffer);
     default:
       throw new TemplateAssetError(`Unknown template file slot "${slot}".`);
   }

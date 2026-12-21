@@ -1441,6 +1441,8 @@ function ChatMessage({
                   images={message.images}
                   chatId={chatId}
                   models={models}
+                  modelId={message.modelId}
+                  routing={message.routing}
                   newest={isLatestAssistantMessage}
                 />
               )}

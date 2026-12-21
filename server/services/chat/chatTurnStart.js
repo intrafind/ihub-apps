@@ -49,6 +49,14 @@ import { getIntegrationConnectionService } from '../integrations/auth/Integratio
 import { resolveChatScopes, resolveChatSearches } from '../integrations/scopes/index.js';
 import { appendMcpAppContext, renderMcpAppContext } from '../mcp/mcpAppContext.js';
 import { startAgentProcedure, tryHandleMentionWorkflow } from '../workflow/mentionWorkflow.js';
+import { observeSensitivity } from '../routing/observeTurn.js';
+import {
+  checkStoredRoute,
+  lastRoutedModelOf,
+  routeChatTurn,
+  routerAvailability
+} from '../routing/routeTurn.js';
+import { isRouterId, ROUTER_ID } from '../../../shared/routing/levels.js';
 import { hydrateHistoryForPrompt, prepareTurnFiles } from '../chatFiles/ChatFileService.js';
 import { SSE_V2_EVENTS } from '../../../shared/runEvents.js';
 import { KNOWLEDGE_REFRESH_PHASE } from '../../../shared/run/knowledgeRefresh.js';
@@ -90,6 +98,7 @@ import { GOAL_CONTINUE_EVENT_TYPE, GOAL_RUNS_FEATURE } from '../../../shared/goa
 import { isFeatureEnabled } from '../../featureRegistry.js';
 import { precheckChatMessage, storableOverrides } from '../guardrails/chatPrecheck.js';
 import { holdTurnPrecheck } from '../guardrails/turnPrechecks.js';
+import { holdChatLevel } from '../routing/chatLevels.js';
 
 const COMPONENT = 'chatTurnStart';
 
@@ -1183,6 +1192,105 @@ async function checkGuardrails(draft) {
 }
 
 /**
+ * Route mode of automatic model routing (`services/routing/routeTurn.js`): a
+ * turn that asks for the router ("Automatisch"), or runs in an app that
+ * prefers it, gets the model cleared for how sensitive the chat is. Before the
+ * guardrails, which then check against that model; the model is fixed from
+ * here on (`RequestBuilder` refuses any other).
+ *
+ * A turn rebuilt from its job keeps the decision it was posted with, if its
+ * model is still eligible; it is never routed a second time.
+ *
+ * @param {Object} draft
+ * @returns {Promise<{refusal: TurnRefusal}|null>}
+ */
+async function routeModel(draft) {
+  const { request, settings } = draft;
+  const requested = settings.modelId || draft.chatApp?.preferredModel || null;
+  if (!isRouterId(requested)) return null;
+  const policy = configCache.getModelRouting();
+  const models = configCache.getModels()?.data || [];
+  const appId = draft.chatApp?.id || request.appId;
+  if (!routerAvailability(policy, models, appId).available) {
+    const message = await draft.getLocalizedError('routingUnavailable', {}, draft.language);
+    return refused(409, message, { code: 'ROUTING_UNAVAILABLE' });
+  }
+  const result = request.storedRouting
+    ? checkStoredRoute({
+        policy,
+        user: draft.user,
+        app: draft.chatApp,
+        models,
+        routing: request.storedRouting,
+        messages: draft.conversation
+      })
+    : routeChatTurn({
+        policy,
+        user: draft.user,
+        app: draft.chatApp,
+        appId,
+        models,
+        messages: draft.conversation,
+        storedLevel: (await draft.repository.getChat(request.chatId))?.sensitivity?.level ?? null,
+        lastModelId: lastRoutedModelOf(draft.history)
+      });
+  if (result.refusal) {
+    const message = await draft.getLocalizedError('routingNoEligibleModel', {}, draft.language);
+    return refused(409, message, { code: 'ROUTING_NO_ELIGIBLE_MODEL' });
+  }
+  draft.routing = result.decision;
+  // The turn runs on the routed model; the chat keeps "Automatisch".
+  draft.settings = { ...settings, modelId: result.decision.modelId };
+  draft.chatModelId = ROUTER_ID;
+  // The level only goes up: the repository merges it with the stored one.
+  draft.sensitivityPatch = {
+    level: result.decision.level,
+    levels: policy.levels.map(level => level.id)
+  };
+  return null;
+}
+
+/**
+ * The observe mode of automatic model routing (`services/routing/observeTurn.js`):
+ * counts how sensitive the turn is and what routing would do with its model,
+ * after the turn has moved on. Changes nothing and never refuses.
+ *
+ * A turn without a new message has nothing new to assess, and a turn rebuilt
+ * from its job was counted when it was posted.
+ *
+ * @param {Object} draft
+ * @returns {null}
+ */
+function observeModelRouting(draft) {
+  const { request } = draft;
+  if (
+    draft.routing ||
+    request.runAgain ||
+    request.wake ||
+    request.storedQuestion ||
+    draft.connectResume?.record
+  ) {
+    return null;
+  }
+  const models = configCache.getModels()?.data || [];
+  observeSensitivity({
+    user: draft.user,
+    // The configured id: the request may spell it in another case.
+    appId: draft.chatApp?.id || request.appId,
+    app: draft.chatApp,
+    // What the turn asks for; the check resolves it the way the request builder does.
+    modelId:
+      draft.settings.modelId ||
+      draft.chatApp?.preferredModel ||
+      models.find(model => model.default)?.id ||
+      null,
+    messages: draft.conversation,
+    models
+  });
+  return null;
+}
+
+/**
  * What the stored user message carries besides its text: whether it was
  * spoken in voice mode (only when voice mode is on, like the request
  * builder), the goal's condition of a message sent to work until done, and
@@ -1249,13 +1357,19 @@ function describePersistence(draft) {
     // stored (`materializeUserTurn`), on the @workflow path too.
     ...(chatProjects.projectPatch ? { projects: chatProjects.projectPatch } : {}),
     projectId: chatProjects.containerId,
+    // A routed turn: the chat keeps "Automatisch" as its model, and its level
+    // goes up to this turn's (`ChatRepository`, merged under the chat lock).
+    ...(draft.chatModelId ? { chatModelId: draft.chatModelId } : {}),
     // A test chat is marked as one, on every turn: the chat a turn creates
     // starts with it, and one a file upload created before the first
     // message gets it now. It is what keeps the chat out of the history.
-    ...(projectTest
+    ...(projectTest ? { origin: projectTestOrigin(projectTest.projectId) } : {}),
+    ...(projectTest || draft.sensitivityPatch
       ? {
-          origin: projectTestOrigin(projectTest.projectId),
-          chat: { origin: projectTestOrigin(projectTest.projectId) }
+          chat: {
+            ...(projectTest ? { origin: projectTestOrigin(projectTest.projectId) } : {}),
+            ...(draft.sensitivityPatch ? { sensitivity: draft.sensitivityPatch } : {})
+          }
         }
       : {}),
     // How this turn is being answered, so reopening the chat comes
@@ -1468,7 +1582,12 @@ const PREPARE_STEPS = Object.freeze([
   resolveVariablesAndScopes,
   readUploads,
   buildConversation,
+  // Before the guardrails: they check what is sent against the routed model.
+  routeModel,
   checkGuardrails,
+  // After the guardrails: a message they refuse is never sent, so it is not
+  // counted. Never refuses.
+  observeModelRouting,
   // After the guardrails: a message they refuse answers no question and
   // cancels none (the person may still edit it or send it anyway).
   settlePendingClarifications,
@@ -1515,10 +1634,14 @@ function preparedTurnOf(draft) {
       ...(projectTest ? { testProjectId: projectTest.projectId } : {}),
       integrationScopes: draft.integrationScopes,
       integrationSearches: draft.integrationSearches,
+      // The routing decision ("Automatisch"): the request builder runs the
+      // turn on its model or not at all.
+      routing: draft.routing || null,
       // The only place `resolvedApp` is set: the chat turn is the one way to
       // run an app that is not published (see `scopeProjects`).
       resolvedApp: draft.requestApp
     },
+    routing: draft.routing || null,
     personalApp: draft.personalApp,
     agent: draft.agent ?? null,
     // Work until done: the goal the turn's checks read.
@@ -2075,6 +2198,9 @@ async function runModelTurn(run) {
 
   // The model calls of this run read what the person confirmed.
   const releasePrecheck = holdTurnPrecheck(run.runId, turn.guardrailPrecheck);
+  // A routed turn: every model call made for the chat while it runs goes only
+  // to a model cleared for the chat's level (`LLMClient`).
+  const releaseLevel = holdChatLevel(turn.chatId, turn.routing?.level);
   let result;
   try {
     result = await host.chatService.runTurn({
@@ -2134,6 +2260,7 @@ async function runModelTurn(run) {
     });
   } finally {
     releasePrecheck();
+    releaseLevel();
   }
   // Claimed for this turn, but a newer turn took the chat first: nothing of it
   // was stored or told.

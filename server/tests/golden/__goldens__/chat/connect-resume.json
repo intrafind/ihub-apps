@@ -2287,6 +2287,7 @@
             "reason": "not_connected"
           }
         ],
+        "model": "golden-model",
         "provenance": {
           "ai_generated": true,
           "content_hash": {
@@ -2358,6 +2359,7 @@
         "content": "TRK-7: the printer is on fire.",
         "finishReason": "stop",
         "id": "<id:14>",
+        "model": "golden-model",
         "provenance": {
           "ai_generated": true,
           "content_hash": {
