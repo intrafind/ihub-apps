@@ -11219,7 +11219,7 @@
         "asUser": "The person whose task it is",
         "asUserHint": "A scheduled task runs with the rights, connections and usage of its owner. This is how chats with the agent always run.",
         "asItself": "Its own identity",
-        "asItselfHint": "A scheduled task runs as the agent, with the groups below and its own usage limits, never with a person's rights or connections. Only administrators can let a task run as it.",
+        "asItselfHint": "A scheduled task runs as the agent, with the groups below and its own usage limits, never with a person's rights or connections. Only administrators can let a task run as it. Scheduled tasks of other people that already run as this agent pause.",
         "groups": "Groups of its identity",
         "groupsHint": "What the agent may use when it runs as itself. Groups that give admin rights are not offered.",
         "groupsRequired": "Choose at least one group.",
