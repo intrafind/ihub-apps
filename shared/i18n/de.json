@@ -11881,7 +11881,8 @@
         "notOpenSearch": "Unter dieser Adresse antwortet etwas, aber es ist kein OpenSearch.",
         "timeout": "OpenSearch hat nicht innerhalb von 10 Sekunden geantwortet.",
         "unauthorized": "OpenSearch hat die Zugangsdaten abgelehnt. Prüfen Sie Benutzer und Passwort oder den API-Schlüssel.",
-        "unreachable": "iHub erreicht diese Adresse nicht. Prüfen Sie URL, Port und Firewall."
+        "unreachable": "iHub erreicht diese Adresse nicht. Prüfen Sie URL, Port und Firewall.",
+        "connectedShort": "Die Verbindung funktioniert."
       },
       "testing": "Wird getestet…",
       "title": "OpenSearch",

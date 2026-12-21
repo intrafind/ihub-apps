@@ -2781,6 +2781,31 @@
       "taskpaneUrl": "string"
     }
   },
+  "GET /api/admin/opensearch/config": {
+    "status": 200,
+    "shape": {
+      "apiKey": "string",
+      "environment": {
+        "apiKey": "boolean",
+        "notificationStorage": "boolean",
+        "password": "boolean",
+        "url": "boolean",
+        "username": "boolean"
+      },
+      "notifications": {
+        "defaultNotificationsIndex": "string",
+        "defaultStatesIndex": "string",
+        "effectiveStorage": "string",
+        "notificationsIndex": "string",
+        "options": ["object"],
+        "statesIndex": "string",
+        "storage": "string"
+      },
+      "password": "string",
+      "url": "string",
+      "username": "string"
+    }
+  },
   "GET /api/admin/overview/stats": {
     "status": 200,
     "shape": {
@@ -3739,6 +3764,7 @@
           "ntlmAuth": "object",
           "ocr": "object",
           "oidcAuth": "object",
+          "opensearch": "object",
           "projects": "object",
           "provenance": "object",
           "proxy": "object",

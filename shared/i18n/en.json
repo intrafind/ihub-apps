@@ -11311,7 +11311,8 @@
         "indexVersion": "found, but data version {{version}} instead of {{expected}}",
         "button": "Test connection",
         "connected": "Connected to {{name}} ({{distribution}} {{version}}) in {{ms}} ms.",
-        "indexes": "iFinder's notification indexes:"
+        "indexes": "iFinder's notification indexes:",
+        "connectedShort": "Connection works."
       },
       "saved": "Saved. It applies right away, without a restart.",
       "envForced": "Set by the server",

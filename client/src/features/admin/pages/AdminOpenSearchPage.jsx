@@ -8,6 +8,7 @@ import Icon from '../../../shared/components/Icon';
 import Badge from '../../../shared/components/Badge';
 import { makeAdminApiCall, getAdminApiErrorMessage } from '../../../api/adminApi';
 import useFeatureFlags from '../../../shared/hooks/useFeatureFlags';
+import { useAnnounce } from '../../../shared/announce/AnnouncerProvider';
 import AdminLoadGate from '../components/AdminLoadGate';
 import AdminSaveBar from '../components/AdminSaveBar';
 import UnsavedChangesDialog from '../components/UnsavedChangesDialog';
@@ -137,6 +138,8 @@ function IndexLine({ index }) {
 function AdminOpenSearchPage() {
   const { t } = useTranslation();
   const notificationsOn = useFeatureFlags().isEnabled('notifications', false);
+  // Results are said through the page's one live region, not a region of their own.
+  const announce = useAnnounce();
   const [data, setData] = useState(null);
   const [form, setForm] = useState(null);
   const [saved, setSaved] = useState(null);
@@ -187,12 +190,13 @@ function AdminOpenSearchPage() {
         body: toBody(form)
       });
       apply(response.data);
-      setMessage({
-        tone: 'success',
-        text: t('admin.opensearch.saved', 'Saved. It applies right away, without a restart.')
-      });
+      const text = t('admin.opensearch.saved', 'Saved. It applies right away, without a restart.');
+      setMessage({ tone: 'success', text });
+      announce(text);
     } catch (error) {
-      setMessage({ tone: 'danger', text: getAdminApiErrorMessage(error) });
+      const text = getAdminApiErrorMessage(error);
+      setMessage({ tone: 'danger', text });
+      announce(text);
     } finally {
       setSaving(false);
     }
@@ -215,10 +219,19 @@ function AdminOpenSearchPage() {
           statesIndex: body.notifications.statesIndex
         }
       });
-      if (generation === testGenerationRef.current) setTestResult(response.data);
+      if (generation === testGenerationRef.current) {
+        setTestResult(response.data);
+        announce(
+          response.data.ok
+            ? t('admin.opensearch.test.connectedShort', 'Connection works.')
+            : failureText(t, response.data.reason)
+        );
+      }
     } catch (error) {
       if (generation === testGenerationRef.current) {
-        setTestResult({ ok: false, message: getAdminApiErrorMessage(error) });
+        const text = getAdminApiErrorMessage(error);
+        setTestResult({ ok: false, message: text });
+        announce(text);
       }
     } finally {
       if (generation === testGenerationRef.current) setTesting(false);
@@ -287,11 +300,7 @@ function AdminOpenSearchPage() {
         ) : (
           <>
             {message && (
-              <p
-                role={message.tone === 'danger' ? 'alert' : 'status'}
-                className={CALLOUT_CLASS[message.tone]}
-                data-testid="opensearch-message"
-              >
+              <p className={CALLOUT_CLASS[message.tone]} data-testid="opensearch-message">
                 {message.text}
               </p>
             )}
@@ -426,7 +435,6 @@ function AdminOpenSearchPage() {
 
                 {testResult && (
                   <div
-                    role="status"
                     className={CALLOUT_CLASS[testResult.ok ? 'success' : 'danger']}
                     data-testid="opensearch-test-result"
                   >
