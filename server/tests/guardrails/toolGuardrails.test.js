@@ -420,6 +420,42 @@ describe('a masked tool result on the wire', () => {
     assert.deepEqual(Object.keys(JSON.parse(sent)), ['company'], 'still JSON');
   });
 
+  it('keeps a backslash secret out of the model-bound result, end to end', async () => {
+    const secret = 'ab\\cd-secret-1234';
+    const marking = resultGuardrailCompiled({ detectors: [{ type: 'secrets' }] });
+    const seam = toolGuardrailSeam({
+      resolve: (stage, call) => resolveApplicable({ stage, guardrails: [marking], ...call }),
+      record: async ({ results }) => results.length,
+      secrets: () => [secret],
+      offThread: null
+    });
+    const toolText = JSON.stringify({ note: `x ${secret} y` });
+    const result = { rawResult: toolText };
+    const { ctx } = context();
+    const call = info(CRM_MAIL, {});
+    await seam.filterResult(ctx, call, result);
+    assert.equal(result.rawResult, toolText, 'left as the tool returned it');
+    const marked = call.guardrailMask;
+    assert.deepEqual(marked, ['result-mask'], 'the secrets detector marks the escaped result');
+
+    const content = createContentGuardrails({
+      resolve: () => [],
+      guardrails: () => [marking],
+      secrets: () => [secret],
+      record: async () => 0,
+      offThread: null
+    });
+    const masking = await content.prepareMasking({
+      model: { id: 'gpt-cloud' },
+      messages: [{ role: 'tool', content: toolText, guardrailMask: marked }]
+    });
+    const sent = masking.messages.find(message => message.role === 'tool').content;
+    assert.ok(!sent.includes(secret), sent);
+    assert.ok(!sent.includes(JSON.stringify(secret).slice(1, -1)), sent);
+    assert.ok(!sent.includes('secret-1234'), sent);
+    assert.ok(JSON.parse(sent).note.startsWith('x '), 'still valid JSON');
+  });
+
   it('masks an escaped value right beside letters in a marked result', async () => {
     const content = createContentGuardrails({
       resolve: () => [],
