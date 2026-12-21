@@ -155,13 +155,16 @@ export class AgentChatIndex {
    * With `ownerIds`, only one person's entries: they are filtered while the
    * index is read, so the cap counts that person's entries, and an agent many
    * people use (a provided or widely shared one) does not hide some of them.
+   * With `complete`, the whole index is read and nothing is capped: for
+   * erasure, which must not miss an entry.
    *
    * @param {string} agentId
    * @param {Object} [options]
    * @param {string[]} [options.ownerIds] - The person's chat owner ids (`chatOwnerIdsOf`).
+   * @param {boolean} [options.complete] - Read every entry, without a cap.
    * @returns {Promise<Object[]>}
    */
-  async list(agentId, { ownerIds } = {}) {
+  async list(agentId, { ownerIds, complete = false } = {}) {
     if (!this.isAvailable() || !isAgentId(agentId)) return [];
     const only = Array.isArray(ownerIds) ? new Set(ownerIds.map(String)) : null;
     if (only && only.size === 0) return [];
@@ -184,8 +187,8 @@ export class AgentChatIndex {
       cursor = page.nextCursor;
     } while (
       cursor &&
-      found.length < MAX_SCANNED &&
-      scanned < (only ? MAX_SCANNED_FOR_ONE : MAX_SCANNED)
+      (complete ||
+        (found.length < MAX_SCANNED && scanned < (only ? MAX_SCANNED_FOR_ONE : MAX_SCANNED)))
     );
     return found.sort((a, b) => String(b.activityAt).localeCompare(String(a.activityAt)));
   }
@@ -210,7 +213,7 @@ export class AgentChatIndex {
    */
   async removeAgent(agentId) {
     let removed = 0;
-    for (const entry of await this.list(agentId)) {
+    for (const entry of await this.list(agentId, { complete: true })) {
       if (await this.remove(agentId, entry.chatId)) removed += 1;
     }
     return removed;
