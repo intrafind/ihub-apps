@@ -757,7 +757,8 @@ describe('RequestBuilder.prepareChatRequest', () => {
       'server/services/chat/RequestBuilder.js',
       'server/services/chat/chatTurnStart.js',
       'server/services/run/assemble/fromBrief.js',
-      'server/services/run/assemble/fromStep.js'
+      'server/services/run/assemble/fromStep.js',
+      'server/services/scheduler/tasks/taskExecution.js'
     ]);
     // A workflow step hands in only the app it made itself (`stepApp`), which
     // carries a marker no configured app can have; a sub-agent of the step
@@ -774,6 +775,18 @@ describe('RequestBuilder.prepareChatRequest', () => {
     );
     assert.deepEqual(fromBrief.match(/\bresolvedApp\b.*/g), ['resolvedApp: app } : {}),']);
     assert.match(fromBrief, /\.\.\.\(isStepApp\(app\) \? \{ resolvedApp: app \} : \{\}\)/);
+    // A scheduled task that runs as an agent hands in the agent's app, which
+    // the published apps do not hold. It is resolved for the task's owner by
+    // the same resolver as an agent chat, never from the task's fields.
+    const taskExecution = fsSync.readFileSync(
+      path.join(repoRoot, 'server/services/scheduler/tasks/taskExecution.js'),
+      'utf8'
+    );
+    assert.deepEqual(taskExecution.match(/\bresolvedApp\b.*/g), [
+      'resolvedApp: app, messages, language, chatId: run.chatId }'
+    ]);
+    assert.match(taskExecution, /const found = await resolveAgentForChat\(task\.agentId, user\);/);
+    assert.match(taskExecution, /app: found\.app,/);
     const route = fsSync.readFileSync(
       path.join(repoRoot, 'server/services/chat/chatTurnStart.js'),
       'utf8'
