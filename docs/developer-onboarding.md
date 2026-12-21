@@ -851,6 +851,7 @@ Tests run in tiers, so a pull request gets a fast answer and slow tests still ru
 | Tier | Workflow | What runs | When |
 |---|---|---|---|
 | Pull request gate | `unit-tests.yml` | `npm run test:quick`: the client unit tests and every server test of the `pr` tier | every pull request; `npm run test:docs` when it changes no code (see below) |
+| Lint and format | `lint.yml` | `npm run lint` (fails on an ESLint error) and `npm run format` (Prettier check); it changes nothing, fix locally with `npm run lint-format:fix` | every pull request |
 | Integration | `integration-tests.yml` | the integration suite and a boot check of the real server | every pull request |
 | End-to-end gate | `e2e.yml`, jobs **Agents and chat (gate)** and **Golden difference list** | the `@gate` browser tests and the checks of the golden difference list | every pull request |
 | Fault smoke | `e2e.yml`, job **Fault tests (smoke)** | the fault tests whose file name carries the tag `smoke` (`npm run test:faults:smoke`): a write in flight and a model answer that streams when the server dies (`durable-flush.smoke.fault.test.js`) | every pull request |
@@ -882,7 +883,7 @@ Pushes to `main`, the nightly and runs started by hand run every job. When **Cha
 
 #### The nightly run
 
-GitHub starts a schedule only from the workflow file on the default branch. "Run workflow" offers every branch that holds the workflow file; a run that is started by hand on another branch than the default one runs every job and reports nothing, because the issue below is about the default branch. A branch that is not merged gets its evidence from the fault tier this way: put the label `run-faults` on its pull request. The job **Fault tier** then runs on the head of the pull request, and again on every push while the label is there. Take the label off when you have what you need. The other jobs of the nightly do not run on a pull request.
+GitHub starts a schedule only from the workflow file on the default branch. "Run workflow" offers every branch that holds the workflow file; a run that is started by hand on another branch than the default one runs every job and reports nothing, because the issue below is about the default branch. A branch that is not merged gets its evidence from the fault tier this way: put the label `run-faults` on its pull request. The job **Fault tier** then runs on the head of the pull request. To run it again after a push, take the label off and put it on again. The other jobs of the nightly do not run on a pull request.
 
 No job of the nightly continues on error. Do not make one do so.
 

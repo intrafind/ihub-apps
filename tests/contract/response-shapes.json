@@ -504,6 +504,10 @@
           "age": "number",
           "sizeApprox": "number"
         },
+        "config/modelRouting.json": {
+          "age": "number",
+          "sizeApprox": "number"
+        },
         "config/models.json": {
           "age": "number",
           "sizeApprox": "number"
@@ -3671,6 +3675,7 @@
           "connectTimeoutMs": "object",
           "contentMarking": "object",
           "contextWindow": "object",
+          "dataHandling": "object",
           "default": "object",
           "description": "object",
           "enabled": "object",
@@ -5254,6 +5259,7 @@
           "context?": "object",
           "finishReason?": "string",
           "id": "string",
+          "model?": "string",
           "provenance?": "object",
           "role": "string",
           "runId": "string",

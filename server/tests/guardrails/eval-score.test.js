@@ -216,6 +216,24 @@ describe('scoring rules', () => {
     assert.equal(thresholdTable([{ text, expected: [], found: [] }]), null);
   });
 
+  it('leaves kinds the detector cannot find out of the threshold table', () => {
+    const items = [
+      {
+        text: 'Anna and Otto at Acme',
+        expected: [{ start: 0, end: 4, kind: 'name' }],
+        found: [
+          { start: 0, end: 4, kind: 'name', score: 0.9 },
+          { start: 17, end: 21, kind: 'organisation', score: 0.9 }
+        ]
+      }
+    ];
+    // With every kind the organisation counts as invented; with names only it does not.
+    assert.deepEqual(thresholdTable(items, [0.5])[0].precision, 0.5);
+    assert.deepEqual(thresholdTable(items, [0.5], { kinds: ['name'] }), [
+      { threshold: 0.5, precision: 1, recall: 1 }
+    ]);
+  });
+
   it('builds the threshold table for verdicts', () => {
     const table = thresholdTable(
       [

@@ -1083,6 +1083,8 @@
       "more": "+{{count}}",
       "aiGenerated": "KI-generiert",
       "aiShort": "KI",
+      "model": "Modell",
+      "modelSentence": "Geschrieben von {{model}}.",
       "sentence": "Diese Antwort wurde von einer KI erstellt, auf Grundlage von {{what}}.",
       "sentenceModel": "Diese Antwort wurde von einer KI erstellt, auf Grundlage des Wissens des Modells.",
       "sentenceWorkflow": "Diese Antwort wurde von einer KI in einem Workflow erstellt.",
@@ -11777,6 +11779,49 @@
           "save": "Speichern",
           "evaluate": "Mit diesen Texten auswerten",
           "unsaved": "Noch nicht gespeichert."
+        },
+        "compare": {
+          "title": "Zwei Auswertungen vergleichen",
+          "withOther": "Mit einer anderen Auswertung vergleichen",
+          "same": "Gleich",
+          "points": "{{sign}}{{value}} Pkt.",
+          "better": "besser",
+          "worse": "schlechter",
+          "before": "Vorher",
+          "after": "Nachher",
+          "change": "Änderung",
+          "detector": "Was gemessen wurde",
+          "missing": "Wählen Sie zwei Auswertungen zum Vergleichen.",
+          "loadError": "Die Auswertungen konnten nicht geladen werden",
+          "otherSet": "Die beiden Auswertungen haben verschiedene Beispieltexte verwendet. Ihre Zahlen zeigen, wie gut jede auf ihren eigenen Texten war, nicht welche besser ist.",
+          "setChanged": "Die Beispieltexte haben sich zwischen den beiden Auswertungen geändert. Eine Änderung der Zahlen kann von den Texten kommen, nicht nur von dem, was gemessen wurde.",
+          "notDone": "Nur abgeschlossene Auswertungen lassen sich vergleichen. Öffnen Sie die nicht abgeschlossene Auswertung, um den Grund zu sehen.",
+          "caption": "Pro Art: jede Zahl vorher, nachher und wie sie sich geändert hat",
+          "open": "Die zwei gewählten vergleichen",
+          "pickHint": "Haken Sie zwei Auswertungen an, um sie zu vergleichen.",
+          "pick": "Die Auswertung vom {{when}} vergleichen",
+          "pickLabel": "Vergleichen",
+          "measure": {
+            "precision": "Genauigkeit",
+            "recall": "Trefferquote",
+            "missed": "Übersehen",
+            "invented": "Erfunden"
+          },
+          "nowCovered": "Jetzt erfasst",
+          "noLongerCovered": "Nicht mehr erfasst",
+          "neither": "Von keiner erfasst: {{kinds}}",
+          "nowCoveredShort": "Neu",
+          "noLongerCoveredShort": "Entfällt",
+          "bothCover": "Arten, die beide erfassen",
+          "pickedTwo": "Zwei Auswertungen sind gewählt: Nutzen Sie „Die zwei gewählten vergleichen“ über der Liste.",
+          "pickedReplaced": "Die frühere Wahl wurde ersetzt. Zwei Auswertungen sind gewählt: Nutzen Sie „Die zwei gewählten vergleichen“ über der Liste.",
+          "pickedOne": "Eine Auswertung ist gewählt. Haken Sie eine weitere an, um zu vergleichen."
+        },
+        "thresholds": {
+          "title": "Nach Konfidenz: {{detector}}",
+          "hint": "Das Modell gibt jedem Fund eine Konfidenz zwischen 0 und 1. Zählen nur Funde ab einem Mindestwert, werden weniger erfunden und mehr übersehen.",
+          "minimum": "Mindestkonfidenz",
+          "modelMinimum": "Dieses Modell gibt nur Funde ab {{minimum}} weiter. Niedrigere Mindestwerte wurden daher nicht gemessen."
         }
       }
     }

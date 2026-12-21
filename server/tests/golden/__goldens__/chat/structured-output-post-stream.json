@@ -617,6 +617,7 @@
         "content": "{\"key\":\"A-1\",\"open\":true}",
         "finishReason": "stop",
         "id": "<id:8>",
+        "model": "golden-model",
         "provenance": {
           "ai_generated": true,
           "content_hash": {

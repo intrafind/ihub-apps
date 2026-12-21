@@ -675,6 +675,20 @@ iHub product counters & gauges:
 - `ihub.guardrail_eval.detector.duration` - histogram (seconds) of the time one detector of an
   evaluation run took over the whole set, by `guardrail.detector` (`builtin`, `regex`, `wordlist`,
   `guardrail` for a whole guardrail, `entities`) and `error.type` when it failed on some texts
+- `ihub.routing.decisions` + `ihub.routing.duration` - counter and histogram (seconds) of automatic
+  model routing (`contents/config/modelRouting.json`, issue #2900). In observe mode each sent chat
+  turn of an app in observe is counted once, after the turn moved on, by `routing.mode`
+  (`observe`), `routing.outcome` (`would_pass`: the turn's model is cleared for the turn's level;
+  `would_reroute`: another permitted model is; `would_refuse`: none is) and `routing.level_rank`
+  (the level's position in the policy, `0` = lowest; never the admin's level name). The histogram
+  carries `routing.stage` (`sensitivity`). Each check has a span `assess_sensitivity` with
+  `ihub.routing.outcome`, `ihub.routing.level_rank`, `ihub.routing.rules` (the ids of the rules that
+  matched), `ihub.routing.eligible_count`, `ihub.routing.dropped_clearance`,
+  `ihub.routing.detector_error` and `ihub.routing.truncated`. No text, value or person is a label
+  or an attribute
+- `ihub.routing.detector_errors` - counter of the turns whose sensitivity check failed; such a turn
+  counts at least at the policy's `unsure.detectorError` level (an app or group minimum can raise
+  it further). A rising count means the checks are broken
 - `ihub.ifinder.browser.requests` + `ihub.ifinder.browser.duration` - counter and histogram
   (seconds) of the interactive iFinder requests of the iFinder browser
   (`/api/integrations/ifinder/profiles…`, `/api/integrations/ifinder/documents/_search`,

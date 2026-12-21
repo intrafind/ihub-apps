@@ -1561,6 +1561,7 @@
         },
         "finishReason": "connection_closed",
         "id": "<id:11>",
+        "model": "golden-model",
         "role": "assistant",
         "runId": "chat-<id:2>",
         "ts": "<ts>"
@@ -1582,6 +1583,7 @@
         "content": "Record B-2 is open.",
         "finishReason": "stop",
         "id": "<id:13>",
+        "model": "golden-model",
         "provenance": {
           "ai_generated": true,
           "content_hash": {

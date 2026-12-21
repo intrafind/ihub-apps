@@ -12,6 +12,7 @@
 # Models and providers
 
 - [Models](models.md)
+  - [Automatic Model Routing](model-routing.md)
 - [Local LLM Providers](local-llm-providers.md)
 - [vLLM Server Parameters](vllm-server-parameters.md)
 - [Usage Limits](usage-limits.md)

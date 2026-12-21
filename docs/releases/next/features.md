@@ -15,6 +15,34 @@ A bell in the sidebar now tells you what finished, failed or was shared while yo
 
 **Learn more:** [Notifications](../../notifications.md)
 
+## See which model wrote each answer
+
+**For:** users · **Available:** on by default
+
+The chip under each answer now ends with the name of the model that wrote it, for example
+**Model knowledge · GPT-4o**. You see it on every answer, also after you reopen a chat. When
+automatic model routing picks the model for you later, this is where you see its choice.
+
+**About this answer** names the model too. Answers written before this update show no model.
+
+**Learn more:** [Answer Sources](../../answer-sources.md)
+
+## See how sensitive chats are before automatic model routing
+
+**For:** admins · **Available:** off by default; switch it on in a file
+
+Automatic model routing will send each chat turn only to models you cleared for how sensitive it
+is. Its first part, **observe mode**, counts how many turns contain bank details, tax ids, secrets
+or your own words, and whether a cleared model exists for them. It changes nothing: chats keep
+their models.
+
+- Clear a model with `dataHandling.maxSensitivity` in its configuration.
+- The counts are in the telemetry metric `ihub.routing.decisions`, without text or names.
+
+Switch it on in `contents/config/modelRouting.json` (`mode: "observe"`).
+
+**Learn more:** [Automatic Model Routing](../../model-routing.md)
+
 ## Let a Review Model Decide Which Tool Calls Need a Person
 
 **For:** admins · **Available:** off by default; switch it on and choose a model
@@ -154,6 +182,7 @@ You can now test a guardrail on sample texts before it acts on real messages.
 - Select a number to read the texts behind it.
 - The guardrail list and the switch to warn or block show the last result, and **Stale** after a change.
 - Measure an entity model or an NER service you run yourself, for names and addresses. iHub ships none.
+- Compare two evaluations to see whether a change helped, and see for a model which minimum confidence gives the best balance.
 
 The shipped sample texts are made up, and your own are stored encrypted. Nothing of a real chat is used.
 

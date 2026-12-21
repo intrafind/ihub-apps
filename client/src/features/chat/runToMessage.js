@@ -262,21 +262,22 @@ function addToolSideChannels(extras, run) {
 }
 
 function addCompletionMetadata(extras, run, finished) {
-  if (finished) {
-    // What the answer is based on (the kinds of source the server named on
-    // `run/ended`): the basis chip under it.
-    if (run.answerBasis) extras.answerBasis = run.answerBasis;
-    // The server's provenance object: the "AI generated" details under the answer.
-    if (run.provenance) extras.provenance = run.provenance;
-    if (run.finishReason !== null && run.finishReason !== undefined) {
-      extras.finishReason = run.finishReason;
-    }
-    // Where an answer that hit the output limit ran out, as the server decided.
-    if (run.limitReachedIn) extras.limitReachedIn = run.limitReachedIn;
-    // Why the server stopped the answer (`run/ended.cause`), as a stored answer has it: a stop
-    // at the time limit of an answer is said under it.
-    if (run.status === 'aborted' && run.cause) extras.abortCause = run.cause;
+  if (!finished) return;
+  // What the answer is based on (the kinds of source the server named on
+  // `run/ended`): the basis chip under it.
+  if (run.answerBasis) extras.answerBasis = run.answerBasis;
+  // The server's provenance object: the "AI generated" details under the answer.
+  if (run.provenance) extras.provenance = run.provenance;
+  // The model that wrote it (`run/started.model`): named in the chip under the answer.
+  if (typeof run.model === 'string' && run.model) extras.modelId = run.model;
+  if (run.finishReason !== null && run.finishReason !== undefined) {
+    extras.finishReason = run.finishReason;
   }
+  // Where an answer that hit the output limit ran out, as the server decided.
+  if (run.limitReachedIn) extras.limitReachedIn = run.limitReachedIn;
+  // Why the server stopped the answer (`run/ended.cause`), as a stored answer has it: a stop
+  // at the time limit of an answer is said under it.
+  if (run.status === 'aborted' && run.cause) extras.abortCause = run.cause;
 }
 
 /**

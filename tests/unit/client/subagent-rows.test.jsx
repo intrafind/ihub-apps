@@ -204,6 +204,24 @@ describe('the sub-agent rows', () => {
     expect(within(row).getByTestId('subagent-background')).toBeInTheDocument();
   });
 
+  it('says when the automatic review let the sub-agent start without a card', () => {
+    const reviewed = started(2, 'c1', 'Read every supplier contract');
+    reviewed.data = { ...reviewed.data, approvedBy: 'review' };
+    const run = getRun(
+      reduceRunEvents(createStreamState('chat-1'), [
+        env(1, 'run/started', { kind: 'chat' }),
+        reviewed,
+        completed(3, 'c1', 'Read every supplier contract', { state: 'completed' })
+      ]),
+      'run-1'
+    );
+    render(<ToolActivity activity={buildToolActivity(run)} loading />);
+    const row = screen.getByTestId('subagent-row');
+    expect(within(row).getByTestId('subagent-reviewed')).toHaveTextContent(
+      'approved by the automatic review'
+    );
+  });
+
   it('has no report link where there is no pane', () => {
     renderRows({ viewer: null });
     expect(screen.queryByRole('button', { name: /openReportOf/ })).toBeNull();

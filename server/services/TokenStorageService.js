@@ -174,9 +174,8 @@ class TokenStorageService {
           return;
         }
       }
-      if (persistedKey) {
-        unusable = 'it is not a 64-character hex string';
-      }
+      // Read, but no valid key in it: empty, only whitespace, or malformed.
+      unusable = 'it is empty or not a 64-character hex string';
     } catch (error) {
       // ENOTDIR: a path component is not a directory, so there is no key file.
       if (error.code !== 'ENOENT' && error.code !== 'ENOTDIR') {

@@ -10,8 +10,8 @@
 name: Scorecard
 
 on:
-  push:
-    branches: [main]
+  # Weekly, not on every push to main: the grade changes with settings and
+  # dependencies, not with each commit, and a push ran it about 15 times a day.
   schedule:
     - cron: '43 4 * * 1'
   # Re-grade when branch protection changes.
@@ -25,6 +25,7 @@ jobs:
   analysis:
     name: Scorecard analysis
     runs-on: ubuntu-latest
+    timeout-minutes: 15
     # Read access for the checks Scorecard grades (workflows, CI results,
     # code review, branch protection), instead of read-all.
     permissions:
