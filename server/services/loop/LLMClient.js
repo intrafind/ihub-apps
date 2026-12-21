@@ -46,7 +46,7 @@ import { isDnsFailure } from '../../utils/dnsGuard.js';
 import configCache from '../../configCache.js';
 import { isClearedFor } from '../../../shared/routing/levels.js';
 import { chatLevelOf } from '../routing/chatLevels.js';
-import { failoverReasonOf } from '../routing/failover.js';
+import { failoverReasonOf } from '../routing/failoverReasons.js';
 import { isCircuitOpen, recordModelFailure, recordModelSuccess } from '../routing/modelCircuit.js';
 import { recordModelFailover } from '../../telemetry/metrics.js';
 import config from '../../config.js';
