@@ -20,14 +20,16 @@ Observe mode is set in a file for now. The admin page follows with routing.
 
 ## Switch observe mode on
 
-Edit `contents/config/modelRouting.json`. The file reloads without a restart.
+1. If `contents/config/modelRouting.json` does not exist (an updated installation does not get
+   it), copy `server/defaults/config/modelRouting.json` there. The file needs its `levels`; a file
+   with only a mode is refused.
+2. Change `mode`, or add `appModes` for single apps, and keep the rest of the file. The file
+   reloads without a restart.
 
-```json
-{
-  "mode": "observe",
-  "appModes": { "hr-assistant": "observe" }
-}
-```
+   ```text
+   "mode": "observe",
+   "appModes": { "hr-assistant": "observe" },
+   ```
 
 - `mode` is `off` (the default) or `observe`, for every app.
 - `appModes` sets a different mode for single apps.
@@ -92,6 +94,11 @@ counts once, by outcome:
 - `would_refuse`: no model the user may use is cleared.
 
 The count holds the level's rank, never a text, a value or a person. The check runs after the turn
-has started, so it adds no waiting time.
+has started, so the answer does not wait for it. It still uses CPU on the same server, about 1 to
+20 ms per 100,000 characters.
+
+The count is an estimate made when the turn starts. It looks at the model the turn asks for, and at
+the model the turn would fall back to when that one is not allowed. A turn that fails later is
+still counted.
 
 **Learn more:** the concept in `concepts/auto-model-routing-2026-12/`.

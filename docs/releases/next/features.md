@@ -1,6 +1,6 @@
 # Features — Unreleased
 
-## See How Sensitive Chats Are Before Automatic Model Routing
+## See how sensitive chats are before automatic model routing
 
 **For:** admins · **Available:** off by default; switch it on in a file
 

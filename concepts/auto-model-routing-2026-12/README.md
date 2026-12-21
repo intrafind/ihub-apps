@@ -65,8 +65,9 @@ the works council.
 1. **Two axes, never one judge.** Sensitivity is deterministic, raise-only and fail-closed. Task
    routing is best effort and fail-soft. The judge's answer has no sensitivity field.
 2. **One detector library.** Routing uses the guardrail detectors and their kinds. It ships no
-   pattern pack of its own. Routing and guardrails may each run a pattern pass over the new text
-   (at most two passes; measured, see "Performance").
+   pattern pack of its own. Routing runs one pattern pass; the guardrail pre-check runs one per
+   guardrail that applies. So a turn with two guardrails gets three passes (measured, see
+   "Performance"); a shared findings cache can cut that later.
 3. **Nothing lowers a level within a chat.** Not a route, not the judge, not guardrail masking, not
    "Send anyway", not the user. Only a new chat, or an audited admin reset, starts low again.
 4. **Clearance is a human approval.** It is never derived from `provider: "local"`, a host name, a
@@ -271,6 +272,11 @@ cleared models with their references, rules, minimum levels, and the data invent
 New file `contents/config/modelRouting.json`, hot-reloaded through `configCache`, shipped in
 `server/defaults/config/`. A missing file means `off`. An invalid file keeps the last good copy;
 with none, routing is off and `auto` is refused. Being a new file, it needs no migration.
+
+The example shows the planned file after phase 1. The first release (PR 1) accepts only the keys
+of the shipped `server/defaults/config/modelRouting.json`; `unsure.unreadableContent`,
+`floors.sources`, `manualSelection`, `warnUpToLevel`, `allowUserRaise` and `router` come with the
+PRs that use them, and the file is refused until then.
 
 ```json
 {
@@ -486,7 +492,8 @@ Measured on main (panel/07): one pass of all built-in detectors over 100k charac
 English prose and 9 to 20 ms for German prose, digit groups and repeated signatures. Target: **at
 most 25 ms p95 per 100k characters** for the sensitivity pass, off-thread above 256k characters
 (async), with a CI benchmark on German, signature and digit-heavy fixtures. The judge adds up to its
-timeout; it runs alongside the sensitivity pass.
+timeout; it runs alongside the sensitivity pass. Observe mode runs after the turn has moved on, so
+the answer does not wait for it, but the pass still uses CPU on the worker that serves chats.
 
 ## Detection quality
 

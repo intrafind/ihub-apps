@@ -1202,8 +1202,10 @@ function observeModelRouting(draft) {
   const models = configCache.getModels()?.data || [];
   observeSensitivity({
     user: draft.user,
-    appId: request.appId,
+    // The configured id: the request may spell it in another case.
+    appId: draft.chatApp?.id || request.appId,
     app: draft.chatApp,
+    // What the turn asks for; the check resolves it the way the request builder does.
     modelId:
       draft.settings.modelId ||
       draft.chatApp?.preferredModel ||

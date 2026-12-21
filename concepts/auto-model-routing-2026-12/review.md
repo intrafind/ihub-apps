@@ -8,7 +8,7 @@ The first draft of the README was reviewed by all five roles (full reports:
 
 | # | Finding (role) | Resolution in the README |
 | --- | --- | --- |
-| 1 | "One scan" is false: the pre-check scans per guardrail with its own detectors, and its cache is keyed by run id (engineer, ML) | One detector library, at most two pattern passes, measured |
+| 1 | "One scan" is false: the pre-check scans per guardrail with its own detectors, and its cache is keyed by run id (engineer, ML) | One detector library; one routing pass plus one per applicable guardrail, measured |
 | 2 | < 10 ms p95 per 100k fails for German prose, digits and signatures (ML, measured) | Target 25 ms p95, off-thread above 256k, CI benchmark |
 | 3 | History hole: chats from before routing, or under an older policy, were never scanned (architect) | Policy revision on the chat, one full rescan when missing or stale |
 | 4 | Durable jobs prepare twice; judge could disagree with itself; admission counted under `auto` (architect) | Decision in the turn snapshot, checked on rebuild, job admitted under the selected model |

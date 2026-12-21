@@ -17,6 +17,7 @@
  * @module services/routing/sensitivity
  */
 import { compileWordlist, detectPatterns } from '../../../shared/guardrails/detect.js';
+import { MAX_SCAN_RANGES } from '../../../shared/guardrails/patterns.js';
 import { highestLevel, levelRank } from '../../../shared/routing/levels.js';
 
 /** Compiled detectors per policy object: compiled once, reused for every turn. */
@@ -118,7 +119,12 @@ function ruleHit(rule, { byKind, byLabel }) {
 export function matchRules(compiledPolicy, text) {
   const { rules, detectors, compiled } = compiledPolicy;
   if (!text || detectors.length === 0) return { hits: [], truncated: false };
-  const { findings, truncated } = detectPatterns(text, detectors, { compiled });
+  // Rules count findings after the allowlist and per distinct value, so routing keeps as many
+  // as the scan produces, not the 50 a guardrail shows.
+  const { findings, truncated } = detectPatterns(text, detectors, {
+    compiled,
+    maxPerDetector: MAX_SCAN_RANGES
+  });
   const groups = groupFindings(findings, text, compiledPolicy);
   const hits = rules.map(rule => ruleHit(rule, groups)).filter(Boolean);
   return { hits, truncated: truncated > 0 };
@@ -143,6 +149,11 @@ export function floorsFor(policy, { appId, groups = [] } = {}) {
     }
   }
   return out;
+}
+
+/** The level for a turn whose scan failed or was cut short. */
+function unsureLevel(policy) {
+  return policy.unsure?.detectorError || policy.levels[policy.levels.length - 1].id;
 }
 
 /**
@@ -171,12 +182,17 @@ export function assessLevel(policy, { text, appId, groups, match } = {}) {
     for (const hit of result.hits) {
       levelSources.push({ source: 'rule', id: hit.id, level: hit.level, count: hit.count });
     }
+    if (truncated) {
+      // More findings than the scan keeps: a rule may have missed its count, so the turn
+      // is treated like one whose detector failed.
+      levelSources.push({ source: 'scan_limit', level: unsureLevel(policy) });
+    }
   } catch {
     // A detector that fails must not make the turn look harmless.
     detectorError = true;
     levelSources.push({
       source: 'detector_error',
-      level: policy.unsure?.detectorError || policy.levels[policy.levels.length - 1].id
+      level: unsureLevel(policy)
     });
   }
   levelSources.push(...floorsFor(policy, { appId, groups }));

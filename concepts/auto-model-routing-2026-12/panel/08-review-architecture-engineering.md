@@ -19,7 +19,8 @@ Base: main `945d172d`. Every claim below was checked in the code today. "README"
   (`appliesTo.models`). Routing depends on the findings. So you scan for routing, route, and then the
   precheck scans with the guardrails of the routed model.
 
-**Change:** say "one detector library, at most two pattern passes over the new parts". The built-in
+**Change:** say "one detector library; one routing pass plus one pass per applicable guardrail
+over the new parts" (the pre-check calls `detectPatterns` once per guardrail). The built-in
 patterns cost far less than the 10 ms budget. A shared findings cache keyed by
 `(detector config hash, part hash)` inside `detectPatterns` is an optimisation for later, if
 profiling shows it is needed. Drop "the guardrail memo is filled at the same time" from the flow.

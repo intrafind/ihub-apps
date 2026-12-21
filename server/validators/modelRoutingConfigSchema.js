@@ -47,7 +47,14 @@ const ruleSchema = z
     id: z.string().regex(RULE_ID),
     enabled: z.boolean().optional().prefault(true),
     // What the rule counts: findings of built-in detector kinds, or words.
-    kinds: z.array(z.enum(BUILTIN_KINDS)).min(1).max(BUILTIN_KINDS.length).optional(),
+    kinds: z
+      .array(z.enum(BUILTIN_KINDS))
+      .min(1)
+      .max(BUILTIN_KINDS.length)
+      .refine(kinds => new Set(kinds).size === kinds.length, {
+        message: 'Each kind may appear only once'
+      })
+      .optional(),
     keywords: z
       .array(z.string().trim().min(1).max(MODEL_ROUTING_LIMITS.keywordChars))
       .min(1)

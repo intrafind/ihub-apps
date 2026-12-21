@@ -9,8 +9,8 @@
  * model stays, nothing is written to the chat, and an error never reaches the
  * turn.
  *
- * The check runs after the turn has moved on (`setImmediate`), so it adds no
- * latency to the answer. In observe mode the whole conversation is scanned on
+ * The check runs after the turn has moved on (`setImmediate`), so the answer
+ * does not wait for it; it still uses CPU on the same worker. In observe mode the whole conversation is scanned on
  * each turn, because nothing is stored on the chat yet; very long
  * conversations are scanned at their start and their end.
  *
@@ -30,14 +30,17 @@ import { assessLevel } from './sensitivity.js';
 /** The most characters one observed turn scans: the first and last half of this. */
 export const MAX_OBSERVED_CHARS = 256 * 1024;
 
+const SEPARATOR = '\n\n';
+
 /**
- * Everything of a conversation that would be sent and is scanned: the text of
- * user and assistant messages and the text of their files.
+ * The texts of a conversation that would be sent and are scanned: the text of
+ * user and assistant messages and the text of their files. Cheap: it only
+ * collects the strings, nothing is copied.
  *
  * @param {Array<Object>} messages
- * @returns {string}
+ * @returns {string[]}
  */
-export function conversationText(messages) {
+export function conversationPieces(messages) {
   const pieces = [];
   for (const message of Array.isArray(messages) ? messages : []) {
     if (message?.role !== 'user' && message?.role !== 'assistant') continue;
@@ -47,10 +50,57 @@ export function conversationText(messages) {
       if (file && typeof file.content === 'string' && file.content) pieces.push(file.content);
     }
   }
-  const text = pieces.join('\n\n');
-  if (text.length <= MAX_OBSERVED_CHARS) return text;
+  return pieces;
+}
+
+/** The first `chars` characters of the joined pieces, joining only what is needed. */
+function joinedHead(pieces, chars) {
+  const taken = [];
+  let length = 0;
+  for (const piece of pieces) {
+    taken.push(piece);
+    length += piece.length + SEPARATOR.length;
+    if (length >= chars) break;
+  }
+  return taken.join(SEPARATOR).slice(0, chars);
+}
+
+/** The last `chars` characters of the joined pieces, joining only what is needed. */
+function joinedTail(pieces, chars) {
+  const taken = [];
+  let length = 0;
+  for (let i = pieces.length - 1; i >= 0; i--) {
+    taken.unshift(pieces[i]);
+    length += pieces[i].length + SEPARATOR.length;
+    if (length >= chars) break;
+  }
+  return taken.join(SEPARATOR).slice(-chars);
+}
+
+/**
+ * The scanned text of the pieces: all of it, or for a very long conversation
+ * its start and its end ({@link MAX_OBSERVED_CHARS}), without joining the rest.
+ *
+ * @param {string[]} pieces - From {@link conversationPieces}
+ * @returns {string}
+ */
+export function cappedText(pieces) {
+  const total =
+    pieces.reduce((sum, piece) => sum + piece.length, 0) +
+    SEPARATOR.length * Math.max(0, pieces.length - 1);
+  if (total <= MAX_OBSERVED_CHARS) return pieces.join(SEPARATOR);
   const half = MAX_OBSERVED_CHARS / 2;
-  return `${text.slice(0, half)}\n\n${text.slice(-half)}`;
+  return `${joinedHead(pieces, half)}${SEPARATOR}${joinedTail(pieces, half)}`;
+}
+
+/**
+ * Everything of a conversation that is scanned.
+ *
+ * @param {Array<Object>} messages
+ * @returns {string}
+ */
+export function conversationText(messages) {
+  return cappedText(conversationPieces(messages));
 }
 
 /**
@@ -69,9 +119,33 @@ export function candidateModels(models, app, user) {
 }
 
 /**
+ * The model the turn will use, in the request builder's order: the requested
+ * id in its configured casing when the turn may use it; otherwise the app's
+ * preferred model, the default model, or the first model the turn may use.
+ *
+ * @param {string|null} modelId - What the turn asked for
+ * @param {Array<Object>} candidates - From {@link candidateModels}
+ * @param {Object|null} app
+ * @returns {string|null}
+ */
+export function resolveObservedModel(modelId, candidates, app) {
+  const byId = id =>
+    typeof id === 'string'
+      ? candidates.find(model => model.id.toLowerCase() === id.toLowerCase())
+      : undefined;
+  const chosen =
+    byId(modelId) ||
+    byId(app?.preferredModel) ||
+    candidates.find(model => model.default) ||
+    candidates[0];
+  return chosen?.id ?? null;
+}
+
+/**
  * Assess one turn now and count the result. Never throws.
  *
- * @param {Object} input - As for {@link observeSensitivity}, with `text` instead of `messages`
+ * @param {Object} input - As for {@link observeSensitivity}, with `text` (or `pieces`) instead
+ *   of `messages`
  * @returns {Promise<Object|null>} The assessment (content-free), or null when it failed
  */
 export async function assessObservedTurn({
@@ -82,24 +156,27 @@ export async function assessObservedTurn({
   app,
   modelId,
   text,
+  pieces,
   models
 }) {
   const started = process.hrtime.bigint();
   try {
+    const scanned = typeof text === 'string' ? text : cappedText(pieces || []);
     return await withSpan(
       'assess_sensitivity',
       { attributes: { 'ihub.routing.mode': mode, ...(appId ? { 'app.id': appId } : {}) } },
       span => {
         const level = assessLevel(policy, {
-          text,
+          text: scanned,
           appId,
           groups: Array.isArray(user?.groups) ? user.groups : []
         });
+        const candidates = candidateModels(models, app, user);
         const eligibility = assessEligibility({
           levels: policy.levels,
           level: level.level,
-          candidates: candidateModels(models, app, user),
-          modelId
+          candidates,
+          modelId: resolveObservedModel(modelId, candidates, app)
         });
         const seconds = Number(process.hrtime.bigint() - started) / 1e9;
         span.setAttributes({
@@ -171,12 +248,22 @@ export function observeSensitivity({
   try {
     const mode = routingModeFor(policy, appId);
     if (mode !== 'observe') return false;
-    // The text is taken now: the conversation may change once the turn runs.
-    const text = conversationText(messages);
+    // The texts are collected now, since the conversation may change once the turn runs;
+    // joining and scanning them happens afterwards.
+    const pieces = conversationPieces(messages);
     const modelList = models ?? configCache.getModels()?.data ?? [];
     schedule(() => {
       // Never rejects: assessObservedTurn catches everything itself.
-      void assessObservedTurn({ policy, mode, user, appId, app, modelId, text, models: modelList });
+      void assessObservedTurn({
+        policy,
+        mode,
+        user,
+        appId,
+        app,
+        modelId,
+        pieces,
+        models: modelList
+      });
     });
     return true;
   } catch (error) {

@@ -110,9 +110,10 @@ export function compileWordlist({ words, wholeWord = true }) {
  *
  * @param {RegExp} regex - With the `g` flag
  * @param {string} text
+ * @param {number} [limit] - Stop after this many matches (and one more, so a caller can tell)
  * @returns {Array<{start: number, end: number}>}
  */
-export function matchAll(regex, text) {
+export function matchAll(regex, text, limit = MAX_FINDINGS_PER_DETECTOR * 4) {
   const ranges = [];
   regex.lastIndex = 0;
   let match;
@@ -122,7 +123,7 @@ export function matchAll(regex, text) {
       continue;
     }
     ranges.push({ start: match.index, end: match.index + match[0].length });
-    if (ranges.length > MAX_FINDINGS_PER_DETECTOR * 4) break;
+    if (ranges.length > limit) break;
   }
   return ranges;
 }
@@ -138,16 +139,22 @@ export function matchAll(regex, text) {
  * @param {(detector: Object, text: string) => Array<{start: number, end: number}>} [options.runRegex]
  *   How a custom regex runs; receives the normalised text
  * @param {Map<Object, RegExp|null>} [options.compiled] - Cache of compiled word lists, keyed by detector
+ * @param {number} [options.maxPerDetector] - Findings kept per detector kind (default 50, enough to
+ *   show); a caller that counts findings, like model routing, asks for more
  * @returns {{findings: Array<{kind: string, detector: string, start: number, end: number, label?: string}>, truncated: number}}
  */
-export function detectPatterns(text, detectors, { runRegex, compiled } = {}) {
+export function detectPatterns(
+  text,
+  detectors,
+  { runRegex, compiled, maxPerDetector = MAX_FINDINGS_PER_DETECTOR } = {}
+) {
   const normalized = normalizeForMatching(typeof text === 'string' ? text : '');
   const findings = [];
   let truncated = 0;
   const add = (ranges, base) => {
     let kept = 0;
     for (const range of ranges) {
-      if (kept >= MAX_FINDINGS_PER_DETECTOR) {
+      if (kept >= maxPerDetector) {
         truncated += 1;
         continue;
       }
@@ -178,7 +185,7 @@ export function detectPatterns(text, detectors, { runRegex, compiled } = {}) {
         compiled?.set(detector, regex);
       }
       if (regex) {
-        add(matchAll(regex, normalized.text), {
+        add(matchAll(regex, normalized.text, maxPerDetector * 4), {
           kind: 'word',
           detector: 'wordlist',
           label: detector.label
@@ -187,7 +194,11 @@ export function detectPatterns(text, detectors, { runRegex, compiled } = {}) {
     } else if (detector.type === 'regex') {
       const ranges = runRegex
         ? runRegex(detector, normalized.text)
-        : matchAll(new RegExp(detector.pattern, `g${detector.flags || ''}`), normalized.text);
+        : matchAll(
+            new RegExp(detector.pattern, `g${detector.flags || ''}`),
+            normalized.text,
+            maxPerDetector * 4
+          );
       add(ranges, { kind: 'custom', detector: 'regex', label: detector.label });
     }
   }

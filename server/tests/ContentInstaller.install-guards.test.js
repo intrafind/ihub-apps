@@ -10,8 +10,8 @@
  * - An item that already exists on the instance without having been installed
  *   from the marketplace (a shipped default, a hand-made file) is not
  *   overwritten unless the caller confirms with `replaceLocal`.
- * - A model written over an existing one keeps that one's encrypted `apiKey`
- *   and `default` flag.
+ * - A model written over an existing one keeps that one's encrypted `apiKey`,
+ *   `default` flag and `dataHandling` clearance; a package brings no clearance.
  * - An item is fetched only from the registry's own host or a public address
  *   (`marketplaceFetch.js`); a catalog entry naming an internal address is
  *   refused before any request is made.
@@ -230,6 +230,26 @@ describe('ContentInstaller install guards', () => {
       expect(written.default).toBe(false);
     });
 
+    test('a replaced model keeps the clearance given here and ignores the package one', async () => {
+      const localClearance = { maxSensitivity: 'internal', approvedBy: 'dpo' };
+      await writeContents('models/gemini-flash-latest.json', {
+        ...validModel,
+        dataHandling: localClearance
+      });
+      state.loaded.models = [{ ...validModel }];
+      state.content['model:gemini-flash-latest'] = {
+        ...validModel,
+        dataHandling: { maxSensitivity: 'strictly-confidential' }
+      };
+
+      await contentInstaller.install('reg', 'model', 'gemini-flash-latest', 'admin', {
+        replaceLocal: true
+      });
+
+      const written = await readContents('models/gemini-flash-latest.json');
+      expect(written.dataHandling).toEqual(localClearance);
+    });
+
     test('an installed workflow brings no trigger owner and no webhook secret of its own', async () => {
       const shipped = new URL(
         '../defaults/workflows/law-consultation-upload.json',
@@ -282,6 +302,18 @@ describe('ContentInstaller install guards', () => {
       const written = await readContents('models/gemini-flash-latest.json');
       expect(written.default).toBe(false);
       expect(written.apiKey).toBeUndefined();
+    });
+
+    test('a newly installed model brings no clearance for sensitive content', async () => {
+      state.content['model:gemini-flash-latest'] = {
+        ...validModel,
+        dataHandling: { maxSensitivity: 'strictly-confidential' }
+      };
+
+      await contentInstaller.install('reg', 'model', 'gemini-flash-latest');
+
+      const written = await readContents('models/gemini-flash-latest.json');
+      expect(written.dataHandling).toBeUndefined();
     });
   });
 

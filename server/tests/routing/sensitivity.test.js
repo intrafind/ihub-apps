@@ -39,7 +39,8 @@ import {
   MAX_OBSERVED_CHARS,
   assessObservedTurn,
   conversationText,
-  observeSensitivity
+  observeSensitivity,
+  resolveObservedModel
 } from '../../services/routing/observeTurn.js';
 import { initializeMetrics, METRIC_LABEL_KEYS } from '../../telemetry/metrics.js';
 
@@ -87,6 +88,11 @@ describe('modelRouting.json schema', () => {
     assert.equal(both.success, false);
     const misspelt = modelRoutingConfigSchema.safeParse({ ...shipped, mdoe: 'observe' });
     assert.equal(misspelt.success, false);
+    const twice = modelRoutingConfigSchema.safeParse({
+      ...shipped,
+      levelRules: [{ id: 'x', kinds: ['deTaxId', 'deTaxId'], minCount: 2, level: 'internal' }]
+    });
+    assert.equal(twice.success, false);
   });
 
   it('refuses a minimum level that is not defined, and the modes routing does not have yet', () => {
@@ -121,6 +127,30 @@ describe('modelRouting.json schema', () => {
 });
 
 describe('the level of a turn', () => {
+  it('counts past the 50 findings a guardrail shows', () => {
+    const p = policy();
+    // 60 copies of one address, then four more: five distinct addresses.
+    const repeated = Array.from({ length: 60 }, () => 'a@outside.test').join(' ');
+    const others = ['b', 'c', 'd', 'e'].map(name => `${name}@outside.test`).join(' ');
+    const many = assessLevel(p, { text: `${repeated} ${others}` });
+    assert.ok(
+      many.levelSources.some(s => s.id === 'many-emails'),
+      JSON.stringify(many.levelSources)
+    );
+    // 60 allowlisted IBANs do not hide a real one after them.
+    const allowlisted = Array.from({ length: 60 }, () => TEST_IBAN).join(' ');
+    const hidden = assessLevel(p, { text: `${allowlisted} ${VALID_IBAN}` });
+    assert.equal(hidden.level, 'confidential');
+  });
+
+  it('treats a scan cut short like a failed detector', () => {
+    const p = policy();
+    const cut = assessLevel(p, { text: 'x', match: () => ({ hits: [], truncated: true }) });
+    assert.equal(cut.truncated, true);
+    assert.equal(cut.level, p.unsure.detectorError);
+    assert.ok(cut.levelSources.some(s => s.source === 'scan_limit'));
+  });
+
   it('raises on a valid IBAN only', () => {
     const p = policy();
     const valid = assessLevel(p, { text: `Bitte überweise an ${VALID_IBAN}.` });
@@ -364,6 +394,18 @@ describe('observe mode', () => {
     });
     assert.equal(result.outcome, 'would_refuse');
     assert.deepEqual(result.eligible, []);
+  });
+
+  it('observes the model the request builder would use', () => {
+    const candidates = [{ id: 'cloud' }, { id: 'onprem', default: true }, { id: 'eu-cloud' }];
+    assert.equal(resolveObservedModel('CLOUD', candidates, {}), 'cloud');
+    assert.equal(
+      resolveObservedModel('not-allowed', candidates, { preferredModel: 'eu-cloud' }),
+      'eu-cloud'
+    );
+    assert.equal(resolveObservedModel('not-allowed', candidates, {}), 'onprem');
+    assert.equal(resolveObservedModel(null, [{ id: 'only' }], {}), 'only');
+    assert.equal(resolveObservedModel('x', [], {}), null);
   });
 
   it('never throws, whatever goes wrong', async () => {

@@ -674,8 +674,8 @@ iHub product counters & gauges:
   `ihub.routing.detector_error` and `ihub.routing.truncated`. No text, value or person is a label
   or an attribute
 - `ihub.routing.detector_errors` - counter of the turns whose sensitivity check failed; such a turn
-  counts at the policy's `unsure.detectorError` level. A rising count means the checks are broken
-  and, once routing routes, would send every turn to the most trusted models
+  counts at least at the policy's `unsure.detectorError` level (an app or group minimum can raise
+  it further). A rising count means the checks are broken
 - `ihub.ifinder.browser.requests` + `ihub.ifinder.browser.duration` - counter and histogram
   (seconds) of the interactive iFinder requests of the iFinder browser
   (`/api/integrations/ifinder/profiles…`, `/api/integrations/ifinder/documents/_search`,
