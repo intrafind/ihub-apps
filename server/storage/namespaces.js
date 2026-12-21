@@ -231,6 +231,13 @@ export const RUNTIME_NAMESPACES = Object.freeze({
    */
   agentMemberMemory: 'agent-member-memory',
   /**
+   * What a person changed on a provided agent for themselves (the fields its
+   * publisher left open: model, skills), one document per agent and person,
+   * keyed `<agentId>__<digest of the person>` and filed under the person: it
+   * goes when they are deleted, and with the agent (by key prefix).
+   */
+  agentUserSettings: 'agent-user-settings',
+  /**
    * Share markers of agents, one per target, filed under the principal they
    * reach (`user:<id>`, `group:<name>`), as for personal workflows.
    */

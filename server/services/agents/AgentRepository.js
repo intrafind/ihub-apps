@@ -55,6 +55,27 @@ export const AGENT_DOCUMENT_VERSION = 1;
 /** Code of the error a change throws when the agent moved on since the caller read it. */
 export const VERSION_CONFLICT = 'VERSION_CONFLICT';
 
+/**
+ * The owner a provided agent is filed under. A provided agent belongs to the
+ * installation, not to the person who published it: it stays when they are
+ * deleted, and every person in its access groups runs it as themselves.
+ * Never a user id: user ids are never wrapped in double underscores.
+ */
+export const PROVIDED_OWNER_ID = '__provided__';
+
+/** The owner record of a provided agent. */
+export const PROVIDED_OWNER = Object.freeze({ id: PROVIDED_OWNER_ID, name: 'Provided' });
+
+/**
+ * Whether an agent is a provided agent.
+ *
+ * @param {Object|null|undefined} agent
+ * @returns {boolean}
+ */
+export function isProvidedAgent(agent) {
+  return agent?.provided === true && agent.ownerId === PROVIDED_OWNER_ID;
+}
+
 /** Documents per `list` call while walking an index. */
 const PAGE_SIZE = 200;
 
@@ -191,21 +212,35 @@ export class AgentRepository {
    * @param {Object} options.content - Validated content (`agentContentSchema`).
    * @param {number} [options.maxVersions]
    * @param {string} [options.now] - ISO clock, for tests.
+   * @param {{id: string, name?: string}} [options.actor] - Who creates it; the owner when omitted.
+   *   A provided agent is owned by {@link PROVIDED_OWNER} and created by its publisher.
+   * @param {Object} [options.provided] - Makes it a provided agent: `{ userSettableFields }`.
    * @returns {Promise<Object|null>} The agent, or null when it cannot be stored.
    */
-  async create({ owner, content, maxVersions = 0, now = new Date().toISOString() } = {}) {
+  async create({
+    owner,
+    content,
+    maxVersions = 0,
+    now = new Date().toISOString(),
+    actor: creator,
+    provided
+  } = {}) {
     if (!this.isAvailable() || !owner?.id) return null;
     let id = this._mintId();
     for (let attempt = 0; attempt < 3; attempt += 1) {
       if (!(await this.documents.get(AGENTS_NAMESPACE, id))) break;
       id = this._mintId();
     }
-    const actor = actorOf(owner);
+    const ownerRecord = actorOf(owner);
+    const actor = actorOf(creator || owner);
     const agent = {
       schemaVersion: AGENT_DOCUMENT_VERSION,
       id,
-      ownerId: actor.id,
-      ownerName: actor.name,
+      ownerId: ownerRecord.id,
+      ownerName: ownerRecord.name,
+      ...(provided
+        ? { provided: true, userSettableFields: [...(provided.userSettableFields || [])] }
+        : {}),
       content: structuredClone(content),
       version: 1,
       createdAt: now,
@@ -302,6 +337,37 @@ export class AgentRepository {
       const stored = await this._write(updated, etag);
       await this._writeVersion(stored, maxVersions);
       return stored;
+    });
+  }
+
+  /**
+   * Replace the fields a provided agent leaves open to the people who use it.
+   * Not a change of the content, so no new version.
+   *
+   * @param {string} agentId
+   * @param {string[]} userSettableFields
+   * @param {Object} options
+   * @param {{id: string, name?: string}} options.actor
+   * @param {string} [options.now]
+   * @returns {Promise<Object|null>} The agent, or null when it is no provided agent.
+   */
+  async setUserSettableFields(agentId, userSettableFields, { actor, now } = {}) {
+    if (!this.isAvailable() || !isAgentId(agentId)) return null;
+    return this._withLock(agentId, async () => {
+      const { agent, etag } = await this._load(agentId);
+      if (!isProvidedAgent(agent)) return null;
+      const next = [...new Set(userSettableFields)].sort((a, b) => a.localeCompare(b));
+      const current = [...(agent.userSettableFields || [])].sort((a, b) => a.localeCompare(b));
+      if (JSON.stringify(next) === JSON.stringify(current)) return agent;
+      return this._write(
+        {
+          ...agent,
+          userSettableFields: next,
+          updatedAt: now || new Date().toISOString(),
+          updatedBy: actorOf(actor)
+        },
+        etag
+      );
     });
   }
 

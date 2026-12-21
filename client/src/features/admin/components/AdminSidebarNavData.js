@@ -124,6 +124,13 @@ export function getAdminNavSections({ t, showAdminPage, featureFlags, badges = {
           visible: showAdminPage('skills') && ff('skills', false)
         },
         {
+          key: 'agents',
+          label: t('admin.nav.agents', 'Agents'),
+          href: '/admin/agents',
+          icon: UserGroupIcon,
+          visible: showAdminPage('agents') && ff('agents', false)
+        },
+        {
           key: 'projects',
           label: t('admin.nav.projects', 'Projects'),
           href: '/admin/projects',

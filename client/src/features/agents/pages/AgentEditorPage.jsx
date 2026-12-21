@@ -7,14 +7,23 @@ import { useTranslation } from 'react-i18next';
 import Icon from '../../../shared/components/Icon';
 import Switch from '../../../shared/components/Switch';
 import { useAnnounce } from '../../../shared/announce/AnnouncerProvider';
-import { createAgent, fetchAgent, fetchModels, updateAgent } from '../../../api';
+import {
+  createAgent,
+  createProvidedAgent,
+  fetchAgent,
+  fetchModels,
+  fetchProvidedAgent,
+  fetchProvidedAgentGroups,
+  updateAgent,
+  updateProvidedAgent
+} from '../../../api';
 import { fetchUserWorkflows } from '../../../api/endpoints/userWorkflows';
 import { getLocalizedContent } from '../../../utils/localizeContent';
 import NotFound from '../../../pages/error/NotFound';
 import AgentLoadError from '../components/AgentLoadError';
 import AgentToolsSection from '../components/AgentToolsSection';
 import { errorMessage } from '../../tasks/utils/taskFormat';
-import { AGENTS_PATH, agentPath } from '../utils/agentRoutes';
+import { AGENTS_PATH, PROVIDED_AGENTS_PATH, agentPath } from '../utils/agentRoutes';
 import useFeatureFlags from '../../../shared/hooks/useFeatureFlags';
 import {
   AGENT_LIMITS,
@@ -38,7 +47,9 @@ const EMPTY = {
   projects: [],
   mode: 'free',
   procedure: null,
-  planApproval: { ...DEFAULT_PLAN_APPROVAL }
+  planApproval: { ...DEFAULT_PLAN_APPROVAL },
+  groups: [],
+  userSettableFields: []
 };
 
 const INPUT_CLASS =
@@ -59,7 +70,9 @@ function formOf(agent) {
     projects: Array.isArray(agent.tools?.projects) ? agent.tools.projects : [],
     mode: ['fixed', 'planned'].includes(agent.mode) ? agent.mode : 'free',
     procedure: agent.procedure || null,
-    planApproval: { ...DEFAULT_PLAN_APPROVAL, ...agent.planApproval }
+    planApproval: { ...DEFAULT_PLAN_APPROVAL, ...agent.planApproval },
+    groups: Array.isArray(agent.access?.groups) ? agent.access.groups.map(group => group.id) : [],
+    userSettableFields: Array.isArray(agent.userSettableFields) ? agent.userSettableFields : []
   };
 }
 
@@ -134,13 +147,14 @@ function PlanApprovalChoice({ form, setForm }) {
  * a fixed version. Choosing a workflow pins its current version; a newer one
  * is offered, never taken by itself.
  */
-function ModeChoice({ form, setForm, workflows, error, baseId, savedMode }) {
+function ModeChoice({ form, setForm, workflows, error, baseId, savedMode, allowFixed = true }) {
   const { t, i18n } = useTranslation();
   const plannedOffered = useFeatureFlags().isEnabled(PLANNED_MODE_FEATURE, false);
   // An agent that was saved in planned mode keeps the choice when the feature
   // is off, also after its owner picks another mode in this edit.
-  const modes =
-    plannedOffered || savedMode === 'planned' ? ['free', 'planned', 'fixed'] : ['free', 'fixed'];
+  const modes = (
+    plannedOffered || savedMode === 'planned' ? ['free', 'planned', 'fixed'] : ['free', 'fixed']
+  ).filter(mode => allowFixed || mode !== 'fixed');
   const chosen = workflows.find(workflow => workflow.id === form.procedure?.workflowId) || null;
   const latest = chosen?.revision ?? null;
   const pinned = form.procedure?.revision ?? null;
@@ -268,12 +282,82 @@ function Field({ id, label, hint, error, required, children }) {
   );
 }
 
+/** The fields a publisher may leave open to the people who use a provided agent. */
+const USER_SETTABLE_FIELDS = ['model', 'skills'];
+
+/**
+ * Who can use a provided agent, and what they may change for themselves.
+ */
+function PublishingSection({ form, setForm, groups, baseId, error }) {
+  const { t } = useTranslation();
+  const toggle = (key, value) =>
+    setForm(prev => {
+      const list = prev[key] || [];
+      return {
+        ...prev,
+        [key]: list.includes(value) ? list.filter(entry => entry !== value) : [...list, value]
+      };
+    });
+  return (
+    <section aria-labelledby={`${baseId}-publishing`} className="space-y-5">
+      <h2 id={`${baseId}-publishing`} className="text-base font-semibold text-fg">
+        {t('admin.agentEditor.publishing')}
+      </h2>
+      <fieldset aria-describedby={`${baseId}-groups-hint`} data-testid="provided-agent-groups">
+        <legend className="block text-sm font-medium text-fg">
+          {t('admin.agentEditor.groups')}
+        </legend>
+        <p id={`${baseId}-groups-hint`} className="mt-0.5 text-xs text-fg-tertiary">
+          {t('admin.agentEditor.groupsHint')}
+        </p>
+        <div className="mt-2 grid gap-2 sm:grid-cols-2">
+          {groups.map(group => (
+            <label key={group.id} className="flex items-center gap-2 text-sm text-fg">
+              <input
+                type="checkbox"
+                checked={form.groups.includes(group.id)}
+                onChange={() => toggle('groups', group.id)}
+              />
+              {group.name}
+            </label>
+          ))}
+        </div>
+        {error && <p className="mt-1 text-xs text-danger">{error}</p>}
+      </fieldset>
+      <fieldset aria-describedby={`${baseId}-open-hint`} data-testid="provided-agent-open-fields">
+        <legend className="block text-sm font-medium text-fg">
+          {t('admin.agentEditor.openFields')}
+        </legend>
+        <p id={`${baseId}-open-hint`} className="mt-0.5 text-xs text-fg-tertiary">
+          {t('admin.agentEditor.openFieldsHint')}
+        </p>
+        <div className="mt-2 space-y-2">
+          {USER_SETTABLE_FIELDS.map(field => (
+            <Switch
+              key={field}
+              checked={form.userSettableFields.includes(field)}
+              onChange={() => toggle('userSettableFields', field)}
+              label={t(`admin.agentEditor.open.${field}`)}
+            />
+          ))}
+        </div>
+      </fieldset>
+    </section>
+  );
+}
+
 /**
  * `/agents/new` and `/agents/:agentId/edit` — what an agent is for and what it
  * works with (feature `agents`). Name and goal are required. A change is a new
  * version of the agent; a change made against an old version is refused.
+ *
+ * With `provided`, the same form makes a provided agent under Admin → Agents
+ * (`/admin/agents/new`, `/admin/agents/:agentId/edit`): it adds who can use it
+ * and what they may change, and offers no fixed workflow.
+ *
+ * @param {{provided?: boolean}} props
  */
-export default function AgentEditorPage() {
+export default function AgentEditorPage({ provided = false }) {
   const { agentId } = useParams();
   const editing = Boolean(agentId);
   const { t, i18n } = useTranslation();
@@ -283,6 +367,7 @@ export default function AgentEditorPage() {
   const [form, setForm] = useState(EMPTY);
   const [models, setModels] = useState([]);
   const [workflows, setWorkflows] = useState([]);
+  const [groups, setGroups] = useState([]);
   const validId = !editing || isAgentId(agentId);
   const [loading, setLoading] = useState(editing && validId);
   const [missing, setMissing] = useState(false);
@@ -301,7 +386,7 @@ export default function AgentEditorPage() {
   useEffect(() => {
     if (!editing || !validId) return undefined;
     let cancelled = false;
-    fetchAgent(agentId)
+    (provided ? fetchProvidedAgent(agentId) : fetchAgent(agentId))
       .then(found => {
         if (cancelled) return;
         setAgent(found);
@@ -317,7 +402,7 @@ export default function AgentEditorPage() {
     return () => {
       cancelled = true;
     };
-  }, [agentId, editing, validId, attempt]);
+  }, [agentId, editing, validId, attempt, provided]);
 
   useEffect(() => {
     let cancelled = false;
@@ -332,6 +417,19 @@ export default function AgentEditorPage() {
   // The workflows a fixed agent can follow: the person's own and those shared
   // with them to use. None when personal workflows are off.
   useEffect(() => {
+    if (!provided) return undefined;
+    let cancelled = false;
+    fetchProvidedAgentGroups()
+      .then(list => !cancelled && setGroups(list))
+      .catch(() => !cancelled && setGroups([]));
+    return () => {
+      cancelled = true;
+    };
+  }, [provided]);
+
+  useEffect(() => {
+    // A provided agent follows no personal workflow.
+    if (provided) return undefined;
     let cancelled = false;
     fetchUserWorkflows('all')
       .then(list => {
@@ -343,7 +441,7 @@ export default function AgentEditorPage() {
     return () => {
       cancelled = true;
     };
-  }, []);
+  }, [provided]);
 
   if (missing || !validId) return <NotFound />;
   if (loadFailed) {
@@ -385,6 +483,17 @@ export default function AgentEditorPage() {
     setSaving(true);
     try {
       const content = contentOf(form, agent);
+      if (provided) {
+        const body = {
+          ...content,
+          access: { groups: form.groups },
+          userSettableFields: form.userSettableFields
+        };
+        if (editing) await updateProvidedAgent(agent.id, body, agent.version);
+        else await createProvidedAgent(body);
+        navigate(PROVIDED_AGENTS_PATH);
+        return;
+      }
       const saved = editing
         ? await updateAgent(agent.id, content, agent.version)
         : await createAgent(content);
@@ -401,7 +510,7 @@ export default function AgentEditorPage() {
     }
   }
 
-  const backTo = editing ? agentPath(agentId) : AGENTS_PATH;
+  const backTo = provided ? PROVIDED_AGENTS_PATH : editing ? agentPath(agentId) : AGENTS_PATH;
 
   return (
     <div className="min-h-full px-4 sm:px-6 py-8">
@@ -411,14 +520,24 @@ export default function AgentEditorPage() {
           className="inline-flex items-center gap-1 text-sm text-fg-tertiary hover:text-primary-fg"
         >
           <Icon name="chevron-left" size="sm" />
-          {editing ? t('agents.editor.backToAgent') : t('agents.editor.backToList')}
+          {provided
+            ? t('admin.agentEditor.backToList')
+            : editing
+              ? t('agents.editor.backToAgent')
+              : t('agents.editor.backToList')}
         </Link>
         <h1 className="mt-3 text-2xl font-semibold text-fg">
-          {editing ? t('agents.editor.editTitle') : t('agents.editor.newTitle')}
+          {provided
+            ? editing
+              ? t('admin.agentEditor.editTitle')
+              : t('admin.agentEditor.newTitle')
+            : editing
+              ? t('agents.editor.editTitle')
+              : t('agents.editor.newTitle')}
         </h1>
         <p className="mt-2 inline-flex items-center gap-2 text-sm text-fg-secondary">
           <Icon name="user" size="sm" />
-          {t('agents.editor.runsAs')}
+          {provided ? t('admin.agentEditor.runsAs') : t('agents.editor.runsAs')}
         </p>
 
         {loading ? (
@@ -508,6 +627,7 @@ export default function AgentEditorPage() {
                 error={errors.procedure}
                 baseId={baseId}
                 savedMode={agent?.mode ?? null}
+                allowFixed={!provided}
               />
               <Field id={fieldId('model')} label={t('agents.editor.model')}>
                 <select
@@ -529,6 +649,9 @@ export default function AgentEditorPage() {
               </Field>
             </section>
             <AgentToolsSection form={form} set={set} />
+            {provided && (
+              <PublishingSection form={form} setForm={setForm} groups={groups} baseId={baseId} />
+            )}
 
             {saveError && (
               <div className="rounded-lg border border-danger/30 bg-danger-subtle px-4 py-3 text-sm text-danger-strong">

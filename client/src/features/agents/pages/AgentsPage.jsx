@@ -49,8 +49,9 @@ export default function AgentsPage() {
     load();
   }, [load]);
 
-  const own = agents.filter(agent => agent.access !== 'use');
+  const own = agents.filter(agent => agent.access !== 'use' && agent.access !== 'provided');
   const shared = agents.filter(agent => agent.access === 'use');
+  const provided = agents.filter(agent => agent.access === 'provided');
   const atLimit = limit > 0 && own.length >= limit;
 
   const card = agent => {
@@ -76,6 +77,15 @@ export default function AgentsPage() {
             {agent.access === 'use' && (
               <>
                 <span>{t('agents.sharing.sharedBy', { name: agent.owner?.name })}</span>
+                <span aria-hidden="true">·</span>
+              </>
+            )}
+            {agent.access === 'provided' && (
+              <>
+                <span className="inline-flex items-center gap-1 font-medium text-fg-secondary">
+                  <Icon name="shield-check" size="xs" />
+                  {t('agents.provided.label')}
+                </span>
                 <span aria-hidden="true">·</span>
               </>
             )}
@@ -183,6 +193,17 @@ export default function AgentsPage() {
               <ul className="mt-6 grid gap-4 sm:grid-cols-2" data-testid="agents-list">
                 {own.map(card)}
               </ul>
+            )}
+            {provided.length > 0 && (
+              <section className="mt-10" aria-labelledby="agents-provided-heading">
+                <h2 id="agents-provided-heading" className="text-base font-semibold text-fg">
+                  {t('agents.provided.heading')}
+                </h2>
+                <p className="mt-1 text-sm text-fg-tertiary">{t('agents.provided.hint')}</p>
+                <ul className="mt-4 grid gap-4 sm:grid-cols-2" data-testid="agents-provided-list">
+                  {provided.map(card)}
+                </ul>
+              </section>
             )}
             {shared.length > 0 && (
               <section className="mt-10" aria-labelledby="agents-shared-heading">

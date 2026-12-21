@@ -290,6 +290,19 @@ To stop sharing, open **Share** again, remove the person or group, and select **
 An agent is paused for the others when you lose the permission to use or share agents, or when your
 account is removed. They still see it, but cannot chat with it.
 
+## Use an agent your organization provides
+
+Your administrator can provide agents to your group. You find them on your **Agents** page under
+**Provided for you**, labelled **Provided**.
+
+- A provided agent runs as you, with your rights and connections.
+- Your chats and memory with it are your own. Nobody else sees them.
+- Only an administrator changes it.
+- Under **Your settings** you may change the fields the administrator left open, such as the
+  model. A change applies only to your own chats.
+
+![A provided agent with your own settings](assets/screenshots/agents-provided-settings.png)
+
 ## For administrators
 
 Agents are off until you switch them on:
@@ -312,6 +325,28 @@ Agents. Each check is one extra model call on the chat's model, charged to the p
 When you switch the preview off again, agents keep the setting and their owners can still edit
 it, but their chats run without a plan, as agents that decide their own steps, until you switch it
 on again.
+
+### Provide an agent to groups
+
+You can provide an agent to whole groups, so that everyone in them gets a ready-made helper. You
+need **Publish agents** under **Admin → Groups**; admin access includes it.
+
+1. Open **Admin → Agents** and select **Provide an agent**.
+2. Fill in the agent as you would your own: name, goal, instructions, model and what it can use.
+3. Under **Who can use it**, select the groups that get it.
+4. Under **What people may change for themselves**, switch on **Model** or **Use skills** if people
+   may change them for their own chats.
+5. Select **Create agent**.
+
+![Groups and open fields of a provided agent](assets/screenshots/agents-provide-form.png)
+
+A provided agent runs as the person who uses it: with their rights, their connections and their
+own chats and memory. Their usage counts as theirs in the usage reports. A provided agent cannot
+follow a fixed workflow, because a workflow belongs to one person.
+
+A provided agent belongs to your installation, not to you: it stays when the person who provided it
+is deleted. When you delete it, the chats people had with it stay in their chat history. Their
+memory and settings of it are deleted, and scheduled tasks that ran as it are paused.
 
 How many agents a person may have, and how many earlier versions of an agent are kept, is set in
 the [platform configuration](platform.md#agents).

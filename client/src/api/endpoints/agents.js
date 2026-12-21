@@ -169,3 +169,89 @@ export const updateAgentShares = (agentId, shares) =>
       shares: shares.map(share => ({ type: share.type, id: share.id }))
     })
   );
+
+/**
+ * The caller's own settings of a provided agent: the fields its publisher
+ * left open (`model`, `skills`) and the caller's values for them.
+ *
+ * @param {string} agentId
+ * @returns {Promise<{userSettableFields: string[], values: {model?: string, skills?: boolean}}>}
+ */
+export const fetchAgentSettings = agentId =>
+  call(() => apiClient.get(`${agentPath(agentId)}/settings`));
+
+/**
+ * Replace the caller's own settings of a provided agent. `model: null` goes
+ * back to the agent's own model.
+ *
+ * @param {string} agentId
+ * @param {{model?: string|null, skills?: boolean}} values
+ * @returns {Promise<{userSettableFields: string[], values: Object}>}
+ */
+export const saveAgentSettings = (agentId, values) =>
+  call(() => apiClient.put(`${agentPath(agentId)}/settings`, values));
+
+const PROVIDED_PATH = '/admin/agents';
+
+/** Path of one provided agent, with the ID encoded for the URL. */
+const providedPath = agentId => `${PROVIDED_PATH}/${encodeURIComponent(agentId)}`;
+
+/**
+ * Provided agents (Admin → Agents), newest change first, each with
+ * `access.groups` and `userSettableFields`. Needs `publishAgents`.
+ *
+ * @returns {Promise<Array<Object>>}
+ */
+export const fetchProvidedAgents = async () =>
+  itemsOf(await call(() => apiClient.get(PROVIDED_PATH)));
+
+/**
+ * One provided agent, with `counts` (`people`, `chats`, `tasks`): what a
+ * delete touches.
+ *
+ * @param {string} agentId
+ * @returns {Promise<Object>}
+ */
+export const fetchProvidedAgent = agentId => call(() => apiClient.get(providedPath(agentId)));
+
+/**
+ * Provide an agent: its content, `access.groups` and `userSettableFields`.
+ *
+ * @param {Object} body
+ * @returns {Promise<Object>} The new agent.
+ */
+export const createProvidedAgent = body => call(() => apiClient.post(PROVIDED_PATH, body));
+
+/**
+ * Change a provided agent. A change of the content is a new version.
+ *
+ * @param {string} agentId
+ * @param {Object} changes - Content keys, `access`, `userSettableFields`.
+ * @param {number} [expectedVersion]
+ * @returns {Promise<Object>} The agent after the change.
+ */
+export const updateProvidedAgent = (agentId, changes, expectedVersion) =>
+  call(() =>
+    apiClient.patch(providedPath(agentId), {
+      ...changes,
+      ...(Number.isInteger(expectedVersion) ? { expectedVersion } : {})
+    })
+  );
+
+/**
+ * Delete a provided agent. The chats people had with it stay theirs.
+ *
+ * @param {string} agentId
+ * @returns {Promise<void>}
+ */
+export const deleteProvidedAgent = async agentId => {
+  await call(() => apiClient.delete(providedPath(agentId)));
+};
+
+/**
+ * The groups a provided agent can be given to, each `{ id, name }`.
+ *
+ * @returns {Promise<Array<{id: string, name: string}>>}
+ */
+export const fetchProvidedAgentGroups = async () =>
+  itemsOf(await call(() => apiClient.get(`${PROVIDED_PATH}/access-groups`)));
