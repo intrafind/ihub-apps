@@ -42,7 +42,8 @@ import useRunSteering, { isSteerFrame } from './useRunSteering';
 import useFeatureFlags from '../../../shared/hooks/useFeatureFlags';
 import { useGuardrailPrompt } from '../../../shared/contexts/guardrailPromptContextValue';
 import { usePlatformConfig } from '../../../shared/contexts/platformConfigContextValue';
-import { clearanceRefusalOf, maskedSendArgs } from '../utils/clearanceRefusal';
+import { clearanceRefusalOf, maskedSendArgs, reviewRequestOf } from '../utils/clearanceRefusal';
+import { withdrawRoutingReview } from '../../../api/routingReviewsApi';
 
 /** Refusals of a content guardrail before a turn started (#4432). */
 const GUARDRAIL_CODES = new Set(['GUARDRAIL_WARNING', 'GUARDRAIL_BLOCKED']);
@@ -744,13 +745,55 @@ function useAppChat({
       // (enforce mode of model routing): nothing was sent. Ask the person:
       // another model or a way out sends the same prepared request again;
       // "Edit" and "Mask and edit" put the message back into the composer.
+      // "Ask for approval" sends it again as a request to an administrator,
+      // which the server answers with ROUTING_REVIEW_REQUESTED (below).
       const clearanceDetails = clearanceRefusalOf(error);
-      if (clearanceDetails && guardrailPrompt?.askClearance && pendingSend) {
+      const reviewRequested = reviewRequestOf(error);
+      if ((clearanceDetails || reviewRequested) && guardrailPrompt?.askClearance && pendingSend) {
         const own = lastSendRef.current?.pending === pendingSend ? lastSendRef.current : null;
         const placeholderId = lastMessageIdRef.current;
         const originChatId = pendingSend.chatId;
         detachEventSourceRef.current?.();
         setProcessing(false);
+        // The message goes back into the composer, masked when asked.
+        const restore = masked => {
+          pendingMessageDataRef.current = null;
+          if (own) {
+            removeMessage(own.userMessageId);
+            if (placeholderId) removeMessage(placeholderId);
+            const fork = pendingSend.params?.replaceFromMessageId;
+            if (fork) pendingReplaceFromRef.current = fork;
+            onSendRefusedRef.current?.(
+              masked ? maskedSendArgs(own.args, clearanceDetails?.maskKinds) : own.args
+            );
+          } else {
+            const placeholder = messagesRef.current.find(m => m.id === placeholderId);
+            if (placeholder)
+              updateAssistantMessage(placeholderId, placeholder.content || '', false);
+            reopenToolApproval(error.code);
+          }
+        };
+        const withdraw = reviewId => {
+          if (reviewId) void withdrawRoutingReview(reviewId).catch(() => null);
+        };
+        if (reviewRequested) {
+          // Nothing was sent; the request is filed. The message waits in the
+          // composer until an administrator approved.
+          restore(false);
+          void guardrailPrompt
+            .askClearance({
+              details: {
+                requested: true,
+                modelId: reviewRequested.review?.modelId,
+                review: reviewRequested.review
+              },
+              models: modelsRef.current
+            })
+            .then(answer => {
+              if (answer?.choice === 'withdrawReview') withdraw(answer.reviewId);
+            });
+          return;
+        }
         void guardrailPrompt
           .askClearance({ details: clearanceDetails, models: modelsRef.current })
           .then(answer => {
@@ -769,8 +812,9 @@ function useAppChat({
                 kind: answer.kind,
                 ...(answer.reason ? { reason: answer.reason } : {})
               };
-              // Soft rules are set aside for this message only.
-              if (answer.kind !== 'dismiss') {
+              // Soft rules are set aside for this message only; a request
+              // for approval is filed once.
+              if (answer.kind !== 'dismiss' && answer.kind !== 'review') {
                 clearanceChoiceRef.current = {
                   chatId: originChatId,
                   modelId: pendingSend.params?.modelId ?? clearanceDetails.modelId,
@@ -785,23 +829,8 @@ function useAppChat({
               resend({ modelId: answer.modelId });
               return;
             }
-            pendingMessageDataRef.current = null;
-            if (own) {
-              removeMessage(own.userMessageId);
-              if (placeholderId) removeMessage(placeholderId);
-              const fork = pendingSend.params?.replaceFromMessageId;
-              if (fork) pendingReplaceFromRef.current = fork;
-              onSendRefusedRef.current?.(
-                answer?.choice === 'sendMasked'
-                  ? maskedSendArgs(own.args, clearanceDetails.maskKinds)
-                  : own.args
-              );
-            } else {
-              const placeholder = messagesRef.current.find(m => m.id === placeholderId);
-              if (placeholder)
-                updateAssistantMessage(placeholderId, placeholder.content || '', false);
-              reopenToolApproval(error.code);
-            }
+            if (answer?.choice === 'withdrawReview') withdraw(answer.reviewId);
+            restore(answer?.choice === 'sendMasked');
           });
         return;
       }

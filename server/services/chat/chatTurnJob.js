@@ -187,7 +187,7 @@ function routingSnapshotOf(routing) {
   });
 }
 
-const CLEARANCE_KINDS = new Set(['expert', 'dismiss', 'confirm']);
+const CLEARANCE_KINDS = new Set(['expert', 'dismiss', 'confirm', 'review']);
 
 /** The way out of a model that is not cleared, as a rebuild checks it again. */
 function clearanceSnapshotOf(override) {

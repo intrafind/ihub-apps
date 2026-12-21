@@ -52,8 +52,14 @@ import { startAgentProcedure, tryHandleMentionWorkflow } from '../workflow/menti
 import { candidateModels, observeSensitivity } from '../routing/observeTurn.js';
 import { failoverNeeds, mayTakeOver } from '../routing/failover.js';
 import { CLEARANCE_REFUSAL, enforceManualPick } from '../routing/enforceTurn.js';
+import {
+  frozenContentOf,
+  getRoutingReviewService,
+  publicReviewOf,
+  REVIEW_STATUSES
+} from '../routing/RoutingReviewService.js';
 import { routingModeFor } from '../routing/routingPolicy.js';
-import { recordRoutingAssessment } from '../../telemetry/metrics.js';
+import { recordRoutingAssessment, recordRoutingReview } from '../../telemetry/metrics.js';
 import { logAudit } from '../AuditLogService.js';
 import {
   checkStoredRoute,
@@ -1254,6 +1260,116 @@ async function checkFailoverOffer(draft) {
 }
 
 /**
+ * The person's approval request for this chat (`RoutingReviewService`): the
+ * record, whether the person may file one, and the approval it grants now.
+ *
+ * @param {Object} draft
+ * @param {Object} policy
+ * @returns {Promise<{available: boolean, record: Object|null, approval: Object|null}>}
+ */
+async function reviewOfTurn(draft, policy) {
+  const userId = draft.user?.id;
+  const chatId = draft.request.chatId;
+  const available =
+    policy?.review?.enabled !== false &&
+    Boolean(userId) &&
+    !isAnonymousUser(draft.user) &&
+    Boolean(chatId);
+  if (!available) return { available: false, record: null, approval: null };
+  try {
+    const service = getRoutingReviewService();
+    const record = await service.getForChat(userId, chatId, {
+      retentionDays: policy.review?.retentionDays
+    });
+    return { available: true, record, approval: service.approvalOf(record) };
+  } catch (error) {
+    // Without the store the person cannot ask, and no approval applies.
+    logger.warn('Could not read the approval request of a chat', {
+      component: COMPONENT,
+      errorType: error?.code || error?.name
+    });
+    return { available: false, record: null, approval: null };
+  }
+}
+
+/**
+ * The person asks an admin to approve the blocked model for this chat: the
+ * conversation this turn would have sent (the history it includes, the new
+ * message and the text of its files) is shared frozen with the request.
+ * The message is not stored and nothing is sent to a model; a new chat is
+ * kept, empty, so the person can return to it and send again once an admin
+ * approved.
+ *
+ * @param {Object} draft
+ * @param {Object} input
+ * @returns {Promise<{refusal: TurnRefusal}>}
+ */
+async function requestReview(draft, { appId, review, refusal, override }) {
+  const details = refusal.details;
+  const reason = typeof override.reason === 'string' ? override.reason.trim() : '';
+  const possible =
+    refusal.code === CLEARANCE_REFUSAL &&
+    details?.canRequestReview === true &&
+    review.available &&
+    review.record?.status !== REVIEW_STATUSES.OPEN &&
+    Boolean(reason);
+  if (!possible) {
+    const message = await draft.getLocalizedError('routingReviewUnavailable', {}, draft.language);
+    return refused(409, message, { code: 'REVIEW_UNAVAILABLE' });
+  }
+  const record = await getRoutingReviewService().create({
+    user: draft.user,
+    chatId: draft.request.chatId,
+    appId,
+    modelId: details.modelId,
+    level: details.level,
+    because: details.because,
+    kinds: details.kinds,
+    reason,
+    content: frozenContentOf(draft.conversation)
+  });
+  // The chat is kept, still empty, so that the person finds it again in the
+  // history once an admin decided; the message itself is not stored.
+  await draft.repository
+    ?.ensureChat?.({
+      chatId: draft.request.chatId,
+      ownerId: draft.owner?.id,
+      identityMode: draft.owner?.mode,
+      appId,
+      modelId: details.modelId,
+      settings: draft.settings,
+      origin: { createdVia: 'ui' },
+      temporary: draft.temporary === true
+    })
+    .catch(error => {
+      logger.warn('Could not keep the chat of an approval request', {
+        component: COMPONENT,
+        errorType: error?.code || error?.name
+      });
+    });
+  recordRoutingReview({ outcome: 'requested' });
+  logAudit({
+    action: 'request',
+    resource: 'modelRouting',
+    resourceId: record.id,
+    summary: 'A person asked an admin to approve a model for a chat',
+    source: 'web',
+    ...(draft.user ? { actor: draft.user } : {}),
+    details: {
+      modelId: details.modelId,
+      level: details.level,
+      ...(appId ? { appId } : {}),
+      chatId: draft.request.chatId
+    }
+  });
+  const message = await draft.getLocalizedError('routingReviewRequested', {}, draft.language);
+  return refused(409, message, {
+    code: 'ROUTING_REVIEW_REQUESTED',
+    details: { review: publicReviewOf(record) }
+  });
+}
+
+/**
  * Enforce mode of automatic model routing (`services/routing/enforceTurn.js`):
  * a model picked by hand must be cleared for how sensitive the chat is. When
  * it is not, the policy's `manualSelection` decides: the message is refused
@@ -1278,6 +1394,7 @@ async function enforceModelClearance(draft) {
   if (isRouterId(requested)) return null;
   const models = configCache.getModels()?.data || [];
   const override = request.clearanceOverride || null;
+  const review = await reviewOfTurn(draft, policy);
   const started = process.hrtime.bigint();
   const result = enforceManualPick({
     policy,
@@ -1288,7 +1405,8 @@ async function enforceModelClearance(draft) {
     modelId: requested,
     messages: draft.conversation,
     storedLevel: (await draft.repository?.getChat?.(request.chatId))?.sensitivity?.level ?? null,
-    override
+    override,
+    approval: review.approval
   });
   recordRoutingAssessment({
     mode: 'enforce',
@@ -1298,6 +1416,9 @@ async function enforceModelClearance(draft) {
     seconds: Number(process.hrtime.bigint() - started) / 1e9
   });
   const levels = policy.levels.map(level => level.id);
+  if (result.refusal && override?.kind === 'review') {
+    return requestReview(draft, { appId, review, refusal: result.refusal, override });
+  }
   if (result.refusal) {
     const notCleared = result.refusal.code === CLEARANCE_REFUSAL;
     const message = await draft.getLocalizedError(
@@ -1305,9 +1426,21 @@ async function enforceModelClearance(draft) {
       {},
       draft.language
     );
+    const details = result.refusal.details
+      ? {
+          ...result.refusal.details,
+          // An approval request needs a signed-in person and a stored chat;
+          // while one is open, the person sees it instead of a second one.
+          canRequestReview:
+            result.refusal.details.canRequestReview === true &&
+            review.available &&
+            review.record?.status !== REVIEW_STATUSES.OPEN,
+          ...(review.record ? { review: publicReviewOf(review.record) } : {})
+        }
+      : null;
     return refused(409, message, {
       code: result.refusal.code,
-      ...(result.refusal.details ? { details: result.refusal.details } : {})
+      ...(details ? { details } : {})
     });
   }
   if (result.reroute) {
@@ -1329,9 +1462,11 @@ async function enforceModelClearance(draft) {
     level: chosen.level,
     modelId: result.pass.modelId,
     ...(chosen.reason ? { reason: chosen.reason } : {}),
+    ...(chosen.reviewId ? { reviewId: chosen.reviewId } : {}),
     at: new Date().toISOString()
   };
-  if (!request.storedQuestion) {
+  // An approval was audited when the admin decided; its use is on the message.
+  if (!request.storedQuestion && chosen.kind !== 'approved') {
     logAudit({
       action: 'override',
       resource: 'modelRouting',

@@ -75,6 +75,7 @@ import personalApiKeyRoutes from '../routes/integrations/personalApiKeys.js';
 import connectionRoutes from '../routes/integrations/connections.js';
 import userIntegrationRoutes from '../routes/integrations/userIntegrations.js';
 import integrationRequestRoutes from '../routes/integrations/integrationRequests.js';
+import routingReviewRoutes from '../routes/routing/routingReviews.js';
 import integrationScopeRoutes from '../routes/integrations/scopes.js';
 import integrationFilesRoutes from '../routes/integrations/files.js';
 import nextcloudEmbedRoutes from '../routes/integrations/nextcloudEmbed.js';
@@ -200,6 +201,8 @@ const ROUTE_STEPS = [
   // Requests for catalog integrations (GET/POST /api/integrations/requests), before
   // the user integrations, whose GET /:id hands ids it does not know on.
   app => app.use(buildApiPath('/integrations/requests'), integrationRequestRoutes),
+  // A person's own approval requests of automatic model routing.
+  app => app.use(buildApiPath('/routing-reviews'), routingReviewRoutes),
   app => app.use(buildApiPath('/integrations'), userIntegrationRoutes),
   // Documents by reference from an installed integration (the `files` capability).
   app => app.use(buildApiPath('/integrations'), integrationFilesRoutes),

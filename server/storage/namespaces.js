@@ -478,6 +478,14 @@ export const RUNTIME_NAMESPACES = Object.freeze({
    */
   integrationRequestsHidden: 'integration-requests-hidden',
   /**
+   * Approval requests of automatic model routing: a person whose message was
+   * blocked asks an admin to approve a model for one chat and shares a frozen
+   * copy of the chat. One document per (user, chat), keyed `rrev_<hash>` and
+   * owned by the requester; the shared copy is deleted on withdrawal and some
+   * days after the decision.
+   */
+  routingReviews: 'routing-reviews',
+  /**
    * What the website corpus sizer crawled for a user, keyed by corpus id and
    * owned by the user: the document holds the settings and the progress, the
    * blobs of the same namespace the URL list (`<id>__urls`) and the extracted

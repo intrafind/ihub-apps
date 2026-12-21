@@ -160,6 +160,8 @@ const ALLOWED_METRIC_LABELS = new Set([
   // routes of the router: ROUTING_ROUTE_SOURCES / ROUTING_JUDGE_STATUSES
   'routing.route_source',
   'routing.judge_status',
+  // approval requests: ROUTING_REVIEW_OUTCOMES
+  'routing.review_outcome',
   'failover.reason',
   'failover.outcome'
 ]);
@@ -295,6 +297,7 @@ let circuitOpenSource = () => [];
 let routingDurationHistogram = null;
 let routingRoutesCounter = null;
 let routingJudgeCounter = null;
+let routingReviewsCounter = null;
 let routingDetectorErrorsCounter = null;
 // guardrail evaluation (#4433)
 let guardrailEvalRunsCounter = null;
@@ -1689,6 +1692,11 @@ function initializeOperationsInstruments(meter) {
       'Calls of the routing judge by result: a route, other, timeout, error, or skipped because its model is missing or not cleared',
     unit: '{call}'
   });
+  routingReviewsCounter = meter.createCounter('ihub.routing.reviews', {
+    description:
+      'Approval requests of automatic model routing by what came of them: requested, approved, rejected or withdrawn (per process: sum across workers)',
+    unit: '{request}'
+  });
   modelFailoversCounter = meter.createCounter('ihub.model.failovers', {
     description:
       'Model calls that failed for load or an outage and what came of it: switched to another model, offered to the person, or no model could take over (per process: sum across workers)',
@@ -2998,7 +3006,9 @@ export const ROUTING_METRIC_OUTCOMES = Object.freeze([
   'dismissed',
   'confirmed',
   'rerouted',
-  'blocked'
+  'blocked',
+  // ... or sent because an admin approved the model for the chat.
+  'approved'
 ]);
 const ROUTING_OUTCOME_SET = new Set(ROUTING_METRIC_OUTCOMES);
 
@@ -3044,6 +3054,29 @@ export function recordRoutingJudge({ status, seconds }) {
         'routing.stage': inSet('judge', ROUTING_STAGE_SET)
       });
     }
+  });
+}
+
+/** What became of an approval request (`ihub.routing.reviews`). */
+export const ROUTING_REVIEW_OUTCOMES = Object.freeze([
+  'requested',
+  'approved',
+  'rejected',
+  'withdrawn'
+]);
+const ROUTING_REVIEW_OUTCOME_SET = new Set(ROUTING_REVIEW_OUTCOMES);
+
+/**
+ * Count one step of an approval request (`ihub.routing.reviews`).
+ *
+ * @param {{outcome: string}} input
+ */
+export function recordRoutingReview({ outcome }) {
+  if (!routingReviewsCounter) return;
+  safely('routing review', () => {
+    routingReviewsCounter.add(1, {
+      'routing.review_outcome': inSet(outcome, ROUTING_REVIEW_OUTCOME_SET)
+    });
   });
 }
 

@@ -319,3 +319,54 @@ test('enforce passes a cleared model and a harmless message untouched', async t 
   await env.settle();
   assert.equal(model.requests[0].body.model, CLOUD.modelId);
 });
+
+test('enforce files an approval request instead of sending, and an approval lets the chat use the model', async t => {
+  const model = script(t, [turn.text('Approved answer.')]);
+  setEnforce();
+  const { getRoutingReviewService } =
+    await import('../../services/routing/RoutingReviewService.js');
+  const chatId = crypto.randomUUID();
+  const blocked = { ...turnRequest(chatId, `Pay ${VALID_IBAN}`, 'm1'), modelId: CLOUD.id };
+
+  const first = await startChatTurn(blocked, ctx());
+  assert.equal(first.refusal.details.canRequestReview, true);
+
+  const asked = await startChatTurn(
+    { ...blocked, clearanceOverride: { kind: 'review', reason: 'Needs the cloud model' } },
+    ctx()
+  );
+  assert.equal(asked.refusal.status, 409);
+  assert.equal(asked.refusal.code, 'ROUTING_REVIEW_REQUESTED');
+  const reviewId = asked.refusal.details.review.id;
+  assert.equal(asked.refusal.details.review.status, 'open');
+  assert.equal(model.requests.length, 0, 'nothing was sent');
+  // The chat is kept, empty, so the person finds it again; the message is not stored.
+  const kept = await getChatRepository().getChat(chatId);
+  assert.equal(kept?.messageCount, 0);
+  assert.deepEqual((await getChatRepository().getMessages(chatId)).messages, []);
+
+  // The admin sees what would have been sent, the IBAN included.
+  const stored = await getRoutingReviewService().get(reviewId);
+  assert.equal(stored.modelId, CLOUD.id);
+  assert.equal(stored.level, 'confidential');
+  assert.equal(stored.reason, 'Needs the cloud model');
+  assert.match(stored.content.messages.at(-1).content, /DE02 1203/);
+
+  // While it is open the person sees it, and cannot file a second one.
+  const again = await startChatTurn(blocked, ctx());
+  assert.equal(again.refusal.details.review.status, 'open');
+  assert.equal(again.refusal.details.canRequestReview, false);
+
+  await getRoutingReviewService().decide(reviewId, {
+    decision: 'approved',
+    admin: { id: 'admin-2', name: 'Admin Two' }
+  });
+  const approved = await startChatTurn(blocked, ctx());
+  await approved.done;
+  await env.settle();
+  assert.equal(model.requests[0].body.model, CLOUD.modelId);
+  const { messages } = await getChatRepository().getMessages(chatId);
+  const question = messages.find(message => message.role === 'user');
+  assert.equal(question.clearanceOverride.kind, 'approved');
+  assert.equal(question.clearanceOverride.reviewId, reviewId);
+});

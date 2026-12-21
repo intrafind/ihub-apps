@@ -796,7 +796,7 @@ export function storableMessageExtras(message = {}) {
   return out;
 }
 
-const CLEARANCE_OVERRIDE_KINDS = new Set(['expert', 'dismiss', 'confirm']);
+const CLEARANCE_OVERRIDE_KINDS = new Set(['expert', 'dismiss', 'confirm', 'approved']);
 
 /**
  * A way out of a model that is not cleared, as a user message keeps it: the
@@ -815,6 +815,7 @@ export function storableClearanceOverride(value) {
     ['level', 64],
     ['modelId', 200],
     ['reason', 500],
+    ['reviewId', 40],
     ['at', 40]
   ]) {
     const kept = text(field, max);

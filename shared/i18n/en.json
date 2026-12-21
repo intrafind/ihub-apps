@@ -2058,7 +2058,8 @@
         "models": "Models",
         "providers": "Providers",
         "aria": "Models sections",
-        "routing": "Routing"
+        "routing": "Routing",
+        "reviews": "Approval requests"
       },
       "providerFilter": "Provider",
       "filterAllProviders": "All providers",
@@ -11329,7 +11330,52 @@
         "warnUpTo": "Ask up to this level, block above",
         "overrideGroups": "Groups that may send anyway",
         "overrideHelp": "One group per line. Experts in these groups may send to a model that is not approved. Each time is stored with the message and in the audit log.",
-        "reasonRequired": "Ask experts for a reason"
+        "reasonRequired": "Ask experts for a reason",
+        "reviewEnabled": "People may ask for approval",
+        "reviewHelp": "A blocked person can share the chat with administrators and ask them to approve the model for that chat. You find the requests under Approval requests.",
+        "approvalDays": "An approval lasts (days)",
+        "retentionDays": "Keep the shared chat after the decision (days)"
+      }
+    },
+    "routingReviews": {
+      "title": "Approval requests",
+      "intro": "People ask here when a model they need is not approved for how sensitive their chat is. Read what they shared, then approve the model for that chat or reject with a reason.",
+      "empty": "No approval requests yet. When people are blocked from using a model in Enforce mode, they can ask you here.",
+      "rowTitle": "{{person}} asks for {{model}}",
+      "status": {
+        "open": "Open",
+        "approved": "Approved",
+        "rejected": "Rejected",
+        "withdrawn": "Withdrawn"
+      },
+      "back": "All requests",
+      "request": "Request",
+      "levelLine": "Chat classified as {{level}} · asked {{time}}",
+      "becauseKinds": "Found: {{kinds}}",
+      "reason": "Their reason",
+      "approvedBy": "Approved by {{name}}, valid until {{until}}.",
+      "rejectedBy": "Rejected by {{name}}: {{reason}}.",
+      "withdrawnText": "The person withdrew the request.",
+      "chat": "Shared chat",
+      "viewLogged": "The person shared this chat for your decision. Your view is recorded in the audit log.",
+      "person": "Person",
+      "assistant": "Answer",
+      "file": "File: {{name}} ({{count}} found)",
+      "contentDeleted": "The shared chat was deleted: after the retention time, on withdrawal, or because the chat was deleted.",
+      "decision": "Decision",
+      "ownRequest": "This is your own request. Another administrator must decide it.",
+      "approveHint": "Approving lets this chat use the model up to this level for a few days. Nothing else changes.",
+      "note": "Note to the person (optional)",
+      "approve": "Approve for this chat",
+      "rejectReason": "Reason for rejecting",
+      "reject": "Reject",
+      "approved": "Approved. The person can send the message again.",
+      "rejected": "Rejected. The person sees your reason.",
+      "rejectReasons": {
+        "really_sensitive": "The content really is that sensitive",
+        "use_approved_model": "An approved model can do this",
+        "needs_more_context": "More context is needed",
+        "other": "Another reason (see note)"
       }
     }
   },
@@ -11899,7 +11945,9 @@
     "projectTestNotFound": "Project not found",
     "projectTestChatKept": "A project test runs in a temporary chat only",
     "projectTestChatMismatch": "This chat was not started by a test of this project",
-    "projectTestChatNotKeepable": "A chat that tests a project cannot be kept"
+    "projectTestChatNotKeepable": "A chat that tests a project cannot be kept",
+    "routingReviewUnavailable": "You cannot ask for approval for this message. Nothing was sent.",
+    "routingReviewRequested": "Your message was not sent. An administrator was asked to approve the model for this chat."
   },
   "toolErrors": {
     "MISSING_URL": "URL parameter is required.",
@@ -16541,7 +16589,14 @@
     "ROUTING_UNAVAILABLE": "Automatic model choice is not available here. Choose a model.",
     "ROUTING_NO_ELIGIBLE_MODEL": "No model you may use is cleared for how sensitive this chat is. Ask your administrator.",
     "ROUTING_MODEL_NOT_CLEARED": "The model you picked is not approved for how sensitive this chat is. Pick an approved model.",
-    "FAILOVER_OFFER_UNAVAILABLE": "The model offered can no longer take this message. Choose a model."
+    "FAILOVER_OFFER_UNAVAILABLE": "The model offered can no longer take this message. Choose a model.",
+    "ROUTING_REVIEW_REQUESTED": "Your message was not sent. An administrator was asked to approve the model for this chat.",
+    "REVIEW_NOT_FOUND": "This approval request does not exist.",
+    "REVIEW_EXISTS": "This chat already has an open approval request.",
+    "REVIEW_CLOSED": "This approval request was already decided or withdrawn.",
+    "REVIEW_CONFLICT": "The approval request changed meanwhile. Try again.",
+    "REVIEW_OWN_REQUEST": "Another administrator must decide your own approval request.",
+    "REVIEW_UNAVAILABLE": "You cannot ask for approval for this message."
   },
   "workspace": {
     "backTo": "Back to {{name}}",
@@ -17820,6 +17875,25 @@
       "confirm": "Send anyway",
       "mask": "Mask and edit",
       "edit": "Edit message"
+    },
+    "review": {
+      "hint": "You can also ask an administrator to approve this model for this chat. They will read this chat, its attached files and your reason, and every view is recorded.",
+      "reason": "Why do you need this model?",
+      "reasonMissing": "Say why you need this model.",
+      "ask": "Ask for approval",
+      "requestedTitle": "Approval requested",
+      "requested": "An administrator will read this chat and decide. Your message is back in the box: send it again once {{model}} is approved for this chat.",
+      "open": "You asked an administrator on {{date}} to approve {{model}} for this chat. They have not decided yet. Send your message again once it is approved.",
+      "rejected": "An administrator did not approve {{model}} for this chat: {{reason}}.",
+      "approvedEnded": "An earlier approval for this chat has ended or no longer covers it.",
+      "withdraw": "Withdraw request",
+      "close": "OK",
+      "rejectReasons": {
+        "really_sensitive": "the content really is that sensitive",
+        "use_approved_model": "an approved model can do this",
+        "needs_more_context": "more context is needed",
+        "other": "see the note"
+      }
     }
   }
 }

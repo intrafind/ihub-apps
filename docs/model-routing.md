@@ -251,6 +251,8 @@ The ways out of a block, as the dialog offers them:
   a reason. The chat then does not rise because of that rule. Rules are `hard` unless you say so;
   the shipped `many-emails` rule is soft. Minimum levels and the chat's earlier level are never set
   aside this way.
+- **Ask for approval**: the user asks an administrator to approve the picked model for this chat,
+  with a reason. See [Approval requests](#approval-requests).
 
 Each **Send anyway**, confirmation and dismissed rule is stored with the user's message and written
 to the audit log (resource `modelRouting`), with the level and whether a reason was given. The
@@ -258,6 +260,37 @@ reason itself stays with the message. The other model calls of that message, suc
 title, go only to models cleared for the level the message was accepted at.
 
 Enforce mode checks chat messages. It does not check the OpenAI-compatible API or workflows yet.
+
+### Approval requests
+
+A user who is blocked can ask an administrator to approve the model for one chat. Nothing is sent
+to a model. The user writes why they need the model, and the message goes back into the message
+field. A new chat is kept in the user's chat history, so they can come back to it later.
+Administrators find the request under **Admin → Models → Approval requests**.
+
+The request carries a copy of what the message would have sent: the chat history that goes with
+it, the new message and the text of its attached files. The user is told that administrators read
+it and that every view is logged. The request page marks what the detectors found, such as an IBAN.
+
+- **Approve for this chat**: the chat may use the model up to the level the administrator saw, for
+  `review.approvalDays` (default 7). The user sends the message again. If the chat later rises to
+  a higher level, it is blocked again.
+- **Reject**: pick a reason from the list and add a note if you like. The user sees both the next
+  time the model is blocked.
+
+Nobody decides their own request: another administrator must do it. Each open of a request's copy,
+each decision and each request is written to the audit log (resource `modelRouting`, actions
+`read`, `requestDecision` and `request`). The copy is deleted when the user withdraws the request,
+when the chat is deleted, and `review.retentionDays` (default 30) after the decision. The record of
+the request and the audit entries stay.
+
+```json
+"review": { "enabled": true, "approvalDays": 7, "retentionDays": 30 }
+```
+
+Turn requests off with `"enabled": false`, or under **Admin → Models → Routing**, card **Models
+picked by hand**. The user is not notified when you decide yet: they see the outcome when they
+send again.
 
 ## When a model is busy or down
 

@@ -154,6 +154,22 @@ Each send-anyway is stored with the message and in the audit log.
 
 **Learn more:** [Check models picked by hand](../../model-routing.md#check-models-picked-by-hand-enforce)
 
+## Let Users Ask for a Model to Be Approved for a Chat
+
+**For:** admins · **Available:** on in enforce mode; switch it off under **Admin → Models → Routing**
+
+When enforce mode blocks a model, the user can ask an administrator to approve it for that chat,
+with a reason. The request carries a copy of the chat and the text of its files, and marks what was
+found, such as an IBAN. You find it under **Admin → Models → Approval requests**.
+
+- **Approve for this chat** lets the chat use the model for 7 days. The user sends again.
+- **Reject** with a reason from a list, and a note if you like.
+
+Another administrator decides your own requests. Every view and decision is in the audit log. The
+copy is deleted 30 days after the decision, or sooner when the user withdraws or deletes the chat.
+
+**Learn more:** [Approval requests](../../model-routing.md#approval-requests)
+
 ## Let a Review Model Decide Which Tool Calls Need a Person
 
 **For:** admins · **Available:** off by default; switch it on and choose a model

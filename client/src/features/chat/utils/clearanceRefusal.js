@@ -25,6 +25,20 @@ export function clearanceRefusalOf(error) {
 }
 
 /**
+ * The `details` of a send the server turned into a request for an
+ * administrator's approval (`409 ROUTING_REVIEW_REQUESTED`: nothing was sent,
+ * `details.review` is the filed request), or null.
+ *
+ * @param {Error} error - As `enhanceApiError` makes it
+ * @returns {Object|null}
+ */
+export function reviewRequestOf(error) {
+  if (error?.code !== 'ROUTING_REVIEW_REQUESTED') return null;
+  const details = error.originalError?.response?.data?.details ?? error.details;
+  return details && typeof details === 'object' ? details : null;
+}
+
+/**
  * The refused send with its text masked: what the detectors find of the
  * given kinds becomes placeholders (`[IBAN_1]`), as the browser check masks.
  *
