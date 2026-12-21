@@ -235,7 +235,7 @@ export default function AgentLessonsPanel({ agent, onAgentChange }) {
           className="mt-3 space-y-3"
           onSubmit={event => {
             event.preventDefault();
-            saveSettings(settings);
+            void saveSettings(settings);
           }}
         >
           <label className="flex items-center gap-2 text-sm text-fg">
