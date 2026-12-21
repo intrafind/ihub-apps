@@ -845,9 +845,9 @@ export const USER_CLEANUP_STEPS = [
       // be filed under their id in every mode.
       const userOwnerIds = await ownerIdsOf(userId);
       for (const { agentId, chatOwnerId } of await repository.listParticipations(userId)) {
-        const ids = new Set([...userOwnerIds, chatOwnerId]);
-        for (const entry of await getAgentChatIndex().list(agentId)) {
-          if (!ids.has(String(entry.ownerId ?? ''))) continue;
+        const ownerIds = [...new Set([...userOwnerIds, chatOwnerId].filter(Boolean))];
+        const entries = await getAgentChatIndex().list(agentId, { ownerIds, complete: true });
+        for (const entry of entries) {
           await getAgentChatTextIndex().remove(agentId, entry.chatId);
           if (await getAgentChatIndex().remove(agentId, entry.chatId)) entriesRemoved += 1;
         }
