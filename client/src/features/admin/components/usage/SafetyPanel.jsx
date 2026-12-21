@@ -455,7 +455,9 @@ export default function SafetyPanel({ state }) {
         loading={loading}
       >
         {data &&
-        data.series.some(point => point.block + point.warn + point.observe + point.error > 0) ? (
+        data.series.some(
+          point => point.block + point.warn + (point.mask ?? 0) + point.observe + point.error > 0
+        ) ? (
           <ChartSlot
             title={t('admin.usage.safety.overTime', 'Events over time')}
             points={data.series}
@@ -472,6 +474,12 @@ export default function SafetyPanel({ state }) {
                 label: t('admin.guardrails.action.warn', 'Warn'),
                 className: 'fill-warning',
                 swatch: 'bg-warning'
+              },
+              {
+                key: 'mask',
+                label: t('admin.guardrails.action.mask', 'Mask'),
+                className: 'fill-success',
+                swatch: 'bg-success'
               },
               {
                 key: 'observe',
