@@ -539,13 +539,42 @@ describe('task webhooks: a call', () => {
 
   it('refuses the old secret once it was replaced', async () => {
     const { admin, task, webhook, secret } = await webhookTask();
-    const rotated = await tasks.rotateTaskWebhookSecret(admin, task.id);
+    const rotated = await tasks.rotateTaskWebhookSecret(admin, task.id, webhook.id);
     assert.notEqual(rotated.secret, secret);
     assert.ok(rotated.webhook.rotatedAt);
     const error = await refusal(call(task, webhook, signed(secret, '{}'), '{}'));
     assert.equal(error.code, 'WEBHOOK_SIGNATURE_INVALID');
     const ok = await call(task, webhook, signed(rotated.secret, '{}'), '{}');
     assert.equal(ok.outcome, 'accepted');
+    await cleanup(admin);
+  });
+
+  it('keeps the secret when a rotation names another webhook', async () => {
+    const { admin, task, webhook, secret } = await webhookTask();
+    const before = (await getScheduledTaskRepository().getTask(task.id)).webhook.secret;
+    const error = await refusal(
+      tasks.rotateTaskWebhookSecret(admin, task.id, 'wh_00000000000000000000000000000000')
+    );
+    assert.equal(error.code, 'WEBHOOK_NOT_FOUND');
+    assert.equal((await getScheduledTaskRepository().getTask(task.id)).webhook.secret, before);
+    const ok = await call(task, webhook, signed(secret, '{}'), '{}');
+    assert.equal(ok.outcome, 'accepted', 'the old secret still works');
+    await cleanup(admin);
+  });
+
+  it('takes no call while runs do not use the run service', async () => {
+    const { admin, task, webhook, secret } = await webhookTask();
+    const platform = configCache.getPlatform();
+    configCache.setCacheEntry('config/platform.json', {
+      ...platform,
+      runs: { ...platform.runs, chatOnRunService: false }
+    });
+    try {
+      const error = await refusal(call(task, webhook, signed(secret, '{}'), '{}'));
+      assert.equal(error.code, 'TRIGGER_NEEDS_OWN_IDENTITY');
+    } finally {
+      configCache.setCacheEntry('config/platform.json', platform);
+    }
     await cleanup(admin);
   });
 
@@ -589,6 +618,40 @@ describe('task webhooks: the run', () => {
     const { getChatRepository } = await import('../services/chat/ChatRepository.js');
     const chat = await getChatRepository().getChat(run.chatId);
     assert.equal(chat.ownerId, `agent:${agent.id}`);
+    await cleanup(admin);
+  });
+
+  it('does not start a queued webhook run once runs no longer use the run service', async () => {
+    const { admin, task, webhook, secret } = await webhookTask();
+    const { run: queued } = await call(task, webhook, signed(secret, '{}'), '{}');
+    const platform = configCache.getPlatform();
+    configCache.setCacheEntry('config/platform.json', {
+      ...platform,
+      runs: { ...platform.runs, chatOnRunService: false }
+    });
+    try {
+      const { service, requests } = scriptedChatService([openaiText(['Done.'])]);
+      const run = await executeTaskRun(
+        { taskId: task.id, runId: queued.id },
+        { chatService: service }
+      );
+      assert.equal(run.status, 'failed');
+      assert.equal(run.reason?.code, 'TRIGGER_NEEDS_OWN_IDENTITY');
+      assert.equal(requests.length, 0, 'the model is never called');
+    } finally {
+      configCache.setCacheEntry('config/platform.json', platform);
+    }
+    await cleanup(admin);
+  });
+
+  it('leaves the call body out of the run that a cancel returns', async () => {
+    const { admin, task, webhook, secret } = await webhookTask();
+    const body = '{"private":"do not echo"}';
+    const { run: queued } = await call(task, webhook, signed(secret, body), body);
+    const cancelled = await tasks.cancelRun(admin, task.id, queued.id);
+    assert.ok(cancelled.webhook, 'the run still says a webhook started it');
+    assert.equal('body' in cancelled.webhook, false);
+    assert.ok(!JSON.stringify(cancelled).includes('do not echo'));
     await cleanup(admin);
   });
 

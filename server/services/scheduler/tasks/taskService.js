@@ -65,6 +65,7 @@ import {
 } from './taskModel.js';
 import { isOwnerSnapshotStale, taskOwnerSnapshot } from './ownerPrincipal.js';
 import { runLimitSettings } from '../../run/limits.js';
+import { chatOnRunService } from '../../run/RunService.js';
 import {
   checkTaskPrincipal,
   isScheduledTasksConfigured,
@@ -1327,7 +1328,7 @@ export async function cancelRun(user, taskId, runId) {
     })
   );
   if (task.activeRun.status !== 'running') announceTaskChanged(taskId);
-  return getScheduledTaskRepository().getRun(taskId, runId);
+  return withoutWebhookBody(await getScheduledTaskRepository().getRun(taskId, runId));
 }
 
 /**
@@ -1627,7 +1628,7 @@ export async function answerApproval(user, taskId, runId, { decision, alwaysAllo
       status: Number.isInteger(error.status) ? error.status : 409
     });
   }
-  return getScheduledTaskRepository().getRun(taskId, runId);
+  return withoutWebhookBody(await getScheduledTaskRepository().getRun(taskId, runId));
 }
 
 /**
@@ -2173,9 +2174,10 @@ export async function createTaskWebhook(user, taskId) {
  *
  * @param {Object} user
  * @param {string} taskId
+ * @param {string} webhookId - the webhook the caller means; another id changes nothing
  * @returns {Promise<{webhook: Object, secret: string}>}
  */
-export async function rotateTaskWebhookSecret(user, taskId) {
+export async function rotateTaskWebhookSecret(user, taskId, webhookId) {
   assertAvailable();
   assertPrincipal(user);
   const { ownerId } = await loadOwnedTask(user, taskId);
@@ -2184,7 +2186,8 @@ export async function rotateTaskWebhookSecret(user, taskId) {
   const now = new Date().toISOString();
   const { task: saved } = await getScheduledTaskRepository().mutateTask(taskId, stored => {
     if (stored.ownerId !== ownerId) throw notFound();
-    if (!stored.webhook) throw webhookNotFound();
+    // The id is checked before the secret changes: a stale id leaves the live secret as it is.
+    if (!stored.webhook || stored.webhook.id !== webhookId) throw webhookNotFound();
     stored.webhook = {
       ...stored.webhook,
       secret: tokenStorageService.encryptString(secret),
@@ -2376,6 +2379,15 @@ export async function acceptWebhookCall({
   }
   if (!verifyWebhookSignature(secret, call, rawBody)) {
     throw refusedCall('bad_signature', 'WEBHOOK_SIGNATURE_INVALID', 'The signature does not match');
+  }
+  if (!chatOnRunService()) {
+    // Without the run service a run has no context: it could not start
+    // tainted, so no webhook call is taken (`taskExecution.js` refuses it too).
+    throw refusedCall(
+      'inactive',
+      'TRIGGER_NEEDS_OWN_IDENTITY',
+      'Webhook calls are turned off while runs do not use the run service'
+    );
   }
   if (!(await runsAsOwnIdentity(task))) {
     throw refusedCall(

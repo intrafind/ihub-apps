@@ -450,10 +450,11 @@ export default function registerScheduledTaskRoutes(app) {
 
   app.post(`${base}/:taskId/webhooks/:webhookId/_rotate-secret`, ...guard, async (req, res) => {
     assertValidId(req.params.taskId, 'task');
-    const rotated = await tasks.rotateTaskWebhookSecret(req.user, req.params.taskId);
-    if (rotated.webhook.id !== req.params.webhookId) {
-      throw new ServiceError('WEBHOOK_NOT_FOUND', 'Webhook not found');
-    }
+    const rotated = await tasks.rotateTaskWebhookSecret(
+      req.user,
+      req.params.taskId,
+      req.params.webhookId
+    );
     audit(req, 'update', req.params.taskId, 'Replaced the secret of the scheduled task webhook');
     res.setHeader('Cache-Control', 'no-store');
     res.json(rotated);
