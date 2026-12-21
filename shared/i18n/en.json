@@ -11249,7 +11249,8 @@
         "run": "Try it",
         "result": "Level {{level}}. Automatic picks {{model}}.",
         "refused": "Level {{level}}. No approved model can take it: refused.",
-        "route": "Kind of request: {{route}}."
+        "route": "Kind of request: {{route}}.",
+        "done": "The result is shown below."
       },
       "warnings": {
         "levelWithoutModel": "No model is approved for {{level}}. Messages at this level are refused.",

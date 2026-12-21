@@ -11863,7 +11863,8 @@
           "notCleared": "Für diese Stufe nicht freigegeben",
           "picked": "Gewählt"
         },
-        "title": "Eine Nachricht ausprobieren"
+        "title": "Eine Nachricht ausprobieren",
+        "done": "Das Ergebnis steht unten."
       },
       "warnings": {
         "exampleMatchesOther": "Beispiel {{number}} von {{route}} passt zu einem Muster von {{other}} und würde dorthin gehen.",
