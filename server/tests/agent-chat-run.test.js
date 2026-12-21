@@ -29,6 +29,19 @@ import {
 
 let harness;
 
+/**
+ * The turn a message started. A 202 answers before the turn runs in memory,
+ * so the test waits for it; otherwise it would land in the next test.
+ */
+async function startedTurn() {
+  const deadline = Date.now() + 5000;
+  while (harness.turns.length === 0) {
+    if (Date.now() > deadline) throw new Error('Timed out waiting for the turn');
+    await new Promise(resolve => setTimeout(resolve, 10));
+  }
+  return harness.turns.at(-1);
+}
+
 const agentConfig = (features = {}) =>
   setConfig({
     features: { ...FEATURES, agents: true, ...features },
@@ -69,7 +82,7 @@ describe('a message to an agent chat', () => {
     const agent = await newAgent();
     const res = await postChat('anna', agent.id);
     assert.equal(res.status, 200, res.text);
-    const turn = harness.turns.at(-1);
+    const turn = await startedTurn();
     assert.equal(turn.prep.app.id, agent.id);
     assert.ok(JSON.stringify(turn.prep.llmMessages).includes('agent-goal-marker-4c2'));
     assert.equal(turn.toolApproval.chatGrants, true);
@@ -169,7 +182,7 @@ describe('work until done (feature goalRuns)', () => {
     const agent = await newAgent();
     const res = await postMessage('anna', agent.id, { goal: { doneWhen: 'each has a source' } });
     assert.ok([200, 202].includes(res.status), res.text);
-    const turn = harness.turns.at(-1);
+    const turn = await startedTurn();
     // The agent's to-do list, then the goal loop.
     assert.deepEqual(
       turn.extraSeams.map(seam => seam.name),
@@ -203,7 +216,7 @@ describe('work until done (feature goalRuns)', () => {
     const agent = await newAgent();
     const res = await postMessage('anna', agent.id);
     assert.ok([200, 202].includes(res.status), res.text);
-    const turn = harness.turns.at(-1);
+    const turn = await startedTurn();
     assert.deepEqual(
       (turn.extraSeams ?? []).map(seam => seam.name),
       ['todo']
