@@ -91,7 +91,8 @@ export async function renderDocDefinition(docDefinition, tableLayouts = {}) {
  * @param {import('./buildDocument.js').PdfSpec} spec
  * @param {Object} [assets] - Files for the document (trusted): `letterhead` and
  *   `letterheadFollowing` (PDF bytes printed under the pages), from a PDF the
- *   user uploaded in the chat.
+ *   user uploaded in the chat; else `background`, the document template's
+ *   one-page PDF template, printed under every page.
  * @returns {Promise<{ buffer: Buffer, pages: number, warnings: string[] }>}
  */
 export async function renderPdfSpec(spec, assets = {}) {
@@ -105,6 +106,11 @@ export async function renderPdfSpec(spec, assets = {}) {
       { first: assets.letterhead, following: assets.letterheadFollowing },
       { skipPages: spec.coverPage ? 1 : 0 }
     );
+  } else if (assets?.background) {
+    buffer = await applyLetterhead(buffer, {
+      first: assets.background,
+      following: assets.background
+    });
   }
   // Read the result back: a file that does not parse is an error, not a
   // download (the equivalent of the Python skill's "parser load" gate).

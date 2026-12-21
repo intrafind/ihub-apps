@@ -8686,7 +8686,7 @@
         "description": "Description",
         "enabled": "Enabled",
         "default": "Default template — used by every app that does not name one of its own",
-        "createFirst": "Create the template first; then you can upload your Word and PowerPoint templates, set the company name and declare fields.",
+        "createFirst": "Create the template first; then you can upload your Word, PowerPoint and PDF templates, set the company name and declare fields.",
         "brand": "Company and brand",
         "brandHelp": "Used in charts, spreadsheets, PDFs and web pages, and for the {{company}} placeholder. Colours and fonts are read from the themes of the Word and PowerPoint templates; set a colour here only to override it.",
         "primaryColor": "Primary colour",
@@ -8712,7 +8712,9 @@
         "marginsFromWord": "Use the Word template's margins",
         "marginsDefault": "Use the default margins",
         "fields": "Fields",
-        "fieldsHelp": "Placeholders of your own in the Word template, such as {{classification}} or {{department}}. The model is told which fields a template has and asks the user for a required one that has no value."
+        "fieldsHelp": "Placeholders of your own in the Word template, such as {{classification}} or {{department}}. The model is told which fields a template has and asks the user for a required one that has no value.",
+        "pdfTemplate": "PDF template",
+        "pdfTemplateHelp": "Upload a PDF with one page, such as your logo, colour bands and footer lines. It is printed under every page of the PDFs iHub creates, and PDFs take its page size. Set the PDF margins so that the text stays clear of it."
       },
       "files": {
         "uploaded": "\"{{name}}\" uploaded.",
@@ -8721,7 +8723,8 @@
         "none": "No file",
         "replace": "Replace",
         "upload": "Upload",
-        "removeNamed": "Remove {{name}}"
+        "removeNamed": "Remove {{name}}",
+        "pdfTemplate": "PDF template"
       },
       "title": "Document templates",
       "word": {
@@ -8760,7 +8763,8 @@
       "parts": {
         "word": "Word template",
         "powerpoint": "PowerPoint template",
-        "fields": "{{count}} fields"
+        "fields": "{{count}} fields",
+        "pdf": "PDF template"
       },
       "list": {
         "deleted": "\"{{name}}\" deleted.",
@@ -8816,6 +8820,10 @@
         "nameInvalid": "Use a letter first, then letters, digits or \"_\" (up to 32 characters).",
         "nameBuiltIn": "\"{{name}}\" is a built-in placeholder and cannot be a field.",
         "nameTaken": "This field exists already."
+      },
+      "pdfTemplate": {
+        "page": "Page: {{size}} {{orientation}}",
+        "otherSize": "Page: {{width}} × {{height}} pt. Not a standard size: PDFs keep their own size and the page is scaled to fit."
       }
     },
     "integrationReleases": {
