@@ -113,6 +113,18 @@ describe('getSkillsForUser', () => {
     ]);
   });
 
+  test('a Preview feature that offers a skill changes the ETag of a wildcard grant', async () => {
+    const off = await configCache.getSkillsForUser(userWith(['*']));
+    features = { skills: true, pptxScripts: true };
+    try {
+      const on = await configCache.getSkillsForUser(userWith(['*']));
+      assert.ok(names(on.data).includes('pptx-script'));
+      assert.notEqual(on.etag, off.etag);
+    } finally {
+      features = { skills: true };
+    }
+  });
+
   test('a named grant sees only that skill', async () => {
     const { data } = await configCache.getSkillsForUser(userWith(['beta']));
     assert.deepEqual(names(data), ['beta']);
