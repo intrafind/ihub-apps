@@ -928,3 +928,52 @@ describe('strings', () => {
     expect(de.chatMessage.answerSource).toBeUndefined();
   });
 });
+
+describe('every answer names the model that wrote it', () => {
+  const MODELS = [{ id: 'gpt-x', name: { en: 'GPT X', de: 'GPT X (DE)' } }];
+
+  it('shows the display name in the chip and a "Model" section in the popover', () => {
+    renderBasis({ answerBasis: [{ kind: 'web' }], modelId: 'gpt-x', models: MODELS });
+    expect(within(chip()).getByTestId('answer-basis-model-name')).toHaveTextContent('GPT X');
+    expect(chip()).toHaveAccessibleName('AI-generated Web GPT X About this answer');
+    open();
+    expect(headings()).toEqual(['About this answer', 'AI-generated', 'Model', 'Sources']);
+    expect(
+      within(screen.getByTestId('answer-basis-model')).getByText('Written by GPT X.')
+    ).toBeInTheDocument();
+  });
+
+  it('falls back to the id when the model is not in the list any more', () => {
+    renderBasis({ answerBasis: [{ kind: 'model' }], modelId: 'old-model', models: MODELS });
+    expect(within(chip()).getByTestId('answer-basis-model-name')).toHaveTextContent('old-model');
+  });
+
+  it('shows no model for an answer stored before the field', () => {
+    renderBasis({ answerBasis: [{ kind: 'model' }], models: MODELS });
+    expect(within(chip()).queryByTestId('answer-basis-model-name')).toBeNull();
+    open();
+    expect(screen.queryByTestId('answer-basis-model')).toBeNull();
+  });
+
+  it("names the model once: the answer's details carry it when it has them", () => {
+    renderBasis({
+      answerBasis: [{ kind: 'model' }],
+      modelId: 'gpt-x',
+      models: MODELS,
+      provenance: PROVENANCE
+    });
+    expect(within(chip()).getByTestId('answer-basis-model-name')).toHaveTextContent('GPT X');
+    open();
+    expect(screen.queryByTestId('answer-basis-model')).toBeNull();
+    expect(screen.getByTestId('provenance-model')).toHaveTextContent('GPT X');
+  });
+
+  it('names the model in German', () => {
+    mockLanguage = 'de';
+    renderBasis({ answerBasis: [{ kind: 'model' }], modelId: 'gpt-x', models: MODELS });
+    expect(within(chip()).getByTestId('answer-basis-model-name')).toHaveTextContent('GPT X (DE)');
+    open();
+    expect(screen.getByText('Geschrieben von GPT X (DE).')).toBeInTheDocument();
+    expect(headings()).toContain('Modell');
+  });
+});

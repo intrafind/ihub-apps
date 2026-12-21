@@ -38,6 +38,18 @@ const CHIP_TONE = {
 const SECTION_HEADING = 'mb-1 text-xs font-semibold text-gray-900 dark:text-gray-100';
 const MUTED = 'text-gray-500 dark:text-gray-400';
 
+/**
+ * The model that wrote the answer as a person reads it: its display name from the
+ * model list, or the id when the model is not in the list (deleted, or not offered
+ * to this person any more). Null without an id: an answer stored before the field.
+ */
+export function answerModelName(modelId, models, language) {
+  if (typeof modelId !== 'string' || !modelId) return null;
+  const model = Array.isArray(models) ? models.find(m => m?.id === modelId) : null;
+  const name = model ? getLocalizedContent(model.name, language) : '';
+  return name || modelId;
+}
+
 /** One section of the popover, named by its heading. */
 function Section({ title, children, testId }) {
   const headingId = useId();
@@ -200,6 +212,7 @@ function BasisPopover({
   images,
   chatId,
   models,
+  modelName,
   panelProps
 }) {
   const { t, i18n } = useTranslation();
@@ -238,6 +251,17 @@ function BasisPopover({
       >
         <p className="m-0 text-gray-700 dark:text-gray-300">{sentence}</p>
       </Section>
+
+      {/* The details below name the model already when the answer has them. */}
+      {modelName && !records.some(record => record.kind === 'text') && (
+        <Section title={t('chatMessage.answerBasis.model', 'Model')} testId="answer-basis-model">
+          <p className="m-0 text-fg-secondary">
+            {t('chatMessage.answerBasis.modelSentence', 'Written by {{model}}.', {
+              model: modelName
+            })}
+          </p>
+        </Section>
+      )}
 
       {!modelOnly && (
         <Section title={t('chatMessage.answerBasis.sources', 'Sources')}>
@@ -312,6 +336,7 @@ function BasisChip({
   images,
   chatId,
   models,
+  modelName,
   className = ''
 }) {
   const { t, i18n } = useTranslation();
@@ -375,6 +400,17 @@ function BasisChip({
               {t('chatMessage.answerBasis.more', '+{{count}}', { count: more })}
             </span>
           )}
+          {/* The model that wrote the answer, on every answer (with or without routing).
+              Cut short on a narrow pane; the full name is in the popover. */}
+          {modelName && (
+            <span
+              data-testid="answer-basis-model-name"
+              className="inline-flex min-w-0 items-center gap-1.5"
+            >
+              <span aria-hidden="true">·</span>
+              <span className="max-w-[7rem] truncate @sm:max-w-[12rem]">{modelName}</span>
+            </span>
+          )}
           <Icon
             name="chevron-down"
             className={`h-3 w-3 shrink-0 transition-transform ${open ? 'rotate-180' : ''}`}
@@ -397,6 +433,7 @@ function BasisChip({
           images={images}
           chatId={chatId}
           models={models}
+          modelName={modelName}
           panelProps={popover}
         />
       )}
@@ -452,6 +489,8 @@ function UnavailableChip({ projects, newest, t }) {
  *   `provenance`: their details are in the same popover
  * @param {string} [props.chatId] - The chat, to ask what a stored picture's file carries
  * @param {Array<Object>} [props.models] - Model list, for the model's display name
+ * @param {string} [props.modelId] - The model that wrote the answer (`run/started.model`,
+ *   stored as `modelId`): named in the chip and the popover
  * @param {boolean} [props.newest=false] - Whether this is the newest answer of the chat
  */
 function AnswerBasis({
@@ -462,10 +501,12 @@ function AnswerBasis({
   images,
   chatId,
   models,
+  modelId,
   newest = false,
   className = ''
 }) {
-  const { t } = useTranslation();
+  const { t, i18n } = useTranslation();
+  const modelName = answerModelName(modelId, models, i18n?.language);
   const entries = basisEntries(answerBasis, workflowResult);
   const { unavailable } = splitScope(knowledgeScope);
   if (entries.length === 0 && unavailable.length === 0) return null;
@@ -483,6 +524,7 @@ function AnswerBasis({
           images={images}
           chatId={chatId}
           models={models}
+          modelName={modelName}
         />
       )}
       {unavailable.length > 0 && <UnavailableChip projects={unavailable} newest={newest} t={t} />}
