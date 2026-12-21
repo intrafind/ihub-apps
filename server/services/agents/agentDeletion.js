@@ -30,8 +30,12 @@ const COMPONENT = 'AgentDeletion';
  * @returns {Promise<{chats: number, scheduledRuns: number, memory: number}>}
  */
 export async function countAgentData(agent, { index, memoryStore, chatOwnerId } = {}) {
+  const ownerIds =
+    chatOwnerId === undefined
+      ? undefined
+      : (Array.isArray(chatOwnerId) ? chatOwnerId : [chatOwnerId]).map(id => String(id ?? ''));
   const [all, memory] = await Promise.all([
-    (index || getAgentChatIndex()).list(agent.id).catch(() => []),
+    (index || getAgentChatIndex()).list(agent.id, ownerIds ? { ownerIds } : {}).catch(() => []),
     (memoryStore || getAgentMemoryStore()).get(agent.id).catch(() => null)
   ]);
   const entries = chatOwnerId === undefined ? all : all.filter(ownerMatcher(chatOwnerId));

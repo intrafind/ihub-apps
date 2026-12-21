@@ -142,13 +142,14 @@ async function resolve(agentId, user, { repository, memoryStore, index, lookupOw
   if (!permissions.canUse || !owner) return null;
   const member = !permissions.isOwner;
 
-  const [memory, entries, chatOwnerId, chatOwnerIds, catalog] = await Promise.all([
+  const chatOwnerIds = await chatOwnerIdsOf(user);
+  const [memory, entries, chatOwnerId, catalog] = await Promise.all([
     (memoryStore || getAgentMemoryStore())
       .get(agentId, member ? { memberId: String(user.id) } : {})
       .catch(() => null),
-    (index || getAgentChatIndex()).list(agentId).catch(() => []),
+    // Only the caller's entries are read, so other people's chats never use up the cap.
+    (index || getAgentChatIndex()).list(agentId, { ownerIds: chatOwnerIds }).catch(() => []),
     chatOwnerIdOf(user),
-    chatOwnerIdsOf(user),
     userAppCatalog({
       owner: member ? owner : user,
       runner: user,
