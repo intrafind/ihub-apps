@@ -2581,7 +2581,8 @@
       "tabs": {
         "models": "Modelle",
         "providers": "Anbieter",
-        "aria": "Bereiche der Modellverwaltung"
+        "aria": "Bereiche der Modellverwaltung",
+        "routing": "Routing"
       },
       "providerFilter": "Anbieter",
       "filterAllProviders": "Alle Anbieter",
@@ -9770,7 +9771,8 @@
         "providers": "Einen Anbieter verbinden",
         "apps": "Die erste App erstellen",
         "prompts": "Prompts verwalten",
-        "access": "Wer Apps, Modelle und Prompts nutzen darf"
+        "access": "Wer Apps, Modelle und Prompts nutzen darf",
+        "routing": "Automatische Modellwahl einrichten"
       }
     },
     "aiDisclosure": {
@@ -11766,6 +11768,103 @@
           "minimum": "Mindestkonfidenz",
           "modelMinimum": "Dieses Modell gibt nur Funde ab {{minimum}} weiter. Niedrigere Mindestwerte wurden daher nicht gemessen."
         }
+      }
+    },
+    "modelRouting": {
+      "coverage": {
+        "description": "Die Modelle, die Automatisch auf jeder Stufe wählen darf, wie zuletzt gespeichert. Ein Modell geben Sie auf seiner eigenen Seite für eine Stufe frei.",
+        "images": "Bilder",
+        "level": "Stufe",
+        "models": "Modelle",
+        "none": "Keines: abgelehnt",
+        "title": "Freigegebene Modelle je Stufe",
+        "tools": "Werkzeuge"
+      },
+      "failover": {
+        "description": "Ein anderes Modell, das für mindestens dieselbe Stufe freigegeben ist, kann antworten. Ein internes Modell wechselt nie zu einem externen.",
+        "maxWait": "Höchstens so lange warten (Sekunden), bevor gewechselt wird",
+        "mode": "Für ein Modell, das der Nutzer gewählt hat",
+        "modeHint": "Automatisch wechselt immer selbst. Aus schaltet den Wechsel auch für Automatisch ab.",
+        "modes": {
+          "ask": "Erst den Nutzer fragen",
+          "auto": "Selbst wechseln",
+          "off": "Aus"
+        },
+        "title": "Wenn ein Modell ausgelastet oder nicht erreichbar ist"
+      },
+      "invalidFile": "Die gespeicherte Routing-Datei enthält Fehler. Die Seite zeigt das geltende Routing; Speichern ersetzt die Datei.",
+      "json": {
+        "apply": "Übernehmen",
+        "description": "Stufen, die Regeln, die sie setzen, die Ausnahmeliste und Mindeststufen für Apps und Gruppen bearbeiten Sie hier.",
+        "invalid": "Das ist kein gültiges JSON.",
+        "open": "JSON öffnen",
+        "title": "Als JSON bearbeiten"
+      },
+      "judge": {
+        "description": "Ein kleines Modell liest die Nachricht, wenn kein Muster passt, und nennt ihre Art. Es muss für die höchste Stufe freigegeben sein, weil es jede Nachricht liest.",
+        "enabled": "Den Richter fragen",
+        "model": "Richter-Modell",
+        "none": "Keines",
+        "timeout": "Höchstens so lange warten (Millisekunden)",
+        "title": "Richter"
+      },
+      "modes": {
+        "observe": "Beobachten",
+        "off": "Aus",
+        "route": "Routen"
+      },
+      "rollout": {
+        "appModes": "Apps mit eigenem Modus: {{apps}}",
+        "description": "Beobachten zählt, wie vertraulich Nachrichten sind, und ändert nichts. Routen bietet „Automatisch“ in der Modellauswahl an.",
+        "mode": "Modus",
+        "title": "Einführung"
+      },
+      "routes": {
+        "add": "Art von Anfrage hinzufügen",
+        "allModels": "Automatisch darf jedes Modell wählen",
+        "allModelsHint": "Ausschalten, um die Modelle zu wählen, die Automatisch nehmen darf.",
+        "candidates": "Modelle, die Automatisch wählen darf",
+        "defaultModels": "Standardmodelle, für alles andere",
+        "description": "Automatisch bevorzugt die Modelle der ersten Art, zu der eine Nachricht passt. Zuerst werden die Muster geprüft; passt keines, entscheidet der Richter. Alles andere nutzt die Standardmodelle.",
+        "descriptionLabel": "Was hierher gehört",
+        "examples": "Beispielnachrichten, eine pro Zeile",
+        "examplesHint": "Sie helfen dem Richter bei der Entscheidung.",
+        "models": "Bevorzugte Modelle, in dieser Reihenfolge",
+        "name": "Name",
+        "newName": "Neue Art",
+        "patterns": "Muster, eines pro Zeile",
+        "patternsHint": "Reguläre Ausdrücke, ohne Unterscheidung von Groß- und Kleinschreibung. Beispiel: \\bsql\\b",
+        "remove": "Entfernen",
+        "title": "Arten von Anfragen"
+      },
+      "saveFailed": "Das Routing konnte nicht gespeichert werden.",
+      "saved": "Routing gespeichert. Es gilt ab der nächsten Nachricht.",
+      "title": "Routing",
+      "try": {
+        "description": "Sehen Sie, was Automatisch mit Ihren Änderungen tun würde, bevor Sie speichern. Kein Modell wird gefragt, und nichts wird behalten.",
+        "failed": "Die Nachricht konnte nicht ausprobiert werden.",
+        "label": "Nachricht",
+        "refused": "Stufe {{level}}. Kein freigegebenes Modell kann sie verarbeiten: abgelehnt.",
+        "result": "Stufe {{level}}. Automatisch wählt {{model}}.",
+        "route": "Art der Anfrage: {{route}}.",
+        "run": "Ausprobieren",
+        "status": {
+          "disabled": "Ausgeschaltet",
+          "eligible": "Könnte sie verarbeiten",
+          "noVision": "Kann keine Bilder ansehen",
+          "notAutoSelectable": "Wird nie automatisch gewählt",
+          "notCandidate": "Automatisch nicht angeboten",
+          "notChat": "Kein Chat-Modell",
+          "notCleared": "Für diese Stufe nicht freigegeben",
+          "picked": "Gewählt"
+        },
+        "title": "Eine Nachricht ausprobieren"
+      },
+      "warnings": {
+        "exampleMatchesOther": "Beispiel {{number}} von {{route}} passt zu einem Muster von {{other}} und würde dorthin gehen.",
+        "levelWithoutModel": "Kein Modell ist für {{level}} freigegeben. Nachrichten dieser Stufe werden abgelehnt.",
+        "title": "Bitte prüfen",
+        "unknownModel": "{{where}} nennt das Modell {{model}}, das es nicht gibt."
       }
     }
   },

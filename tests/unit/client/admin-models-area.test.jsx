@@ -100,12 +100,13 @@ beforeEach(() => {
 });
 
 describe('tab bar', () => {
-  test('shows Models and Providers with their counts, Models active', async () => {
+  test('shows Models and Providers with their counts, then Routing, Models active', async () => {
     renderPage({ models: [model('a'), model('b')] });
     await screen.findByRole('tab', { name: 'Models 2' });
     expect(screen.getAllByRole('tab').map(tab => tab.textContent)).toEqual([
       'Models2',
-      'Providers3'
+      'Providers3',
+      'Routing'
     ]);
     expect(screen.getByRole('tab', { name: /Models/ })).toHaveAttribute('aria-selected', 'true');
   });
@@ -116,11 +117,11 @@ describe('tab bar', () => {
     expect(screen.getByTestId('location')).toHaveTextContent('/admin/providers');
   });
 
-  test('an admin without the providers page sees no tab bar', async () => {
+  test('an admin without the providers page sees Models and Routing', async () => {
     mockPlatform.admin.pages = { providers: false };
     renderPage({ models: [model('a')] });
     expect(await screen.findByRole('heading', { name: 'Models' })).toBeInTheDocument();
-    expect(screen.queryByRole('tab')).not.toBeInTheDocument();
+    expect(screen.getAllByRole('tab').map(tab => tab.textContent)).toEqual(['Models1', 'Routing']);
   });
 });
 

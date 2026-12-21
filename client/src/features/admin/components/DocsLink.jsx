@@ -18,6 +18,7 @@ function topicLabels(t) {
   return {
     models: t('admin.docs.helpTopics.models', 'Set up models'),
     providers: t('admin.docs.helpTopics.providers', 'Connect a provider'),
+    routing: t('admin.docs.helpTopics.routing', 'Set up automatic model choice'),
     apps: t('admin.docs.helpTopics.apps', 'Build your first app'),
     prompts: t('admin.docs.helpTopics.prompts', 'Manage prompts'),
     access: t('admin.docs.helpTopics.access', 'Who can use apps, models and prompts')

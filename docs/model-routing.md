@@ -20,7 +20,31 @@ Start with observe mode to answer two questions:
 - How many messages contain bank details, tax ids, secrets or the words you list?
 - Would those messages have a model cleared for them, or would they be refused?
 
-Both modes are set in a file for now. The admin page follows later.
+You set both modes on **Admin → Models → Routing**, or in `contents/config/modelRouting.json`.
+
+## Set up routing in the admin UI
+
+Open **Admin → Models → Routing**. The page saves `contents/config/modelRouting.json`, and a change
+applies to the next message without a restart.
+
+- **Rollout**: the mode (`mode`): off, observe or route.
+- **Approved models per level**: the models **Automatic** may pick at each level. A level with no
+  model refuses every message that reaches it. You approve a model for a level on the model itself
+  (see [Clear a model](#clear-a-model)).
+- **Kinds of request**: the kinds of request, their patterns and example messages, and the models
+  meant for each (`router.routes`), the default models (`router.defaultRoute`), and which models
+  **Automatic** may pick at all (`router.candidates`).
+- **Judge**: the small model that names the kind of request when no pattern matches
+  (`router.judge`).
+- **When a model is busy or down**: the failover mode and how long iHub waits (`failover`).
+- **Try a message**: what **Automatic** would do with a message under your unsaved changes: its
+  level, its kind and the model, and why each other model was left out. No model is asked, and the
+  message is not kept.
+- **Edit as JSON**: levels, the rules that set them, the allowlist and minimum levels.
+
+The page warns when a level has no model, when a list names a model that does not exist, and when an
+example message matches the pattern of another kind. Each save is in the audit log; a change of the
+mode is an entry of its own.
 
 ## Switch observe mode on
 
