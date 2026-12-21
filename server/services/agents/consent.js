@@ -1,0 +1,124 @@
+// SPDX-FileCopyrightText: IntraFind Software AG
+// SPDX-License-Identifier: LicenseRef-iHub-Apps
+
+/**
+ * The consent to run without approval (#3783): the owner of a personal agent,
+ * or an admin for a provided one, lets the agent's unattended runs perform an
+ * external write after they read content from outside, without a person
+ * approving each call.
+ *
+ * The consent covers the agent as it was when it was given: a scope hash over
+ * what the agent can reach (its tools and connected systems, skills, fixed
+ * procedure and identity). When one of those changes, the hash no longer
+ * matches and the consent no longer counts, so it is asked again. Changing the
+ * instructions, the goal or the name keeps it.
+ *
+ * It only lifts the taint gate (`run/seams/taintGate.js`); it never lowers an
+ * approval an admin or a tool configured. It is stored on the agent, not in a
+ * version, and only `PUT`/`DELETE /api/agents/{agentId}/unattended-consent`
+ * set it.
+ *
+ * @module services/agents/consent
+ */
+import { createHash } from 'node:crypto';
+
+/** JSON with the keys of every object sorted, so equal content hashes equally. */
+function canonical(value) {
+  if (Array.isArray(value)) return `[${value.map(canonical).join(',')}]`;
+  if (value && typeof value === 'object') {
+    return `{${Object.keys(value)
+      .filter(key => value[key] !== undefined)
+      .sort()
+      .map(key => `${JSON.stringify(key)}:${canonical(value[key])}`)
+      .join(',')}}`;
+  }
+  return JSON.stringify(value ?? null);
+}
+
+/**
+ * What the consent covers: what the agent can reach and as whom it runs.
+ *
+ * @param {Object} agent - The stored agent (its `content` and `identity`).
+ * @returns {string} A sha256 hex digest.
+ */
+export function consentScopeHash(agent) {
+  const identity =
+    agent?.identity?.mode === 'own'
+      ? { mode: 'own', groups: [...(agent.identity.groups || [])].map(String).sort() }
+      : { mode: 'user' };
+  const content = agent?.content || {};
+  const scope = {
+    tools: content.tools || {},
+    skills: content.skills === true,
+    mode: content.mode || 'free',
+    procedure: content.mode === 'fixed' ? content.procedure || null : null,
+    identity
+  };
+  return createHash('sha256').update(canonical(scope)).digest('hex');
+}
+
+/**
+ * The consent as stored on the agent.
+ *
+ * @param {Object} agent
+ * @param {{id: string, name?: string}} actor
+ * @param {string} [now]
+ * @returns {{givenBy: {id: string, name: string|null}, givenAt: string, scopeHash: string}}
+ */
+export function consentRecord(agent, actor, now = new Date().toISOString()) {
+  return {
+    givenBy: { id: String(actor.id), name: actor.name ? String(actor.name) : null },
+    givenAt: now,
+    scopeHash: consentScopeHash(agent)
+  };
+}
+
+/**
+ * Whether the agent carries a consent that still covers it.
+ *
+ * @param {Object|null|undefined} agent
+ * @returns {boolean}
+ */
+export function hasValidConsent(agent) {
+  const consent = agent?.unattendedConsent;
+  if (!consent?.scopeHash) return false;
+  return consent.scopeHash === consentScopeHash(agent);
+}
+
+/**
+ * The consent as the API shows it: who gave it and when, and whether it still
+ * covers the agent (`current: false` after a tool or connected system changed).
+ *
+ * @param {Object} agent
+ * @returns {{givenBy: Object, givenAt: string, current: boolean}|null}
+ */
+export function consentView(agent) {
+  const consent = agent?.unattendedConsent;
+  if (!consent) return null;
+  return {
+    givenBy: { ...consent.givenBy },
+    givenAt: consent.givenAt,
+    current: hasValidConsent(agent)
+  };
+}
+
+/**
+ * Whether the agent of a run carries a valid consent, read from storage at the
+ * call: a consent withdrawn mid-run counts from the next call on.
+ *
+ * @param {string|null|undefined} agentId
+ * @param {Object} [options]
+ * @param {{get: (id: string) => Promise<Object|null>}} [options.repository]
+ * @returns {Promise<boolean>}
+ */
+export async function agentHasConsent(agentId, { repository } = {}) {
+  if (!agentId) return false;
+  try {
+    const repo = repository || (await import('./AgentRepository.js')).getAgentRepository();
+    if (!repo?.isAvailable?.() && !repository) return false;
+    return hasValidConsent(await repo.get(String(agentId)));
+  } catch {
+    // No answer is no consent: the call waits for a person.
+    return false;
+  }
+}

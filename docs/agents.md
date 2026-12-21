@@ -265,6 +265,26 @@ stop, select **Detach** on the task; its next runs use its app again. See
 
 ![A scheduled task that runs as an agent](assets/screenshots/agents-scheduled-task.png)
 
+### When the agent reads content from outside
+
+A scheduled run of an agent may read content from outside, such as a web page or an email. That
+content can hide instructions. So once a run has read it, the agent asks you before it sends
+anything out, writes to a connected system or deletes something. The run waits under **Needs you**
+until you answer. The task's **Always allow for this task** does not skip this question.
+
+If you trust the agent with this, you can let it act without asking:
+
+1. Open the agent and select the **Scheduled** tab.
+2. Under **Act without asking when nobody is present**, select **Let it act without asking**.
+3. Type the word the dialog shows, and confirm.
+
+The card then says who allowed it and when. It stops counting when you add a tool or connected
+system to the agent, or change its skills or fixed workflow; then the agent asks again until you
+allow it again. Changing its instructions keeps it. Select **Ask again before it acts** to withdraw
+it. For a provided agent, an administrator gives it under **Admin → Agents**.
+
+![Letting an agent act without asking](assets/screenshots/agents-unattended-consent.png)
+
 ## Share an agent
 
 You can share an agent with colleagues, so that they use it too. You need the permission to share

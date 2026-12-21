@@ -465,6 +465,11 @@ next to **Agent**, then pick the agent.
   with the reason (`AGENTS_OFF`, `AGENT_NOT_AVAILABLE`); it never runs with
   its app instead. Deleting the agent detaches and pauses its tasks
   (`AGENT_DELETED`); the delete dialog says how many.
+- Once a run of the agent has read content from outside, it asks before it
+  sends anything out or deletes something, and **Always allow for this task**
+  does not skip that question. The agent's owner can let it act without
+  asking. A task without an agent keeps its **Always allow** list as before.
+  See [Agents → When the agent reads content from outside](agents.md#when-the-agent-reads-content-from-outside).
 
 ## Memory and earlier runs
 

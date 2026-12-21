@@ -426,6 +426,34 @@ export class AgentRepository {
   }
 
   /**
+   * Give or withdraw the consent to run without approval. Not a version, and
+   * not part of the content: only the consent routes set it.
+   *
+   * @param {string} agentId
+   * @param {Object|null} consent - The record of `agents/consent.js`, or null to withdraw.
+   * @param {Object} [options]
+   * @param {(agent: Object) => Object|null} [options.build] - Builds the record from the
+   *   stored agent, under the lock, so the scope hash is taken of what is stored.
+   * @param {(agent: Object) => boolean} [options.authorize] - Checked on the stored agent.
+   * @returns {Promise<{agent: Object, before: Object|null}|null>} null when there is no agent
+   */
+  async setConsent(agentId, consent, { build, authorize } = {}) {
+    if (!this.isAvailable() || !isAgentId(agentId)) return null;
+    return this._withLock(agentId, async () => {
+      const { agent, etag } = await this._load(agentId);
+      if (!agent) return null;
+      if (authorize && !authorize(agent)) return null;
+      const before = agent.unattendedConsent || null;
+      const record = build ? build(agent) : consent;
+      if (!record && !before) return { agent, before };
+      const next = { ...agent };
+      if (record) next.unattendedConsent = record;
+      else delete next.unattendedConsent;
+      return { agent: await this._write(next, etag), before };
+    });
+  }
+
+  /**
    * Remove a deleted user from the chat access of every provided agent.
    *
    * @param {string} userId

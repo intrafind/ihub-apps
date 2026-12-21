@@ -28,6 +28,7 @@ import AgentIdentitySection, {
   identityErrorsOf,
   identityFormOf
 } from '../components/AgentIdentitySection';
+import UnattendedConsentCard from '../components/UnattendedConsentCard';
 import { useAuth } from '../../../shared/contexts/AuthContext';
 import { errorMessage } from '../../tasks/utils/taskFormat';
 import { AGENTS_PATH, PROVIDED_AGENTS_PATH, agentPath } from '../utils/agentRoutes';
@@ -688,6 +689,13 @@ export default function AgentEditorPage({ provided = false }) {
                 defaults={identity.usageLimitDefaults}
                 errors={errors}
                 baseId={baseId}
+              />
+            )}
+            {mayGiveIdentity && agent && (
+              <UnattendedConsentCard
+                agentId={agent.id}
+                consent={agent.unattendedConsent || null}
+                onChange={consent => setAgent(prev => ({ ...prev, unattendedConsent: consent }))}
               />
             )}
 
