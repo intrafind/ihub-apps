@@ -385,6 +385,91 @@ describe('masking around placeholders and in tool arguments', () => {
     assert.deepEqual(PlaceholderMap.fromJSON(map.toJSON()).valueCount, 1);
   });
 
+  it('counts a number masked whole once, not its matched part too', () => {
+    const guardrail = maskGuardrail({
+      detectors: [{ type: 'regex', label: 'customerId', pattern: '1234' }]
+    });
+    const { map } = mask(
+      [
+        {
+          role: 'assistant',
+          content: '',
+          tool_calls: [
+            { id: 'c', type: 'function', function: { name: 't', arguments: '{"id":12345678}' } }
+          ]
+        }
+      ],
+      [guardrail]
+    );
+    assert.equal(map.valueCount, 1);
+  });
+
+  it('gives the tool a number however the model writes its placeholder', () => {
+    const guardrail = maskGuardrail({
+      detectors: [{ type: 'regex', label: 'customerId', pattern: '\\b\\d{8}\\b' }]
+    });
+    const { map } = mask(
+      [
+        {
+          role: 'assistant',
+          content: '',
+          tool_calls: [
+            { id: 'c', type: 'function', function: { name: 't', arguments: '{"id":12345678}' } }
+          ]
+        }
+      ],
+      [guardrail]
+    );
+    const [token] = map.scalarTokens;
+    for (const written of [
+      token,
+      `[${token}]`,
+      `[${token.replace(/_(\d+)$/, ' $1')}]`,
+      `[${token.replaceAll('_', '\\_')}]`
+    ]) {
+      const [call] = unmaskToolCalls(
+        [{ id: 'd', function: { name: 't', arguments: JSON.stringify({ id: written }) } }],
+        map
+      );
+      assert.deepEqual(JSON.parse(call.function.arguments), { id: 12345678 }, written);
+    }
+  });
+
+  it('refuses to restore a tool call whose keys would become the same', () => {
+    const { map } = mask([{ role: 'user', content: EMAIL }]);
+    assert.throws(
+      () =>
+        unmaskToolCalls(
+          [{ id: 'd', function: { name: 't', arguments: `{"[EMAIL_1]":1,"${EMAIL}":2}` } }],
+          map
+        ),
+      { code: 'GUARDRAIL_UNMASK_FAILED' }
+    );
+  });
+
+  it('reads the system prompt only with the guardrails whose scope names it', () => {
+    const mail = maskGuardrail({
+      id: 'mail',
+      detectors: [{ type: 'builtin', patterns: ['email'] }],
+      scope: ['userMessage']
+    });
+    const iban = maskGuardrail({
+      id: 'iban',
+      detectors: [{ type: 'builtin', patterns: ['iban'] }],
+      scope: ['systemPrompt', 'userMessage']
+    });
+    const { messages } = mask(
+      [
+        { role: 'system', content: `Support: ${EMAIL}, IBAN ${IBAN}` },
+        { role: 'user', content: 'Hello' }
+      ],
+      [mail, iban]
+    );
+    const system = messages.find(m => m.role === 'system').content;
+    assert.ok(system.includes(EMAIL), system);
+    assert.ok(!system.includes(IBAN), system);
+  });
+
   it('refuses keys that would become the same rather than drop one', () => {
     const args = JSON.stringify({ [EMAIL]: 1, [EMAIL.toUpperCase()]: 2 });
     const { messages, map } = mask([

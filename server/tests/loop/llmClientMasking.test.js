@@ -243,3 +243,75 @@ test('the configuration allows masking on requests only', () => {
   assert.equal(parse({ ...RAW, browser: { enabled: true } }).success, false);
   assert.equal(parse({ ...RAW, action: 'block', restore: true }).success, false);
 });
+
+test('a guardrail change between the check and the masking runs both again', async () => {
+  const blocking = compileGuardrail({ ...RAW, id: 'pd', action: 'block' });
+  const masking = compileGuardrail(RAW);
+  let current = [masking];
+  let checks = 0;
+  const base = createContentGuardrails({
+    resolve: stage => current.filter(g => g.enabled && g.stages.includes(stage)),
+    secrets: () => [],
+    record: async ({ results }) => results.length,
+    configIdentity: () => current,
+    offThread: null
+  });
+  // The admin turns mask into block while the first check runs.
+  const contentGuardrails = {
+    ...base,
+    checkInput(call) {
+      checks += 1;
+      const result = base.checkInput(call);
+      if (checks === 1) current = [blocking];
+      return result;
+    }
+  };
+  const { client, calls } = makeClient({
+    contentGuardrails,
+    transport: async () => sseResponse(openaiText(['ok']))
+  });
+  await assert.rejects(
+    async () =>
+      drain(
+        await client.execute({
+          modelId: 'oa',
+          messages: [{ role: 'user', content: `Mail an ${EMAIL}` }]
+        })
+      ),
+    error => error.code === LLM_ERROR_CODES.GUARDRAIL_BLOCKED
+  );
+  assert.equal(checks, 2);
+  assert.equal(calls.length, 0);
+});
+
+test('a tool call whose restored keys collide is refused', async () => {
+  const toolCall = {
+    choices: [
+      {
+        index: 0,
+        delta: {
+          tool_calls: [
+            {
+              index: 0,
+              id: 'c1',
+              type: 'function',
+              function: { name: 'lookup', arguments: `{"[EMAIL_1]":1,"${EMAIL}":2}` }
+            }
+          ]
+        },
+        finish_reason: 'tool_calls'
+      }
+    ]
+  };
+  const { client } = setup({ events: [toolCall, '[DONE]'] });
+  await assert.rejects(
+    async () =>
+      drain(
+        await client.execute({
+          modelId: 'oa',
+          messages: [{ role: 'user', content: `Mail an ${EMAIL}` }]
+        })
+      ),
+    error => error.code === LLM_ERROR_CODES.GUARDRAIL_BLOCKED
+  );
+});

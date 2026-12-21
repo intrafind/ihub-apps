@@ -118,7 +118,8 @@ person still sees and keeps the real values:
   values. Each masked call writes a `masked` event to the Safety report.
 
 A masking guardrail checks only what is sent, not the answer, and has no **Send anyway** and no
-browser check. Images, audio and files that go to the model as they are cannot be masked: they
+browser check. It masks the person's message, the files and the earlier turns, so a value stays masked in
+later turns. It reads the system prompt only when **System prompt** is ticked under **What to check**. Images, audio and files that go to the model as they are cannot be masked: they
 pass, or the message is refused with **Refuse messages with images, audio or files that cannot be
 masked** (`nonText: "block"`). The text of an uploaded document is masked like the message; a
 scanned document goes to the model as page images. A thinking text that the model shows keeps its placeholders. When iHub cannot mask everything it found, for example more than 2,000 values in one call, or a

@@ -886,32 +886,48 @@ export class LLMClient {
           ? AbortSignal.any([signal, timeoutSignal])
           : signal || timeoutSignal;
       try {
-        // A long request is checked off the event loop: then a promise. A
-        // caller that gives up (or whose deadline passes) stops waiting.
-        await raceAbort(
-          () =>
-            this.contentGuardrails.checkInput({
-              ...guardrailCall,
-              messages,
-              precheck: params.guardrails || turnPrecheckOf(guardrailCall.runId),
-              signal: checkSignal || undefined
-            }),
-          checkSignal || undefined,
-          () => abortError('Aborted while the guardrails checked the request')
-        );
-        // Its notice is recorded once the provider answers (below): only then
-        // did the placeholders go out.
-        masking =
-          (await raceAbort(
+        // The input check and the masking read the guardrails at the same
+        // revision: when an admin changes them while a long check runs in the
+        // thread, both run again, so a rule that turned from mask to block
+        // does not let the original text through.
+        const revision = () => this.contentGuardrails.revision?.() ?? null;
+        for (let attempt = 0; ; attempt++) {
+          const before = revision();
+          // A long request is checked off the event loop: then a promise. A
+          // caller that gives up (or whose deadline passes) stops waiting.
+          await raceAbort(
             () =>
-              this.contentGuardrails.prepareMasking?.({
+              this.contentGuardrails.checkInput({
                 ...guardrailCall,
                 messages,
+                precheck: params.guardrails || turnPrecheckOf(guardrailCall.runId),
                 signal: checkSignal || undefined
               }),
             checkSignal || undefined,
-            () => abortError('Aborted while the guardrails masked the request')
-          )) || null;
+            () => abortError('Aborted while the guardrails checked the request')
+          );
+          // Its notice is recorded once the provider answers (below): only then
+          // did the placeholders go out.
+          masking =
+            (await raceAbort(
+              () =>
+                this.contentGuardrails.prepareMasking?.({
+                  ...guardrailCall,
+                  messages,
+                  signal: checkSignal || undefined
+                }),
+              checkSignal || undefined,
+              () => abortError('Aborted while the guardrails masked the request')
+            )) || null;
+          if (revision() === before) break;
+          if (attempt >= 2) {
+            throw new LLMError('The guardrails changed while the request was checked', {
+              code: LLM_ERROR_CODES.GUARDRAIL_BLOCKED,
+              providerCode: 'GUARDRAIL_CHANGED',
+              modelId: model.id
+            });
+          }
+        }
         outputFilter = this.contentGuardrails.createOutputFilter(guardrailCall);
       } catch (caught) {
         if (timer) clearTimeout(timer);
@@ -1259,10 +1275,20 @@ export class LLMClient {
       if (chunk.complete) {
         unmaskDone = true;
         if (unmasker) text += unmasker.flush();
-        toolCalls = unmaskToolCalls(
-          maskedToolCalls.map(call => ({ ...call, function: { ...call.function } })),
-          masking.map
-        );
+        try {
+          toolCalls = unmaskToolCalls(
+            maskedToolCalls.map(call => ({ ...call, function: { ...call.function } })),
+            masking.map
+          );
+        } catch (error) {
+          // The tool would get placeholders instead of the values: refused.
+          throw new LLMError(error.message, {
+            code: LLM_ERROR_CODES.GUARDRAIL_BLOCKED,
+            providerCode: error.code,
+            modelId: model?.id,
+            cause: error
+          });
+        }
       }
       return { ...chunk, content: text ? [text] : [], tool_calls: toolCalls };
     };

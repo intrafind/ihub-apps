@@ -92,8 +92,8 @@ export class PlaceholderMap {
     this.taken = new Set();
     /** Tokens that stand for a number or boolean of a tool call's arguments. */
     this.scalarTokens = new Set();
-    /** Tokens of a value that has a counted token already (its scalar form). */
-    this.uncounted = new Set();
+    /** Tokens that are in what goes to the provider (set by `maskMessages`). */
+    this.sent = new Set();
     /** @type {Record<string, number>} kind → distinct values */
     this.counts = {};
     /**
@@ -120,9 +120,41 @@ export class PlaceholderMap {
     return this.byToken.size;
   }
 
-  /** How many distinct values were masked: a scalar's second token is not one. */
+  /**
+   * One token per distinct value that went to the provider as a
+   * placeholder. A part of a number that was masked whole, and the second
+   * (scalar) token of a value, are not counted again.
+   *
+   * @returns {string[]}
+   */
+  countedTokens() {
+    const seen = new Set();
+    const tokens = [];
+    for (const token of this.sent) {
+      const value = this.byToken.get(token);
+      if (value === undefined) continue;
+      const kind = token.replace(/_\d+$/, '');
+      const key = `${kind}${PlaceholderMap.keyOf(value, kind)}`;
+      if (seen.has(key)) continue;
+      seen.add(key);
+      tokens.push(token);
+    }
+    return tokens;
+  }
+
+  /** How many distinct values went to the provider as placeholders. */
   get valueCount() {
-    return this.byToken.size - this.uncounted.size;
+    return this.countedTokens().length;
+  }
+
+  /** Note the placeholders of the map that `text` (what is sent) holds. */
+  markSent(text) {
+    if (typeof text !== 'string') return text;
+    for (const match of text.matchAll(PLACEHOLDER)) {
+      const token = match[0].slice(1, -1);
+      if (this.byToken.has(token)) this.sent.add(token);
+    }
+    return text;
   }
 
   /** Plain data, to come back from the check thread. */
@@ -133,7 +165,7 @@ export class PlaceholderMap {
       numbers: [...this.numbers],
       taken: [...this.taken],
       scalarTokens: [...this.scalarTokens],
-      uncounted: [...this.uncounted],
+      sent: [...this.sent],
       counts: { ...this.counts },
       incomplete: this.incomplete
     };
@@ -147,7 +179,7 @@ export class PlaceholderMap {
     map.numbers = new Map(data.numbers);
     map.taken = new Set(data.taken);
     map.scalarTokens = new Set(data.scalarTokens);
-    map.uncounted = new Set(data.uncounted);
+    map.sent = new Set(data.sent);
     map.counts = { ...data.counts };
     map.incomplete = data.incomplete ?? null;
     return map;
@@ -215,7 +247,6 @@ export class PlaceholderMap {
     this.byValue.set(key, token);
     this.byToken.set(token, value);
     if (counted) this.counts[kind] = (this.counts[kind] || 0) + 1;
-    else this.uncounted.add(token);
     this._literal = null;
     return token;
   }
@@ -480,8 +511,14 @@ function mapToolCalls(calls, fn, onCollision) {
 export function maskMessages(messages, guardrails, deps) {
   const map = new PlaceholderMap();
   const list = Array.isArray(messages) ? messages : [];
-  const systemToo = guardrails.some(guardrail => guardrail.scope?.includes('systemPrompt'));
-  const masks = message => message?.role !== 'system' || systemToo;
+  // The system prompt is read only by the guardrails whose scope names it;
+  // every other message by all of them, so a value of an earlier turn is
+  // masked again in the next call.
+  const systemGuardrails = guardrails.filter(guardrail =>
+    guardrail.scope?.includes('systemPrompt')
+  );
+  const forMessage = message => (message?.role === 'system' ? systemGuardrails : guardrails);
+  const masks = message => message?.role !== 'system' || systemGuardrails.length > 0;
   // What the person typed, a tool returned, or a tool call's arguments may
   // hold a placeholder already: its number is not given out. The text of the
   // model's own answers is left out: with `restore: false` it holds the
@@ -521,15 +558,16 @@ export function maskMessages(messages, guardrails, deps) {
   const detected = list.map(message => {
     if (!message || !masks(message)) return message;
     nonText += nonTextOf(message);
+    const own = forMessage(message);
     const masked = {
       ...message,
-      content: mapContent(message.content, text => maskText(text, guardrails, map, deps))
+      content: mapContent(message.content, text => maskText(text, own, map, deps))
     };
     // The arguments of earlier tool calls go to the model again: detected too.
     if (Array.isArray(message.tool_calls)) {
       masked.tool_calls = mapToolCalls(
         message.tool_calls,
-        maskArgument(text => maskText(text, guardrails, map, deps)),
+        maskArgument(text => maskText(text, own, map, deps)),
         collided
       );
     }
@@ -540,13 +578,17 @@ export function maskMessages(messages, guardrails, deps) {
     if (!message || !masks(message)) return message;
     const next = {
       ...message,
-      content: mapContent(message.content, text => map.replaceKnown(text))
+      content: mapContent(message.content, text => map.markSent(map.replaceKnown(text)))
     };
     if (Array.isArray(next.tool_calls)) {
       next.tool_calls = mapToolCalls(
         next.tool_calls,
         maskArgument(text => map.replaceKnown(text)),
         collided
+      );
+      mapToolCalls(
+        next.tool_calls,
+        textOnly(text => map.markSent(text))
       );
     }
     return next;
@@ -600,18 +642,43 @@ export function unmaskText(text, map) {
  * @returns {Array<Object>}
  */
 export function unmaskToolCalls(calls, map) {
-  return mapToolCalls(calls, (text, meta) => {
-    if (meta) return meta.scalar;
-    // A placeholder of a number or boolean, alone: the tool gets the scalar.
-    const whole = /^\[([A-Z][A-Z0-9_]*_\d+)\]$/.exec(text);
-    if (whole && map.scalarTokens.has(whole[1])) {
-      const value = map.byToken.get(whole[1]);
-      if (value === 'true' || value === 'false') return value === 'true';
-      const number = Number(value);
-      if (value !== undefined && Number.isFinite(number)) return number;
+  let collided = false;
+  const restored = mapToolCalls(
+    calls,
+    (text, meta) => {
+      if (meta) return meta.scalar;
+      // A placeholder of a number or boolean, alone and written any way the
+      // model writes one: the tool gets the scalar.
+      const token = writtenToken(text);
+      if (token && map.scalarTokens.has(token)) {
+        const value = map.byToken.get(token);
+        if (value === 'true' || value === 'false') return value === 'true';
+        const number = Number(value);
+        if (value !== undefined && Number.isFinite(number)) return number;
+      }
+      return unmaskText(text, map);
+    },
+    () => {
+      collided = true;
     }
-    return unmaskText(text, map);
-  });
+  );
+  // Two keys that became the same: the tool would get placeholders or lose
+  // an entry, so the call is refused.
+  if (collided) {
+    throw Object.assign(new Error('A tool call could not get its masked values back'), {
+      code: 'GUARDRAIL_UNMASK_FAILED'
+    });
+  }
+  return restored;
+}
+
+/** The token of `text` when it is one placeholder as the model writes it, or null. */
+function writtenToken(text) {
+  if (typeof text !== 'string') return null;
+  const matches = [...text.matchAll(WRITTEN)];
+  if (matches.length !== 1 || matches[0][0] !== text) return null;
+  const [, k1, n1, k2, n2, k3, n3] = matches[0];
+  return `${(k1 || k2 || k3).replace(/\\/g, '').toUpperCase()}_${n1 || n2 || n3}`;
 }
 
 /**

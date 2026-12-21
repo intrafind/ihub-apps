@@ -545,6 +545,18 @@ export function createContentGuardrails(deps = {}) {
      * @returns {Promise<{messages: Array<Object>, map: import('./pseudonymizer.js').PlaceholderMap,
      *   restore: boolean, onSent: () => void, notice: Object}|null>}
      */
+    /**
+     * Changes when the guardrails change: a caller that checks and masks
+     * reads it before and after, and runs both again when it moved.
+     *
+     * @returns {*}
+     */
+    revision() {
+      const value = configIdentity();
+      // No guardrails file is a new empty list on every read: one revision.
+      return Array.isArray(value) && value.length === 0 ? null : value;
+    },
+
     async prepareMasking(call) {
       const { messages, model, user = null, appId = null } = call;
       const guardrails = resolve('input', { user, appId, modelId: model?.id }).filter(
@@ -600,8 +612,7 @@ export function createContentGuardrails(deps = {}) {
       const values = masked.map.valueCount;
       // Kinds as the chat names them (`email`), with how many values each.
       const counts = {};
-      for (const token of masked.map.byToken.keys()) {
-        if (masked.map.uncounted.has(token)) continue;
+      for (const token of masked.map.countedTokens()) {
         const kind = kindOfToken(token);
         counts[kind] = (counts[kind] || 0) + 1;
       }
