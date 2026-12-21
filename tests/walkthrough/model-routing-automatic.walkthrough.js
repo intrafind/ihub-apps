@@ -84,18 +84,18 @@ defineWalkthrough({
     await expect(input).toBeEditable();
     await d.step(1, 'Choose Automatic in the model picker');
     // The picker button is named by the model it shows; its title says what it does.
-    // A language switch can re-render the composer once: open it again until it stays.
+    // A language switch or the model list arriving can re-render the composer and close
+    // the menu: open it again until it stays open with Automatic first.
     const picker = page
       .getByTitle(t('appConfig.selectModel'), { exact: true })
       .filter({ visible: true })
       .first();
     const menu = page.getByRole('menu', { name: t('appConfig.selectModel') });
+    const automatic = menu.getByRole('menuitem').first();
     await expect(async () => {
       if (!(await menu.isVisible())) await d.click(picker);
-      await expect(menu).toBeVisible({ timeout: 2_000 });
-    }).toPass({ timeout: 15_000 });
-    const automatic = menu.getByRole('menuitem').first();
-    await expect(automatic).toContainText(t('modelRouting.router.badge'));
+      await expect(automatic).toContainText(t('modelRouting.router.badge'), { timeout: 2_000 });
+    }).toPass({ timeout: 20_000 });
     await d.point(automatic);
     await d.pause();
     await d.shot({
