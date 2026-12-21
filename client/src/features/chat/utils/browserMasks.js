@@ -2,7 +2,10 @@
 // SPDX-License-Identifier: LicenseRef-iHub-Apps
 
 import { createContext, use } from 'react';
-import { restorePlaceholders } from '../../../../../shared/guardrails/placeholders.js';
+import {
+  placeholderTokens,
+  restorePlaceholders
+} from '../../../../../shared/guardrails/placeholders.js';
 import { maskText } from './composerGuardrails';
 
 /**
@@ -38,9 +41,6 @@ function storage() {
     return null;
   }
 }
-
-/** A placeholder as the server and the browser write it into a message. */
-const WRITTEN_TOKEN = /\[([A-Z][A-Z0-9_]*_\d+)\]/g;
 
 /**
  * The numbering of one chat, read once from the tab: `{ byValue, byToken,
@@ -112,8 +112,9 @@ export function maskForChat(text, findings, scope, chatTexts = []) {
   const taken = new Set();
   for (const chatText of chatTexts) {
     if (typeof chatText !== 'string') continue;
-    for (const match of chatText.matchAll(WRITTEN_TOKEN)) {
-      if (!numbering.byToken.has(match[1])) taken.add(match[1]);
+    // Every form the answer restores (`[Email 1]` too), so none collides.
+    for (const token of placeholderTokens(chatText)) {
+      if (!numbering.byToken.has(token)) taken.add(token);
     }
   }
   const before = numbering.byToken.size;
@@ -128,7 +129,7 @@ export function maskForChat(text, findings, scope, chatTexts = []) {
  * would leave the browser in a request, so they keep their placeholders.
  */
 const ADDRESS =
-  /\]\([^)]*\)|^[ \t]*\[[^\]\n]+\]:[^\n]*|\b(?:src|srcset|href|action|poster|data)\s*=\s*(?:"[^"]*"|'[^']*'|[^\s>]+)|\b(?:https?|ftp|mailto|data):[^\s<>"'`]+/gim;
+  /\]\(|^[ \t]*\[[^\]\n]+\]:[^\n]*|\b(?:src|srcset|href|action|poster|data)\s*=\s*(?:"[^"]*"|'[^']*'|[^\s>]+)|\b(?:https?|ftp|mailto|data):[^\s<>"'`]+/gim;
 
 /** Whether `text` is a JSON object or list, as a custom answer renderer reads it. */
 function isJson(text) {
@@ -166,11 +167,48 @@ export function restoreForChat(text, scope) {
   };
   let out = '';
   let at = 0;
-  for (const address of text.matchAll(ADDRESS)) {
-    out += restorePlaceholders(text.slice(at, address.index), valueOf) + address[0];
-    at = address.index + address[0].length;
+  for (const [start, end] of addressRanges(text)) {
+    out += restorePlaceholders(text.slice(at, start), valueOf) + text.slice(start, end);
+    at = end;
   }
   return out + restorePlaceholders(text.slice(at), valueOf);
+}
+
+/**
+ * Where {@link ADDRESS} matches, with a Markdown link or image target read to
+ * its closing parenthesis as Markdown does: `](/a(b)c?e=…)` is one target.
+ * Sorted, without overlaps.
+ */
+function addressRanges(text) {
+  const ranges = [];
+  for (const match of text.matchAll(ADDRESS)) {
+    let end = match.index + match[0].length;
+    if (match[0].startsWith('](')) {
+      let depth = 0;
+      end = text.length;
+      for (let i = match.index + 2; i < text.length; i += 1) {
+        const char = text[i];
+        if (char === '\\') {
+          i += 1;
+        } else if (char === '(') {
+          depth += 1;
+        } else if (char === ')') {
+          if (depth === 0) {
+            end = i + 1;
+            break;
+          }
+          depth -= 1;
+        } else if (char === '\n' && text[i + 1] === '\n') {
+          end = i;
+          break;
+        }
+      }
+    }
+    const last = ranges.at(-1);
+    if (last && match.index < last[1]) last[1] = Math.max(last[1], end);
+    else ranges.push([match.index, end]);
+  }
+  return ranges;
 }
 
 /** Forget what this module read (tests). */

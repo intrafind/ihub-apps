@@ -78,6 +78,52 @@ const escapeRegex = text => text.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
 /** A placeholder in the text, as written by us: never masked again. */
 const PLACEHOLDER = /\[[A-Z][A-Z0-9_]*_\d+\]/g;
 
+/** A string as JSON writes it inside quotes: `a"b` → `a\\"b`. */
+const jsonEscaped = value => JSON.stringify(value).slice(1, -1);
+
+/**
+ * The keys and string values of JSON text that JSON writes with escapes
+ * (quotes, backslashes, line breaks), decoded. A detector looks for a value
+ * as it is, so it finds these only here; the masking then replaces their
+ * escaped form too (#4434).
+ *
+ * @param {string} json
+ * @param {unknown} [value] - The same as a value; parsed from `json` if not given
+ * @returns {string[]}
+ */
+export function escapedStrings(json, value) {
+  let data = value;
+  if (data === undefined) {
+    if (typeof json !== 'string') return [];
+    const start = json.trimStart()[0];
+    if (start !== '{' && start !== '[' && start !== '"') return [];
+    try {
+      data = JSON.parse(json);
+    } catch {
+      return [];
+    }
+  }
+  const decoded = [];
+  const visit = (node, depth) => {
+    if (depth > 64 || decoded.length > 10_000) return;
+    if (typeof node === 'string') {
+      if (jsonEscaped(node) !== node) decoded.push(node);
+      return;
+    }
+    if (!node || typeof node !== 'object') return;
+    if (Array.isArray(node)) {
+      for (const item of node) visit(item, depth + 1);
+      return;
+    }
+    for (const [key, item] of Object.entries(node)) {
+      visit(key, depth + 1);
+      visit(item, depth + 1);
+    }
+  };
+  visit(data, 0);
+  return decoded;
+}
+
 /**
  * The map of one call: values to placeholders and back.
  */
@@ -105,6 +151,8 @@ export class PlaceholderMap {
      */
     this.incomplete = null;
     this._literal = null;
+    /** @type {Map<string, string>|null} a value as JSON writes it → token */
+    this._escaped = null;
   }
 
   /** The key of a value: case-insensitive only for e-mail addresses and IBANs. */
@@ -114,7 +162,11 @@ export class PlaceholderMap {
 
   /** The placeholder token of a value found as plain text, or undefined. */
   tokenOfLiteral(match) {
-    return this.byValue.get(`=${match}`) ?? this.byValue.get(`~${match.toLowerCase()}`);
+    return (
+      this.byValue.get(`=${match}`) ??
+      this.byValue.get(`~${match.toLowerCase()}`) ??
+      this._escaped?.get(match)
+    );
   }
 
   get size() {
@@ -255,7 +307,14 @@ export class PlaceholderMap {
   /** One regex for every known value, longest first, as a whole word. */
   literalRegex() {
     if (this._literal !== null) return this._literal;
-    const values = [...this.byToken.values()]
+    // A value also as JSON writes it (`\n`, `\"`): in a tool result that
+    // is JSON, that is how it stands.
+    this._escaped = new Map();
+    for (const [token, value] of this.byToken) {
+      const escaped = jsonEscaped(value);
+      if (escaped !== value && !this._escaped.has(escaped)) this._escaped.set(escaped, token);
+    }
+    const values = [...this.byToken.values(), ...this._escaped.keys()]
       .filter(value => value.length >= MIN_LITERAL_LENGTH)
       .sort((a, b) => b.length - a.length)
       .map(escapeRegex);
@@ -631,7 +690,13 @@ export function maskMessages(messages, guardrails, deps, { toolResultGuardrails 
     }
     const masked = {
       ...message,
-      content: mapContent(message.content, text => maskText(text, own, map, deps))
+      content: mapContent(message.content, text => {
+        const out = maskText(text, own, map, deps);
+        // Values JSON escapes are found decoded; the step below replaces
+        // their escaped form in the text.
+        for (const decoded of escapedStrings(text)) maskText(decoded, own, map, deps);
+        return out;
+      })
     };
     // The arguments of earlier tool calls go to the model again: detected too.
     if (Array.isArray(message.tool_calls)) {

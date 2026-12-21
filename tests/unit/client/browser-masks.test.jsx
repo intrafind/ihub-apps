@@ -63,3 +63,18 @@ test('in JSON a value goes back escaped', () => {
   const restored = restoreForChat('{"company":"[TERM_1]"}', 'chat');
   expect(JSON.parse(restored)).toEqual({ company: value });
 });
+
+test('a Markdown target with parentheses keeps its placeholder', () => {
+  maskForChat('a@example.com', email('a@example.com'), 'chat');
+  expect(restoreForChat('![x](/img/a(b)c?e=EMAIL_1) and [EMAIL_1]', 'chat')).toBe(
+    '![x](/img/a(b)c?e=EMAIL_1) and a@example.com'
+  );
+});
+
+test('the server placeholder in another written form is not given out either', () => {
+  const masked = maskForChat('a@example.com', email('a@example.com'), 'chat', [
+    'Your contact is [Email 1].'
+  ]);
+  expect(masked).toBe('[EMAIL_2]');
+  expect(restoreForChat('[Email 1]', 'chat')).toBe('[Email 1]');
+});

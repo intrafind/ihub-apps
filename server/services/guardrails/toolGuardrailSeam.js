@@ -40,7 +40,7 @@ import { recordGuardrailResults } from './guardrailEvents.js';
 import { getInstallationSecrets } from './detectors/secrets.js';
 import { runCustomRegex } from './detectors/customRegex.js';
 import { guardrailMessage, kindOfToken } from './contentGuardrails.js';
-import { maskToolArguments } from './pseudonymizer.js';
+import { escapedStrings, maskToolArguments } from './pseudonymizer.js';
 import { OFF_THREAD_MIN_CHARS, runChainOffThread } from './checkPool.js';
 import { FINDING_KINDS, mergeMarks } from '../../../shared/guardrails/kinds.js';
 import { resolveDataFlow, toolRuleIdOf } from '../../utils/toolApproval.js';
@@ -90,34 +90,7 @@ export function withheldPayload(toolName, message) {
  * @returns {string}
  */
 export function checkedText(json, value) {
-  let data = value;
-  if (data === undefined) {
-    const start = json.trimStart()[0];
-    if (start !== '{' && start !== '[' && start !== '"') return json;
-    try {
-      data = JSON.parse(json);
-    } catch {
-      return json;
-    }
-  }
-  const decoded = [];
-  const visit = (node, depth) => {
-    if (depth > 64 || decoded.length > 10_000) return;
-    if (typeof node === 'string') {
-      if (JSON.stringify(node).length !== node.length + 2) decoded.push(node);
-      return;
-    }
-    if (!node || typeof node !== 'object') return;
-    if (Array.isArray(node)) {
-      for (const item of node) visit(item, depth + 1);
-      return;
-    }
-    for (const [key, item] of Object.entries(node)) {
-      visit(key, depth + 1);
-      visit(item, depth + 1);
-    }
-  };
-  visit(data, 0);
+  const decoded = escapedStrings(json, value);
   return decoded.length ? `${json}\n${decoded.join('\n')}` : json;
 }
 

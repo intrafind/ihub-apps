@@ -48,3 +48,18 @@ export function placeholderToken(text) {
   const [, k1, n1, k2, n2, k3, n3] = matches[0];
   return `${(k1 || k2 || k3).replace(/\\/g, '').toUpperCase()}_${n1 || n2 || n3}`;
 }
+
+/**
+ * Every placeholder token in `text`, in any way a model writes it
+ * (`[Email 1]` → `EMAIL_1`).
+ *
+ * @param {string} text
+ * @returns {string[]}
+ */
+export function placeholderTokens(text) {
+  if (typeof text !== 'string') return [];
+  return [...text.matchAll(WRITTEN)].map(
+    ([, k1, n1, k2, n2, k3, n3]) =>
+      `${(k1 || k2 || k3).replace(/\\/g, '').toUpperCase()}_${n1 || n2 || n3}`
+  );
+}
