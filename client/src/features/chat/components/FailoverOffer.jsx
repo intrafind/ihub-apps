@@ -31,10 +31,10 @@ function FailoverOffer({
   return (
     <div
       data-testid="failover-offer"
-      className="mt-2 flex flex-col gap-2 rounded-lg border border-amber-200 bg-amber-50 p-3 text-sm dark:border-amber-800 dark:bg-amber-900/30"
+      className="mt-2 flex flex-col gap-2 rounded-lg border border-warning/40 bg-warning-subtle p-3 text-sm"
     >
-      <p className="m-0 flex items-start gap-2 text-gray-800 dark:text-gray-200">
-        <Icon name="exclamation-triangle" size="sm" className="mt-0.5 shrink-0 text-amber-500" />
+      <p className="m-0 flex items-start gap-2 text-fg">
+        <Icon name="exclamation-triangle" size="sm" className="mt-0.5 shrink-0 text-warning" />
         <span>
           {requested
             ? t('chatMessage.failover.offer', {
@@ -67,7 +67,7 @@ function FailoverOffer({
             type="button"
             onClick={onRetry}
             data-testid="failover-retry"
-            className="rounded-md border border-gray-300 bg-white px-3 py-1.5 text-sm font-medium text-gray-700 hover:bg-gray-50 dark:border-gray-600 dark:bg-gray-800 dark:text-gray-200 dark:hover:bg-gray-700"
+            className="rounded-md border border-button-secondary-border bg-button-secondary px-3 py-1.5 text-sm font-medium text-button-secondary-fg hover:bg-button-secondary-hover focus:outline-hidden focus-visible:ring-2 focus-visible:ring-focus focus-visible:ring-offset-1"
           >
             {t('chatMessage.failover.retry', 'Try again')}
           </button>
