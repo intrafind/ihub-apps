@@ -389,6 +389,45 @@ describe(
       assert.equal(remote.version, null, 'a mute writes no iFinder state');
     });
 
+    it('refuses a cursor it did not write with 400', async () => {
+      const response = await as('ada').get('/api/notifications?cursor=garbage');
+      assert.equal(response.status, 400);
+      assert.equal(response.body.code, 'VALIDATION_FAILED');
+    });
+
+    it('keeps both of two announcement marks written at the same time', async () => {
+      const mark = id => state => ({
+        ...state,
+        announcements: { ...state.announcements, [id]: 'read' }
+      });
+      await Promise.all([
+        store.updateState('ada', mark('a1')),
+        store.updateState('ada', mark('a2'))
+      ]);
+      const state = await store.getState('ada');
+      assert.deepEqual(Object.keys(state.announcements).sort(), ['a1', 'a2']);
+    });
+
+    it("forgets a person's iHub marks and keeps their marks on iFinder's own notifications", async () => {
+      const ihub = await add();
+      await as('ada')
+        .post('/api/notifications/_mark-read')
+        .send({ ids: [ihub.id] });
+      const ifinderId = randomUUID();
+      const { body } = await client.request('GET', `/${statesIndex}/_doc/ada`);
+      const states = statesFromDocument(body._source);
+      states.set(ifinderId, { readAt: '2026-12-01T00:00:00.000Z', dismissedAt: null });
+      await client.request('PUT', `/${statesIndex}/_doc/ada`, {
+        query: { refresh: 'true' },
+        body: statesToDocument('ada', states)
+      });
+
+      await store.forgetOwner('ada');
+      const after = await client.request('GET', `/${statesIndex}/_doc/ada`, { accept: [200, 404] });
+      assert.equal(after.status, 200);
+      assert.deepEqual([...statesFromDocument(after.body._source).keys()], [ifinderId]);
+    });
+
     it('releases the notices it trims or sweeps, as the local store does', async () => {
       const released = [];
       const notices = new OpenSearchNotificationRepository({

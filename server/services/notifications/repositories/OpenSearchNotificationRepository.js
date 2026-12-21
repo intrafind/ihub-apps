@@ -35,6 +35,7 @@
 import { randomInt } from 'node:crypto';
 import { MAX_PAGE, MAX_PER_OWNER, RETENTION_DAYS, markIdsRead } from '../NotificationStore.js';
 import { releaseNotices } from '../noticeRelease.js';
+import { ServiceError } from '../../../utils/ServiceError.js';
 import { OpenSearchError, segment } from './openSearchClient.js';
 import {
   IFINDER_NOTIFICATIONS_INDEX,
@@ -42,6 +43,7 @@ import {
   IHUB_TYPE_PREFIX,
   PRUNE_THRESHOLD,
   fromIFinderDocument,
+  isIHubNotificationId,
   notificationIdOf,
   statesFromDocument,
   statesToDocument,
@@ -77,9 +79,9 @@ function decodeCursor(cursor) {
   } catch {
     // fall through
   }
-  const error = new Error('The cursor is not valid');
-  error.code = 'VALIDATION_FAILED';
-  throw error;
+  throw new ServiceError('VALIDATION_FAILED', 'The cursor is not valid', {
+    details: [{ path: ['cursor'], message: 'not a cursor of this list' }]
+  });
 }
 
 function sameJson(a, b) {
@@ -375,11 +377,20 @@ export class OpenSearchNotificationRepository {
         !sameJson(next.mutes, current.mutes) ||
         !sameJson(next.announcements, current.announcements)
       ) {
-        await this.local.updateState(ownerId, state => ({
-          ...state,
-          mutes: { ...next.mutes },
-          announcements: { ...next.announcements }
-        }));
+        // Run the change again on the fresh local state: two requests at once
+        // (marking several announcements read) must not drop each other's mark.
+        const saved = await this.local.updateState(ownerId, fresh => {
+          const redo = change(structuredClone(this.merge(remote, fresh)));
+          return {
+            ...fresh,
+            mutes: { ...redo.mutes },
+            announcements: { ...redo.announcements }
+          };
+        });
+        if (saved) {
+          next.mutes = saved.mutes;
+          next.announcements = saved.announcements;
+        }
       }
       for (const id of newlyDismissed) await this.deleteIfAllDismissed(id, ownerId);
       return {
@@ -580,17 +591,42 @@ export class OpenSearchNotificationRepository {
     return deleted;
   }
 
-  /** Remove everything of a person: their iHub notifications, their state, their mutes. */
+  /**
+   * Remove everything iHub keeps of a person: their iHub notifications, iHub's
+   * marks in their state document, their mutes. Their marks on iFinder's own
+   * notifications stay; the document goes only when nothing else is left.
+   */
   async forgetOwner(ownerId) {
     let removed = await this.deleteByQuery({ bool: { filter: this.ownedBy(ownerId) } });
-    const { status } = await this.client.request(
-      'DELETE',
-      `/${segment(this.statesIndex)}/_doc/${segment(ownerId)}`,
-      { accept: [200, 404] }
-    );
-    if (status === 200) removed += 1;
+    if (await this.forgetIHubMarks(ownerId)) removed += 1;
     const local = await this.local.forgetOwner(ownerId);
     return { removed: removed + (local?.removed || 0) };
+  }
+
+  /** Drop iHub's marks from a person's state document; true when any were there. */
+  async forgetIHubMarks(ownerId) {
+    const path = `/${segment(this.statesIndex)}/_doc/${segment(ownerId)}`;
+    for (let attempt = 0; attempt < STATE_TRIES; attempt += 1) {
+      const { states, version } = await this.getRemoteState(ownerId);
+      if (!version) return false;
+      const kept = new Map([...states].filter(([id]) => !isIHubNotificationId(id)));
+      if (kept.size === states.size) return false;
+      const conditional = { if_seq_no: version.seqNo, if_primary_term: version.primaryTerm };
+      const { status } =
+        kept.size === 0
+          ? await this.client.request('DELETE', path, {
+              query: conditional,
+              accept: [200, 404, 409]
+            })
+          : await this.client.request('PUT', path, {
+              query: { ...conditional, refresh: 'false' },
+              body: statesToDocument(ownerId, kept),
+              accept: [200, 201, 409]
+            });
+      if (status !== 409) return true;
+      await sleep(randomInt(1, BACK_OFF_MS * (attempt + 1) + 1));
+    }
+    throw new Error('The notification state kept being changed concurrently');
   }
 
   async deleteByQuery(query) {

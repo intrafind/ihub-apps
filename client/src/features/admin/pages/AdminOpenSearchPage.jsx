@@ -26,8 +26,7 @@ import {
 /** What a saved secret reads back as. */
 const SECRET_MARKER = '***REDACTED***';
 
-const CARD_CLASS =
-  'rounded-lg border border-gray-200 bg-white p-6 shadow-xs dark:border-gray-700 dark:bg-gray-800';
+const CARD_CLASS = 'rounded-lg border border-line bg-surface p-6 shadow-xs';
 
 /** The form from the GET/PUT answer. */
 function toForm(data) {
@@ -118,7 +117,7 @@ function IndexLine({ index }) {
     <li className="flex items-start gap-2" data-testid={`opensearch-index-${index.role}`}>
       <Icon
         name={tone === 'success' ? 'check-circle' : 'exclamation-triangle'}
-        className={`mt-0.5 h-4 w-4 shrink-0 ${tone === 'success' ? 'text-green-600 dark:text-green-400' : 'text-amber-600 dark:text-amber-400'}`}
+        className={`mt-0.5 h-4 w-4 shrink-0 ${tone === 'success' ? 'text-success' : 'text-warning'}`}
       />
       <span>
         <code className="font-mono">{index.name}</code>: {text}
@@ -265,13 +264,13 @@ function AdminOpenSearchPage() {
   const available = id => data?.notifications?.options?.find(o => o.id === id)?.available;
 
   return (
-    <div className="min-h-screen bg-gray-50 dark:bg-gray-900">
-      <div className="border-b border-gray-200 bg-white shadow-xs dark:border-gray-700 dark:bg-gray-800">
+    <div className="min-h-screen bg-sunken">
+      <div className="border-b border-line bg-surface shadow-xs">
         <div className="mx-auto max-w-4xl px-4 py-8 sm:px-6 lg:px-8">
-          <h1 className="text-3xl font-bold text-gray-900 dark:text-gray-100">
+          <h1 className="text-3xl font-bold text-fg">
             {t('admin.opensearch.title', 'OpenSearch')}
           </h1>
-          <p className="mt-2 text-gray-600 dark:text-gray-400">
+          <p className="mt-2 text-fg-tertiary">
             {t(
               'admin.opensearch.description',
               "Connect iHub to an OpenSearch cluster, for example your iFinder's, and choose what iHub keeps there."
@@ -298,10 +297,7 @@ function AdminOpenSearchPage() {
             )}
 
             <section className={CARD_CLASS} aria-labelledby="opensearch-connection">
-              <h2
-                id="opensearch-connection"
-                className="text-lg font-semibold text-gray-900 dark:text-gray-100"
-              >
+              <h2 id="opensearch-connection" className="text-lg font-semibold text-fg">
                 {t('admin.opensearch.connection', 'Connection')}
               </h2>
               <p className={HELP_CLASS}>
@@ -337,10 +333,7 @@ function AdminOpenSearchPage() {
                       ['basic', t('admin.opensearch.auth.basic', 'User and password')],
                       ['apiKey', t('admin.opensearch.auth.apiKey', 'API key')]
                     ].map(([id, label]) => (
-                      <label
-                        key={id}
-                        className="flex items-center gap-2 text-sm text-gray-800 dark:text-gray-200"
-                      >
+                      <label key={id} className="flex items-center gap-2 text-sm text-fg-emphasis">
                         <input
                           type="radio"
                           name="opensearch-authentication"
@@ -472,10 +465,7 @@ function AdminOpenSearchPage() {
             </section>
 
             <section className={CARD_CLASS} aria-labelledby="opensearch-notifications">
-              <h2
-                id="opensearch-notifications"
-                className="text-lg font-semibold text-gray-900 dark:text-gray-100"
-              >
+              <h2 id="opensearch-notifications" className="text-lg font-semibold text-fg">
                 {t('admin.opensearch.notifications', 'Where notifications are kept')}{' '}
                 {env.notificationStorage && envBadge}
               </h2>
@@ -504,25 +494,31 @@ function AdminOpenSearchPage() {
                 </legend>
                 {storageOptions.map(option => {
                   const isAvailable = available(option.id) !== false;
+                  const inputId = `opensearch-storage-option-${option.id}`;
                   return (
-                    <label
+                    <div
                       key={option.id}
-                      htmlFor={`opensearch-storage-option-${option.id}`}
-                      className={`flex items-start gap-3 rounded-md border p-3 ${form.storage === option.id ? 'border-blue-500 bg-blue-50 dark:border-blue-400 dark:bg-blue-900/20' : 'border-gray-200 dark:border-gray-700'} ${isAvailable ? 'cursor-pointer' : 'cursor-not-allowed opacity-70'}`}
+                      className={`flex items-start gap-3 rounded-md border p-3 ${form.storage === option.id ? 'border-primary bg-primary-subtle' : 'border-line'} ${isAvailable ? '' : 'opacity-70'}`}
                       data-testid={`opensearch-storage-${option.id}`}
                     >
                       <input
-                        id={`opensearch-storage-option-${option.id}`}
+                        id={inputId}
                         type="radio"
                         name="opensearch-storage"
                         className={`mt-1 ${RADIO_CLASS}`}
                         checked={form.storage === option.id}
                         disabled={!isAvailable}
+                        aria-describedby={`${inputId}-help`}
                         onChange={() => update('storage', option.id)}
                       />
-                      <span>
-                        <span className="flex flex-wrap items-center gap-2 text-sm font-medium text-gray-900 dark:text-gray-100">
-                          {option.label}
+                      <div>
+                        <div className="flex flex-wrap items-center gap-2">
+                          <label
+                            htmlFor={inputId}
+                            className={`text-sm font-medium text-fg ${isAvailable ? 'cursor-pointer' : 'cursor-not-allowed'}`}
+                          >
+                            {option.label}
+                          </label>
                           {option.preview && (
                             <Badge tone="info" shape="rounded">
                               {t('admin.features.preview', 'Preview')}
@@ -533,19 +529,19 @@ function AdminOpenSearchPage() {
                               {t('admin.opensearch.notAvailable', 'Not available yet')}
                             </Badge>
                           )}
-                        </span>
-                        <span className="mt-0.5 block text-sm text-gray-600 dark:text-gray-400">
+                        </div>
+                        <p id={`${inputId}-help`} className="mt-0.5 text-sm text-fg-tertiary">
                           {option.help}
-                        </span>
-                      </span>
-                    </label>
+                        </p>
+                      </div>
+                    </div>
                   );
                 })}
               </fieldset>
 
               {form.storage === 'opensearch' && (
                 <details className="mt-4">
-                  <summary className="cursor-pointer text-sm font-medium text-gray-700 dark:text-gray-300">
+                  <summary className="cursor-pointer text-sm font-medium text-fg-secondary">
                     {t('admin.opensearch.indexNames', 'Index names')}
                   </summary>
                   <div className="mt-3 grid gap-4 sm:grid-cols-2">

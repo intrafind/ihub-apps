@@ -107,6 +107,17 @@ export function notificationIdOf(ownerId, dedupeKey) {
   return `${hex.slice(0, 8)}-${hex.slice(8, 12)}-8${hex.slice(13, 16)}-${variant}${hex.slice(17, 20)}-${hex.slice(20, 32)}`;
 }
 
+/**
+ * Whether an id is one of iHub's: {@link notificationIdOf} writes UUID version
+ * 8, iFinder's `NotificationService` writes random version 4 UUIDs.
+ *
+ * @param {string} id
+ * @returns {boolean}
+ */
+export function isIHubNotificationId(id) {
+  return typeof id === 'string' && /^[0-9a-f]{8}-[0-9a-f]{4}-8[0-9a-f]{3}-/i.test(id);
+}
+
 function lookup(messages, key) {
   let node = messages;
   for (const part of key.split('.')) {
