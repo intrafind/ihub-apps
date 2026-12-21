@@ -11,6 +11,7 @@ import assert from 'node:assert/strict';
 import {
   MAX_HOLD_BACK,
   PLACEHOLDER_HINT,
+  PlaceholderMap,
   createUnmasker,
   maskMessages,
   placeholderKind,
@@ -351,6 +352,37 @@ describe('masking around placeholders and in tool arguments', () => {
     ]);
     const sent = messages.at(-1).tool_calls[0].function.arguments;
     assert.equal(sent, '{"__proto__":{"to":"[EMAIL_1]"},"id":1}');
+  });
+
+  it('keeps the numbers of a restore-off answer over the next turn', () => {
+    const turn2 = mask([
+      { role: 'user', content: `mail ${EMAIL}` },
+      { role: 'assistant', content: 'I will write to [EMAIL_1].' },
+      { role: 'user', content: 'Do it.' }
+    ]);
+    assert.equal(turn2.messages[1].content, 'mail [EMAIL_1]');
+    assert.equal(turn2.map.byToken.get('EMAIL_1'), EMAIL);
+  });
+
+  it('counts a masked number of a tool argument once', () => {
+    const guardrail = maskGuardrail({
+      detectors: [{ type: 'regex', label: 'customerId', pattern: '\\b\\d{8}\\b' }]
+    });
+    const { map } = mask(
+      [
+        {
+          role: 'assistant',
+          content: '',
+          tool_calls: [
+            { id: 'c', type: 'function', function: { name: 't', arguments: '{"id":12345678}' } }
+          ]
+        }
+      ],
+      [guardrail]
+    );
+    assert.equal(map.size, 2);
+    assert.equal(map.valueCount, 1);
+    assert.deepEqual(PlaceholderMap.fromJSON(map.toJSON()).valueCount, 1);
   });
 
   it('refuses keys that would become the same rather than drop one', () => {

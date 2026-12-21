@@ -92,6 +92,8 @@ export class PlaceholderMap {
     this.taken = new Set();
     /** Tokens that stand for a number or boolean of a tool call's arguments. */
     this.scalarTokens = new Set();
+    /** Tokens of a value that has a counted token already (its scalar form). */
+    this.uncounted = new Set();
     /** @type {Record<string, number>} kind → distinct values */
     this.counts = {};
     /**
@@ -116,6 +118,39 @@ export class PlaceholderMap {
 
   get size() {
     return this.byToken.size;
+  }
+
+  /** How many distinct values were masked: a scalar's second token is not one. */
+  get valueCount() {
+    return this.byToken.size - this.uncounted.size;
+  }
+
+  /** Plain data, to come back from the check thread. */
+  toJSON() {
+    return {
+      byValue: [...this.byValue],
+      byToken: [...this.byToken],
+      numbers: [...this.numbers],
+      taken: [...this.taken],
+      scalarTokens: [...this.scalarTokens],
+      uncounted: [...this.uncounted],
+      counts: { ...this.counts },
+      incomplete: this.incomplete
+    };
+  }
+
+  /** The map from {@link PlaceholderMap#toJSON}. */
+  static fromJSON(data) {
+    const map = new PlaceholderMap();
+    map.byValue = new Map(data.byValue);
+    map.byToken = new Map(data.byToken);
+    map.numbers = new Map(data.numbers);
+    map.taken = new Set(data.taken);
+    map.scalarTokens = new Set(data.scalarTokens);
+    map.uncounted = new Set(data.uncounted);
+    map.counts = { ...data.counts };
+    map.incomplete = data.incomplete ?? null;
+    return map;
   }
 
   /** Note the placeholders a text already holds, so their numbers are skipped. */
@@ -180,6 +215,7 @@ export class PlaceholderMap {
     this.byValue.set(key, token);
     this.byToken.set(token, value);
     if (counted) this.counts[kind] = (this.counts[kind] || 0) + 1;
+    else this.uncounted.add(token);
     this._literal = null;
     return token;
   }
@@ -446,14 +482,17 @@ export function maskMessages(messages, guardrails, deps) {
   const list = Array.isArray(messages) ? messages : [];
   const systemToo = guardrails.some(guardrail => guardrail.scope?.includes('systemPrompt'));
   const masks = message => message?.role !== 'system' || systemToo;
-  // What the person typed, or a tool call's arguments, may hold a placeholder
-  // already: its number is not given out.
+  // What the person typed, a tool returned, or a tool call's arguments may
+  // hold a placeholder already: its number is not given out. The text of the
+  // model's own answers is left out: with `restore: false` it holds the
+  // placeholders of earlier calls, and numbering by first occurrence gives
+  // their values the same numbers again.
   const reserve = text => {
     map.reserve(text);
     return text;
   };
   for (const message of list) {
-    mapContent(message?.content, reserve);
+    if (message?.role !== 'assistant') mapContent(message?.content, reserve);
     mapToolCalls(message?.tool_calls, textOnly(reserve));
   }
   // A number or boolean of an earlier tool call is looked at as text; when it

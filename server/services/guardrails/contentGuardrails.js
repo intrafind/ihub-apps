@@ -32,7 +32,7 @@ import logger from '../../utils/logger.js';
 import { startSpan } from '../../telemetry/spans.js';
 import { recordGuardrailMasked } from '../../telemetry/metrics.js';
 import { runCustomRegex } from './detectors/customRegex.js';
-import { maskMessages, placeholderKind } from './pseudonymizer.js';
+import { PlaceholderMap, maskMessages, placeholderKind } from './pseudonymizer.js';
 
 const COMPONENT = 'ContentGuardrails';
 
@@ -43,6 +43,25 @@ const KIND_BY_PLACEHOLDER = new Map(FINDING_KINDS.map(kind => [placeholderKind({
  * The finding kind of a placeholder token (`CREDIT_CARD_2` → `creditCard`);
  * an admin's own label counts as `custom`.
  */
+/** The characters of text in a transcript: content and tool-call arguments. */
+function transcriptLength(messages) {
+  let length = 0;
+  for (const message of Array.isArray(messages) ? messages : []) {
+    const { content } = message || {};
+    if (typeof content === 'string') length += content.length;
+    else if (Array.isArray(content)) {
+      for (const part of content) {
+        length += typeof part === 'string' ? part.length : part?.text?.length || 0;
+      }
+    }
+    for (const call of message?.tool_calls || []) {
+      const args = call?.function?.arguments;
+      length += typeof args === 'string' ? args.length : 0;
+    }
+  }
+  return length;
+}
+
 function kindOfToken(token) {
   const kind = token.replace(/_\d+$/, '');
   return KIND_BY_PLACEHOLDER.get(kind) || 'custom';
@@ -518,17 +537,45 @@ export function createContentGuardrails(deps = {}) {
      * Throws `GUARDRAIL_BLOCKED` when a guardrail that masks refuses images,
      * audio or files (`nonText: "block"`) and the request has some.
      *
-     * @param {Object} call - As for `checkInput`
-     * @returns {{messages: Array<Object>, map: import('./pseudonymizer.js').PlaceholderMap,
-     *   restore: boolean, onSent: () => void, notice: Object}|null}
+     * A long transcript (a large attachment, big tool results) is masked in
+     * the check thread, like a long input check, so it does not hold up
+     * every other request. A failed thread falls back to the event loop.
+     *
+     * @param {Object} call - As for `checkInput`; `signal` ends the wait for the thread
+     * @returns {Promise<{messages: Array<Object>, map: import('./pseudonymizer.js').PlaceholderMap,
+     *   restore: boolean, onSent: () => void, notice: Object}|null>}
      */
-    prepareMasking(call) {
+    async prepareMasking(call) {
       const { messages, model, user = null, appId = null } = call;
       const guardrails = resolve('input', { user, appId, modelId: model?.id }).filter(
         guardrail => guardrail.action === 'mask'
       );
       if (guardrails.length === 0) return null;
-      const masked = maskMessages(messages, guardrails, { secrets, runRegex: runCustomRegex });
+      let masked = null;
+      if (offThread && transcriptLength(messages) >= OFF_THREAD_MIN_CHARS) {
+        let threadSecrets = null;
+        try {
+          threadSecrets = guardrails.some(guardrail =>
+            guardrail.detectors?.some(detector => detector.type === 'secrets')
+          )
+            ? secrets()
+            : [];
+        } catch {
+          // Left to the event loop, where the guardrail's error policy applies.
+        }
+        if (threadSecrets) {
+          try {
+            const result = await offThread(
+              { kind: 'mask', guardrails, messages, secrets: threadSecrets, parts: [] },
+              { signal: call.signal }
+            );
+            masked = { ...result, map: PlaceholderMap.fromJSON(result.map) };
+          } catch (error) {
+            if (call.signal?.aborted) throw error;
+          }
+        }
+      }
+      masked ??= maskMessages(messages, guardrails, { secrets, runRegex: runCustomRegex });
       // Sending a request with only some values masked would leak the rest:
       // too many values, or a detector failed with `onError: "closed"`.
       const refusing = masked.map.incomplete
@@ -550,10 +597,11 @@ export function createContentGuardrails(deps = {}) {
         });
       }
       if (masked.map.size === 0) return null;
-      const values = masked.map.size;
+      const values = masked.map.valueCount;
       // Kinds as the chat names them (`email`), with how many values each.
       const counts = {};
       for (const token of masked.map.byToken.keys()) {
+        if (masked.map.uncounted.has(token)) continue;
         const kind = kindOfToken(token);
         counts[kind] = (counts[kind] || 0) + 1;
       }

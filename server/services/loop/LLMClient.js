@@ -901,7 +901,17 @@ export class LLMClient {
         );
         // Its notice is recorded once the provider answers (below): only then
         // did the placeholders go out.
-        masking = this.contentGuardrails.prepareMasking?.({ ...guardrailCall, messages }) || null;
+        masking =
+          (await raceAbort(
+            () =>
+              this.contentGuardrails.prepareMasking?.({
+                ...guardrailCall,
+                messages,
+                signal: checkSignal || undefined
+              }),
+            checkSignal || undefined,
+            () => abortError('Aborted while the guardrails masked the request')
+          )) || null;
         outputFilter = this.contentGuardrails.createOutputFilter(guardrailCall);
       } catch (caught) {
         if (timer) clearTimeout(timer);
