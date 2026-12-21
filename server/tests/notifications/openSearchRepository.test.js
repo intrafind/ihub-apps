@@ -22,12 +22,17 @@ import request from 'supertest';
 import configCache from '../../configCache.js';
 import errorHandler from '../../middleware/errorHandler.js';
 import registerNotificationRoutes from '../../routes/notifications.js';
-import { NotificationStore } from '../../services/notifications/NotificationStore.js';
+import {
+  NotificationStore,
+  getNotificationStore,
+  setNotificationStore
+} from '../../services/notifications/NotificationStore.js';
 import { AnnouncementStore } from '../../services/notifications/AnnouncementStore.js';
 import { buildNotificationFields, notify } from '../../services/notifications/notify.js';
 import {
   createNotificationRepository,
-  notificationStorageConfig
+  notificationStorageConfig,
+  notificationStorageSignature
 } from '../../services/notifications/repositories/index.js';
 import { createOpenSearchClient } from '../../services/notifications/repositories/openSearchClient.js';
 import { OpenSearchNotificationRepository } from '../../services/notifications/repositories/OpenSearchNotificationRepository.js';
@@ -67,16 +72,71 @@ describe('choosing the repository', () => {
     assert.equal(createNotificationRepository(config, { local }), local);
   });
 
-  it('takes OpenSearch from platform.json, and the environment over it', () => {
+  it('takes the shared connection and the indexes from platform.json, the environment over them', () => {
     const platform = {
-      notifications: { storage: { type: 'opensearch', opensearch: { url: 'https://os:9200' } } }
+      opensearch: { url: 'https://os:9200', username: 'ihub', password: 'pw' },
+      notifications: {
+        storage: { type: 'opensearch', opensearch: { notificationsIndex: 'ihub-notifications' } }
+      }
     };
     const config = notificationStorageConfig(platform, {
-      NOTIFICATIONS_OPENSEARCH_URL: 'https://other:9200'
+      IHUB_OPENSEARCH_URL: 'https://other:9200'
     });
-    assert.deepEqual(config, { type: 'opensearch', opensearch: { url: 'https://other:9200' } });
+    assert.deepEqual(config, {
+      type: 'opensearch',
+      opensearch: {
+        url: 'https://other:9200',
+        username: 'ihub',
+        password: 'pw',
+        notificationsIndex: 'ihub-notifications'
+      }
+    });
     const repository = createNotificationRepository(config, { local: new NotificationStore() });
     assert.ok(repository instanceof OpenSearchNotificationRepository);
+  });
+
+  it('keeps notifications locally when OpenSearch has no URL', () => {
+    const local = new NotificationStore();
+    const config = notificationStorageConfig(
+      { notifications: { storage: { type: 'opensearch' } } },
+      {}
+    );
+    assert.equal(createNotificationRepository(config, { local }), local);
+  });
+
+  it('changes the signature when a setting changes, without holding the secret', () => {
+    const base = { type: 'opensearch', opensearch: { url: 'https://os:9200', password: 'pw' } };
+    const signature = notificationStorageSignature(base);
+    assert.equal(notificationStorageSignature(structuredClone(base)), signature);
+    assert.notEqual(
+      notificationStorageSignature({
+        ...base,
+        opensearch: { ...base.opensearch, password: 'new' }
+      }),
+      signature
+    );
+    assert.equal(signature.includes('pw'), false);
+    assert.equal(notificationStorageSignature({ type: 'local', opensearch: {} }), 'local');
+  });
+
+  it('rebuilds the process-wide store when the storage settings change, without a restart', t => {
+    let platform = {};
+    t.mock.method(configCache, 'getPlatform', () => platform);
+    setNotificationStore(null);
+    try {
+      const first = getNotificationStore();
+      assert.ok(first instanceof NotificationStore);
+      assert.equal(getNotificationStore(), first);
+      platform = {
+        opensearch: { url: 'https://os:9200' },
+        notifications: { storage: { type: 'opensearch' } }
+      };
+      assert.ok(getNotificationStore() instanceof OpenSearchNotificationRepository);
+      platform = {};
+      assert.ok(getNotificationStore() instanceof NotificationStore);
+    } finally {
+      setNotificationStore(null);
+    }
   });
 
   it('falls back to local storage for the iFinder API, which cannot publish yet', () => {

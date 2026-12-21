@@ -169,6 +169,9 @@ const AdminLoggingPage = lazyWithRetry(() => import('./features/admin/pages/Admi
 const AdminVoiceInputPage = lazyWithRetry(
   () => import('./features/admin/pages/AdminVoiceInputPage')
 );
+const AdminOpenSearchPage = lazyWithRetry(
+  () => import('./features/admin/pages/AdminOpenSearchPage')
+);
 const AdminTelemetryPage = lazyWithRetry(() => import('./features/admin/pages/AdminTelemetryPage'));
 const AdminSystemResourcesPage = lazyWithRetry(
   () => import('./features/admin/pages/AdminSystemResourcesPage')
@@ -1040,6 +1043,12 @@ function App({ router = 'browser' } = {}) {
               <Route
                 path="voice-input"
                 element={<LazyAdminRoute component={AdminVoiceInputPage} />}
+              />
+            )}
+            {showAdminPage('system') && (
+              <Route
+                path="opensearch"
+                element={<LazyAdminRoute component={AdminOpenSearchPage} />}
               />
             )}
 

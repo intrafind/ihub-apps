@@ -35,6 +35,7 @@ import {
   StarIcon,
   ChatBubbleLeftRightIcon,
   ServerStackIcon,
+  CircleStackIcon,
   ShieldExclamationIcon
 } from '@heroicons/react/24/outline';
 
@@ -353,6 +354,13 @@ export function getAdminNavSections({ t, showAdminPage, featureFlags, badges = {
           href: '/admin/announcements',
           icon: MegaphoneIcon,
           visible: showAdminPage('announcements') && ff('notifications', false)
+        },
+        {
+          key: 'opensearch',
+          label: t('admin.nav.opensearch', 'OpenSearch'),
+          href: '/admin/opensearch',
+          icon: CircleStackIcon,
+          visible: showAdminPage('system')
         },
         {
           key: 'voice-input',

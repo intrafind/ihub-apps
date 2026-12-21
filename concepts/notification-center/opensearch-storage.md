@@ -15,7 +15,10 @@ the target.
 ## How it is built
 
 `getNotificationStore()` returns the repository that `platform.notifications.storage.type`
-chooses (`server/services/notifications/repositories/index.js`). Every repository has the
+chooses (`server/services/notifications/repositories/index.js`), set on **Admin → OpenSearch**.
+The connection is the shared `platform.opensearch` block (password and API key encrypted at rest),
+so later features can use the same cluster. The repository is rebuilt when the settings change, so
+no restart is needed. Every repository has the
 interface of `NotificationStore`, so routes, `notify()`, producers, retention and user deletion do
 not change.
 

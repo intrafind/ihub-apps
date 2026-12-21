@@ -35,7 +35,11 @@ import { getStorage } from '../../storage/bootstrap.js';
 import { walkDocuments } from '../../storage/walk.js';
 import logger from '../../utils/logger.js';
 import { releaseNotices } from './noticeRelease.js';
-import { createNotificationRepository } from './repositories/index.js';
+import {
+  createNotificationRepository,
+  notificationStorageConfig,
+  notificationStorageSignature
+} from './repositories/index.js';
 
 const COMPONENT = 'NotificationStore';
 
@@ -581,17 +585,28 @@ export class NotificationStore {
 }
 
 let defaultStore = null;
+/** The settings digest `defaultStore` was built from; null for a store set by a test. */
+let defaultStoreSignature = null;
 
 /**
  * The process-wide repository: this store (filesystem) by default, or the one
- * `platform.notifications.storage` chooses (`repositories/index.js`).
+ * `platform.notifications.storage` chooses (`repositories/index.js`). Rebuilt
+ * when those settings change, so a change on Admin → System → OpenSearch
+ * applies without a restart.
  */
 export function getNotificationStore() {
-  defaultStore ??= createNotificationRepository();
+  if (defaultStore && defaultStoreSignature === null) return defaultStore;
+  const config = notificationStorageConfig();
+  const signature = notificationStorageSignature(config);
+  if (!defaultStore || signature !== defaultStoreSignature) {
+    defaultStore = createNotificationRepository(config);
+    defaultStoreSignature = signature;
+  }
   return defaultStore;
 }
 
-/** Replace the process-wide store (tests). */
+/** Replace the process-wide store (tests); `null` goes back to the configured one. */
 export function setNotificationStore(store) {
   defaultStore = store;
+  defaultStoreSignature = null;
 }

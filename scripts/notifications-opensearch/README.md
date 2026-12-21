@@ -47,15 +47,13 @@ printf 'discovery.type: single-node\nplugins.security.disabled: true\n' >> confi
 
 ## Use it in iHub
 
+**Admin → OpenSearch**: enter the connection, select **Test connection**, choose **In iFinder's
+notification center (OpenSearch)** and save. It applies without a restart. In `platform.json`:
+
 ```json
-"notifications": {
-  "storage": {
-    "type": "opensearch",
-    "opensearch": { "url": "https://cluster:9200", "username": "ihub", "password": "${OPENSEARCH_PASSWORD}" }
-  }
-}
+"opensearch": { "url": "https://cluster:9200", "username": "ihub", "password": "ENC[...]" },
+"notifications": { "storage": { "type": "opensearch" } }
 ```
 
-Or the environment: `NOTIFICATIONS_STORAGE=opensearch`, `NOTIFICATIONS_OPENSEARCH_URL`,
-`NOTIFICATIONS_OPENSEARCH_USERNAME`, `NOTIFICATIONS_OPENSEARCH_PASSWORD` or
-`NOTIFICATIONS_OPENSEARCH_API_KEY`. A change needs a restart.
+Or the environment, which wins: `NOTIFICATIONS_STORAGE=opensearch`, `IHUB_OPENSEARCH_URL`,
+`IHUB_OPENSEARCH_USERNAME`, `IHUB_OPENSEARCH_PASSWORD` or `IHUB_OPENSEARCH_API_KEY`.

@@ -42,6 +42,7 @@ import registerAdminCorsRoutes from './admin/cors.js';
 import registerAdminSsrfRoutes from './admin/ssrf.js';
 import registerAdminArtifactRoutes from './admin/artifacts.js';
 import registerAdminProxyRoutes from './admin/proxy.js';
+import registerAdminOpenSearchRoutes from './admin/opensearch.js';
 import registerAdminFeaturesRoutes from './admin/features.js';
 import registerAdminAnnouncementRoutes from './admin/announcements.js';
 import registerAdminUsageRoutes from './admin/usage.js';
@@ -127,6 +128,7 @@ export default async function registerAdminRoutes(app) {
   registerAdminSsrfRoutes(app);
   registerAdminArtifactRoutes(app);
   registerAdminProxyRoutes(app);
+  registerAdminOpenSearchRoutes(app);
   registerAdminFeaturesRoutes(app);
   registerAdminAnnouncementRoutes(app);
   registerAdminUsageRoutes(app);
