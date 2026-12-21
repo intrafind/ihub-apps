@@ -265,13 +265,9 @@ export const guardrailSchema = z
         message: 'Tools narrow the tool stages: add Tool arguments or Tool results'
       });
     }
-    if (guardrail.browser?.enabled && !guardrail.stages.includes('input')) {
-      ctx.addIssue({
-        code: 'custom',
-        path: ['browser', 'enabled'],
-        message: 'The browser checks messages: add the stage input'
-      });
-    }
+    // No rule for `browser.enabled` without the stage input: earlier forms
+    // could save it, and the browser check only reads guardrails of the stage
+    // input (`clientConfig.js`), so it does nothing there.
     if (guardrail.restoreFor !== undefined) {
       if (guardrail.action !== 'mask' || !guardrail.stages.includes('toolArguments')) {
         ctx.addIssue({

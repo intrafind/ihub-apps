@@ -219,7 +219,11 @@ export function toSaveable(guardrail) {
     out.stages = kept.length ? kept : ['input'];
   }
   const checksTools = (out.stages || []).some(stage => TOOL_STAGES.includes(stage));
-  if (!out.stages?.includes('input')) delete out.scope;
+  if (!out.stages?.includes('input')) {
+    delete out.scope;
+    // The browser checks messages only: without the stage input it is off.
+    if (out.browser?.enabled) out.browser = { ...out.browser, enabled: false };
+  }
   if (out.action === 'block' || out.action === 'mask') delete out.warnChoices;
   if (out.action === 'mask') {
     if (out.browser) out.browser = { ...out.browser, enabled: false };

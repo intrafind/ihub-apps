@@ -267,6 +267,16 @@ describe('guardrail form helpers', () => {
     expect(plain.appliesTo).toEqual({ platform: true });
   });
 
+  test('a guardrail without the stage input is saved with the browser check off', () => {
+    const saved = toSaveable({
+      ...personal,
+      action: 'observe',
+      stages: ['output'],
+      browser: { enabled: true, mode: 'active' }
+    });
+    expect(saved.browser.enabled).toBe(false);
+  });
+
   test('the tool fields show for a tool stage and test a tool id', () => {
     const onChange = jest.fn();
     render(

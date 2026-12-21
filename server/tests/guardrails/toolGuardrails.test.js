@@ -100,10 +100,9 @@ describe('configuration of the tool stages', () => {
       issuesOf(guardrail({ action: 'mask', stages: ['output', 'toolArguments'] })).join(),
       /not answers|what is sent/
     );
-    assert.match(
-      issuesOf(guardrail({ action: 'observe', browser: { enabled: true } })).join(),
-      /stage input/
-    );
+    // A browser check on a guardrail without the stage input is left as it
+    // is (an earlier form could save it): the browser never reads it.
+    assert.deepEqual(issuesOf(guardrail({ action: 'observe', browser: { enabled: true } })), []);
     // A guardrail of tools only is a place of its own.
     assert.deepEqual(issuesOf(guardrail({ appliesTo: { tools: ['mcp:crm:*'] } })), []);
   });
