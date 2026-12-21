@@ -193,7 +193,38 @@ export class AgentChatTextIndex {
     );
   }
 
-  /** Remove the text of every chat of one agent. */
+  /**
+   * The chats of one agent whose text belongs to one of these owners, read
+   * through every page: for erasure, which must also find text whose index
+   * entry is already gone.
+   *
+   * @param {string} agentId
+   * @param {{ownerIds: string[]}} params
+   * @returns {Promise<string[]>}
+   */
+  async listChatIdsOf(agentId, { ownerIds }) {
+    const only = new Set((ownerIds || []).filter(Boolean).map(String));
+    if (!this.isAvailable() || !isAgentId(agentId) || only.size === 0) return [];
+    const chatIds = [];
+    let cursor = null;
+    do {
+      const page = await this.documents.list(AGENT_CHAT_TEXT_NAMESPACE, {
+        ownerId: agentId,
+        limit: PAGE_SIZE,
+        includeData: true,
+        ...(cursor ? { cursor } : {})
+      });
+      for (const doc of page.items) {
+        if (doc?.data?.chatId && only.has(String(doc.data.ownerId ?? ''))) {
+          chatIds.push(doc.data.chatId);
+        }
+      }
+      cursor = page.nextCursor;
+    } while (cursor);
+    return chatIds;
+  }
+
+  /** Remove the text of every chat of one agent, through every page. */
   async removeAgent(agentId) {
     if (!this.isAvailable() || !isAgentId(agentId)) return 0;
     let removed = 0;
@@ -208,7 +239,7 @@ export class AgentChatTextIndex {
       });
       keys.push(...page.items.map(doc => doc.key));
       cursor = page.nextCursor;
-    } while (cursor && keys.length < MAX_SCANNED);
+    } while (cursor);
     for (const key of keys) {
       if (await this.documents.delete(AGENT_CHAT_TEXT_NAMESPACE, key)) removed += 1;
     }

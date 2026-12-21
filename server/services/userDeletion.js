@@ -844,12 +844,16 @@ export const USER_CLEANUP_STEPS = [
       // The marker keeps the id of the last identity mode; the user's chats can
       // be filed under their id in every mode.
       const userOwnerIds = await ownerIdsOf(userId);
-      for (const { agentId, chatOwnerId } of await repository.listParticipations(userId)) {
+      const participations = await repository.listParticipations(userId, { complete: true });
+      for (const { agentId, chatOwnerId } of participations) {
         const ownerIds = [...new Set([...userOwnerIds, chatOwnerId].filter(Boolean))];
         const entries = await getAgentChatIndex().list(agentId, { ownerIds, complete: true });
-        for (const entry of entries) {
-          await getAgentChatTextIndex().remove(agentId, entry.chatId);
-          if (await getAgentChatIndex().remove(agentId, entry.chatId)) entriesRemoved += 1;
+        // Also the text of a chat whose index entry is already gone (a chat
+        // delete removes the entry first and may fail on the text).
+        const textChatIds = await getAgentChatTextIndex().listChatIdsOf(agentId, { ownerIds });
+        for (const chatId of new Set([...entries.map(entry => entry.chatId), ...textChatIds])) {
+          await getAgentChatTextIndex().remove(agentId, chatId);
+          if (await getAgentChatIndex().remove(agentId, chatId)) entriesRemoved += 1;
         }
       }
       const sharesDropped = await repository.dropShareTarget(`user:${userId}`);
