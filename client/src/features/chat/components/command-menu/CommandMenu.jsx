@@ -51,9 +51,9 @@ import { saveIntegrationDefault } from '../../../integrations/picker/useIntegrat
  * @param {number} [props.offCount=0] - Integrations switched off: a dot on "+"
  * @param {boolean} [props.disabled=false] - The composer is busy
  * @param {string} [props.triggerClassName] - Classes of the "+" button
- * @param {'up'|'down'} [props.direction='up'] - Where the panel opens: above the composer
- *   (a chat, where the composer sits at the bottom) or below it (the start page and the
- *   project page, where the composer sits near the top and the room is below)
+ * @param {'up'|'down'} [props.direction='up'] - Where the panel opens: above the "+" (a chat,
+ *   where the composer sits at the bottom) or below it (the start page and the project page,
+ *   where the composer sits near the top and the room is below)
  * @returns {JSX.Element}
  */
 export default function CommandMenu({
@@ -329,10 +329,11 @@ export default function CommandMenu({
   const panelHeadingId = `${baseId}-panel-heading`;
 
   return (
-    // Not positioned itself: the panel opens above (or, with `direction="down"`,
-    // below) the composer box, its nearest positioned ancestor, so it never covers
-    // the text being written.
-    <div ref={rootRef}>
+    // From `sm` up the panel hangs off the "+" itself, above it (or, with
+    // `direction="down"`, below it) and over the text being written, so the pointer
+    // has only a short way to go. On a phone the root is not positioned: the panel
+    // spans the composer box, its nearest positioned ancestor.
+    <div ref={rootRef} className="sm:relative">
       <button
         ref={triggerRef}
         type="button"
@@ -358,7 +359,7 @@ export default function CommandMenu({
           role="dialog"
           aria-label={t('commandMenu.label', 'Commands')}
           data-testid="command-menu"
-          className={`absolute inset-x-0 z-50 ${direction === 'down' ? 'top-full mt-2' : 'bottom-full mb-2'} flex sm:end-auto sm:w-96 flex-col overflow-hidden rounded-card border border-line bg-surface-raised text-fg shadow-lg`}
+          className={`absolute inset-x-0 z-50 ${direction === 'down' ? 'top-full mt-2' : 'bottom-full mb-2'} flex sm:inset-x-auto sm:start-0 sm:w-96 flex-col overflow-hidden rounded-card border border-line bg-surface-raised text-fg shadow-lg`}
         >
           {panelTitle && (
             <div className="flex items-center gap-2 border-b border-line px-2 py-1.5">

@@ -1,13 +1,12 @@
 # Fixes — Unreleased
 
-## Start page: the "+" menu opens next to the "+"
+## Chat: the "+" menu opens next to the "+"
 
 **For:** users
 
-On the start page and on a project page, the **+** menu of the message box opened above the box,
-far from the **+** button. It now opens right below the message box, next to the button. The model
-list there opens downward too. In a chat, where the message box sits at the bottom, both still open
-upward.
+The **+** menu of the message box opened above the whole box, far from the **+** button. It now
+opens right at the button: in a chat just above it, over the message field, and on the start page
+and a project page just below it, where there is room. The model list there opens downward too.
 
 ## Tools: chats with tools work again on strict providers
 
