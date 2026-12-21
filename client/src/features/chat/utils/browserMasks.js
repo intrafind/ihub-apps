@@ -161,17 +161,34 @@ export function restoreForChat(text, scope) {
   const numbering = numberingOf(scope);
   if (numbering.byToken.size === 0) return text;
   const json = isJson(text);
-  const valueOf = token => {
+  const valueOf = (token, at, part) => {
     const value = numbering.byToken.get(token);
-    return value === undefined || !json ? value : JSON.stringify(value).slice(1, -1);
+    if (value === undefined) return undefined;
+    // A placeholder in a word that looks like part of an address (written
+    // in a way the patterns above miss) stays.
+    if (at && URL_LIKE.test(wordAround(part, at))) return undefined;
+    return json ? JSON.stringify(value).slice(1, -1) : value;
   };
+  const restore = part => restorePlaceholders(part, (token, at) => valueOf(token, at, part));
   let out = '';
   let at = 0;
   for (const [start, end] of addressRanges(text)) {
-    out += restorePlaceholders(text.slice(at, start), valueOf) + text.slice(start, end);
+    out += restore(text.slice(at, start)) + text.slice(start, end);
     at = end;
   }
-  return out + restorePlaceholders(text.slice(at), valueOf);
+  return out + restore(text.slice(at));
+}
+
+/** A word that may be part of an address: a path, a query, a tag, a link target. */
+const URL_LIKE = /[<>=/]|\]\(/;
+
+/** The text around a placeholder up to the spaces on either side, without it. */
+function wordAround(text, { offset, length }) {
+  let start = offset;
+  while (start > 0 && !/\s/.test(text[start - 1])) start -= 1;
+  let end = offset + length;
+  while (end < text.length && !/\s/.test(text[end])) end += 1;
+  return text.slice(start, offset) + text.slice(offset + length, end);
 }
 
 /**

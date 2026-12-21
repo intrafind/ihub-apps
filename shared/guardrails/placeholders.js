@@ -22,14 +22,15 @@ const WRITTEN =
  * written.
  *
  * @param {string} text
- * @param {(token: string) => (string|undefined)} valueOf - `IBAN_1` → the value
+ * @param {(token: string, at: {offset: number, length: number}) => (string|undefined)} valueOf -
+ *   `IBAN_1` → the value; `at` is where the placeholder stands in `text`
  * @returns {string}
  */
 export function restorePlaceholders(text, valueOf) {
   if (typeof text !== 'string' || !text) return text;
-  return text.replace(WRITTEN, (match, k1, n1, k2, n2, k3, n3) => {
+  return text.replace(WRITTEN, (match, k1, n1, k2, n2, k3, n3, offset) => {
     const kind = (k1 || k2 || k3).replace(/\\/g, '').toUpperCase();
-    const value = valueOf(`${kind}_${n1 || n2 || n3}`);
+    const value = valueOf(`${kind}_${n1 || n2 || n3}`, { offset, length: match.length });
     return value ?? match;
   });
 }

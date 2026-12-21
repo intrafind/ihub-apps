@@ -78,3 +78,13 @@ test('the server placeholder in another written form is not given out either', (
   expect(masked).toBe('[EMAIL_2]');
   expect(restoreForChat('[Email 1]', 'chat')).toBe('[Email 1]');
 });
+
+test('an angle-bracket target keeps its placeholder, and so does a word that looks like an address', () => {
+  maskForChat('a@example.com', email('a@example.com'), 'chat');
+  expect(restoreForChat('![x](</img/a)b?e=EMAIL_1>) and [EMAIL_1]', 'chat')).toBe(
+    '![x](</img/a)b?e=EMAIL_1>) and a@example.com'
+  );
+  expect(restoreForChat('![x](</img a EMAIL_1>)', 'chat')).toBe('![x](</img a EMAIL_1>)');
+  // A written form with a Markdown escape is still restored.
+  expect(restoreForChat('Mail [EMAIL\\_1].', 'chat')).toBe('Mail a@example.com.');
+});

@@ -101,3 +101,13 @@ test('thumbs feedback sends the answer with the placeholder, never the value', a
   await waitFor(() => expect(sendMessageFeedback).toHaveBeenCalledTimes(1));
   expect(sendMessageFeedback.mock.calls[0][0].messageContent).toBe('I paid [IBAN_1].');
 });
+
+test('an image in the answer never loads with the value', () => {
+  show(
+    { id: 'a4', role: 'assistant', content: 'See ![x](</img/a)b?e=IBAN_1>) for [IBAN_1].' },
+    'chat-1'
+  );
+  const shown = screen.getByTestId('content').textContent;
+  expect(shown).toContain('?e=IBAN_1');
+  expect(shown).toContain(`for ${IBAN}.`);
+});
