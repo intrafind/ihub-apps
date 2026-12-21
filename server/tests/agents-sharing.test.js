@@ -502,3 +502,37 @@ describe('agent sharing: deleting a member', () => {
     assert.deepEqual(await getAgentChatIndex().list(agent.id), []);
   });
 });
+
+describe('agent sharing: erasure reads the whole chat index', () => {
+  it("finds a member's entries behind more than the capped scan of others", async () => {
+    const { AgentChatIndex } = await import('../services/agents/agentChats.js');
+    const agentId = 'agt_0123456789abcdef0123456789abcdef';
+    const docs = [];
+    for (let i = 0; i < 101000; i += 1) {
+      docs.push({ data: { agentId, chatId: `c${i}`, ownerId: `other-${i}`, activityAt: '1' } });
+    }
+    docs.push({ data: { agentId, chatId: 'mine', ownerId: 'me', activityAt: '2' } });
+    const documents = {
+      async list(_ns, { cursor, limit }) {
+        const start = Number(cursor || 0);
+        const end = start + limit;
+        return {
+          items: docs.slice(start, end),
+          nextCursor: end < docs.length ? String(end) : null
+        };
+      }
+    };
+    const index = new AgentChatIndex({ documents });
+    assert.deepEqual(
+      await index.list(agentId, { ownerIds: ['me'] }),
+      [],
+      'the person view is capped'
+    );
+    assert.deepEqual(
+      (await index.list(agentId, { ownerIds: ['me'], complete: true })).map(e => e.chatId),
+      ['mine']
+    );
+    assert.equal((await index.list(agentId)).length, 5000, 'the whole list keeps its cap');
+    assert.equal((await index.list(agentId, { complete: true })).length, 101001);
+  });
+});
