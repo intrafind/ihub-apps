@@ -162,6 +162,12 @@ function buildConfigResponse(stored) {
   };
 }
 
+/** How the stored connection signs in, for the log: a closed set, never the credentials. */
+function authenticationKind(connection) {
+  if (connection?.apiKey) return 'api_key';
+  return connection?.username ? 'basic' : 'none';
+}
+
 /**
  * Why a request to OpenSearch failed, as a closed set the page translates.
  *
@@ -380,11 +386,7 @@ export default function registerAdminOpenSearchRoutes(app) {
     logger.info('OpenSearch settings updated', {
       component: 'AdminOpenSearch',
       notificationStorage: result.data?.notifications?.storage?.type || 'local',
-      authentication: result.data?.opensearch?.apiKey
-        ? 'api_key'
-        : result.data?.opensearch?.username
-          ? 'basic'
-          : 'none'
+      authentication: authenticationKind(result.data?.opensearch)
     });
     res.json(buildConfigResponse(result.data));
   });
