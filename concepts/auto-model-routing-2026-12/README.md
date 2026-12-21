@@ -134,7 +134,7 @@ not cleared for the chat's level does what the admin chose:
 Under "Automatisch" a false positive never blocks: the turn goes to a cleared model. Blocks only
 reach people who pick a model by hand.
 
-### False positives: ways out (proposed 2026-12-21, awaiting Daniel)
+### False positives: ways out (accepted by Daniel, 2026-12-21)
 
 Daniel's worry: false positives that make people stop using iHub. Proposed answers, cheapest first:
 
@@ -145,15 +145,79 @@ Daniel's worry: false positives that make people stop using iHub. Proposed answe
 3. **Send masked.** When every finding that raised the level can be masked (IBAN, e-mail, phone),
    offer "Maskiert an … senden": the cloud model sees placeholders, the user the real values
    (guardrail masking). PR 6.
-4. **Ask for approval.** "Freigabe anfragen" on the block notice: the admin sees the rule ids, counts
-   and the user's reason, never the text, and approves for that chat (time-limited) or rejects; on
-   approval the stored turn is sent. Next after PR 6, in one admin "Freigaben" inbox with 5.
+4. **Ask for approval.** "Freigabe anfragen" on the block notice. The user shares the chat and its
+   files with a reviewer, who reads them and approves or rejects (see "Review by an admin" below).
+   PR 7, in one admin "Freigaben" inbox with 5.
 5. **Self-service allowlist.** "Das ist unsere Firmen-IBAN" proposes the value to the admin as a
    hash; approved, it never counts again. Same inbox as 4.
 6. **Time-boxed exceptions** per app or group with a DPO reference ("Project X may use the EU
    cloud for Vertraulich until March"). With the admin page.
 7. **Noisy-rule alarm**: a rule whose dismiss or override rate passes a threshold is flagged in the
    Safety tab. With the admin page.
+
+### Review by an admin ("Freigabe anfragen")
+
+Daniel (2026-12-21): the reviewer must see the user's chat and the attached files. A count of rule
+hits is not enough to judge a false positive. This is the one place where a person other than the
+user reads chat content, so it happens only when the user asks, for one chat, and every look is
+logged.
+
+**The user asks.** "Freigabe anfragen" opens a dialog that shows what will be shared: this chat up to
+and including the blocked message, the files attached in it, the findings marked in the text, and
+the model the user wants. The user writes a reason (required) and sends. The dialog says that
+admins (later: the reviewer group) will read the chat and that each view is logged. Nothing goes to
+the model. The block notice turns into "Freigabe angefragt" with a "Zurückziehen" button.
+
+**What is stored: a review case.** A frozen, read-only copy, taken when the user sends: the messages
+up to the blocked one, the attached files (original and extracted text), each finding with rule id
+and position, the chat's level, the requested model, the reason. It does not depend on chat history
+settings, so it works for temporary chats and with durable chats switched off. It holds no other
+chat of the user and nothing written after the request.
+
+**The reviewer reads.** Admin → **Freigaben** lists open cases with content-free columns: requester,
+app, level, rule ids, requested model, waiting since. Opening a case shows:
+
+- the chat as a read-only transcript, each finding highlighted with the rule that matched it
+  ("IBAN, Prüfsumme gültig → Vertraulich");
+- the attached files in the existing file preview, with their findings highlighted in the
+  extracted text; download is off by default (`review.allowDownload`);
+- the requested model, its clearance, and the reason.
+
+Opening a case or a file is an audit entry (who, which case, when). The list is not.
+Reviewers never get access to the user's other chats. A reviewer who needs more context rejects
+with a question, and the user can ask again.
+
+**The reviewer decides:**
+
+- **Approve for this chat.** The chat may use the requested model for its current level for
+  `review.approvalDays` (default 7). The user is notified, and the notice turns into "Freigegeben:
+  jetzt senden". The turn is not sent by itself hours later.
+- **Approve and fix the cause.** As above, plus the matched value goes onto the allowlist as a hash
+  (way 5), or the rule is marked noisy for the alarm (way 7).
+- **Reject**, with a reason from a short list plus optional text. The user is notified and the block
+  stays.
+
+A reviewer cannot decide their own request (four-eyes rule).
+
+**Who reviews.** For now, members of the `admins` group, or of a group with the admin area
+`routingReviews` from the custom-roles concept (PR 4449). Dedicated reviewer groups, so that business
+experts can review per level or app, are a later step (#4515).
+
+**How long it is kept.** The case content is deleted `review.retentionDays` (default 30) after the
+decision, at once when the user withdraws, and when the user deletes the chat (the request is then
+withdrawn). The content-free decision record stays in the audit log.
+
+**Notifications.** Reviewers get an entry in the notification center with no content ("New approval
+request, Vertraulich, app Vertragsprüfung"). The requester gets the decision.
+
+**API** (per `docs/api-guidelines.md`): `POST /api/chats/{chatId}/routing-reviews` (201 +
+`Location`), `GET /api/routing-reviews/{id}` and `DELETE` (withdraw, 204) for the requester;
+`GET /api/admin/routing-reviews` (`{ items, nextCursor }`), `GET /api/admin/routing-reviews/{id}`,
+`GET /api/admin/routing-reviews/{id}/files/{fileId}`, `POST /api/admin/routing-reviews/{id}/_approve`
+and `/_reject`. The flow follows the existing integration requests (`routes/admin/integrationRequests.js`).
+
+**Telemetry.** `ihub.routing.reviews {routing.review_outcome}` (requested, approved, rejected,
+withdrawn, expired) and `ihub.routing.review.wait` (seconds to decision). No ids, no levels by name.
 
 **No cleared model available.** An inline notice: which level was found, that nothing was sent,
 which models the user could pick. Distinct texts for "no model is cleared", "the cleared model is
@@ -409,6 +473,8 @@ routing.level_rank, routing.route_source}`, `ihub.routing.duration {routing.stag
 | Usage event | Usage log | Usage retention | Selected model and route source only; **no level, no rule ids** |
 | Aggregates per level, rule, model, app | Safety tab | 1 h buckets, usage retention | Admins |
 | Manual block | Audit log | Audit retention | Admins |
+| Review case (chat copy, files, findings, reason) | Review store | Until decision + 30 days; deleted on withdrawal or chat deletion | Reviewers, only after the user asked; each view audited |
+| Review decision and views | Audit log | Audit retention | Admins |
 | Warned pick, user raise, admin reset | Audit log | Audit retention | Warned pick and user raise: **off by default**; admin reset: always |
 | Spans and metrics | Telemetry backend | Operator's choice | Operators; no user, no content |
 
@@ -479,7 +545,11 @@ timeout; it runs alongside the sensitivity pass.
   cross-check, stickiness within a route.
 - **PR 5, admin:** Routing page (levels and rules, router and routes, coverage, Try it, chat
   lookup), Freigabe section, observe report, policy view.
-- **PR 6, enforce:** `manualSelection`, `warnUpToLevel`, audit entries, user raise.
+- **PR 6, enforce:** `manualSelection`, `warnUpToLevel`, audit entries, user raise; expert
+  override groups, hard and soft rules, send masked (ways 1 to 3).
+- **PR 7, Freigaben:** review cases with chat and file view, self-service allowlist (ways 4 and 5).
+  Time-boxed exceptions and the noisy-rule alarm (ways 6 and 7) come with or after PR 5.
+- **Later:** dedicated reviewer groups (business experts), tracked in #4515.
 
 **Phase 2:** `postTool` clearance check, entity model as an observe-only level source, embedding
 routes in front of the judge, the OpenAI-compatible `model: "auto"`, evaluation of routes.
@@ -525,5 +595,6 @@ Daniel decided on 2026-12-21:
    `preferredModel: "auto"`.
 7. **A model with id `auto`** makes routing unavailable with an admin error; no rename migration.
 
-Open: which of the false-positive ways out (section "False positives: ways out") to build, and
-when.
+Daniel accepted the false-positive ways out on 2026-12-21, with one change: the reviewer of an
+approval request sees the user's chat and attached files (section "Review by an admin"). Dedicated
+reviewer groups are a later step.
