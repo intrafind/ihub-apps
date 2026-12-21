@@ -769,9 +769,14 @@ async function executeTaskRunTraced({ taskId, runId }, deps = {}, span = null) {
     } else if (runAgent && context) {
       ({ user, context } = runPrincipalOf(owner.user, { taskId, runId, agent: runAgent, origin }));
     }
-    if (run.trigger === 'webhook' && (!identity || typeof run.webhook?.body !== 'string')) {
+    if (
+      run.trigger === 'webhook' &&
+      (!identity || !context || typeof run.webhook?.body !== 'string')
+    ) {
       // Only an agent's own identity runs what a webhook brings, and only with
-      // the call's body: nothing else is started for it.
+      // the call's body: nothing else is started for it. Without a run context
+      // (the run service switched off) the run could not start tainted, and the
+      // gate that holds its external writes would not apply: it is not started.
       throw new RunFailure(
         'failed',
         'TRIGGER_NEEDS_OWN_IDENTITY',
