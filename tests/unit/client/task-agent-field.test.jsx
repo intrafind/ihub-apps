@@ -1,7 +1,7 @@
 // SPDX-FileCopyrightText: IntraFind Software AG
 // SPDX-License-Identifier: LicenseRef-iHub-Apps
 
-import { act, fireEvent, render, screen } from '@testing-library/react';
+import { act, cleanup, fireEvent, render, screen } from '@testing-library/react';
 import '@testing-library/jest-dom';
 import { MemoryRouter } from 'react-router-dom';
 import TaskAgentField from '../../../client/src/features/tasks/components/TaskAgentField';
@@ -69,16 +69,22 @@ const AGENTS = [
     name: 'Paused one',
     access: 'use',
     suspended: 'ownerInactive'
+  },
+  {
+    id: 'agt_00000000000000000000000000000004',
+    name: 'Fixed one',
+    access: 'owner',
+    mode: 'fixed'
   }
 ];
 
 const TASK = { id: 'st-1', name: 'Morning digest', appId: 'chat', agentId: null };
 
-async function renderField(task, onChanged = jest.fn()) {
+async function renderField(task, onChanged = jest.fn(), props = {}) {
   await act(async () => {
     render(
       <MemoryRouter>
-        <TaskAgentField task={task} appName="Chat" onChanged={onChanged} />
+        <TaskAgentField task={task} appName="Chat" onChanged={onChanged} {...props} />
       </MemoryRouter>
     );
   });
@@ -127,6 +133,14 @@ describe('the Agent field of a scheduled task', () => {
     await act(async () => fireEvent.click(Array.from(dialog.querySelectorAll('button')).at(-1)));
     expect(updateScheduledTask).toHaveBeenCalledWith('st-1', { agentId: null });
     expect(onChanged).toHaveBeenCalled();
+  });
+
+  it('keeps Detach while agents are off, and offers no new agent then', async () => {
+    await renderField({ ...TASK, agentId: AGENTS[0].id }, jest.fn(), { canAttach: false });
+    expect(screen.getByRole('button', { name: 'Detach' })).toBeInTheDocument();
+    cleanup();
+    await renderField(TASK, jest.fn(), { canAttach: false });
+    expect(screen.queryByRole('button', { name: 'Run as an agent' })).toBeNull();
   });
 
   it('shows the server error in the dialog', async () => {

@@ -82,6 +82,9 @@ export const PROVIDED_OWNER_ID = '__provided__';
 /** The owner record of a provided agent. */
 export const PROVIDED_OWNER = Object.freeze({ id: PROVIDED_OWNER_ID, name: 'Provided' });
 
+/** Who changed a provided agent, once that person's account was deleted. */
+export const ERASED_ACTOR = Object.freeze({ id: null, name: null });
+
 /**
  * Whether an agent is a provided agent.
  *
@@ -532,11 +535,14 @@ export class AgentRepository {
       if (authorize && !authorize(agent)) {
         throw new StorageError('The agent is not yours to share', { code: 'AGENT_NOT_FOUND' });
       }
+      // A function of the stored shares changes them under the lock, so a
+      // change made in between is kept.
+      const list = typeof shares === 'function' ? shares(agent.shares || []) : shares;
       const before = new Set((agent.shares || []).map(shareTargetKey));
-      const after = new Set(shares.map(share => shareTargetKey(share)));
+      const after = new Set(list.map(share => shareTargetKey(share)));
       const next = {
         ...agent,
-        shares: shares.map(share => ({ ...share })),
+        shares: list.map(share => ({ ...share })),
         sharesUpdatedAt: now,
         sharesUpdatedBy: actorOf(actor)
       };
@@ -655,9 +661,15 @@ export class AgentRepository {
     if (!this.isAvailable() || typeof targetKey !== 'string' || !targetKey) return 0;
     let dropped = 0;
     for (const agent of await this.listSharedWith([targetKey])) {
-      const shares = (agent.shares || []).filter(share => shareTargetKey(share) !== targetKey);
-      if (shares.length === (agent.shares || []).length) continue;
-      if (await this.setShares(agent.id, shares, { actor })) dropped += 1;
+      if (!(agent.shares || []).some(share => shareTargetKey(share) === targetKey)) continue;
+      // Filtered from the shares as stored under the lock: a change the owner
+      // made since the list was read stays.
+      const result = await this.setShares(
+        agent.id,
+        stored => stored.filter(share => shareTargetKey(share) !== targetKey),
+        { actor }
+      );
+      if (result) dropped += 1;
     }
     const leftovers = await collect(this.documents, AGENT_SHARES_NAMESPACE, {
       ownerId: targetKey,
@@ -665,6 +677,55 @@ export class AgentRepository {
     });
     for (const doc of leftovers) await this.documents.delete(AGENT_SHARES_NAMESPACE, doc.key);
     return dropped;
+  }
+
+  /**
+   * Take a deleted person off the provided agents they published or changed:
+   * the actor records (`createdBy`, `updatedBy`, `sharesUpdatedBy`, a
+   * version's `savedBy`) that name them become {@link ERASED_ACTOR}. A
+   * provided agent outlives its publisher; a personal agent goes with its owner.
+   *
+   * @param {string} userId
+   * @returns {Promise<number>} How many documents changed.
+   */
+  async forgetActor(userId) {
+    if (!this.isAvailable() || !userId) return 0;
+    const id = String(userId);
+    const scrub = data => {
+      let changed = false;
+      const next = { ...data };
+      for (const [key, value] of Object.entries(data || {})) {
+        if (key.endsWith('By') && value && String(value.id ?? '') === id) {
+          next[key] = { ...ERASED_ACTOR };
+          changed = true;
+        }
+      }
+      return changed ? next : null;
+    };
+    let changed = 0;
+    for (const listed of await this.listOwned(PROVIDED_OWNER_ID)) {
+      const wrote = await this._withLock(listed.id, async () => {
+        const { agent, etag } = await this._load(listed.id);
+        const next = agent && scrub(agent);
+        if (!next) return false;
+        await this._write(next, etag);
+        return true;
+      });
+      if (wrote) changed += 1;
+      const versions = await collect(this.documents, AGENT_VERSIONS_NAMESPACE, {
+        ownerId: listed.id
+      });
+      for (const doc of versions) {
+        const next = scrub(doc.data);
+        if (!next) continue;
+        await this.documents.put(AGENT_VERSIONS_NAMESPACE, doc.key, next, {
+          ownerId: listed.id,
+          ...(doc.etag ? { etag: doc.etag } : {})
+        });
+        changed += 1;
+      }
+    }
+    return changed;
   }
 
   /**

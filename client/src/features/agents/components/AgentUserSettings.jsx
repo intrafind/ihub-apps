@@ -28,12 +28,14 @@ export default function AgentUserSettings({ agent }) {
   const [values, setValues] = useState({ model: '', skills: agent.skills === true });
   const [error, setError] = useState(null);
   const [saving, setSaving] = useState(false);
+  const [storedSkills, setStoredSkills] = useState(false);
 
   useEffect(() => {
     let cancelled = false;
     fetchAgentSettings(agent.id)
       .then(found => {
         if (cancelled) return;
+        setStoredSkills(found?.values?.skills !== undefined);
         setValues({
           model: found?.values?.model || '',
           skills: found?.values?.skills ?? agentSkills
@@ -57,7 +59,11 @@ export default function AgentUserSettings({ agent }) {
     try {
       await saveAgentSettings(agent.id, {
         ...(open.includes('model') ? { model: values.model || null } : {}),
-        ...(open.includes('skills') ? { skills: values.skills } : {})
+        // Skills only when changed or already set: otherwise the person keeps
+        // following the agent's own setting.
+        ...(open.includes('skills') && (storedSkills || values.skills !== agentSkills)
+          ? { skills: values.skills }
+          : {})
       });
       announce(t('agents.provided.saved'));
     } catch (err) {

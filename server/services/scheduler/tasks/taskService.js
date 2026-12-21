@@ -331,6 +331,15 @@ async function checkTaskAgent(agentId, user) {
       error: { code: 'AGENT_SHARE_SUSPENDED', message: 'The agent cannot be used now' }
     };
   }
+  // A fixed agent's run is its workflow, which a scheduled run does not start.
+  if (agent.content?.mode === 'fixed') {
+    return {
+      error: {
+        code: 'AGENT_PROCEDURE_NOT_AVAILABLE',
+        message: 'An agent that follows a fixed workflow cannot run a scheduled task'
+      }
+    };
+  }
   return { agentId: agent.id };
 }
 

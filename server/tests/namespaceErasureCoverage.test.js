@@ -441,13 +441,13 @@ describe('the scan after a user deletion', () => {
           actor: person(owner),
           memberId: owner
         });
-        // A provided agent the user set a model of their own on.
+        // A provided agent the user published and set a model of their own on.
         const { PROVIDED_OWNER } = await import('../services/agents/AgentRepository.js');
         const { getAgentUserSettingsStore } =
           await import('../services/agents/agentUserSettings.js');
         const provided = await agents.create({
           owner: PROVIDED_OWNER,
-          actor: person(`${owner}-colleague`),
+          actor: person(owner),
           content,
           provided: { userSettableFields: ['model'] }
         });
