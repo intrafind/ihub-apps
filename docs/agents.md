@@ -328,7 +328,7 @@ on again.
 
 ### Provide an agent to groups
 
-You can provide an agent to whole groups, so that everyone in them gets a ready-made helper. You
+You can provide an agent to whole groups, so that everyone in them gets a ready-made agent. You
 need **Publish agents** under **Admin → Groups**; admin access includes it.
 
 1. Open **Admin → Agents** and select **Provide an agent**.

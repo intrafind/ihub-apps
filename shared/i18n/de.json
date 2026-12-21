@@ -11713,7 +11713,7 @@
       "loading": "Agenten werden geladen…",
       "loadError": "Die Agenten konnten nicht geladen werden.",
       "emptyTitle": "Noch keine bereitgestellten Agenten",
-      "emptyText": "Stellen Sie einen Agenten bereit, um einer Gruppe einen fertigen Helfer zu geben. Er erscheint auf ihrer Agenten-Seite.",
+      "emptyText": "Ein bereitgestellter Agent erscheint auf der Agenten-Seite aller Personen in den gewählten Gruppen. Sie nutzen ihn als sie selbst.",
       "groups": "Für: {{groups}}",
       "noGroups": "Noch keiner Gruppe gegeben",
       "openFields": "Änderbar für Nutzer: {{fields}}",

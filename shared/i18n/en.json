@@ -11177,7 +11177,7 @@
       "loading": "Loading agents…",
       "loadError": "The agents could not be loaded.",
       "emptyTitle": "No provided agents yet",
-      "emptyText": "Provide an agent to give a group a ready-made helper. It shows up on their Agents page.",
+      "emptyText": "A provided agent shows up on the Agents page of everyone in the groups you choose. They run it as themselves.",
       "groups": "For: {{groups}}",
       "noGroups": "Not given to any group yet",
       "openFields": "People may change: {{fields}}",
