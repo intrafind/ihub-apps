@@ -219,12 +219,14 @@ async function resolve(
  */
 export async function resolveAgentAsIdentity(agent, identity, { memoryStore, index } = {}) {
   if (!hasOwnIdentity(agent) || identity?.id !== identityIdOf(agent.id)) return null;
-  const [memory, entries, chatOwnerId, catalog] = await Promise.all([
+  const chatOwnerId = await chatOwnerIdOf(identity);
+  const [memory, entries, catalog] = await Promise.all([
     (memoryStore || getAgentMemoryStore())
       .get(agent.id, { memberId: String(identity.id) })
       .catch(() => null),
-    (index || getAgentChatIndex()).list(agent.id).catch(() => []),
-    chatOwnerIdOf(identity),
+    (index || getAgentChatIndex())
+      .list(agent.id, { ownerIds: chatOwnerId ? [chatOwnerId] : [] })
+      .catch(() => []),
     userAppCatalog({
       owner: identity,
       runner: identity,
