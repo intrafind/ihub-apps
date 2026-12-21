@@ -1,7 +1,7 @@
 # Automatic Model Selection (Model Router)
 
 **Date:** 2026-10-20
-**Status:** Proposal
+**Status:** Superseded on 2026-12-20 by [auto-model-routing-2026-12](auto-model-routing-2026-12/README.md). Kept as background.
 **Related:** [Model Filtering and Fallback Logic](2026-01-27%20Model%20Filtering%20and%20Fallback%20Logic.md), [Core Concepts: Providers and models](../docs/concepts.md#providers-and-models), [PII Data Handling](../docs/pii-data-handling.md), [Local LLM Providers](../docs/local-llm-providers.md), [One Agentic Loop](2026-08-26%20One%20Agentic%20Loop%20—%20Unified%20Runtime%20for%20Chats,%20Workflows%20and%20Agents.md)
 
 ---

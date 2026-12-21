@@ -1,6 +1,7 @@
 // SPDX-FileCopyrightText: IntraFind Software AG
 // SPDX-License-Identifier: LicenseRef-iHub-Apps
 
+import { useId, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import Icon from '../../../shared/components/Icon';
 
@@ -52,6 +53,89 @@ function blockedLine(t, language, notice) {
     : t('guardrails.notice.withdrawn', 'Withdrawn by a content rule of your organization');
 }
 
+/** English defaults of `guardrails.kindNames.*`. */
+const KIND_NAMES = {
+  email: 'email addresses',
+  phone: 'phone numbers',
+  iban: 'IBANs',
+  creditCard: 'credit card numbers',
+  deTaxId: 'German tax IDs',
+  providerKey: 'API keys',
+  privateKey: 'private keys',
+  secret: 'keys or passwords of this installation',
+  word: 'listed words',
+  custom: 'values that match a rule'
+};
+
+/** "email addresses (2), IBANs (1)": kinds and counts, never the values. */
+function maskedList(t, language, notices) {
+  const counts = {};
+  for (const notice of notices) {
+    for (const [kind, count] of Object.entries(notice.counts || {})) {
+      counts[kind] = Math.max(counts[kind] || 0, count);
+    }
+  }
+  const items = Object.entries(counts).map(
+    ([kind, count]) =>
+      `${t(`guardrails.kindNames.${KIND_NAMES[kind] ? kind : 'custom'}`, KIND_NAMES[kind] || KIND_NAMES.custom)} (${count})`
+  );
+  const total = Object.values(counts).reduce((sum, count) => sum + count, 0);
+  let list = items.join(', ');
+  try {
+    list = new Intl.ListFormat(language || 'en', { type: 'conjunction' }).format(items);
+  } catch {
+    /* the comma list above */
+  }
+  return { list, total };
+}
+
+/**
+ * The "Protected" chip of an answer whose request went to the model with
+ * placeholders (`guardrail/notice` kind `masked`, #4434). A button opens what
+ * was masked, as kinds and counts.
+ */
+function MaskedChip({ notices }) {
+  const { t, i18n } = useTranslation();
+  const [open, setOpen] = useState(false);
+  const detailId = useId();
+  const { list, total } = maskedList(t, i18n?.language, notices);
+  const nonText = notices.some(notice => notice.nonText > 0);
+  return (
+    <div className="mb-2 text-xs" data-testid="guardrail-notice-masked">
+      <button
+        type="button"
+        aria-expanded={open}
+        aria-controls={detailId}
+        onClick={() => setOpen(value => !value)}
+        className="inline-flex items-center gap-1 rounded-full border border-line bg-surface-muted px-2 py-0.5 text-fg-muted hover:text-fg focus:outline-none focus-visible:ring-2 focus-visible:ring-focus"
+      >
+        <Icon name="shield-check" size="sm" className="shrink-0" />
+        <span>{t('guardrails.notice.protected', 'Protected')}</span>
+        <span className="sr-only">
+          {t('guardrails.notice.protectedLabel', ': show what was sent as placeholders')}
+        </span>
+      </button>
+      <div id={detailId} hidden={!open} className="mt-1 text-fg-muted">
+        <p>
+          {t(
+            'guardrails.notice.protectedDetail',
+            '{{count}} values were sent to the model as placeholders: {{kinds}}.',
+            { count: total, kinds: list, interpolation: { escapeValue: false } }
+          )}
+        </p>
+        {nonText && (
+          <p>
+            {t(
+              'guardrails.notice.protectedNonText',
+              'Images, audio and files were sent as they are: they cannot be masked.'
+            )}
+          </p>
+        )}
+      </div>
+    </div>
+  );
+}
+
 /**
  * What a content guardrail said about a message or an answer
  * (`guardrail/notice`, #4432).
@@ -70,6 +154,8 @@ export default function GuardrailNotice({ notices }) {
   const { t, i18n } = useTranslation();
   if (!Array.isArray(notices) || notices.length === 0) return null;
   const language = i18n?.language;
+  const masked = notices.filter(notice => notice.kind === 'masked');
+  const chip = masked.length > 0 ? <MaskedChip notices={masked} /> : null;
   const blocked = notices.find(notice => notice.kind === 'blocked');
   if (blocked) {
     return (
@@ -83,21 +169,24 @@ export default function GuardrailNotice({ notices }) {
     );
   }
   const warnings = notices.filter(notice => notice.kind === 'warning');
-  if (warnings.length === 0) return null;
+  if (warnings.length === 0) return chip;
   return (
-    <div
-      data-testid="guardrail-notice-warning"
-      className="mb-2 flex items-start gap-2 rounded-md border border-warning bg-warning-subtle px-3 py-2 text-sm text-fg"
-    >
-      <Icon name="exclamation-triangle" size="sm" className="mt-0.5 shrink-0 text-warning" />
-      <div>
-        <span className="sr-only">
-          {t('guardrails.notice.warningLabel', 'Content rule notice:')}{' '}
-        </span>
-        {[...new Set(warnings.map(notice => notice.message))].map(message => (
-          <p key={message}>{message}</p>
-        ))}
+    <>
+      {chip}
+      <div
+        data-testid="guardrail-notice-warning"
+        className="mb-2 flex items-start gap-2 rounded-md border border-warning bg-warning-subtle px-3 py-2 text-sm text-fg"
+      >
+        <Icon name="exclamation-triangle" size="sm" className="mt-0.5 shrink-0 text-warning" />
+        <div>
+          <span className="sr-only">
+            {t('guardrails.notice.warningLabel', 'Content rule notice:')}{' '}
+          </span>
+          {[...new Set(warnings.map(notice => notice.message))].map(message => (
+            <p key={message}>{message}</p>
+          ))}
+        </div>
       </div>
-    </div>
+    </>
   );
 }

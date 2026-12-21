@@ -30,6 +30,9 @@ function templateParts(template, t) {
   if (template.pptx?.template) {
     parts.push(t('admin.documentTemplates.parts.powerpoint', 'PowerPoint template'));
   }
+  if (template.pdf?.template) {
+    parts.push(t('admin.documentTemplates.parts.pdf', 'PDF template'));
+  }
   const fieldCount = Object.keys(template.fields || {}).length;
   if (fieldCount) {
     parts.push(

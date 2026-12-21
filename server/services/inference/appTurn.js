@@ -95,6 +95,7 @@ function turnRunContext(user) {
 function prepStatus(code) {
   if (code === 'APP_NOT_FOUND' || code === 'MODEL_NOT_FOUND') return 404;
   if (code === 'modelAccessDeniedForUser') return 403;
+  if (code === 'routingUnavailable' || code === 'routingNoEligibleModel') return 409;
   if (
     code === 'noModelsAvailable' ||
     code === 'noCompatibleModels' ||

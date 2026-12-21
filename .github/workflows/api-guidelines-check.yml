@@ -14,15 +14,15 @@
 # check also runs scripts/check-route-changes.js --strict: every route the PR removes or
 #   renames (compared with the base branch) must be named in docs/releases/next/*.md.
 #
-# There is deliberately no `paths:` filter: the job is a required status check, and a
-# required check that a PR never triggers would block that PR forever. A PR without
-# server changes passes in a few seconds ("No changed server files to check").
+# pr.yml calls it for every pull request, and `pr-tests`, the required status check,
+# waits for it. A PR without server changes passes in a few seconds ("No changed
+# server files to check").
 
 name: API Guidelines Check
 
 on:
-  pull_request:
-    types: [opened, synchronize, reopened]
+  # Called by pr.yml for a pull request, with the changed areas classified once.
+  workflow_call:
   workflow_dispatch:
 
 permissions:
