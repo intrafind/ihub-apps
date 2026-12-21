@@ -162,6 +162,8 @@ export default function AgentPage() {
 
   function startTask(event) {
     event.preventDefault();
+    // A paused share starts nothing, also from the keyboard.
+    if (agent.suspended) return;
     const message = task.trim();
     navigate(
       newAgentChatPath(agent.id, message || undefined, {

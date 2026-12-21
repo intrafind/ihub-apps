@@ -35,6 +35,7 @@ const { resolveAppForChat } = await import('../services/userApps/resolveApp.js')
 const { agentPermissions, lookupAgentOwner, mayShareAgents } =
   await import('../services/agents/agentSharing.js');
 const { USER_CLEANUP_STEPS } = await import('../services/userDeletion.js');
+const { chatOwnerIdsOf, entriesOf } = await import('../services/agents/agentResolution.js');
 
 const ADA = { id: 'user-ada', name: 'Ada Lovelace', groups: ['authenticated', 'research'] };
 const GRACE = { id: 'user-grace', name: 'Grace Hopper', groups: ['authenticated'] };
@@ -260,6 +261,92 @@ describe('agent sharing: who may share', () => {
     const stored = await getAgentRepository().get(agent.id);
     assert.equal(stored.version, 1, 'sharing makes no version');
     assert.ok(stored.ownerPrincipal, 'the owner snapshot is stored');
+  });
+});
+
+describe('agent sharing: review fixes', () => {
+  it('never shares with the group of every signed-in person', async () => {
+    const agent = await newAgent();
+    const refused = await share(agent, [{ type: 'group', id: 'authenticated' }]);
+    assert.equal(refused.statusCode, 400, JSON.stringify(refused.body));
+    assert.equal(refused.body.code, 'VALIDATION_FAILED');
+    const targets = await drive(route.targets, { user: ADA });
+    assert.ok(!targets.body.groups.some(group => group.id === 'authenticated'));
+  });
+
+  it("finds the owner's chats under every identity mode they were created in", async () => {
+    const ids = await chatOwnerIdsOf(ADA);
+    assert.ok(ids.includes(ADA.id));
+    assert.ok(ids.length >= 2, 'the pseudonymized id is included');
+    const entries = [
+      { chatId: 'c1', ownerId: ids[0] },
+      { chatId: 'c2', ownerId: ids[1] },
+      { chatId: 'c3', ownerId: GRACE.id }
+    ];
+    assert.deepEqual(
+      entriesOf(entries, ids).map(entry => entry.chatId),
+      ['c1', 'c2']
+    );
+    assert.deepEqual(
+      entriesOf(entries, ADA.id).map(entry => entry.chatId),
+      ['c1']
+    );
+    assert.deepEqual(entriesOf(entries, null), []);
+
+    const agent = await newAgent();
+    await getAgentChatIndex().upsert(agent.id, 'chat-pseudo', { ownerId: ids[1] });
+    const chats = await drive(route.chats, { user: ADA, params: { agentId: agent.id } });
+    assert.ok(
+      JSON.stringify(chats.body).includes('chat-pseudo'),
+      'a chat from the other identity mode is listed'
+    );
+  });
+
+  it('pauses the shares of an identity-provider owner whose snapshot is too old', async () => {
+    const agent = {
+      id: 'agt_stale',
+      ownerId: ADA.id,
+      shares: [{ type: 'user', id: GRACE.id }],
+      ownerPrincipal: { userId: ADA.id, groups: ['authenticated', 'research'], authMode: 'oidc' },
+      ownerPrincipalAt: '2026-01-01T00:00:00.000Z'
+    };
+    const settings = { limits: { ownerSnapshotMaxAgeDays: 30 } };
+    const now = Date.parse('2026-03-01T00:00:00.000Z');
+    const stale = lookupAgentOwner(agent, { settings, now });
+    assert.equal(stale.active, false);
+    assert.equal(stale.reason, 'OWNER_SNAPSHOT_STALE');
+    const local = lookupAgentOwner(
+      { ...agent, ownerPrincipal: { ...agent.ownerPrincipal, authMode: 'local' } },
+      { settings, now, resolve: () => ({ ok: true, user: principal(ADA) }) }
+    );
+    assert.equal(local.active, true, 'a local owner is read from users.json and never stale');
+  });
+
+  it("renews the owner's snapshot by age when the owner opens the agent", async () => {
+    const agent = await newAgent();
+    await share(agent, [{ type: 'user', id: GRACE.id }]);
+    const repo = getAgentRepository();
+    const before = await repo.get(agent.id);
+    await repo._write({ ...before, ownerPrincipalAt: '2020-01-01T00:00:00.000Z' });
+    assert.equal((await repo.get(agent.id)).ownerPrincipalAt, '2020-01-01T00:00:00.000Z');
+    await drive(route.get, { user: ADA, params: { agentId: agent.id } });
+    const after = await repo.get(agent.id);
+    assert.ok(Date.parse(after.ownerPrincipalAt) > Date.parse('2025-01-01T00:00:00.000Z'));
+  });
+
+  it('drops a share target from the shares as stored, keeping a later change', async () => {
+    const agent = await newAgent();
+    await share(agent, [{ type: 'user', id: GRACE.id }]);
+    const repo = getAgentRepository();
+    await repo.setShares(agent.id, stored => [...stored, { type: 'user', id: LINUS.id }], {
+      actor: ADA
+    });
+    const dropped = await repo.dropShareTarget(`user:${GRACE.id}`, { actor: ADA });
+    assert.ok(dropped >= 1);
+    assert.deepEqual(
+      (await repo.get(agent.id)).shares.map(entry => entry.id),
+      [LINUS.id]
+    );
   });
 });
 

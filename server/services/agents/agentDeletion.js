@@ -25,7 +25,7 @@ const COMPONENT = 'AgentDeletion';
  *
  * @param {Object} agent - The stored agent.
  * @param {Object} [stores]
- * @param {string|null} [stores.chatOwnerId] - Count only the chats of this chat owner: those
+ * @param {string|string[]|null} [stores.chatOwnerId] - Count only the chats of this chat owner: those
  *   that go with the agent. Chats of the people it is shared with stay theirs.
  * @returns {Promise<{chats: number, scheduledRuns: number, memory: number, tasks: number}>}
  */
@@ -37,10 +37,7 @@ export async function countAgentData(agent, { index, memoryStore, chatOwnerId } 
       .then(service => service.countTasksOfAgent(agent.id))
       .catch(() => 0)
   ]);
-  const entries =
-    chatOwnerId === undefined
-      ? all
-      : all.filter(entry => String(entry.ownerId ?? '') === String(chatOwnerId ?? ''));
+  const entries = chatOwnerId === undefined ? all : all.filter(ownerMatcher(chatOwnerId));
   return {
     chats: entries.filter(entry => entry.kind !== 'scheduled').length,
     scheduledRuns: entries.filter(entry => entry.kind === 'scheduled').length,
@@ -51,6 +48,20 @@ export async function countAgentData(agent, { index, memoryStore, chatOwnerId } 
 }
 
 /**
+ * Whether an index entry is filed under one of the chat owner ids: one id, or
+ * the ids of one person in every identity mode (`agentResolution.chatOwnerIdsOf`).
+ *
+ * @param {string|string[]|null} chatOwnerId
+ * @returns {(entry: Object) => boolean}
+ */
+function ownerMatcher(chatOwnerId) {
+  const ids = new Set(
+    (Array.isArray(chatOwnerId) ? chatOwnerId : [chatOwnerId]).map(id => String(id ?? ''))
+  );
+  return entry => ids.has(String(entry.ownerId ?? ''));
+}
+
+/**
  * Delete an agent and what is its own.
  *
  * @param {Object} agent - The stored agent.
@@ -58,7 +69,7 @@ export async function countAgentData(agent, { index, memoryStore, chatOwnerId } 
  * @param {((chatId: string) => Promise<unknown>)|null} [options.deleteChat] - Deletes one chat
  *   with its cascade. Null leaves the chats to the caller (the deletion of a user removes
  *   all of the user's chats in a step of its own).
- * @param {string|null} [options.chatOwnerId] - Delete only the chats of this chat owner (the
+ * @param {string|string[]|null} [options.chatOwnerId] - Delete only the chats of this chat owner (the
  *   agent's owner). The chats of people the agent was shared with stay in their chat
  *   history; only their index entries and their memory of the agent go.
  * @param {Object} [options.repository]
@@ -71,8 +82,7 @@ export async function deleteAgentWithData(
   agent,
   { deleteChat = null, chatOwnerId, repository, index, memoryStore, textIndex } = {}
 ) {
-  const ownChat = entry =>
-    chatOwnerId === undefined || String(entry.ownerId ?? '') === String(chatOwnerId ?? '');
+  const ownChat = chatOwnerId === undefined ? () => true : ownerMatcher(chatOwnerId);
   const chatIndex = index || getAgentChatIndex();
   let chats = 0;
   // A list stops at its scan limit; it is read again until no entry is left,

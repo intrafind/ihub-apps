@@ -27,6 +27,9 @@
 import { canHoldAgents, isAgentsEnabled } from './agentAccess.js';
 import { sharePermissionFor } from '../prompts/userPromptAccess.js';
 import { resolveOwnerPrincipal } from '../scheduler/tasks/ownerPrincipal.js';
+import { isOwnerSnapshotStale } from '../userApps/userAppAccess.js';
+import { userAppSettings } from '../userApps/userAppSettings.js';
+import configCache from '../../configCache.js';
 
 /** The audiences a share may reach. */
 export const AGENT_SHARE_TARGETS = Object.freeze({ user: true, group: true, everyone: false });
@@ -83,11 +86,30 @@ export function mayShareAgents(user, featureConfig) {
  * @param {Object} agent - The stored agent.
  * @param {Object} [options]
  * @param {Function} [options.resolve] - `resolveOwnerPrincipal`, for tests.
+ * @param {Object} [options.settings] - `userAppSettings`, for tests.
+ * @param {number} [options.now] - Clock in milliseconds, for tests.
  * @returns {{active: boolean, mayUse: boolean, mayShare: boolean, principal: Object|null,
  *   reason: string|null}}
  */
-export function lookupAgentOwner(agent, { resolve = resolveOwnerPrincipal } = {}) {
+export function lookupAgentOwner(
+  agent,
+  { resolve = resolveOwnerPrincipal, settings, now = Date.now() } = {}
+) {
   if (!agent?.ownerPrincipal) return { ...UNKNOWN_AGENT_OWNER };
+  // An owner who signs in through an identity provider is known only from the
+  // snapshot; past the age personal apps allow (`limits.ownerSnapshotMaxAgeDays`)
+  // it can no longer be trusted, and the shares pause until the owner opens
+  // the agent again.
+  const limits = settings || userAppSettings(configCache.getPlatform?.() || {});
+  if (isOwnerSnapshotStale(agent, limits, now)) {
+    return {
+      active: false,
+      mayUse: false,
+      mayShare: false,
+      principal: null,
+      reason: 'OWNER_SNAPSHOT_STALE'
+    };
+  }
   let resolved;
   try {
     resolved = resolve({ owner: agent.ownerPrincipal });
