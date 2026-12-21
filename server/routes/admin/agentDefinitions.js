@@ -32,6 +32,7 @@
 import { z } from 'zod';
 import configCache from '../../configCache.js';
 import { requireFeature } from '../../featureRegistry.js';
+import { publishAgentsAuth } from '../../middleware/publishAgentsAuth.js';
 import { buildServerPath } from '../../utils/basePath.js';
 import { ServiceError } from '../../utils/ServiceError.js';
 import { sendCreated, segment } from '../../utils/created.js';
@@ -251,7 +252,7 @@ export default function registerAdminAgentDefinitionRoutes(app) {
    *     tags:
    *       - Admin - Agents
    */
-  app.get(buildServerPath(base), ...gate, async (req, res) => {
+  app.get(buildServerPath(base), ...gate, publishAgentsAuth, async (req, res) => {
     const { repo } = requirePublisher(req);
     const agents = await repo.listOwned(PROVIDED_OWNER_ID);
     const items = agents
@@ -262,7 +263,7 @@ export default function registerAdminAgentDefinitionRoutes(app) {
     res.json({ items, nextCursor: null });
   });
 
-  app.post(buildServerPath(base), ...gate, async (req, res) => {
+  app.post(buildServerPath(base), ...gate, publishAgentsAuth, async (req, res) => {
     const { repo, settings } = requirePublisher(req);
     assertNoIdentityFields(req.body);
     const body = createSchema.parse(req.body || {});
@@ -294,7 +295,7 @@ export default function registerAdminAgentDefinitionRoutes(app) {
    *     tags:
    *       - Admin - Agents
    */
-  app.get(buildServerPath(`${base}/access-groups`), ...gate, (req, res) => {
+  app.get(buildServerPath(`${base}/access-groups`), ...gate, publishAgentsAuth, (req, res) => {
     requirePublisher(req);
     let config;
     try {
@@ -332,14 +333,14 @@ export default function registerAdminAgentDefinitionRoutes(app) {
    *     tags:
    *       - Admin - Agents
    */
-  app.get(buildServerPath(`${base}/:agentId`), ...gate, async (req, res) => {
+  app.get(buildServerPath(`${base}/:agentId`), ...gate, publishAgentsAuth, async (req, res) => {
     const { repo } = requirePublisher(req);
     const agent = await loadProvided(req, repo);
     res.setHeader('Cache-Control', 'private, no-store');
     res.json({ ...providedView(agent), counts: await providedCounts(agent) });
   });
 
-  app.patch(buildServerPath(`${base}/:agentId`), ...gate, async (req, res) => {
+  app.patch(buildServerPath(`${base}/:agentId`), ...gate, publishAgentsAuth, async (req, res) => {
     const { repo, settings } = requirePublisher(req);
     assertNoIdentityFields(req.body);
     const current = await loadProvided(req, repo);
@@ -379,7 +380,7 @@ export default function registerAdminAgentDefinitionRoutes(app) {
     res.json(providedView(agent));
   });
 
-  app.delete(buildServerPath(`${base}/:agentId`), ...gate, async (req, res) => {
+  app.delete(buildServerPath(`${base}/:agentId`), ...gate, publishAgentsAuth, async (req, res) => {
     const { repo } = requirePublisher(req);
     const agent = await loadProvided(req, repo);
     // The chats people had with it stay theirs: no chat is deleted here.
@@ -398,20 +399,25 @@ export default function registerAdminAgentDefinitionRoutes(app) {
    *     tags:
    *       - Admin - Agents
    */
-  app.get(buildServerPath(`${base}/:agentId/versions`), ...gate, async (req, res) => {
-    const { repo } = requirePublisher(req);
-    const agent = await loadProvided(req, repo);
-    const versions = await repo.listVersions(agent.id);
-    res.setHeader('Cache-Control', 'private, no-store');
-    res.json({
-      items: versions.map(version => ({
-        version: version.version,
-        name: version.content?.name ?? '',
-        savedAt: version.savedAt,
-        savedBy: version.savedBy,
-        ...(version.restoredFrom ? { restoredFrom: version.restoredFrom } : {})
-      })),
-      nextCursor: null
-    });
-  });
+  app.get(
+    buildServerPath(`${base}/:agentId/versions`),
+    ...gate,
+    publishAgentsAuth,
+    async (req, res) => {
+      const { repo } = requirePublisher(req);
+      const agent = await loadProvided(req, repo);
+      const versions = await repo.listVersions(agent.id);
+      res.setHeader('Cache-Control', 'private, no-store');
+      res.json({
+        items: versions.map(version => ({
+          version: version.version,
+          name: version.content?.name ?? '',
+          savedAt: version.savedAt,
+          savedBy: version.savedBy,
+          ...(version.restoredFrom ? { restoredFrom: version.restoredFrom } : {})
+        })),
+        nextCursor: null
+      });
+    }
+  );
 }
