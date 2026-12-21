@@ -627,9 +627,14 @@ export function createContentGuardrails(deps = {}) {
       );
       // Sending a request with only some values masked would leak the rest:
       // too many values, or a detector failed with `onError: "closed"`.
+      // Images and files refuse only for a guardrail that reads their
+      // message: a tool-result guardrail does not refuse a person's photo.
+      const readsNonText = new Set(masked.nonTextGuardrailIds || []);
       const refusing = masked.map.incomplete
         ? masking
-        : masking.filter(guardrail => guardrail.nonText === 'block');
+        : masking.filter(
+            guardrail => guardrail.nonText === 'block' && readsNonText.has(guardrail.id)
+          );
       if ((masked.map.incomplete || masked.nonText > 0) && refusing.length > 0) {
         const results = refusing.map(guardrail => ({
           guardrailId: guardrail.id,

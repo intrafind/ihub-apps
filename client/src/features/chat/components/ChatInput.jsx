@@ -1017,10 +1017,12 @@ function ChatInput({
       reportAll('masked_in_browser');
       // Numbered on from the chat's earlier placeholders; the values stay in
       // this tab, so the answer shows them again (#4434 Q5).
+      // The server's own placeholders in the chat keep their numbers.
       const masked = maskForChat(
         text,
         acting.flatMap(result => result.findings),
-        maskScope
+        maskScope,
+        messages.map(message => message?.content)
       );
       maskedSendRef.current = { text: masked, event: e };
       onChange({ target: { value: masked } });

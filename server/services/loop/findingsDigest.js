@@ -734,6 +734,14 @@ export function numbersAppearIn(fact, content, present = presentNumbersOf(conten
 }
 
 /**
+ * A fact about a result a guardrail masked (#4434) may hold its placeholders
+ * (`[EMAIL_10]`, the summary model saw no values): their numbers are no
+ * figures of the result.
+ */
+const PLACEHOLDER = /\[[A-Z][A-Z0-9_]*_\d+\]/g;
+const withoutPlaceholders = text => text.replace(PLACEHOLDER, ' ');
+
+/**
  * Keep the facts that can be checked against the results they cite: a known
  * ref, every number of the fact and of its source column found in that
  * result, and no URL in the fact that the result does not hold. A source
@@ -765,7 +773,7 @@ export function verifyDigest(parsed, callsByRef) {
       // A URL in the source is checked as a URL below, not for its digits:
       // a mis-copied article id drops the source, not the fact.
       !numbersAppearIn(
-        `${fact.text} ${String(fact.source ?? '').replace(URL_PATTERN, ' ')}`,
+        withoutPlaceholders(`${fact.text} ${String(fact.source ?? '').replace(URL_PATTERN, ' ')}`),
         call.content,
         presentOf(call)
       ) ||

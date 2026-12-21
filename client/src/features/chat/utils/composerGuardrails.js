@@ -105,11 +105,16 @@ function coveringRanges(findings) {
  *   new one the next number. Filled with the new ones.
  * @param {Map<string, string>} [numbering.byValue] - `kind\u0000value` → `IBAN_1`
  * @param {Map<string, string>} [numbering.byToken] - `IBAN_1` → value
+ * @param {Map<string, number>} [numbering.next] - `IBAN` → the next number to give out
+ * @param {Set<string>} [numbering.taken] - Placeholders the chat holds already
+ *   (the server's own): never given out
  * @returns {string}
  */
 export function maskText(text, findings, numbering = null) {
   const byValue = numbering?.byValue || new Map();
   const byToken = numbering?.byToken || new Map();
+  const next = numbering?.next || new Map();
+  const taken = numbering?.taken || new Set();
   let out = '';
   let at = 0;
   for (const finding of coveringRanges(findings)) {
@@ -118,8 +123,11 @@ export function maskText(text, findings, numbering = null) {
     let token = byValue.get(key);
     if (!token) {
       const word = PLACEHOLDER[finding.kind] || PLACEHOLDER.custom;
-      let number = 1;
-      while (byToken.has(`${word}_${number}`)) number += 1;
+      // Numbers count on and are never given out again, also after the value
+      // they stood for was dropped; one the chat holds already is skipped.
+      let number = next.get(word) || 1;
+      while (byToken.has(`${word}_${number}`) || taken.has(`${word}_${number}`)) number += 1;
+      next.set(word, number + 1);
       token = `${word}_${number}`;
       byValue.set(key, token);
       byToken.set(token, value);

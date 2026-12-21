@@ -79,6 +79,48 @@ export function withheldPayload(toolName, message) {
 }
 
 /** What the run says about the call: who, where, which model. */
+/**
+ * The text a guardrail checks for a tool's arguments or result: as JSON,
+ * plus every key and string value that JSON writes with escapes, decoded. A
+ * private key's line breaks are `\n` in JSON, and a detector looks for the
+ * value as it is.
+ *
+ * @param {string} json - The arguments or the result as the model gets them
+ * @param {unknown} [value] - The same as a value; parsed from `json` if not given
+ * @returns {string}
+ */
+export function checkedText(json, value) {
+  let data = value;
+  if (data === undefined) {
+    const start = json.trimStart()[0];
+    if (start !== '{' && start !== '[' && start !== '"') return json;
+    try {
+      data = JSON.parse(json);
+    } catch {
+      return json;
+    }
+  }
+  const decoded = [];
+  const visit = (node, depth) => {
+    if (depth > 64 || decoded.length > 10_000) return;
+    if (typeof node === 'string') {
+      if (JSON.stringify(node).length !== node.length + 2) decoded.push(node);
+      return;
+    }
+    if (!node || typeof node !== 'object') return;
+    if (Array.isArray(node)) {
+      for (const item of node) visit(item, depth + 1);
+      return;
+    }
+    for (const [key, item] of Object.entries(node)) {
+      visit(key, depth + 1);
+      visit(item, depth + 1);
+    }
+  };
+  visit(data, 0);
+  return decoded.length ? `${json}\n${decoded.join('\n')}` : json;
+}
+
 function callOf(ctx) {
   const request = ctx?.request || {};
   const refs = ctx?.refs && typeof ctx.refs === 'object' ? ctx.refs : {};
@@ -252,7 +294,7 @@ export function toolGuardrailSeam(deps = {}) {
       const outcome = await check(
         'toolArguments',
         'toolArguments',
-        JSON.stringify(args),
+        checkedText(JSON.stringify(args), args),
         guardrails,
         ctx?.signal
       );
@@ -273,6 +315,8 @@ export function toolGuardrailSeam(deps = {}) {
         return {
           handled: true,
           execution: 'clarification',
+          // The call never runs: the loop logs this stand-in as its result.
+          recordResult: true,
           message: toolMessage(
             info,
             stoppedPayload(toolName, guardrailMessage(blocking[0], call.language))
@@ -347,7 +391,13 @@ export function toolGuardrailSeam(deps = {}) {
       const { guardrails, call, toolId } = found;
       const text = hookContentOf(result);
       if (typeof text !== 'string' || text.length === 0) return;
-      const outcome = await check('toolResult', 'toolResult', text, guardrails, ctx?.signal);
+      const outcome = await check(
+        'toolResult',
+        'toolResult',
+        checkedText(text),
+        guardrails,
+        ctx?.signal
+      );
       persist(outcome.results, 'toolResult', call, toolId);
       const step = Number.isInteger(ctx?.iteration) ? ctx.iteration : 0;
       const callId = info.call?.id ? String(info.call.id) : undefined;

@@ -39,18 +39,29 @@ function storage() {
   }
 }
 
-/** The numbering of one chat: `{ byValue, byToken }`, read once from the tab. */
+/** A placeholder as the server and the browser write it into a message. */
+const WRITTEN_TOKEN = /\[([A-Z][A-Z0-9_]*_\d+)\]/g;
+
+/**
+ * The numbering of one chat, read once from the tab: `{ byValue, byToken,
+ * next }`. `next` counts on per word and outlives the values, so a number is
+ * never given to a second value of the chat.
+ */
 function numberingOf(scope) {
   let numbering = loaded.get(scope);
   if (numbering) return numbering;
-  numbering = { byValue: new Map(), byToken: new Map() };
+  numbering = { byValue: new Map(), byToken: new Map(), next: new Map() };
   try {
-    const entries = JSON.parse(storage()?.getItem(STORAGE_PREFIX + scope) || '[]');
-    for (const entry of Array.isArray(entries) ? entries : []) {
+    const stored = JSON.parse(storage()?.getItem(STORAGE_PREFIX + scope) || '{}');
+    const entries = Array.isArray(stored?.entries) ? stored.entries : [];
+    for (const entry of entries) {
       if (!Array.isArray(entry) || entry.length !== 3) continue;
       const [token, kind, value] = entry.map(String);
       numbering.byToken.set(token, value);
       numbering.byValue.set(`${kind}\u0000${value}`, token);
+    }
+    for (const [word, number] of Object.entries(stored?.next || {})) {
+      if (Number.isSafeInteger(number) && number > 0) numbering.next.set(word, number);
     }
   } catch {
     // An unreadable entry starts the chat's numbering anew.
@@ -60,7 +71,7 @@ function numberingOf(scope) {
 }
 
 function save(scope, numbering) {
-  // The newest values win when there are too many.
+  // The newest values win when there are too many. Their numbers stay used.
   const entries = [...numbering.byValue.entries()]
     .map(([key, token]) => {
       const cut = key.indexOf('\u0000');
@@ -72,10 +83,12 @@ function save(scope, numbering) {
       entries.map(([token, kind, value]) => [`${kind}\u0000${value}`, token])
     );
     numbering.byToken = new Map(entries.map(([token, , value]) => [token, value]));
-    loaded.set(scope, numbering);
   }
   try {
-    storage()?.setItem(STORAGE_PREFIX + scope, JSON.stringify(entries));
+    storage()?.setItem(
+      STORAGE_PREFIX + scope,
+      JSON.stringify({ entries, next: Object.fromEntries(numbering.next) })
+    );
   } catch {
     // Full or blocked: the values stay for this page only.
   }
@@ -88,20 +101,55 @@ function save(scope, numbering) {
  * @param {string} text
  * @param {Array<{kind: string, start: number, end: number}>} findings
  * @param {string|null} scope - The chat; null masks without keeping anything
+ * @param {Array<unknown>} [chatTexts] - The chat's messages: a placeholder they
+ *   hold that this tab did not give out (the server's own) keeps its number,
+ *   so the browser never gives it to another value
  * @returns {string}
  */
-export function maskForChat(text, findings, scope) {
+export function maskForChat(text, findings, scope, chatTexts = []) {
   if (!scope) return maskText(text, findings);
   const numbering = numberingOf(scope);
+  const taken = new Set();
+  for (const chatText of chatTexts) {
+    if (typeof chatText !== 'string') continue;
+    for (const match of chatText.matchAll(WRITTEN_TOKEN)) {
+      if (!numbering.byToken.has(match[1])) taken.add(match[1]);
+    }
+  }
   const before = numbering.byToken.size;
-  const masked = maskText(text, findings, numbering);
+  const masked = maskText(text, findings, { ...numbering, taken });
   if (numbering.byToken.size !== before) save(scope, numbering);
   return masked;
 }
 
 /**
- * The text with the values the browser masked in this chat put back. A
- * placeholder this tab does not know (the server's own, another tab's) stays.
+ * Parts of a message the browser loads or opens by itself: link and image
+ * targets in Markdown and HTML, and bare web addresses. A value restored there
+ * would leave the browser in a request, so they keep their placeholders.
+ */
+const ADDRESS =
+  /\]\([^)]*\)|^[ \t]*\[[^\]\n]+\]:[^\n]*|\b(?:src|srcset|href|action|poster|data)\s*=\s*(?:"[^"]*"|'[^']*'|[^\s>]+)|\b(?:https?|ftp|mailto|data):[^\s<>"'`]+/gim;
+
+/** Whether `text` is a JSON object or list, as a custom answer renderer reads it. */
+function isJson(text) {
+  const start = text.trimStart()[0];
+  if (start !== '{' && start !== '[') return false;
+  try {
+    JSON.parse(text);
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+/**
+ * The text with the values the browser masked in this chat put back, for the
+ * screen only. A placeholder this tab does not know (the server's own,
+ * another tab's) stays, and so does one in an address (see {@link ADDRESS}).
+ * In JSON a value is put back escaped, so the JSON stays readable.
+ *
+ * Never send the result anywhere: feedback, read-aloud and the like take the
+ * message as it came.
  *
  * @param {string} text
  * @param {string|null} scope
@@ -111,7 +159,18 @@ export function restoreForChat(text, scope) {
   if (!scope || typeof text !== 'string' || !text) return text;
   const numbering = numberingOf(scope);
   if (numbering.byToken.size === 0) return text;
-  return restorePlaceholders(text, token => numbering.byToken.get(token));
+  const json = isJson(text);
+  const valueOf = token => {
+    const value = numbering.byToken.get(token);
+    return value === undefined || !json ? value : JSON.stringify(value).slice(1, -1);
+  };
+  let out = '';
+  let at = 0;
+  for (const address of text.matchAll(ADDRESS)) {
+    out += restorePlaceholders(text.slice(at, address.index), valueOf) + address[0];
+    at = address.index + address[0].length;
+  }
+  return out + restorePlaceholders(text.slice(at), valueOf);
 }
 
 /** Forget what this module read (tests). */

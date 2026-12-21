@@ -149,6 +149,10 @@ test('a call a guardrail blocks does not run; the model is told why', async () =
   assert.equal(notices[0].kind, 'toolBlocked');
   const call = events.find(event => event.type === RUN_LOG_EVENTS.TOOL_CALL);
   assert.equal(call.data.execution, 'clarification');
+  // Its stand-in result is logged, so a resumed run does not ask whether it ran.
+  const recorded = events.find(event => event.type === RUN_LOG_EVENTS.TOOL_RESULT);
+  assert.equal(recorded.data.callId, call.data.callId);
+  assert.match(recorded.data.resultPreview, /stopped by a safety check/);
 });
 
 test('a result a guardrail masks keeps its mark in the transcript', async () => {

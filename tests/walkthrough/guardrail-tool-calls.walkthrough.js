@@ -89,7 +89,7 @@ async function putGuardrail(request) {
 defineWalkthrough({
   name: 'guardrail-tool-calls',
   title: 'A guardrail checks what tools receive and return',
-  looks: ['de'],
+  looks: ['dark', 'de'],
   cleanup: async ({ request }) => {
     const removed = await request.delete(`/api/admin/guardrails/${GUARDRAIL_ID}`);
     if (!removed.ok() && removed.status() !== 404) {

@@ -1687,6 +1687,21 @@ export class AgentLoop {
         parallelGroup: groupIndex,
         ...(sideBySide ? { callIndex: position } : {})
       });
+      // A call a seam refused for good (a guardrail stopped it) did not run:
+      // its stand-in result goes into the log too, so a run resumed after a
+      // restart hands it back instead of asking whether the call ran.
+      if (handled.recordResult && typeof handled.message?.content === 'string') {
+        const content = handled.message.content;
+        this._ledger(ledgerId, RUN_LOG_EVENTS.TOOL_RESULT, {
+          step: iteration,
+          callId: call.id || `${call.index}`,
+          toolId,
+          name,
+          resultPreview: previewValue(content),
+          resultBytes: content.length,
+          durationMs: 0
+        });
+      }
       if (handled.message) messages.push(handled.message);
       if (Array.isArray(handled.messages)) messages.push(...handled.messages);
       return { position, messages, terminate: handled.terminate || null };

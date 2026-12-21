@@ -167,3 +167,42 @@ test('values sent to tools as placeholders are said apart from those sent to the
     '2 values were sent to tools outside iHub as placeholders: IBANs (2).'
   );
 });
+
+test('the counts of several tool calls add up', () => {
+  const call = (callId, counts) => ({
+    kind: 'masked',
+    stage: 'toolArguments',
+    step: 1,
+    callId,
+    counts,
+    message: ''
+  });
+  render(
+    <GuardrailNotice notices={[call('call_1', { email: 1 }), call('call_2', { email: 1 })]} />
+  );
+  fireEvent.click(screen.getByRole('button'));
+  expect(screen.getByTestId('guardrail-notice-masked')).toHaveTextContent(
+    '2 values were sent to tools outside iHub as placeholders: email addresses (2).'
+  );
+});
+
+test('a withdrawn answer keeps the lines of its tool calls', () => {
+  render(
+    <GuardrailNotice
+      notices={[
+        {
+          kind: 'toolBlocked',
+          stage: 'toolArguments',
+          step: 1,
+          callId: 'call_1',
+          guardrails: [],
+          kinds: [],
+          message: 'Stopped.'
+        },
+        { kind: 'blocked', stage: 'output', guardrails: [], kinds: [], message: 'Withdrawn.' }
+      ]}
+    />
+  );
+  expect(screen.getByTestId('guardrail-notice-tool')).toBeInTheDocument();
+  expect(screen.getByTestId('guardrail-notice-blocked')).toBeInTheDocument();
+});

@@ -230,8 +230,9 @@ function ChatMessage({
   onUseAnswerInApp = null
 }) {
   // The values "Send masked" kept in this tab go back into the answer on
-  // screen (#4434 Q5). What goes to the server keeps the placeholders
-  // (`givenMessage`).
+  // screen, and into what the person copies or inserts into their document
+  // (#4434 Q5). Whatever goes to a server keeps the placeholders and takes
+  // `givenMessage`: feedback, read aloud, Canvas, "Use in app…".
   const maskScope = useBrowserMaskScope();
   const message = useMemo(
     () =>
@@ -299,6 +300,8 @@ function ChatMessage({
   const fallbackId = useId();
   const messageKey = message.id || fallbackId;
   const answerText = typeof message.content === 'string' ? message.content : '';
+  // The answer as it came, with the placeholders: for what goes to a server.
+  const sentAnswerText = typeof givenMessage.content === 'string' ? givenMessage.content : '';
   // Read aloud: offered on every finished message when a TTS model is set up
   // in Admin → Voice Input and this app has not opted out.
   const readAloud = useReadAloudAvailability(app);
@@ -430,7 +433,7 @@ function ChatMessage({
   // What read aloud speaks: the user's own words, or the answer without its
   // reasoning (thoughts live apart in message.thoughts).
   const speechText = (() => {
-    const text = isUser ? getEditableContent() : answerText;
+    const text = isUser ? getEditableContent() : sentAnswerText;
     return typeof text === 'string' && text.trim() ? text : '';
   })();
   const editTextareaRef = useRef(null);
@@ -1082,7 +1085,7 @@ function ChatMessage({
       rating,
       feedback: comment,
       scale: 'thumbs',
-      messageContent: answerText.substring(0, 300),
+      messageContent: sentAnswerText.substring(0, 300),
       ...(message.runId ? { runId: message.runId } : {})
     });
     setActiveFeedback(rating);
@@ -1104,7 +1107,7 @@ function ChatMessage({
                 id: 'use-in-app',
                 label: t('chatMessage.useInApp', 'Use in app…'),
                 icon: 'chat-bubble-left-right',
-                onSelect: () => onUseAnswerInApp(message)
+                onSelect: () => onUseAnswerInApp(givenMessage)
               }
             ]
           : []),
@@ -1114,7 +1117,7 @@ function ChatMessage({
                 id: 'canvas',
                 label: t('chatMessage.openInCanvas', 'Open in Canvas'),
                 icon: 'document-text',
-                onSelect: () => onOpenInCanvas(message.content)
+                onSelect: () => onOpenInCanvas(givenMessage.content)
               }
             ]
           : []),

@@ -209,6 +209,22 @@ const info = (toolDef, args) => ({
   args
 });
 
+describe('values JSON writes with escapes (#4434 review)', () => {
+  it('checks them as they are, in arguments and results', async () => {
+    const quoted = compiled({
+      stages: ['toolArguments', 'toolResult'],
+      detectors: [{ type: 'wordlist', label: 'company', words: ['ACME "West"'] }]
+    });
+    const { seam } = seamWith([quoted]);
+    const { ctx } = context();
+    const handled = await seam.preTool(ctx, info(CRM_MAIL, { company: 'ACME "West"' }));
+    assert.equal(handled?.handled, true, 'a quoted word in the arguments is found');
+    const result = { message: { content: JSON.stringify({ company: 'ACME "West"' }) } };
+    await seam.filterResult(ctx, info(CRM_MAIL, {}), result);
+    assert.ok(result.replaced || result.message.content.includes('GUARDRAIL'), 'and in the result');
+  });
+});
+
 describe('the tool guardrail seam: arguments', () => {
   it('stops a call that a guardrail blocks: the tool does not run, the chat says why', async () => {
     const { seam, recorded } = seamWith([compiled()]);
@@ -375,6 +391,46 @@ describe('a masked tool result on the wire', () => {
     assert.equal(user.content, `My address is ${EMAIL}?`, 'the user message is not in its stages');
     assert.equal(masking.notice.guardrailIds[0], 'result-mask');
     assert.equal(masking.restore, true);
+  });
+
+  it('refuses images only for a guardrail that reads their message', async () => {
+    const content = createContentGuardrails({
+      resolve: () => [],
+      guardrails: () => [resultGuardrailCompiled({ nonText: 'block' })],
+      secrets: () => [],
+      record: async () => 0,
+      offThread: null
+    });
+    // A person's photo in the chat: the tool-result guardrail does not read it.
+    const masking = await content.prepareMasking({
+      model: { id: 'gpt-cloud' },
+      messages: [
+        {
+          role: 'user',
+          content: 'What is this?',
+          imageData: { base64: 'x', fileType: 'image/png' }
+        },
+        { role: 'tool', content: `IBAN ${IBAN}`, guardrailMask: ['result-mask'] }
+      ]
+    });
+    assert.equal(
+      masking.messages.find(message => message.role === 'tool').content,
+      'IBAN [IBAN_1]'
+    );
+    // An image in the marked result is refused.
+    await assert.rejects(
+      content.prepareMasking({
+        model: { id: 'gpt-cloud' },
+        messages: [
+          {
+            role: 'tool',
+            content: `IBAN ${IBAN}`,
+            imageData: { base64: 'x', fileType: 'image/png' },
+            guardrailMask: ['result-mask']
+          }
+        ]
+      })
+    );
   });
 
   it('is sent as it is when the guardrail no longer masks', async () => {

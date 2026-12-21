@@ -311,6 +311,31 @@ describe('guardrail form helpers', () => {
     ).toBeInTheDocument();
   });
 
+  test('the tester says when a tool keeps its real values, and a bad pattern is explained', () => {
+    render(
+      <GuardrailForm
+        value={{
+          ...personal,
+          action: 'mask',
+          stages: ['toolArguments'],
+          appliesTo: { platform: true, tools: ['mcp:crm:*', 'crm:*'] },
+          restoreFor: ['mcp:crm:*']
+        }}
+        onChange={jest.fn()}
+        isNew={false}
+        choices={{ apps: [], models: [], groups: {} }}
+      />
+    );
+    const fields = screen.getByTestId('guardrail-tool-fields');
+    fireEvent.change(within(fields).getByPlaceholderText('mcp:crm:send_mail'), {
+      target: { value: 'mcp:crm:send_mail' }
+    });
+    expect(screen.getByTestId('guardrail-tools-tester-result')).toHaveTextContent(
+      'But nothing is masked for it, because mcp:crm:* names it'
+    );
+    expect(within(fields).getByText(/"crm:\*" must start with one of/)).toBeInTheDocument();
+  });
+
   test('a masking guardrail checks only what is sent and has no Send anyway', () => {
     const saved = toSaveable({
       ...personal,

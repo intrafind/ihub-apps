@@ -10994,7 +10994,9 @@
         "toolsTesterHelp": "Tool ids: mcp:<server>:<tool>, a2a:<agent>:<skill>, integration:<installation>:<action>, tool:<tool id>.",
         "toolsTesterAll": "Yes: no tools are listed, so it checks every tool.",
         "toolsTesterYes": "Yes, by the pattern {{pattern}}.",
-        "toolsTesterNo": "No: none of the patterns matches."
+        "toolsTesterNo": "No: none of the patterns matches.",
+        "toolsTesterRestored": "But nothing is masked for it, because {{pattern}} names it under the tools that still get the real values.",
+        "toolsTesterRestoredResults": "Its arguments keep the real values, because {{pattern}} names it under the tools that still get them. Only its results are checked."
       },
       "tryIt": {
         "sample": "Sample text",

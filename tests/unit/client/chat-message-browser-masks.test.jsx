@@ -1,7 +1,8 @@
 // SPDX-FileCopyrightText: IntraFind Software AG
 // SPDX-License-Identifier: LicenseRef-iHub-Apps
 
-import { render, screen } from '@testing-library/react';
+import { fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { sendMessageFeedback } from '../../../client/src/api';
 import '@testing-library/jest-dom';
 import ChatMessage from '../../../client/src/features/chat/components/ChatMessage';
 import {
@@ -68,7 +69,14 @@ beforeEach(() => {
 function show(message, scope) {
   return render(
     <BrowserMaskScopeContext value={scope}>
-      <ChatMessage message={message} appId="chat" chatId="chat-1" modelId="m" />
+      <ChatMessage
+        message={message}
+        appId="chat"
+        chatId="chat-1"
+        modelId="m"
+        app={{ id: 'chat', name: { en: 'Chat' } }}
+        isLatestAssistantMessage
+      />
     </BrowserMaskScopeContext>
   );
 }
@@ -83,4 +91,13 @@ test('the user message shows what was sent, and another chat shows the placehold
   expect(screen.queryByText(IBAN, { exact: false })).not.toBeInTheDocument();
   show({ id: 'a2', role: 'assistant', content: 'I paid [IBAN_1].' }, 'chat-2');
   expect(screen.getAllByTestId('content').at(-1)).toHaveTextContent('I paid [IBAN_1].');
+});
+
+test('thumbs feedback sends the answer with the placeholder, never the value', async () => {
+  sendMessageFeedback.mockResolvedValue({});
+  show({ id: 'a3', role: 'assistant', content: 'I paid [IBAN_1].' }, 'chat-1');
+  const up = screen.getByRole('button', { name: 'Helpful' });
+  fireEvent.click(up);
+  await waitFor(() => expect(sendMessageFeedback).toHaveBeenCalledTimes(1));
+  expect(sendMessageFeedback.mock.calls[0][0].messageContent).toBe('I paid [IBAN_1].');
 });

@@ -703,7 +703,11 @@ export async function planRunAgain({ events, files, toolOf, readSpill, callId, n
       pendingCalls.push({
         call,
         disposition: 'result',
-        result: await recordedResult(result, readSpill)
+        result: await recordedResult(result, readSpill),
+        // Masked on its way to the model, as when the tool ran (#4434).
+        ...(Array.isArray(result.guardrailMask) && result.guardrailMask.length
+          ? { guardrailMask: result.guardrailMask }
+          : {})
       });
       continue;
     }

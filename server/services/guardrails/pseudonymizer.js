@@ -571,8 +571,10 @@ export function maskToolArguments(args, guardrails, deps) {
  * @param {Object} [options]
  * @param {Object[]} [options.toolResultGuardrails] - Compiled guardrails that mask the tool
  *   results that name them
- * @returns {{messages: Array<Object>, map: PlaceholderMap, nonText: number}}
- *   `nonText`: image, audio and file parts sent as they are
+ * @returns {{messages: Array<Object>, map: PlaceholderMap, nonText: number,
+ *   nonTextGuardrailIds: string[]}} `nonText`: image, audio and file parts
+ *   sent as they are; `nonTextGuardrailIds`: the guardrails that read a
+ *   message with such parts (a `nonText: "block"` refuses only for those)
  */
 export function maskMessages(messages, guardrails, deps, { toolResultGuardrails = [] } = {}) {
   const map = new PlaceholderMap();
@@ -614,14 +616,19 @@ export function maskMessages(messages, guardrails, deps, { toolResultGuardrails 
     map.incomplete = 'limit';
   };
   let nonText = 0;
+  const nonTextGuardrailIds = new Set();
   // First the detectors over every text, in order, so numbers follow the
   // first occurrence; then every known value again as plain text, so a
   // value the detectors missed in one place (split differently, in a tool
   // argument) is masked there too.
   const detected = list.map(message => {
     if (!message || !masks(message)) return message;
-    nonText += nonTextOf(message);
     const own = forMessage(message);
+    const parts = nonTextOf(message);
+    if (parts > 0) {
+      nonText += parts;
+      for (const guardrail of own) nonTextGuardrailIds.add(guardrail.id);
+    }
     const masked = {
       ...message,
       content: mapContent(message.content, text => maskText(text, own, map, deps))
@@ -636,7 +643,9 @@ export function maskMessages(messages, guardrails, deps, { toolResultGuardrails 
     }
     return masked;
   });
-  if (map.size === 0) return { messages: list, map, nonText };
+  if (map.size === 0) {
+    return { messages: list, map, nonText, nonTextGuardrailIds: [...nonTextGuardrailIds] };
+  }
   const wire = detected.map(message => {
     if (!message || !masks(message)) return message;
     const next = {
@@ -656,7 +665,12 @@ export function maskMessages(messages, guardrails, deps, { toolResultGuardrails 
     }
     return next;
   });
-  return { messages: withHint(wire), map, nonText };
+  return {
+    messages: withHint(wire),
+    map,
+    nonText,
+    nonTextGuardrailIds: [...nonTextGuardrailIds]
+  };
 }
 
 /** Add the placeholder hint to the system prompt, or as one when there is none. */

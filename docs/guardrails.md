@@ -186,7 +186,7 @@ for a warning, **Send masked**. **Send masked** replaces what was found with pla
 `[IBAN_1]`: the model and the chat history get the placeholders, and the values never leave the
 browser. The answer shows the real values again, as long as the browser tab stays open: the tab
 keeps them for that chat, and the same value gets the same placeholder in later messages. In
-another tab, or after the tab was closed, the answer shows the placeholders. Turn it off by leaving **Send masked** out of the guardrail's choices (`warnChoices`). The
+another tab, or after the tab was closed, the answer shows the placeholders. Only the screen, **Copy** and **Insert into document** get the real values. Feedback, read aloud, Canvas and **Use in app** get the placeholders, and so do links and images in the answer. Turn it off by leaving **Send masked** out of the guardrail's choices (`warnChoices`). The
 dialog leaves **Send masked** out when the message holds more findings than the browser can list
 (50 per pattern) or is longer than 100,000 characters.
 

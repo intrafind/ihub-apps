@@ -35,7 +35,12 @@ parentPort.on('message', ({ id, payload }) => {
       parentPort.postMessage({
         id,
         ok: true,
-        result: { messages: masked.messages, map: masked.map.toJSON(), nonText: masked.nonText }
+        result: {
+          messages: masked.messages,
+          map: masked.map.toJSON(),
+          nonText: masked.nonText,
+          nonTextGuardrailIds: masked.nonTextGuardrailIds
+        }
       });
       return;
     }

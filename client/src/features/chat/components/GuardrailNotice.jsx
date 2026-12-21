@@ -95,12 +95,18 @@ const KIND_NAMES = {
   custom: 'values that match a rule'
 };
 
-/** "email addresses (2), IBANs (1)": kinds and counts, never the values. */
-function maskedList(t, language, notices) {
+/**
+ * "email addresses (2), IBANs (1)": kinds and counts, never the values.
+ *
+ * Each request to the model masks the whole conversation again, so its
+ * notices repeat earlier counts: the largest one is the total. Each tool call
+ * is masked on its own, so its counts add up (`sum`).
+ */
+function maskedList(t, language, notices, sum = false) {
   const counts = {};
   for (const notice of notices) {
     for (const [kind, count] of Object.entries(notice.counts || {})) {
-      counts[kind] = Math.max(counts[kind] || 0, count);
+      counts[kind] = sum ? (counts[kind] || 0) + count : Math.max(counts[kind] || 0, count);
     }
   }
   const items = Object.entries(counts).map(
@@ -130,7 +136,7 @@ function MaskedChip({ notices }) {
   const toModel = notices.filter(notice => notice.stage !== 'toolArguments');
   const toTools = notices.filter(notice => notice.stage === 'toolArguments');
   const model = maskedList(t, i18n?.language, toModel);
-  const tools = maskedList(t, i18n?.language, toTools);
+  const tools = maskedList(t, i18n?.language, toTools, true);
   const nonText = notices.some(notice => notice.nonText > 0);
   return (
     <div className="mb-2 text-xs" data-testid="guardrail-notice-masked">
@@ -220,14 +226,18 @@ export default function GuardrailNotice({ notices }) {
     ) : null;
   const blocked = notices.find(notice => notice.kind === 'blocked');
   if (blocked) {
+    // A withdrawn answer keeps what happened to its tool calls before.
     return (
-      <p
-        data-testid="guardrail-notice-blocked"
-        className="mb-2 flex items-start gap-1.5 text-xs text-fg-muted"
-      >
-        <Icon name="shield-exclamation" size="sm" className="mt-px shrink-0" />
-        <span>{blockedLine(t, language, blocked)}</span>
-      </p>
+      <>
+        {chip}
+        <p
+          data-testid="guardrail-notice-blocked"
+          className="mb-2 flex items-start gap-1.5 text-xs text-fg-muted"
+        >
+          <Icon name="shield-exclamation" size="sm" className="mt-px shrink-0" />
+          <span>{blockedLine(t, language, blocked)}</span>
+        </p>
+      </>
     );
   }
   const warnings = notices.filter(notice => notice.kind === 'warning');

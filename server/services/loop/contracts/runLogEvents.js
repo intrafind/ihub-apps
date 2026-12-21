@@ -613,7 +613,8 @@ export const toolResultData = z.object({
    * The guardrails that mask this result on its way to the model (#4434):
    * a run continued after a restart hands it back masked.
    */
-  guardrailMask: z.array(z.string().max(200)).max(50).optional(),
+  // Every masking guardrail that may match: the config allows 200.
+  guardrailMask: z.array(z.string().max(200)).max(200).optional(),
   /** Where the call looked: the projects or the search profile, by name. */
   places: z.array(placeSchema).max(MAX_PLACES).optional(),
   /** A `delegate` call: how its sub-agent ended (see `toolCallData.child`). */

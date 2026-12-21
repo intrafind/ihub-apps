@@ -496,6 +496,17 @@ test('a source URL with digits the result lacks drops the source, not the fact',
   assert.equal(facts[0].source, null, 'the unknown URL is dropped');
 });
 
+test('a placeholder of a masked result is no figure the result must hold', () => {
+  const content =
+    'Contacts: ' + Array.from({ length: 10 }, (_, i) => `p${i}@example.com`).join(', ');
+  const { facts, dropped } = verifyDigest(
+    { facts: [{ ref: 'r1', text: 'The last contact is [EMAIL_10].' }], notFound: [] },
+    new Map([['r1', { ref: 'r1', content }]])
+  );
+  assert.equal(dropped, 0);
+  assert.equal(facts.length, 1);
+});
+
 test('a long run of digit groups is read in linear time', () => {
   const run = Array.from({ length: 20_000 }, () => '123').join(' ');
   const started = Date.now();

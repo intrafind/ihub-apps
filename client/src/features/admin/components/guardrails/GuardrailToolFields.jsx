@@ -4,7 +4,8 @@
 import { useId, useMemo, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { HELP_CLASS, INPUT_CLASS, LABEL_CLASS } from '../formStyles';
-import { toolPatternMatches, toolPatternProblem } from '../../../../../../shared/toolRules.js';
+import { toolPatternIssue, toolPatternMatches } from '../../../../../../shared/toolRules.js';
+import { toolRulesProblemMessage } from '../ToolRulesConfig';
 
 /** The patterns of a text area, one per line, without empty lines. */
 export function patternsOf(lines) {
@@ -13,10 +14,13 @@ export function patternsOf(lines) {
 
 /** A list of tool patterns, one per line, with what is wrong with them. */
 function PatternsField({ label, help, value, onChange, placeholder }) {
+  const { t } = useTranslation();
   const id = useId();
+  // The texts of the tool rules page, in the admin's language, without a field name.
   const problems = patternsOf(value)
-    .map(pattern => toolPatternProblem(pattern))
-    .filter(Boolean);
+    .map(pattern => toolPatternIssue(pattern, ''))
+    .filter(Boolean)
+    .map(issue => toolRulesProblemMessage(issue, t).replace(/^:\s*/, ''));
   return (
     <div>
       <label htmlFor={id} className={LABEL_CLASS}>
@@ -63,13 +67,21 @@ export default function GuardrailToolFields({ value, set }) {
   const masksArguments = value.action === 'mask' && (value.stages || []).includes('toolArguments');
 
   const patternKey = patternsOf(tools).join('\n');
+  const restoreKey = masksArguments ? patternsOf(value.restoreFor).join('\n') : '';
+  const checksResults = (value.stages || []).includes('toolResult');
   const tested = useMemo(() => {
     const id = testId.trim();
     if (!id) return null;
     const patterns = patternKey ? patternKey.split('\n') : [];
-    if (patterns.length === 0) return { all: true };
-    return { pattern: patterns.find(pattern => toolPatternMatches(pattern, id)) || null };
-  }, [testId, patternKey]);
+    const pattern = patterns.find(candidate => toolPatternMatches(candidate, id)) || null;
+    if (patterns.length > 0 && !pattern) return { pattern: null };
+    // A tool named under "still get the real values" gets its arguments as
+    // they are: the guardrail then checks only its results, if it checks them.
+    const restoredBy = restoreKey
+      ? restoreKey.split('\n').find(candidate => toolPatternMatches(candidate, id)) || null
+      : null;
+    return { all: patterns.length === 0, pattern, restoredBy };
+  }, [testId, patternKey, restoreKey]);
 
   return (
     <div className="space-y-4" data-testid="guardrail-tool-fields">
@@ -119,6 +131,22 @@ export default function GuardrailToolFields({ value, set }) {
                     pattern: tested.pattern
                   })
                 : t('admin.guardrails.edit.toolsTesterNo', 'No: none of the patterns matches.'))}
+          {tested?.restoredBy && (
+            <>
+              {' '}
+              {checksResults
+                ? t(
+                    'admin.guardrails.edit.toolsTesterRestoredResults',
+                    'Its arguments keep the real values, because {{pattern}} names it under the tools that still get them. Only its results are checked.',
+                    { pattern: tested.restoredBy }
+                  )
+                : t(
+                    'admin.guardrails.edit.toolsTesterRestored',
+                    'But nothing is masked for it, because {{pattern}} names it under the tools that still get the real values.',
+                    { pattern: tested.restoredBy }
+                  )}
+            </>
+          )}
         </p>
       </div>
       {masksArguments && (
