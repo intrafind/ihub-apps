@@ -9219,7 +9219,7 @@
         "description": "Beschreibung",
         "enabled": "Aktiviert",
         "default": "Standardvorlage – gilt für jede App, die keine eigene Vorlage festlegt",
-        "createFirst": "Legen Sie die Vorlage zuerst an; danach können Sie Ihre Word- und PowerPoint-Vorlagen hochladen, den Firmennamen festlegen und Felder anlegen.",
+        "createFirst": "Legen Sie die Vorlage zuerst an; danach können Sie Ihre Word-, PowerPoint- und PDF-Vorlagen hochladen, den Firmennamen festlegen und Felder anlegen.",
         "brand": "Firma und Marke",
         "brandHelp": "Wird in Diagrammen, Tabellen, PDFs und Webseiten und für den Platzhalter {{company}} verwendet. Farben und Schriften werden aus den Designs der Word- und PowerPoint-Vorlagen gelesen; legen Sie hier nur eine Farbe fest, wenn Sie sie überschreiben wollen.",
         "primaryColor": "Primärfarbe",
@@ -9245,7 +9245,9 @@
         "marginsFromWord": "Ränder der Word-Vorlage verwenden",
         "marginsDefault": "Standardränder verwenden",
         "fields": "Felder",
-        "fieldsHelp": "Eigene Platzhalter in der Word-Vorlage, etwa {{classification}} oder {{department}}. Das Modell erfährt, welche Felder eine Vorlage hat, und fragt bei einem Pflichtfeld ohne Wert die Nutzerin oder den Nutzer."
+        "fieldsHelp": "Eigene Platzhalter in der Word-Vorlage, etwa {{classification}} oder {{department}}. Das Modell erfährt, welche Felder eine Vorlage hat, und fragt bei einem Pflichtfeld ohne Wert die Nutzerin oder den Nutzer.",
+        "pdfTemplate": "PDF-Vorlage",
+        "pdfTemplateHelp": "Laden Sie ein PDF mit einer Seite hoch, etwa mit Logo, Farbbändern und Fußzeilen. Es liegt unter jeder Seite der PDFs, die iHub erstellt, und die PDFs übernehmen sein Seitenformat. Stellen Sie die PDF-Ränder so ein, dass der Text es nicht verdeckt."
       },
       "files": {
         "uploaded": "„{{name}}“ hochgeladen.",
@@ -9254,7 +9256,8 @@
         "none": "Keine Datei",
         "replace": "Ersetzen",
         "upload": "Hochladen",
-        "removeNamed": "{{name}} entfernen"
+        "removeNamed": "{{name}} entfernen",
+        "pdfTemplate": "PDF-Vorlage"
       },
       "title": "Dokumentvorlagen",
       "word": {
@@ -9293,7 +9296,8 @@
       "parts": {
         "word": "Word-Vorlage",
         "powerpoint": "PowerPoint-Vorlage",
-        "fields": "{{count}} Felder"
+        "fields": "{{count}} Felder",
+        "pdf": "PDF-Vorlage"
       },
       "list": {
         "deleted": "„{{name}}“ gelöscht.",
@@ -9349,6 +9353,10 @@
         "nameInvalid": "Zuerst ein Buchstabe, dann Buchstaben, Ziffern oder „_“ (bis zu 32 Zeichen).",
         "nameBuiltIn": "„{{name}}“ ist ein eingebauter Platzhalter und kann kein Feld sein.",
         "nameTaken": "Dieses Feld gibt es schon."
+      },
+      "pdfTemplate": {
+        "page": "Seite: {{size}} {{orientation}}",
+        "otherSize": "Seite: {{width}} × {{height}} pt. Kein Standardformat: Die PDFs behalten ihr eigenes Format, und die Seite wird eingepasst."
       }
     },
     "integrationReleases": {
