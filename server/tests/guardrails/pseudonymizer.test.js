@@ -154,6 +154,22 @@ describe('masking completely or not at all', () => {
     );
   });
 
+  it('keeps what the other detectors found when one fails', () => {
+    const failing = {
+      secrets: () => [],
+      runRegex: () => {
+        throw new Error('timeout');
+      }
+    };
+    const guardrail = maskGuardrail({
+      detectors: [custom('code', 'x+'), { type: 'builtin', patterns: ['email'] }],
+      onError: 'open'
+    });
+    const masked = maskMessages([{ role: 'user', content: `xx ${EMAIL}` }], [guardrail], failing);
+    assert.equal(masked.map.incomplete, null);
+    assert.equal(masked.messages.at(-1).content, 'xx [EMAIL_1]');
+  });
+
   it('detects values in the arguments of earlier tool calls', () => {
     const { messages } = mask([
       { role: 'user', content: 'send it' },

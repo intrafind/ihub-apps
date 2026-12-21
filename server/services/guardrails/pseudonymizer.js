@@ -197,20 +197,24 @@ export function maskText(text, guardrails, map, { secrets, runRegex }) {
     const findings = [];
     let truncated = 0;
     for (const guardrail of guardrails) {
-      try {
-        if (guardrail.detectors.some(detector => detector.type === 'secrets')) {
-          findings.push(...findSecrets(current, secrets()));
+      // One detector at a time, so a failing one (a custom pattern that ran
+      // out of time) keeps what the others found. As the guardrail says, a
+      // failure refuses the call or lets that detector's values pass.
+      for (const detector of guardrail.detectors) {
+        try {
+          if (detector.type === 'secrets') {
+            findings.push(...findSecrets(current, secrets()));
+            continue;
+          }
+          const found = detectPatterns(current, [detector], {
+            runRegex,
+            compiled: guardrail.compiled
+          });
+          findings.push(...found.findings);
+          truncated += found.truncated;
+        } catch {
+          if (guardrail.onError !== 'open') map.incomplete = 'error';
         }
-        const found = detectPatterns(current, guardrail.detectors, {
-          runRegex,
-          compiled: guardrail.compiled
-        });
-        findings.push(...found.findings);
-        truncated += found.truncated;
-      } catch {
-        // A detector failed (a custom pattern ran out of time): as the
-        // guardrail says, the call is refused or this guardrail lets it pass.
-        if (guardrail.onError !== 'open') map.incomplete = 'error';
       }
     }
     const placeholders = [...current.matchAll(PLACEHOLDER)].map(match => ({
