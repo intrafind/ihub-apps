@@ -140,6 +140,54 @@ test('with restore off the answer keeps the placeholders', async () => {
   assert.equal(text, 'Ich schreibe an [EMAIL_1].');
 });
 
+test('with restore off tools still get the values', async () => {
+  const delta = call => ({
+    choices: [{ index: 0, delta: { tool_calls: [call] }, finish_reason: null }]
+  });
+  const { client } = setup({
+    overrides: { restore: false },
+    events: [
+      delta({ index: 0, id: 'c1', type: 'function', function: { name: 'send', arguments: '' } }),
+      delta({ index: 0, function: { arguments: '{"to":"[EMAIL_1]"}' } }),
+      { choices: [{ index: 0, delta: {}, finish_reason: 'tool_calls' }] },
+      '[DONE]'
+    ]
+  });
+  const { result } = await drain(
+    await client.execute({ modelId: 'oa', messages: [{ role: 'user', content: EMAIL }] })
+  );
+  assert.deepEqual(JSON.parse(result.toolCalls[0].function.arguments), { to: EMAIL });
+});
+
+test('a request that fails before the provider answers records no masked notice', async () => {
+  const { client, ledger } = setup();
+  client.transport = async () => {
+    throw new Error('connection refused');
+  };
+  await assert.rejects(async () => {
+    const stream = await client.execute({
+      modelId: 'oa',
+      messages: [{ role: 'user', content: EMAIL }]
+    });
+    await drain(stream);
+  });
+  assert.equal(ledger.filter(e => e.type === RUN_LOG_EVENTS.GUARDRAIL_NOTICE).length, 0);
+});
+
+test('a guardrail that refuses images refuses an image beside the text (imageData)', async () => {
+  const { client, calls } = setup({ overrides: { nonText: 'block' } });
+  await assert.rejects(
+    client.execute({
+      modelId: 'oa',
+      messages: [
+        { role: 'user', content: EMAIL, imageData: [{ base64: 'AAAA', fileType: 'image/png' }] }
+      ]
+    }),
+    err => err.code === LLM_ERROR_CODES.GUARDRAIL_BLOCKED
+  );
+  assert.equal(calls.length, 0);
+});
+
 test('a guardrail that refuses images refuses a request with one', async () => {
   const { client, calls } = setup({ overrides: { nonText: 'block' } });
   await assert.rejects(

@@ -108,7 +108,7 @@ export function peopleText(count, t) {
  * @returns {{title: string, message: string, consequence: string}}
  */
 export function modeSwitchText({ next, stats, t }) {
-  if (next.action === 'mask') return maskSwitchText({ stats, t });
+  if (next.action === 'mask') return maskSwitchText({ stats, t, restore: next.restore !== false });
   const action = next.action === 'block' ? 'block' : 'warn';
   const messages = stats?.events || 0;
   const people = stats?.people || 0;
@@ -145,7 +145,7 @@ export function modeSwitchText({ next, stats, t }) {
 }
 
 /** The confirmation of a switch to masking: the request still goes out, with placeholders. */
-function maskSwitchText({ stats, t }) {
+function maskSwitchText({ stats, t, restore }) {
   const messages = stats?.events || 0;
   const message = !stats
     ? t(
@@ -163,10 +163,15 @@ function maskSwitchText({ stats, t }) {
   return {
     title: t('admin.guardrails.switch.title.mask', 'Start masking values?'),
     message,
-    consequence: t(
-      'admin.guardrails.switch.consequence.mask',
-      'From the next message on, the model gets placeholders such as [EMAIL_1] instead of the values it finds. People see the real values in the answer.'
-    )
+    consequence: restore
+      ? t(
+          'admin.guardrails.switch.consequence.mask',
+          'From the next message on, the model gets placeholders such as [EMAIL_1] instead of the values it finds. People see the real values in the answer.'
+        )
+      : t(
+          'admin.guardrails.switch.consequence.maskKeep',
+          'From the next message on, the model gets placeholders such as [EMAIL_1] instead of the values it finds. The answer shows the placeholders; tools still get the real values.'
+        )
   };
 }
 
@@ -199,11 +204,12 @@ export function toSaveable(guardrail) {
   const description = cleanLocalized(guardrail.description);
   if (description) out.description = description;
   else delete out.description;
+  // Masking changes what is sent: requests only, never in the browser. Set
+  // before the scope is cleaned, so the scope of the request is kept.
+  if (out.action === 'mask') out.stages = ['input'];
   if (!out.stages?.includes('input')) delete out.scope;
   if (out.action === 'block' || out.action === 'mask') delete out.warnChoices;
   if (out.action === 'mask') {
-    // Masking changes what is sent: requests only, never in the browser.
-    out.stages = ['input'];
     if (out.browser) out.browser = { ...out.browser, enabled: false };
     delete out.override;
   } else {

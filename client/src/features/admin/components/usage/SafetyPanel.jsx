@@ -15,7 +15,7 @@ import { ActionBadge, guardrailName } from '../guardrails/guardrailUi';
 import { rangeAround } from './useUsageReportState';
 
 const PAGE_SIZE = 50;
-const ACTIONS = ['block', 'warn', 'observe', 'pass'];
+const ACTIONS = ['block', 'warn', 'mask', 'observe', 'pass'];
 const TH = 'px-3 py-2 text-left text-xs font-medium uppercase tracking-wide text-fg-muted';
 const TD = 'px-3 py-2 text-sm tabular-nums text-fg whitespace-nowrap';
 const SELECT =

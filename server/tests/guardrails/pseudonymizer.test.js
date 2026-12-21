@@ -118,6 +118,95 @@ describe('maskMessages', () => {
   });
 });
 
+describe('masking completely or not at all', () => {
+  const custom = (label, pattern) => ({ type: 'regex', label, pattern });
+
+  it('masks overlapping findings as one span', () => {
+    const guardrail = maskGuardrail({
+      detectors: [custom('first', 'abcdef'), custom('second', 'defghi')]
+    });
+    const { messages } = mask([{ role: 'user', content: 'x abcdefghi y' }], [guardrail]);
+    assert.equal(messages.at(-1).content, 'x [FIRST_1] y');
+  });
+
+  it('marks the masking incomplete when there are more values than one call holds', () => {
+    const many = Array.from({ length: 2100 }, (_, i) => `p${i}@example.com`).join(' ');
+    const { map } = mask([{ role: 'user', content: many }]);
+    assert.equal(map.incomplete, 'limit');
+  });
+
+  it('marks it incomplete when a detector fails and the guardrail refuses on errors', () => {
+    const failing = {
+      secrets: () => [],
+      runRegex: () => {
+        throw new Error('timeout');
+      }
+    };
+    const closed = maskGuardrail({ detectors: [custom('code', 'x+')], onError: 'closed' });
+    const open = maskGuardrail({ detectors: [custom('code', 'x+')], onError: 'open' });
+    assert.equal(
+      maskMessages([{ role: 'user', content: 'xx' }], [closed], failing).map.incomplete,
+      'error'
+    );
+    assert.equal(
+      maskMessages([{ role: 'user', content: 'xx' }], [open], failing).map.incomplete,
+      null
+    );
+  });
+
+  it('detects values in the arguments of earlier tool calls', () => {
+    const { messages } = mask([
+      { role: 'user', content: 'send it' },
+      {
+        role: 'assistant',
+        content: '',
+        tool_calls: [
+          {
+            id: 'c1',
+            type: 'function',
+            function: { name: 'send', arguments: JSON.stringify({ to: EMAIL }) }
+          }
+        ]
+      }
+    ]);
+    assert.deepEqual(JSON.parse(messages.at(-1).tool_calls[0].function.arguments), {
+      to: '[EMAIL_1]'
+    });
+  });
+
+  it('counts images and audio beside the text', () => {
+    const { nonText } = mask([
+      {
+        role: 'user',
+        content: EMAIL,
+        imageData: [{ base64: 'A' }, { base64: 'B' }],
+        audioData: { base64: 'C' }
+      }
+    ]);
+    assert.equal(nonText, 3);
+  });
+
+  it('never masks inside a placeholder and keeps secrets that differ by case apart', () => {
+    const guardrail = maskGuardrail({
+      detectors: [{ type: 'wordlist', label: 'acme', words: ['acme'] }]
+    });
+    const { messages } = mask([{ role: 'user', content: 'acme and ACME' }], [guardrail]);
+    assert.equal(messages.at(-1).content, '[ACME_1] and [ACME_1]');
+    const secretGuardrail = maskGuardrail({ detectors: [{ type: 'secrets' }] });
+    const secrets = ['Sk-AbCdEfGhIjKlMnOpQr12', 'sk-abcdefghijklmnopqr12'];
+    const masked = maskMessages(
+      [{ role: 'user', content: `${secrets[0]} ${secrets[1]}` }],
+      [secretGuardrail],
+      { secrets: () => secrets }
+    );
+    assert.equal(masked.map.size, 2);
+    assert.equal(
+      unmaskText(masked.messages.at(-1).content, masked.map),
+      `${secrets[0]} ${secrets[1]}`
+    );
+  });
+});
+
 describe('unmasking', () => {
   const { map } = mask([{ role: 'user', content: `${EMAIL} ${IBAN}` }]);
 
@@ -129,6 +218,30 @@ describe('unmasking', () => {
       `${EMAIL} ${EMAIL} ${EMAIL} ${EMAIL} ${EMAIL} ${EMAIL} ${IBAN} [PHONE_1] [EMAIL_7]`
     );
     assert.equal(unmaskText('MY_EMAIL_1 stays', map), 'MY_EMAIL_1 stays');
+  });
+
+  it('restores kinds with digits and long labels, also when streamed in pieces', () => {
+    const label = 'customerAccountNumberOfTheBank2';
+    const guardrail = maskGuardrail({
+      detectors: [{ type: 'regex', label, pattern: 'K-\\d{4}' }]
+    });
+    const masked = mask([{ role: 'user', content: 'Konto K-1234' }], [guardrail]);
+    const token = masked.messages.at(-1).content.match(/\[([A-Z0-9_]+)\]/)[0];
+    assert.ok(token.length + 6 <= MAX_HOLD_BACK, token);
+    assert.equal(unmaskText(`see ${token}`, masked.map), 'see K-1234');
+    const unmasker = createUnmasker(masked.map);
+    const encoded = `%5B${token.slice(1, -1)}%5D`;
+    let out = '';
+    for (const piece of ['x ', encoded.slice(0, 20), encoded.slice(20), ' y'])
+      out += unmasker.push(piece);
+    out += unmasker.flush();
+    assert.equal(out, 'x K-1234 y');
+    const digits = maskGuardrail({
+      detectors: [{ type: 'regex', label: 'account2', pattern: 'K-\\d{4}' }]
+    });
+    const second = mask([{ role: 'user', content: 'K-9999' }], [digits]);
+    assert.equal(second.messages.at(-1).content, '[ACCOUNT2_1]');
+    assert.equal(unmaskText('[ACCOUNT2_1]', second.map), 'K-9999');
   });
 
   it('restores placeholders split across chunks and holds back little', () => {

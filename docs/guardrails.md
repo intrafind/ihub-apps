@@ -109,7 +109,7 @@ person still sees and keeps the real values:
   tells the model to use the placeholders as written.
 - The answer shows the real values again, also when the model writes `[EMAIL 1]`, `EMAIL_1` or a
   link with `%5BEMAIL_1%5D`. Clear **Show people the real values in the answer** (`restore`)
-  to show the placeholders instead.
+  to show the placeholders instead; tools still get the real values.
 - Tool calls run with the real values, and what a tool returns is masked again before the model
   reads it.
 - The chat, its history, exports and the run records keep the real values. iHub keeps the list of
@@ -120,7 +120,9 @@ person still sees and keeps the real values:
 A masking guardrail checks only what is sent, not the answer, and has no **Send anyway** and no
 browser check. Images, audio and files that go to the model as they are cannot be masked: they
 pass, or the message is refused with **Refuse messages with images, audio or files that cannot be
-masked** (`nonText: "block"`). A thinking text that the model shows keeps its placeholders. Masking does not hide a value that no detector finds, so
+masked** (`nonText: "block"`). A thinking text that the model shows keeps its placeholders. When iHub cannot mask everything it found, for example more than 2,000 values in one call, or a
+custom pattern that ran out of time while **When the check fails** says to refuse, the message is
+refused instead of being sent partly masked. Masking does not hide a value that no detector finds, so
 measure the guardrail first under **Evaluation**.
 
 ## Check in the browser

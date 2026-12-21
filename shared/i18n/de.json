@@ -11396,7 +11396,8 @@
         "consequence": {
           "block": "Ab der nächsten Nachricht sehen Nutzer die Meldung der Guardrail statt einer Antwort, wenn sie etwas findet.",
           "warn": "Ab der nächsten Nachricht sehen Nutzer die Meldung der Guardrail mit der Antwort, wenn sie in einer Antwort etwas findet. Eine Warnung zu einer Nachricht wird wie unter „Wo niemand auf eine Warnung antworten kann“ behandelt, bis der Chat vor dem Senden nachfragt.",
-          "mask": "Ab der nächsten Nachricht erhält das Modell Platzhalter wie [EMAIL_1] statt der gefundenen Werte. In der Antwort sehen die Personen die echten Werte."
+          "mask": "Ab der nächsten Nachricht erhält das Modell Platzhalter wie [EMAIL_1] statt der gefundenen Werte. In der Antwort sehen die Personen die echten Werte.",
+          "maskKeep": "Ab der nächsten Nachricht erhält das Modell Platzhalter wie [EMAIL_1] statt der gefundenen Werte. Die Antwort zeigt die Platzhalter; Werkzeuge erhalten weiterhin die echten Werte."
         },
         "confirm": "Speichern und anwenden"
       },

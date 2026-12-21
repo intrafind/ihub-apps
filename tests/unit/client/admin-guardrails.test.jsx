@@ -264,6 +264,14 @@ describe('guardrail form helpers', () => {
     const blocking = toSaveable({ ...personal, action: 'block', restore: false, nonText: 'block' });
     expect(blocking).not.toHaveProperty('restore');
     expect(blocking).not.toHaveProperty('nonText');
+    const noStage = toSaveable({
+      ...personal,
+      action: 'mask',
+      stages: [],
+      scope: ['systemPrompt']
+    });
+    expect(noStage.stages).toEqual(['input']);
+    expect(noStage.scope).toEqual(['systemPrompt']);
   });
 
   test('the switch dialog explains masking', () => {

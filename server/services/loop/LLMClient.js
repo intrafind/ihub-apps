@@ -899,14 +899,9 @@ export class LLMClient {
           checkSignal || undefined,
           () => abortError('Aborted while the guardrails checked the request')
         );
+        // Its notice is recorded once the provider answers (below): only then
+        // did the placeholders go out.
         masking = this.contentGuardrails.prepareMasking?.({ ...guardrailCall, messages }) || null;
-        if (masking) {
-          // Recorded before the request, so a reattached chat says it too.
-          this._ledger(telemetry.runId || null, RUN_LOG_EVENTS.GUARDRAIL_NOTICE, {
-            step: Number.isInteger(telemetry.step) ? telemetry.step : 0,
-            ...masking.notice
-          });
-        }
         outputFilter = this.contentGuardrails.createOutputFilter(guardrailCall);
       } catch (caught) {
         if (timer) clearTimeout(timer);
@@ -1240,18 +1235,20 @@ export class LLMClient {
     // Values back in place of the placeholders of a masked request (#4434),
     // before the output guardrails: they check what the person will read.
     // Text is held back only while a placeholder may still be open; tool
-    // calls are held whole and released with the complete chunk.
+    // calls are held whole and released with the complete chunk. Tools always
+    // get the values; `restore: false` keeps the placeholders in the text only.
     const unmasker = masking?.restore ? createUnmasker(masking.map) : null;
-    let unmaskDone = !unmasker;
+    let unmaskDone = !masking;
     const maskedToolCalls = [];
     const unmaskChunk = chunk => {
       if (unmaskDone) return chunk;
       if (chunk.tool_calls.length) mergeToolCallDeltas(maskedToolCalls, chunk.tool_calls);
-      let text = unmasker.push(chunk.content.join(''));
+      const content = chunk.content.join('');
+      let text = unmasker ? unmasker.push(content) : content;
       let toolCalls = [];
       if (chunk.complete) {
         unmaskDone = true;
-        text += unmasker.flush();
+        if (unmasker) text += unmasker.flush();
         toolCalls = unmaskToolCalls(
           maskedToolCalls.map(call => ({ ...call, function: { ...call.function } })),
           masking.map
@@ -1259,14 +1256,17 @@ export class LLMClient {
       }
       return { ...chunk, content: text ? [text] : [], tool_calls: toolCalls };
     };
-    // The chat says once, on the first chunk, that values went out as placeholders.
+    // The chat says once, on the first chunk, that values went out as
+    // placeholders: the provider answered, so the request was sent. Recorded
+    // in the run log too, so a reattached chat says it.
     let maskNotice = masking ? masking.notice : null;
     const processChunk = chunk => {
       const shown = filterChunk(unmaskChunk(chunk));
-      if (!maskNotice || shown.guardrail) return shown;
-      const notice = maskNotice;
+      if (!maskNotice) return shown;
+      const notice = { step, ...maskNotice };
       maskNotice = null;
-      return { ...shown, guardrail: { step, ...notice } };
+      this._ledger(runId, RUN_LOG_EVENTS.GUARDRAIL_NOTICE, notice);
+      return shown.guardrail ? shown : { ...shown, guardrail: notice };
     };
     // A stream that ended without a `complete` chunk: release the held tail.
     const finishFilter = () => {

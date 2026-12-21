@@ -10860,7 +10860,8 @@
         "consequence": {
           "block": "From the next message on, people see the guardrail message instead of an answer when it finds something.",
           "warn": "From the next message on, people see the guardrail message with the answer when it finds something in an answer. A warning on a message is handled as set under \"Where nobody can answer a warning\" until the chat asks people before sending.",
-          "mask": "From the next message on, the model gets placeholders such as [EMAIL_1] instead of the values it finds. People see the real values in the answer."
+          "mask": "From the next message on, the model gets placeholders such as [EMAIL_1] instead of the values it finds. People see the real values in the answer.",
+          "maskKeep": "From the next message on, the model gets placeholders such as [EMAIL_1] instead of the values it finds. The answer shows the placeholders; tools still get the real values."
         },
         "confirm": "Save and apply"
       },

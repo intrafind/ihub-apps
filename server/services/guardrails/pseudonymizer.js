@@ -23,8 +23,18 @@ import { findSecrets } from './runChain.js';
 export const PLACEHOLDER_HINT =
   'Some values were replaced by placeholders such as [EMAIL_1]. Use them exactly as written.';
 
-/** The most characters the stream holds back while a placeholder may still be open. */
-export const MAX_HOLD_BACK = 32;
+/**
+ * The most characters the stream holds back while a placeholder may still be
+ * open. The longest placeholder as written back, `%5B` + a kind of
+ * {@link MAX_KIND_LENGTH} + `_` + six digits + `%5D`, is shorter.
+ */
+export const MAX_HOLD_BACK = 40;
+
+/** The longest placeholder kind, so every placeholder fits the hold-back. */
+const MAX_KIND_LENGTH = 24;
+
+/** Kinds whose values are compared case-sensitively (keys differ by case). */
+const CASE_SENSITIVE_KINDS = new Set(['SECRET', 'PROVIDER_KEY', 'PRIVATE_KEY']);
 
 /** A value shorter than this is not looked for again as plain text. */
 const MIN_LITERAL_LENGTH = 3;
@@ -52,7 +62,8 @@ export function placeholderKind(finding) {
     .replace(/[^A-Za-z0-9]+/g, '_')
     .replace(/^_+|_+$/g, '')
     .toUpperCase();
-  return /^[A-Z]/.test(kind) ? kind.slice(0, 40) : `VALUE_${kind}`.slice(0, 40);
+  const named = /^[A-Z]/.test(kind) ? kind : `VALUE_${kind}`;
+  return named.slice(0, MAX_KIND_LENGTH).replace(/_+$/, '');
 }
 
 const escapeRegex = text => text.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
@@ -75,7 +86,24 @@ export class PlaceholderMap {
     this.taken = new Set();
     /** @type {Record<string, number>} kind → distinct values */
     this.counts = {};
+    /**
+     * Why the masking is not complete, or null: `limit` (too many values, or
+     * the detectors still stopped at their limit) or `error` (a detector of a
+     * guardrail with `onError: "closed"` failed). An incomplete masking is
+     * never sent.
+     */
+    this.incomplete = null;
     this._literal = null;
+  }
+
+  /** The key of a value: case-insensitive, except for keys and passwords. */
+  static keyOf(value, kind) {
+    return CASE_SENSITIVE_KINDS.has(kind) ? `=${value}` : `~${value.toLowerCase()}`;
+  }
+
+  /** The placeholder token of a value found as plain text, or undefined. */
+  tokenOfLiteral(match) {
+    return this.byValue.get(`=${match}`) ?? this.byValue.get(`~${match.toLowerCase()}`);
   }
 
   get size() {
@@ -95,10 +123,13 @@ export class PlaceholderMap {
    * @returns {string|null} `EMAIL_1`, or null when the map is full
    */
   tokenFor(value, kind) {
-    const key = value.toLowerCase();
+    const key = PlaceholderMap.keyOf(value, kind);
     const known = this.byValue.get(key);
     if (known) return known;
-    if (this.byToken.size >= MAX_VALUES) return null;
+    if (this.byToken.size >= MAX_VALUES) {
+      this.incomplete = 'limit';
+      return null;
+    }
     let number = this.numbers.get(kind) || 0;
     let token;
     do {
@@ -127,14 +158,22 @@ export class PlaceholderMap {
     return this._literal;
   }
 
-  /** Replace every known value in `text` by its placeholder. */
+  /** Replace every known value in `text` by its placeholder, never inside a placeholder. */
   replaceKnown(text) {
     const regex = this.literalRegex();
-    if (!regex) return text;
-    return text.replace(regex, match => {
-      const token = this.byValue.get(match.toLowerCase());
-      return token ? `[${token}]` : match;
-    });
+    if (!regex || typeof text !== 'string') return text;
+    const replace = part =>
+      part.replace(regex, match => {
+        const token = this.tokenOfLiteral(match);
+        return token ? `[${token}]` : match;
+      });
+    let out = '';
+    let at = 0;
+    for (const placeholder of text.matchAll(PLACEHOLDER)) {
+      out += replace(text.slice(at, placeholder.index)) + placeholder[0];
+      at = placeholder.index + placeholder[0].length;
+    }
+    return out + replace(text.slice(at));
   }
 }
 
@@ -154,42 +193,63 @@ export class PlaceholderMap {
 export function maskText(text, guardrails, map, { secrets, runRegex }) {
   if (typeof text !== 'string' || text.length === 0) return text;
   let current = text;
-  for (let pass = 0; pass < MAX_PASSES; pass++) {
+  for (let pass = 0; ; pass++) {
     const findings = [];
     let truncated = 0;
     for (const guardrail of guardrails) {
-      if (guardrail.detectors.some(detector => detector.type === 'secrets')) {
-        findings.push(...findSecrets(current, secrets()));
+      try {
+        if (guardrail.detectors.some(detector => detector.type === 'secrets')) {
+          findings.push(...findSecrets(current, secrets()));
+        }
+        const found = detectPatterns(current, guardrail.detectors, {
+          runRegex,
+          compiled: guardrail.compiled
+        });
+        findings.push(...found.findings);
+        truncated += found.truncated;
+      } catch {
+        // A detector failed (a custom pattern ran out of time): as the
+        // guardrail says, the call is refused or this guardrail lets it pass.
+        if (guardrail.onError !== 'open') map.incomplete = 'error';
       }
-      const found = detectPatterns(current, guardrail.detectors, {
-        runRegex,
-        compiled: guardrail.compiled
-      });
-      findings.push(...found.findings);
-      truncated += found.truncated;
     }
     const placeholders = [...current.matchAll(PLACEHOLDER)].map(match => ({
       start: match.index,
       end: match.index + match[0].length
     }));
-    // Longest first at each start; overlapping spans and spans that touch a
-    // placeholder of ours are left out.
-    findings.sort((a, b) => a.start - b.start || b.end - a.end);
+    // Overlapping findings are masked as one span, so no part of either is
+    // left; the kind is the one of the finding that starts first (longest
+    // first). Findings that touch a placeholder of ours are left out.
+    const spans = [];
+    for (const finding of findings.sort((a, b) => a.start - b.start || b.end - a.end)) {
+      if (finding.end <= finding.start) continue;
+      if (placeholders.some(p => finding.start < p.end && finding.end > p.start)) continue;
+      const last = spans.at(-1);
+      if (last && finding.start < last.end) last.end = Math.max(last.end, finding.end);
+      else spans.push({ start: finding.start, end: finding.end, finding });
+    }
     let out = '';
     let at = 0;
     let replaced = 0;
-    for (const finding of findings) {
-      if (finding.start < at || finding.end <= finding.start) continue;
-      if (placeholders.some(p => finding.start < p.end && finding.end > p.start)) continue;
-      const value = current.slice(finding.start, finding.end);
-      const token = map.tokenFor(value, placeholderKind(finding));
+    for (const span of spans) {
+      const value = current.slice(span.start, span.end);
+      const token = map.tokenFor(value, placeholderKind(span.finding));
       if (!token) continue;
-      out += current.slice(at, finding.start) + `[${token}]`;
-      at = finding.end;
+      out += current.slice(at, span.start) + `[${token}]`;
+      at = span.end;
       replaced += 1;
     }
     current = out + current.slice(at);
-    if (truncated === 0 || replaced === 0) break;
+    if (truncated === 0 || replaced === 0) {
+      // The detectors stopped at their limit but nothing new was masked:
+      // what they did not report may still be in the text.
+      if (truncated > 0) map.incomplete = 'limit';
+      break;
+    }
+    if (pass + 1 >= MAX_PASSES) {
+      map.incomplete = 'limit';
+      break;
+    }
   }
   return current;
 }
@@ -197,6 +257,22 @@ export function maskText(text, guardrails, map, { secrets, runRegex }) {
 /** Whether a content part is text. */
 const isTextPart = part =>
   typeof part === 'string' || (part && typeof part === 'object' && typeof part.text === 'string');
+
+/** Message fields the adapters send as images, audio or files beside the text. */
+const MEDIA_FIELDS = ['imageData', 'audioData', 'fileData'];
+
+/** Images, audio and files of a message that go to the model as they are. */
+function nonTextOf(message) {
+  let count = Array.isArray(message.content)
+    ? message.content.filter(part => !isTextPart(part)).length
+    : 0;
+  for (const field of MEDIA_FIELDS) {
+    const media = message[field];
+    if (Array.isArray(media)) count += media.filter(Boolean).length;
+    else if (media && typeof media === 'object') count += 1;
+  }
+  return count;
+}
 
 /** Map the text of a message's content, leaving other parts as they are. */
 function mapContent(content, fn) {
@@ -285,13 +361,18 @@ export function maskMessages(messages, guardrails, deps) {
   // argument) is masked there too.
   const detected = list.map(message => {
     if (!message || !masks(message)) return message;
-    if (Array.isArray(message.content)) {
-      nonText += message.content.filter(part => !isTextPart(part)).length;
-    }
-    return {
+    nonText += nonTextOf(message);
+    const masked = {
       ...message,
       content: mapContent(message.content, text => maskText(text, guardrails, map, deps))
     };
+    // The arguments of earlier tool calls go to the model again: detected too.
+    if (Array.isArray(message.tool_calls)) {
+      masked.tool_calls = mapToolCalls(message.tool_calls, text =>
+        maskText(text, guardrails, map, deps)
+      );
+    }
+    return masked;
   });
   if (map.size === 0) return { messages: list, map, nonText };
   const wire = detected.map(message => {
@@ -300,8 +381,8 @@ export function maskMessages(messages, guardrails, deps) {
       ...message,
       content: mapContent(message.content, text => map.replaceKnown(text))
     };
-    if (Array.isArray(message.tool_calls)) {
-      next.tool_calls = mapToolCalls(message.tool_calls, text => map.replaceKnown(text));
+    if (Array.isArray(next.tool_calls)) {
+      next.tool_calls = mapToolCalls(next.tool_calls, text => map.replaceKnown(text));
     }
     return next;
   });
@@ -327,7 +408,7 @@ function withHint(messages) {
  * `[Email_1]`, `[EMAIL\_1]`, `%5BEMAIL_1%5D`, and `EMAIL_1` as a whole word.
  */
 const WRITTEN =
-  /%5B([A-Za-z][A-Za-z_\\]*?)(?:_|\\_| )(\d+)%5D|\[([A-Za-z][A-Za-z_\\]*?)(?:_|\\_| )(\d+)\]|(?<![\p{L}\p{N}_])([A-Z][A-Z_\\]*?)(?:_|\\_)(\d+)(?![\p{L}\p{N}_])/gu;
+  /%5B([A-Za-z][A-Za-z0-9_\\]*?)(?:_|\\_| )(\d+)%5D|\[([A-Za-z][A-Za-z0-9_\\]*?)(?:_|\\_| )(\d+)\]|(?<![\p{L}\p{N}_])([A-Z][A-Z0-9_\\]*?)(?:_|\\_)(\d+)(?![\p{L}\p{N}_])/gu;
 
 /**
  * Put the values back into `text`. A placeholder the map does not know stays
@@ -357,22 +438,40 @@ export function unmaskToolCalls(calls, map) {
   return mapToolCalls(calls, text => unmaskText(text, map));
 }
 
-/** Where the text that may still become a placeholder starts. */
-function holdFrom(text) {
-  const floor = Math.max(0, text.length - MAX_HOLD_BACK);
+/**
+ * Where the released part of `text` would end in an unfinished placeholder,
+ * or `text.length` when it does not. `floor`: nothing before it is held.
+ */
+function openFrom(text, floor) {
   let from = text.length;
   const bracket = text.lastIndexOf('[');
   if (bracket >= floor && !text.includes(']', bracket)) from = bracket;
   const upper = text.toUpperCase();
   const encoded = upper.lastIndexOf('%5B');
   if (encoded >= floor && !upper.includes('%5D', encoded)) from = Math.min(from, encoded);
-  // `%` or `%5` at the very end may be the start of `%5B`.
+  // `%` or `%5` at the very end may be the start of `%5B` or `%5D`.
   const partial = /%5?$/.exec(text);
   if (partial) from = Math.min(from, partial.index);
-  // A word at the end may still grow into `EMAIL_1`.
+  // A word at the end may still grow into `EMAIL_1`; after a `%` it may be
+  // the `5D` of `%5D`, so the `%` stays with it.
   const tail = /[A-Za-z0-9_\\]+$/.exec(text);
-  if (tail && tail.index >= floor) from = Math.min(from, tail.index);
-  return from;
+  if (tail && tail.index >= floor) {
+    from = Math.min(from, text[tail.index - 1] === '%' ? tail.index - 1 : tail.index);
+  }
+  return Math.max(from, floor);
+}
+
+/** Where the text that may still become a placeholder starts. */
+function holdFrom(text) {
+  const floor = Math.max(0, text.length - MAX_HOLD_BACK);
+  // Holding a tail can leave the part before it open again (`%5BEMAIL_1` of
+  // `%5BEMAIL_1%5D`): check the released part again until it is closed.
+  let from = text.length;
+  for (;;) {
+    const next = openFrom(text.slice(0, from), floor);
+    if (next >= from) return from;
+    from = next;
+  }
 }
 
 /**

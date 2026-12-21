@@ -529,8 +529,12 @@ export function createContentGuardrails(deps = {}) {
       );
       if (guardrails.length === 0) return null;
       const masked = maskMessages(messages, guardrails, { secrets, runRegex: runCustomRegex });
-      const refusing = guardrails.filter(guardrail => guardrail.nonText === 'block');
-      if (masked.nonText > 0 && refusing.length > 0) {
+      // Sending a request with only some values masked would leak the rest:
+      // too many values, or a detector failed with `onError: "closed"`.
+      const refusing = masked.map.incomplete
+        ? guardrails
+        : guardrails.filter(guardrail => guardrail.nonText === 'block');
+      if ((masked.map.incomplete || masked.nonText > 0) && refusing.length > 0) {
         const results = refusing.map(guardrail => ({
           guardrailId: guardrail.id,
           action: 'block',
@@ -561,8 +565,8 @@ export function createContentGuardrails(deps = {}) {
         notice: {
           kind: 'masked',
           stage: 'input',
-          guardrailIds: guardrails.map(guardrail => guardrail.id),
-          guardrails: guardrails.map(guardrail => ({
+          guardrailIds: guardrails.slice(0, 20).map(guardrail => guardrail.id),
+          guardrails: guardrails.slice(0, 20).map(guardrail => ({
             id: guardrail.id,
             name: guardrailName(guardrail, call.language).slice(0, 200)
           })),

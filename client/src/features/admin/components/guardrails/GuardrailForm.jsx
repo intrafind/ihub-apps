@@ -197,6 +197,7 @@ export default function GuardrailForm({ value, onChange, isNew, takenIds = [], c
   const onError = value.onError || (value.action === 'block' ? 'closed' : 'open');
   // The browser sees only what a person types, and never secrets.
   const browserPossible =
+    value.action !== 'mask' &&
     (value.stages || []).includes('input') &&
     (value.scope || ['userMessage', 'attachments']).includes('userMessage') &&
     detectors.some(detector => ['builtin', 'wordlist', 'regex'].includes(detector.type));
@@ -305,7 +306,8 @@ export default function GuardrailForm({ value, onChange, isNew, takenIds = [], c
                     )
                   : t(`admin.guardrails.edit.stageHint.${stage}`, '')
               }
-              disabled={value.action === 'mask' && stage !== 'input'}
+              // A guardrail that masks always checks the request, and only it.
+              disabled={value.action === 'mask'}
             />
           ))}
         </fieldset>
