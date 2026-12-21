@@ -163,6 +163,7 @@ function SharedAppHeader({
           onOpenArtifacts={onOpenArtifacts}
           showArtifactsButton={mode === 'chat' && showArtifactsButton}
           messages={messages}
+          models={models}
           exportSettings={exportSettings}
           appId={appId}
           chatId={chatId}

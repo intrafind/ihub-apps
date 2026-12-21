@@ -13,12 +13,13 @@ Admins manage templates under **Admin → Customization → Document templates**
 
 ## What a template holds
 
-The design of a template lives in **its Word and PowerPoint files**. The template itself holds only what a file cannot:
+The design of a template lives in **its Word, PowerPoint and PDF files**. The template itself holds only what a file cannot:
 
 | Part | Used for | Notes |
 |---|---|---|
 | **Word template** (`.dotx`/`.docx`) | Word, and the page of PDFs | Styles, headers and footers (logo, letterhead, page numbers), page setup, theme, `{{placeholders}}` |
 | **PowerPoint template** (`.potx`/`.pptx`) | PowerPoint | Slide masters and layouts, theme, logos, backgrounds, footers, slide numbers |
+| **PDF template** (`.pdf`, one page) | PDF | Printed under every page of PDFs: logo, colour bands, footer lines. Its page size sets the size of PDFs |
 | **Company name** | All formats | Author of documents without one, `{{company}}`, the footer of PDFs |
 | **Primary, accent and text colour** | PDF, Excel, charts, web pages; Word and PowerPoint where no file sets them | Read from the themes of the files; set one here only to override it |
 | **PDF margins** | PDF | Left, top, right, bottom in points; prefilled from the Word template |
@@ -41,12 +42,13 @@ Where a template says something, it wins over what the model asks for: its colou
 
 ## PDF
 
-PDFs are made by iHub's own PDF engine, not from the Word template, because the server has no Office renderer. A PDF therefore carries the brand through its colours, its page and a footer:
+PDFs are made by iHub's own PDF engine, not from the Word template, because the server has no Office renderer. A PDF therefore carries the brand through its colours, its page, a footer and the PDF template:
 
 - **Colours** of headings, table headers and bullets from the resolved brand; **fonts** are the bundled ones (DejaVu Sans, Serif and Sans Mono). A font name such as `Arial` maps to the closest bundled font.
-- **Page:** the size and orientation of the Word template's last section (else A4 portrait), and the **margins**. The margins are the template's own (**Word template → Margins**), else those of the Word template, else 50, 62, 50, 62 points. The editor shows the four values with their source and prefills them from the Word template; **Use the Word template's margins** takes your own values back. The engine keeps at least 36 points at the top and bottom, where the header and footer sit.
-- **Footer:** the company name and "Page X of Y".
-- **No letterhead, no logo, no uploaded fonts.** A letterhead belongs in the first-page header of the Word template. To get the design of the Word template exactly, create a Word document (`create_docx`).
+- **PDF template:** upload a PDF with one page under **PDF template**. It is printed under every page, the cover page too, so the text sits on top of it. Use it for what belongs on every page: a logo, colour bands, footer lines. Set the margins so that the text stays clear of it. A PDF the user uploads in the chat as stationery replaces it for that document.
+- **Page:** the size and orientation of the PDF template's page, else of the Word template's last section, else A4 portrait. A PDF template of a size iHub does not know is scaled to fit the page. Then the **margins**. The margins are the template's own (**Word template → Margins**), else those of the Word template, else 50, 62, 50, 62 points. The editor shows the four values with their source and prefills them from the Word template; **Use the Word template's margins** takes your own values back. The engine keeps at least 36 points at the top and bottom, where the header and footer sit.
+- **Footer:** the company name and "Page X of Y". With a PDF template only "Page X of Y", because the PDF template brings its own footer lines.
+- **No first-page letterhead and no uploaded fonts.** The PDF template is the same on every page. A letterhead that differs on the first page belongs in the first-page header of the Word template. To get the design of the Word template exactly, create a Word document (`create_docx`).
 
 The chat export's built-in **default, professional and minimal** designs (without a template) are separate from document templates: see [PDF export](pdf-generation.md#server-side-pdf-export).
 
@@ -100,6 +102,8 @@ Presentations are always built by **filling a template**: your PowerPoint templa
 - **Subtitle lines:** a thin body placeholder directly under the title is a **subtitle**, not a content area. It is thin when it is at most 0.8 in high and a content area below it is at least four times as high. Title and section slides put their subtitle there, and so do other slides that have a `subtitle`; without one, the line stays empty. A layout with several such lines has column headings, not a subtitle line. A two-column slide uses a layout with two real content areas.
 - **Title slide strip:** a title layout whose footer placeholder holds text (for example the company name) shows that text on every title slide, or the title slide's own `footer`, such as `Strategy 2027 · November 2026`. A placeholder with a white fill hides a static text of the layout underneath it.
 - **What the model knows:** the description of `create_pptx` lists the slots of the template that applies (the app's, else the default one) with where they are and how much fits, and what each slide type (`layout`) has: title, subtitle, content areas, slots, the footer strip. It is built from the uploaded PowerPoint file, so it follows the template when it changes.
+- **Diagrams, shapes and icons:** besides cards and steps, a slide can hold one ready-made **diagram** (a 2 × 2 matrix, a timeline, a funnel, an agenda or a quote) and free **shapes** that the model places by percent of the content area: any PowerPoint preset shape, lines and arrows, text boxes, pictures and icons. All of them are native, editable shapes. Their colours are the three tones of the template (`light`, `dark`, `accent`) or its theme colours; the model uses its own colour only when the user asks for one. Icons are the Heroicons outline set that iHub's user interface uses, drawn as freeforms in a theme colour. The tool reports shapes that reach beyond their area, text that does not fit its shape and texts on top of each other.
+- **Checks of the whole deck:** the tool also reports text that looks unfinished ("Lorem ipsum", "[Insert …]", "TODO"), slides with the same title, and four or more bullet-only slides in a row, so the model can fix them before the user sees the deck.
 - **KPI cards** (`metrics`) are light neutral cards (the theme's `lt2`) with the theme's dark text colour (`dk2`) and a rule across the top in the first accent colour that is not a grey, so a theme whose accent 1 is grey still gets colourful cards.
 - **Speaker notes** use the template's notes master; a template without one gets a plain one.
 - Without a PowerPoint template, the model can choose the **slide format** (16:9 or 4:3).
@@ -117,6 +121,15 @@ A user can upload a `.pptx` made elsewhere and ask for it in the company design.
 - **Colours** the deck took from its old theme (accent colours, text and background colours) follow the template's theme, also inside charts. A colour or font a shape sets itself stays as it is.
 
 It is a move onto a new master, not a redesign: slides with several pictures or tight arrangements can need a look afterwards. The tool reports a slide whose content had to shrink below half its size, and a slide with a shape that cannot be moved (an equation, ink or a 3-D model: it stays where it was). To rewrite a deck instead (new titles, fewer words), use `create_pptx`: the deck is rebuilt from its text, and its pictures are not carried over.
+
+### Presentations from scripts (Preview)
+
+For testing a freer way to build decks next to `create_pptx`, an admin can switch on **Admin → Features → Presentations from scripts** (`pptxScripts`) and add the `pptx-script` skill to an app. Its tool, `create_pptx_script`, has the model write a [PptxGenJS](https://gitbrent.github.io/PptxGenJS/) script that places every text, shape, chart and table itself.
+
+- **Brand:** the script gets the template's slide size, theme colours, fonts and tones. With `onTemplate`, the finished slides are moved onto the template's master like an uploaded deck (see above); without it, they keep exactly what the script drew, without the template's footer, logo or layouts.
+- **Where the script runs:** in a separate Node.js process on the iHub server, started for each deck under Node's permission model. It can read only its own code and the server's `node_modules`, cannot write files, start programs or threads, or load native modules, gets no environment variables, and cannot reach the network (Node.js 25 and later deny it; on older versions iHub cuts the network modules itself). It stops after 60 seconds or 256 MB of memory, and at most two scripts run at once.
+- **Not a sandbox.** Node's permission model limits what ordinary code reaches; it is no guarantee against code written to break out. Use it only with models and users you trust, and switch it off when the test is over.
+- **Checks:** the tool reports shapes beyond the slide, text under 10 pt and unfinished text.
 
 ## Excel
 
@@ -138,15 +151,15 @@ The editor's **Preview** renders sample documents with the saved template: the f
 
 ## Storage and API
 
-Templates live in `contents/document-templates/<id>/`: `template.json` and the two files it names (`word-template.dotx`, `powerpoint-template.potx`). Files are checked when they are uploaded — Word and PowerPoint files are unpacked with limits on the unpacked size (enforced while unpacking, not taken from what the archive declares), and refused when they contain macros.
+Templates live in `contents/document-templates/<id>/`: `template.json` and the files it names (`word-template.dotx`, `powerpoint-template.potx`, `pdf-template.pdf`). Files are checked when they are uploaded — Word and PowerPoint files are unpacked with limits on the unpacked size (enforced while unpacking, not taken from what the archive declares), and refused when they contain macros. A PDF template must open without a password and have exactly one page.
 
 | Endpoint | |
 |---|---|
 | `GET /api/admin/document-templates` | Every template |
 | `POST /api/admin/document-templates` | Create one (`id`, `name`, …) |
 | `GET/PUT/DELETE /api/admin/document-templates/:id` | Read (with what its Office templates hold and `resolved`: the brand and the PDF margins with their sources), save the settings, delete. A save keeps the stored files: files are only added or removed through the file endpoints |
-| `POST/DELETE /api/admin/document-templates/:id/files/:slot` | Upload (multipart `file`) or remove a file. Slots: `wordTemplate`, `powerpointTemplate` |
-| `POST /api/admin/document-templates/:id/files/:slot/_read-brand` | The colours and fonts of the theme of that file, for "Take colours from this file". Saves nothing |
+| `POST/DELETE /api/admin/document-templates/:id/files/:slot` | Upload (multipart `file`) or remove a file. Slots: `wordTemplate`, `powerpointTemplate`, `pdfTemplate` |
+| `POST /api/admin/document-templates/:id/files/:slot/_read-brand` | The colours and fonts of the theme of a Word or PowerPoint file, for "Take colours from this file". Saves nothing |
 | `POST /api/admin/document-templates/:id/sample/:format` | A sample `pdf`, `png`, `docx` or `pptx` |
 | `GET /api/document-templates` | Enabled templates for the export dialog (signed-in users); with `appId`, also the template that app pins |
 
@@ -168,7 +181,7 @@ Template ids use `a-z`, `0-9` and `-`. `default`, `professional`, `minimal` and 
   },
   "docx": { "template": "word-template.dotx" },
   "pptx": { "template": "powerpoint-template.potx" },
-  "pdf": { "margins": [71, 71, 71, 57] },
+  "pdf": { "margins": [71, 110, 71, 80], "template": "pdf-template.pdf" },
   "fields": {
     "classification": {
       "label": { "en": "Classification", "de": "Klassifizierung" },
@@ -181,4 +194,4 @@ Template ids use `a-z`, `0-9` and `-`. `default`, `professional`, `minimal` and 
 }
 ```
 
-The colours are optional overrides (read from the files when unset). The schema is strict: a `template.json` with settings that no longer exist (a logo, fonts, `document`, `pdf.theme`, a letterhead, `pptx.layouts`, `pptx.slots` …) is refused. [Migration V265](configuration-migrations.md) removes them from existing templates on startup.
+The colours are optional overrides (read from the files when unset). The schema is strict: a `template.json` with settings that no longer exist (a logo, fonts, `document`, `pdf.theme`, `pdf.letterhead`, `pptx.layouts`, `pptx.slots` …) is refused. [Migration V265](configuration-migrations.md) removes them from existing templates on startup.

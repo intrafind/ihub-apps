@@ -1,6 +1,7 @@
 // SPDX-FileCopyrightText: IntraFind Software AG
 // SPDX-License-Identifier: LicenseRef-iHub-Apps
 
+import { createHash } from 'node:crypto';
 import configCache from '../configCache.js';
 import {
   canUserAccessResource,
@@ -14,6 +15,7 @@ import { ServiceError } from '../utils/ServiceError.js';
 import { assertValidId } from '../utils/pathSecurity.js';
 import { findByIdCaseInsensitive } from '../utils/resourceLookup.js';
 import { getTranscriptionProvider } from '../transcription/index.js';
+import { publicRouterEntry } from '../services/routing/routeTurn.js';
 
 // Fields of `contentMarking.text` that stay on the server.
 const PRIVATE_TEXT_MARKING_FIELDS = ['statementRef', 'detectorUrl'];
@@ -21,6 +23,8 @@ const PRIVATE_TEXT_MARKING_FIELDS = ['statementRef', 'detectorUrl'];
 /**
  * Strip server-side secrets before a model is sent to the browser.
  * - `apiKey` (an encrypted ciphertext blob) is removed for EVERY model.
+ * - `dataHandling` keeps only `maxSensitivity`: the approver, date and
+ *   reference of a clearance are the operator's own records.
  * - `url` is removed for transcription and text-to-speech models so a
  *   self-hosted endpoint never reaches the browser (the acceptance criterion
  *   for issue #1927). Chat models keep their `url` (the client shows/uses it
@@ -36,6 +40,13 @@ function sanitizeModelForPublic(model) {
     for (const field of PRIVATE_TEXT_MARKING_FIELDS) delete text[field];
     clean.contentMarking = { ...clean.contentMarking, text };
   }
+  // Who approved a model's clearance and against which document stays on the
+  // server; the level (`maxSensitivity`) may reach the chat.
+  if (clean.dataHandling) {
+    const { maxSensitivity } = clean.dataHandling;
+    if (maxSensitivity) clean.dataHandling = { maxSensitivity };
+    else delete clean.dataHandling;
+  }
   if (clean.modelType === 'transcription' || clean.modelType === 'tts') {
     delete clean.url;
   }
@@ -46,6 +57,26 @@ function sanitizeModelForPublic(model) {
     if (mode) clean.transcriptionMode = mode;
   }
   return clean;
+}
+
+/** A short, stable digest of a value for an ETag part (not a secret). */
+function shortHash(text) {
+  return createHash('sha256').update(text).digest('hex').slice(0, 12);
+}
+
+/** Whether `?include=` asks for the router entries. */
+function wantsRouters(include) {
+  return String(include ?? '')
+    .split(',')
+    .map(entry => entry.trim())
+    .includes('routers');
+}
+
+/** The router entries for a chat model list (`include=routers`), possibly none. */
+function routersFor(requestedTypes, models) {
+  if (!requestedTypes.includes('chat')) return [];
+  const router = publicRouterEntry(configCache.getModelRouting(), models);
+  return router ? [router] : [];
 }
 
 /** Model types `GET /api/models?type=` lists. */
@@ -165,12 +196,25 @@ export default function registerModelRoutes(app, { getLocalizedError }) {
     // transcription and TTS models) so they never reach the browser (G2).
     const sanitizedModels = typedModels.map(sanitizeModelForPublic);
 
+    // `include=routers`: the router ("Automatisch") too, when it can be chosen
+    // (automatic model routing in route mode). A list of its own, so every
+    // caller that reads `items` keeps getting models only.
+    const includeRouters = wantsRouters(req.query.include);
+    const body = includeRouters
+      ? { items: sanitizedModels, routers: routersFor(requestedTypes, models) }
+      : { items: sanitizedModels };
+    // The router follows `modelRouting.json`, which the models' ETag does not.
+    const etagParts = [
+      requestedTypes.join('+'),
+      ...(includeRouters ? [`r${shortHash(JSON.stringify(body.routers))}`] : [])
+    ];
+
     // Discriminate the ETag by type so the chat and transcription lists don't
     // collide in the shared conditional-request cache. The type goes inside the
     // quotes, so the ETag stays one well-formed entity tag, and without a comma,
     // which separates the tags of an If-None-Match list.
     const typedEtag = userSpecificEtag
-      ? responseEtag(etagWithSuffix(userSpecificEtag, requestedTypes.join('+')))
+      ? responseEtag(etagWithSuffix(userSpecificEtag, etagParts.join('+')))
       : null;
 
     // Handle conditional requests with ETag
@@ -182,7 +226,7 @@ export default function registerModelRoutes(app, { getLocalizedError }) {
       }
     }
 
-    res.json({ items: sanitizedModels });
+    res.json(body);
   });
 
   // No modelAccessRequired here: it answers 403, while this route gives one

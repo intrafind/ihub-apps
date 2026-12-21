@@ -18,8 +18,8 @@
 name: Palette Colour Classes
 
 on:
-  pull_request:
-    types: [opened, synchronize, reopened]
+  # Called by pr.yml for a pull request, with the changed areas classified once.
+  workflow_call:
 
 permissions:
   contents: read

@@ -8,6 +8,7 @@ import Icon from '../../../shared/components/Icon';
 import Button from '../../../shared/components/Button';
 import ActionMenu from '../../../shared/components/ActionMenu';
 import ConfirmDialog from '../../../shared/components/ConfirmDialog';
+import ChatLevelBadge from './ChatLevelBadge';
 import { useAuth } from '../../../shared/contexts/AuthContext';
 import { useAnnounce } from '../../../shared/announce/AnnouncerProvider';
 import useFeatureFlags from '../../../shared/hooks/useFeatureFlags';
@@ -145,6 +146,8 @@ export default function ChatPageHeader({
   showArtifactsButton = false,
   currentLanguage,
   messages = [],
+  // The model list with the router entry: the level badge's names.
+  models = [],
   exportSettings = {},
   appId,
   chatId,
@@ -350,6 +353,7 @@ export default function ChatPageHeader({
         ) : (
           <div className="flex min-w-0 items-center gap-1">
             <h1 className="truncate text-base font-semibold leading-tight text-fg">{heading}</h1>
+            <ChatLevelBadge messages={messages} models={models} />
             {!chatTitle && appInfo}
             {canRename && (
               <button

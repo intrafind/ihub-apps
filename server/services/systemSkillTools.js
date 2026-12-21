@@ -1,6 +1,8 @@
 // SPDX-FileCopyrightText: IntraFind Software AG
 // SPDX-License-Identifier: LicenseRef-iHub-Apps
 
+import configCache from '../configCache.js';
+import { isFeatureEnabled } from '../featureRegistry.js';
 import { getLocalizedString } from '../utils/localize.js';
 import { CREATE_DOCX_TOOL, EDIT_DOCX_TOOL } from './documents/docx/docxToolDefinitions.js';
 import {
@@ -15,6 +17,7 @@ import {
   RESTYLE_PPTX_TOOL,
   VIEW_PDF_PAGES_TOOL
 } from './documents/pptx/pptxToolDefinitions.js';
+import { CREATE_PPTX_SCRIPT_TOOL } from './documents/pptxScript/pptxScriptToolDefinitions.js';
 import {
   CREATE_WEB_ARTIFACT_TOOL,
   EDIT_WEB_ARTIFACT_TOOL
@@ -37,6 +40,7 @@ import { CREATE_XLSX_TOOL, EDIT_XLSX_TOOL } from './documents/xlsx/xlsxToolDefin
 const pdfTools = () => import('./documents/pdf/pdfTools.js');
 const docxTools = () => import('./documents/docx/docxTools.js');
 const pptxTools = () => import('./documents/pptx/pptxTools.js');
+const pptxScriptTools = () => import('./documents/pptxScript/pptxScriptTools.js');
 const xlsxTools = () => import('./documents/xlsx/xlsxTools.js');
 const webArtifactTools = () => import('./documents/webArtifacts/webArtifactTools.js');
 const dashboardTools = () => import('./documents/webArtifacts/dashboardTools.js');
@@ -73,6 +77,13 @@ const REGISTRY = new Map([
   [
     EDIT_PPTX_TOOL.id,
     { definition: EDIT_PPTX_TOOL, run: async params => (await pptxTools()).runEditPptx(params) }
+  ],
+  [
+    CREATE_PPTX_SCRIPT_TOOL.id,
+    {
+      definition: CREATE_PPTX_SCRIPT_TOOL,
+      run: async params => (await pptxScriptTools()).runCreatePptxScript(params)
+    }
   ],
   [
     VIEW_PDF_PAGES_TOOL.id,
@@ -277,6 +288,11 @@ export function systemSkillToolsFor(
   return tools;
 }
 
+/** Whether a feature a tool needs is on (a tool of a Preview feature is offered only then). */
+function featureOn(featureId) {
+  return isFeatureEnabled(featureId, configCache.getFeatures?.() || {});
+}
+
 /**
  * The registered tools a system skill provides that are still to be offered:
  * not offered through an earlier skill, and not one that needs image input for
@@ -294,6 +310,7 @@ function providedEntries(skill, seen, acceptsImages) {
     const entry = REGISTRY.get(toolId);
     if (!entry || seen.has(toolId)) continue;
     if (entry.definition.requiresImageInput && !acceptsImages) continue;
+    if (entry.definition.requiresFeature && !featureOn(entry.definition.requiresFeature)) continue;
     seen.add(toolId);
     entries.push(entry);
   }

@@ -87,3 +87,11 @@ path = "server/artifactLibraries/alpinejs.cdn.min.js"
 precedence = "override"
 SPDX-FileCopyrightText = "2019-2021 Caleb Porzio and contributors (https://alpinejs.dev)"
 SPDX-License-Identifier = "MIT"
+
+# Heroicons outline set (v2.2.0), path data copied unchanged from the `heroicons` npm package into
+# JSON, for icons on generated slides (server/services/documents/pptx/icons.js).
+[[annotations]]
+path = "server/services/documents/pptx/heroicons-outline.json"
+precedence = "override"
+SPDX-FileCopyrightText = "Tailwind Labs, Inc. (https://heroicons.com)"
+SPDX-License-Identifier = "MIT"

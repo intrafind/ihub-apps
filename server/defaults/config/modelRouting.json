@@ -1,0 +1,37 @@
+{
+  "version": 1,
+  "mode": "off",
+  "appModes": {},
+  "levels": [
+    { "id": "public", "name": { "en": "Public", "de": "Öffentlich" } },
+    { "id": "internal", "name": { "en": "Internal", "de": "Intern" } },
+    { "id": "confidential", "name": { "en": "Confidential", "de": "Vertraulich" } },
+    {
+      "id": "strictly-confidential",
+      "name": { "en": "Strictly confidential", "de": "Streng vertraulich" }
+    }
+  ],
+  "unsure": { "startLevel": "public", "detectorError": "confidential" },
+  "levelRules": [
+    { "id": "iban", "kinds": ["iban"], "level": "confidential" },
+    { "id": "credit-card", "kinds": ["creditCard"], "level": "confidential" },
+    { "id": "tax-id", "kinds": ["deTaxId"], "minCount": 2, "level": "confidential" },
+    {
+      "id": "secrets",
+      "kinds": ["providerKey", "privateKey"],
+      "level": "strictly-confidential"
+    },
+    { "id": "many-emails", "kinds": ["email"], "minDistinct": 5, "level": "internal" },
+    {
+      "id": "marked-confidential",
+      "enabled": false,
+      "keywords": ["streng vertraulich"],
+      "level": "strictly-confidential"
+    }
+  ],
+  "allowlist": {
+    "values": ["DE89370400440532013000", "4111111111111111"],
+    "emailDomains": []
+  },
+  "floors": { "apps": {}, "groups": {} }
+}

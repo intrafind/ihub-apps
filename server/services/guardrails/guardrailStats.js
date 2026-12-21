@@ -57,7 +57,7 @@ async function eventsIn(from, to) {
 }
 
 function emptyCounts() {
-  return { events: 0, blocked: 0, warned: 0, observed: 0, overridden: 0, errors: 0 };
+  return { events: 0, blocked: 0, warned: 0, masked: 0, observed: 0, overridden: 0, errors: 0 };
 }
 
 /** Add one event to a set of counts. */
@@ -67,6 +67,7 @@ function count(counts, event) {
   if (event.type === 'overridden') counts.overridden += 1;
   else if (event.act === 'block') counts.blocked += 1;
   else if (event.act === 'warn') counts.warned += 1;
+  else if (event.act === 'mask') counts.masked += 1;
   else if (event.act === 'observe') counts.observed += 1;
 }
 
@@ -128,7 +129,14 @@ function seriesOf(events, resolved) {
   const bucketOf = ms => Math.floor(ms / step) * step;
   const buckets = new Map();
   for (let t = bucketOf(resolved.from); t <= resolved.to; t += step) {
-    buckets.set(t, { t: new Date(t).toISOString(), block: 0, warn: 0, observe: 0, error: 0 });
+    buckets.set(t, {
+      t: new Date(t).toISOString(),
+      block: 0,
+      warn: 0,
+      mask: 0,
+      observe: 0,
+      error: 0
+    });
   }
   for (const event of events) {
     const bucket = buckets.get(bucketOf(Date.parse(event.ts)));

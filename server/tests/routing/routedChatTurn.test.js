@@ -1,0 +1,214 @@
+// SPDX-FileCopyrightText: IntraFind Software AG
+// SPDX-License-Identifier: LicenseRef-iHub-Apps
+
+/**
+ * "Automatisch" end to end: a chat turn that asks for the router runs on the
+ * model cleared for how sensitive the chat is (issue #2900, step 3).
+ *
+ * Pinned here: a harmless turn runs on the everyday model; a turn with an IBAN
+ * runs on the cleared one, the chat keeps `auto` as its model and stores its
+ * level, `run/started` and the stored answer say why; the next harmless turn
+ * stays on the cleared model (the history is scanned again); with routing off a
+ * request for the router is refused with 409 and no model is asked; and a
+ * level nobody is cleared for is refused with 409 too.
+ */
+import test, { after, afterEach, before, beforeEach } from 'node:test';
+import assert from 'node:assert/strict';
+import crypto from 'node:crypto';
+import fs from 'node:fs';
+import path from 'node:path';
+import { fileURLToPath } from 'node:url';
+// The harness first: it isolates the contents directory before the server loads.
+import { startGoldenEnv } from '../golden/harness.js';
+import { scriptedModel, turn } from '../helpers/scriptedModel.js';
+import { principalRefOf } from '../../services/chat/chatTurnStart.js';
+import { configureChatTurnJobs, startChatTurn } from '../../services/chat/chatTurnJob.js';
+import { getChatRepository } from '../../services/chat/ChatRepository.js';
+import { modelRoutingConfigSchema } from '../../validators/modelRoutingConfigSchema.js';
+import { SSE_V2_EVENTS } from '../../../shared/runEvents.js';
+
+const here = path.dirname(fileURLToPath(import.meta.url));
+const shipped = JSON.parse(
+  fs.readFileSync(path.join(here, '../../defaults/config/modelRouting.json'), 'utf8')
+);
+
+const VALID_IBAN = 'DE02 1203 0000 0000 2020 51';
+
+const CLOUD = {
+  id: 'cloud-model',
+  provider: 'openai',
+  modelId: 'gpt-cloud',
+  url: 'https://model.invalid/v1/chat/completions',
+  autoDiscovery: false,
+  default: true
+};
+
+const ONPREM = {
+  ...CLOUD,
+  id: 'onprem-model',
+  modelId: 'mistral-onprem',
+  default: false,
+  dataHandling: { maxSensitivity: 'confidential' }
+};
+
+const DESK = {
+  id: 'desk',
+  name: { en: 'Desk' },
+  description: { en: 'Answers questions' },
+  system: { en: 'You answer questions.' },
+  enabled: true
+};
+
+const getLocalizedError = async key => `localized:${key}`;
+
+let env;
+let user;
+
+function setRouting(mode) {
+  env.configCache.setCacheEntry(
+    'config/modelRouting.json',
+    modelRoutingConfigSchema.parse({ ...shipped, mode })
+  );
+}
+
+before(async () => {
+  env = await startGoldenEnv({
+    features: { chatPersistence: true },
+    platform: {
+      chats: { enabled: true },
+      auth: {},
+      anonymousAuth: { enabled: true },
+      globalPromptVariables: { context: '' },
+      runs: { chatJobs: false }
+    },
+    models: [CLOUD, ONPREM],
+    apps: [DESK],
+    groups: {
+      groups: {
+        users: {
+          id: 'users',
+          permissions: { apps: ['desk'], models: ['*'], prompts: [], integrations: [] }
+        }
+      }
+    }
+  });
+  user = env.principal({ id: 'u1', name: 'User One', groups: ['users'] });
+  configureChatTurnJobs({
+    chatService: env.chatService,
+    getLocalizedError,
+    timeoutMs: 5000,
+    settleClarifications: async () => null
+  });
+});
+
+after(async () => {
+  await env?.stop();
+});
+
+beforeEach(() => {
+  setRouting('route');
+  env.envelopes.length = 0;
+});
+
+afterEach(async () => {
+  await env.settle();
+});
+
+function script(t, turns) {
+  const model = scriptedModel(turns);
+  env.model = model;
+  t.after(() => model.assertDone());
+  return model;
+}
+
+function turnRequest(chatId, content, messageId) {
+  return {
+    chatId,
+    appId: 'desk',
+    principalRef: principalRefOf(user),
+    messageId,
+    message: { role: 'user', content, messageId },
+    modelId: 'auto',
+    clientHistory: 0,
+    language: 'en',
+    origin: 'person'
+  };
+}
+
+const ctx = () => ({
+  user,
+  chatService: env.chatService,
+  getLocalizedError,
+  settleClarifications: async () => null,
+  timeoutMs: 5000
+});
+
+async function send(chatId, content, messageId) {
+  const started = await startChatTurn(turnRequest(chatId, content, messageId), ctx());
+  const outcome = await started.done;
+  await env.settle();
+  return outcome;
+}
+
+const startedFrames = () =>
+  env.envelopes
+    .map(entry => entry.envelope)
+    .filter(envelope => envelope.type === SSE_V2_EVENTS.RUN_STARTED);
+
+test('the router picks the cleared model for an IBAN and stays there', async t => {
+  const model = script(t, [turn.text('Hello.'), turn.text('Noted.'), turn.text('Sure.')]);
+  const chatId = crypto.randomUUID();
+
+  await send(chatId, 'Hello there', 'm1');
+  assert.equal(model.requests[0].body.model, CLOUD.modelId);
+
+  await send(chatId, `Please pay ${VALID_IBAN}`, 'm2');
+  assert.equal(model.requests[1].body.model, ONPREM.modelId);
+
+  // The chat keeps "Automatisch" and remembers its level.
+  const chat = await getChatRepository().getChat(chatId);
+  assert.equal(chat.modelId, 'auto');
+  assert.deepEqual(chat.sensitivity, { level: 'confidential' });
+
+  // The stream and the stored answer say why.
+  const frame = startedFrames().at(-1);
+  assert.equal(frame.data.model, ONPREM.id);
+  assert.deepEqual(frame.data.routing, {
+    router: 'auto',
+    level: 'confidential',
+    because: 'rule',
+    kinds: ['iban'],
+    sticky: false
+  });
+  const { messages } = await getChatRepository().getMessages(chatId);
+  const answer = messages.filter(message => message.role === 'assistant').at(-1);
+  assert.equal(answer.model, ONPREM.id);
+  assert.equal(answer.routing.level, 'confidential');
+
+  // A harmless message later stays on the cleared model: the history still
+  // holds the IBAN, and the chat keeps its model while it is eligible.
+  await send(chatId, 'Thanks', 'm3');
+  assert.equal(model.requests[2].body.model, ONPREM.modelId);
+  assert.equal(startedFrames().at(-1).data.routing.level, 'confidential');
+  assert.equal(startedFrames().at(-1).data.routing.sticky, true);
+});
+
+test('a request for the router while routing is off is refused before any model call', async t => {
+  const model = script(t, []);
+  setRouting('observe');
+  const started = await startChatTurn(turnRequest(crypto.randomUUID(), 'Hello', 'm1'), ctx());
+  assert.equal(started.refusal.status, 409);
+  assert.equal(started.refusal.code, 'ROUTING_UNAVAILABLE');
+  assert.equal(model.requests.length, 0);
+});
+
+test('a chat no model is cleared for is refused with 409', async t => {
+  const model = script(t, []);
+  const started = await startChatTurn(
+    turnRequest(crypto.randomUUID(), 'key -----BEGIN PRIVATE KEY----- abc', 'm1'),
+    ctx()
+  );
+  assert.equal(started.refusal.status, 409);
+  assert.equal(started.refusal.code, 'ROUTING_NO_ELIGIBLE_MODEL');
+  assert.equal(model.requests.length, 0);
+});

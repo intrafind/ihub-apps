@@ -214,6 +214,8 @@ const OPTIONAL_MESSAGE_FIELDS = [
   'provenance',
   // What an answer is based on — the kinds of source it used (see services/chat/answerBasis.js).
   'answerBasis',
+  // Why an answer ran on its model under "Automatisch" (see services/routing/routeTurn.js).
+  'routing',
   // How the run of an agent ended (see services/agents/agentRunEnd.js).
   'agentRun',
   // An answer continued after a server restart: `{ attempt, reason, at }`
@@ -590,6 +592,27 @@ export function chatProjectConflict(chat, { claimContainer = null, expectedConta
  * @param {Object} patch - Fields to change.
  * @returns {Object} A new chat object.
  */
+/**
+ * The chat's sensitivity after a turn: the higher of the stored level and the
+ * turn's, by the order the turn names (`levels`, lowest first). A level the
+ * order does not know is kept as it is, never lowered or replaced.
+ *
+ * @param {{level?: string}|undefined} stored
+ * @param {{level?: string, levels?: string[]}|null|undefined} incoming
+ * @returns {{level: string}|null}
+ */
+export function mergeSensitivity(stored, incoming) {
+  const storedLevel = typeof stored?.level === 'string' && stored.level ? stored.level : null;
+  const level = typeof incoming?.level === 'string' && incoming.level ? incoming.level : null;
+  const order = Array.isArray(incoming?.levels) ? incoming.levels : [];
+  if (!level || !order.includes(level)) return storedLevel ? { level: storedLevel } : null;
+  if (!storedLevel) return { level };
+  const storedRank = order.indexOf(storedLevel);
+  // Unknown to the order (renamed by an admin since): the stored one stays.
+  if (storedRank === -1) return { level: storedLevel };
+  return { level: order.indexOf(level) > storedRank ? level : storedLevel };
+}
+
 function applyChatPatch(chat, patch) {
   const next = { ...chat };
   for (const [key, value] of Object.entries(patch || {})) {
@@ -604,6 +627,13 @@ function applyChatPatch(chat, patch) {
     next[RETIRED_RUN_IDS] = [...(next[RETIRED_RUN_IDS] || []), ...patch[RETIRED_RUN_IDS]];
   }
   if ('title' in patch) next.title = normalizeTitle(next.title);
+  // How sensitive the chat is only goes up (automatic model routing): a turn's
+  // level is merged with the stored one by the order of `patch.sensitivity.levels`.
+  if ('sensitivity' in patch) {
+    const sensitivity = mergeSensitivity(chat.sensitivity, patch.sensitivity);
+    if (sensitivity) next.sensitivity = sensitivity;
+    else delete next.sensitivity;
+  }
   // Settings merge rather than replace: a turn that mentioned only the
   // websearch toggle must not erase the style the chat was started with.
   if ('settings' in patch) {

@@ -2593,6 +2593,7 @@
         "content": "Three volumes list record A-1.",
         "finishReason": "stop",
         "id": "<id:13>",
+        "model": "golden-model",
         "provenance": {
           "ai_generated": true,
           "content_hash": {

@@ -118,6 +118,14 @@ export const GUARDRAIL_EVAL_ERROR_CODES = Object.freeze({
   GUARDRAIL_EVAL_SET_IF_MATCH_REQUIRED: 428
 });
 
+/** Codes of automatic model routing ("Automatisch", #2900). */
+export const ROUTING_ERROR_CODES = Object.freeze({
+  /** The router was asked for, but routing is not in route mode for the app (or a model took its id). */
+  ROUTING_UNAVAILABLE: 409,
+  /** No model the person may use is cleared for how sensitive the chat is. Nothing was sent. */
+  ROUTING_NO_ELIGIBLE_MODEL: 409
+});
+
 /**
  * Codes of one feature that the client already tells apart today (a specific
  * message, or a branch on the code). Everything else uses a generic code.
@@ -773,6 +781,7 @@ export const API_ERROR_CODES = Object.freeze({
   ...LLM_API_ERROR_CODES,
   ...GUARDRAIL_ERROR_CODES,
   ...GUARDRAIL_EVAL_ERROR_CODES,
+  ...ROUTING_ERROR_CODES,
   ...FEATURE_ERROR_CODES,
   ...SCHEDULED_TASK_ERROR_CODES,
   ...PROMPT_ERROR_CODES,

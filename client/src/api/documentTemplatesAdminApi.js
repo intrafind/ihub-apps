@@ -58,7 +58,7 @@ export async function deleteDocumentTemplate(id) {
  * Upload a file into a template slot.
  *
  * @param {string} id
- * @param {'wordTemplate'|'powerpointTemplate'} slot
+ * @param {'wordTemplate'|'powerpointTemplate'|'pdfTemplate'} slot
  * @param {File} file
  * @returns {Promise<{ template: Object, file: string, info: Object, files: Object, resolved: Object }>}
  */
@@ -76,7 +76,7 @@ export async function uploadDocumentTemplateFile(id, slot, file) {
  * Remove the file of a slot.
  *
  * @param {string} id
- * @param {'wordTemplate'|'powerpointTemplate'} slot
+ * @param {'wordTemplate'|'powerpointTemplate'|'pdfTemplate'} slot
  * @returns {Promise<{ template: Object, files: Object, resolved: Object }>}
  */
 export async function removeDocumentTemplateFile(id, slot) {
@@ -91,7 +91,7 @@ export async function removeDocumentTemplateFile(id, slot) {
  * for "Take colours from this file". Nothing is saved.
  *
  * @param {string} id
- * @param {'wordTemplate'|'powerpointTemplate'} slot
+ * @param {'wordTemplate'|'powerpointTemplate'|'pdfTemplate'} slot
  * @returns {Promise<{ primaryColor?: string, accentColor?: string, textColor?: string,
  *   palette?: string[], headingFont?: string, bodyFont?: string }>}
  */
