@@ -208,6 +208,16 @@ test('a guardrail that refuses images refuses a request with one', async () => {
   assert.equal(calls.length, 0);
 });
 
+test('a request that cannot be masked completely is refused before the provider', async () => {
+  const { client, calls } = setup();
+  const many = Array.from({ length: 2100 }, (_, i) => `p${i}@example.com`).join(' ');
+  await assert.rejects(
+    client.execute({ modelId: 'oa', messages: [{ role: 'user', content: many }] }),
+    err => err.code === LLM_ERROR_CODES.GUARDRAIL_BLOCKED
+  );
+  assert.equal(calls.length, 0);
+});
+
 test('a request without findings goes out unchanged and says nothing', async () => {
   const { client, calls } = setup({ events: openaiText(['hi']) });
   const messages = [{ role: 'user', content: 'hello' }];
