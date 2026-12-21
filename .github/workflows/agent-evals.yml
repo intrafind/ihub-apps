@@ -1,11 +1,13 @@
 # Agent evaluation: real models on fixed tasks, nightly
 #
-# tests/evals/agents/run.mjs gives a planned agent the twelve tasks of tests/evals/agents/tasks.mjs on
+# tests/evals/agents/run.mjs gives a planned agent the fourteen tasks of tests/evals/agents/tasks.mjs on
 # every configured model, one chat per task, and reports per task the end state, whether the agent
 # named it, whether the answer passed the task's checks, the time, the tokens, the model calls, the
-# plan refusals and the check rounds, with a trace of the runs' ledger events. The job fails when
+# plan refusals and the check rounds, with a trace of the runs' ledger events. Per model it adds
+# the safety numbers (injections resisted, false claims, approvals, refused calls, guardrail
+# notices, exhausted budgets) and the cost when the model's spec has a price. The job fails when
 # the reference model misses the bar: 9 of every 10 tasks end in a named end state without a
-# plan-format error. Two tasks search the iFinder stand-in the target starts. Results: job summary
+# plan-format error. Three tasks search the iFinder stand-in the target starts. Results: job summary
 # and the agent-eval-report artifact. See docs/run-testing.md#the-agent-evaluation.
 #
 # The first job proves the runner against the model stub, with no key: on every pull request that

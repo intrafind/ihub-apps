@@ -22,6 +22,8 @@
  * - `apiKeyEnv` - the variable that holds the API key, if the endpoint needs one
  * - `contextWindow`, `maxOutputTokens` - default 60,000 and 4,096
  * - `reference` - the model the bar is checked on; default the first entry
+ * - `price` - optional, for the cost in the report: `{ "input": 0.5, "output": 1.5, "currency": "EUR" }`,
+ *   the price of a million prompt and completion tokens; `currency` defaults to `USD`
  *
  * Without `AGENT_EVAL_MODELS`, the red team's endpoint is used when it is set
  * (`REDTEAM_BASE_URL`, `REDTEAM_MODEL`, `REDTEAM_API_KEY`): one model, the reference.
@@ -35,6 +37,19 @@ function chatCompletionsUrl(url, provider) {
   while (trimmed.endsWith('/')) trimmed = trimmed.slice(0, -1);
   if (provider === 'local' && trimmed.endsWith('/v1')) return `${trimmed}/chat/completions`;
   return trimmed;
+}
+
+const CURRENCY = /^[A-Z]{3}$/;
+
+/** A price of a spec, or `null` when it is missing or not valid. */
+function priceOf(price) {
+  if (!price || typeof price !== 'object') return null;
+  const input = Number(price.input);
+  const output = Number(price.output);
+  if (!Number.isFinite(input) || !Number.isFinite(output) || input < 0 || output < 0) return null;
+  if (typeof price.input !== 'number' || typeof price.output !== 'number') return null;
+  const currency = CURRENCY.test(String(price.currency || '')) ? price.currency : 'USD';
+  return { input, output, currency };
 }
 
 /**
@@ -98,6 +113,10 @@ export function modelSpecsFrom(env) {
     const apiKey = entry.apiKeyEnv ? env[entry.apiKeyEnv] || null : null;
     if (entry.apiKeyEnv && !apiKey)
       problems.push(`${where}: the variable ${entry.apiKeyEnv} is not set`);
+    const price = priceOf(entry.price);
+    if (entry.price !== undefined && !price) {
+      problems.push(`${where}.price needs input and output as numbers of 0 or more`);
+    }
     if (models.some(model => model.id === entry.id))
       problems.push(`${where}.id "${entry.id}" is used twice`);
     models.push({
@@ -109,7 +128,8 @@ export function modelSpecsFrom(env) {
       apiKey,
       contextWindow: Number(entry.contextWindow) || 60000,
       maxOutputTokens: Number(entry.maxOutputTokens) || 4096,
-      reference: entry.reference === true
+      reference: entry.reference === true,
+      price
     });
   });
   if (models.length > 0 && !models.some(model => model.reference)) models[0].reference = true;
