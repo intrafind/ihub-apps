@@ -101,7 +101,7 @@ Short version; current file references are in panel/05 and panel/08.
   `provenance.model.id` (a versioned external format, `intrafind-provenance/1.0`).
 - Helper model calls (titles, compaction, tool-approval review) use `LLMClient.complete` with a
   configured model id; that is also the pattern for the judge.
-- Missing: model clearance, `auto`, model failover, an endpoint pool, embeddings.
+- Missing: model clearance, `auto`, model failover (only a same-model retry on 429 in `llmRetry.js`), an endpoint pool, embeddings.
 
 ## The user's view
 
@@ -425,6 +425,83 @@ check: a tool result above the running model's clearance stops the run with a no
 and counted, the model is unchanged, no router is listed, no judge runs, nothing is written to the
 chat, and an error never stops a turn.
 
+## When a model is busy or down (failover)
+
+Daniel (2026-12-21): when a model cannot answer (too many requests, overloaded, down), iHub should
+switch to another model, either on its own or after asking the user. A chat that was on an
+internal model must never switch to an external one. This works for models picked by hand and
+for "Automatisch", and it works with routing `off`.
+
+**When iHub fails over.** Only for failures that say nothing about the question:
+
+- rate limit (429) after the retries of `llmRetry.js`, or a `Retry-After` longer than
+  `failover.maxWaitSeconds` (default 20);
+- overloaded or unavailable (503, 529), connection refused, or a timeout before the first token;
+- the model queue (#4100) at "orange" or "red" for this model;
+- the model switched off or failing its health check (circuit open, below).
+
+Never for a bad request, a refused answer, a guardrail block, a content filter, a usage limit of
+the user, or a missing key (401/403: that is the admin's problem, and an alert, not a fallback).
+
+**Where it may go.** A candidate passes every filter of the original turn, plus one rule:
+
+1. **Never down in trust.** The candidate's clearance (`dataHandling.maxSensitivity`) is at least
+   the original model's, and at least the chat's level when routing is on.
+2. **Never out of the house.** A model marked `dataHandling.hosting: "internal"` (on our servers or
+   a private cloud we run) only fails over to other internal models. Unset counts as external.
+3. The user may use it (`permissions.models`), the app allows it, it has the capabilities the turn
+   needs (images, tools, structured output, a context window that fits the conversation), and the
+   user's usage limit for it is not used up.
+4. The guardrails that apply to the candidate (`appliesTo.models`) run on the turn before it is
+   sent. A block there removes the candidate.
+
+The order: the original model's `failover.models` list (the admin knows "if EU-GPT is down, use
+the on-prem Mistral"), then, under "Automatisch", the next model of the routing ranking. Models not
+on the list are not tried for a manual pick. No candidate: the existing "busy or down" notice with
+a retry hint, or the queue.
+
+**Modes** (`modelRouting.json` → `failover.mode`, per app `failover.appModes`):
+
+- `off`: today's behaviour.
+- `ask` (default): the turn stops before anything is sent and the chat shows "**EU-GPT** ist gerade
+  überlastet. Mit **Mistral (intern)** antworten?" with the model's name, where it runs and its
+  clearance, and three buttons: "Mit Mistral antworten", "Warten und erneut versuchen" (with the
+  expected wait when the queue knows it), "Abbrechen". A tick box "Für diesen Chat immer" turns
+  later failovers in this chat into `auto`.
+- `auto`: iHub switches on its own; the model chip says "Ausweichmodell: Mistral, weil EU-GPT
+  überlastet war".
+- `failover.userChoice: true` lets each user pick `ask` or `auto` in their settings. Unattended runs
+  (scheduled tasks, agents, workflows, the API) use `auto` when the admin allows it, otherwise fail
+  as today.
+
+**When it happens.** Before the first visible token, the turn moves to the candidate without the
+user seeing a broken answer. After text has streamed, iHub does not switch on its own: the answer
+ends with "unterbrochen" and offers "Mit Mistral fortsetzen" (in `ask` and `auto`). Within an
+agent run, each model call may fail over; reasoning blocks of the old provider are dropped, tool
+calls and results stay.
+
+**Stickiness and health.** After a failover, the rest of the turn stays on the candidate; the next
+turn tries the user's model again. A model that failed `failover.circuit.failures` times (default
+3) in `failover.circuit.windowSeconds` (60) is skipped for `failover.circuit.cooldownSeconds` (60),
+across all workers, so users don't each wait for the same timeout. Helper calls (titles,
+compaction) fail over silently under the same rules.
+
+**What is stored and shown.** The decision record gets `outcome: 'failover'`, `requested`,
+`selected` and `failover: { reason, mode, asked: true|false }`. The answer's chip and the model
+shown under it name the model that answered. Usage counts on the model that answered.
+
+**Telemetry.** `ihub.model.failovers {gen_ai.request.model, failover.reason, failover.outcome}`
+(reasons: rate_limit, overloaded, unavailable, timeout, queue, circuit; outcomes: switched,
+accepted, declined, no_candidate) and a gauge `ihub.model.circuit_open {gen_ai.request.model}`. An
+alert when a model fails over more than N times an hour.
+
+**Configuration, model side** (on each model's edit page):
+
+```json
+"dataHandling": { "maxSensitivity": "confidential", "hosting": "internal" },
+"failover": { "models": ["mistral-onprem", "llama-onprem"] }
+```
+
 ## Where the model is called
 
 - **`RequestBuilder`**: with a routing decision present it never falls back; at the end of model
@@ -517,7 +594,7 @@ the answer does not wait for it, but the pass still uses CPU on the worker that 
 | Cleared model busy | Waits in the model queue. Down: 503 with a retry hint. |
 | Sticky model became ineligible | Route again; reason "previous model not allowed for this content". |
 | Detector error | Level `unsure.detectorError`; counter and alert. |
-| Provider outage | Phase 3: same-model retry, then the next model in `ranked`, re-checked, once, before the first token, only for routed turns. |
+| Provider outage, rate limit, overload | Failover (section "When a model is busy or down"): ask or switch, never down in trust or out of the house. |
 | Policy file invalid | Last good policy stays. With none, `auto` is refused (503). |
 | Steering raises the level above the running model | The steer is refused. |
 | Regenerate, fork, wake | Regenerate routes again with the chat level; a fork inherits level and revision. |
@@ -552,6 +629,9 @@ the answer does not wait for it, but the pass still uses CPU on the worker that 
   cross-check, stickiness within a route.
 - **PR 5, admin:** Routing page (levels and rules, router and routes, coverage, Try it, chat
   lookup), Freigabe section, observe report, policy view.
+- **PR F, failover** (after PR 2, independent of PR 3 to 6, works with routing `off`): failure
+  classification, `failover` on models and in `modelRouting.json`, `dataHandling.hosting`, the
+  ask notice and auto switch, circuit, decision record, metrics. Tracked in #4516.
 - **PR 6, enforce:** `manualSelection`, `warnUpToLevel`, audit entries, user raise; expert
   override groups, hard and soft rules, send masked (ways 1 to 3).
 - **PR 7, Freigaben:** review cases with chat and file view, self-service allowlist (ways 4 and 5).
@@ -562,7 +642,7 @@ the answer does not wait for it, but the pass still uses CPU on the worker that 
 routes in front of the judge, the OpenAI-compatible `model: "auto"`, evaluation of routes.
 
 **Phase 3:** workflows and agents (`BaseNodeExecutor.resolveModel`, also closing its missing
-`permissions.models` check), model failover, queue pressure as a filter, scanning source content
+`permissions.models` check), queue pressure as a filter, scanning source content
 before routing, more routers.
 
 ## Acceptance criteria (phase 1)
