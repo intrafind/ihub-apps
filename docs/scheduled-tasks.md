@@ -755,7 +755,8 @@ the body of `POST /` and `PUT`/`PATCH /{id}` attaches an agent the caller owns
 or that is shared with them (`AGENT_NOT_FOUND`, `AGENT_SHARE_SUSPENDED`,
 `AGENTS_NOT_ALLOWED` in `errors` otherwise); `null` detaches it. A run as an
 agent carries `agentId`, and the task's `lastRun` also `agentEnd`
-(`endState`, `result`).
+(`endState`). The agent's answer stays in the run's chat. An agent that follows a fixed
+workflow cannot be attached (`AGENT_PROCEDURE_NOT_AVAILABLE`).
 
 | Method & path                                  | Purpose                                            |
 | ---------------------------------------------- | -------------------------------------------------- |
