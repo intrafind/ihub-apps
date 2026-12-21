@@ -40,6 +40,9 @@ export function compileGuardrail(guardrail) {
     override: effectiveOverride(guardrail),
     unattended: guardrail.unattended || 'observe',
     browser: { enabled: false, mode: 'test', ...(guardrail.browser || {}) },
+    ...(guardrail.action === 'mask'
+      ? { restore: guardrail.restore !== false, nonText: guardrail.nonText || 'pass' }
+      : {}),
     // Compiled word lists, filled on first use by `shared/guardrails/detect.js`.
     compiled: new Map()
   });

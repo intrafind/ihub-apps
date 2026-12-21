@@ -18,7 +18,7 @@
  */
 import crypto from 'node:crypto';
 import { performance } from 'node:perf_hooks';
-import { stricterVerdict } from '../../../shared/guardrails/kinds.js';
+import { FINDING_KINDS, stricterVerdict } from '../../../shared/guardrails/kinds.js';
 import { LLMError, LLM_ERROR_CODES } from '../loop/contracts/errors.js';
 import { checkText } from './GuardrailChain.js';
 import { getCompiledGuardrails, resolveApplicable } from './guardrailConfig.js';
@@ -30,8 +30,42 @@ import { STEER_MARKER } from '../../../shared/steerMarker.js';
 import { OFF_THREAD_MIN_CHARS, runChainOffThread } from './checkPool.js';
 import logger from '../../utils/logger.js';
 import { startSpan } from '../../telemetry/spans.js';
+import { recordGuardrailMasked } from '../../telemetry/metrics.js';
+import { runCustomRegex } from './detectors/customRegex.js';
+import { PlaceholderMap, maskMessages, placeholderKind } from './pseudonymizer.js';
 
 const COMPONENT = 'ContentGuardrails';
+
+const FINDING_KIND_SET = new Set(FINDING_KINDS);
+const KIND_BY_PLACEHOLDER = new Map(FINDING_KINDS.map(kind => [placeholderKind({ kind }), kind]));
+
+/**
+ * The finding kind of a placeholder token (`CREDIT_CARD_2` → `creditCard`);
+ * an admin's own label counts as `custom`.
+ */
+/** The characters of text in a transcript: content and tool-call arguments. */
+function transcriptLength(messages) {
+  let length = 0;
+  for (const message of Array.isArray(messages) ? messages : []) {
+    const { content } = message || {};
+    if (typeof content === 'string') length += content.length;
+    else if (Array.isArray(content)) {
+      for (const part of content) {
+        length += typeof part === 'string' ? part.length : part?.text?.length || 0;
+      }
+    }
+    for (const call of message?.tool_calls || []) {
+      const args = call?.function?.arguments;
+      length += typeof args === 'string' ? args.length : 0;
+    }
+  }
+  return length;
+}
+
+function kindOfToken(token) {
+  const kind = token.replace(/_\d+$/, '');
+  return KIND_BY_PLACEHOLDER.get(kind) || 'custom';
+}
 
 /** Runs whose input was checked, so an agent loop's next step does not check (and count) it again. */
 const MAX_MEMO_ENTRIES = 500;
@@ -493,6 +527,117 @@ export function createContentGuardrails(deps = {}) {
         return pending.then(outcome => conclude(outcome, guardrails, call));
       }
       return settle(runInline());
+    },
+
+    /**
+     * The masked copy of a request (#4434), or null when no guardrail that
+     * masks applies or nothing was found. Runs after `checkInput`: a request
+     * that guardrail refused is never masked.
+     *
+     * Throws `GUARDRAIL_BLOCKED` when a guardrail that masks refuses images,
+     * audio or files (`nonText: "block"`) and the request has some.
+     *
+     * A long transcript (a large attachment, big tool results) is masked in
+     * the check thread, like a long input check, so it does not hold up
+     * every other request. A failed thread falls back to the event loop.
+     *
+     * @param {Object} call - As for `checkInput`; `signal` ends the wait for the thread
+     * @returns {Promise<{messages: Array<Object>, map: import('./pseudonymizer.js').PlaceholderMap,
+     *   restore: boolean, onSent: () => void, notice: Object}|null>}
+     */
+    /**
+     * Changes when the guardrails change: a caller that checks and masks
+     * reads it before and after, and runs both again when it moved.
+     *
+     * @returns {*}
+     */
+    revision() {
+      const value = configIdentity();
+      // No guardrails file is a new empty list on every read: one revision.
+      return Array.isArray(value) && value.length === 0 ? null : value;
+    },
+
+    async prepareMasking(call) {
+      const { messages, model, user = null, appId = null } = call;
+      const guardrails = resolve('input', { user, appId, modelId: model?.id }).filter(
+        guardrail => guardrail.action === 'mask'
+      );
+      if (guardrails.length === 0) return null;
+      let masked = null;
+      if (offThread && transcriptLength(messages) >= OFF_THREAD_MIN_CHARS) {
+        let threadSecrets = null;
+        try {
+          threadSecrets = guardrails.some(guardrail =>
+            guardrail.detectors?.some(detector => detector.type === 'secrets')
+          )
+            ? secrets()
+            : [];
+        } catch {
+          // Left to the event loop, where the guardrail's error policy applies.
+        }
+        if (threadSecrets) {
+          try {
+            const result = await offThread(
+              { kind: 'mask', guardrails, messages, secrets: threadSecrets, parts: [] },
+              { signal: call.signal }
+            );
+            masked = { ...result, map: PlaceholderMap.fromJSON(result.map) };
+          } catch (error) {
+            if (call.signal?.aborted) throw error;
+          }
+        }
+      }
+      masked ??= maskMessages(messages, guardrails, { secrets, runRegex: runCustomRegex });
+      // Sending a request with only some values masked would leak the rest:
+      // too many values, or a detector failed with `onError: "closed"`.
+      const refusing = masked.map.incomplete
+        ? guardrails
+        : guardrails.filter(guardrail => guardrail.nonText === 'block');
+      if ((masked.map.incomplete || masked.nonText > 0) && refusing.length > 0) {
+        const results = refusing.map(guardrail => ({
+          guardrailId: guardrail.id,
+          action: 'block',
+          kinds: {},
+          findings: []
+        }));
+        throw guardrailBlockedError({
+          stage: 'input',
+          blocking: refusing,
+          results,
+          language: call.language,
+          model
+        });
+      }
+      if (masked.map.size === 0) return null;
+      const values = masked.map.valueCount;
+      // Kinds as the chat names them (`email`), with how many values each.
+      const counts = {};
+      for (const token of masked.map.countedTokens()) {
+        const kind = kindOfToken(token);
+        counts[kind] = (counts[kind] || 0) + 1;
+      }
+      return {
+        messages: masked.messages,
+        map: masked.map,
+        // Any guardrail that leaves placeholders in the answer wins.
+        restore: guardrails.every(guardrail => guardrail.restore !== false),
+        // Counted when the provider answers, so a call that never left iHub
+        // (no key, a failed request) does not count as values sent.
+        onSent: () => recordGuardrailMasked(values),
+        notice: {
+          kind: 'masked',
+          stage: 'input',
+          guardrailIds: guardrails.slice(0, 20).map(guardrail => guardrail.id),
+          guardrails: guardrails.slice(0, 20).map(guardrail => ({
+            id: guardrail.id,
+            name: guardrailName(guardrail, call.language).slice(0, 200)
+          })),
+          kinds: Object.keys(counts).filter(kind => FINDING_KIND_SET.has(kind)),
+          counts,
+          nonText: masked.nonText,
+          message: ''
+        }
+      };
     },
 
     /**

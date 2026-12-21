@@ -30,6 +30,7 @@ import {
 import { checkMasterKey, createLocalBlobBackend } from '../localBlobBackend.js';
 import { classifyBlobError } from '../blobProbe.js';
 import { createLocalKeyCheckStore } from '../atRest/localKeyCheck.js';
+import { KeyUnavailableError } from '../errors.js';
 import { readAtRestState } from '../atRest/state.js';
 import {
   formatNumber,
@@ -164,6 +165,43 @@ export async function runStorageCheck({
       status: 'ok',
       latencyMs: 0
     });
+  }
+
+  if (!encryptionEnabled) {
+    // A start loads or creates the master key in every mode and refuses to run
+    // without one it can keep. The check only reads it: a missing key is what a
+    // first start creates; an unusable key file fails the start, so it fails here.
+    const startedAt = Date.now();
+    try {
+      const master = await (await keys()).ensureMasterKey({ create: false });
+      steps.push({
+        name: 'key',
+        label: blobProbeStepLabel('key'),
+        status: 'ok',
+        latencyMs: Date.now() - startedAt,
+        detail: master.initialized
+          ? `key ${master.keyId} (${master.source})`
+          : 'no master key yet; the first start creates contents/.encryption-key'
+      });
+    } catch (cause) {
+      const error = new KeyUnavailableError(cause.message, { cause });
+      error.keyMissing = true;
+      const { code, detail } = classifyBlobError(error);
+      steps.push({
+        name: 'key',
+        label: blobProbeStepLabel('key'),
+        status: 'failed',
+        latencyMs: Date.now() - startedAt,
+        code,
+        detail,
+        hint: blobErrorHint(code)
+      });
+      result = {
+        ...result,
+        status: 'error',
+        error: result.error || { code, detail, step: 'key' }
+      };
+    }
   }
 
   const warnings = [];

@@ -9,82 +9,17 @@ on:
         description: 'Release tag to attach binaries to (e.g., v1.0.0); run the workflow from this tag'
         required: true
         default: ''
-  push:
-    branches: [main]
-  pull_request:
 
 # Least privilege by default; every job below declares the scopes it needs.
 permissions:
   contents: read
 
 jobs:
-  changes:
-    name: Changed areas
-    if: github.event_name == 'pull_request'
-    uses: $/.github/workflows/changed-areas.yml
-    permissions:
-      contents: read
-      pull-requests: read
-
-  # Quick build check job - runs on every push and pull request
-  build-check:
-    name: Build Check
-    runs-on: ubuntu-latest
-    needs: changes
-    # Only on push or pull_request events, and on a pull request only when it changes
-    # what the build packs (not for concepts or other Markdown outside docs/).
-    if: >-
-      ${{ !cancelled() && (github.event_name == 'push' || github.event_name == 'pull_request') &&
-      needs.changes.outputs.build != 'false' }}
-    permissions:
-      contents: read
-
-    steps:
-      - name: Checkout code
-        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          persist-credentials: false
-
-      - name: Set up Node.js
-        uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
-        with:
-          node-version: '26'
-          check-latest: true # runner tool-cache can lag a patch release; force the real latest 26.x
-          cache: 'npm' # zizmor: ignore[cache-poisoning] PR/push check only; release jobs restore no cache
-
-      - name: Setup mdBook and Rust
-        uses: ./.github/actions/setup-mdbook-rust
-
-      - name: Install dependencies
-        run: |
-          npm ci --ignore-scripts
-          cd client && npm ci --ignore-scripts && cd ..
-          cd server && npm ci --ignore-scripts && cd ..
-
-      - name: Build client
-        run: |
-          cd client
-          npm run build
-          cd ..
-
-      - name: Verify build
-        run: |
-          # Create production build
-          npm run prod:build
-
-          # Verify the build was successful
-          if [ -d "dist" ] && [ -d "dist/public" ] && [ -d "dist/server" ]; then
-            echo "✅ Build successful!"
-          else
-            echo "❌ Build failed! Missing expected output directories."
-            exit 1
-          fi
-        shell: bash
-
   # Full build job - runs for releases and manual dispatch
   build:
     name: Build for ${{ matrix.os }}
     runs-on: ${{ matrix.os }}
+    timeout-minutes: 60
     # Only run on release or workflow_dispatch events
     if: github.event_name == 'release' || github.event_name == 'workflow_dispatch'
     # Holds UPDATE_SIGNING_PRIVATE_KEY(_NEXT); protect it with a required
@@ -318,6 +253,7 @@ jobs:
   commit-version:
     name: Commit Version Changes
     runs-on: ubuntu-latest
+    timeout-minutes: 20
     # Only commit version changes for real releases; workflow_dispatch inputs
     # are not guaranteed to be valid release tags (see #1765). Prereleases (v5.6.0-RC3) are for
     # testing only: no version-bump PR, `main` keeps the last final version.
@@ -406,15 +342,15 @@ jobs:
       # The pull request is opened with GITHUB_TOKEN, and GitHub does not start pull_request
       # workflows for events made by that token, so the checks the ruleset on main requires
       # never run and auto-merge would wait for them forever. A version bump and release notes
-      # need no test run: report these checks as passed on the branch head instead. Keep the
-      # list in sync with the required status checks of the ruleset on main.
+      # need no test run: report the required check `pr-tests` (pr.yml) as passed on the branch
+      # head instead. Keep the list in sync with the required status checks of the ruleset on main.
       - name: Report the required checks the version-bump PR cannot trigger
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           REPO: ${{ github.repository }}
         run: |
           SHA=$(git rev-parse HEAD)
-          for CHECK in "Server boots" "test-integration" "test-quick"; do
+          for CHECK in "pr-tests"; do
             gh api "repos/$REPO/statuses/$SHA" \
               -f state=success \
               -f context="$CHECK" \
@@ -427,6 +363,7 @@ jobs:
     name: Attach to Release
     needs: [build, commit-version]
     runs-on: ubuntu-latest
+    timeout-minutes: 30
     # Runs after commit-version but does not depend on its outcome: a failed or skipped
     # commit-back (workflow_dispatch skips it) must not keep the binaries off the release.
     if: |

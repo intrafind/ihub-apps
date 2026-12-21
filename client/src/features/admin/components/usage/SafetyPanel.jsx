@@ -15,7 +15,7 @@ import { ActionBadge, guardrailName } from '../guardrails/guardrailUi';
 import { rangeAround } from './useUsageReportState';
 
 const PAGE_SIZE = 50;
-const ACTIONS = ['block', 'warn', 'observe', 'pass'];
+const ACTIONS = ['block', 'warn', 'mask', 'observe', 'pass'];
 const TH = 'px-3 py-2 text-left text-xs font-medium uppercase tracking-wide text-fg-muted';
 const TD = 'px-3 py-2 text-sm tabular-nums text-fg whitespace-nowrap';
 const SELECT =
@@ -375,6 +375,7 @@ export default function SafetyPanel({ state }) {
     ['events', t('admin.usage.safety.kpi.events', 'Events')],
     ['blocked', t('admin.usage.safety.kpi.blocked', 'Blocked')],
     ['warned', t('admin.usage.safety.kpi.warned', 'Warned')],
+    ['masked', t('admin.usage.safety.kpi.masked', 'Masked')],
     ['observed', t('admin.usage.safety.kpi.observed', 'Recorded only')],
     ['overridden', t('admin.usage.safety.kpi.overridden', 'Sent anyway')],
     ['errors', t('admin.usage.safety.kpi.errors', 'Errors and timeouts')],
@@ -394,6 +395,7 @@ export default function SafetyPanel({ state }) {
     t('admin.usage.safety.kpi.events', 'Events'),
     t('admin.usage.safety.kpi.blocked', 'Blocked'),
     t('admin.usage.safety.kpi.warned', 'Warned'),
+    t('admin.usage.safety.kpi.masked', 'Masked'),
     t('admin.usage.safety.kpi.observed', 'Recorded only'),
     t('admin.usage.safety.kpi.overridden', 'Sent anyway'),
     t('admin.usage.safety.kpi.errors', 'Errors and timeouts'),
@@ -406,6 +408,7 @@ export default function SafetyPanel({ state }) {
       row.events,
       row.blocked,
       row.warned,
+      row.masked ?? 0,
       row.observed,
       row.overridden,
       row.errors,
@@ -452,7 +455,9 @@ export default function SafetyPanel({ state }) {
         loading={loading}
       >
         {data &&
-        data.series.some(point => point.block + point.warn + point.observe + point.error > 0) ? (
+        data.series.some(
+          point => point.block + point.warn + (point.mask ?? 0) + point.observe + point.error > 0
+        ) ? (
           <ChartSlot
             title={t('admin.usage.safety.overTime', 'Events over time')}
             points={data.series}
@@ -469,6 +474,12 @@ export default function SafetyPanel({ state }) {
                 label: t('admin.guardrails.action.warn', 'Warn'),
                 className: 'fill-warning',
                 swatch: 'bg-warning'
+              },
+              {
+                key: 'mask',
+                label: t('admin.guardrails.action.mask', 'Mask'),
+                className: 'fill-success',
+                swatch: 'bg-success'
               },
               {
                 key: 'observe',

@@ -111,6 +111,18 @@ describe('projectRunToMessage — streaming content', () => {
     expect(projectRunToMessage(ended).extras.provenance).toEqual(provenance);
   });
 
+  test('the finished message names the model of run/started, for the chip under the answer', () => {
+    const withModel = env(1, 'run/started', { kind: 'chat', model: 'gpt-x', refs: {} });
+    const ended = runFrom([
+      withModel,
+      env(2, 'step/delta', { step: 0, kind: 'text', content: 'A' }),
+      env(3, 'run/ended', { status: 'completed', finishReason: 'stop' })
+    ]);
+    expect(projectRunToMessage(ended).extras.modelId).toBe('gpt-x');
+    const noModel = runFrom([started, env(2, 'run/ended', { status: 'completed' })]);
+    expect(projectRunToMessage(noModel).extras.modelId).toBeUndefined();
+  });
+
   test('a stream/error appends the message (legacy error path) and stops loading', () => {
     const run = runFrom([
       started,

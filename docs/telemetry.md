@@ -630,13 +630,17 @@ iHub product counters & gauges:
   content guardrail checks (`contents/config/guardrails.json`), one per guardrail and request or answer, by
   `guardrail.stage` (`input`, `output`), `guardrail.detector` (`builtin`, `regex`, `wordlist`,
   `secrets`, `mixed` when several fired, `none` when nothing did), `guardrail.outcome` (`pass`,
-  `hit`, `error`, `timeout`) and `guardrail.action` (`pass`, `observe`, `warn`, `block`). The
+  `hit`, `error`, `timeout`) and `guardrail.action` (`pass`, `observe`, `mask`, `warn`, `block`). The
   histogram carries the stage and, for a failed check, `error.type`. The guardrail id is not a
   label: admins name guardrails. What was found is in the guardrail events
   (`contents/data/guardrail-events/`) as kinds and counts, never the text. A request of 256 KB or
   more is checked in the guardrail check thread; its `guardrail input` span then has
   `ihub.guardrail.thread: true` and a child span `guardrail check_thread`, and a failed thread logs
   a warning and is checked on the event loop
+- `ihub.guardrail.masked` - counter of the values that a guardrail with the action `mask`
+  replaced by placeholders in a model call that was sent (the provider answered), by `guardrail.stage` (`input`). A value counts once
+  per call however often it occurs. The metric carries neither values nor placeholders. The chat
+  and, with run-log recording on, the run log keep the original messages, masked values included
 - `ihub.guardrail.thread.jobs` + `ihub.guardrail.thread.duration` - counter and histogram
   (seconds, from hand-over until it settled, waiting included) of the requests checked in the guardrail
   check thread, by `guardrail.thread_outcome`: `ok`, `error` (the check failed in the thread),
@@ -662,6 +666,23 @@ iHub product counters & gauges:
 - `ihub.guardrail_eval.detector.duration` - histogram (seconds) of the time one detector of an
   evaluation run took over the whole set, by `guardrail.detector` (`builtin`, `regex`, `wordlist`,
   `guardrail` for a whole guardrail, `entities`) and `error.type` when it failed on some texts
+- `ihub.routing.decisions` + `ihub.routing.duration` - counter and histogram (seconds) of automatic
+  model routing (`contents/config/modelRouting.json`, issue #2900). In observe mode each sent chat
+  turn of an app in observe is counted once, after the turn moved on, by `routing.mode`
+  (`observe`), `routing.outcome` (`would_pass`: the turn's model is cleared for the turn's level;
+  `would_reroute`: another permitted model is; `would_refuse`: none is) and `routing.level_rank`
+  (the level's position in the policy, `0` = lowest; never the admin's level name). In route mode
+  each message sent with "Automatisch" is counted once with `routing.mode` `route` and
+  `routing.outcome` `routed` (a model was picked), `kept` (the chat stayed on its model) or
+  `refused` (no model is cleared; the message was refused). The histogram
+  carries `routing.stage` (`sensitivity`). Each check has a span `assess_sensitivity` with
+  `ihub.routing.outcome`, `ihub.routing.level_rank`, `ihub.routing.rules` (the ids of the rules that
+  matched), `ihub.routing.eligible_count`, `ihub.routing.dropped_clearance`,
+  `ihub.routing.detector_error` and `ihub.routing.truncated`. No text, value or person is a label
+  or an attribute
+- `ihub.routing.detector_errors` - counter of the turns whose sensitivity check failed; such a turn
+  counts at least at the policy's `unsure.detectorError` level (an app or group minimum can raise
+  it further). A rising count means the checks are broken
 - `ihub.ifinder.browser.requests` + `ihub.ifinder.browser.duration` - counter and histogram
   (seconds) of the interactive iFinder requests of the iFinder browser
   (`/api/integrations/ifinder/profiles…`, `/api/integrations/ifinder/documents/_search`,

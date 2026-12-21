@@ -347,3 +347,54 @@ describe('checkInput while the thread works', () => {
     await assert.rejects(pending, error => error === reason);
   });
 });
+
+describe('prepareMasking with a long transcript', () => {
+  const masker = deps =>
+    createContentGuardrails({
+      resolve: () => [
+        guardrail({ action: 'mask', detectors: [{ type: 'builtin', patterns: ['email'] }] })
+      ],
+      secrets: () => [],
+      record: async () => 0,
+      configIdentity: () => 'fixed',
+      ...deps
+    });
+  const EMAIL = 'anna.schmidt@example.com';
+  const call = text => ({
+    messages: [{ role: 'user', content: text }],
+    model: { id: 'm' },
+    language: 'en'
+  });
+
+  it('masks a long transcript in the thread with the same result as on the event loop', async () => {
+    const text = longText(OFF_THREAD_MIN_CHARS + 10, EMAIL);
+    const threaded = await masker().prepareMasking(call(text));
+    const inline = await masker({ offThread: null }).prepareMasking(call(text));
+    assert.ok(threaded && inline);
+    assert.deepEqual(threaded.messages, inline.messages);
+    assert.ok(!JSON.stringify(threaded.messages).includes(EMAIL));
+    assert.equal(threaded.map.byToken.get('EMAIL_1'), EMAIL);
+    assert.deepEqual(threaded.notice.counts, { email: 1 });
+  });
+
+  it('keeps the event loop free while a 5 MB transcript is masked', async () => {
+    let ticks = 0;
+    const timer = setInterval(() => ticks++, 5);
+    try {
+      await masker().prepareMasking(call(longText(5_000_000, EMAIL)));
+    } finally {
+      clearInterval(timer);
+    }
+    assert.ok(ticks >= 3, `the event loop ran ${ticks} times during the masking`);
+  });
+
+  it('masks on the event loop when the thread fails', async () => {
+    const failing = masker({
+      offThread: async () => {
+        throw Object.assign(new Error('thread down'), { code: 'THREAD_FAILED' });
+      }
+    });
+    const masked = await failing.prepareMasking(call(longText(OFF_THREAD_MIN_CHARS + 10, EMAIL)));
+    assert.ok(!JSON.stringify(masked.messages).includes(EMAIL));
+  });
+});
