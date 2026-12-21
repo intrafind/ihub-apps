@@ -6180,7 +6180,7 @@
           "id": "string",
           "name": "string",
           "protocol": "string",
-          "type": "null|string"
+          "type": "null"
         }
       ]
     }
