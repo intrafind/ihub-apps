@@ -183,6 +183,21 @@ const imageGenerationSchema = z
   .strict();
 
 // Hint configuration schema for displaying important messages when model is selected
+const dataHandlingSchema = z
+  .object({
+    maxSensitivity: z
+      .string()
+      .regex(/^[a-z0-9][a-z0-9-]{0,40}$/)
+      .optional(),
+    approvedBy: z.string().trim().max(200).optional(),
+    approvedAt: z
+      .string()
+      .regex(/^\d{4}-\d{2}-\d{2}/)
+      .optional(),
+    reference: z.string().trim().max(500).optional()
+  })
+  .strict();
+
 const hintSchema = z
   .object({
     message: localizedStringSchema, // Internationalized hint message
@@ -415,6 +430,12 @@ const baseModelConfigSchema = z
 
     // Hint configuration - display important messages when model is selected
     hint: hintSchema.optional(),
+
+    // What content the model is cleared for (automatic model routing, #2900):
+    // the highest sensitivity level of `modelRouting.json` an admin approved,
+    // with who approved it, when and on what basis. Unset means the lowest
+    // level. Never derived from the provider or the host.
+    dataHandling: dataHandlingSchema.optional(),
 
     // API Key configuration - stored encrypted on server
     apiKey: z.string().optional(), // Encrypted API key for this model

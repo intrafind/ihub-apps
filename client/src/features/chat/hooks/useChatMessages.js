@@ -82,6 +82,9 @@ export function transformStoredMessage(msg) {
   }
   // Where the answer came from (EU AI Act Art. 50(2)): the "AI generated" details.
   if (msg.provenance && typeof msg.provenance === 'object') message.provenance = msg.provenance;
+  // The model that wrote the answer (stored as `model`): named in the chip under it.
+  if (msg.role === 'assistant' && typeof msg.model === 'string' && msg.model)
+    message.modelId = msg.model;
   // What the answer is based on: the kinds of source the server named. A message
   // stored without it shows no basis chip.
   if (Array.isArray(msg.answerBasis) && msg.answerBasis.length > 0) {

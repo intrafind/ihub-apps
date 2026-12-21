@@ -801,6 +801,7 @@
         },
         "finishReason": "connection_closed",
         "id": "<id:6>",
+        "model": "golden-model",
         "role": "assistant",
         "runId": "chat-<id:2>",
         "ts": "<ts>"
