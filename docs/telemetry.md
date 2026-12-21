@@ -670,7 +670,13 @@ iHub product counters & gauges:
   (the level's position in the policy, `0` = lowest; never the admin's level name). In route mode
   each message sent with "Automatisch" is counted once with `routing.mode` `route` and
   `routing.outcome` `routed` (a model was picked), `kept` (the chat stayed on its model) or
-  `refused` (no model is cleared; the message was refused). The histogram
+  `refused` (no model is cleared; the message was refused). In enforce mode a message sent with a
+  model picked by hand is counted with `routing.mode` `enforce` and `routing.outcome` `passed` (the
+  model is cleared), `overridden` (an expert sent it anyway), `dismissed` (soft rules were set
+  aside), `confirmed` (the person confirmed under `warn`), `rerouted` (a cleared model answered),
+  `blocked` (the message was refused with its ways out) or `refused` (`reroute` found no cleared
+  model). Each `overridden`, `dismissed` and `confirmed` message also writes an audit
+  entry (resource `modelRouting`). The histogram
   carries `routing.stage` (`sensitivity`, or `judge` for the time the routing judge took). Each check has a span `assess_sensitivity` with
   `ihub.routing.outcome`, `ihub.routing.level_rank`, `ihub.routing.rules` (the ids of the rules that
   matched), `ihub.routing.eligible_count`, `ihub.routing.dropped_clearance`,

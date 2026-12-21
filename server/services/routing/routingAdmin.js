@@ -10,7 +10,12 @@
  *
  * @module services/routing/routingAdmin
  */
-import { isClearedFor, isRouterId, levelRank } from '../../../shared/routing/levels.js';
+import {
+  isClearedFor,
+  isRouterId,
+  levelRank,
+  offersRouter
+} from '../../../shared/routing/levels.js';
 import { modelSupportsTools } from '../../../shared/modelCapabilities.js';
 import { decideRoute, isRoutable, levelReason } from './decide.js';
 import { cappedText, conversationPieces } from './observeTurn.js';
@@ -70,7 +75,7 @@ export function routingWarnings(policy, models) {
   for (const conflict of crossCheckExamples(policy)) {
     warnings.push({ code: 'EXAMPLE_MATCHES_OTHER_ROUTE', ...conflict });
   }
-  if (policy?.mode === 'route') {
+  if (offersRouter(policy?.mode)) {
     for (const row of routingCoverage(policy, models)) {
       if (row.models.length === 0) warnings.push({ code: 'LEVEL_WITHOUT_MODEL', level: row.level });
     }

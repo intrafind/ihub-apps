@@ -787,6 +787,39 @@ export function storableMessageExtras(message = {}) {
     const overrides = storableOverrides(message.guardrailOverrides);
     if (overrides.length > 0) out.guardrailOverrides = overrides;
   }
+  // Enforce mode of model routing: the person sent to a model not cleared for
+  // the chat (`expert`, `dismiss` or `confirm`), with the level and reason.
+  if (message.role === 'user' && message.clearanceOverride) {
+    const clearance = storableClearanceOverride(message.clearanceOverride);
+    if (clearance) out.clearanceOverride = clearance;
+  }
+  return out;
+}
+
+const CLEARANCE_OVERRIDE_KINDS = new Set(['expert', 'dismiss', 'confirm']);
+
+/**
+ * A way out of a model that is not cleared, as a user message keeps it: the
+ * kind, the chat's level, the model, the reason and the time. Null for
+ * anything else.
+ *
+ * @param {unknown} value
+ * @returns {Object|null}
+ */
+export function storableClearanceOverride(value) {
+  if (!value || typeof value !== 'object' || !CLEARANCE_OVERRIDE_KINDS.has(value.kind)) return null;
+  const text = (field, max) =>
+    typeof value[field] === 'string' && value[field] ? value[field].slice(0, max) : undefined;
+  const out = { kind: value.kind };
+  for (const [field, max] of [
+    ['level', 64],
+    ['modelId', 200],
+    ['reason', 500],
+    ['at', 40]
+  ]) {
+    const kept = text(field, max);
+    if (kept) out[field] = kept;
+  }
   return out;
 }
 

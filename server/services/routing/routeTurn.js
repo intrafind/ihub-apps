@@ -18,7 +18,13 @@
  *
  * @module services/routing/routeTurn
  */
-import { highestLevel, isRouterId, levelRank, ROUTER_ID } from '../../../shared/routing/levels.js';
+import {
+  highestLevel,
+  isRouterId,
+  levelRank,
+  offersRouter,
+  ROUTER_ID
+} from '../../../shared/routing/levels.js';
 import { recordRoutingAssessment, recordRoutingRoute } from '../../telemetry/metrics.js';
 import { decideRoute, isRoutable, levelReason, ROUTING_REFUSALS } from './decide.js';
 import { candidateModels, cappedText, conversationPieces } from './observeTurn.js';
@@ -31,7 +37,8 @@ import { modelSupportsTools, TOOL_SUPPORT } from '../../../shared/modelCapabilit
 export const ROUTER_UNAVAILABLE = 'ROUTING_UNAVAILABLE';
 
 /**
- * Whether the router can be used for an app.
+ * Whether the router can be used for an app: routing is in `route` or
+ * `enforce` there.
  *
  * @param {Object|null} policy - A validated `modelRouting.json`
  * @param {Array<Object>} models - All configured models
@@ -39,7 +46,7 @@ export const ROUTER_UNAVAILABLE = 'ROUTING_UNAVAILABLE';
  * @returns {{available: boolean, reason: 'off'|'reserved'|null}}
  */
 export function routerAvailability(policy, models, appId) {
-  if (routingModeFor(policy, appId) !== 'route') return { available: false, reason: 'off' };
+  if (!offersRouter(routingModeFor(policy, appId))) return { available: false, reason: 'off' };
   // A model named `auto` keeps working; the router steps aside.
   if ((Array.isArray(models) ? models : []).some(model => isRouterId(model?.id))) {
     return { available: false, reason: 'reserved' };
@@ -255,10 +262,10 @@ export function publicRouterEntry(policy, models) {
   const apps = Object.fromEntries(
     Object.keys(policy.appModes || {}).map(appId => [
       appId,
-      routingModeFor(policy, appId) === 'route'
+      offersRouter(routingModeFor(policy, appId))
     ])
   );
-  const byDefault = routingModeFor(policy, undefined) === 'route';
+  const byDefault = offersRouter(routingModeFor(policy, undefined));
   if (!byDefault && !Object.values(apps).some(Boolean)) return null;
   const listed = policy.router?.candidates || ['*'];
   const ids = new Set(listed.map(id => String(id).toLowerCase()));

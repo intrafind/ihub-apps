@@ -42,6 +42,7 @@ import useRunSteering, { isSteerFrame } from './useRunSteering';
 import useFeatureFlags from '../../../shared/hooks/useFeatureFlags';
 import { useGuardrailPrompt } from '../../../shared/contexts/guardrailPromptContextValue';
 import { usePlatformConfig } from '../../../shared/contexts/platformConfigContextValue';
+import { clearanceRefusalOf, maskedSendArgs } from '../utils/clearanceRefusal';
 
 /** Refusals of a content guardrail before a turn started (#4432). */
 const GUARDRAIL_CODES = new Set(['GUARDRAIL_WARNING', 'GUARDRAIL_BLOCKED']);
@@ -268,7 +269,9 @@ function useAppChat({
   hydrates = true,
   toolApprovals = false,
   onSendRefused,
-  messagesRoute = true
+  messagesRoute = true,
+  models = null,
+  onModelSwitch
 }) {
   const { t } = useTranslation();
   // The AI-use acknowledgement gate; null outside its provider (then the server decides).
@@ -295,6 +298,15 @@ function useAppChat({
   const onPostStreamRef = useRef(false);
   const onSendRefusedRef = useRef(onSendRefused);
   onSendRefusedRef.current = onSendRefused;
+  // The model list (names, the router's levels) for the dialog about a model
+  // that is not approved for the chat, and who follows a switch to another one.
+  const modelsRef = useRef(models);
+  modelsRef.current = models;
+  const onModelSwitchRef = useRef(onModelSwitch);
+  onModelSwitchRef.current = onModelSwitch;
+  // "Send anyway" for a model not approved for the chat holds for that chat
+  // and model: the next messages carry it (the server checks and records each).
+  const clearanceChoiceRef = useRef(null);
   // Use the chatId directly instead of storing it in a ref
   // This allows the useChatMessages hook to properly react to chatId changes.
   //
@@ -471,6 +483,20 @@ function useAppChat({
     pendingMessageDataRef.current = null;
     isCancellingRef.current = false;
   }, [chatId, markRunningRun]);
+
+  /**
+   * The way out the person chose for a model not approved for this chat
+   * ("Send anyway", a confirmation), while they stay on that chat and model.
+   *
+   * @param {string} forChatId
+   * @param {string} [modelId]
+   * @returns {Object}
+   */
+  const clearanceParamsFor = useCallback((forChatId, modelId) => {
+    const choice = clearanceChoiceRef.current;
+    if (!choice || choice.chatId !== forChatId || !modelId || choice.modelId !== modelId) return {};
+    return { clearanceOverride: choice.override };
+  }, []);
 
   /**
    * The protocol fields every send shares, consumed once per request.
@@ -705,6 +731,71 @@ function useAppChat({
               onSendRefusedRef.current?.(own.args);
             } else if (pendingSend.clarificationRetry) {
               reopenClarification(pendingSend.clarificationRetry);
+            } else {
+              const placeholder = messagesRef.current.find(m => m.id === placeholderId);
+              if (placeholder)
+                updateAssistantMessage(placeholderId, placeholder.content || '', false);
+              reopenToolApproval(error.code);
+            }
+          });
+        return;
+      }
+      // The model picked is not approved for how sensitive the chat is
+      // (enforce mode of model routing): nothing was sent. Ask the person:
+      // another model or a way out sends the same prepared request again;
+      // "Edit" and "Mask and edit" put the message back into the composer.
+      const clearanceDetails = clearanceRefusalOf(error);
+      if (clearanceDetails && guardrailPrompt?.askClearance && pendingSend) {
+        const own = lastSendRef.current?.pending === pendingSend ? lastSendRef.current : null;
+        const placeholderId = lastMessageIdRef.current;
+        const originChatId = pendingSend.chatId;
+        detachEventSourceRef.current?.();
+        setProcessing(false);
+        void guardrailPrompt
+          .askClearance({ details: clearanceDetails, models: modelsRef.current })
+          .then(answer => {
+            if (currentChatIdRef.current !== originChatId) return;
+            if (pendingMessageDataRef.current && pendingMessageDataRef.current !== pendingSend) {
+              return;
+            }
+            const resend = params => {
+              pendingSend.params = { ...pendingSend.params, ...params };
+              pendingMessageDataRef.current = pendingSend;
+              setProcessing(true);
+              openTurnRef.current?.();
+            };
+            if (answer?.choice === 'override') {
+              const override = {
+                kind: answer.kind,
+                ...(answer.reason ? { reason: answer.reason } : {})
+              };
+              // Soft rules are set aside for this message only.
+              if (answer.kind !== 'dismiss') {
+                clearanceChoiceRef.current = {
+                  chatId: originChatId,
+                  modelId: pendingSend.params?.modelId ?? clearanceDetails.modelId,
+                  override
+                };
+              }
+              resend({ clearanceOverride: override });
+              return;
+            }
+            if (answer?.choice === 'useModel' && answer.modelId) {
+              onModelSwitchRef.current?.(answer.modelId);
+              resend({ modelId: answer.modelId });
+              return;
+            }
+            pendingMessageDataRef.current = null;
+            if (own) {
+              removeMessage(own.userMessageId);
+              if (placeholderId) removeMessage(placeholderId);
+              const fork = pendingSend.params?.replaceFromMessageId;
+              if (fork) pendingReplaceFromRef.current = fork;
+              onSendRefusedRef.current?.(
+                answer?.choice === 'sendMasked'
+                  ? maskedSendArgs(own.args, clearanceDetails.maskKinds)
+                  : own.args
+              );
             } else {
               const placeholder = messagesRef.current.find(m => m.id === placeholderId);
               if (placeholder)
@@ -1824,6 +1915,7 @@ function useAppChat({
             ...params,
             ...(requestedSkills?.length ? { requestedSkills } : {}),
             ...(mcpAppContext.length > 0 ? { mcpAppContext } : {}),
+            ...clearanceParamsFor(chatId, params?.modelId),
             ...takeProtocolParams(sendChatHistory)
           }
         };
@@ -1851,6 +1943,7 @@ function useAppChat({
       openTurn,
       addSystemMessage,
       takeProtocolParams,
+      clearanceParamsFor,
       markRunningRun,
       t,
       appId,

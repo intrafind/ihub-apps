@@ -5726,6 +5726,16 @@
                   "judge": {
                     "type": "string",
                     "enum": ["ok", "other", "timeout", "error", "skipped"]
+                  },
+                  "rerouted": {
+                    "type": "object",
+                    "properties": {
+                      "from": {
+                        "type": "string"
+                      }
+                    },
+                    "required": ["from"],
+                    "additionalProperties": false
                   }
                 },
                 "required": ["router", "level", "because", "kinds", "sticky"],

@@ -700,7 +700,11 @@ function publicRoute(routing) {
           route: { id: typeof route.id === 'string' ? route.id : null, source: route.source }
         }
       : {}),
-    ...(JUDGE_STATUSES.has(routing.judge) ? { judge: routing.judge } : {})
+    ...(JUDGE_STATUSES.has(routing.judge) ? { judge: routing.judge } : {}),
+    // Enforce mode answered with a cleared model instead of the one picked.
+    ...(typeof routing.rerouted?.from === 'string' && routing.rerouted.from
+      ? { rerouted: { from: routing.rerouted.from } }
+      : {})
   };
 }
 

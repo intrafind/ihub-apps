@@ -1351,6 +1351,7 @@
     "noModelsForUser": "Sie haben keine Berechtigung, auf KI-Modelle zuzugreifen. Bitte wenden Sie sich an Ihren Administrator, um Zugriff anzufordern.",
     "routingUnavailable": "Die automatische Modellwahl ist hier nicht verfügbar. Wählen Sie ein Modell und senden Sie die Nachricht erneut.",
     "routingNoEligibleModel": "Kein freigegebenes Modell kann diese Nachricht verarbeiten. Es wurde nichts gesendet. Entfernen Sie die vertraulichen Inhalte, beginnen Sie einen neuen Chat oder fragen Sie Ihren Administrator, welches Modell dafür freigegeben ist.",
+    "routingModelNotCleared": "Das gewählte Modell ist nicht dafür freigegeben, wie vertraulich dieser Chat ist. Es wurde nichts gesendet.",
     "failoverOfferUnavailable": "Das angebotene Modell kann diese Nachricht nicht mehr verarbeiten. Es wurde nichts gesendet. Wählen Sie ein Modell und senden Sie die Nachricht erneut.",
     "malformedModelResponse": "Das KI-Modell hat eine unvollständige Antwort zurückgegeben und es konnte keine Antwort generiert werden. Dies kann gelegentlich auftreten – bitte senden Sie Ihre Nachricht erneut.",
     "outputValidationFailed": "Die Antwort des KI-Modells entsprach nicht dem geforderten Ausgabeformat.",
@@ -11811,11 +11812,12 @@
       "modes": {
         "observe": "Beobachten",
         "off": "Aus",
-        "route": "Routen"
+        "route": "Routen",
+        "enforce": "Durchsetzen"
       },
       "rollout": {
         "appModes": "Apps mit eigenem Modus: {{apps}}",
-        "description": "Beobachten zählt, wie vertraulich Nachrichten sind, und ändert nichts. Routen bietet „Automatisch“ in der Modellauswahl an.",
+        "description": "Beobachten zählt, wie vertraulich Nachrichten sind, und ändert nichts. Routen bietet „Automatisch“ in der Modellauswahl an. Durchsetzen prüft auch ein von Hand gewähltes Modell.",
         "mode": "Modus",
         "title": "Einführung"
       },
@@ -11865,6 +11867,20 @@
         "levelWithoutModel": "Kein Modell ist für {{level}} freigegeben. Nachrichten dieser Stufe werden abgelehnt.",
         "title": "Bitte prüfen",
         "unknownModel": "{{where}} nennt das Modell {{model}}, das es nicht gibt."
+      },
+      "manual": {
+        "title": "Von Hand gewählte Modelle",
+        "description": "Im Modus Durchsetzen muss ein von Hand gewähltes Modell für den Chat freigegeben sein. Legen Sie fest, was sonst geschieht.",
+        "selection": "Wenn das Modell nicht freigegeben ist",
+        "choices": {
+          "block": "Nachricht sperren und Auswege zeigen",
+          "reroute": "Mit einem freigegebenen Modell antworten",
+          "warn": "Den Benutzer bestätigen lassen"
+        },
+        "warnUpTo": "Bis zu dieser Stufe fragen, darüber sperren",
+        "overrideGroups": "Gruppen, die trotzdem senden dürfen",
+        "overrideHelp": "Eine Gruppe pro Zeile. Experten in diesen Gruppen dürfen an ein nicht freigegebenes Modell senden. Jedes Mal wird mit der Nachricht und im Audit-Log gespeichert.",
+        "reasonRequired": "Experten nach einem Grund fragen"
       }
     }
   },
@@ -16523,6 +16539,7 @@
     "GUARDRAIL_EVAL_SET_IF_MATCH_REQUIRED": "Geben Sie die Version der Beispieltexte an, die Sie geändert haben (If-Match).",
     "ROUTING_UNAVAILABLE": "Die automatische Modellwahl ist hier nicht verfügbar. Wählen Sie ein Modell.",
     "ROUTING_NO_ELIGIBLE_MODEL": "Kein Modell, das Sie nutzen dürfen, ist dafür freigegeben, wie vertraulich dieser Chat ist. Wenden Sie sich an Ihren Administrator.",
+    "ROUTING_MODEL_NOT_CLEARED": "Das gewählte Modell ist nicht dafür freigegeben, wie vertraulich dieser Chat ist. Wählen Sie ein freigegebenes Modell.",
     "FAILOVER_OFFER_UNAVAILABLE": "Das angebotene Modell kann diese Nachricht nicht mehr verarbeiten. Wählen Sie ein Modell."
   },
   "workspace": {
@@ -17781,10 +17798,27 @@
       "unsure": "Ihr Chat gilt als {{level}}, weil er nicht vollständig geprüft werden konnte.",
       "policy": "Jeder Chat gilt mindestens als {{level}}.",
       "none": "Nichts in Ihrem Chat brauchte ein strengeres Modell.",
-      "sticky": "Der Chat bleibt bei diesem Modell, solange es erlaubt ist."
+      "sticky": "Der Chat bleibt bei diesem Modell, solange es erlaubt ist.",
+      "rerouted": "{{requested}} ist für diesen Chat nicht freigegeben, deshalb hat {{model}} geantwortet."
     },
     "chatLevel": {
       "title": "Dieser Chat gilt als {{level}}. Nur dafür freigegebene Modelle antworten."
+    },
+    "clearance": {
+      "title": "Dieses Modell ist für diesen Chat nicht freigegeben",
+      "intro": "{{model}} ist nicht für Inhalte der Stufe {{level}} freigegeben. Es wurde nichts gesendet.",
+      "useModel": "Mit einem freigegebenen Modell antworten",
+      "maskHint": "„Maskieren und bearbeiten“ setzt Ihre Nachricht wieder ein, mit Platzhaltern wie [IBAN_1] anstelle der gefundenen Werte ({{kinds}}). Prüfen Sie sie und senden Sie sie erneut.",
+      "expertHint": "Sie dürfen die Nachricht trotzdem an dieses Modell senden. Das wird mit der Nachricht gespeichert, und Ihr Administrator kann es sehen.",
+      "dismissHint": "Wenn die Einstufung falsch ist, nennen Sie den Grund und senden Sie die Nachricht trotzdem. Das wird mit der Nachricht gespeichert, und Ihr Administrator kann es sehen.",
+      "confirmHint": "Sie dürfen die Nachricht trotzdem an dieses Modell senden. Das wird mit der Nachricht gespeichert.",
+      "reason": "Warum senden Sie die Nachricht trotzdem?",
+      "reasonMissing": "Nennen Sie den Grund, warum Sie die Nachricht trotzdem senden.",
+      "sendAnyway": "Trotzdem senden",
+      "dismiss": "Die Einstufung ist falsch",
+      "confirm": "Trotzdem senden",
+      "mask": "Maskieren und bearbeiten",
+      "edit": "Nachricht bearbeiten"
     }
   }
 }

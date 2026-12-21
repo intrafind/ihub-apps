@@ -51,6 +51,10 @@ import { appendMcpAppContext, renderMcpAppContext } from '../mcp/mcpAppContext.j
 import { startAgentProcedure, tryHandleMentionWorkflow } from '../workflow/mentionWorkflow.js';
 import { candidateModels, observeSensitivity } from '../routing/observeTurn.js';
 import { failoverNeeds, mayTakeOver } from '../routing/failover.js';
+import { CLEARANCE_REFUSAL, enforceManualPick } from '../routing/enforceTurn.js';
+import { routingModeFor } from '../routing/routingPolicy.js';
+import { recordRoutingAssessment } from '../../telemetry/metrics.js';
+import { logAudit } from '../AuditLogService.js';
 import {
   checkStoredRoute,
   judgeChatTurn,
@@ -1250,6 +1254,106 @@ async function checkFailoverOffer(draft) {
 }
 
 /**
+ * Enforce mode of automatic model routing (`services/routing/enforceTurn.js`):
+ * a model picked by hand must be cleared for how sensitive the chat is. When
+ * it is not, the policy's `manualSelection` decides: the message is refused
+ * with its ways out (nothing is stored or sent), a cleared model answers, or
+ * the person confirms. A way out the person chose (`clearanceOverride`) is
+ * checked here again, stored with the message and audited.
+ *
+ * A routed turn, an accepted failover offer (checked above), a woken turn and
+ * a resume after a connect are not checked again. A turn rebuilt from its job
+ * is, with the way out it was posted with, and is not audited a second time.
+ *
+ * @param {Object} draft
+ * @returns {Promise<{refusal: TurnRefusal}|null>}
+ */
+async function enforceModelClearance(draft) {
+  const { request, settings } = draft;
+  if (draft.routing || draft.failover || request.wake || draft.connectResume?.record) return null;
+  const policy = configCache.getModelRouting?.() || null;
+  const appId = draft.chatApp?.id || request.appId;
+  if (routingModeFor(policy, appId) !== 'enforce') return null;
+  const requested = settings.modelId || draft.chatApp?.preferredModel || null;
+  if (isRouterId(requested)) return null;
+  const models = configCache.getModels()?.data || [];
+  const override = request.clearanceOverride || null;
+  const started = process.hrtime.bigint();
+  const result = enforceManualPick({
+    policy,
+    user: draft.user,
+    app: draft.chatApp,
+    appId,
+    models,
+    modelId: requested,
+    messages: draft.conversation,
+    storedLevel: (await draft.repository?.getChat?.(request.chatId))?.sensitivity?.level ?? null,
+    override
+  });
+  recordRoutingAssessment({
+    mode: 'enforce',
+    outcome: result.outcome,
+    levelRank: result.levelRank,
+    detectorError: result.detectorError,
+    seconds: Number(process.hrtime.bigint() - started) / 1e9
+  });
+  const levels = policy.levels.map(level => level.id);
+  if (result.refusal) {
+    const notCleared = result.refusal.code === CLEARANCE_REFUSAL;
+    const message = await draft.getLocalizedError(
+      notCleared ? 'routingModelNotCleared' : 'routingNoEligibleModel',
+      {},
+      draft.language
+    );
+    return refused(409, message, {
+      code: result.refusal.code,
+      ...(result.refusal.details ? { details: result.refusal.details } : {})
+    });
+  }
+  if (result.reroute) {
+    // A cleared model answers; the chat keeps the model the person picked.
+    draft.routing = result.reroute;
+    draft.settings = { ...settings, modelId: result.reroute.modelId };
+    draft.chatModelId = result.reroute.rerouted.from;
+    draft.sensitivityPatch = { level: result.reroute.level, levels };
+    return null;
+  }
+  if (!result.pass) return null;
+  // The model calls of this turn go only to models cleared for this level.
+  draft.clearanceLevel = result.pass.heldLevel;
+  draft.sensitivityPatch = { level: result.pass.chatLevel, levels };
+  const chosen = result.pass.override;
+  if (!chosen) return null;
+  draft.clearanceOverride = {
+    kind: chosen.kind,
+    level: chosen.level,
+    modelId: result.pass.modelId,
+    ...(chosen.reason ? { reason: chosen.reason } : {}),
+    at: new Date().toISOString()
+  };
+  if (!request.storedQuestion) {
+    logAudit({
+      action: 'override',
+      resource: 'modelRouting',
+      resourceId: result.pass.modelId,
+      // The person's decision; whether the turn then ran is in the chat and
+      // the request log.
+      summary: `A person sent a message to a model not cleared for the chat (${chosen.kind})`,
+      source: 'web',
+      ...(draft.user ? { actor: draft.user } : {}),
+      details: {
+        kind: chosen.kind,
+        level: chosen.level,
+        hasReason: Boolean(chosen.reason),
+        ...(appId ? { appId } : {}),
+        ...(request.chatId ? { chatId: request.chatId } : {})
+      }
+    });
+  }
+  return null;
+}
+
+/**
  * Route mode of automatic model routing (`services/routing/routeTurn.js`): a
  * turn that asks for the router ("Automatisch"), or runs in an app that
  * prefers it, gets the model cleared for how sensitive the chat is. Before the
@@ -1308,9 +1412,10 @@ async function routeModel(draft) {
     return refused(409, message, { code: 'ROUTING_NO_ELIGIBLE_MODEL' });
   }
   draft.routing = result.decision;
-  // The turn runs on the routed model; the chat keeps "Automatisch".
+  // The turn runs on the routed model; the chat keeps "Automatisch", or the
+  // model picked by hand when enforce mode answered with another one.
   draft.settings = { ...settings, modelId: result.decision.modelId };
-  draft.chatModelId = ROUTER_ID;
+  draft.chatModelId = result.decision.rerouted?.from || ROUTER_ID;
   // The level only goes up: the repository merges it with the stored one.
   draft.sensitivityPatch = {
     level: result.decision.level,
@@ -1380,11 +1485,14 @@ function userMessageExtrasOf(draft) {
   // A message sent to work until done: the goal's condition.
   if (draft.goal) metadata.goal = { doneWhen: draft.goal.doneWhen };
   const overrides = draft.guardrailOverrides?.length ? draft.guardrailOverrides : null;
+  const clearance = draft.clearanceOverride || null;
   const hasMetadata = Object.keys(metadata).length > 0;
-  if (!hasMetadata && !overrides) return undefined;
+  if (!hasMetadata && !overrides && !clearance) return undefined;
   return {
     ...(hasMetadata ? { metadata } : {}),
-    ...(overrides ? { guardrailOverrides: overrides } : {})
+    ...(overrides ? { guardrailOverrides: overrides } : {}),
+    // A model picked by hand that is not cleared for the chat, sent anyway.
+    ...(clearance ? { clearanceOverride: clearance } : {})
   };
 }
 
@@ -1654,6 +1762,8 @@ const PREPARE_STEPS = Object.freeze([
   // Before the guardrails: they check what is sent against the routed model.
   routeModel,
   checkFailoverOffer,
+  // A model picked by hand, in enforce mode: cleared for the chat, or a way out.
+  enforceModelClearance,
   checkGuardrails,
   // After the guardrails: a message they refuse is never sent, so it is not
   // counted. Never refuses.
@@ -1716,6 +1826,10 @@ function preparedTurnOf(draft) {
     routing: draft.routing || null,
     // An accepted failover offer: the answer says which model it replaced.
     ...(draft.failover ? { failover: draft.failover } : {}),
+    // Enforce mode: the level this turn's model calls are held to, and the way
+    // out the person chose (a rebuilt turn is checked with it again).
+    ...(draft.clearanceLevel ? { clearanceLevel: draft.clearanceLevel } : {}),
+    ...(draft.clearanceOverride ? { clearanceOverride: draft.clearanceOverride } : {}),
     personalApp: draft.personalApp,
     agent: draft.agent ?? null,
     // Work until done: the goal the turn's checks read.
@@ -2272,9 +2386,9 @@ async function runModelTurn(run) {
 
   // The model calls of this run read what the person confirmed.
   const releasePrecheck = holdTurnPrecheck(run.runId, turn.guardrailPrecheck);
-  // A routed turn: every model call made for the chat while it runs goes only
-  // to a model cleared for the chat's level (`LLMClient`).
-  const releaseLevel = holdChatLevel(turn.chatId, turn.routing?.level);
+  // A routed turn, or a checked one in enforce mode: every model call made for
+  // the chat while it runs goes only to a model cleared for that level (`LLMClient`).
+  const releaseLevel = holdChatLevel(turn.chatId, turn.routing?.level ?? turn.clearanceLevel);
   let result;
   try {
     result = await host.chatService.runTurn({

@@ -124,6 +124,11 @@ export const ROUTING_ERROR_CODES = Object.freeze({
   ROUTING_UNAVAILABLE: 409,
   /** No model the person may use is cleared for how sensitive the chat is. Nothing was sent. */
   ROUTING_NO_ELIGIBLE_MODEL: 409,
+  /**
+   * Enforce mode: the model picked by hand is not cleared for the chat. `details` names the
+   * ways out (cleared models, override, dismiss, confirm, masking). Nothing was sent.
+   */
+  ROUTING_MODEL_NOT_CLEARED: 409,
   /** An accepted failover offer whose model may no longer take over. Nothing was sent. */
   FAILOVER_OFFER_UNAVAILABLE: 409
 });

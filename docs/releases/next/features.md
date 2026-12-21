@@ -137,6 +137,23 @@ You still clear a model for a level in its configuration (`dataHandling.maxSensi
 
 **Learn more:** [Set up routing in the admin UI](../../model-routing.md#set-up-routing-in-the-admin-ui)
 
+## Check models picked by hand against how sensitive the chat is
+
+**For:** admins · **Available:** off by default; choose **Enforce** under **Admin → Models → Routing**
+
+In enforce mode, a model your users pick by hand must be cleared for the chat's level, as with
+**Automatic**. If it is not, nothing is sent, and the chat shows why and what the user can do:
+
+- answer with an approved model, in one click;
+- mask the values that raised the level and send the message again;
+- **Send anyway**, for members of the groups you name, with a reason;
+- **The classification is wrong**, for rules you mark as soft.
+
+Instead of blocking, a cleared model can answer, or users can confirm up to a level you choose.
+Each send-anyway is stored with the message and in the audit log.
+
+**Learn more:** [Check models picked by hand](../../model-routing.md#check-models-picked-by-hand-enforce)
+
 ## Let a Review Model Decide Which Tool Calls Need a Person
 
 **For:** admins · **Available:** off by default; switch it on and choose a model
