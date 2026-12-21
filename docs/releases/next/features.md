@@ -28,6 +28,20 @@ network, for at most 30 seconds. This is no full sandbox: use it only with model
 
 **Learn more:** [Document Templates → Presentations from scripts](../../document-templates.md#presentations-from-scripts-preview)
 
+## Print Your Company's PDF Template Under Every PDF Page
+
+**For:** admins · **Available:** on by default; upload a PDF template to use it
+
+A document template can hold a **PDF template** again: a PDF with one page, such as your logo,
+colour bands and footer lines. iHub prints it under every page of the PDFs it creates, the cover
+page too, and PDFs take its page size. Upload it in **Admin → Customization → Document templates →
+PDF template**, then set the PDF margins so that the text stays clear of it.
+
+A first-page letterhead and a following-pages letterhead are not coming back: the PDF template is the
+same on every page.
+
+**Learn more:** [Document templates → PDF](../../document-templates.md#pdf)
+
 ## See which model wrote each answer
 
 **For:** users · **Available:** on by default

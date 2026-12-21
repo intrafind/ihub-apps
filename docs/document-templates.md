@@ -13,12 +13,13 @@ Admins manage templates under **Admin → Customization → Document templates**
 
 ## What a template holds
 
-The design of a template lives in **its Word and PowerPoint files**. The template itself holds only what a file cannot:
+The design of a template lives in **its Word, PowerPoint and PDF files**. The template itself holds only what a file cannot:
 
 | Part | Used for | Notes |
 |---|---|---|
 | **Word template** (`.dotx`/`.docx`) | Word, and the page of PDFs | Styles, headers and footers (logo, letterhead, page numbers), page setup, theme, `{{placeholders}}` |
 | **PowerPoint template** (`.potx`/`.pptx`) | PowerPoint | Slide masters and layouts, theme, logos, backgrounds, footers, slide numbers |
+| **PDF template** (`.pdf`, one page) | PDF | Printed under every page of PDFs: logo, colour bands, footer lines. Its page size sets the size of PDFs |
 | **Company name** | All formats | Author of documents without one, `{{company}}`, the footer of PDFs |
 | **Primary, accent and text colour** | PDF, Excel, charts, web pages; Word and PowerPoint where no file sets them | Read from the themes of the files; set one here only to override it |
 | **PDF margins** | PDF | Left, top, right, bottom in points; prefilled from the Word template |
@@ -41,12 +42,13 @@ Where a template says something, it wins over what the model asks for: its colou
 
 ## PDF
 
-PDFs are made by iHub's own PDF engine, not from the Word template, because the server has no Office renderer. A PDF therefore carries the brand through its colours, its page and a footer:
+PDFs are made by iHub's own PDF engine, not from the Word template, because the server has no Office renderer. A PDF therefore carries the brand through its colours, its page, a footer and the PDF template:
 
 - **Colours** of headings, table headers and bullets from the resolved brand; **fonts** are the bundled ones (DejaVu Sans, Serif and Sans Mono). A font name such as `Arial` maps to the closest bundled font.
-- **Page:** the size and orientation of the Word template's last section (else A4 portrait), and the **margins**. The margins are the template's own (**Word template → Margins**), else those of the Word template, else 50, 62, 50, 62 points. The editor shows the four values with their source and prefills them from the Word template; **Use the Word template's margins** takes your own values back. The engine keeps at least 36 points at the top and bottom, where the header and footer sit.
-- **Footer:** the company name and "Page X of Y".
-- **No letterhead, no logo, no uploaded fonts.** A letterhead belongs in the first-page header of the Word template. To get the design of the Word template exactly, create a Word document (`create_docx`).
+- **PDF template:** upload a PDF with one page under **PDF template**. It is printed under every page, the cover page too, so the text sits on top of it. Use it for what belongs on every page: a logo, colour bands, footer lines. Set the margins so that the text stays clear of it. A PDF the user uploads in the chat as stationery replaces it for that document.
+- **Page:** the size and orientation of the PDF template's page, else of the Word template's last section, else A4 portrait. A PDF template of a size iHub does not know is scaled to fit the page. Then the **margins**. The margins are the template's own (**Word template → Margins**), else those of the Word template, else 50, 62, 50, 62 points. The editor shows the four values with their source and prefills them from the Word template; **Use the Word template's margins** takes your own values back. The engine keeps at least 36 points at the top and bottom, where the header and footer sit.
+- **Footer:** the company name and "Page X of Y". With a PDF template only "Page X of Y", because the PDF template brings its own footer lines.
+- **No first-page letterhead and no uploaded fonts.** The PDF template is the same on every page. A letterhead that differs on the first page belongs in the first-page header of the Word template. To get the design of the Word template exactly, create a Word document (`create_docx`).
 
 The chat export's built-in **default, professional and minimal** designs (without a template) are separate from document templates: see [PDF export](pdf-generation.md#server-side-pdf-export).
 
@@ -149,15 +151,15 @@ The editor's **Preview** renders sample documents with the saved template: the f
 
 ## Storage and API
 
-Templates live in `contents/document-templates/<id>/`: `template.json` and the two files it names (`word-template.dotx`, `powerpoint-template.potx`). Files are checked when they are uploaded — Word and PowerPoint files are unpacked with limits on the unpacked size (enforced while unpacking, not taken from what the archive declares), and refused when they contain macros.
+Templates live in `contents/document-templates/<id>/`: `template.json` and the files it names (`word-template.dotx`, `powerpoint-template.potx`, `pdf-template.pdf`). Files are checked when they are uploaded — Word and PowerPoint files are unpacked with limits on the unpacked size (enforced while unpacking, not taken from what the archive declares), and refused when they contain macros. A PDF template must open without a password and have exactly one page.
 
 | Endpoint | |
 |---|---|
 | `GET /api/admin/document-templates` | Every template |
 | `POST /api/admin/document-templates` | Create one (`id`, `name`, …) |
 | `GET/PUT/DELETE /api/admin/document-templates/:id` | Read (with what its Office templates hold and `resolved`: the brand and the PDF margins with their sources), save the settings, delete. A save keeps the stored files: files are only added or removed through the file endpoints |
-| `POST/DELETE /api/admin/document-templates/:id/files/:slot` | Upload (multipart `file`) or remove a file. Slots: `wordTemplate`, `powerpointTemplate` |
-| `POST /api/admin/document-templates/:id/files/:slot/_read-brand` | The colours and fonts of the theme of that file, for "Take colours from this file". Saves nothing |
+| `POST/DELETE /api/admin/document-templates/:id/files/:slot` | Upload (multipart `file`) or remove a file. Slots: `wordTemplate`, `powerpointTemplate`, `pdfTemplate` |
+| `POST /api/admin/document-templates/:id/files/:slot/_read-brand` | The colours and fonts of the theme of a Word or PowerPoint file, for "Take colours from this file". Saves nothing |
 | `POST /api/admin/document-templates/:id/sample/:format` | A sample `pdf`, `png`, `docx` or `pptx` |
 | `GET /api/document-templates` | Enabled templates for the export dialog (signed-in users); with `appId`, also the template that app pins |
 
@@ -179,7 +181,7 @@ Template ids use `a-z`, `0-9` and `-`. `default`, `professional`, `minimal` and 
   },
   "docx": { "template": "word-template.dotx" },
   "pptx": { "template": "powerpoint-template.potx" },
-  "pdf": { "margins": [71, 71, 71, 57] },
+  "pdf": { "margins": [71, 110, 71, 80], "template": "pdf-template.pdf" },
   "fields": {
     "classification": {
       "label": { "en": "Classification", "de": "Klassifizierung" },
@@ -192,4 +194,4 @@ Template ids use `a-z`, `0-9` and `-`. `default`, `professional`, `minimal` and 
 }
 ```
 
-The colours are optional overrides (read from the files when unset). The schema is strict: a `template.json` with settings that no longer exist (a logo, fonts, `document`, `pdf.theme`, a letterhead, `pptx.layouts`, `pptx.slots` …) is refused. [Migration V265](configuration-migrations.md) removes them from existing templates on startup.
+The colours are optional overrides (read from the files when unset). The schema is strict: a `template.json` with settings that no longer exist (a logo, fonts, `document`, `pdf.theme`, `pdf.letterhead`, `pptx.layouts`, `pptx.slots` …) is refused. [Migration V265](configuration-migrations.md) removes them from existing templates on startup.
