@@ -5237,6 +5237,7 @@
           "context?": "object",
           "finishReason?": "string",
           "id": "string",
+          "model?": "string",
           "provenance?": "object",
           "role": "string",
           "runId": "string",
