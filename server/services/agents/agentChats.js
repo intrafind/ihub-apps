@@ -169,6 +169,9 @@ export class AgentChatIndex {
     const only = Array.isArray(ownerIds) ? new Set(ownerIds.map(String)) : null;
     if (only && only.size === 0) return [];
     const found = [];
+    // Without a cap for erasure; otherwise at most so many entries, read or kept.
+    const foundCap = complete ? Infinity : MAX_SCANNED;
+    const scanCap = complete ? Infinity : only ? MAX_SCANNED_FOR_ONE : MAX_SCANNED;
     let scanned = 0;
     let cursor = null;
     do {
@@ -185,11 +188,7 @@ export class AgentChatIndex {
         found.push(doc.data);
       }
       cursor = page.nextCursor;
-    } while (
-      cursor &&
-      (complete ||
-        (found.length < MAX_SCANNED && scanned < (only ? MAX_SCANNED_FOR_ONE : MAX_SCANNED)))
-    );
+    } while (cursor && found.length < foundCap && scanned < scanCap);
     return found.sort((a, b) => String(b.activityAt).localeCompare(String(a.activityAt)));
   }
 

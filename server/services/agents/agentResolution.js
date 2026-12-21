@@ -166,6 +166,7 @@ async function resolve(
     (memoryStore || getAgentMemoryStore())
       .get(agentId, member ? { memberId: String(user.id) } : {})
       .catch(() => null),
+    // Only the caller's entries are read, so other people's chats never use up the cap.
     (index || getAgentChatIndex()).list(agentId, { ownerIds: chatOwnerIds }).catch(() => []),
     chatOwnerIdOf(user),
     userAppCatalog({
