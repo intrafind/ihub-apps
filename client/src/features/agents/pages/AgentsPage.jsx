@@ -180,9 +180,14 @@ export default function AgentsPage() {
         ) : (
           <>
             {own.length > 0 && (
-              <ul className="mt-6 grid gap-4 sm:grid-cols-2" data-testid="agents-list">
-                {own.map(card)}
-              </ul>
+              <section aria-labelledby="agents-own-heading">
+                <h2 id="agents-own-heading" className="sr-only">
+                  {t('agents.list.yourAgents')}
+                </h2>
+                <ul className="mt-6 grid gap-4 sm:grid-cols-2" data-testid="agents-list">
+                  {own.map(card)}
+                </ul>
+              </section>
             )}
             {shared.length > 0 && (
               <section className="mt-10" aria-labelledby="agents-shared-heading">

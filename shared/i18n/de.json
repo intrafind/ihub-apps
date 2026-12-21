@@ -17421,6 +17421,7 @@
     "runsAsYou": "Läuft als Sie",
     "list": {
       "title": "Agenten",
+      "yourAgents": "Ihre Agenten",
       "subtitle": "Agenten arbeiten an einem Ziel, das Sie ihnen geben. Jeder läuft als Sie, mit Ihren Rechten und Ihren Verbindungen.",
       "new": "Neuer Agent",
       "loading": "Wird geladen…",
