@@ -1,6 +1,7 @@
 // SPDX-FileCopyrightText: IntraFind Software AG
 // SPDX-License-Identifier: LicenseRef-iHub-Apps
 
+import { skillOffered } from './services/systemSkillFeatures.js';
 import { loadResources } from './resourceLoaders.js';
 import { loadJson, loadBuiltinLocaleJson, listBuiltinLocales } from './configLoader.js';
 import configStore from './services/config/ConfigStore.js';
@@ -39,6 +40,11 @@ import { etagForIds } from './utils/etag.js';
 import { isSkillAssigned } from '../shared/appWildcards.js';
 import { guardrailsConfigSchema } from './validators/guardrailsConfigSchema.js';
 import shippedGuardrails from './defaults/config/guardrails.json' with { type: 'json' };
+import {
+  MODEL_ROUTING_OFF,
+  modelRoutingConfigSchema,
+  describeRoutingIssue
+} from './validators/modelRoutingConfigSchema.js';
 import { isGuardrailsUpdatePending } from './utils/setupUtils.js';
 
 /**
@@ -236,6 +242,28 @@ const CONFIG_LOADERS = {
     count: data => (data.guardrails || []).length,
     emptyOnError: GUARDRAILS_FALLBACK
   },
+  'config/modelRouting.json': {
+    label: 'model routing policy',
+    // A missing file means routing is off (the file is new; updates do not
+    // copy it). A file that fails the schema is refused: on boot routing stays
+    // off, on a refresh the last good copy stays (`emptyOnError`).
+    load: async () => {
+      const raw = await configStore.readJsonStrict('config/modelRouting.json');
+      if (raw === null) return MODEL_ROUTING_OFF;
+      const parsed = modelRoutingConfigSchema.safeParse(raw);
+      if (!parsed.success) {
+        throw new Error(
+          `config/modelRouting.json is invalid: ${parsed.error.issues
+            .slice(0, 5)
+            .map(describeRoutingIssue)
+            .join('; ')}`
+        );
+      }
+      return parsed.data;
+    },
+    count: data => (data.levelRules || []).length,
+    emptyOnError: MODEL_ROUTING_OFF
+  },
   'config/providers.json': {
     label: 'providers',
     count: data => (Array.isArray(data) ? data : data.providers || []).length
@@ -341,6 +369,8 @@ class ConfigCache {
       'config/agents.json',
       // Read on every model call by the guardrail chain (services/guardrails/).
       'config/guardrails.json',
+      // Read on every chat turn while model routing observes or routes.
+      'config/modelRouting.json',
       // Alongside users.json, and for the same reason: `loadOAuthClients` is a
       // synchronous middleware-path read that consults this cache first and
       // falls back to disk on a miss. Left unpreloaded, every request that
@@ -682,6 +712,9 @@ class ConfigCache {
           key,
           error: err.message
         });
+        // The last good copy stays, but this reload failed: the metric says so, even when a
+        // newer reload has overtaken it (that one owns the recorded error and the timer).
+        reloadError = err;
         if (!isCurrent()) return;
         this._recordRefreshError(key, err?.message || String(err));
         this._armRefreshTimer(key);
@@ -1184,6 +1217,15 @@ class ConfigCache {
   }
 
   /**
+   * The validated model routing policy (`modelRouting.json`); routing off when
+   * the file is missing or was never readable. Read it through
+   * `services/routing/routingPolicy.js`.
+   */
+  getModelRouting() {
+    return this.get('config/modelRouting.json').data || MODEL_ROUTING_OFF;
+  }
+
+  /**
    * Refresh the credential store cache entry (after admin writes).
    */
   async refreshCredentialsCache() {
@@ -1635,14 +1677,19 @@ class ConfigCache {
    */
   async getSkillsForUser(user) {
     const { data: allSkills, etag: skillsEtag } = this.getSkills();
-    // A skill an administrator switched off is offered to no one.
-    const skills = (allSkills || []).filter(skill => skill.enabled !== false);
+    // A skill an administrator switched off is offered to no one, nor one whose Preview feature is off.
+    const features = this.getFeatures();
+    const skills = (allSkills || []).filter(
+      skill => skill.enabled !== false && skillOffered(skill, features)
+    );
 
     if (skills.length === 0) {
       return { data: [], etag: null };
     }
 
-    const originalCount = skills.length;
+    // Counted before the feature filter, so that a feature switching a skill on
+    // or off changes the ETag below, not only a change of the skills.
+    const originalCount = (allSkills || []).filter(skill => skill.enabled !== false).length;
 
     // Every principal sees only the skills its groups grant. An expanded user
     // carries the grant in `permissions.skills`; a bare principal (an agent's

@@ -58,21 +58,33 @@
 #   The next push compares with the new target branch; without one, close and
 #   reopen the pull request.
 #
-# There is deliberately no `paths:` filter, for the reason given in
-# api-guidelines-check.yml: a required check that a PR never triggers would block it.
+# For a pull request, pr.yml calls it with the changed areas; `pr-tests`, the required
+# status check, waits for it.
 
 name: End-to-end
 
 on:
-  pull_request:
-    types: [opened, synchronize, reopened]
   workflow_dispatch:
+  # Called by pr.yml for a pull request (with the changed areas), and by nightly.yml
+  # with suite: full.
   workflow_call:
     inputs:
       suite:
         description: 'What to run: "full" (every test and the transport matrix).'
         type: string
         default: full
+      app:
+        description: 'client or server changed'
+        type: string
+        default: 'true'
+      server:
+        description: 'server/, shared/ or docker/ changed'
+        type: string
+        default: 'true'
+      ifinder:
+        description: 'the iFinder browser or integration changed'
+        type: string
+        default: 'true'
 
 permissions:
   contents: read
@@ -82,22 +94,13 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
-  changes:
-    name: Changed areas
-    if: github.event_name == 'pull_request'
-    uses: $/.github/workflows/changed-areas.yml
-    permissions:
-      contents: read
-      pull-requests: read
-
   gate:
     name: Agents and chat (gate)
-    needs: changes
     # Not when another workflow calls this one for the full suite from a pull request,
     # and only when the client or the server changed.
     if: >-
       ${{ !cancelled() && github.event_name == 'pull_request' && inputs.suite != 'full' &&
-      needs.changes.outputs.app != 'false' }}
+      inputs.app != 'false' }}
     runs-on: ubuntu-latest
     # The tests take about 6 minutes, but the browser install fetches Chromium's system
     # packages with apt and has taken up to 9.5 minutes on a slow mirror (#4175).
@@ -160,12 +163,11 @@ jobs:
 
   ifinder-browser:
     name: iFinder browser (real server)
-    needs: changes
     # On a pull request only when the iFinder browser, projects or the iFinder
     # integration changed (the harness under tests/ counts for every area);
     # always when started by hand; not when the nightly calls for the full suite.
     if: >-
-      ${{ !cancelled() && inputs.suite != 'full' && needs.changes.outputs.ifinder != 'false' }}
+      ${{ !cancelled() && inputs.suite != 'full' && inputs.ifinder != 'false' }}
     runs-on: ubuntu-latest
     # The suite, then the walkthrough (about 3 minutes: a second stack, two recordings).
     timeout-minutes: 20
@@ -185,7 +187,7 @@ jobs:
       - name: Set up Node.js
         uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
         with:
-          node-version: '24'
+          node-version: '26'
           cache: 'npm'
 
       - name: Install dependencies
@@ -249,11 +251,10 @@ jobs:
 
   faults-smoke:
     name: Fault tests (smoke)
-    needs: changes
     # Only when the server changed.
     if: >-
       ${{ !cancelled() && github.event_name == 'pull_request' && inputs.suite != 'full' &&
-      needs.changes.outputs.server != 'false' }}
+      inputs.server != 'false' }}
     runs-on: ubuntu-latest
     timeout-minutes: 10
 

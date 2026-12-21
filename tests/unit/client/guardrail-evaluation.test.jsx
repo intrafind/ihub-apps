@@ -45,8 +45,9 @@ jest.mock('../../../client/src/shared/components/Icon', () => ({
   __esModule: true,
   default: () => null
 }));
+const mockAnnounce = jest.fn();
 jest.mock('../../../client/src/shared/announce/AnnouncerProvider', () => ({
-  useAnnounce: () => () => {}
+  useAnnounce: () => mockAnnounce
 }));
 jest.mock('../../../client/src/api/guardrailEvalAdminApi', () => ({
   fetchEvalSets: jest.fn(),
@@ -232,6 +233,57 @@ describe('AdminGuardrailEvaluationPage', () => {
       detectors: [{ kind: 'guardrail', guardrailId: 'personal-data' }]
     });
     expect(screen.getByText('Run page')).toBeInTheDocument();
+  });
+
+  it('picks at most two finished runs, older first, and says so', async () => {
+    const done = (id, createdAt) => ({
+      id,
+      state: 'done',
+      setId: 'shipped-de-mixed-v1',
+      createdAt,
+      detectors: [DETECTOR]
+    });
+    fetchEvalRuns.mockResolvedValue({
+      items: [
+        done('run_new', '2026-12-20T12:00:00Z'),
+        done('run_mid', '2026-12-20T11:00:00Z'),
+        done('run_old', '2026-12-20T10:00:00Z')
+      ],
+      nextCursor: null
+    });
+    mockAnnounce.mockClear();
+    render(
+      <MemoryRouter initialEntries={['/admin/guardrails/evaluation?compare=run_new']}>
+        <Routes>
+          <Route path="/admin/guardrails/evaluation" element={<AdminGuardrailEvaluationPage />} />
+        </Routes>
+      </MemoryRouter>
+    );
+    await flush();
+    const boxes = screen.getAllByRole('checkbox', { name: /Compare the evaluation of/ });
+    expect(boxes).toHaveLength(3);
+    // ?compare= ticks the run it came from.
+    expect(boxes[0]).toBeChecked();
+    expect(screen.queryByRole('link', { name: 'Compare the two chosen' })).not.toBeInTheDocument();
+    fireEvent.click(boxes[2]);
+    // The older run is "before", whatever the order of the ticks.
+    expect(screen.getByRole('link', { name: 'Compare the two chosen' })).toHaveAttribute(
+      'href',
+      '/admin/guardrails/evaluation/compare?left=run_old&right=run_new'
+    );
+    expect(mockAnnounce).toHaveBeenLastCalledWith(expect.stringMatching(/^Two evaluations/));
+    // A third tick replaces the earlier of the two picks.
+    fireEvent.click(boxes[1]);
+    expect(boxes[0]).not.toBeChecked();
+    expect(screen.getByRole('link', { name: 'Compare the two chosen' })).toHaveAttribute(
+      'href',
+      '/admin/guardrails/evaluation/compare?left=run_old&right=run_mid'
+    );
+    expect(mockAnnounce).toHaveBeenLastCalledWith(
+      expect.stringMatching(/^The earlier choice was replaced/)
+    );
+    fireEvent.click(boxes[1]);
+    expect(mockAnnounce).toHaveBeenLastCalledWith(expect.stringMatching(/^One evaluation/));
   });
 });
 

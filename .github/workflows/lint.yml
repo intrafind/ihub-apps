@@ -1,0 +1,55 @@
+# Lint & Format
+#
+# Fails a pull request whose code does not pass ESLint (errors only; warnings are
+# reported, not fatal) or is not formatted with Prettier. It changes nothing on the
+# branch: fix it locally with `npm run lint-format:fix`. The husky pre-commit hook
+# already runs `eslint --fix` and `prettier --write` on the staged files.
+#
+# This replaces a job that pushed a fix commit to the pull request. That commit was
+# pushed with GITHUB_TOKEN, which starts no workflow, so the required checks never
+# reported on the new head and the author's local branch fell behind.
+
+name: Lint & Format
+
+on:
+  # Called by pr.yml for a pull request, with the changed areas classified once.
+  workflow_call:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: lint-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  lint:
+    name: lint
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Set up Node.js
+        uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: '26'
+          cache: 'npm'
+
+      - name: Install dependencies
+        run: npm ci --ignore-scripts
+
+      - name: ESLint
+        run: npm run lint
+
+      - name: Prettier
+        if: ${{ !cancelled() }}
+        run: |
+          if ! npm run format; then
+            echo "::error::Some files are not formatted. Run 'npm run format:fix' and commit the result."
+            exit 1
+          fi

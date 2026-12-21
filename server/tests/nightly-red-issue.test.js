@@ -437,7 +437,8 @@ test('the workflow gives the script the result of every job it waits for, and ne
 test('the nightly runs on a schedule, by hand and on a pull request with the label run-faults', () => {
   assert.match(WORKFLOW, /schedule:\n\s+- cron: '17 2 \* \* \*'/);
   assert.match(WORKFLOW, /\n  workflow_dispatch:\n/);
-  assert.match(WORKFLOW, /pull_request:\n\s+types: \[labeled, synchronize, reopened\]/);
+  // Only when a label is put on: a push to a pull request starts nothing.
+  assert.match(WORKFLOW, /pull_request:\n\s+types: \[labeled\]\n/);
   // On a pull request only the fault tier runs, and only with the label.
   const conditions = jobConditions(WORKFLOW);
   assert.deepEqual(
@@ -448,9 +449,7 @@ test('the nightly runs on a schedule, by hand and on a pull request with the lab
     if (job === 'faults') {
       assert.equal(
         condition,
-        "github.event_name != 'pull_request' || " +
-          "(contains(github.event.pull_request.labels.*.name, 'run-faults') && " +
-          "(github.event.action != 'labeled' || github.event.label.name == 'run-faults'))"
+        "github.event_name != 'pull_request' || github.event.label.name == 'run-faults'"
       );
     } else {
       assert.match(condition, /github\.event_name != 'pull_request'/, job);

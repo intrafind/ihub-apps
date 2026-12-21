@@ -32,11 +32,12 @@
 #   reports nothing: the issue is about the default branch, so the job "Report"
 #   is skipped there, and the script refuses another branch as well.
 # - on a pull request that carries the label `run-faults`: the fault tier alone,
-#   on the head of that pull request, when the label is put on and again on
-#   every push while it is there. This is how a branch that is not merged yet
-#   gets its evidence from the fault tier. Without the label every job is
-#   skipped, and another label that is put on starts nothing. A pull request
-#   run never opens the issue.
+#   on the head of that pull request, when the label is put on. To run it again
+#   after a push, take the label off and put it on again. This is how a branch
+#   that is not merged yet gets its evidence from the fault tier. Another label
+#   that is put on starts a run in which every job is skipped. A pull request
+#   run never opens the issue. (The workflow does not listen to pushes to a pull
+#   request: that started a run with every job skipped on every push.)
 
 name: Nightly
 
@@ -45,7 +46,7 @@ on:
     - cron: '17 2 * * *'
   workflow_dispatch:
   pull_request:
-    types: [labeled, synchronize, reopened]
+    types: [labeled]
 
 permissions:
   contents: read
@@ -57,7 +58,7 @@ concurrency:
   group: >-
     nightly-${{ github.event.pull_request.number || github.ref }}${{
     github.event.action == 'labeled' && github.event.label.name != 'run-faults' && '-other-label' || '' }}
-  # A new push replaces the run of a pull request. A night is never cancelled by
+  # Putting the label on again replaces the run of a pull request. A night is never cancelled by
   # the next one: a cancelled job counts as red (a job that runs into its
   # timeout is cancelled by GitHub), so a cancelled night would open the issue.
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
@@ -68,8 +69,7 @@ jobs:
     # On a pull request: with the label, and not because another label was put on.
     if: >-
       github.event_name != 'pull_request' ||
-      (contains(github.event.pull_request.labels.*.name, 'run-faults') &&
-      (github.event.action != 'labeled' || github.event.label.name == 'run-faults'))
+      github.event.label.name == 'run-faults'
     runs-on: ubuntu-latest
     timeout-minutes: 20
 

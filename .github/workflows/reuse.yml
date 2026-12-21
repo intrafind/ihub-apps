@@ -7,7 +7,8 @@
 name: REUSE Compliance
 
 on:
-  pull_request:
+  # Called by pr.yml for a pull request, with the changed areas classified once.
+  workflow_call:
   push:
     branches: [main, develop]
   workflow_dispatch:
@@ -23,6 +24,7 @@ jobs:
   reuse-lint:
     name: reuse lint
     runs-on: ubuntu-latest
+    timeout-minutes: 10
 
     steps:
       - name: Checkout

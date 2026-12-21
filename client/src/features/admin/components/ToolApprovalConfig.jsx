@@ -63,12 +63,42 @@ export function reviewPatchFromForm(form) {
   return { enabled: form?.reviewEnabled === true && modelId !== null, modelId };
 }
 
-/** Whether the review fields differ between two forms. */
-function reviewChanged(a, b) {
-  return (
-    Boolean(a?.reviewEnabled) !== Boolean(b?.reviewEnabled) ||
-    (a?.reviewModelId || '') !== (b?.reviewModelId || '')
-  );
+/**
+ * The merge patch of only what the admin changed since the card loaded or
+ * last saved (`saved`). A field nobody touched here is not sent, so a save
+ * never writes back a value another admin changed in the meantime.
+ *
+ * @param {Object} form - the card's fields now
+ * @param {Object|null} saved - the fields as loaded or last saved
+ * @returns {{toolApproval: Object}|null} null when nothing changed
+ */
+export function toolApprovalChangesFromForm(form, saved) {
+  if (!saved) {
+    return {
+      toolApproval: {
+        ...toolApprovalPatchFromForm(form).toolApproval,
+        review: reviewPatchFromForm(form)
+      }
+    };
+  }
+  const toolApproval = {};
+  const defaults = {};
+  for (const key of ['default', 'internal', 'external']) {
+    if ((form?.[key] || '') !== (saved?.[key] || '')) defaults[key] = form?.[key] || null;
+  }
+  if (Object.keys(defaults).length) toolApproval.defaults = defaults;
+  const review = {};
+  const modelId = form?.reviewModelId || null;
+  if ((form?.reviewModelId || '') !== (saved?.reviewModelId || '')) {
+    review.modelId = modelId;
+    // Without a model the review is off.
+    if (!modelId) review.enabled = false;
+  }
+  if (Boolean(form?.reviewEnabled) !== Boolean(saved?.reviewEnabled)) {
+    review.enabled = form?.reviewEnabled === true && modelId !== null;
+  }
+  if (Object.keys(review).length) toolApproval.review = review;
+  return Object.keys(toolApproval).length ? { toolApproval } : null;
 }
 
 /**
@@ -161,11 +191,9 @@ function ToolApprovalConfig({ onDirtyChange }) {
       // page's other cards save platform.json through their own routes, so the
       // revision this card loaded is stale after any of them saved, and a
       // guarded POST would report a conflict with the admin's own change.
-      const body = toolApprovalPatchFromForm(form);
-      // The review block only when it changed, so a save of the defaults leaves it alone.
-      if (reviewChanged(form, savedForm)) {
-        body.toolApproval = { ...body.toolApproval, review: reviewPatchFromForm(form) };
-      }
+      // Only what changed here: a field another admin saved meanwhile stays theirs.
+      const body = toolApprovalChangesFromForm(form, savedForm);
+      if (!body) return true;
       await makeAdminApiCall('/admin/configs/platform', {
         method: 'PATCH',
         body

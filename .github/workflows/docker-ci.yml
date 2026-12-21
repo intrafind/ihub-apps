@@ -36,7 +36,12 @@ env:
 jobs:
   # Check if workflow should run
   check-trigger:
+    # A comment starts this workflow for every comment on any issue or pull request.
+    # Start a runner only for a comment that asks for a build; the step below still
+    # checks who wrote it.
+    if: github.event_name != 'issue_comment' || contains(github.event.comment.body, '@build docker images')
     runs-on: ubuntu-latest
+    timeout-minutes: 5
     permissions:
       contents: read
     outputs:
@@ -87,6 +92,7 @@ jobs:
   # Build and test the Docker image
   build-and-test:
     runs-on: ubuntu-latest
+    timeout-minutes: 60
     needs: check-trigger
     if: needs.check-trigger.outputs.should-run == 'true'
     permissions:
@@ -158,14 +164,51 @@ jobs:
             type=semver,pattern={{version}}
             type=semver,pattern={{major}}.{{minor}}
             type=semver,pattern={{major}}
-            type=raw,value=latest,enable={{is_default_branch}}
+            # :latest is the newest stable release. A build started by a comment or by hand
+            # pushes :main and never moves it.
+            type=raw,value=latest,enable=${{ github.event_name == 'release' && !github.event.release.prerelease }}
           labels: |
             org.opencontainers.image.title=iHub Apps
             org.opencontainers.image.description=iHub Applications Platform
             org.opencontainers.image.vendor=IntraFind Software AG
             org.opencontainers.image.licenses=MIT
 
-      - name: Build and push Docker image
+      # Build into the runner's Docker first and start it: an image that does not start is never
+      # pushed. The push below rebuilds from the same cache, so it costs little.
+      - name: Build Docker image
+        uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
+        with:
+          context: .
+          file: ./docker/Dockerfile
+          load: true
+          push: false
+          tags: ihub-apps:startup-test
+          labels: ${{ steps.meta.outputs.labels }}
+          platforms: linux/amd64
+          cache-from: type=gha
+          cache-to: type=gha,mode=max
+          build-args: |
+            BUILDTIME=${{ fromJSON(steps.meta.outputs.json).labels['org.opencontainers.image.created'] }}
+            VERSION=${{ fromJSON(steps.meta.outputs.json).labels['org.opencontainers.image.version'] }}
+            REVISION=${{ fromJSON(steps.meta.outputs.json).labels['org.opencontainers.image.revision'] }}
+
+      - name: Test container startup
+        run: |
+          docker run --rm -d --name ihub-test \
+            -e JWT_SECRET=test-secret \
+            -e NODE_ENV=production \
+            -p 3000:3000 \
+            ihub-apps:startup-test
+          if ! timeout 60 bash -c 'until curl -f http://localhost:3000/api/health; do sleep 2; done'; then
+            echo "Container startup failed"
+            docker logs ihub-test
+            docker stop ihub-test || true
+            exit 1
+          fi
+          docker stop ihub-test
+          echo "Container startup test passed!"
+
+      - name: Push Docker image
         id: build
         uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
         with:
@@ -176,7 +219,6 @@ jobs:
           labels: ${{ steps.meta.outputs.labels }}
           platforms: linux/amd64
           cache-from: type=gha
-          cache-to: type=gha,mode=max
           # Attach an SBOM and full SLSA provenance to the image in the registry.
           sbom: true
           provenance: mode=max
@@ -194,34 +236,10 @@ jobs:
           subject-digest: ${{ steps.build.outputs.digest }}
           push-to-registry: true
 
-      - name: Test container startup
-        env:
-          # Passed through the environment, never interpolated into the script.
-          IMAGE_TAGS: ${{ steps.meta.outputs.tags }}
-        run: |
-          echo "Testing container startup..."
-          # Use first tag from metadata instead of github.sha
-          IMAGE_TAG=$(echo "$IMAGE_TAGS" | head -n1)
-          docker run --rm -d --name ihub-test \
-            -e JWT_SECRET=test-secret \
-            -e NODE_ENV=production \
-            -p 3000:3000 \
-            "$IMAGE_TAG"
-          
-          # Wait for container to start with better error handling
-          if ! timeout 60 bash -c 'until curl -f http://localhost:3000/api/health; do sleep 2; done'; then
-            echo "Container startup failed"
-            docker logs ihub-test
-            docker stop ihub-test || true
-            exit 1
-          fi
-          
-          docker stop ihub-test
-          echo "Container startup test passed!"
-
   # Security scanning with Trivy
   security-scan:
     runs-on: ubuntu-latest
+    timeout-minutes: 30
     needs: build-and-test
     permissions:
       contents: read
@@ -258,7 +276,7 @@ jobs:
       - name: Upload Trivy scan results to GitHub Security
         uses: github/codeql-action/upload-sarif@915412ff23e8b7659517e607487dbeae018f2934 # v4.39.5
         if: always()
-        continue-on-error: true  # Add this line
+        continue-on-error: true
         with:
           sarif_file: 'trivy-results.sarif'
 

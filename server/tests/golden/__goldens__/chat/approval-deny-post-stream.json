@@ -1603,6 +1603,7 @@
         "content": "I left record A-1 open.",
         "finishReason": "stop",
         "id": "<id:12>",
+        "model": "golden-model",
         "provenance": {
           "ai_generated": true,
           "content_hash": {

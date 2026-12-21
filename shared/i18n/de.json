@@ -1079,6 +1079,8 @@
       "more": "+{{count}}",
       "aiGenerated": "KI-generiert",
       "aiShort": "KI",
+      "model": "Modell",
+      "modelSentence": "Geschrieben von {{model}}.",
       "sentence": "Diese Antwort wurde von einer KI erstellt, auf Grundlage von {{what}}.",
       "sentenceModel": "Diese Antwort wurde von einer KI erstellt, auf Grundlage des Wissens des Modells.",
       "sentenceWorkflow": "Diese Antwort wurde von einer KI in einem Workflow erstellt.",
@@ -1338,6 +1340,8 @@
     "noCompatibleModels": "Keine kompatiblen KI-Modelle für diese Anwendung gefunden. Die Anwendung erfordert spezifische Modellfunktionen, die nicht verfügbar sind. Bitte wenden Sie sich an Ihren Administrator.",
     "noModelIdProvided": "Kein Modell ausgewählt. Bitte wählen Sie ein KI-Modell, um fortzufahren.",
     "noModelsForUser": "Sie haben keine Berechtigung, auf KI-Modelle zuzugreifen. Bitte wenden Sie sich an Ihren Administrator, um Zugriff anzufordern.",
+    "routingUnavailable": "Die automatische Modellwahl ist hier nicht verfügbar. Wählen Sie ein Modell und senden Sie die Nachricht erneut.",
+    "routingNoEligibleModel": "Kein freigegebenes Modell kann diese Nachricht verarbeiten. Es wurde nichts gesendet. Entfernen Sie die vertraulichen Inhalte, beginnen Sie einen neuen Chat oder fragen Sie Ihren Administrator, welches Modell dafür freigegeben ist.",
     "malformedModelResponse": "Das KI-Modell hat eine unvollständige Antwort zurückgegeben und es konnte keine Antwort generiert werden. Dies kann gelegentlich auftreten – bitte senden Sie Ihre Nachricht erneut.",
     "outputValidationFailed": "Die Antwort des KI-Modells entsprach nicht dem geforderten Ausgabeformat.",
     "apiKeyUnreadable": "Der für das Modell {modelId} gespeicherte API-Schlüssel kann nicht entschlüsselt werden. Der Verschlüsselungsschlüssel des Servers ist nicht der, mit dem er gespeichert wurde. Ein Administrator muss den Schlüssel erneut eingeben (Admin › Modelle) oder als Umgebungsvariable bereitstellen.",
@@ -7840,7 +7844,8 @@
           "observed": "Nur protokolliert",
           "overridden": "Trotzdem gesendet",
           "errors": "Fehler und Zeitüberschreitungen",
-          "people": "Personen"
+          "people": "Personen",
+          "masked": "Maskiert"
         },
         "overTime": "Ereignisse im Zeitverlauf",
         "overTimeHelp": "„Nur protokolliert“ zählt, was Guardrails im Beobachtungsmodus gefunden haben: worauf sie reagiert hätten.",
@@ -9217,7 +9222,7 @@
         "description": "Beschreibung",
         "enabled": "Aktiviert",
         "default": "Standardvorlage – gilt für jede App, die keine eigene Vorlage festlegt",
-        "createFirst": "Legen Sie die Vorlage zuerst an; danach können Sie Ihre Word- und PowerPoint-Vorlagen hochladen, den Firmennamen festlegen und Felder anlegen.",
+        "createFirst": "Legen Sie die Vorlage zuerst an; danach können Sie Ihre Word-, PowerPoint- und PDF-Vorlagen hochladen, den Firmennamen festlegen und Felder anlegen.",
         "brand": "Firma und Marke",
         "brandHelp": "Wird in Diagrammen, Tabellen, PDFs und Webseiten und für den Platzhalter {{company}} verwendet. Farben und Schriften werden aus den Designs der Word- und PowerPoint-Vorlagen gelesen; legen Sie hier nur eine Farbe fest, wenn Sie sie überschreiben wollen.",
         "primaryColor": "Primärfarbe",
@@ -9243,7 +9248,9 @@
         "marginsFromWord": "Ränder der Word-Vorlage verwenden",
         "marginsDefault": "Standardränder verwenden",
         "fields": "Felder",
-        "fieldsHelp": "Eigene Platzhalter in der Word-Vorlage, etwa {{classification}} oder {{department}}. Das Modell erfährt, welche Felder eine Vorlage hat, und fragt bei einem Pflichtfeld ohne Wert die Nutzerin oder den Nutzer."
+        "fieldsHelp": "Eigene Platzhalter in der Word-Vorlage, etwa {{classification}} oder {{department}}. Das Modell erfährt, welche Felder eine Vorlage hat, und fragt bei einem Pflichtfeld ohne Wert die Nutzerin oder den Nutzer.",
+        "pdfTemplate": "PDF-Vorlage",
+        "pdfTemplateHelp": "Laden Sie ein PDF mit einer Seite hoch, etwa mit Logo, Farbbändern und Fußzeilen. Es liegt unter jeder Seite der PDFs, die iHub erstellt, und die PDFs übernehmen sein Seitenformat. Stellen Sie die PDF-Ränder so ein, dass der Text es nicht verdeckt."
       },
       "files": {
         "uploaded": "„{{name}}“ hochgeladen.",
@@ -9252,7 +9259,8 @@
         "none": "Keine Datei",
         "replace": "Ersetzen",
         "upload": "Hochladen",
-        "removeNamed": "{{name}} entfernen"
+        "removeNamed": "{{name}} entfernen",
+        "pdfTemplate": "PDF-Vorlage"
       },
       "title": "Dokumentvorlagen",
       "word": {
@@ -9291,7 +9299,8 @@
       "parts": {
         "word": "Word-Vorlage",
         "powerpoint": "PowerPoint-Vorlage",
-        "fields": "{{count}} Felder"
+        "fields": "{{count}} Felder",
+        "pdf": "PDF-Vorlage"
       },
       "list": {
         "deleted": "„{{name}}“ gelöscht.",
@@ -9347,6 +9356,10 @@
         "nameInvalid": "Zuerst ein Buchstabe, dann Buchstaben, Ziffern oder „_“ (bis zu 32 Zeichen).",
         "nameBuiltIn": "„{{name}}“ ist ein eingebauter Platzhalter und kann kein Feld sein.",
         "nameTaken": "Dieses Feld gibt es schon."
+      },
+      "pdfTemplate": {
+        "page": "Seite: {{size}} {{orientation}}",
+        "otherSize": "Seite: {{width}} × {{height}} pt. Kein Standardformat: Die PDFs behalten ihr eigenes Format, und die Seite wird eingepasst."
       }
     },
     "integrationReleases": {
@@ -11315,12 +11328,14 @@
         "observe": "Beobachten",
         "warn": "Warnen",
         "block": "Blockieren",
-        "pass": "Nichts gefunden"
+        "pass": "Nichts gefunden",
+        "mask": "Maskieren"
       },
       "actionHint": {
         "observe": "Funde nur protokollieren. Nutzer merken nichts. Beginnen Sie hier und sehen Sie sich zuerst die Treffer an.",
         "warn": "Die Meldung zeigen und Nutzer entscheiden lassen.",
-        "block": "Die Nachricht nicht an das Modell senden oder die Antwort zurückziehen."
+        "block": "Die Nachricht nicht an das Modell senden oder die Antwort zurückziehen.",
+        "mask": "Die Nachricht mit Platzhaltern wie [EMAIL_1] statt der Werte senden. In der Antwort sehen die Personen die echten Werte."
       },
       "stage": {
         "input": "Nachricht",
@@ -11377,19 +11392,24 @@
       "switch": {
         "title": {
           "block": "Nachrichten ab jetzt blockieren?",
-          "warn": "Ab jetzt warnen?"
+          "warn": "Ab jetzt warnen?",
+          "mask": "Werte maskieren?"
         },
         "hits": {
           "block_one": "In den letzten 7 Tagen hätte dies {{count}} Nachricht von {{people}} blockiert.",
           "block_other": "In den letzten 7 Tagen hätte dies {{count}} Nachrichten von {{people}} blockiert.",
           "warn_one": "In den letzten 7 Tagen hätte dies bei {{count}} Nachricht von {{people}} gewarnt.",
-          "warn_other": "In den letzten 7 Tagen hätte dies bei {{count}} Nachrichten von {{people}} gewarnt."
+          "warn_other": "In den letzten 7 Tagen hätte dies bei {{count}} Nachrichten von {{people}} gewarnt.",
+          "mask_one": "In den letzten 7 Tagen hätte dies Werte in {{count}} Nachricht von {{people}} maskiert.",
+          "mask_other": "In den letzten 7 Tagen hätte dies Werte in {{count}} Nachrichten von {{people}} maskiert."
         },
         "noHits": "In den letzten 7 Tagen hat sie nichts gefunden.",
         "unknown": "Die Treffer der letzten 7 Tage konnten nicht geladen werden. Was dies bewirkt hätte, ist daher unbekannt.",
         "consequence": {
           "block": "Ab der nächsten Nachricht sehen Nutzer die Meldung der Guardrail statt einer Antwort, wenn sie etwas findet.",
-          "warn": "Ab der nächsten Nachricht sehen Nutzer die Meldung der Guardrail mit der Antwort, wenn sie in einer Antwort etwas findet. Eine Warnung zu einer Nachricht wird wie unter „Wo niemand auf eine Warnung antworten kann“ behandelt, bis der Chat vor dem Senden nachfragt."
+          "warn": "Ab der nächsten Nachricht sehen Nutzer die Meldung der Guardrail mit der Antwort, wenn sie in einer Antwort etwas findet. Eine Warnung zu einer Nachricht wird wie unter „Wo niemand auf eine Warnung antworten kann“ behandelt, bis der Chat vor dem Senden nachfragt.",
+          "mask": "Ab der nächsten Nachricht erhält das Modell Platzhalter wie [EMAIL_1] statt der gefundenen Werte. In der Antwort sehen die Personen die echten Werte.",
+          "maskKeep": "Ab der nächsten Nachricht erhält das Modell Platzhalter wie [EMAIL_1] statt der gefundenen Werte. Die Antwort zeigt die Platzhalter; Werkzeuge erhalten weiterhin die echten Werte."
         },
         "confirm": "Speichern und anwenden"
       },
@@ -11491,7 +11511,13 @@
         "browserActive": "Aktiv",
         "browserActiveHint": "Personen sehen unter dem Nachrichtenfeld, was sie gefunden hat, und werden vor dem Senden gefragt.",
         "browserUnavailable": "Nur für eine Guardrail, die Nachrichten mit Mustern oder Wortlisten prüft. Geheimnisse dieser Installation werden nie an einen Browser gesendet.",
-        "browserExposed": "Die Wortlisten und Muster dieser Guardrail werden an die Browser der Personen gesendet, für die sie gilt. Dort sind sie lesbar."
+        "browserExposed": "Die Wortlisten und Muster dieser Guardrail werden an die Browser der Personen gesendet, für die sie gilt. Dort sind sie lesbar.",
+        "maskOptions": "Maskieren",
+        "restore": "In der Antwort die echten Werte zeigen",
+        "restoreHint": "Das Modell schreibt Platzhalter wie [EMAIL_1]; iHub setzt die Werte wieder ein, bevor die Antwort angezeigt wird. Ausschalten, um die Platzhalter stehen zu lassen.",
+        "nonTextBlock": "Nachrichten mit Bildern, Audio oder Dateien ablehnen, die sich nicht maskieren lassen",
+        "nonTextHint": "Text aus hochgeladenen Dokumenten wird maskiert. Bilder und Audio nicht: Ohne diese Einstellung werden sie unverändert gesendet.",
+        "stageMaskHint": "Eine maskierende Regel prüft nur Anfragen."
       },
       "tryIt": {
         "sample": "Beispieltext",
@@ -11700,6 +11726,49 @@
           "save": "Speichern",
           "evaluate": "Mit diesen Texten auswerten",
           "unsaved": "Noch nicht gespeichert."
+        },
+        "compare": {
+          "title": "Zwei Auswertungen vergleichen",
+          "withOther": "Mit einer anderen Auswertung vergleichen",
+          "same": "Gleich",
+          "points": "{{sign}}{{value}} Pkt.",
+          "better": "besser",
+          "worse": "schlechter",
+          "before": "Vorher",
+          "after": "Nachher",
+          "change": "Änderung",
+          "detector": "Was gemessen wurde",
+          "missing": "Wählen Sie zwei Auswertungen zum Vergleichen.",
+          "loadError": "Die Auswertungen konnten nicht geladen werden",
+          "otherSet": "Die beiden Auswertungen haben verschiedene Beispieltexte verwendet. Ihre Zahlen zeigen, wie gut jede auf ihren eigenen Texten war, nicht welche besser ist.",
+          "setChanged": "Die Beispieltexte haben sich zwischen den beiden Auswertungen geändert. Eine Änderung der Zahlen kann von den Texten kommen, nicht nur von dem, was gemessen wurde.",
+          "notDone": "Nur abgeschlossene Auswertungen lassen sich vergleichen. Öffnen Sie die nicht abgeschlossene Auswertung, um den Grund zu sehen.",
+          "caption": "Pro Art: jede Zahl vorher, nachher und wie sie sich geändert hat",
+          "open": "Die zwei gewählten vergleichen",
+          "pickHint": "Haken Sie zwei Auswertungen an, um sie zu vergleichen.",
+          "pick": "Die Auswertung vom {{when}} vergleichen",
+          "pickLabel": "Vergleichen",
+          "measure": {
+            "precision": "Genauigkeit",
+            "recall": "Trefferquote",
+            "missed": "Übersehen",
+            "invented": "Erfunden"
+          },
+          "nowCovered": "Jetzt erfasst",
+          "noLongerCovered": "Nicht mehr erfasst",
+          "neither": "Von keiner erfasst: {{kinds}}",
+          "nowCoveredShort": "Neu",
+          "noLongerCoveredShort": "Entfällt",
+          "bothCover": "Arten, die beide erfassen",
+          "pickedTwo": "Zwei Auswertungen sind gewählt: Nutzen Sie „Die zwei gewählten vergleichen“ über der Liste.",
+          "pickedReplaced": "Die frühere Wahl wurde ersetzt. Zwei Auswertungen sind gewählt: Nutzen Sie „Die zwei gewählten vergleichen“ über der Liste.",
+          "pickedOne": "Eine Auswertung ist gewählt. Haken Sie eine weitere an, um zu vergleichen."
+        },
+        "thresholds": {
+          "title": "Nach Konfidenz: {{detector}}",
+          "hint": "Das Modell gibt jedem Fund eine Konfidenz zwischen 0 und 1. Zählen nur Funde ab einem Mindestwert, werden weniger erfunden und mehr übersehen.",
+          "minimum": "Mindestkonfidenz",
+          "modelMinimum": "Dieses Modell gibt nur Funde ab {{minimum}} weiter. Niedrigere Mindestwerte wurden daher nicht gemessen."
         }
       }
     }
@@ -15884,7 +15953,12 @@
       "refusedBecause_one": "Nicht an das Modell gesendet: Die Inhaltsregel {{names}} hat {{found}} gefunden.",
       "refusedBecause_other": "Nicht an das Modell gesendet: Die Inhaltsregeln {{names}} haben {{found}} gefunden.",
       "withdrawnBecause_one": "Zurückgezogen: Die Inhaltsregel {{names}} hat {{found}} gefunden.",
-      "withdrawnBecause_other": "Zurückgezogen: Die Inhaltsregeln {{names}} haben {{found}} gefunden."
+      "withdrawnBecause_other": "Zurückgezogen: Die Inhaltsregeln {{names}} haben {{found}} gefunden.",
+      "protected": "Geschützt",
+      "protectedLabel": ": zeigen, was als Platzhalter gesendet wurde",
+      "protectedDetail_one": "Ein Wert wurde als Platzhalter an das Modell gesendet: {{kinds}}.",
+      "protectedDetail_other": "{{count}} Werte wurden als Platzhalter an das Modell gesendet: {{kinds}}.",
+      "protectedNonText": "Bilder, Audio und Dateien wurden unverändert gesendet: Sie lassen sich nicht maskieren."
     },
     "kinds": {
       "email": "eine E-Mail-Adresse",
@@ -15943,6 +16017,18 @@
     },
     "composer": {
       "found": "Sieht aus wie: {{found}}"
+    },
+    "kindNames": {
+      "email": "E-Mail-Adressen",
+      "phone": "Telefonnummern",
+      "iban": "IBANs",
+      "creditCard": "Kreditkartennummern",
+      "deTaxId": "Steuer-IDs",
+      "providerKey": "API-Schlüssel",
+      "privateKey": "private Schlüssel",
+      "secret": "Schlüssel oder Passwörter dieser Installation",
+      "word": "gelistete Wörter",
+      "custom": "Werte, die einer Regel entsprechen"
     }
   },
   "apiErrors": {
@@ -16356,7 +16442,9 @@
     "GUARDRAIL_EVAL_SET_LIMIT": "Es gibt schon 50 Sätze eigener Beispieltexte. Löschen Sie zuerst einen.",
     "GUARDRAIL_EVAL_SET_CHANGED": "Jemand hat diese Beispieltexte inzwischen geändert. Öffnen Sie sie erneut, um die Änderungen zu sehen.",
     "GUARDRAIL_EVAL_SET_IN_USE": "Eine Auswertung wartet auf diese Beispieltexte oder misst sie gerade. Warten Sie, bis sie endet, oder brechen Sie sie ab.",
-    "GUARDRAIL_EVAL_SET_IF_MATCH_REQUIRED": "Geben Sie die Version der Beispieltexte an, die Sie geändert haben (If-Match)."
+    "GUARDRAIL_EVAL_SET_IF_MATCH_REQUIRED": "Geben Sie die Version der Beispieltexte an, die Sie geändert haben (If-Match).",
+    "ROUTING_UNAVAILABLE": "Die automatische Modellwahl ist hier nicht verfügbar. Wählen Sie ein Modell.",
+    "ROUTING_NO_ELIGIBLE_MODEL": "Kein Modell, das Sie nutzen dürfen, ist dafür freigegeben, wie vertraulich dieser Chat ist. Wenden Sie sich an Ihren Administrator."
   },
   "workspace": {
     "backTo": "Zurück zu {{name}}",
@@ -17595,6 +17683,28 @@
       "button": "Als Workflow speichern",
       "saving": "Wird gespeichert…",
       "failed": "Der Plan konnte nicht als Workflow gespeichert werden."
+    }
+  },
+  "modelRouting": {
+    "router": {
+      "name": "Automatisch",
+      "hint": "Wählt ein Modell, das sehen darf, wie vertraulich Ihr Chat ist",
+      "badge": "Nur für Ihren Chat freigegebene Modelle"
+    },
+    "reason": {
+      "chose": "{{router}} hat {{model}} für diese Nachricht gewählt.",
+      "rule": "Ihr Chat gilt als {{level}}, weil er {{kinds}} enthält.",
+      "keyword": "Ihr Chat gilt als {{level}}, weil er eine Kennzeichnung enthält.",
+      "app": "Chats in dieser App gelten mindestens als {{level}}.",
+      "group": "Ihre Chats gelten mindestens als {{level}}.",
+      "chat": "Eine frühere Nachricht hat diesen Chat als {{level}} eingestuft.",
+      "unsure": "Ihr Chat gilt als {{level}}, weil er nicht vollständig geprüft werden konnte.",
+      "policy": "Jeder Chat gilt mindestens als {{level}}.",
+      "none": "Nichts in Ihrem Chat brauchte ein strengeres Modell.",
+      "sticky": "Der Chat bleibt bei diesem Modell, solange es erlaubt ist."
+    },
+    "chatLevel": {
+      "title": "Dieser Chat gilt als {{level}}. Nur dafür freigegebene Modelle antworten."
     }
   }
 }

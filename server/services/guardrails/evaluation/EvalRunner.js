@@ -21,7 +21,11 @@
  * @module services/guardrails/evaluation/EvalRunner
  */
 import { performance } from 'node:perf_hooks';
-import { scoreRun } from '../../../../shared/guardrails/evaluation/score.js';
+import {
+  DEFAULT_THRESHOLDS,
+  scoreRun,
+  thresholdTable
+} from '../../../../shared/guardrails/evaluation/score.js';
 import logger from '../../../utils/logger.js';
 import { LockTimeoutError } from '../../../storage/errors.js';
 import { ServiceError } from '../../../utils/ServiceError.js';
@@ -71,6 +75,26 @@ function roundScores(scores) {
       Object.entries(scores.byLanguage).map(([language, row]) => [language, roundRow(row)])
     )
   };
+}
+
+/**
+ * Precision and recall at each threshold, for a detector whose findings carry
+ * a score (entity models, NER services); `null` for one without (patterns).
+ * Thresholds below the model's own minimum are left out: the model never
+ * passed those finds on, so they were not measured.
+ */
+function roundedThresholds(scored, kinds, minScore) {
+  const floor = typeof minScore === 'number' ? minScore : 0;
+  const thresholds = DEFAULT_THRESHOLDS.filter(threshold => threshold >= floor);
+  if (thresholds.length === 0) return null;
+  const table = thresholdTable(scored, thresholds, { kinds });
+  return table
+    ? table.map(row => ({
+        threshold: row.threshold,
+        precision: round(row.precision),
+        recall: round(row.recall)
+      }))
+    : null;
 }
 
 export class EvalRunner {
@@ -510,7 +534,7 @@ export class EvalRunner {
           errors,
           ...(detector.runtime ? { runtime: detector.runtime } : {}),
           ...roundScores(scoreRun(scored, { kinds: detector.kinds })),
-          thresholds: null
+          thresholds: roundedThresholds(scored, detector.kinds, detector.snapshot?.minScore)
         });
       }
       await store.putItems(runId, items);

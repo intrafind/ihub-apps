@@ -11,7 +11,7 @@ iHub generates PDF files, Word documents, PowerPoint presentations and Excel wor
 1. **On demand by the model.** The **`pdf`**, **`docx`**, **`pptx`** and **`xlsx` system skills** let the model create a document in a chat — a report, an invoice, a letter, a proposal, a slide deck, a financial model. The **`web-artifacts`** skill builds interactive HTML pages and SVG graphics. The user gets a download card below the answer.
 2. **Exports.** Chat export, the Markdown download menus (workflow output) and agent artifacts produce a real `.pdf` file. They used to open the browser's print dialog, which printed blank pages in the Outlook task pane, the browser extension and some browsers.
 
-The office formats follow the company's **[document template](document-templates.md)**: the company's own Word and PowerPoint templates, the brand colours read from them, and the fields of its documents.
+The office formats follow the company's **[document template](document-templates.md)**: the company's own Word and PowerPoint templates, the brand colours read from them, and the fields of its documents. PDFs also print the template's one-page PDF template under every page.
 
 ## System skills
 

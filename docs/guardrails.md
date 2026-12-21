@@ -53,7 +53,9 @@ guardrail that was measured, and the confirmation of a switch to warn or block s
 | `stages` | `input` (the request) and `output` (the answer) |
 | `scope` | What it reads of the request: `userMessage`, `attachments` (default both), `history`, `systemPrompt` |
 | `detectors` | What it looks for: `builtin` patterns, a `wordlist`, a `regex`, or `secrets` |
-| `action` | `observe`, `warn` or `block` |
+| `action` | `observe`, `mask`, `warn` or `block` |
+| `restore` | Only for `mask`: put the real values back into the answer. Default `true` |
+| `nonText` | Only for `mask`: what happens to images and files that are sent as they are, which cannot be masked: `pass` (default) or `block` |
 | `unattended` | What `warn` does where nobody can answer: `observe` (default) or `block` |
 | `onError` | What happens when a check fails: `closed` refuses, `open` lets it through. Default `closed` for `block` |
 | `appliesTo` | `platform: true`, or lists of `models`, `apps` and `groups` |
@@ -97,6 +99,34 @@ guardrail, the kinds and counts and the reason, never the matched text. Each tim
 `overridden` event to the Safety report, an audit entry, and the security event
 `guardrail_overridden`.
 
+## Mask values
+
+A guardrail with the action **Mask** sends the model placeholders instead of what it found. The
+person still sees and keeps the real values:
+
+- The model reads "Please write to [EMAIL_1] about [IBAN_1]". The same value gets the same
+  placeholder in the whole call, numbered by its first place, and a sentence in the system prompt
+  tells the model to use the placeholders as written.
+- The answer shows the real values again, also when the model writes `[EMAIL 1]`, `EMAIL_1` or a
+  link with `%5BEMAIL_1%5D`. Clear **Show people the real values in the answer** (`restore`)
+  to show the placeholders instead; tools still get the real values.
+- Tool calls run with the real values, and what a tool returns is masked again before the model
+  reads it.
+- The chat, its history, exports and the run records keep the real values. iHub keeps the list of
+  placeholders only for the one call and never stores it.
+- Above the answer, a **Protected** chip says how many values were masked, by kind, never the
+  values. Each masked call writes a `masked` event to the Safety report.
+
+A masking guardrail checks only what is sent, not the answer, and has no **Send anyway** and no
+browser check. It masks the person's message, the files and the earlier turns, so a value stays masked in
+later turns. It reads the system prompt only when **System prompt** is ticked under **What to check**. Images, audio and files that go to the model as they are cannot be masked: they
+pass, or the message is refused with **Refuse messages with images, audio or files that cannot be
+masked** (`nonText: "block"`). The text of an uploaded document is masked like the message; a
+scanned document goes to the model as page images. A thinking text that the model shows keeps its placeholders. When iHub cannot mask everything it found, for example more than 2,000 values in one call, or a
+custom pattern that ran out of time while **When the check fails** says to refuse, the message is
+refused instead of being sent partly masked. Masking does not hide a value that no detector finds, so
+measure the guardrail first under **Evaluation**.
+
 ## Check in the browser
 
 A guardrail can also check a message while it is typed, before anything leaves the browser. Set it
@@ -130,7 +160,7 @@ Keep in mind:
 
 ## Large attachments
 
-A message with a large attachment is normally checked in a separate thread, so the check does not
+A message with a large attachment is normally checked, and masked, in a separate thread, so the check does not
 slow down other people's requests. If that thread fails, is busy or stops answering for 30 seconds,
 the message is checked as usual instead: a guardrail is never skipped, but other requests can then
 wait for the check. A custom pattern gets more time on a long text: 20 ms, plus 5 ms
