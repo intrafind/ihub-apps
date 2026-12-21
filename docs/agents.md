@@ -285,9 +285,14 @@ Agents are off until you switch them on:
 
 The people an agent is shared with chat with it as themselves: with their own rights, connections,
 chats and memory. A tool or connected system works for them only when the owner may use it too.
-Only the owner changes the agent. If the owner loses **Use agents** or **Share agents**, or their
-account is removed, the agent stays listed for the others but they can no longer chat with it.
-Agents are shared with people and groups, not with everyone.
+Only the owner changes the agent. If the owner loses **Use agents** or **Share agents**, the agent
+stays listed for the others but they can no longer chat with it until the owner has the permission
+again. If the owner's account is deleted, their agents are deleted too, and the others keep only
+their own past chats in their history. If the owner signs in through an identity provider and has
+not opened their agents for longer than personal apps allow, sharing pauses until they open
+**Agents** again.
+Agents are shared with people and groups, not with everyone and not with the group of every
+signed-in person.
 
 **Work until done** is a separate preview: **Admin → Features → Work Until Done**. It needs
 Agents. Each check is one extra model call on the chat's model, charged to the person in the chat.

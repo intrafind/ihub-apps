@@ -351,11 +351,14 @@ export class AgentRepository {
       if (authorize && !authorize(agent)) {
         throw new StorageError('The agent is not yours to share', { code: 'AGENT_NOT_FOUND' });
       }
+      // A function of the stored shares changes them under the lock, so a
+      // change made in between is kept.
+      const list = typeof shares === 'function' ? shares(agent.shares || []) : shares;
       const before = new Set((agent.shares || []).map(shareTargetKey));
-      const after = new Set(shares.map(share => shareTargetKey(share)));
+      const after = new Set(list.map(share => shareTargetKey(share)));
       const next = {
         ...agent,
-        shares: shares.map(share => ({ ...share })),
+        shares: list.map(share => ({ ...share })),
         sharesUpdatedAt: now,
         sharesUpdatedBy: actorOf(actor)
       };
@@ -475,9 +478,15 @@ export class AgentRepository {
     if (!this.isAvailable() || typeof targetKey !== 'string' || !targetKey) return 0;
     let dropped = 0;
     for (const agent of await this.listSharedWith([targetKey])) {
-      const shares = (agent.shares || []).filter(share => shareTargetKey(share) !== targetKey);
-      if (shares.length === (agent.shares || []).length) continue;
-      if (await this.setShares(agent.id, shares, { actor })) dropped += 1;
+      if (!(agent.shares || []).some(share => shareTargetKey(share) === targetKey)) continue;
+      // Filtered from the shares as stored under the lock: a change the owner
+      // made since the list was read stays.
+      const result = await this.setShares(
+        agent.id,
+        stored => stored.filter(share => shareTargetKey(share) !== targetKey),
+        { actor }
+      );
+      if (result) dropped += 1;
     }
     const leftovers = await collect(this.documents, AGENT_SHARES_NAMESPACE, {
       ownerId: targetKey,
