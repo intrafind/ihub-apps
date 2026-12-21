@@ -122,6 +122,11 @@ jobs:
         run: |
           # A named volume takes the owner of /app/contents in the image, so the
           # release's own user can write to it.
+          # docker-ci.yml pushes the image after the release is published: wait for it.
+          if ! timeout 600 bash -c 'until docker pull --quiet "$IMAGE"; do sleep 30; done'; then
+            echo "::error::The image $IMAGE of the last release is not available"
+            exit 1
+          fi
           docker volume create ihub-upgrade-contents
           docker run --rm -d --name ihub-previous \
             -e JWT_SECRET=upgrade-smoke-secret \
@@ -168,6 +173,12 @@ jobs:
           failed=$(jq '[.migrations[] | select(.status == "failed")] | length' "$history")
           after=$(jq '.migrations | length' "$history")
           echo "Migrations recorded after the upgrade: ${after} (before: $(cat "$RUNNER_TEMP/applied-before"))"
+          # A migration error before any migration runs (for example two migrations
+          # with one version) leaves no failed row: the boot log shows it.
+          if grep -E '"level":"error"|Uncaught exception|UnhandledPromiseRejection' "$RUNNER_TEMP/server.log"; then
+            echo "::error::This version logged errors while starting on the contents of the last release"
+            exit 1
+          fi
           if [ "$failed" -gt 0 ]; then
             echo "::error::${failed} migration(s) failed on the contents of the last release"
             jq '.migrations[] | select(.status == "failed")' "$history"
