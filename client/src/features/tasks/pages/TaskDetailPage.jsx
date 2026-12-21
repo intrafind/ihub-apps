@@ -343,7 +343,8 @@ export default function TaskDetailPage() {
                     <TaskAgentField
                       task={task}
                       appName={appName}
-                      readOnly={Boolean(task.managed) || !agentsOffered}
+                      readOnly={Boolean(task.managed)}
+                      canAttach={agentsOffered}
                       onChanged={saved => setTask(saved)}
                     />
                   </dd>
