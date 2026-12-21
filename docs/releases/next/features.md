@@ -104,6 +104,23 @@ list the models that may take over on each model (`failover.models`). Set the mo
 
 **Learn more:** [Automatic Model Routing](../../model-routing.md#when-a-model-is-busy-or-down)
 
+## Automatic picks the right model for code, contracts and other kinds of requests
+
+**For:** admins · **Available:** off until you add routes
+
+You can now tell **Automatic** which models suit which kind of request. A route has a name, a
+description, examples, optional patterns and a list of models. A message that matches a pattern
+goes to the route's first cleared model. Optionally, a small local model, the judge, picks the route
+when no pattern matches.
+
+- Routes only choose among the models cleared for the chat's level.
+- **About this answer** names the route, for example "Programming".
+- A chat stays on its model unless a route moves it.
+
+Add routes in `contents/config/modelRouting.json` (`router.routes`).
+
+**Learn more:** [Automatic Model Routing](../../model-routing.md#routes-the-right-model-for-the-kind-of-request)
+
 ## Let a Review Model Decide Which Tool Calls Need a Person
 
 **For:** admins · **Available:** off by default; switch it on and choose a model

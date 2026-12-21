@@ -17674,6 +17674,7 @@
     },
     "reason": {
       "chose": "{{router}} chose {{model}} for this message.",
+      "route": "Your message is about {{route}}, and this model is meant for it.",
       "rule": "Your chat counts as {{level}} because it holds {{kinds}}.",
       "keyword": "Your chat counts as {{level}} because of a marking in it.",
       "app": "Chats in this app count as at least {{level}}.",

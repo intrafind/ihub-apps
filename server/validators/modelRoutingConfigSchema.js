@@ -9,8 +9,8 @@
  * detectors' findings, the allowlist, minimum levels per app and group, the
  * rollout modes `off`, `observe` and `route`, and the router ("Automatisch")
  * with its candidates and a default model per level, and what happens when a
- * model is busy or down (`failover`). Routes, the judge and
- * `manualSelection` follow with later releases; the schema is strict so a
+ * model is busy or down (`failover`), and the routes with the judge that
+ * order the cleared models. `manualSelection` follows with a later release; the schema is strict so a
  * misspelt key is refused rather than ignored.
  *
  * @module validators/modelRoutingConfigSchema
@@ -18,6 +18,7 @@
 import { z } from 'zod';
 import { BUILTIN_KINDS } from '../../shared/guardrails/kinds.js';
 import { MAX_LEVELS, ROUTING_MODES } from '../../shared/routing/levels.js';
+import { validateRegexPattern } from '../utils/safeRegex.js';
 
 const LEVEL_ID = /^[a-z0-9][a-z0-9-]{0,40}$/;
 const RULE_ID = /^[a-z0-9][a-z0-9-]{0,62}$/;
@@ -29,7 +30,12 @@ export const MODEL_ROUTING_LIMITS = Object.freeze({
   keywordChars: 100,
   allowlistValues: 1000,
   allowlistValueChars: 100,
-  emailDomains: 200
+  emailDomains: 200,
+  routes: 30,
+  routeModels: 20,
+  routeExamples: 20,
+  routeExampleChars: 300,
+  routePatterns: 20
 });
 
 const localized = max =>
@@ -90,6 +96,48 @@ const levelMap = z.record(z.string().min(1).max(200), z.string().regex(LEVEL_ID)
 
 const MODEL_ID = z.string().trim().min(1).max(200);
 
+/** A pattern of a route: checked for the known catastrophic shapes; it runs time-limited. */
+const routePattern = z
+  .string()
+  .min(1)
+  .max(300)
+  .superRefine((pattern, ctx) => {
+    const checked = validateRegexPattern(pattern);
+    if (!checked.valid) ctx.addIssue({ code: 'custom', message: checked.error });
+  });
+
+/**
+ * A kind of request the router knows (concept, "Configuration"): its name and
+ * description (for the judge and the admin), examples, patterns that pick it at
+ * once, and the models it prefers, best first.
+ */
+const routeSchema = z
+  .object({
+    id: z.string().regex(RULE_ID),
+    name: localized(60),
+    description: localized(300),
+    examples: z
+      .array(z.string().trim().min(1).max(MODEL_ROUTING_LIMITS.routeExampleChars))
+      .max(MODEL_ROUTING_LIMITS.routeExamples)
+      .optional()
+      .prefault([]),
+    patterns: z.array(routePattern).max(MODEL_ROUTING_LIMITS.routePatterns).optional().prefault([]),
+    models: z.array(MODEL_ID).min(1).max(MODEL_ROUTING_LIMITS.routeModels)
+  })
+  .strict();
+
+/**
+ * The judge: a model that reads the message and names the route that fits, or
+ * `other`. Off by default; it must be cleared for the highest level.
+ */
+const judgeSchema = z
+  .object({
+    enabled: z.boolean().optional().prefault(false),
+    modelId: MODEL_ID.nullable().optional().prefault(null),
+    timeoutMs: z.number().int().min(100).max(10_000).optional().prefault(800)
+  })
+  .strict();
+
 /** The router a person or an app picks instead of a model (`auto`). */
 const routerSchema = z
   .object({
@@ -101,7 +149,18 @@ const routerSchema = z
     // The models the router may pick from (`*`: every model a turn may use).
     candidates: z.array(MODEL_ID).min(1).max(200).optional().prefault(['*']),
     // The model to prefer for a turn of a level (`{ "confidential": "local-mistral" }`).
-    levelDefaults: z.record(z.string().regex(LEVEL_ID), MODEL_ID).optional().prefault({})
+    levelDefaults: z.record(z.string().regex(LEVEL_ID), MODEL_ID).optional().prefault({}),
+    // Kinds of requests and the models they prefer; the first pattern that matches wins,
+    // then the judge, then the default route.
+    routes: z.array(routeSchema).max(MODEL_ROUTING_LIMITS.routes).optional().prefault([]),
+    defaultRoute: z
+      .object({
+        models: z.array(MODEL_ID).max(MODEL_ROUTING_LIMITS.routeModels).optional().prefault([])
+      })
+      .strict()
+      .optional()
+      .prefault({}),
+    judge: judgeSchema.optional().prefault({})
   })
   .strict();
 
@@ -213,6 +272,24 @@ export const modelRoutingConfigSchema = z
         known(value, ['floors', scope, key]);
       }
     }
+    const routeIds = new Set();
+    policy.router.routes.forEach((route, index) => {
+      if (route.id === 'other' || routeIds.has(route.id)) {
+        ctx.addIssue({
+          code: 'custom',
+          message: route.id === 'other' ? 'The route id other is reserved' : 'Duplicate route id',
+          path: ['router', 'routes', index, 'id']
+        });
+      }
+      routeIds.add(route.id);
+    });
+    if (policy.router.judge.enabled && !policy.router.judge.modelId) {
+      ctx.addIssue({
+        code: 'custom',
+        message: 'The judge needs a model',
+        path: ['router', 'judge', 'modelId']
+      });
+    }
     for (const level of Object.keys(policy.router.levelDefaults)) {
       if (!ids.has(level)) {
         ctx.addIssue({
@@ -235,7 +312,9 @@ const RECORD_KEY_POSITIONS = [
   { prefix: ['floors', 'groups'], index: 2 },
   { prefix: ['levels', null, 'name'], index: 3 },
   { prefix: ['router', 'name'], index: 2 },
-  { prefix: ['router', 'description'], index: 2 }
+  { prefix: ['router', 'description'], index: 2 },
+  { prefix: ['router', 'routes', null, 'name'], index: 4 },
+  { prefix: ['router', 'routes', null, 'description'], index: 4 }
 ];
 
 /**
@@ -279,7 +358,10 @@ export const MODEL_ROUTING_OFF = Object.freeze({
       de: 'Wählt für jede Nachricht ein passendes, freigegebenes Modell.'
     },
     candidates: ['*'],
-    levelDefaults: {}
+    levelDefaults: {},
+    routes: [],
+    defaultRoute: { models: [] },
+    judge: { enabled: false, modelId: null, timeoutMs: 800 }
   },
   failover: {
     mode: 'ask',

@@ -5708,6 +5708,24 @@
                   },
                   "sticky": {
                     "type": "boolean"
+                  },
+                  "route": {
+                    "type": "object",
+                    "properties": {
+                      "id": {
+                        "type": ["string", "null"]
+                      },
+                      "source": {
+                        "type": "string",
+                        "enum": ["pattern", "judge", "default"]
+                      }
+                    },
+                    "required": ["id", "source"],
+                    "additionalProperties": false
+                  },
+                  "judge": {
+                    "type": "string",
+                    "enum": ["ok", "other", "timeout", "error", "skipped"]
                   }
                 },
                 "required": ["router", "level", "because", "kinds", "sticky"],

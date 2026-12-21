@@ -53,6 +53,7 @@ import { candidateModels, observeSensitivity } from '../routing/observeTurn.js';
 import { failoverNeeds, mayTakeOver } from '../routing/failover.js';
 import {
   checkStoredRoute,
+  judgeChatTurn,
   lastRoutedModelOf,
   routeChatTurn,
   routerAvailability
@@ -1289,7 +1290,18 @@ async function routeModel(draft) {
         models,
         messages: draft.conversation,
         storedLevel: (await draft.repository.getChat(request.chatId))?.sensitivity?.level ?? null,
-        lastModelId: lastRoutedModelOf(draft.history)
+        lastModelId: lastRoutedModelOf(draft.history),
+        // The judge, when it is on and no route pattern decides (once per turn: a
+        // rebuilt turn keeps its stored decision above).
+        judge: await judgeChatTurn({
+          policy,
+          models,
+          messages: draft.conversation,
+          history: draft.history,
+          user: draft.user,
+          appId,
+          chatId: request.chatId
+        })
       });
   if (result.refusal) {
     const message = await draft.getLocalizedError('routingNoEligibleModel', {}, draft.language);

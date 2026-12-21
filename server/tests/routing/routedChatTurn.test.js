@@ -178,12 +178,14 @@ test('the router picks the cleared model for an IBAN and stays there', async t =
     level: 'confidential',
     because: 'rule',
     kinds: ['iban'],
-    sticky: false
+    sticky: false,
+    route: { id: null, source: 'default' }
   });
   const { messages } = await getChatRepository().getMessages(chatId);
   const answer = messages.filter(message => message.role === 'assistant').at(-1);
   assert.equal(answer.model, ONPREM.id);
   assert.equal(answer.routing.level, 'confidential');
+  assert.equal(answer.routing.modelId, undefined, 'the answer names its model once');
 
   // A harmless message later stays on the cleared model: the history still
   // holds the IBAN, and the chat keeps its model while it is eligible.

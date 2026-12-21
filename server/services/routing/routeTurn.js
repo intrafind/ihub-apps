@@ -19,11 +19,12 @@
  * @module services/routing/routeTurn
  */
 import { highestLevel, isRouterId, levelRank, ROUTER_ID } from '../../../shared/routing/levels.js';
-import { recordRoutingAssessment } from '../../telemetry/metrics.js';
+import { recordRoutingAssessment, recordRoutingRoute } from '../../telemetry/metrics.js';
 import { decideRoute, isRoutable, levelReason, ROUTING_REFUSALS } from './decide.js';
 import { candidateModels, cappedText, conversationPieces } from './observeTurn.js';
 import { routingModeFor } from './routingPolicy.js';
 import { assessLevel } from './sensitivity.js';
+import { askJudge, chooseRoute, matchPatternRoute } from './routes.js';
 import { modelSupportsTools, TOOL_SUPPORT } from '../../../shared/modelCapabilities.js';
 
 /** Why the router cannot be used: routing is not in route mode, or a model took its id. */
@@ -98,6 +99,35 @@ export function lastRoutedModelOf(history) {
 }
 
 /**
+ * The route of the chat's last routed answer, as a hint for the judge.
+ *
+ * @param {Array<Object>} history - The stored messages before this turn
+ * @returns {string|null}
+ */
+export function lastRouteOf(history) {
+  const list = Array.isArray(history) ? history : [];
+  for (let i = list.length - 1; i >= 0; i--) {
+    const message = list[i];
+    if (message?.role !== 'assistant') continue;
+    return typeof message.routing?.route?.id === 'string' ? message.routing.route.id : null;
+  }
+  return null;
+}
+
+/**
+ * Ask the judge for a turn's route, when it is on and no pattern decides
+ * already. Null when it was not asked. Never throws.
+ *
+ * @param {Object} input - As {@link askJudge}, with `history` for the hint
+ * @returns {Promise<{routeId: string|null, status: string}|null>}
+ */
+export async function judgeChatTurn({ policy, models, messages, history, ...rest }) {
+  if (!policy?.router?.judge?.enabled) return null;
+  if (matchPatternRoute(policy, messages)) return null;
+  return askJudge({ policy, models, messages, currentRouteId: lastRouteOf(history), ...rest });
+}
+
+/**
  * Route one chat turn. Never throws for content: a scan that fails raises the
  * level (`assessLevel`), it does not let the turn through unrouted.
  *
@@ -110,6 +140,8 @@ export function lastRoutedModelOf(history) {
  * @param {Array<Object>} input.messages - The conversation that will be sent
  * @param {string|null} [input.storedLevel] - The level the chat reached before
  * @param {string|null} [input.lastModelId] - The model of the chat's last routed answer
+ * @param {{routeId: string|null, status: string}|null} [input.judge] - The judge's verdict
+ *   ({@link judgeChatTurn}), null when it was not asked
  * @returns {{decision: Object}|{refusal: string}}
  */
 export function routeChatTurn({
@@ -120,7 +152,8 @@ export function routeChatTurn({
   models,
   messages,
   storedLevel = null,
-  lastModelId = null
+  lastModelId = null,
+  judge = null
 }) {
   const started = process.hrtime.bigint();
   const assessed = assessLevel(policy, {
@@ -133,6 +166,7 @@ export function routeChatTurn({
   const levelSources = stored
     ? [...assessed.levelSources, { source: 'chat', level: stored }]
     : assessed.levelSources;
+  const route = chooseRoute(policy, messages, judge);
   const decided = decideRoute({
     levels: policy.levels,
     level,
@@ -140,7 +174,8 @@ export function routeChatTurn({
     needs: turnNeeds(messages),
     lastModelId,
     levelDefaults: policy.router?.levelDefaults,
-    preferredModel: isRouterId(app?.preferredModel) ? null : app?.preferredModel
+    preferredModel: isRouterId(app?.preferredModel) ? null : app?.preferredModel,
+    route
   });
   const rank = levelRank(policy.levels, level);
   let outcome = 'routed';
@@ -154,6 +189,7 @@ export function routeChatTurn({
     seconds: Number(process.hrtime.bigint() - started) / 1e9
   });
   if (decided.refusal) return { refusal: decided.refusal, level };
+  recordRoutingRoute({ source: route.source });
   const { because, kinds } = levelReason({
     levels: policy.levels,
     level,
@@ -167,7 +203,11 @@ export function routeChatTurn({
       level,
       because,
       kinds,
-      sticky: decided.sticky
+      sticky: decided.sticky,
+      // The kind of request: the route's id (null for the default route) and
+      // where it came from; the judge's result when it was asked.
+      route: { id: route.id, source: route.source },
+      ...(judge ? { judge: judge.status } : {})
     }
   };
 }
@@ -240,6 +280,8 @@ export function publicRouterEntry(policy, models) {
     name: policy.router?.name,
     description: policy.router?.description,
     levels: policy.levels.map(level => ({ id: level.id, name: level.name })),
+    // The kinds of requests by name, so an answer can say which one it was.
+    routes: (policy.router?.routes || []).map(route => ({ id: route.id, name: route.name })),
     availability: { default: byDefault, apps },
     // What the chat offers with "Automatisch": what one of its models can do
     // (a turn that needs it gets such a model), and the smallest window.
