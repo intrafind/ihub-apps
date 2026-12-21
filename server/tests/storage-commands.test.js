@@ -299,9 +299,42 @@ describe('storage:check', () => {
     assert.deepEqual(report.encryption, { enabled: false });
     assert.deepEqual(
       report.steps.map(step => step.name),
-      ['config', 'connect', 'detect', 'roundtrip', 'leftovers']
+      ['config', 'connect', 'detect', 'roundtrip', 'key', 'leftovers']
     );
     assert.ok(report.warnings.some(warning => /Encryption is off/.test(warning)));
+  });
+
+  it('with encryption off still fails for an unusable master key, as a start would', async () => {
+    const setup = installation({ encryption: false });
+    const report = await runStorageCheck({
+      platformConfig: setup.platformConfig,
+      env: {},
+      keys: async () => ({
+        ensureMasterKey: async () => {
+          throw new Error('The encryption key file /x/.encryption-key exists, but it is empty.');
+        }
+      })
+    });
+    assert.equal(report.status, 'error');
+    const key = report.steps.find(step => step.name === 'key');
+    assert.equal(key.status, 'failed');
+    assert.equal(key.code, 'BLOB_KEY_MISSING');
+    assert.match(key.detail, /exists, but it is empty/);
+    assert.equal(report.error.step, 'key');
+    assert.match(formatStorageCheck(report), /Result: not usable/);
+  });
+
+  it('with encryption off passes without a master key, which the first start creates', async () => {
+    const setup = installation({ encryption: false });
+    const report = await runStorageCheck({
+      platformConfig: setup.platformConfig,
+      env: {},
+      keys: async () => ({ ensureMasterKey: async () => ({ initialized: false }) })
+    });
+    assert.equal(report.status, 'ok');
+    const key = report.steps.find(step => step.name === 'key');
+    assert.equal(key.status, 'ok');
+    assert.match(key.detail, /first start creates/);
   });
 
   it('has nothing to contact when the blobs stay with the storage provider', async () => {

@@ -1,15 +1,35 @@
 # Breaking Changes — Unreleased
 
+## The Docker Tag `latest` Is the Newest Stable Release
+
+**For:** operators · **Action:** check, only if you pull `ghcr.io/intrafind/ihub-apps:latest`
+
+**Affects you if:** you install or update iHub with the `latest` tag. Until now `latest` moved
+whenever someone started an image build on the main branch, so it could hold code that was not
+released yet, and a release did not move it.
+
+**What to do:** nothing if you want the newest stable release. To follow the main branch, use the
+`main` tag. For production, pin a version tag such as `5.8.0`.
+
+**If you do nothing:** your next pull of `latest` gets the newest stable release. A pre-release
+never moves `latest`.
+**Learn more:** [Installation](../../INSTALLATION.md)
+
 ## iHub Does Not Start Without a Master Key It Can Keep
 
-**For:** operators · **Action:** check, only if the contents folder is read-only
+**For:** operators · **Action:** required before upgrading, only if one of the two cases below
+applies
 
-**Affects you if:** `TOKEN_ENCRYPTION_KEY` is not set and iHub cannot write
-`contents/.encryption-key`, or that file is damaged. Until now iHub started with a key that was
-lost at the next restart, together with every secret, token and file encrypted under it.
+**Affects you if:** `TOKEN_ENCRYPTION_KEY` is not set, and either `contents/.encryption-key`
+exists but cannot be read or does not hold a 64-character hex key, or there is no key file and
+iHub cannot write one, for example because the contents folder is read-only. Until now iHub
+started with a key that was lost at the next restart, together with every secret, token and file
+encrypted under it.
 
-**What to do:** make the contents folder writable, or set `TOKEN_ENCRYPTION_KEY` (generate one
-with `openssl rand -hex 32`). Restore a damaged key file from a backup.
+**What to do:** restore a damaged key file from a backup, or set `TOKEN_ENCRYPTION_KEY` to the
+key it held; `npm run storage:check` fails on a damaged key file. Without a key file, make the
+contents folder writable or set `TOKEN_ENCRYPTION_KEY` (generate one with `openssl rand -hex 32`).
+The check does not test whether the folder is writable, so it can pass in this case.
 
 **If you do nothing:** the server stops at start with a `Cannot start:` line in the log that names
 the problem.
@@ -400,6 +420,7 @@ details.
 | Check | Affects you if |
 | --- | --- |
 | [Install Node.js 26](#server-ihub-needs-nodejs-26-or-later) | you run iHub from source with a Node.js you installed yourself |
+| [Give iHub a master key it can keep](#ihub-does-not-start-without-a-master-key-it-can-keep) | `TOKEN_ENCRYPTION_KEY` is not set and `contents/.encryption-key` is damaged, or missing on a read-only contents folder |
 | [Stop all but one server on each contents directory](#a-second-server-on-the-same-contents-directory-refuses-to-start) | you run more than one server or container on one contents directory |
 | [Move scripts from `GET /api/runs` to `GET /api/admin/runs`](#the-admin-run-list-moves-to-apiadminruns) | a script lists runs with `GET /api/runs` or stops other users' runs through `human-events` |
 | [Move scripts from `/api/scheduled-tasks` to `/api/schedules`](#api-scheduled-tasks-move-to-apischedules) | a script or custom client calls `/api/scheduled-tasks` or `/api/admin/scheduled-tasks` |

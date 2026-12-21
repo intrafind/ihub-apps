@@ -37,7 +37,9 @@ function snapshotOf(model) {
     model: model.id,
     name: model.info.name,
     service: Boolean(model.info.service),
-    licence: model.info.licence?.model ?? null
+    licence: model.info.licence?.model ?? null,
+    // The model itself drops finds below this: lower thresholds are not measured.
+    minScore: model.info.minScore ?? null
   };
 }
 

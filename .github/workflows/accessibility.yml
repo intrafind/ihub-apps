@@ -15,8 +15,13 @@
 name: Accessibility
 
 on:
-  pull_request:
-    types: [opened, synchronize, reopened]
+  # Called by pr.yml for a pull request, with the changed areas classified once.
+  workflow_call:
+    inputs:
+      ui:
+        description: 'a rendered page changed'
+        type: string
+        default: 'true'
   workflow_dispatch:
 
 permissions:
@@ -27,18 +32,11 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
-  changes:
-    name: Changed areas
-    if: github.event_name == 'pull_request'
-    uses: $/.github/workflows/changed-areas.yml
-    permissions:
-      contents: read
-      pull-requests: read
-
   jsx-a11y-changed-lines:
     name: jsx-a11y (changed lines)
     if: github.event_name == 'pull_request'
     runs-on: ubuntu-latest
+    timeout-minutes: 15
     steps:
       - name: Checkout repository
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -64,11 +62,11 @@ jobs:
         run: node scripts/check-a11y-diff.js "origin/$BASE_REF"
 
   axe-core:
-    needs: changes
     # Only when a rendered page can change: client/, shared/, server/defaults/. Not for
     # docs, concepts or server code.
-    if: ${{ !cancelled() && needs.changes.outputs.ui != 'false' }}
+    if: ${{ !cancelled() && inputs.ui != 'false' }}
     runs-on: ubuntu-latest
+    timeout-minutes: 30
 
     env:
       CI: 'true'

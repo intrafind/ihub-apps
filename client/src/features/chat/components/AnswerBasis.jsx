@@ -7,6 +7,7 @@ import { Link } from 'react-router-dom';
 import Icon from '../../../shared/components/Icon';
 import { getLocalizedContent } from '../../../utils/localizeContent';
 import { usePopoverPanel } from '../hooks/usePopoverPanel';
+import { routerOf, routingSentence } from '../utils/routingReason';
 import { ProvenanceDetails } from './ProvenanceInfo';
 import ProviderMark from './ProviderMark';
 import {
@@ -37,6 +38,18 @@ const CHIP_TONE = {
 
 const SECTION_HEADING = 'mb-1 text-xs font-semibold text-gray-900 dark:text-gray-100';
 const MUTED = 'text-gray-500 dark:text-gray-400';
+
+/**
+ * The model that wrote the answer as a person reads it: its display name from the
+ * model list, or the id when the model is not in the list (deleted, or not offered
+ * to this person any more). Null without an id: an answer stored before the field.
+ */
+export function answerModelName(modelId, models, language) {
+  if (typeof modelId !== 'string' || !modelId) return null;
+  const model = Array.isArray(models) ? models.find(m => m?.id === modelId) : null;
+  const name = model ? getLocalizedContent(model.name, language) : '';
+  return name || modelId;
+}
 
 /** One section of the popover, named by its heading. */
 function Section({ title, children, testId }) {
@@ -200,6 +213,8 @@ function BasisPopover({
   images,
   chatId,
   models,
+  modelName,
+  routing,
   panelProps
 }) {
   const { t, i18n } = useTranslation();
@@ -238,6 +253,26 @@ function BasisPopover({
       >
         <p className="m-0 text-gray-700 dark:text-gray-300">{sentence}</p>
       </Section>
+
+      {/* "Automatisch": the model and why, always (the details do not say why). */}
+      {modelName && routing && (
+        <Section title={t('chatMessage.answerBasis.model', 'Model')} testId="answer-basis-model">
+          <p className="m-0 text-fg-secondary" data-testid="answer-basis-routing">
+            {routingSentence(routing, routerOf(models), modelName, t, i18n?.language)}
+          </p>
+        </Section>
+      )}
+
+      {/* The details below name the model already when the answer has them. */}
+      {modelName && !routing && !records.some(record => record.kind === 'text') && (
+        <Section title={t('chatMessage.answerBasis.model', 'Model')} testId="answer-basis-model">
+          <p className="m-0 text-fg-secondary">
+            {t('chatMessage.answerBasis.modelSentence', 'Written by {{model}}.', {
+              model: modelName
+            })}
+          </p>
+        </Section>
+      )}
 
       {!modelOnly && (
         <Section title={t('chatMessage.answerBasis.sources', 'Sources')}>
@@ -312,6 +347,8 @@ function BasisChip({
   images,
   chatId,
   models,
+  modelName,
+  routing,
   className = ''
 }) {
   const { t, i18n } = useTranslation();
@@ -397,6 +434,8 @@ function BasisChip({
           images={images}
           chatId={chatId}
           models={models}
+          modelName={modelName}
+          routing={routing}
           panelProps={popover}
         />
       )}
@@ -452,6 +491,11 @@ function UnavailableChip({ projects, newest, t }) {
  *   `provenance`: their details are in the same popover
  * @param {string} [props.chatId] - The chat, to ask what a stored picture's file carries
  * @param {Array<Object>} [props.models] - Model list, for the model's display name
+ * @param {string} [props.modelId] - The model that wrote the answer (`run/started.model`,
+ *   stored as `modelId`): named in the popover, never on the chip, which stays for the AI
+ *   statement and where the answer comes from
+ * @param {Object} [props.routing] - Why "Automatisch" picked the model (`run/started.routing`,
+ *   stored as `routing`): the popover says that it picked the model and why
  * @param {boolean} [props.newest=false] - Whether this is the newest answer of the chat
  */
 function AnswerBasis({
@@ -462,10 +506,13 @@ function AnswerBasis({
   images,
   chatId,
   models,
+  modelId,
+  routing = null,
   newest = false,
   className = ''
 }) {
-  const { t } = useTranslation();
+  const { t, i18n } = useTranslation();
+  const modelName = answerModelName(modelId, models, i18n?.language);
   const entries = basisEntries(answerBasis, workflowResult);
   const { unavailable } = splitScope(knowledgeScope);
   if (entries.length === 0 && unavailable.length === 0) return null;
@@ -483,6 +530,8 @@ function AnswerBasis({
           images={images}
           chatId={chatId}
           models={models}
+          modelName={modelName}
+          routing={modelName ? routing : null}
         />
       )}
       {unavailable.length > 0 && <UnavailableChip projects={unavailable} newest={newest} t={t} />}

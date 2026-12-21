@@ -10,7 +10,7 @@
  * reducer folds them into a plain, serialisable stream state:
  *
  *   StreamState { streamId, connected, lastSeq, gap, runs: { [runId]: RunState }, order, activeRunId, error }
- *   RunState    { runId, kind, status, refs, model, text, thinking, images, steps, tools, progress,
+ *   RunState    { runId, kind, status, refs, model, routing, text, thinking, images, steps, tools, progress,
  *                 argStreams, argOrder, waiting,
  *                 nodes, interactions, pendingInteractionId, meta, knowledgeSources, sources, … }
  *
@@ -91,6 +91,8 @@ export function createRunState(runId, init = {}) {
     todoLists: {},
     refs: init.refs || {},
     model: init.model || null,
+    // Why the run got its model under "Automatisch" (`run/started.routing`), or null.
+    routing: init.routing || null,
     parentRunId: init.parentRunId || null,
     // answer content
     text: '',
@@ -791,6 +793,7 @@ export function reduceRunEvent(state, envelope) {
           kind: data.kind,
           refs: data.refs,
           model: data.model,
+          routing: data.routing,
           parentRunId: data.parentRunId,
           startedAt: ts
         }
@@ -807,6 +810,7 @@ export function reduceRunEvent(state, envelope) {
         kind: data.kind || run.kind,
         refs: { ...run.refs, ...data.refs },
         model: data.model || run.model,
+        routing: data.routing || run.routing,
         parentRunId: data.parentRunId || run.parentRunId,
         startedAt: run.startedAt || ts,
         lastLifecycleAt: ts,

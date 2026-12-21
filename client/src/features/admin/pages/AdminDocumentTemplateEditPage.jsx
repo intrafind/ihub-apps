@@ -561,6 +561,8 @@ export default function AdminDocumentTemplateEditPage() {
   const brand = resolved?.brand;
   const wordLabel = t('admin.documentTemplates.files.wordTemplate', 'Word template');
   const pptxLabel = t('admin.documentTemplates.files.powerpointTemplate', 'PowerPoint template');
+  const pdfInfo = files.pdfTemplate;
+  const pdfLabel = t('admin.documentTemplates.files.pdfTemplate', 'PDF template');
 
   return (
     <>
@@ -660,7 +662,7 @@ export default function AdminDocumentTemplateEditPage() {
             <p className={CALLOUT_CLASS.info}>
               {t(
                 'admin.documentTemplates.edit.createFirst',
-                'Create the template first; then you can upload your Word and PowerPoint templates, set the company name and declare fields.'
+                'Create the template first; then you can upload your Word, PowerPoint and PDF templates, set the company name and declare fields.'
               )}
             </p>
           )}
@@ -720,6 +722,48 @@ export default function AdminDocumentTemplateEditPage() {
                   )}
                 </TemplateFileSlot>
                 {pptxInfo && <PowerpointFindings info={pptxInfo} />}
+              </Section>
+
+              <Section
+                title={t('admin.documentTemplates.edit.pdfTemplate', 'PDF template')}
+                description={t(
+                  'admin.documentTemplates.edit.pdfTemplateHelp',
+                  'Upload a PDF with one page, such as your logo, colour bands and footer lines. It is printed under every page of the PDFs iHub creates, and PDFs take its page size. Set the PDF margins so that the text stays clear of it.'
+                )}
+              >
+                <TemplateFileSlot
+                  label={pdfLabel}
+                  accept=".pdf"
+                  fileName={draft.pdf.template}
+                  busy={busySlot === 'pdfTemplate'}
+                  onUpload={file => upload('pdfTemplate', file)}
+                  onRemove={() => remove('pdfTemplate')}
+                >
+                  {pdfInfo?.error && (
+                    <p className={`${CALLOUT_CLASS.warning} mt-2`}>{pdfInfo.error}</p>
+                  )}
+                  {pdfInfo && !pdfInfo.error && (
+                    <p className={`${HELP_CLASS} mt-1`}>
+                      {pdfInfo.size
+                        ? t(
+                            'admin.documentTemplates.pdfTemplate.page',
+                            'Page: {{size}} {{orientation}}',
+                            {
+                              size: pdfInfo.size,
+                              orientation:
+                                pdfInfo.orientation === 'landscape'
+                                  ? t('admin.documentTemplates.word.landscape', 'landscape')
+                                  : t('admin.documentTemplates.word.portrait', 'portrait')
+                            }
+                          )
+                        : t(
+                            'admin.documentTemplates.pdfTemplate.otherSize',
+                            'Page: {{width}} × {{height}} pt. Not a standard size: PDFs keep their own size and the page is scaled to fit.',
+                            { width: pdfInfo.width, height: pdfInfo.height }
+                          )}
+                    </p>
+                  )}
+                </TemplateFileSlot>
               </Section>
 
               <Section

@@ -1,5 +1,89 @@
 # Features — Unreleased
 
+## Diagrams, Shapes and Icons in Generated Presentations
+
+**For:** users · **Available:** on by default, in apps with the `pptx` skill
+
+Presentations the assistant creates are no longer limited to text, cards and charts. A slide can now
+show a 2 × 2 matrix, a timeline, a funnel, an agenda or a quote, icons on cards and steps, and freely
+placed shapes with lines and arrows, such as a hub with spokes or an architecture.
+
+Everything stays an editable PowerPoint shape in your template's colours. Before you get the deck,
+the assistant also checks it for unfinished text, repeated titles and long runs of bullet slides.
+
+![Generated slides with icons on cards, a matrix, a timeline and shapes with arrows](../../assets/screenshots/releases/pptx-diagrams-shapes-icons.png)
+
+**Learn more:** [Document Templates → PowerPoint](../../document-templates.md#powerpoint)
+
+## Test Presentations Built From Scripts
+
+**For:** admins · **Available:** off by default (Preview)
+
+To compare a freer way of building decks, switch on **Admin → Features → Presentations from
+scripts** (`pptxScripts`) and add the `pptx-script` skill to a test app. The model then writes a
+PptxGenJS script that places every shape itself, in your template's colours and fonts.
+
+The script runs on the iHub server in its own Node.js process, without file writes, programs or
+network, for at most 60 seconds. This is no full sandbox: use it only with models and users you trust.
+
+**Learn more:** [Document Templates → Presentations from scripts](../../document-templates.md#presentations-from-scripts-preview)
+
+## Print Your Company's PDF Template Under Every PDF Page
+
+**For:** admins · **Available:** on by default; upload a PDF template to use it
+
+A document template can hold a **PDF template** again: a PDF with one page, such as your logo,
+colour bands and footer lines. iHub prints it under every page of the PDFs it creates, the cover
+page too, and PDFs take its page size. Upload it in **Admin → Customization → Document templates →
+PDF template**, then set the PDF margins so that the text stays clear of it.
+
+A first-page letterhead and a following-pages letterhead are not coming back: the PDF template is the
+same on every page.
+
+**Learn more:** [Document templates → PDF](../../document-templates.md#pdf)
+
+## See which model wrote each answer
+
+**For:** users · **Available:** on by default
+
+Open **About this answer** under an answer to see the name of the model that wrote it. You see it
+on every answer, also after you reopen a chat. When automatic model routing picks the model for you
+later, this is where you see its choice. Answers written before this update show no model.
+
+**Learn more:** [Answer Sources](../../answer-sources.md)
+
+## See how sensitive chats are before automatic model routing
+
+**For:** admins · **Available:** off by default; switch it on in a file
+
+Automatic model routing will send each chat turn only to models you cleared for how sensitive it
+is. Its first part, **observe mode**, counts how many turns contain bank details, tax ids, secrets
+or your own words, and whether a cleared model exists for them. It changes nothing: chats keep
+their models.
+
+- Clear a model with `dataHandling.maxSensitivity` in its configuration.
+- The counts are in the telemetry metric `ihub.routing.decisions`, without text or names.
+
+Switch it on in `contents/config/modelRouting.json` (`mode: "observe"`).
+
+**Learn more:** [Automatic Model Routing](../../model-routing.md)
+
+## Let iHub pick a cleared model for each message
+
+**For:** admins · **Available:** off by default; switch it on in a file
+
+Your users can choose **Automatic** (Automatisch) in the model picker. iHub then runs each message
+on a model you cleared for how sensitive the chat is. A chat never goes down a level, and a message
+with no cleared model is refused instead of sent elsewhere.
+
+- **About this answer** names the model and says that Automatic picked it and why.
+- A chat above the lowest level shows a lock with the level's name in its header.
+- Chat titles and summaries also go only to cleared models.
+
+Switch it on in `contents/config/modelRouting.json` (`mode: "route"`, or one app in `appModes`).
+
+**Learn more:** [Automatic Model Routing](../../model-routing.md)
+
 ## Let a Review Model Decide Which Tool Calls Need a Person
 
 **For:** admins · **Available:** off by default; switch it on and choose a model
@@ -120,6 +204,7 @@ You can now stop content from reaching a model or an answer, or only watch for i
 - Every model call passes the guardrails: chats, workflows, agents, scheduled tasks and the API.
 - Manage them under **Admin → Platform → Guardrails**: start from a template, try a sample, see the hits of the last 7 days before you switch to warn or block.
 - In a chat, a guardrail that warns or blocks shows a dialog: it names the guardrail and what it found, and keeps your text so you can edit it. Where you allow it, people can **Send anyway**, with a reason if you ask for one. The chat marks such a message.
+- A guardrail can also **mask** what it finds: the model gets placeholders such as `[IBAN_1]`, and the answer shows the real values again. A **Protected** chip above the answer says what was masked.
 - A guardrail can also check a message while it is typed. People then see what it found and can send the message with placeholders instead. Start it in test mode, which only counts.
 - **Usage Reports → Safety** shows what the guardrails did and where. Matched text is never stored.
 - The guardrail **Secrets of this installation** blocks a message or an answer that contains a key or password of this iHub. It is on in new installations. An update adds it switched off, and guardrails you already have stay as they are: turn it on under **Admin → Platform → Guardrails**.
@@ -139,6 +224,7 @@ You can now test a guardrail on sample texts before it acts on real messages.
 - Select a number to read the texts behind it.
 - The guardrail list and the switch to warn or block show the last result, and **Stale** after a change.
 - Measure an entity model or an NER service you run yourself, for names and addresses. iHub ships none.
+- Compare two evaluations to see whether a change helped, and see for a model which minimum confidence gives the best balance.
 
 The shipped sample texts are made up, and your own are stored encrypted. Nothing of a real chat is used.
 

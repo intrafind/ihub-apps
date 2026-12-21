@@ -552,7 +552,8 @@ export const knowledgeScopeData = z.object({
  */
 export const guardrailNoticeData = z.object({
   step: z.number().int().nonnegative().optional(),
-  kind: z.enum(['warning', 'blocked']),
+  /** `masked`: values went to the model as placeholders (#4434). */
+  kind: z.enum(['warning', 'blocked', 'masked']),
   stage: z.enum(['input', 'output']).prefault('output'),
   guardrailIds: z.array(z.string()).prefault([]),
   /** The guardrails, with their names in the person's language, so the chat can say which. */
@@ -562,6 +563,10 @@ export const guardrailNoticeData = z.object({
     .prefault([]),
   /** What they found, as kinds (never the text), so the chat can say why. */
   kinds: z.array(z.enum(FINDING_KINDS)).max(20).prefault([]),
+  /** `masked`: how many values of each kind were sent as placeholders. */
+  counts: z.partialRecord(z.enum(FINDING_KINDS), z.number().int().nonnegative()).optional(),
+  /** `masked`: images, audio and files sent as they are (they cannot be masked). */
+  nonText: z.number().int().nonnegative().optional(),
   message: z.string().max(2000)
 });
 

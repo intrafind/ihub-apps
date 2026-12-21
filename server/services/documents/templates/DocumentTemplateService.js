@@ -450,9 +450,10 @@ export async function resolveTemplateBrand(template, { first = 'powerpoint' } = 
 /**
  * The page of PDFs: margins `[left, top, right, bottom]` in points, format and
  * orientation. The margins are the template's own `pdf.margins`, else those of
- * the Word template's last section; format and orientation come from that
- * section. Nothing is set without a Word template (and without own margins):
- * the PDF engine's default applies.
+ * the Word template's last section. Format and orientation come from the PDF
+ * template's page (the page it was drawn for), else from that section. Nothing
+ * is set without these files (and without own margins): the PDF engine's
+ * default applies.
  *
  * @param {Object} template - A parsed template.
  * @returns {Promise<{ margins?: number[], size?: string, orientation?: string }>}
@@ -460,14 +461,23 @@ export async function resolveTemplateBrand(template, { first = 'powerpoint' } = 
 export async function resolvePdfPage(template) {
   const own = template.pdf?.margins;
   const name = template.docx?.template;
-  const fromWord = name
-    ? await fileInfo(template, name, 'page', async buffer => {
-        const { readWordTemplateLayout } = await import('../docx/wordTemplate.js');
-        return pdfPageFromWordSetup((await readWordTemplateLayout(buffer)).setup);
-      })
-    : null;
+  const [fromWord, fromPdf] = await Promise.all([
+    name
+      ? fileInfo(template, name, 'page', async buffer => {
+          const { readWordTemplateLayout } = await import('../docx/wordTemplate.js');
+          return pdfPageFromWordSetup((await readWordTemplateLayout(buffer)).setup);
+        })
+      : null,
+    template.pdf?.template
+      ? fileInfo(template, template.pdf.template, 'pdf-page', async buffer => {
+          const { pdfTemplatePageFormat } = await import('../pdf/letterhead.js');
+          return pdfTemplatePageFormat(buffer);
+        })
+      : null
+  ]);
   return {
     ...fromWord,
+    ...fromPdf,
     ...(own || fromWord?.margins ? { margins: own || fromWord.margins } : {})
   };
 }
@@ -537,6 +547,9 @@ export async function loadTemplateBundle(idOrTemplate, format) {
       template.pptx.template,
       'powerpointTemplate'
     );
+  } else if (format === 'pdf') {
+    const pdfTemplate = await optionalAsset(template, template.pdf?.template, 'pdfTemplate');
+    if (pdfTemplate) assets.pdfTemplate = pdfTemplate;
   }
   return {
     template,
@@ -595,6 +608,7 @@ function withStoredFiles(template, stored) {
   };
   set('docx', 'template', stored?.docx?.template);
   set('pptx', 'template', stored?.pptx?.template);
+  set('pdf', 'template', stored?.pdf?.template);
   return next;
 }
 
@@ -734,6 +748,7 @@ export async function saveTemplateAsset(id, { slot, data, originalName }) {
       next.docx.template = name;
       next.fields = withDeclaredFields(next, info.customFields || []);
     } else if (slot === 'powerpointTemplate') next.pptx.template = name;
+    else if (slot === 'pdfTemplate') next.pdf.template = name;
     const template = validate(next, id);
     await atomicWriteFile(assetPath(id, name), data, null);
     await atomicWriteJSON(configPath(id), template);
@@ -764,6 +779,7 @@ export async function removeTemplateAsset(id, { slot }) {
     const next = structuredClone(current);
     if (slot === 'wordTemplate') delete next.docx.template;
     else if (slot === 'powerpointTemplate') delete next.pptx.template;
+    else if (slot === 'pdfTemplate') delete next.pdf.template;
     else throw new DocumentTemplateError(`Unknown template file slot "${slot}".`);
     const template = validate(next, id);
     await atomicWriteJSON(configPath(id), template);

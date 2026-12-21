@@ -28,7 +28,7 @@ The accessibility work in iHub Apps is aligned with the following regulations an
 
 Accessibility tooling infrastructure is in place on three layers:
 
-1. **Static analysis** — `eslint-plugin-jsx-a11y` runs as part of `npm run lint` (and on every pull request via the *Auto Lint & Format* workflow). Rules currently report at `warn` severity and are promoted to `error` as findings are remediated.
+1. **Static analysis** — `eslint-plugin-jsx-a11y` runs as part of `npm run lint` (and on every pull request via the *Lint & Format* workflow, which fails on an ESLint error). Rules currently report at `warn` severity and are promoted to `error` as findings are remediated.
 2. **Automated runtime scanning** — axe-core scans key pages for WCAG 2.2 AA violations as part of the end-to-end test suite, and runs on every pull request via the dedicated *Accessibility* GitHub Actions workflow (`.github/workflows/accessibility.yml`).
 3. **Manual verification** — keyboard and screen-reader checks before major releases (see the checklist below).
 

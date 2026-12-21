@@ -12,8 +12,8 @@
 name: Observability Guidelines Check
 
 on:
-  pull_request:
-    types: [opened, synchronize, reopened]
+  # Called by pr.yml for a pull request, with the changed areas classified once.
+  workflow_call:
   workflow_dispatch:
 
 permissions:
@@ -28,6 +28,7 @@ jobs:
     name: Observability guidelines
     if: github.event_name == 'pull_request'
     runs-on: ubuntu-latest
+    timeout-minutes: 10
 
     steps:
       - name: Checkout PR head

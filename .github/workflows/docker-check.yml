@@ -1,0 +1,78 @@
+# Docker check
+#
+# Builds docker/Dockerfile for a pull request that can change the image (the server,
+# shared/, docker/, the lockfiles: the `server` area and every path that counts for all),
+# starts it and waits for /api/health. Nothing is pushed. Called by pr.yml; a dependency
+# update of the base image gets the same check before it merges, not on release day.
+#
+# Trivy scans the built image for critical findings, waived in .trivyignore as for a
+# release. That scan is advisory here: a CVE published today in the base image is not the
+# fault of the pull request in front of it. The release (docker-ci.yml) still fails on it.
+
+name: Docker check
+
+on:
+  workflow_call:
+    inputs:
+      server:
+        description: 'server/, shared/ or docker/ changed'
+        type: string
+        default: 'true'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  image:
+    name: Build and start the image
+    if: inputs.server != 'false'
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Set up Docker Buildx
+        uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4.4.1
+        with:
+          platforms: linux/amd64
+
+      # Reads the layer cache the release build writes; writes none, so a pull request
+      # cannot put layers into the cache that a release then publishes.
+      - name: Build the image
+        uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
+        with:
+          context: .
+          file: ./docker/Dockerfile
+          load: true
+          push: false
+          tags: ihub-apps:pr
+          platforms: linux/amd64
+          cache-from: type=gha
+
+      - name: Start the image and check /api/health
+        run: |
+          docker run --rm -d --name ihub-test \
+            -e JWT_SECRET=test-secret \
+            -e NODE_ENV=production \
+            -p 3000:3000 \
+            ihub-apps:pr
+          if ! timeout 90 bash -c 'until curl -fs http://localhost:3000/api/health; do sleep 2; done'; then
+            echo "::error::The image did not start"
+            docker logs ihub-test
+            docker stop ihub-test || true
+            exit 1
+          fi
+          docker stop ihub-test
+
+      - name: Scan the image for critical findings (advisory)
+        continue-on-error: true
+        uses: aquasecurity/trivy-action@ed142fd0673e97e23eac54620cfb913e5ce36c25 # v0.36.0
+        with:
+          image-ref: ihub-apps:pr
+          severity: 'CRITICAL'
+          exit-code: '1'
+          trivyignores: '.trivyignore'
