@@ -264,6 +264,11 @@ describe('the routes', () => {
 
   it('lets the person withdraw', async () => {
     const review = await file();
+    assert.equal(
+      (await as('bob', 'post', `/api/routing-reviews/${review.id}/_withdraw`)).status,
+      404,
+      'nobody else can withdraw it'
+    );
     const res = await as('alice', 'post', `/api/routing-reviews/${review.id}/_withdraw`);
     assert.equal(res.status, 200);
     assert.equal(res.body.status, 'withdrawn');

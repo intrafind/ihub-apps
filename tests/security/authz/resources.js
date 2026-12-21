@@ -1351,6 +1351,10 @@ export const FIXED_IDS = {
  * its parameter, or exercising it needs an external system.
  */
 export const EXEMPT_ROUTES = {
+  'GET /api/routing-reviews/:reviewId':
+    "An approval request exists only in enforce mode, which this server does not run; someone else's request reads as 404 in server/tests/routing/reviews.test.js",
+  'POST /api/routing-reviews/:reviewId/_withdraw':
+    "An approval request exists only in enforce mode, which this server does not run; withdrawing someone else's request is 404 in server/tests/routing/reviews.test.js",
   'GET /api/help/pages/:pageName':
     'A Help page that ships with the build, the same for every user; no user-owned resource',
   'GET /api/auth/oidc/:provider': 'Sign-in redirect to a configured OIDC provider; no resource',
