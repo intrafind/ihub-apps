@@ -11755,7 +11755,7 @@
         "asUser": "Die Person, der die Aufgabe gehört",
         "asUserHint": "Eine geplante Aufgabe läuft mit den Rechten, Verbindungen und dem Verbrauch ihrer Besitzerin oder ihres Besitzers. So laufen Chats mit dem Agenten immer.",
         "asItself": "Eigene Identität",
-        "asItselfHint": "Eine geplante Aufgabe läuft als der Agent, mit den Gruppen unten und eigenen Nutzungslimits, nie mit den Rechten oder Verbindungen einer Person. Nur Administratorinnen und Administratoren können eine Aufgabe so laufen lassen.",
+        "asItselfHint": "Eine geplante Aufgabe läuft als der Agent, mit den Gruppen unten und eigenen Nutzungslimits, nie mit den Rechten oder Verbindungen einer Person. Nur Administratorinnen und Administratoren können eine Aufgabe so laufen lassen. Geplante Aufgaben anderer Personen, die schon als dieser Agent laufen, werden pausiert.",
         "groups": "Gruppen seiner Identität",
         "groupsHint": "Was der Agent nutzen darf, wenn er als er selbst läuft. Gruppen mit Administrationsrechten werden nicht angeboten.",
         "groupsRequired": "Wählen Sie mindestens eine Gruppe.",

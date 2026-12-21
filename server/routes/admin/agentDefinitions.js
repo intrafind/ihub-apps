@@ -249,7 +249,7 @@ function identityOf(input) {
   };
 }
 
-/** Who reads the identity's chats, as stored: known groups only, none twice. */
+/** Who reads the identity's chats, as stored: known groups and known users only, none twice. */
 function chatAccessOf(input) {
   const groups = loadGroups();
   const groupIds = [...new Set(input.groups)];
@@ -258,19 +258,53 @@ function chatAccessOf(input) {
       refuse('chatAccess.groups', `Unknown group: ${id}`);
     }
   }
-  return { users: [...new Set(input.users.map(userIdOf))], groups: groupIds };
+  const usersConfig = usersConfigOf();
+  const unknown = [];
+  const userIds = input.users.map((entry, index) => {
+    const id = userIdOf(entry, usersConfig);
+    if (!id) unknown.push({ entry, index });
+    return id;
+  });
+  if (unknown.length > 0) {
+    // A name that matches nobody would be stored as typed and never match a
+    // person who signs in later (their id is not what was typed): refuse it.
+    throw new ServiceError(
+      'VALIDATION_FAILED',
+      `Unknown users: ${unknown.map(({ entry }) => entry).join(', ')}`,
+      {
+        details: unknown.map(({ entry, index }) => ({
+          path: `chatAccess.users.${index}`,
+          code: 'NOT_FOUND',
+          message: `No user with this id, user name or email has signed in yet: ${entry}`
+        }))
+      }
+    );
+  }
+  return { users: [...new Set(userIds)], groups: groupIds };
+}
+
+/** The users file, as the user admin page reads it. */
+function usersConfigOf() {
+  const platform = configCache.getPlatform() || {};
+  return loadUsers(localUsersFile(platform.localAuth)) || {};
 }
 
 /**
  * A person named in the chat access, as their user id: a known id stays, a
- * user name or email of a local user becomes its id, anything else (a user
- * from the identity provider not yet listed) stays as typed.
+ * user name or email of a known user becomes its id. Null for anyone else.
  */
-function userIdOf(entry) {
-  const platform = configCache.getPlatform() || {};
-  const usersConfig = loadUsers(localUsersFile(platform.localAuth)) || {};
+function userIdOf(entry, usersConfig = usersConfigOf()) {
   if (Object.hasOwn(usersConfig.users || {}, entry)) return entry;
-  return findUserByIdentifier(usersConfig, entry)?.id || entry;
+  return findUserByIdentifier(usersConfig, entry)?.id || null;
+}
+
+/** The readers of the chat access as the form shows them: a user name or email, not an id. */
+function readersOf(userIds) {
+  const users = usersConfigOf().users || {};
+  return userIds.map(id => {
+    const user = Object.hasOwn(users, id) ? users[id] : null;
+    return { id, label: user?.username || user?.email || id };
+  });
 }
 
 function loadGroups() {
@@ -334,6 +368,7 @@ function providedView(agent) {
     chatAccess: own
       ? {
           users: [...(agent.chatAccess?.users || [])],
+          readers: readersOf(agent.chatAccess?.users || []),
           groups: [...(agent.chatAccess?.groups || [])]
         }
       : null,
@@ -597,15 +632,13 @@ export default function registerAdminAgentDefinitionRoutes(app) {
     const { repo } = requirePublisher(req);
     const agent = await loadProvided(req, repo);
     // The chats people had with it stay theirs; the chats of its own identity
-    // belong to nobody else and go with it.
+    // belong to nobody else and go with it. Asked of every agent, not only one
+    // that has the identity now: an identity taken away earlier leaves its chats.
     const chats = getChatRepository();
     await deleteAgentWithData(agent, {
       repository: repo,
-      chatOwnerId: hasOwnIdentity(agent) ? await identityChatOwnerId(agent.id) : null,
-      deleteChat:
-        hasOwnIdentity(agent) && chats?.isAvailable?.()
-          ? chatId => deleteAgentChat(chats, chatId)
-          : null
+      chatOwnerId: await identityChatOwnerId(agent.id),
+      deleteChat: chats?.isAvailable?.() ? chatId => deleteAgentChat(chats, chatId) : null
     });
     audit(req, 'delete', agent);
     res.status(204).end();

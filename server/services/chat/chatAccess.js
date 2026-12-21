@@ -138,15 +138,16 @@ export async function authorizeChat(
   const me = await resolveChatOwner(user, { mode: chat.identityMode || 'default' });
   if (me && me.id === chat.ownerId) return { ok: true, chat };
   if (isAnonymousUser(user)) return { ok: false, status: 404 };
-  // An admin who is not the owner may read, never write — a write gets the
-  // same 404 as anyone else.
-  if (isAdmin(user) && intent === 'read') return { ok: true, chat, viaAdmin: true };
   // A chat of an agent's own identity is readable by the users its admin named
   // in the agent's chat access (`viaAgentAccess`). Never a write: the chat
-  // speaks for the identity, not for them.
+  // speaks for the identity, not for them. Before the admin bypass: an admin
+  // named there reads it as a reader, who may answer and stop its runs.
   if (intent === 'read' && (await isGrantedIdentityChat(chat, user))) {
     return { ok: true, chat, viaAgentAccess: true };
   }
+  // An admin who is not the owner may read, never write — a write gets the
+  // same 404 as anyone else.
+  if (isAdmin(user) && intent === 'read') return { ok: true, chat, viaAdmin: true };
   // A chat inside a project is readable by the project's members (#1036,
   // spec 1 §6.4): the project page lists them, and a member opens another's
   // chat read-only. Never a write, and never the live stream: `viaProject`
