@@ -120,7 +120,8 @@ person still sees and keeps the real values:
 A masking guardrail checks only what is sent, not the answer, and has no **Send anyway** and no
 browser check. Images, audio and files that go to the model as they are cannot be masked: they
 pass, or the message is refused with **Refuse messages with images, audio or files that cannot be
-masked** (`nonText: "block"`). A thinking text that the model shows keeps its placeholders. When iHub cannot mask everything it found, for example more than 2,000 values in one call, or a
+masked** (`nonText: "block"`). The text of an uploaded document is masked like the message; a
+scanned document goes to the model as page images. A thinking text that the model shows keeps its placeholders. When iHub cannot mask everything it found, for example more than 2,000 values in one call, or a
 custom pattern that ran out of time while **When the check fails** says to refuse, the message is
 refused instead of being sent partly masked. Masking does not hide a value that no detector finds, so
 measure the guardrail first under **Evaluation**.
