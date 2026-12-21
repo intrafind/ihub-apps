@@ -1352,6 +1352,10 @@ export const FIXED_IDS = {
  * its parameter, or exercising it needs an external system.
  */
 export const EXEMPT_ROUTES = {
+  'GET /api/agents/:agentId/settings':
+    'Exists only on provided agents, which belong to nobody: 404 for every caller of a personal agent, owner too; server/tests/agents-provided.test.js covers who reaches them',
+  'PUT /api/agents/:agentId/settings':
+    'Exists only on provided agents, which belong to nobody: 404 for every caller of a personal agent, owner too; server/tests/agents-provided.test.js covers who reaches them',
   'GET /api/help/pages/:pageName':
     'A Help page that ships with the build, the same for every user; no user-owned resource',
   'GET /api/auth/oidc/:provider': 'Sign-in redirect to a configured OIDC provider; no resource',
