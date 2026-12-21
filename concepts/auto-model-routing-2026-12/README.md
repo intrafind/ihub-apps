@@ -123,12 +123,37 @@ vertraulich behandeln"). "Einstufung falsch?" sends feedback with the reason cod
 **Override.** The selector stays usable; a pick switches the chat to manual. In `enforce`, a pick
 not cleared for the chat's level does what the admin chose:
 
-- `reroute` (default): a cleared model answers, and the chip says so ("Umgeleitet: … ist für
-  vertrauliche Inhalte nicht freigegeben").
-- `block`: an inline notice with ways forward ("Nachricht bearbeiten", "Neuen Chat beginnen",
-  "Freigegebenes Modell wählen"), saying that nothing was sent.
+- `block` (default, Daniel 2026-12-21): an inline notice with ways forward ("Nachricht
+  bearbeiten", "Neuen Chat beginnen", "Freigegebenes Modell wählen", and the false-positive ways
+  below), saying that nothing was sent.
+- `reroute`: a cleared model answers, and the chip says so ("Umgeleitet: … ist für vertrauliche
+  Inhalte nicht freigegeben").
 - `warn`: the user confirms once per chat. Only up to `warnUpToLevel` (default Intern); above it,
   `warn` acts as `block`.
+
+Under "Automatisch" a false positive never blocks: the turn goes to a cleared model. Blocks only
+reach people who pick a model by hand.
+
+### False positives: ways out (proposed 2026-12-21, awaiting Daniel)
+
+Daniel's worry: false positives that make people stop using iHub. Proposed answers, cheapest first:
+
+1. **Experts may override** (reuses the guardrail override mechanism: `override.allowed`,
+   `override.groups`, `reasonRequired`; stored with the message, audited). PR 6.
+2. **Hard and soft rules.** Each rule says who may dismiss it: `hard` (IBAN, secrets: only override
+   groups) or `soft` (many e-mails, keywords: any user, with a reason, "Einstufung falsch"). PR 6.
+3. **Send masked.** When every finding that raised the level can be masked (IBAN, e-mail, phone),
+   offer "Maskiert an … senden": the cloud model sees placeholders, the user the real values
+   (guardrail masking). PR 6.
+4. **Ask for approval.** "Freigabe anfragen" on the block notice: the admin sees the rule ids, counts
+   and the user's reason, never the text, and approves for that chat (time-limited) or rejects; on
+   approval the stored turn is sent. Next after PR 6, in one admin "Freigaben" inbox with 5.
+5. **Self-service allowlist.** "Das ist unsere Firmen-IBAN" proposes the value to the admin as a
+   hash; approved, it never counts again. Same inbox as 4.
+6. **Time-boxed exceptions** per app or group with a DPO reference ("Project X may use the EU
+   cloud for Vertraulich until March"). With the admin page.
+7. **Noisy-rule alarm**: a rule whose dismiss or override rate passes a threshold is flagged in the
+   Safety tab. With the admin page.
 
 **No cleared model available.** An inline notice: which level was found, that nothing was sent,
 which models the user could pick. Distinct texts for "no model is cleared", "the cleared model is
@@ -203,7 +228,7 @@ with none, routing is off and `auto` is refused. Being a new file, it needs no m
   ],
   "allowlist": { "values": [], "emailDomains": [] },
   "floors": { "apps": {}, "groups": {}, "sources": {} },
-  "manualSelection": "reroute",
+  "manualSelection": "block",
   "warnUpToLevel": "internal",
   "allowUserRaise": true,
   "router": {
@@ -485,18 +510,20 @@ before routing, more routers.
 - The sensitivity pass stays within 25 ms p95 per 100k characters on the CI fixtures.
 - At most 2 % false raises on the starter evaluation set.
 
-## Decisions for Daniel
+## Decisions
 
-1. **Order:** sensitivity first (PR 1 observe, then "Automatisch"), routes and the judge in PR 4 of
-   the same phase (recommended).
-2. **Default for manual picks in enforce:** `reroute` (recommended) or `block` (October concept).
-3. **Guardrail masking does not lower the level** in v1 (recommended). Revisit with
-   pseudonymization.
-4. **The judge is a system helper**, cleared for the top level, that reads text of users who cannot
-   pick that model, like the guardrail model check (recommended). Alternative: users need
-   permission for it, like chat titles.
-5. **Users cannot lower a chat's level**; admins can, audited (recommended).
+Daniel decided on 2026-12-21:
+
+1. **Order:** sensitivity first (PR 1 observe, then "Automatisch"), routes and the judge in PR 4.
+2. **Manual picks in enforce are blocked by default**; admins can switch `manualSelection` to
+   `reroute` or `warn`.
+3. **Guardrail masking does not lower the level** in v1. Revisit with pseudonymization.
+4. **The judge is a system helper**, cleared for the top level, that may read text of users who
+   cannot pick that model, like the guardrail model check.
+5. **Users cannot lower a chat's level**; admins can, audited.
 6. **"Automatisch" is not preselected** in the general chat; app authors choose it with
-   `preferredModel: "auto"` (recommended).
-7. **A model with id `auto`** makes routing unavailable with an admin error, instead of a rename
-   migration (recommended; no shipped model uses that id).
+   `preferredModel: "auto"`.
+7. **A model with id `auto`** makes routing unavailable with an admin error; no rename migration.
+
+Open: which of the false-positive ways out (section "False positives: ways out") to build, and
+when.

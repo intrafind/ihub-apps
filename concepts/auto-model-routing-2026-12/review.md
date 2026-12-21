@@ -57,5 +57,5 @@ It is December 2027 and "Automatisch" failed. The stories the panel found, merge
 | Judge timeouts at peak hours | Medium | Judge timeout rate | Configurable timeout, alert, default route on timeout |
 | Overlapping route descriptions sent questions to the wrong model | Medium | Override rate per route | Example cross-check on save |
 | Demo lost against Open WebUI | Medium | Sales feedback | Routes and the judge in phase 1; the sensitivity story as the lead |
-| Users clicked through "warn" | Low to medium | Warned picks per chat | `warnUpToLevel`; `reroute` as default |
+| Users clicked through "warn" | Low to medium | Warned picks per chat | `warnUpToLevel`; `block` as default for manual picks |
 | Cost blew up on metered cloud models | Low | Spend per route | Usage limits as a hard filter; tiers; stickiness |
