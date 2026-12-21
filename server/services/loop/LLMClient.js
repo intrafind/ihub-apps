@@ -79,6 +79,7 @@ import {
   createGuardrailSummary
 } from '../guardrails/contentGuardrails.js';
 import { turnPrecheckOf } from '../guardrails/turnPrechecks.js';
+import { createUnmasker, unmaskToolCalls } from '../guardrails/pseudonymizer.js';
 
 /** Upper bound on runs whose last request hash is kept for request/header dedupe. */
 const MAX_TRACKED_RUN_HASHES = 5000;
@@ -877,6 +878,8 @@ export class LLMClient {
     }
 
     let outputFilter = null;
+    // Guardrails that mask (#4434): what the provider gets instead of `messages`.
+    let masking = null;
     if (guardrailsOn) {
       const checkSignal =
         signal && timeoutSignal
@@ -896,6 +899,14 @@ export class LLMClient {
           checkSignal || undefined,
           () => abortError('Aborted while the guardrails checked the request')
         );
+        masking = this.contentGuardrails.prepareMasking?.({ ...guardrailCall, messages }) || null;
+        if (masking) {
+          // Recorded before the request, so a reattached chat says it too.
+          this._ledger(telemetry.runId || null, RUN_LOG_EVENTS.GUARDRAIL_NOTICE, {
+            step: Number.isInteger(telemetry.step) ? telemetry.step : 0,
+            ...masking.notice
+          });
+        }
         outputFilter = this.contentGuardrails.createOutputFilter(guardrailCall);
       } catch (caught) {
         if (timer) clearTimeout(timer);
@@ -1014,13 +1025,17 @@ export class LLMClient {
     const promptCache = resolvePromptCache(model, { appId: telemetry.appId });
     if (promptCache) adapterOptions.promptCache = promptCache;
 
+    // The copy that leaves iHub: masked when a guardrail masks. The ledger,
+    // the usage estimate and the transcript keep `messages`.
+    const wireMessages = masking ? masking.messages : messages;
     let request;
     try {
       // A builder that talks to the network (model discovery, a lazily created
       // conversation) gets the signal — and is raced against it, so a builder
       // that ignores the signal still cannot outlive the deadline.
       request = await raceAbort(
-        () => this.createRequest(model, messages, apiKey, adapterOptions, { signal: callSignal }),
+        () =>
+          this.createRequest(model, wireMessages, apiKey, adapterOptions, { signal: callSignal }),
         callSignal,
         () => abortError('Aborted while the request was built')
       );
@@ -1222,10 +1237,41 @@ export class LLMClient {
         ...(notice ? { guardrail: notice } : {})
       };
     };
+    // Values back in place of the placeholders of a masked request (#4434),
+    // before the output guardrails: they check what the person will read.
+    // Text is held back only while a placeholder may still be open; tool
+    // calls are held whole and released with the complete chunk.
+    const unmasker = masking?.restore ? createUnmasker(masking.map) : null;
+    let unmaskDone = !unmasker;
+    const maskedToolCalls = [];
+    const unmaskChunk = chunk => {
+      if (unmaskDone) return chunk;
+      if (chunk.tool_calls.length) mergeToolCallDeltas(maskedToolCalls, chunk.tool_calls);
+      let text = unmasker.push(chunk.content.join(''));
+      let toolCalls = [];
+      if (chunk.complete) {
+        unmaskDone = true;
+        text += unmasker.flush();
+        toolCalls = unmaskToolCalls(
+          maskedToolCalls.map(call => ({ ...call, function: { ...call.function } })),
+          masking.map
+        );
+      }
+      return { ...chunk, content: text ? [text] : [], tool_calls: toolCalls };
+    };
+    // The chat says once, on the first chunk, that values went out as placeholders.
+    let maskNotice = masking ? masking.notice : null;
+    const processChunk = chunk => {
+      const shown = filterChunk(unmaskChunk(chunk));
+      if (!maskNotice || shown.guardrail) return shown;
+      const notice = maskNotice;
+      maskNotice = null;
+      return { ...shown, guardrail: { step, ...notice } };
+    };
     // A stream that ended without a `complete` chunk: release the held tail.
     const finishFilter = () => {
-      if (filterDone) return null;
-      return filterChunk(normalizeChunk({ content: [], complete: true }));
+      if (filterDone && unmaskDone) return null;
+      return processChunk(normalizeChunk({ content: [], complete: true }));
     };
     const client = this;
     const iterate = async function* () {
@@ -1238,7 +1284,7 @@ export class LLMClient {
       let priorUsage = null;
       let currentResponse = response;
       let currentRequest = request;
-      let currentMessages = messages;
+      let currentMessages = wireMessages;
       try {
         for (;;) {
           let paused = null;
@@ -1297,7 +1343,7 @@ export class LLMClient {
                 if (!firstChunkAt) firstChunkAt = Date.now();
                 // Streamed calls only: time to the first output chunk (metric and span).
                 callTelemetry?.firstChunk();
-                const shown = filterChunk(chunk);
+                const shown = processChunk(chunk);
                 accumulator.push(shown);
                 yield shown;
                 if (shown.complete) break;
@@ -1342,13 +1388,13 @@ export class LLMClient {
                 finishReason: null
               });
               if (!firstChunkAt) firstChunkAt = Date.now();
-              const shown = filterChunk(partial);
+              const shown = processChunk(partial);
               accumulator.push(shown);
               yield shown;
               paused = guardrailBlocked ? null : pausedBlocks;
             } else {
               if (!firstChunkAt) firstChunkAt = Date.now();
-              const shown = filterChunk(chunk);
+              const shown = processChunk(chunk);
               accumulator.push(shown);
               yield shown;
             }
@@ -1371,7 +1417,10 @@ export class LLMClient {
             ...currentMessages,
             {
               role: 'assistant',
-              content: accumulator.content,
+              // What was shown has the values back: the provider gets placeholders.
+              content: masking
+                ? masking.map.replaceKnown(accumulator.content)
+                : accumulator.content,
               providerContent: { provider: model.provider, blocks: paused }
             }
           ];

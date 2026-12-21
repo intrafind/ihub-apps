@@ -53,7 +53,9 @@ guardrail that was measured, and the confirmation of a switch to warn or block s
 | `stages` | `input` (the request) and `output` (the answer) |
 | `scope` | What it reads of the request: `userMessage`, `attachments` (default both), `history`, `systemPrompt` |
 | `detectors` | What it looks for: `builtin` patterns, a `wordlist`, a `regex`, or `secrets` |
-| `action` | `observe`, `warn` or `block` |
+| `action` | `observe`, `mask`, `warn` or `block` |
+| `restore` | Only for `mask`: put the real values back into the answer. Default `true` |
+| `nonText` | Only for `mask`: what happens to images and files that are sent as they are, which cannot be masked: `pass` (default) or `block` |
 | `unattended` | What `warn` does where nobody can answer: `observe` (default) or `block` |
 | `onError` | What happens when a check fails: `closed` refuses, `open` lets it through. Default `closed` for `block` |
 | `appliesTo` | `platform: true`, or lists of `models`, `apps` and `groups` |
@@ -96,6 +98,30 @@ chat: "Sent despite the content rule “Personal data” (1 IBAN). Reason: …".
 guardrail, the kinds and counts and the reason, never the matched text. Each time, iHub writes an
 `overridden` event to the Safety report, an audit entry, and the security event
 `guardrail_overridden`.
+
+## Mask values
+
+A guardrail with the action **Mask** sends the model placeholders instead of what it found. The
+person still sees and keeps the real values:
+
+- The model reads "Please write to [EMAIL_1] about [IBAN_1]". The same value gets the same
+  placeholder in the whole call, numbered by its first place, and a sentence in the system prompt
+  tells the model to use the placeholders as written.
+- The answer shows the real values again, also when the model writes `[EMAIL 1]`, `EMAIL_1` or a
+  link with `%5BEMAIL_1%5D`. Clear **Show people the real values in the answer** (`restore`)
+  to show the placeholders instead.
+- Tool calls run with the real values, and what a tool returns is masked again before the model
+  reads it.
+- The chat, its history, exports and the run records keep the real values. iHub keeps the list of
+  placeholders only for the one call and never stores it.
+- Above the answer, a **Protected** chip says how many values were masked, by kind, never the
+  values. Each masked call writes a `masked` event to the Safety report.
+
+A masking guardrail checks only what is sent, not the answer, and has no **Send anyway** and no
+browser check. Images, audio and files that go to the model as they are cannot be masked: they
+pass, or the message is refused with **Refuse messages with images, audio or files that cannot be
+masked** (`nonText: "block"`). A thinking text that the model shows keeps its placeholders. Masking does not hide a value that no detector finds, so
+measure the guardrail first under **Evaluation**.
 
 ## Check in the browser
 

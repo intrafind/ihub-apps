@@ -57,7 +57,7 @@ async function eventsIn(from, to) {
 }
 
 function emptyCounts() {
-  return { events: 0, blocked: 0, warned: 0, observed: 0, overridden: 0, errors: 0 };
+  return { events: 0, blocked: 0, warned: 0, masked: 0, observed: 0, overridden: 0, errors: 0 };
 }
 
 /** Add one event to a set of counts. */
@@ -67,6 +67,7 @@ function count(counts, event) {
   if (event.type === 'overridden') counts.overridden += 1;
   else if (event.act === 'block') counts.blocked += 1;
   else if (event.act === 'warn') counts.warned += 1;
+  else if (event.act === 'mask') counts.masked += 1;
   else if (event.act === 'observe') counts.observed += 1;
 }
 

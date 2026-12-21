@@ -14,6 +14,7 @@ import { getLocalizedContent } from '../../../../utils/localizeContent';
 /** Badge colours per action: a text label always goes with the colour. */
 const ACTION_TONE = {
   observe: 'bg-info-subtle text-info',
+  mask: 'bg-success-subtle text-success',
   warn: 'bg-warning-subtle text-warning',
   block: 'bg-danger-subtle text-danger',
   pass: 'bg-surface-muted text-fg-muted'
@@ -107,6 +108,7 @@ export function peopleText(count, t) {
  * @returns {{title: string, message: string, consequence: string}}
  */
 export function modeSwitchText({ next, stats, t }) {
+  if (next.action === 'mask') return maskSwitchText({ stats, t });
   const action = next.action === 'block' ? 'block' : 'warn';
   const messages = stats?.events || 0;
   const people = stats?.people || 0;
@@ -142,6 +144,32 @@ export function modeSwitchText({ next, stats, t }) {
   return { title, message, consequence };
 }
 
+/** The confirmation of a switch to masking: the request still goes out, with placeholders. */
+function maskSwitchText({ stats, t }) {
+  const messages = stats?.events || 0;
+  const message = !stats
+    ? t(
+        'admin.guardrails.switch.unknown',
+        'The hits of the last 7 days could not be loaded, so it is unknown what this would have done.'
+      )
+    : messages > 0
+      ? t('admin.guardrails.switch.hits.mask', {
+          count: messages,
+          people: peopleText(stats.people || 0, t),
+          defaultValue:
+            'In the last 7 days, this would have masked values in {{count}} messages of {{people}}.'
+        })
+      : t('admin.guardrails.switch.noHits', 'It found nothing in the last 7 days.');
+  return {
+    title: t('admin.guardrails.switch.title.mask', 'Start masking values?'),
+    message,
+    consequence: t(
+      'admin.guardrails.switch.consequence.mask',
+      'From the next message on, the model gets placeholders such as [EMAIL_1] instead of the values it finds. People see the real values in the answer.'
+    )
+  };
+}
+
 /** A localized map without empty languages; `null` when nothing is left. */
 export function cleanLocalized(value) {
   if (!value || typeof value !== 'object') return null;
@@ -172,7 +200,16 @@ export function toSaveable(guardrail) {
   if (description) out.description = description;
   else delete out.description;
   if (!out.stages?.includes('input')) delete out.scope;
-  if (out.action === 'block') delete out.warnChoices;
+  if (out.action === 'block' || out.action === 'mask') delete out.warnChoices;
+  if (out.action === 'mask') {
+    // Masking changes what is sent: requests only, never in the browser.
+    out.stages = ['input'];
+    if (out.browser) out.browser = { ...out.browser, enabled: false };
+    delete out.override;
+  } else {
+    delete out.restore;
+    delete out.nonText;
+  }
   if (out.override && !out.override.allowed) out.override = { allowed: false };
   // "Only these groups" with no group picked lets nobody send anyway, never everybody.
   if (out.override?.groups && out.override.groups.length === 0) out.override = { allowed: false };

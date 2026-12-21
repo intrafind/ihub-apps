@@ -244,6 +244,39 @@ describe('guardrail form helpers', () => {
     expect(saved.detectors[0].words).toEqual(['a', 'b']);
   });
 
+  test('a masking guardrail checks only what is sent and has no Send anyway', () => {
+    const saved = toSaveable({
+      ...personal,
+      action: 'mask',
+      stages: ['input', 'output'],
+      warnChoices: ['edit'],
+      override: { allowed: true },
+      browser: { enabled: true },
+      restore: false,
+      nonText: 'block'
+    });
+    expect(saved.stages).toEqual(['input']);
+    expect(saved).not.toHaveProperty('warnChoices');
+    expect(saved).not.toHaveProperty('override');
+    expect(saved.browser?.enabled).not.toBe(true);
+    expect(saved.restore).toBe(false);
+    expect(saved.nonText).toBe('block');
+    const blocking = toSaveable({ ...personal, action: 'block', restore: false, nonText: 'block' });
+    expect(blocking).not.toHaveProperty('restore');
+    expect(blocking).not.toHaveProperty('nonText');
+  });
+
+  test('the switch dialog explains masking', () => {
+    const t = (key, fallback) =>
+      typeof fallback === 'string' ? fallback : fallback?.defaultValue || key;
+    const text = modeSwitchText({
+      next: { ...personal, action: 'mask' },
+      stats: { events: 3, people: 2 },
+      t
+    });
+    expect(text.title).toMatch(/mask/i);
+  });
+
   test('"Only these groups" with no group picked lets nobody send anyway', () => {
     const saved = toSaveable({
       ...personal,

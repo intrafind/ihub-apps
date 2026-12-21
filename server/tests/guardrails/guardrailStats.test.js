@@ -93,6 +93,7 @@ describe('guardrail summary', () => {
       events: 5,
       blocked: 1,
       warned: 0,
+      masked: 0,
       observed: 2,
       overridden: 1,
       errors: 1,

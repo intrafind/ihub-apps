@@ -1,0 +1,172 @@
+// SPDX-FileCopyrightText: IntraFind Software AG
+// SPDX-License-Identifier: LicenseRef-iHub-Apps
+
+/**
+ * Masking with placeholders (#4434): numbers follow the first occurrence,
+ * placeholders are never masked again, known values are masked everywhere,
+ * and every way a model writes a placeholder back is restored.
+ */
+import { describe, it } from 'node:test';
+import assert from 'node:assert/strict';
+import {
+  MAX_HOLD_BACK,
+  PLACEHOLDER_HINT,
+  createUnmasker,
+  maskMessages,
+  placeholderKind,
+  unmaskText,
+  unmaskToolCalls
+} from '../../services/guardrails/pseudonymizer.js';
+import { compileGuardrail } from '../../services/guardrails/guardrailConfig.js';
+
+const EMAIL = 'anna.schmidt@example.com';
+const IBAN = 'DE89 3704 0044 0532 0130 00';
+
+function maskGuardrail(overrides = {}) {
+  return compileGuardrail({
+    id: 'mask',
+    name: { en: 'Mask' },
+    stages: ['input'],
+    detectors: [{ type: 'builtin', patterns: ['email', 'iban'] }],
+    action: 'mask',
+    message: { en: 'Masked.' },
+    appliesTo: { platform: true },
+    ...overrides
+  });
+}
+
+const deps = { secrets: () => [], runRegex: undefined };
+const mask = (messages, guardrails = [maskGuardrail()]) => maskMessages(messages, guardrails, deps);
+
+describe('maskMessages', () => {
+  it('numbers values by first occurrence and masks every message but the system prompt', () => {
+    const { messages, map } = mask([
+      { role: 'system', content: `Write to ${EMAIL} only.` },
+      { role: 'user', content: `Mail ${EMAIL} and bob@example.org, IBAN ${IBAN}` },
+      { role: 'assistant', content: `Done for ${EMAIL.toUpperCase()}.` },
+      { role: 'user', content: 'and bob@example.org again' }
+    ]);
+    assert.equal(messages[0].content, `Write to ${EMAIL} only.\n\n${PLACEHOLDER_HINT}`);
+    assert.equal(messages[1].content, 'Mail [EMAIL_1] and [EMAIL_2], IBAN [IBAN_1]');
+    assert.equal(messages[2].content, 'Done for [EMAIL_1].');
+    assert.equal(messages[3].content, 'and [EMAIL_2] again');
+    assert.deepEqual(map.counts, { EMAIL: 2, IBAN: 1 });
+  });
+
+  it('masks the system prompt when a guardrail reads it, and adds the hint as a prompt when there is none', () => {
+    const guardrail = maskGuardrail({ scope: ['systemPrompt', 'userMessage'] });
+    const withSystem = mask([{ role: 'system', content: `Ask ${EMAIL}` }], [guardrail]);
+    assert.ok(withSystem.messages[0].content.startsWith('Ask [EMAIL_1]'));
+    const without = mask([{ role: 'user', content: EMAIL }]);
+    assert.deepEqual(without.messages[0], { role: 'system', content: PLACEHOLDER_HINT });
+  });
+
+  it('leaves a request without findings as it is, with no hint', () => {
+    const messages = [{ role: 'user', content: 'hello' }];
+    const masked = mask(messages);
+    assert.equal(masked.messages, messages);
+    assert.equal(masked.map.size, 0);
+  });
+
+  it('skips a number the person already wrote, and never masks a placeholder', () => {
+    const { messages } = mask([
+      { role: 'user', content: `[EMAIL_1] is a label, ${EMAIL} a value` }
+    ]);
+    assert.equal(messages[1].content, '[EMAIL_1] is a label, [EMAIL_2] a value');
+  });
+
+  it('masks known values inside tool arguments and keeps the JSON valid', () => {
+    const { messages } = mask([
+      { role: 'user', content: `to ${EMAIL}` },
+      {
+        role: 'assistant',
+        content: '',
+        tool_calls: [
+          { id: 'c', function: { name: 'send', arguments: JSON.stringify({ to: `"${EMAIL}"\n` }) } }
+        ]
+      },
+      { role: 'tool', tool_call_id: 'c', content: `sent to ${EMAIL}` }
+    ]);
+    const args = JSON.parse(messages[2].tool_calls[0].function.arguments);
+    assert.equal(args.to, '"[EMAIL_1]"\n');
+    assert.equal(messages[3].content, 'sent to [EMAIL_1]');
+  });
+
+  it('leaves images and provider blocks as they are and counts the parts it cannot mask', () => {
+    const image = { type: 'image_url', image_url: { url: 'data:image/png;base64,AAAA' } };
+    const providerContent = { provider: 'anthropic', blocks: [{ type: 'text', text: EMAIL }] };
+    const { messages, nonText } = mask([
+      { role: 'user', content: [{ type: 'text', text: EMAIL }, image] },
+      { role: 'assistant', content: 'ok', providerContent }
+    ]);
+    assert.deepEqual(messages[1].content, [{ type: 'text', text: '[EMAIL_1]' }, image]);
+    assert.equal(messages[2].providerContent, providerContent);
+    assert.equal(nonText, 1);
+  });
+
+  it('masks a long list whole, past the per-detector limit', () => {
+    const addresses = Array.from({ length: 150 }, (_, i) => `user${i}@example.com`);
+    const { messages, map } = mask([{ role: 'user', content: addresses.join(', ') }]);
+    assert.equal(map.counts.EMAIL, 150);
+    assert.ok(!/@example\.com/.test(messages[1].content));
+  });
+
+  it('names a placeholder after the kind or the admin label', () => {
+    assert.equal(placeholderKind({ kind: 'creditCard' }), 'CREDIT_CARD');
+    assert.equal(placeholderKind({ kind: 'custom', label: 'customerId' }), 'CUSTOMER_ID');
+    assert.equal(placeholderKind({ kind: 'word', label: 'project_names' }), 'PROJECT_NAMES');
+  });
+});
+
+describe('unmasking', () => {
+  const { map } = mask([{ role: 'user', content: `${EMAIL} ${IBAN}` }]);
+
+  it('restores every written variant and leaves unknown placeholders', () => {
+    const text =
+      '[EMAIL_1] [EMAIL 1] [Email_1] EMAIL_1 [EMAIL\\_1] %5BEMAIL_1%5D [IBAN_1] [PHONE_1] [EMAIL_7]';
+    assert.equal(
+      unmaskText(text, map),
+      `${EMAIL} ${EMAIL} ${EMAIL} ${EMAIL} ${EMAIL} ${EMAIL} ${IBAN} [PHONE_1] [EMAIL_7]`
+    );
+    assert.equal(unmaskText('MY_EMAIL_1 stays', map), 'MY_EMAIL_1 stays');
+  });
+
+  it('restores placeholders split across chunks and holds back little', () => {
+    const unmasker = createUnmasker(map);
+    let out = '';
+    let longestHeld = 0;
+    let fed = '';
+    for (const piece of [
+      'Write to [EM',
+      'AIL_',
+      '1] today, IBAN %5',
+      'BIBAN_1%5D. ',
+      'x'.repeat(80)
+    ]) {
+      fed += piece;
+      out += unmasker.push(piece);
+      longestHeld = Math.max(longestHeld, unmaskText(fed, map).length - out.length);
+    }
+    out += unmasker.flush();
+    assert.equal(out, `Write to ${EMAIL} today, IBAN ${IBAN}. ${'x'.repeat(80)}`);
+    assert.ok(longestHeld <= MAX_HOLD_BACK + EMAIL.length, `held ${longestHeld}`);
+  });
+
+  it('releases text right away when no placeholder can be open', () => {
+    const unmasker = createUnmasker(map);
+    assert.equal(unmasker.push('Hello, world. '), 'Hello, world. ');
+  });
+
+  it('restores tool arguments with quotes and newlines as valid JSON', () => {
+    const [call] = unmaskToolCalls(
+      [
+        {
+          id: 'c',
+          function: { name: 'send', arguments: '{"to":"[EMAIL_1]","note":"a \\"b\\"\\n"}' }
+        }
+      ],
+      map
+    );
+    assert.deepEqual(JSON.parse(call.function.arguments), { to: EMAIL, note: 'a "b"\n' });
+  });
+});

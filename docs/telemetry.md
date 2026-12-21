@@ -630,13 +630,16 @@ iHub product counters & gauges:
   content guardrail checks (`contents/config/guardrails.json`), one per guardrail and request or answer, by
   `guardrail.stage` (`input`, `output`), `guardrail.detector` (`builtin`, `regex`, `wordlist`,
   `secrets`, `mixed` when several fired, `none` when nothing did), `guardrail.outcome` (`pass`,
-  `hit`, `error`, `timeout`) and `guardrail.action` (`pass`, `observe`, `warn`, `block`). The
+  `hit`, `error`, `timeout`) and `guardrail.action` (`pass`, `observe`, `mask`, `warn`, `block`). The
   histogram carries the stage and, for a failed check, `error.type`. The guardrail id is not a
   label: admins name guardrails. What was found is in the guardrail events
   (`contents/data/guardrail-events/`) as kinds and counts, never the text. A request of 256 KB or
   more is checked in the guardrail check thread; its `guardrail input` span then has
   `ihub.guardrail.thread: true` and a child span `guardrail check_thread`, and a failed thread logs
   a warning and is checked on the event loop
+- `ihub.guardrail.masked` - counter of the values that a guardrail with the action `mask`
+  replaced by placeholders before a model call, by `guardrail.stage` (`input`). A value counts once
+  per call however often it occurs. Neither the values nor the placeholders are recorded anywhere
 - `ihub.guardrail.thread.jobs` + `ihub.guardrail.thread.duration` - counter and histogram
   (seconds, from hand-over until it settled, waiting included) of the requests checked in the guardrail
   check thread, by `guardrail.thread_outcome`: `ok`, `error` (the check failed in the thread),

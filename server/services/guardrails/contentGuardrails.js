@@ -18,7 +18,7 @@
  */
 import crypto from 'node:crypto';
 import { performance } from 'node:perf_hooks';
-import { stricterVerdict } from '../../../shared/guardrails/kinds.js';
+import { FINDING_KINDS, stricterVerdict } from '../../../shared/guardrails/kinds.js';
 import { LLMError, LLM_ERROR_CODES } from '../loop/contracts/errors.js';
 import { checkText } from './GuardrailChain.js';
 import { getCompiledGuardrails, resolveApplicable } from './guardrailConfig.js';
@@ -30,8 +30,23 @@ import { STEER_MARKER } from '../../../shared/steerMarker.js';
 import { OFF_THREAD_MIN_CHARS, runChainOffThread } from './checkPool.js';
 import logger from '../../utils/logger.js';
 import { startSpan } from '../../telemetry/spans.js';
+import { recordGuardrailMasked } from '../../telemetry/metrics.js';
+import { runCustomRegex } from './detectors/customRegex.js';
+import { maskMessages, placeholderKind } from './pseudonymizer.js';
 
 const COMPONENT = 'ContentGuardrails';
+
+const FINDING_KIND_SET = new Set(FINDING_KINDS);
+const KIND_BY_PLACEHOLDER = new Map(FINDING_KINDS.map(kind => [placeholderKind({ kind }), kind]));
+
+/**
+ * The finding kind of a placeholder token (`CREDIT_CARD_2` → `creditCard`);
+ * an admin's own label counts as `custom`.
+ */
+function kindOfToken(token) {
+  const kind = token.replace(/_\d+$/, '');
+  return KIND_BY_PLACEHOLDER.get(kind) || 'custom';
+}
 
 /** Runs whose input was checked, so an agent loop's next step does not check (and count) it again. */
 const MAX_MEMO_ENTRIES = 500;
@@ -493,6 +508,70 @@ export function createContentGuardrails(deps = {}) {
         return pending.then(outcome => conclude(outcome, guardrails, call));
       }
       return settle(runInline());
+    },
+
+    /**
+     * The masked copy of a request (#4434), or null when no guardrail that
+     * masks applies or nothing was found. Runs after `checkInput`: a request
+     * that guardrail refused is never masked.
+     *
+     * Throws `GUARDRAIL_BLOCKED` when a guardrail that masks refuses images,
+     * audio or files (`nonText: "block"`) and the request has some.
+     *
+     * @param {Object} call - As for `checkInput`
+     * @returns {{messages: Array<Object>, map: import('./pseudonymizer.js').PlaceholderMap,
+     *   restore: boolean, notice: Object}|null}
+     */
+    prepareMasking(call) {
+      const { messages, model, user = null, appId = null } = call;
+      const guardrails = resolve('input', { user, appId, modelId: model?.id }).filter(
+        guardrail => guardrail.action === 'mask'
+      );
+      if (guardrails.length === 0) return null;
+      const masked = maskMessages(messages, guardrails, { secrets, runRegex: runCustomRegex });
+      const refusing = guardrails.filter(guardrail => guardrail.nonText === 'block');
+      if (masked.nonText > 0 && refusing.length > 0) {
+        const results = refusing.map(guardrail => ({
+          guardrailId: guardrail.id,
+          action: 'block',
+          kinds: {},
+          findings: []
+        }));
+        throw guardrailBlockedError({
+          stage: 'input',
+          blocking: refusing,
+          results,
+          language: call.language,
+          model
+        });
+      }
+      if (masked.map.size === 0) return null;
+      recordGuardrailMasked(masked.map.size);
+      // Kinds as the chat names them (`email`), with how many values each.
+      const counts = {};
+      for (const token of masked.map.byToken.keys()) {
+        const kind = kindOfToken(token);
+        counts[kind] = (counts[kind] || 0) + 1;
+      }
+      return {
+        messages: masked.messages,
+        map: masked.map,
+        // Any guardrail that leaves placeholders in the answer wins.
+        restore: guardrails.every(guardrail => guardrail.restore !== false),
+        notice: {
+          kind: 'masked',
+          stage: 'input',
+          guardrailIds: guardrails.map(guardrail => guardrail.id),
+          guardrails: guardrails.map(guardrail => ({
+            id: guardrail.id,
+            name: guardrailName(guardrail, call.language).slice(0, 200)
+          })),
+          kinds: Object.keys(counts).filter(kind => FINDING_KIND_SET.has(kind)),
+          counts,
+          nonText: masked.nonText,
+          message: ''
+        }
+      };
     },
 
     /**

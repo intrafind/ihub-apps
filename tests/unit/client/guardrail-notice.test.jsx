@@ -1,6 +1,6 @@
 // SPDX-FileCopyrightText: IntraFind Software AG
 // SPDX-License-Identifier: LicenseRef-iHub-Apps
-import { render, screen } from '@testing-library/react';
+import { fireEvent, render, screen } from '@testing-library/react';
 import '@testing-library/jest-dom';
 import GuardrailNotice from '../../../client/src/features/chat/components/GuardrailNotice';
 
@@ -65,4 +65,44 @@ test('a notice without names keeps the plain line', () => {
   expect(screen.getByTestId('guardrail-notice-blocked')).toHaveTextContent(
     'Withdrawn by a content rule of your organization'
   );
+});
+
+test('a masked request shows a Protected chip that opens kinds and counts', () => {
+  render(
+    <GuardrailNotice
+      notices={[
+        {
+          kind: 'masked',
+          stage: 'input',
+          guardrails: [{ id: 'pd', name: 'Personal data' }],
+          kinds: ['email', 'iban'],
+          counts: { email: 2, iban: 1 },
+          message: ''
+        }
+      ]}
+    />
+  );
+  const chip = screen.getByRole('button', { name: /Protected/ });
+  expect(chip).toHaveAttribute('aria-expanded', 'false');
+  const detail = screen.getByText(/values were sent to the model as placeholders/);
+  expect(detail).not.toBeVisible();
+  fireEvent.click(chip);
+  expect(chip).toHaveAttribute('aria-expanded', 'true');
+  expect(detail).toBeVisible();
+  expect(detail).toHaveTextContent(
+    '3 values were sent to the model as placeholders: email addresses (2) and IBANs (1).'
+  );
+});
+
+test('a masked request with a warning shows both', () => {
+  render(
+    <GuardrailNotice
+      notices={[
+        { kind: 'masked', counts: { email: 1 }, message: '' },
+        { kind: 'warning', stage: 'output', message: 'Check the answer.' }
+      ]}
+    />
+  );
+  expect(screen.getByTestId('guardrail-notice-masked')).toBeInTheDocument();
+  expect(screen.getByTestId('guardrail-notice-warning')).toHaveTextContent('Check the answer.');
 });
