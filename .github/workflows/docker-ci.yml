@@ -164,7 +164,9 @@ jobs:
             type=semver,pattern={{version}}
             type=semver,pattern={{major}}.{{minor}}
             type=semver,pattern={{major}}
-            type=raw,value=latest,enable={{is_default_branch}}
+            # :latest is the newest stable release. A build started by a comment or by hand
+            # pushes :main and never moves it.
+            type=raw,value=latest,enable=${{ github.event_name == 'release' && !github.event.release.prerelease }}
           labels: |
             org.opencontainers.image.title=iHub Apps
             org.opencontainers.image.description=iHub Applications Platform
