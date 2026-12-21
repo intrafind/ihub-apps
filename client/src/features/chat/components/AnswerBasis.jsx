@@ -255,7 +255,7 @@ function BasisPopover({
       {/* The details below name the model already when the answer has them. */}
       {modelName && !records.some(record => record.kind === 'text') && (
         <Section title={t('chatMessage.answerBasis.model', 'Model')} testId="answer-basis-model">
-          <p className="m-0 text-gray-700 dark:text-gray-300">
+          <p className="m-0 text-fg-secondary">
             {t('chatMessage.answerBasis.modelSentence', 'Written by {{model}}.', {
               model: modelName
             })}
