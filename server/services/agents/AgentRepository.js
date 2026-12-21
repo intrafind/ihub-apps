@@ -401,15 +401,23 @@ export class AgentRepository {
    * whose agent is gone is pruned on the way.
    *
    * @param {string[]} targetKeys - `user:<id>`, `group:<name>`.
+   * @param {Object} [options]
+   * @param {boolean} [options.complete] - Read every marker, without the cap (erasure).
    * @returns {Promise<Object[]>}
    */
-  async listSharedWith(targetKeys) {
+  async listSharedWith(targetKeys, { complete = false } = {}) {
     if (!this.isAvailable()) return [];
     const keys = [...new Set((targetKeys || []).filter(key => typeof key === 'string' && key))];
+    const max = complete ? Infinity : MAX_SCANNED;
     const agentIds = new Set();
     for (const targetKey of keys) {
-      if (agentIds.size >= MAX_SCANNED) break;
-      const docs = await collect(this.documents, AGENT_SHARES_NAMESPACE, { ownerId: targetKey });
+      if (agentIds.size >= max) break;
+      const docs = await collect(
+        this.documents,
+        AGENT_SHARES_NAMESPACE,
+        { ownerId: targetKey },
+        max
+      );
       for (const doc of docs) {
         if (doc.data?.participant === true) continue;
         if (isAgentId(doc.data?.agentId)) agentIds.add(doc.data.agentId);
@@ -451,13 +459,18 @@ export class AgentRepository {
    * The agents of other people a person has chats with: `{ agentId, chatOwnerId }`.
    *
    * @param {string} userId
+   * @param {Object} [options]
+   * @param {boolean} [options.complete] - Read every marker, without the cap (erasure).
    * @returns {Promise<Array<{agentId: string, chatOwnerId: string}>>}
    */
-  async listParticipations(userId) {
+  async listParticipations(userId, { complete = false } = {}) {
     if (!this.isAvailable() || !userId) return [];
-    const docs = await collect(this.documents, AGENT_SHARES_NAMESPACE, {
-      ownerId: `user:${userId}`
-    });
+    const docs = await collect(
+      this.documents,
+      AGENT_SHARES_NAMESPACE,
+      { ownerId: `user:${userId}` },
+      complete ? Infinity : MAX_SCANNED
+    );
     return docs
       .map(doc => doc.data)
       .filter(data => data?.participant === true && isAgentId(data.agentId) && data.chatOwnerId)
@@ -477,7 +490,9 @@ export class AgentRepository {
   async dropShareTarget(targetKey, { actor = { id: 'system', name: 'user deletion' } } = {}) {
     if (!this.isAvailable() || typeof targetKey !== 'string' || !targetKey) return 0;
     let dropped = 0;
-    for (const agent of await this.listSharedWith([targetKey])) {
+    // Every agent, not only the first page of markers: a marker is deleted below,
+    // so a share it led to and that was skipped here could not be found again.
+    for (const agent of await this.listSharedWith([targetKey], { complete: true })) {
       if (!(agent.shares || []).some(share => shareTargetKey(share) === targetKey)) continue;
       // Filtered from the shares as stored under the lock: a change the owner
       // made since the list was read stays.
@@ -488,10 +503,12 @@ export class AgentRepository {
       );
       if (result) dropped += 1;
     }
-    const leftovers = await collect(this.documents, AGENT_SHARES_NAMESPACE, {
-      ownerId: targetKey,
-      includeData: false
-    });
+    const leftovers = await collect(
+      this.documents,
+      AGENT_SHARES_NAMESPACE,
+      { ownerId: targetKey, includeData: false },
+      Infinity
+    );
     for (const doc of leftovers) await this.documents.delete(AGENT_SHARES_NAMESPACE, doc.key);
     return dropped;
   }

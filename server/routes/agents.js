@@ -189,7 +189,8 @@ function memoryPlaceOf(req, permissions) {
 
 /** The index entries of the caller's own chats of the agent. */
 async function ownEntries(req, agentId) {
-  return entriesOf(await getAgentChatIndex().list(agentId), await chatOwnerIdsOf(req.user));
+  const ownerIds = await chatOwnerIdsOf(req.user);
+  return entriesOf(await getAgentChatIndex().list(agentId, { ownerIds }), ownerIds);
 }
 
 /** Keep the owner's group snapshot current, which decides what the agent's members can use. */
@@ -488,7 +489,9 @@ export default function registerAgentRoutes(app) {
     const items = await Promise.all(
       listed.map(async ({ agent, permissions }) => ({
         ...viewFor(agent, permissions),
-        activity: activityOf(entriesOf(await index.list(agent.id), chatOwnerIds))
+        activity: activityOf(
+          entriesOf(await index.list(agent.id, { ownerIds: chatOwnerIds }), chatOwnerIds)
+        )
       }))
     );
     res.setHeader('Cache-Control', 'private, no-store');

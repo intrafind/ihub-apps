@@ -536,3 +536,49 @@ describe('agent sharing: erasure reads the whole chat index', () => {
     assert.equal((await index.list(agentId, { complete: true })).length, 101001);
   });
 });
+
+describe('agent sharing: erasure reads every page', () => {
+  /** A document store over one list of documents, paged by index. */
+  const pagedDocuments = docs => ({
+    deleted: [],
+    async list(_ns, { cursor, limit }) {
+      const start = Number(cursor || 0);
+      const end = start + limit;
+      return {
+        items: docs.slice(start, end),
+        nextCursor: end < docs.length ? String(end) : null
+      };
+    },
+    async delete(_ns, key) {
+      this.deleted.push(key);
+      return true;
+    }
+  });
+  const agentId = 'agt_0123456789abcdef0123456789abcdef';
+
+  it("finds a member's chat text without an index entry, and removes all text of an agent", async () => {
+    const { AgentChatTextIndex } = await import('../services/agents/chatSearch.js');
+    const docs = [];
+    for (let i = 0; i < 6000; i += 1) {
+      docs.push({ key: `k${i}`, data: { agentId, chatId: `c${i}`, ownerId: `other-${i}` } });
+    }
+    docs.push({ key: 'k-mine', data: { agentId, chatId: 'mine', ownerId: 'me' } });
+    const documents = pagedDocuments(docs);
+    const index = new AgentChatTextIndex({ documents });
+    assert.deepEqual(await index.listChatIdsOf(agentId, { ownerIds: ['me'] }), ['mine']);
+    assert.deepEqual(await index.listChatIdsOf(agentId, { ownerIds: [] }), []);
+    assert.equal(await index.removeAgent(agentId), 6001);
+  });
+
+  it('lists every participation and share marker of a person for erasure', async () => {
+    const docs = [];
+    for (let i = 0; i < 5001; i += 1) {
+      const id = `agt_${String(i).padStart(32, '0')}`;
+      docs.push({ key: `p${i}`, data: { agentId: id, participant: true, chatOwnerId: 'me' } });
+    }
+    const { AgentRepository } = await import('../services/agents/AgentRepository.js');
+    const repo = new AgentRepository({ documents: pagedDocuments(docs), locks: {} });
+    assert.equal((await repo.listParticipations('u1')).length, 5000, 'the view keeps its cap');
+    assert.equal((await repo.listParticipations('u1', { complete: true })).length, 5001);
+  });
+});
