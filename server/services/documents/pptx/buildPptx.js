@@ -25,7 +25,11 @@ import {
 } from '../ooxml/opcPackage.js';
 import { checkImageDataUri, imagePixelSize, LIMITS } from '../pdf/validators.js';
 import { addNotesMaster, NOTES_MASTER_TYPE, THEME_TYPE } from './baseTemplate.js';
+import { drawShapes, placeShapes, sanitizeShapes } from './canvas.js';
 import { renderCharts, sanitizeChart } from './charts.js';
+import { deckWarnings } from './deckChecks.js';
+import { DIAGRAMS, diagramShapes, sanitizeDiagram } from './diagrams.js';
+import { iconName, similarIcons } from './icons.js';
 import {
   CONVENTIONAL_SLOTS,
   chooseLayoutForSlots,
@@ -230,7 +234,9 @@ const BLOCK_FIELDS = [
   'steps',
   'callout',
   'split',
-  'source'
+  'source',
+  'shapes',
+  ...DIAGRAMS
 ];
 const SLIDE_FIELDS = new Set([
   ...BLOCK_FIELDS,
@@ -272,7 +278,8 @@ function sanitizeBoxes(value, field, { defaultTone, warn }) {
       label: text(item.label ?? item.kicker, 80),
       title: text(item.title ?? item.heading, 160),
       text: text(markdownOf(item.text ?? item.body ?? item.description), 800),
-      tone: toneOf(item, defaultTone)
+      tone: toneOf(item, defaultTone),
+      ...(item.icon ? { icon: boxIcon(item.icon, warn) } : {})
     }))
     .filter(item => item.number || item.label || item.title || item.text);
   const max = ELEMENT_LIMITS[field];
@@ -280,6 +287,19 @@ function sanitizeBoxes(value, field, { defaultTone, warn }) {
     warn(`only the first ${max} ${field === 'callout' ? 'callouts' : field} were kept`);
   }
   return items.length ? items.slice(0, max) : null;
+}
+
+/** The icon of a card, step or callout, or nothing (with a warning for a name that is no icon). */
+function boxIcon(value, warn) {
+  if (value === undefined || value === null || value === '') return null;
+  const name = iconName(value);
+  if (!name) {
+    const similar = similarIcons(String(value));
+    warn(
+      `"${text(String(value), 40)}" is not an icon and was left out${similar.length ? ` (similar: ${similar.join(', ')})` : ''}`
+    );
+  }
+  return name;
 }
 
 /** The parts of a split bar; a part without a share takes the number in its value, else an equal one. */
@@ -342,12 +362,42 @@ function sanitizeBlock(block, ctx, slideNumber, column = null) {
     steps: sanitizeBoxes(block.steps, 'steps', { defaultTone: 'light', warn }),
     callout: sanitizeBoxes(block.callout, 'callout', { defaultTone: 'dark', warn }),
     split: sanitizeSplit(block.split, warn),
-    source: text(block.source, 300)
+    source: text(block.source, 300),
+    shapes: sanitizeShapes(block.shapes, warn),
+    diagram: null
   };
+  const diagrams = DIAGRAMS.filter(kind => block[kind] !== undefined && block[kind] !== null);
+  for (const kind of diagrams) {
+    const data = sanitizeDiagram(kind, block[kind], warn);
+    if (!data) continue;
+    if (result.diagram) {
+      warn(`only one diagram fits a ${column ? 'column' : 'slide'}; "${kind}" was left out`);
+      continue;
+    }
+    result.diagram = { kind, data };
+  }
+  // Pictures of the canvas count against the deck's budget for images.
+  if (result.shapes) {
+    result.shapes = result.shapes.filter(shape => {
+      if (!shape.image) return true;
+      ctx.imageBytes += shape.image.bytes;
+      if (ctx.imageBytes <= LIMITS.maxTotalImageBytes) return true;
+      warn('images beyond the 15 MB budget were skipped');
+      return false;
+    });
+    if (!result.shapes.length) result.shapes = null;
+  }
   // A field that was sent but could not be used (an image is reported where it is checked).
-  const unread = ['metrics', 'table', 'chart', 'cards', 'steps', 'callout', 'split'].filter(
-    key => block[key] !== undefined && block[key] !== null && !result[key]
-  );
+  const unread = [
+    'metrics',
+    'table',
+    'chart',
+    'cards',
+    'steps',
+    'callout',
+    'split',
+    'shapes'
+  ].filter(key => block[key] !== undefined && block[key] !== null && !result[key]);
   if (rawText !== undefined && rawText !== null && rawText !== '' && !result.text)
     unread.unshift('text');
   if (unread.length) {
@@ -367,12 +417,17 @@ const BODY_FIELDS = [
   'cards',
   'steps',
   'callout',
-  'split'
+  'split',
+  'shapes',
+  'diagram'
 ];
 
 /** The fields of a slide's own content that are set, but for those named. */
 function droppedFields(slide, except = []) {
-  return BLOCK_FIELDS.filter(field => !except.includes(field) && slide[field]);
+  const fields = BLOCK_FIELDS.filter(
+    field => !DIAGRAMS.includes(field) && !except.includes(field) && slide[field]
+  );
+  return slide.diagram && !except.includes('diagram') ? [...fields, slide.diagram.kind] : fields;
 }
 
 /** Whether a sanitized block shows anything. */
@@ -412,7 +467,7 @@ export function sanitizeSlides(slides, ctx) {
     const kind = requested || defaultKind(content, left || right, index);
     if (showsOnlyTitle(kind, content, left, right)) {
       ctx.warnings.push(
-        `Slide ${number}: the slide shows nothing but its title. Give it content (text, cards, steps, callout, split, metrics, table, chart or image), or use layout "title-only" or "section".`
+        `Slide ${number}: the slide shows nothing but its title. Give it content (text, cards, steps, callout, split, metrics, table, chart, image, a diagram or shapes), or use layout "title-only" or "section".`
       );
     }
     const sanitized = {
@@ -720,16 +775,47 @@ class SlideBuilder {
     );
   }
 
-  picture(image, rect) {
+  /** Put a picture into the package; returns the slide's relationship id for it. */
+  addImage(dataUri) {
     const index = (this.ctx.mediaCount += 1);
-    const ext = image.dataUri.startsWith('data:image/png') ? 'png' : 'jpeg';
+    const ext = dataUri.startsWith('data:image/png') ? 'png' : 'jpeg';
     const path = `ppt/media/ihub-image-${index}.${ext}`;
-    this.ctx.zip.file(
-      path,
-      Buffer.from(image.dataUri.slice(image.dataUri.indexOf(',') + 1), 'base64')
-    );
+    this.ctx.zip.file(path, Buffer.from(dataUri.slice(dataUri.indexOf(',') + 1), 'base64'));
     this.ctx.types.ensureDefault(ext, IMAGE_CONTENT_TYPES[ext]);
-    const relId = this.rel(REL_TYPES.image, `../media/ihub-image-${index}.${ext}`);
+    return this.rel(REL_TYPES.image, `../media/ihub-image-${index}.${ext}`);
+  }
+
+  /** What the canvas writers of `canvas.js` need from the slide. */
+  canvasContext(column) {
+    return {
+      nextId: () => this.id(),
+      styles: this.ctx.styles,
+      themeColors: this.ctx.themeColors,
+      lang: this.ctx.lang,
+      linkId: this.linkId,
+      addImage: dataUri => this.addImage(dataUri),
+      warn: message => this.ctx.warnings.push(`${where(this.number, column)}: ${message}.`)
+    };
+  }
+
+  /** Shapes the model placed, in the area (percentages of it) or on the slide. */
+  canvas(shapes, rect, column) {
+    const context = this.canvasContext(column);
+    this.shapes.push(
+      ...drawShapes(placeShapes(shapes, rect, this.ctx.slideSize, context.warn), context)
+    );
+  }
+
+  /** A ready-made diagram (matrix, timeline, funnel, agenda, quote) in a rectangle. */
+  diagram(diagram, rect, column) {
+    const context = this.canvasContext(column);
+    this.shapes.push(
+      ...drawShapes(diagramShapes(diagram.kind, diagram.data, rect, context), context)
+    );
+  }
+
+  picture(image, rect) {
+    const relId = this.addImage(image.dataUri);
     let area = rect;
     if (image.caption) {
       const captionHeight = 0.4 * EMU_PER_INCH;
@@ -861,12 +947,36 @@ class SlideBuilder {
    * callouts as a banner when there is no text for them to stand beside; a
    * source line at the very bottom.
    */
-  block(block, rect, { ph, column = null } = {}) {
+  block(block, rect, options = {}) {
     if (!block) return;
+    this.blockContent(block, rect, options);
+    // Shapes the model placed itself go on top, in the whole rectangle.
+    if (block.shapes) this.canvas(block.shapes, rect, options.column || null);
+  }
+
+  blockContent(block, rect, { ph, column = null } = {}) {
     const { paragraphs, table: markdownTable } = markdownToSlideText(block.text);
     // A GFM table in the text gets the same limits as a `table` field.
     const table = block.table || sanitizeTable(markdownTable, this.ctx.warnings, this.number);
-    const visual = block.chart ? 'chart' : table ? 'table' : block.image ? 'image' : null;
+    const visual = block.chart
+      ? 'chart'
+      : table
+        ? 'table'
+        : block.image
+          ? 'image'
+          : block.diagram
+            ? 'diagram'
+            : null;
+    for (const [field, set] of [
+      ['image', block.image],
+      ['diagram', block.diagram]
+    ]) {
+      if (set && visual !== field) {
+        this.ctx.warnings.push(
+          `${where(this.number, column)}: a slide shows one chart, table, picture or diagram; its ${field === 'diagram' ? block.diagram.kind : field} was left out. Put it on a slide of its own or into the other column.`
+        );
+      }
+    }
     if (block.heading) {
       paragraphs.unshift({ runs: [{ text: block.heading, bold: true }], heading: true });
     }
@@ -977,7 +1087,7 @@ class SlideBuilder {
         );
         bodyRect = textRect;
       }
-      this.body(paragraphs, visual, table, block, bodyRect, ph);
+      this.body(paragraphs, visual, table, block, bodyRect, ph, column);
       bottom = area.y + (cards.length ? Math.round(bodyRect.cy) + gap : area.cy + gap);
     }
     if (cards.length) {
@@ -1001,12 +1111,12 @@ class SlideBuilder {
   }
 
   /** Text, a visual, or text beside a visual. */
-  body(paragraphs, visual, table, block, rect, ph) {
+  body(paragraphs, visual, table, block, rect, ph, column = null) {
     let visualRect = rect;
     if (paragraphs.length && visual) {
       // Text beside the visual: a third of the width for short text, more
       // for longer text.
-      const share = textLength(paragraphs) > 300 ? 0.45 : 0.36;
+      const share = textLength(paragraphs) > 300 ? 0.45 : visual === 'diagram' ? 0.32 : 0.36;
       const [textRect, otherRect] = splitHorizontally(rect, share, 0.3 * EMU_PER_INCH);
       if (ph) this.placeholder(ph, paragraphs, { rect: textRect });
       else this.textBox(textRect, paragraphs);
@@ -1019,6 +1129,7 @@ class SlideBuilder {
     if (visual === 'chart') this.chart(block.chart, visualRect);
     else if (visual === 'table') this.table(table, visualRect);
     else if (visual === 'image') this.picture(block.image, visualRect);
+    else if (visual === 'diagram') this.diagram(block.diagram, visualRect, column);
   }
 
   /**
@@ -1222,7 +1333,9 @@ function buildSlide(source, number, ctx, spec) {
     const left =
       slide.left ||
       Object.fromEntries(
-        BLOCK_FIELDS.filter(field => field !== 'source').map(field => [field, slide[field]])
+        [...BLOCK_FIELDS.filter(f => f !== 'source' && !DIAGRAMS.includes(f)), 'diagram'].map(
+          field => [field, slide[field]]
+        )
       );
     const right = slide.right;
     let rects;
@@ -1436,6 +1549,7 @@ export async function buildPptx(
   };
 
   const builders = slides.map((slide, index) => buildSlide(slide, index + 1, ctx, spec));
+  warnings.push(...deckWarnings(slides));
 
   // Charts are rendered together, then moved onto their slides.
   const rendered = await renderCharts(

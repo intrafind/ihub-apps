@@ -1,5 +1,33 @@
 # Features — Unreleased
 
+## Diagrams, Shapes and Icons in Generated Presentations
+
+**For:** users · **Available:** on by default, in apps with the `pptx` skill
+
+Presentations the assistant creates are no longer limited to text, cards and charts. A slide can now
+show a 2 × 2 matrix, a timeline, a funnel, an agenda or a quote, icons on cards and steps, and freely
+placed shapes with lines and arrows, such as a hub with spokes or an architecture.
+
+Everything stays an editable PowerPoint shape in your template's colours. Before you get the deck,
+the assistant also checks it for unfinished text, repeated titles and long runs of bullet slides.
+
+![Generated slides with icons on cards, a matrix, a timeline and shapes with arrows](../../assets/screenshots/releases/pptx-diagrams-shapes-icons.png)
+
+**Learn more:** [Document Templates → PowerPoint](../../document-templates.md#powerpoint)
+
+## Test Presentations Built From Scripts
+
+**For:** admins · **Available:** off by default (Preview)
+
+To compare a freer way of building decks, switch on **Admin → Features → Presentations from
+scripts** (`pptxScripts`) and add the `pptx-script` skill to a test app. The model then writes a
+PptxGenJS script that places every shape itself, in your template's colours and fonts.
+
+The script runs on the iHub server in its own Node.js process, without file writes, programs or
+network, for at most 30 seconds. This is no full sandbox: use it only with models and users you trust.
+
+**Learn more:** [Document Templates → Presentations from scripts](../../document-templates.md#presentations-from-scripts-preview)
+
 ## See which model wrote each answer
 
 **For:** users · **Available:** on by default

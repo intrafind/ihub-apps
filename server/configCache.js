@@ -1,6 +1,7 @@
 // SPDX-FileCopyrightText: IntraFind Software AG
 // SPDX-License-Identifier: LicenseRef-iHub-Apps
 
+import { skillOffered } from './services/systemSkillFeatures.js';
 import { loadResources } from './resourceLoaders.js';
 import { loadJson, loadBuiltinLocaleJson, listBuiltinLocales } from './configLoader.js';
 import configStore from './services/config/ConfigStore.js';
@@ -1676,8 +1677,11 @@ class ConfigCache {
    */
   async getSkillsForUser(user) {
     const { data: allSkills, etag: skillsEtag } = this.getSkills();
-    // A skill an administrator switched off is offered to no one.
-    const skills = (allSkills || []).filter(skill => skill.enabled !== false);
+    // A skill an administrator switched off is offered to no one, nor one whose Preview feature is off.
+    const features = this.getFeatures();
+    const skills = (allSkills || []).filter(
+      skill => skill.enabled !== false && skillOffered(skill, features)
+    );
 
     if (skills.length === 0) {
       return { data: [], etag: null };
