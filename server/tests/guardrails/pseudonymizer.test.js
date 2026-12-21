@@ -283,7 +283,7 @@ describe('masking around placeholders and in tool arguments', () => {
     assert.ok(!sent.includes('12345678'), sent);
     assert.deepEqual(JSON.parse(sent), {
       '[EMAIL_1]': { role: 'admin' },
-      customer: '[CUSTOMER_ID_1]',
+      customer: '[CUSTOMER_ID_2]',
       count: 3
     });
     const [call] = unmaskToolCalls([{ id: 'd', function: { name: 't', arguments: sent } }], map);
@@ -292,6 +292,46 @@ describe('masking around placeholders and in tool arguments', () => {
       customer: 12345678,
       count: 3
     });
+  });
+
+  it('gives a number and a string with the same value their own placeholders', () => {
+    const guardrail = maskGuardrail({
+      detectors: [{ type: 'regex', label: 'customerId', pattern: '\\b\\d{8}\\b' }]
+    });
+    const args = JSON.stringify({ id: 12345678, label: '12345678' });
+    const { messages, map } = mask(
+      [
+        {
+          role: 'assistant',
+          content: '',
+          tool_calls: [{ id: 'c', type: 'function', function: { name: 't', arguments: args } }]
+        }
+      ],
+      [guardrail]
+    );
+    const sent = JSON.parse(messages.at(-1).tool_calls[0].function.arguments);
+    assert.notEqual(sent.id, sent.label);
+    const [call] = unmaskToolCalls(
+      [{ id: 'd', function: { name: 't', arguments: JSON.stringify(sent) } }],
+      map
+    );
+    assert.deepEqual(JSON.parse(call.function.arguments), { id: 12345678, label: '12345678' });
+    assert.equal(map.counts.CUSTOMER_ID, 1);
+  });
+
+  it('refuses keys that would become the same rather than drop one', () => {
+    const args = JSON.stringify({ [EMAIL]: 1, [EMAIL.toUpperCase()]: 2 });
+    const { messages, map } = mask([
+      {
+        role: 'assistant',
+        content: '',
+        tool_calls: [{ id: 'c', type: 'function', function: { name: 't', arguments: args } }]
+      },
+      { role: 'user', content: EMAIL }
+    ]);
+    assert.equal(map.incomplete, 'limit');
+    const sent = messages.find(m => m.role === 'assistant').tool_calls[0].function.arguments;
+    assert.doesNotThrow(() => JSON.parse(sent));
   });
 
   it('counts images and audio, not the file a document text came from', () => {

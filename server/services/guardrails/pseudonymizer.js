@@ -131,7 +131,27 @@ export class PlaceholderMap {
    * @returns {string|null} `EMAIL_1`, or null when the map is full
    */
   tokenFor(value, kind) {
-    const key = PlaceholderMap.keyOf(value, kind);
+    return this._allocate(PlaceholderMap.keyOf(value, kind), value, kind, true);
+  }
+
+  /**
+   * The token of a number or boolean of a tool call's arguments that was
+   * masked as `token`. It has a token of its own, so a string with the same
+   * value keeps its token and goes back to the tool as a string.
+   *
+   * @param {string} token - The token the value got as text
+   * @returns {string|null} null when the map is full
+   */
+  scalarTokenFor(token) {
+    const value = this.byToken.get(token);
+    if (value === undefined) return null;
+    const kind = token.replace(/_\d+$/, '');
+    const scalar = this._allocate(`#${PlaceholderMap.keyOf(value, kind)}`, value, kind, false);
+    if (scalar) this.scalarTokens.add(scalar);
+    return scalar;
+  }
+
+  _allocate(key, value, kind, counted) {
     const known = this.byValue.get(key);
     if (known) return known;
     if (this.byToken.size >= MAX_VALUES) {
@@ -147,7 +167,7 @@ export class PlaceholderMap {
     this.numbers.set(kind, number);
     this.byValue.set(key, token);
     this.byToken.set(token, value);
-    this.counts[kind] = (this.counts[kind] || 0) + 1;
+    if (counted) this.counts[kind] = (this.counts[kind] || 0) + 1;
     this._literal = null;
     return token;
   }
@@ -316,7 +336,7 @@ function mapContent(content, fn) {
   });
 }
 
-/** Two keys of one object became the same: the arguments are mapped as text. */
+/** Two keys of one object became the same. */
 class KeyCollision extends Error {}
 
 /**
@@ -346,42 +366,44 @@ function mapJsonStrings(value, fn) {
 const textOnly = fn => (text, meta) => (meta ? meta.scalar : fn(text));
 
 /**
- * Map the string leaves of a tool call's JSON arguments, so a value with a
- * quote or a newline keeps the JSON valid. Arguments that are not JSON are
- * mapped as text.
+ * Map the string leaves, keys and scalars of a tool call's JSON arguments,
+ * so a value with a quote or a newline keeps the JSON valid. Arguments that
+ * are not JSON are mapped as text. When two keys of one object would become
+ * the same, the arguments stay as they are and `onCollision` is called: no
+ * entry is dropped and the JSON stays valid.
  */
-export function mapArguments(args, fn) {
-  if (typeof args !== 'string') {
-    if (!args || typeof args !== 'object') return args;
+export function mapArguments(args, fn, onCollision) {
+  if (typeof args === 'string' && args.trim() === '') return args;
+  let parsed = args;
+  if (typeof args === 'string') {
     try {
-      return mapJsonStrings(args, fn);
-    } catch (error) {
-      if (!(error instanceof KeyCollision)) throw error;
-      return JSON.parse(fn(JSON.stringify(args)));
+      parsed = JSON.parse(args);
+    } catch {
+      return fn(args);
     }
-  }
-  if (args.trim() === '') return args;
-  let parsed;
-  try {
-    parsed = JSON.parse(args);
-  } catch {
-    return fn(args);
+  } else if (!args || typeof args !== 'object') {
+    return args;
   }
   try {
-    return JSON.stringify(mapJsonStrings(parsed, fn));
+    const mapped = mapJsonStrings(parsed, fn);
+    return typeof args === 'string' ? JSON.stringify(mapped) : mapped;
   } catch (error) {
     if (!(error instanceof KeyCollision)) throw error;
-    return fn(args);
+    onCollision?.();
+    return args;
   }
 }
 
-function mapToolCalls(calls, fn) {
+function mapToolCalls(calls, fn, onCollision) {
   if (!Array.isArray(calls)) return calls;
   return calls.map(call =>
     call?.function
       ? {
           ...call,
-          function: { ...call.function, arguments: mapArguments(call.function.arguments, fn) }
+          function: {
+            ...call.function,
+            arguments: mapArguments(call.function.arguments, fn, onCollision)
+          }
         }
       : call
   );
@@ -417,15 +439,20 @@ export function maskMessages(messages, guardrails, deps) {
     mapToolCalls(message?.tool_calls, textOnly(reserve));
   }
   // A number or boolean of an earlier tool call is looked at as text; when it
-  // is masked, the argument becomes the placeholder as a string, and the token
-  // is noted so a later call gets the number back, not a string.
+  // is masked, the argument becomes a placeholder string with a token of its
+  // own, so a later call gets the number back, not a string.
   const maskArgument = mask => (text, meta) => {
     const out = mask(text);
     if (!meta) return out;
     if (out === text) return meta.scalar;
     const whole = /^\[([A-Z][A-Z0-9_]*_\d+)\]$/.exec(out);
-    if (whole) map.scalarTokens.add(whole[1]);
-    return out;
+    if (!whole) return out;
+    const scalar = map.scalarTokenFor(whole[1]);
+    return scalar ? `[${scalar}]` : out;
+  };
+  // Two keys that would become the same cannot both be sent: refused.
+  const collided = () => {
+    map.incomplete = 'limit';
   };
   let nonText = 0;
   // First the detectors over every text, in order, so numbers follow the
@@ -443,7 +470,8 @@ export function maskMessages(messages, guardrails, deps) {
     if (Array.isArray(message.tool_calls)) {
       masked.tool_calls = mapToolCalls(
         message.tool_calls,
-        maskArgument(text => maskText(text, guardrails, map, deps))
+        maskArgument(text => maskText(text, guardrails, map, deps)),
+        collided
       );
     }
     return masked;
@@ -458,7 +486,8 @@ export function maskMessages(messages, guardrails, deps) {
     if (Array.isArray(next.tool_calls)) {
       next.tool_calls = mapToolCalls(
         next.tool_calls,
-        maskArgument(text => map.replaceKnown(text))
+        maskArgument(text => map.replaceKnown(text)),
+        collided
       );
     }
     return next;
