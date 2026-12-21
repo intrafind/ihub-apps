@@ -255,3 +255,14 @@ export const deleteProvidedAgent = async agentId => {
  */
 export const fetchProvidedAgentGroups = async () =>
   itemsOf(await call(() => apiClient.get(`${PROVIDED_PATH}/access-groups`)));
+
+/**
+ * The groups an agent's own identity can act with (admin only), never one with
+ * admin rights, and the installation's token limits of an identity.
+ *
+ * @returns {Promise<{groups: Array<{id: string, name: string}>, usageLimitDefaults: Object}>}
+ */
+export const fetchIdentityGroups = async () => {
+  const body = await call(() => apiClient.get(`${PROVIDED_PATH}/identity-groups`));
+  return { groups: itemsOf(body), usageLimitDefaults: body?.usageLimitDefaults || {} };
+};

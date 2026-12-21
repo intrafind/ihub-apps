@@ -43,6 +43,22 @@ import { shareTargetKey } from '../prompts/userPromptAccess.js';
 /** Namespace holding the agents. */
 export const AGENTS_NAMESPACE = RUNTIME_NAMESPACES.userAgents;
 
+/**
+ * The share keys that find the agent in `listSharedWith`: its shares, and for
+ * a provided agent with its own identity the people and groups that read its
+ * chats, so they find it on their Agents page. A marker grants nothing; access
+ * is decided on the stored agent.
+ *
+ * @param {Object|null} agent
+ * @returns {Set<string>}
+ */
+function markerKeysOf(agent) {
+  const keys = new Set((agent?.shares || []).map(shareTargetKey));
+  for (const id of agent?.chatAccess?.users || []) keys.add(shareTargetKey({ type: 'user', id }));
+  for (const id of agent?.chatAccess?.groups || []) keys.add(shareTargetKey({ type: 'group', id }));
+  return keys;
+}
+
 /** Namespace holding the versions. */
 export const AGENT_VERSIONS_NAMESPACE = RUNTIME_NAMESPACES.agentVersions;
 
@@ -403,7 +419,9 @@ export class AgentRepository {
       if (same) return { agent, before };
       next.updatedAt = now || new Date().toISOString();
       next.updatedBy = actorOf(actor);
-      return { agent: await this._write(next, etag), before };
+      const stored = await this._write(next, etag);
+      await this._syncMarkers(agentId, agent, stored);
+      return { agent: stored, before };
     });
   }
 
@@ -438,6 +456,16 @@ export class AgentRepository {
         { ownerId: targetKey }
       );
     }
+  }
+
+  /** Write the markers of `after` and remove those only `before` had. */
+  async _syncMarkers(agentId, before, after) {
+    const keep = markerKeysOf(after);
+    await this._writeMarkers(agentId, [...keep]);
+    await this._removeMarkers(
+      agentId,
+      [...markerKeysOf(before)].filter(key => !keep.has(key))
+    );
   }
 
   async _removeMarkers(agentId, targetKeys) {
@@ -491,8 +519,7 @@ export class AgentRepository {
       const stored = await this._write(next, etag);
       const added = [...after].filter(key => !before.has(key));
       const removed = [...before].filter(key => !after.has(key));
-      await this._writeMarkers(agentId, [...after]);
-      await this._removeMarkers(agentId, removed);
+      await this._syncMarkers(agentId, agent, stored);
       return { agent: stored, added, removed };
     });
   }
@@ -660,7 +687,7 @@ export class AgentRepository {
       }
       await this.documents.delete(AGENTS_NAMESPACE, agentId);
       // The agent is gone first, so a marker left by a failure grants nothing.
-      await this._removeMarkers(agentId, (agent.shares || []).map(shareTargetKey));
+      await this._removeMarkers(agentId, [...markerKeysOf(agent)]);
       return true;
     });
   }

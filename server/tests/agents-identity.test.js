@@ -211,7 +211,12 @@ async function provide(body = {}, user = PUBLISHER) {
 before(async () => {
   const users = {};
   for (const user of [PUBLISHER, ADMIN, GRACE, LINUS, OUTSIDER, READER, TEAM]) {
-    users[user.id] = { id: user.id, username: user.id, name: user.name, active: true };
+    users[user.id] = {
+      id: user.id,
+      username: user === READER ? `${user.id}.name` : user.id,
+      name: user.name,
+      active: true
+    };
   }
   fsSync.mkdirSync(path.join(baseDir, 'contents', 'config'), { recursive: true });
   fsSync.writeFileSync(
@@ -342,6 +347,15 @@ describe('own identity: who sets it', () => {
     assert.equal(given.identity.usageLimits.month, 20_000_000, 'the default for the rest');
     assert.deepEqual(given.chatAccess, ACCESS);
 
+    const byName = await giveIdentity(agent.id, {
+      chatAccess: { users: [`${READER.id}.name`, 'not-listed-yet'], groups: [] }
+    });
+    assert.deepEqual(
+      byName.chatAccess.users,
+      [READER.id, 'not-listed-yet'],
+      'a user name becomes the user id; an unknown entry stays as typed'
+    );
+
     const cleared = await giveIdentity(agent.id, { identity: null });
     assert.equal(cleared.runsAs, 'user');
     assert.equal(cleared.chatAccess, null);
@@ -428,6 +442,25 @@ describe('own identity: its chats and runs', () => {
     );
     const outsider = await drive(route.chats, { user: OUTSIDER, params: { agentId: agent.id } });
     assert.equal(outsider.statusCode, 404);
+
+    const listed = await drive(route.list, { user: READER });
+    assert.equal(listed.statusCode, 200, JSON.stringify(listed.body));
+    const entry = listed.body.items.find(item => item.id === agent.id);
+    assert.ok(entry, 'a reader finds the agent on their Agents page');
+    assert.equal(entry.access, 'chatAccess');
+    const notListed = await drive(route.list, { user: OUTSIDER });
+    assert.equal(
+      notListed.body.items.some(item => item.id === agent.id),
+      false,
+      'nobody else does'
+    );
+    await giveIdentity(agent.id, { identity: null });
+    const afterClear = await drive(route.list, { user: READER });
+    assert.equal(
+      afterClear.body.items.some(item => item.id === agent.id),
+      false,
+      "taking the identity away takes it off the reader's page"
+    );
   });
 
   it('has its questions answered by a granted user, and not by an admin outside the grant', async () => {

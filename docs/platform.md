@@ -393,7 +393,8 @@ What agents are and how people use them: [Agents](agents.md).
 {
   "agents": {
     "maxAgentsPerUser": 20,
-    "maxVersions": 50
+    "maxVersions": 50,
+    "identityUsageLimits": { "day": 2000000, "week": -1, "month": 20000000 }
   }
 }
 ```
@@ -402,6 +403,10 @@ What agents are and how people use them: [Agents](agents.md).
   no limit
 - **maxVersions** (number) – How many earlier versions of an agent are kept for restore. Default:
   `50`
+- **identityUsageLimits** (object) – Tokens across all models that an agent running as
+  [its own identity](agents.md#let-a-provided-agent-run-as-its-own-identity) may use per `day`,
+  `week` and `month`, unless an administrator sets other limits on the agent. `-1` means no limit.
+  Default: `2000000` per day, no weekly limit, `20000000` per month
 
 ### **workflows**
 Limits for a plan that a run writes itself, such as a planned agent run. A run of a fixed

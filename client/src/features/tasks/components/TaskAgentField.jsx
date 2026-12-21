@@ -7,7 +7,8 @@ import { useTranslation } from 'react-i18next';
 import { useAnnounce } from '../../../shared/announce/AnnouncerProvider';
 import Icon from '../../../shared/components/Icon';
 import Modal from '../../../shared/components/Modal';
-import { fetchAgents, updateScheduledTask } from '../../../api';
+import { fetchAgents, fetchProvidedAgents, updateScheduledTask } from '../../../api';
+import { useAuth } from '../../../shared/contexts/AuthContext';
 import { agentPath } from '../../agents/utils/agentRoutes';
 import { errorMessage } from '../utils/taskFormat';
 
@@ -41,15 +42,31 @@ export default function TaskAgentField({ task, readOnly = false, onChanged, appN
     if (error) announce(error);
   }, [error, announce]);
 
+  const { user } = useAuth();
+  // An admin may also let the task run as a provided agent with its own identity.
+  const isAdmin = user?.isAdmin === true || user?.permissions?.adminAccess === true;
+
   useEffect(() => {
     let cancelled = false;
-    fetchAgents()
-      .then(result => !cancelled && setAgents(result.items))
+    const ownIdentity = isAdmin
+      ? fetchProvidedAgents()
+          .then(list => (list || []).filter(agent => agent.runsAs === 'agent'))
+          .catch(() => [])
+      : Promise.resolve([]);
+    Promise.all([fetchAgents().then(result => result.items), ownIdentity])
+      .then(([mine, ofIdentity]) => {
+        if (cancelled) return;
+        const identityIds = new Set(ofIdentity.map(agent => agent.id));
+        setAgents([
+          ...mine.filter(agent => !identityIds.has(agent.id)),
+          ...ofIdentity.map(agent => ({ ...agent, ownIdentity: true }))
+        ]);
+      })
       .catch(() => !cancelled && setAgents([]));
     return () => {
       cancelled = true;
     };
-  }, []);
+  }, [isAdmin]);
 
   const usable = (agents || []).filter(agent => !agent.suspended);
   const current = (agents || []).find(agent => agent.id === task.agentId);
@@ -140,12 +157,14 @@ export default function TaskAgentField({ task, readOnly = false, onChanged, appN
               >
                 {usable.map(agent => (
                   <option key={agent.id} value={agent.id}>
-                    {agent.access === 'use'
-                      ? t('scheduledTasks.agent.sharedOption', {
-                          name: agent.name,
-                          owner: agent.owner?.name || ''
-                        })
-                      : agent.name}
+                    {agent.ownIdentity
+                      ? t('scheduledTasks.agent.ownIdentityOption', { name: agent.name })
+                      : agent.access === 'use'
+                        ? t('scheduledTasks.agent.sharedOption', {
+                            name: agent.name,
+                            owner: agent.owner?.name || ''
+                          })
+                        : agent.name}
                   </option>
                 ))}
               </select>

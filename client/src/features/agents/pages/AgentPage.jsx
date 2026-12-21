@@ -184,8 +184,10 @@ export default function AgentPage() {
   }
 
   const isProvided = agent.access === 'provided';
+  // Named in the chat access of its own identity, without using the agent.
+  const readsOnly = agent.access === 'chatAccess';
   // Someone the agent is shared with, or a person a provided agent is for: neither changes it.
-  const isMember = agent.access === 'use' || isProvided;
+  const isMember = agent.access === 'use' || isProvided || readsOnly;
   const counts = agent.counts || {};
   const consequences = [
     t('agents.delete.chats', { count: counts.chats || 0 }),
@@ -219,14 +221,22 @@ export default function AgentPage() {
               <p className="mt-1 text-sm text-fg-tertiary break-words">{agent.description}</p>
             )}
             <p className="mt-1 flex flex-wrap items-center gap-x-2 gap-y-1 text-xs text-fg-tertiary">
-              <span className="inline-flex items-center gap-1">
-                <Icon name="user" size="xs" />
-                {t('agents.runsAsYou')}
-              </span>
-              {isProvided && (
+              {!readsOnly && (
+                <span className="inline-flex items-center gap-1">
+                  <Icon name="user" size="xs" />
+                  {t('agents.runsAsYou')}
+                </span>
+              )}
+              {(isProvided || readsOnly) && (
                 <span className="inline-flex items-center gap-1" data-testid="agent-provided">
                   <Icon name="shield-check" size="xs" />
                   {t('agents.provided.label')}
+                </span>
+              )}
+              {agent.hasOwnIdentity && (
+                <span className="inline-flex items-center gap-1" data-testid="agent-own-identity">
+                  <Icon name="cpu-chip" size="xs" />
+                  {t('agents.identity.scheduledRunsAsItself')}
                 </span>
               )}
               {agent.access === 'use' && (
@@ -279,11 +289,13 @@ export default function AgentPage() {
             className="mt-4 rounded-xl border border-line bg-surface-muted px-4 py-3 text-sm text-fg-secondary"
             data-testid="agent-member-note"
           >
-            {isProvided
-              ? t('agents.provided.note')
-              : agent.suspended
-                ? t('agents.sharing.suspended')
-                : t('agents.sharing.memberNote')}
+            {readsOnly
+              ? t('agents.identity.readerNote')
+              : isProvided
+                ? t('agents.provided.note')
+                : agent.suspended
+                  ? t('agents.sharing.suspended')
+                  : t('agents.sharing.memberNote')}
           </p>
         )}
         {isProvided && agent.userSettableFields?.length > 0 && <AgentUserSettings agent={agent} />}
@@ -314,44 +326,46 @@ export default function AgentPage() {
           </section>
         )}
 
-        <form onSubmit={startTask} className="mt-4">
-          <label htmlFor={`${baseId}-task`} className="block text-sm font-medium text-fg">
-            {t('agents.page.taskLabel')}
-          </label>
-          <div className="mt-1 flex flex-col sm:flex-row gap-2">
-            <textarea
-              id={`${baseId}-task`}
-              rows={2}
-              value={task}
-              onChange={e => setTask(e.target.value)}
-              onKeyDown={e => {
-                if (e.key === 'Enter' && !e.shiftKey && !e.nativeEvent.isComposing) startTask(e);
-              }}
-              placeholder={t('agents.page.taskPlaceholder')}
-              className="flex-1 rounded-lg border border-line-control bg-control text-fg px-3 py-2 text-sm focus:outline-hidden focus:border-focus focus:ring-2 focus:ring-focus"
-            />
-            <button
-              type="submit"
-              disabled={Boolean(agent.suspended)}
-              className="inline-flex items-center justify-center gap-2 px-4 py-2 rounded-lg text-sm font-medium text-white bg-primary hover:bg-primary-hover sm:self-start disabled:opacity-50 disabled:cursor-not-allowed"
-            >
-              <Icon name={task.trim() ? 'send' : 'plus'} size="sm" />
-              {task.trim() ? t('agents.page.start') : t('agents.page.newChat')}
-            </button>
-          </div>
-          {goalRunsEnabled && (
-            <label className="mt-2 inline-flex items-center gap-2 text-sm text-fg-secondary">
-              <input
-                type="checkbox"
-                checked={untilDone}
-                onChange={e => setUntilDone(e.target.checked)}
-                data-testid="agent-task-until-done"
-                className="h-4 w-4 rounded border-line-control text-primary-fg focus:ring-focus"
-              />
-              {t('agents.goal.toggle')}
+        {!readsOnly && (
+          <form onSubmit={startTask} className="mt-4">
+            <label htmlFor={`${baseId}-task`} className="block text-sm font-medium text-fg">
+              {t('agents.page.taskLabel')}
             </label>
-          )}
-        </form>
+            <div className="mt-1 flex flex-col sm:flex-row gap-2">
+              <textarea
+                id={`${baseId}-task`}
+                rows={2}
+                value={task}
+                onChange={e => setTask(e.target.value)}
+                onKeyDown={e => {
+                  if (e.key === 'Enter' && !e.shiftKey && !e.nativeEvent.isComposing) startTask(e);
+                }}
+                placeholder={t('agents.page.taskPlaceholder')}
+                className="flex-1 rounded-lg border border-line-control bg-control text-fg px-3 py-2 text-sm focus:outline-hidden focus:border-focus focus:ring-2 focus:ring-focus"
+              />
+              <button
+                type="submit"
+                disabled={Boolean(agent.suspended)}
+                className="inline-flex items-center justify-center gap-2 px-4 py-2 rounded-lg text-sm font-medium text-white bg-primary hover:bg-primary-hover sm:self-start disabled:opacity-50 disabled:cursor-not-allowed"
+              >
+                <Icon name={task.trim() ? 'send' : 'plus'} size="sm" />
+                {task.trim() ? t('agents.page.start') : t('agents.page.newChat')}
+              </button>
+            </div>
+            {goalRunsEnabled && (
+              <label className="mt-2 inline-flex items-center gap-2 text-sm text-fg-secondary">
+                <input
+                  type="checkbox"
+                  checked={untilDone}
+                  onChange={e => setUntilDone(e.target.checked)}
+                  data-testid="agent-task-until-done"
+                  className="h-4 w-4 rounded border-line-control text-primary-fg focus:ring-focus"
+                />
+                {t('agents.goal.toggle')}
+              </label>
+            )}
+          </form>
+        )}
 
         <div className="mt-8">
           <Tabs

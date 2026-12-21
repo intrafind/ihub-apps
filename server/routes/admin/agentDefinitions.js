@@ -61,6 +61,7 @@ import { USER_SETTABLE_FIELDS } from '../../services/agents/agentUserSettings.js
 import {
   IDENTITY_LIMIT_WINDOWS,
   assignableIdentityGroups,
+  defaultIdentityUsageLimits,
   hasOwnIdentity,
   identityGroupProblem,
   identityIdOf,
@@ -71,6 +72,8 @@ import { resolveChatOwner } from '../../services/chat/chatOwner.js';
 import runLog from '../../services/loop/RunLog.js';
 import { AGENT_CONTENT_KEYS, agentContentSchema } from '../../validators/agentDefinitionSchema.js';
 import { isAgentId } from '../../../shared/agentDefinition.js';
+import { findUserByIdentifier, loadUsers } from '../../utils/userManager.js';
+import { localUsersFile } from '../../utils/contentsPath.js';
 
 const NOT_FOUND = 'Agent not found';
 
@@ -255,7 +258,19 @@ function chatAccessOf(input) {
       refuse('chatAccess.groups', `Unknown group: ${id}`);
     }
   }
-  return { users: [...new Set(input.users)], groups: groupIds };
+  return { users: [...new Set(input.users.map(userIdOf))], groups: groupIds };
+}
+
+/**
+ * A person named in the chat access, as their user id: a known id stays, a
+ * user name or email of a local user becomes its id, anything else (a user
+ * from the identity provider not yet listed) stays as typed.
+ */
+function userIdOf(entry) {
+  const platform = configCache.getPlatform() || {};
+  const usersConfig = loadUsers(localUsersFile(platform.localAuth)) || {};
+  if (Object.hasOwn(usersConfig.users || {}, entry)) return entry;
+  return findUserByIdentifier(usersConfig, entry)?.id || entry;
 }
 
 function loadGroups() {
@@ -486,7 +501,7 @@ export default function registerAdminAgentDefinitionRoutes(app) {
    *   get:
    *     summary: The groups an agent's own identity can act with
    *     description: >-
-   *       Answers `{ items, nextCursor }`, each `{ id, name }`, sorted by name. Never `anonymous`, and never a group that grants admin rights. Admin only (`AGENT_IDENTITY_ADMIN_ONLY` otherwise).
+   *       Answers `{ items, nextCursor, usageLimitDefaults }`: each item `{ id, name }`, sorted by name, never `anonymous` and never a group that grants admin rights; `usageLimitDefaults` the installation's token limits of an identity (`day`, `week`, `month`, `-1` unlimited). Admin only (`AGENT_IDENTITY_ADMIN_ONLY` otherwise).
    *     tags:
    *       - Admin - Agents
    */
@@ -499,7 +514,12 @@ export default function registerAdminAgentDefinitionRoutes(app) {
       );
     }
     res.setHeader('Cache-Control', 'private, no-store');
-    res.json({ items: assignableIdentityGroups(), nextCursor: null });
+    // The installation's limits of an identity, which the form shows as the default.
+    res.json({
+      items: assignableIdentityGroups(),
+      nextCursor: null,
+      usageLimitDefaults: defaultIdentityUsageLimits()
+    });
   });
 
   /**

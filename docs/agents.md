@@ -348,5 +348,46 @@ A provided agent belongs to your installation, not to you: it stays when the per
 is deleted. When you delete it, the chats people had with it stay in their chat history. Their
 memory and settings of it are deleted, and scheduled tasks that ran as it are paused.
 
+### Let a provided agent run as its own identity
+
+You can let the scheduled tasks of a provided agent run as the agent itself, not as a person. Then
+a task does not depend on the person who set it up: it keeps the same rights when that person
+changes groups, and its usage counts as the agent's own. Only administrators can do this.
+
+1. Open the agent under **Admin → Agents**.
+2. Under **Runs as**, select **Its own identity**.
+3. Select the **Groups of its identity**. They decide which apps, models and tools the agent may
+   use. Groups that give admin rights are not offered, and an agent never gets admin rights.
+4. Optionally, change the **Usage limits of its identity**: tokens per day and per month across all
+   models. An empty field uses the default of your installation.
+5. Under **Who reads its chats**, enter the people by user name or email, and select the groups,
+   who may read the chats of its scheduled tasks. They find the agent under **Provided for you**.
+6. Select **Save changes**.
+
+![Runs as its own identity, with groups, limits and readers](assets/screenshots/agents-own-identity-form.png)
+
+Then attach a scheduled task to the agent, as described in
+[Run an agent on a schedule](#run-an-agent-on-a-schedule). Only an administrator can attach a task
+to an agent that runs as its own identity. When the administrator who owns the task loses admin
+rights, the task pauses.
+
+What changes when an agent runs as its own identity:
+
+- **Rights.** Each run uses the groups of its identity, never the rights or connections of a
+  person. A tool that needs a personal connection does not work.
+- **Usage.** Each run counts against the agent's own limits. When they are used up, the run stops
+  with a message. The usage reports show the agent as its own entry, not the administrator.
+- **Chats.** The chats of its runs belong to the agent. Only the people under **Who reads its
+  chats** see them, on the agent's page, labelled **Runs as its own identity**. When a run waits for
+  an approval or an answer, they answer it. Administrators who are not named there can read and stop
+  a run, but not answer it.
+- **Deleting.** The chats of its runs are deleted with the agent. A person who is deleted is taken
+  out of **Who reads its chats**.
+
+Chats that people start with the agent themselves still run as them.
+
+The default limits of an agent's identity are set in the
+[platform configuration](platform.md#agents) (`agents.identityUsageLimits`).
+
 How many agents a person may have, and how many earlier versions of an agent are kept, is set in
 the [platform configuration](platform.md#agents).

@@ -49,9 +49,11 @@ export default function AgentsPage() {
     load();
   }, [load]);
 
-  const own = agents.filter(agent => agent.access !== 'use' && agent.access !== 'provided');
+  // Someone who only reads the chats of an agent's own identity finds it with the provided ones.
+  const isProvided = agent => agent.access === 'provided' || agent.access === 'chatAccess';
+  const own = agents.filter(agent => agent.access !== 'use' && !isProvided(agent));
   const shared = agents.filter(agent => agent.access === 'use');
-  const provided = agents.filter(agent => agent.access === 'provided');
+  const provided = agents.filter(isProvided);
   const atLimit = limit > 0 && own.length >= limit;
 
   const card = agent => {
@@ -80,7 +82,7 @@ export default function AgentsPage() {
                 <span aria-hidden="true">·</span>
               </>
             )}
-            {agent.access === 'provided' && (
+            {isProvided(agent) && (
               <>
                 <span className="inline-flex items-center gap-1 font-medium text-fg-secondary">
                   <Icon name="shield-check" size="xs" />
@@ -89,7 +91,11 @@ export default function AgentsPage() {
                 <span aria-hidden="true">·</span>
               </>
             )}
-            <span>{t('agents.runsAsYou')}</span>
+            <span>
+              {agent.access === 'chatAccess'
+                ? t('agents.identity.scheduledRunsAsItself')
+                : t('agents.runsAsYou')}
+            </span>
             {sharedWith > 0 && (
               <>
                 <span aria-hidden="true">·</span>

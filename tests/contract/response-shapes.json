@@ -60,6 +60,17 @@
       "type": "string"
     }
   },
+  "GET /api/admin/agents/identity-groups": {
+    "status": 403,
+    "shape": {
+      "code": "string",
+      "detail": "string",
+      "requestId": "string",
+      "status": "number",
+      "title": "string",
+      "type": "string"
+    }
+  },
   "GET /api/admin/app-templates": {
     "status": 200,
     "shape": {

@@ -33,12 +33,17 @@ const API_NAMES = [
   'fetchProvidedAgents',
   'fetchProvidedAgent',
   'fetchProvidedAgentGroups',
+  'fetchIdentityGroups',
   'createProvidedAgent',
   'updateProvidedAgent',
   'deleteProvidedAgent',
   'fetchScheduledTasksOfAgent'
 ];
 const mockApi = Object.fromEntries(API_NAMES.map(name => [name, jest.fn()]));
+let mockUser = { id: 'u1', isAdmin: false };
+jest.mock('../../../client/src/shared/contexts/AuthContext', () => ({
+  useAuth: () => ({ user: mockUser })
+}));
 jest.mock('../../../client/src/api', () => {
   const api = {};
   for (const name of API_NAMES) api[name] = (...args) => mockApi[name](...args);
@@ -129,7 +134,12 @@ const PROVIDED = {
 };
 
 beforeEach(() => {
+  mockUser = { id: 'u1', isAdmin: false };
   for (const fn of Object.values(mockApi)) fn.mockReset();
+  mockApi.fetchIdentityGroups.mockResolvedValue({
+    groups: [{ id: 'robots', name: 'Robots' }],
+    usageLimitDefaults: { day: 2000000, week: -1, month: 20000000 }
+  });
   mockFetchUserWorkflows.mockClear();
   mockApi.fetchModels.mockResolvedValue([
     { id: 'house-model', name: 'House model' },
@@ -262,5 +272,106 @@ describe('Admin → Agents', () => {
     );
     expect(mockApi.createAgent).not.toHaveBeenCalled();
     expect(screen.getByTestId('where')).toHaveTextContent('/admin/agents');
+  });
+  it('offers no identity to a publisher who is no admin', async () => {
+    mockApi.fetchProvidedAgents.mockResolvedValue([]);
+    await renderAt('/admin/agents/new');
+    expect(screen.queryByTestId('provided-agent-identity')).not.toBeInTheDocument();
+    expect(mockApi.fetchIdentityGroups).not.toHaveBeenCalled();
+  });
+
+  it('lets an admin give the agent its own identity, limits and readers', async () => {
+    mockUser = { id: 'admin', isAdmin: true };
+    mockApi.createProvidedAgent.mockResolvedValue({ ...PROVIDED });
+    mockApi.fetchProvidedAgents.mockResolvedValue([]);
+    await renderAt('/admin/agents/new');
+    const section = screen.getByTestId('provided-agent-identity');
+    expect(within(section).queryByTestId('identity-groups')).not.toBeInTheDocument();
+    await act(async () => {
+      fireEvent.change(screen.getByLabelText(/^Name/), { target: { value: 'Night watch' } });
+      fireEvent.change(screen.getByLabelText(/^Goal/), { target: { value: 'Check reports' } });
+      fireEvent.click(within(section).getByTestId('identity-own'));
+    });
+    // No group of its identity yet: the save is refused with the reason.
+    await act(async () => fireEvent.click(screen.getByRole('button', { name: 'Create agent' })));
+    expect(mockApi.createProvidedAgent).not.toHaveBeenCalled();
+    expect(within(section).getByText('Choose at least one group.')).toBeInTheDocument();
+    expect(within(section).getByPlaceholderText('Default: 2,000,000 tokens')).toBeInTheDocument();
+
+    const groups = within(section).getByTestId('identity-groups');
+    const readers = within(section).getByTestId('identity-chat-access');
+    await act(async () => {
+      fireEvent.click(within(groups).getByLabelText('Robots'));
+      fireEvent.change(within(section).getByLabelText('Tokens per day'), {
+        target: { value: '5000' }
+      });
+      fireEvent.change(within(readers).getByLabelText(/^People/), {
+        target: { value: 'rita, tim' }
+      });
+      fireEvent.click(within(readers).getByLabelText('Sales'));
+    });
+    await act(async () => fireEvent.click(screen.getByRole('button', { name: 'Create agent' })));
+    expect(mockApi.createProvidedAgent).toHaveBeenCalledWith(
+      expect.objectContaining({
+        identity: { mode: 'own', groups: ['robots'], usageLimits: { day: 5000 } },
+        chatAccess: { users: ['rita', 'tim'], groups: ['sales'] }
+      })
+    );
+  });
+
+  it('takes the identity away when an admin switches back to the person', async () => {
+    mockUser = { id: 'admin', isAdmin: true };
+    mockApi.fetchProvidedAgent.mockResolvedValue({
+      ...PROVIDED,
+      runsAs: 'agent',
+      identity: { mode: 'own', groups: ['robots'], usageLimits: {}, ownUsageLimits: {} },
+      chatAccess: { users: ['rita'], groups: [] }
+    });
+    mockApi.updateProvidedAgent.mockResolvedValue({ ...PROVIDED });
+    await renderAt(`/admin/agents/${AGENT_ID}/edit`);
+    const section = screen.getByTestId('provided-agent-identity');
+    expect(within(section).getByLabelText(/^People/)).toHaveValue('rita');
+    await act(async () => fireEvent.click(within(section).getByTestId('identity-user')));
+    await act(async () => fireEvent.click(screen.getByRole('button', { name: /Save/ })));
+    expect(mockApi.updateProvidedAgent).toHaveBeenCalledWith(
+      AGENT_ID,
+      expect.objectContaining({ identity: null }),
+      PROVIDED.version
+    );
+  });
+});
+
+describe('the chats of an agent with its own identity', () => {
+  it('shows a reader the chats labelled, and offers no new chat', async () => {
+    mockApi.fetchAgent.mockResolvedValue({
+      ...PROVIDED,
+      access: 'chatAccess',
+      provided: true,
+      userSettableFields: [],
+      hasOwnIdentity: true
+    });
+    mockApi.fetchAgentChats.mockResolvedValue({
+      items: [
+        {
+          chatId: 'chat-1',
+          title: 'Morning run',
+          kind: 'scheduled',
+          runsAs: 'agent',
+          activityAt: new Date().toISOString(),
+          openItems: []
+        }
+      ],
+      nextCursor: null
+    });
+    await renderAt(`/agents/${AGENT_ID}`);
+    expect(screen.getByTestId('agent-own-identity')).toHaveTextContent(
+      'Scheduled tasks run as its own identity'
+    );
+    expect(screen.getByTestId('agent-member-note')).toHaveTextContent(/read the chats/);
+    expect(screen.queryByRole('button', { name: /New chat/ })).not.toBeInTheDocument();
+    await act(async () => fireEvent.click(screen.getByRole('tab', { name: /Chats/ })));
+    expect(await screen.findByTestId('agent-chat-runs-as-agent')).toHaveTextContent(
+      'Runs as its own identity'
+    );
   });
 });
