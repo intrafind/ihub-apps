@@ -8,10 +8,10 @@ import { HEX_COLOR_PATTERN, LANGUAGE_CODE_PATTERN } from '../../shared/validatio
  * Document templates: a company's corporate design for the documents iHub
  * generates (PDF, Word, PowerPoint, Excel). One template is a directory
  * `contents/document-templates/<id>/` with a `template.json` (this schema) and
- * the files it names: a Word template and a PowerPoint template. The design
- * lives in those files; the template adds the company name, the brand colours
- * (read from the files when not set), the margins of PDFs and the fields of
- * its Word template.
+ * the files it names: a Word template, a PowerPoint template and a one-page
+ * PDF template. The design lives in those files; the template adds the company
+ * name, the brand colours (read from the files when not set), the margins of
+ * PDFs and the fields of its Word template.
  */
 
 export const TEMPLATE_ID_PATTERN = /^[a-z0-9][a-z0-9-]{0,63}$/;
@@ -61,6 +61,12 @@ export const ASSET_SLOTS = Object.freeze({
     extensions: ['pptx', 'potx'],
     baseName: 'powerpoint-template',
     maxBytes: 50 * 1024 * 1024
+  },
+  /** A one-page PDF drawn under every page of the PDFs a template makes. */
+  pdfTemplate: {
+    extensions: ['pdf'],
+    baseName: 'pdf-template',
+    maxBytes: 10 * 1024 * 1024
   }
 });
 
@@ -92,7 +98,12 @@ const pdfSchema = z
      * Page margins of PDFs, `[left, top, right, bottom]` in points. When
      * unset they come from the Word template's last section.
      */
-    margins: margins.optional()
+    margins: margins.optional(),
+    /**
+     * A one-page PDF (logo, colour bands, footer lines) drawn under every page
+     * of the template's PDFs. Its page size sets the size of the PDFs.
+     */
+    template: assetName.optional()
   })
   .strict();
 
@@ -182,7 +193,8 @@ export const documentTemplateSchema = z
     // A file named in a slot must be of the kind that slot takes.
     const slotFiles = [
       ['wordTemplate', ['docx', 'template'], template.docx?.template],
-      ['powerpointTemplate', ['pptx', 'template'], template.pptx?.template]
+      ['powerpointTemplate', ['pptx', 'template'], template.pptx?.template],
+      ['pdfTemplate', ['pdf', 'template'], template.pdf?.template]
     ];
     for (const [slot, path, name] of slotFiles) {
       if (!name) continue;
@@ -200,5 +212,5 @@ export const documentTemplateSchema = z
  * @returns {string[]}
  */
 export function referencedAssets(template) {
-  return [template.docx?.template, template.pptx?.template].filter(Boolean);
+  return [template.docx?.template, template.pptx?.template, template.pdf?.template].filter(Boolean);
 }

@@ -4,7 +4,7 @@
 /**
  * Document templates (corporate design) and the Word and PowerPoint engines:
  * the template store and its file checks, which template a document gets,
- * templates applied to PDFs (logo, fonts, letterhead), Word documents built
+ * templates applied to PDFs (page, footer, PDF template), Word documents built
  * on their own and merged into a localized Word template, presentations
  * built on the built-in master and on an uploaded template, and the tools
  * adapting to an app's template.
@@ -517,6 +517,133 @@ describe('PDF with a template', () => {
     const first = doc.context.lookup(contents.get(0));
     const operators = zlib.inflateSync(Buffer.from(first.getContents())).toString('latin1');
     assert.match(operators, /\/Letterhead-?\d* Do/);
+  });
+});
+
+describe('PDF template', () => {
+  async function twoPages() {
+    const doc = await PDFDocument.create();
+    doc.addPage([595.28, 841.89]);
+    doc.addPage([595.28, 841.89]);
+    return Buffer.from(await doc.save());
+  }
+
+  it('is a one-page PDF; its page format is read', async () => {
+    const info = await checkTemplateAsset('pdfTemplate', await letterheadBytes(), 'pdf');
+    assert.deepEqual(info, {
+      pages: 1,
+      width: 595,
+      height: 842,
+      size: 'A4',
+      orientation: 'portrait'
+    });
+    await assert.rejects(
+      checkTemplateAsset('pdfTemplate', await twoPages(), 'pdf'),
+      /exactly one page; this file has 2/
+    );
+    await assert.rejects(checkTemplateAsset('pdfTemplate', pngBytes(), 'pdf'), /could not be read/);
+    await assert.rejects(
+      checkTemplateAsset('pdfTemplate', await letterheadBytes(), 'docx'),
+      /accepts \.pdf/
+    );
+  });
+
+  it('is named only as a PDF in the schema', () => {
+    const parsed = documentTemplateSchema.parse({
+      ...VALID,
+      pdf: { template: 'pdf-template.pdf' }
+    });
+    assert.equal(parsed.pdf.template, 'pdf-template.pdf');
+    assert.equal(
+      documentTemplateSchema.safeParse({ ...VALID, pdf: { template: 'word-template.docx' } })
+        .success,
+      false
+    );
+  });
+
+  it('is stored, kept by a settings save, sets the PDF page and is removed', async () => {
+    templates.clearTemplateCaches();
+    await templates.saveTemplate(
+      'stationery',
+      { ...VALID, id: 'stationery', name: { en: 'Stationery' } },
+      { create: true }
+    );
+    const { template, file } = await templates.saveTemplateAsset('stationery', {
+      slot: 'pdfTemplate',
+      data: await letterheadBytes(),
+      originalName: 'Background.PDF'
+    });
+    assert.equal(file, 'pdf-template.pdf');
+    assert.equal(template.pdf.template, 'pdf-template.pdf');
+
+    // A settings save keeps the file and may set the margins.
+    const saved = await templates.saveTemplate('stationery', {
+      ...VALID,
+      id: 'stationery',
+      name: { en: 'Stationery' },
+      pdf: { margins: [60, 110, 60, 80] }
+    });
+    assert.equal(saved.pdf.template, 'pdf-template.pdf');
+    assert.deepEqual(saved.pdf.margins, [60, 110, 60, 80]);
+
+    const bundle = await templates.loadTemplateBundle('stationery', 'pdf');
+    assert.equal(bundle.assets.pdfTemplate.extension, 'pdf');
+    assert.deepEqual(bundle.pdfPage, {
+      size: 'A4',
+      orientation: 'portrait',
+      margins: [60, 110, 60, 80]
+    });
+    assert.deepEqual((await templates.loadTemplateBundle('stationery', 'docx')).assets, {
+      wordTemplate: null
+    });
+
+    await templates.removeTemplateAsset('stationery', { slot: 'pdfTemplate' });
+    const dir = path.join(process.env.CONTENTS_DIR, 'document-templates', 'stationery');
+    assert.equal(fsSync.existsSync(path.join(dir, 'pdf-template.pdf')), false);
+    assert.equal((await templates.getTemplate('stationery')).pdf.template, undefined);
+    await templates.deleteTemplate('stationery');
+  });
+
+  it('is printed under every page, the cover page too', async () => {
+    const { spec, assets } = applyTemplateToPdfSpec(
+      {
+        title: 'Quarterly report',
+        markdown: `## Overview\n\n${'A paragraph of the body text. '.repeat(400)}`,
+        coverPage: true
+      },
+      {
+        template: documentTemplateSchema.parse({ ...VALID, pdf: { template: 'pdf-template.pdf' } }),
+        assets: { pdfTemplate: { name: 'pdf-template.pdf', data: await letterheadBytes() } },
+        pdfPage: { size: 'A4', orientation: 'portrait' }
+      }
+    );
+    assert.ok(Buffer.isBuffer(assets.background));
+    // The PDF template has its own footer lines: no company footer over them.
+    assert.equal(spec.footer, undefined);
+    const { buffer, pages } = await renderPdfSpec(spec, assets);
+    assert.ok(pages >= 3, `expected at least 3 pages, got ${pages}`);
+    const texts = await pageTexts(buffer);
+    for (const [index, text] of texts.entries()) {
+      assert.match(text, /LETTERHEAD ADDRESS LINE/, `page ${index + 1}`);
+    }
+  });
+
+  it('gives way to a letterhead the user uploaded in the chat', async () => {
+    const other = await PDFDocument.create();
+    const page = other.addPage([595.28, 841.89]);
+    page.drawText('UPLOADED STATIONERY', {
+      x: 50,
+      y: 20,
+      size: 8,
+      font: await other.embedFont(StandardFonts.Helvetica)
+    });
+    const { buffer } = await renderPdfSpec(
+      { title: 'Letter', markdown: 'Dear reader.' },
+      { background: await letterheadBytes(), letterhead: Buffer.from(await other.save()) }
+    );
+    const [text] = await pageTexts(buffer);
+    assert.match(text, /UPLOADED STATIONERY/);
+    assert.doesNotMatch(text, /LETTERHEAD ADDRESS LINE/);
   });
 });
 
