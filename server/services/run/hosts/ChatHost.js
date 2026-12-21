@@ -573,7 +573,9 @@ export function completedTurnResult({ result, run }) {
  * @returns {Object}
  */
 export function answerFields(turn, extra) {
-  return { ...(extra || {}), ...(turn.model?.id ? { model: turn.model.id } : {}) };
+  const fields = { ...extra };
+  if (turn.model?.id) fields.model = turn.model.id;
+  return fields;
 }
 
 export class ChatHost {
