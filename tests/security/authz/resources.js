@@ -702,6 +702,8 @@ export const RESOURCES = [
       { route: 'GET /api/agents/:agentId/feed' },
       { route: 'GET /api/agents/:agentId/memory' },
       { route: 'PUT /api/agents/:agentId/memory', data: { body: 'pwned memory' } },
+      { route: 'GET /api/agents/:agentId/lessons' },
+      { route: 'POST /api/agents/:agentId/lessons/_collect', data: {} },
       { route: 'PUT /api/agents/:agentId/shares', data: { shares: [] } },
       { route: 'PUT /api/agents/:agentId/unattended-consent', data: {} },
       { route: 'DELETE /api/agents/:agentId/unattended-consent' }
@@ -1361,6 +1363,10 @@ export const EXEMPT_ROUTES = {
     'Needs a webhook, which only an admin adds to a task of a provided agent with its own identity; the owner check is in server/tests/scheduled-tasks-webhook.test.js',
   'POST /api/schedules/:taskId/webhooks/:webhookId':
     'Public by design: no session, the HMAC signature of the webhook secret is the credential; signature, replay and unknown-webhook refusals are in server/tests/scheduled-tasks-webhook.test.js',
+  'POST /api/agents/:agentId/lessons/:lessonId/_approve':
+    'Needs a lesson, which only the learning job writes after a model call over finished runs; the owner check is in server/tests/agents-learning.test.js',
+  'POST /api/agents/:agentId/lessons/:lessonId/_reject':
+    'Needs a lesson, which only the learning job writes after a model call over finished runs; the owner check is in server/tests/agents-learning.test.js',
   'GET /api/agents/:agentId/settings':
     'Exists only on provided agents, which belong to nobody: 404 for every caller of a personal agent, owner too; server/tests/agents-provided.test.js covers who reaches them',
   'PUT /api/agents/:agentId/settings':

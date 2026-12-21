@@ -209,6 +209,17 @@ export const featureRegistry = [
     preview: true
   },
   {
+    id: 'agentLearning',
+    name: { en: 'Agents That Learn', de: 'Lernende Agenten' },
+    description: {
+      en: 'Once a day, an agent whose owner turned it on reads its finished runs and proposes lessons it saw again and again: a rule for its instructions or a note for its memory. The owner approves, edits or rejects each one. Needs Agents',
+      de: 'Einmal am Tag liest ein Agent, bei dem sein Besitzer es eingeschaltet hat, seine abgeschlossenen Läufe und schlägt Lektionen vor, die er immer wieder gesehen hat: eine Regel für seine Anweisungen oder eine Notiz für sein Gedächtnis. Der Besitzer übernimmt, ändert oder lehnt jede ab. Erfordert Agenten'
+    },
+    category: 'preview',
+    default: false,
+    preview: true
+  },
+  {
     id: 'compareMode',
     name: { en: 'Compare Mode', de: 'Vergleichsmodus' },
     description: {

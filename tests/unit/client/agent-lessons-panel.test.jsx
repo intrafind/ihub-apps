@@ -1,0 +1,182 @@
+// SPDX-FileCopyrightText: IntraFind Software AG
+// SPDX-License-Identifier: LicenseRef-iHub-Apps
+
+import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
+import '@testing-library/jest-dom';
+import { MemoryRouter } from 'react-router-dom';
+import AgentLessonsPanel from '../../../client/src/features/agents/components/AgentLessonsPanel';
+import {
+  approveAgentLesson,
+  collectAgentLessons,
+  fetchAgentLessons,
+  rejectAgentLesson,
+  updateAgent
+} from '../../../client/src/api';
+
+/**
+ * The Lessons tab of an agent: the owner turns learning on, looks for lessons
+ * on request, approves a proposal (with an edited text) or rejects it, and
+ * sees the lessons still being counted with how often they were seen.
+ */
+
+jest.mock('react-i18next', () => {
+  const en = require('../../../shared/i18n/en.json');
+  const lookup = key => key.split('.').reduce((node, part) => node?.[part], en);
+  const t = (key, options = {}) => {
+    let found = lookup(key);
+    if (typeof options.count === 'number') {
+      found = lookup(`${key}_${options.count === 1 ? 'one' : 'other'}`) ?? found;
+    }
+    if (typeof found !== 'string') return key;
+    return found.replace(/\{\{(\w+)\}\}/g, (_, name) => String(options[name] ?? ''));
+  };
+  const translation = { t, i18n: { language: 'en' } };
+  return { useTranslation: () => translation };
+});
+
+jest.mock('../../../client/src/shared/announce/AnnouncerProvider', () => ({
+  useAnnounce: () => () => {}
+}));
+
+jest.mock('../../../client/src/utils/runtimeBasePath', () => ({
+  __esModule: true,
+  buildAssetUrl: p => p,
+  buildApiUrl: p => p,
+  buildPath: p => p
+}));
+
+jest.mock('../../../client/src/api', () => ({
+  approveAgentLesson: jest.fn(),
+  collectAgentLessons: jest.fn(),
+  fetchAgentLessons: jest.fn(),
+  rejectAgentLesson: jest.fn(),
+  updateAgent: jest.fn()
+}));
+
+const AGENT = {
+  id: 'agt_0123456789abcdef0123456789abcdef',
+  learning: { enabled: true, minRuns: 3, windowDays: 30 }
+};
+
+const PROPOSAL = {
+  id: 'lsn_0000000000000001',
+  kind: 'instruction',
+  text: 'Ask which quarter is meant before you build a report.',
+  why: 'Three times the person had to name the quarter.',
+  critical: false,
+  status: 'proposed',
+  seenInRuns: 3,
+  runsNeeded: 3,
+  ownRuns: [{ chatId: 'chat-1', endedAt: '2026-12-20T10:00:00Z' }],
+  othersRuns: 2,
+  lastSeenAt: '2026-12-21T10:00:00Z'
+};
+
+const CANDIDATE = {
+  ...PROPOSAL,
+  id: 'lsn_0000000000000002',
+  kind: 'memory',
+  text: 'Reports go to the finance team.',
+  status: 'candidate',
+  seenInRuns: 1,
+  ownRuns: [],
+  othersRuns: 0
+};
+
+function lessonsWith(items, learning = AGENT.learning) {
+  return { items, nextCursor: null, learning, lastPassAt: '2026-12-21T09:00:00Z' };
+}
+
+function renderPanel(agent = AGENT, onAgentChange = jest.fn()) {
+  render(
+    <MemoryRouter>
+      <AgentLessonsPanel agent={agent} onAgentChange={onAgentChange} />
+    </MemoryRouter>
+  );
+  return onAgentChange;
+}
+
+afterEach(() => {
+  cleanup();
+  jest.clearAllMocks();
+});
+
+describe('AgentLessonsPanel', () => {
+  it('shows a proposal with where it was seen, and the lessons still being counted', async () => {
+    fetchAgentLessons.mockResolvedValue(lessonsWith([PROPOSAL, CANDIDATE]));
+    renderPanel();
+    expect(await screen.findByText(PROPOSAL.text)).toBeInTheDocument();
+    expect(screen.getByText('1 lesson to review')).toBeInTheDocument();
+    expect(screen.getByRole('link', { name: 'run 1' })).toHaveAttribute(
+      'href',
+      `/agents/${AGENT.id}/chats/chat-1`
+    );
+    expect(screen.getByText(/and 2 runs of people you shared the agent with/)).toBeInTheDocument();
+    expect(screen.getByText(CANDIDATE.text)).toBeInTheDocument();
+    expect(screen.getByText('seen in 1 of 3 runs')).toBeInTheDocument();
+  });
+
+  it('approves a proposal with the edited text', async () => {
+    fetchAgentLessons.mockResolvedValue(lessonsWith([PROPOSAL]));
+    approveAgentLesson.mockResolvedValue({ lesson: { ...PROPOSAL, status: 'approved' } });
+    renderPanel();
+    await screen.findByText(PROPOSAL.text);
+    fireEvent.click(screen.getByRole('button', { name: 'Edit' }));
+    fireEvent.change(screen.getByLabelText('Text of the lesson'), {
+      target: { value: 'Ask which quarter is meant.' }
+    });
+    fetchAgentLessons.mockResolvedValue(lessonsWith([{ ...PROPOSAL, status: 'approved' }]));
+    await act(async () => {
+      fireEvent.click(screen.getByRole('button', { name: 'Approve' }));
+    });
+    expect(approveAgentLesson).toHaveBeenCalledWith(
+      AGENT.id,
+      PROPOSAL.id,
+      'Ask which quarter is meant.'
+    );
+    expect(await screen.findByText('1 decided lesson')).toBeInTheDocument();
+  });
+
+  it('rejects a proposal without sending a text', async () => {
+    fetchAgentLessons.mockResolvedValue(lessonsWith([PROPOSAL]));
+    rejectAgentLesson.mockResolvedValue({ lesson: { ...PROPOSAL, status: 'rejected' } });
+    renderPanel();
+    await screen.findByText(PROPOSAL.text);
+    await act(async () => {
+      fireEvent.click(screen.getByRole('button', { name: 'Reject' }));
+    });
+    expect(rejectAgentLesson).toHaveBeenCalledWith(AGENT.id, PROPOSAL.id);
+    expect(approveAgentLesson).not.toHaveBeenCalled();
+  });
+
+  it('looks for lessons on request and says what came of it', async () => {
+    fetchAgentLessons.mockResolvedValue(lessonsWith([]));
+    collectAgentLessons.mockResolvedValue({ outcome: 'no_runs', proposed: 0, found: 0, runs: 0 });
+    renderPanel();
+    expect(await screen.findByText(/Nothing to review/)).toBeInTheDocument();
+    await act(async () => {
+      fireEvent.click(screen.getByRole('button', { name: 'Look for lessons now' }));
+    });
+    expect(collectAgentLessons).toHaveBeenCalledWith(AGENT.id);
+    expect(screen.getByText('No new finished runs since the last look.')).toBeInTheDocument();
+  });
+
+  it('turns learning on, and offers no search while it is off', async () => {
+    const off = { ...AGENT, learning: { enabled: false, minRuns: 3, windowDays: 30 } };
+    fetchAgentLessons.mockResolvedValue(lessonsWith([], off.learning));
+    updateAgent.mockResolvedValue({ ...off, learning: { ...off.learning, enabled: true } });
+    const onAgentChange = renderPanel(off);
+    await screen.findByText(/Nothing to review/);
+    expect(screen.getByRole('button', { name: 'Look for lessons now' })).toBeDisabled();
+    await act(async () => {
+      fireEvent.click(screen.getByRole('checkbox', { name: 'Learn from runs' }));
+    });
+    expect(updateAgent).toHaveBeenCalledWith(AGENT.id, {
+      learning: { enabled: true, minRuns: 3, windowDays: 30 }
+    });
+    await waitFor(() =>
+      expect(screen.getByRole('button', { name: 'Look for lessons now' })).toBeEnabled()
+    );
+    expect(onAgentChange).toHaveBeenCalled();
+  });
+});

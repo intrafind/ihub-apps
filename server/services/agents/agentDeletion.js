@@ -4,7 +4,7 @@
 /**
  * Delete an agent with everything that is its own: its chats (when the caller
  * hands over how a chat is deleted), the index of its chats, its memory, its
- * versions and the agent itself.
+ * lessons, its versions and the agent itself.
  *
  * The chats go first and the agent last: a delete that fails half-way leaves
  * an agent that can be deleted again, never chats or a memory nothing points
@@ -18,6 +18,7 @@ import { getAgentChatIndex } from './agentChats.js';
 import { getAgentMemoryStore } from './agentMemory.js';
 import { getAgentChatTextIndex } from './chatSearch.js';
 import { getAgentUserSettingsStore } from './agentUserSettings.js';
+import { getAgentLessonStore } from './agentLessons.js';
 
 const COMPONENT = 'AgentDeletion';
 
@@ -121,6 +122,8 @@ export async function deleteAgentWithData(
   }
   await (textIndex || getAgentChatTextIndex()).removeAgent(agent.id);
   await (memoryStore || getAgentMemoryStore()).remove(agent.id);
+  // What the learning job found goes with the agent.
+  await getAgentLessonStore().removeAgent(agent.id);
   // What people set on a provided agent for themselves goes with it.
   await getAgentUserSettingsStore()
     .removeAgent(agent.id)

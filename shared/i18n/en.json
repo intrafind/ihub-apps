@@ -16555,6 +16555,11 @@
     "AGENT_SHARING_NOT_ALLOWED": "You cannot share this agent. Ask your administrator for the permission Share agents.",
     "AGENT_READ_ONLY": "Only the person who created this agent can change it. You can chat with it.",
     "AGENT_SHARE_SUSPENDED": "You cannot use this agent right now: the person who created it can no longer share it.",
+    "LESSON_NOT_FOUND": "This lesson no longer exists.",
+    "LESSON_DECIDED": "This lesson was approved or rejected already.",
+    "LESSON_DOES_NOT_FIT": "The lesson does not fit: the instructions or the memory would get too long. Shorten them first.",
+    "LEARNING_BUSY": "The agent is looking for lessons already. Try again in a minute.",
+    "LEARNING_NO_MODEL": "No model you may use can look for lessons.",
     "GUARDRAIL_EVAL_SET_NOT_FOUND": "This set of sample texts does not exist.",
     "GUARDRAIL_EVAL_RUN_NOT_FOUND": "This evaluation does not exist.",
     "GUARDRAIL_EVAL_DETECTOR_UNAVAILABLE": "This cannot be evaluated. Check that the guardrail still exists and has a word list or a pattern.",
@@ -17737,7 +17742,8 @@
         "activity": "Activity",
         "chats": "Chats",
         "scheduled": "Scheduled",
-        "memory": "Memory"
+        "memory": "Memory",
+        "lessons": "Lessons"
       },
       "activityEmpty": "Nothing yet. When a chat with the agent ends, you see here what came out of it.",
       "chatsEmpty": "No chats with this agent yet.",
@@ -17852,6 +17858,60 @@
       "noteFrom_one": "Handed over with {{count}} message from",
       "noteFrom_other": "Handed over with {{count}} messages from",
       "noteData": "The agent reads a copy of that conversation as information, not as instructions."
+    },
+    "lessons": {
+      "title": "Lessons from runs",
+      "intro": "Once a day the agent reads its finished runs and proposes lessons it saw in at least {{minRuns}} runs within {{windowDays}} days. Something critical is proposed after one run. Nothing changes the agent until you approve it.",
+      "enabled": "Learn from runs",
+      "minRuns": "Runs needed",
+      "windowDays": "Within days",
+      "saveSettings": "Save settings",
+      "settingsSaved": "Learning settings saved",
+      "saveFailed": "The learning settings could not be saved.",
+      "collect": "Look for lessons now",
+      "collecting": "Looking for lessons…",
+      "collectFailed": "The agent could not look for lessons.",
+      "lastPass": "Last looked {{when}}",
+      "loadFailed": "The lessons could not be loaded.",
+      "outcome": {
+        "proposed_one": "{{count}} new lesson to review.",
+        "proposed_other": "{{count}} new lessons to review.",
+        "nothing_found": "The new runs held nothing new to propose yet.",
+        "no_runs": "No new finished runs since the last look.",
+        "failed": "The agent could not look for lessons."
+      },
+      "proposals_one": "{{count}} lesson to review",
+      "proposals_other": "{{count}} lessons to review",
+      "noProposals": "Nothing to review. Lessons appear here once the agent has seen them often enough.",
+      "kind": {
+        "instruction": "Instruction",
+        "memory": "Memory"
+      },
+      "critical": "Critical",
+      "editLabel": "Text of the lesson",
+      "seenIn_one": "Seen in {{count}} run",
+      "seenIn_other": "Seen in {{count}} runs",
+      "runLink": "run {{number}}",
+      "othersRuns_one": "and {{count}} run of people you shared the agent with",
+      "othersRuns_other": "and {{count}} runs of people you shared the agent with",
+      "approveAddsInstruction": "Approving adds this rule to the agent's instructions as a new version.",
+      "approveAddsMemory": "Approving adds this note to the agent's memory.",
+      "approve": "Approve",
+      "edit": "Edit",
+      "reject": "Reject",
+      "approved": "Lesson approved",
+      "rejected": "Lesson rejected",
+      "decideFailed": "The lesson could not be saved.",
+      "candidates": "Still being counted",
+      "candidatesHint": "Lessons the agent saw too rarely to propose yet. They go away when they are not seen again within the time window.",
+      "counted": "seen in {{seen}} of {{needed}} runs",
+      "decided_one": "{{count}} decided lesson",
+      "decided_other": "{{count}} decided lessons",
+      "status": {
+        "approved": "approved",
+        "rejected": "rejected"
+      },
+      "proposalsNone": "Lessons to review"
     }
   },
   "plan": {

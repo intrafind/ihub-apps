@@ -746,7 +746,17 @@ export const AGENT_ERROR_CODES = Object.freeze({
    * A shared agent cannot be used now: its owner may no longer use or share agents, or the
    * account is gone (`details.reason`: `ownerInactive`, `ownerMayNotShare`).
    */
-  AGENT_SHARE_SUSPENDED: 409
+  AGENT_SHARE_SUSPENDED: 409,
+  /** The agent has no lesson with this id (feature `agentLearning`). */
+  LESSON_NOT_FOUND: 404,
+  /** The lesson was approved or rejected already. */
+  LESSON_DECIDED: 409,
+  /** The approved lesson would make the agent's instructions or memory longer than allowed. */
+  LESSON_DOES_NOT_FIT: 400,
+  /** The learning job of this agent is running already. */
+  LEARNING_BUSY: 409,
+  /** No model the agent's owner may use can look for lessons. */
+  LEARNING_NO_MODEL: 409
 });
 
 /** Codes of a local user changing their own password (`POST /api/auth/user/_change-password`). */

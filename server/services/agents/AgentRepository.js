@@ -296,6 +296,21 @@ export class AgentRepository {
   }
 
   /**
+   * Every personal agent whose owner turned learning on (feature
+   * `agentLearning`), for the nightly learning job. Reads the whole store
+   * once; provided agents are left out.
+   *
+   * @returns {Promise<Object[]>}
+   */
+  async listLearning() {
+    if (!this.isAvailable()) return [];
+    const docs = await collect(this.documents, AGENTS_NAMESPACE, {}, Infinity);
+    return docs
+      .map(doc => doc.data)
+      .filter(agent => agent?.content?.learning?.enabled === true && !isProvidedAgent(agent));
+  }
+
+  /**
    * How many agents one person owns.
    *
    * @param {string} ownerId

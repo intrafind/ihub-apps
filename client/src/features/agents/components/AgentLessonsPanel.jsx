@@ -1,0 +1,390 @@
+// SPDX-FileCopyrightText: IntraFind Software AG
+// SPDX-License-Identifier: LicenseRef-iHub-Apps
+
+import { useCallback, useEffect, useId, useState } from 'react';
+import { Link } from 'react-router-dom';
+import { useTranslation } from 'react-i18next';
+import {
+  approveAgentLesson,
+  collectAgentLessons,
+  fetchAgentLessons,
+  rejectAgentLesson,
+  updateAgent
+} from '../../../api';
+import { useAnnounce } from '../../../shared/announce/AnnouncerProvider';
+import { errorMessage, formatDateTime } from '../../tasks/utils/taskFormat';
+import { storedChatPath } from '../utils/chatPath';
+import {
+  AGENT_LEARNING_LIMITS,
+  DEFAULT_AGENT_LEARNING
+} from '../../../../../shared/agentLearning.js';
+
+const buttonPrimary =
+  'inline-flex items-center px-3 py-1.5 rounded-lg text-sm font-medium text-white bg-primary hover:bg-primary-hover disabled:opacity-60 focus:outline-hidden focus:ring-2 focus:ring-focus';
+const buttonSecondary =
+  'inline-flex items-center px-3 py-1.5 rounded-lg text-sm font-medium border border-button-secondary-border bg-button-secondary text-button-secondary-fg hover:bg-button-secondary-hover disabled:opacity-60 focus:outline-hidden focus:ring-2 focus:ring-focus';
+const inputClass =
+  'mt-1 block w-24 rounded-lg border border-line-control bg-control text-fg px-2 py-1 text-sm focus:outline-hidden focus:border-focus focus:ring-2 focus:ring-focus';
+
+/** One proposal: its text (editable before approving), why, and where it was seen. */
+function Proposal({ agentId, lesson, onDecided }) {
+  const { t } = useTranslation();
+  const announce = useAnnounce();
+  const id = useId();
+  const [editing, setEditing] = useState(false);
+  const [text, setText] = useState(lesson.text);
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState(null);
+
+  async function decide(decision) {
+    setBusy(true);
+    setError(null);
+    try {
+      const result =
+        decision === 'approve'
+          ? await approveAgentLesson(agentId, lesson.id, editing ? text : undefined)
+          : await rejectAgentLesson(agentId, lesson.id);
+      announce(t(decision === 'approve' ? 'agents.lessons.approved' : 'agents.lessons.rejected'));
+      onDecided(result);
+    } catch (err) {
+      setError(errorMessage(err, t('agents.lessons.decideFailed')));
+      setBusy(false);
+    }
+  }
+
+  return (
+    <li className="rounded-xl border border-line p-4" aria-labelledby={`${id}-text`}>
+      <div className="flex flex-wrap items-center gap-2 text-xs">
+        <span className="rounded-full bg-surface-muted px-2 py-0.5 font-medium text-fg-secondary">
+          {t(`agents.lessons.kind.${lesson.kind}`)}
+        </span>
+        {lesson.critical && (
+          <span className="rounded-full bg-danger-subtle px-2 py-0.5 font-medium text-danger-strong">
+            {t('agents.lessons.critical')}
+          </span>
+        )}
+      </div>
+      {editing ? (
+        <div className="mt-2">
+          <label htmlFor={`${id}-edit`} className="sr-only">
+            {t('agents.lessons.editLabel')}
+          </label>
+          <textarea
+            id={`${id}-edit`}
+            rows={3}
+            value={text}
+            maxLength={AGENT_LEARNING_LIMITS.lessonChars}
+            onChange={event => setText(event.target.value)}
+            className="block w-full rounded-lg border border-line-control bg-control text-fg px-3 py-2 text-sm focus:outline-hidden focus:border-focus focus:ring-2 focus:ring-focus"
+          />
+        </div>
+      ) : (
+        <p id={`${id}-text`} className="mt-2 text-sm font-medium text-fg">
+          {lesson.text}
+        </p>
+      )}
+      {lesson.why && <p className="mt-1 text-sm text-fg-secondary">{lesson.why}</p>}
+      <p className="mt-2 text-xs text-fg-tertiary">
+        {t('agents.lessons.seenIn', { count: lesson.seenInRuns })}
+        {lesson.ownRuns.length > 0 && ': '}
+        {lesson.ownRuns.map((run, index) => (
+          <span key={`${run.chatId}-${run.endedAt}`}>
+            {index > 0 && ', '}
+            <Link
+              to={storedChatPath(agentId, run.chatId)}
+              className="text-primary-fg hover:underline"
+            >
+              {t('agents.lessons.runLink', { number: index + 1 })}
+            </Link>
+          </span>
+        ))}
+        {lesson.othersRuns > 0 && (
+          <span> {t('agents.lessons.othersRuns', { count: lesson.othersRuns })}</span>
+        )}
+      </p>
+      <p className="mt-1 text-xs text-fg-tertiary">
+        {t(
+          lesson.kind === 'instruction'
+            ? 'agents.lessons.approveAddsInstruction'
+            : 'agents.lessons.approveAddsMemory'
+        )}
+      </p>
+      {error && <p className="mt-2 text-sm text-danger-strong">{error}</p>}
+      <div className="mt-3 flex flex-wrap gap-2">
+        <button
+          type="button"
+          className={buttonPrimary}
+          disabled={busy || (editing && !text.trim())}
+          onClick={() => decide('approve')}
+        >
+          {t('agents.lessons.approve')}
+        </button>
+        {!editing && (
+          <button
+            type="button"
+            className={buttonSecondary}
+            disabled={busy}
+            onClick={() => setEditing(true)}
+          >
+            {t('agents.lessons.edit')}
+          </button>
+        )}
+        <button
+          type="button"
+          className={buttonSecondary}
+          disabled={busy}
+          onClick={() => decide('reject')}
+        >
+          {t('agents.lessons.reject')}
+        </button>
+      </div>
+    </li>
+  );
+}
+
+/**
+ * The Lessons tab of an agent (feature `agentLearning`, owner only): whether
+ * the agent learns from its runs, the lessons it proposes, and the ones it is
+ * still counting. Nothing changes the agent until the owner approves.
+ *
+ * @param {Object} props
+ * @param {Object} props.agent - The agent as its owner sees it.
+ * @param {(agent: Object) => void} props.onAgentChange - Called with the agent after a change.
+ */
+export default function AgentLessonsPanel({ agent, onAgentChange }) {
+  const { t, i18n } = useTranslation();
+  const announce = useAnnounce();
+  const id = useId();
+  const [data, setData] = useState(null);
+  const [error, setError] = useState(null);
+  const [settings, setSettings] = useState(agent.learning || DEFAULT_AGENT_LEARNING);
+  const [saving, setSaving] = useState(false);
+  const [collecting, setCollecting] = useState(false);
+  const [notice, setNotice] = useState(null);
+
+  useEffect(() => {
+    if (error) announce(error);
+  }, [error, announce]);
+
+  const load = useCallback(async () => {
+    try {
+      setData(await fetchAgentLessons(agent.id));
+      setError(null);
+    } catch (err) {
+      setError(errorMessage(err, t('agents.lessons.loadFailed')));
+    }
+  }, [agent.id, t]);
+
+  useEffect(() => {
+    load();
+  }, [load]);
+
+  async function saveSettings(next) {
+    setSaving(true);
+    setError(null);
+    try {
+      const saved = await updateAgent(agent.id, { learning: next });
+      setSettings(saved.learning || next);
+      onAgentChange?.(saved);
+      announce(t('agents.lessons.settingsSaved'));
+    } catch (err) {
+      setError(errorMessage(err, t('agents.lessons.saveFailed')));
+    } finally {
+      setSaving(false);
+    }
+  }
+
+  async function collect() {
+    setCollecting(true);
+    setError(null);
+    setNotice(null);
+    try {
+      const result = await collectAgentLessons(agent.id);
+      const message = t(`agents.lessons.outcome.${result.outcome}`, {
+        count: result.proposed
+      });
+      setNotice(message);
+      announce(message);
+      await load();
+    } catch (err) {
+      setError(errorMessage(err, t('agents.lessons.collectFailed')));
+    } finally {
+      setCollecting(false);
+    }
+  }
+
+  const items = data?.items || [];
+  const proposals = items.filter(item => item.status === 'proposed');
+  const candidates = items.filter(item => item.status === 'candidate');
+  const decided = items.filter(item => item.status === 'approved' || item.status === 'rejected');
+  const enabled = settings.enabled === true;
+
+  return (
+    <div className="space-y-6">
+      <section aria-labelledby={`${id}-settings`} className="rounded-xl border border-line p-4">
+        <h2 id={`${id}-settings`} className="text-sm font-semibold text-fg">
+          {t('agents.lessons.title')}
+        </h2>
+        <p className="mt-1 text-sm text-fg-secondary">
+          {t('agents.lessons.intro', {
+            minRuns: settings.minRuns,
+            windowDays: settings.windowDays
+          })}
+        </p>
+        <form
+          className="mt-3 space-y-3"
+          onSubmit={event => {
+            event.preventDefault();
+            saveSettings(settings);
+          }}
+        >
+          <label className="flex items-center gap-2 text-sm text-fg">
+            <input
+              type="checkbox"
+              checked={enabled}
+              disabled={saving}
+              onChange={event => saveSettings({ ...settings, enabled: event.target.checked })}
+              className="h-4 w-4 rounded border-line-control text-primary focus:ring-focus"
+            />
+            {t('agents.lessons.enabled')}
+          </label>
+          <div className="flex flex-wrap items-end gap-4">
+            <div>
+              <label
+                htmlFor={`${id}-min-runs`}
+                className="block text-xs font-medium text-fg-secondary"
+              >
+                {t('agents.lessons.minRuns')}
+              </label>
+              <input
+                id={`${id}-min-runs`}
+                type="number"
+                min={AGENT_LEARNING_LIMITS.minRunsMin}
+                max={AGENT_LEARNING_LIMITS.minRunsMax}
+                value={settings.minRuns}
+                onChange={event =>
+                  setSettings(prev => ({ ...prev, minRuns: Number(event.target.value) }))
+                }
+                className={inputClass}
+              />
+            </div>
+            <div>
+              <label
+                htmlFor={`${id}-window-days`}
+                className="block text-xs font-medium text-fg-secondary"
+              >
+                {t('agents.lessons.windowDays')}
+              </label>
+              <input
+                id={`${id}-window-days`}
+                type="number"
+                min={AGENT_LEARNING_LIMITS.windowDaysMin}
+                max={AGENT_LEARNING_LIMITS.windowDaysMax}
+                value={settings.windowDays}
+                onChange={event =>
+                  setSettings(prev => ({ ...prev, windowDays: Number(event.target.value) }))
+                }
+                className={inputClass}
+              />
+            </div>
+            <button type="submit" className={buttonSecondary} disabled={saving}>
+              {saving ? t('common.saving') : t('agents.lessons.saveSettings')}
+            </button>
+          </div>
+        </form>
+        <div className="mt-4 flex flex-wrap items-center gap-3">
+          <button
+            type="button"
+            className={buttonPrimary}
+            disabled={!enabled || collecting}
+            onClick={collect}
+          >
+            {collecting ? t('agents.lessons.collecting') : t('agents.lessons.collect')}
+          </button>
+          {data?.lastPassAt && (
+            <span className="text-xs text-fg-tertiary">
+              {t('agents.lessons.lastPass', {
+                when: formatDateTime(data.lastPassAt, i18n.language)
+              })}
+            </span>
+          )}
+        </div>
+        {notice && <p className="mt-2 text-sm text-fg-secondary">{notice}</p>}
+        {error && (
+          <div className="mt-3 rounded-lg border border-danger/30 bg-danger-subtle px-4 py-3 text-sm text-danger-strong">
+            {error}
+          </div>
+        )}
+      </section>
+
+      {!data && !error && <p className="text-sm text-fg-muted">{t('agents.list.loading')}</p>}
+
+      {data && (
+        <section aria-labelledby={`${id}-proposals`}>
+          <h2 id={`${id}-proposals`} className="text-sm font-semibold text-fg">
+            {proposals.length > 0
+              ? t('agents.lessons.proposals', { count: proposals.length })
+              : t('agents.lessons.proposalsNone')}
+          </h2>
+          {proposals.length === 0 ? (
+            <p className="mt-1 text-sm text-fg-muted">{t('agents.lessons.noProposals')}</p>
+          ) : (
+            <ul className="mt-2 space-y-3">
+              {proposals.map(lesson => (
+                <Proposal
+                  key={lesson.id}
+                  agentId={agent.id}
+                  lesson={lesson}
+                  onDecided={() => {
+                    setNotice(null);
+                    load();
+                  }}
+                />
+              ))}
+            </ul>
+          )}
+        </section>
+      )}
+
+      {candidates.length > 0 && (
+        <section aria-labelledby={`${id}-candidates`}>
+          <h2 id={`${id}-candidates`} className="text-sm font-semibold text-fg">
+            {t('agents.lessons.candidates')}
+          </h2>
+          <p className="mt-1 text-xs text-fg-tertiary">{t('agents.lessons.candidatesHint')}</p>
+          <ul className="mt-2 divide-y divide-line rounded-xl border border-line">
+            {candidates.map(lesson => (
+              <li key={lesson.id} className="px-4 py-2 text-sm">
+                <span className="text-fg">{lesson.text}</span>
+                <span className="ml-2 text-xs text-fg-tertiary">
+                  {t('agents.lessons.counted', {
+                    seen: lesson.seenInRuns,
+                    needed: lesson.runsNeeded
+                  })}
+                </span>
+              </li>
+            ))}
+          </ul>
+        </section>
+      )}
+
+      {decided.length > 0 && (
+        <details>
+          <summary className="cursor-pointer text-sm font-semibold text-fg">
+            {t('agents.lessons.decided', { count: decided.length })}
+          </summary>
+          <ul className="mt-2 divide-y divide-line rounded-xl border border-line">
+            {decided.map(lesson => (
+              <li key={lesson.id} className="px-4 py-2 text-sm">
+                <span className="text-fg">{lesson.text}</span>
+                <span className="ml-2 text-xs text-fg-tertiary">
+                  {t(`agents.lessons.status.${lesson.status}`)}
+                </span>
+              </li>
+            ))}
+          </ul>
+        </details>
+      )}
+    </div>
+  );
+}
