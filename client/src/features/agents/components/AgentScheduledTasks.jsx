@@ -4,6 +4,7 @@
 import { useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { useTranslation } from 'react-i18next';
+import { useAnnounce } from '../../../shared/announce/AnnouncerProvider';
 import Icon from '../../../shared/components/Icon';
 import { fetchScheduledTasksOfAgent } from '../../../api';
 import { SCHEDULED_PATH, scheduledTaskPath } from '../../tasks/routes';
@@ -17,7 +18,13 @@ import { SCHEDULED_PATH, scheduledTaskPath } from '../../tasks/routes';
  */
 export default function AgentScheduledTasks({ agentId }) {
   const { t } = useTranslation();
+  const announce = useAnnounce();
   const [state, setState] = useState({ loading: true, items: [], failed: false });
+
+  // A failed load is said through the page's one live region.
+  useEffect(() => {
+    if (state.failed) announce(t('agents.scheduled.loadFailed'));
+  }, [state.failed, announce, t]);
 
   useEffect(() => {
     let cancelled = false;
@@ -33,11 +40,7 @@ export default function AgentScheduledTasks({ agentId }) {
 
   if (state.loading) return <p className="text-sm text-fg-tertiary">{t('common.loading')}</p>;
   if (state.failed) {
-    return (
-      <p role="alert" className="text-sm text-danger">
-        {t('agents.scheduled.loadFailed')}
-      </p>
-    );
+    return <p className="text-sm text-danger">{t('agents.scheduled.loadFailed')}</p>;
   }
   if (state.items.length === 0) {
     return (

@@ -134,7 +134,7 @@ describe('the Agent field of a scheduled task', () => {
     await act(async () =>
       fireEvent.click(screen.getByRole('button', { name: 'Run as this agent' }))
     );
-    expect(screen.getByRole('alert')).toHaveTextContent('The agent cannot be used now');
+    expect(screen.getByText('The agent cannot be used now')).toBeInTheDocument();
   });
 });
 

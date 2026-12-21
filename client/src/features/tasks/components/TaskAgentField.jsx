@@ -4,6 +4,7 @@
 import { useEffect, useId, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { useTranslation } from 'react-i18next';
+import { useAnnounce } from '../../../shared/announce/AnnouncerProvider';
 import Icon from '../../../shared/components/Icon';
 import Modal from '../../../shared/components/Modal';
 import { fetchAgents, updateScheduledTask } from '../../../api';
@@ -33,6 +34,12 @@ export default function TaskAgentField({ task, readOnly = false, onChanged, appN
   const [confirmDetach, setConfirmDetach] = useState(false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState(null);
+  const announce = useAnnounce();
+
+  // An error is said through the page's one live region.
+  useEffect(() => {
+    if (error) announce(error);
+  }, [error, announce]);
 
   useEffect(() => {
     let cancelled = false;
@@ -106,18 +113,14 @@ export default function TaskAgentField({ task, readOnly = false, onChanged, appN
           )}
         </div>
       )}
-      {error && !picking && !confirmDetach && (
-        <p role="alert" className="mt-2 text-sm text-danger">
-          {error}
-        </p>
-      )}
+      {error && !picking && !confirmDetach && <p className="mt-2 text-sm text-danger">{error}</p>}
 
       <Modal isOpen={picking} onClose={() => setPicking(false)}>
         <form
           className="p-6 space-y-4"
           onSubmit={event => {
             event.preventDefault();
-            if (choice) save(choice);
+            if (choice) void save(choice);
           }}
         >
           <h2 id={`${baseId}-title`} className="text-lg font-semibold text-fg">
@@ -150,11 +153,7 @@ export default function TaskAgentField({ task, readOnly = false, onChanged, appN
           ) : (
             <p className="text-sm text-fg-secondary">{t('scheduledTasks.agent.noAgents')}</p>
           )}
-          {error && (
-            <p role="alert" className="text-sm text-danger">
-              {error}
-            </p>
-          )}
+          {error && <p className="text-sm text-danger">{error}</p>}
           <div className="flex justify-end gap-3">
             <button type="button" className={button} onClick={() => setPicking(false)}>
               {t('common.cancel')}
@@ -176,11 +175,7 @@ export default function TaskAgentField({ task, readOnly = false, onChanged, appN
           <p className="text-sm text-fg-secondary">
             {t('scheduledTasks.agent.detachText', { app: appName })}
           </p>
-          {error && (
-            <p role="alert" className="text-sm text-danger">
-              {error}
-            </p>
-          )}
+          {error && <p className="text-sm text-danger">{error}</p>}
           <div className="flex justify-end gap-3">
             <button type="button" className={button} onClick={() => setConfirmDetach(false)}>
               {t('common.cancel')}
