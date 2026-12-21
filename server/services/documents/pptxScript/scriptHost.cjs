@@ -53,6 +53,9 @@ const OFF_HEAP_GLOBALS = [
   'Atomics'
 ];
 
+/** The fixed script that removes {@link OFF_HEAP_GLOBALS} from a context. */
+const REMOVE_OFF_HEAP_GLOBALS = `for (const name of ${JSON.stringify(OFF_HEAP_GLOBALS)}) delete globalThis[name];`;
+
 const MAX_LOG_LINES = 50;
 
 function readInput() {
@@ -144,10 +147,8 @@ async function main() {
   // --max-old-space-size caps only the V8 heap: the backing stores of buffers
   // and WebAssembly memories live outside it. The script needs none of them
   // (PptxGenJS uses this host's own), so its context does not get them.
-  vm.runInContext(
-    `for (const name of ${JSON.stringify(OFF_HEAP_GLOBALS)}) delete globalThis[name];`,
-    context
-  );
+  // A fixed script of this file, no input.
+  vm.runInContext(REMOVE_OFF_HEAP_GLOBALS, context); // NOSONAR
   const source = `(async () => {\n${input.script}\n})()`;
   let compiled;
   try {
