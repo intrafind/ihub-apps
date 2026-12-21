@@ -24,6 +24,9 @@ import { useCanCreateScheduledTasks } from '../../../client/src/features/tasks/h
 
 // `t` reads the real English strings, so a key the page uses but en.json lacks fails here.
 // It must be one stable function, like react-i18next's: the page's `load` depends on it.
+jest.mock('../../../client/src/shared/contexts/AuthContext', () => ({
+  useAuth: () => ({ user: { id: 'u1', isAdmin: false } })
+}));
 jest.mock('react-i18next', () => {
   const en = require('../../../shared/i18n/en.json');
   const lookup = key => key.split('.').reduce((node, part) => node?.[part], en);

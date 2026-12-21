@@ -399,19 +399,20 @@ export class AgentRepository {
    * @param {string} [options.now]
    * @returns {Promise<{agent: Object, before: Object}|null>} null for an agent that is not provided
    */
-  async setIdentity(agentId, { identity, chatAccess }, { actor, now } = {}) {
+  async setIdentity(agentId, values, { actor, now } = {}) {
     if (!this.isAvailable() || !isAgentId(agentId)) return null;
     return this._withLock(agentId, async () => {
       const { agent, etag } = await this._load(agentId);
       if (!isProvidedAgent(agent)) return null;
       const before = { identity: agent.identity || null, chatAccess: agent.chatAccess || null };
       const next = { ...agent };
-      if (identity === null) {
+      // A key left out keeps what is stored; `identity: null` clears both.
+      if (values.identity === null) {
         delete next.identity;
         delete next.chatAccess;
       } else {
-        if (identity !== undefined) next.identity = identity;
-        if (chatAccess !== undefined) next.chatAccess = chatAccess;
+        if (Object.hasOwn(values, 'identity')) next.identity = values.identity;
+        if (Object.hasOwn(values, 'chatAccess')) next.chatAccess = values.chatAccess;
       }
       const same =
         JSON.stringify(next.identity || null) === JSON.stringify(before.identity) &&
