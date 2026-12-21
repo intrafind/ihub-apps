@@ -27,6 +27,7 @@
 
 import crypto from 'node:crypto';
 import configCache from '../../../configCache.js';
+import { buildFailoverPlan, failoverNeeds } from '../../routing/failover.js';
 import {
   abortChatRequest,
   activeRequests,
@@ -575,10 +576,89 @@ export function completedTurnResult({ result, run }) {
 export function answerFields(turn, extra) {
   const fields = { ...extra };
   // A label the host set already (the inference API's `app:<id>/<model>`) stays.
-  if (turn.model?.id && !fields.model) fields.model = turn.model.id;
+  // After a failover the answer names the model that wrote it.
+  const modelId = turn.failover?.model || turn.model?.id;
+  if (modelId && !fields.model) fields.model = modelId;
   // "Automatisch": the answer says why it ran on its model.
   if (turn.routing && !fields.routing) fields.routing = turn.routing;
+  // The person's model was busy or down and another one answered (#4516).
+  if (turn.failover && !fields.failover) fields.failover = publicFailover(turn.failover);
   return fields;
+}
+
+/**
+ * The model that wrote the answer: the turn's model, or after a failover the
+ * model that took over.
+ *
+ * @param {Object|null} model - The turn's model
+ * @param {Object|null} failover - `turn.failover`
+ * @returns {Object|null}
+ */
+export function answeringModel(model, failover) {
+  if (!failover?.model || failover.model === model?.id) return model || null;
+  let models = [];
+  try {
+    models = configCache.getModels?.()?.data || [];
+  } catch {
+    return model || null;
+  }
+  return models.find(candidate => candidate?.id === failover.model) || { id: failover.model };
+}
+
+/**
+ * A failover as the stream and the stored answer carry it: the model that was
+ * asked for, why it could not answer (a closed word) and whether iHub switched
+ * on its own (`auto`) or the person chose the other model (`ask`).
+ *
+ * @param {Object|null} failover - `turn.failover`
+ * @returns {{requested: string, reason: string, mode: string}|null}
+ */
+export function publicFailover(failover) {
+  if (!failover || typeof failover.requested !== 'string') return null;
+  return {
+    requested: failover.requested,
+    reason: typeof failover.reason === 'string' ? failover.reason : 'unavailable',
+    mode: failover.mode === 'ask' ? 'ask' : 'auto'
+  };
+}
+
+/**
+ * The failover plan of a chat turn (`routing/failover.js`): null when failover
+ * is off for the app or nothing could take over. A switch is recorded on the
+ * turn, so the answer names the model that wrote it and why.
+ *
+ * @param {Object} turn
+ * @returns {Object|null}
+ */
+export function chatFailoverPlan(turn) {
+  let policy = null;
+  let models = [];
+  try {
+    policy = configCache.getModelRouting?.() || null;
+    models = configCache.getModels?.()?.data || [];
+  } catch {
+    return null;
+  }
+  return buildFailoverPlan({
+    policy,
+    models,
+    app: turn.app || null,
+    user: turn.user || null,
+    model: turn.model,
+    routing: turn.routing,
+    needs: failoverNeeds({
+      messages: turn.llmMessages,
+      tools: Array.isArray(turn.loopTools) && turn.loopTools.length > 0
+    }),
+    onSwitch: ({ to, reason, mode }) => {
+      turn.failover = {
+        model: to.id,
+        requested: turn.failover?.requested || turn.model?.id,
+        reason,
+        mode
+      };
+    }
+  });
 }
 
 /**
@@ -1574,6 +1654,8 @@ export class ChatHost {
       seams: () => parts.trailing,
       meta: { stream: turn.stream },
       channel: parts.channel,
+      // When the model is busy or down: which model may take over (#4516).
+      failover: chatFailoverPlan(turn),
       toolContext: info => this._toolContext(turn, parts, info),
       completed: completedTurnResult,
       failed: ({ error }) => refusedRunResult(error)
@@ -1645,6 +1727,8 @@ export class ChatHost {
       runId: inputs.runId,
       kind: 'chat',
       model,
+      // When the model is busy or down: which model may take over (#4516).
+      failover: chatFailoverPlan(turn),
       messages: inputs.messages,
       ...(inputs.resume ? { resume: inputs.resume } : {}),
       tools: inputs.tools,
@@ -1796,6 +1880,8 @@ export class ChatHost {
       priorBasis: prior,
       contextTracker: parts.contextTracker,
       resumedAfterRestart: turn.resumedAfterRestart || null,
+      // Read when the turn ends: a failover happens while it runs.
+      failoverOf: () => turn.failover || null,
       signal: turn.controller.signal,
       structured: parts.outputSeam
         ? {
@@ -2364,7 +2450,8 @@ export class ChatHost {
     knowledgeScope = null,
     priorBasis = null,
     contextTracker = null,
-    resumedAfterRestart = null
+    resumedAfterRestart = null,
+    failoverOf = () => null
   }) {
     const svc = this.svc;
     // A continuation after an approval starts a new loop run: what the turn used
@@ -2427,9 +2514,12 @@ export class ChatHost {
       // `runTurn` passes a stream that holds the terminal frames back until the
       // answer is stored, so the client is told the turn is over only then.
       endRun: data => {
+        // Another model answered: the end of the run names it and why (#4516).
+        const failover = failoverOf();
         stream.emit(SSE_V2_EVENTS.RUN_ENDED, {
           ...(usage ? { usage } : {}),
           ...(context ? { context } : {}),
+          ...(failover ? { model: failover.model, failover: publicFailover(failover) } : {}),
           ...data
         });
       },
@@ -2439,12 +2529,14 @@ export class ChatHost {
       // turn. Set on the summary so every terminal branch below carries it onto
       // the stored message, and on `run/ended` so a ledger replay keeps it.
       attachProvenance: async () => {
+        // After a failover the record names the model that wrote the text.
+        const writer = answeringModel(model, failoverOf());
         const provenance = await recordTextOutput({
           outputId,
           text: summary.content,
           finalText: result.answerText,
-          model: { id: model?.id },
-          modelConfig: model,
+          model: { id: writer?.id },
+          modelConfig: writer,
           marking: result.marking?.text,
           user
         });

@@ -8,7 +8,8 @@
  * The levels, the rules that raise a turn's level from the guardrail
  * detectors' findings, the allowlist, minimum levels per app and group, the
  * rollout modes `off`, `observe` and `route`, and the router ("Automatisch")
- * with its candidates and a default model per level. Routes, the judge and
+ * with its candidates and a default model per level, and what happens when a
+ * model is busy or down (`failover`). Routes, the judge and
  * `manualSelection` follow with later releases; the schema is strict so a
  * misspelt key is refused rather than ignored.
  *
@@ -104,6 +105,30 @@ const routerSchema = z
   })
   .strict();
 
+/** What iHub does when a model is busy or down (#4516). */
+export const FAILOVER_MODES = Object.freeze(['off', 'ask', 'auto']);
+
+const failoverSchema = z
+  .object({
+    // `ask`: the chat offers the other model; `auto`: iHub switches on its own.
+    mode: z.enum(FAILOVER_MODES).optional().prefault('ask'),
+    // A different mode for single apps (`{ "hr-assistant": "off" }`).
+    appModes: z.record(z.string().min(1).max(200), z.enum(FAILOVER_MODES)).optional().prefault({}),
+    // A rate limit that asks for a longer wait than this fails over at once.
+    maxWaitSeconds: z.number().int().min(0).max(600).optional().prefault(20),
+    // A model that failed this often within the window is skipped for the cooldown.
+    circuit: z
+      .object({
+        failures: z.number().int().min(1).max(100).optional().prefault(3),
+        windowSeconds: z.number().int().min(1).max(3600).optional().prefault(60),
+        cooldownSeconds: z.number().int().min(1).max(3600).optional().prefault(60)
+      })
+      .strict()
+      .optional()
+      .prefault({})
+  })
+  .strict();
+
 export const modelRoutingConfigSchema = z
   .object({
     version: z.literal(1).optional().prefault(1),
@@ -156,7 +181,8 @@ export const modelRoutingConfigSchema = z
       .strict()
       .optional()
       .prefault({}),
-    router: routerSchema.optional().prefault({})
+    router: routerSchema.optional().prefault({}),
+    failover: failoverSchema.optional().prefault({})
   })
   .strict()
   .superRefine((policy, ctx) => {
@@ -254,5 +280,11 @@ export const MODEL_ROUTING_OFF = Object.freeze({
     },
     candidates: ['*'],
     levelDefaults: {}
+  },
+  failover: {
+    mode: 'ask',
+    appModes: {},
+    maxWaitSeconds: 20,
+    circuit: { failures: 3, windowSeconds: 60, cooldownSeconds: 60 }
   }
 });

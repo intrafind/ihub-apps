@@ -215,6 +215,8 @@ const OPTIONAL_MESSAGE_FIELDS = [
   'answerBasis',
   // Why an answer ran on its model under "Automatisch" (see services/routing/routeTurn.js).
   'routing',
+  // Another model answered because the person's was busy or down (#4516).
+  'failover',
   // How the run of an agent ended (see services/agents/agentRunEnd.js).
   'agentRun',
   // An answer continued after a server restart: `{ attempt, reason, at }`

@@ -84,6 +84,23 @@ Switch it on in `contents/config/modelRouting.json` (`mode: "route"`, or one app
 
 **Learn more:** [Automatic Model Routing](../../model-routing.md)
 
+## Another model answers when one is busy or down
+
+**For:** admins · **Available:** off until you list the models that may take over
+
+When a model is overloaded, rate limited or cannot be reached, your users no longer only see an
+error. The failed answer offers **Answer with …** another model, and one click sends the message
+again. Set the mode to `auto`, and iHub switches on its own and says so in **About this answer**.
+
+- Only models cleared for the same level take over, and an internal model never fails over to an
+  external one.
+- Models that keep failing are skipped for a minute.
+
+List the models on each model (`failover.models`); set the mode in
+`contents/config/modelRouting.json` (`failover.mode`).
+
+**Learn more:** [Automatic Model Routing](../../model-routing.md#when-a-model-is-busy-or-down)
+
 ## Let a Review Model Decide Which Tool Calls Need a Person
 
 **For:** admins · **Available:** off by default; switch it on and choose a model

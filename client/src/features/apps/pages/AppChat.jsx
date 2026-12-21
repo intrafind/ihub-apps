@@ -2286,6 +2286,19 @@ function AppChat({
     setPendingAutoSubmit(true);
   };
 
+  /**
+   * The model was busy or down and the person chose the model offered instead
+   * (#4516): the chat switches to it and sends the question again.
+   *
+   * @param {string} messageId - The failed answer
+   * @param {string} modelId - The model to answer with
+   */
+  const handleResendWithModel = (messageId, modelId) => {
+    if (typeof modelId !== 'string' || !modelId) return;
+    setSelectedModel(modelId);
+    handleResendMessage(messageId);
+  };
+
   // Fires the actual resubmission only after the state handleResendMessage
   // just set (input/variables/files) has committed — see the comment there.
   useEffect(() => {
@@ -3962,6 +3975,7 @@ function AppChat({
                               onDelete={deleteMessage}
                               onEdit={handleEditMessage}
                               onResend={handleResendMessage}
+                              onResendWithModel={handleResendWithModel}
                               // Editing starts a typed run voice mode knows nothing about.
                               editable={!voiceMode.active}
                               appId={appId}
@@ -4021,6 +4035,7 @@ function AppChat({
                               onDelete={deleteMessage}
                               onEdit={handleEditMessage}
                               onResend={handleResendMessage}
+                              onResendWithModel={handleResendWithModel}
                               // Editing starts a typed run voice mode knows nothing about.
                               editable={!voiceMode.active}
                               appId={appId}
@@ -4075,6 +4090,7 @@ function AppChat({
                           onDelete={deleteMessage}
                           onEdit={handleEditMessage}
                           onResend={handleResendMessage}
+                          onResendWithModel={handleResendWithModel}
                           // Editing starts a typed run voice mode knows nothing about.
                           editable={!voiceMode.active}
                           appId={appId}
@@ -4114,6 +4130,7 @@ function AppChat({
                         onDelete={deleteMessage}
                         onEdit={handleEditMessage}
                         onResend={handleResendMessage}
+                        onResendWithModel={handleResendWithModel}
                         // Editing starts a typed run voice mode knows nothing about.
                         editable={!voiceMode.active}
                         appId={appId}

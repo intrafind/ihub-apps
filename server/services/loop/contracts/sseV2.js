@@ -73,7 +73,9 @@ export const failureCauseFields = {
   /** Host (and port) that was called; administrators only. */
   host: z.string().max(255).optional(),
   /** Socket or certificate code (e.g. `SELF_SIGNED_CERT_IN_CHAIN`); administrators only. */
-  errorCode: z.string().max(64).optional()
+  errorCode: z.string().max(64).optional(),
+  /** The model was busy or down, and this one could answer instead (#4516). */
+  failoverModel: z.string().max(200).optional()
 };
 
 export const streamErrorData = z.object({
@@ -98,6 +100,17 @@ export const routingData = z.object({
   because: z.string().nullable().prefault(null),
   kinds: z.array(z.string()).prefault([]),
   sticky: z.boolean().prefault(false)
+});
+
+/**
+ * The person's model was busy or down and another one answered (#4516): the
+ * model asked for, why it could not answer (`rate_limit`, `overloaded`,
+ * `unavailable`, `timeout`, `circuit`) and whether iHub switched on its own.
+ */
+export const failoverData = z.object({
+  requested: z.string(),
+  reason: z.string(),
+  mode: z.enum(['auto', 'ask'])
 });
 
 export const runStartedData = z.object({
@@ -226,6 +239,9 @@ export function compactedFrameOf(info, status = 'completed') {
 export const runEndedData = z.object({
   status: z.enum(RUN_STATUSES),
   finishReason: z.string().nullable().prefault(null),
+  /** The model that answered, when it is not the one `run/started` named (a failover). */
+  model: z.string().optional(),
+  failover: failoverData.optional(),
   usage: usageSchema.optional(),
   /** The context window's state when the run ended. */
   context: contextUsageData.optional(),

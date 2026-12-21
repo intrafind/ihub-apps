@@ -37,6 +37,8 @@ function MessageLog({
   onDelete,
   onEdit,
   onResend,
+  // The model was busy or down: answer with the model offered (#4516).
+  onResendWithModel = null,
   appId,
   chatId,
   modelId,
@@ -284,6 +286,7 @@ function MessageLog({
                 onDelete={onDelete}
                 onEdit={onEdit}
                 onResend={onResend}
+                onResendWithModel={onResendWithModel}
                 editable={editable}
                 readOnly={readOnly}
                 appId={appId}

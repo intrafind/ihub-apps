@@ -1314,7 +1314,8 @@ export class RunService {
    * @param {Readonly<Object>} spec - {@link turnLoopSpec}
    * @param {Object} host - the turn: `interactions`, `principal`, `buildLogData`,
    *   `interactionBindings`, `structuredOutput`, `projectionSeams`, `seams`, `meta`,
-   *   `channel`, `toolContext(info)`, `completed`, `failed`
+   *   `channel`, `failover` (the failover plan, or null), `toolContext(info)`,
+   *   `completed`, `failed`
    * @returns {Promise<Object>}
    */
   async _runTurn(spec, host) {
@@ -1420,6 +1421,8 @@ export class RunService {
             signal: turn.signal,
             timeoutMs: turn.timeoutMs,
             refs: turn.refs,
+            // When the model is busy or down: which model may take over (#4516).
+            ...(host.failover ? { failover: host.failover } : {}),
             // Seams read the run's context here; it is frozen.
             meta: { ...host.meta, run },
             seams,

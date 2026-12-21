@@ -3668,6 +3668,7 @@
           "default": "object",
           "description": "object",
           "enabled": "object",
+          "failover": "object",
           "hint": "object",
           "id": "object",
           "imageGeneration": "object",

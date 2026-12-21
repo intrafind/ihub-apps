@@ -679,6 +679,15 @@ iHub product counters & gauges:
 - `ihub.routing.detector_errors` - counter of the turns whose sensitivity check failed; such a turn
   counts at least at the policy's `unsure.detectorError` level (an app or group minimum can raise
   it further). A rising count means the checks are broken
+- `ihub.model.failovers` - counter of model calls that failed for load or an outage before
+  anything was written (#4516), by `gen_ai.request.model` (the model that failed),
+  `failover.reason` (`rate_limit`, `overloaded`, `unavailable`, `timeout`, `circuit`) and
+  `failover.outcome` (`switched`: another model took over on its own; `offered`: the chat offered
+  another model; `no_candidate`: no model may take over). Alert when one model fails over more than
+  a few times an hour
+- `ihub.model.circuit_open` - gauge, `1` per `gen_ai.request.model` while the model is skipped
+  after failing `failover.circuit.failures` times within `failover.circuit.windowSeconds`. A worker
+  process tells the others over the cluster bus, so each process reports the models it skips
 - `ihub.ifinder.browser.requests` + `ihub.ifinder.browser.duration` - counter and histogram
   (seconds) of the interactive iFinder requests of the iFinder browser
   (`/api/integrations/ifinder/profiles…`, `/api/integrations/ifinder/documents/_search`,

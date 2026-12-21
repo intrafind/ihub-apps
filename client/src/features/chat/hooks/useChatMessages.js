@@ -88,6 +88,9 @@ export function transformStoredMessage(msg) {
   // Why it ran on that model under "Automatisch" (stored as `routing`).
   if (msg.role === 'assistant' && msg.routing && typeof msg.routing === 'object')
     message.routing = msg.routing;
+  // Another model answered because the person's was busy or down (stored as `failover`).
+  if (msg.role === 'assistant' && msg.failover && typeof msg.failover === 'object')
+    message.failover = msg.failover;
   // What the answer is based on: the kinds of source the server named. A message
   // stored without it shows no basis chip.
   if (Array.isArray(msg.answerBasis) && msg.answerBasis.length > 0) {

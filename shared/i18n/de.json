@@ -1032,6 +1032,12 @@
     "showThoughts": "Denkprozess anzeigen"
   },
   "chatMessage": {
+    "failover": {
+      "offer": "{{requested}} ist gerade ausgelastet oder nicht erreichbar. {{offered}} kann stattdessen antworten.",
+      "offerUnnamed": "Das Modell ist gerade ausgelastet oder nicht erreichbar. {{offered}} kann stattdessen antworten.",
+      "accept": "Mit {{offered}} antworten",
+      "retry": "Erneut versuchen"
+    },
     "user": "Sie",
     "assistant": "Assistent",
     "system": "System",
@@ -1081,6 +1087,8 @@
       "aiShort": "KI",
       "model": "Modell",
       "modelSentence": "Geschrieben von {{model}}.",
+      "failoverBusy": "{{model}} hat geantwortet, weil {{requested}} ausgelastet war.",
+      "failoverDown": "{{model}} hat geantwortet, weil {{requested}} nicht erreichbar war.",
       "sentence": "Diese Antwort wurde von einer KI erstellt, auf Grundlage von {{what}}.",
       "sentenceModel": "Diese Antwort wurde von einer KI erstellt, auf Grundlage des Wissens des Modells.",
       "sentenceWorkflow": "Diese Antwort wurde von einer KI in einem Workflow erstellt.",

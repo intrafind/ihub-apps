@@ -51,6 +51,34 @@ export function answerModelName(modelId, models, language) {
   return name || modelId;
 }
 
+/** The failover reasons that mean "busy"; the others mean "could not be reached". */
+const BUSY_REASONS = new Set(['rate_limit', 'overloaded']);
+
+/**
+ * Why another model answered (#4516): "GPT answered because EU-GPT was busy."
+ *
+ * @param {{requested: string, reason: string}} failover
+ * @param {string} modelName - The model that answered
+ * @param {Array<Object>} models
+ * @param {Function} t
+ * @param {string} [language]
+ * @returns {string}
+ */
+export function failoverSentence(failover, modelName, models, t, language) {
+  const requested = answerModelName(failover?.requested, models, language) || '';
+  return BUSY_REASONS.has(failover?.reason)
+    ? t('chatMessage.answerBasis.failoverBusy', {
+        model: modelName,
+        requested,
+        defaultValue: '{{model}} answered because {{requested}} was busy.'
+      })
+    : t('chatMessage.answerBasis.failoverDown', {
+        model: modelName,
+        requested,
+        defaultValue: '{{model}} answered because {{requested}} could not be reached.'
+      });
+}
+
 /** One section of the popover, named by its heading. */
 function Section({ title, children, testId }) {
   const headingId = useId();
@@ -215,6 +243,7 @@ function BasisPopover({
   models,
   modelName,
   routing,
+  failover,
   panelProps
 }) {
   const { t, i18n } = useTranslation();
@@ -254,17 +283,27 @@ function BasisPopover({
         <p className="m-0 text-gray-700 dark:text-gray-300">{sentence}</p>
       </Section>
 
-      {/* "Automatisch": the model and why, always (the details do not say why). */}
-      {modelName && routing && (
+      {/* "Automatisch" or a failover: the model and why, always (the details do not say why). */}
+      {modelName && (routing || failover) && (
         <Section title={t('chatMessage.answerBasis.model', 'Model')} testId="answer-basis-model">
-          <p className="m-0 text-fg-secondary" data-testid="answer-basis-routing">
-            {routingSentence(routing, routerOf(models), modelName, t, i18n?.language)}
-          </p>
+          {routing && (
+            <p className="m-0 text-fg-secondary" data-testid="answer-basis-routing">
+              {routingSentence(routing, routerOf(models), modelName, t, i18n?.language)}
+            </p>
+          )}
+          {failover && (
+            <p
+              className={`${routing ? 'mt-1 ' : ''}m-0 text-fg-secondary`}
+              data-testid="answer-basis-failover"
+            >
+              {failoverSentence(failover, modelName, models, t, i18n?.language)}
+            </p>
+          )}
         </Section>
       )}
 
       {/* The details below name the model already when the answer has them. */}
-      {modelName && !routing && !records.some(record => record.kind === 'text') && (
+      {modelName && !routing && !failover && !records.some(record => record.kind === 'text') && (
         <Section title={t('chatMessage.answerBasis.model', 'Model')} testId="answer-basis-model">
           <p className="m-0 text-fg-secondary">
             {t('chatMessage.answerBasis.modelSentence', 'Written by {{model}}.', {
@@ -349,6 +388,7 @@ function BasisChip({
   models,
   modelName,
   routing,
+  failover,
   className = ''
 }) {
   const { t, i18n } = useTranslation();
@@ -436,6 +476,7 @@ function BasisChip({
           models={models}
           modelName={modelName}
           routing={routing}
+          failover={failover}
           panelProps={popover}
         />
       )}
@@ -494,6 +535,8 @@ function UnavailableChip({ projects, newest, t }) {
  * @param {string} [props.modelId] - The model that wrote the answer (`run/started.model`,
  *   stored as `modelId`): named in the popover, never on the chip, which stays for the AI
  *   statement and where the answer comes from
+ * @param {Object} [props.failover] - The person's model was busy or down and this one
+ *   answered (`run/ended.failover`, stored as `failover`): the popover says so
  * @param {Object} [props.routing] - Why "Automatisch" picked the model (`run/started.routing`,
  *   stored as `routing`): the popover says that it picked the model and why
  * @param {boolean} [props.newest=false] - Whether this is the newest answer of the chat
@@ -508,6 +551,7 @@ function AnswerBasis({
   models,
   modelId,
   routing = null,
+  failover = null,
   newest = false,
   className = ''
 }) {
@@ -532,6 +576,7 @@ function AnswerBasis({
           models={models}
           modelName={modelName}
           routing={modelName ? routing : null}
+          failover={modelName ? failover : null}
         />
       )}
       {unavailable.length > 0 && <UnavailableChip projects={unavailable} newest={newest} t={t} />}

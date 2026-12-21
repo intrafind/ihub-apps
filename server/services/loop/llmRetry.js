@@ -145,6 +145,8 @@ export function computeRetryDelayMs(
  * @param {(ms: number, signal?: AbortSignal) => Promise<void>} [opts.sleep]
  * @param {(err: Error) => boolean} [opts.isTransient]
  * @param {AbortSignal} [opts.signal] - aborting it ends a pending backoff at once
+ * @param {number} [opts.giveUpAfterMs] - a wait longer than this is not taken: the
+ *   error is thrown at once (another model can take over instead, #4516)
  * @returns {Promise<any>}
  */
 export async function runWithRetries(
@@ -154,7 +156,8 @@ export async function runWithRetries(
     onRetry,
     sleep = abortableSleep,
     isTransient = isTransientLlmError,
-    signal
+    signal,
+    giveUpAfterMs
   } = {}
 ) {
   const budget = Number.isFinite(maxRetries) && maxRetries >= 0 ? maxRetries : 0;
@@ -167,6 +170,7 @@ export async function runWithRetries(
       const delayMs = computeRetryDelayMs(attempt, {
         retryAfterMs: typeof err?.retryAfterMs === 'number' ? err.retryAfterMs : null
       });
+      if (Number.isFinite(giveUpAfterMs) && delayMs > giveUpAfterMs) throw err;
       if (onRetry) onRetry({ attempt, err, delayMs });
       await sleep(delayMs, signal);
     }

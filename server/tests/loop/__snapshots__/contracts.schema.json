@@ -5553,6 +5553,10 @@
               "errorCode": {
                 "type": "string",
                 "maxLength": 64
+              },
+              "failoverModel": {
+                "type": "string",
+                "maxLength": 200
               }
             },
             "required": ["code", "message", "retryable"],
@@ -5737,6 +5741,26 @@
               },
               "finishReason": {
                 "type": ["string", "null"]
+              },
+              "model": {
+                "type": "string"
+              },
+              "failover": {
+                "type": "object",
+                "properties": {
+                  "requested": {
+                    "type": "string"
+                  },
+                  "reason": {
+                    "type": "string"
+                  },
+                  "mode": {
+                    "type": "string",
+                    "enum": ["auto", "ask"]
+                  }
+                },
+                "required": ["requested", "reason", "mode"],
+                "additionalProperties": false
               },
               "usage": {
                 "type": "object",
@@ -6039,6 +6063,10 @@
                   "errorCode": {
                     "type": "string",
                     "maxLength": 64
+                  },
+                  "failoverModel": {
+                    "type": "string",
+                    "maxLength": 200
                   }
                 },
                 "required": ["message"],

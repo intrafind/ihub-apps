@@ -46,6 +46,9 @@ import { isDnsFailure } from '../../utils/dnsGuard.js';
 import configCache from '../../configCache.js';
 import { isClearedFor } from '../../../shared/routing/levels.js';
 import { chatLevelOf } from '../routing/chatLevels.js';
+import { failoverReasonOf } from '../routing/failover.js';
+import { isCircuitOpen, recordModelFailure, recordModelSuccess } from '../routing/modelCircuit.js';
+import { recordModelFailover } from '../../telemetry/metrics.js';
 import config from '../../config.js';
 import { findByIdCaseInsensitive } from '../../utils/resourceLookup.js';
 import ApiKeyVerifier from '../../utils/ApiKeyVerifier.js';
@@ -743,7 +746,96 @@ export class LLMClient {
     return isClearedFor(levels, model, level);
   }
 
+  /**
+   * Run one model call. With a failover plan (`params.failover`, from
+   * `services/routing/failover.js`), a call that fails for load or an outage
+   * before anything was written moves to another model: at once in `auto`, or
+   * as an offer the person accepts in `ask` (the error then carries
+   * `failover: { model, reason }`). Every such failure counts towards the
+   * model's circuit, with or without a plan.
+   *
+   * @param {Object} params - See {@link LLMClient#_executeOn}
+   * @returns {Promise<AsyncIterable<Object> & {result: Function}>}
+   */
   async execute(params) {
+    const plan = params?.failover || null;
+    let model =
+      plan?.current ||
+      params?.model ||
+      (plan
+        ? this.findModel(params.modelId, { includeDisabled: params.includeDisabled === true })
+        : null);
+    const tried = new Set();
+    let firstError = null;
+    let firstReason = null;
+    for (;;) {
+      if (model?.id) tried.add(model.id);
+      // A model in its break is skipped when another can take over.
+      if (plan && model?.id && isCircuitOpen(model.id) && plan.next(model, tried)) {
+        const next = plan.next(model, tried);
+        if (plan.mode === 'auto') {
+          recordModelFailover({ modelId: model.id, reason: 'circuit', outcome: 'switched' });
+          plan.switchTo(next, { from: model, reason: 'circuit' });
+          model = next;
+          continue;
+        }
+      }
+      try {
+        const stream = await this._executeOn(model ? { ...params, model } : params);
+        if (model?.id) recordModelSuccess(model.id);
+        return stream;
+      } catch (err) {
+        const reason = failoverReasonOf(err);
+        if (reason && model?.id) recordModelFailure(model.id, plan?.circuit ?? this._circuit());
+        // A candidate that cannot take the turn (its own guardrail, the
+        // person's usage limit for it) is passed over; the first failure stays
+        // what the person is told.
+        const candidateRefused = firstError && !reason;
+        if (!plan || (!reason && !candidateRefused)) throw firstError || err;
+        if (!firstError) {
+          firstError = err;
+          firstReason = reason;
+        }
+        const next = plan.next(model, tried);
+        if (!next) {
+          recordModelFailover({
+            modelId: plan.current?.id || firstError.modelId || model?.id,
+            reason: firstReason,
+            outcome: 'no_candidate'
+          });
+          throw firstError;
+        }
+        if (plan.mode !== 'auto') {
+          recordModelFailover({ modelId: model?.id, reason: firstReason, outcome: 'offered' });
+          firstError.failover = { model: next.id, reason: firstReason };
+          throw firstError;
+        }
+        recordModelFailover({
+          modelId: model?.id,
+          reason: reason || firstReason,
+          outcome: 'switched'
+        });
+        plan.switchTo(next, { from: model, reason: reason || firstReason });
+        model = next;
+      }
+    }
+  }
+
+  /** The circuit settings of the routing policy as configured now. */
+  _circuit() {
+    try {
+      return configCache.getModelRouting?.()?.failover?.circuit;
+    } catch {
+      return undefined;
+    }
+  }
+
+  /**
+   * One model call on one model (see {@link LLMClient#execute}).
+   *
+   * @private
+   */
+  async _executeOn(params) {
     const {
       messages: callerMessages,
       options = {},
@@ -1154,6 +1246,9 @@ export class LLMClient {
           signal: callSignal,
           maxRetries: Number.isFinite(retries) ? retries : this.maxRetries,
           sleep: this.sleep,
+          // A failover plan with a model to switch to does not sit out a long
+          // `Retry-After`: the other model answers sooner.
+          giveUpAfterMs: params.failover?.hasCandidate?.() ? params.failover.maxWaitMs : undefined,
           onRetry: ({ attempt, err, delayMs }) => {
             callTelemetry?.retried(attempt + 1, err);
             logger.warn('Transient LLM error — retrying', {
