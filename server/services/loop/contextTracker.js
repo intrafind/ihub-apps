@@ -368,14 +368,21 @@ export function createContextTracker(model, { prior = null, resent = false } = {
     /**
      * Another model took over the turn (a failover): the window is that
      * model's from here on. The previous answer's count was another model's,
-     * so it is no longer a starting point.
+     * so it is no longer a starting point: before a provider count, the
+     * figures so far are dropped rather than carried over to the new window.
+     * A model without a known window has no figure.
      * @param {Object} next - the model that answers now
      */
     useModel(next) {
       contextWindow = Number(next?.contextWindow) || 0;
       maxOutputTokens = Number(next?.maxOutputTokens) || 0;
-      if (!anchor) previous = null;
-      if (latest) state(latest.inputTokens, latest.source);
+      if (!anchor) {
+        previous = null;
+        start = null;
+        latest = null;
+        return;
+      }
+      latest = latest && contextWindow ? state(latest.inputTokens, latest.source) : null;
     },
     /**
      * The live figure with what fills it (#4486), for the transcript and the

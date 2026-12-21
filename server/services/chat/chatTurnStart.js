@@ -50,7 +50,7 @@ import { resolveChatScopes, resolveChatSearches } from '../integrations/scopes/i
 import { appendMcpAppContext, renderMcpAppContext } from '../mcp/mcpAppContext.js';
 import { startAgentProcedure, tryHandleMentionWorkflow } from '../workflow/mentionWorkflow.js';
 import { candidateModels, observeSensitivity } from '../routing/observeTurn.js';
-import { mayTakeOver } from '../routing/failover.js';
+import { failoverNeeds, mayTakeOver } from '../routing/failover.js';
 import {
   checkStoredRoute,
   lastRoutedModelOf,
@@ -1215,21 +1215,33 @@ async function checkFailoverOffer(draft) {
   const models = configCache.getModels()?.data || [];
   const byId = id => models.find(model => model.id.toLowerCase() === String(id).toLowerCase());
   const original = byId(from);
+  // Spelled as the person's pick may be: the configured id is kept from here on.
   const offered = candidateModels(models, draft.chatApp, draft.user).find(
-    model => model.id === offeredId
+    model => model.id.toLowerCase() === String(offeredId).toLowerCase()
   );
   const chatLevel = (await draft.repository?.getChat?.(request.chatId))?.sensitivity?.level ?? null;
   const allowed =
     original &&
     offered &&
-    mayTakeOver({ levels: policy?.levels || [], original, candidate: offered, chatLevel });
+    mayTakeOver({
+      levels: policy?.levels || [],
+      original,
+      candidate: offered,
+      chatLevel,
+      // What the conversation needs of the model (pictures, its length); the
+      // tools are checked when the request is built.
+      needs: failoverNeeds({ messages: draft.conversation })
+    });
   if (!allowed) {
     const message = await draft.getLocalizedError('failoverOfferUnavailable', {}, draft.language);
     return refused(409, message, { code: 'FAILOVER_OFFER_UNAVAILABLE' });
   }
+  draft.settings = { ...settings, modelId: offered.id };
   draft.failover = {
     model: offered.id,
     requested: original.id,
+    // Why the first model failed is not sent back with the offer; About this
+    // answer says the person chose the model (`mode: 'ask'`).
     reason: 'unavailable',
     mode: 'ask'
   };

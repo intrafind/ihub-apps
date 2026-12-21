@@ -652,6 +652,8 @@ export function chatFailoverPlan(turn) {
       messages: turn.llmMessages,
       tools: Array.isArray(turn.loopTools) && turn.loopTools.length > 0
     }),
+    // An offer the person accepted never moves on to a third model by itself.
+    askOnly: turn.failover?.mode === 'ask' && !turn.routing,
     // Called once the model that took over answers, not when it is picked.
     onSwitch: ({ to, reason, mode }) => {
       turn.failover = {

@@ -197,6 +197,8 @@ export function failoverCandidates({
  * @param {Object} input.model - The turn's model
  * @param {Object|null} [input.routing] - The routing decision, for "Automatisch"
  * @param {Object} [input.needs] - From {@link failoverNeeds}
+ * @param {boolean} [input.askOnly] - Never switch on its own (an offer the person
+ *   accepted: a second failure offers again)
  * @param {(info: {from: Object, to: Object, reason: string, mode: string}) => void} [input.onSwitch]
  *   Called once the model that took over starts answering
  * @returns {Object|null}
@@ -209,6 +211,7 @@ export function buildFailoverPlan({
   model,
   routing = null,
   needs = {},
+  askOnly = false,
   onSwitch = null
 }) {
   if (!model) return null;
@@ -217,7 +220,7 @@ export function buildFailoverPlan({
   if (configured === 'off') return null;
   if (!routed && !(model.failover?.models || []).length) return null;
   // "Automatisch" left the choice to iHub: it switches on its own.
-  const mode = routed ? 'auto' : configured;
+  const mode = askOnly ? 'ask' : routed ? 'auto' : configured;
   const chatLevel = routed ? routing.level : null;
   let pending = null;
   const plan = {

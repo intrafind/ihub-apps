@@ -11631,7 +11631,8 @@
         "audio": "Audio recording"
       },
       "outdated_one": "{{count}} outdated document is being refreshed; this answer used its stored text",
-      "outdated_other": "{{count}} outdated documents are being refreshed; this answer used their stored text"
+      "outdated_other": "{{count}} outdated documents are being refreshed; this answer used their stored text",
+      "failoverChosen": "You chose {{model}} because {{requested}} could not answer."
     },
     "provenance": {
       "model": "Model",

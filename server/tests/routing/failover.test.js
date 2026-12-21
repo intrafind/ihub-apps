@@ -154,6 +154,20 @@ describe('failover: which failures move the turn', () => {
     ]) {
       assert.equal(failoverReasonOf(new LLMError('x', { code })), null, code);
     }
+    // The caller's own deadline for the whole call is no outage of the model.
+    for (const providerCode of ['TIMEOUT', 'WALL_CLOCK']) {
+      assert.equal(
+        failoverReasonOf(new LLMError('late', { code: LLM_ERROR_CODES.TIMEOUT, providerCode })),
+        null,
+        providerCode
+      );
+    }
+    assert.equal(
+      failoverReasonOf(
+        new LLMError('idle', { code: LLM_ERROR_CODES.TIMEOUT, providerCode: 'STREAM_IDLE_TIMEOUT' })
+      ),
+      'timeout'
+    );
     // A host name that does not resolve is a setup mistake.
     assert.equal(
       failoverReasonOf(new LLMError('dns', { code: LLM_ERROR_CODES.NETWORK, providerCode: 'DNS' })),
@@ -350,6 +364,18 @@ describe('failover: the circuit', () => {
     receiveRemoteFailureForTests({ modelId: 'eu-gpt', at: now, circuit: null });
     assert.equal(isCircuitOpen('eu-gpt'), false);
     assert.equal(recordModelFailure('eu-gpt'), true);
+  });
+
+  it('ignores a failure another worker reports after its window ended', () => {
+    let now = 1_000_000;
+    resetModelCircuitsForTests({ clock: () => now });
+    recordModelFailure('eu-gpt');
+    now += 1_000;
+    recordModelFailure('eu-gpt');
+    receiveRemoteFailureForTests({ modelId: 'eu-gpt', at: now - 62_000, circuit: null });
+    assert.equal(isCircuitOpen('eu-gpt'), false, 'a stale failure opens nothing');
+    now += 1_000;
+    assert.equal(recordModelFailure('eu-gpt'), true, 'the recent ones still count');
   });
 
   it('forgets failures older than the window', () => {

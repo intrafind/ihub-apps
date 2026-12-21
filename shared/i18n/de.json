@@ -1148,7 +1148,8 @@
         "audio": "Audioaufnahme"
       },
       "outdated_one": "{{count}} veraltetes Dokument wird aktualisiert; diese Antwort hat seinen gespeicherten Text verwendet",
-      "outdated_other": "{{count}} veraltete Dokumente werden aktualisiert; diese Antwort hat ihren gespeicherten Text verwendet"
+      "outdated_other": "{{count}} veraltete Dokumente werden aktualisiert; diese Antwort hat ihren gespeicherten Text verwendet",
+      "failoverChosen": "Sie haben {{model}} gewählt, weil {{requested}} nicht antworten konnte."
     },
     "provenance": {
       "model": "Modell",

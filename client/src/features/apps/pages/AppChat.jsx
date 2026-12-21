@@ -2325,6 +2325,8 @@ function AppChat({
   const handleResendWithModel = (messageId, modelId, { failoverFrom = null } = {}) => {
     if (typeof modelId !== 'string' || !modelId) return;
     if (!canResend(messages, messageId, app)) return;
+    // The resend would be dropped while an attachment is processed, with the offer gone.
+    if (fileUploadHandler.isAttachmentProcessing) return;
     setSelectedModel(modelId);
     failoverFromRef.current =
       typeof failoverFrom === 'string' && failoverFrom && failoverFrom !== modelId
@@ -2931,6 +2933,10 @@ function AppChat({
     { voiceText, typedInVoiceMode = false, text } = {}
   ) => {
     e.preventDefault();
+    // An accepted failover offer (#4516) belongs to this send only: taken now,
+    // so a send that stops early below leaves nothing for a later message.
+    const failoverFrom = failoverFromRef.current;
+    failoverFromRef.current = null;
     const isVoiceTurn = typeof voiceText === 'string';
     const ownText = isVoiceTurn ? voiceText : text;
     // A spoken or automatic turn is its own message: a file staged in the
@@ -3089,9 +3095,8 @@ function AppChat({
         ? { projects: attachedProjectIds }
         : {}),
       // An accepted failover offer (#4516): the model that could not answer.
-      ...(failoverFromRef.current ? { failoverFrom: failoverFromRef.current } : {})
+      ...(failoverFrom ? { failoverFrom } : {})
     };
-    failoverFromRef.current = null;
 
     debugLog('📤 Sending message with params:', params);
 

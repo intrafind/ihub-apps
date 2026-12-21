@@ -1353,6 +1353,7 @@ export class LLMClient {
           giveUpAfterMs: params.failover?.hasCandidate?.(model, params.failoverTried)
             ? params.failover.maxWaitMs
             : undefined,
+          giveUpOn: err => failoverReasonOf(err) !== null,
           onRetry: ({ attempt, err, delayMs }) => {
             callTelemetry?.retried(attempt + 1, err);
             logger.warn('Transient LLM error — retrying', {

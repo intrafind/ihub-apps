@@ -66,6 +66,14 @@ const BUSY_REASONS = new Set(['rate_limit', 'overloaded']);
  */
 export function failoverSentence(failover, modelName, models, t, language) {
   const requested = answerModelName(failover?.requested, models, language) || '';
+  // An offer the person accepted: the server does not keep why the first model failed.
+  if (failover?.mode === 'ask') {
+    return t('chatMessage.answerBasis.failoverChosen', {
+      model: modelName,
+      requested,
+      defaultValue: 'You chose {{model}} because {{requested}} could not answer.'
+    });
+  }
   return BUSY_REASONS.has(failover?.reason)
     ? t('chatMessage.answerBasis.failoverBusy', {
         model: modelName,

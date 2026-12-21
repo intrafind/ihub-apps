@@ -60,6 +60,8 @@ function open(modelId, until) {
 function countFailure(modelId, at, circuit) {
   const settings = settingsOf(circuit);
   const since = Math.max(at, now()) - settings.windowSeconds * 1000;
+  // A failure reported late by another worker may already be out of the window.
+  if (at <= since) return false;
   const recent = (failures.get(modelId) || []).filter(time => time > since);
   recent.push(at);
   failures.set(modelId, recent);

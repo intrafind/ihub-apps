@@ -38,6 +38,10 @@ export function failoverReasonOf(err) {
   if (status === 502 || status === 504) return FAILOVER_REASONS.UNAVAILABLE;
   if (status !== null) return null;
   if (err.code === LLM_ERROR_CODES.TIMEOUT) {
+    // The caller's own deadline for the whole call (a chat title, a review)
+    // ran out: it also covers iHub's own checks, so it says nothing about the
+    // model. Only a connect, header or stream-idle timeout does.
+    if (err.providerCode === 'TIMEOUT' || err.providerCode === 'WALL_CLOCK') return null;
     return err.providerCode === 'CONNECT_TIMEOUT'
       ? FAILOVER_REASONS.UNAVAILABLE
       : FAILOVER_REASONS.TIMEOUT;
