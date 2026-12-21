@@ -64,6 +64,21 @@ function shortHash(text) {
   return createHash('sha256').update(text).digest('hex').slice(0, 12);
 }
 
+/** Whether `?include=` asks for the router entries. */
+function wantsRouters(include) {
+  return String(include ?? '')
+    .split(',')
+    .map(entry => entry.trim())
+    .includes('routers');
+}
+
+/** The router entries for a chat model list (`include=routers`), possibly none. */
+function routersFor(requestedTypes, models) {
+  if (!requestedTypes.includes('chat')) return [];
+  const router = publicRouterEntry(configCache.getModelRouting(), models);
+  return router ? [router] : [];
+}
+
 /** Model types `GET /api/models?type=` lists. */
 const MODEL_TYPES = new Set(['chat', 'transcription', 'tts']);
 
@@ -184,16 +199,9 @@ export default function registerModelRoutes(app, { getLocalizedError }) {
     // `include=routers`: the router ("Automatisch") too, when it can be chosen
     // (automatic model routing in route mode). A list of its own, so every
     // caller that reads `items` keeps getting models only.
-    const includeRouters = String(req.query.include ?? '')
-      .split(',')
-      .map(entry => entry.trim())
-      .includes('routers');
-    const router =
-      includeRouters && requestedTypes.includes('chat')
-        ? publicRouterEntry(configCache.getModelRouting(), models)
-        : null;
+    const includeRouters = wantsRouters(req.query.include);
     const body = includeRouters
-      ? { items: sanitizedModels, routers: router ? [router] : [] }
+      ? { items: sanitizedModels, routers: routersFor(requestedTypes, models) }
       : { items: sanitizedModels };
     // The router follows `modelRouting.json`, which the models' ETag does not.
     const etagParts = [
