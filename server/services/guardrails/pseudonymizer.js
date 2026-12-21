@@ -25,10 +25,11 @@ export const PLACEHOLDER_HINT =
 
 /**
  * The most characters the stream holds back while a placeholder may still be
- * open. The longest placeholder as written back, `%5B` + a kind of
- * {@link MAX_KIND_LENGTH} + `_` + six digits + `%5D`, is shorter.
+ * open. The longest placeholder as written back is shorter: `%5B` + a kind of
+ * {@link MAX_KIND_LENGTH} with every `_` escaped as `\_` + `\_` + six
+ * digits + `%5D` (3 + 48 + 2 + 6 + 3 = 62).
  */
-export const MAX_HOLD_BACK = 40;
+export const MAX_HOLD_BACK = 64;
 
 /** The longest placeholder kind, so every placeholder fits the hold-back. */
 const MAX_KIND_LENGTH = 24;

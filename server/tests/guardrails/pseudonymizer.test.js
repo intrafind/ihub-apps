@@ -252,6 +252,13 @@ describe('unmasking', () => {
       out += unmasker.push(piece);
     out += unmasker.flush();
     assert.equal(out, 'x K-1234 y');
+    // The longest form: URL-encoded with every underscore escaped, split before `5D`.
+    const escaped = `%5B${token.slice(1, -1).replaceAll('_', '\\_')}%5D`;
+    const streamed = createUnmasker(masked.map);
+    let again = streamed.push(`a ${escaped.slice(0, -2)}`);
+    again += streamed.push(`${escaped.slice(-2)} b`);
+    again += streamed.flush();
+    assert.equal(again, 'a K-1234 b');
     const digits = maskGuardrail({
       detectors: [{ type: 'regex', label: 'account2', pattern: 'K-\\d{4}' }]
     });
