@@ -436,6 +436,16 @@ const baseModelConfigSchema = z
     // with who approved it, when and on what basis. Unset means the lowest
     // level. Never derived from the provider or the host.
     dataHandling: dataHandlingSchema.optional(),
+    // How the router ("Automatisch", #2900) treats the model: `autoSelectable:
+    // false` keeps it out (very expensive models, or one an integration is tied
+    // to); `tier` orders the cleared models when nothing else decides.
+    routing: z
+      .object({
+        autoSelectable: z.boolean().optional(),
+        tier: z.enum(['small', 'standard', 'frontier']).optional()
+      })
+      .strict()
+      .optional(),
 
     // API Key configuration - stored encrypted on server
     apiKey: z.string().optional(), // Encrypted API key for this model

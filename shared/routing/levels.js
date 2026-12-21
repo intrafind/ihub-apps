@@ -18,8 +18,27 @@
 /** The most levels a policy may define (also bounds the `level_rank` metric label). */
 export const MAX_LEVELS = 8;
 
-/** The rollout states. Later releases add `route` and `enforce`. */
-export const ROUTING_MODES = Object.freeze(['off', 'observe']);
+/**
+ * The rollout states: `observe` counts what routing would do; `route` routes
+ * the turns that ask for the router ("Automatisch"). `enforce` follows later.
+ */
+export const ROUTING_MODES = Object.freeze(['off', 'observe', 'route']);
+
+/**
+ * The id of the router a person or an app picks instead of a model. A model
+ * with this id makes routing unavailable (the model keeps working).
+ */
+export const ROUTER_ID = 'auto';
+
+/**
+ * Whether a model id names the router (in any casing, as model ids are matched).
+ *
+ * @param {unknown} id
+ * @returns {boolean}
+ */
+export function isRouterId(id) {
+  return typeof id === 'string' && id.toLowerCase() === ROUTER_ID;
+}
 
 /**
  * The position of a level in the list, from 0 (lowest).

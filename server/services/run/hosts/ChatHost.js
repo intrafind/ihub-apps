@@ -576,7 +576,27 @@ export function answerFields(turn, extra) {
   const fields = { ...extra };
   // A label the host set already (the inference API's `app:<id>/<model>`) stays.
   if (turn.model?.id && !fields.model) fields.model = turn.model.id;
+  // "Automatisch": the answer says why it ran on its model.
+  if (turn.routing && !fields.routing) fields.routing = turn.routing;
   return fields;
+}
+
+/**
+ * The routing decision as the stream and the stored answer carry it: no model
+ * id (the answer names its model) and nothing but closed words and ids.
+ *
+ * @param {Object|null} routing - The decision (`routeChatTurn`)
+ * @returns {Object|null}
+ */
+export function publicRouting(routing) {
+  if (!routing || typeof routing !== 'object' || typeof routing.level !== 'string') return null;
+  return {
+    router: typeof routing.router === 'string' ? routing.router : 'auto',
+    level: routing.level,
+    because: typeof routing.because === 'string' ? routing.because : null,
+    kinds: Array.isArray(routing.kinds) ? routing.kinds.filter(k => typeof k === 'string') : [],
+    sticky: routing.sticky === true
+  };
 }
 
 export class ChatHost {
@@ -952,7 +972,8 @@ export class ChatHost {
       knowledgeScope = null,
       integrationScopes = {},
       integrationSearches = {},
-      toolSelection = null
+      toolSelection = null,
+      routing = null
     } = prep;
     const persist = persistence?.repository ? persistence : null;
     // The run limits of the turn: whether a person waits for it, and what
@@ -962,6 +983,8 @@ export class ChatHost {
     return {
       spec,
       prep,
+      // "Automatisch": why the turn runs on its model (`routing/routeTurn.js`).
+      routing: publicRouting(routing),
       chatId,
       messageId,
       activatedSkills,
@@ -1191,7 +1214,8 @@ export class ChatHost {
       ownerId: persist.ownerId,
       identityMode: persist.identityMode,
       appId: turn.app?.id,
-      modelId: turn.model?.id,
+      // A routed turn: the chat keeps "Automatisch", the answer names the model.
+      modelId: persist.chatModelId ?? turn.model?.id,
       settings: persist.settings,
       variables: persist.variables,
       runId,
@@ -1264,6 +1288,7 @@ export class ChatHost {
     stream.emit(SSE_V2_EVENTS.RUN_STARTED, {
       kind: 'chat',
       ...(turn.model?.id ? { model: turn.model.id } : {}),
+      ...(turn.routing ? { routing: turn.routing } : {}),
       refs: turn.refs
     });
     // Continued after a restart: the client replaces the text the run had
@@ -1863,7 +1888,8 @@ export class ChatHost {
         chatModel: model,
         appId: turn.app?.id,
         language: turn.language,
-        firstAnswerOnly: true
+        firstAnswerOnly: true,
+        contentLevel: turn.routing?.level ?? null
       });
     }
     // A leftover the caller starts as the next turn (`chatTurnStart.js`).

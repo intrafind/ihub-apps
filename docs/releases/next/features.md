@@ -46,11 +46,9 @@ same on every page.
 
 **For:** users · **Available:** on by default
 
-The chip under each answer now ends with the name of the model that wrote it, for example
-**Model knowledge · GPT-4o**. You see it on every answer, also after you reopen a chat. When
-automatic model routing picks the model for you later, this is where you see its choice.
-
-**About this answer** names the model too. Answers written before this update show no model.
+Open **About this answer** under an answer to see the name of the model that wrote it. You see it
+on every answer, also after you reopen a chat. When automatic model routing picks the model for you
+later, this is where you see its choice. Answers written before this update show no model.
 
 **Learn more:** [Answer Sources](../../answer-sources.md)
 
@@ -67,6 +65,22 @@ their models.
 - The counts are in the telemetry metric `ihub.routing.decisions`, without text or names.
 
 Switch it on in `contents/config/modelRouting.json` (`mode: "observe"`).
+
+**Learn more:** [Automatic Model Routing](../../model-routing.md)
+
+## Let iHub pick a cleared model for each message
+
+**For:** admins · **Available:** off by default; switch it on in a file
+
+Your users can choose **Automatic** (Automatisch) in the model picker. iHub then runs each message
+on a model you cleared for how sensitive the chat is. A chat never goes down a level, and a message
+with no cleared model is refused instead of sent elsewhere.
+
+- **About this answer** names the model and says that Automatic picked it and why.
+- A chat above the lowest level shows a lock with the level's name in its header.
+- Chat titles and summaries also go only to cleared models.
+
+Switch it on in `contents/config/modelRouting.json` (`mode: "route"`, or one app in `appModes`).
 
 **Learn more:** [Automatic Model Routing](../../model-routing.md)
 

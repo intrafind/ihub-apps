@@ -15,7 +15,7 @@ import { ROUTING_MODES } from '../../../shared/routing/levels.js';
  *
  * @param {Object|null|undefined} policy - A validated `modelRouting.json`
  * @param {string} [appId]
- * @returns {'off'|'observe'}
+ * @returns {'off'|'observe'|'route'}
  */
 export function routingModeFor(policy, appId) {
   if (!policy || typeof policy !== 'object') return 'off';
