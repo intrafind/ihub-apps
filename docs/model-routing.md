@@ -1,22 +1,26 @@
 ---
-description: "Find out how sensitive your users' chats are, and which models are cleared for that, before automatic model routing goes live."
+description: "Let iHub pick, for each message, a model you cleared for how sensitive the chat is, and find out first what that would change."
 audience: admin
 type: reference
 ---
 
 # Automatic Model Routing
 
-Automatic model routing will pick, for each chat turn, a model that you cleared for how sensitive
-the turn is. This release has the first part: **observe mode**. It counts how sensitive the
-turns of your users are and what routing would do with them. It changes nothing: every chat keeps
-the model it has today.
+Automatic model routing picks, for each message, a model that you cleared for how sensitive the
+chat is. Your users choose **Automatic** (Automatisch) in the model picker, and iHub does the rest.
+There are two steps:
 
-Use it to answer two questions before routing goes live:
+- **Observe mode** counts how sensitive your users' messages are and what routing would do with
+  them. It changes nothing for your users.
+- **Route mode** offers **Automatic** in the chat. Each message runs on a model cleared for the
+  chat's level, and the chat never becomes less sensitive.
 
-- How many turns contain bank details, tax ids, secrets or the words you list?
-- Would those turns have a model cleared for them, or would they be refused?
+Start with observe mode to answer two questions:
 
-Observe mode is set in a file for now. The admin page follows with routing.
+- How many messages contain bank details, tax ids, secrets or the words you list?
+- Would those messages have a model cleared for them, or would they be refused?
+
+Both modes are set in a file for now. The admin page follows later.
 
 ## Switch observe mode on
 
@@ -31,8 +35,8 @@ Observe mode is set in a file for now. The admin page follows with routing.
    "appModes": { "hr-assistant": "observe" },
    ```
 
-- `mode` is `off` (the default) or `observe`, for every app.
-- `appModes` sets a different mode for single apps.
+- `mode` is `off` (the default), `observe` or `route`, for every app.
+- `appModes` sets a different mode for single apps, for example `route` for one app first.
 
 A file that is not valid is refused. Routing then stays off, or keeps the last valid copy, and the
 server log says why.
@@ -86,6 +90,62 @@ unknown level, counts as cleared for the lowest level only. iHub never sets it f
 `approvedBy`, `approvedAt` and `reference` are your own record of who approved the clearance. They
 stay on the server: the model list that users' browsers load carries only `maxSensitivity`.
 
+## Offer Automatic in the chat
+
+Set `mode`, or the app's entry in `appModes`, to `route`. Users then find **Automatic** at the top
+of the model picker in those apps. Nothing is preselected: a user chooses it, or an app has
+`"preferredModel": "auto"`. An app that lists `allowedModels` offers it only when the list holds
+`auto`; with `["auto"]` alone, users can choose only **Automatic**, and it picks from every model
+the app may use.
+
+For each message, iHub:
+
+1. Works out the chat's level: the rules on the whole conversation, the minimum levels of the app
+   and the user's groups, and the level the chat reached before. A chat never goes down a level.
+2. Keeps only the models the user may use in the app that are cleared for that level, can do what
+   the message needs (a picture needs a model that can see it) and are not left out of routing.
+3. Picks one: the chat's last model while it is still allowed, else the level's default, else the
+   best model by tier.
+
+If no model is cleared, the message is refused with **409** and a clear message. It is never sent
+to another model.
+
+Each answer says **Automatic · model name**, and **About this answer** says why, for example
+"Your chat counts as Confidential because it holds an IBAN." Once a chat is above the lowest level,
+its header shows a lock with the level's name.
+
+### The router block
+
+```json
+"router": {
+  "name": { "en": "Automatic", "de": "Automatisch" },
+  "description": { "en": "Picks a suitable approved model for each message." },
+  "candidates": ["*"],
+  "levelDefaults": { "confidential": "local-mistral" }
+}
+```
+
+- `name` and `description`: what users see in the model picker.
+- `candidates`: the models Automatic may pick from. `*` means every model the user may use.
+- `levelDefaults`: the model to prefer for a level, when it is allowed.
+
+On a model, `routing` tunes the pick:
+
+```json
+"routing": { "tier": "standard", "autoSelectable": true }
+```
+
+- `tier` is `small`, `standard` (the default) or `frontier`. Automatic prefers `standard`, then
+  `frontier`, then `small`.
+- `"autoSelectable": false` keeps a model out of Automatic. Users can still choose it by hand.
+
+**A model named `auto`.** If one of your models has the id `auto`, Automatic is not offered, and
+your model keeps working as before. Rename the model to use Automatic.
+
+**Other model calls of the chat.** Chat titles, the summaries that keep a long chat within the
+model's limit, goal checks and the tool approval review go only to models cleared for the chat's
+level. If the title model is not cleared, the chat gets no generated title.
+
 ## What you see
 
 Observe mode counts in the telemetry metrics `ihub.routing.decisions` and
@@ -95,6 +155,9 @@ counts once, by outcome:
 - `would_pass`: the turn's model is cleared for the turn's level.
 - `would_reroute`: another model the user may use is cleared.
 - `would_refuse`: no model the user may use is cleared.
+
+In route mode each message that asks for Automatic counts once, by outcome: `routed` (a model was
+picked), `kept` (the chat stayed on its model) or `refused` (no model was cleared).
 
 The count holds the level's rank, never a text, a value or a person. The check runs after the turn
 has started, so the answer does not wait for it. It still uses CPU on the same server, about 1 to

@@ -1340,6 +1340,8 @@
     "noCompatibleModels": "Keine kompatiblen KI-Modelle für diese Anwendung gefunden. Die Anwendung erfordert spezifische Modellfunktionen, die nicht verfügbar sind. Bitte wenden Sie sich an Ihren Administrator.",
     "noModelIdProvided": "Kein Modell ausgewählt. Bitte wählen Sie ein KI-Modell, um fortzufahren.",
     "noModelsForUser": "Sie haben keine Berechtigung, auf KI-Modelle zuzugreifen. Bitte wenden Sie sich an Ihren Administrator, um Zugriff anzufordern.",
+    "routingUnavailable": "Die automatische Modellwahl ist hier nicht verfügbar. Wählen Sie ein Modell und senden Sie die Nachricht erneut.",
+    "routingNoEligibleModel": "Kein freigegebenes Modell kann diese Nachricht verarbeiten. Es wurde nichts gesendet. Entfernen Sie die vertraulichen Inhalte, beginnen Sie einen neuen Chat oder fragen Sie Ihren Administrator, welches Modell dafür freigegeben ist.",
     "malformedModelResponse": "Das KI-Modell hat eine unvollständige Antwort zurückgegeben und es konnte keine Antwort generiert werden. Dies kann gelegentlich auftreten – bitte senden Sie Ihre Nachricht erneut.",
     "outputValidationFailed": "Die Antwort des KI-Modells entsprach nicht dem geforderten Ausgabeformat.",
     "apiKeyUnreadable": "Der für das Modell {modelId} gespeicherte API-Schlüssel kann nicht entschlüsselt werden. Der Verschlüsselungsschlüssel des Servers ist nicht der, mit dem er gespeichert wurde. Ein Administrator muss den Schlüssel erneut eingeben (Admin › Modelle) oder als Umgebungsvariable bereitstellen.",
@@ -17640,6 +17642,28 @@
       "button": "Als Workflow speichern",
       "saving": "Wird gespeichert…",
       "failed": "Der Plan konnte nicht als Workflow gespeichert werden."
+    }
+  },
+  "modelRouting": {
+    "router": {
+      "name": "Automatisch",
+      "hint": "Wählt ein Modell, das sehen darf, wie vertraulich Ihr Chat ist",
+      "badge": "Nur für Ihren Chat freigegebene Modelle"
+    },
+    "reason": {
+      "chose": "{{router}} hat {{model}} für diese Nachricht gewählt.",
+      "rule": "Ihr Chat gilt als {{level}}, weil er {{kinds}} enthält.",
+      "keyword": "Ihr Chat gilt als {{level}}, weil er eine Kennzeichnung enthält.",
+      "app": "Chats in dieser App gelten mindestens als {{level}}.",
+      "group": "Ihre Chats gelten mindestens als {{level}}.",
+      "chat": "Eine frühere Nachricht hat diesen Chat als {{level}} eingestuft.",
+      "unsure": "Ihr Chat gilt als {{level}}, weil er nicht vollständig geprüft werden konnte.",
+      "policy": "Jeder Chat gilt mindestens als {{level}}.",
+      "none": "Nichts in Ihrem Chat brauchte ein strengeres Modell.",
+      "sticky": "Der Chat bleibt bei diesem Modell, solange es erlaubt ist."
+    },
+    "chatLevel": {
+      "title": "Dieser Chat gilt als {{level}}. Nur dafür freigegebene Modelle antworten."
     }
   }
 }

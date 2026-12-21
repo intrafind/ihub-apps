@@ -8,7 +8,11 @@ import Icon from '../../../shared/components/Icon';
 import { useKeyboardNavigation } from '../../../shared/hooks/useKeyboardNavigation';
 import { modelSupportsWebSearch } from '../webSearch';
 import { matchesModelFilter, modelSupportsTools } from '../../../../../shared/modelCapabilities.js';
-import { isTranscriptionModel } from '../../../utils/modelFiltering';
+import {
+  isRouterEntry,
+  isTranscriptionModel,
+  routerAvailableFor
+} from '../../../utils/modelFiltering';
 import useMyUsage, { mostUrgentBucket } from '../../../shared/hooks/useMyUsage';
 import { formatTimeUntil, windowLabel } from '../../../shared/utils/usageFormat';
 import { appHasToolBindings } from '../../../shared/utils/boundIntegrationRefs';
@@ -40,11 +44,15 @@ function ModelSelector({
   const dropdownRef = useRef(null);
   const menuRef = useRef(null);
 
-  // Filter models if app has allowedModels specified
+  // The router ("Automatisch") only where its rollout mode lets it be chosen;
+  // then the app's allowedModels, when it lists any.
+  const offered = models.filter(
+    model => !isRouterEntry(model) || routerAvailableFor(model, app?.id)
+  );
   const availableModels =
     app?.allowedModels && app.allowedModels.length > 0
-      ? models.filter(model => app.allowedModels.includes(model.id))
-      : models;
+      ? offered.filter(model => app.allowedModels.includes(model.id))
+      : offered;
 
   // Apply additional filters from settings
   let filteredModels = availableModels;
@@ -185,7 +193,15 @@ function ModelSelector({
                 const usageBucket = mostUrgentBucket(
                   bucketsForModel(model.id).filter(b => b.scope === 'model')
                 );
-                const desc = getLocalizedContent(model.description, currentLanguage);
+                const router = isRouterEntry(model);
+                const desc =
+                  getLocalizedContent(model.description, currentLanguage) ||
+                  (router
+                    ? t(
+                        'modelRouting.router.hint',
+                        'Picks a model that may see how sensitive your chat is'
+                      )
+                    : '');
                 const isSelected = model.id === selectedModel;
                 // Web search apps mark each model: globe where web search
                 // works with it, greyed out where it does not.
@@ -238,6 +254,14 @@ function ModelSelector({
                                   percent: Math.round(usageBucket.percent),
                                   window: windowLabel(usageBucket.window, t).toLowerCase()
                                 })}
+                          </div>
+                        )}
+                        {router && (
+                          /* The router picks the model per message: the chat
+                             then names the model under each answer. */
+                          <div className="mt-0.5 flex items-center gap-1 text-xs font-medium text-indigo-600 dark:text-indigo-400">
+                            <Icon name="sparkles" size="xs" aria-hidden="true" />
+                            {t('modelRouting.router.badge', 'Only models cleared for your chat')}
                           </div>
                         )}
                         {isTranscriptionModel(model) && (

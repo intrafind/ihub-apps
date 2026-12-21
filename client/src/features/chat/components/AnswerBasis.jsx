@@ -7,6 +7,7 @@ import { Link } from 'react-router-dom';
 import Icon from '../../../shared/components/Icon';
 import { getLocalizedContent } from '../../../utils/localizeContent';
 import { usePopoverPanel } from '../hooks/usePopoverPanel';
+import { routerName, routerOf, routingSentence } from '../utils/routingReason';
 import { ProvenanceDetails } from './ProvenanceInfo';
 import ProviderMark from './ProviderMark';
 import {
@@ -213,6 +214,7 @@ function BasisPopover({
   chatId,
   models,
   modelName,
+  routing,
   panelProps
 }) {
   const { t, i18n } = useTranslation();
@@ -252,8 +254,17 @@ function BasisPopover({
         <p className="m-0 text-gray-700 dark:text-gray-300">{sentence}</p>
       </Section>
 
+      {/* "Automatisch": the model and why, always (the details do not say why). */}
+      {modelName && routing && (
+        <Section title={t('chatMessage.answerBasis.model', 'Model')} testId="answer-basis-model">
+          <p className="m-0 text-fg-secondary" data-testid="answer-basis-routing">
+            {routingSentence(routing, routerOf(models), modelName, t, i18n?.language)}
+          </p>
+        </Section>
+      )}
+
       {/* The details below name the model already when the answer has them. */}
-      {modelName && !records.some(record => record.kind === 'text') && (
+      {modelName && !routing && !records.some(record => record.kind === 'text') && (
         <Section title={t('chatMessage.answerBasis.model', 'Model')} testId="answer-basis-model">
           <p className="m-0 text-fg-secondary">
             {t('chatMessage.answerBasis.modelSentence', 'Written by {{model}}.', {
@@ -337,6 +348,7 @@ function BasisChip({
   chatId,
   models,
   modelName,
+  routing,
   className = ''
 }) {
   const { t, i18n } = useTranslation();
@@ -408,6 +420,15 @@ function BasisChip({
               className="inline-flex min-w-0 items-center gap-1.5"
             >
               <span aria-hidden="true">·</span>
+              {/* Picked by the router: its name first ("Automatisch · Model"). */}
+              {routing && (
+                <>
+                  <span data-testid="answer-basis-router-name" className="shrink-0">
+                    {routerName(routerOf(models), i18n?.language, t)}
+                  </span>
+                  <span aria-hidden="true">·</span>
+                </>
+              )}
               <span className="max-w-[7rem] truncate @sm:max-w-[12rem]">{modelName}</span>
             </span>
           )}
@@ -434,6 +455,7 @@ function BasisChip({
           chatId={chatId}
           models={models}
           modelName={modelName}
+          routing={routing}
           panelProps={popover}
         />
       )}
@@ -491,6 +513,8 @@ function UnavailableChip({ projects, newest, t }) {
  * @param {Array<Object>} [props.models] - Model list, for the model's display name
  * @param {string} [props.modelId] - The model that wrote the answer (`run/started.model`,
  *   stored as `modelId`): named in the chip and the popover
+ * @param {Object} [props.routing] - Why "Automatisch" picked the model (`run/started.routing`,
+ *   stored as `routing`): the chip starts with the router's name, the popover says why
  * @param {boolean} [props.newest=false] - Whether this is the newest answer of the chat
  */
 function AnswerBasis({
@@ -502,6 +526,7 @@ function AnswerBasis({
   chatId,
   models,
   modelId,
+  routing = null,
   newest = false,
   className = ''
 }) {
@@ -525,6 +550,7 @@ function AnswerBasis({
           chatId={chatId}
           models={models}
           modelName={modelName}
+          routing={modelName ? routing : null}
         />
       )}
       {unavailable.length > 0 && <UnavailableChip projects={unavailable} newest={newest} t={t} />}

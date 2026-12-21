@@ -977,3 +977,65 @@ describe('every answer names the model that wrote it', () => {
     expect(headings()).toContain('Modell');
   });
 });
+
+describe('an answer "Automatisch" picked the model for says so and why', () => {
+  const ROUTER = {
+    id: 'auto',
+    router: true,
+    name: { en: 'Automatic', de: 'Automatisch' },
+    levels: [
+      { id: 'public', name: { en: 'Public', de: 'Öffentlich' } },
+      { id: 'confidential', name: { en: 'Confidential', de: 'Vertraulich' } }
+    ]
+  };
+  const MODELS = [ROUTER, { id: 'onprem', name: { en: 'Mistral on site', de: 'Mistral intern' } }];
+  const ROUTING = {
+    router: 'auto',
+    level: 'confidential',
+    because: 'rule',
+    kinds: ['iban'],
+    sticky: false
+  };
+
+  it('starts the model part of the chip with the router name', () => {
+    renderBasis({
+      answerBasis: [{ kind: 'model' }],
+      modelId: 'onprem',
+      models: MODELS,
+      routing: ROUTING
+    });
+    expect(within(chip()).getByTestId('answer-basis-router-name')).toHaveTextContent('Automatic');
+    expect(within(chip()).getByTestId('answer-basis-model-name')).toHaveTextContent(
+      'Automatic·Mistral on site'
+    );
+  });
+
+  it('says why in the popover, even when the answer has details', () => {
+    renderBasis({
+      answerBasis: [{ kind: 'model' }],
+      modelId: 'onprem',
+      models: MODELS,
+      routing: ROUTING,
+      provenance: PROVENANCE
+    });
+    open();
+    const reason = screen.getByTestId('answer-basis-routing');
+    expect(reason).toHaveTextContent('Automatic chose Mistral on site for this message.');
+    expect(reason).toHaveTextContent('Your chat counts as Confidential because it holds');
+  });
+
+  it('says it in German', () => {
+    mockLanguage = 'de';
+    renderBasis({
+      answerBasis: [{ kind: 'model' }],
+      modelId: 'onprem',
+      models: MODELS,
+      routing: { ...ROUTING, because: 'chat', kinds: [], sticky: true }
+    });
+    expect(within(chip()).getByTestId('answer-basis-router-name')).toHaveTextContent('Automatisch');
+    open();
+    expect(screen.getByTestId('answer-basis-routing')).toHaveTextContent(
+      'Automatisch hat Mistral intern für diese Nachricht gewählt. Eine frühere Nachricht hat diesen Chat als Vertraulich eingestuft. Der Chat bleibt bei diesem Modell, solange es erlaubt ist.'
+    );
+  });
+});

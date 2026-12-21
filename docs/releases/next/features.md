@@ -28,6 +28,22 @@ Switch it on in `contents/config/modelRouting.json` (`mode: "observe"`).
 
 **Learn more:** [Automatic Model Routing](../../model-routing.md)
 
+## Let iHub pick a cleared model for each message
+
+**For:** admins · **Available:** off by default; switch it on in a file
+
+Your users can choose **Automatic** (Automatisch) in the model picker. iHub then runs each message
+on a model you cleared for how sensitive the chat is. A chat never goes down a level, and a message
+with no cleared model is refused instead of sent elsewhere.
+
+- Each answer shows **Automatic · model name**, and **About this answer** says why.
+- A chat above the lowest level shows a lock with the level's name in its header.
+- Chat titles and summaries also go only to cleared models.
+
+Switch it on in `contents/config/modelRouting.json` (`mode: "route"`, or one app in `appModes`).
+
+**Learn more:** [Automatic Model Routing](../../model-routing.md)
+
 ## Let a Review Model Decide Which Tool Calls Need a Person
 
 **For:** admins · **Available:** off by default; switch it on and choose a model

@@ -25,6 +25,7 @@ import logger from '../../utils/logger.js';
 import llmClient from '../loop/LLMClient.js';
 import { isAnonymousUser } from '../loop/runIdentity.js';
 import { canUserAccessResource } from '../../utils/authorization.js';
+import { isClearedFor } from '../../../shared/routing/levels.js';
 import { chatTitleSettings } from './chatPersistence.js';
 import { MAX_GENERATED_TITLE_LENGTH } from './ChatRepository.js';
 
@@ -136,10 +137,16 @@ function isTextModel(model) {
  * @param {string} [params.configuredId] - `chats.titles.modelId`.
  * @param {Object|null} [params.chatModel] - The chat's own model.
  * @param {Object|null} params.user - The user the chat belongs to.
+ * @param {string|null} [params.contentLevel] - The chat's level: only a model cleared for it.
  * @returns {Object|null} The model, or null when none may be used.
  */
-export function resolveTitleModel({ configuredId, chatModel, user }) {
-  const permitted = model => canUserAccessResource(user, 'models', model.id);
+export function resolveTitleModel({ configuredId, chatModel, user, contentLevel = null }) {
+  // A chat with a level (automatic model routing) is titled only by a model
+  // cleared for it: the title call carries the chat's first exchange.
+  const cleared = model =>
+    !contentLevel ||
+    isClearedFor(configCache.getModelRouting?.()?.levels || null, model, contentLevel);
+  const permitted = model => canUserAccessResource(user, 'models', model.id) && cleared(model);
   if (configuredId) {
     const configured = llmClient.resolveModel({
       modelId: configuredId,
@@ -162,6 +169,8 @@ export function resolveTitleModel({ configuredId, chatModel, user }) {
  * @param {Object|null} params.chatModel - The model the chat ran on.
  * @param {string} [params.appId] - App id, for the usage record.
  * @param {string} [params.language] - UI language, for the model call.
+ * @param {string|null} [params.contentLevel] - How sensitive the chat is (automatic model
+ *   routing): the title is written only by a model cleared for it, or not at all.
  * @param {boolean} [params.firstAnswerOnly=false] - Only when the answer just
  *   stored is the chat's first (the end of a turn). Off when a temporary chat
  *   is kept, which may hold several answers and has not been titled yet.
@@ -174,7 +183,8 @@ export async function generateChatTitle({
   chatModel,
   appId,
   language,
-  firstAnswerOnly = false
+  firstAnswerOnly = false,
+  contentLevel = null
 }) {
   try {
     const settings = chatTitleSettings(configCache.getPlatform?.() || {});
@@ -182,7 +192,12 @@ export async function generateChatTitle({
       return { status: 'skipped' };
     }
     // Before reading the chat: no model this user may use, no work.
-    const model = resolveTitleModel({ configuredId: settings.modelId, chatModel, user });
+    const model = resolveTitleModel({
+      configuredId: settings.modelId,
+      chatModel,
+      user,
+      contentLevel
+    });
     if (!model) {
       logger.info('Chat title skipped: no model this user may use', {
         component: COMPONENT,
@@ -206,6 +221,7 @@ export async function generateChatTitle({
       timeoutMs: TITLE_TIMEOUT_MS,
       retries: 0,
       language,
+      ...(contentLevel ? { contentLevel } : {}),
       telemetry: { autoRun: false, kind: 'utility', purpose: 'chat-title', user, appId, chatId }
     });
     const title = sanitizeGeneratedTitle(response?.content);
