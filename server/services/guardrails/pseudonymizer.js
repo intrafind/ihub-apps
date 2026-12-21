@@ -145,8 +145,20 @@ export class PlaceholderMap {
   scalarTokenFor(token) {
     const value = this.byToken.get(token);
     if (value === undefined) return null;
-    const kind = token.replace(/_\d+$/, '');
-    const scalar = this._allocate(`#${PlaceholderMap.keyOf(value, kind)}`, value, kind, false);
+    return this.scalarTokenOf(value, token.replace(/_\d+$/, ''), false);
+  }
+
+  /**
+   * The token of a whole number or boolean (as text) of a tool call's
+   * arguments, of the given kind.
+   *
+   * @param {string} value
+   * @param {string} kind
+   * @param {boolean} [counted=true] - Whether it counts as a value of its own
+   * @returns {string|null} null when the map is full
+   */
+  scalarTokenOf(value, kind, counted = true) {
+    const scalar = this._allocate(`#${PlaceholderMap.keyOf(value, kind)}`, value, kind, counted);
     if (scalar) this.scalarTokens.add(scalar);
     return scalar;
   }
@@ -446,8 +458,10 @@ export function maskMessages(messages, guardrails, deps) {
     if (!meta) return out;
     if (out === text) return meta.scalar;
     const whole = /^\[([A-Z][A-Z0-9_]*_\d+)\]$/.exec(out);
-    if (!whole) return out;
-    const scalar = map.scalarTokenFor(whole[1]);
+    // Part of a number masked (`[ID_1]5678`): the whole number is masked
+    // instead, so the tool gets back a number and not a string.
+    const part = whole ? null : /\[([A-Z][A-Z0-9_]*)_\d+\]/.exec(out);
+    const scalar = whole ? map.scalarTokenFor(whole[1]) : map.scalarTokenOf(text, part[1]);
     return scalar ? `[${scalar}]` : out;
   };
   // Two keys that would become the same cannot both be sent: refused.

@@ -319,6 +319,27 @@ describe('masking around placeholders and in tool arguments', () => {
     assert.equal(map.counts.CUSTOMER_ID, 1);
   });
 
+  it('masks a whole number when a detector matches part of it', () => {
+    const guardrail = maskGuardrail({
+      detectors: [{ type: 'regex', label: 'customerId', pattern: '1234' }]
+    });
+    const args = JSON.stringify({ id: 12345678 });
+    const { messages, map } = mask(
+      [
+        {
+          role: 'assistant',
+          content: '',
+          tool_calls: [{ id: 'c', type: 'function', function: { name: 't', arguments: args } }]
+        }
+      ],
+      [guardrail]
+    );
+    const sent = messages.at(-1).tool_calls[0].function.arguments;
+    assert.ok(!sent.includes('5678'), sent);
+    const [call] = unmaskToolCalls([{ id: 'd', function: { name: 't', arguments: sent } }], map);
+    assert.deepEqual(JSON.parse(call.function.arguments), { id: 12345678 });
+  });
+
   it('refuses keys that would become the same rather than drop one', () => {
     const args = JSON.stringify({ [EMAIL]: 1, [EMAIL.toUpperCase()]: 2 });
     const { messages, map } = mask([
